@@ -13,8 +13,7 @@ import { GitHubAppSummarySchema, InitiateGitHubManifestSchema } from "./schemas/
 export type TGitHubAppRouterServices = {
   gitHubAppsService: TGitHubAppsService;
   auditLogRecorderService: TAuditLogRecorderService;
-  // Exists only once the server's services do. The manifest callback has no session, so it rebuilds the user's
-  // actor from the state it signed at initiate.
+  // The manifest callback has no session, so it rebuilds the user's actor from the signed state.
   actorContextService: Pick<TActorContextService<TActorContext>, "forSession">;
 };
 

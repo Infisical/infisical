@@ -35,7 +35,6 @@ describe("GitHubManifestClaimCache", () => {
     expect(await cache.claimName(orgScope, "sync")).toBe(true);
   });
 
-  // Pods of the previous release read and write the same keys during a rolling deploy.
   test("writes the keys pods of the previous release use", async () => {
     const { cache, keyStore } = build();
 

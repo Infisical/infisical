@@ -7,7 +7,7 @@ import { TPrincipal } from "@app/lib/auth/principal";
 import { ConnectionScope } from "./connection-scope";
 import { TGitHubAppInstanceType } from "./github-app";
 
-// Signed but readable, and it travels through GitHub's redirect, so it names the user only by id.
+// Signed but readable, and it goes through GitHub's redirect, so it only carries the user id.
 export type TGitHubManifestStateRecord = {
   jti: string;
   orgId: string;
@@ -38,13 +38,13 @@ type TIssueGitHubManifestState = {
 
 const INVALID_STATE_MESSAGE = "Invalid or expired GitHub manifest state. Please try again.";
 
-/** What a GitHub App manifest registration carries from initiate to GitHub's callback. */
+/** What a manifest registration carries from initiate to GitHub's callback. */
 export class GitHubManifestState {
   static readonly TTL_SECONDS = 600;
 
   private constructor(
     private readonly record: TGitHubManifestStateRecord,
-    // Unix seconds; null until the state has been signed and read back.
+    // Unix seconds. Null until signed and read back.
     private readonly expiresAt: number | null
   ) {}
 
@@ -70,10 +70,10 @@ export class GitHubManifestState {
     );
   }
 
-  /** Reads verified claims. Missing optional fields read as null, as states from earlier releases may lack them. */
+  /** Reads verified claims. Missing optional fields become null, since older releases may not set them. */
   static fromClaims(claims: Partial<TGitHubManifestStateRecord> & { exp?: number }) {
     if (!claims.jti || !claims.exp) throw GitHubManifestState.invalidError();
-    // The other fields were written by issue() and are trusted as the signature is.
+    // The rest came from issue(), so we trust them as much as the signature.
     const signed = claims as TGitHubManifestStateRecord;
     return new GitHubManifestState(
       {
@@ -107,7 +107,6 @@ export class GitHubManifestState {
     return ConnectionScope.of(this.record);
   }
 
-  /** The user who started the registration, or null when it wasn't a user. */
   get userId() {
     return this.record.actorType === ActorType.USER ? this.record.actorId : null;
   }
@@ -144,7 +143,7 @@ export class GitHubManifestState {
     return this.record.installState;
   }
 
-  /** How long a claim on this state must last, so a replay is refused until the state expires. At least 1 second. */
+  /** How long to hold the claim so replays fail until the state expires. Never below 1 second. */
   secondsUntilExpiry(now = new Date()) {
     if (this.expiresAt === null) return GitHubManifestState.TTL_SECONDS;
     return Math.max(1, this.expiresAt - Math.floor(now.getTime() / 1000));

@@ -265,7 +265,6 @@ export class AppConnectionStore implements TAppConnectionStore {
     }
   }
 
-  // Org-wide, since org apps are usable from every project, so an app's usage and its delete protection span them all.
   async countConnectionsPerGitHubApp(orgId: string, options?: TReadOptions): Promise<Map<string | null, number>> {
     try {
       const knex = this.connection.reader(options);

@@ -58,7 +58,7 @@ export type TGitHubClientDeps = TGitHubAppCredentialResolverDeps & {
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 
-/** The manifest a user posts to GitHub to create an app, and the GitHub page they post it to. */
+/** The manifest the user posts to GitHub, plus the GitHub page to post it to. */
 export const buildGitHubAppRegistration = ({
   name,
   instanceType,
@@ -698,8 +698,8 @@ export class GitHubClient {
     }
   }
 
-  // Runs when an app is deleted, at which point its private key is gone, so any installation left on GitHub could
-  // never be used again. Failures are logged, never thrown: the user can still uninstall from GitHub.
+  // Runs after the app's row is deleted, so leftover installs would be dead anyway. Best effort: we log failures and
+  // the user can still uninstall on GitHub.
   static async uninstallGitHubAppInstallations(
     { appId, privateKey, host, instanceType }: TResolvedGitHubAppCredentials,
     gitHubAppId: string
@@ -717,7 +717,7 @@ export class GitHubClient {
       const installationIds: number[] = [];
       let page = 1;
       for (;;) {
-        // Pages are fetched one after another since the total isn't known up front.
+        // Sequential on purpose: we don't know the page count up front.
         // eslint-disable-next-line no-await-in-loop
         const { data } = await safeRequest.get<{ id: number }[]>(`https://${apiBaseUrl}/app/installations`, {
           params: { per_page: 100, page },
@@ -736,7 +736,7 @@ export class GitHubClient {
 
       results.forEach((result, idx) => {
         if (result.status === "rejected") {
-          // 404 means the installation is already gone, which is the desired end state.
+          // 404 = already gone, which is what we want.
           const reason = result.reason as AxiosError;
           if (reason?.response?.status !== 404) {
             logger.warn(
@@ -747,7 +747,7 @@ export class GitHubClient {
         }
       });
     } catch (err) {
-      // Sanitized: a failed request carries the signed app JWT in its headers.
+      // Sanitized: the failed request's headers hold the signed app JWT.
       logger.warn(
         { ...sanitizeGitHubAxiosError(err), gitHubAppId },
         `Failed to uninstall GitHub App installations [gitHubAppId=${gitHubAppId}]`

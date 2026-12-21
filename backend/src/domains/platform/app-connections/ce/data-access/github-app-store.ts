@@ -72,10 +72,10 @@ export class GitHubAppStore implements TGitHubAppStore {
 
   async insertIfNameFree(app: GitHubApp): Promise<GitHubApp | null> {
     try {
-      // DB sets the timestamps so they follow its clock, not the pod's.
+      // Let the DB set timestamps so they use its clock, not the pod's.
       const { createdAt, updatedAt, ...columns } = app.toJSON();
-      // No conflict target, so it covers both the (orgId, projectId, name) constraint and the partial index that
-      // makes org app names unique, which the constraint misses because projectId is null.
+      // No conflict target on purpose: it also catches the partial index on org app names, which the
+      // (orgId, projectId, name) constraint misses since projectId is null.
       const [row] = await this.connection
         .writer()(TableName.GitHubApp)
         .insert(columns)
@@ -92,7 +92,7 @@ export class GitHubAppStore implements TGitHubAppStore {
     try {
       await this.connection.writer()(TableName.GitHubApp).where({ id: app.id, orgId: app.orgId }).delete();
     } catch (error) {
-      // A connection linked to the app after the caller counted its links.
+      // A connection got linked after the caller counted links.
       if (hasPostgresErrorCode(error, DatabaseErrorCode.ForeignKeyViolation)) {
         throw GitHubApp.inUseError(app.name, undefined, error);
       }

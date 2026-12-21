@@ -44,7 +44,7 @@ export class ConnectionPermissions {
     return this.assertInScope(action, connection, actor, orgPermission, connection.id);
   }
 
-  /** Checks the action on connections in general, in a project or the org, as for something that isn't one connection. */
+  /** Same check, but on connections in general in a scope instead of one connection. */
   async assertInScope(
     action: TConnectionAction,
     scope: { orgId: string; projectId: string | null },

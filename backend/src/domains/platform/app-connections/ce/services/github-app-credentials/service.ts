@@ -11,9 +11,9 @@ import {
 import { decryptTexts } from "../helpers/connection-cipher";
 
 export type TGitHubAppCredentialsService = TGitHubAppCredentialsSource & {
-  // Decrypts an app already loaded, so a deleted app's installations can still be removed.
+  // Takes a loaded app, so we can still uninstall one whose row is already gone.
   credentialsOf(app: GitHubApp): Promise<TResolvedGitHubAppCredentials>;
-  // The instance's app as the list shows it, or null unless both its id and slug are set.
+  // Null unless both the instance app's id and slug are set.
   findInstanceApp(): Promise<TInstanceGitHubApp | null>;
 };
 
@@ -71,8 +71,8 @@ export class GitHubAppCredentialsService implements TGitHubAppCredentialsService
       });
     }
 
-    // The shared app is bound to its server-configured host (github.com by default), which prevents redirecting
-    // the OAuth exchange to another host.
+    // Pin the shared app to its configured host (github.com by default) so nobody can point the OAuth exchange
+    // somewhere else and grab the client secret.
     return {
       appId: INF_APP_CONNECTION_GITHUB_APP_ID,
       slug: INF_APP_CONNECTION_GITHUB_APP_SLUG,

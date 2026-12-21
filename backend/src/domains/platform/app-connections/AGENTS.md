@@ -1,9 +1,9 @@
 # App Connections
 
 Owns stored creds for external services: `app_connections`, their rotation schedules
-(`app_connection_credential_rotations`), the bring-your-own GitHub Apps a GitHub connection authenticates through
-(`github_apps`, `/api/v1/github-apps`) and their link rows (`github_app_connections`), the provider catalog, and the
-code that talks to each provider. The instance's default GitHub App stays in Instance Config Core.
+(`app_connection_credential_rotations`), bring-your-own GitHub Apps (`github_apps`,
+`/api/v1/github-apps`) and their link rows (`github_app_connections`), the provider catalog, and the code that talks
+to each provider. The instance's default GitHub App is env config (Instance Config Core), not a row.
 
 ## Rules for code outside this domain
 
@@ -21,9 +21,9 @@ code that talks to each provider. The instance's default GitHub App stays in Ins
   - A job that calls a provider claims a slot with `tryClaimJobSlot(id, targetHost?)` and frees it with
     `releaseJobSlot`, so one connection never runs more jobs at once than the provider tolerates.
   - Gate a feature on an enterprise provider with `assertProviderOnPlan(provider, orgId, refusal)`.
-- Get a GitHub App's credentials (or the instance default) through `gitHubAppCredentialsService:
-  TGitHubAppCredentialsSource`, never by reading `github_apps`. Pass the connection's `projectId` (null for an org
-  connection): it refuses a project's app from anywhere else.
+- Get GitHub App credentials (or the instance default) from `gitHubAppCredentialsService:
+  TGitHubAppCredentialsSource`, never from `github_apps`. Pass the connection's `projectId` (null for org
+  connections) so a project's app can't be used from elsewhere.
 - To share a tx, use `connectionAccessService.within(sealKnexTransaction(tx))`. You get `findById`, `reveal`,
   `saveRefreshedCredentials` and `lockExistingForKeyShare`, nothing else.
 - Everything here throws domain errors (`RuleViolationError`, `EntityNotFoundError`, `PermissionDeniedError`,
@@ -41,9 +41,8 @@ code that talks to each provider. The instance's default GitHub App stays in Ins
 ## Inside
 
 - `models/`: `AppConnection` (scope, gateway route, credential and rotation changes), `ConnectionScope`,
-  `GatewayRoute`, `ProductConnectionCatalog`, `GitHubApp` (where it may be used from, when it may be deleted, its
-  API summary and the scope-aware name messages), `GitHubManifestState` (what a manifest registration carries
-  through GitHub, signed by `clients/github-manifest-state/signer.ts`), and `ConnectionMethod`, which reads the `PROVIDER_TRAITS` table
+  `GatewayRoute`, `ProductConnectionCatalog`, `GitHubApp` (where it can be used, when it can be deleted, its API
+  summary), `GitHubManifestState` (the signed state a registration carries through GitHub), and `ConnectionMethod`, which reads the `PROVIDER_TRAITS` table
   (needs a gateway, uses a GitHub App, rotation strategy, bound to one external account). Each provider's enums,
   credential schemas and types live in `providers/<name>/`. Models import no other layer.
   - Value objects check their own rules in `of` (`GatewayRoute`: one target; `RotationSchedule`: 1 to 365 days and a
@@ -65,23 +64,22 @@ code that talks to each provider. The instance's default GitHub App stays in Ins
 - `services/`:
   - `app-connections/service.ts`: create, update, delete and list, for the API.
   - `connection-access/service.ts`: what other code uses.
-  - `github-apps/service.ts`: list, delete and the manifest registration round trip (initiate, then GitHub's
-    callback, which carries no session: the state JWT holds only the user's id and sign-in method, since it passes
-    through GitHub's redirect; the service reads the user from User Accounts' `findUser` and the router passes
-    `sessionActorFor` to rebuild their actor). `github-app-credentials/service.ts` resolves an app's credentials for clients and syncs.
-    Uninstalling and the manifest exchange call GitHub outside any transaction, through the registry, which also
-    builds the manifest and GitHub's registration URL. The instance's default app is read only by
-    `github-app-credentials/service.ts` (`resolveCredentials`, `findInstanceApp`).
+  - `github-apps/service.ts`: list, delete, and manifest registration (initiate, then GitHub's callback). The
+    callback has no session: the state JWT only carries the user id and auth method, so the service re-reads the
+    user via `findUser` and the router's `sessionActorFor` rebuilds the actor. GitHub calls (manifest exchange,
+    uninstall) go through the registry and never run inside a transaction.
+  - `github-app-credentials/service.ts`: decrypts an app's credentials for clients and syncs. The only place that
+    reads the instance default app (`resolveCredentials`, `findInstanceApp`).
   - `credential-rotation/` runs and queues rotations; `scheduled-rotation/` is what the two queues and the daily cron
     run; `helpers/credential-rotation-changes.ts` creates, pauses and reschedules a rotation on the connection's tx.
   - All encryption goes through `helpers/connection-cipher.ts` (project key, else org key) and all permission checks
     through `helpers/connection-permissions.ts`: `ConnectionPermissions` picks org vs project from the connection
-    (`assert`) or a scope (`assertInScope`, which `GitHubAppsService` uses with the app's scope).
+    (`assert`) or a scope (`assertInScope`, used for GitHub Apps).
 - `data-access/`: `AppConnectionStore`, `CredentialRotationStore`, `ConnectionUsageStore`, `GitHubAppStore`,
   `ConnectionJobSlotCache` (Redis counters behind the job slots) and `GitHubManifestClaimCache` (one-use manifest
-  states and the 60 s name lock; its key strings must match what pods of the previous release write).
-  `GitHubAppStore.insertIfNameFree` returns null on a name collision and its `delete` turns a linked connection's
-  foreign key into a `RuleViolationError`. `AppConnectionStore` turns a name collision, a
+  states and the 60 s name lock; don't change its keys, the previous release uses them during a deploy).
+  `GitHubAppStore.insertIfNameFree` returns null on a name clash and `delete` turns a linked connection's foreign
+  key into a `RuleViolationError`. `AppConnectionStore` turns a name collision, a
   deleted GitHub App and a foreign key blocking a delete into `RuleViolationError`s, so services never read Postgres
   error codes. Each has a contract suite
   in `testing/` that runs on the in-memory double and on Postgres. Seed the doubles like the tables
@@ -119,9 +117,9 @@ earlier: it reads the legacy ports per call.
 
 Gateways come from the Gateway domain via `gateway: TGatewayServices` (`services/dependencies.ts`). A tunneling
 provider takes `gatewayConnectionService` and `gatewayRoutingService` in its constructor. Attach-time checks
-(`findGatewayById`, `assertIndividualGatewayAllowed`, `resolveAttachableGatewayFromPool`) stay in
-`AppConnectionsService` and `GitHubAppsService`, after the permission check; the plan, permission and
-`assertGatewayAttachable` checks both share are in `services/helpers/gateway-attachment.ts`.
+run in `AppConnectionsService` and `GitHubAppsService` after the permission check, using the shared helpers in
+`services/helpers/gateway-attachment.ts` (plan, AttachGateways permission, `assertGatewayAttachable`) or
+`resolveAttachableGatewayFromPool` for a pool.
 
 ## Adding a provider
 

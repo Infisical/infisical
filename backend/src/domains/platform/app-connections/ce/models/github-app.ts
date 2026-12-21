@@ -23,7 +23,7 @@ export type TGitHubAppRecord = {
   updatedAt: Date;
 };
 
-/** The app GitHub created from a manifest, as GitHub names it. */
+/** The app GitHub created from the manifest. */
 export type TRegisteredGitHubApp = {
   id: number;
   slug: string;
@@ -31,7 +31,7 @@ export type TRegisteredGitHubApp = {
   ownerLogin: string | null;
 };
 
-/** The instance's shared app, configured by env vars rather than stored. */
+/** The instance's shared app, set by env vars instead of a row. */
 export type TInstanceGitHubApp = {
   appId: string;
   slug: string;
@@ -39,7 +39,7 @@ export type TInstanceGitHubApp = {
   host: string | null;
 };
 
-/** What the API shows for an app. The instance's shared app has no row, so its id, dates and type are null. */
+/** What the API returns for an app. The instance app has no row, so its id, dates and type are null. */
 export type TGitHubAppSummary = {
   id: string | null;
   orgId: string;
@@ -56,7 +56,6 @@ export type TGitHubAppSummary = {
   updatedAt: Date | null;
 };
 
-/** A summary of an app that has a row, so none of the fields the instance's app lacks are null. */
 export type TStoredGitHubAppSummary = TGitHubAppSummary & {
   id: string;
   instanceType: TGitHubAppInstanceType;
@@ -77,7 +76,7 @@ type TCreateGitHubApp = {
 
 const scopeNoun = (projectId: string | null | undefined) => (projectId ? "project" : "organization");
 
-/** A bring-your-own GitHub App that GitHub App connections authenticate through. Its secrets stay encrypted here. */
+/** A bring-your-own GitHub App that connections auth through. Secrets stay encrypted. */
 export class GitHubApp {
   private constructor(
     readonly id: string,
@@ -135,7 +134,7 @@ export class GitHubApp {
     );
   }
 
-  // The column is free text, so anything but "server" reads as the default.
+  // Free-text column, so anything but "server" means cloud.
   static parseInstanceType(value: string | null | undefined): TGitHubAppInstanceType {
     return value === "server" ? "server" : "cloud";
   }
@@ -157,8 +156,8 @@ export class GitHubApp {
   }
 
   /**
-   * A 400, as using a connection's app always answered. Missing and out-of-scope apps answer alike, so a caller can't
-   * learn what other projects hold.
+   * A 400 to match the old behavior. Missing and out-of-scope apps get the same answer so callers can't probe other
+   * projects.
    */
   static notUsableError(id: string, projectId: string | null | undefined) {
     return new RuleViolationError({
@@ -166,7 +165,6 @@ export class GitHubApp {
     });
   }
 
-  /** The instance's app has no row, so it has no id, type or dates, and it is named by its slug. */
   static instanceAppSummary(app: TInstanceGitHubApp, orgId: string, connectionCount: number): TGitHubAppSummary {
     return {
       id: null,
@@ -194,8 +192,8 @@ export class GitHubApp {
   }
 
   /**
-   * Org apps are usable from any project. `projectId` is where the use comes from: `undefined` is an internal call
-   * that isn't tied to a scope (deleting the app), `null` an org connection, which can't use a project's app.
+   * Org apps work from any project. `projectId` is where the use comes from: `undefined` means an unscoped internal
+   * call, `null` means an org connection, which can't use a project's app.
    */
   assertUsableFrom(projectId: string | null | undefined) {
     if (projectId !== undefined && this.projectId && this.projectId !== projectId) {
@@ -203,7 +201,7 @@ export class GitHubApp {
     }
   }
 
-  /** Without a count, for a link the caller didn't see (a foreign key refusing the delete). */
+  /** No count when we only found out from the foreign key. */
   static inUseError(name: string, linkedConnections?: number, cause?: unknown) {
     const usage =
       linkedConnections === undefined
@@ -215,7 +213,7 @@ export class GitHubApp {
     });
   }
 
-  /** `linkedConnections` counts across the whole org, since org apps are usable from every project. */
+  /** `linkedConnections` is org-wide, since org apps work from every project. */
   assertDeletable(linkedConnections: number) {
     if (linkedConnections > 0) throw GitHubApp.inUseError(this.name, linkedConnections);
   }

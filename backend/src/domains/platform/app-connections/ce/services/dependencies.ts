@@ -81,7 +81,7 @@ export type TAppConnectionStore = {
   lockForUpdate(id: string): Promise<void>;
   lockExistingForKeyShare(ids: string[]): Promise<string[]>;
   linkGitHubApp(connectionId: string, gitHubAppId: string | null): Promise<void>;
-  // Keyed by GitHub App id. The null key counts GitHub App connections with no link, which use the instance's app.
+  // Org-wide, keyed by app id. The null key counts GitHub App connections with no link (they use the instance app).
   countConnectionsPerGitHubApp(orgId: string, options?: TReadOptions): Promise<Map<string | null, number>>;
   listByGateway(target: TGatewayTarget, options?: TReadOptions): Promise<TGatewayConnectionSummary[]>;
   countByGateway(target: TGatewayTarget, options?: TReadOptions): Promise<number>;
@@ -132,7 +132,7 @@ export type TGitHubAppStore = {
   delete(app: GitHubApp): Promise<void>;
 };
 
-// Single-use manifest state tokens, and a short lock so one name isn't registered twice at once. Claims expire on their own.
+// One-use manifest state tokens plus a short lock so a name isn't registered twice at once. Both expire on their own.
 export type TGitHubManifestClaimCache = {
   claimState(jti: string, ttlSeconds: number): Promise<boolean>;
   releaseState(jti: string): Promise<void>;
@@ -140,21 +140,20 @@ export type TGitHubManifestClaimCache = {
   releaseName(scope: { orgId: string; projectId: string | null }, name: string): Promise<void>;
 };
 
-// Signs the state a manifest registration carries through GitHub's redirect.
 export type TGitHubManifestStateSigner = {
   sign(state: GitHubManifestState): string;
-  // Refuses a token that is malformed, expired or signed with another secret.
+  // Throws on a malformed, expired or wrongly signed token.
   verify(token: string): GitHubManifestState;
 };
 
-// What GitHub hands back for a manifest code: the app it created and its credentials.
+// What GitHub returns for a manifest code: the new app and its credentials.
 export type TConvertedGitHubAppManifest = TRegisteredGitHubApp & {
   clientSecret: string;
   privateKey: string;
   htmlUrl: string;
 };
 
-// GitHub's own field names: the user's browser posts it to GitHub as is.
+// Uses GitHub's field names since the browser posts it to GitHub as is.
 export type TGitHubAppManifest = {
   name: string;
   url: string;
@@ -183,7 +182,7 @@ export type TGitHubAppManifestConversion = {
   instanceType: TGitHubAppInstanceType;
   gatewayId: string | null;
   gatewayPoolId: string | null;
-  // Only for the failure log, so an operator can tell which registration failed.
+  // Only for the failure log.
   orgId: string;
   projectId: string | null;
 };
@@ -195,16 +194,12 @@ export type TResolvedGitHubAppCredentials = {
   clientSecret: string;
   privateKey: string;
   host: string | null;
-  // Null for the instance's app, whose type follows its host.
+  // Null for the instance app, whose type follows its host.
   instanceType: TGitHubAppInstanceType | null;
 };
 
-/** Implemented by `services/github-app-credentials/service.ts`. */
 export type TGitHubAppCredentialsSource = {
-  /**
-   * The selected app's credentials, or the instance's app when none is selected. `projectId` is where the use comes
-   * from, as in `GitHubApp.assertUsableFrom`.
-   */
+  /** The selected app's credentials, or the instance app's if none. `projectId` works as in `GitHubApp.assertUsableFrom`. */
   resolveCredentials(selection: {
     gitHubAppId?: string | null;
     orgId: string;
@@ -265,9 +260,9 @@ export type TConnectionProviderRegistry = {
   // Infisical Cloud only talks to github.com with GitHub App and OAuth credentials.
   assertGitHubHostAllowed(host?: string | null): void;
   buildGitHubAppRegistration(input: TGitHubAppRegistrationInput): TGitHubAppRegistration;
-  // Trades the code GitHub hands back after the user creates an app from a manifest for that app's credentials.
+  // Swaps the code GitHub returns after the user creates the app for its credentials.
   convertGitHubAppManifest(input: TGitHubAppManifestConversion): Promise<TConvertedGitHubAppManifest>;
-  // Best effort: failures are logged, never thrown.
+  // Best effort: logs failures, never throws.
   uninstallGitHubAppInstallations(credentials: TResolvedGitHubAppCredentials, gitHubAppId: string): Promise<void>;
 };
 

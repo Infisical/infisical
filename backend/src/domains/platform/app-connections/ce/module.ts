@@ -630,7 +630,7 @@ export type TAppConnectionsDeps = {
   licenseService: TLicenseService;
   universalAuthService: Pick<TUniversalAuthService, "clientIdExists">;
   inAppNotificationService: TInAppNotificationService;
-  // Rebuilds the user behind a GitHub App manifest callback, which carries no session.
+  // The manifest callback has no session, so we look the user up again.
   userService: Pick<TUserService, "findUser">;
   gateway: TGatewayServices;
   config: TAppConnectionsConfig;
@@ -641,7 +641,7 @@ export type TAppConnectionsConfig = {
   isRotationDevelopmentMode: boolean;
   isTestMode: boolean;
   siteUrl?: string;
-  // Signs the state a GitHub App manifest registration round-trips through GitHub.
+  // Signs the manifest state that round-trips through GitHub.
   authSecret: string;
 };
 
@@ -772,8 +772,7 @@ export class AppConnectionsModule {
     );
   }
 
-  // The OIDC issuer and rotation failure recipients come from services built after the domains, so routes/index.ts
-  // hands them in once.
+  // The OIDC issuer and rotation failure recipients are built after the domains, so routes/index.ts hands them in.
   // start() refuses to run without it.
   registerLegacyPorts(ports: TAppConnectionsLegacyPorts): void {
     this.legacyPorts.register(ports);

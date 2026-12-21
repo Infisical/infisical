@@ -26,7 +26,7 @@ export const assertMayAttachGateways = (orgPermission: OrgPermission) => {
   });
 };
 
-/** The gateway exists in the org, and the org lets it be attached on its own rather than through a pool. */
+/** Gateway exists in the org and the org allows attaching it directly (not only via a pool). */
 export const assertGatewayAttachable = async (
   gateway: {
     gatewayReadService: Pick<TGatewayReadService, "findGatewayById">;

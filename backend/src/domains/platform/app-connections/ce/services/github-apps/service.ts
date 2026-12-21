@@ -93,8 +93,7 @@ export class GitHubAppsService implements TGitHubAppsService {
     private readonly config: TGitHubAppsConfig
   ) {}
 
-  // Lets the manifest exchange route through a gateway when the GitHub host (e.g. a private GitHub Enterprise Server)
-  // isn't directly reachable from the Infisical backend.
+  // A gateway lets the manifest exchange reach a GitHub host we can't hit directly (e.g. a private GHES).
   private async assertGatewayConfigUsable(
     { gatewayId, gatewayPoolId }: { gatewayId?: string; gatewayPoolId?: string },
     actor: TActorContext
@@ -160,7 +159,6 @@ export class GitHubAppsService implements TGitHubAppsService {
       const locked = await stores.gitHubAppStore.lockForUpdate(id, orgId);
       if (!locked) throw notFound(id);
 
-      // Org-wide, since an org app is usable from every project.
       const connectionCounts = await stores.appConnectionStore.countConnectionsPerGitHubApp(orgId);
       locked.assertDeletable(connectionCounts.get(locked.id) ?? 0);
 
@@ -168,8 +166,8 @@ export class GitHubAppsService implements TGitHubAppsService {
       return locked;
     });
 
-    // The deleted model still holds the encrypted key, and the scope's data key outlives the row. Unreadable
-    // credentials only skip the uninstall: the app is already gone.
+    // The deleted model still has the encrypted key and the data key outlives the row. If decrypting fails we just
+    // skip the uninstall.
     const credentials = await this.credentialsService.credentialsOf(deleted).catch((err: unknown) => {
       logger.warn({ err, gitHubAppId: id }, `Skipped uninstalling a deleted GitHub App [gitHubAppId=${id}]`);
       return null;
@@ -245,7 +243,7 @@ export class GitHubAppsService implements TGitHubAppsService {
       throw error;
     }
 
-    // GitHub has handed out the credentials and the code can't be reused, so from here the link stays spent.
+    // GitHub already handed out the credentials and the code is single use, so the link stays spent from here.
     let created: GitHubApp;
     try {
       created = await this.storeApp(state, manifest);
@@ -263,7 +261,7 @@ export class GitHubAppsService implements TGitHubAppsService {
     return { redirectUrl: redirect.toString(), gitHubApp: created.summary(0), actor };
   }
 
-  // The callback has no session, so the user is read again and checked as they are now.
+  // No session on the callback, so re-read the user and check their current permissions.
   private async authorizeRegistration(
     state: GitHubManifestState,
     sessionActorFor: THandleGitHubManifestCallbackDTO["sessionActorFor"]

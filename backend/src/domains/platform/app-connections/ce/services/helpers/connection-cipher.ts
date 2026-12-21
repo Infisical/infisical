@@ -21,7 +21,7 @@ export const encryptText = async (kmsDataKeyService: TCipherPairSource, scope: T
   return encryptor({ plainText: Buffer.from(text) }).cipherTextBlob;
 };
 
-// The plural forms resolve the scope's data key once for all the values.
+// The plural versions fetch the data key once for all values.
 export const encryptTexts = async <T extends string[]>(
   kmsDataKeyService: TCipherPairSource,
   scope: TCipherScope,
