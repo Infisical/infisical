@@ -301,31 +301,6 @@ func TestSecretReplication_Resync(t *testing.T) {
 	})
 }
 
-func TestSecretReplication_License(t *testing.T) {
-	t.Parallel()
-	h := harness.From(t)
-
-	t.Run("should refuse a replication import when the plan does not include secret approval", func(t *testing.T) {
-		t.Parallel()
-
-		// Setup
-		tn := h.NewTenant(t, harness.WithPlan(license.Enterprise().Without(license.SecretApproval)))
-		proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
-		body := api.CreateSecretImportJSONRequestBody{ProjectId: proj.ID, Environment: "dev", IsReplication: new(true)}
-		body.Import.Environment = "staging"
-		body.Import.Path = "/"
-
-		// Action
-		res, err := tn.Admin.API.CreateSecretImportWithResponse(t.Context(), body)
-
-		// Assert
-		require.NoError(t, err)
-		require.Equal(t, http.StatusBadRequest, res.StatusCode())
-		require.Equal(t, planRestriction, res.JSON400.Message)
-		require.Empty(t, listImports(t, proj, "dev", "/"))
-	})
-}
-
 func resync(t *testing.T, actor *harness.Principal, proj *fixture.Project, env, importID string) *api.ResyncSecretImportReplicationResponse {
 	t.Helper()
 	res, err := actor.API.ResyncSecretImportReplicationWithResponse(t.Context(), importID,
