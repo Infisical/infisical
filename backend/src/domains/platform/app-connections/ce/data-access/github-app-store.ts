@@ -5,7 +5,7 @@ import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
 import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
 
-import { GitHubApp, toGitHubAppInstanceType } from "../models/github-app";
+import { GitHubApp } from "../models/github-app";
 import { TGitHubAppStore } from "../services/dependencies";
 
 const fromRow = (row: TGithubApps) =>
@@ -21,7 +21,7 @@ const fromRow = (row: TGithubApps) =>
     slug: row.slug,
     owner: row.owner ?? null,
     host: row.host ?? null,
-    instanceType: toGitHubAppInstanceType(row.instanceType),
+    instanceType: GitHubApp.parseInstanceType(row.instanceType),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt
   });

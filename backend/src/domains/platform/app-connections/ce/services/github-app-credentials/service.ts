@@ -8,7 +8,7 @@ import {
   TGitHubAppStore,
   TResolvedGitHubAppCredentials
 } from "../dependencies";
-import { dataKeyOf } from "../helpers/connection-cipher";
+import { decryptTexts } from "../helpers/connection-cipher";
 
 export type TGitHubAppCredentialsService = TGitHubAppCredentialsSource;
 
@@ -30,18 +30,20 @@ export class GitHubAppCredentialsService implements TGitHubAppCredentialsService
   }): Promise<TResolvedGitHubAppCredentials> {
     if (gitHubAppId) {
       const app = await this.gitHubAppStore.findById(gitHubAppId, orgId);
-      if (!app) throw GitHubApp.notFoundError(gitHubAppId, projectId);
+      if (!app) throw GitHubApp.notUsableError(gitHubAppId, projectId);
       app.assertUsableFrom(projectId);
 
-      // Project apps are encrypted with their project's data key, org apps with the org's.
-      const { decryptor } = await this.cipherPairSource.createCipherPairWithDataKey(dataKeyOf(app));
+      const [clientSecret, privateKey] = await decryptTexts(this.cipherPairSource, app.scope, [
+        app.encryptedClientSecret,
+        app.encryptedPrivateKey
+      ]);
 
       return {
         appId: app.appId,
         slug: app.slug,
         clientId: app.clientId,
-        clientSecret: decryptor({ cipherTextBlob: app.encryptedClientSecret }).toString(),
-        privateKey: decryptor({ cipherTextBlob: app.encryptedPrivateKey }).toString(),
+        clientSecret,
+        privateKey,
         host: app.host,
         instanceType: app.instanceType
       };

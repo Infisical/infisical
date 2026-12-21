@@ -23,7 +23,6 @@ export type TGitHubAppRecord = {
   updatedAt: Date;
 };
 
-/** What GitHub returns when it converts a manifest code into an app. */
 export type TConvertedGitHubAppManifest = {
   id: number;
   slug: string;
@@ -63,23 +62,6 @@ type TCreateGitHubApp = {
 };
 
 const scopeNoun = (projectId: string | null | undefined) => (projectId ? "project" : "organization");
-
-export const toGitHubAppInstanceType = (value: string | null | undefined): TGitHubAppInstanceType =>
-  value === "server" ? "server" : "cloud";
-
-export const gitHubAppNameTakenError = (name: string, scope: ConnectionScope, duplicateCreatedOnGitHubAt?: string) =>
-  new RuleViolationError({
-    message: `A GitHub App with name "${name}" already exists in this ${scopeNoun(scope.projectId)}.${
-      duplicateCreatedOnGitHubAt
-        ? ` Note: a duplicate app was still created on GitHub (${duplicateCreatedOnGitHubAt}). Please delete it from your GitHub app settings.`
-        : ""
-    }`
-  });
-
-export const gitHubAppNameBeingRegisteredError = (name: string, scope: ConnectionScope) =>
-  new RuleViolationError({
-    message: `A GitHub App with name "${name}" is already being registered in this ${scopeNoun(scope.projectId)}.`
-  });
 
 /** A bring-your-own GitHub App that GitHub App connections authenticate through. Its secrets stay encrypted here. */
 export class GitHubApp {
@@ -133,14 +115,38 @@ export class GitHubApp {
       record.slug,
       record.owner,
       record.host,
-      toGitHubAppInstanceType(record.instanceType),
+      record.instanceType,
       record.createdAt,
       record.updatedAt
     );
   }
 
-  /** Missing and out-of-scope apps answer alike, so a caller can't learn what other projects hold. */
-  static notFoundError(id: string, projectId: string | null | undefined) {
+  // The column is free text, so anything but "server" reads as the default.
+  static parseInstanceType(value: string | null | undefined): TGitHubAppInstanceType {
+    return value === "server" ? "server" : "cloud";
+  }
+
+  static nameTakenError(name: string, scope: ConnectionScope, duplicateCreatedOnGitHubAt?: string) {
+    return new RuleViolationError({
+      message: `A GitHub App with name "${name}" already exists in this ${scopeNoun(scope.projectId)}.${
+        duplicateCreatedOnGitHubAt
+          ? ` Note: a duplicate app was still created on GitHub (${duplicateCreatedOnGitHubAt}). Please delete it from your GitHub app settings.`
+          : ""
+      }`
+    });
+  }
+
+  static nameBeingRegisteredError(name: string, scope: ConnectionScope) {
+    return new RuleViolationError({
+      message: `A GitHub App with name "${name}" is already being registered in this ${scopeNoun(scope.projectId)}.`
+    });
+  }
+
+  /**
+   * A 400, as using a connection's app always answered. Missing and out-of-scope apps answer alike, so a caller can't
+   * learn what other projects hold.
+   */
+  static notUsableError(id: string, projectId: string | null | undefined) {
     return new RuleViolationError({
       message: `GitHub App with id ${id} not found in this ${scopeNoun(projectId)}.`
     });
@@ -160,7 +166,7 @@ export class GitHubApp {
    */
   assertUsableFrom(projectId: string | null | undefined) {
     if (projectId !== undefined && this.projectId && this.projectId !== projectId) {
-      throw GitHubApp.notFoundError(this.id, projectId);
+      throw GitHubApp.notUsableError(this.id, projectId);
     }
   }
 

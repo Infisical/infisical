@@ -6,7 +6,7 @@ import { TCipherPairSource } from "../dependencies";
 /** Everything a connection stores encrypted uses the data key of the project it lives in, or of its org. */
 export type TCipherScope = { orgId: string; projectId?: string | null };
 
-export const dataKeyOf = ({ orgId, projectId }: TCipherScope) =>
+const dataKeyOf = ({ orgId, projectId }: TCipherScope) =>
   projectId
     ? ({ type: KmsDataKey.SecretManager, projectId } as const)
     : ({ type: KmsDataKey.Organization, orgId } as const);
@@ -21,7 +21,7 @@ export const encryptText = async (kmsDataKeyService: TCipherPairSource, scope: T
   return encryptor({ plainText: Buffer.from(text) }).cipherTextBlob;
 };
 
-/** Encrypts several values under one cipher pair, so the scope's data key is resolved once. */
+// The plural forms resolve the scope's data key once for all the values.
 export const encryptTexts = async <T extends string[]>(
   kmsDataKeyService: TCipherPairSource,
   scope: TCipherScope,
@@ -29,6 +29,15 @@ export const encryptTexts = async <T extends string[]>(
 ) => {
   const { encryptor } = await kmsDataKeyService.createCipherPairWithDataKey(dataKeyOf(scope));
   return texts.map((text) => encryptor({ plainText: Buffer.from(text) }).cipherTextBlob) as { [K in keyof T]: Buffer };
+};
+
+export const decryptTexts = async <T extends Buffer[]>(
+  kmsDataKeyService: TCipherPairSource,
+  scope: TCipherScope,
+  encrypted: [...T]
+) => {
+  const { decryptor } = await kmsDataKeyService.createCipherPairWithDataKey(dataKeyOf(scope));
+  return encrypted.map((cipherTextBlob) => decryptor({ cipherTextBlob }).toString()) as { [K in keyof T]: string };
 };
 
 export const decryptText = async (kmsDataKeyService: TCipherPairSource, scope: TCipherScope, encrypted: Buffer) => {

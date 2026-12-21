@@ -3,13 +3,7 @@ import { describe, expect, test } from "vitest";
 import { RuleViolationError } from "@app/domains/lib/errors";
 
 import { ConnectionScope } from "./connection-scope";
-import {
-  GitHubApp,
-  gitHubAppNameBeingRegisteredError,
-  gitHubAppNameTakenError,
-  TConvertedGitHubAppManifest,
-  TGitHubAppRecord
-} from "./github-app";
+import { GitHubApp, TConvertedGitHubAppManifest, TGitHubAppRecord } from "./github-app";
 
 const manifest: TConvertedGitHubAppManifest = {
   id: 4242,
@@ -82,10 +76,11 @@ describe("create", () => {
   });
 });
 
-describe("restore", () => {
+describe("parseInstanceType", () => {
   test("anything but server reads as cloud", () => {
-    expect(restored({ instanceType: "server" }).instanceType).toBe("server");
-    expect(restored({ instanceType: "unknown" as never }).instanceType).toBe("cloud");
+    expect(GitHubApp.parseInstanceType("server")).toBe("server");
+    expect(GitHubApp.parseInstanceType("unknown")).toBe("cloud");
+    expect(GitHubApp.parseInstanceType(null)).toBe("cloud");
   });
 });
 
@@ -150,13 +145,13 @@ describe("name messages", () => {
     const org = ConnectionScope.of({ orgId: "org-1" });
     const project = ConnectionScope.of({ orgId: "org-1", projectId: "proj-1" });
 
-    expect(gitHubAppNameTakenError("sync", org).message).toBe(
+    expect(GitHubApp.nameTakenError("sync", org).message).toBe(
       'A GitHub App with name "sync" already exists in this organization.'
     );
-    expect(gitHubAppNameTakenError("sync", project, "https://github.com/apps/sync").message).toBe(
+    expect(GitHubApp.nameTakenError("sync", project, "https://github.com/apps/sync").message).toBe(
       'A GitHub App with name "sync" already exists in this project. Note: a duplicate app was still created on GitHub (https://github.com/apps/sync). Please delete it from your GitHub app settings.'
     );
-    expect(gitHubAppNameBeingRegisteredError("sync", project).message).toBe(
+    expect(GitHubApp.nameBeingRegisteredError("sync", project).message).toBe(
       'A GitHub App with name "sync" is already being registered in this project.'
     );
   });

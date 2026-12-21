@@ -15,8 +15,6 @@ import { logger } from "@app/lib/logger";
 import { ConnectionScope } from "../../models/connection-scope";
 import {
   GitHubApp,
-  gitHubAppNameBeingRegisteredError,
-  gitHubAppNameTakenError,
   TConvertedGitHubAppManifest,
   TGitHubAppInstanceType,
   TGitHubAppSummary
@@ -166,7 +164,7 @@ export class GitHubAppsService implements TGitHubAppsService {
       projectId: scope.projectId,
       name
     });
-    if (existing) throw gitHubAppNameTakenError(name, scope);
+    if (existing) throw GitHubApp.nameTakenError(name, scope);
   }
 
   async listGitHubApps(actor: TActorContext, projectId?: string) {
@@ -397,7 +395,7 @@ export class GitHubAppsService implements TGitHubAppsService {
     await this.assertNameFree(name, scope);
     this.providers.assertGitHubHostAllowed(githubHost);
 
-    if (!(await this.claimCache.claimName(scope, name))) throw gitHubAppNameBeingRegisteredError(name, scope);
+    if (!(await this.claimCache.claimName(scope, name))) throw GitHubApp.nameBeingRegisteredError(name, scope);
 
     let created: GitHubApp;
     try {
@@ -434,7 +432,7 @@ export class GitHubAppsService implements TGitHubAppsService {
       }
       if (!inserted) {
         GitHubAppsService.logUnstoredApp(manifest, orgId);
-        throw gitHubAppNameTakenError(name, scope, manifest.htmlUrl);
+        throw GitHubApp.nameTakenError(name, scope, manifest.htmlUrl);
       }
       created = inserted;
     } finally {
