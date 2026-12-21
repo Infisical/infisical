@@ -200,7 +200,7 @@ For HTTP requests, the proxy doesn't record bodies, headers, or query strings. F
 
 If the session log fills up before the proxy uploads it, the proxy drops rows, then adds a row that says how many it dropped.
 
-On the managed MCP gateway, session logs are best effort. Infisical drops rows in these cases, and doesn't add a row that says how many it dropped:
+For apps connected through the managed MCP gateway, Infisical drops rows in these cases, without a row that says how many it dropped:
 
 - The managed MCP gateway is under extreme load
 - Infisical can't use the storage, such as when your [own bucket](/documentation/platform/agent-vault/external-log-storage) refuses uploads

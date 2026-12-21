@@ -215,7 +215,7 @@ Infisical reads all of its configuration from environment variables. For a minim
 <ParamField query="AGENT_VAULT_MANAGED_MCP_GATEWAY_ENABLED" type="bool" default="true" optional>
   Set to `false` to turn off the Agent Vault [managed MCP gateway](/documentation/platform/agent-vault/mcp-gateways#managed-mcp-gateway)
   in every project on the instance. Projects no longer show it, and apps connected through it stop working until you
-  set this back to `true`. If it was `false` for less than the organization's
+  set the variable back to `true`. If it was `false` for less than the organization's
   [**Session Length**](/documentation/platform/agent-vault/sessions#app-sessions), apps work again without members
   connecting them again. If it was `false` for longer, members sign in from the app again.
 

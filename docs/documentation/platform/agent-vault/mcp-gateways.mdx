@@ -5,7 +5,7 @@ description: "Let apps that you don't run, such as Claude and ChatGPT, use your 
 
 An MCP gateway is one MCP server URL that apps such as Claude, ChatGPT, VS Code, and Codex connect to. Each member signs in to Infisical from the app, and the app can then call the tools of every [MCP service](/documentation/platform/agent-vault/mcp-servers) the member has in the project. The MCP gateway attaches each service's credential, so the app never holds it.
 
-Every Agent Vault project has a [managed MCP gateway](#managed-mcp-gateway) that Infisical runs, so members can connect apps without any setup. You can also [run your own MCP gateway](#run-your-own-mcp-gateway), like a [proxy](/documentation/platform/agent-vault/proxies). An MCP gateway and a proxy do different jobs:
+Every Agent Vault project has a [managed MCP gateway](#managed-mcp-gateway) that Infisical runs, so members can connect apps without any setup. You can also [run your own MCP gateway](#run-your-own-mcp-gateway), the same way you run a [proxy](/documentation/platform/agent-vault/proxies). An MCP gateway and a proxy do different jobs:
 
 - **MCP gateway:** for apps that you don't run, which sign in as a member
 - **Proxy:** for [agents that you run](/documentation/platform/agent-vault/how-it-works), which send all their traffic through it with a session token, including their calls to MCP services
@@ -19,7 +19,7 @@ To connect an app step by step, follow the [Claude, ChatGPT and other apps guide
 
 ## Managed MCP gateway
 
-The managed MCP gateway is listed first on the **MCP Gateways** page, as **Managed by Infisical**. Its MCP URL works as soon as the project exists. On Infisical Cloud, the MCP URL looks like `https://app.infisical.com/api/agent-vault/projects/<project-id>/mcp`. If you self-host Infisical, the MCP URL starts with your instance's `SITE_URL`.
+On the **MCP Gateways** page, the managed MCP gateway is the **Managed by Infisical** row. Its MCP URL works as soon as the project exists. On Infisical Cloud, the MCP URL looks like `https://app.infisical.com/api/agent-vault/projects/<project-id>/mcp`. If you self-host Infisical, the MCP URL starts with your instance's `SITE_URL`.
 
 To connect an app through it:
 
@@ -58,7 +58,7 @@ If members should connect apps only through your own MCP gateway, an admin of th
 
 While the managed MCP gateway is off:
 
-- Apps that members already connected stay connected, but each of their requests fails with a message that asks the member to have a project admin turn the MCP gateway on
+- Apps that members already connected stay connected, but each request from those apps fails with "The MCP gateway for this project is turned off. Ask a project admin to turn it on." (Claude shows "The connector's server returned an error." instead)
 - Members can't connect new apps through it, and **Connect an App** shows no MCP URL for it
 
 To turn it back on, select **Enable** on the same menu. If the managed MCP gateway was off for less than your organization's [**Session Length**](/documentation/platform/agent-vault/sessions#app-sessions), connected apps work again without members connecting them again. If it was off for longer, members sign in from the app again.
@@ -82,8 +82,6 @@ If the MCP gateway gets too many calls at once, the app gets one of these messag
 - "Too many tool calls are running for this sign-in. Try again when one finishes."
 
 On Infisical Cloud, the managed MCP gateway also limits the number of requests it accepts from each organization per minute. If your organization's apps go over that limit, the apps get "Too many requests to this MCP gateway. Try again in a minute."
-
-Try the call again a little later.
 
 ## Run your own MCP gateway
 
@@ -218,13 +216,15 @@ Each service's settings still apply:
 
 - [Allowed tools](/documentation/platform/agent-vault/mcp-servers#allowed-tools): the list leaves out tools you didn't allow, and the MCP gateway refuses calls to them (a change applies within a minute, or within one [poll interval](#settings) on your own MCP gateway)
 - [Hooks](/documentation/platform/agent-vault/hooks): the MCP gateway asks the service's hook about each tool call
-- [Member-provided credentials](/documentation/platform/agent-vault/mcp-servers#member-provided-credentials): the app uses the member's own credential. Until the member sets up the credential on the **Services** page, the managed MCP gateway leaves the service's tools out of the list, and your own MCP gateway shows one tool for the service, such as `linear__connect`, that tells the member how to set it up
+- [Member-provided credentials](/documentation/platform/agent-vault/mcp-servers#member-provided-credentials): the app uses the member's own credential, and until the member sets up the credential on the **Services** page:
+  - The managed MCP gateway leaves the service's tools out of the list
+  - Your own MCP gateway lists one tool for the service, such as `linear__connect`, that tells the member how to set up the credential
 
 ### Services you can't use
 
 MCP services that use the older HTTP+SSE transport (**SSE** in the service's **Transport**) aren't available through an MCP gateway, and the **Services** page marks them **Not Available to Apps**. HTTP API, database, and SSH services aren't available through an MCP gateway either. Agents that you run can still use all of these services through a proxy.
 
-The managed MCP gateway doesn't support MCP servers that need a protocol session. Such a server refuses requests until the client sends `initialize` and then sends back the session ID the server returned. Through the managed MCP gateway, the app doesn't get the server's tools. To use one from apps, [run your own MCP gateway](#run-your-own-mcp-gateway).
+Some MCP servers need a protocol session: they refuse requests until the client sends `initialize`, then expect the session ID they returned on every request. The managed MCP gateway doesn't support these servers, and apps that connect through it don't get the servers' tools. To use one of these servers from apps, [run your own MCP gateway](#run-your-own-mcp-gateway).
 
 ## App sessions
 

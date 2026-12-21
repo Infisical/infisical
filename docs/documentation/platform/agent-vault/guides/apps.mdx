@@ -6,7 +6,7 @@ icon: "/images/agent-vault-agents/stack-apps.svg"
 
 Apps that you don't run yourself, such as Claude, ChatGPT, or VS Code, can't send their traffic through an Agent Vault [proxy](/documentation/platform/agent-vault/proxies). Instead, they connect to an [MCP gateway](/documentation/platform/agent-vault/mcp-gateways): one MCP server URL that you add to the app. You sign in to Infisical from the app, and the app can then call the tools of every [MCP service](/documentation/platform/agent-vault/mcp-servers) you have in the project. The MCP gateway attaches each service's credential, so the app never holds it.
 
-Every Agent Vault project has a [managed MCP gateway](/documentation/platform/agent-vault/mcp-gateways#managed-mcp-gateway) that Infisical runs, so each member can [connect their app](#connect-your-app) right away. If your MCP servers are on a private network, or tool calls shouldn't pass through Infisical, [run your own MCP gateway](#run-your-own-mcp-gateway) instead. An admin of the project does this once.
+Every Agent Vault project has a [managed MCP gateway](/documentation/platform/agent-vault/mcp-gateways#managed-mcp-gateway) that Infisical runs, so each member can [connect their app](#connect-your-app) right away. If your MCP servers are on a private network, or tool calls shouldn't pass through Infisical, an admin of the project can [run your own MCP gateway](#run-your-own-mcp-gateway) instead.
 
 ## Connect your app
 
@@ -22,7 +22,7 @@ Every Agent Vault project has a [managed MCP gateway](/documentation/platform/ag
     In your Agent Vault project, go to **Services** and select **Connect an App**.
   </Step>
   <Step>
-    If the dialog shows an **MCP Gateway** picker, keep the MCP gateway the dialog picks, unless your admin told you to use another one.
+    If the dialog shows an **MCP Gateway** picker, keep the MCP gateway that the dialog picks, unless your admin told you to use another one.
   </Step>
   <Step>
     Copy the **MCP URL**.
@@ -135,8 +135,6 @@ Ask the app to use one of the services, such as listing your Linear issues. Each
 
 ## Run your own MCP gateway
 
-Skip this part if members connect through the managed MCP gateway.
-
 ### Prerequisites
 
 - The [Admin role](/documentation/platform/agent-vault/access-control#product-membership) in your Agent Vault project, in the parent organization (sub-organizations can't have MCP gateways)
@@ -170,7 +168,7 @@ Members add `<public URL>/mcp`, such as `https://mcp.acme.com/mcp`, to their app
 
 ### Step 2: Make the public URL reach the MCP gateway
 
-Apps connect to the public URL from their vendor's servers, such as Anthropic's or OpenAI's, so the public URL has to reach the MCP gateway's port from the internet, over HTTPS. With `--tls-enabled=false`, the port serves plain HTTP, so put TLS in front of it.
+Apps connect to the public URL from their vendor's servers, such as Anthropic's or OpenAI's, so the public URL has to reach the MCP gateway's port from the internet, over HTTPS. With `--tls-enabled=false`, the port serves plain HTTP. Put TLS in front of the port.
 
 <Tabs>
   <Tab title="Your own domain">
@@ -215,19 +213,19 @@ The response names the MCP URL and your Infisical instance:
 ```
 
 <Check>
-  The MCP URL is ready. Members of the project can pick the MCP gateway when they select **Connect an App** on the **Services** page, then [connect their app](#connect-your-app).
+  The MCP URL is ready. To [connect their app](#connect-your-app) through it, members of the project pick the MCP gateway in **Connect an App** on the **Services** page.
 </Check>
 
 ## Troubleshooting
 
 <AccordionGroup>
   <Accordion title="The app can't connect or reports a 404">
-    Check that you added the full MCP URL from **Connect an App**, ending in `/mcp`. If the app shows the response's message:
+    Check that you added the full MCP URL from **Connect an App**, ending in `/mcp`. If the app shows one of these messages:
 
     - **"This MCP gateway doesn't exist. Check the URL you connected.":** copy the MCP URL from **Connect an App** again and replace the one in the app
-    - **`Not found. The MCP URL is ...`:** your own MCP gateway is answering, so use the URL it names
+    - **`Not found. The MCP URL is ...`:** use the MCP URL that the message names
 
-    If you self-host Infisical and **Connect an App** no longer lists **Managed by Infisical**, your Infisical administrator [turned the managed MCP gateway off](/self-hosting/configuration/envars#param-agent-vault-managed-mcp-gateway-enabled) for the instance.
+    If you self-host Infisical and **Connect an App** no longer lists **Managed by Infisical**, your server administrator [turned the managed MCP gateway off](/self-hosting/configuration/envars#param-agent-vault-managed-mcp-gateway-enabled) for the instance. Copy the MCP URL of another MCP gateway from **Connect an App**, or ask the administrator to turn the managed MCP gateway back on.
   </Accordion>
   <Accordion title="The approval page shows an error">
     Infisical shows the reason on the page:
@@ -243,8 +241,8 @@ The response names the MCP URL and your Infisical instance:
   </Accordion>
   <Accordion title="A service is missing from the app">
     - **The service has a Not Available to Apps badge:** the service uses the older HTTP+SSE transport, which [MCP gateways don't support](/documentation/platform/agent-vault/mcp-gateways#services-you-cant-use)
-    - **The service's MCP server needs a protocol session:** the managed MCP gateway [doesn't support these servers](/documentation/platform/agent-vault/mcp-gateways#services-you-cant-use), so ask an admin of the project to run your own MCP gateway
-    - **The service's tools are missing, or the app shows only a `connect` tool for it, such as `linear__connect`:** the service needs your [personal values](/documentation/platform/agent-vault/access-bundles#set-up-your-personal-values), so set them up on the **Services** page, then reconnect the app
+    - **The service's MCP server needs a [protocol session](/documentation/platform/agent-vault/mcp-gateways#services-you-cant-use):** ask an admin of the project to [run your own MCP gateway](#run-your-own-mcp-gateway), and connect the app through it
+    - **The service's tools are missing, or the app shows only a `connect` tool for it, such as `linear__connect`:** set up your [personal values](/documentation/platform/agent-vault/access-bundles#set-up-your-personal-values) for the service on the **Services** page, then reconnect the app
   </Accordion>
   <Accordion title="The app asks you to connect again">
     The connection ended, for example because someone disconnected it or the MCP URL changed. Connect the app again.
@@ -252,12 +250,18 @@ The response names the MCP URL and your Infisical instance:
     If an admin turned off the app in the project, the approval page shows that the project doesn't allow the app when you connect again. Ask a project admin if you need it.
   </Accordion>
   <Accordion title="The MCP gateway is turned off">
-    If **Connect an App** shows "Ask a project admin to turn on the MCP gateway.", or the app reports that the MCP gateway for this project is turned off, an admin [turned off the managed MCP gateway](/documentation/platform/agent-vault/mcp-gateways#turn-the-managed-mcp-gateway-off). Ask a project admin to turn it on. Claude doesn't show this message, and reports "The connector's server returned an error." instead.
+    If an admin [turned off the managed MCP gateway](/documentation/platform/agent-vault/mcp-gateways#turn-the-managed-mcp-gateway-off), you see one of these messages:
 
-If the MCP gateway was off for less than your organization's [**Session Length**](/documentation/platform/agent-vault/sessions#app-sessions), the app works again without you connecting it again. If it was off for longer, the app asks you to sign in again.
+    - **Connect an App** shows "Ask a project admin to turn on the MCP gateway."
+    - The app reports "The MCP gateway for this project is turned off. Ask a project admin to turn it on."
+    - Claude reports "The connector's server returned an error."
+
+    Ask a project admin to turn the managed MCP gateway on. If it was off for less than your organization's [**Session Length**](/documentation/platform/agent-vault/sessions#app-sessions), the app works again without you connecting it again. If it was off for longer, the app asks you to sign in again.
   </Accordion>
   <Accordion title="The app reports that the MCP gateway is busy or the server is unavailable">
-    Too many tool calls are running at once, or the MCP gateway can't reach Infisical right now. Try again in a moment. The managed MCP gateway also has [limits on each tool call](/documentation/platform/agent-vault/mcp-gateways#limits).
+    Too many tool calls are running at once, or the MCP gateway can't reach Infisical right now. Try again in a moment.
+
+    If the app reports that it couldn't reach a service's MCP server, the MCP server may be down, or the tool call may have gone over the managed MCP gateway's [limits](/documentation/platform/agent-vault/mcp-gateways#limits).
   </Accordion>
 </AccordionGroup>
 
