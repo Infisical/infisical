@@ -1,9 +1,9 @@
+import { getAccessRequestState } from "@app/helpers/accessApprovalRequest";
 import type { TAccessApprovalRequest } from "@app/hooks/api/accessApproval/types";
 import {
   ApprovalStatus,
   type TSecretApprovalRequest
 } from "@app/hooks/api/secretApprovalRequest/types";
-import { getAccessRequestState } from "@app/pages/secret-manager/SecretApprovalsPage/components/AccessApprovalRequest/AccessApprovalRequest.utils";
 
 import { useV4Adapter } from "../data/adapters";
 import type { V4QueryResult } from "../data/contract";

@@ -5,6 +5,17 @@ Read before changing scan triggers, `secret-scanning-v2-queue.ts`, findings, or 
 - A scan's `trigger` (`SecretScanningScanTrigger`) records what started it, separate from `type` (`historical` /
   `realtime`). `metadata` (jsonb) holds trigger-specific data, is parsed by trigger, and is never returned raw by
   the API.
+- Queueing a full scan never calls the provider. `queueDataSourceFullScan` runs in the request and reads only the
+  data source's own resources, because listing everything a connection can access (`listRawResources`) outlasts the
+  request timeout on a large account. The scan job asks the provider for its one resource (`getResourceName`): it
+  saves a rename there. For a scan queued from the data source's resources (`trigger` manual or resources-added) the
+  job passes `applyListFilters`, and `getResourceName` then returns nothing for a resource `listRawResources` would
+  leave out (GitLab: archived, outside the group, the user is no longer a member, or not the single project the data
+  source is configured for), so the job closes the scan
+  without a clone, a retry or an alert. Keep the two in step: a filter added to a provider's list belongs in its
+  `getResourceName` too. Don't take a lookup that succeeds as proof the resource is in scope: a GitHub installation
+  token reads every public repository, so the GitHub lookup also checks the repository's installation. The first scan of a resource a push added runs without those filters, because a GitLab group
+  webhook also delivers subgroup projects, which the group's project list leaves out.
 - `secret-scanning-v2-queue.ts` stays provider-agnostic. Provider behavior goes behind optional hooks on the data
   source factory (`getRealtimeScanReport` / `getScanReport` for reporting a scan back, `processEvent` for webhook
   events beyond pushes), never behind a provider check in the queue.

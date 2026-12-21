@@ -13,6 +13,7 @@ import {
   AgentVaultTrafficPolicy
 } from "../agent-vault/agent-vault-enums";
 import { isNativeServiceType } from "../agent-vault/agent-vault-native-config-schemas";
+import { parseStoredResponseMasking } from "../agent-vault/agent-vault-response-masking-schemas";
 import {
   getAgentVaultServiceType,
   getServiceServerUrl,
@@ -42,6 +43,8 @@ export type TSessionServiceFacts = {
   allowedMethods: string[] | null;
   allowedPathPrefixes: string[] | null;
   allowedTools: string[] | null;
+  // The proxy replaces some values in the service's responses with [MASKED].
+  responsesMasked: boolean;
   credential: TSessionServiceCredential;
   customHeaderNames: string[];
   substitutions: { placeholder: string; surfaces: string[] }[];
@@ -74,6 +77,7 @@ export type TSessionServiceDescription = {
   allowedMethods: string[] | null;
   allowedPathPrefixes: string[] | null;
   allowedTools: string[] | null;
+  responsesMasked: boolean;
   howToUse: string;
 };
 
@@ -209,8 +213,13 @@ const howToUse = (
   if (isNativeServiceType(service.type)) {
     const { label } = getAgentVaultServiceType(service.type);
     const kind = service.type === AgentVaultServiceType.Ssh ? `${label} server` : `${label} database`;
+    // ClickHouse has an HTTP interface of its own, which the agent also reaches through the local port.
+    const reach =
+      service.type === AgentVaultServiceType.Clickhouse
+        ? "reached only through a local port, its HTTP interface included"
+        : "not reachable over HTTP";
     parts.push(
-      `${kind}, not reachable over HTTP. Run infisical agent-vault connect ${service.name} and leave it running: it prints a local address on 127.0.0.1 and an example command. Point your client at that address with any username and no password: the proxy logs in with the service's account.`
+      `${kind}, ${reach}. Run infisical agent-vault connect ${service.name} and leave it running: it prints a local address on 127.0.0.1 and an example command. Point your client at that address with any username and no password: the proxy logs in with the service's account.`
     );
   } else if (service.type === AgentVaultServiceType.Mcp) {
     const transport = description.transport ?? AgentVaultMcpTransport.StreamableHttp;
@@ -252,6 +261,14 @@ const howToUse = (
     parts.push(`Only paths starting with ${description.allowedPathPrefixes.join(", ")} are allowed.`);
   }
   if (description.allowedTools) parts.push(`Only these tools can be called: ${description.allowedTools.join(", ")}.`);
+  if (description.responsesMasked) {
+    parts.push(
+      "The proxy replaces some values in this service's responses with [MASKED] before you see them. The real values can't be recovered, so don't ask for them another way."
+    );
+    parts.push(
+      "A proxy on an older Infisical CLI can't mask responses, so it refuses every request to this service, saying the request's method isn't allowed. If that happens, ask the user to upgrade the Infisical CLI where the proxy runs."
+    );
+  }
   return parts.join(" ");
 };
 
@@ -283,7 +300,8 @@ export const describeSessionService = (
       ? sortedUnique(service.allowedMethods.map((method) => method.trim().toUpperCase()))
       : null,
     allowedPathPrefixes: service.allowedPathPrefixes,
-    allowedTools: service.allowedTools ? sortedUnique(service.allowedTools) : null
+    allowedTools: service.allowedTools ? sortedUnique(service.allowedTools) : null,
+    responsesMasked: service.responsesMasked
   };
   return { ...description, howToUse: howToUse(service, description, onBehalfOfUser) };
 };
@@ -443,6 +461,7 @@ export const toBundleServiceFacts = (
     allowedMethods: row.allowedMethods,
     allowedPathPrefixes: row.allowedPathPrefixes,
     allowedTools: row.allowedTools,
+    responsesMasked: parseStoredResponseMasking(row.responseMasking) !== null,
     credential,
     customHeaderNames: context.customHeaderNames,
     substitutions: context.substitutions,

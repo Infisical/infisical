@@ -1,5 +1,5 @@
 import { auditLogStreamOutboxTuning } from "e2e-test/fakes/audit-log-stream-outbox-constants";
-import { fakeAwsConnection } from "e2e-test/fakes/aws-connection-fns";
+import { fakeAwsConnection } from "e2e-test/fakes/aws-client";
 import { fakeIamUserSecret } from "e2e-test/fakes/aws-iam-user-secret-rotation-fns";
 import { fakeDefaultStorage } from "e2e-test/fakes/object-storage-default-fns";
 import { fakeS3Bucket } from "e2e-test/fakes/s3";

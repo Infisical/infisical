@@ -5,6 +5,7 @@ import { Cluster, Redis } from "ioredis";
 import { TUsers } from "@app/db/schemas";
 import { TAgentVaultAccessService, TAgentVaultUsageService } from "@app/domains/agent-vault/agent-vault/ce/module";
 import type { TBlocklistService } from "@app/domains/domains";
+import { TProviderLookups } from "@app/domains/platform/app-connections/ce/module";
 import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
 import { TGatewayReadService } from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
@@ -20,6 +21,7 @@ import { TSecretAccessApprovalPolicyServiceFactory } from "@app/ee/services/acce
 import { TSecretAccessApprovalRequestServiceFactory } from "@app/ee/services/access-approval-request/access-approval-request-service";
 import { TAgentProxyCaServiceFactory } from "@app/ee/services/agent-proxy-ca/agent-proxy-ca-service";
 import { TAgentVaultAccessBundleServiceFactory } from "@app/ee/services/agent-vault-access-bundle/agent-vault-access-bundle-service";
+import { TAgentVaultAllowedAppsServiceFactory } from "@app/ee/services/agent-vault-allowed-apps/agent-vault-allowed-apps-service";
 import { TAgentVaultDelegationServiceFactory } from "@app/ee/services/agent-vault-delegation/agent-vault-delegation-service";
 import { TAgentVaultFreeUsageNoticeServiceFactory } from "@app/ee/services/agent-vault-free-usage-notice/agent-vault-free-usage-notice-service";
 import { TAgentVaultGrantServiceFactory } from "@app/ee/services/agent-vault-grant/agent-vault-grant-service";
@@ -102,10 +104,7 @@ import { RateLimitConfiguration } from "@app/server/config/rateLimiter";
 import { TAuthMode } from "@app/server/plugins/auth/inject-identity";
 import { TIdentityLoginRateLimit } from "@app/server/plugins/identity-login-rate-limit";
 import { TSecretsOrgBudget } from "@app/server/plugins/secrets-org-budget";
-import { TAiServiceFactory } from "@app/services/ai/ai-service";
 import { TAnnouncementServiceFactory } from "@app/services/announcement/announcement-service";
-import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
-import { TAppConnectionCredentialRotationServiceFactory } from "@app/services/app-connection/credential-rotation";
 import { TApprovalPolicyServiceFactory } from "@app/services/approval-policy/approval-policy-service";
 import { TAuthSignupFactory } from "@app/services/auth/auth-signup-service";
 import { TCertManagerExportServiceFactory } from "@app/services/cert-manager-export/cert-manager-export-service";
@@ -338,6 +337,8 @@ declare module "fastify" {
     secretChangeRequest: TSecretChangeRequestServiceFactory;
     scimUserChange: TScimUserChangeServiceFactory;
     auditLog: TAuditLogServiceFactory;
+    // Legacy routers only. App Connections routers get their services passed in.
+    appConnectionProviders: TProviderLookups;
     auditLogAiFilter: TAuditLogAiFilterServiceFactory;
     auditLogRecorderService: TAuditLogRecorderService;
     auditLogStream: TAuditLogStreamServiceFactory;
@@ -368,6 +369,7 @@ declare module "fastify" {
     agentVaultProxy: TAgentVaultProxyServiceFactory;
     agentVaultMcpEndpoint: TAgentVaultMcpEndpointServiceFactory;
     agentVaultMcpGateway: TAgentVaultMcpGatewayServiceFactory;
+    agentVaultAllowedApps: TAgentVaultAllowedAppsServiceFactory;
     agentVaultAccessService: TAgentVaultAccessService;
     projectManagement: TProjectManagementService;
     agentVaultUsageService: TAgentVaultUsageService;
@@ -414,7 +416,6 @@ declare module "fastify" {
     iacIntegrations: TIacIntegrationsService;
     cmek: TCmekServiceFactory;
     migration: TExternalMigrationServiceFactory;
-    appConnection: TAppConnectionServiceFactory;
     hsmConnector: THsmConnectorServiceFactory;
     secretSync: TSecretSyncServiceFactory;
     kmip: TKmipServiceFactory;
@@ -466,10 +467,8 @@ declare module "fastify" {
     subOrganization: TSubOrgServiceFactory;
     pkiAlertV2: TPkiAlertV2ServiceFactory;
     approvalPolicy: TApprovalPolicyServiceFactory;
-    ai: TAiServiceFactory;
     delegatedApproval: TDelegatedApprovalServiceFactory;
     delegatedApprovalCallback: TDelegatedApprovalCallbackServiceFactory;
-    appConnectionCredentialRotation: TAppConnectionCredentialRotationServiceFactory;
     caSigningConfig: TCaSigningConfigServiceFactory;
     caAutoRenewalQueue: TCaAutoRenewalQueueFactory;
   }

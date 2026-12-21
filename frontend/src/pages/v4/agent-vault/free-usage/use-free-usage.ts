@@ -14,11 +14,9 @@ import { analytics, AnalyticsEvent } from "@app/lib/analytics";
 import { useV4Adapter, useV4Mode } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import { orgHref } from "../../links";
-import { useResolveV4Href } from "../../resolveV4Href";
 
 export const useAgentVaultFreeUsage = (orgId: string, paywallKey: string, enabled = true) => {
   const mode = useV4Mode();
-  const resolve = useResolveV4Href();
   const { organization } = useV4Session();
   const { data: access } = useV4Adapter("agentVaultSettings").useAccess(orgId, enabled);
   const { data: orgPermission } = useV4Adapter("access").useOrgPermission({ orgId });
@@ -59,7 +57,7 @@ export const useAgentVaultFreeUsage = (orgId: string, paywallKey: string, enable
       upgradeProduct: BillingProduct.AgentVault,
       upgradeReturnPath: buildUpgradeReturnPath(window.location)
     });
-    window.location.assign(resolve(orgHref(orgId, `/billing?${search.toString()}`)));
+    window.location.assign(orgHref(orgId, `/billing?${search.toString()}`));
   };
 
   return {

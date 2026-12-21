@@ -1,4 +1,9 @@
 import type { TDomains } from "@app/domains/domains";
+import { registerOrgAiConfigRouter } from "@app/domains/platform/ai/ce/module";
+import {
+  APP_CONNECTION_REGISTER_ROUTER_MAP,
+  registerAppConnectionRouter
+} from "@app/domains/platform/app-connections/ce/module";
 import {
   registerAliCloudAuthRouter,
   registerAwsAuthRouter,
@@ -45,13 +50,10 @@ import {
 } from "@app/domains/platform/user-accounts/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError } from "@app/lib/errors";
+import { domainTelemetryRecorder } from "@app/server/lib/telemetry";
 import { withRoutePrefix } from "@app/server/lib/with-route-prefix";
 import { injectCertManagerProjectId } from "@app/server/plugins/inject-cert-manager-project-id";
 import { buildMachineIdentitiesRouterDeps } from "@app/server/routes/machine-identities-router-deps";
-import {
-  APP_CONNECTION_REGISTER_ROUTER_MAP,
-  registerAppConnectionRouter
-} from "@app/server/routes/v1/app-connection-routers";
 import { registerCmekRouter } from "@app/server/routes/v1/cmek-router";
 import { registerDashboardRouter } from "@app/server/routes/v1/dashboard-router";
 import { registerSecretSyncRouter, SECRET_SYNC_REGISTER_ROUTER_MAP } from "@app/server/routes/v1/secret-sync-routers";
@@ -102,7 +104,6 @@ import { registerIntegrationAuthRouter } from "./integration-auth-router";
 import { registerIntegrationRouter } from "./integration-router";
 import { registerInviteOrgRouter } from "./invite-org-router";
 import { registerOidcIssuerRouter } from "./oidc-issuer-router";
-import { registerOrgAiConfigRouter } from "./organization-ai-config-router";
 import { registerOrganizationMembershipsRouter } from "./organization-memberships-router";
 import { registerOrgRouter } from "./organization-router";
 import { registerOrganizationsEeRouters } from "./organizations-ee-routers";
@@ -203,7 +204,10 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
       await orgRouter.register(registerIncidentContactRouter, {
         incidentContactsService: domains.orgManagement.incidentContactsService
       });
-      await orgRouter.register(registerOrgAiConfigRouter);
+      await orgRouter.register(registerOrgAiConfigRouter, {
+        orgAiConfigService: domains.ai.orgAiConfigService,
+        auditLogRecorderService: domains.auditLog.auditLogRecorderService
+      });
       await orgRouter.register(registerOrgIdentityRouter, machineIdentitiesRouterDeps);
       await orgRouter.register(registerIdentityOrgMembershipRouter, {
         identityOrgMembershipService: domains.orgManagement.identityOrgMembershipService,
@@ -466,15 +470,26 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
 
   await server.register(
     async (appConnectionRouter) => {
+      const appConnectionServices = {
+        appConnectionsService: domains.appConnections.appConnectionsService,
+        connectionAccessService: domains.appConnections.connectionAccessService,
+        providers: domains.appConnections.providerLookups,
+        providerRegistry: domains.appConnections.providerRegistry,
+        auditLogRecorderService: domains.auditLog.auditLogRecorderService,
+        telemetry: domainTelemetryRecorder(() => server.services.telemetry)
+      };
+
       // register generic app connection endpoints
-      await appConnectionRouter.register(registerAppConnectionRouter);
+      await appConnectionRouter.register((genericRouter: FastifyZodProvider) =>
+        registerAppConnectionRouter(genericRouter, appConnectionServices)
+      );
 
       // register service specific endpoints (app-connections/aws, app-connections/github, etc.)
       // routes are registered on the shared context with the destination baked into the URL —
       // a register({ prefix }) per destination would create hundreds of encapsulated contexts
       // and overflow the call stack during Fastify's onReady boot walk
       for await (const [app, router] of Object.entries(APP_CONNECTION_REGISTER_ROUTER_MAP)) {
-        await router(withRoutePrefix(appConnectionRouter, `/${app}`));
+        await router(withRoutePrefix(appConnectionRouter, `/${app}`), appConnectionServices);
       }
     },
     { prefix: "/app-connections" }

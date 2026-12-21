@@ -1019,7 +1019,10 @@ describe("Agent Vault V1 Router", async () => {
 
   describe("access bundles", async () => {
     test("reading a bundle by ID names its project, which the URL doesn't carry", async () => {
-      const projectId = await createAgentVaultProject({ authToken: jwtAuthToken, name: `av-bundle-project-${Date.now()}` });
+      const projectId = await createAgentVaultProject({
+        authToken: jwtAuthToken,
+        name: `av-bundle-project-${Date.now()}`
+      });
       try {
         const created = await injectRaw("POST", "/api/v1/agent-vault/access-bundles", { projectId, name: "elsewhere" });
         expect(created.statusCode, created.payload).toBe(200);
@@ -1755,14 +1758,25 @@ describe("Agent Vault V1 Router", async () => {
       expect(read.accessBundle.services.map((service) => service.id).sort()).toEqual(
         [mcp.id, (http.json().service as { id: string }).id].sort()
       );
+      // The response schema strips fields it doesn't list, so these check the route as well as the service.
+      for (const service of read.accessBundle.services) {
+        expect(service.accessBundles).toEqual([{ id: bundle.id, name: "read-back" }]);
+        expect(service.accessCounts).toEqual({
+          users: expect.any(Number),
+          groups: expect.any(Number),
+          machineIdentities: expect.any(Number)
+        });
+        expect(service.directGrantCounts).toEqual({ users: 0, groups: 0, machineIdentities: 0 });
+      }
 
       await Promise.all(
         read.accessBundle.services.map(async ({ id, accessBundleId, credential, createdAt, updatedAt, ...fields }) => {
           const res = await inject("PATCH", `/api/v1/agent-vault/services/${id}`, fields);
           expect(res.statusCode).toBe(200);
           const { service } = res.json() as { service: TReadService };
-          // Only the bundle read carries the caller's own personal values, so the update doesn't echo them.
-          const { personalValues, ...written } = fields;
+          // Only the bundle read carries the caller's own personal values and who can reach the service, so the
+          // update doesn't echo them.
+          const { personalValues, accessCounts, directGrantCounts, ...written } = fields;
           expect(service).toMatchObject(written);
         })
       );
@@ -2042,7 +2056,10 @@ describe("Agent Vault V1 Router", async () => {
           name: `av-retiring-${Date.now()}`
         });
         try {
-          await run(agentVaultRequester(jwtAuthToken, () => projectId), projectId);
+          await run(
+            agentVaultRequester(jwtAuthToken, () => projectId),
+            projectId
+          );
         } finally {
           await deleteAgentVaultProject({ authToken: jwtAuthToken, projectId });
         }
@@ -7939,7 +7956,7 @@ describe("Agent Vault V1 Router", async () => {
             }
           ]
         };
-        const mintFor = (onBehalfOf: Record<string, string>) =>
+        const mintWithInlineSkill = (onBehalfOf: Record<string, string>) =>
           bot.as("POST", sessionsUrl, { skills: [inlineSkill], onBehalfOf });
         try {
           await grantBundle(bundle.id, { userIds: [alice.userId] });
@@ -7947,10 +7964,10 @@ describe("Agent Vault V1 Router", async () => {
 
           // A member of Agent Vault, an org member outside it, and no one at all read the same.
           const replies = await Promise.all([
-            mintFor({ userId: alice.userId }),
-            mintFor({ userId: outsider.userId }),
-            mintFor({ userId: crypto.randomUUID() }),
-            mintFor({ userEmail: `obo-ski-probe-nobody-${stamp}@example.com` })
+            mintWithInlineSkill({ userId: alice.userId }),
+            mintWithInlineSkill({ userId: outsider.userId }),
+            mintWithInlineSkill({ userId: crypto.randomUUID() }),
+            mintWithInlineSkill({ userEmail: `obo-ski-probe-nobody-${stamp}@example.com` })
           ]);
           replies.forEach((reply) => {
             expect(reply.statusCode).toBe(400);
@@ -7961,7 +7978,7 @@ describe("Agent Vault V1 Router", async () => {
 
           // Once the identity holds a bundle, the same request starts the session.
           await grantBundle(bundle.id, { machineIdentityIds: [bot.id] });
-          const minted = await mintFor({ userId: alice.userId });
+          const minted = await mintWithInlineSkill({ userId: alice.userId });
           expect(minted.statusCode, minted.payload).toBe(200);
           expect(
             (minted.json().session.skills as { name: string; isInline: boolean }[]).map((skill) => skill.name)
@@ -11693,6 +11710,111 @@ describe("Agent Vault V1 Router", async () => {
       }
     });
 
+    test("an admin's service reads count each kind of direct grant, and a member's leave the counts out", async () => {
+      const service = await createLooseService("dg-counts", { type: "bearer", value: "sk-dg-counts" });
+      const untouched = await createLooseService("dg-counts-none", { type: "bearer", value: "sk-dg-counts-none" });
+      const first = await createMemberUser("dg-counts-a");
+      const second = await createMemberUser("dg-counts-b");
+      const group = await createProjectGroup(agentVaultProjectId, "dg-counts", ProjectMembershipRole.Member);
+      const identity = await createMemberIdentity(`dg-counts-${Date.now()}`);
+      try {
+        const granted = await inject("POST", serviceMembersUrl(service.id), {
+          userIds: [first.userId, second.userId],
+          groupIds: [group.id],
+          machineIdentityIds: [identity.id]
+        });
+        expect(granted.statusCode, granted.payload).toBe(200);
+
+        const res = await inject("GET", `${servicesUrl}?search=dg-counts&limit=100`);
+        expect(res.statusCode, res.payload).toBe(200);
+        const rows = res.json().services as { id: string; directGrantCounts?: unknown }[];
+        expect(rows.find((row) => row.id === service.id)?.directGrantCounts).toEqual({
+          users: 2,
+          groups: 1,
+          machineIdentities: 1
+        });
+        expect(rows.find((row) => row.id === untouched.id)?.directGrantCounts).toEqual({
+          users: 0,
+          groups: 0,
+          machineIdentities: 0
+        });
+        const read = await inject("GET", `${servicesUrl}/${service.id}`);
+        expect(read.json().service.directGrantCounts).toEqual({ users: 2, groups: 1, machineIdentities: 1 });
+
+        const own = await first.as("GET", `${servicesUrl}?search=dg-counts&limit=100`);
+        expect(own.statusCode, own.payload).toBe(200);
+        const ownRow = (own.json().services as { id: string }[]).find((row) => row.id === service.id);
+        expect(ownRow).toBeDefined();
+        expect(ownRow).not.toHaveProperty("directGrantCounts");
+        expect((await first.as("GET", `${servicesUrl}/${service.id}`)).json().service).not.toHaveProperty(
+          "directGrantCounts"
+        );
+
+        expect(
+          (await inject("DELETE", serviceMembersUrl(service.id), { userIds: [second.userId] })).statusCode
+        ).toBe(200);
+        expect((await inject("GET", `${servicesUrl}/${service.id}`)).json().service.directGrantCounts).toEqual({
+          users: 1,
+          groups: 1,
+          machineIdentities: 1
+        });
+      } finally {
+        await identity.cleanup();
+        await group.cleanup();
+        await deleteUsers([first.userId, second.userId]);
+      }
+    });
+
+    test("an admin's service reads count everyone who can use it, directly or through a bundle, once each", async () => {
+      const service = await createLooseService("acc-counts", { type: "bearer", value: "sk-acc-counts" });
+      const bundle = await createAccessBundle(`acc-counts-${Date.now()}`);
+      const direct = await createMemberUser("acc-counts-a");
+      const both = await createMemberUser("acc-counts-b");
+      const group = await createProjectGroup(agentVaultProjectId, "acc-counts", ProjectMembershipRole.Member);
+      try {
+        expect(
+          (await inject("POST", `/api/v1/agent-vault/access-bundles/${bundle.id}/services`, { serviceIds: [service.id] }))
+            .statusCode
+        ).toBe(200);
+        expect(
+          (await inject("POST", serviceMembersUrl(service.id), { userIds: [direct.userId, both.userId] })).statusCode
+        ).toBe(200);
+        expect(
+          (
+            await inject("POST", `/api/v1/agent-vault/access-bundles/${bundle.id}/members`, {
+              userIds: [both.userId],
+              groupIds: [group.id]
+            })
+          ).statusCode
+        ).toBe(200);
+
+        const read = (await inject("GET", `${servicesUrl}/${service.id}`)).json().service;
+        expect(read.directGrantCounts).toEqual({ users: 2, groups: 0, machineIdentities: 0 });
+        // The admin who created the bundle is one of its members, so it counts alongside the two granted users.
+        expect(read.accessCounts).toEqual({ users: 3, groups: 1, machineIdentities: 0 });
+        const rows = (await inject("GET", `${servicesUrl}?search=acc-counts&limit=100`)).json().services as {
+          id: string;
+          accessCounts?: unknown;
+        }[];
+        expect(rows.find((row) => row.id === service.id)?.accessCounts).toEqual({ users: 3, groups: 1, machineIdentities: 0 });
+
+        const own = (await direct.as("GET", `${servicesUrl}/${service.id}`)).json().service;
+        expect(own).not.toHaveProperty("accessCounts");
+
+        expect(
+          (await inject("DELETE", `/api/v1/agent-vault/access-bundles/${bundle.id}/services/${service.id}`)).statusCode
+        ).toBe(200);
+        expect((await inject("GET", `${servicesUrl}/${service.id}`)).json().service.accessCounts).toEqual({
+          users: 2,
+          groups: 0,
+          machineIdentities: 0
+        });
+      } finally {
+        await group.cleanup();
+        await deleteUsers([direct.userId, both.userId]);
+      }
+    });
+
     test("a member granted a skill on its own lists it and gets it in a session, until the grant goes", async () => {
       const skill = await createSkill("dg-release-notes");
       const member = await createMemberUser("dg-skill");
@@ -11986,9 +12108,7 @@ describe("Agent Vault V1 Router", async () => {
         });
 
         // An admin who also holds a direct grant still shows as an admin in the granted list.
-        expect(
-          (await inject("POST", serviceMembersUrl(service.id), { userIds: [seedData1.id] })).statusCode
-        ).toBe(200);
+        expect((await inject("POST", serviceMembersUrl(service.id), { userIds: [seedData1.id] })).statusCode).toBe(200);
         expect((await rowsOf(`${serviceMembersUrl(service.id)}?limit=100`)).get(seedData1.id)?.isAdmin).toBe(true);
 
         // A group whose project role has expired no longer gives its members the service.
@@ -12052,8 +12172,11 @@ describe("Agent Vault V1 Router", async () => {
         testDb("agent_vault_personal_values").where({ serviceId: service.id, userId: member.userId });
       try {
         expect(
-          (await inject("POST", `/api/v1/agent-vault/access-bundles/${bundle.id}/members`, { userIds: [member.userId] }))
-            .statusCode
+          (
+            await inject("POST", `/api/v1/agent-vault/access-bundles/${bundle.id}/members`, {
+              userIds: [member.userId]
+            })
+          ).statusCode
         ).toBe(200);
         expect((await inject("POST", serviceMembersUrl(service.id), { userIds: [member.userId] })).statusCode).toBe(
           200
@@ -12854,6 +12977,141 @@ describe("Agent Vault V1 Router", async () => {
       const res = await injectRaw("GET", "/api/v1/agent-vault/settings/access");
       expect(res.statusCode).toBe(200);
       expect(res.json()).toEqual({ access: { state: "self-hosted", allowed: true, freeUsage: null, warn: false } });
+    });
+  });
+
+  describe("allowed apps", async () => {
+    const ALLOWED_APPS_URL = "/api/v1/agent-vault/settings/allowed-apps";
+    const CLAUDE = "https://claude.ai/oauth/mcp-oauth-client-metadata";
+    const CHATGPT = "https://chatgpt.com/oauth/abc/client.json";
+    const MYBOT = "https://mybot.dev/client.json";
+    const ALL_KNOWN = { claude: true, "claude-code": true, chatgpt: true, codex: true, vscode: true };
+
+    const tokenSessionIds: string[] = [];
+
+    beforeEach(async () => {
+      await testDb("agent_vault_allowed_app_configs").where({ projectId: agentVaultProjectId }).del();
+    });
+
+    // Later tests list the project's sessions, so the app sessions made here go with their sign-ins.
+    afterAll(async () => {
+      await testDb("agent_vault_sessions").whereIn("oauthTokenSessionId", tokenSessionIds).del();
+      await testDb("auth_token_sessions").whereIn("id", tokenSessionIds).del();
+      await testDb("agent_vault_allowed_app_configs").where({ projectId: agentVaultProjectId }).del();
+    });
+
+    // An app's sign-in as the OAuth Server and recordSignIn leave it, without going through an app.
+    const connectApp = async (oauthClientId: string) => {
+      const [tokenSession] = (await testDb("auth_token_sessions")
+        .insert({ userId: seedData1.id, ip: "127.0.0.1", lastUsed: new Date() })
+        .returning("id")) as { id: string }[];
+      tokenSessionIds.push(tokenSession.id);
+      const [session] = (await testDb("agent_vault_sessions")
+        .insert({
+          projectId: agentVaultProjectId,
+          userId: seedData1.id,
+          actorType: "user",
+          actorName: "e2e",
+          source: "app",
+          tokenHash: null,
+          oauthTokenSessionId: tokenSession.id,
+          oauthClientId,
+          oauthClientName: "App",
+          serviceScope: "all"
+        })
+        .returning("id")) as { id: string }[];
+      return session.id;
+    };
+    const isRevoked = async (id: string) =>
+      Boolean(((await testDb("agent_vault_sessions").where({ id }).first()) as { revokedAt: Date | null }).revokedAt);
+
+    test("with nothing saved, every app is allowed", async () => {
+      const res = await inject("GET", ALLOWED_APPS_URL);
+      expect(res.statusCode, res.payload).toBe(200);
+      expect(res.json()).toEqual({
+        allowedApps: {
+          apps: [
+            { key: "claude", name: "Claude", allowed: true },
+            { key: "claude-code", name: "Claude Code", allowed: true },
+            { key: "chatgpt", name: "ChatGPT", allowed: true },
+            { key: "codex", name: "Codex", allowed: true },
+            { key: "vscode", name: "VS Code", allowed: true }
+          ],
+          allowOtherApps: true
+        }
+      });
+    });
+
+    test("the first save stores every recognized app, and turns off only what it names", async () => {
+      const res = await inject("PATCH", ALLOWED_APPS_URL, { apps: { chatgpt: false } });
+      expect(res.statusCode, res.payload).toBe(200);
+      expect(res.json().allowedApps.apps).toContainEqual({ key: "chatgpt", name: "ChatGPT", allowed: false });
+      const row = (await testDb("agent_vault_allowed_app_configs")
+        .where({ projectId: agentVaultProjectId })
+        .first()) as {
+        apps: Record<string, boolean>;
+        allowOtherApps: boolean;
+      };
+      expect(row.apps).toEqual({ ...ALL_KNOWN, chatgpt: false });
+      expect(row.allowOtherApps).toBe(true);
+    });
+
+    test("turning apps off revokes their connections and leaves the rest, and is audited with what it changed and disconnected", async () => {
+      const { auditLog } = (
+        globalThis as unknown as {
+          testServices: { auditLog: { createAuditLog: (dto: { event: unknown }) => Promise<void> } };
+        }
+      ).testServices;
+      const claude = await connectApp(CLAUDE);
+      const chatgpt = await connectApp(CHATGPT);
+      const mybot = await connectApp(MYBOT);
+
+      const auditLogs = vi.spyOn(auditLog, "createAuditLog");
+      try {
+        const res = await inject("PATCH", ALLOWED_APPS_URL, { apps: { chatgpt: false }, allowOtherApps: false });
+        expect(res.statusCode, res.payload).toBe(200);
+        expect(auditLogs).toHaveBeenCalledWith(
+          expect.objectContaining({
+            event: {
+              type: "agent-vault-allowed-apps-update",
+              metadata: { apps: { chatgpt: false }, allowOtherApps: false, disconnectedAppSessionCount: 2 }
+            }
+          })
+        );
+
+        auditLogs.mockClear();
+        const again = await inject("PATCH", ALLOWED_APPS_URL, { apps: { chatgpt: false }, allowOtherApps: false });
+        expect(again.statusCode, again.payload).toBe(200);
+        expect(auditLogs).not.toHaveBeenCalledWith(
+          expect.objectContaining({ event: expect.objectContaining({ type: "agent-vault-allowed-apps-update" }) })
+        );
+      } finally {
+        auditLogs.mockRestore();
+      }
+
+      expect(await isRevoked(chatgpt)).toBe(true);
+      expect(await isRevoked(mybot)).toBe(true);
+      expect(await isRevoked(claude)).toBe(false);
+    });
+
+    test("a body with no switch, an empty apps map or an app it doesn't recognize is refused", async () => {
+      for (const body of [{}, { apps: {} }, { apps: { copilot: false } }, { apps: { claude: "no" } }]) {
+        const res = await inject("PATCH", ALLOWED_APPS_URL, body);
+        expect(res.statusCode, JSON.stringify(body)).toBe(422);
+      }
+      expect(await testDb("agent_vault_allowed_app_configs").where({ projectId: agentVaultProjectId }).first()).toBe(
+        undefined
+      );
+    });
+
+    test("a member can neither read nor change allowed apps", async () => {
+      const member = await createMemberIdentity(`allowed-apps-member-${Date.now()}`);
+      try {
+        expect((await member.as("GET", ALLOWED_APPS_URL)).statusCode).toBe(403);
+        expect((await member.as("PATCH", ALLOWED_APPS_URL, { allowOtherApps: false })).statusCode).toBe(403);
+      } finally {
+        await member.cleanup();
+      }
     });
   });
 

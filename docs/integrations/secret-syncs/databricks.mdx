@@ -7,6 +7,9 @@ description: "Learn how to configure a Databricks Sync for Infisical."
 
 import ConfigureServicePrincipal from "/snippets/app-connections/databricks/configure-service-principal.mdx";
 import ConnectionFormFields from "/snippets/app-connections/databricks/form-fields.mdx";
+import SyncDeletionAgentNote from "/snippets/integrations/secret-syncs/deletion-agent-note.mdx";
+
+<SyncDeletionAgentNote />
 
 A Databricks Secret Sync pushes secrets from Infisical into a [Databricks secret scope](https://docs.databricks.com/en/security/secrets/secret-scopes.html) that jobs and notebooks in the workspace can read.
 
@@ -50,7 +53,7 @@ Create a service principal Infisical can use to reach the workspace.
         - **Secret Path**: The folder path to retrieve secrets from.
 
         <Tip>
-            If you need to sync secrets from multiple folder locations, check out [secret imports](/documentation/platform/secret-reference#secret-imports).
+            The sync sends every secret at the secret path, including secrets the folder imports. To send only some secrets, [give the destination its own folder](/integrations/secret-syncs/overview#secrets-a-sync-sends).
         </Tip>
 
         Then select **Next** to configure the sync's destination.

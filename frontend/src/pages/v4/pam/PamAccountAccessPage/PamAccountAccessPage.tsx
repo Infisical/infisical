@@ -18,7 +18,7 @@ import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { accountHosts, browserUnavailableReason } from "../PamAccountsPage/launch-command";
 import { CliCommand } from "../PamAccountsPage/launch-session";
-import { SessionAccessGate } from "./access-gate";
+import { DevicePostureGate, SessionAccessGate } from "./access-gate";
 import { AwsConsoleAccess } from "./aws-console-access";
 import { DataExplorer } from "./data-explorer/data-explorer";
 import { RemoteDesktopLauncher } from "./remote-desktop-session";
@@ -86,8 +86,18 @@ const AccountAccess = () => {
       </Empty>
     );
   }
-  if (account.accountType === PamAccountType.AwsIam) return <AwsConsoleAccess account={account} />;
-  if (account.accountType === PamAccountType.SSH) return <TerminalSession account={account} />;
+  if (account.accountType === PamAccountType.AwsIam)
+    return (
+      <DevicePostureGate account={account}>
+        <AwsConsoleAccess account={account} />
+      </DevicePostureGate>
+    );
+  if (account.accountType === PamAccountType.SSH)
+    return (
+      <DevicePostureGate account={account}>
+        <TerminalSession account={account} />
+      </DevicePostureGate>
+    );
 
   return (
     <SessionAccessGate account={account}>

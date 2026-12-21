@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TFireworksConnection } from "@app/services/app-connection/fireworks";
+import { TFireworksConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   CreateFireworksApiKeyRotationSchema,

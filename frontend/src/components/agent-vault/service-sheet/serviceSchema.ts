@@ -8,12 +8,19 @@ import {
 import { agentVaultServiceDescriptionSchema } from "@app/helpers/agentVaultDescription";
 import { addHostIssues, hostError } from "@app/helpers/agentVaultHostPattern";
 import { addPathPrefixIssues, pathPrefixError } from "@app/helpers/agentVaultPathPrefix";
+import {
+  maskingJsonKeyError,
+  maskingPatternError,
+  responseMaskingDraftOf
+} from "@app/helpers/agentVaultResponseMasking";
 import { variableReferenceError } from "@app/helpers/agentVaultVariables";
 import {
+  AGENT_VAULT_NATIVE_DEFAULT_PORTS,
   AgentVaultCredentialType,
   AgentVaultHttpMethod,
   AgentVaultMcpTransport,
   AgentVaultOauthStatus,
+  AgentVaultResponseMaskingPreset,
   AgentVaultServiceType,
   AgentVaultSubstitutionSurface,
   AgentVaultVariableReferenceField,
@@ -23,6 +30,7 @@ import {
 } from "@app/hooks/api/agentVault";
 import {
   TAgentVaultOauthServiceSettings,
+  TAgentVaultResponseMasking,
   TAgentVaultService,
   TAgentVaultServiceHook,
   TAgentVaultSessionInlineService,
@@ -56,6 +64,10 @@ export { OAUTH_CLIENT_VARIABLES_MESSAGE, oauthClientIdSchema, oauthClientSecretS
  * returning it. Never sent: the sheet maps it back to an omitted key.
  */
 export const UNCHANGED_SECRET = "__INFISICAL_UNCHANGED__";
+
+// The proxy sends AUTH only with a password, so a named user without one would connect as "default".
+export const REDIS_PASSWORD_REQUIRED_MESSAGE =
+  'A Redis user other than "default" needs a password. Without one the proxy can\'t log in as that user and the agent would run as "default".';
 
 /** The type of a save error on `oauthAuthorizationId` that the OAuth card answers by showing its own-app fields. */
 export const OAUTH_OWN_APP_REQUIRED_ERROR = "own-app-required";
@@ -154,6 +166,9 @@ export const NATIVE_CREDENTIAL_TYPES: Record<
 > = {
   [AgentVaultServiceType.Postgres]: [AgentVaultCredentialType.Basic],
   [AgentVaultServiceType.Mysql]: [AgentVaultCredentialType.Basic],
+  [AgentVaultServiceType.Cockroachdb]: [AgentVaultCredentialType.Basic],
+  [AgentVaultServiceType.Clickhouse]: [AgentVaultCredentialType.Basic],
+  [AgentVaultServiceType.Redis]: [AgentVaultCredentialType.Basic],
   [AgentVaultServiceType.Ssh]: [AgentVaultCredentialType.Basic, AgentVaultCredentialType.SshKey]
 };
 
@@ -176,7 +191,10 @@ export const SERVICE_TYPE_LABELS: Record<AgentVaultServiceType, string> = {
   [AgentVaultServiceType.Mcp]: "MCP Server",
   [AgentVaultServiceType.Postgres]: "PostgreSQL",
   [AgentVaultServiceType.Mysql]: "MySQL",
-  [AgentVaultServiceType.Ssh]: "SSH"
+  [AgentVaultServiceType.Ssh]: "SSH",
+  [AgentVaultServiceType.Redis]: "Redis",
+  [AgentVaultServiceType.Cockroachdb]: "CockroachDB",
+  [AgentVaultServiceType.Clickhouse]: "ClickHouse"
 };
 
 export type TServiceKind = "http" | "mcp" | "native";
@@ -188,7 +206,32 @@ export const serviceKindOf = (serviceType: AgentVaultServiceType): TServiceKind 
 };
 
 export const hasDatabase = (serviceType: AgentVaultServiceType) =>
-  serviceType === AgentVaultServiceType.Postgres || serviceType === AgentVaultServiceType.Mysql;
+  serviceType === AgentVaultServiceType.Postgres ||
+  serviceType === AgentVaultServiceType.Mysql ||
+  serviceType === AgentVaultServiceType.Cockroachdb ||
+  serviceType === AgentVaultServiceType.Clickhouse;
+
+export const hasTls = (serviceType: AgentVaultServiceType) =>
+  hasDatabase(serviceType) || serviceType === AgentVaultServiceType.Redis;
+
+// ClickHouse serves TLS on other ports than plain HTTP and TCP, so its defaults follow the TLS setting.
+const CLICKHOUSE_PORTS = {
+  plain: { port: "8123", nativePort: "9000" },
+  tls: { port: "8443", nativePort: "9440" }
+};
+
+export const defaultNativePorts = (
+  serviceType: TAgentVaultNativeServiceType,
+  tlsEnabled: boolean
+): { port: string; nativePort: string } => {
+  if (serviceType === AgentVaultServiceType.Clickhouse) {
+    return CLICKHOUSE_PORTS[tlsEnabled ? "tls" : "plain"];
+  }
+  return {
+    port: String(AGENT_VAULT_NATIVE_DEFAULT_PORTS[serviceType]),
+    nativePort: ""
+  };
+};
 
 // The agent reaches a database or SSH service at `<name>.svc.agent-vault`, and a DNS label stops at 63 bytes.
 export const MAX_NATIVE_SERVICE_NAME_LENGTH = 63;
@@ -417,6 +460,7 @@ export enum ServiceStep {
   Details = "details",
   Credential = "credential",
   Tools = "tools",
+  Masking = "masking",
   Hook = "hook",
   Review = "review"
 }
@@ -428,6 +472,14 @@ export const serviceHookDraftOf = (hook?: TAgentVaultServiceHook | null): TServi
   hook
     ? { hookId: hook.id, hookName: hook.name, ...hookNarrowingDraftOf(hook) }
     : { hookId: "", hookName: "", ...blankHookNarrowing() };
+
+const MASKING_STEP_FIELDS = [
+  "maskPresets",
+  "maskPatterns",
+  "maskPatternDraft",
+  "maskJsonKeys",
+  "maskJsonKeyDraft"
+];
 
 export const SERVICE_STEP_FIELDS: Record<ServiceStep, string[]> = {
   [ServiceStep.Template]: [],
@@ -454,6 +506,7 @@ export const SERVICE_STEP_FIELDS: Record<ServiceStep, string[]> = {
     "substitutions"
   ],
   [ServiceStep.Tools]: [],
+  [ServiceStep.Masking]: MASKING_STEP_FIELDS,
   [ServiceStep.Hook]: ["hook"],
   [ServiceStep.Review]: []
 };
@@ -465,6 +518,7 @@ export const NATIVE_SERVICE_STEP_FIELDS: Record<ServiceStep, string[]> = {
     "description",
     "host",
     "port",
+    "nativePort",
     "database",
     "tlsEnabled",
     "tlsVerify",
@@ -479,6 +533,7 @@ export const NATIVE_SERVICE_STEP_FIELDS: Record<ServiceStep, string[]> = {
     "sshCertificate"
   ],
   [ServiceStep.Tools]: [],
+  [ServiceStep.Masking]: [],
   [ServiceStep.Hook]: ["hook"],
   [ServiceStep.Review]: []
 };
@@ -498,6 +553,7 @@ export const MCP_SERVICE_STEP_FIELDS: Record<ServiceStep, string[]> = {
     "customHeaders"
   ],
   [ServiceStep.Tools]: ["toolScope", "allowedTools"],
+  [ServiceStep.Masking]: MASKING_STEP_FIELDS,
   [ServiceStep.Hook]: ["hook"],
   [ServiceStep.Review]: []
 };
@@ -807,6 +863,43 @@ export const oauthStatusLabel = (
   return stored ? OAUTH_STATUS_LABELS[stored.status] : "Not authorized";
 };
 
+export const maskingFormOf = (masking?: TAgentVaultResponseMasking | null) => {
+  const draft = responseMaskingDraftOf(masking);
+  return {
+    maskPresets: draft.presets,
+    maskPatterns: draft.patterns,
+    maskPatternDraft: "",
+    maskJsonKeys: draft.jsonKeys,
+    maskJsonKeyDraft: ""
+  };
+};
+
+// Each entry is checked against the ones before it, so a stored list over a limit or with a duplicate points at the entry
+// to remove. A typed entry that was never added is refused, so it isn't silently dropped on save.
+const addMaskingIssues = (
+  data: {
+    maskPatterns: string[];
+    maskPatternDraft: string;
+    maskJsonKeys: string[];
+    maskJsonKeyDraft: string;
+  },
+  issue: (path: string, message: string) => void
+) => {
+  (
+    [
+      ["maskPatterns", data.maskPatterns, data.maskPatternDraft, maskingPatternError],
+      ["maskJsonKeys", data.maskJsonKeys, data.maskJsonKeyDraft, maskingJsonKeyError]
+    ] as const
+  ).forEach(([path, values, rawDraft, entryError]) => {
+    values.forEach((value, index) => {
+      const message = entryError(value, values.slice(0, index));
+      if (message) issue(path, `"${value}": ${message}`);
+    });
+    const draft = rawDraft.trim();
+    if (draft) issue(path, entryError(draft, values) ?? `Add "${draft}" or clear it.`);
+  });
+};
+
 /**
  * Missing keys, and keys of OAuth variables, are read when the form validates rather than when the schema is built,
  * since they arrive as each lookup answers. A key still being checked passes here; the API refuses it on save if it
@@ -828,6 +921,8 @@ export const buildServiceSchema = (
       // A database or SSH service's server. The port stays text so a half-typed value can be shown and refused.
       host: z.string(),
       port: z.string(),
+      // ClickHouse's native protocol port, beside its HTTP one in `port`. Empty leaves it unset.
+      nativePort: z.string(),
       database: z.string(),
       tlsEnabled: z.boolean(),
       tlsVerify: z.boolean(),
@@ -896,6 +991,12 @@ export const buildServiceSchema = (
           })
         )
         .max(MAX_SUBSTITUTIONS, `You can add at most ${MAX_SUBSTITUTIONS} substitutions.`),
+      // In the form for every type because the form has one shape. Only HTTP and MCP send them.
+      maskPresets: z.array(z.nativeEnum(AgentVaultResponseMaskingPreset)),
+      maskPatterns: z.array(z.string()),
+      maskPatternDraft: z.string(),
+      maskJsonKeys: z.array(z.string()),
+      maskJsonKeyDraft: z.string(),
       hook: z.custom<TServiceHookDraft>()
     })
     .superRefine((data, ctx) => {
@@ -916,9 +1017,18 @@ export const buildServiceSchema = (
         if (hostIssue) issue("host", hostIssue);
         const portIssue = nativePortError(data.port);
         if (portIssue) issue("port", portIssue);
+        if (data.serviceType === AgentVaultServiceType.Clickhouse && data.nativePort.trim()) {
+          const nativePortIssue = nativePortError(data.nativePort);
+          if (nativePortIssue) issue("nativePort", nativePortIssue);
+          else if (!portIssue && Number(data.nativePort.trim()) === Number(data.port.trim())) {
+            issue("nativePort", "The native port must differ from the HTTP port.");
+          }
+        }
         if (hasDatabase(data.serviceType)) {
           const databaseIssue = nativeDatabaseError(data.database);
           if (databaseIssue) issue("database", databaseIssue);
+        }
+        if (hasTls(data.serviceType)) {
           // The CA field is hidden unless the proxy verifies the certificate, and nothing sends it then.
           const caIssue =
             data.tlsEnabled && data.tlsVerify ? certificateAuthorityError(data.tlsCa) : null;
@@ -1009,6 +1119,8 @@ export const buildServiceSchema = (
           }
         });
       }
+
+      if (isMcp || isHttp) addMaskingIssues(data, issue);
 
       if (isHttp) addHostIssues(data.hosts, ctx, ["hosts"]);
       const hostDraft = isHttp ? data.hostDraft.trim() : "";
@@ -1273,11 +1385,26 @@ export const buildServiceSchema = (
 
       // Every database and SSH login names its user, so a password alone isn't enough.
       if (isNativeServiceType(data.serviceType)) {
-        if (isUsernameMemberProvided) return;
         const hasUsername =
-          data.username === UNCHANGED_SECRET ? !typeChanged : Boolean(data.username);
+          isUsernameMemberProvided ||
+          (data.username === UNCHANGED_SECRET ? !typeChanged : Boolean(data.username));
         if (!hasUsername) {
           issue("username", "Enter the username to log in as, or leave it to each member.");
+          return;
+        }
+        // A username left to members may name any user. A stored username or password is unknown on edit, so the
+        // API checks those cases on save.
+        const isNamedUser =
+          isUsernameMemberProvided ||
+          (data.username !== UNCHANGED_SECRET && data.username?.trim() !== "default");
+        if (
+          data.serviceType === AgentVaultServiceType.Redis &&
+          !isSecretMemberProvided &&
+          isNamedUser &&
+          !isUnchanged &&
+          !data.secret
+        ) {
+          issue("secret", REDIS_PASSWORD_REQUIRED_MESSAGE);
         }
         return;
       }

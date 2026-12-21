@@ -47,10 +47,11 @@ const ServiceIdParamsSchema = z.object({
 });
 
 // Copied into the audit metadata as they are. The other fields are derived or reduced to names, so they stay explicit.
-const SERVICE_RULE_AUDIT_FIELDS: ("allowedMethods" | "allowedPathPrefixes" | "allowedTools")[] = [
+const SERVICE_RULE_AUDIT_FIELDS: ("allowedMethods" | "allowedPathPrefixes" | "allowedTools" | "responseMasking")[] = [
   "allowedMethods",
   "allowedPathPrefixes",
-  "allowedTools"
+  "allowedTools",
+  "responseMasking"
 ];
 
 const variableKeysOf = (service: { variableReferences?: { key: string }[] }) => [
@@ -319,6 +320,7 @@ export const registerAgentVaultServiceRouter = async (server: FastifyZodProvider
             transport: update.transport,
             host: update.host,
             port: update.port,
+            nativePort: update.nativePort,
             database: update.database,
             tlsEnabled: update.tlsEnabled,
             tlsVerify: update.tlsVerify,

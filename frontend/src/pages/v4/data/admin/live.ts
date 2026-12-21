@@ -16,6 +16,7 @@ import {
   useServerAdminAccessOrg,
   useServerAdminCreateOrganization,
   useServerAdminResendOrgInvite,
+  useUpdateEncryptionKeyName,
   useUpdateServerConfig,
   useUpdateServerEncryptionStrategy
 } from "@app/hooks/api/admin/mutation";
@@ -65,6 +66,7 @@ export const adminLive: AdminAdapter = {
   useEncryptionRootKey: useGetEncryptionRootKey,
   useEncryptionKeyRotations: useGetEncryptionKeyRotations,
   useCreateEncryptionKeyRotation,
+  useUpdateEncryptionKeyName,
   useDeleteStagedEncryptionKey,
   useDeleteExpiringEncryptionKey,
   useIntegrationsConfig: useGetAdminIntegrationsConfig,

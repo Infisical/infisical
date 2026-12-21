@@ -1,6 +1,7 @@
 import { TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
-import { TLicenseService } from "@app/domains/platform/license/ce/module";
+import { ResourceLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermissionGatewayPoolActions,
   OrgPermissionSubjects,
@@ -66,6 +67,16 @@ export class GatewayPoolService implements TGatewayPoolService {
   async createGatewayPool({ name, actor }: { name: string; actor: TActorContext }): Promise<TGatewayPoolRecord> {
     await this.assertPermission(actor, OrgPermissionGatewayPoolActions.CreateGatewayPools);
     await assertGatewayPoolsOnPlan(this.licenseService, actor.org.id);
+
+    const limits = await this.licenseService.getResourceLimits(actor.org.id);
+    if (limits.max(ResourceLimit.GatewayPoolsPerOrg) !== null) {
+      limits.assertWithin({
+        limit: ResourceLimit.GatewayPoolsPerOrg,
+        used: await this.gatewayPoolStore.countInOrgTree(actor.org.rootOrgId, { readFrom: ReadFrom.Primary }),
+        describe: (max) =>
+          `Your organization and its sub-organizations already have the maximum of ${max} gateway pools. Delete gateway pools you no longer use before creating another.`
+      });
+    }
 
     const pool = GatewayPool.create({ orgId: actor.org.id, name });
     await this.gatewayPoolStore.insert(pool);

@@ -1,4 +1,5 @@
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
+import { SshCertKeyAlgorithm } from "@app/hooks/api/dynamicSecret/constants";
 import {
   DynamicSecretProviders,
   DynamicSecretStatus,
@@ -13,7 +14,7 @@ import {
   HoneyTokenStatus,
   HoneyTokenType
 } from "@app/hooks/api/honeyTokens/enums";
-import type { TDashboardHoneyToken } from "@app/hooks/api/honeyTokens/types";
+import type { TDashboardHoneyToken, THoneyTokenEvent } from "@app/hooks/api/honeyTokens/types";
 import {
   ProjectType,
   ProjectVersion,
@@ -53,6 +54,7 @@ export type SecretsFixtures = {
   dynamicSecrets: DemoDynamicSecret[];
   rotations: TSecretRotationV2[];
   honeyTokens: TDashboardHoneyToken[];
+  honeyTokenEvents: Record<string, THoneyTokenEvent[]>;
   proxiedServices: DemoProxiedService[];
   approvals: TSecretApprovalRequest[];
   versionHistory: Record<string, DemoVersion[]>;
@@ -262,7 +264,7 @@ const dynamicSecret = (
   path: string,
   environment: string,
   name: string,
-  extra: Partial<TDynamicSecret> = {}
+  extra: Partial<DemoDynamicSecret> = {}
 ): DemoDynamicSecret => ({
   id: id("payments-api", environment, path, "dynamic", name),
   name,
@@ -344,6 +346,32 @@ const honeyToken = (
   environment: envOf(environment),
   folder: { path }
 });
+
+const HONEY_TOKEN_EVENT_SOURCES = [
+  { eventName: "GetCallerIdentity", awsRegion: "us-east-1", sourceIp: "203.0.113.24" },
+  { eventName: "ListBuckets", awsRegion: "us-west-2", sourceIp: "198.51.100.7" },
+  { eventName: "DescribeInstances", awsRegion: "eu-west-1", sourceIp: "203.0.113.91" }
+];
+
+const seedHoneyTokenEvents = (honeyTokenId: string, count: number): THoneyTokenEvent[] =>
+  Array.from({ length: count }, (_, index) => {
+    const source = HONEY_TOKEN_EVENT_SOURCES[index % HONEY_TOKEN_EVENT_SOURCES.length];
+    const eventTime = new Date(Date.parse("2026-12-15T18:00:00Z") - index * 47 * 60_000);
+    return {
+      id: `${honeyTokenId}:event-${index}`,
+      honeyTokenId,
+      eventType: "aws-cloudtrail",
+      metadata: {
+        ...source,
+        eventSource: "sts.amazonaws.com",
+        eventTime: eventTime.toISOString(),
+        userAgent:
+          index % 2 ? "aws-cli/2.17.4 Python/3.12.6 Linux/6.8" : "Boto3/1.35.2 Python/3.11.9"
+      },
+      createdAt: eventTime.toISOString(),
+      updatedAt: eventTime.toISOString()
+    };
+  });
 
 const proxiedService = (
   path: string,
@@ -578,6 +606,14 @@ export const createSecretsFixtures = (large: boolean): SecretsFixtures => {
     dynamicSecret("/", "dev", "payments-db-reporting"),
     dynamicSecret("/api", "dev", "ledger-db-readonly"),
     dynamicSecret("/api", "prod", "ledger-db-readonly"),
+    dynamicSecret("/api", "prod", "bastion-ssh", {
+      type: DynamicSecretProviders.Ssh,
+      inputs: {
+        principals: ["ubuntu", "deploy"],
+        keyAlgorithm: SshCertKeyAlgorithm.ED25519,
+        caKeyAlgorithm: SshCertKeyAlgorithm.ED25519
+      }
+    }),
     dynamicSecret("/api", "dev", "refunds-db-writer", {
       status: DynamicSecretStatus.FailedDeletion,
       statusDetails: "The database refused to drop 2 active lease users."
@@ -786,10 +822,13 @@ export const createSecretsFixtures = (large: boolean): SecretsFixtures => {
       ])
     ],
     honeyTokens: [
-      honeyToken("/", "prod", "decoy-aws-keys", [
-        "AWS_ACCESS_KEY_ID_LEGACY",
-        "AWS_SECRET_ACCESS_KEY_LEGACY"
-      ]),
+      {
+        ...honeyToken("/", "prod", "decoy-aws-keys", [
+          "AWS_ACCESS_KEY_ID_LEGACY",
+          "AWS_SECRET_ACCESS_KEY_LEGACY"
+        ]),
+        status: HoneyTokenStatus.Triggered
+      },
       honeyToken("/api", "dev", "decoy-billing-keys", [
         "BILLING_AWS_ACCESS_KEY_ID",
         "BILLING_AWS_SECRET_ACCESS_KEY"
@@ -818,6 +857,7 @@ export const createSecretsFixtures = (large: boolean): SecretsFixtures => {
         )
       )
     ],
+    honeyTokenEvents: { "honey-decoy-aws-keys": seedHoneyTokenEvents("honey-decoy-aws-keys", 32) },
     approvals: seedChangeRequests()
   };
 };

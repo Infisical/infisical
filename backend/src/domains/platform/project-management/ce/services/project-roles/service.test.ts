@@ -389,3 +389,54 @@ describe("ProjectRoleService", () => {
     );
   });
 });
+
+describe("ProjectRoleService.createRole project role cap", () => {
+  const create = (service: ProjectRoleService, actor: ReturnType<typeof actorContext>, projectId: string) =>
+    service.createRole({ actor, projectId, slug: "reader", name: "Reader", rules: readSecrets });
+
+  test("should refuse a role past the cap, counting only the project's roles", async () => {
+    // Setup
+    const { service, actor, project, org, licenseService, seed, projectStore } = await arrange();
+    licenseService.setPlan(org.id, { rbac: true, platformProjectRolesPerProjectLimit: 2 });
+    const otherProject = projectStore.add({ orgId: org.id, type: ProjectType.SecretManager });
+    await seed.role({ owner: { projectId: project.id }, slug: "first" });
+    await seed.role({ owner: { projectId: project.id }, slug: "second" });
+    await seed.role({ owner: { projectId: otherProject.id }, slug: "elsewhere" });
+
+    // Action
+    const result = create(service, actor(), project.id);
+
+    // Assert
+    await expect(result).rejects.toMatchObject({
+      name: "ResourceLimitExceeded",
+      message:
+        "This project already has the maximum of 2 custom roles. Delete roles you no longer use before creating another.",
+      details: { max: 2, used: 2 }
+    });
+  });
+
+  test("should allow a role up to the cap", async () => {
+    // Setup
+    const { service, actor, project, org, licenseService, seed } = await arrange();
+    licenseService.setPlan(org.id, { rbac: true, platformProjectRolesPerProjectLimit: 2 });
+    await seed.role({ owner: { projectId: project.id }, slug: "first" });
+
+    // Action
+    const created = await create(service, actor(), project.id);
+
+    // Assert
+    expect(created.slug).toBe("reader");
+  });
+
+  test("should not count roles when the plan has no cap", async () => {
+    // Setup
+    const { service, actor, project, roleStore } = await arrange();
+    const count = vi.spyOn(roleStore, "countProjectRoles");
+
+    // Action
+    await create(service, actor(), project.id);
+
+    // Assert
+    expect(count).not.toHaveBeenCalled();
+  });
+});

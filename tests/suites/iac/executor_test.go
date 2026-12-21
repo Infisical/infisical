@@ -29,7 +29,7 @@ func TestIacExecutor_JobToken(t *testing.T) {
 
 		// Assert
 		require.Equal(t, http.StatusBadRequest, res.StatusCode())
-		require.Equal(t, "Only an apply can write the project's state", apierr.Message(res.Body))
+		require.Equal(t, "Only an apply can write the stack's state", apierr.Message(res.Body))
 		require.Zero(t, proj.stateVersions(t), "a plan job's state was stored")
 	})
 
@@ -69,11 +69,11 @@ func TestIacExecutor_JobToken(t *testing.T) {
 		tn := h.NewTenant(t)
 		proj := newIacProject(t, tn)
 		runID := proj.planned(t, "plan-and-apply")
-		confirmed, err := tn.Admin.API.ConfirmIacRunWithResponse(t.Context(), proj.project.ID, runID)
+		confirmed, err := tn.Admin.API.ConfirmIacRunWithResponse(t.Context(), proj.project.ID, proj.stackID, runID)
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusOK, confirmed.StatusCode(), "confirming: %s", apierr.Body(confirmed.Body))
 		apply := proj.claim(t)
-		unlocked, err := tn.Admin.API.UnlockIacStateWithBodyWithResponse(t.Context(), proj.project.ID, "application/json",
+		unlocked, err := tn.Admin.API.UnlockIacStateWithBodyWithResponse(t.Context(), proj.project.ID, proj.stackID, "application/json",
 			fixturepam.JSONBody(t, map[string]any{"force": true}))
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusOK, unlocked.StatusCode(), "force-unlocking: %s", apierr.Body(unlocked.Body))
@@ -119,7 +119,7 @@ func TestIacState_Lock(t *testing.T) {
 		tn := h.NewTenant(t)
 		proj := newIacProject(t, tn)
 		operator := proj.project.NewUser(t, fixture.WithRoles(roleOperator))
-		locked, err := operator.API.LockIacStateWithBodyWithResponse(t.Context(), proj.project.ID, "application/json",
+		locked, err := operator.API.LockIacStateWithBodyWithResponse(t.Context(), proj.project.ID, proj.stackID, "application/json",
 			fixturepam.JSONBody(t, map[string]any{"reason": "migrating state"}))
 		require.NoError(t, err)
 		require.NotNilf(t, locked.JSON200, "locking returned %d: %s", locked.StatusCode(), apierr.Body(locked.Body))
@@ -128,7 +128,7 @@ func TestIacState_Lock(t *testing.T) {
 		// Action
 		held, err := proj.gateway.ClaimIacJobWithResponse(t.Context())
 		require.NoError(t, err)
-		unlocked, err := operator.API.UnlockIacStateWithBodyWithResponse(t.Context(), proj.project.ID, "application/json",
+		unlocked, err := operator.API.UnlockIacStateWithBodyWithResponse(t.Context(), proj.project.ID, proj.stackID, "application/json",
 			fixturepam.JSONBody(t, map[string]any{}))
 		require.NoError(t, err)
 		released := proj.claim(t)
@@ -150,25 +150,25 @@ func TestIacState_Lock(t *testing.T) {
 		proj := newIacProject(t, tn)
 		holder := proj.project.NewUser(t, fixture.WithRoles(roleOperator))
 		other := proj.project.NewUser(t, fixture.WithRoles(roleOperator))
-		locked, err := holder.API.LockIacStateWithBodyWithResponse(t.Context(), proj.project.ID, "application/json",
+		locked, err := holder.API.LockIacStateWithBodyWithResponse(t.Context(), proj.project.ID, proj.stackID, "application/json",
 			fixturepam.JSONBody(t, map[string]any{"reason": "migrating state"}))
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusOK, locked.StatusCode(), "locking: %s", apierr.Body(locked.Body))
 
 		// Action
-		plain, err := other.API.UnlockIacStateWithBodyWithResponse(t.Context(), proj.project.ID, "application/json",
+		plain, err := other.API.UnlockIacStateWithBodyWithResponse(t.Context(), proj.project.ID, proj.stackID, "application/json",
 			fixturepam.JSONBody(t, map[string]any{}))
 		require.NoError(t, err)
-		forced, err := other.API.UnlockIacStateWithBodyWithResponse(t.Context(), proj.project.ID, "application/json",
+		forced, err := other.API.UnlockIacStateWithBodyWithResponse(t.Context(), proj.project.ID, proj.stackID, "application/json",
 			fixturepam.JSONBody(t, map[string]any{"force": true}))
 
 		// Assert
 		require.NoError(t, err)
 		require.Equal(t, http.StatusConflict, plain.StatusCode())
 		require.Equal(t, http.StatusForbidden, forced.StatusCode())
-		settings, err := tn.Admin.API.GetIacSettingsWithResponse(t.Context(), proj.project.ID)
+		settings, err := tn.Admin.API.GetIacStackWithResponse(t.Context(), proj.project.ID, proj.stackID)
 		require.NoError(t, err)
 		require.NotNil(t, settings.JSON200)
-		require.NotNil(t, settings.JSON200.Settings.Lock, "the lock was released by someone who did not hold it")
+		require.NotNil(t, settings.JSON200.Stack.Lock, "the lock was released by someone who did not hold it")
 	})
 }

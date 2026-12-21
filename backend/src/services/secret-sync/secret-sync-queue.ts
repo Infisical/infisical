@@ -6,6 +6,7 @@ import { Knex } from "knex";
 import { SecretType } from "@app/db/schemas";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
+import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
@@ -20,7 +21,7 @@ import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
-import { BadRequestError } from "@app/lib/errors";
+import { isBadRequestError } from "@app/lib/errors/guards";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
 import {
@@ -31,7 +32,6 @@ import {
 import { isUuidV4 } from "@app/lib/validator";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
 import { SecretNameSchema } from "@app/server/lib/schemas";
-import { decryptAppConnectionCredentials } from "@app/services/app-connection/app-connection-fns";
 import { findProjectAdminUserIds } from "@app/services/membership/org-access-fns";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
@@ -92,7 +92,6 @@ import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-serv
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
-import { TAppConnectionDALFactory } from "../app-connection/app-connection-dal";
 import { TFolderCommitServiceFactory } from "../folder-commit/folder-commit-service";
 import { TGitHubAppDALFactory } from "../github-app/github-app-dal";
 
@@ -110,7 +109,10 @@ type TSecretSyncQueueFactoryDep = {
   queueService: Pick<TQueueServiceFactory, "queue" | "start">;
   cronJob: TCronJobFactory;
   kmsDataKeyService: TKmsDataKeyService;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "update" | "updateById">;
+  connectionAccessService: Pick<
+    TConnectionAccessService,
+    "findById" | "reveal" | "saveRefreshedCredentials" | "revealStored"
+  >;
   keyStore: Pick<TKeyStoreFactory, "acquireLock" | "incrementByAndRefreshExpiryIfUnderLimit" | "decrementByOrDelete">;
   gitHubAppDAL: Pick<TGitHubAppDALFactory, "findOne">;
   instanceConfigService: TInstanceConfigService;
@@ -191,7 +193,7 @@ export const secretSyncQueueFactory = ({
   queueService,
   cronJob,
   kmsDataKeyService,
-  appConnectionDAL,
+  connectionAccessService,
   gitHubAppDAL,
   instanceConfigService,
   keyStore,
@@ -467,7 +469,7 @@ export const secretSyncQueueFactory = ({
       );
 
     const importedSecrets = await SecretSyncFns.getSecrets(secretSync, {
-      appConnectionDAL,
+      connectionAccessService,
       gitHubAppDAL,
       instanceConfigService,
       kmsDataKeyService,
@@ -548,7 +550,7 @@ export const secretSyncQueueFactory = ({
         }))
       );
     } catch (error) {
-      if (error instanceof BadRequestError) {
+      if (isBadRequestError(error)) {
         throw new SecretSyncError({ message: `Nothing was imported: ${error.message}`, shouldRetry: false });
       }
       throw error;
@@ -581,7 +583,7 @@ export const secretSyncQueueFactory = ({
     } catch (error) {
       if (hasCreatedSecrets) await secretV2BridgeDAL.invalidateSecretCacheByProjectId(projectId);
       // The destination holds the same secrets on every attempt, so a size limit refusal would only repeat.
-      if (error instanceof BadRequestError && error.name === "ResourceLimitExceeded") {
+      if (isBadRequestError(error) && error.name === "ResourceLimitExceeded") {
         throw new SecretSyncError({
           message: hasCreatedSecrets
             ? `New secrets were imported, but existing ones were not overwritten: ${error.message}`
@@ -636,16 +638,7 @@ export const secretSyncQueueFactory = ({
     let syncResult: TSyncSecretsResult | undefined;
 
     try {
-      const {
-        connection: { orgId, encryptedCredentials, projectId }
-      } = secretSync;
-
-      const credentials = await decryptAppConnectionCredentials({
-        orgId,
-        encryptedCredentials,
-        kmsDataKeyService,
-        projectId
-      });
+      const { credentials } = await connectionAccessService.revealStored(secretSync.connection);
 
       const secretSyncWithCredentials = {
         ...secretSync,
@@ -676,7 +669,7 @@ export const secretSyncQueueFactory = ({
       }
 
       const result = await SecretSyncFns.syncSecrets(secretSyncWithCredentials, payload, {
-        appConnectionDAL,
+        connectionAccessService,
         gitHubAppDAL,
         instanceConfigService,
         kmsDataKeyService,
@@ -840,16 +833,7 @@ export const secretSyncQueueFactory = ({
     const isFinalAttempt = job.attemptsStarted === job.opts.attempts;
 
     try {
-      const {
-        connection: { orgId, encryptedCredentials, projectId }
-      } = secretSync;
-
-      const credentials = await decryptAppConnectionCredentials({
-        orgId,
-        encryptedCredentials,
-        kmsDataKeyService,
-        projectId
-      });
+      const { credentials } = await connectionAccessService.revealStored(secretSync.connection);
 
       importResult = await $importSecrets(
         {
@@ -993,16 +977,7 @@ export const secretSyncQueueFactory = ({
     const isFinalAttempt = job.attemptsStarted === job.opts.attempts;
 
     try {
-      const {
-        connection: { orgId, encryptedCredentials, projectId }
-      } = secretSync;
-
-      const credentials = await decryptAppConnectionCredentials({
-        orgId,
-        encryptedCredentials,
-        kmsDataKeyService,
-        projectId
-      });
+      const { credentials } = await connectionAccessService.revealStored(secretSync.connection);
 
       // Removal only needs names, so a secret that can't be expanded is still removed rather than blocking cleanup.
       const payload = await $getInfisicalSecrets(secretSync, true, true);
@@ -1019,7 +994,7 @@ export const secretSyncQueueFactory = ({
         // the same destination key we're deleting either way.
         payload.tolerateConflicts(),
         {
-          appConnectionDAL,
+          connectionAccessService,
           gitHubAppDAL,
           instanceConfigService,
           kmsDataKeyService,

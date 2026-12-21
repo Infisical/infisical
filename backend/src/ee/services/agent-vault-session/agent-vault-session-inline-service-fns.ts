@@ -2,6 +2,10 @@ import { z } from "zod";
 
 import { BadRequestError, InternalServerError } from "@app/lib/errors";
 
+import {
+  isRedisUserMissingPassword,
+  REDIS_USER_NEEDS_PASSWORD_MESSAGE
+} from "../agent-vault-access-bundle/agent-vault-credential-write-fns";
 import { assertCustomHeadersDoNotShadowCredential } from "../agent-vault-access-bundle/agent-vault-transformation-fns";
 import {
   assertHookNarrowingFitsService,
@@ -38,6 +42,10 @@ import {
   toNativeTlsConfigInput,
   toResolvedNativeTarget
 } from "../agent-vault/agent-vault-native-config-schemas";
+import {
+  parseStoredResponseMasking,
+  TAgentVaultResponseMasking
+} from "../agent-vault/agent-vault-response-masking-schemas";
 import {
   assertCredentialTypeSupported,
   assertServiceFieldsSupported,
@@ -104,6 +112,7 @@ export type TPreparedInlineService = {
   allowedMethods: AgentVaultHttpMethod[] | null;
   allowedPathPrefixes: string[] | null;
   allowedTools: string[] | null;
+  responseMasking: TAgentVaultResponseMasking | null;
   credentialConfig: TInlineCredentialConfig;
   customHeaders: TInlineCustomHeader[];
   substitutions: TInlineSubstitution[];
@@ -132,8 +141,9 @@ export const inlineServiceDisplayName = ({
  * the agent, the proxy and its logs each see one service per name. Admins can add or rename bundle services freely
  * while sessions are live, and only the sessions that sent a service by that name keep their own.
  *
- * An override is the exception, and wins over a session's own service of its name instead: it only ever narrows what a
- * listed service allows on its hosts, so a service sent with the session must never switch it off by taking its name.
+ * An override is the exception, and wins over a session's own service of its name instead: it narrows the methods and
+ * paths a listed service allows on its hosts, and its own masking and hook apply there instead, so a service sent with
+ * the session must never switch it off by taking its name.
  */
 export const withoutShadowedServices = <
   T extends { name: string; isOverride?: boolean },
@@ -296,9 +306,11 @@ const prepareInlineService = (input: TAgentVaultInlineServiceInput, position: nu
     transport: input.transport,
     host: input.host,
     port: input.port,
+    nativePort: input.nativePort,
     database: input.database,
     tls: input.tls,
-    allowedTools: input.allowedTools
+    allowedTools: input.allowedTools,
+    responseMasking: input.responseMasking
   });
 
   const { credential } = input;
@@ -315,6 +327,7 @@ const prepareInlineService = (input: TAgentVaultInlineServiceInput, position: nu
     transport: input.transport,
     host: input.host,
     port: input.port,
+    nativePort: input.nativePort,
     database: input.database,
     tls: toNativeTlsConfigInput(input.tls)
   });
@@ -336,6 +349,13 @@ const prepareInlineService = (input: TAgentVaultInlineServiceInput, position: nu
       message: `${describeServiceType(definition)} needs a username to log in as. Set one in the credential.`
     });
   }
+  if (
+    definition.type === AgentVaultServiceType.Redis &&
+    credential.type === AgentVaultCredentialType.Basic &&
+    isRedisUserMissingPassword(credential.username, credential.password)
+  ) {
+    throw new BadRequestError({ message: REDIS_USER_NEEDS_PASSWORD_MESSAGE });
+  }
   const customHeaders = input.customHeaders ?? [];
   const substitutions = input.substitutions ?? [];
   assertCustomHeadersDoNotShadowCredential(credentialConfig, customHeaders);
@@ -356,6 +376,7 @@ const prepareInlineService = (input: TAgentVaultInlineServiceInput, position: nu
     allowedMethods: input.allowedMethods ?? null,
     allowedPathPrefixes: input.allowedPathPrefixes ?? null,
     allowedTools: input.allowedTools ?? null,
+    responseMasking: input.responseMasking ?? null,
     credentialConfig,
     customHeaders: customHeaders.map((header) => ({ name: header.name, prefix: header.prefix ?? "" })),
     substitutions: substitutions.map((substitution) => ({
@@ -703,6 +724,7 @@ export const toInlineServiceFacts = (
     allowedMethods: row.allowedMethods ?? null,
     allowedPathPrefixes: row.allowedPathPrefixes ?? null,
     allowedTools: row.allowedTools ?? null,
+    responsesMasked: parseStoredResponseMasking(row.responseMasking) !== null,
     credential,
     customHeaderNames: customHeaders.map((header) => header.name),
     substitutions: substitutions.map(({ placeholder, surfaces }) => ({ placeholder, surfaces })),

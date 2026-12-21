@@ -6,7 +6,7 @@ import { MfaMethod } from "@app/lib/auth/actor-types";
 import { isCliUserAgent } from "@app/lib/cli-version/cli-version-fns";
 
 import { MfaPolicy, TStepUpChallenge } from "../../models/mfa-policy";
-import { MfaSession, MfaSessionStatus, MfaStepUpResource } from "../../models/mfa-session";
+import { MfaSession, MfaSessionStatus, MfaStepUpResource, TMfaStepUpResource } from "../../models/mfa-session";
 import { TokenType } from "../../models/one-time-token";
 import { TMfaChallengeCache, TMfaSessionCache, TUserStore } from "../dependencies";
 import { TMfaFactorService } from "../mfa-factors/service";
@@ -30,6 +30,14 @@ export type TMfaSessionService = {
     mfaMethod: MfaMethod;
     initiatingTokenVersionId?: string;
     allowCliHandoff?: boolean;
+  }): Promise<string>;
+  // A session that is already verified, for a factor the caller has just proven by other means (enrolling it). It
+  // carries the same binding as one verified through a challenge: user, resource, method and login session.
+  issueVerifiedMfaSession(input: {
+    userId: string;
+    resourceId: TMfaStepUpResource;
+    mfaMethod: MfaMethod;
+    initiatingTokenVersionId: string;
   }): Promise<string>;
   getMfaSession(mfaSessionId: string): Promise<MfaSession | null>;
   deleteMfaSession(mfaSessionId: string): Promise<void>;
@@ -123,6 +131,22 @@ export class MfaSessionService implements TMfaSessionService {
     allowCliHandoff?: boolean;
   }): Promise<string> {
     const session = MfaSession.create({ userId, resourceId, mfaMethod, initiatingTokenVersionId, allowCliHandoff });
+    await this.mfaSessionCache.put(session, KeyStoreTtls.MfaSessionInSeconds);
+    return session.id;
+  }
+
+  async issueVerifiedMfaSession({
+    userId,
+    resourceId,
+    mfaMethod,
+    initiatingTokenVersionId
+  }: {
+    userId: string;
+    resourceId: TMfaStepUpResource;
+    mfaMethod: MfaMethod;
+    initiatingTokenVersionId: string;
+  }): Promise<string> {
+    const session = MfaSession.create({ userId, resourceId, mfaMethod, initiatingTokenVersionId }).activate();
     await this.mfaSessionCache.put(session, KeyStoreTtls.MfaSessionInSeconds);
     return session.id;
   }

@@ -1,17 +1,14 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { executeWinRMGatewayOperation } from "@app/services/app-connection/winrm";
+import { WinRMClient } from "@app/domains/platform/app-connections/ce/module";
 
 import { reconcileWindowsServerRemovals } from "./windows-server-pki-sync-fns";
 
-vi.mock("@app/services/app-connection/winrm", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@app/services/app-connection/winrm")>()),
-  executeWinRMGatewayOperation: vi.fn(async () => ({}))
-}));
+const execute = vi.spyOn(WinRMClient.prototype, "execute").mockImplementation(async () => ({}));
 
 describe("reconcileWindowsServerRemovals composite retention", () => {
   test("deletes files of an unretained skipped composite renewal even while the composite cert is active", async () => {
-    vi.mocked(executeWinRMGatewayOperation).mockClear();
+    execute.mockClear();
     const removeCertificates = vi.fn(async () => []);
 
     const result = await reconcileWindowsServerRemovals({
@@ -42,9 +39,8 @@ describe("reconcileWindowsServerRemovals composite retention", () => {
     });
 
     expect(result.removed).toBe(1);
-    expect(executeWinRMGatewayOperation).toHaveBeenCalledWith(
-      expect.objectContaining({ params: { paths: ["C:\\certs\\predecessor.pfx"] } }),
-      expect.anything()
+    expect(execute).toHaveBeenCalledWith(
+      expect.objectContaining({ params: { paths: ["C:\\certs\\predecessor.pfx"] } })
     );
     expect(removeCertificates).toHaveBeenCalledWith("sync-1", ["composite-cert-id"]);
   });
@@ -52,7 +48,7 @@ describe("reconcileWindowsServerRemovals composite retention", () => {
 
 describe("reconcileWindowsServerRemovals delivered certificate protection", () => {
   test("keeps a still-valid delivered keystore after its skipped composite renewal expires unrenewed", async () => {
-    vi.mocked(executeWinRMGatewayOperation).mockClear();
+    execute.mockClear();
     const removeCertificates = vi.fn(async () => []);
     const deliveredKeystore = "C:\\certs\\app.pfx";
     const certificates: Record<string, object> = {
@@ -103,7 +99,7 @@ describe("reconcileWindowsServerRemovals delivered certificate protection", () =
       gatewayDeps: {} as never
     });
 
-    expect(executeWinRMGatewayOperation).not.toHaveBeenCalled();
+    expect(execute).not.toHaveBeenCalled();
     expect(removeCertificates).not.toHaveBeenCalledWith("sync-1", expect.arrayContaining(["delivered-cert-id"]));
   });
 });

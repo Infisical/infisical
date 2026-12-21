@@ -180,6 +180,7 @@ import {
 } from "./agent-vault-access-bundle-types";
 import {
   assertNativeBasicHasUsername,
+  assertRedisUserHasPassword,
   isStoredSecretReplaced,
   memberFieldsOf,
   memberOauthChangeOf,
@@ -514,6 +515,10 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     canReadHooks: permission.can({
       action: ProjectPermissionAgentVaultHookActions.Read,
       subject: ProjectPermissionSub.AgentVaultHooks
+    }),
+    canSeeGrants: permission.can({
+      action: ProjectPermissionAgentVaultAccessBundleActions.ManageMembers,
+      subject: ProjectPermissionSub.AgentVaultAccessBundles
     })
   });
 
@@ -1156,26 +1161,32 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     return { accessBundles: withSetup(accessBundles, pendingByBundle), totalCount };
   };
 
+  // Each service carries the same accessBundles and accessCounts as the services list, so a bundle's services read the
+  // way they do there.
   const getAccessBundleById = async (dto: TGetAccessBundleDTO) => {
-    const { bundle, permission } = await resolveReachableBundle(dto);
+    const { bundle, permission, accessBundleIds } = await resolveReachableBundle(dto);
     permission.assert({
       action: ProjectPermissionAgentVaultAccessBundleActions.Read,
       subject: ProjectPermissionSub.AgentVaultAccessBundles
     });
-    const { canReadVariables, canSeeSetup, canReadHooks } = serviceVisibilityOf(permission);
+    const { canReadVariables, canSeeSetup, canReadHooks, canSeeGrants } = serviceVisibilityOf(permission);
 
     const services = await agentVaultServiceDAL.findByAccessBundleId(bundle.id);
-    const transformations = await loadTransformations(services, undefined, {
-      withVariableReferences: canReadVariables
-    });
+    const serviceIds = services.map((service) => service.id);
     const owner = ownerOrNullOf(dto.ctx);
-    const statuses = owner
-      ? await agentVaultPersonalValueService.findStatusesForOwner({
-          projectId: dto.projectId,
-          owner,
-          accessBundleIds: [bundle.id]
-        })
-      : [];
+    const [transformations, statuses, bundlesByService, grantsByService, accessByService] = await Promise.all([
+      loadTransformations(services, undefined, { withVariableReferences: canReadVariables }),
+      owner
+        ? agentVaultPersonalValueService.findStatusesForOwner({
+            projectId: dto.projectId,
+            owner,
+            accessBundleIds: [bundle.id]
+          })
+        : [],
+      agentVaultServiceDAL.findBundlesForServices(serviceIds, accessBundleIds),
+      canSeeGrants ? agentVaultServiceDAL.countGrantsForServices(dto.projectId, serviceIds) : undefined,
+      canSeeGrants ? agentVaultServiceDAL.countAccessForServices(dto.projectId, serviceIds) : undefined
+    ]);
 
     return {
       id: bundle.id,
@@ -1192,6 +1203,13 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
           canSeeSetup,
           canReadHooks,
           status: statuses.find((entry) => entry.serviceId === service.id)
+        }),
+        accessBundles: bundlesByService.get(service.id) ?? [],
+        ...(grantsByService && {
+          directGrantCounts: grantsByService.get(service.id) ?? { users: 0, groups: 0, machineIdentities: 0 }
+        }),
+        ...(accessByService && {
+          accessCounts: accessByService.get(service.id) ?? { users: 0, groups: 0, machineIdentities: 0 }
         })
       }))
     };
@@ -1423,11 +1441,13 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     transport,
     host,
     port,
+    nativePort,
     database,
     tls,
     allowedMethods,
     allowedPathPrefixes,
     allowedTools,
+    responseMasking,
     credential,
     customHeaders,
     substitutions,
@@ -1454,10 +1474,12 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       allowedTools,
       customHeaders,
       substitutions,
+      responseMasking,
       serverUrl,
       transport,
       host,
       port,
+      nativePort,
       database,
       tls
     });
@@ -1467,6 +1489,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       transport,
       host,
       port,
+      nativePort,
       database,
       tls: toNativeTlsConfigInput(tls)
     });
@@ -1498,6 +1521,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
         ? null
         : splitCredential(storeCredentialReferences(credential, store));
     if (split && isNativeServiceType(serviceType.type)) assertNativeBasicHasUsername(split);
+    if (split && serviceType.type === AgentVaultServiceType.Redis) assertRedisUserHasPassword(split);
     assertCustomHeadersDoNotShadowCredential(split ? split.config : { type: credential.type }, customHeaders);
     const secret = split?.secret ?? null;
 
@@ -1598,6 +1622,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
             allowedMethods: allowedMethods ?? null,
             allowedPathPrefixes: allowedPathPrefixes ?? null,
             allowedTools: allowedTools ?? null,
+            responseMasking: responseMasking ?? null,
             credentialType: credential.type,
             credentialConfig,
             encryptedCredential,
@@ -1705,11 +1730,13 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     transport: sentTransport,
     host: sentHost,
     port: sentPort,
+    nativePort: sentNativePort,
     database: sentDatabase,
     tls: sentTls,
     allowedMethods: sentAllowedMethods,
     allowedPathPrefixes: sentAllowedPathPrefixes,
     allowedTools: sentAllowedTools,
+    responseMasking: sentResponseMasking,
     substitutions: sentSubstitutions,
     hook,
     ...rest
@@ -1736,13 +1763,15 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
         transport: sentTransport,
         host: sentHost,
         port: sentPort,
+        nativePort: sentNativePort,
         database: sentDatabase,
         tls: sentTls,
         allowedMethods: sentAllowedMethods,
         allowedPathPrefixes: sentAllowedPathPrefixes,
         allowedTools: sentAllowedTools,
         customHeaders: sentCustomHeaders,
-        substitutions: sentSubstitutions
+        substitutions: sentSubstitutions,
+        responseMasking: sentResponseMasking
       },
       service.hostPattern ?? null
     );
@@ -1761,11 +1790,14 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       });
     }
     const requestedHostPattern = sentFields.hostPattern ?? undefined;
-    const { allowedMethods, allowedPathPrefixes, allowedTools, customHeaders, substitutions } = sentFields;
+    const { allowedMethods, allowedPathPrefixes, allowedTools, customHeaders, substitutions, responseMasking } =
+      sentFields;
     const serverUrl = sentFields.serverUrl ?? undefined;
     const transport = sentFields.transport ?? undefined;
     const host = sentFields.host ?? undefined;
     const port = sentFields.port ?? undefined;
+    // Kept as null, which removes a stored native port.
+    const { nativePort } = sentFields;
     const database = sentFields.database ?? undefined;
     const tls = toNativeTlsConfigInput(sentFields.tls ?? undefined);
     assertServiceFieldsSupported(serviceType, {
@@ -1775,10 +1807,12 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       allowedTools,
       customHeaders,
       substitutions,
+      responseMasking,
       serverUrl,
       transport,
       host,
       port,
+      nativePort,
       database,
       tls
     });
@@ -1786,7 +1820,10 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
 
     // The fields of the type's config this request sent. Ones left out keep their stored value, so the config
     // is merged here for the fast checks and again under the lock against the row read there.
-    const configUpdate = shake({ serverUrl, transport, host, port, database, tls }, (value) => value === undefined);
+    const configUpdate = shake(
+      { serverUrl, transport, host, port, nativePort, database, tls },
+      (value) => value === undefined
+    );
     const hasConfigUpdate = Object.keys(configUpdate).length > 0;
     const deriveHostPattern = (config: TAgentVaultServiceConfig) =>
       resolveServiceHostPattern(serviceType, config, requestedHostPattern);
@@ -1918,6 +1955,9 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
         encryptedCredential = encryptor({ plainText: Buffer.from(JSON.stringify(secret)) }).cipherTextBlob;
       }
       if (isNativeServiceType(serviceType.type)) assertNativeBasicHasUsername({ config, secret, memberProvidedFields });
+      if (serviceType.type === AgentVaultServiceType.Redis) {
+        assertRedisUserHasPassword({ config, secret, memberProvidedFields });
+      }
       writtenSecret = secret;
       credentialReplaced = isStoredSecretReplaced(credential, service, secret);
 
@@ -2349,6 +2389,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
           allowedMethods !== undefined ||
           allowedPathPrefixes !== undefined ||
           allowedTools !== undefined ||
+          responseMasking !== undefined ||
           Object.keys(reconciled.credentialUpdate).length > 0 ||
           serviceHook !== undefined;
 
@@ -2364,6 +2405,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
                 ...(allowedMethods === undefined ? {} : { allowedMethods }),
                 ...(allowedPathPrefixes === undefined ? {} : { allowedPathPrefixes }),
                 ...(allowedTools === undefined ? {} : { allowedTools }),
+                ...(responseMasking === undefined ? {} : { responseMasking }),
                 ...reconciled.credentialUpdate,
                 ...serviceHook?.columns
               },
@@ -2565,6 +2607,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
         transport,
         host,
         port,
+        nativePort,
         database,
         tlsEnabled: tls?.enabled,
         tlsVerify: tls?.verify,
@@ -2572,6 +2615,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
         allowedMethods,
         allowedPathPrefixes,
         allowedTools,
+        responseMasking,
         customHeaders,
         substitutions,
         hookChange: result.hookChange
@@ -2901,9 +2945,11 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     visibility: ReturnType<typeof serviceVisibilityOf>
   ) => {
     const serviceIds = services.map((service) => service.id);
-    const [transformations, bundlesByService, statuses] = await Promise.all([
+    const [transformations, bundlesByService, grantsByService, accessByService, statuses] = await Promise.all([
       loadTransformations(services, undefined, { withVariableReferences: visibility.canReadVariables }),
       agentVaultServiceDAL.findBundlesForServices(serviceIds, reach.accessBundleIds),
+      visibility.canSeeGrants ? agentVaultServiceDAL.countGrantsForServices(projectId, serviceIds) : undefined,
+      visibility.canSeeGrants ? agentVaultServiceDAL.countAccessForServices(projectId, serviceIds) : undefined,
       owner && serviceIds.length
         ? agentVaultPersonalValueService.findStatusesForOwner({
             projectId,
@@ -2921,6 +2967,12 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
         status: statuses.find((entry) => entry.serviceId === service.id)
       }),
       accessBundles: bundlesByService.get(service.id) ?? [],
+      ...(grantsByService && {
+        directGrantCounts: grantsByService.get(service.id) ?? { users: 0, groups: 0, machineIdentities: 0 }
+      }),
+      ...(accessByService && {
+        accessCounts: accessByService.get(service.id) ?? { users: 0, groups: 0, machineIdentities: 0 }
+      }),
       ...(grantedIds && { isGranted: grantedIds.includes(service.id) })
     }));
   };

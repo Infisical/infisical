@@ -7,6 +7,7 @@ import {
   AgentVaultServiceType,
   AgentVaultTrafficPolicy
 } from "../agent-vault/agent-vault-enums";
+import { TAgentVaultResolvedResponseMasking } from "../agent-vault/agent-vault-response-masking-schemas";
 
 export type TAgentVaultProxyScoped = { projectId: string; ctx: TActorContext };
 
@@ -98,6 +99,8 @@ export type TRevokeSessionByTokenDTO = {
 
 export type TResolveSessionDTO = TAuthorizeSessionDTO & {
   hasSessionLogKey: boolean;
+  // A proxy that doesn't mask responses gets every service with masking rules with no allowed methods.
+  supportsResponseMasking?: boolean;
 };
 
 export type TRefreshCredentialDTO = TAgentVaultSessionSelector & {
@@ -116,6 +119,8 @@ export type TReportMissingScopesDTO = TRefreshCredentialDTO & {
 export type TResolvedNativeTarget = {
   host: string;
   port: number;
+  // A ClickHouse service's native TCP port; `port` is its HTTP one. Null for every other type.
+  nativePort: number | null;
   database: string | null;
   tls: { enabled: boolean; verify: boolean; ca: string | null } | null;
 };
@@ -159,6 +164,10 @@ export type TResolvedService = {
   // The OAuth sign-in the service sends, its own or an OAuth variable's, isn't signed in. Sent with
   // personalValuesMissing, so a proxy that predates this flag refuses the service too.
   credentialNotConnected?: boolean;
+  // Set on every service resolve returns; absent only before its last step adds it. Null masks nothing.
+  responseMasking?: TAgentVaultResolvedResponseMasking | null;
+  // The stored masking rules couldn't be read. Only a proxy that masks gets it; any other gets no allowed methods.
+  responseMaskingUnavailable?: boolean;
   // Some of the credential is each member's own, so a rejection is theirs to fix, not the admin's.
   memberProvided: boolean;
   // The bundle the service came from. Null for a service sent inline with the session and for one it lists by name.

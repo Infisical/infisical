@@ -1,3 +1,4 @@
+import { buildResponseMasking } from "@app/helpers/agentVaultResponseMasking";
 import {
   AgentVaultCredentialType,
   AgentVaultServiceType,
@@ -29,6 +30,7 @@ import {
 } from "../oauthVariableForm";
 import {
   hasDatabase,
+  hasTls,
   isAllMethods,
   isCredentialMemberProvided,
   isMemberProvidedOAuthService,
@@ -279,13 +281,21 @@ const buildSubstitutions = (data: TServiceForm) =>
     ...(substitution.value === UNCHANGED_SECRET ? {} : { value: substitution.value })
   }));
 
+const buildFormResponseMasking = (data: TServiceForm) =>
+  buildResponseMasking({
+    presets: data.maskPresets,
+    patterns: data.maskPatterns,
+    jsonKeys: data.maskJsonKeys
+  });
+
 const buildHttpFields = (data: TServiceForm) => ({
   name: data.name,
   hostPattern: data.hosts.join(","),
   allowedMethods: isAllMethods(data.methods) ? null : data.methods,
   allowedPathPrefixes: data.pathPrefixes.length ? data.pathPrefixes : null,
   customHeaders: buildCustomHeaders(data),
-  substitutions: buildSubstitutions(data)
+  substitutions: buildSubstitutions(data),
+  responseMasking: buildFormResponseMasking(data)
 });
 
 const buildMcpConnection = (data: TServiceForm) => ({
@@ -297,7 +307,8 @@ const buildMcpConnection = (data: TServiceForm) => ({
 const buildMcpFields = (data: TServiceForm) => ({
   name: data.name,
   ...buildMcpConnection(data),
-  allowedTools: data.toolScope === McpToolScope.Selected ? data.allowedTools : null
+  allowedTools: data.toolScope === McpToolScope.Selected ? data.allowedTools : null,
+  responseMasking: buildFormResponseMasking(data)
 });
 
 const buildSshKeyCredential = (data: TServiceForm): TAgentVaultSshKeyCredentialInput => ({
@@ -338,8 +349,19 @@ const buildNativeConnection = (data: TServiceForm, serviceType: TAgentVaultNativ
   name: data.name,
   host: data.host.trim(),
   port: Number(data.port.trim()),
-  ...(hasDatabase(serviceType) ? { database: data.database.trim(), tls: buildNativeTls(data) } : {})
+  ...(hasDatabase(serviceType) ? { database: data.database.trim() } : {}),
+  ...(hasTls(serviceType) ? { tls: buildNativeTls(data) } : {})
 });
+
+const nativePortOf = (data: TServiceForm) =>
+  data.nativePort.trim() ? Number(data.nativePort.trim()) : null;
+
+// Left out when unchanged, so an edit that leaves the native port alone isn't recorded as changing it.
+const withNativePortChange = (service: TAgentVaultService, data: TServiceForm) => {
+  if (service.type !== AgentVaultServiceType.Clickhouse) return {};
+  const next = nativePortOf(data);
+  return next === (service.nativePort ?? null) ? {} : { nativePort: next };
+};
 
 // A service created from a bundle's page goes into that bundle in the same request.
 const intoBundle = (accessBundleId?: string) =>
@@ -386,6 +408,25 @@ const buildNativeCreateRequest = (
         data.credentialType === AgentVaultCredentialType.SshKey
           ? buildSshKeyCredential(data)
           : buildBasicCredential(data)
+    };
+  }
+  if (serviceType === AgentVaultServiceType.Redis) {
+    return {
+      ...intoBundle(accessBundleId),
+      type: serviceType,
+      ...connection,
+      credential: buildBasicCredential(data)
+    };
+  }
+  if (serviceType === AgentVaultServiceType.Clickhouse) {
+    const nativePort = nativePortOf(data);
+    return {
+      ...intoBundle(accessBundleId),
+      type: serviceType,
+      ...connection,
+      ...(nativePort ? { nativePort } : {}),
+      database: data.database.trim(),
+      credential: buildBasicCredential(data)
     };
   }
   return {
@@ -446,6 +487,7 @@ export const buildUpdateServiceRequest = (
       serviceId: service.id,
       type: data.serviceType,
       ...buildNativeConnection(data, data.serviceType),
+      ...withNativePortChange(service, data),
       description,
       credential: buildNativeCredentialPatch(data),
       ...withHookChange(service, data)

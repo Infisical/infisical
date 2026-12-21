@@ -5,6 +5,7 @@ import {
   AgentVaultHttpMethod,
   AgentVaultMcpTransport,
   AgentVaultOauthStatus,
+  AgentVaultResponseMaskingPreset,
   AgentVaultServiceType,
   AgentVaultSubstitutionSurface,
   AgentVaultVariableReferenceField
@@ -43,6 +44,7 @@ const form = (overrides: Partial<TServiceForm> = {}): TServiceForm => ({
   hosts: ["api.stripe.com"],
   host: "",
   port: "",
+  nativePort: "",
   database: "",
   tlsEnabled: true,
   tlsVerify: true,
@@ -70,6 +72,11 @@ const form = (overrides: Partial<TServiceForm> = {}): TServiceForm => ({
   pathPrefixes: [],
   customHeaders: [],
   substitutions: [],
+  maskPresets: [],
+  maskPatterns: [],
+  maskPatternDraft: "",
+  maskJsonKeys: [],
+  maskJsonKeyDraft: "",
   hook: serviceHookDraftOf(null),
   ...overrides
 });
@@ -122,7 +129,8 @@ describe("buildCreateServiceRequest", () => {
       customHeaders: [{ name: "X-Org", prefix: "", value: "acme" }],
       substitutions: [
         { placeholder: "ACCOUNT", value: "acct_1", surfaces: [AgentVaultSubstitutionSurface.Path] }
-      ]
+      ],
+      responseMasking: null
     });
   });
 
@@ -189,6 +197,7 @@ describe("buildCreateServiceRequest", () => {
       transport: AgentVaultMcpTransport.StreamableHttp,
       allowedTools: null,
       customHeaders: [],
+      responseMasking: null,
       credential: { type: AgentVaultCredentialType.OAuth, authorizationId: "auth-1" }
     });
   });
@@ -280,6 +289,7 @@ const storedMcp = (credential: TStoredMcp["credential"]): TStoredMcp => ({
   allowedTools: null,
   credential,
   customHeaders: [],
+  responseMasking: null,
   createdAt: "2026-10-15T00:00:00.000Z",
   updatedAt: "2026-10-15T00:00:00.000Z"
 });
@@ -323,6 +333,7 @@ const storedHttp = {
   },
   customHeaders: [],
   substitutions: [],
+  responseMasking: null,
   createdAt: "2026-10-15T00:00:00.000Z",
   updatedAt: "2026-10-15T00:00:00.000Z"
 } satisfies TAgentVaultService;
@@ -363,7 +374,8 @@ describe("buildUpdateServiceRequest", () => {
       customHeaders: [{ id: "h-1", name: "X-Org", prefix: "" }],
       substitutions: [
         { id: "s-1", placeholder: "ACCOUNT", surfaces: [AgentVaultSubstitutionSurface.Path] }
-      ]
+      ],
+      responseMasking: null
     });
   });
 
@@ -394,6 +406,28 @@ describe("buildUpdateServiceRequest", () => {
     });
   });
 
+  it("sends the masking rules, and null once they are all removed", () => {
+    expect(
+      buildUpdateServiceRequest(
+        storedHttp,
+        form({ maskPresets: [AgentVaultResponseMaskingPreset.Email], maskJsonKeys: ["serial"] })
+      ).responseMasking
+    ).toEqual({
+      presets: [AgentVaultResponseMaskingPreset.Email],
+      patterns: [],
+      jsonKeys: ["serial"]
+    });
+    expect(
+      buildUpdateServiceRequest(
+        {
+          ...storedHttp,
+          responseMasking: { presets: [], patterns: ["a+"], jsonKeys: [] }
+        },
+        form()
+      ).responseMasking
+    ).toBeNull();
+  });
+
   it("leaves the OAuth credential out unless a new authorization matches the URL", () => {
     expect(buildUpdateServiceRequest(sharedOAuth, mcpForm())).toEqual({
       serviceId: "service-1",
@@ -403,7 +437,8 @@ describe("buildUpdateServiceRequest", () => {
       serverUrl: SERVER_URL,
       transport: AgentVaultMcpTransport.StreamableHttp,
       allowedTools: null,
-      customHeaders: []
+      customHeaders: [],
+      responseMasking: null
     });
     expect(
       buildUpdateServiceRequest(
@@ -767,6 +802,20 @@ const postgresForm = (overrides: Partial<TServiceForm> = {}) =>
     ...overrides
   });
 
+const storedClickhouse = {
+  ...storedNativeBase,
+  type: AgentVaultServiceType.Clickhouse,
+  host: "ch.internal",
+  port: 8443,
+  nativePort: 9440,
+  database: "default",
+  tls: { enabled: true, verify: true, ca: null },
+  credential: {
+    type: AgentVaultCredentialType.Basic,
+    memberProvidedFields: []
+  }
+} satisfies TAgentVaultService;
+
 const sshKeyForm = (overrides: Partial<TServiceForm> = {}) =>
   form({
     serviceType: AgentVaultServiceType.Ssh,
@@ -918,6 +967,94 @@ describe("native service requests", () => {
     expect(buildCreateServiceRequest("bundle-1", postgresForm({ tlsCa: " PEM " }))).toMatchObject({
       tls: { enabled: true, verify: true, ca: "PEM" }
     });
+  });
+
+  it("builds a Redis service with TLS and no database", () => {
+    expect(
+      buildCreateServiceRequest(
+        "bundle-1",
+        postgresForm({
+          serviceType: AgentVaultServiceType.Redis,
+          name: "cache",
+          port: "6379",
+          database: "ignored",
+          username: "default"
+        })
+      )
+    ).toEqual({
+      accessBundleIds: ["bundle-1"],
+      type: AgentVaultServiceType.Redis,
+      name: "cache",
+      host: "db.internal",
+      port: 6379,
+      tls: { enabled: true, verify: true, ca: null },
+      credential: {
+        type: AgentVaultCredentialType.Basic,
+        username: "default",
+        password: "pw",
+        memberProvidedFields: []
+      }
+    });
+  });
+
+  it("builds a CockroachDB service like a PostgreSQL one", () => {
+    expect(
+      buildCreateServiceRequest(
+        "bundle-1",
+        postgresForm({
+          serviceType: AgentVaultServiceType.Cockroachdb,
+          port: "26257"
+        })
+      )
+    ).toMatchObject({
+      type: AgentVaultServiceType.Cockroachdb,
+      port: 26257,
+      database: "orders",
+      tls: { enabled: true, verify: true, ca: null }
+    });
+  });
+
+  const clickhouseForm = (overrides: Partial<TServiceForm> = {}) =>
+    postgresForm({
+      serviceType: AgentVaultServiceType.Clickhouse,
+      host: "ch.internal",
+      port: "8443",
+      nativePort: " 9440 ",
+      database: "default",
+      ...overrides
+    });
+
+  it("sends a ClickHouse native port on create only when set", () => {
+    expect(buildCreateServiceRequest("bundle-1", clickhouseForm())).toMatchObject({
+      type: AgentVaultServiceType.Clickhouse,
+      port: 8443,
+      nativePort: 9440,
+      database: "default"
+    });
+    expect(
+      buildCreateServiceRequest("bundle-1", clickhouseForm({ nativePort: "" }))
+    ).not.toHaveProperty("nativePort");
+  });
+
+  it("sends a ClickHouse native port on update only when it changed", () => {
+    expect(buildUpdateServiceRequest(storedClickhouse, clickhouseForm())).not.toHaveProperty(
+      "nativePort"
+    );
+    expect(
+      buildUpdateServiceRequest(storedClickhouse, clickhouseForm({ nativePort: "9441" }))
+    ).toMatchObject({ nativePort: 9441 });
+    expect(
+      buildUpdateServiceRequest(storedClickhouse, clickhouseForm({ nativePort: "" }))
+    ).toMatchObject({ nativePort: null });
+    expect(
+      buildUpdateServiceRequest(
+        { ...storedClickhouse, nativePort: null },
+        clickhouseForm({ nativePort: "" })
+      )
+    ).not.toHaveProperty("nativePort");
+    expect(buildUpdateServiceRequest(storedPostgres, postgresForm())).not.toHaveProperty(
+      "nativePort"
+    );
   });
 });
 

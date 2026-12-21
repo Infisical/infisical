@@ -1017,7 +1017,7 @@ export const fnUpdateSecretLinkedReferences = async ({
     }
 
     if (hasLocalRef) {
-      newValue = newValue.replace(new RE2(`\\$\\{${escapeRegex(oldSecretKey)}\\}`, "g"), `\${${newSecretKey}}`);
+      newValue = newValue.replace(new RE2(`\\$\\{${escapeRegex(oldSecretKey)}\\}`, "g"), () => `\${${newSecretKey}}`);
     }
 
     if (hasNestedRef) {
@@ -1280,7 +1280,7 @@ export const fnUpdateMovedSecretReferences = async ({
     }
 
     // convert local reference ${secretKey} to nested reference ${destEnv.destPath.secretKey}
-    const newValue = originalValue.replace(new RE2(`\\$\\{${escapeRegex(secretKey)}\\}`, "g"), newNestedRef);
+    const newValue = originalValue.replace(new RE2(`\\$\\{${escapeRegex(secretKey)}\\}`, "g"), () => newNestedRef);
 
     if (newValue !== originalValue) {
       const newValueBuffer = Buffer.from(newValue);
@@ -1489,7 +1489,7 @@ export const fnUpdateMovedSecretReferences = async ({
         if (!destinationSecretKeys.has(localRef)) {
           const localPattern = new RE2(`\\$\\{${escapeRegex(localRef)}\\}`, "g");
           const nestedRef = `\${${sourceNestedPrefix}${localRef}}`;
-          updatedValue = updatedValue.replace(localPattern, nestedRef);
+          updatedValue = updatedValue.replace(localPattern, () => nestedRef);
           valueChanged = true;
         }
       }

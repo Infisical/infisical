@@ -390,7 +390,13 @@ const SEED_RUNS: SeedRun[] = [
 const sha = (seed: number) =>
   Array.from({ length: 7 }, (_, i) => ((seed * 31 + i * 17) % 16).toString(16)).join("");
 
-export const seedInfraProject = (projectId: string, isBlank = false): TInfraProject => {
+// What one stack holds. The demo store adds the project's stack list and variables around it.
+export type TInfraStackSeed = Omit<
+  TInfraProject,
+  "stackId" | "stack" | "stacks" | "inheritedVariables"
+>;
+
+export const seedInfraProject = (projectId: string, isBlank = false): TInfraStackSeed => {
   const settings: TInfraProject["settings"] = {
     engine: InfraEngine.OpenTofu,
     engineVersion: INFRA_ENGINE_DISPLAY[InfraEngine.OpenTofu].versions[0],
@@ -400,6 +406,9 @@ export const seedInfraProject = (projectId: string, isBlank = false): TInfraProj
       ? null
       : { gatewayId: "demo-gateway", gatewayPoolId: null, name: "prod-us-east-1-gateway" },
     workingDirectory: isBlank ? "" : "infra/environments/prod",
+    branch: "",
+    triggerMode: isBlank ? InfraTriggerMode.Always : InfraTriggerMode.Paths,
+    triggerPaths: isBlank ? [] : ["infra/environments/prod", "infra/modules"],
     autoApply: false,
     autoApplyRunTriggers: false,
     vcs: isBlank
@@ -410,9 +419,6 @@ export const seedInfraProject = (projectId: string, isBlank = false): TInfraProj
           connectionName: "acme-github",
           repository: "acme/infrastructure",
           branch: "main",
-          triggerMode: InfraTriggerMode.Paths,
-          triggerPaths: ["infra/environments/prod", "infra/modules"],
-          tagPattern: "v*",
           speculativePlansEnabled: true,
           postPlanComments: true
         },

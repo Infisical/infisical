@@ -213,7 +213,6 @@ export const buildResources = ({
         replicationRunning: entry.isReplicationRunning,
         sourceMissing: entry.isSourceMissing,
         importedCount: entry.importedSecretCount,
-        hasNestedImports: entry.hasNestedImports,
         createdAt: entry.createdAt,
         updatedAt: entry.updatedAt
       })
@@ -247,6 +246,7 @@ export const buildResources = ({
       id: entry.id,
       name: entry.name,
       provider: providerLabel(entry.type),
+      providerType: entry.type,
       defaultTTL: entry.defaultTTL,
       maxTTL: entry.maxTTL,
       status: dynamicStatusOf(entry.status),

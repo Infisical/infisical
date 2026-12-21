@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TAzureDevOpsConnection } from "@app/services/app-connection/azure-devops/azure-devops-types";
+import { TAzureDevOpsConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   AzureDevOpsSyncDestinationConfigSchema,

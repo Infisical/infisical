@@ -1,10 +1,9 @@
 import { AxiosError } from "axios";
 
+import { DIGICERT_AUTH_HEADER, digiCertErrorMessage } from "@app/domains/platform/app-connections/ce/module";
 import { request } from "@app/lib/config/request";
 import { BadRequestError, InternalServerError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-import { DIGICERT_AUTH_HEADER } from "@app/services/app-connection/digicert/digicert-connection-constants";
-import { extractDigiCertErrorMessage } from "@app/services/app-connection/digicert/digicert-connection-errors";
 
 import {
   DigiCertDcvMethod,
@@ -53,7 +52,7 @@ export const createDigiCertApiClient = (apiKey: string, baseURL: string, options
         // 4xx (except 408/429) is terminal; everything else is transient and retried by the poller.
         if (status && status >= 400 && status < 500 && status !== 408 && status !== 429) {
           throw new BadRequestError({
-            message: `DigiCert ${action} failed: ${extractDigiCertErrorMessage(error)}`
+            message: `DigiCert ${action} failed: ${digiCertErrorMessage(error)}`
           });
         }
         // Throw a sanitized error, never the raw AxiosError whose config headers carry the API key.

@@ -174,6 +174,19 @@ describe("Organization stores on Postgres", () => {
       },
       setSessionSettings: async (orgId, settings) => {
         await h.db(TableName.Organization).where({ id: orgId }).update(settings);
+      },
+      newAppConnection: async (orgId) => {
+        const [row] = (await h
+          .db(TableName.AppConnection)
+          .insert({
+            name: `anthropic-${randomUUID()}`,
+            app: "anthropic",
+            method: "api-key",
+            encryptedCredentials: Buffer.from("{}"),
+            orgId
+          })
+          .returning("id")) as { id: string }[];
+        return row.id;
       }
     };
   };

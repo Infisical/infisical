@@ -263,3 +263,9 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Only as wide as its text, so the full-time tooltip sits over the date rather than the header's far edge. */
+.updated {
+  align-self: flex-start;
+  width: fit-content;
+}

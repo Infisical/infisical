@@ -2,15 +2,6 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## Temporary: v3 and v4 frontends run side by side
-
-Until v3 is removed, make every user-facing frontend change in both v3 and v4: pages, components, copy, forms, validation, permission gating, routes and links, and fields a page shows, including ones a backend change adds. v4 is `frontend/src/pages/v4/`, built on Cipher with its own rules (see [v4 app](frontend/AGENTS.md#v4-app-srcpagesv4)); v3 is every other page under `frontend/src/`.
-
-- A change to a hook or API type under `frontend/src/hooks/api/` does not reach v4 by itself. v4 pages read data only through `useV4Adapter(domain)`, so also update that domain under `frontend/src/pages/v4/data/<domain>/`: the adapter contract (`contract*.ts`), the live wiring (`live*.ts`) and a demo fixture (`demo*.ts`).
-- When the v4 route for a page is still a `readiness: "none"` stub rendering `NotPortedPage`, make the change in v3 only and don't port the page.
-- When a change has no counterpart (an unported v4 stub, a v4-only switch or Cipher pin, a v3 page v4 has no equivalent of), add a line to the PR description that starts with `No counterpart:` and says why, naming the stub route when there is one.
-- Reviewers block PRs that cover only one side without that line.
-
 ## Essential Commands
 
 - `make reviewable-api` / `make reviewable-ui` — lint:fix + type:check (run before PRs). Neither checks [`backend/CODE_QUALITY.md`](backend/CODE_QUALITY.md); review backend changes against it yourself.
@@ -130,7 +121,7 @@ If the user wrote or edited the docs prose themselves, don't just accept it. Tel
 
 The style guide covers writing for users (not implementers), Mintlify component usage, cross-referencing, page structure, the sentence-level writing rules in section 5, and the bolding and UI conventions in section 11.
 
-The CLI reference exists twice: `docs/cli/reference.mdx` renders the page, and `docs/cli/reference-agents.mdx` is a plain Markdown copy that agents read. The reference page's Markdown version holds only a pointer to it. When you change a command in one, make the same change in the other (see [docs/CONTRIBUTING.MD](docs/CONTRIBUTING.MD#editing-the-cli-reference)).
+The CLI reference (`docs/cli/reference.mdx`) is generated from `docs/cli/reference-source/*.yaml`: edit the YAML, run `make cli-reference`, and commit both. Never edit `reference.mdx` by hand; `check-cli-reference.yml` fails the PR when it doesn't match the YAML. See [docs/CONTRIBUTING.MD](docs/CONTRIBUTING.MD#editing-the-cli-reference).
 
 Run `make lint-docs-branch` after any change under `docs/`. It runs [Vale](https://vale.sh) over the docs and enforces the mechanical half of the style guide: sentence case in headings and frontmatter titles, product and vendor spellings, spelling against a curated vocabulary, `$` prompts in code blocks, and em dash density. See [docs/CONTRIBUTING.MD](docs/CONTRIBUTING.MD) for how to extend the vocabulary or suppress a rule. It lints only the `.mdx` files the branch touched; `make lint-docs` checks every page. The `Check docs style` GitHub workflow runs that same script, so local and CI agree by construction. Every rule except `Infisical.EmDashes` reports at error level, including `Infisical.UIActions` (click/tap where the verb should be select) and `Infisical.Contractions`, so the run fails if either one reports a finding. `Infisical.EmDashes` reports at warning level and never changes the exit code -- read the printed output, not just the status. Note that Vale cannot see prose indented four or more spaces inside components -- roughly half of this repo -- and reports nothing about what it skipped, so a clean run does not mean a nested page was checked.
 
@@ -379,15 +370,16 @@ the provider reads that field alone and ignores `state`.
 
 ### AI Features
 
-One model per organization (an Anthropic connection plus a model ID on `organizations`, set under Organization
-Settings > General) serves every AI feature, through `backend/src/services/ai/`. An app connection becomes usable
-as AI context by adding read-only tools to `APP_CONNECTION_AI_TOOLS` (`services/app-connection/app-connection-ai-tools.ts`);
-Jira and Linear have them. Requester text and tool results are untrusted: they stay out of the system prompt, and the
-model is asked to answer through `submit_decision` (`tool_choice` stays `auto`, since thinking models reject a
-forced tool), and a reply without it does not approve.
-A feature that needs one structured answer (the audit log search in `audit-log-ai-filter-service.ts`) calls
-`aiService.generateStructuredOutput` with a zod schema instead of calling Anthropic itself. Keep its system prompt
-static, since it is cached, and put the request's own details in the prompt through `toUntrustedJson`.
+One model per organization (an Anthropic connection plus a model ID, set under Organization Settings > General)
+serves every AI feature, through `backend/src/domains/platform/ai/` (read its `AGENTS.md` first). To let an app
+connection feed the judge, add read-only tools to `APP_CONNECTION_AI_TOOLS` in
+`backend/src/services/approval-policy/auto-approval/auto-approval-ai-tools.ts` (Jira and Linear have them); the caller
+builds tools from connections it already authorized and passes them to `aiService.runJudge`. Requester text and tool
+results are untrusted: they go through `UntrustedData`, never the system prompt. The judge answers through
+`submit_decision` (`tool_choice` stays `auto`, since thinking models reject a forced tool), and no call means no
+approval. For one structured answer (like the audit log search in `audit-log-ai-filter-service.ts`), call
+`aiService.generateStructuredOutput` with a zod schema instead of hitting Anthropic yourself, and keep its system
+prompt static, since it's cached.
 
 ### Object Storage
 

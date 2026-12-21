@@ -1,6 +1,7 @@
 import { ExternalSystemError } from "@app/domains/lib/errors";
 
 import { InstanceType } from "../../models/instance-entitlements";
+import { ResourceLimit } from "../../models/resource-limits";
 import { buildLicense, OTHER_ROOT, ROOT, SUB_ORG_ID } from "../../testing/build-license";
 import { FakeLicenseServer } from "../../testing/fake-license-server";
 import { enterprisePlan, testFeatures } from "../../testing/test-features";
@@ -317,6 +318,37 @@ describe("LicenseService.getPlan", () => {
 
     // Assert
     expect(licenseServer.fetches).toHaveLength(2);
+  });
+});
+
+describe("LicenseService.getResourceLimits", () => {
+  test("should serve the root org's plan caps to a sub-org on cloud", async () => {
+    // Setup
+    const licenseServer = new FakeLicenseServer();
+    licenseServer.plans.set(ROOT.id, { ...enterprisePlan(), platformGroupsPerOrgLimit: 7 });
+    const { licenseService } = await buildLicense({ licenseServer });
+
+    // Action
+    const limits = await licenseService.getResourceLimits(SUB_ORG_ID);
+
+    // Assert
+    expect(limits.max(ResourceLimit.GroupsPerOrg)).toBe(7);
+  });
+
+  test("should cap nothing on self-hosted, whatever the license says", async () => {
+    // Setup
+    const licenseServer = selfHostedLicenseServer();
+    licenseServer.instance = {
+      ...licenseServer.instance,
+      features: { ...licenseServer.instance.features, platformGroupsPerOrgLimit: 7 }
+    };
+    const { licenseService } = await buildLicense({ licenseServer });
+
+    // Action
+    const limits = await licenseService.getResourceLimits(ROOT.id);
+
+    // Assert
+    expect(limits.max(ResourceLimit.GroupsPerOrg)).toBeNull();
   });
 });
 
