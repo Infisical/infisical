@@ -65,6 +65,7 @@ import { LayoutGridIcon, ListIcon, StarIcon } from "lucide-react";
 import { PageTitle } from "@app/components/PageTitle";
 import {
   OrgPermissionActions,
+  OrgPermissionProjectTemplateActions,
   OrgPermissionAdminConsoleAction,
   OrgPermissionProjectActions,
   OrgPermissionSubjects
@@ -948,7 +949,10 @@ const TemplateField = ({
   const { permission } = useOrgPermission();
   const productSettings = useV4Adapter("productSettings");
   const { data: subscription } = productSettings.useSubscription(orgId);
-  const canRead = permission.can(OrgPermissionActions.Read, OrgPermissionSubjects.ProjectTemplates);
+  const canRead = permission.can(
+    OrgPermissionProjectTemplateActions.Read,
+    OrgPermissionSubjects.ProjectTemplates
+  );
   const licensed = Boolean(subscription?.projectTemplates);
   const isSecretManager = projectType === ProjectType.SecretManager;
   const { data: templates } = productSettings.useProjectTemplatesV2(

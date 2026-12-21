@@ -23,7 +23,7 @@ import { useBlocker, useSearch } from "@tanstack/react-router";
 import { ProjectTemplatesUpgradeIntent } from "@app/components/license/UpgradeGate/capability-upgrade-intents";
 import { PageTitle } from "@app/components/PageTitle";
 import {
-  OrgPermissionActions,
+  OrgPermissionProjectTemplateActions,
   OrgPermissionSubjects
 } from "@app/context/OrgPermissionContext/types";
 import {
@@ -199,6 +199,7 @@ const TemplateV2Editor = ({
   canEdit,
   isNotInPlan,
   canDelete,
+  canApply,
   links,
   reload
 }: {
@@ -207,6 +208,7 @@ const TemplateV2Editor = ({
   // The actor may edit, but the plan doesn't include project templates.
   isNotInPlan: boolean;
   canDelete: boolean;
+  canApply: boolean;
   links: Links;
   reload: () => Promise<{ data?: TProjectTemplateV2 }>;
 }) => {
@@ -325,7 +327,7 @@ const TemplateV2Editor = ({
   };
 
   const projects = linkedProjects ?? [];
-  const applyDisabledReason = sectionProps.readOnlyReason ?? (canEdit ? undefined : RESTRICTED);
+  const applyDisabledReason = sectionProps.readOnlyReason ?? (canApply ? undefined : RESTRICTED);
   const reviewApply = () => (upgrade ? upgrade() : go(applyLink(links.template)));
 
   if (apply && !base.isDefault)
@@ -334,7 +336,7 @@ const TemplateV2Editor = ({
         <TemplateV2ReviewApply
           template={base}
           backHref={links.template}
-          canApply={canEdit}
+          canApply={canApply}
           applyDisabledReason={sectionProps.readOnlyReason}
           onApplied={async () => {
             // The run's start moves the template's last applied revision and time.
@@ -551,7 +553,10 @@ export const TemplateV2Detail = ({ templateId, links }: { templateId: string; li
   const { data: subscription, isPending: subscriptionPending } =
     productSettings.useSubscription(useOrgId());
   const inPlan = Boolean(subscription?.projectTemplates);
-  const canRead = permission.can(OrgPermissionActions.Read, OrgPermissionSubjects.ProjectTemplates);
+  const canRead = permission.can(
+    OrgPermissionProjectTemplateActions.Read,
+    OrgPermissionSubjects.ProjectTemplates
+  );
   const {
     data: template,
     isPending,
@@ -560,11 +565,24 @@ export const TemplateV2Detail = ({ templateId, links }: { templateId: string; li
   // After a downgrade the template stays readable and deletable; only editing needs the plan.
   const hasEditPermission =
     !template?.isDefault &&
-    permission.can(OrgPermissionActions.Edit, OrgPermissionSubjects.ProjectTemplates);
+    permission.can(
+      OrgPermissionProjectTemplateActions.Edit,
+      OrgPermissionSubjects.ProjectTemplates
+    );
   const canEdit = hasEditPermission && inPlan;
   const canDelete =
     !template?.isDefault &&
-    permission.can(OrgPermissionActions.Delete, OrgPermissionSubjects.ProjectTemplates);
+    permission.can(
+      OrgPermissionProjectTemplateActions.Delete,
+      OrgPermissionSubjects.ProjectTemplates
+    );
+  const canApply =
+    !template?.isDefault &&
+    inPlan &&
+    permission.can(
+      OrgPermissionProjectTemplateActions.Apply,
+      OrgPermissionSubjects.ProjectTemplates
+    );
 
   let body;
   if (permissionPending || subscriptionPending || (canRead && isPending))
@@ -572,7 +590,12 @@ export const TemplateV2Detail = ({ templateId, links }: { templateId: string; li
   else if (!canRead)
     body = (
       <AccessRestricted
-        missing={[orgPermission(OrgPermissionActions.Read, OrgPermissionSubjects.ProjectTemplates)]}
+        missing={[
+          orgPermission(
+            OrgPermissionProjectTemplateActions.Read,
+            OrgPermissionSubjects.ProjectTemplates
+          )
+        ]}
       />
     );
   else if (!template)
@@ -596,6 +619,7 @@ export const TemplateV2Detail = ({ templateId, links }: { templateId: string; li
         canEdit={canEdit}
         isNotInPlan={hasEditPermission && !inPlan}
         canDelete={canDelete}
+        canApply={canApply}
         links={links}
         reload={refetch}
       />

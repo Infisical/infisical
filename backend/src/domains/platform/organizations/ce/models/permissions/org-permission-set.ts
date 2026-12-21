@@ -41,6 +41,15 @@ export enum OrgPermissionAppConnectionActions {
   RotateCredentials = "rotate-credentials"
 }
 
+export enum OrgPermissionProjectTemplateActions {
+  Read = "read",
+  Create = "create",
+  Edit = "edit",
+  Delete = "delete",
+  // Pushes the template into every linked project, members and roles included, without project-level checks.
+  Apply = "apply"
+}
+
 export enum OrgPermissionAuditLogsActions {
   Read = "read",
   Edit = "edit"
@@ -231,7 +240,7 @@ export type OrgPermissionSet =
   | [OrgPermissionActions, OrgPermissionSubjects.Kms]
   | [OrgPermissionAuditLogsActions, OrgPermissionSubjects.AuditLogs]
   | [OrgPermissionAuditLogsActions, OrgPermissionSubjects.AuditLogStreams]
-  | [OrgPermissionActions, OrgPermissionSubjects.ProjectTemplates]
+  | [OrgPermissionProjectTemplateActions, OrgPermissionSubjects.ProjectTemplates]
   | [OrgPermissionGatewayActions, OrgPermissionSubjects.Gateway]
   | [OrgPermissionGatewayPoolActions, OrgPermissionSubjects.GatewayPool]
   | [OrgPermissionRelayActions, OrgPermissionSubjects.Relay]
@@ -363,7 +372,9 @@ export const OrgPermissionSchema = z.discriminatedUnion("subject", [
   }),
   z.object({
     subject: z.literal(OrgPermissionSubjects.ProjectTemplates).describe("The entity this permission pertains to."),
-    action: CASL_ACTION_SCHEMA_NATIVE_ENUM(OrgPermissionActions).describe("Describe what action an entity can take.")
+    action: CASL_ACTION_SCHEMA_NATIVE_ENUM(OrgPermissionProjectTemplateActions).describe(
+      "Describe what action an entity can take."
+    )
   }),
   z.object({
     subject: z.literal(OrgPermissionSubjects.AppConnections).describe("The entity this permission pertains to."),
@@ -557,10 +568,11 @@ const buildAdminPermission = () => {
 
   can([OrgPermissionAuditLogsActions.Read, OrgPermissionAuditLogsActions.Edit], OrgPermissionSubjects.AuditLogStreams);
 
-  can(OrgPermissionActions.Read, OrgPermissionSubjects.ProjectTemplates);
-  can(OrgPermissionActions.Create, OrgPermissionSubjects.ProjectTemplates);
-  can(OrgPermissionActions.Edit, OrgPermissionSubjects.ProjectTemplates);
-  can(OrgPermissionActions.Delete, OrgPermissionSubjects.ProjectTemplates);
+  can(OrgPermissionProjectTemplateActions.Read, OrgPermissionSubjects.ProjectTemplates);
+  can(OrgPermissionProjectTemplateActions.Create, OrgPermissionSubjects.ProjectTemplates);
+  can(OrgPermissionProjectTemplateActions.Edit, OrgPermissionSubjects.ProjectTemplates);
+  can(OrgPermissionProjectTemplateActions.Delete, OrgPermissionSubjects.ProjectTemplates);
+  can(OrgPermissionProjectTemplateActions.Apply, OrgPermissionSubjects.ProjectTemplates);
 
   can(OrgPermissionAppConnectionActions.Read, OrgPermissionSubjects.AppConnections);
   can(OrgPermissionAppConnectionActions.Create, OrgPermissionSubjects.AppConnections);

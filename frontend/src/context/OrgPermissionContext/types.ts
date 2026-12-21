@@ -15,6 +15,14 @@ export enum OrgPermissionSsoActions {
   BypassSsoEnforcement = "bypass-sso-enforcement"
 }
 
+export enum OrgPermissionProjectTemplateActions {
+  Read = "read",
+  Create = "create",
+  Edit = "edit",
+  Delete = "delete",
+  Apply = "apply"
+}
+
 export enum OrgPermissionBillingActions {
   Read = "read",
   ManageBilling = "manage-billing"
@@ -221,7 +229,7 @@ export type OrgPermissionSet =
   | [OrgPermissionAdminConsoleAction, OrgPermissionSubjects.AdminConsole]
   | [OrgPermissionAuditLogsActions, OrgPermissionSubjects.AuditLogs]
   | [OrgPermissionAuditLogsActions, OrgPermissionSubjects.AuditLogStreams]
-  | [OrgPermissionActions, OrgPermissionSubjects.ProjectTemplates]
+  | [OrgPermissionProjectTemplateActions, OrgPermissionSubjects.ProjectTemplates]
   | [OrgPermissionIdentityActions, OrgPermissionSubjects.Identity]
   | [OrgPermissionKmipActions, OrgPermissionSubjects.Kmip]
   | [OrgKmipServerPermissionActions, OrgPermissionSubjects.KmipServer]

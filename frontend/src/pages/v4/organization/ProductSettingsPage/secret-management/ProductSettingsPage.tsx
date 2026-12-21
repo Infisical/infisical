@@ -6,6 +6,7 @@ import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { PageTitle } from "@app/components/PageTitle";
 import {
   OrgPermissionActions,
+  OrgPermissionProjectTemplateActions,
   OrgPermissionHoneyTokenActions,
   OrgPermissionSubjects
 } from "@app/context/OrgPermissionContext/types";
@@ -44,7 +45,10 @@ export const ProductSettingsPage = () => {
             OrgPermissionSubjects.HoneyTokens
           )}
         />
-        {permission.can(OrgPermissionActions.Read, OrgPermissionSubjects.ProjectTemplates) && (
+        {permission.can(
+          OrgPermissionProjectTemplateActions.Read,
+          OrgPermissionSubjects.ProjectTemplates
+        ) && (
           <ProjectTemplatesSection
             templateHref={(templateId) =>
               orgHref(

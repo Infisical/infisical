@@ -28,7 +28,7 @@ import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 
 import {
-  OrgPermissionActions,
+  OrgPermissionProjectTemplateActions,
   OrgPermissionCertManagerActions,
   OrgPermissionSubjects
 } from "@app/context/OrgPermissionContext/types";
@@ -347,9 +347,10 @@ export const ProductSettingsTab = () => {
   return (
     <Stack gap={24}>
       <PageHeader scope={scope} title="Products" />
-      {permission.can(OrgPermissionActions.Read, OrgPermissionSubjects.ProjectTemplates) && (
-        <ProjectTemplates />
-      )}
+      {permission.can(
+        OrgPermissionProjectTemplateActions.Read,
+        OrgPermissionSubjects.ProjectTemplates
+      ) && <ProjectTemplates />}
       <CertManagerInstances />
       <SecretScanningLegacyProjects title="Secret Scanning" />
     </Stack>

@@ -5,7 +5,7 @@ import type { DataTableColumn, DataTableRowActions } from "@infisical/cipher/ui/
 import { Link } from "@infisical/cipher/ui/link";
 import { RowActions } from "@infisical/cipher/ui/table";
 
-import { OrgPermissionActions, OrgPermissionSubjects } from "@app/context";
+import { OrgPermissionProjectTemplateActions, OrgPermissionSubjects } from "@app/context";
 import { ProjectType } from "@app/hooks/api/projects/types";
 import type { TProjectTemplateLink } from "@app/hooks/api/projectTemplatesV2";
 import { timeAgo } from "@app/lib/fn/date";
@@ -108,7 +108,7 @@ export const TemplateManagedBanner = ({
   const { permission } = useOrgPermission();
   if (!link) return null;
   const canReadTemplates = permission.can(
-    OrgPermissionActions.Read,
+    OrgPermissionProjectTemplateActions.Read,
     OrgPermissionSubjects.ProjectTemplates
   );
   return (

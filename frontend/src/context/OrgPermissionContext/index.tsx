@@ -10,6 +10,7 @@ export {
   OrgPermissionIdentityActions,
   OrgPermissionMemberActions,
   OrgPermissionProjectActions,
+  OrgPermissionProjectTemplateActions,
   OrgPermissionSsoActions,
   OrgPermissionSubjects
 } from "./types";

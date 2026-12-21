@@ -22,7 +22,7 @@ import { SettingsCard } from "@infisical/cipher/ui/settings-card";
 
 import { ProjectTemplatesUpgradeIntent } from "@app/components/license/UpgradeGate/capability-upgrade-intents";
 import {
-  OrgPermissionActions,
+  OrgPermissionProjectTemplateActions,
   OrgPermissionSubjects
 } from "@app/context/OrgPermissionContext/types";
 import type { TProjectTemplateV2Summary } from "@app/hooks/api/projectTemplatesV2";
@@ -65,11 +65,11 @@ export const ProjectTemplatesSection = ({
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<TProjectTemplateV2Summary>();
   const canCreate = permission.can(
-    OrgPermissionActions.Create,
+    OrgPermissionProjectTemplateActions.Create,
     OrgPermissionSubjects.ProjectTemplates
   );
   const canDelete = permission.can(
-    OrgPermissionActions.Delete,
+    OrgPermissionProjectTemplateActions.Delete,
     OrgPermissionSubjects.ProjectTemplates
   );
   const hrefOf = (template: TProjectTemplateV2Summary) =>

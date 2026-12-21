@@ -41,7 +41,7 @@ type TAssignedRole = { slug: string; isTemporary: boolean };
 
 export type TProjectTemplateV2ApplyState = {
   links: { id: string; resourceType: string; resourceId: string; templateItemId: string }[];
-  environments: { id: string; name: string; slug: string; isPendingDeletion: boolean }[];
+  environments: { id: string; name: string; slug: string; position: number; isPendingDeletion: boolean }[];
   roles: { id: string; name: string; slug: string; permissions: unknown }[];
   memberships: {
     id: string;
@@ -62,6 +62,8 @@ export type TProjectTemplateV2ApplyOperation = {
   // The project's resource; null for one apply creates.
   resourceId: string | null;
   name: string;
+  // Environments only: where the environment goes in the project's order.
+  position?: number;
 };
 
 export type TProjectTemplateV2ApplyPlan =
@@ -150,8 +152,9 @@ export const planProjectTemplateV2Apply = ({
     resourceType: ProjectTemplateV2ResourceType,
     templateItemId: string,
     resourceId: string | null,
-    name: string
-  ) => operations.push({ action, section, resourceType, templateItemId, resourceId, name });
+    name: string,
+    position?: number
+  ) => operations.push({ action, section, resourceType, templateItemId, resourceId, name, position });
 
   // Environments and roles are matched by slug. A slug another resource of the project holds can't be taken.
   const planSlugged = <
@@ -167,21 +170,29 @@ export const planProjectTemplateV2Apply = ({
     const noun = RESOURCE_NOUN[section];
     items.forEach((item) => {
       const link = linkByItemId.get(item.id);
-      const linked = link && resources.find((resource) => resource.id === link.resourceId);
-      const holder = resources.find((resource) => resource.slug === item.slug && resource.id !== linked?.id);
-      if (holder && (linked || linkedResourceIds.has(holder.id) || holder.isPendingDeletion)) {
+      const linkedResource = link && resources.find((resource) => resource.id === link.resourceId);
+      const sameSlugResource = resources.find(
+        (resource) => resource.slug === item.slug && resource.id !== linkedResource?.id
+      );
+
+      if (sameSlugResource?.isPendingDeletion) {
         problems.push(
-          holder.isPendingDeletion
-            ? `The ${noun} slug "${item.slug}" is held by an environment pending deletion. Permanently delete it, then apply the template again.`
-            : `The project already has another ${noun} with the slug "${item.slug}".`
+          `The ${noun} slug "${item.slug}" is held by an environment pending deletion. Permanently delete it, then apply the template again.`
         );
         return;
       }
-      if (linked) {
-        if (differs(item, linked))
-          add(ProjectTemplateV2ApplyAction.Update, section, resourceType, item.id, linked.id, item.name);
-      } else if (holder) {
-        add(ProjectTemplateV2ApplyAction.Manage, section, resourceType, item.id, holder.id, item.name);
+      // A same-slug resource can only be adopted by an item that has no resource yet, and only if no other item
+      // manages it.
+      if (sameSlugResource && (linkedResource || linkedResourceIds.has(sameSlugResource.id))) {
+        problems.push(`The project already has another ${noun} with the slug "${item.slug}".`);
+        return;
+      }
+
+      if (linkedResource) {
+        if (differs(item, linkedResource))
+          add(ProjectTemplateV2ApplyAction.Update, section, resourceType, item.id, linkedResource.id, item.name);
+      } else if (sameSlugResource) {
+        add(ProjectTemplateV2ApplyAction.Manage, section, resourceType, item.id, sameSlugResource.id, item.name);
       } else {
         add(ProjectTemplateV2ApplyAction.Create, section, resourceType, item.id, null, item.name);
       }
@@ -205,6 +216,36 @@ export const planProjectTemplateV2Apply = ({
       item.slug !== role.slug ||
       !isEqual(packRules(item.permissions as Parameters<typeof packRules>[0]), role.permissions)
   );
+
+  // The template's environments are reordered among the positions they hold in the project, so the project's own
+  // environments stay where they are. New ones first take the next positions at the end.
+  if (!problems.length) {
+    let lastPosition = Math.max(0, ...project.environments.map((env) => env.position));
+    const placed = template.environments.map((item) => {
+      const operation = operations.find((op) => op.section === "environments" && op.templateItemId === item.id);
+      const resourceId = operation ? operation.resourceId : linkByItemId.get(item.id)?.resourceId;
+      const resource = project.environments.find((env) => env.id === resourceId);
+      if (resource) return { item, operation, resource, position: resource.position };
+      lastPosition += 1;
+      return { item, operation, resource, position: lastPosition };
+    });
+    const positions = placed.map((entry) => entry.position).sort((a, b) => a - b);
+    const inTemplateOrder = [...placed].sort((a, b) => a.item.position - b.item.position);
+    for (const [index, entry] of inTemplateOrder.entries()) {
+      const position = positions[index];
+      if (entry.operation) entry.operation.position = position;
+      else if (entry.resource && entry.resource.position !== position)
+        add(
+          ProjectTemplateV2ApplyAction.Update,
+          "environments",
+          ProjectTemplateV2ResourceType.Environment,
+          entry.item.id,
+          entry.resource.id,
+          entry.item.name,
+          position
+        );
+    }
+  }
 
   const activeEnvironments = project.environments.filter((env) => !env.isPendingDeletion).length;
   const createdEnvironments = operations.filter(

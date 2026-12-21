@@ -8,7 +8,7 @@ import { Actor, Role, TMembershipService } from "@app/domains/platform/access-co
 import { PlanFeature, PlanLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import {
-  OrgPermissionActions,
+  OrgPermissionProjectTemplateActions,
   OrgPermissionSubjects,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
@@ -26,7 +26,9 @@ import {
   planProjectTemplateV2Apply,
   ProjectTemplateV2ApplyAction,
   toProjectTemplateV2ApplyTemplate,
+  TProjectTemplateV2ApplyMember,
   TProjectTemplateV2ApplyOperation,
+  TProjectTemplateV2ApplyState,
   TProjectTemplateV2ApplyTemplate
 } from "./project-template-v2-apply-fns";
 import { TProjectTemplateV2DALFactory } from "./project-template-v2-dal";
@@ -38,8 +40,45 @@ import {
   TProjectTemplateV2Definition
 } from "./project-template-v2-types";
 
-// Applies are emitted in pages, so a template linked to many projects doesn't write one huge insert.
-const EVENTS_PER_INSERT = 500;
+// Linked projects are queued in batches, each in its own short transaction, so a template linked to many projects
+// never holds one connection for the whole run.
+const PROJECTS_QUEUED_PER_BATCH = 500;
+const QUEUE_BATCH_STATEMENT_TIMEOUT_MS = 30_000;
+
+type TExecuteContext = {
+  orgId: string;
+  rootOrgId: string;
+  projectId: string;
+  template: TProjectTemplateV2ApplyTemplate;
+  tx: Knex;
+  memberships: ReturnType<TMembershipService["within"]>;
+  // Read again once roles are written, so members and identities resolve the roles this apply created.
+  state?: TProjectTemplateV2ApplyState;
+  roleIdsBySlug: Map<string, string>;
+};
+// Each returns the id of the project resource it created or changed.
+type TExecutor = (op: TProjectTemplateV2ApplyOperation, ctx: TExecuteContext) => Promise<string>;
+
+const itemOf = <T extends { id: string }>(items: T[], op: TProjectTemplateV2ApplyOperation) =>
+  items.find((item) => item.id === op.templateItemId) as T;
+const actorOf = (section: TProjectTemplateV2ApplyMember["section"], actorId: string) => {
+  if (section === "users") return Actor.user(actorId);
+  if (section === "groups") return Actor.group(actorId);
+  return Actor.identity(actorId);
+};
+const projectScope = ({ orgId, projectId }: TExecuteContext) => ({
+  scope: AccessScope.Project as const,
+  orgId,
+  projectId
+});
+
+// Roles before members and identities, which are given them.
+const EXECUTION_ORDER = [
+  ProjectTemplateV2ResourceType.Environment,
+  ProjectTemplateV2ResourceType.Role,
+  ProjectTemplateV2ResourceType.Membership,
+  ProjectTemplateV2ResourceType.Identity
+];
 
 type TProjectTemplateV2ApplyServiceFactoryDep = {
   projectTemplateV2DAL: TProjectTemplateV2DALFactory;
@@ -98,7 +137,10 @@ export const projectTemplateV2ApplyServiceFactory = ({
       });
 
     const permission = await orgPermissionService.getOrgPermission({ actor });
-    permission.assert({ action: OrgPermissionActions.Edit, subject: OrgPermissionSubjects.ProjectTemplates });
+    permission.assert({
+      action: OrgPermissionProjectTemplateActions.Apply,
+      subject: OrgPermissionSubjects.ProjectTemplates
+    });
 
     if (view.revision !== revision)
       throw new ConflictError({
@@ -142,12 +184,7 @@ export const projectTemplateV2ApplyServiceFactory = ({
           maxEnvironments
         });
         return plan.ok
-          ? {
-              projectId,
-              projectName,
-              error: null,
-              operations: plan.operations.map(({ action, section, name }) => ({ action, section, name }))
-            }
+          ? { projectId, projectName, error: null, operations: plan.operations }
           : { projectId, projectName, error: plan.reason, operations: [] };
       })
     };
@@ -167,53 +204,167 @@ export const projectTemplateV2ApplyServiceFactory = ({
     const { view } = await $getTemplateToApply({ ...dto, isApplying: true });
     const { actor } = dto;
 
-    return projectTemplateV2DAL.transaction(async (tx) => {
-      const [started] = await projectTemplateV2DAL.update(
-        { id: view.id, revision: view.revision },
-        {
-          lastAppliedRevision: view.revision,
-          lastAppliedAt: new Date(),
-          lastAppliedByActorType: actor.principal.type,
-          lastAppliedByActorId: actor.principal.id
-        },
-        tx
-      );
-      if (!started)
-        throw new ConflictError({
-          message: `Project template "${view.name}" was changed after you loaded it. Reload it and review the changes, then apply it again.`
-        });
+    const [started] = await projectTemplateV2DAL.update(
+      { id: view.id, revision: view.revision },
+      {
+        lastAppliedRevision: view.revision,
+        lastAppliedAt: new Date(),
+        lastAppliedByActorType: actor.principal.type,
+        lastAppliedByActorId: actor.principal.id
+      }
+    );
+    if (!started)
+      throw new ConflictError({
+        message: `Project template "${view.name}" was changed after you loaded it. Reload it and review the changes, then apply it again.`
+      });
+    const startedAt = started.lastAppliedAt as Date;
 
-      const projectIds = (await projectTemplateV2DAL.findLinkedProjects(view.id, tx)).map(
-        (project) => project.projectId
-      );
-      await projectTemplateV2DAL.updateProjectLinks(
-        { templateId: view.id, projectIds },
-        { status: ProjectTemplateV2LinkStatus.Pending, lastError: null },
-        tx
-      );
-      for (let index = 0; index < projectIds.length; index += EVENTS_PER_INSERT) {
-        // eslint-disable-next-line no-await-in-loop
-        await eventEmitter.emit(
-          projectIds.slice(index, index + EVENTS_PER_INSERT).map((projectId) =>
-            ProjectTemplateApplyRequestedEventV1.build({
-              orgId: view.orgId,
-              templateId: view.id,
-              projectId,
-              revision: view.revision,
-              auditLogInfo
-            })
-          ),
+    // Each batch locks only the links it queues, never the template, so it can't deadlock with a project's apply,
+    // which locks its link and then the template. A batch stops the run once the template is saved or applied again:
+    // the newer run covers the projects this one hasn't reached.
+    const queueBatch = (afterProjectId: string | null) =>
+      projectTemplateV2DAL.transaction(async (tx) => {
+        await tx.raw(`SET LOCAL statement_timeout = ${QUEUE_BATCH_STATEMENT_TIMEOUT_MS}`);
+        const current = await projectTemplateV2DAL.findById(view.id, tx);
+        if (current?.revision !== view.revision || current.lastAppliedAt?.getTime() !== startedAt.getTime()) return [];
+
+        const projectIds = await projectTemplateV2DAL.findLinkedProjectIdsAfter(
+          { templateId: view.id, afterProjectId, limit: PROJECTS_QUEUED_PER_BATCH },
           tx
         );
-      }
+        await projectTemplateV2DAL.updateProjectLinks(
+          { templateId: view.id, projectIds },
+          { status: ProjectTemplateV2LinkStatus.Pending, lastError: null },
+          tx
+        );
+        if (projectIds.length)
+          await eventEmitter.emit(
+            projectIds.map((projectId) =>
+              ProjectTemplateApplyRequestedEventV1.build({
+                orgId: view.orgId,
+                templateId: view.id,
+                projectId,
+                revision: view.revision,
+                auditLogInfo
+              })
+            ),
+            tx
+          );
+        return projectIds;
+      });
 
-      return {
-        templateId: view.id,
-        revision: view.revision,
-        projectCount: projectIds.length,
-        startedAt: started.lastAppliedAt as Date
-      };
-    });
+    let projectCount = 0;
+    let batch = await queueBatch(null);
+    while (batch.length) {
+      projectCount += batch.length;
+      if (batch.length < PROJECTS_QUEUED_PER_BATCH) break;
+      // eslint-disable-next-line no-await-in-loop
+      batch = await queueBatch(batch[batch.length - 1]);
+    }
+
+    return { templateId: view.id, revision: view.revision, projectCount, startedAt };
+  };
+
+  // Manage runs the update: it changes a resource the project already has, then links it.
+  const executors: Record<ProjectTemplateV2ResourceType, { create: TExecutor; update: TExecutor }> = {
+    [ProjectTemplateV2ResourceType.Environment]: {
+      create: async (op, { template, projectId, tx }) => {
+        const { name, slug } = itemOf(template.environments, op);
+        const env = await projectEnvDAL.create({ name, slug, projectId, position: op.position as number }, tx);
+        await folderDAL.create({ name: "root", parentId: null, envId: env.id, version: 1 }, tx);
+        return env.id;
+      },
+      update: async (op, { template, tx }) => {
+        const { name, slug } = itemOf(template.environments, op);
+        await projectEnvDAL.updateById(op.resourceId as string, { name, slug, position: op.position }, tx);
+        return op.resourceId as string;
+      }
+    },
+    [ProjectTemplateV2ResourceType.Role]: {
+      create: async (op, { template, projectId, memberships }) => {
+        const { name, slug, permissions } = itemOf(template.roles, op);
+        const [role] = await memberships.createRoles([
+          Role.create({ owner: { projectId }, name, slug, rules: permissions })
+        ]);
+        return role.id;
+      },
+      update: async (op, { template, projectId, memberships }) => {
+        const { name, slug, permissions } = itemOf(template.roles, op);
+        await memberships.updateRole({
+          owner: { projectId },
+          roleId: op.resourceId as string,
+          changes: { name, slug, rules: permissions }
+        });
+        return op.resourceId as string;
+      }
+    },
+    [ProjectTemplateV2ResourceType.Membership]: {
+      create: async (op, ctx) => {
+        const { section, actorId, roles } = itemOf(ctx.template.members, op);
+        const {
+          added: [membership]
+        } = await ctx.memberships.addMembers({
+          scope: projectScope(ctx),
+          actors: [actorOf(section, actorId)],
+          ...toProjectMembershipRoles(roles, ctx.roleIdsBySlug),
+          parentAccess: { rootOrgId: ctx.rootOrgId }
+        });
+        return membership.id;
+      },
+      update: async (op, { template, memberships, roleIdsBySlug }) => {
+        const { roles } = itemOf(template.members, op);
+        await memberships.changeMembership({
+          membershipId: op.resourceId as string,
+          roles: toProjectMembershipRoles(roles, roleIdsBySlug)
+        });
+        return op.resourceId as string;
+      }
+    },
+    [ProjectTemplateV2ResourceType.Identity]: {
+      create: async (op, { template, orgId, projectId, roleIdsBySlug, tx }) => {
+        const { name, roles } = itemOf(template.createdIdentities, op);
+        const { identity } = await addProjectManagedIdentity(
+          { machineIdentityService, membershipService },
+          { orgId, projectId, name, roles, roleIdsBySlug },
+          tx
+        );
+        return identity.id;
+      },
+      update: async (op, ctx) => {
+        const { name, roles } = itemOf(ctx.template.createdIdentities, op);
+        const identityId = op.resourceId as string;
+        const current = ctx.state?.identities.find((identity) => identity.id === identityId);
+        if (current && current.name !== name)
+          await machineIdentityService.within(sealKnexTransaction(ctx.tx)).renameIdentity({ identityId, name });
+        if (current?.membershipId)
+          await ctx.memberships.changeMembership({
+            membershipId: current.membershipId,
+            roles: toProjectMembershipRoles(roles, ctx.roleIdsBySlug)
+          });
+        else
+          await ctx.memberships.addMembers({
+            scope: projectScope(ctx),
+            actors: [Actor.identity(identityId)],
+            ...toProjectMembershipRoles(roles, ctx.roleIdsBySlug)
+          });
+        return identityId;
+      }
+    }
+  };
+
+  const loadProjectState = async (ctx: TExecuteContext) => {
+    ctx.state ??= (await projectTemplateV2DAL.findApplyStates([ctx.projectId], ctx.tx)).get(ctx.projectId);
+    ctx.roleIdsBySlug = new Map(ctx.state?.roles.map((role) => [role.slug, role.id]));
+  };
+
+  // Run before and after a resource type's operations, when it has any.
+  const beforeExecuting: Partial<Record<ProjectTemplateV2ResourceType, (ctx: TExecuteContext) => Promise<void>>> = {
+    [ProjectTemplateV2ResourceType.Membership]: loadProjectState,
+    [ProjectTemplateV2ResourceType.Identity]: loadProjectState
+  };
+  const afterExecuting: Partial<Record<ProjectTemplateV2ResourceType, (ctx: TExecuteContext) => Promise<void>>> = {
+    [ProjectTemplateV2ResourceType.Environment]: ({ projectId, tx }) =>
+      secretsPermissionService.within(sealKnexTransaction(tx)).invalidateFolderGrants({ projectIds: [projectId] })
   };
 
   const $executePlan = async (
@@ -234,124 +385,33 @@ export const projectTemplateV2ApplyServiceFactory = ({
     },
     tx: Knex
   ) => {
-    const memberships = membershipService.within(sealKnexTransaction(tx));
-    const owner = { projectId };
+    const ctx: TExecuteContext = {
+      orgId,
+      rootOrgId,
+      projectId,
+      template,
+      tx,
+      memberships: membershipService.within(sealKnexTransaction(tx)),
+      roleIdsBySlug: new Map()
+    };
     const links: { resourceType: ProjectTemplateV2ResourceType; resourceId: string; templateItemId: string }[] = [];
-    const link = (op: TProjectTemplateV2ApplyOperation, resourceId: string) =>
-      links.push({ resourceType: op.resourceType, resourceId, templateItemId: op.templateItemId });
-    const opsOf = (section: TProjectTemplateV2ApplyOperation["section"]) =>
-      operations.filter((op) => op.section === section && op.action !== ProjectTemplateV2ApplyAction.Unlink);
-    const itemOf = <T extends { id: string }>(items: T[], op: TProjectTemplateV2ApplyOperation) =>
-      items.find((item) => item.id === op.templateItemId) as T;
 
-    const environmentOps = opsOf("environments");
-    for (const op of environmentOps) {
-      const { name, slug } = itemOf(template.environments, op);
-      if (op.action === ProjectTemplateV2ApplyAction.Create) {
+    for (const resourceType of EXECUTION_ORDER) {
+      const ops = operations.filter(
+        (op) => op.resourceType === resourceType && op.action !== ProjectTemplateV2ApplyAction.Unlink
+      );
+      if (!ops.length) continue;
+      // eslint-disable-next-line no-await-in-loop
+      await beforeExecuting[resourceType]?.(ctx);
+      for (const op of ops) {
+        const { create, update } = executors[resourceType];
         // eslint-disable-next-line no-await-in-loop
-        const position = (await projectEnvDAL.findLastEnvPosition(projectId, tx)) + 1;
-        // eslint-disable-next-line no-await-in-loop
-        const env = await projectEnvDAL.create({ name, slug, projectId, position }, tx);
-        // eslint-disable-next-line no-await-in-loop
-        await folderDAL.create({ name: "root", parentId: null, envId: env.id, version: 1 }, tx);
-        link(op, env.id);
-      } else {
-        // eslint-disable-next-line no-await-in-loop
-        await projectEnvDAL.updateById(op.resourceId as string, { name, slug }, tx);
-        if (op.action === ProjectTemplateV2ApplyAction.Manage) link(op, op.resourceId as string);
+        const resourceId = await (op.action === ProjectTemplateV2ApplyAction.Create ? create : update)(op, ctx);
+        if (op.action !== ProjectTemplateV2ApplyAction.Update)
+          links.push({ resourceType, resourceId, templateItemId: op.templateItemId });
       }
-    }
-    if (environmentOps.length)
-      await secretsPermissionService
-        .within(sealKnexTransaction(tx))
-        .invalidateFolderGrants({ projectIds: [projectId] });
-
-    for (const op of opsOf("roles")) {
-      const { name, slug, permissions } = itemOf(template.roles, op);
-      if (op.action === ProjectTemplateV2ApplyAction.Create) {
-        // eslint-disable-next-line no-await-in-loop
-        const [role] = await memberships.createRoles([Role.create({ owner, name, slug, rules: permissions })]);
-        link(op, role.id);
-      } else {
-        // eslint-disable-next-line no-await-in-loop
-        await memberships.updateRole({
-          owner,
-          roleId: op.resourceId as string,
-          changes: { name, slug, rules: permissions }
-        });
-        if (op.action === ProjectTemplateV2ApplyAction.Manage) link(op, op.resourceId as string);
-      }
-    }
-
-    const memberOps = operations.filter(
-      (op) =>
-        op.resourceType === ProjectTemplateV2ResourceType.Membership &&
-        op.action !== ProjectTemplateV2ApplyAction.Unlink
-    );
-    const identityOps = opsOf("identities").filter((op) => op.resourceType === ProjectTemplateV2ResourceType.Identity);
-    const state =
-      memberOps.length || identityOps.length
-        ? (await projectTemplateV2DAL.findApplyStates([projectId], tx)).get(projectId)
-        : undefined;
-    const roleIdsBySlug = new Map(state?.roles.map((role) => [role.slug, role.id]));
-    const scope = { scope: AccessScope.Project as const, orgId, projectId };
-
-    for (const op of memberOps) {
-      const { section, actorId, roles } = itemOf(template.members, op);
-      if (op.action === ProjectTemplateV2ApplyAction.Create) {
-        let actor: Actor = Actor.identity(actorId);
-        if (section === "users") actor = Actor.user(actorId);
-        if (section === "groups") actor = Actor.group(actorId);
-        const {
-          added: [membership]
-          // eslint-disable-next-line no-await-in-loop
-        } = await memberships.addMembers({
-          scope,
-          actors: [actor],
-          ...toProjectMembershipRoles(roles, roleIdsBySlug),
-          parentAccess: { rootOrgId }
-        });
-        link(op, membership.id);
-      } else {
-        // eslint-disable-next-line no-await-in-loop
-        await memberships.changeMembership({
-          membershipId: op.resourceId as string,
-          roles: toProjectMembershipRoles(roles, roleIdsBySlug)
-        });
-        if (op.action === ProjectTemplateV2ApplyAction.Manage) link(op, op.resourceId as string);
-      }
-    }
-
-    for (const op of identityOps) {
-      const { name, roles } = itemOf(template.createdIdentities, op);
-      if (op.action === ProjectTemplateV2ApplyAction.Create) {
-        // eslint-disable-next-line no-await-in-loop
-        const { identity } = await addProjectManagedIdentity(
-          { machineIdentityService, membershipService },
-          { orgId, projectId, name, roles, roleIdsBySlug },
-          tx
-        );
-        link(op, identity.id);
-      } else {
-        const current = state?.identities.find((identity) => identity.id === op.resourceId);
-        if (current && current.name !== name)
-          // eslint-disable-next-line no-await-in-loop
-          await machineIdentityService.within(sealKnexTransaction(tx)).renameIdentity({ identityId: current.id, name });
-        if (current?.membershipId) {
-          // eslint-disable-next-line no-await-in-loop
-          await memberships.changeMembership({
-            membershipId: current.membershipId,
-            roles: toProjectMembershipRoles(roles, roleIdsBySlug)
-          });
-        } else {
-          // eslint-disable-next-line no-await-in-loop
-          await memberships.addMembers({
-            scope,
-            actors: [Actor.identity(op.resourceId as string)],
-            ...toProjectMembershipRoles(roles, roleIdsBySlug)
-          });
-        }
-      }
+      // eslint-disable-next-line no-await-in-loop
+      await afterExecuting[resourceType]?.(ctx);
     }
 
     await projectTemplateV2DAL.insertResourceLinks(
@@ -408,6 +468,9 @@ export const projectTemplateV2ApplyServiceFactory = ({
         nameOf: () => null
       });
 
+      // Locks the project's environments before reading their positions, so an environment created at the same time
+      // waits for this apply instead of taking a position the plan is about to give out.
+      await projectEnvDAL.findLastEnvPosition(projectId, tx);
       const state = (await projectTemplateV2DAL.findApplyStates([projectId], tx)).get(projectId);
       const plan = planProjectTemplateV2Apply({
         template,
@@ -444,7 +507,7 @@ export const projectTemplateV2ApplyServiceFactory = ({
 
     // Unlinked, relinked or the template deleted since the run started: nothing to report.
     if (!outcome) return { status: ProjectTemplateV2LinkStatus.Skipped };
-    if ("templateName" in outcome) {
+    if (outcome.status === ProjectTemplateV2LinkStatus.Applied && outcome.templateName) {
       await auditLogService.createAuditLog({
         ...auditLogInfo,
         orgId,
@@ -477,7 +540,10 @@ export const projectTemplateV2ApplyServiceFactory = ({
     const template = await projectTemplateV2DAL.findByIdInOrg(templateId, actor.org.id);
     if (!template) throw new NotFoundError({ message: `Could not find project template with ID "${templateId}"` });
     const permission = await orgPermissionService.getOrgPermission({ actor });
-    permission.assert({ action: OrgPermissionActions.Read, subject: OrgPermissionSubjects.ProjectTemplates });
+    permission.assert({
+      action: OrgPermissionProjectTemplateActions.Read,
+      subject: OrgPermissionSubjects.ProjectTemplates
+    });
     return projectTemplateV2DAL.findLinkedProjectsPage({ templateId: template.id, offset, limit });
   };
 

@@ -18,6 +18,7 @@ import {
   OrgPermissionMachineIdentityAuthTemplateActions,
   OrgPermissionMemberActions,
   OrgPermissionProjectActions,
+  OrgPermissionProjectTemplateActions,
   OrgPermissionSecretShareAction,
   OrgPermissionSecretsManagementInsightsActions,
   OrgPermissionSsoActions,
@@ -233,6 +234,18 @@ const projectPermissionSchema = z
   )
   .optional();
 
+const projectTemplatesPermissionSchema = z
+  .array(
+    z.object({
+      [OrgPermissionProjectTemplateActions.Read]: z.boolean().optional(),
+      [OrgPermissionProjectTemplateActions.Create]: z.boolean().optional(),
+      [OrgPermissionProjectTemplateActions.Edit]: z.boolean().optional(),
+      [OrgPermissionProjectTemplateActions.Delete]: z.boolean().optional(),
+      [OrgPermissionProjectTemplateActions.Apply]: z.boolean().optional()
+    })
+  )
+  .optional();
+
 const ssoPermissionSchema = z
   .array(
     z.object({
@@ -273,7 +286,7 @@ export const formSchema = z.object({
       identity: identityPermissionSchema,
       "organization-admin-console": adminConsolePermissionSchmea,
       [OrgPermissionSubjects.Kms]: generalPermissionSchema,
-      [OrgPermissionSubjects.ProjectTemplates]: generalPermissionSchema,
+      [OrgPermissionSubjects.ProjectTemplates]: projectTemplatesPermissionSchema,
       "app-connections": appConnectionsPermissionSchema,
       kmip: kmipPermissionSchema,
       gateway: orgGatewayPermissionSchema,
@@ -573,24 +586,30 @@ export const ORG_PERMISSION_OBJECT: Record<string, TOrgPermissionConfig> = {
     description: "Manage reusable templates applied when creating new projects",
     actions: [
       {
-        value: OrgPermissionActions.Read,
-        label: "View & Apply",
-        description: "View and apply templates when creating projects"
+        value: OrgPermissionProjectTemplateActions.Read,
+        label: "View & Use",
+        description: "View templates and use them when creating projects"
       },
       {
-        value: OrgPermissionActions.Create,
+        value: OrgPermissionProjectTemplateActions.Create,
         label: "Create",
         description: "Create new project templates"
       },
       {
-        value: OrgPermissionActions.Edit,
+        value: OrgPermissionProjectTemplateActions.Edit,
         label: "Modify",
         description: "Update existing project templates"
       },
       {
-        value: OrgPermissionActions.Delete,
+        value: OrgPermissionProjectTemplateActions.Delete,
         label: "Remove",
         description: "Delete project templates"
+      },
+      {
+        value: OrgPermissionProjectTemplateActions.Apply,
+        label: "Apply to Linked Projects",
+        description:
+          "Push template changes into every linked project, including its members and their roles"
       }
     ]
   },

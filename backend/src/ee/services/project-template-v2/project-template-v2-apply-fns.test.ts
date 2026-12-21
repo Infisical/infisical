@@ -68,7 +68,7 @@ const appliedProject = (): TProjectTemplateV2ApplyState => ({
       templateItemId: IDENTITY_ITEM
     }
   ],
-  environments: [{ id: "env-1", name: "Development", slug: "dev", isPendingDeletion: false }],
+  environments: [{ id: "env-1", name: "Development", slug: "dev", position: 1, isPendingDeletion: false }],
   roles: [{ id: "role-1", name: "Deployer", slug: "deployer", permissions: packRules(PERMISSIONS as never) }],
   memberships: [
     {
@@ -133,6 +133,69 @@ describe("planProjectTemplateV2Apply", () => {
     ]);
   });
 
+  describe("environment order", () => {
+    const PROD_ITEM = "00000000-0000-4000-8000-000000000005";
+    const environmentPositions = (result: ReturnType<typeof plan>) => {
+      if (!result.ok) throw new Error(result.reason);
+      return result.operations
+        .filter((op) => op.section === "environments")
+        .map(({ action, name, position }) => ({ action, name, position }));
+    };
+    // dev and prod linked, with the project's own qa between them.
+    const projectWithOwnEnvironment = () => {
+      const project = appliedProject();
+      project.links.push({
+        id: "link-prod",
+        resourceType: ProjectTemplateV2ResourceType.Environment,
+        resourceId: "env-prod",
+        templateItemId: PROD_ITEM
+      });
+      project.environments.push(
+        { id: "env-qa", name: "QA", slug: "qa", position: 2, isPendingDeletion: false },
+        { id: "env-prod", name: "Production", slug: "prod", position: 3, isPendingDeletion: false }
+      );
+      return project;
+    };
+
+    test("changes nothing while the order matches", () => {
+      const result = plan(projectWithOwnEnvironment(), {
+        environments: [
+          { id: ENV_ITEM, name: "Development", slug: "dev", position: 1 },
+          { id: PROD_ITEM, name: "Production", slug: "prod", position: 2 }
+        ]
+      });
+      expect(environmentPositions(result)).toEqual([]);
+    });
+
+    test("reorders template environments among their positions, leaving the project's own in place", () => {
+      const result = plan(projectWithOwnEnvironment(), {
+        environments: [
+          { id: PROD_ITEM, name: "Production", slug: "prod", position: 1 },
+          { id: ENV_ITEM, name: "Development", slug: "dev", position: 2 }
+        ]
+      });
+      expect(environmentPositions(result)).toEqual([
+        { action: "update", name: "Production", position: 1 },
+        { action: "update", name: "Development", position: 3 }
+      ]);
+    });
+
+    test("places a new environment by the template's order", () => {
+      const project = appliedProject();
+      project.environments.push({ id: "env-qa", name: "QA", slug: "qa", position: 2, isPendingDeletion: false });
+      const result = plan(project, {
+        environments: [
+          { id: PROD_ITEM, name: "Production", slug: "prod", position: 1 },
+          { id: ENV_ITEM, name: "Development", slug: "dev", position: 2 }
+        ]
+      });
+      expect(environmentPositions(result)).toEqual([
+        { action: "create", name: "Production", position: 1 },
+        { action: "update", name: "Development", position: 3 }
+      ]);
+    });
+  });
+
   test("replaces a temporary role a linked member holds", () => {
     const project = appliedProject();
     project.memberships[0].roles = [{ slug: "deployer", isTemporary: true }];
@@ -143,7 +206,7 @@ describe("planProjectTemplateV2Apply", () => {
 
   test("takes over the project's own environment, role and membership with the same slug or member", () => {
     const project = emptyProject();
-    project.environments = [{ id: "own-env", name: "Dev", slug: "dev", isPendingDeletion: false }];
+    project.environments = [{ id: "own-env", name: "Dev", slug: "dev", position: 1, isPendingDeletion: false }];
     project.roles = [{ id: "own-role", name: "Deploy", slug: "deployer", permissions: [] }];
     project.memberships = [
       { id: "own-membership", section: "users", actorId: "user-1", name: "user@example.com", roles: [] }
@@ -193,7 +256,13 @@ describe("planProjectTemplateV2Apply", () => {
 
   test("refuses a slug another environment of the project holds", () => {
     const project = appliedProject();
-    project.environments.push({ id: "own-env", name: "Staging", slug: "staging", isPendingDeletion: false });
+    project.environments.push({
+      id: "own-env",
+      name: "Staging",
+      slug: "staging",
+      position: 2,
+      isPendingDeletion: false
+    });
     const result = plan(project, {
       environments: [{ id: ENV_ITEM, name: "Development", slug: "staging", position: 1 }]
     });
@@ -205,7 +274,9 @@ describe("planProjectTemplateV2Apply", () => {
 
   test("refuses to take over an environment pending deletion", () => {
     const project = emptyProject();
-    project.environments = [{ id: "deleted-env", name: "Development", slug: "dev", isPendingDeletion: true }];
+    project.environments = [
+      { id: "deleted-env", name: "Development", slug: "dev", position: 1, isPendingDeletion: true }
+    ];
     const result = plan(project);
     expect(result.ok).toBe(false);
     expect(!result.ok && result.reason).toContain("pending deletion");
@@ -213,7 +284,7 @@ describe("planProjectTemplateV2Apply", () => {
 
   test("refuses to go past the plan's environment limit", () => {
     const project = emptyProject();
-    project.environments = [{ id: "own-env", name: "Staging", slug: "staging", isPendingDeletion: false }];
+    project.environments = [{ id: "own-env", name: "Staging", slug: "staging", position: 2, isPendingDeletion: false }];
     expect(plan(project, {}, 1)).toEqual({
       ok: false,
       reason: "The project would have 2 environments, more than the 1 your plan allows."

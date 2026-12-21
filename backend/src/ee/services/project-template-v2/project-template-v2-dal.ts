@@ -430,6 +430,28 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
     }
   };
 
+  // The next page of linked project ids after afterProjectId, by id, so pages hold steady while links change.
+  const findLinkedProjectIdsAfter = async (
+    { templateId, afterProjectId, limit }: { templateId: string; afterProjectId: string | null; limit: number },
+    tx: Knex
+  ) => {
+    try {
+      const rows = (await tx(TableName.ProjectTemplateV2ProjectLink)
+        .join(TableName.Project, `${TableName.Project}.id`, `${TableName.ProjectTemplateV2ProjectLink}.projectId`)
+        .where(`${TableName.ProjectTemplateV2ProjectLink}.templateId`, templateId)
+        .whereNull(`${TableName.Project}.softDeletedAt`)
+        .modify((qb) => {
+          if (afterProjectId) qb.where(`${TableName.ProjectTemplateV2ProjectLink}.projectId`, ">", afterProjectId);
+        })
+        .orderBy(`${TableName.ProjectTemplateV2ProjectLink}.projectId`, "asc")
+        .limit(limit)
+        .select(db.ref("projectId").withSchema(TableName.ProjectTemplateV2ProjectLink))) as { projectId: string }[];
+      return rows.map((row) => row.projectId);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find project ids linked to project template v2" });
+    }
+  };
+
   // A page of the linked projects with their latest apply's outcome, by project name.
   const findLinkedProjectsPage = async ({
     templateId,
@@ -541,7 +563,7 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
           .select("id", "projectId", "resourceType", "resourceId", "templateItemId"),
         conn(TableName.Environment)
           .whereIn("projectId", projectIds)
-          .select("id", "projectId", "name", "slug", "deleteAfter"),
+          .select("id", "projectId", "name", "slug", "position", "deleteAfter"),
         conn(TableName.Role).whereIn("projectId", projectIds).select("id", "projectId", "name", "slug", "permissions"),
         conn(TableName.Membership)
           .leftJoin(TableName.Users, `${TableName.Users}.id`, `${TableName.Membership}.actorUserId`)
@@ -622,6 +644,7 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
                   projectId: string;
                   name: string;
                   slug: string;
+                  position: number;
                   deleteAfter: Date | null;
                 }[]
               ).map(({ deleteAfter, ...env }) => ({ ...env, isPendingDeletion: Boolean(deleteAfter) })),
@@ -657,6 +680,7 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
 
   return {
     findLinkedProjects,
+    findLinkedProjectIdsAfter,
     findLinkedProjectsPage,
     lockProjectLink,
     updateProjectLinks,
