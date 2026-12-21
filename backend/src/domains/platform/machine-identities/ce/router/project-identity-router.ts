@@ -198,7 +198,7 @@ export const registerProjectIdentityRouter = async (
       security: [{ bearerAuth: [] }],
       params: z.object({
         projectId: z.string().trim().min(1).max(36).describe(IDENTITIES.UPDATE_STATUS.projectId),
-        identityId: z.string().trim().uuid().describe(IDENTITIES.UPDATE_STATUS.identityId)
+        identityId: z.string().trim().uuid().toLowerCase().describe(IDENTITIES.UPDATE_STATUS.identityId)
       }),
       body: z.object({
         isDisabled: z.boolean().describe(IDENTITIES.UPDATE_STATUS.isDisabled)

@@ -634,6 +634,23 @@ describe("IdentityService.setOrgIdentityDisabled", () => {
     expect(services.bumpRevocationVersion).not.toHaveBeenCalled();
   });
 
+  test("an identity can't disable itself, even an instance admin, but can disable another identity", async () => {
+    const services = buildIdentityServices();
+    const self = await services.seedIdentity();
+    const other = await services.seedIdentity({ name: "other-bot" });
+    const actor = () => buildActor({ principal: identityPrincipal({ id: self.id, isInstanceAdmin: true }) });
+
+    await expect(
+      services.identityService.setOrgIdentityDisabled({ actor: actor(), identityId: self.id, isDisabled: true })
+    ).rejects.toThrow("A machine identity can't disable itself. Ask an admin or another identity to disable it.");
+    expect((await services.identityStore.findById(self.id))?.isDisabled).toBe(false);
+    expect(services.revocationsFor(self.id)).toEqual([]);
+
+    await expect(
+      services.identityService.setOrgIdentityDisabled({ actor: actor(), identityId: other.id, isDisabled: true })
+    ).resolves.toMatchObject({ isDisabled: true });
+  });
+
   test("disabling is bounded by the identity's org roles on the legacy system only", async () => {
     const legacy = buildIdentityServices({ actorRules: IDENTITY_EDITOR });
     const admin = await legacy.seedIdentity({ orgRole: OrgMembershipRole.Admin });

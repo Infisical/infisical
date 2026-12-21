@@ -30,6 +30,7 @@ import { IdentityDirectory } from "../helpers/identity-directory";
 import { IdentityLifecycle, TRoleAssignment } from "../helpers/identity-lifecycle";
 import {
   assertIdentitySeatAvailable,
+  assertNotDisablingSelf,
   CUSTOM_ROLE_NEEDS_RBAC,
   DISABLE_MORE_PRIVILEGED,
   V2_DELETE_PROTECTED
@@ -163,6 +164,7 @@ export class ProjectIdentityService implements TProjectIdentityService {
 
     const identity = await this.requireProjectIdentity(actor, projectId, identityId, { readFrom: ReadFrom.Primary });
     await this.deps.lifecycle.assertMayModify(actor, identityId);
+    assertNotDisablingSelf(actor, identityId, isDisabled);
 
     const target = await this.deps.membershipService.getMember(
       { scope: AccessScope.Project, orgId: actor.org.id, projectId },

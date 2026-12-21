@@ -3,6 +3,7 @@ import { describe, expect, test, vi } from "vitest";
 import { AccessScope, ProjectMembershipRole, ProjectType, TemporaryPermissionMode } from "@app/db/schemas";
 import { Actor } from "@app/domains/lib/actor-context";
 import { PERMISSION_BOUNDARY_ERROR_NAME } from "@app/domains/lib/errors";
+import { identityPrincipal } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
 import { ProjectPermissionIdentityActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 
 import { IDENTITY_AUTHENTICATION_RESOURCE_TYPE } from "../../models/identity-events";
@@ -300,6 +301,33 @@ describe("ProjectIdentityService.updateProjectIdentity", () => {
     expect(markersWhileDisabled).toMatchObject([{ scope: IDENTITY_DISABLED_SCOPE }]);
     expect(services.revocationsFor(identity.id)).toEqual([]);
     expect(services.bumpRevocationVersion.mock.calls).toEqual([[identity.id], [identity.id]]);
+  });
+
+  test("a project identity can't disable itself, but can disable another identity", async () => {
+    const services = buildIdentityServices();
+    const self = await services.seedIdentity({ projectId: PROJECT_ID });
+    const other = await services.seedIdentity({ projectId: PROJECT_ID, name: "other-bot" });
+    const actor = () => buildActor({ principal: identityPrincipal({ id: self.id }) });
+
+    await expect(
+      services.projectIdentityService.setProjectIdentityDisabled({
+        actor: actor(),
+        projectId: PROJECT_ID,
+        identityId: self.id,
+        isDisabled: true
+      })
+    ).rejects.toThrow("A machine identity can't disable itself. Ask an admin or another identity to disable it.");
+    expect((await services.identityStore.findById(self.id))?.isDisabled).toBe(false);
+    expect(services.revocationsFor(self.id)).toEqual([]);
+
+    await expect(
+      services.projectIdentityService.setProjectIdentityDisabled({
+        actor: actor(),
+        projectId: PROJECT_ID,
+        identityId: other.id,
+        isDisabled: true
+      })
+    ).resolves.toMatchObject({ isDisabled: true });
   });
 
   test("disabling is bounded by the identity's project roles on the legacy system only", async () => {

@@ -20,8 +20,10 @@ export class InstanceSetup {
     return new InstanceSetup(record.initialized ?? null, record.onboardingCompleted, record.adminIdentityIds ?? null);
   }
 
+  // Routes accept any case of a UUID and Postgres matches it, so compare without case.
   isAdminIdentity(identityId: string): boolean {
-    return (this.adminIdentityIds ?? []).includes(identityId);
+    const id = identityId.toLowerCase();
+    return (this.adminIdentityIds ?? []).some((adminId) => adminId.toLowerCase() === id);
   }
 
   assertNotSetUp(): void {
