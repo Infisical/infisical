@@ -4,7 +4,7 @@ description: "Sign in to an OAuth provider once and use the sign-in as the crede
 ---
 
 <Warning>
-  Agent Vault is [retiring variables](/documentation/platform/agent-vault/moving-off-variables). You can create OAuth variables only in a project that already has one. An [HTTP service](/documentation/platform/agent-vault/http-apis#oauth-sign-in) or an [MCP service](/documentation/platform/agent-vault/mcp-servers#oauth) can sign in to the provider without an OAuth variable.
+  Agent Vault is retiring variables. You can create OAuth variables only in a project that already has one. An [HTTP service](/documentation/platform/agent-vault/http-apis#oauth-sign-in) or an [MCP service](/documentation/platform/agent-vault/mcp-servers#oauth) can sign in to the provider without an OAuth variable.
 </Warning>
 
 An OAuth variable is a [global variable](/documentation/platform/agent-vault/variables) that holds an OAuth sign-in instead of a value. You sign in once to a provider, such as Google or the provider behind an MCP server, and any [HTTP API](/documentation/platform/agent-vault/http-apis) or [MCP server](/documentation/platform/agent-vault/mcp-servers) service in the project can use the sign-in as its credential.
@@ -148,7 +148,7 @@ Changing the scopes keeps the current sign-in until you select **Save and Reauth
 
 Your backend can create OAuth variables and send people through the provider's sign-in. The person signs in on your OAuth app's consent screen and comes back to a page in your app.
 
-To give each user of your own app their own sign-in, don't create a variable for each user. Store each user's tokens in your app and [send them with the user's sessions](/documentation/platform/agent-vault/moving-off-variables#sign-ins-for-the-users-of-your-app) instead.
+To give each user of your own app their own sign-in, don't create a variable for each user. Store each user's tokens in your app and send them in an [inline service's OAuth credential](/documentation/platform/agent-vault/inline-services#use-oauth-in-an-inline-service) each time you create a session for the user.
 
 You need:
 

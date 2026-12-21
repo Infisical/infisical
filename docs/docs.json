@@ -806,7 +806,6 @@
                     ]
                   },
                   "documentation/platform/agent-vault/oauth-variables",
-                  "documentation/platform/agent-vault/moving-off-variables",
                   "documentation/platform/agent-vault/skills"
                 ]
               },
@@ -6102,6 +6101,10 @@
     }
   },
   "redirects": [
+    {
+      "source": "/documentation/platform/agent-vault/moving-off-variables",
+      "destination": "/documentation/platform/agent-vault/variables"
+    },
     {
       "source": "/documentation/platform/agent-vault/guides/claude-code-proxy",
       "destination": "/documentation/platform/agent-vault/guides/claude-code"
