@@ -13,6 +13,31 @@ const SECRET_ID_CHUNK_SIZE = 1000;
 
 type TPinnedSecretTag = { id: string; color?: string | null; slug: string; name: string };
 type TTagRow = { tagId: string; tagColor?: string | null; tagSlug: string };
+type TPinnedSecretMetadata = { key: string; value?: string | null; encryptedValue?: Buffer | null };
+type TStoredVersionMetadata = { version: number; metadata: unknown };
+
+export const pickPinnedVersionMetadata = ({
+  version,
+  liveVersion,
+  liveMetadata,
+  storedMetadataNewestFirst
+}: {
+  version: number;
+  liveVersion?: number | null;
+  liveMetadata: TPinnedSecretMetadata[];
+  storedMetadataNewestFirst: TStoredVersionMetadata[];
+}): TPinnedSecretMetadata[] => {
+  if (liveVersion === version) return liveMetadata;
+  const inherited = storedMetadataNewestFirst.find((stored) => stored.version <= version)?.metadata;
+  if (!Array.isArray(inherited)) return [];
+  return (inherited as { key: string; value?: string | null; encryptedValue?: string | null }[]).map(
+    ({ key, value, encryptedValue }) => ({
+      key,
+      value: value ?? null,
+      encryptedValue: encryptedValue ? Buffer.from(encryptedValue, "base64") : null
+    })
+  );
+};
 
 export const secretImportVersionDALFactory = (db: TDbClient) => {
   const secretImportVersionOrm = ormify(db, TableName.SecretImportVersion);
@@ -356,43 +381,75 @@ export const secretImportVersionDALFactory = (db: TDbClient) => {
           `${TableName.SecretVersionV2}.id`,
           `${TableName.SecretImportVersion}.secretVersionId`
         )
+        .leftJoin(TableName.SecretV2, `${TableName.SecretV2}.id`, `${TableName.SecretVersionV2}.secretId`)
         .whereNull(`${TableName.SecretImportVersion}.deletedAt`)
         .select(selectAllTableCols(TableName.SecretVersionV2))
         .select(db.ref("secretImportId").withSchema(TableName.SecretImportVersion))
+        .select(db.ref("version").withSchema(TableName.SecretV2).as("liveVersion"))
         .orderBy(`${TableName.SecretVersionV2}.key`, "asc");
       if (!versions.length) return [];
 
       // A version gets tag rows and metadata only when its write passed them, so a value-only update leaves the pinned
-      // version with none. Tags and metadata come from the live secret instead, the same ones a direct read checks
-      // (findTagsBySecretIds falls back to the versions for a deleted secret).
-      const pinnedSecretIds = conn(TableName.SecretImportVersion)
-        .whereIn("secretImportId", importIds)
-        .select("secretId");
-      const [tagsBySecretId, metadataRows] = await Promise.all([
+      // version with none. Tags come from the live secret, the same ones a direct read checks (findTagsBySecretIds
+      // falls back to the versions for a deleted secret). Metadata is the pinned version's own: the live rows only
+      // while the pin is the secret's current version, otherwise what the newest version up to the pin stored.
+      const livePinSecretIds = new Set<string>();
+      const olderPinSecretIds = new Set<string>();
+      versions.forEach(({ secretId, version, liveVersion }) => {
+        (version === liveVersion ? livePinSecretIds : olderPinSecretIds).add(secretId as string);
+      });
+      const findLiveMetadata = async () => {
+        const liveRows: (TPinnedSecretMetadata & { secretId?: string | null })[] = [];
+        for (const secretIdChunk of chunkArray([...livePinSecretIds], SECRET_ID_CHUNK_SIZE)) {
+          // eslint-disable-next-line no-await-in-loop
+          const rows = await conn(TableName.ResourceMetadata)
+            .whereIn("secretId", secretIdChunk)
+            .select("id", "key", "value", "encryptedValue", "secretId")
+            .orderBy(`${TableName.ResourceMetadata}.createdAt`, "asc")
+            .orderBy(`${TableName.ResourceMetadata}.id`, "asc");
+          liveRows.push(...rows);
+        }
+        return liveRows;
+      };
+      const findStoredVersionMetadata = async () => {
+        const storedRows: (TStoredVersionMetadata & { secretId: string })[] = [];
+        for (const secretIdChunk of chunkArray([...olderPinSecretIds], SECRET_ID_CHUNK_SIZE)) {
+          // eslint-disable-next-line no-await-in-loop
+          const rows = await conn(TableName.SecretVersionV2)
+            .whereIn("secretId", secretIdChunk)
+            .whereRaw(`jsonb_typeof("metadata") = 'array'`)
+            .select("secretId", "version", "metadata")
+            .orderBy("version", "desc");
+          storedRows.push(...(rows as typeof storedRows));
+        }
+        return storedRows;
+      };
+      const [tagsBySecretId, liveMetadataRows, storedMetadataRows] = await Promise.all([
         findTagsBySecretIds(
           versions.map(({ secretId }) => secretId as string),
           tx
         ),
-        conn(TableName.ResourceMetadata)
-          .whereIn("secretId", pinnedSecretIds)
-          .select("id", "key", "value", "encryptedValue", "secretId")
-          .orderBy(`${TableName.ResourceMetadata}.createdAt`, "asc")
-          .orderBy(`${TableName.ResourceMetadata}.id`, "asc")
+        findLiveMetadata(),
+        findStoredVersionMetadata()
       ]);
 
-      const metadataBySecretId = groupBy(metadataRows, ({ secretId }) => secretId as string);
+      const liveMetadataBySecretId = groupBy(liveMetadataRows, ({ secretId }) => secretId as string);
+      const storedMetadataBySecretId = groupBy(storedMetadataRows, ({ secretId }) => secretId);
 
-      return versions.map(({ secretImportId, ...version }) => {
+      return versions.map(({ secretImportId, liveVersion, ...version }) => {
         const parsedVersion = SecretVersionsV2Schema.parse(version);
         return {
           ...parsedVersion,
           secretImportId: secretImportId as string,
           tags: tagsBySecretId.get(parsedVersion.secretId) ?? [],
-          secretMetadata: (metadataBySecretId[parsedVersion.secretId] ?? []).map(({ key, value, encryptedValue }) => ({
-            key,
-            value,
-            encryptedValue
-          }))
+          secretMetadata: pickPinnedVersionMetadata({
+            version: parsedVersion.version,
+            liveVersion: liveVersion as number | null,
+            liveMetadata: (liveMetadataBySecretId[parsedVersion.secretId] ?? []).map(
+              ({ key, value, encryptedValue }) => ({ key, value, encryptedValue })
+            ),
+            storedMetadataNewestFirst: storedMetadataBySecretId[parsedVersion.secretId] ?? []
+          })
         };
       });
     } catch (error) {

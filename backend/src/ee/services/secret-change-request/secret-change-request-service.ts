@@ -1250,7 +1250,6 @@ export const secretChangeRequestServiceFactory = ({
     });
     const importPinCommits = secretChangeRequest.secretImportId
       ? await formatImportPinCommits({
-          secretImportId: secretChangeRequest.secretImportId,
           secretChangeId: secretChangeRequest.id,
           projectId,
           decryptor,

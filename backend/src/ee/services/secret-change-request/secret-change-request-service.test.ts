@@ -2675,7 +2675,8 @@ describe("secretChangeRequest change requests for a secret import's pinned versi
       key: "API_KEY",
       encryptedValue: Buffer.from("new"),
       encryptedComment: null,
-      skipMultilineEncoding: null
+      skipMultilineEncoding: null,
+      folderId: "folder-shared"
     },
     fromVersion: {
       id: "version-a-2",
@@ -2683,7 +2684,8 @@ describe("secretChangeRequest change requests for a secret import's pinned versi
       key: "API_KEY",
       encryptedValue: Buffer.from("old"),
       encryptedComment: null,
-      skipMultilineEncoding: null
+      skipMultilineEncoding: null,
+      folderId: "folder-shared"
     }
   };
   const OPEN_REQUEST = { secretChangeId: "change-open", approvalRequestId: "request-open" };
@@ -3128,6 +3130,11 @@ describe("secretChangeRequest change requests for a secret import's pinned versi
         ReturnType<typeof buildService>["service"]["getSecretApprovalDetails"]
       >[0]
     );
+  type TFolderLocation = { id: string; environmentSlug: string; environmentName: string; path: string };
+  const FOLDERS_BY_ID: Record<string, TFolderLocation | undefined> = {
+    "folder-1": { id: "folder-1", environmentSlug: "dev", environmentName: "Development", path: "/app" },
+    "folder-shared": { id: "folder-shared", environmentSlug: "prod", environmentName: "Production", path: "/shared" }
+  };
   const buildPinDetailsService = () => {
     const built = buildService();
     built.deps.secretChangeRequestDAL.findOne.mockResolvedValue(PIN_CHANGE_REQUEST);
@@ -3136,7 +3143,21 @@ describe("secretChangeRequest change requests for a secret import's pinned versi
     built.deps.secretImportVersionDAL.findTagsBySecretIds.mockResolvedValue(
       new Map([["secret-a", [{ id: "tag-billing", slug: "billing", name: "billing", color: null }]]])
     );
+    built.deps.folderDAL.findSecretPathByFolderIds.mockImplementation((_projectId: string, folderIds: string[]) =>
+      Promise.resolve(folderIds.map((folderId) => FOLDERS_BY_ID[folderId]))
+    );
     return built;
+  };
+  const asReaderOf = (built: ReturnType<typeof buildService>, readablePath: string) => {
+    const can = vi.fn(({ fields }: { fields?: { secretPath?: string } }) => fields?.secretPath === readablePath);
+    const readerPermission: Record<string, unknown> = { can, hasRole: built.hasRole };
+    readerPermission.toAbility = () => readerPermission;
+    built.hasRole.mockReturnValue(true);
+    built.deps.secretsPermissionService.getSecretsPermission.mockResolvedValue({
+      permission: readerPermission,
+      folderGrants: FolderGrants.none()
+    });
+    return can;
   };
 
   test("the request's details list each line as a commit, with the approved and the currently pinned version", async () => {
@@ -3194,6 +3215,61 @@ describe("secretChangeRequest change requests for a secret import's pinned versi
         secretValue: INFISICAL_SECRET_VALUE_HIDDEN_MASK,
         secretVersion: expect.objectContaining({ secretValue: INFISICAL_SECRET_VALUE_HIDDEN_MASK }) as unknown
       })
+    ]);
+  });
+
+  test("the values are checked against the folder their versions live in, with the source secret's tags", async () => {
+    const built = buildPinDetailsService();
+    const can = asReaderOf(built, "/shared");
+
+    const result = await details(built.service, "reader-1");
+
+    expect(result.commits).toEqual([expect.objectContaining({ secretValueHidden: false, secretValue: "plain:new" })]);
+    expect(can).toHaveBeenCalledWith(
+      expect.objectContaining({ fields: { environment: "prod", secretPath: "/shared", secretTags: ["billing"] } })
+    );
+  });
+
+  test("the values of an older request stay hidden from a reader of the source the import was repointed to", async () => {
+    const built = buildPinDetailsService();
+    built.deps.secretImportDAL.findOne.mockResolvedValue({ ...PINNED_IMPORT, importPath: "/public" });
+    built.deps.approvalRequestDAL.findById.mockResolvedValue({
+      ...APPROVAL_REQUEST,
+      status: ApprovalRequestStatus.Closed
+    });
+    asReaderOf(built, "/public");
+
+    const result = await details(built.service, "reader-1");
+
+    expect(result.commits).toEqual([
+      expect.objectContaining({
+        secretValueHidden: true,
+        secretValue: INFISICAL_SECRET_VALUE_HIDDEN_MASK,
+        secretVersion: expect.objectContaining({ secretValue: INFISICAL_SECRET_VALUE_HIDDEN_MASK }) as unknown
+      })
+    ]);
+  });
+
+  test("the values of versions whose folder is gone are shown only to a reviewer of the open request", async () => {
+    const built = buildPinDetailsService();
+    built.deps.folderDAL.findSecretPathByFolderIds.mockImplementation((_projectId: string, folderIds: string[]) =>
+      Promise.resolve(folderIds.map((folderId) => (folderId === "folder-shared" ? undefined : FOLDERS_BY_ID[folderId])))
+    );
+
+    expect((await details(built.service)).commits).toEqual([
+      expect.objectContaining({ secretValueHidden: false, secretValue: "plain:new" })
+    ]);
+
+    const can = vi.fn().mockReturnValue(true);
+    const readerPermission: Record<string, unknown> = { can, hasRole: built.hasRole };
+    readerPermission.toAbility = () => readerPermission;
+    built.deps.secretsPermissionService.getSecretsPermission.mockResolvedValue({
+      permission: readerPermission,
+      folderGrants: FolderGrants.none()
+    });
+
+    expect((await details(built.service, "reader-1")).commits).toEqual([
+      expect.objectContaining({ secretValueHidden: true, secretValue: INFISICAL_SECRET_VALUE_HIDDEN_MASK })
     ]);
   });
 });

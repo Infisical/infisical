@@ -171,13 +171,14 @@ describe("buildSecretApprovalCommitValueAccess", () => {
 });
 
 describe("listing the lines of a secret import's change request as commits", () => {
-  const version = (id: string, versionNumber: number, value: string) => ({
+  const version = (id: string, versionNumber: number, value: string, folderId = "folder-source") => ({
     id,
     version: versionNumber,
     key: "API_KEY",
     encryptedValue: Buffer.from(value),
     encryptedComment: null,
-    skipMultilineEncoding: null
+    skipMultilineEncoding: null,
+    folderId
   });
   const line = (overrides: Partial<TSecretChangeRequestImportVersionLine>): TSecretChangeRequestImportVersionLine => ({
     id: "line-1",
@@ -242,8 +243,28 @@ describe("listing the lines of a secret import's change request as commits", () 
       canReadSecretValue
     });
 
-    expect(canReadSecretValue).toHaveBeenCalledWith([{ slug: "billing" }]);
+    expect(canReadSecretValue).toHaveBeenCalledWith("folder-source", [{ slug: "billing" }]);
     expect(formatted.tags).toEqual([]);
+  });
+
+  test("masks a line when either of its versions sits in a folder the caller may not read", () => {
+    const [formatted] = formatImportPinLinesAsCommits({
+      lines: [
+        line({
+          fromSecretVersionId: "v-2",
+          toSecretVersionId: "v-3",
+          fromVersion: version("v-2", 2, "old", "folder-restricted"),
+          toVersion: version("v-3", 3, "new", "folder-public")
+        })
+      ],
+      tagsBySecretId: {},
+      decryptor,
+      canReadSecretValue: (folderId) => folderId === "folder-public"
+    });
+
+    expect(formatted.secretValueHidden).toBe(true);
+    expect(formatted.secretValue).toBe(INFISICAL_SECRET_VALUE_HIDDEN_MASK);
+    expect(formatted.secretVersion?.secretValue).toBe(INFISICAL_SECRET_VALUE_HIDDEN_MASK);
   });
 
   test("skips a line whose versions no longer exist", () => {

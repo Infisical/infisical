@@ -415,7 +415,6 @@ export const secretChangeRequestSecretImportsFnsFactory = ({
   };
 
   const formatImportPinCommits = async ({
-    secretImportId,
     secretChangeId,
     projectId,
     decryptor,
@@ -423,7 +422,6 @@ export const secretChangeRequestSecretImportsFnsFactory = ({
     isReviewer,
     isRequestOpen
   }: {
-    secretImportId: string;
     secretChangeId: string;
     projectId: string;
     decryptor: Parameters<typeof formatImportPinLinesAsCommits>[0]["decryptor"];
@@ -433,25 +431,41 @@ export const secretChangeRequestSecretImportsFnsFactory = ({
   }) => {
     const lines = await secretChangeRequestDAL.findImportVersionsBySecretChangeIds([secretChangeId]);
     if (!lines.length) return [];
-    const secretImport = await secretImportDAL.findOne({ id: secretImportId });
-    const sourceEnv = secretImport ? await projectEnvDAL.findOne({ id: secretImport.importEnv, projectId }) : undefined;
-    const tagsBySecretId = await secretImportVersionDAL.findTagsBySecretIds(
-      lines.flatMap(({ secretId }) => (secretId ? [secretId] : []))
+
+    const versionFolderIds = unique(
+      lines.flatMap(({ toVersion, fromVersion }) =>
+        [toVersion, fromVersion].flatMap((version) => (version ? [version.folderId] : []))
+      )
     );
+    const [versionFolders, tagsBySecretId] = await Promise.all([
+      folderDAL.findSecretPathByFolderIds(projectId, versionFolderIds),
+      secretImportVersionDAL.findTagsBySecretIds(lines.flatMap(({ secretId }) => (secretId ? [secretId] : [])))
+    ]);
+    const valueAccessByFolderId = new Map(
+      versionFolders.flatMap((folder) =>
+        folder
+          ? [
+              [
+                folder.id,
+                buildSecretApprovalCommitValueAccess({
+                  permission,
+                  isReviewer,
+                  isRequestOpen,
+                  environment: folder.environmentSlug,
+                  secretPath: folder.path
+                })
+              ] as const
+            ]
+          : []
+      )
+    );
+
     return formatImportPinLinesAsCommits({
       lines,
       tagsBySecretId: Object.fromEntries(tagsBySecretId),
       decryptor,
-      canReadSecretValue:
-        secretImport && sourceEnv
-          ? buildSecretApprovalCommitValueAccess({
-              permission,
-              isReviewer,
-              isRequestOpen,
-              environment: sourceEnv.slug,
-              secretPath: secretImport.importPath
-            })
-          : () => isReviewer && isRequestOpen
+      canReadSecretValue: (folderId, tags) =>
+        valueAccessByFolderId.get(folderId)?.(tags) ?? (isReviewer && isRequestOpen)
     });
   };
 

@@ -70,6 +70,13 @@ folder.
   tag rows only when a write sets tags, so never read the pinned version's own tags. A pin with `deletedAt` set is not
   served (see the environment bullet below). The read checks access against the import's source environment and path
   with those tags, as a direct import does, so don't drop them.
+- **A pinned secret is served with the pinned version's metadata, never the live secret's unless they are the same
+  version** (`pickPinnedVersionMetadata`). A held import pins an older version, and the live rows would give its
+  destination metadata nobody approved, or a renamed secret's metadata under the key the reader was allowed to see.
+  `secret_versions_v2.metadata` holds an array only when the write passed `secretMetadata` (`[]` clears it) and `null`
+  when the write left metadata alone, so an older pin takes the newest version at or below it that stored an array.
+  A pin at the secret's current version reads `resource_metadata` instead, because the version that last stored
+  metadata may have been pruned.
 - **Imports that are not pinned in a pinned import's chain are resolved live at read time** (temporary, until direct
   imports are converted to pinned imports). Pins skip a direct import, or a legacy reserved row, sitting in the source
   folder or further down the chain of pinned imports, so `fnSecretsV2FromImports` finds them with
@@ -149,6 +156,10 @@ folder.
 - **Deleting or repointing an import closes its open requests** (`closeImportPinChangeRequests`) in the same
   transaction, before the row goes. `secret_change_requests.secretImportId` has no foreign key, so merged and closed
   requests stay listed after their import is deleted; code that reads one must handle the import being gone.
+- **A request line's value is authorized against the folder its version lives in** (`formatImportPinCommits`,
+  `secret_versions_v2.folderId`), never against the import's source: a repoint keeps the lines of the requests it
+  closes, so the import's current source would let a reader of the new source read the old one's values. That column
+  has no foreign key either, and a version whose folder is gone is shown only to a reviewer of an open request.
 - **Deleting or restoring an environment changes only the imports that read it directly** (`importEnv`, found by
   `secretImportDAL.findPinnedReadingEnvironment`); the rest of a chain follows through the reconcile worker, as it does
   when a source secret is deleted or created. All three run in the environment's own transaction, before any

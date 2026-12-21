@@ -65,12 +65,14 @@ type TImportVersionLineRow = {
   toEncryptedValue: Buffer | null;
   toEncryptedComment: Buffer | null;
   toSkipMultilineEncoding: boolean | null;
+  toFolderId: string | null;
   fromSecretId: string | null;
   fromVersion: number | null;
   fromKey: string | null;
   fromEncryptedValue: Buffer | null;
   fromEncryptedComment: Buffer | null;
   fromSkipMultilineEncoding: boolean | null;
+  fromFolderId: string | null;
 };
 
 export type TSecretChangeRequestImportVersionLine = Awaited<
@@ -568,12 +570,14 @@ export const secretChangeRequestDALFactory = (db: TDbClient) => {
           db.ref("encryptedValue").withSchema("toVersion").as("toEncryptedValue"),
           db.ref("encryptedComment").withSchema("toVersion").as("toEncryptedComment"),
           db.ref("skipMultilineEncoding").withSchema("toVersion").as("toSkipMultilineEncoding"),
+          db.ref("folderId").withSchema("toVersion").as("toFolderId"),
           db.ref("secretId").withSchema("fromVersion").as("fromSecretId"),
           db.ref("version").withSchema("fromVersion").as("fromVersion"),
           db.ref("key").withSchema("fromVersion").as("fromKey"),
           db.ref("encryptedValue").withSchema("fromVersion").as("fromEncryptedValue"),
           db.ref("encryptedComment").withSchema("fromVersion").as("fromEncryptedComment"),
-          db.ref("skipMultilineEncoding").withSchema("fromVersion").as("fromSkipMultilineEncoding")
+          db.ref("skipMultilineEncoding").withSchema("fromVersion").as("fromSkipMultilineEncoding"),
+          db.ref("folderId").withSchema("fromVersion").as("fromFolderId")
         )
         .orderBy(`${TableName.SecretChangeRequestImportVersion}.id`, "asc");
 
@@ -595,7 +599,8 @@ export const secretChangeRequestDALFactory = (db: TDbClient) => {
                 key: row.toKey,
                 encryptedValue: row.toEncryptedValue,
                 encryptedComment: row.toEncryptedComment,
-                skipMultilineEncoding: row.toSkipMultilineEncoding
+                skipMultilineEncoding: row.toSkipMultilineEncoding,
+                folderId: row.toFolderId as string
               }
             : undefined,
         fromVersion:
@@ -606,7 +611,8 @@ export const secretChangeRequestDALFactory = (db: TDbClient) => {
                 key: row.fromKey,
                 encryptedValue: row.fromEncryptedValue,
                 encryptedComment: row.fromEncryptedComment,
-                skipMultilineEncoding: row.fromSkipMultilineEncoding
+                skipMultilineEncoding: row.fromSkipMultilineEncoding,
+                folderId: row.fromFolderId as string
               }
             : undefined
       }));
