@@ -455,17 +455,6 @@ export const OrgIdentityDetail = () => {
                     )
                   ],
                   [
-                    "Status",
-                    identity.isDisabled ? (
-                      <DisabledIdentityBadge key="status" />
-                    ) : (
-                      <Badge key="status" tone="ok">
-                        <Icon name="check" />
-                        Active
-                      </Badge>
-                    )
-                  ],
-                  [
                     "Managed by",
                     <Badge key="managed" tone="outline">
                       <Icon name="building" />
