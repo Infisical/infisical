@@ -1,4 +1,4 @@
-import { PermissionDeniedError } from "@app/domains/lib/errors";
+import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { AWSRegion } from "@app/domains/platform/app-connections/ce/module";
 
 import { pkiDiscoveryServiceFactory } from "./pki-discovery-service";
@@ -18,14 +18,17 @@ const setup = (
   discoveryType: PkiDiscoveryType,
   targetConfig: TPkiDiscoveryTargetConfig,
   lockedTargetConfig: TPkiDiscoveryTargetConfig = targetConfig,
-  { refusedConnectionId, lastScannedAt = null }: { refusedConnectionId?: string; lastScannedAt?: Date | null } = {}
+  {
+    refusedConnectionId,
+    refusal = () =>
+      new PermissionDeniedError({
+        denial: { action: "connect", subject: "app-connections", matchedRules: [] }
+      }),
+    lastScannedAt = null
+  }: { refusedConnectionId?: string; refusal?: () => Error; lastScannedAt?: Date | null } = {}
 ) => {
   const connectForProject = vi.fn(async (_app: unknown, { connectionId }: { connectionId: string }) => {
-    if (connectionId === refusedConnectionId) {
-      throw new PermissionDeniedError({
-        denial: { action: "connect", subject: "app-connections", matchedRules: [] }
-      });
-    }
+    if (connectionId === refusedConnectionId) throw refusal();
     return { id: connectionId, name: connectionId, gatewayId: "gateway-1", gatewayPoolId: null };
   });
   const updateById = vi.fn(async (_id: string, update: unknown) => update);
@@ -188,14 +191,66 @@ describe("updateDiscovery re-checks Connect on connections the job already uses"
     );
   });
 
-  test("keeps the plain refusal for a connection the edit adds", async () => {
-    const { update } = setup(PkiDiscoveryType.AwsAcm, acm([AWSRegion.US_EAST_1], [CONNECTION_A]), undefined, {
-      refusedConnectionId: CONNECTION_B
+  test("names the connection when it belongs to a project the editor isn't a member of", async () => {
+    const { update } = setup(PkiDiscoveryType.AwsAcm, acm([AWSRegion.US_EAST_1]), undefined, {
+      refusedConnectionId: CONNECTION_B,
+      refusal: () =>
+        new PermissionDeniedError({
+          name: "ProjectMembershipNotFound",
+          message: "You are not a member of this project with ID project-2."
+        })
+    });
+
+    const refusal = update(acm([AWSRegion.US_EAST_1, AWSRegion.EU_WEST_1]));
+
+    await expect(refusal).rejects.toMatchObject({
+      name: "PermissionDenied",
+      message:
+        "Adding a region needs permission to use every connection on the job. You can't use the AWS connection 'prod-readonly'."
+    });
+    await expect(refusal).rejects.toThrow(PermissionDeniedError);
+  });
+
+  test("keeps any other error from a connection the job already uses", async () => {
+    const { update } = setup(PkiDiscoveryType.AwsAcm, acm([AWSRegion.US_EAST_1]), undefined, {
+      refusedConnectionId: CONNECTION_B,
+      refusal: () => new RuleViolationError({ message: "That connection belongs to another project." })
     });
 
     await expect(update(acm([AWSRegion.US_EAST_1, AWSRegion.EU_WEST_1]))).rejects.toThrow(
-      "You are not allowed to connect on app-connections"
+      "That connection belongs to another project."
     );
+  });
+
+  test.each([
+    [
+      "has no Connect permission",
+      () =>
+        new PermissionDeniedError({
+          denial: { action: "connect", subject: "app-connections", matchedRules: [] }
+        })
+    ],
+    [
+      "isn't a member of the connection's project",
+      () =>
+        new PermissionDeniedError({
+          name: "ProjectMembershipNotFound",
+          message: "You are not a member of this project with ID project-2."
+        })
+    ]
+  ])("names a connection the edit adds by ID when the editor %s", async (_case, refusal) => {
+    const { update } = setup(PkiDiscoveryType.AwsAcm, acm([AWSRegion.US_EAST_1], [CONNECTION_A]), undefined, {
+      refusedConnectionId: CONNECTION_B,
+      refusal
+    });
+
+    const attempt = update(acm([AWSRegion.US_EAST_1, AWSRegion.EU_WEST_1]));
+
+    await expect(attempt).rejects.toMatchObject({
+      name: "PermissionDenied",
+      message: `You can't use the AWS connection with ID ${CONNECTION_B}.`
+    });
+    await expect(attempt).rejects.toThrow(PermissionDeniedError);
   });
 });
 

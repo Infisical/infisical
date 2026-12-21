@@ -146,7 +146,7 @@ export const JobsTab = ({ orgId, projectId }: { orgId: string; projectId: string
     },
     {
       id: "scanned",
-      header: "Last scan",
+      header: "Last completed scan",
       width: 160,
       render: (discovery) =>
         discovery.lastScannedAt ? timestamp(discovery.lastScannedAt) : "Never"

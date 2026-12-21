@@ -144,22 +144,25 @@ export const pkiDiscoveryServiceFactory = ({
       try {
         return await connectionAccessService.connectForProject(hostType.app, { connectionId, projectId }, actor);
       } catch (error) {
-        if (
-          !hostType.widening ||
-          !widened.has(connectionId) ||
-          !(error instanceof PermissionDeniedError) ||
-          !error.denial ||
-          error.isBoundaryRefusal
-        ) {
-          throw error;
+        // A connection in a project the editor isn't a member of is refused before any permission check, so it
+        // carries no denial.
+        const isConnectRefusal =
+          error instanceof PermissionDeniedError &&
+          !error.isBoundaryRefusal &&
+          (error.denial !== undefined || error.name === "ProjectMembershipNotFound");
+        if (!isConnectRefusal) throw error;
+        const connectionKind = APP_CONNECTION_NAME_MAP[hostType.app];
+        let message = `You can't use the ${connectionKind} connection with ID ${connectionId}.`;
+        // The job already shows the names of its own connections, so only those are named here.
+        if (hostType.widening && widened.has(connectionId)) {
+          const [connection] = await connectionAccessService.findByIds([connectionId]);
+          if (connection) {
+            message = `${hostType.widening.edit} needs permission to use every connection on the job. You can't use the ${connectionKind} connection '${connection.name}'.`;
+          }
         }
-        const [connection] = await connectionAccessService.findByIds([connectionId]);
-        if (!connection) throw error;
-        throw new PermissionDeniedError({
-          denial: error.denial,
-          cause: error,
-          message: `${hostType.widening.edit} needs permission to use every connection on the job. You can't use the ${APP_CONNECTION_NAME_MAP[hostType.app]} connection '${connection.name}'.`
-        });
+        throw error.denial
+          ? new PermissionDeniedError({ denial: error.denial, cause: error, message })
+          : new PermissionDeniedError({ name: "PermissionDenied", cause: error, message });
       }
     };
     const connections = await Promise.all(newConnectionIds.map((connectionId) => limit(() => connect(connectionId))));

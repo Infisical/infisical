@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { manualScanAvailableAt, scanCooldownReason } from "./scan-cooldown";
 
@@ -33,6 +33,21 @@ describe("scanCooldownReason", () => {
     expect(scanCooldownReason({ lastScannedAt: hoursAgo(3) }, now)).toMatch(
       /^This job completed a scan less than 24 hours ago\. You can run a manual scan again after .+\.$/
     );
+  });
+
+  describe("in the viewer's time zone", () => {
+    beforeEach(() => {
+      vi.stubEnv("TZ", "America/Los_Angeles");
+    });
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it("gives the local time with the zone's short name", () => {
+      expect(scanCooldownReason({ lastScannedAt: hoursAgo(3) }, now)).toBe(
+        "This job completed a scan less than 24 hours ago. You can run a manual scan again after Dec 22, 2026, 1:00 AM PST."
+      );
+    });
   });
 
   it("gives no reason when a scan is allowed", () => {

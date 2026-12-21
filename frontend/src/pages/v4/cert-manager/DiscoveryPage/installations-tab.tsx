@@ -147,7 +147,7 @@ export const InstallationsTab = ({ orgId, projectId }: { orgId: string; projectI
       <Input
         icon="search"
         aria-label="Search installations"
-        placeholder="Search by name, host, IP, domain or path"
+        placeholder="Search by name, host, IP, path, ARN, account or region"
         value={search}
         onChange={(event) => {
           setSearch(event.target.value);

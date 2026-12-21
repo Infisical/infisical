@@ -1,5 +1,3 @@
-import { format } from "date-fns";
-
 import type { TPkiDiscovery } from "@app/hooks/api/pkiDiscovery/types";
 
 const MANUAL_SCAN_COOLDOWN_HOURS = 24;
@@ -23,5 +21,13 @@ export const scanCooldownReason = (
 ) => {
   const availableAt = manualScanAvailableAt(discovery, now);
   if (!availableAt) return undefined;
-  return `This job completed a scan less than ${MANUAL_SCAN_COOLDOWN_HOURS} hours ago. You can run a manual scan again after ${format(availableAt, "MMM d, yyyy HH:mm")}.`;
+  const when = availableAt.toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short"
+  });
+  return `This job completed a scan less than ${MANUAL_SCAN_COOLDOWN_HOURS} hours ago. You can run a manual scan again after ${when}.`;
 };

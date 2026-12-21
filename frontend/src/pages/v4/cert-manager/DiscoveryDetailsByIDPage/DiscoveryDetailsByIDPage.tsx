@@ -547,7 +547,7 @@ const DiscoveryDetail = ({
                   ? ([["Gateway pool", discovery.gatewayPoolName]] as const)
                   : []),
                 [
-                  "Last scanned",
+                  "Last completed scan",
                   discovery.lastScannedAt ? timestamp(discovery.lastScannedAt) : "Never"
                 ],
                 ["Auto-scan", enabled(discovery.isAutoScanEnabled)],
