@@ -253,6 +253,8 @@ const LinkedCertificate = ({
   certificateId: string;
   applicationName?: string;
 }) => {
+  // query-error-handled: without the name the link shows the certificate's ID, which still names and opens the same
+  // certificate, and that page shows its own load failure or not found.
   const { data } = useV4Adapter("certificates").useCertificate(certificateId);
   return (
     <Link underline="always" href={certificateHref(orgId, certificateId, { applicationName })}>
