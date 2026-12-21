@@ -21,7 +21,7 @@ export enum ManagedResourceType {
   Project = "project" // note(daniel): generic/fits-all. should not be used except for on the project settings general page.
 }
 
-const getManagedByText = (resourceType: ManagedResourceType) => {
+export const getManagedByText = (resourceType: ManagedResourceType) => {
   return `This ${resourceType.replaceAll("-", " ")} is managed by a project template and cannot be edited from within the project. Modify the project template to modify this ${resourceType.replaceAll("-", " ")}`;
 };
 

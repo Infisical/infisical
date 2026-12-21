@@ -38,7 +38,7 @@ import { ProjectType, ProjectVersion } from "@app/hooks/api/projects/types";
 import { ProjectAccessControlTabs } from "@app/types/project";
 
 import { RoleSelect } from "../../components/role-select";
-import { managedReasonFor } from "../../components/template-managed";
+import { getManagedByText, ManagedResourceType } from "../../components/template-managed";
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref } from "../../links";
 import { productOf, projectBase } from "../../shell/navigation";
@@ -438,7 +438,7 @@ export const ProjectMembershipsSection = ({
     if (!link) return undefined;
     const isManaged =
       subject === "group" ? link.groupIds.includes(subjectId) : link.membershipIds.includes(row.id);
-    return isManaged ? managedReasonFor(link.templateName) : undefined;
+    return isManaged ? getManagedByText(ManagedResourceType.Membership) : undefined;
   };
   const { add, remove: removeMembership } = useMembershipMutations(subject, subjectId, username);
   const list = usePagedList({
