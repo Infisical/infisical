@@ -42,7 +42,7 @@ import { useOrgId } from "../../access/permissions";
 import { readableFailure, saved } from "../../access/toast";
 import { useMultiStepClose } from "../../components/use-multi-step-close";
 import { useV4Adapter } from "../../data/adapters";
-import { useUpgradeGate } from "../../license";
+import { type PlanGate, planGate, useUpgradeGate } from "../../license";
 import {
   applyPreset,
   COMMON_NAME_REFERENCE,
@@ -798,11 +798,11 @@ const AlgorithmsStep = ({
   change,
   restrict,
   setErrors,
-  pqcLocked,
+  pqc,
   fipsEnabled,
   onPqcBlocked
 }: Pick<StepProps, "draft" | "errors" | "change" | "restrict" | "setErrors"> & {
-  pqcLocked: boolean;
+  pqc: PlanGate;
   fipsEnabled?: boolean;
   onPqcBlocked: () => void;
 }) => {
@@ -816,7 +816,7 @@ const AlgorithmsStep = ({
     checked: boolean,
     clear: keyof PolicyErrors
   ) => {
-    if (checked && pqcLocked && isPqcAlgorithm(algorithm)) {
+    if (checked && pqc.isMissing && isPqcAlgorithm(algorithm)) {
       onPqcBlocked();
       return;
     }
@@ -839,12 +839,13 @@ const AlgorithmsStep = ({
       {options.map((algorithm) => {
         const isSelected = selected[key].has(algorithm);
         const fipsUnavailable = isAlgorithmUnavailableInFips(algorithm, fipsEnabled);
+        const planReason = isPqcAlgorithm(algorithm) ? pqc.disabledReason : undefined;
         const labelText = getAlgorithmDisplayName(algorithm);
         return (
           <Checkbox
             key={algorithm}
             label={
-              pqcLocked && isPqcAlgorithm(algorithm) ? (
+              pqc.isMissing && isPqcAlgorithm(algorithm) ? (
                 <Inline gap={8} align="center">
                   {labelText}
                   <Badge size="sm" tone="info">
@@ -855,9 +856,9 @@ const AlgorithmsStep = ({
                 labelText
               )
             }
-            description={fipsUnavailable ? "Not available in FIPS mode" : undefined}
+            description={fipsUnavailable ? "Not available in FIPS mode" : planReason}
             checked={isSelected}
-            disabled={!isSelected && fipsUnavailable}
+            disabled={!isSelected && (fipsUnavailable || Boolean(planReason))}
             onCheckedChange={(checked) => toggleAlgorithm(key, algorithm, checked === true, clear)}
           />
         );
@@ -1197,7 +1198,7 @@ export const CertificatePolicySheet = ({
   const { data: serverConfig } = useV4Adapter("admin").useServerConfig();
   const create = adapter.useCreatePolicy();
   const update = adapter.useUpdatePolicy();
-  const { data: subscription } = adapter.useSubscription(useOrgId());
+  const pqc = planGate(adapter.useSubscription(useOrgId()), "pkiPqc");
   const { openUpgradeGate, upgradeGate } = useUpgradeGate();
   const [initial] = useState(() =>
     policy ? policyDraftOf(policy) : emptyPolicyDraft(defaultName)
@@ -1322,7 +1323,7 @@ export const CertificatePolicySheet = ({
                 change={change}
                 restrict={restrict}
                 setErrors={setErrors}
-                pqcLocked={!subscription?.pkiPqc}
+                pqc={pqc}
                 fipsEnabled={serverConfig?.fipsEnabled}
                 onPqcBlocked={onPqcBlocked}
               />

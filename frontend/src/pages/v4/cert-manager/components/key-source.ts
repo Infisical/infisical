@@ -4,9 +4,11 @@ import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import { CertKeySource } from "@app/hooks/api/signers/types";
 
 import { providerMedia } from "../../components/provider-label";
+import type { PlanGate } from "../../license/plan-gate";
 
-export const hsmKeySourceReason = (isHsmLicensed: boolean, canAttach: boolean) => {
-  if (!isHsmLicensed) return "Enterprise plan";
+export const hsmKeySourceReason = (hsm: PlanGate, canAttach: boolean) => {
+  if (hsm.isMissing) return "Enterprise plan";
+  if (hsm.disabledReason) return hsm.disabledReason;
   return canAttach ? undefined : "Requires permission to attach HSM connectors";
 };
 
@@ -17,7 +19,7 @@ export const keySourceOptions = ({
 }: {
   hsmReason?: string;
   requiresHsm?: boolean;
-  awsKms?: { available: boolean };
+  awsKms?: PlanGate;
 }): SelectOption[] => [
   { value: CertKeySource.Infisical, label: "Infisical", disabled: requiresHsm },
   { value: CertKeySource.Hsm, label: "HSM", disabled: Boolean(hsmReason), description: hsmReason },
@@ -27,8 +29,9 @@ export const keySourceOptions = ({
           value: CertKeySource.AwsKms,
           label: "AWS KMS",
           media: providerMedia("app-connection", AppConnection.AWS),
-          disabled: !awsKms.available,
-          meta: awsKms.available ? undefined : "Enterprise plan"
+          disabled: awsKms.isMissing || awsKms.isLoading,
+          description: awsKms.disabledReason,
+          meta: awsKms.isMissing ? "Enterprise plan" : undefined
         }
       ]
     : [])

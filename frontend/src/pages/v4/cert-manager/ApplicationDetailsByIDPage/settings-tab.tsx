@@ -66,6 +66,7 @@ import { RESTRICTED } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { useV4Adapter } from "../../data/adapters";
 import type { PkiApplicationPermission } from "../../data/pki-applications/contract";
+import { planGate } from "../../license/plan-gate";
 import { useUpgradeGate } from "../../license/useUpgradeGate";
 import { orgHref, useGo } from "../../links";
 import { useProfileCreation, useProfileOptions } from "../ApplicationsPage/application-dialogs";
@@ -479,7 +480,10 @@ const PoliciesCard = ({
   const adapter = useV4Adapter("pkiApplications");
   const remove = adapter.useDeletePolicy();
   const { data, isPending } = adapter.useApplicationPolicies(application.id);
-  const { data: subscription } = useV4Adapter("pkiPolicies").useSubscription(orgId);
+  const approvalsPlan = planGate(
+    useV4Adapter("pkiPolicies").useSubscription(orgId),
+    "pkiApprovals"
+  );
   const { openUpgradeGate, upgradeGate } = useUpgradeGate();
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<TApprovalPolicy>();
@@ -554,9 +558,9 @@ const PoliciesCard = ({
           <Button
             variant="outline"
             icon="plus"
-            disabledReason={canCreate ? undefined : RESTRICTED}
+            disabledReason={canCreate ? approvalsPlan.disabledReason : RESTRICTED}
             onClick={() => {
-              if (!subscription?.pkiApprovals) {
+              if (approvalsPlan.isMissing) {
                 openUpgradeGate({
                   intent: CertificateApprovalPoliciesUpgradeIntent,
                   paywallKey: "cert-manager.application-settings"

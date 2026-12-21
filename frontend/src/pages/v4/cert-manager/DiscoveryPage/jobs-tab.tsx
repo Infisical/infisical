@@ -25,7 +25,7 @@ import { RESTRICTED } from "../../access/ui";
 import { listState } from "../../components/load-failed";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
-import { useUpgradeGate } from "../../license";
+import { planGate, useUpgradeGate } from "../../license";
 import { orgHref, useGo } from "../../links";
 import {
   BadgeList,
@@ -66,7 +66,7 @@ export const JobsTab = ({ orgId, projectId }: { orgId: string; projectId: string
   const go = useGo();
   const adapter = useV4Adapter("pkiDiscovery");
   const access = useDiscoveryAccess(projectId);
-  const { data: subscription } = adapter.useSubscription(useOrgId());
+  const discoveryPlan = planGate(adapter.useSubscription(useOrgId()), "pkiDiscovery");
   const { openUpgradeGate, upgradeGate } = useUpgradeGate();
   const triggerScan = adapter.useTriggerScan();
   const [search, setSearch] = useState("");
@@ -86,13 +86,15 @@ export const JobsTab = ({ orgId, projectId }: { orgId: string; projectId: string
   const total = discoveries.data?.totalCount ?? 0;
   const can = (action: ProjectPermissionPkiDiscoveryActions) =>
     access.discovery(action) ? undefined : RESTRICTED;
+  const createReason =
+    can(ProjectPermissionPkiDiscoveryActions.Create) ?? discoveryPlan.disabledReason;
   const runScanBlockedReason = useRunScanBlockedReason(rows, {
     permissionReason: can(ProjectPermissionPkiDiscoveryActions.RunScan),
     isStarting: triggerScan.isPending
   });
 
   const startCreate = () => {
-    if (!subscription?.pkiDiscovery) {
+    if (discoveryPlan.isMissing) {
       openUpgradeGate({
         intent: CertificateDiscoveryUpgradeIntent,
         paywallKey: "cert-manager.discovery-jobs"
