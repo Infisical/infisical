@@ -43,7 +43,7 @@ const awsError = (name: string, extra: Record<string, unknown> = {}) =>
   Object.assign(new Error(`${name}: User ${ROLE_ARN} is not authorized`), { name, $metadata: {}, ...extra });
 
 type TFakeAcm = {
-  primary: { arns: string[]; NextToken?: string }[] | Error;
+  primary: ({ arns: string[]; NextToken?: string } | Error)[] | Error;
   n2?: { arns: string[]; NextToken?: string }[] | Error;
   describe?: (arn: string) => Record<string, unknown> | Error;
   get?: (arn: string) => Record<string, unknown> | Error;
@@ -63,6 +63,7 @@ const stubAcm = (fake: TFakeAcm) => {
       if (pages instanceof Error) throw pages;
       const page = pages[Math.min(pageIndex[key], pages.length - 1)];
       pageIndex[key] += 1;
+      if (page instanceof Error) throw page;
       return {
         CertificateSummaryList: page.arns.map((arn) => ({ CertificateArn: arn })),
         NextToken: page.NextToken
@@ -238,6 +239,162 @@ describe("openAcmAccountSession", () => {
     );
   });
 
+  test("tries the next job region when STS throttles in the first", async () => {
+    const send = vi
+      .spyOn(STSClient.prototype, "send")
+      .mockRejectedValueOnce(awsError("ThrottlingException") as never)
+      .mockResolvedValueOnce({ Account: ACCOUNT } as never);
+
+    const session = await openSession([AWSRegion.US_EAST_1, AWSRegion.EU_WEST_1]);
+
+    expect(session.accountId).toBe(ACCOUNT);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  test.each([
+    ["ThrottlingException", awsError("ThrottlingException")],
+    ["ServiceUnavailable", awsError("ServiceUnavailable", { $fault: "server", $metadata: { httpStatusCode: 503 } })]
+  ])(
+    "says AWS STS is temporarily unavailable, not that the credentials are wrong, when every region answers %s",
+    async (name, error) => {
+      const send = vi.spyOn(STSClient.prototype, "send").mockRejectedValue(error as never);
+
+      const opening = openSession([AWSRegion.US_EAST_1, AWSRegion.EU_WEST_1]);
+
+      await expect(opening).rejects.toThrow(`AWS STS is temporarily unavailable (${name}). Try again later.`);
+      await expect(opening).rejects.not.toThrow(/credentials|trust policy/);
+      expect(send).toHaveBeenCalledTimes(2);
+    }
+  );
+
+  test("says the regions are likely not enabled when STS refuses every region as disabled", async () => {
+    vi.spyOn(STSClient.prototype, "send").mockRejectedValue(awsError("RegionDisabledException") as never);
+
+    const opening = openSession([AWSRegion.AF_SOUTH_1, AWSRegion.AP_EAST_1]);
+
+    await expect(opening).rejects.toThrow(ACM_REGION_NOT_ENABLED);
+    await expect(opening).rejects.not.toThrow(/sts:GetCallerIdentity/);
+  });
+
+  test("still blames the credentials when every region rejects the access key itself", async () => {
+    vi.spyOn(STSClient.prototype, "send").mockRejectedValue(awsError("InvalidClientTokenId") as never);
+
+    await expect(openSession([AWSRegion.US_EAST_1, AWSRegion.EU_WEST_1])).rejects.toThrow(
+      /Check the connection's credentials/
+    );
+  });
+
+  const networkError = (code: string) => Object.assign(new Error("socket"), { name: "Error", code });
+  const unavailable = () => awsError("ServiceUnavailable", { $fault: "server", $metadata: { httpStatusCode: 503 } });
+
+  test.each([
+    [
+      "a network error and a rejected key",
+      [networkError("ECONNRESET"), awsError("InvalidClientTokenId")],
+      "AWS STS could not confirm which account the AWS connection belongs to (InvalidClientTokenId). Check the connection's credentials and allow sts:GetCallerIdentity, then try again."
+    ],
+    [
+      "a throttle and a denial",
+      [awsError("ThrottlingException"), awsError("AccessDenied")],
+      "AWS STS could not confirm which account the AWS connection belongs to (AccessDenied). Check the connection's credentials and allow sts:GetCallerIdentity, then try again."
+    ],
+    [
+      "a network error and a timeout",
+      [networkError("ECONNRESET"), awsError("TimeoutError")],
+      "Infisical could not reach AWS STS in any of the job's regions (TimeoutError). Try again later."
+    ],
+    [
+      "a network error and a throttle",
+      [networkError("ECONNRESET"), awsError("ThrottlingException")],
+      "AWS STS is temporarily unavailable (ThrottlingException). Try again later."
+    ],
+    [
+      "a disabled region and a network error",
+      [awsError("RegionDisabledException"), networkError("ECONNRESET")],
+      "AWS STS is temporarily unavailable (ECONNRESET). Try again later."
+    ]
+  ])("reports what the regions said when STS fails with %s", async (_, errors, message) => {
+    vi.spyOn(STSClient.prototype, "send").mockImplementation(async function send(this: STSClient) {
+      throw errors[(await this.config.region()) === AWSRegion.US_EAST_1 ? 0 : 1];
+    } as never);
+
+    await expect(openSession([AWSRegion.US_EAST_1, AWSRegion.EU_WEST_1])).rejects.toThrow(message);
+  });
+
+  const stsByRegion = (
+    fail: (command: "AssumeRole" | "GetCallerIdentity", region: string, call: number) => Error | undefined
+  ) => {
+    const calls: string[] = [];
+    vi.spyOn(STSClient.prototype, "send").mockImplementation(async function send(this: STSClient, command: unknown) {
+      const region = await this.config.region();
+      const name = command instanceof AssumeRoleCommand ? "AssumeRole" : "GetCallerIdentity";
+      calls.push(`${name}@${region}`);
+      const error = fail(name, region, calls.length);
+      if (error) throw error;
+      return name === "AssumeRole"
+        ? { Credentials: { AccessKeyId: "ASIA", SecretAccessKey: "s", SessionToken: "t" } }
+        : { Account: ACCOUNT };
+    } as never);
+    return calls;
+  };
+
+  test("renews first in the region whose account lookup answered", async () => {
+    const calls = stsByRegion((command, region, call) =>
+      region === AWSRegion.US_EAST_1 && (command === "GetCallerIdentity" || call > 1) ? unavailable() : undefined
+    );
+
+    const session = await openSession([AWSRegion.US_EAST_1, AWSRegion.EU_WEST_1], AwsConnectionMethod.AssumeRole);
+    await session.renew(0);
+
+    expect(calls.at(-1)).toBe(`AssumeRole@${AWSRegion.EU_WEST_1}`);
+  });
+
+  test("renews in the job's other regions, in order, when STS is down where the lookup answered", async () => {
+    const regions = [AWSRegion.US_EAST_1, AWSRegion.EU_WEST_1, AWSRegion.AP_SOUTHEAST_1];
+    const calls = stsByRegion((command, region, call) =>
+      command === "AssumeRole" && call > 2 && region !== AWSRegion.AP_SOUTHEAST_1 ? unavailable() : undefined
+    );
+
+    const session = await openSession(regions, AwsConnectionMethod.AssumeRole);
+    await session.renew(0);
+    const { generation } = session.createClient(REGION);
+
+    expect(calls.slice(2)).toEqual(regions.map((region) => `AssumeRole@${region}`));
+    expect(generation).toBe(1);
+  });
+
+  test("a refused renewal does not try the other regions", async () => {
+    const calls = stsByRegion((command, _, call) =>
+      command === "AssumeRole" && call > 2 ? awsError("AccessDenied") : undefined
+    );
+
+    const session = await openSession([AWSRegion.US_EAST_1, AWSRegion.EU_WEST_1], AwsConnectionMethod.AssumeRole);
+
+    await expect(session.renew(0)).rejects.toThrow("AccessDenied");
+    expect(calls.slice(2)).toEqual([`AssumeRole@${AWSRegion.US_EAST_1}`]);
+  });
+
+  test("on a FIPS instance, a job of GovCloud plus a non-FIPS region looks the account up only in GovCloud", async () => {
+    vi.mocked(crypto.isFipsModeEnabled).mockReturnValue(true);
+    const regions: string[] = [];
+    vi.spyOn(STSClient.prototype, "send").mockImplementation(async function send(this: STSClient) {
+      regions.push(await this.config.region());
+      return { Account: ACCOUNT };
+    } as never);
+
+    await openSession([AWSRegion.EU_WEST_1, AWSRegion.US_GOV_WEST_1]);
+
+    expect(regions).toEqual([AWSRegion.US_GOV_WEST_1]);
+  });
+
+  test("on a FIPS instance, a job with no ACM FIPS region fails with the FIPS reason without calling STS", async () => {
+    vi.mocked(crypto.isFipsModeEnabled).mockReturnValue(true);
+    const send = vi.spyOn(STSClient.prototype, "send").mockResolvedValue({ Account: ACCOUNT } as never);
+
+    await expect(openSession([AWSRegion.EU_WEST_1, AWSRegion.AP_SOUTHEAST_1])).rejects.toThrow(ACM_NO_FIPS_ENDPOINT);
+    expect(send).not.toHaveBeenCalled();
+  });
+
   test("says Infisical's own AWS credentials are missing on a self-hosted instance without them", async () => {
     vi.spyOn(STSClient.prototype, "send").mockRejectedValue(
       Object.assign(new Error("Could not load credentials"), { name: "CredentialsProviderError" }) as never
@@ -373,6 +530,15 @@ describe("readAcmPair errors", () => {
     expect(reasonOf(snapshot)).toMatch(/1 certificate could not be read.*acm:DescribeCertificate/);
   });
 
+  test("a listing that fails after the first page keeps what it read and says nothing was removed", async () => {
+    const snapshot = await read({
+      primary: [{ arns: [certArn("a")], NextToken: "t1" }, awsError("ServiceUnavailable", { $fault: "server" })]
+    });
+
+    expect(snapshot.completeness.kind).toBe("partial");
+    expect(reasonOf(snapshot)).toMatch(/could not all be listed, so Infisical removed nothing/);
+  });
+
   test("throttling that outlasts the SDK's retries fails the region with AWS-limited wording", async () => {
     const snapshot = await read({ primary: awsError("ThrottlingException") });
 
@@ -432,6 +598,19 @@ describe("readAcmPair errors", () => {
     expect(snapshot.certificates).toHaveLength(1);
   });
 
+  test("a renewal that STS throttles says STS is temporarily unavailable", async () => {
+    const session = fakeSession();
+    session.renew.mockRejectedValue(awsError("ThrottlingException"));
+    const snapshot = await read(
+      { primary: [{ arns: [certArn("a")] }], describe: () => awsError("ExpiredTokenException") },
+      REGION,
+      session
+    );
+
+    expect(snapshot.completeness.kind).toBe("partial");
+    expect(reasonOf(snapshot)).toMatch(/AWS STS is temporarily unavailable \(ThrottlingException\)/);
+  });
+
   test("a second expiry after renewing marks the region partial", async () => {
     const session = fakeSession();
     const snapshot = await read(
@@ -443,6 +622,79 @@ describe("readAcmPair errors", () => {
     expect(session.renew).toHaveBeenCalledTimes(1);
     expect(snapshot.completeness.kind).toBe("partial");
     expect(reasonOf(snapshot)).toMatch(/session expired/);
+  });
+});
+
+describe("readAcmPair early stop", () => {
+  const arns = Array.from({ length: 30 }, (_, i) => certArn(`c${i}`));
+  const outage = () => awsError("ServiceUnavailable", { $fault: "server" });
+  const count = (command: string) => acmCommands.filter((sent) => sent === command).length;
+
+  test("stops starting descriptions once ACM keeps failing, and removes nothing", async () => {
+    const snapshot = await read({ primary: [{ arns }], describe: outage });
+
+    expect(snapshot.completeness.kind).toBe("partial");
+    expect(reasonOf(snapshot)).toMatch(/kept failing.*ServiceUnavailable.*removed nothing/);
+    expect(count("DescribeCertificate")).toBeLessThan(30);
+  });
+
+  test("stops starting downloads once GetCertificate keeps failing", async () => {
+    const snapshot = await read({ primary: [{ arns }], get: outage });
+
+    expect(snapshot.completeness.kind).toBe("partial");
+    expect(reasonOf(snapshot)).toMatch(/kept failing.*removed nothing/);
+    expect(count("GetCertificate")).toBeLessThan(30);
+  });
+
+  test("a success between failures resets the count, so the read goes on", async () => {
+    let calls = 0;
+    const snapshot = await read({
+      primary: [{ arns }],
+      describe: () => {
+        calls += 1;
+        return calls === 10 || calls > 19 ? { Status: "ISSUED" } : outage();
+      }
+    });
+
+    expect(reasonOf(snapshot)).not.toMatch(/kept failing/);
+    expect(count("DescribeCertificate")).toBe(30);
+  });
+
+  test("a denial between outage failures does not reset the count, so the outage still stops the read", async () => {
+    const many = Array.from({ length: 200 }, (_, i) => certArn(`m${i}`));
+    let calls = 0;
+    const snapshot = await read({
+      primary: [{ arns: many }],
+      describe: () => {
+        calls += 1;
+        return calls % 10 === 0 ? awsError("AccessDeniedException") : outage();
+      }
+    });
+
+    expect(reasonOf(snapshot)).toMatch(/kept failing/);
+    expect(count("DescribeCertificate")).toBeLessThan(50);
+  });
+
+  test("certificates described by calls in flight when the stop fires keep their rows but get no body", async () => {
+    let calls = 0;
+    const snapshot = await read({
+      primary: [{ arns }],
+      describe: () => {
+        calls += 1;
+        return calls <= 10 ? outage() : { Status: "ISSUED" };
+      }
+    });
+
+    expect(snapshot.completeness.kind).toBe("partial");
+    snapshot.certificates.forEach((certificate) => expect(certificate.pem).toBeNull());
+    expect(count("GetCertificate")).toBe(0);
+  });
+
+  test("AccessDenied on every description is not an outage and never stops the read", async () => {
+    const snapshot = await read({ primary: [{ arns }], describe: () => awsError("AccessDeniedException") });
+
+    expect(reasonOf(snapshot)).not.toMatch(/kept failing/);
+    expect(count("DescribeCertificate")).toBe(30);
   });
 });
 
@@ -469,6 +721,17 @@ describe("readAcmPair certificates", () => {
 
     expect(snapshot.certificates.map(({ status }) => status)).toEqual(["EXPIRED", "INACTIVE"]);
     expect(listRequests[0].CertificateStatuses).not.toContain("REVOKED");
+  });
+
+  test("a description without a status keeps the certificate's rows: the region is partial, not complete", async () => {
+    const snapshot = await read({
+      primary: [{ arns: [certArn("a"), certArn("blank")] }],
+      describe: (arn) => (arn.endsWith("blank") ? { Status: undefined } : { Status: "ISSUED" })
+    });
+
+    expect(snapshot.completeness.kind).toBe("partial");
+    expect(reasonOf(snapshot)).toMatch(/1 certificate could not be read.*no status/);
+    expect(snapshot.certificates.map(({ arn }) => arn)).toEqual([certArn("a")]);
   });
 
   test("carries InUseBy from each description", async () => {
