@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Infisical/infisical/tests/clients/api"
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/internal/apierr"
 	"github.com/google/uuid"
@@ -40,4 +41,15 @@ func MembershipOf(tt *testing.T, tn *harness.Tenant, email string) *Membership {
 		return out
 	}
 	return nil
+}
+
+// DeactivateOrgMember turns off the org membership for an email, as the admin.
+func DeactivateOrgMember(tt *testing.T, tn *harness.Tenant, email string) {
+	tt.Helper()
+	m := MembershipOf(tt, tn, email)
+	require.NotNilf(tt, m, "no org membership for %s", email)
+	res, err := tn.Admin.API.UpdateOrgMembershipWithResponse(tt.Context(), tn.OrgID.String(), m.ID.String(),
+		api.UpdateOrgMembershipJSONRequestBody{IsActive: new(false)})
+	require.NoError(tt, err)
+	require.Equalf(tt, http.StatusOK, res.StatusCode(), "deactivating %s: %s", email, apierr.Body(res.Body))
 }

@@ -14,6 +14,7 @@ import {
   TUsageMeteringService
 } from "@app/domains/platform/license/ce/module";
 import {
+  isSeatCountedProjectType,
   OrgPermissionIdentityActions,
   OrgPermissionSubjects,
   TOrganizationsService,
@@ -111,14 +112,16 @@ export class IdentityService implements TIdentityService {
           await stores.identityStore.update(identity);
           return identity;
         }),
-      createProjectIdentity: async ({ orgId, projectId, name, roles, customRoleIds, plan }) => {
+      createProjectIdentity: async ({ orgId, projectId, projectType, name, roles, customRoleIds, plan }) => {
         const identity = Identity.create({ name, orgId, projectId });
         await this.deps.lifecycle.create(
           {
             identity,
             orgRoles: IdentityLifecycle.noAccessOrgRole(),
             project: { projectId, roles, customRoleIds },
-            beforeCreate: this.assertSeatAvailableUnderLock(orgId, plan)
+            beforeCreate: isSeatCountedProjectType(projectType)
+              ? this.assertSeatAvailableUnderLock(orgId, plan)
+              : undefined
           },
           tx
         );

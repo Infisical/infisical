@@ -69,7 +69,10 @@ export type ProductSettingsAdapter = {
   useDeleteProjectTemplateV2: V4Mutation<TDeleteProjectTemplateV2DTO, TProjectTemplateV2>;
   useProjectTemplateV2Projects: (
     templateId: string,
-    options?: { enabled?: boolean }
+    options?: {
+      enabled?: boolean;
+      isApplying?: (project: TProjectTemplateV2LinkedProject) => boolean;
+    }
   ) => V4QueryResult<TProjectTemplateV2LinkedProject[]>;
   useProjectTemplateV2ApplyPreview: (
     templateId: string,

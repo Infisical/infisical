@@ -589,11 +589,13 @@ export type TIdentityTransaction = {
     hasDeleteProtection?: boolean;
   }): Promise<Identity>;
   renameIdentity(input: { identityId: string; name: string }): Promise<Identity>;
-  // An identity the project owns, with no access in the org and these roles in the project. Refused past the plan's
-  // identity limit, counted under the seat lock. The caller fetches the plan before its transaction.
+  // An identity the project owns, with no access in the org and these roles in the project. In a project type that counts
+  // toward seats, refused past the plan's identity limit, counted under the seat lock. The caller fetches the plan
+  // before its transaction.
   createProjectIdentity(input: {
     orgId: string;
     projectId: string;
+    projectType: string;
     name: string;
     roles: TRoleInput[];
     customRoleIds: ReadonlyMap<string, string>;

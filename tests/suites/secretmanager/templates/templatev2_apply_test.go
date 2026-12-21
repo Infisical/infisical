@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/Infisical/infisical/tests/clients/api"
+	"github.com/Infisical/infisical/tests/fakes/license"
+	"github.com/Infisical/infisical/tests/fixture"
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/internal/apierr"
 	"github.com/Infisical/infisical/tests/internal/wait"
@@ -52,11 +54,22 @@ func previewApply(t *testing.T, tn *harness.Tenant, templateID openapi_types.UUI
 // applyAndWait applies the revision and waits until the project reports the outcome of that run.
 func applyAndWait(t *testing.T, tn *harness.Tenant, templateID openapi_types.UUID, revision int, projectID string) *templateLink {
 	t.Helper()
-	res, err := tn.Admin.API.ApplyProjectTemplateV2WithResponse(t.Context(), templateID, revision)
+	require.EqualValues(t, 1, startApply(t, tn.Admin, templateID, revision))
+	return waitForRun(t, tn, projectID, revision)
+}
+
+// startApply applies the revision as the actor and returns how many linked projects the run covers.
+func startApply(t *testing.T, actor *harness.Principal, templateID openapi_types.UUID, revision int) float32 {
+	t.Helper()
+	res, err := actor.API.ApplyProjectTemplateV2WithResponse(t.Context(), templateID, revision)
 	require.NoError(t, err)
 	require.NotNilf(t, res.JSON202, "applying the template returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
-	require.EqualValues(t, 1, res.JSON202.ApplyRun.ProjectCount)
+	return res.JSON202.ApplyRun.ProjectCount
+}
 
+// waitForRun waits until the project reports the outcome of applying the revision.
+func waitForRun(t *testing.T, tn *harness.Tenant, projectID string, revision int) *templateLink {
+	t.Helper()
 	link, err := wait.For(t.Context(), func(context.Context) (*templateLink, bool, error) {
 		link := getTemplateLink(t, tn.Admin, projectID)
 		if link.Status == "pending" {
@@ -66,6 +79,26 @@ func applyAndWait(t *testing.T, tn *harness.Tenant, templateID openapi_types.UUI
 	})
 	require.NoError(t, err)
 	return link
+}
+
+func environmentPosition(t *testing.T, actor *harness.Principal, projectID, slug string) int {
+	t.Helper()
+	res, err := actor.API.GetEnvironmentBySlugWithResponse(t.Context(), projectID, slug)
+	require.NoError(t, err)
+	require.NotNilf(t, res.JSON200, "reading environment %s returned %d: %s", slug, res.StatusCode(), apierr.Body(res.Body))
+	return int(res.JSON200.Environment.Position)
+}
+
+func identityNamesInProject(t *testing.T, tn *harness.Tenant, projectID string) []string {
+	t.Helper()
+	res, err := tn.Admin.API.ListProjectIdentityMembershipsWithResponse(t.Context(), projectID, nil)
+	require.NoError(t, err)
+	require.NotNilf(t, res.JSON200, "listing identities returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
+	names := []string{}
+	for _, m := range res.JSON200.IdentityMemberships {
+		names = append(names, m.Identity.Name)
+	}
+	return names
 }
 
 func TestProjectTemplateV2_Apply(t *testing.T) {
@@ -236,6 +269,147 @@ func TestProjectTemplateV2_Apply(t *testing.T) {
 		require.Equal(t, reason, derefOr(linked.JSON200.Projects[0].LastError, ""))
 	})
 
+	t.Run("should create the identity the template adds with its roles", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		tpl := newTemplateV2(t, tn, templateV2Body([]map[string]any{env("Development", "dev", 1)}, nil))
+		projectID := linkedProjectFromV2(t, tn.Admin, tpl.ID)
+		devEnv := env("Development", "dev", 1)
+		devEnv["id"] = tpl.Environments.Items[0].ID
+		revision := saveTemplateV2(t, tn, tpl, templateV2Body([]map[string]any{devEnv}, map[string]any{
+			"identities": section(map[string]any{"identityName": "deploy-bot", "roles": []string{"viewer"}}),
+		}))
+
+		// Action
+		ops, _ := previewApply(t, tn, tpl.ID, revision, projectID)
+		link := applyAndWait(t, tn, tpl.ID, revision, projectID)
+
+		// Assert
+		require.Equal(t, []applyOperation{{Action: "create", Section: "identities", Name: "deploy-bot"}}, ops)
+		require.Equal(t, "applied", link.Status)
+		require.Len(t, link.IdentityIDs, 1)
+		require.Equal(t, []string{"deploy-bot"}, identityNamesInProject(t, tn, projectID))
+	})
+
+	t.Run("should reorder the template's environments and keep the project's own environment in place", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		tpl := newTemplateV2(t, tn, templateV2Body([]map[string]any{env("Development", "dev", 1), env("Production", "prod", 2)}, nil))
+		projectID := linkedProjectFromV2(t, tn.Admin, tpl.ID)
+		own, err := tn.Admin.API.CreateEnvironmentWithResponse(t.Context(), projectID,
+			api.CreateEnvironmentJSONRequestBody{Name: "Sandbox", Slug: "sandbox", Position: new(float32(2))})
+		require.NoError(t, err)
+		require.NotNilf(t, own.JSON200, "creating an environment returned %d: %s", own.StatusCode(), apierr.Body(own.Body))
+		prodEnv := env("Production", "prod", 1)
+		prodEnv["id"] = tpl.Environments.Items[1].ID
+		devEnv := env("Development", "dev", 2)
+		devEnv["id"] = tpl.Environments.Items[0].ID
+		revision := saveTemplateV2(t, tn, tpl, templateV2Body([]map[string]any{prodEnv, devEnv}, nil))
+
+		// Action
+		ops, _ := previewApply(t, tn, tpl.ID, revision, projectID)
+		link := applyAndWait(t, tn, tpl.ID, revision, projectID)
+
+		// Assert
+		require.ElementsMatch(t, []applyOperation{
+			{Action: "update", Section: "environments", Name: "Production"},
+			{Action: "update", Section: "environments", Name: "Development"},
+		}, ops)
+		require.Equal(t, "applied", link.Status)
+		require.Equal(t, 1, environmentPosition(t, tn.Admin, projectID, "prod"))
+		require.Equal(t, 2, environmentPosition(t, tn.Admin, projectID, "sandbox"))
+		require.Equal(t, 3, environmentPosition(t, tn.Admin, projectID, "dev"))
+	})
+
+	t.Run("should skip a member whose organization access is turned off", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		user := tn.NewUser(t)
+		tpl := newTemplateV2(t, tn, templateV2Body([]map[string]any{env("Development", "dev", 1)}, nil))
+		projectID := linkedProjectFromV2(t, tn.Admin, tpl.ID)
+		devEnv := env("Development", "dev", 1)
+		devEnv["id"] = tpl.Environments.Items[0].ID
+		revision := saveTemplateV2(t, tn, tpl, templateV2Body([]map[string]any{devEnv}, map[string]any{
+			"users": section(map[string]any{"username": user.Email, "roles": []string{"viewer"}}),
+		}))
+		fixture.DeactivateOrgMember(t, tn, user.Email)
+
+		// Action
+		ops, _ := previewApply(t, tn, tpl.ID, revision, projectID)
+		link := applyAndWait(t, tn, tpl.ID, revision, projectID)
+
+		// Assert
+		require.Empty(t, ops)
+		require.Equal(t, "applied", link.Status)
+		require.Empty(t, link.MembershipIDs)
+		require.Nil(t, userRoles(t, tn, projectID, user))
+	})
+
+	t.Run("should report a project the plan's identity limit stops and create no identity there", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		tpl := newTemplateV2(t, tn, templateV2Body([]map[string]any{env("Development", "dev", 1)}, nil))
+		projectID := linkedProjectFromV2(t, tn.Admin, tpl.ID)
+		tn.NewMachineIdentity(t)
+		tn.SetPlan(t, license.SeatLimited(1))
+		devEnv := env("Development", "dev", 1)
+		devEnv["id"] = tpl.Environments.Items[0].ID
+		revision := saveTemplateV2(t, tn, tpl, templateV2Body([]map[string]any{devEnv}, map[string]any{
+			"identities": section(map[string]any{"identityName": "deploy-bot", "roles": []string{"viewer"}}),
+		}))
+
+		// Action
+		link := applyAndWait(t, tn, tpl.ID, revision, projectID)
+
+		// Assert
+		require.Equal(t, "failed", link.Status)
+		require.Equal(t, "Failed to create identity due to identity limit reached. Upgrade plan to create more identities.",
+			derefOr(link.LastError, ""))
+		require.Equal(t, 1, link.AppliedRevision)
+		require.Empty(t, link.IdentityIDs)
+		require.Empty(t, identityNamesInProject(t, tn, projectID))
+	})
+
+	t.Run("should apply to every linked project and audit each one as the user who applied", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		tpl := newTemplateV2(t, tn, templateV2Body([]map[string]any{env("Development", "dev", 1)}, nil))
+		projectIDs := []string{linkedProjectFromV2(t, tn.Admin, tpl.ID), linkedProjectFromV2(t, tn.Admin, tpl.ID)}
+		devEnv := env("Development", "dev", 1)
+		devEnv["id"] = tpl.Environments.Items[0].ID
+		revision := saveTemplateV2(t, tn, tpl, templateV2Body([]map[string]any{devEnv, env("QA", "qa", 2)}, nil))
+
+		// Action
+		projectCount := startApply(t, tn.Admin, tpl.ID, revision)
+
+		// Assert
+		require.EqualValues(t, 2, projectCount)
+		for _, projectID := range projectIDs {
+			link := waitForRun(t, tn, projectID, revision)
+			require.Equal(t, "applied", link.Status)
+			require.Equal(t, "QA", environmentName(t, tn.Admin, projectID, "qa"))
+		}
+		events := fixture.WaitForAuditEvents(t, tn, "apply-project-template", 2, func(e fixture.AuditEvent) bool {
+			return e.Metadata["templateId"] == tpl.ID.String() && e.Metadata["revision"] == float64(revision)
+		})
+		require.Len(t, events, 2)
+		for _, e := range events {
+			require.Equal(t, "user", e.ActorType)
+			require.Equal(t, tn.Admin.ID.String(), e.Actor["userId"])
+			require.Equal(t, tpl.Name, e.Metadata["templateName"])
+		}
+	})
+
 	t.Run("should refuse a revision the template has moved past", func(t *testing.T) {
 		t.Parallel()
 
@@ -273,5 +447,67 @@ func TestProjectTemplateV2_Apply(t *testing.T) {
 		require.Equal(t, http.StatusBadRequest, res.StatusCode())
 		require.Equal(t, "Infisical's built-in default project template isn't linked to any project, so it can't be applied.",
 			res.JSON400.Message)
+	})
+}
+
+func TestProjectTemplateV2_ApplyPermission(t *testing.T) {
+	t.Parallel()
+	h := harness.From(t)
+
+	templates := func(actions ...string) fixture.Permission {
+		return fixture.Permission{Subject: "project-templates", Action: actions}
+	}
+
+	t.Run("should refuse a member who can edit templates but not apply them and change nothing", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		fixture.NewOrgRole(t, tn, "template-editor", templates("read", "edit"))
+		editor := tn.NewUser(t, harness.OrgRole("template-editor"))
+		tpl := newTemplateV2(t, tn, templateV2Body([]map[string]any{env("Development", "dev", 1)}, nil))
+		projectID := linkedProjectFromV2(t, tn.Admin, tpl.ID)
+		devEnv := env("Development", "dev", 1)
+		devEnv["id"] = tpl.Environments.Items[0].ID
+		revision := saveTemplateV2(t, tn, tpl, templateV2Body([]map[string]any{devEnv, env("QA", "qa", 2)}, nil))
+
+		// Action
+		preview, err := editor.API.PreviewProjectTemplateV2ApplyWithResponse(t.Context(), tpl.ID, revision)
+		require.NoError(t, err)
+		applied, err := editor.API.ApplyProjectTemplateV2WithResponse(t.Context(), tpl.ID, revision)
+		require.NoError(t, err)
+
+		// Assert
+		require.Equal(t, http.StatusForbidden, preview.StatusCode())
+		require.Equal(t, http.StatusForbidden, applied.StatusCode())
+		link := getTemplateLink(t, tn.Admin, projectID)
+		require.Equal(t, "applied", link.Status)
+		require.Equal(t, 1, link.AppliedRevision)
+		qa, err := tn.Admin.API.GetEnvironmentBySlugWithResponse(t.Context(), projectID, "qa")
+		require.NoError(t, err)
+		require.Equal(t, http.StatusNotFound, qa.StatusCode())
+	})
+
+	t.Run("should let a member with the apply permission apply the template", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		fixture.NewOrgRole(t, tn, "template-applier", templates("read", "apply"))
+		applier := tn.NewUser(t, harness.OrgRole("template-applier"))
+		tpl := newTemplateV2(t, tn, templateV2Body([]map[string]any{env("Development", "dev", 1)}, nil))
+		projectID := linkedProjectFromV2(t, tn.Admin, tpl.ID)
+		devEnv := env("Development", "dev", 1)
+		devEnv["id"] = tpl.Environments.Items[0].ID
+		revision := saveTemplateV2(t, tn, tpl, templateV2Body([]map[string]any{devEnv, env("QA", "qa", 2)}, nil))
+
+		// Action
+		projectCount := startApply(t, applier, tpl.ID, revision)
+
+		// Assert
+		require.EqualValues(t, 1, projectCount)
+		link := waitForRun(t, tn, projectID, revision)
+		require.Equal(t, "applied", link.Status)
+		require.Equal(t, "QA", environmentName(t, tn.Admin, projectID, "qa"))
 	})
 }

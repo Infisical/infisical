@@ -1,14 +1,11 @@
 import { Knex } from "knex";
 
-import { AccessScope, ProjectType, TableName } from "@app/db/schemas";
+import { AccessScope, TableName } from "@app/db/schemas";
 import { toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
 
+import { SEAT_COUNTED_PROJECT_TYPES } from "../models/seat-counted-project-types";
 import { TBillableActorStore, TIdentityOwnership } from "../services/dependencies";
-
-// Billable = org member in a Secret Manager/KMS project or in no project at all (direct or via a group).
-// Actors only in PAM, PKI etc. don't count.
-const COUNTED_PROJECT_TYPES = [ProjectType.SecretManager, ProjectType.KMS];
 
 // Reads tables a future domain will own; see ../../AGENTS.md.
 export class BillableActorStore implements TBillableActorStore {
@@ -113,7 +110,7 @@ export class BillableActorStore implements TBillableActorStore {
         void qb
           .from(TableName.Project)
           .whereNull("deleteAfter")
-          .whereIn("type", COUNTED_PROJECT_TYPES)
+          .whereIn("type", SEAT_COUNTED_PROJECT_TYPES)
           .whereIn("orgId", knex.select("id").from("orgs"))
           .select("id");
       })

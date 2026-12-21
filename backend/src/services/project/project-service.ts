@@ -561,6 +561,7 @@ export const projectServiceFactory = ({
             const identity = await machineIdentityService.within(sealKnexTransaction(tx)).createProjectIdentity({
               orgId: project.orgId,
               projectId: project.id,
+              projectType: project.type,
               name: templateIdentity.name,
               ...toProjectMembershipRoles(templateIdentity.roles, roleSlugToId),
               plan

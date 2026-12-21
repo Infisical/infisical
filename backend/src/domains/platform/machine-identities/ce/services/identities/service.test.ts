@@ -571,6 +571,7 @@ describe("IdentityService.within", () => {
       services.identityService.within(tx).createProjectIdentity({
         orgId: ORG_ID,
         projectId: "p-1",
+        projectType: "secret-manager",
         name: "template-bot",
         roles: [{ role: "viewer", isTemporary: false }],
         customRoleIds: new Map(),
@@ -601,6 +602,7 @@ describe("IdentityService.within", () => {
           await services.identityService.within(tx).createProjectIdentity({
             orgId: ORG_ID,
             projectId: "p-1",
+            projectType: "secret-manager",
             name: "template-bot",
             roles: [{ role: "viewer", isTemporary: false }],
             customRoleIds: new Map(),
@@ -614,6 +616,27 @@ describe("IdentityService.within", () => {
     expect(await services.identityStore.findById(createdId)).toBeNull();
   });
 
+  test("createProjectIdentity skips the identity limit in a project type that doesn't count toward seats", async () => {
+    const services = buildIdentityServices();
+    services.licenseService.setPlan(ORG_ID, { identityLimit: 1 });
+    services.organizationsService.countBillableOrgActors = async () => ({ users: 0, identities: 1 });
+    const plan = await services.licenseService.getPlan(ORG_ID);
+
+    const created = await services.transactionRunner.run(async ({ tx }) =>
+      services.identityService.within(tx).createProjectIdentity({
+        orgId: ORG_ID,
+        projectId: "p-1",
+        projectType: "secret-scanning",
+        name: "template-bot",
+        roles: [{ role: "viewer", isTemporary: false }],
+        customRoleIds: new Map(),
+        plan
+      })
+    );
+
+    expect(await services.identityStore.findById(created.id)).not.toBeNull();
+  });
+
   test("createProjectIdentity is refused past the identity limit, and writes nothing", async () => {
     const services = buildIdentityServices();
     services.licenseService.setPlan(ORG_ID, { identityLimit: 1 });
@@ -625,6 +648,7 @@ describe("IdentityService.within", () => {
         services.identityService.within(tx).createProjectIdentity({
           orgId: ORG_ID,
           projectId: "p-1",
+          projectType: "secret-manager",
           name: "template-bot",
           roles: [{ role: "viewer", isTemporary: false }],
           customRoleIds: new Map(),

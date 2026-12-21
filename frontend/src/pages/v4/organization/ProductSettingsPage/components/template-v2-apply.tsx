@@ -44,13 +44,34 @@ const ACTION_LABELS: Record<TProjectTemplateV2ApplyOperation["action"], string> 
   unlink: "No longer managed, projects keep it"
 };
 
+// How long after a run starts a project it hasn't reached yet still counts as applying.
+const APPLY_QUEUE_WINDOW_MS = 5 * 60 * 1000;
+
+// Pending, or not reached yet by the template's latest run: the run queues projects in the background, so for a few
+// seconds after it starts a project still shows its previous apply.
+export const isTemplateV2ProjectApplying = (
+  project: TProjectTemplateV2LinkedProject,
+  template: TProjectTemplateV2,
+  now = Date.now()
+) => {
+  if (project.status === ProjectTemplateV2LinkStatus.Pending) return true;
+  const { lastAppliedAt, lastAppliedRevision } = template;
+  if (!lastAppliedAt || lastAppliedRevision !== template.revision) return false;
+  if (project.status !== ProjectTemplateV2LinkStatus.Applied) return false;
+  if (project.appliedRevision === lastAppliedRevision) return false;
+  const startedAt = new Date(lastAppliedAt).getTime();
+  return (
+    new Date(project.appliedAt).getTime() < startedAt && now - startedAt < APPLY_QUEUE_WINDOW_MS
+  );
+};
+
 // Up to date means the project has the template's current revision, not just that its last apply worked.
 const projectStatus = (
   project: TProjectTemplateV2LinkedProject,
-  revision: number
+  template: TProjectTemplateV2
 ): { label: string; tone: BadgeTone; detail?: string } => {
-  if (project.status === ProjectTemplateV2LinkStatus.Pending)
-    return { label: "Applying", tone: "info" };
+  const { revision } = template;
+  if (isTemplateV2ProjectApplying(project, template)) return { label: "Applying", tone: "info" };
   if (project.status === ProjectTemplateV2LinkStatus.Failed)
     return { label: "Failed", tone: "bad", detail: project.lastError ?? undefined };
   if (project.status === ProjectTemplateV2LinkStatus.Skipped)
@@ -79,9 +100,7 @@ export const TemplateV2ApplyAlerts = ({
   applyDisabledReason?: string;
   onReview: () => void;
 }) => {
-  const pending = projects.filter(
-    (project) => project.status === ProjectTemplateV2LinkStatus.Pending
-  );
+  const pending = projects.filter((project) => isTemplateV2ProjectApplying(project, template));
   const unreached = projects.filter(
     (project) =>
       project.status === ProjectTemplateV2LinkStatus.Failed ||
@@ -161,9 +180,9 @@ export const TemplateV2LinkedProjectsCard = ({
       id: "status",
       header: "Status",
       width: 140,
-      text: (project) => projectStatus(project, template.revision).label,
+      text: (project) => projectStatus(project, template).label,
       render: (project) => {
-        const { label, tone } = projectStatus(project, template.revision);
+        const { label, tone } = projectStatus(project, template);
         return (
           <Badge tone={tone} dot>
             {label}
@@ -176,9 +195,9 @@ export const TemplateV2LinkedProjectsCard = ({
       header: "Detail",
       grow: true,
       minWidth: 200,
-      text: (project) => projectStatus(project, template.revision).detail ?? "",
+      text: (project) => projectStatus(project, template).detail ?? "",
       render: (project) => {
-        const { detail } = projectStatus(project, template.revision);
+        const { detail } = projectStatus(project, template);
         return detail ? <span className={styles.muted}>{detail}</span> : null;
       }
     },

@@ -146,10 +146,14 @@ export const useGetProjectTemplateLink = (
 };
 
 // Every linked project, paged through, with the outcome of the latest apply. Polled while an apply is still reaching
-// projects, so their statuses update without a reload.
+// projects, so their statuses update without a reload. isApplying says which projects that is; pending ones by
+// default.
 export const useGetProjectTemplateV2Projects = (
   templateId: string,
-  options?: { enabled?: boolean }
+  {
+    isApplying = (project) => project.status === ProjectTemplateV2LinkStatus.Pending,
+    ...options
+  }: { enabled?: boolean; isApplying?: (project: TProjectTemplateV2LinkedProject) => boolean } = {}
 ) =>
   useQuery({
     queryKey: projectTemplateV2Keys.projects(templateId),
@@ -170,10 +174,7 @@ export const useGetProjectTemplateV2Projects = (
       } while (projects.length < totalCount);
       return projects;
     },
-    refetchInterval: (query) =>
-      query.state.data?.some((project) => project.status === ProjectTemplateV2LinkStatus.Pending)
-        ? 3000
-        : false,
+    refetchInterval: (query) => (query.state.data?.some(isApplying) ? 3000 : false),
     ...options
   });
 

@@ -164,7 +164,9 @@ describe("ProjectService.createProject", () => {
       },
       userDAL: { findUserEncKeyByUserId: vi.fn().mockResolvedValue({ id: "user" }) },
       projectManagementService: {
-        within: () => ({ createProject: vi.fn().mockResolvedValue({ id: "project", orgId: "root" }) })
+        within: () => ({
+          createProject: vi.fn().mockResolvedValue({ id: "project", orgId: "root", type: "secret-manager" })
+        })
       },
       roleDAL: { find: vi.fn().mockResolvedValue([{ slug: "deployer", id: "role-deployer" }]) },
       machineIdentityService: { within: () => ({ createProjectIdentity }) },
@@ -200,6 +202,7 @@ describe("ProjectService.createProject", () => {
     expect(createProjectIdentity).toHaveBeenCalledExactlyOnceWith({
       orgId: "root",
       projectId: "project",
+      projectType: "secret-manager",
       name: "ci",
       roles: [
         { role: ProjectMembershipRole.Viewer, isTemporary: false },

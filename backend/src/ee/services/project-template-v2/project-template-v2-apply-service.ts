@@ -1,7 +1,7 @@
 import { Knex } from "knex";
 import { z } from "zod";
 
-import { AccessScope } from "@app/db/schemas";
+import { AccessScope, ProjectType } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
@@ -93,7 +93,10 @@ type TProjectTemplateV2ApplyServiceFactoryDep = {
   licenseService: Pick<TLicenseService, "getPlan">;
   orgPermissionService: Pick<TOrgPermissionService, "getOrgPermission">;
   orgDAL: Pick<TOrgDALFactory, "findById">;
-  membershipService: Pick<TMembershipService, "within">;
+  membershipService: Pick<
+    TMembershipService,
+    "within" | "findUsersWithActiveOrgAccess" | "findIdentitiesWithActiveOrgAccess"
+  >;
   machineIdentityService: Pick<TIdentityService, "within">;
   projectEnvDAL: Pick<TProjectEnvDALFactory, "create" | "updateById" | "findLastEnvPosition">;
   folderDAL: Pick<TSecretFolderDALFactory, "create">;
@@ -154,6 +157,17 @@ export const projectTemplateV2ApplyServiceFactory = ({
         message: `Project template "${view.name}" was changed after you loaded it. Reload it and review the changes, then apply it again.`
       });
 
+    // Skipped the way the apply skips them: a member without active org access isn't added.
+    const [activeUserIds, activeIdentityIds] = await Promise.all([
+      membershipService.findUsersWithActiveOrgAccess(
+        view.orgId,
+        view.accessControl.users.items.map((user) => user.userId)
+      ),
+      membershipService.findIdentitiesWithActiveOrgAccess(
+        view.orgId,
+        view.accessControl.identities.items.flatMap((identity) => identity.identityId ?? [])
+      )
+    ]);
     const names = new Map<string, string | null>([
       ...view.accessControl.users.items.map((user): [string, string | null] => [user.id, user.username]),
       ...view.accessControl.groups.items.map((group): [string, string | null] => [group.id, group.name]),
@@ -171,7 +185,15 @@ export const projectTemplateV2ApplyServiceFactory = ({
         identities: view.accessControl.identities
       },
       // The view names a user, group or identity that has left the org with null.
-      { reachable: ({ id }) => names.get(id) !== null, nameOf: (itemId) => names.get(itemId) }
+      {
+        reachable: ({ id, section, actorId }) => {
+          if (names.get(id) === null) return false;
+          if (section === "users") return activeUserIds.has(actorId);
+          if (section === "identities") return activeIdentityIds.has(actorId);
+          return true;
+        },
+        nameOf: (itemId) => names.get(itemId)
+      }
     );
     return { view, template, maxEnvironments: plan.limit(PlanLimit.Environments) };
   };
@@ -371,6 +393,8 @@ export const projectTemplateV2ApplyServiceFactory = ({
         const identity = await machineIdentityService.within(sealKnexTransaction(tx)).createProjectIdentity({
           orgId,
           projectId,
+          // Templates v2 are for Secrets Management projects only.
+          projectType: ProjectType.SecretManager,
           name,
           ...toProjectMembershipRoles(roles, roleIdsBySlug),
           plan: orgPlan

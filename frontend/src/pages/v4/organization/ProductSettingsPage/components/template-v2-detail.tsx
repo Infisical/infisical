@@ -53,6 +53,7 @@ import { productOf } from "../../../shell/navigation";
 import { PageLoader } from "../../../shell/project-gate";
 import { TemplateDetailsDialog } from "./template-details-dialog";
 import {
+  isTemplateV2ProjectApplying,
   TemplateV2ApplyAlerts,
   TemplateV2LinkedProjectsCard,
   TemplateV2ReviewApply
@@ -216,8 +217,6 @@ const TemplateV2Editor = ({
   const { role, apply } = useSearch({ strict: false }) as { role?: string; apply?: string };
   const productSettings = useV4Adapter("productSettings");
   const update = productSettings.useUpdateProjectTemplateV2();
-  const { data: linkedProjects, isPending: linkedProjectsPending } =
-    productSettings.useProjectTemplateV2Projects(loaded.id, { enabled: !loaded.isDefault });
   const deleteTemplate = productSettings.useDeleteProjectTemplateV2();
   const { openUpgradeGate, upgradeGate } = useUpgradeGate();
   const upgrade = isNotInPlan
@@ -228,6 +227,11 @@ const TemplateV2Editor = ({
         })
     : undefined;
   const [base, setBase] = useState(loaded);
+  const { data: linkedProjects, isPending: linkedProjectsPending } =
+    productSettings.useProjectTemplateV2Projects(loaded.id, {
+      enabled: !loaded.isDefault,
+      isApplying: (project) => isTemplateV2ProjectApplying(project, base)
+    });
   const [draft, setDraft] = useState(() => templateV2ToDraft(loaded));
   const [conflict, setConflict] = useState(false);
   const [reloading, setReloading] = useState(false);
