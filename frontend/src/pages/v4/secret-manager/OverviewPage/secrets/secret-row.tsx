@@ -1372,7 +1372,7 @@ function SecretActionsRow({
               onCopy={(version) =>
                 copy(
                   version,
-                  "Version value copied to clipboard.",
+                  "Version value copied to clipboard",
                   "Could not copy the value. Check clipboard permissions.",
                   ctx.report
                 )
@@ -1812,7 +1812,7 @@ function OverrideRow({
               ];
             return copy(
               typeof loaded === "string" ? loaded : (secret.override ?? ""),
-              "Personal override copied to clipboard.",
+              "Personal override copied to clipboard",
               "Could not copy the override. Check clipboard permissions.",
               ctx.report
             );

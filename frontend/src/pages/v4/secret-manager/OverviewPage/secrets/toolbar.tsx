@@ -526,7 +526,7 @@ export function FolderBreadcrumbBar({
       <DropdownMenuItem
         onSelect={async () => {
           if (await copyText(path, "Failed to copy folder path to clipboard.")) {
-            report("Folder path copied to clipboard.", "ok");
+            report("Folder path copied to clipboard", "ok");
           }
         }}
       >
