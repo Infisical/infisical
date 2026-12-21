@@ -142,6 +142,30 @@ describe("AuthTemplateService.createTemplate", () => {
     expect((await authTemplateStore.listByOrg(ORG_ID, {})).totalCount).toBe(0);
   });
 
+  test("should refuse a template past the plan's per-org limit and store nothing", async () => {
+    // Setup
+    const { service, authTemplateStore } = buildAuthTemplateService({
+      plan: { platformIdentityAuthTemplatesPerOrgLimit: 1 }
+    });
+    const create = (name: string) =>
+      service.createTemplate({
+        actor: buildActor(),
+        name,
+        authMethod: AuthTemplateMethod.Ldap,
+        templateFields: LDAP_FIELDS
+      });
+    await create("first");
+
+    // Action
+    const result = create("second");
+
+    // Assert
+    await expect(result).rejects.toThrow(
+      "Your organization and its sub-organizations already have the maximum of 1 machine identity auth templates. Delete templates you no longer use before creating another."
+    );
+    expect(await authTemplateStore.countInOrgTree(ORG_ID)).toBe(1);
+  });
+
   test("should refuse when the org's plan has no auth templates", async () => {
     // Setup
     const { service } = buildAuthTemplateService({ plan: { machineIdentityAuthTemplates: false } });

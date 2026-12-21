@@ -4,6 +4,7 @@ import type WebSocket from "ws";
 
 import { PamResourcePermissionActions, TPamPermissionService } from "@app/domains/pam/pam/ce/module";
 import { Actor } from "@app/domains/platform/access-control/ce/module";
+import { OrgAiAccess, TAiService } from "@app/domains/platform/ai/ce/module";
 import {
   GatewayProxyProtocol,
   TGatewayAttachService,
@@ -38,8 +39,6 @@ import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-import { TAiServiceFactory } from "@app/services/ai/ai-service";
-import { OrgAiAccess } from "@app/services/ai/ai-types";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
@@ -131,7 +130,7 @@ type TPamWebAccessServiceFactoryDep = {
   >;
   pamSessionEventChunkDAL: Pick<TPamSessionEventChunkDALFactory, "sumPostgresBytesInOrgTree">;
   eventBusService: Pick<TEventBusService, "subscribe">;
-  aiService: Pick<TAiServiceFactory, "generateStructuredOutputForOrg" | "getOrgAiModel" | "getOrgAiAccess">;
+  aiService: Pick<TAiService, "generateStructuredOutputForOrg" | "getOrgAiModel" | "getOrgAiAccess">;
 };
 
 export type TPamWebAccessServiceFactory = ReturnType<typeof pamWebAccessServiceFactory>;

@@ -3,6 +3,7 @@ import z from "zod";
 
 import { PamSessionsSchema } from "@app/db/schemas";
 import { ReadFrom } from "@app/domains/lib/data-access";
+import { OrgAiAccess } from "@app/domains/platform/ai/ce/module";
 import { TokenType, type UserAccountsModule } from "@app/domains/platform/user-accounts/ce/module";
 import { EventType, UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
 import { hostPattern } from "@app/ee/services/pam-account/pam-account-schemas";
@@ -17,7 +18,6 @@ import { auditSafeText } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { isUserSessionAuth } from "@app/server/plugins/auth/inject-identity";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { OrgAiAccess } from "@app/services/ai/ai-types";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 const SanitizedSessionSchema = PamSessionsSchema.pick({
@@ -106,7 +106,11 @@ export const registerPamSessionRouter = async (server: FastifyZodProvider) => {
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
-      const session = await server.services.pamSession.getSessionById(req.params.sessionId, req.actor);
+      const session = await server.services.pamSession.getSessionById(
+        req.params.sessionId,
+        req.internalPamProjectId,
+        req.actor
+      );
       if (!session) {
         throw new NotFoundError({ message: "Session not found" });
       }
@@ -246,6 +250,7 @@ export const registerPamSessionRouter = async (server: FastifyZodProvider) => {
     handler: async (req) => {
       const { session, projectId, accountName } = await server.services.pamSession.terminateSession(
         req.params.sessionId,
+        req.internalPamProjectId,
         req.actor
       );
 

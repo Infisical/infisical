@@ -501,8 +501,14 @@ describe("assertGatewayEnforcesResultPolicies", () => {
     accountType: PamAccountType.Postgres,
     templatePolicies: { [PamPolicyType.OutputMasking]: { presets: [PamOutputMaskingPreset.Email], patterns: "" } }
   };
-  const gatewayReadService = (capabilities: Record<string, boolean>) => ({
+  const gatewayReadService = (capabilities: Record<string, boolean> | null) => ({
     findGatewayById: async () => ({ name: "edge", capabilities }) as never
+  });
+
+  test("says the gateway never connected when it has no heartbeat", async () => {
+    await expect(assertGatewayEnforcesResultPolicies(gatewayReadService(null), "gw", masked)).rejects.toThrow(
+      "Gateway 'edge' has never connected to Infisical. Start the gateway and try again."
+    );
   });
 
   test("refuses a gateway that can't enforce the account's policies", async () => {

@@ -16,6 +16,7 @@ import { ProjectPermissionIdentityActions } from "@app/context/ProjectPermission
 import { IdentityAuthMethod } from "@app/hooks/api/identities/enums";
 
 import { ProviderLabel } from "../../components/provider-label";
+import { UniversalAuthClientId } from "../identity-auth/credentials";
 import {
   ACTIVE_LOCKOUTS,
   AUTH_METHOD_ORDER,
@@ -26,7 +27,7 @@ import {
   sortedMethods
 } from "../identity-auth/sheets";
 import { useProjectPermission } from "../permissions";
-import { RESTRICTED } from "../ui";
+import { Muted, RESTRICTED } from "../ui";
 import { type AuthIdentity, authMethodName, identitySubject, LockedBadge } from "./identity-common";
 
 const useAuthGates = (projectId: string, identityId?: string): AuthGates => {
@@ -122,6 +123,16 @@ export const ProjectIdentityAuthSection = ({
           )}
         </Inline>
       )
+    },
+    {
+      id: "clientId",
+      header: "Client ID",
+      render: (method) =>
+        method === IdentityAuthMethod.UNIVERSAL_AUTH ? (
+          <UniversalAuthClientId identityId={identity.id} />
+        ) : (
+          <Muted>-</Muted>
+        )
     }
   ];
 

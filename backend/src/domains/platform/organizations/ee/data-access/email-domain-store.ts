@@ -1,6 +1,7 @@
 import { TableName, TEmailDomains } from "@app/db/schemas";
 import { toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
+import { orgTreeIds } from "@app/lib/knex";
 
 import { EmailDomain, EmailDomainStatus } from "../models/email-domain";
 import { TEmailDomainStore } from "../services/dependencies";
@@ -57,6 +58,19 @@ export class EmailDomainStore implements TEmailDomainStore {
       return toCount(result?.count);
     } catch (error) {
       throw new DatabaseError({ error, name: "CountVerifiedEmailDomains" });
+    }
+  }
+
+  async countInOrgTree(rootOrgId: string, options?: TReadOptions): Promise<number> {
+    try {
+      const reader = this.connection.reader(options);
+      const result = (await reader(TableName.EmailDomains)
+        .whereIn("orgId", orgTreeIds(reader, rootOrgId))
+        .count({ count: "*" })
+        .first()) as { count?: string | number } | undefined;
+      return toCount(result?.count);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "CountEmailDomainsInOrgTree" });
     }
   }
 

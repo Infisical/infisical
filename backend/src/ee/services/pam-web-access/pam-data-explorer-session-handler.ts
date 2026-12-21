@@ -1,9 +1,9 @@
 import crypto from "crypto";
 
+import { RuleViolationError } from "@app/domains/lib/errors";
+import { defineAiLookup, OrgAiAccess } from "@app/domains/platform/ai/ce/module";
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-import { defineAiLookup } from "@app/services/ai/ai-structured-output-fns";
-import { OrgAiAccess } from "@app/services/ai/ai-types";
 
 import {
   buildDataExplorerSqlPrompt,
@@ -350,7 +350,7 @@ export const createDataExplorerSessionHandler = (config: TDataExplorerDialectCon
           return;
         }
         if (controller.signal.aborted) return;
-        if (err instanceof BadRequestError) {
+        if (err instanceof RuleViolationError || err instanceof BadRequestError) {
           sendGenerationError(request.id, err.message);
         } else {
           logger.error(err, `Failed to generate ${dialectName} SQL [sessionId=${sessionId}]`);

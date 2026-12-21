@@ -3,6 +3,7 @@ import { z } from "zod";
 import { AccessScope, AccessScopeData, ProjectType } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, PermissionDeniedError } from "@app/domains/lib/errors";
+import type { TAiService } from "@app/domains/platform/ai/ce/module";
 import type { TIdentityOrgMembershipService } from "@app/domains/platform/org-management/ce/module";
 import {
   OrgPermissionAuditLogsActions,
@@ -19,7 +20,6 @@ import {
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { canonicalizeSecretPath } from "@app/lib/fn";
-import { TAiServiceFactory } from "@app/services/ai/ai-service";
 import { TMembershipUserDALFactory } from "@app/services/membership-user/membership-user-dal";
 import { TProjectEnvDALFactory } from "@app/services/project-env/project-env-dal";
 
@@ -34,7 +34,7 @@ import { filterableSecretEvents } from "./audit-log-types";
 const MAX_ACTOR_MATCHES = 20;
 
 type TAuditLogAiFilterServiceFactoryDep = {
-  aiService: Pick<TAiServiceFactory, "generateStructuredOutput">;
+  aiService: TAiService;
   orgPermissionService: Pick<TOrgPermissionService, "getOrgPermission">;
   projectPermissionService: Pick<TProjectPermissionService, "getProjectPermission">;
   projectEnvDAL: Pick<TProjectEnvDALFactory, "find">;

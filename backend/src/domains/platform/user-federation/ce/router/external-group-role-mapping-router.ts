@@ -57,10 +57,11 @@ export const registerExternalGroupRoleMappingRouter = async (
       body: z.object({
         mappings: z
           .object({
-            groupName: z.string().trim().min(1).describe(Scim.UPDATE_GROUP_ORG_ROLE_MAPPINGS.groupName),
+            groupName: z.string().trim().min(1).max(255).describe(Scim.UPDATE_GROUP_ORG_ROLE_MAPPINGS.groupName),
             roleSlug: slugSchema({ max: 64 }).describe(Scim.UPDATE_GROUP_ORG_ROLE_MAPPINGS.roleSlug)
           })
           .array()
+          .max(500)
       }),
       response: {
         200: ExternalGroupOrgRoleMappingsSchema.array()

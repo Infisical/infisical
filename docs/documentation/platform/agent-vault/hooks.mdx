@@ -31,13 +31,16 @@ If your server denies the request or doesn't give a usable answer, the proxy [re
 
 ## Save a hook
 
-You can save a hook in Infisical or through the API. Each proxy applies a change to a hook at its next check-in, within one [poll interval](/documentation/platform/agent-vault/proxies#poll-interval) (60 seconds by default).
+In Infisical, you create a hook while you add or edit the service it should check. Through the API, you create the hook on its own. Each proxy applies a change to a hook at its next check-in, within one [poll interval](/documentation/platform/agent-vault/proxies#poll-interval) (60 seconds by default).
 
 <Tabs>
   <Tab title="In Infisical">
     <Steps>
       <Step>
-        In your Agent Vault project, go to **Hooks** and select **Create Hook**.
+        Go to **All resources** > **Services** and select **Add service**, or select the service, then select **Edit service**. In the classic UI, go to **Services** and select **Add Service**, or open a service's actions menu and select **Edit**.
+      </Step>
+      <Step>
+        On the **Hook** step, open **Hook** and select **Create hook** (**Create New Hook** in the classic UI).
       </Step>
       <Step>
         Enter a **Name**, such as `refund-approval`, and an optional **Description**.
@@ -49,7 +52,10 @@ You can save a hook in Infisical or through the API. Each proxy applies a change
         In **Secret**, enter the secret your server checks signatures with (see [Pick a signing secret](#pick-a-signing-secret)).
       </Step>
       <Step>
-        Select **Create Hook**.
+        Select **Create hook**. Infisical picks the new hook in **Hook**.
+      </Step>
+      <Step>
+        Finish the service's remaining steps, then select **Add service**, or **Save** if you're editing the service.
       </Step>
     </Steps>
   </Tab>
@@ -68,11 +74,9 @@ You can save a hook in Infisical or through the API. Each proxy applies a change
       }'
     ```
 
-    Infisical never returns the signing secret.
+    Infisical never returns the signing secret. The hook checks nothing until you [attach it to a service](#attach-a-hook-to-a-service).
   </Tab>
 </Tabs>
-
-A saved hook checks nothing until you [attach it to a service](#attach-a-hook-to-a-service).
 
 ### Pick a signing secret
 
@@ -93,7 +97,7 @@ When you replace the secret, each proxy keeps signing with the old secret until 
     On your server, accept a signature made with either the old or the new secret.
   </Step>
   <Step>
-    Replace the secret on the hook.
+    [Replace the secret](#edit-or-delete-a-hook) on the hook.
   </Step>
   <Step>
     After every proxy in the project has checked in (within one poll interval, at most 300 seconds), remove the old secret from your server.
@@ -102,11 +106,20 @@ When you replace the secret, each proxy keeps signing with the old secret until 
 
 ### Edit or delete a hook
 
-The **Used By** column on the **Hooks** page lists the services each hook checks.
+<Tabs>
+  <Tab title="In Infisical">
+    To edit the hook a service uses, select the service in **All resources** > **Services**, then select **Edit service**. In the classic UI, open the service's actions menu on the **Services** page and select **Edit**. On the **Hook** step, select **Edit hook**. If other services use the same hook, the step lists them, because your edit applies to them too.
 
-To edit a hook, go to **Hooks**, open the hook's actions menu, and select **Edit**. Through the API, call the [Update hook](/api-reference/endpoints/agent-vault-hooks/update) endpoint with only the fields you want to change. If you leave out `secret`, the hook keeps its saved secret.
+    To see every hook in the project, go to **All resources** > **Services** and select **Options** > **Manage hooks** (**Services** > **Options** > **Manage Hooks** in the classic UI). The **Used by** column lists the services each hook checks. To edit a hook, select **Edit hook** (the pencil icon) on its row. To delete one, open the row's actions menu and select **Delete hook**. In the classic UI, open the hook's actions menu and select **Edit Hook** or **Delete Hook**.
+  </Tab>
+  <Tab title="Through the API">
+    To edit a hook, call the [Update hook](/api-reference/endpoints/agent-vault-hooks/update) endpoint with only the fields you want to change. If you leave out `secret`, the hook keeps its saved secret.
 
-To delete a hook, open its actions menu and select **Delete**, or call the [Delete hook](/api-reference/endpoints/agent-vault-hooks/delete) endpoint. From the proxy's next check-in, the proxy stops asking about requests to the services that used the hook, and those services keep working without a hook.
+    To delete a hook, call the [Delete hook](/api-reference/endpoints/agent-vault-hooks/delete) endpoint.
+  </Tab>
+</Tabs>
+
+When you delete a hook, the services that used it keep working without a hook. Each proxy stops asking about requests to those services at its next check-in.
 
 ## Attach a hook to a service
 
@@ -116,16 +129,16 @@ You pick a service's hook on the service itself. Each proxy applies the change a
   <Tab title="In Infisical">
     <Steps>
       <Step>
-        Go to **Services**, then select **Add Service**, or open a service's actions menu and select **Edit**.
+        Go to **All resources** > **Services** and select **Add service**, or select the service, then select **Edit service**. In the classic UI, go to **Services** and select **Add Service**, or open a service's actions menu and select **Edit**.
       </Step>
       <Step>
-        On the **Hook** step, pick a saved hook in **Hook**. To create a hook here, select **Create New Hook**.
+        On the **Hook** step, pick a saved hook in **Hook**, or select **Create hook** (**Create New Hook** in the classic UI) to [create one](#save-a-hook).
       </Step>
       <Step>
         Optionally, [narrow the requests the hook checks](#narrow-the-requests-the-hook-checks) for this service: **Methods** and **Paths** for an HTTP API, or **Tools** for an MCP server.
       </Step>
       <Step>
-        Check the hook on the **Review** step, then select **Add Service**, or **Save** if you're editing the service.
+        Check the hook on the **Review** step, then select **Add service**, or **Save** if you're editing the service.
       </Step>
     </Steps>
   </Tab>
@@ -462,7 +475,7 @@ Here's a reference for each of the body's fields:
         The service's name.
       </ResponseField>
       <ResponseField name="type" type="string">
-        The service's type: `http`, `mcp`, `postgres`, `mysql`, or `ssh`.
+        The service's type: `http`, `mcp`, `postgres`, `mysql`, `cockroachdb`, `clickhouse`, `redis`, or `ssh`.
       </ResponseField>
       <ResponseField name="accessBundle" type="object | null">
         The `id` and `name` of the access bundle the session uses the service through, or `null` if the session didn't get the service from an access bundle.
@@ -528,10 +541,10 @@ Here's a reference for each of the body's fields:
         The server's host.
       </ResponseField>
       <ResponseField name="port" type="string">
-        The server's port.
+        The server's port. For ClickHouse, it's the HTTP port.
       </ResponseField>
       <ResponseField name="database" type="string">
-        The database the connection opens with. For SSH servers, it's an empty string.
+        The database the connection opens with. For Redis and SSH servers, it's an empty string.
       </ResponseField>
     </Expandable>
   </ResponseField>
@@ -651,7 +664,7 @@ Don't put anything in `reason` that the session's owner or the project's admins 
 ## Limitations
 
 - **Session labels and metadata aren't a safe input:** The session's owner and project admins can [change the label and metadata](/documentation/platform/agent-vault/sessions#label-a-session-and-add-metadata) at any time, so never allow a request because of `session.label` or `session.metadata`
-- **MySQL can switch databases:** `connection.database` is the database the connection opens with, but a MySQL client can switch to any other database the service's account can reach with `USE`, so limit the account's grants on the server
+- **MySQL, CockroachDB, and ClickHouse can reach other databases:** `connection.database` is only the database the connection opens with, and the agent's client can use any other database the service's account can reach (limit the account's grants on the server)
 - **One MCP tool call can reach the hook more than once:** If an MCP server asks the agent for more input during a tool call, the agent sends the tool call again with a new JSON-RPC ID, and the proxy asks the hook again
 - **`http://` isn't encrypted:** Over an `http://` URL, the request (with the agent's headers and body) and your server's answer cross the network unencrypted, so use `http://` only on a network you trust
 - **Private certificate authorities:** If your server's `https://` certificate comes from a private certificate authority, every machine that runs a proxy has to trust that authority (on Linux, set `SSL_CERT_FILE` or `SSL_CERT_DIR` in the proxy's environment to the authority's certificate)
@@ -662,7 +675,7 @@ Don't put anything in `reason` that the session's owner or the project's admins 
   <Accordion title="The proxy doesn't ask the hook about a request">
     Check that:
 
-    - The service has the hook (the **Used By** column on the **Hooks** page lists the hook's services)
+    - The service uses the hook (the service's **Hook** step shows the hook)
     - The hook's methods, paths, or tools on the service match the request
     - The proxy has checked in since you last changed the hook or the service (within one [poll interval](/documentation/platform/agent-vault/proxies#poll-interval))
   </Accordion>

@@ -20,7 +20,7 @@ export const registerScimTokenRouter = async (server: FastifyZodProvider, { scim
       operationId: "createScimToken",
       body: z.object({
         organizationId: z.string().trim(),
-        description: z.string().trim().default(""),
+        description: z.string().trim().max(255).default(""),
         ttlDays: z.number().min(0).max(730).default(0)
       }),
       response: {

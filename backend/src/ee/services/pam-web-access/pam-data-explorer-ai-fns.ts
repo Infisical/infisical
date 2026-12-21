@@ -1,13 +1,14 @@
 import { z } from "zod";
 
-import { toUntrustedJson } from "@app/services/ai/ai-judge-fns";
-
 import {
   DataExplorerSqlGenerationMode,
   type TGenerateSqlRequest,
   type TSchemaColumn,
   type TTableRef
 } from "./pam-data-explorer-ws-types";
+
+// Escapes "<" so untrusted text can't close its tag and pose as instructions
+const toUntrustedJson = (value: unknown) => JSON.stringify(value ?? null).replaceAll("<", "\\u003c");
 
 export const DATA_EXPLORER_AI_CONTEXT_LIMITS = {
   tableList: 10_000,

@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
+import { ResourceLimit, ResourceLimits, TLicenseService } from "@app/domains/platform/license/ce/module";
 
 import { Alert } from "../../models/alert";
 import { AlertChannel } from "../../models/alert-channel";
@@ -28,6 +29,7 @@ import {
   TResourceAlertProvider
 } from "../dependencies";
 import { TAlertProviderRegistry } from "../provider-registry/registry";
+import { assertChannelConfigsAllowed } from "./channel-config";
 import { recipientScopeOf } from "./recipient-scope";
 
 export type TCreateAlertInput = {
@@ -54,6 +56,9 @@ export type TUpdateAlertInput = {
   channels?: TAlertChannelInput[];
 };
 
+const scopeLimitExemptResourceTypes = (registry: TAlertProviderRegistry) =>
+  registry.resourceTypes().filter((resourceType) => registry.require(resourceType).exemptFromScopeAlertLimit);
+
 // An alert write that passed every check, ready for applyAlertWritePlan inside a transaction.
 export type TAlertWritePlan =
   | {
@@ -64,6 +69,9 @@ export type TAlertWritePlan =
       limitedPerResource: boolean;
       // Read before the transaction so refusing a create over the limit doesn't take a second connection.
       resourceName: string | null;
+      // Resolve before the tx. Platform-created alerts pass none().
+      limits: ResourceLimits;
+      scopeLimitExemptResourceTypes: string[];
     }
   | {
       kind: "update";
@@ -85,6 +93,7 @@ export type TAlertWriteDeps = {
   ciphers: TAlertChannelCiphers;
   alertStore: TAlertStore;
   alertChannelService: TAlertChannelService;
+  licenseService: Pick<TLicenseService, "getResourceLimits">;
 };
 
 export const alertNotFound = (alertId: string) =>
@@ -128,6 +137,7 @@ export const planAlertCreate = async (
   input: Omit<TCreateAlertInput, "condition" | "projectId">
 ): Promise<{ plan: Extract<TAlertWritePlan, { kind: "create" }>; cipher: TAlertChannelCipher }> => {
   Alert.assertChannelCount(input.channels.length);
+  assertChannelConfigsAllowed(provider, input.channels);
 
   const orgId = input.actor.org.id;
   await provider.assertChannelTypesAllowed?.({
@@ -170,7 +180,11 @@ export const planAlertCreate = async (
       alert,
       channels,
       limitedPerResource: Boolean(input.resourceId && provider.supportsMultipleAlertsPerEvent),
-      resourceName: null
+      resourceName: null,
+      limits: provider.exemptFromScopeAlertLimit
+        ? ResourceLimits.none()
+        : await deps.licenseService.getResourceLimits(orgId),
+      scopeLimitExemptResourceTypes: scopeLimitExemptResourceTypes(deps.registry)
     },
     cipher
   };
@@ -265,7 +279,10 @@ export const prepareAlertUpdate = async (
       previousCondition: alert.condition
     });
   }
-  if (input.channels !== undefined) Alert.assertChannelCount(input.channels.length);
+  if (input.channels !== undefined) {
+    Alert.assertChannelCount(input.channels.length);
+    assertChannelConfigsAllowed(provider, input.channels);
+  }
 
   const existingById = new Map(existingChannels.map((channel) => [channel.id, channel]));
   if (input.channels && provider.assertChannelTypesAllowed) {
@@ -353,6 +370,20 @@ const applyCreate = async (stores: TAlertingStores, plan: Extract<TAlertWritePla
         message: `${plan.resourceName ? `'${plan.resourceName}'` : "This resource"} can have at most ${MAX_ALERTS_PER_RESOURCE} alerts. Delete one before adding another.`
       });
     }
+  }
+
+  if (plan.limits.max(ResourceLimit.AlertsPerScope) !== null) {
+    const scopeName = alert.projectId ? "project" : "organization";
+    plan.limits.assertWithin({
+      limit: ResourceLimit.AlertsPerScope,
+      used: await stores.alertStore.countInScope({
+        orgId: alert.orgId,
+        projectId: alert.projectId,
+        excludeResourceTypes: plan.scopeLimitExemptResourceTypes
+      }),
+      describe: (max) =>
+        `This ${scopeName} already has the maximum of ${max} alerts. Delete alerts you no longer use before creating another.`
+    });
   }
 
   let created: Alert;

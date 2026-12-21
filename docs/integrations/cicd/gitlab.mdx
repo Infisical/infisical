@@ -1,46 +1,211 @@
 ---
 title: "Inject secrets into GitLab CI/CD pipelines"
 sidebarTitle: "GitLab CI/CD"
-description: "Fetch secrets from Infisical in GitLab CI/CD pipelines."
+description: "Fetch secrets from Infisical in GitLab CI/CD jobs with the Infisical CLI and a machine identity."
 ---
 
+This guide shows you how to fetch secrets from Infisical in a GitLab CI/CD job, instead of storing them as GitLab CI/CD variables. The job authenticates as a [machine identity](/documentation/platform/identities/machine-identities) with [OIDC Auth](/documentation/platform/identities/oidc-auth/gitlab). GitLab issues the job a signed ID token, and the [Infisical CLI](/cli/overview) sends that token to Infisical to get a short-lived access token. You don't store any Infisical credential in GitLab.
 
-    Prerequisites:
-    - Set up and add envars to [Infisical Cloud](https://app.infisical.com).
+<Note>
+  To copy secrets from Infisical into GitLab CI/CD variables instead, use [GitLab Secret Syncs](/integrations/secret-syncs/gitlab).
+</Note>
 
-    <AccordionGroup>
-      <Accordion title="Standard">
-        Use our [GitLab Secret Syncs](../secret-syncs/gitlab)
-      </Accordion>
-      <Accordion title="Pipeline">
-        <Steps>
-          <Step title="Authorize Infisical for GitLab">
-            Generate an [Infisical Token](/documentation/platform/token) for the specific project and environment in Infisical.
+## Prerequisites
 
-            Next, create a new variable called `INFISICAL_TOKEN` with the value set to the token from the previous step in Settings > CI/CD > Variables of your GitLab repository.
-          </Step>
-          <Step title="Configure Infisical in your pipeline">
-            Edit your `.gitlab-ci.yml` to include the Infisical CLI installation. This will allow you to use the CLI for fetching and injecting secrets into any script or command within your GitLab CI/CD process.
+- An Infisical account on [Infisical Cloud](https://app.infisical.com) or a [self-hosted instance](/self-hosting/overview)
+- A [project with secrets](/documentation/platform/secrets-mgmt/quick-starts/deliver-first-secret) in the environment your job reads from, such as `prod`
+- Permission to create [machine identities](/documentation/platform/identities/machine-identities) in your Infisical organization
+- A GitLab project where you can edit `.gitlab-ci.yml`, on GitLab.com or on GitLab self-managed 15.7 or later
 
-            #### Example
+## Step 1: Create a machine identity
 
-            ```yaml
-            image: ubuntu
+<Steps>
+  <Step>
+    In your organization, go to **Access Control** > **Machine Identities** and select **Create**.
+  </Step>
+  <Step>
+    Enter a **Name**, such as `orders-service-gitlab-ci`, select a **Role**, and select **Create**.
+  </Step>
+</Steps>
 
-            stages:
-              - build
-              - test
-              - deploy
+Infisical creates the identity with [Universal Auth](/documentation/platform/identities/universal-auth) and opens the identity's page. To read secrets, the identity also needs a role in your project, which you add in [Step 4](#step-4-add-the-identity-to-your-project).
 
-            build-job:
-              stage: build
-              script:
-                - apt update && apt install -y curl
-                - curl -1sLf 'https://artifacts-cli.infisical.com/setup.deb.sh' | bash
-                - apt-get update && apt-get install -y infisical
-                - infisical secrets-manager run -- npm run build
-            ```
-          </Step>
-        </Steps>
-      </Accordion>
-    </AccordionGroup>
+## Step 2: Add OIDC auth
+
+<Steps>
+  <Step>
+    In the **Authentication** section of the identity's page, select **Add Auth Method**.
+  </Step>
+  <Step>
+    In **Auth Method**, select **OIDC Auth**.
+  </Step>
+  <Step>
+    On the **Configuration** tab, fill in the fields in the following table, then select **Add**.
+  </Step>
+</Steps>
+
+| Field | GitLab.com | GitLab self-managed |
+| --- | --- | --- |
+| **OIDC Discovery URL** | `https://gitlab.com` | The URL of your GitLab instance, such as `https://gitlab.example.com` |
+| **Issuer** | `https://gitlab.com` | The same URL as **OIDC Discovery URL** |
+| **Subject** | `project_path:<group>/<project>:ref_type:branch:ref:<branch>` | The same format as on GitLab.com |
+| **Audiences** | The `aud` value in your `.gitlab-ci.yml`, such as `infisical` | The same as on GitLab.com |
+| **CA Certificate** | Leave blank | The PEM-encoded certificate of the CA that signed your instance's TLS certificate, if a private CA signed it |
+
+**Subject** sets which jobs can authenticate as the identity:
+
+- `project_path:acme/orders-service:ref_type:branch:ref:main` allows only jobs that run on the `main` branch of `acme/orders-service`
+- `project_path:acme/orders-service:ref_type:tag:ref:v*` allows only jobs that run on tags starting with `v`
+- `project_path:acme/orders-service:*` allows every job in the project
+
+<Warning>
+  Fill in both **Subject** and **Audiences**. Infisical doesn't check a field you leave blank. If you leave both blank, any job on the GitLab instance can authenticate as this identity. On GitLab.com, that includes jobs in projects that aren't yours.
+</Warning>
+
+If you use GitLab self-managed, Infisical must be able to reach `<your-gitlab-url>/.well-known/openid-configuration`. If Infisical can't reach your GitLab instance, use [Universal Auth](#authenticate-without-oidc) instead. For example, Infisical Cloud can't reach a GitLab instance on a private network.
+
+The [OIDC auth with GitLab](/documentation/platform/identities/oidc-auth/gitlab) page describes the other fields, such as **Claims** and the access token TTLs.
+
+## Step 3: Remove Universal Auth
+
+A machine identity can authenticate with any auth method it has. Remove Universal Auth so the identity can only authenticate from your GitLab jobs:
+
+<Steps>
+  <Step>
+    In the **Authentication** section, open the <Icon icon="ellipsis"/> menu on the **Universal Auth** row and select **Remove Auth Method**.
+  </Step>
+  <Step>
+    Enter `confirm`, then select **Remove Auth Method**.
+  </Step>
+</Steps>
+
+## Step 4: Add the identity to your project
+
+<Steps>
+  <Step>
+    In the **Products** section of the identity's page, select **Add to Product**.
+  </Step>
+  <Step>
+    For **Product**, select **Secrets Management**. For **Projects**, select the project that holds your secrets.
+  </Step>
+  <Step>
+    For **Role**, select a role that can read secrets in the environment your job uses, such as **Viewer**, and select **Add to Product**.
+  </Step>
+</Steps>
+
+## Step 5: Copy the identity ID and project ID
+
+<Steps>
+  <Step>
+    At the top of the identity's page, select **Options** > **Copy Machine ID**.
+  </Step>
+  <Step>
+    In your project, go to **Settings** > **General** and copy the **Project ID**.
+  </Step>
+</Steps>
+
+Neither ID is a secret, so you can write both in `.gitlab-ci.yml`.
+
+## Step 6: Fetch secrets in your pipeline
+
+In `.gitlab-ci.yml`, add `id_tokens` to the job that needs secrets, then log in and start the job's command with [`infisical secrets-manager run`](/cli/reference#secrets-manager-run):
+
+```yaml
+deploy:
+  image: node:22
+  id_tokens:
+    INFISICAL_ID_TOKEN:
+      aud: infisical
+  before_script:
+    - curl -1sLf 'https://artifacts-cli.infisical.com/setup.deb.sh' | bash
+    - apt-get update && apt-get install -y infisical
+  script:
+    - export INFISICAL_TOKEN=$(infisical login --method=oidc-auth --machine-identity-id=<machine-identity-id> --jwt="$INFISICAL_ID_TOKEN" --silent --plain)
+    - infisical secrets-manager run --projectId=<project-id> --env=prod -- npm run deploy
+```
+
+Replace `<machine-identity-id>` and `<project-id>` with the IDs you copied in [Step 5](#step-5-copy-the-identity-id-and-project-id), and replace `npm run deploy` with your job's command. Set `aud` to the value in the identity's **Audiences** field.
+
+The job has these parts:
+
+- `id_tokens` makes GitLab put a signed ID token in the `INFISICAL_ID_TOKEN` variable, with the audience you set in `aud`
+- The `before_script` lines install the CLI on a Debian or Ubuntu image (for other images, use the matching command in [Install the CLI](/cli/install))
+- [`infisical login`](/cli/reference#login) sends the ID token to Infisical and gets back an Infisical access token
+- `--silent --plain` makes `infisical login` print only the access token, so the job can store it in `INFISICAL_TOKEN`
+- `infisical secrets-manager run` fetches the secrets in the `prod` environment and starts your command with each secret set as an environment variable
+
+Pass `--projectId` to every command that fetches secrets. When the CLI authenticates as a machine identity, it doesn't read the project from [`.infisical.yaml`](/cli/project-config).
+
+If you self-host Infisical or use EU Cloud, set the `INFISICAL_DOMAIN` variable to the URL of your instance, such as `https://infisical.example.com`, in the job's `variables` or in your GitLab project's CI/CD variables.
+
+### Use secrets in several commands
+
+To use secrets in several commands of the same job, load them into the job's shell with [`infisical secrets-manager secrets export`](/cli/reference#secrets-manager-secrets-export) instead of `run`:
+
+```yaml
+  script:
+    - export INFISICAL_TOKEN=$(infisical login --method=oidc-auth --machine-identity-id=<machine-identity-id> --jwt="$INFISICAL_ID_TOKEN" --silent --plain)
+    - eval "$(infisical secrets-manager secrets export --projectId=<project-id> --env=prod --format=dotenv-eval)"
+    - npm run migrate
+    - npm run deploy
+```
+
+GitLab only masks the values of its own CI/CD variables in job logs, not secrets the job fetches from Infisical. Don't print secrets in your job's commands.
+
+## Step 7: Verify and remove the GitLab CI/CD variables
+
+Run the pipeline. In the job log, `infisical secrets-manager run` prints the number of secrets it injects, such as `Injecting 2 Infisical secrets into your application process`.
+
+After the job succeeds, delete the variables that held these secrets in your GitLab project's **Settings** > **CI/CD** > **Variables**. If a GitLab CI/CD variable has the same name as a secret in Infisical, the job already uses the value from Infisical.
+
+<Check>
+  Your GitLab job now reads its secrets from Infisical, and GitLab stores no Infisical credential.
+</Check>
+
+## Authenticate without OIDC
+
+Use [Universal Auth](/documentation/platform/identities/universal-auth) only if Infisical can't reach your GitLab instance's OIDC discovery URL. Universal Auth needs a client secret stored in GitLab, and anyone who can read that variable can authenticate as the identity.
+
+<Steps>
+  <Step>
+    Follow [Step 1](#step-1-create-a-machine-identity), skip Steps 2 and 3, then follow [Step 4](#step-4-add-the-identity-to-your-project).
+  </Step>
+  <Step>
+    In the **Authentication** section of the identity's page, select the **Universal Auth** row. Copy the client ID, select **Add Client Secret**, and copy the client secret.
+  </Step>
+  <Step>
+    In your GitLab project's **Settings** > **CI/CD** > **Variables**, add `INFISICAL_UNIVERSAL_AUTH_CLIENT_ID` and `INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET`. Mark the client secret as masked and protected.
+  </Step>
+  <Step>
+    In `.gitlab-ci.yml`, remove `id_tokens` and replace the login line with the following line:
+
+    ```yaml
+        - export INFISICAL_TOKEN=$(infisical login --method=universal-auth --client-id="$INFISICAL_UNIVERSAL_AUTH_CLIENT_ID" --client-secret="$INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET" --silent --plain)
+    ```
+  </Step>
+</Steps>
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Login fails with OIDC subject not allowed">
+    The `sub` claim in the job's ID token doesn't match **Subject**. Check the project path, branch or tag, and `ref_type` in **Subject** against the job that ran. The [GitLab ID token reference](https://docs.gitlab.com/ci/secrets/id_token_authentication/) lists every claim in the token.
+  </Accordion>
+  <Accordion title="Login fails with OIDC audience not allowed">
+    The `aud` value under `id_tokens` doesn't match **Audiences**. Set both to the same value.
+  </Accordion>
+  <Accordion title="Project ID is required when using machine identity">
+    Add `--projectId=<project-id>` to the `infisical secrets-manager run` or `infisical secrets-manager secrets export` command, or set the `INFISICAL_PROJECT_ID` variable.
+  </Accordion>
+</AccordionGroup>
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="OIDC auth with GitLab" icon="key-round" href="/documentation/platform/identities/oidc-auth/gitlab">
+    Restrict the identity with token claims and set access token TTLs.
+  </Card>
+  <Card title="CLI reference" icon="terminal" href="/cli/reference#secrets-manager-run">
+    See every flag of `infisical secrets-manager run`.
+  </Card>
+</CardGroup>

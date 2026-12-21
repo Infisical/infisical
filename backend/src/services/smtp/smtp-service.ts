@@ -8,7 +8,6 @@ import { getConfig } from "@app/lib/config/env";
 import { logger } from "@app/lib/logger";
 
 import {
-  AccessApprovalRequestTemplate,
   AccessApprovalRequestUpdatedTemplate,
   AccessPamRequestAutoApprovedTemplate,
   AccessPamRequestBypassedTemplate,
@@ -49,8 +48,6 @@ import {
   ProjectInvitationTemplate,
   ScimTokenExpiryNoticeTemplate,
   ScimUserProvisionedTemplate,
-  SecretApprovalRequestBypassedTemplate,
-  SecretApprovalRequestNeedsReviewTemplate,
   SecretLeakIncidentTemplate,
   SecretReminderTemplate,
   SecretRequestCompletedTemplate,
@@ -104,7 +101,6 @@ const EmailTemplateMap: Record<SmtpTemplates, React.FC<any>> = {
   [SmtpTemplates.SignupExistingAccount]: SignupExistingAccountTemplate,
   [SmtpTemplates.EmailMfa]: EmailMfaTemplate,
   [SmtpTemplates.MfaRecoveryCodeUsed]: MfaRecoveryCodeUsedTemplate,
-  [SmtpTemplates.AccessApprovalRequest]: AccessApprovalRequestTemplate,
   [SmtpTemplates.AccessApprovalRequestUpdated]: AccessApprovalRequestUpdatedTemplate,
   [SmtpTemplates.EmailVerification]: EmailVerificationTemplate,
   [SmtpTemplates.EmailChangeRequestNotification]: EmailChangeRequestNotificationTemplate,
@@ -112,7 +108,6 @@ const EmailTemplateMap: Record<SmtpTemplates, React.FC<any>> = {
   [SmtpTemplates.ExternalImportFailed]: ExternalImportFailedTemplate,
   [SmtpTemplates.ExternalImportStarted]: ExternalImportStartedTemplate,
   [SmtpTemplates.ExternalImportSuccessful]: ExternalImportSucceededTemplate,
-  [SmtpTemplates.AccessSecretRequestBypassed]: SecretApprovalRequestBypassedTemplate,
   [SmtpTemplates.AccessPamRequestBypassed]: AccessPamRequestBypassedTemplate,
   [SmtpTemplates.AccessPamRequestAutoApproved]: AccessPamRequestAutoApprovedTemplate,
   [SmtpTemplates.AccessPamRequest]: AccessPamRequestTemplate,
@@ -133,7 +128,6 @@ const EmailTemplateMap: Record<SmtpTemplates, React.FC<any>> = {
   [SmtpTemplates.OrgAdminProjectDirectAccess]: OrgAdminProjectFolderGrantAccessTemplate,
   [SmtpTemplates.PamFolderAdminAccess]: PamFolderAdminAccessTemplate,
   [SmtpTemplates.ProjectAccessRequest]: ProjectAccessRequestTemplate,
-  [SmtpTemplates.SecretApprovalRequestNeedsReview]: SecretApprovalRequestNeedsReviewTemplate,
   [SmtpTemplates.OAuthPasswordReset]: OAuthPasswordResetTemplate,
   [SmtpTemplates.ResetPassword]: PasswordResetTemplate,
   [SmtpTemplates.SetupPassword]: PasswordSetupTemplate,
@@ -170,14 +164,16 @@ export const smtpServiceFactory = (cfg: TSmtpConfig) => {
       })
     );
 
+    let rejected: string[] = [];
     if (isSmtpOn) {
-      await smtp.sendMail({
+      const info: SMTPTransport.SentMessageInfo = await smtp.sendMail({
         from: cfg.from,
         to: recipients.join(", "),
         subject: subjectLine,
         html: htmlToSend,
         attachments
       });
+      rejected = info.rejected;
     } else {
       logger.info("SMTP is not configured. Outputting it in terminal");
       logger.info({
@@ -187,6 +183,7 @@ export const smtpServiceFactory = (cfg: TSmtpConfig) => {
         html: htmlToSend
       });
     }
+    return { rejected };
   };
 
   const verify = async () => {

@@ -8,11 +8,9 @@ import { ProjectPermissionSet } from "@app/domains/platform/projects/ce/module";
 import { Actor, Event, EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { AUDIT_LOG_SENSITIVE_VALUE } from "@app/lib/config/const";
-import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { groupBy } from "@app/lib/fn";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
-import { logger } from "@app/lib/logger";
 import { TFolderCommitServiceFactory } from "@app/services/folder-commit/folder-commit-service";
 import { TResourceMetadataDALFactory } from "@app/services/resource-metadata/resource-metadata-dal";
 import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-folder-dal";
@@ -37,7 +35,6 @@ import { TSecretVersionV2DALFactory } from "@app/services/secret-v2-bridge/secre
 import { TSecretVersionV2TagDALFactory } from "@app/services/secret-v2-bridge/secret-version-tag-dal";
 import { TSecretQueueFactory } from "@app/services/secret/secret-queue";
 import { SecretOperations } from "@app/services/secret/secret-types";
-import { SmtpTemplates, TSmtpService } from "@app/services/smtp/smtp-service";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { ProjectEvents, TProjectEventPayload } from "../project-events/project-events-types";
@@ -74,7 +71,6 @@ type TSecretApprovalRequestMergeFnsFactoryDep = {
   validateSecrets: TSecretApprovalRequestCommitFnsFactory["validateSecrets"];
   userDAL: Pick<TUserDALFactory, "find" | "findOne">;
   inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
-  smtpService: Pick<TSmtpService, "sendMail">;
 };
 
 export type TSecretApprovalRequestMergeFnsFactory = ReturnType<typeof secretApprovalRequestMergeFnsFactory>;
@@ -267,8 +263,7 @@ export const secretApprovalRequestMergeFnsFactory = ({
   secretChangeRequestDAL,
   validateSecrets,
   userDAL,
-  inAppNotificationService,
-  smtpService
+  inAppNotificationService
 }: TSecretApprovalRequestMergeFnsFactoryDep) => {
   const detectSecretApprovalCommitConflicts = async ({
     folderId,
@@ -691,17 +686,14 @@ export const secretApprovalRequestMergeFnsFactory = ({
     environmentName,
     secretPath,
     actorId,
-    approverUserIds,
-    bypassReason
+    approverUserIds
   }: {
     project: { id: string; name: string; orgId: string };
     environmentName: string;
     secretPath: string;
     actorId: string;
     approverUserIds: string[];
-    bypassReason?: string;
   }) => {
-    const cfg = getConfig();
     const requestedByUser = await userDAL.findOne({ id: actorId });
     const approverUsers = await userDAL.find({ $in: { id: approverUserIds } });
 
@@ -712,35 +704,9 @@ export const secretApprovalRequestMergeFnsFactory = ({
         type: NotificationType.SECRET_CHANGE_POLICY_BYPASSED,
         title: "Secret Change Policy Bypassed",
         body: `**${requestedByUser.firstName} ${requestedByUser.lastName}** (${requestedByUser.email}) has merged a secret to **${secretPath}** in the **${environmentName}** environment for project **${project.name}** without obtaining the required approval.`,
-        link: `/projects/secret-management/${project.id}/approval`
+        link: `/organizations/${project.orgId}/projects/secret-management/${project.id}/approval`
       }))
     );
-
-    const recipients = approverUsers.filter((approver) => approver.email).map((approver) => approver.email!);
-
-    if (recipients?.length) {
-      try {
-        await smtpService.sendMail({
-          recipients,
-          subjectLine: "Infisical Secret Change Policy Bypassed",
-          substitutions: {
-            projectName: project.name,
-            requesterFullName: `${requestedByUser.firstName} ${requestedByUser.lastName}`,
-            requesterEmail: requestedByUser.email,
-            bypassReason,
-            secretPath,
-            environment: environmentName,
-            approvalUrl: `${cfg.SITE_URL}/organizations/${project.orgId}/projects/secret-management/${project.id}/approval`
-          },
-          template: SmtpTemplates.AccessSecretRequestBypassed
-        });
-      } catch (error) {
-        logger.error(
-          error,
-          `Failed to send secret change policy bypass email [projectId=${project.id}] [actorId=${actorId}]`
-        );
-      }
-    }
   };
 
   return {

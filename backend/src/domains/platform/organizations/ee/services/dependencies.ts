@@ -11,6 +11,8 @@ export type TEmailDomainStore = {
   // Across all orgs, any status.
   listByDomain(domain: string, options?: TReadOptions): Promise<EmailDomain[]>;
   countVerifiedInOrg(orgId: string, options?: TReadOptions): Promise<number>;
+  // Counts every status, verified or not.
+  countInOrgTree(rootOrgId: string, options?: TReadOptions): Promise<number>;
   // Reads organizations.authEnforced (User Federation's column) so an enforced org keeps a domain to sign in with.
   isOrgAuthEnforced(orgId: string, options?: TReadOptions): Promise<boolean>;
   // organizations.scimEnabled and authEnforced, both User Federation's columns, for the orgs that exist among these.
