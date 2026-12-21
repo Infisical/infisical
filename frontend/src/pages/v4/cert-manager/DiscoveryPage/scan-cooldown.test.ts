@@ -1,6 +1,9 @@
+// @vitest-environment jsdom
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { manualScanAvailableAt, scanCooldownReason } from "./scan-cooldown";
+import { manualScanAvailableAt, scanCooldownReason, useScanCooldownReason } from "./scan-cooldown";
 
 const now = new Date("2026-12-21T12:00:00Z").getTime();
 const hoursAgo = (hours: number) => new Date(now - hours * 60 * 60 * 1000).toISOString();
@@ -52,5 +55,45 @@ describe("scanCooldownReason", () => {
 
   it("gives no reason when a scan is allowed", () => {
     expect(scanCooldownReason({ lastScannedAt: hoursAgo(25) }, now)).toBeUndefined();
+  });
+});
+
+describe("useScanCooldownReason", () => {
+  const HOUR_MS = 60 * 60 * 1000;
+  const jobs = [{ lastScannedAt: hoursAgo(3) }, { lastScannedAt: hoursAgo(1) }];
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now });
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const renderReasons = () => {
+    const seen: { reasons: (string | undefined)[] } = { reasons: [] };
+    const Probe = () => {
+      const reason = useScanCooldownReason(jobs);
+      seen.reasons = jobs.map(reason);
+      return null;
+    };
+    const root = createRoot(document.createElement("div"));
+    act(() => root.render(createElement(Probe)));
+    return { seen, unmount: () => act(() => root.unmount()) };
+  };
+
+  it("enables Run scan on each job once its cooldown passes, with no new data", () => {
+    const { seen, unmount } = renderReasons();
+    expect(seen.reasons.map(Boolean)).toEqual([true, true]);
+
+    act(() => vi.advanceTimersByTime(21 * HOUR_MS - 1));
+    expect(seen.reasons.map(Boolean)).toEqual([true, true]);
+
+    act(() => vi.advanceTimersByTime(1));
+    expect(seen.reasons.map(Boolean)).toEqual([false, true]);
+
+    act(() => vi.advanceTimersByTime(2 * HOUR_MS));
+    expect(seen.reasons).toEqual([undefined, undefined]);
+    unmount();
   });
 });

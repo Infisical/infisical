@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+
 import type { TPkiDiscovery } from "@app/hooks/api/pkiDiscovery/types";
 
 const MANUAL_SCAN_COOLDOWN_HOURS = 24;
@@ -30,4 +32,30 @@ export const scanCooldownReason = (
     timeZoneName: "short"
   });
   return `This job completed a scan less than ${MANUAL_SCAN_COOLDOWN_HOURS} hours ago. You can run a manual scan again after ${when}.`;
+};
+
+// A cooldown can run out while the page shows unchanged data, so the clock re-renders at the earliest expiry.
+export const useScanCooldownReason = (discoveries: Pick<TPkiDiscovery, "lastScannedAt">[]) => {
+  const [now, setNow] = useState(Date.now);
+  let nextAvailableAt: number | undefined;
+  discoveries.forEach((discovery) => {
+    const availableAt = manualScanAvailableAt(discovery, now)?.getTime();
+    if (
+      availableAt !== undefined &&
+      (nextAvailableAt === undefined || availableAt < nextAvailableAt)
+    )
+      nextAvailableAt = availableAt;
+  });
+
+  useEffect(() => {
+    if (nextAvailableAt === undefined) return undefined;
+    const expiry = nextAvailableAt;
+    const timer = window.setTimeout(
+      () => setNow(Math.max(Date.now(), expiry)),
+      expiry - Date.now()
+    );
+    return () => window.clearTimeout(timer);
+  }, [nextAvailableAt]);
+
+  return (discovery: Pick<TPkiDiscovery, "lastScannedAt">) => scanCooldownReason(discovery, now);
 };

@@ -37,7 +37,7 @@ import {
   useDiscoveryAccess
 } from "./discovery-shared";
 import { DiscoveryJobSheet } from "./job-sheet";
-import { scanCooldownReason } from "./scan-cooldown";
+import { useScanCooldownReason } from "./scan-cooldown";
 
 const scopeItems = (discovery: TPkiDiscovery) => {
   if (discovery.discoveryType === PkiDiscoveryType.AwsAcm)
@@ -84,6 +84,7 @@ export const JobsTab = ({ orgId, projectId }: { orgId: string; projectId: string
   });
   const rows = data?.discoveries ?? [];
   const total = data?.totalCount ?? 0;
+  const cooldownReason = useScanCooldownReason(rows);
   const can = (action: ProjectPermissionPkiDiscoveryActions) =>
     access.discovery(action) ? undefined : RESTRICTED;
 
@@ -225,7 +226,7 @@ export const JobsTab = ({ orgId, projectId }: { orgId: string; projectId: string
                 if (blocked) return blocked;
                 if (!discovery.isActive) return "This job is paused";
                 if (isScanInFlight(discovery.lastScanStatus)) return "A scan is already running";
-                return scanCooldownReason(discovery);
+                return cooldownReason(discovery);
               },
               onSelect: runScan
             }

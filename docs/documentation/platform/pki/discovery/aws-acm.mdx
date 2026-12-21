@@ -82,9 +82,19 @@ Each connection needs the [IAM permissions](#iam-permissions) in every region on
 
 Include `us-east-1` to find the certificates your CloudFront distributions serve.
 
-On the job's page, the **Regions scanned** column in **Scan runs** shows how many regions each scan covered, adding up the regions of every connection. Hover over the count to see up to 20 connection and region lines, such as `prod-readonly (123456789012): us-east-1`, grouped by connection and followed by `and N more` for the rest. If the scan covered more than 20 regions, the list picks failed and partial regions before complete ones. A line ends in `(failed)` if the scan couldn't read that region, or `(partial)` if it read only part of it. It ends in `(ignored, the job changed)` if someone edited or paused the job while the scan read that region, so the scan saved nothing from it and removed no installations there. When two connections reach the same account and the first read of a region is complete, the scan doesn't read that region again, and the other connection's line ends in `(read through <connection>)`, such as `prod-audit (123456789012): us-east-1 (read through prod-readonly)`. If the scan couldn't look up the AWS account of a connection, it reads none of that connection's regions, and each of its lines shows `account unknown` in place of the account ID, such as `prod-readonly (account unknown): us-east-1 (failed)`.
-
 A job can't include these newer ACM regions yet: `ca-west-1`, `il-central-1`, `mx-central-1`, `ap-southeast-5`, `ap-southeast-6`, `ap-southeast-7`, `ap-east-2`, and `sa-west-1`.
+
+### Regions in scan runs
+
+On the job's page, the **Regions scanned** column in **Scan runs** shows how many regions each scan covered, adding up the regions of every connection. Hover over the count to see up to 20 connection and region lines, such as `prod-readonly (123456789012): us-east-1`, grouped by connection and followed by `and N more` for the rest. If the scan covered more than 20 regions, the list picks failed and partial regions before complete ones. A line can end in one of these statuses:
+
+- `(failed)`: the scan couldn't read that region
+- `(partial)`: the scan read only part of that region
+- `(ignored, the job changed)`: someone edited or paused the job while the scan read that region, so the scan saved nothing from it and removed no installations there
+
+When two connections reach the same account and the first read of a region is complete, the scan doesn't read that region again, and the other connection's line ends in `(read through <connection>)`, such as `prod-audit (123456789012): us-east-1 (read through prod-readonly)`.
+
+If the scan couldn't look up the AWS account of a connection, it reads none of that connection's regions, and each of its lines shows `account unknown` in place of the account ID, such as `prod-readonly (account unknown): us-east-1 (failed)`.
 
 ### Skipped regions
 
