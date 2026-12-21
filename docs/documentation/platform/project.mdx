@@ -54,12 +54,12 @@ Project settings are fully independent and reflect the capabilities of the assoc
 
 ## Deleting a project
 
-You delete a project from its project settings, under **Danger Zone**. Infisical deletes most project types immediately, but a Secrets Management project gets a 14-day grace period. During the grace period, the project is inaccessible and its syncs, rotations, and integrations stop running, but its secrets, environments, and history are preserved. Other projects can't use the project's slug until Infisical permanently deletes it.
+You delete a project from the **General** tab of its project settings by selecting **Delete project**. Infisical deletes most project types immediately, but a Secrets Management project gets a 14-day grace period. During the grace period, the project is inaccessible and its syncs, rotations, and integrations stop running, but its secrets, environments, and history are preserved. Other projects can't use the project's slug until Infisical permanently deletes it.
 
-When you delete a Secrets Management project, the **Schedule Deletion** dialog shows the date Infisical will permanently delete it. Select **Confirm** to start the grace period, or select **Delete Now** to permanently delete the project right away.
+When you delete a Secrets Management project, the **Schedule deletion** dialog shows the date Infisical will permanently delete it. Select **Schedule deletion** to start the grace period, or select **Delete now** to permanently delete the project right away.
 
 <Note>
-  If your organization allows cross-project secret sharing, you can't delete a project while it shares secrets with other projects. Revoke their access in **Project Settings** > **Policies** > **Cross-Project Secret Sharing** first.
+  If your organization allows cross-project secret sharing, you can't delete a project while it shares secrets with other projects. Revoke their access in **Project Settings** > **Policies** > **Cross-project secret sharing** first.
 </Note>
 
 ### Restore a deleted project
@@ -68,10 +68,10 @@ Organization members with the `access-all-projects` [organization permission](/i
 
 <Steps>
   <Step>
-    In your organization, open the **Secrets Management** project list and find the project under **Recently Deleted**.
+    In your organization, open the **Secrets Management** project list and select **Recently deleted**.
   </Step>
   <Step>
-    Open the project's options menu and select **Restore Project**. To permanently delete the project without waiting for the grace period to end, select **Delete Now** instead.
+    On the project's row, select **Restore project**. To permanently delete the project without waiting for the grace period to end, open the row's menu and select **Permanently delete project** instead.
   </Step>
 </Steps>
 
