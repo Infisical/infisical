@@ -69,7 +69,7 @@ You can view a session's logs if you created the session or you're an admin of i
       }
       ```
 
-      - `serviceType`: `http`, `mcp`, `postgres`, `mysql`, or `ssh`, or `null` if no service matched the request
+      - `serviceType`: `http`, `mcp`, `postgres`, `mysql`, `cockroachdb`, `clickhouse`, `redis`, or `ssh`, or `null` if no service matched the request
       - `mcp`: left out for other requests to an MCP service, such as the `GET` that opens an event stream
       - `mcp.parsed`: `false` if the proxy couldn't read the calls from the request body, such as a compressed body, or if a method or tool name holds characters other than letters, digits, and `_ . : / -` or is longer than 128 characters
       - `mcp.truncated`: `true` if the request held more than 8 calls and the rest weren't recorded (left out otherwise)
@@ -102,7 +102,7 @@ You can view a session's logs if you created the session or you're an admin of i
       - `llm.calls`: one entry for each step the provider ran for the request, usually one (a fallback to another model or a compaction step adds an entry)
       - `llm.unknownReason`: `stream_without_usage`, `incomplete`, `compressed`, or `unrecognized` if the proxy couldn't read the token counts (`calls` is left out then)
 
-      If a record is for a database or SSH service, `method` is `POSTGRES`, `MYSQL`, or `SSH`, `path` is empty, `status` is `0`, and the record has a `native` object with what the connection did:
+      If a record is for a database or SSH service, `method` is `POSTGRES`, `MYSQL`, `COCKROACHDB`, `CLICKHOUSE`, `REDIS`, or `SSH`, `path` is empty, `status` is `0`, and the record has a `native` object with what the connection did:
 
       ```json inline
       {
@@ -123,8 +123,8 @@ You can view a session's logs if you created the session or you're an admin of i
 
       Each field of `native` is left out if it's empty:
 
-      - `native.statement`: A PostgreSQL or MySQL statement
-      - `native.result`: The statement's result, such as `SELECT 1`, or the error PostgreSQL returned
+      - `native.statement`: A SQL statement or a Redis command
+      - `native.result`: The statement's result, such as `SELECT 1`, the error the database returned, or Redis's reply as JSON text
       - `native.command`: An SSH command, in the record written when the command starts
       - `native.stdin`: Input the agent piped into an SSH command
       - `native.output`: Output from an SSH command or shell
@@ -249,7 +249,8 @@ OpenAI reports usage for a streamed Chat Completions request only if the request
 
 For a [database or SSH service](/documentation/platform/agent-vault/databases-and-ssh), each row is one thing the connection did, shown with the service type, such as **PostgreSQL**, in place of the method. Select a row to see everything it recorded and copy it.
 
-- **PostgreSQL and MySQL:** A statement and its result, such as `SELECT 42` when PostgreSQL returns 42 rows, but never the rows themselves
+- **PostgreSQL, MySQL, CockroachDB, and ClickHouse:** A statement and its result, such as `SELECT 42` when PostgreSQL returns 42 rows, but never the rows themselves
+- **Redis:** A command and Redis's reply (each pub/sub message and each `MONITOR` line gets its own row)
 - **SSH commands:** A row with the command when it starts, then rows with the input the agent piped into it and its output, written every minute while it runs
 - **SSH file transfers:** One `scp` or `sftp` file operation
 - **SSH shells:** What the shell printed, in rows of up to 64 KB or one minute
@@ -263,6 +264,9 @@ The proxy records statements, commands, and piped input as the agent wrote them,
 - If the agent puts a password in a statement or command, such as in `ALTER USER`, `IDENTIFIED BY`, or input piped to `sudo -S`, the log holds the password
 - In an SSH shell, the log holds typed input only if the shell didn't echo it, so a password typed at a prompt is recorded
 - For PostgreSQL, the values bound to a prepared statement are recorded with the statement, so the log can hold values from your database (MySQL records the statement without them)
+- For ClickHouse, each statement is recorded with its query parameters and HTTP request body, so the log can hold the rows of an `INSERT`
+- For Redis, the log holds the values in each command and reply
+- For Redis, if the agent runs `MONITOR`, the log holds the commands that other Redis clients send ([deny `MONITOR`](/documentation/platform/agent-vault/redis#limitations) to prevent this)
 
 ## Managing session logs
 

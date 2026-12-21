@@ -8,8 +8,7 @@ const SearchSchema = z.object({
   selectedTab: z.string().optional().default("jobs")
 });
 
-export const Route = createFileRoute("/v4/organizations/$orgId/cert-manager/discovery/")({
-  staticData: { readiness: "full" },
+export const Route = createFileRoute("/organizations/$orgId/cert-manager/discovery/")({
   component: DiscoveryPage,
   validateSearch: zodValidator(SearchSchema),
   errorComponent: lazyRouteComponent(() => import("../../V4ErrorPage"), "V4ErrorPage")

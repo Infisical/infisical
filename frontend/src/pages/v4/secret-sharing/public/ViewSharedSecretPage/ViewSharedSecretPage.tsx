@@ -17,7 +17,6 @@ import { toast } from "../../../access/toast";
 import { AuthPage } from "../../../auth/components/AuthPage";
 import { copyText } from "../../../clipboard";
 import { v4Path } from "../../../links";
-import { resolveV4Href } from "../../../resolveV4Href";
 import { BrandedLayout } from "../BrandedLayout";
 import { usePublicSecretSharing } from "../PublicLayout";
 import { DEFAULT_FAVICON_URL, errorOf } from "../shared";
@@ -139,7 +138,7 @@ const SecretView = ({ secret }: { secret: TAccessSharedSecretResponse }) => {
 };
 
 export const ViewSharedSecretPage = () => {
-  const { secretId } = useParams({ from: "/v4/_v4-public/shared/secret/$secretId" });
+  const { secretId } = useParams({ from: "/_v4-public/shared/secret/$secretId" });
   const navigate = useNavigate();
   const adapter = usePublicSecretSharing();
   const details = adapter.useSharedSecretDetails(secretId);
@@ -171,7 +170,7 @@ export const ViewSharedSecretPage = () => {
         })
       );
       toast({ tone: "neutral", title: "Sign in to view this shared secret" });
-      navigate({ href: resolveV4Href(v4Path("/login"), "live") });
+      navigate({ href: v4Path("/login") });
       return;
     }
     if (!isInvalidCredential && !isCritical)
@@ -246,7 +245,7 @@ export const ViewSharedSecretPage = () => {
       bottom={
         <a
           className={styles.quietLink}
-          href={resolveV4Href(v4Path("/shared/new"), "live")}
+          href={v4Path("/shared/new")}
           target="_blank"
           rel="noopener noreferrer"
         >

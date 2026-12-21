@@ -122,5 +122,30 @@ export const describeClientSecretStoreContract = (name: string, setup: () => Pro
       );
       expect(remaining.map(Boolean)).toEqual([true, false, false, false]);
     });
+
+    test("should count only secrets that are not revoked, used up or expired", async () => {
+      // Setup
+      const { clientSecretStore, newUniversalAuthId, backdate } = await setup();
+      const universalAuthId = await newUniversalAuthId();
+      const [live, revoked, usedUp, expired] = await Promise.all([
+        generate(universalAuthId, { ttlSeconds: 3600, numUsesLimit: 2 }),
+        generate(universalAuthId),
+        generate(universalAuthId, { numUsesLimit: 1 }),
+        generate(universalAuthId, { ttlSeconds: 60 })
+      ]);
+      revoked.clientSecret.revoke();
+      await Promise.all(
+        [live, revoked, usedUp, expired].map(({ clientSecret }) => clientSecretStore.insert(clientSecret))
+      );
+      await clientSecretStore.recordUse(live.clientSecret.id);
+      await clientSecretStore.recordUse(usedUp.clientSecret.id);
+      await backdate(expired.clientSecret.id, new Date(Date.now() - 120_000));
+
+      // Action
+      const count = await clientSecretStore.countLive({ universalAuthId });
+
+      // Assert
+      expect(count).toBe(1);
+    });
   });
 };

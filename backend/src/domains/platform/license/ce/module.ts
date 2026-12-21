@@ -17,6 +17,7 @@ import { TUsageReportService, UsageReportService } from "./services/usage-report
 export * from "./models/instance-entitlements";
 export * from "./models/meter";
 export * from "./models/plan";
+export * from "./models/resource-limits";
 export * from "./models/seat-usage";
 export type { TLicenseService, TRefreshPlanOptions } from "./services/license/service";
 export { BlocklistEntryType } from "./services/helpers/license-server-types";

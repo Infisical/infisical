@@ -63,6 +63,8 @@ Automatically request, persist, and renew certificates on a server using the Inf
     |-------|-------------|
     | `application-name` | The Application containing your certificate profile |
     | `profile-name` | The certificate profile to use for issuance |
+
+    With this configuration, Infisical makes the private key and returns it with the certificate. To keep the private key on your machine, so Infisical never receives it, [set up keys made on the machine](/documentation/platform/pki/reference/infisical-agent#keys-made-on-the-machine).
   </Step>
   <Step title="Start the Agent">
     ```bash inline

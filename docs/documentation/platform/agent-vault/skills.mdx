@@ -105,9 +105,7 @@ If you self-host Infisical behind a reverse proxy or load balancer, set its requ
 
 ### View a skill
 
-To open a skill, go to **Skills** in your Agent Vault project and select the skill. You can also open it from an access bundle: in the **Skills** section, open the skill's actions menu and select **View Skill**.
-
-If you're a member of the project rather than an admin, open the skill from an access bundle that's granted to you. In the classic UI, the **Skills** page is only for admins. To see a skill [granted to you directly](#direct-grants), go to **Skills** in the new UI. With the CLI, run [`infisical agent-vault skills get`](/cli/reference#agent-vault-skills-get) to list the skills you can see, or pass a skill's name to see its files.
+To open a skill, go to **My resources** > **Skills** in your Agent Vault project and select the skill. This page lists the skills granted to you, through an access bundle or [directly](#direct-grants). If you're an admin, go to **All resources** > **Skills** to open any skill in the project. With the CLI, run [`infisical agent-vault skills get`](/cli/reference#agent-vault-skills-get) to list the skills you can see, or pass a skill's name to see its files.
 
 The skill opens in a side panel that shows the latest version of its files. To get a copy of the files, select **Options** in the panel, then select **Download**. Infisical downloads the files as a zip file, and scripts that are executable in Infisical stay executable. To download the files to a folder with the CLI instead, run [`infisical agent-vault skills pull`](/cli/reference#agent-vault-skills-pull).
 

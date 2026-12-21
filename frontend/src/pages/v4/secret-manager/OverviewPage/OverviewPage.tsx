@@ -162,6 +162,7 @@ import {
 } from "./secrets/external-import/external-import";
 import { ExternalImportOverlay } from "./secrets/external-import/external-import-overlay";
 import { addFlows, type ApplyFeedback, type FlowFeedback, type NewResource } from "./secrets/flows";
+import { CreateFolderInDialog } from "./secrets/flows/create-folder-in-dialog";
 import { childPath, environmentLabel } from "./secrets/flows/shared";
 import {
   type ImportSecretsRequest,
@@ -235,6 +236,7 @@ import {
 import styles from "./secrets/overview.module.css";
 
 type Of<K extends ResourceKind> = Extract<Resource, { kind: K }>;
+
 type Editable = Of<"secret" | "folder">;
 type SortField = "name" | "updatedAt" | "createdAt";
 type Sort = { field: SortField; direction: "asc" | "desc"; environment?: string };
@@ -413,6 +415,7 @@ const OverviewPageContent = () => {
   const [rowAction, setRowAction] = useState<RowAction>();
   const [importRequest, setImportRequest] = useState<ImportSecretsRequest>();
   const [copyInvocation, setCopyInvocation] = useState<CopySecretsInvocation>();
+  const [creatingIn, setCreatingIn] = useState<{ folder: Of<"folder">; environment: string }>();
   const [tagging, setTagging] = useState<Secret[]>();
   const [moving, setMoving] = useState<Resource[]>();
   const [commitEnvironment, setCommitEnvironment] = useState<{ value: string; label: string }>();
@@ -561,6 +564,7 @@ const OverviewPageContent = () => {
   const wide = Boolean(
     importRequest ||
     copyInvocation ||
+    creatingIn ||
     moving ||
     flowOpen ||
     rowAction ||
@@ -604,10 +608,22 @@ const OverviewPageContent = () => {
         .filter((scope) => !overviewHolds(scope))
     : [];
   const breadth = useScopeSecrets(projectId, breadthScopes, folderScopes);
+  const importsOffPage =
+    include("secret") &&
+    (!include("import") ||
+      (overview.data?.totalImportCount ?? 0) >
+        new Set(
+          (overview.data?.imports ?? []).map((entry) => `${entry.importPath}:${entry.importEnv.id}`)
+        ).size);
   const importGroups = adapter.useImportedSecrets({
     projectId,
     path,
-    environments: [...new Set(visibleImports.map((entry) => entry.environment ?? ""))]
+    environments: [
+      ...new Set([
+        ...visibleImports.map((entry) => entry.environment ?? ""),
+        ...(importsOffPage ? visibleEnvironments.map((environment) => environment.value) : [])
+      ])
+    ]
   });
   const runningReplications = (overview.data?.imports ?? [])
     .filter((entry) => entry.isReplicationRunning)
@@ -1697,18 +1713,42 @@ const OverviewPageContent = () => {
   };
   const sourceState = (entry: Of<"import">): ScopeState =>
     importGroups[entry.environment]?.status ?? "loading";
-  const importedFrom = (environment: string, key: string) =>
-    resources
-      .filter(
+  const importedSources = Object.fromEntries(
+    Object.entries(importGroups).map(([environment, imported]) => {
+      const entries = resources.filter(
         (resource): resource is Of<"import"> =>
           resource.kind === "import" &&
-          !resource.revoked &&
           resource.project === project &&
           resource.path === path &&
           resource.environment === environment
+      );
+      const sources: Record<string, string> = Object.create(null);
+      imported.groups.forEach((group) => {
+        const entry = entries.find((candidate) => importGroupOf(candidate) === group);
+        if (entry?.revoked) return;
+        let label = "Imported into environment";
+        if (entry)
+          label =
+            entry.source.project === projectId
+              ? `Imported from ${environmentLabel(entry.source.environment)} ${entry.source.path}`
+              : `Imported from ${entry.sourceProjectName ?? "another project"} ${entry.source.environment} ${entry.source.path}`;
+        group.secrets.forEach((secret) => {
+          const known = sources[secret.key];
+          sources[secret.key] =
+            known === undefined || known === label ? label : "Imported from multiple sources";
+        });
+      });
+      return [environment, sources];
+    })
+  );
+  const importedFrom = (environment: string, key: string): string | undefined =>
+    importedSources[environment]?.[key];
+  const importedIn = (key: string) =>
+    Object.fromEntries(
+      Object.entries(importedSources).flatMap(([environment, sources]) =>
+        sources[key] ? [[environment, sources[key]]] : []
       )
-      .find((entry) => importGroupOf(entry)?.secrets.some((secret) => secret.key === key))?.source
-      .environment;
+    );
   const importSource: ImportSource = {
     secrets: sourceSecrets,
     state: sourceState,
@@ -2211,6 +2251,29 @@ const OverviewPageContent = () => {
       setDeleting(secrets);
       setDeleteMode(mode);
     },
+    onAddValue: (environment, key, value, onFieldError) =>
+      insert(
+        [
+          {
+            kind: "secret",
+            project,
+            environment,
+            path,
+            name: key,
+            value: { status: "present", value },
+            version: 1,
+            comment: "",
+            tags: [],
+            metadata: []
+          }
+        ],
+        {
+          title: `Created ${key} in ${
+            projectEnvironments.find((option) => option.value === environment)?.label ?? environment
+          }`
+        },
+        onFieldError
+      ),
     onCopySecret: (secret) =>
       setCopyInvocation({
         origin: "row",
@@ -2315,9 +2378,12 @@ const OverviewPageContent = () => {
         });
         return ok;
       });
-    },
-    importedFrom
+    }
   });
+  const onCreateFolderIn = useCallback(
+    (folder: Of<"folder">, environment: string) => setCreatingIn({ folder, environment }),
+    []
+  );
   const handlers: SecretRowHandlers = {
     ...secretEvents,
     copySecretBlock: pendingHere.length ? "Discard pending changes first" : undefined,
@@ -3365,6 +3431,7 @@ const OverviewPageContent = () => {
                                     secretPath={childPath(path, first.name)}
                                     onEdit={setEditingFolder}
                                     onDelete={setDeletingFolder}
+                                    onCreateIn={onCreateFolderIn}
                                   />
                                 );
                               if (first.kind === "secret")
@@ -3376,6 +3443,7 @@ const OverviewPageContent = () => {
                                     ctx={ctx}
                                     revealAll={single ? revealAll : showValues}
                                     handlers={handlers}
+                                    importedIn={importedIn(first.name)}
                                   />
                                 );
                               return (
@@ -3688,6 +3756,23 @@ const OverviewPageContent = () => {
                     setEnvironmentIds([...new Set([...environmentIds, ...targets])]);
                   }}
                 />
+                {creatingIn && (
+                  <CreateFolderInDialog
+                    folder={creatingIn.folder}
+                    environment={
+                      projectEnvironments.find(
+                        (option) => option.value === creatingIn.environment
+                      ) ?? { value: creatingIn.environment, label: creatingIn.environment }
+                    }
+                    environments={projectEnvironments}
+                    resources={resources}
+                    scopeState={breadth.state}
+                    onClose={() => setCreatingIn(undefined)}
+                    onCreate={insert}
+                    onApply={setResources}
+                    onError={(title, description) => toast({ title, description, tone: "bad" })}
+                  />
+                )}
                 <CopySecretsSheet
                   {...host}
                   invocation={copyInvocation}

@@ -25,6 +25,7 @@ export enum CertExtendedKeyUsageType {
   EMAIL_PROTECTION = "email_protection",
   OCSP_SIGNING = "ocsp_signing",
   SMART_CARD_LOGON = "smart_card_logon",
+  KDC_AUTH = "kdc_auth",
   TIME_STAMPING = "time_stamping",
   ANY_PURPOSE = "any_purpose"
 }
@@ -113,6 +114,7 @@ export const EXTENDED_KEY_USAGE_LABELS: Record<CertExtendedKeyUsageType, string>
   [CertExtendedKeyUsageType.EMAIL_PROTECTION]: "Email Protection",
   [CertExtendedKeyUsageType.OCSP_SIGNING]: "OCSP Signing",
   [CertExtendedKeyUsageType.SMART_CARD_LOGON]: "Smart Card Logon",
+  [CertExtendedKeyUsageType.KDC_AUTH]: "KDC Authentication",
   [CertExtendedKeyUsageType.TIME_STAMPING]: "Time Stamping",
   [CertExtendedKeyUsageType.ANY_PURPOSE]: "Any Extended Key Usage"
 };
@@ -370,12 +372,49 @@ export enum CertExtensionCriticality {
 }
 
 const MAX_CUSTOM_EXTENSION_VALUE_BYTES = 2048;
-const OID_PATTERN_SOURCE = "[0-2](\\.(0|[1-9][0-9]{0,14})){1,20}";
+export const OID_PATTERN_SOURCE = "[0-2](\\.(0|[1-9][0-9]{0,14})){1,20}";
 const TLS_FEATURE_PATTERN = /^[0-9]{1,5}(,[0-9]{1,5})*$/;
 const SID_PATTERN = /^S-1-[0-9]{1,10}(-[0-9]{1,10}){1,14}$/;
 const TEMPLATE_INFORMATION_PATTERN = new RegExp(
   `^(${OID_PATTERN_SOURCE}):(0|[1-9][0-9]{0,4})(\\.(0|[1-9][0-9]{0,4}))?$`
 );
+
+export const MS_APPLICATION_POLICIES_OID = "1.3.6.1.4.1.311.21.10";
+
+const APPLICATION_POLICIES_PATTERN = new RegExp(`^${OID_PATTERN_SOURCE}(,${OID_PATTERN_SOURCE})*$`);
+const MAX_APPLICATION_POLICIES = 20;
+const MAX_OID_LENGTH = 64;
+const MAX_APPLICATION_POLICY_OID_NUMBER = 4294967295;
+
+const validateApplicationPolicies = (value: string): string | null => {
+  if (!APPLICATION_POLICIES_PATTERN.test(value)) {
+    return "Value must be a comma-separated list of object identifiers with no spaces, for example 1.3.6.1.5.5.7.3.1,1.3.6.1.5.5.7.3.2";
+  }
+
+  const oids = value.split(",");
+  if (oids.length > MAX_APPLICATION_POLICIES) {
+    return `Application policies can list at most ${MAX_APPLICATION_POLICIES} object identifiers`;
+  }
+
+  const hasInvalidOid = oids.some((oid) => {
+    const [first, second] = oid.split(".");
+    return oid.length > MAX_OID_LENGTH || (first !== "2" && Number(second) > 39);
+  });
+  if (hasInvalidOid) {
+    return `Each object identifier must be at most ${MAX_OID_LENGTH} characters, and its second number must be 39 or lower when it starts with 0 or 1`;
+  }
+
+  if (
+    oids.some((oid) =>
+      oid.split(".").some((part) => Number(part) > MAX_APPLICATION_POLICY_OID_NUMBER)
+    )
+  ) {
+    return `Each number in an object identifier must be ${MAX_APPLICATION_POLICY_OID_NUMBER} or lower`;
+  }
+
+  const duplicate = oids.find((oid, index) => oids.indexOf(oid) !== index);
+  return duplicate ? `Object identifier ${duplicate} is listed more than once` : null;
+};
 
 export const CUSTOM_EXTENSION_PRESETS: Record<
   string,
@@ -431,6 +470,12 @@ export const CUSTOM_EXTENSION_PRESETS: Record<
       TEMPLATE_INFORMATION_PATTERN.test(value)
         ? null
         : "Value must be the template OID, a colon, then the version, for example 1.3.6.1.4.1.311.21.8.1.2:100.3"
+  },
+  [MS_APPLICATION_POLICIES_OID]: {
+    critical: false,
+    label: "Application policies",
+    placeholder: "1.3.6.1.5.5.7.3.1,1.3.6.1.5.5.7.3.2",
+    validate: validateApplicationPolicies
   }
 };
 
@@ -477,8 +522,26 @@ export const validateCustomExtensionValue = (oid: string, value: string): string
     : null;
 };
 
+export const validateCustomExtensionDefault = ({
+  oid,
+  value
+}: {
+  oid: string;
+  value?: string | null;
+}): string | null => {
+  const trimmedOid = oid.trim();
+  const trimmedValue = value?.trim();
+  return trimmedOid && trimmedValue ? validateCustomExtensionValue(trimmedOid, trimmedValue) : null;
+};
+
 export const getCustomExtensionValuePlaceholder = (oid: string) =>
   getCustomExtensionPreset(oid)?.placeholder ?? "Value";
+
+// An Application policies rule checks each OID in the list on its own, so each rule entry is one OID.
+export const getCustomExtensionRulePlaceholder = (oid: string) =>
+  oid === MS_APPLICATION_POLICIES_OID
+    ? "1.3.6.1.5.5.7.3.1"
+    : getCustomExtensionValuePlaceholder(oid);
 
 export type TCustomExtensionRow = {
   oid: string;

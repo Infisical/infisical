@@ -136,9 +136,10 @@ export const registerAwsAuthRouter = async (server: FastifyZodProvider, deps: TM
           allowedAccountIds: validateAccountIds.describe(AWS_AUTH.ATTACH.allowedAccountIds),
           accessTokenTrustedIps: z
             .object({
-              ipAddress: z.string().trim()
+              ipAddress: z.string().trim().max(64)
             })
             .array()
+            .max(1000)
             .min(1)
             .default([{ ipAddress: "0.0.0.0/0" }, { ipAddress: "::/0" }])
             .describe(AWS_AUTH.ATTACH.accessTokenTrustedIps),
@@ -215,9 +216,10 @@ export const registerAwsAuthRouter = async (server: FastifyZodProvider, deps: TM
           allowedAccountIds: validateAccountIdsForUpdate.describe(AWS_AUTH.UPDATE.allowedAccountIds),
           accessTokenTrustedIps: z
             .object({
-              ipAddress: z.string().trim()
+              ipAddress: z.string().trim().max(64)
             })
             .array()
+            .max(1000)
             .min(1)
             .optional()
             .describe(AWS_AUTH.UPDATE.accessTokenTrustedIps),

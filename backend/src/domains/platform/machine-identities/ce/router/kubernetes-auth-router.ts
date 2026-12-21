@@ -193,9 +193,10 @@ export const registerKubernetesAuthRouter = async (server: FastifyZodProvider, d
           gatewayPoolId: z.string().uuid().optional().nullable(),
           accessTokenTrustedIps: z
             .object({
-              ipAddress: z.string().trim()
+              ipAddress: z.string().trim().max(64)
             })
             .array()
+            .max(1000)
             .min(1)
             .default([{ ipAddress: "0.0.0.0/0" }, { ipAddress: "::/0" }])
             .describe(KUBERNETES_AUTH.ATTACH.accessTokenTrustedIps),
@@ -303,9 +304,10 @@ export const registerKubernetesAuthRouter = async (server: FastifyZodProvider, d
           gatewayPoolId: z.string().uuid().optional().nullable(),
           accessTokenTrustedIps: z
             .object({
-              ipAddress: z.string().trim()
+              ipAddress: z.string().trim().max(64)
             })
             .array()
+            .max(1000)
             .min(1)
             .optional()
             .describe(KUBERNETES_AUTH.UPDATE.accessTokenTrustedIps),
