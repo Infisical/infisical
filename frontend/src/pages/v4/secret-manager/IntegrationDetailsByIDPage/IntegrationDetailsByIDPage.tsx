@@ -21,8 +21,10 @@ import { Meta } from "@infisical/cipher/ui/text";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useParams } from "@tanstack/react-router";
 
+import { PageTitle } from "@app/components/PageTitle";
 import {
   ProjectPermissionActions,
+  ProjectPermissionAuditLogsActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 import { eventToNameMap, userAgentTypeToNameMap } from "@app/hooks/api/auditLogs/constants";
@@ -216,6 +218,11 @@ const LogsCard = ({
 }) => {
   const { organization } = useV4Session();
   const { data: plan } = useV4Adapter("auditLogs").usePlan(organization.id);
+  const { permission } = useProjectPermission(projectId);
+  const readable = permission.can(
+    ProjectPermissionAuditLogsActions.Read,
+    ProjectPermissionSub.AuditLogs
+  );
   const days = Math.min(plan?.auditLogsRetentionDays ?? (plan ? Infinity : 30), MAX_LOG_DAYS);
   const [range] = useState(() => {
     const endDate = new Date();
@@ -230,7 +237,8 @@ const LogsCard = ({
       eventMetadata: { integrationId: integration.id },
       projectId
     },
-    projectId
+    projectId,
+    { enabled: readable }
   );
   if (plan && !enabled)
     return (
@@ -244,6 +252,16 @@ const LogsCard = ({
               <a href={orgHref(organization.id, "/billing")}>View plans</a>
             </Button>
           }
+        />
+      </Card>
+    );
+  if (!readable)
+    return (
+      <Card variant="framed" title="Integration logs">
+        <EmptyState
+          size="sm"
+          icon="lock"
+          title="Your role doesn't allow viewing integration logs"
         />
       </Card>
     );
@@ -430,7 +448,7 @@ const IntegrationDetails = ({
   );
 };
 
-export const IntegrationDetailsByIDPage = () => {
+const IntegrationDetailsByIDPageContent = () => {
   const { integrationId } = useParams({ from: route });
   const { orgId, projectId } = useProjectScope();
   const go = useGo();
@@ -469,3 +487,10 @@ export const IntegrationDetailsByIDPage = () => {
     );
   return <IntegrationDetails integration={integration} orgId={orgId} projectId={projectId} />;
 };
+
+export const IntegrationDetailsByIDPage = () => (
+  <>
+    <PageTitle title="Integration details" />
+    <IntegrationDetailsByIDPageContent />
+  </>
+);

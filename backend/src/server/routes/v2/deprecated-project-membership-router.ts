@@ -1,13 +1,17 @@
 import { z } from "zod";
 
 import { AccessScope, ProjectMembershipsSchema } from "@app/db/schemas";
+import type { TInvitationService } from "@app/domains/platform/org-management/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags, PROJECT_USERS } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
-export const registerDeprecatedProjectMembershipRouter = async (server: FastifyZodProvider) => {
+export const registerDeprecatedProjectMembershipRouter = async (
+  server: FastifyZodProvider,
+  { invitationService }: { invitationService: Pick<TInvitationService, "inviteToOrg"> }
+) => {
   server.route({
     method: "POST",
     url: "/:projectId/memberships",
@@ -30,17 +34,21 @@ export const registerDeprecatedProjectMembershipRouter = async (server: FastifyZ
         emails: z
           .string()
           .email()
+          .max(255)
           .array()
+          .max(1000)
           .default([])
           .describe(PROJECT_USERS.INVITE_MEMBER.emails)
           .refine((val) => val.every((el) => el === el.toLowerCase()), "Email must be lowercase"),
         usernames: z
           .string()
+          .max(255)
           .array()
+          .max(1000)
           .default([])
           .describe(PROJECT_USERS.INVITE_MEMBER.usernames)
           .refine((val) => val.every((el) => el === el.toLowerCase()), "Username must be lowercase"),
-        roleSlugs: z.string().array().min(1).optional().describe(PROJECT_USERS.INVITE_MEMBER.roleSlugs)
+        roleSlugs: z.string().max(255).array().min(1).max(50).optional().describe(PROJECT_USERS.INVITE_MEMBER.roleSlugs)
       }),
       response: {
         200: z.object({
@@ -52,17 +60,10 @@ export const registerDeprecatedProjectMembershipRouter = async (server: FastifyZ
     handler: async (req) => {
       const usernamesAndEmails = [...req.body.emails, ...req.body.usernames];
 
-      await server.services.membershipUser.createMembership({
+      await invitationService.inviteToOrg({
         actor: req.actor,
-        scopeData: {
-          scope: AccessScope.Organization,
-          orgId: req.actor.orgId
-        },
-        data: {
-          roles: [],
-          usernames: usernamesAndEmails,
-          skipUsersWithOrgAccess: true
-        }
+        usernames: usernamesAndEmails,
+        skipUsersWithOrgAccess: true
       });
 
       const { memberships, roles } = await server.services.membershipUser.createMembership({
@@ -126,13 +127,17 @@ export const registerDeprecatedProjectMembershipRouter = async (server: FastifyZ
         emails: z
           .string()
           .email()
+          .max(255)
           .array()
+          .max(1000)
           .default([])
           .describe(PROJECT_USERS.REMOVE_MEMBER.emails)
           .refine((val) => val.every((el) => el === el.toLowerCase()), "Email must be lowercase"),
         usernames: z
           .string()
+          .max(255)
           .array()
+          .max(1000)
           .default([])
           .describe(PROJECT_USERS.REMOVE_MEMBER.usernames)
           .refine((val) => val.every((el) => el === el.toLowerCase()), "Username must be lowercase")

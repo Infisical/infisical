@@ -29,6 +29,7 @@ import { Navigate, useParams } from "@tanstack/react-router";
 import { format } from "date-fns";
 import { RefreshCwIcon } from "lucide-react";
 
+import { PageTitle } from "@app/components/PageTitle";
 import {
   OrgPermissionActions,
   OrgPermissionSubjects
@@ -280,9 +281,9 @@ const OauthClientsList = ({
   );
 };
 
-export const OauthApplicationsPage = () => {
+const OauthApplicationsPageContent = () => {
   const scope = useOrgPageScope();
-  const { orgId } = useParams({ from: "/v4/organizations/$orgId/oauth-applications" });
+  const { orgId } = useParams({ from: "/organizations/$orgId/oauth-applications" });
   const { organization } = useV4Session();
   const { permission, isPending: isPermissionPending } = useOrgPermission();
   const [sheet, setSheet] = useState<{ open: boolean; client?: TOauthClient }>({ open: false });
@@ -335,3 +336,10 @@ export const OauthApplicationsPage = () => {
     </TooltipProvider>
   );
 };
+
+export const OauthApplicationsPage = () => (
+  <>
+    <PageTitle title="OAuth applications" />
+    <OauthApplicationsPageContent />
+  </>
+);

@@ -2,6 +2,25 @@ import { MongoAbility, subject } from "@casl/ability";
 
 import { OrgMembershipRole } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import {
+  AppConnectionProvider,
+  TConnectionAccessService,
+  TDopplerConnection,
+  convertVaultValueToString,
+  DopplerClient,
+  HCVaultAuthType,
+  HcVaultClient,
+  JsonValue,
+  TGatewayDetails,
+  THCVaultConnection
+} from "@app/domains/platform/app-connections/ce/module";
+import {
+  TGatewayAttachService,
+  TGatewayConnectionService,
+  TGatewayReadService,
+  TGatewayRoutingService,
+  getMissingGatewayMessage
+} from "@app/domains/platform/gateway/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import {
@@ -17,39 +36,14 @@ import {
   SecretApprovalEvent,
   TAuditLogServiceFactory
 } from "@app/ee/services/audit-log/audit-log-types";
-import { verifyHostInputValidity } from "@app/ee/services/dynamic-secret/dynamic-secret-fns";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
-import { getMissingGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
 import { logger } from "@app/lib/logger";
 import { getResourceLimits } from "@app/lib/resource-limits";
 import { recordLegacyRootKeyUsageMetric } from "@app/lib/telemetry/metrics";
 import { toGenericPermission } from "@app/lib/types";
+import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 
-import { AppConnection } from "../app-connection/app-connection-enums";
-import { TAppConnectionServiceFactory } from "../app-connection/app-connection-service";
-import { TDopplerConnection } from "../app-connection/doppler";
-import {
-  convertVaultValueToString,
-  getHCVaultAuthMounts,
-  getHCVaultDatabaseRoles,
-  getHCVaultInstanceUrl,
-  getHCVaultKubernetesAuthRoles,
-  getHCVaultKubernetesRoles,
-  getHCVaultLdapRoles,
-  getHCVaultSecretsForPaths,
-  HCVaultAuthType,
-  JsonValue,
-  listHCVaultMounts,
-  listHCVaultNamespaces,
-  listHCVaultPolicies,
-  listHCVaultSecretPaths,
-  TGatewayDetails,
-  THCVaultConnection
-} from "../app-connection/hc-vault";
 import { TProjectEnvDALFactory } from "../project-env/project-env-dal";
 import { TSecretFolderDALFactory } from "../secret-folder/secret-folder-dal";
 import { TSecretFolderServiceFactory } from "../secret-folder/secret-folder-service";
@@ -61,11 +55,7 @@ import {
   assertVaultPathsWithinMount,
   buildVaultFolderImportPlan,
   decryptEnvKeyDataFn,
-  getDopplerSecrets,
   importVaultDataFn,
-  listDopplerConfigs,
-  listDopplerEnvironments,
-  listDopplerProjects,
   parseEnvKeyDataFn,
   TVaultFolderImportUnit,
   vaultMigrationTransformMappings
@@ -159,17 +149,12 @@ type TExternalMigrationServiceFactoryDep = {
   secretService: TSecretServiceFactory;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   externalMigrationQueue: TExternalMigrationQueueFactory;
-  appConnectionService: Pick<
-    TAppConnectionServiceFactory,
-    "connectAppConnectionById" | "validateAppConnectionUsageById"
-  >;
+  connectionAccessService: Pick<TConnectionAccessService, "connect" | "connectForProject">;
   userDAL: Pick<TUserDALFactory, "findById">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayV2DAL: Pick<TGatewayV2DALFactory, "find">;
-  gatewayPoolService: Pick<
-    TGatewayPoolServiceFactory,
-    "resolveEffectiveGatewayId" | "resolveAttachableGatewayFromPool" | "pickHealthyGateway"
-  >;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
+  gatewayReadService: Pick<TGatewayReadService, "findGatewayById">;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId" | "pickHealthyGateway">;
+  gatewayAttachService: Pick<TGatewayAttachService, "resolveAttachableGatewayFromPool">;
   folderService: Pick<TSecretFolderServiceFactory, "createManyFolders">;
   folderDAL: Pick<TSecretFolderDALFactory, "transaction" | "findByManySecretPath">;
   projectEnvDAL: Pick<TProjectEnvDALFactory, "findOne">;
@@ -183,12 +168,13 @@ export const externalMigrationServiceFactory = ({
   secretsPermissionService,
   externalMigrationQueue,
   userDAL,
-  gatewayV2Service,
-  gatewayV2DAL,
-  gatewayPoolService,
+  gatewayConnectionService,
+  gatewayReadService,
+  gatewayRoutingService,
+  gatewayAttachService,
   secretService,
   auditLogService,
-  appConnectionService,
+  connectionAccessService,
   folderService,
   folderDAL,
   projectEnvDAL,
@@ -197,13 +183,13 @@ export const externalMigrationServiceFactory = ({
   const getGatewayDetails = async (connection: THCVaultConnection) => {
     let gatewayDetails: TGatewayDetails | undefined;
 
-    const effectiveGatewayId = await gatewayPoolService.resolveEffectiveGatewayId({
+    const effectiveGatewayId = await gatewayRoutingService.resolveEffectiveGatewayId({
       gatewayId: connection.gatewayId,
       gatewayPoolId: connection.gatewayPoolId
     });
 
     if (effectiveGatewayId) {
-      const instanceUrl = await getHCVaultInstanceUrl(connection);
+      const instanceUrl = await new HcVaultClient(connection, { gatewayConnectionService }).getInstanceUrl();
       const url = new URL(instanceUrl);
 
       const [targetHost] = await verifyHostInputValidity({
@@ -215,7 +201,7 @@ export const externalMigrationServiceFactory = ({
       // eslint-disable-next-line no-nested-ternary
       const targetPort = url.port ? Number(url.port) : url.protocol === "https:" ? 443 : 80;
 
-      const gatewayV2Details = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+      const gatewayV2Details = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
         gatewayId: effectiveGatewayId,
         targetHost,
         targetPort
@@ -295,21 +281,21 @@ export const externalMigrationServiceFactory = ({
 
     let effectiveGatewayId: string | null = gatewayId ?? null;
     if (gatewayId) {
-      const gatewayV2 = await gatewayV2DAL.find({ id: gatewayId, orgId: actorOrgId }, { limit: 1 });
+      const gatewayV2 = await gatewayReadService.findGatewayById({ gatewayId, orgId: actorOrgId });
 
       // Ensure gatewayId is part of the actor's org
-      if (!gatewayV2.length) {
+      if (!gatewayV2) {
         throw new NotFoundError({ message: getMissingGatewayMessage(gatewayId) });
       }
     }
 
     if (gatewayPoolId) {
-      await gatewayPoolService.resolveAttachableGatewayFromPool({
+      await gatewayAttachService.resolveAttachableGatewayFromPool({
         poolId: gatewayPoolId,
         orgId: actorOrgId,
         actor
       });
-      const picked = await gatewayPoolService.pickHealthyGateway(gatewayPoolId);
+      const picked = await gatewayRoutingService.pickHealthyGateway(gatewayPoolId);
       effectiveGatewayId = picked.id;
     }
 
@@ -323,7 +309,7 @@ export const externalMigrationServiceFactory = ({
         orgId: actorOrgId
       },
       {
-        gatewayV2Service
+        gatewayConnectionService
       }
     );
 
@@ -363,12 +349,12 @@ export const externalMigrationServiceFactory = ({
   };
 
   const getVaultNamespaces = async ({ actor, connectionId }: { actor: TActorContext; connectionId: string }) => {
-    const connection = await appConnectionService.connectAppConnectionById<THCVaultConnection>(
-      AppConnection.HCVault,
+    const connection = await connectionAccessService.connect<THCVaultConnection>(
+      AppConnectionProvider.HCVault,
       connectionId,
       actor
     );
-    return listHCVaultNamespaces(connection, gatewayV2Service);
+    return new HcVaultClient(connection, { gatewayConnectionService }).listNamespaces();
   };
 
   const getVaultPolicies = async ({
@@ -380,15 +366,15 @@ export const externalMigrationServiceFactory = ({
     namespace: string;
     connectionId: string;
   }) => {
-    const connection = await appConnectionService.connectAppConnectionById<THCVaultConnection>(
-      AppConnection.HCVault,
+    const connection = await connectionAccessService.connect<THCVaultConnection>(
+      AppConnectionProvider.HCVault,
       connectionId,
       actor
     );
 
     const gatewayDetails = await getGatewayDetails(connection);
 
-    return listHCVaultPolicies(namespace, connection, gatewayV2Service, gatewayDetails);
+    return new HcVaultClient(connection, { gatewayConnectionService }).listPolicies(namespace, gatewayDetails);
   };
 
   const getVaultMounts = async ({
@@ -400,15 +386,15 @@ export const externalMigrationServiceFactory = ({
     namespace: string;
     connectionId: string;
   }) => {
-    const connection = await appConnectionService.connectAppConnectionById<THCVaultConnection>(
-      AppConnection.HCVault,
+    const connection = await connectionAccessService.connect<THCVaultConnection>(
+      AppConnectionProvider.HCVault,
       connectionId,
       actor
     );
 
     const gatewayDetails = await getGatewayDetails(connection);
 
-    return listHCVaultMounts(connection, gatewayV2Service, namespace, gatewayDetails);
+    return new HcVaultClient(connection, { gatewayConnectionService }).listMounts(namespace, gatewayDetails);
   };
 
   const getVaultSecretPaths = async ({
@@ -422,15 +408,19 @@ export const externalMigrationServiceFactory = ({
     mountPath: string;
     connectionId: string;
   }) => {
-    const connection = await appConnectionService.connectAppConnectionById<THCVaultConnection>(
-      AppConnection.HCVault,
+    const connection = await connectionAccessService.connect<THCVaultConnection>(
+      AppConnectionProvider.HCVault,
       connectionId,
       actor
     );
 
     const gatewayDetails = await getGatewayDetails(connection);
 
-    return listHCVaultSecretPaths(namespace, connection, gatewayV2Service, mountPath, gatewayDetails);
+    return new HcVaultClient(connection, { gatewayConnectionService }).listSecretPaths(
+      namespace,
+      mountPath,
+      gatewayDetails
+    );
   };
 
   const $importVaultSecretsPreservingStructure = async ({
@@ -643,11 +633,11 @@ export const externalMigrationServiceFactory = ({
     keepVaultStructure: boolean;
     auditLogInfo: AuditLogInfo;
   }) => {
-    const connection = (await appConnectionService.validateAppConnectionUsageById(
-      AppConnection.HCVault,
+    const connection = await connectionAccessService.connectForProject<THCVaultConnection>(
+      AppConnectionProvider.HCVault,
       { connectionId, projectId },
       actor
-    )) as THCVaultConnection;
+    );
 
     if (!vaultSecretPaths.length) {
       throw new BadRequestError({ message: "At least one Vault secret path is required" });
@@ -657,12 +647,10 @@ export const externalMigrationServiceFactory = ({
 
     assertVaultPathsWithinMount({ mountPath, vaultSecretPaths: uniqueVaultSecretPaths });
 
-    const secretsPerPath = await getHCVaultSecretsForPaths(
+    const secretsPerPath = await new HcVaultClient(connection, { gatewayConnectionService }).getSecretsForPaths(
       vaultNamespace,
       mountPath,
-      uniqueVaultSecretPaths,
-      connection,
-      gatewayV2Service
+      uniqueVaultSecretPaths
     );
 
     if (keepVaultStructure) {
@@ -772,12 +760,15 @@ export const externalMigrationServiceFactory = ({
     authType?: string;
     connectionId: string;
   }) => {
-    const connection = await appConnectionService.connectAppConnectionById<THCVaultConnection>(
-      AppConnection.HCVault,
+    const connection = await connectionAccessService.connect<THCVaultConnection>(
+      AppConnectionProvider.HCVault,
       connectionId,
       actor
     );
-    return getHCVaultAuthMounts(namespace, authType as HCVaultAuthType, connection, gatewayV2Service);
+    return new HcVaultClient(connection, { gatewayConnectionService }).listAuthMounts(
+      namespace,
+      authType as HCVaultAuthType
+    );
   };
 
   const getVaultKubernetesAuthRoles = async ({
@@ -791,12 +782,12 @@ export const externalMigrationServiceFactory = ({
     mountPath: string;
     connectionId: string;
   }) => {
-    const connection = await appConnectionService.connectAppConnectionById<THCVaultConnection>(
-      AppConnection.HCVault,
+    const connection = await connectionAccessService.connect<THCVaultConnection>(
+      AppConnectionProvider.HCVault,
       connectionId,
       actor
     );
-    return getHCVaultKubernetesAuthRoles(namespace, mountPath, connection, gatewayV2Service);
+    return new HcVaultClient(connection, { gatewayConnectionService }).listKubernetesAuthRoles(namespace, mountPath);
   };
 
   const getVaultKubernetesRoles = async ({
@@ -810,12 +801,12 @@ export const externalMigrationServiceFactory = ({
     mountPath: string;
     connectionId: string;
   }) => {
-    const connection = await appConnectionService.connectAppConnectionById<THCVaultConnection>(
-      AppConnection.HCVault,
+    const connection = await connectionAccessService.connect<THCVaultConnection>(
+      AppConnectionProvider.HCVault,
       connectionId,
       actor
     );
-    return getHCVaultKubernetesRoles(namespace, mountPath, connection, gatewayV2Service);
+    return new HcVaultClient(connection, { gatewayConnectionService }).listKubernetesRoles(namespace, mountPath);
   };
 
   const getVaultDatabaseRoles = async ({
@@ -829,12 +820,12 @@ export const externalMigrationServiceFactory = ({
     mountPath: string;
     connectionId: string;
   }) => {
-    const connection = await appConnectionService.connectAppConnectionById<THCVaultConnection>(
-      AppConnection.HCVault,
+    const connection = await connectionAccessService.connect<THCVaultConnection>(
+      AppConnectionProvider.HCVault,
       connectionId,
       actor
     );
-    return getHCVaultDatabaseRoles(namespace, mountPath, connection, gatewayV2Service);
+    return new HcVaultClient(connection, { gatewayConnectionService }).listDatabaseRoles(namespace, mountPath);
   };
 
   const getVaultLdapRoles = async ({
@@ -848,30 +839,29 @@ export const externalMigrationServiceFactory = ({
     mountPath: string;
     connectionId: string;
   }) => {
-    const connection = await appConnectionService.connectAppConnectionById<THCVaultConnection>(
-      AppConnection.HCVault,
+    const connection = await connectionAccessService.connect<THCVaultConnection>(
+      AppConnectionProvider.HCVault,
       connectionId,
       actor
     );
-    return getHCVaultLdapRoles(namespace, mountPath, connection, gatewayV2Service);
+    return new HcVaultClient(connection, { gatewayConnectionService }).listLdapRoles(namespace, mountPath);
   };
 
   // ─── Doppler In-Platform Migration ──────────────────────────────────────────
 
-  // CASL is enforced inside connectAppConnectionById for project- or org-scoped connections.
   const getDopplerConnection = (connectionId: string, actor: TActorContext) =>
-    appConnectionService.connectAppConnectionById<TDopplerConnection>(AppConnection.Doppler, connectionId, actor);
+    connectionAccessService.connect<TDopplerConnection>(AppConnectionProvider.Doppler, connectionId, actor);
 
   const getDopplerConnectionForImport = (connectionId: string, projectId: string, actor: TActorContext) =>
-    appConnectionService.validateAppConnectionUsageById(
-      AppConnection.Doppler,
+    connectionAccessService.connectForProject<TDopplerConnection>(
+      AppConnectionProvider.Doppler,
       { connectionId, projectId },
       actor
-    ) as Promise<TDopplerConnection>;
+    );
 
   const getDopplerProjects = async ({ connectionId, actor }: { connectionId: string; actor: TActorContext }) => {
     const appConnection = await getDopplerConnection(connectionId, actor);
-    return listDopplerProjects(appConnection);
+    return new DopplerClient(appConnection).listProjects();
   };
 
   const getDopplerEnvironments = async ({
@@ -884,7 +874,7 @@ export const externalMigrationServiceFactory = ({
     actor: TActorContext;
   }) => {
     const appConnection = await getDopplerConnection(connectionId, actor);
-    return listDopplerEnvironments(appConnection, projectSlug);
+    return new DopplerClient(appConnection).listEnvironments(projectSlug);
   };
 
   const getDopplerConfigs = async ({
@@ -897,7 +887,7 @@ export const externalMigrationServiceFactory = ({
     actor: TActorContext;
   }) => {
     const appConnection = await getDopplerConnection(connectionId, actor);
-    return listDopplerConfigs(appConnection, projectSlug);
+    return new DopplerClient(appConnection).listConfigs(projectSlug);
   };
 
   const importDopplerSecrets = async ({
@@ -912,7 +902,7 @@ export const externalMigrationServiceFactory = ({
   }: TImportDopplerSecretsDTO) => {
     const appConnection = await getDopplerConnectionForImport(connectionId, targetProjectId, actor);
 
-    const dopplerSecrets = await getDopplerSecrets(appConnection, dopplerProject, dopplerEnvironment);
+    const dopplerSecrets = await new DopplerClient(appConnection).getSecrets(dopplerProject, dopplerEnvironment);
 
     try {
       const secretOperation = await secretService.createManySecretsRaw({

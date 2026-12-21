@@ -1,7 +1,5 @@
 import { OrgPermissionSubjects } from "@app/context/OrgPermissionContext/types";
 import { ProjectPermissionSub } from "@app/context/ProjectPermissionContext/types";
-import { ProjectType } from "@app/hooks/api/projects/types";
-import type { TPermission, TProjectPermission } from "@app/hooks/api/roles/types";
 import {
   convertCaslConditionToFormOperator,
   convertFormOperatorToCaslCondition,
@@ -12,13 +10,16 @@ import {
   rolePermission2Form,
   RoleTemplates,
   type TFormSchema
-} from "@app/pages/project/RoleDetailsBySlugPage/components/ProjectRoleModifySection.utils";
+} from "@app/helpers/projectRolePermissions";
+import { ProjectType } from "@app/hooks/api/projects/types";
+import type { TPermission, TProjectPermission } from "@app/hooks/api/roles/types";
 
 import {
   ACTION_ALLOWED_CONDITIONS,
   AGENT_VAULT_SUBJECTS,
   APPROVAL_SUBJECTS,
   CERT_MANAGER_SUBJECTS,
+  IAC_SUBJECTS,
   KMS_KEY_SUBJECTS,
   ORG_SUBJECTS,
   type PermissionSubject,
@@ -46,6 +47,7 @@ const ALL_PROJECT_SUBJECTS = [
   ...CERT_MANAGER_SUBJECTS,
   ...SECRET_SCANNING_SUBJECTS,
   ...AGENT_VAULT_SUBJECTS,
+  ...IAC_SUBJECTS,
   ...APPROVAL_SUBJECTS
 ];
 
@@ -292,7 +294,7 @@ export const projectToApi = (permissions: RolePermissions): TProjectPermission[]
           ...Object.fromEntries(rule.actions.map((action) => [action, true])),
           ...(isConditionalSubjects(subject as Parameters<typeof isConditionalSubjects>[0])
             ? { inverted: rule.inverted, conditions: rule.conditions }
-            : {})
+            : rule.inverted && { inverted: true })
         }))
       ])
     ) as TFormSchema["permissions"]

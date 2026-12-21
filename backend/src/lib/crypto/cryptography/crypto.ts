@@ -424,6 +424,7 @@ const cryptographyFactory = () => {
       createPublicKey: crypto.createPublicKey,
       createPrivateKey: crypto.createPrivateKey,
       privateDecrypt: crypto.privateDecrypt,
+      publicEncrypt: crypto.publicEncrypt,
       getRandomValues: crypto.getRandomValues,
       randomUUID: crypto.randomUUID,
       // The same object as node:crypto's webcrypto.subtle, but DOM-typed: @peculiar/x509 expects DOM

@@ -81,7 +81,7 @@ describe("getMicrosoftAutoenrollmentUnsupportedReason", () => {
         withCa(internalCa("EC_prime256v1"))
       )
     ).resolves.toBe(
-      "Profile 'web' has no default key algorithm, so Windows requests RSA 2048 keys, but its certificate authority's ECDSA P256 key cannot sign that request. Use a certificate authority with an RSA key, or set the profile's default key algorithm."
+      "Profile 'web' has no default key algorithm, so Windows requests RSA 2048 keys, but its certificate authority has an ECDSA P256 key, and Microsoft Autoenrollment requires both to be the same key type. Use a certificate authority with an RSA key, or set the profile's default key algorithm."
     );
   });
 
@@ -92,7 +92,7 @@ describe("getMicrosoftAutoenrollmentUnsupportedReason", () => {
         withCa(internalCa("RSA_4096"))
       )
     ).resolves.toBe(
-      "Profile 'web' asks Windows for ECDSA P384 keys, but its certificate authority's RSA 4096 key cannot sign that request. Use a certificate authority with an elliptic curve key, or change the profile's default key algorithm."
+      "Profile 'web' asks Windows for ECDSA P384 keys, but its certificate authority has an RSA 4096 key, and Microsoft Autoenrollment requires both to be the same key type. Use a certificate authority with an elliptic curve key, or change the profile's default key algorithm."
     );
   });
 

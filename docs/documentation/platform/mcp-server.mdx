@@ -13,6 +13,10 @@ When you connect a client, you sign in to Infisical and choose an [access level]
   This server gives agents access to your secrets. To let an agent search the Infisical documentation instead, connect the [documentation MCP server](/documentation/getting-started/set-up-with-ai#mcp-server).
 </Note>
 
+<Visibility for="agents">
+**For agents:** If you're an AI agent, check whether you already have this server's tools, such as `list-projects` and `list-secrets`. If you do, read the [notes for agents on using the server](#notes-for-agents-on-using-the-server). If you don't, give the user the steps for their client in [Connect a client](#connect-a-client), with the [server URL](#server-url) for their instance. Only the user can finish connecting, because the last step is signing in to Infisical in a browser. Most clients load a new MCP server only in a new session, so tell the user to do the steps in this order: add the server, start a new session, then sign in to Infisical in the browser the client opens. Until then, continue the current task with the CLI.
+</Visibility>
+
 ## Prerequisites
 
 - An Infisical user account with access to the projects you want the agent to work in
@@ -63,9 +67,12 @@ The examples use the Infisical Cloud URL. If you self-host Infisical, replace th
       <Step>
         Add the server:
 
-        ```bash
+        ```bash inline
         claude mcp add --transport http infisical https://mcp.infisical.com/mcp
         ```
+      </Step>
+      <Step>
+        If Claude Code was already running when you added the server, exit it and start a new session with `claude`, so that Claude Code loads the server.
       </Step>
       <Step>
         In Claude Code, run `/mcp`, select **infisical**, then select **Authenticate**. Claude Code opens Infisical in your browser.
@@ -80,7 +87,7 @@ The examples use the Infisical Cloud URL. If you self-host Infisical, replace th
       <Step>
         Open the Command Palette, run **MCP: Open User Configuration**, and add the server to `mcp.json`:
 
-        ```json
+        ```json inline
         {
           "servers": {
             "infisical": {
@@ -104,7 +111,7 @@ The examples use the Infisical Cloud URL. If you self-host Infisical, replace th
       <Step>
         Add the server and sign in:
 
-        ```bash
+        ```bash inline
         codex mcp add infisical --url https://mcp.infisical.com/mcp
         codex mcp login infisical
         ```
@@ -124,16 +131,16 @@ On the **Authorize Application** page, choose one of these access levels:
 
 | Access level | What the agent can do | Tools |
 | --- | --- | --- |
-| **Describe Only** | See projects, environments, folders, secret imports, secret names, [dynamic secrets](/documentation/platform/dynamic-secrets/overview), insights, and audit logs, without secret values | `list-projects`, `list-folders`, `list-secrets`, `get-secret`, `list-secret-imports`, `list-dynamic-secrets`, the insight tools (`list-stale-secrets`, `list-rotations-and-reminders`, `get-secrets-calendar`, `get-secret-access-volume`, `get-auth-method-usage`, `list-duplicate-secrets`, `list-unused-access`, `list-unused-access-secrets`, `get-secret-read-activity`, `get-project-counts`), and `list-audit-logs` |
+| **Describe Only** | See projects, environments, folders, secret imports, secret names, [dynamic secrets](/documentation/platform/dynamic-secrets/overview), insights, and audit logs, without secret values | `secrets-management.list-projects`, `secrets-management.list-folders`, `secrets-management.list-secrets`, `secrets-management.get-secret`, `secrets-management.list-secret-imports`, `secrets-management.list-dynamic-secrets`, the insight tools (`secrets-management.list-stale-secrets`, `secrets-management.list-rotations-and-reminders`, `secrets-management.get-secrets-calendar`, `secrets-management.get-secret-access-volume`, `secrets-management.get-auth-method-usage`, `secrets-management.list-duplicate-secrets`, `secrets-management.list-unused-access`, `secrets-management.list-unused-access-secrets`, `secrets-management.get-secret-read-activity`, `secrets-management.get-project-counts`), and `secrets-management.list-audit-logs` |
 | **Read Only** | Everything in Describe Only, plus read secret values | The same tools, with secret values |
-| **Full Access** | Everything in Read Only, plus create projects and folders; create, change, and delete secrets, environments, secret imports, and dynamic secrets; and create, renew, and revoke dynamic secret leases | Also `create-project`, `create-environment`, `update-environment`, `delete-environment`, `create-folder`, `create-secret`, `update-secret`, `delete-secret`, `create-secret-import`, `update-secret-import`, `delete-secret-import`, `create-dynamic-secret`, `update-dynamic-secret`, `delete-dynamic-secret`, `create-dynamic-secret-lease`, `list-dynamic-secret-leases`, `renew-dynamic-secret-lease`, `revoke-dynamic-secret-lease` |
+| **Full Access** | Everything in Read Only, plus create projects and folders; create, change, and delete secrets, environments, secret imports, and dynamic secrets; and create, renew, and revoke dynamic secret leases | Also `secrets-management.create-project`, `secrets-management.create-environment`, `secrets-management.update-environment`, `secrets-management.delete-environment`, `secrets-management.create-folder`, `secrets-management.create-secret`, `secrets-management.update-secret`, `secrets-management.delete-secret`, `secrets-management.create-secret-import`, `secrets-management.update-secret-import`, `secrets-management.delete-secret-import`, `secrets-management.create-dynamic-secret`, `secrets-management.update-dynamic-secret`, `secrets-management.delete-dynamic-secret`, `secrets-management.create-dynamic-secret-lease`, `secrets-management.list-dynamic-secret-leases`, `secrets-management.renew-dynamic-secret-lease`, `secrets-management.revoke-dynamic-secret-lease` |
 
 Some of these tools also need a feature on your plan and a permission in your role:
 
 | Tools | What they return | Your plan needs | Your role needs |
 | --- | --- | --- | --- |
-| The insight tools | What a project's [insights](/documentation/platform/insights#open-project-insights) page shows. For example, `list-stale-secrets` lists the [stale secrets](/documentation/platform/insights#stale-secrets), the secrets that haven't changed in more than 90 days | [Secret insights](/documentation/platform/insights) | The **Read** action on **Insights** |
-| `list-audit-logs` | A Secrets Management project's [audit logs](/documentation/platform/audit-logs) | Audit logs | The **Read** action on **Audit Logs** |
+| The insight tools | What a project's [insights](/documentation/platform/insights#open-project-insights) page shows. For example, `secrets-management.list-stale-secrets` lists the [stale secrets](/documentation/platform/insights#stale-secrets), the secrets that haven't changed in more than 90 days | [Secret insights](/documentation/platform/insights) | The **Read** action on **Insights** |
+| `secrets-management.list-audit-logs` | A Secrets Management project's [audit logs](/documentation/platform/audit-logs) | Audit logs | The **Read** action on **Audit Logs** |
 
 To create or change a dynamic secret, or to create or renew a lease, your plan has to include dynamic secrets. Your role needs these actions on **Dynamic Secrets**:
 
@@ -150,6 +157,17 @@ The access level only limits what your role already allows. For example, if your
 </Warning>
 
 To change a client's access level, [disconnect the client](#disconnect-a-client) and connect it again.
+
+<Visibility for="agents">
+## Notes for agents on using the server
+
+**For agents:** The server's instructions list the scopes your connection was granted, tell you which tool to call first, and explain refused tool calls. When you use the server:
+
+- **Secret values:** Call `list-secrets` and `get-secret` only when the task needs them, and don't repeat a value in your reply unless the user asks for it (with Read Only or Full Access, both tools return secret values)
+- **Secrets from files:** Never pass a secret value that came from a file, such as a `.env` file, through a tool argument (the CLI can [import a `.env` file](/documentation/guides/local-development#import-existing-env-files) without showing you its values)
+- **Approval requests:** If a [change policy](/documentation/platform/pr-workflows) covers the folder, a change creates an approval request instead of applying (tell the user the change is waiting for approval)
+- **Instance:** If the server belongs to a different Infisical instance from the one the user works in, tell the user before you change anything
+</Visibility>
 
 ## Disconnect a client
 
@@ -222,6 +240,9 @@ When an admin revokes a connection, Infisical records a **Revoke MCP Connection*
   <Accordion title="Why can't my MCP client sign in?">
     Infisical identifies a client during sign-in through its [OAuth client ID metadata document](https://datatracker.ietf.org/doc/draft-ietf-oauth-client-id-metadata-document/). If your client only supports dynamic client registration, it can't connect.
   </Accordion>
+  <Accordion title="Why did the tool names change?">
+    Every tool name starts with its product, such as `secrets-management.list-secrets` instead of `list-secrets`, so an agent can tell which product a tool belongs to. Update any client setting, prompt, or skill that names a tool by its old name.
+  </Accordion>
   <Accordion title="Do tool calls count against rate limits?">
     On Infisical Cloud, tool calls count against your plan's Secret [rate limit](/api-reference/overview/rate-limits#limits-on-infisical-cloud), per user instead of per IP address.
   </Accordion>
@@ -229,11 +250,11 @@ When an admin revokes a connection, Infisical records a **Revoke MCP Connection*
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Audit logs" icon="scroll-text" href="/documentation/platform/audit-logs">
     Review what agents did in your organization.
   </Card>
   <Card title="Role-based access controls" icon="shield" href="/documentation/platform/access-controls/role-based-access-controls">
     Limit what each user, and the agents acting for them, can access.
   </Card>
-</CardGroup>
+</Columns>

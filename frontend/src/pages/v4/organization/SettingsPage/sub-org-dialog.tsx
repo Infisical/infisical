@@ -137,7 +137,7 @@ export const SubOrgDialog = ({
           </form>
           <DialogFooter>
             <Button
-              variant="outline"
+              variant="ghost"
               disabledReason={
                 pending
                   ? `Wait for the sub-organization to ${current ? "save" : "be created"}`

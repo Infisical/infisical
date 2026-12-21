@@ -23,7 +23,8 @@ import {
   DeleteOrgMembershipDTO,
   OrgUser,
   RenameUserDTO,
-  TokenVersion,
+  TListMySessionsDTO,
+  TMySessionsPage,
   TOrgUserAccess,
   TUserDeletionEligibility,
   TWorkspaceUser,
@@ -422,15 +423,17 @@ export const useGetMyIp = () => {
   });
 };
 
-export const useGetMySessions = () => {
+export const useGetMySessions = ({ offset, limit }: TListMySessionsDTO) => {
   return useQuery({
-    queryKey: userKeys.mySessions,
+    queryKey: userKeys.mySessionsList({ offset, limit }),
     queryFn: async () => {
-      const { data } = await apiRequest.get<TokenVersion[]>("/api/v2/users/me/sessions");
+      const { data } = await apiRequest.get<TMySessionsPage>("/api/v2/users/me/sessions", {
+        params: { offset, limit }
+      });
 
       return data;
     },
-    enabled: true
+    placeholderData: (previousData) => previousData
   });
 };
 
@@ -463,7 +466,11 @@ export const useEnrollMfa = () => {
             name?: string;
           }
     ) => {
-      await apiRequest.post("/api/v2/users/me/mfa/enroll", dto);
+      const { data } = await apiRequest.post<{ activationMfaSessionId: string }>(
+        "/api/v2/users/me/mfa/enroll",
+        dto
+      );
+      return data;
     },
     onSuccess() {
       queryClient.invalidateQueries({ queryKey: userKeys.getUser });
@@ -480,11 +487,20 @@ export const useEnrollMfa = () => {
 export const useActivateMfa = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ selectedMfaMethod }: { selectedMfaMethod?: MfaMethod }) => {
+    // Callers report a failure in their own words: the factor was set up, only enabling failed.
+    meta: { skipErrorToast: true },
+    mutationFn: async ({
+      selectedMfaMethod,
+      mfaSessionId
+    }: {
+      selectedMfaMethod?: MfaMethod;
+      mfaSessionId?: string;
+    }) => {
       const { data } = await apiRequest.post<{ user: unknown; recoveryCodes: string[] }>(
         "/api/v2/users/me/mfa/activate",
         {
-          selectedMfaMethod
+          selectedMfaMethod,
+          ...(mfaSessionId ? { mfaSessionId } : {})
         }
       );
 

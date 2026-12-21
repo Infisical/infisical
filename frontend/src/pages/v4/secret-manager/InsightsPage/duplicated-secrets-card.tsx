@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import {
   Accordion,
   AccordionContent,
@@ -19,89 +19,128 @@ import type {
   TDuplicatedSecretEntry,
   TDuplicatedSecretGroup
 } from "@app/hooks/api/secretInsights/types";
+import { useCollapsedRows } from "@app/hooks/useCollapsedRows";
 
 import { errorMessage, failed } from "../../access/toast";
+import { ShowMoreFooter } from "../../components/show-more-footer";
+import { showingStatus } from "../../components/showing-status";
 import { useV4Adapter } from "../../data/adapters";
 import { overviewLink, plural, updatesIn } from "./insights.utils";
 
 const DuplicateGroups = ({
   orgId,
   projectId,
-  groups
+  groups,
+  badges
 }: {
   orgId: string;
   projectId: string;
   groups: TDuplicatedSecretGroup[];
-}) => (
-  <Accordion type="multiple">
-    {groups.map((group, groupIndex) => {
-      const locations = new Set(
-        group.secrets.map((secret) => `${secret.environment.slug}:${secret.secretPath}`)
-      ).size;
-      const value = `group-${groupIndex}`;
-      return (
-        <AccordionItem key={value} value={value}>
-          <AccordionTrigger>
-            <Inline gap={8} justify="between" wrap={false}>
-              <InlineGrow>{group.secrets.length} secrets share an identical value</InlineGrow>
-              <InlineItem shrink={false}>
-                <Badge tone="soft">{plural(locations, "location")}</Badge>
-              </InlineItem>
-            </Inline>
-          </AccordionTrigger>
-          <AccordionContent>
-            <DataTable<TDuplicatedSecretEntry>
-              label={`Secrets in duplicate group ${groupIndex + 1}`}
-              rows={group.secrets}
-              getRowId={(entry) => `${entry.key}:${entry.environment.slug}:${entry.secretPath}`}
-              rowLabel={(entry) => entry.key}
-              stackBelow={480}
-              columns={[
-                {
-                  id: "key",
-                  header: "Secret Key",
-                  primary: true,
-                  grow: true,
-                  mono: true,
-                  wrap: true,
-                  text: (entry) => entry.key,
-                  render: (entry) => (
-                    <RowLink
-                      link={overviewLink(orgId, projectId, {
-                        secretPath: entry.secretPath,
-                        environments: [entry.environment.slug]
-                      })}
-                    >
-                      {entry.key}
-                    </RowLink>
-                  )
-                },
-                {
-                  id: "environment",
-                  header: "Environment",
-                  width: 160,
-                  stack: "meta",
-                  text: (entry) => entry.environment.name,
-                  render: (entry) => <Badge tone="info">{entry.environment.name}</Badge>
-                },
-                {
-                  id: "path",
-                  header: "Path",
-                  grow: true,
-                  minWidth: 120,
-                  mono: true,
-                  wrap: true,
-                  text: (entry) => entry.secretPath,
-                  render: (entry) => entry.secretPath
-                }
-              ]}
-            />
-          </AccordionContent>
-        </AccordionItem>
-      );
-    })}
-  </Accordion>
-);
+  badges?: ReactNode;
+}) => {
+  const [open, setOpen] = useState<string[]>([]);
+  const items = useMemo(
+    () =>
+      groups.map((group, groupIndex) => ({
+        group,
+        groupIndex,
+        value: `group-${groupIndex}`
+      })),
+    [groups]
+  );
+  const {
+    rows: shown,
+    paged,
+    canShowMore,
+    canShowFewer,
+    showMore,
+    showFewer
+  } = useCollapsedRows(items, { isKept: (item) => open.includes(item.value) });
+
+  return (
+    <Card
+      title="Duplicated Secrets"
+      badges={badges}
+      footer={
+        paged ? (
+          <ShowMoreFooter
+            status={showingStatus(shown.length, items.length, "duplicate groups")}
+            onShowMore={canShowMore ? showMore : undefined}
+            onShowFewer={canShowFewer ? showFewer : undefined}
+          />
+        ) : undefined
+      }
+    >
+      <Accordion type="multiple" value={open} onValueChange={setOpen}>
+        {shown.map(({ group, groupIndex, value }) => {
+          const locations = new Set(
+            group.secrets.map((secret) => `${secret.environment.slug}:${secret.secretPath}`)
+          ).size;
+          return (
+            <AccordionItem key={value} value={value}>
+              <AccordionTrigger>
+                <Inline gap={8} justify="between" wrap={false}>
+                  <InlineGrow>{group.secrets.length} secrets share an identical value</InlineGrow>
+                  <InlineItem shrink={false}>
+                    <Badge tone="soft">{plural(locations, "location")}</Badge>
+                  </InlineItem>
+                </Inline>
+              </AccordionTrigger>
+              <AccordionContent>
+                <DataTable<TDuplicatedSecretEntry>
+                  label={`Secrets in duplicate group ${groupIndex + 1}`}
+                  rows={group.secrets}
+                  getRowId={(entry) => `${entry.key}:${entry.environment.slug}:${entry.secretPath}`}
+                  rowLabel={(entry) => entry.key}
+                  stackBelow={480}
+                  columns={[
+                    {
+                      id: "key",
+                      header: "Secret Key",
+                      primary: true,
+                      grow: true,
+                      mono: true,
+                      wrap: true,
+                      text: (entry) => entry.key,
+                      render: (entry) => (
+                        <RowLink
+                          link={overviewLink(orgId, projectId, {
+                            secretPath: entry.secretPath,
+                            environments: [entry.environment.slug]
+                          })}
+                        >
+                          {entry.key}
+                        </RowLink>
+                      )
+                    },
+                    {
+                      id: "environment",
+                      header: "Environment",
+                      width: 160,
+                      stack: "meta",
+                      text: (entry) => entry.environment.name,
+                      render: (entry) => <Badge tone="info">{entry.environment.name}</Badge>
+                    },
+                    {
+                      id: "path",
+                      header: "Path",
+                      grow: true,
+                      minWidth: 120,
+                      mono: true,
+                      wrap: true,
+                      text: (entry) => entry.secretPath,
+                      render: (entry) => entry.secretPath
+                    }
+                  ]}
+                />
+              </AccordionContent>
+            </AccordionItem>
+          );
+        })}
+      </Accordion>
+    </Card>
+  );
+};
 
 const DetectionStatus = ({
   migrationStatus,
@@ -203,14 +242,13 @@ export const DuplicatedSecretsCard = ({
     );
   else if (groups.length === 0)
     body = <EmptyState size="sm" icon="check-c" title="No duplicated secrets found" />;
-  else body = <DuplicateGroups orgId={orgId} projectId={projectId} groups={groups} />;
 
   const refresh = updatesIn(data?.remainingTtl);
+  const badges = refresh && blindIndexEnabled ? <Badge tone="soft">{refresh}</Badge> : undefined;
+  if (!body)
+    return <DuplicateGroups orgId={orgId} projectId={projectId} groups={groups} badges={badges} />;
   return (
-    <Card
-      title="Duplicated Secrets"
-      badges={refresh && blindIndexEnabled ? <Badge tone="soft">{refresh}</Badge> : undefined}
-    >
+    <Card title="Duplicated Secrets" badges={badges}>
       {body}
     </Card>
   );

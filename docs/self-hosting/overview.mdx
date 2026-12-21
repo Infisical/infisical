@@ -14,13 +14,13 @@ You can self-host Infisical instead of using Infisical Cloud. This keeps your da
   - **Flexibility:** You choose where Infisical runs (air-gapped bare metal, Kubernetes, or cloud VMs) and how its networking is set up
 </Accordion>
 
-Before you begin, check the [hardware requirements](/self-hosting/configuration/requirements) for your expected load. If you need Enterprise features such as SSO or gateways, see [Enterprise licensing](/self-hosting/ee).
+Before you begin, check the [hardware requirements](/self-hosting/configuration/requirements) for your expected load. Some features, such as SSO and gateways, require a [license](/self-hosting/ee).
 
 ## Get started
 
 Pick the platform you already run:
 
-<CardGroup cols={3}>
+<Columns cols={3}>
   <Card title="Docker" icon="/images/integrations/logos/docker.png" href="/self-hosting/deployment-options/standalone-infisical">
     Run Infisical as a single Docker container.
   </Card>
@@ -39,13 +39,13 @@ Pick the platform you already run:
   <Card title="GCP" icon="/images/integrations/logos/google-cloud.svg" href="/self-hosting/deployment-options/gcp-native">
     Deploy Infisical on Google Cloud with GKE, Cloud SQL, and Memorystore.
   </Card>
-</CardGroup>
+</Columns>
 
 ## Configure
 
 Configure the instance after it's running:
 
-<CardGroup cols={3}>
+<Columns cols={3}>
   <Card title="Environment variables" icon="list" href="/self-hosting/configuration/envars">
     Configure a self-hosted Infisical instance with environment variables.
   </Card>
@@ -64,13 +64,13 @@ Configure the instance after it's running:
   <Card title="Session log storage" icon="hard-drive" href="/self-hosting/guides/session-log-storage">
     Set up the Amazon S3 bucket that stores Agent Vault session logs for every organization on your instance.
   </Card>
-</CardGroup>
+</Columns>
 
 ## Operate
 
 Upgrade, secure, and monitor a running instance:
 
-<CardGroup cols={3}>
+<Columns cols={3}>
   <Card title="Server admin console" icon="sliders-horizontal" href="/documentation/platform/admin-panel/server-admin">
     Configure instance-wide settings and manage users from the Server Console.
   </Card>
@@ -92,7 +92,7 @@ Upgrade, secure, and monitor a running instance:
   <Card title="Migrate Mongo to PostgreSQL" icon="database" href="/self-hosting/guides/mongo-to-postgres">
     Move a self-hosted Infisical instance from MongoDB to PostgreSQL.
   </Card>
-</CardGroup>
+</Columns>
 
 ## Common questions
 

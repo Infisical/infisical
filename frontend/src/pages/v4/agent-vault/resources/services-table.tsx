@@ -10,6 +10,7 @@ import {
   AlertDialogTitle
 } from "@infisical/cipher/ui/alert-dialog";
 import { Badge } from "@infisical/cipher/ui/badge";
+import { Button } from "@infisical/cipher/ui/button";
 import {
   DataTable,
   type DataTableColumn,
@@ -17,136 +18,174 @@ import {
 } from "@infisical/cipher/ui/data-table";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@infisical/cipher/ui/dropdown-menu";
 import { Icon } from "@infisical/cipher/ui/icon";
-import { Inline } from "@infisical/cipher/ui/layout";
-import { Meta } from "@infisical/cipher/ui/text";
+import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { Tooltip, TooltipText } from "@infisical/cipher/ui/tooltip";
-import { Link } from "@tanstack/react-router";
+import { useNavigate, useParams } from "@tanstack/react-router";
 import { UnlinkIcon } from "lucide-react";
 
 import {
-  displayHostPattern,
-  hostPatternOf,
-  SERVICE_TYPE_LABELS
-} from "@app/components/agent-vault/service-sheet/serviceSchema";
-import { allResourcesSearch } from "@app/helpers/agentVaultResourceView";
-import {
-  AgentVaultCredentialType,
-  AgentVaultOauthStatus,
-  AgentVaultServiceType
-} from "@app/hooks/api/agentVault/enums";
-import type { TAgentVaultBundleRef, TAgentVaultService } from "@app/hooks/api/agentVault/types";
+  ORG_CONNECTION_LABELS,
+  OrgConnection,
+  orgConnectionOf,
+  orgConnectionReasonOf
+} from "@app/components/agent-vault/serviceConnection";
+import { AgentVaultCredentialType, AgentVaultVariableScope } from "@app/hooks/api/agentVault/enums";
+import type {
+  TAgentVaultBundleRef,
+  TAgentVaultDirectGrantCounts,
+  TAgentVaultService
+} from "@app/hooks/api/agentVault/types";
 
 import { failed, saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
-import { targetOf } from "./agent-vault-utils";
-import { OAuthStatusBadge } from "./service-oauth";
-import { DateCell, ServiceIcon } from "./shared";
+import { AppAvailabilityBadge, BadgeList, ServiceNameCell, serviceMedia } from "./shared";
 
 import css from "./resources.module.css";
 
-const detailRoute = v4Path(
-  "/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/$accessBundleId"
-);
-const HOSTS_SHOWN = 2;
-const BUNDLES_SHOWN = 2;
-
 export type TListedService = TAgentVaultService & {
   accessBundles?: TAgentVaultBundleRef[];
+  isGranted?: boolean;
+  directGrantCounts?: TAgentVaultDirectGrantCounts;
+  accessCounts?: TAgentVaultDirectGrantCounts;
 };
 
-const Overflow = ({ shown, hidden }: { shown: ReactNode; hidden: string[] }) => (
-  <Inline gap={4} align="center" wrap={false}>
-    {shown}
-    {hidden.length > 0 && (
-      <Tooltip content={hidden.join(", ")}>
-        <Meta tabIndex={0}>+{hidden.length}</Meta>
-      </Tooltip>
-    )}
-  </Inline>
-);
+const EmptyCell = () => <span className={css.mutedText}>&mdash;</span>;
 
-const Target = ({ service }: { service: TAgentVaultService }) => {
-  if (service.type === AgentVaultServiceType.Http) {
-    const hosts = displayHostPattern(service.hostPattern).split(", ");
-    const shown = hosts.slice(0, HOSTS_SHOWN).join(", ");
+const countLabel = (count: number, one: string, many: string) =>
+  `${count} ${count === 1 ? one : many}`;
+
+// Everyone who can use the service, whether granted directly or through a bundle.
+const AccessCell = ({ service }: { service: TListedService }) => {
+  // The API leaves the counts out for whoever can't manage members, who can still see the bundles.
+  if (!service.accessCounts) {
+    const bundles = service.accessBundles ?? [];
+    if (!bundles.length) return <EmptyCell />;
     return (
-      <Overflow
-        shown={
-          <Meta mono title={shown}>
-            {shown}
-          </Meta>
-        }
-        hidden={hosts.slice(HOSTS_SHOWN)}
+      <BadgeList
+        label={`Access bundles with ${service.name}`}
+        caption="Access bundles"
+        items={bundles.map((bundle) => ({ id: bundle.id, name: bundle.name, icon: "package" }))}
       />
     );
   }
-  const target =
-    service.type === AgentVaultServiceType.Mcp
-      ? service.serverUrl.replace(/^https:\/\//i, "")
-      : targetOf(service);
+  const { users, groups, machineIdentities } = service.accessCounts;
+  const total = users + groups + machineIdentities;
+  if (!total) return <EmptyCell />;
+  const breakdown = [
+    { key: "users", count: users, label: countLabel(users, "user", "users") },
+    { key: "groups", count: groups, label: countLabel(groups, "group", "groups") },
+    {
+      key: "identities",
+      count: machineIdentities,
+      label: countLabel(machineIdentities, "machine identity", "machine identities")
+    }
+  ].filter(({ count }) => count > 0);
   return (
-    <Meta mono title={targetOf(service)}>
-      {target}
-    </Meta>
-  );
-};
-
-const SetupBadge = ({
-  service,
-  onSetUp
-}: {
-  service: TAgentVaultService;
-  onSetUp: (service: TAgentVaultService) => void;
-}) => {
-  const { personalValues } = service;
-  if (!personalValues) return null;
-  const isMissingScopes = personalValues.fields.some(
-    (field) => field.oauth?.status === AgentVaultOauthStatus.NeedsAdditionalScopes
-  );
-  const needsAttention = !personalValues.isConfigured || isMissingScopes;
-  let label = "Configured";
-  if (!personalValues.isConfigured) label = "Requires setup";
-  else if (isMissingScopes) label = "Missing scopes";
-  return (
-    <Badge
-      tone={needsAttention ? "warn" : "soft"}
-      icon={needsAttention ? "alert" : "check-c"}
-      asChild
-    >
-      <button
-        type="button"
-        onClick={(event) => {
-          event.stopPropagation();
-          onSetUp(service);
-        }}
-      >
-        {label}
-      </button>
-    </Badge>
-  );
-};
-
-const OAuthAttention = ({ service }: { service: TAgentVaultService }) => {
-  const { credential } = service;
-  if (
-    credential.type !== AgentVaultCredentialType.OAuth ||
-    !credential.status ||
-    credential.status === AgentVaultOauthStatus.Connected
-  )
-    return null;
-  if (!credential.variable) return <OAuthStatusBadge status={credential.status} />;
-  return (
+    // Above the row's click cover, so the breakdown still shows on hover in a row that opens a sheet.
     <TooltipText
-      content={`Uses the ${credential.variable.key} variable. Authorize it on the Variables page.`}
+      data-row-interactive
+      content={
+        <Stack gap={2}>
+          {breakdown.map(({ key, label }) => (
+            <span key={key}>{label}</span>
+          ))}
+          <span className={css.mutedText}>Directly or through an access bundle</span>
+        </Stack>
+      }
     >
-      <OAuthStatusBadge status={credential.status} />
+      {countLabel(total, "member", "members")}
     </TooltipText>
   );
 };
 
+const ORG_CONNECTION_BADGES = {
+  [OrgConnection.Connected]: { tone: "ok", icon: "check-c" },
+  [OrgConnection.MissingScopes]: { tone: "warn", icon: "alert" },
+  [OrgConnection.NeedsReauthorization]: { tone: "bad", icon: "alert-c" },
+  [OrgConnection.NotConnected]: { tone: "warn", icon: "alert-c" }
+} as const;
+
+export const OrgConnectionBadge = ({
+  connection,
+  reason
+}: {
+  connection: keyof typeof ORG_CONNECTION_BADGES;
+  reason?: string;
+}) => {
+  const { tone, icon } = ORG_CONNECTION_BADGES[connection];
+  return (
+    <Badge tone={tone} icon={icon} reason={reason}>
+      {ORG_CONNECTION_LABELS[connection]}
+    </Badge>
+  );
+};
+
+const OrgConnectionCell = ({
+  service,
+  projectId,
+  canManage,
+  onEdit
+}: {
+  service: TAgentVaultService;
+  projectId: string;
+  canManage: boolean;
+  onEdit: (service: TAgentVaultService) => void;
+}) => {
+  const navigate = useNavigate();
+  const { orgId } = useParams({ strict: false });
+  const connection = orgConnectionOf(service);
+  const reason = orgConnectionReasonOf(service, connection);
+  if (connection === OrgConnection.EachMember || connection === OrgConnection.Passthrough)
+    return (
+      <TooltipText content={reason}>
+        <span className={css.mutedText}>{ORG_CONNECTION_LABELS[connection]}</span>
+      </TooltipText>
+    );
+  if (connection === OrgConnection.Connected) return <OrgConnectionBadge connection={connection} />;
+
+  const { credential } = service;
+  const isVariable =
+    credential.type === AgentVaultCredentialType.OAuth && credential.source === "variable";
+  // Without the variable (hidden from whoever can't read variables) or the right to edit, there's nothing to press.
+  if (!canManage || (isVariable && !credential.variable))
+    return <OrgConnectionBadge connection={connection} reason={reason} />;
+
+  const fix = () => {
+    if (isVariable && orgId) {
+      navigate({
+        to: v4Path("/organizations/$orgId/projects/agent-vault/$projectId/variables"),
+        params: { orgId, projectId },
+        search: { selectedTab: AgentVaultVariableScope.Global }
+      });
+      return;
+    }
+    onEdit(service);
+  };
+  const button = (
+    <Button
+      variant="outline"
+      size="xs"
+      icon="link"
+      onClick={(event) => {
+        event.stopPropagation();
+        fix();
+      }}
+    >
+      {connection === OrgConnection.NotConnected ? "Connect" : "Reconnect"}
+    </Button>
+  );
+  if (connection === OrgConnection.MissingScopes)
+    return (
+      <Inline gap={8} align="center" wrap={false}>
+        <OrgConnectionBadge connection={connection} reason={reason} />
+        {button}
+      </Inline>
+    );
+  return <Tooltip content={reason}>{button}</Tooltip>;
+};
+
 export const ServicesTable = ({
-  orgId,
   projectId,
   accessBundleId,
   services,
@@ -157,10 +196,10 @@ export const ServicesTable = ({
   empty,
   pagination,
   onEdit,
-  onSetUp,
-  fromAllView = false
+  marksAppAvailability = false,
+  canManageAccess = false,
+  onOpen
 }: {
-  orgId: string;
   projectId: string;
   accessBundleId?: string;
   services: readonly TListedService[];
@@ -171,127 +210,74 @@ export const ServicesTable = ({
   empty: ReactNode;
   pagination?: ReactNode;
   onEdit: (service: TAgentVaultService) => void;
-  onSetUp: (service: TAgentVaultService) => void;
-  fromAllView?: boolean;
+  /** Set once an MCP gateway has connected, so the MCP services apps can't use through it say so. */
+  marksAppAvailability?: boolean;
+  // True for whoever can grant a service on its own.
+  canManageAccess?: boolean;
+  // Opens a service's details and access when its row is clicked. Without it, rows don't open.
+  onOpen?: (service: TListedService) => void;
 }) => {
   const resources = useV4Adapter("agentVaultResources");
   const deleteService = resources.useDeleteService(projectId);
   const removeService = resources.useRemoveAccessBundleService(projectId);
   const [removing, setRemoving] = useState<TListedService>();
+  // On a bundle's page a row leaves the bundle rather than deleting the service.
   const isBundle = Boolean(accessBundleId);
-
-  const renderNameBadges = (service: TListedService) => (
-    <>
-      <OAuthAttention service={service} />
-      <SetupBadge service={service} onSetUp={onSetUp} />
-    </>
-  );
 
   const columns: DataTableColumn<TListedService>[] = [
     {
       id: "name",
-      header: "Name",
+      header: "Service",
       primary: true,
       sortable: true,
       grow: true,
       minWidth: 240,
       text: (service) => service.name,
+      media: serviceMedia,
       render: (service) => (
-        <Inline gap={8} align="center" wrap={false}>
-          <ServiceIcon hostPattern={hostPatternOf(service)} serviceType={service.type} />
-          <span title={service.name} className={css.name}>
-            {service.name}
-          </span>
-          {service.description && (
-            <Meta mono={false} title={service.description} className={css.description}>
-              {service.description}
-            </Meta>
-          )}
-        </Inline>
+        <ServiceNameCell service={service} onOpen={onOpen && (() => onOpen(service))} />
       ),
-      badges: renderNameBadges
+      badges: marksAppAvailability
+        ? (service) => <AppAvailabilityBadge service={service} />
+        : undefined
     },
     {
-      id: "type",
-      header: "Type",
-      sortable: true,
-      width: 112,
-      dropFirst: true,
-      render: (service) => <span>{SERVICE_TYPE_LABELS[service.type]}</span>
+      id: "connection",
+      header: "Connection",
+      width: 248,
+      render: (service) => (
+        <OrgConnectionCell
+          service={service}
+          projectId={projectId}
+          canManage={canManage}
+          onEdit={onEdit}
+        />
+      )
     },
     {
-      id: "target",
-      header: "Target",
-      sortable: isBundle,
-      width: 240,
-      render: (service) => <Target service={service} />
-    },
-    ...(isBundle
-      ? []
-      : [
-          {
-            id: "accessBundles",
-            header: "Access bundles",
-            width: 200,
-            render: (service: TListedService) => {
-              const bundles = service.accessBundles ?? [];
-              if (!bundles.length) return null;
-              return (
-                <Overflow
-                  shown={bundles.slice(0, BUNDLES_SHOWN).map((bundle) => (
-                    <Badge key={bundle.id} tone="outline" asChild>
-                      <Link
-                        to={detailRoute}
-                        params={{ orgId, projectId, accessBundleId: bundle.id }}
-                        search={fromAllView ? allResourcesSearch : undefined}
-                        onClick={(event) => event.stopPropagation()}
-                      >
-                        {bundle.name}
-                      </Link>
-                    </Badge>
-                  ))}
-                  hidden={bundles.slice(BUNDLES_SHOWN).map((bundle) => bundle.name)}
-                />
-              );
-            }
-          } satisfies DataTableColumn<TListedService>
-        ]),
-    {
-      id: "createdAt",
-      header: "Created",
-      sortable: true,
-      width: 128,
-      dropFirst: true,
-      render: (service) => <DateCell value={service.createdAt} />
+      id: "access",
+      header: "Access",
+      width: 200,
+      render: (service) => <AccessCell service={service} />
     }
   ];
 
   const rowActions: DataTableRowActions<TListedService> = {
     menuLabel: "Service options",
-    inline: canManage
-      ? [
-          {
-            label: "Edit service",
-            icon: "pencil",
-            onSelect: onEdit
-          }
-        ]
-      : undefined,
-    menuDisabledReason: (service) =>
-      canManage || service.personalValues ? undefined : "Only admins can change services",
+    menuDisabledReason: () =>
+      canManage || canManageAccess ? undefined : "Only admins can change services",
     renderMenu: (service) => (
       <>
-        {service.personalValues && (
-          <DropdownMenuItem onSelect={() => onSetUp(service)}>
-            <Icon name="key" />
-            {service.personalValues.isConfigured
-              ? "Update my personal values"
-              : "Set up my personal values"}
+        {/* The details sheet holds both editing and access, so one item opens it. */}
+        {onOpen && (
+          <DropdownMenuItem onSelect={() => onOpen(service)}>
+            <Icon name="settings" />
+            Manage service
           </DropdownMenuItem>
         )}
         {canManage && (
           <>
-            {service.personalValues && <DropdownMenuSeparator />}
+            {onOpen && <DropdownMenuSeparator />}
             <DropdownMenuItem variant="destructive" onSelect={() => setRemoving(service)}>
               {isBundle ? <Icon icon={UnlinkIcon} /> : <Icon name="trash" />}
               {isBundle ? "Remove from bundle" : "Delete service"}
@@ -330,8 +316,8 @@ export const ServicesTable = ({
             </AlertDialogTitle>
             <AlertDialogDescription>
               {isBundle
-                ? "Sessions on this bundle lose the service at the next proxy poll. It stays in the project, and members who can't reach it through another bundle lose their personal values for it."
-                : "It leaves every access bundle it's in, agents lose the credential at the next proxy poll, and members' personal values for it are deleted. This cannot be undone."}
+                ? "Sessions on this bundle lose the service at the next proxy poll. It stays in the project, and members who can't reach it another way lose their personal values for it."
+                : "It leaves every access bundle it's in, its direct grants are revoked, agents lose the credential at the next proxy poll, and members' personal values for it are deleted. This cannot be undone."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

@@ -1,3 +1,4 @@
+import { SmbClient, SmbConnectionMethod, TSmbConnectionConfig } from "@app/domains/platform/app-connections/ce/module";
 import {
   TRotationFactory,
   TRotationFactoryCheckActiveCredentials,
@@ -8,11 +9,6 @@ import {
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-types";
 import { BadRequestError } from "@app/lib/errors";
 import { changeWindowsPassword, SmbRpcConfig, verifyWindowsCredentials } from "@app/lib/smb-rpc";
-import {
-  executeSmbWithPotentialGateway,
-  SmbConnectionMethod,
-  TSmbConnectionConfig
-} from "@app/services/app-connection/smb";
 
 import { generatePassword } from "../shared/utils";
 import { WindowsLocalAccountRotationMethod } from "./windows-local-account-rotation-schemas";
@@ -26,14 +22,14 @@ export const windowsLocalAccountRotationFactory: TRotationFactory<
   TWindowsLocalAccountRotationWithConnection,
   TWindowsLocalAccountRotationGeneratedCredentials,
   TWindowsLocalAccountRotationInput["temporaryParameters"]
-> = (secretRotation, _appConnectionDAL, _dataKeyService, gatewayV2Service, gatewayPoolService) => {
+> = (secretRotation, _connectionAccessService, gatewayConnectionService, gatewayRoutingService) => {
   const { connection, parameters, secretsMapping, activeIndex } = secretRotation;
   const { username, passwordRequirements, rotationMethod = WindowsLocalAccountRotationMethod.LoginAsRoot } = parameters;
 
   let resolvedConnection: typeof connection | undefined;
   const getResolvedConnection = async () => {
     if (!resolvedConnection) {
-      const effectiveGatewayId = await gatewayPoolService.resolveEffectiveGatewayId({
+      const effectiveGatewayId = await gatewayRoutingService.resolveEffectiveGatewayId({
         gatewayId: connection.gatewayId,
         gatewayPoolId: connection.gatewayPoolId
       });
@@ -59,9 +55,7 @@ export const windowsLocalAccountRotationFactory: TRotationFactory<
       }
     };
 
-    await executeSmbWithPotentialGateway(
-      verifyConfig,
-      gatewayV2Service,
+    await new SmbClient(verifyConfig, { gatewayConnectionService }).executeWithPotentialGateway(
       async (targetHost, targetPort, targetAddress) => {
         await verifyWindowsCredentials(
           targetHost,
@@ -120,9 +114,7 @@ export const windowsLocalAccountRotationFactory: TRotationFactory<
       connectConfig.credentials.domain = undefined;
     }
 
-    await executeSmbWithPotentialGateway(
-      connectConfig,
-      gatewayV2Service,
+    await new SmbClient(connectConfig, { gatewayConnectionService }).executeWithPotentialGateway(
       async (targetHost, targetPort, targetAddress) => {
         const configWithProxiedHost: SmbRpcConfig = {
           ...smbConfig,

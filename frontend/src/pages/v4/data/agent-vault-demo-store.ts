@@ -1,7 +1,16 @@
-import { AgentVaultServiceType, isNativeServiceType } from "@app/hooks/api/agentVault/enums";
+import { MCP_APP_MAP } from "@app/helpers/agentVaultMcpApps";
+import {
+  AgentVaultServiceType,
+  AgentVaultSessionSource,
+  AgentVaultSessionStatus,
+  isNativeServiceType
+} from "@app/hooks/api/agentVault/enums";
 import type {
   TAgentVaultAccessBundleListItem,
+  TAgentVaultAllowedApps,
+  TAgentVaultGrantTarget,
   TAgentVaultHook,
+  TAgentVaultMcpGateway,
   TAgentVaultMember,
   TAgentVaultProxy,
   TAgentVaultService,
@@ -9,7 +18,8 @@ import type {
   TAgentVaultSkill,
   TAgentVaultSkillFile,
   TAgentVaultSkillVersion,
-  TAgentVaultVariable
+  TAgentVaultVariable,
+  TUpdateAgentVaultAllowedAppsDTO
 } from "@app/hooks/api/agentVault/types";
 
 import { createFixtureStore } from "./fixture-store";
@@ -26,11 +36,14 @@ export type TDemoBundle = {
 };
 
 export type TDemoSkill = {
-  skill: Omit<TAgentVaultSkill, "accessBundles">;
+  skill: Omit<TAgentVaultSkill, "accessBundles" | "isGranted">;
   versions: (TAgentVaultSkillVersion & { files: TAgentVaultSkillFile[] })[];
 };
 
 export type TDemoHook = Omit<TAgentVaultHook, "projectId" | "usedBy">;
+
+// The stored allowed-apps row: null until an admin first saves, which lets every app connect.
+export type TDemoAllowedApps = { apps: Record<string, boolean>; allowOtherApps: boolean };
 
 export type TDemoProject = {
   bundles: TDemoBundle[];
@@ -39,8 +52,14 @@ export type TDemoProject = {
   variables: TAgentVaultVariable[];
   skills: TDemoSkill[];
   proxies: TAgentVaultProxy[];
+  mcpGateways: TAgentVaultMcpGateway[];
   sessions: TAgentVaultSession[];
+  allowedApps: TDemoAllowedApps | null;
+  // The members of each service and skill granted on its own, by demoGrantKey.
+  directGrants: Record<string, TAgentVaultMember[]>;
 };
+
+export const demoGrantKey = ({ type, id }: TAgentVaultGrantTarget) => `${type}:${id}`;
 
 type TDemoState = { projects: Record<string, TDemoProject>; counter: number };
 
@@ -51,7 +70,10 @@ const EMPTY_PROJECT: TDemoProject = {
   variables: [],
   skills: [],
   proxies: [],
-  sessions: []
+  mcpGateways: [],
+  sessions: [],
+  allowedApps: null,
+  directGrants: {}
 };
 
 export const agentVaultDemoStore = createFixtureStore<TDemoState>({ projects: {}, counter: 100 });
@@ -102,4 +124,55 @@ export const demoBundleListItem = (
       .filter((service) => Boolean(service.personalValues && !service.personalValues.isConfigured))
       .map((service) => ({ id: service.id, name: service.name }))
   };
+};
+
+const DEMO_KNOWN_APPS = Object.entries(MCP_APP_MAP).map(([key, { name }]) => ({ key, name }));
+
+// The server's rule: an app with no switch of its own, including one recognized after the row was saved, follows
+// Other apps.
+export const isDemoAppAllowed = (config: TDemoAllowedApps | null, key: string | null) => {
+  if (!config) return true;
+  if (key !== null && key in config.apps) return config.apps[key];
+  return config.allowOtherApps;
+};
+
+export const demoAllowedApps = (project: TDemoProject): TAgentVaultAllowedApps => ({
+  apps: DEMO_KNOWN_APPS.map(({ key, name }) => ({
+    key,
+    name,
+    allowed: isDemoAppAllowed(project.allowedApps, key)
+  })),
+  allowOtherApps: project.allowedApps?.allowOtherApps ?? true
+});
+
+// The first save stores every known app, so turning Other apps off later never blocks one of them. A save revokes the
+// active app sessions of every app it blocks.
+export const updateDemoAllowedApps = (
+  projectId: string,
+  { apps, allowOtherApps }: TUpdateAgentVaultAllowedAppsDTO
+) => {
+  const revokedAt = new Date().toISOString();
+  updateDemoProject(projectId, (project) => {
+    const current = project.allowedApps ?? {
+      apps: Object.fromEntries(DEMO_KNOWN_APPS.map(({ key }) => [key, true])),
+      allowOtherApps: true
+    };
+    const next = {
+      apps: { ...current.apps, ...apps },
+      allowOtherApps: allowOtherApps ?? current.allowOtherApps
+    };
+    return {
+      ...project,
+      allowedApps: next,
+      sessions: project.sessions.map((session) =>
+        session.source === AgentVaultSessionSource.App &&
+        session.status === AgentVaultSessionStatus.Active &&
+        session.client &&
+        !isDemoAppAllowed(next, session.client.key)
+          ? { ...session, status: AgentVaultSessionStatus.Revoked, revokedAt }
+          : session
+      )
+    };
+  });
+  return demoAllowedApps(demoProject(agentVaultDemoStore.get(), projectId));
 };

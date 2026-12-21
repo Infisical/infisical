@@ -7,6 +7,7 @@ import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table
 import { DateRangePicker, type DateRangePreset } from "@infisical/cipher/ui/date-range-picker";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { RowButton } from "@infisical/cipher/ui/row-link";
 import { Select } from "@infisical/cipher/ui/select";
 import { Meta, StatusText } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
@@ -18,6 +19,7 @@ import {
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 import { hostPatternCovers } from "@app/helpers/agentVaultHostPattern";
+import { mcpAppLabel } from "@app/helpers/agentVaultMcpApps";
 import { canManageAgentVaultServices } from "@app/helpers/agentVaultPermissions";
 import {
   isInfisicalLogHost,
@@ -74,10 +76,13 @@ import {
   type TLogRange
 } from "./session-logs";
 
+import css from "./session-logs-panel.module.css";
+
 const FILTER_SEARCH_STEP = 5000;
 const EMPTY_PAGE_STEP = 5;
 const UPLOAD_RECHECK_MS = 15_000;
-const ROW_HEIGHT = 48;
+// Cipher's default row height. The table is told it so the scroll math here and its virtual rows share one number.
+const ROW_HEIGHT = 40;
 const MIN_TABLE_HEIGHT = 320;
 const MAX_TIMEOUT_MS = 2 ** 31 - 1;
 const WALK_AHEAD_ROWS = 30;
@@ -237,14 +242,23 @@ const upstreamOf = (record: TAgentVaultSessionLogRecord) =>
 const hostLabelOf = (record: TAgentVaultSessionLogRecord) =>
   isNativeSessionLogRecord(record) && record.service ? record.service : record.host;
 
-const truncate = {
-  minWidth: 0,
-  overflow: "hidden",
-  textOverflow: "ellipsis",
-  whiteSpace: "nowrap"
-} as const;
+// How the request arrived, when not through the forward proxy. A value this frontend doesn't know yet is shown as
+// written.
+const VIA_LABELS: Record<string, string> = {
+  "mcp-gateway": "MCP gateway"
+};
 
-const LOG_COLUMNS: DataTableColumn<TAgentVaultSessionLogRecord>[] = [
+// A request an app made through an MCP gateway says so, and which app, on hover: every row of such a session
+// is the same, so it isn't repeated in the row itself.
+const requestOriginOf = ({ via, client }: TAgentVaultSessionLogRecord) =>
+  [
+    via ? `Through the ${VIA_LABELS[via] ?? via}` : null,
+    client ? `From ${mcpAppLabel(client)}` : null
+  ].filter((line): line is string => Boolean(line));
+
+const logColumns = (
+  setOpened: (record: TAgentVaultSessionLogRecord) => void
+): DataTableColumn<TAgentVaultSessionLogRecord>[] => [
   {
     id: "time",
     header: "Time",
@@ -266,8 +280,8 @@ const LOG_COLUMNS: DataTableColumn<TAgentVaultSessionLogRecord>[] = [
     primary: true,
     width: 200,
     text: (record) => hostLabelOf(record),
-    render: (record) => (
-      <Inline gap={8} align="center" wrap={false} style={{ minWidth: 0 }}>
+    render: (record) => {
+      const icon = (
         <ServiceIcon
           hostPattern={
             isSessionEndpoint(record.decision) || isInfisicalLogHost(record)
@@ -276,9 +290,23 @@ const LOG_COLUMNS: DataTableColumn<TAgentVaultSessionLogRecord>[] = [
           }
           serviceType={record.serviceType}
         />
-        <span style={truncate}>{hostLabelOf(record)}</span>
-      </Inline>
-    )
+      );
+      const origin = requestOriginOf(record);
+      return (
+        <Inline gap={8} align="center" wrap={false} style={{ minWidth: 0 }}>
+          {origin.length ? (
+            <Tooltip content={origin.join(". ")}>
+              <span role="img" aria-label={origin.join(". ")}>
+                {icon}
+              </span>
+            </Tooltip>
+          ) : (
+            icon
+          )}
+          <RowButton onClick={() => setOpened(record)}>{hostLabelOf(record)}</RowButton>
+        </Inline>
+      );
+    }
   },
   {
     id: "request",
@@ -378,7 +406,8 @@ export const SessionLogsPanel = ({
     canAddService ? (bundle?.id ?? "") : ""
   );
   const columns = useMemo(() => {
-    if (!canAddService || !bundle?.id || !bundleDetail) return LOG_COLUMNS;
+    const base = logColumns(setOpened);
+    if (!canAddService || !bundle?.id || !bundleDetail) return base;
     const covered = bundleDetail.services.flatMap((service) =>
       "hostPattern" in service ? service.hostPattern.split(",").map((host) => host.trim()) : []
     );
@@ -411,7 +440,7 @@ export const SessionLogsPanel = ({
           </Tooltip>
         ) : null
     };
-    return [...LOG_COLUMNS, addColumn];
+    return [...base, addColumn];
   }, [canAddService, bundle, bundleDetail]);
   const [search, setSearch] = useState("");
   const [tableRef, tableHeight] = useFillHeight<HTMLDivElement>();
@@ -877,7 +906,11 @@ export const SessionLogsPanel = ({
 
       {liveState && (
         <Inline gap={8} align="center" wrap={false} role="status" style={{ minWidth: 0 }}>
-          <Badge tone={LIVE_STATE[liveState].tone} dot>
+          <Badge
+            tone={LIVE_STATE[liveState].tone}
+            dot
+            className={liveState === "live" ? css.liveBadge : undefined}
+          >
             {LIVE_STATE[liveState].label}
           </Badge>
           <Meta
@@ -920,7 +953,6 @@ export const SessionLogsPanel = ({
               columns={columns}
               getRowId={sessionLogRecordKey}
               rowLabel={(record) => `${sessionLogMethodLabel(record)} ${hostLabelOf(record)}`}
-              onRowActivate={setOpened}
               loading={isOpening}
               refreshing={isStillSearching || isStillLoading}
               virtual

@@ -158,6 +158,8 @@ Both automatic types reissue the certificate exactly as it is. To change the sub
 | **PEM** | NGINX, Apache, Docker, load balancers — separate files for cert, chain, and key |
 | **PKCS12** | Java apps, Windows IIS, mobile apps — single encrypted file with password |
 
+Certificates with a [composite](/documentation/platform/pki/reference/pqc-algorithms) certificate anywhere in their chain export only as PEM.
+
 ## Revocation
 
 Revoke a certificate when it's compromised or no longer needed. Specify a [reason code](https://datatracker.ietf.org/doc/html/rfc5280#section-5.3.1) (key compromise, superseded, etc.).
@@ -166,13 +168,13 @@ If a [revocation policy](/documentation/platform/pki/applications/approvals#revo
 
 Revoked certificates are added to the issuing CA's [CRL](/documentation/platform/pki/ca/crl-distribution). Verify revocation status:
 
-```bash
+```bash inline
 openssl verify -crl_check -CAfile chain.pem -CRLfile crl.pem cert.pem
 ```
 
 ## What's next?
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Renewal" icon="rotate-cw" href="/documentation/platform/pki/applications/certificate-renewal">
     Renew a certificate and change its properties at the same time.
   </Card>
@@ -188,4 +190,4 @@ openssl verify -crl_check -CAfile chain.pem -CRLfile crl.pem cert.pem
   <Card title="Enrollment Methods" icon="log-in" href="/documentation/platform/pki/applications/enrollment-methods/overview">
     Configure how certificates are requested.
   </Card>
-</CardGroup>
+</Columns>

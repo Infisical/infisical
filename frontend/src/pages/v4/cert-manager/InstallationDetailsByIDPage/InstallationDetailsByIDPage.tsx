@@ -26,6 +26,7 @@ import {
   ProjectPermissionPkiCertificateInstallationActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
+import { getCertValidUntilBadgeDetails } from "@app/helpers/certificateTable";
 import {
   PkiCertificateFileFormatLabels,
   PkiInstallationLocationType,
@@ -34,7 +35,6 @@ import {
   type TPkiInstallationCert,
   WindowsCertificateStoreLabels
 } from "@app/hooks/api/pkiDiscovery/types";
-import { getCertValidUntilBadgeDetails } from "@app/pages/cert-manager/CertificatesPage/components/CertificatesTable.utils";
 
 import { saved } from "../../access/toast";
 import { AccessRestricted, Muted, projectPermission, RESTRICTED } from "../../access/ui";
@@ -47,6 +47,7 @@ import {
   DeleteInstallationDialog,
   installationName,
   isHostFileInstallation,
+  isKubernetesSecretInstallation,
   isStoreInstallation,
   KeystorePasswordDialog,
   KeystoreStatusBadge,
@@ -71,7 +72,16 @@ const detailItems = (installation: TPkiInstallation) => {
   const endpoint = locationDetails.fqdn || locationDetails.ipAddress;
   const isHostFile = isHostFileInstallation(installation);
   const isStore = isStoreInstallation(installation);
+  const isKubernetesSecret = isKubernetesSecretInstallation(installation);
   const items: (readonly [string, React.ReactNode])[] = [["Name", installation.name || dash]];
+  if (isKubernetesSecret)
+    items.push(
+      ["Cluster", locationDetails.clusterName || dash],
+      ["Cluster ID", <code key="cluster-id">{locationDetails.clusterId}</code>],
+      ["Namespace", <code key="namespace">{locationDetails.namespace}</code>],
+      ["Secret", <code key="secret">{locationDetails.secretName}</code>],
+      ["Connection", installation.connection?.name || dash]
+    );
   if (isStore)
     items.push(
       ["Host", locationDetails.hostname || dash],
@@ -111,7 +121,7 @@ const detailItems = (installation: TPkiInstallation) => {
       );
     items.push(["Keystore password", password]);
   }
-  if (endpoint && !isHostFile && !isStore)
+  if (endpoint && !isHostFile && !isStore && !isKubernetesSecret)
     items.push([
       "Endpoint",
       <code key="endpoint">{`${endpoint}${locationDetails.port ? `:${locationDetails.port}` : ""}`}</code>

@@ -1,4 +1,6 @@
-import { getKmipServerAltNameType, kmipServerHostnamesOrIpsField } from "./kmip-fns";
+import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
+
+import { getKmipServerAltNameType, kmipKeyAlgorithmField, kmipServerHostnamesOrIpsField } from "./kmip-fns";
 
 describe("getKmipServerAltNameType", () => {
   test.each([
@@ -29,5 +31,30 @@ describe("kmipServerHostnamesOrIpsField", () => {
 
   test("rejects an entry a certificate cannot carry", () => {
     expect(kmipServerHostnamesOrIpsField.safeParse("kmip.example.com, admin@example.com").success).toBe(false);
+  });
+});
+
+describe("kmipKeyAlgorithmField", () => {
+  it("accepts the key algorithms KMIP accepted before composite keys", () => {
+    [CertKeyAlgorithm.RSA_2048, CertKeyAlgorithm.ECDSA_P384, CertKeyAlgorithm.ML_DSA_65].forEach((keyAlgorithm) =>
+      expect(kmipKeyAlgorithmField.safeParse(keyAlgorithm).success).toBe(true)
+    );
+  });
+
+  it("refuses composite keys", () => {
+    const result = kmipKeyAlgorithmField.safeParse(CertKeyAlgorithm.MLDSA65_RSA3072_PSS_SHA512);
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0].message).toMatch(/can't use composite ML-DSA keys/);
+  });
+
+  it("keeps zod's message for a value that is not a composite key", () => {
+    const result = kmipKeyAlgorithmField.safeParse("RSA_2047");
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0].message).not.toMatch(/composite/);
+  });
+
+  it("lists no composite key in the schema's allowed values", () => {
+    expect(kmipKeyAlgorithmField.options).not.toContain(CertKeyAlgorithm.MLDSA65_RSA3072_PSS_SHA512);
+    expect(kmipKeyAlgorithmField.options).toContain(CertKeyAlgorithm.ML_DSA_65);
   });
 });

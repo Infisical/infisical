@@ -1,8 +1,9 @@
 import { AccessScope } from "@app/db/schemas";
-import { Actor } from "@app/domains/lib/actor-context";
+import { Actor, TPrivilegeHolderKind } from "@app/domains/lib/actor-context";
 
 import { Privilege } from "../models/privilege";
 import { TPrivilegeStore } from "../services/dependencies";
+import { TGrantSeeder } from "./grant-fixture";
 
 export type TPrivilegeStoreFixture = {
   store: TPrivilegeStore;
@@ -14,6 +15,8 @@ export type TPrivilegeStoreFixture = {
   newUser: () => Promise<string>;
   // Written the way the folder-permission service writes one.
   addFolderGrant: (input: { projectId: string; actor: Actor; name: string }) => Promise<string>;
+  // Memberships and groups that decide whether a privilege's holder still reaches its project.
+  seed: TGrantSeeder;
 };
 
 const readSecrets = [{ subject: "secrets", action: ["read"] }];
@@ -82,6 +85,7 @@ export const privilegeStoreContract = (name: string, makeFixture: () => Promise<
 
       // Assert
       expect(listed.map((privilege) => privilege.id)).toEqual([own.id]);
+      expect(await store.countForActor({ projectId, actor: identity })).toBe(1);
       expect(hidden).toBeNull();
       expect(named?.id).toBe(folderGrantId);
       expect((await store.findById(folderGrantId))?.folderId).not.toBeNull();
@@ -130,6 +134,40 @@ export const privilegeStoreContract = (name: string, makeFixture: () => Promise<
       expect(saved.isTemporary).toBe(true);
       expect(saved.temporaryAccessEndTime?.toISOString()).toBe("2030-01-01T01:00:00.000Z");
       expect((await store.findById(stored.id))?.name).toBe("renamed");
+    });
+
+    test("should leave expired temporary privileges out of the count", async () => {
+      // Setup
+      const { store, newProject } = await makeFixture();
+      const { projectId, userId } = await newProject();
+      const actor = Actor.user(userId);
+      const base = { projectId, actor, rules: readSecrets };
+      await store.insert(Privilege.create({ ...base, name: "permanent", isTemporary: false }));
+      await store.insert(
+        Privilege.create({
+          ...base,
+          name: "live",
+          isTemporary: true,
+          temporaryRange: "1h",
+          temporaryAccessStartTime: new Date(Date.now() - 30 * 60 * 1000)
+        })
+      );
+      await store.insert(
+        Privilege.create({
+          ...base,
+          name: "expired",
+          isTemporary: true,
+          temporaryRange: "1h",
+          temporaryAccessStartTime: new Date(Date.now() - 2 * 60 * 60 * 1000)
+        })
+      );
+
+      // Action
+      const count = await store.countForActor({ projectId, actor });
+
+      // Assert
+      expect(count).toBe(2);
+      expect(await store.listForActor({ projectId, actor })).toHaveLength(3);
     });
 
     test("should delete a privilege once and report nothing the second time", async () => {
@@ -227,6 +265,52 @@ export const privilegeStoreContract = (name: string, makeFixture: () => Promise<
 
       // Assert
       expect(deleted).toBe(2);
+    });
+
+    test("should delete only the privileges whose holder no longer reaches the project directly or through a group", async () => {
+      // Setup
+      const { store, newProject, addFolderGrant, seed } = await makeFixture();
+      const { orgId, projectId: unreached, userId, identityId } = await newProject();
+      const { projectId: direct } = await newProject({ orgId });
+      const { projectId: viaGroup } = await newProject({ orgId });
+      const { projectId: otherOrgProject } = await newProject();
+      const user = Actor.user(userId);
+      const identity = Actor.identity(identityId);
+      await seed.membership({ scope: AccessScope.Project, orgId, projectId: direct, actor: { userId } });
+      const group = await seed.group({ orgId });
+      await seed.groupMember({ groupId: group.id, userId });
+      await seed.groupMember({ groupId: group.id, identityId });
+      await seed.membership({ scope: AccessScope.Project, orgId, projectId: viaGroup, actor: { groupId: group.id } });
+      const grant = (actor: Actor<TPrivilegeHolderKind>, inProject: string, privilegeName: string) =>
+        store.insert(
+          Privilege.create({ projectId: inProject, actor, name: privilegeName, rules: readSecrets, isTemporary: false })
+        );
+      const gone = [await grant(user, unreached, "unreached"), await grant(identity, unreached, "identity-unreached")];
+      const folderGrantId = await addFolderGrant({ projectId: unreached, actor: user, name: "folder" });
+      const kept = [
+        await grant(user, direct, "direct"),
+        await grant(user, viaGroup, "via-group"),
+        await grant(identity, viaGroup, "identity-via-group"),
+        await grant(user, otherOrgProject, "other-org")
+      ];
+
+      // Action
+      const deleted = await store.deleteUnreachableForActorsInOrgs({
+        orgIds: [orgId],
+        userIds: [userId],
+        identityIds: [identityId]
+      });
+
+      // Assert
+      expect(deleted).toBe(3);
+      for (const privilege of [...gone, { id: folderGrantId }]) {
+        // eslint-disable-next-line no-await-in-loop
+        expect(await store.findById(privilege.id)).toBeNull();
+      }
+      for (const privilege of kept) {
+        // eslint-disable-next-line no-await-in-loop
+        expect(await store.findById(privilege.id)).not.toBeNull();
+      }
     });
   });
 };

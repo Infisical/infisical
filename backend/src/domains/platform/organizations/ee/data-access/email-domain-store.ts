@@ -1,6 +1,7 @@
 import { TableName, TEmailDomains } from "@app/db/schemas";
 import { toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
+import { orgTreeIds } from "@app/lib/knex";
 
 import { EmailDomain, EmailDomainStatus } from "../models/email-domain";
 import { TEmailDomainStore } from "../services/dependencies";
@@ -60,6 +61,19 @@ export class EmailDomainStore implements TEmailDomainStore {
     }
   }
 
+  async countInOrgTree(rootOrgId: string, options?: TReadOptions): Promise<number> {
+    try {
+      const reader = this.connection.reader(options);
+      const result = (await reader(TableName.EmailDomains)
+        .whereIn("orgId", orgTreeIds(reader, rootOrgId))
+        .count({ count: "*" })
+        .first()) as { count?: string | number } | undefined;
+      return toCount(result?.count);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "CountEmailDomainsInOrgTree" });
+    }
+  }
+
   async isOrgAuthEnforced(orgId: string, options?: TReadOptions): Promise<boolean> {
     try {
       const row = (await this.connection
@@ -69,6 +83,47 @@ export class EmailDomainStore implements TEmailDomainStore {
       return Boolean(row?.authEnforced);
     } catch (error) {
       throw new DatabaseError({ error, name: "FindOrgAuthEnforced" });
+    }
+  }
+
+  async listOrgManagementFlags(
+    orgIds: string[],
+    options?: TReadOptions
+  ): Promise<{ id: string; scimEnabled: boolean; authEnforced: boolean }[]> {
+    if (!orgIds.length) return [];
+    try {
+      const rows = (await this.connection
+        .reader(options)(TableName.Organization)
+        .whereIn("id", orgIds)
+        .select("id", "scimEnabled", "authEnforced")) as {
+        id: string;
+        scimEnabled?: boolean | null;
+        authEnforced?: boolean | null;
+      }[];
+      return rows.map((row) => ({
+        id: row.id,
+        scimEnabled: Boolean(row.scimEnabled),
+        authEnforced: Boolean(row.authEnforced)
+      }));
+    } catch (error) {
+      throw new DatabaseError({ error, name: "ListOrgManagementFlags" });
+    }
+  }
+
+  async isDomainVerifiedByAny(
+    { domain, orgIds }: { domain: string; orgIds: string[] },
+    options?: TReadOptions
+  ): Promise<boolean> {
+    if (!orgIds.length) return false;
+    try {
+      const row = await this.connection
+        .reader(options)<TEmailDomains>(TableName.EmailDomains)
+        .where({ domain, status: EmailDomainStatus.Verified })
+        .whereIn("orgId", orgIds)
+        .first("id");
+      return Boolean(row);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "IsDomainVerifiedByAny" });
     }
   }
 

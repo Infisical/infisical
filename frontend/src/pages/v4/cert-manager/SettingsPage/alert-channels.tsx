@@ -30,6 +30,7 @@ import { isValidEmail } from "@app/helpers/email";
 import {
   ADD_MENU_CHANNEL_TYPES,
   ALERT_CHANNEL_TYPE_LABELS,
+  ALERT_RESOURCE_TYPES_WITH_APPROVER_RECIPIENTS,
   AlertChannelType,
   AlertPrincipalType,
   channelFormSchema,
@@ -47,7 +48,7 @@ import {
 } from "@app/hooks/api/workflowIntegrations/types";
 
 import { useOrgId, useOrgPermission } from "../../access/permissions";
-import { failed, saved } from "../../access/toast";
+import { failed, saved, warned } from "../../access/toast";
 import { ProviderIcon } from "../../components/provider-icon";
 import { useV4Adapter } from "../../data/adapters";
 import { useUpgradeGate } from "../../license";
@@ -173,6 +174,7 @@ export type TRecipientGroup = { id: string; name: string };
 const GROUP_PREFIX = "group:";
 
 const PROJECT_PRINCIPALS: string[] = [
+  AlertPrincipalType.Approvers,
   AlertPrincipalType.ProjectMembers,
   AlertPrincipalType.ProjectAdmins
 ];
@@ -184,6 +186,7 @@ const EmailRecipientsField = ({
   members,
   projectId,
   projectRecipients,
+  approverRecipients,
   allowEmailAddresses = true,
   groupOptions,
   scope
@@ -194,6 +197,7 @@ const EmailRecipientsField = ({
   members: TMemberEmails;
   projectId?: string;
   projectRecipients?: boolean;
+  approverRecipients?: boolean;
   allowEmailAddresses?: boolean;
   groupOptions?: TRecipientGroup[];
   scope: TRecipientScope;
@@ -219,7 +223,10 @@ const EmailRecipientsField = ({
       recipient.principalType === AlertPrincipalType.User &&
       !members.emailByUserId.has(recipient.principalId)
   );
-  const projectOptions = (projectRecipients ? PROJECT_PRINCIPALS : projectValues).map(
+  const offeredPrincipals = PROJECT_PRINCIPALS.filter((principalType) =>
+    principalType === AlertPrincipalType.Approvers ? approverRecipients : projectRecipients
+  );
+  const projectOptions = [...new Set([...offeredPrincipals, ...projectValues])].map(
     (principalType) => ({
       value: principalType,
       label: recipientLabels[principalType],
@@ -714,7 +721,7 @@ const SavedSecretField = ({
   placeholder,
   hasSaved
 }: TChannelFieldProps & {
-  name: "webhookUrl" | "integrationKey";
+  name: "webhookUrl" | "integrationKey" | "token";
   label: string;
   placeholder: string;
   hasSaved: boolean;
@@ -742,6 +749,7 @@ const ChannelCard = ({
   resource,
   projectRecipients,
   allowEmailAddresses,
+  allowsOneEmailToAllRecipients,
   groupOptions,
   alertDescription,
   onInvalid,
@@ -754,6 +762,7 @@ const ChannelCard = ({
   resource: TChannelResource;
   projectRecipients?: boolean;
   allowEmailAddresses?: boolean;
+  allowsOneEmailToAllRecipients?: boolean;
   groupOptions?: TRecipientGroup[];
   onInvalid: (errors: TFieldErrors) => void;
   onRemove: () => void;
@@ -782,7 +791,9 @@ const ChannelCard = ({
         recipients,
         description: alertDescription?.trim()
       });
-      if (result.success) {
+      if (result.success && result.error) {
+        warned(`Test ${label} alert only partly sent`, result.error);
+      } else if (result.success) {
         saved(
           `Test ${label} alert sent${
             result.deliveredTo && result.deliveredTo > 1
@@ -829,9 +840,22 @@ const ChannelCard = ({
             members={members}
             projectId={projectId}
             projectRecipients={projectRecipients}
+            approverRecipients={ALERT_RESOURCE_TYPES_WITH_APPROVER_RECIPIENTS.includes(
+              resource.resourceType
+            )}
             allowEmailAddresses={allowEmailAddresses}
             groupOptions={groupOptions}
             scope={recipientScopeFor(resource.resourceType)}
+          />
+        )}
+        {channelType === AlertChannelType.Email && allowsOneEmailToAllRecipients && (
+          <Switch
+            label="Send one email to all recipients"
+            description="Recipients can see each other's addresses."
+            checked={Boolean(channel.sendOneEmailToAllRecipients)}
+            onCheckedChange={(sendOneEmailToAllRecipients) =>
+              onChange({ sendOneEmailToAllRecipients })
+            }
           />
         )}
         {SLACK_CHANNEL_TYPES.includes(channelType) && <SlackMethodSwitch {...fieldProps} />}
@@ -842,6 +866,15 @@ const ChannelCard = ({
             name="webhookUrl"
             label="Webhook URL"
             placeholder="https://hooks.slack.com/..."
+            hasSaved={isExisting && Boolean(channel.hasWebhookUrl)}
+          />
+        )}
+        {channelType === AlertChannelType.MicrosoftTeams && (
+          <SavedSecretField
+            {...fieldProps}
+            name="webhookUrl"
+            label="Webhook URL"
+            placeholder="https://..."
             hasSaved={isExisting && Boolean(channel.hasWebhookUrl)}
           />
         )}
@@ -871,6 +904,27 @@ const ChannelCard = ({
             hasSaved={isExisting && Boolean(channel.hasIntegrationKey)}
           />
         )}
+        {channelType === AlertChannelType.IncidentIo && (
+          <>
+            <Field wide label="URL" error={error("url")}>
+              <Input
+                mono
+                value={channel.url ?? ""}
+                onChange={(event) => onChange({ url: event.target.value })}
+                placeholder="https://api.incident.io/v2/alert_events/http/..."
+                invalid={Boolean(error("url"))}
+                autoComplete="off"
+              />
+            </Field>
+            <SavedSecretField
+              {...fieldProps}
+              name="token"
+              label="Token"
+              placeholder="Alert source token"
+              hasSaved={isExisting && Boolean(channel.hasToken) && !isWebhookUrlChanged(channel)}
+            />
+          </>
+        )}
       </Stack>
     </Card>
   );
@@ -889,6 +943,7 @@ export const ChannelsStep = ({
   upgrade,
   projectRecipients,
   allowEmailAddresses,
+  allowsOneEmailToAllRecipients,
   groupOptions,
   alertDescription
 }: {
@@ -904,6 +959,7 @@ export const ChannelsStep = ({
   upgrade?: TUpgradeGateRequest;
   projectRecipients?: boolean;
   allowEmailAddresses?: boolean;
+  allowsOneEmailToAllRecipients?: boolean;
   groupOptions?: TRecipientGroup[];
   alertDescription?: string;
 }) => (
@@ -915,7 +971,15 @@ export const ChannelsStep = ({
         hasEnterprise={hasEnterprise}
         upgrade={upgrade}
         onAdd={(channelType) =>
-          onChange([...channels, toDraftChannel(buildNextChannel(channels, channelType))])
+          onChange([
+            ...channels,
+            toDraftChannel({
+              ...buildNextChannel(channels, channelType),
+              ...(allowsOneEmailToAllRecipients && channelType === AlertChannelType.Email
+                ? { sendOneEmailToAllRecipients: true }
+                : {})
+            })
+          ])
         }
       />
     </Inline>
@@ -970,6 +1034,7 @@ export const ChannelsStep = ({
           resource={resource}
           projectRecipients={projectRecipients}
           allowEmailAddresses={allowEmailAddresses}
+          allowsOneEmailToAllRecipients={allowsOneEmailToAllRecipients}
           groupOptions={groupOptions}
           onRemove={() => {
             onChange(channels.filter(({ uid }) => uid !== channel.uid));

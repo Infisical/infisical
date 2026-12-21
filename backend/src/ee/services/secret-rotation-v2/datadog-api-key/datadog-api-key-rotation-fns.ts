@@ -1,6 +1,11 @@
 import { AxiosError } from "axios";
 
 import {
+  datadogAuthHeaders,
+  DatadogClient,
+  datadogErrorMessage
+} from "@app/domains/platform/app-connections/ce/module";
+import {
   TRotationFactory,
   TRotationFactoryCheckActiveCredentials,
   TRotationFactoryGetSecretsPayload,
@@ -9,9 +14,9 @@ import {
   TRotationFactoryRotateCredentials
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-types";
 import { BadRequestError } from "@app/lib/errors";
+import { isBadRequestError } from "@app/lib/errors/guards";
 import { logger } from "@app/lib/logger";
 import { safeRequest } from "@app/lib/validator";
-import { getDatadogAuthHeaders, getDatadogBaseUrl, getDatadogErrorMessage } from "@app/services/app-connection/datadog";
 
 import {
   TDatadogApiKeyRotationGeneratedCredentials,
@@ -47,12 +52,12 @@ export const datadogApiKeyRotationFactory: TRotationFactory<
     secretsMapping
   } = secretRotation;
 
-  const authHeaders = getDatadogAuthHeaders(connection);
+  const authHeaders = datadogAuthHeaders(connection);
 
   const appendTimestamp = (keyName: string) => `${keyName}-${Date.now()}`;
 
   const $createApiKey = async () => {
-    const baseUrl = await getDatadogBaseUrl(connection);
+    const baseUrl = await new DatadogClient(connection).resolveBaseUrl();
 
     try {
       const { data } = await safeRequest.post<TDatadogCreateApiKeyResponse>(
@@ -78,15 +83,15 @@ export const datadogApiKeyRotationFactory: TRotationFactory<
 
       return { apiKeyId: data.data.id, apiKey: data.data.attributes.key };
     } catch (error: unknown) {
-      if (error instanceof BadRequestError) throw error;
+      if (isBadRequestError(error)) throw error;
       throw new BadRequestError({
-        message: `Failed to create Datadog API key: ${getDatadogErrorMessage(error)}`
+        message: `Failed to create Datadog API key: ${datadogErrorMessage(error)}`
       });
     }
   };
 
   const $deleteApiKey = async (apiKeyId: string) => {
-    const baseUrl = await getDatadogBaseUrl(connection);
+    const baseUrl = await new DatadogClient(connection).resolveBaseUrl();
 
     try {
       await safeRequest.delete(`${baseUrl}/api/v2/api_keys/${encodeURIComponent(apiKeyId)}`, {
@@ -96,7 +101,7 @@ export const datadogApiKeyRotationFactory: TRotationFactory<
       // 404 means the key is already gone — treat as success since revocation is the desired end state.
       if (error instanceof AxiosError && error.response?.status === 404) return;
       throw new BadRequestError({
-        message: `Failed to delete Datadog API key ${apiKeyId}: ${getDatadogErrorMessage(error)}`
+        message: `Failed to delete Datadog API key ${apiKeyId}: ${datadogErrorMessage(error)}`
       });
     }
   };
@@ -162,16 +167,16 @@ export const datadogApiKeyRotationFactory: TRotationFactory<
   const checkActiveCredentials: TRotationFactoryCheckActiveCredentials<
     TDatadogApiKeyRotationGeneratedCredentials
   > = async ({ apiKey }) => {
-    const baseUrl = await getDatadogBaseUrl(connection);
+    const baseUrl = await new DatadogClient(connection).resolveBaseUrl();
 
     try {
       await safeRequest.get(`${baseUrl}/api/v1/validate`, {
         headers: { "DD-API-KEY": apiKey }
       });
     } catch (error: unknown) {
-      if (error instanceof BadRequestError) throw error;
+      if (isBadRequestError(error)) throw error;
       throw new BadRequestError({
-        message: `Datadog API key verification failed: ${getDatadogErrorMessage(error)}`
+        message: `Datadog API key verification failed: ${datadogErrorMessage(error)}`
       });
     }
   };

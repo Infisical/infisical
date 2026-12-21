@@ -56,6 +56,58 @@ describe("Access Control locks", () => {
 describe("MembershipService on Postgres", () => {
   const h = setupIntegration();
 
+  test("should save only projects the user is a direct member of as favorites, and read them back", async () => {
+    // Setup
+    const { membershipService } = accessControlServices(h.db);
+    const org = await h.factories.organization();
+    const user = await h.factories.user();
+    await h.factories.orgMembership({ orgId: org.id, userId: user.id, role: OrgMembershipRole.Member });
+    const [joined, other] = await Promise.all([
+      h.factories.project({ orgId: org.id, environments: [] }),
+      h.factories.project({ orgId: org.id, environments: [] })
+    ]);
+    await h.factories.projectMembership({ orgId: org.id, projectId: joined.project.id, userId: user.id });
+
+    // Action
+    const saved = await membershipService.setProjectFavorites({
+      orgId: org.id,
+      userId: user.id,
+      projectIds: [other.project.id, joined.project.id, joined.project.id, randomUUID()]
+    });
+
+    // Assert
+    expect(saved).toEqual([joined.project.id]);
+    expect(await membershipService.getProjectFavorites({ orgId: org.id, userId: user.id })).toEqual([
+      joined.project.id
+    ]);
+  });
+
+  test("should refuse favorites to a user who reaches the org only through a group", async () => {
+    // Setup
+    const { membershipService } = accessControlServices(h.db);
+    const org = await h.factories.organization();
+    const user = await h.factories.user();
+    const [group] = await h
+      .db(TableName.Groups)
+      .insert({ orgId: org.id, name: `group-${randomUUID()}`, slug: `group-${randomUUID()}` })
+      .returning("*");
+    await h.db(TableName.UserGroupMembership).insert({ groupId: group.id, userId: user.id, isPending: false });
+    const [groupMembership] = await h
+      .db(TableName.Membership)
+      .insert({ scope: AccessScope.Organization, scopeOrgId: org.id, actorGroupId: group.id, isActive: true })
+      .returning("*");
+    await h.db(TableName.MembershipRole).insert({ membershipId: groupMembership.id, role: OrgMembershipRole.Member });
+
+    // Action
+    const result = membershipService.setProjectFavorites({ orgId: org.id, userId: user.id, projectIds: [] });
+
+    // Assert
+    await expect(result).rejects.toThrow(
+      "Project favorites can only be updated when you have direct membership in the organization."
+    );
+    expect(await membershipService.getProjectFavorites({ orgId: org.id, userId: user.id })).toEqual([]);
+  });
+
   test("should leave one admin when the org's two admins are removed at once", async () => {
     // Setup
     const { membershipService } = accessControlServices(h.db);
@@ -299,5 +351,94 @@ describe("Org exit through MembershipsTransaction on Postgres", () => {
       3, 1, 1, 1
     ]);
     expect(await outbox()).toEqual([]);
+  });
+});
+
+// A sub-org removing a root identity the way legacy `removeIdentityFromOrg` does: the sub-org's own groups, its
+// projects and its org row go, and what the root org granted stays.
+describe("Identity removal from a sub-org through MembershipsTransaction on Postgres", () => {
+  const h = setupIntegration();
+
+  const arrange = async () => {
+    const root = await h.factories.organization();
+    const subOrg = await h.factories.organization({ rootOrgId: root.id, parentOrgId: root.id });
+    const [identity] = await h.db(TableName.Identity).insert({ name: "leaver", orgId: root.id }).returning("*");
+    const membership = (scopeOrgId: string, scopeProjectId?: string) =>
+      h.db(TableName.Membership).insert({
+        scope: scopeProjectId ? AccessScope.Project : AccessScope.Organization,
+        scopeOrgId,
+        scopeProjectId,
+        actorIdentityId: identity.id,
+        isActive: true
+      });
+    const privilege = async (orgId: string, projectId: string) => {
+      const [row] = await h
+        .db(TableName.AdditionalPrivilege)
+        .insert({
+          name: `privilege-${randomUUID()}`,
+          actorIdentityId: identity.id,
+          projectId,
+          orgId,
+          permissions: JSON.stringify([])
+        })
+        .returning("id");
+      return row.id as string;
+    };
+    const group = async (orgId: string) => {
+      const [row] = await h
+        .db(TableName.Groups)
+        .insert({ orgId, name: `group-${randomUUID()}`, slug: `group-${randomUUID()}` })
+        .returning("*");
+      await h.db(TableName.IdentityGroupMembership).insert({ identityId: identity.id, groupId: row.id });
+      return row.id as string;
+    };
+    await membership(root.id);
+    await membership(subOrg.id);
+    const { project: subProject } = await h.factories.project({ orgId: subOrg.id, environments: [] });
+    const { project: rootProject } = await h.factories.project({ orgId: root.id, environments: [] });
+    await membership(subOrg.id, subProject.id);
+    await membership(root.id, rootProject.id);
+    return {
+      subOrg,
+      identity,
+      subPrivilegeId: await privilege(subOrg.id, subProject.id),
+      rootPrivilegeId: await privilege(root.id, rootProject.id),
+      subGroupId: await group(subOrg.id),
+      rootGroupId: await group(root.id)
+    };
+  };
+
+  test("should remove its sub-org project rows, privileges and own groups, and keep the root org's", async () => {
+    // Setup
+    const { membershipService } = accessControlServices(h.db);
+    const { subOrg, identity, subPrivilegeId, rootPrivilegeId, subGroupId, rootGroupId } = await arrange();
+    const actors = { orgIds: [subOrg.id], userIds: [], identityIds: [identity.id] };
+
+    // Action
+    await h.db.transaction(async (trx) => {
+      const memberships = membershipService.within(sealKnexTransaction(trx));
+      await memberships.removeFromOrgOwnedGroups(actors);
+      await memberships.revokeProjectAccessInOrgs(actors);
+      await memberships.removeMembers({
+        scope: { scope: AccessScope.Organization, orgId: subOrg.id },
+        actors: [Actor.identity(identity.id)],
+        emitRemovalEvent: false
+      });
+    });
+
+    // Assert
+    const privileges = (await h
+      .db(TableName.AdditionalPrivilege)
+      .where({ actorIdentityId: identity.id })
+      .pluck("id")) as string[];
+    expect(privileges).toEqual([rootPrivilegeId]);
+    expect(privileges).not.toContain(subPrivilegeId);
+    const groups = (await h
+      .db(TableName.IdentityGroupMembership)
+      .where({ identityId: identity.id })
+      .pluck("groupId")) as string[];
+    expect(groups).toEqual([rootGroupId]);
+    expect(groups).not.toContain(subGroupId);
+    expect(await h.db(TableName.Membership).where({ actorIdentityId: identity.id, scopeOrgId: subOrg.id })).toEqual([]);
   });
 });

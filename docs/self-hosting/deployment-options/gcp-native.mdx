@@ -4,6 +4,8 @@ sidebarTitle: "GKE with Cloud SQL"
 description: "Deploy Infisical on Google Cloud with GKE, Cloud SQL, and Memorystore."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 This guide sets up a production-ready Infisical deployment on Google Kubernetes Engine (GKE). It uses Cloud SQL for PostgreSQL as the database, Memorystore for Redis as the cache, and Cloud Load Balancing to route traffic.
 
 ## Prerequisites
@@ -40,7 +42,7 @@ For production deployments with many users or secrets, increase these values.
   <Step>
     Create a VPC-native network for the GKE cluster, Cloud SQL, and Memorystore, with a subnet for the cluster. Give the subnet `10.0.0.0/20` for nodes, and secondary ranges for pods (`10.4.0.0/14`) and services (`10.8.0.0/20`):
 
-    ```bash
+    ```bash inline
     gcloud compute networks create infisical-vpc --subnet-mode=custom
 
     gcloud compute networks subnets create infisical-subnet \
@@ -53,7 +55,7 @@ For production deployments with many users or secrets, increase these values.
   <Step>
     Create a Cloud Router and Cloud NAT, so the private GKE nodes have outbound internet access:
 
-    ```bash
+    ```bash inline
     gcloud compute routers create infisical-router \
       --network=infisical-vpc \
       --region=us-central1
@@ -77,7 +79,7 @@ For production deployments with many users or secrets, increase these values.
 
     For example, the rule for health checks:
 
-    ```bash
+    ```bash inline
     gcloud compute firewall-rules create allow-health-checks \
       --network=infisical-vpc \
       --allow=tcp:8080 \
@@ -88,7 +90,7 @@ For production deployments with many users or secrets, increase these values.
   <Step>
     Turn on Private Google Access for the subnet:
 
-    ```bash
+    ```bash inline
     gcloud compute networks subnets update infisical-subnet \
       --region=us-central1 \
       --enable-private-ip-google-access
@@ -97,7 +99,7 @@ For production deployments with many users or secrets, increase these values.
   <Step>
     Check the network, the subnet, and the NAT gateway:
 
-    ```bash
+    ```bash inline
     gcloud compute networks describe infisical-vpc
     gcloud compute networks subnets describe infisical-subnet --region=us-central1
     gcloud compute routers nats describe infisical-nat --router=infisical-router --region=us-central1
@@ -111,7 +113,7 @@ For production deployments with many users or secrets, increase these values.
   <Step>
     Create the cluster:
 
-    ```bash
+    ```bash inline
     gcloud container clusters create infisical-cluster \
       --region us-central1 \
       --machine-type n2-standard-2 \
@@ -135,7 +137,7 @@ For production deployments with many users or secrets, increase these values.
   <Step>
     Connect to the cluster:
 
-    ```bash
+    ```bash inline
     gcloud container clusters get-credentials infisical-cluster --region us-central1
     ```
 
@@ -146,7 +148,7 @@ For production deployments with many users or secrets, increase these values.
   <Step>
     Check that the nodes are listed as `Ready`:
 
-    ```bash
+    ```bash inline
     kubectl get nodes
     kubectl cluster-info
     ```
@@ -159,7 +161,7 @@ For production deployments with many users or secrets, increase these values.
   <Step>
     Turn on the APIs, and set up a private connection between your VPC and Google's services:
 
-    ```bash
+    ```bash inline
     gcloud services enable sqladmin.googleapis.com
     gcloud services enable servicenetworking.googleapis.com
 
@@ -178,7 +180,7 @@ For production deployments with many users or secrets, increase these values.
   <Step>
     Create the Cloud SQL for PostgreSQL instance:
 
-    ```bash
+    ```bash inline
     gcloud sql instances create infisical-db \
       --database-version=POSTGRES_15 \
       --tier=db-n1-standard-2 \
@@ -197,7 +199,7 @@ For production deployments with many users or secrets, increase these values.
   <Step>
     Set the root password, and create the database and its user:
 
-    ```bash
+    ```bash inline
     gcloud sql users set-password postgres \
       --instance=infisical-db \
       --password=<your-secure-password>
@@ -212,14 +214,14 @@ For production deployments with many users or secrets, increase these values.
   <Step>
     Check that the instance is ready, and get its private IP address:
 
-    ```bash
+    ```bash inline
     gcloud sql instances describe infisical-db --format="value(state)"
     gcloud sql instances describe infisical-db --format="value(ipAddresses[0].ipAddress)"
     ```
 
     Your connection string uses the private IP address:
 
-    ```text
+    ```text inline
     postgresql://infisical_user:<password>@<private-ip>:5432/infisical
     ```
   </Step>
@@ -231,7 +233,7 @@ For production deployments with many users or secrets, increase these values.
   <Step>
     Turn on the Memorystore API and create the Redis instance:
 
-    ```bash
+    ```bash inline
     gcloud services enable redis.googleapis.com
 
     gcloud redis instances create infisical-redis \
@@ -249,14 +251,14 @@ For production deployments with many users or secrets, increase these values.
   <Step>
     Check that the instance is ready and get its host IP address:
 
-    ```bash
+    ```bash inline
     gcloud redis instances describe infisical-redis --region=us-central1 --format="value(state)"
     gcloud redis instances describe infisical-redis --region=us-central1 --format="value(host)"
     ```
 
     Your connection string uses the host IP address:
 
-    ```text
+    ```text inline
     redis://<memorystore-ip>:6379
     ```
   </Step>
@@ -268,7 +270,7 @@ For production deployments with many users or secrets, increase these values.
   <Step>
     Generate the encryption key and auth secret:
 
-    ```bash
+    ```bash inline
     ENCRYPTION_KEY=$(openssl rand -base64 32)
     echo "ENCRYPTION_KEY: $ENCRYPTION_KEY"
 
@@ -285,7 +287,7 @@ For production deployments with many users or secrets, increase these values.
 
     <Tabs>
       <Tab title="Google Secret Manager">
-        ```bash
+        ```bash inline
         gcloud services enable secretmanager.googleapis.com
 
         echo -n "$ENCRYPTION_KEY" | gcloud secrets create infisical-encryption-key --data-file=-
@@ -296,14 +298,14 @@ For production deployments with many users or secrets, increase these values.
 
         Check that the secrets exist:
 
-        ```bash
+        ```bash inline
         gcloud secrets list --filter="name:infisical"
         ```
 
         Infisical reads its configuration from environment variables and doesn't read Secret Manager itself. Sync these secrets into a Kubernetes secret named `infisical-secrets` in the `infisical` namespace, with the keys `ENCRYPTION_KEY`, `AUTH_SECRET`, `DB_CONNECTION_URI`, `REDIS_URL`, and `SITE_URL`, such as with the [External Secrets Operator](https://external-secrets.io/latest/provider/google-secrets-manager/).
       </Tab>
       <Tab title="Kubernetes secret">
-        ```bash
+        ```bash inline
         kubectl create namespace infisical
 
         kubectl create secret generic infisical-secrets \
@@ -317,7 +319,7 @@ For production deployments with many users or secrets, increase these values.
 
         Check that the secret exists:
 
-        ```bash
+        ```bash inline
         kubectl get secrets -n infisical
         ```
       </Tab>
@@ -331,7 +333,7 @@ For production deployments with many users or secrets, increase these values.
   <Step>
     Add the Infisical Helm repository:
 
-    ```bash
+    ```bash inline
     helm repo add infisical-helm-charts https://dl.cloudsmith.io/public/infisical/helm-charts/helm/charts/
     helm repo update
     ```
@@ -387,7 +389,7 @@ For production deployments with many users or secrets, increase these values.
   <Step>
     Reserve a static IP address, and note it:
 
-    ```bash
+    ```bash inline
     gcloud compute addresses create infisical-ip --global
     gcloud compute addresses describe infisical-ip --global --format="value(address)"
     ```
@@ -395,7 +397,7 @@ For production deployments with many users or secrets, increase these values.
   <Step>
     Install the chart:
 
-    ```bash
+    ```bash inline
     helm install infisical infisical-helm-charts/infisical-standalone \
       --namespace infisical \
       --create-namespace \
@@ -423,14 +425,14 @@ For production deployments with many users or secrets, increase these values.
             number: 8080
     ```
 
-    ```bash
+    ```bash inline
     kubectl apply -f infisical-ingress.yaml
     ```
   </Step>
   <Step>
     Check the pods, service, ingress, and logs, and wait until every pod is `Running`:
 
-    ```bash
+    ```bash inline
     kubectl get pods -n infisical
     kubectl get svc -n infisical
     kubectl get ingress -n infisical
@@ -460,7 +462,7 @@ For production deployments with many users or secrets, increase these values.
             - infisical.example.com
         ```
 
-        ```bash
+        ```bash inline
         kubectl apply -f managed-cert.yaml
         ```
 
@@ -468,7 +470,7 @@ For production deployments with many users or secrets, increase these values.
 
         Check the certificate's status. Provisioning can take 15 to 60 minutes:
 
-        ```bash
+        ```bash inline
         kubectl describe managedcertificate infisical-cert -n infisical
         ```
       </Tab>
@@ -494,7 +496,7 @@ For production deployments with many users or secrets, increase these values.
                     class: gce
         ```
 
-        ```bash
+        ```bash inline
         kubectl apply -f letsencrypt-prod.yaml
         ```
 
@@ -529,7 +531,7 @@ For production deployments with many users or secrets, increase these values.
         enabled: true
     ```
 
-    ```bash
+    ```bash inline
     kubectl apply -f frontend-config.yaml
     ```
 
@@ -542,7 +544,7 @@ For production deployments with many users or secrets, increase these values.
   <Step>
     Check HTTPS access:
 
-    ```bash
+    ```bash inline
     curl -I https://infisical.example.com/api/status
     ```
   </Step>
@@ -561,7 +563,7 @@ For production deployments with many users or secrets, increase these values.
       <Step>
         The chart reads Infisical's configuration from one secret, `infisical-secrets`, so add your SMTP settings to it, such as for SendGrid:
 
-        ```bash
+        ```bash inline
         kubectl patch secret infisical-secrets -n infisical --type merge -p '{"stringData": {
           "SMTP_HOST": "smtp.sendgrid.net",
           "SMTP_PORT": "587",
@@ -574,7 +576,7 @@ For production deployments with many users or secrets, increase these values.
 
         Or for Gmail:
 
-        ```bash
+        ```bash inline
         kubectl patch secret infisical-secrets -n infisical --type merge -p '{"stringData": {
           "SMTP_HOST": "smtp.gmail.com",
           "SMTP_PORT": "587",
@@ -590,7 +592,7 @@ For production deployments with many users or secrets, increase these values.
       <Step>
         Upgrade the deployment:
 
-        ```bash
+        ```bash inline
         helm upgrade infisical infisical-helm-charts/infisical-standalone \
           --namespace infisical \
           --values infisical-values.yaml
@@ -599,7 +601,7 @@ For production deployments with many users or secrets, increase these values.
       <Step>
         Check the logs for the SMTP settings:
 
-        ```bash
+        ```bash inline
         kubectl logs -l component=infisical -n infisical | grep -i smtp
         ```
       </Step>
@@ -609,14 +611,14 @@ For production deployments with many users or secrets, increase these values.
   <Accordion title="Debugging with kubectl exec">
     Get the name of an Infisical pod, and open a shell in it:
 
-    ```bash
+    ```bash inline
     kubectl get pods -n infisical
     kubectl exec -it <pod-name> -n infisical -- /bin/sh
     ```
 
     Commands that help with debugging:
 
-    ```bash
+    ```bash inline
     # Check environment variables
     kubectl exec -it <pod-name> -n infisical -- env | grep -E "(DB_|REDIS_|SITE_)"
 
@@ -632,7 +634,7 @@ For production deployments with many users or secrets, increase these values.
 
     To debug from a separate pod:
 
-    ```bash
+    ```bash inline
     kubectl run debug-pod --rm -it --image=busybox -n infisical -- /bin/sh
     ```
   </Accordion>
@@ -640,19 +642,19 @@ For production deployments with many users or secrets, increase these values.
   <Accordion title="Database migrations">
     Infisical runs database migrations when it starts. To check their status:
 
-    ```bash
+    ```bash inline
     kubectl logs -l component=infisical -n infisical | grep -i migration
     ```
 
     To run migrations by hand:
 
-    ```bash
+    ```bash inline
     kubectl exec -it <pod-name> -n infisical -- npm run migration:latest
     ```
 
     To roll back migrations:
 
-    ```bash
+    ```bash inline
     kubectl exec -it <pod-name> -n infisical -- npm run migration:rollback
     ```
 
@@ -664,13 +666,13 @@ For production deployments with many users or secrets, increase these values.
   <Accordion title="Backups">
     Cloud SQL turns on automated backups by default. To create a manual backup:
 
-    ```bash
+    ```bash inline
     gcloud sql backups create --instance=infisical-db
     ```
 
     To restore from a backup:
 
-    ```bash
+    ```bash inline
     gcloud sql backups restore <backup-id> \
       --restore-instance=infisical-db \
       --backup-instance=infisical-db
@@ -684,7 +686,7 @@ For production deployments with many users or secrets, increase these values.
 
     To export the key from Secret Manager, then encrypt the file and store it offline:
 
-    ```bash
+    ```bash inline
     gcloud secrets versions access latest --secret=infisical-encryption-key > encryption-key-backup.txt
     ```
   </Accordion>
@@ -700,7 +702,7 @@ For production deployments with many users or secrets, increase these values.
       <Step>
         Upgrade the deployment, and watch the rollout:
 
-        ```bash
+        ```bash inline
         helm repo update
 
         helm upgrade infisical infisical-helm-charts/infisical-standalone \
@@ -714,7 +716,7 @@ For production deployments with many users or secrets, increase these values.
 
     To roll back:
 
-    ```bash
+    ```bash inline
     helm rollback infisical -n infisical
     ```
   </Accordion>
@@ -745,7 +747,7 @@ For production deployments with many users or secrets, increase these values.
   <Accordion title="Autoscaling">
     The chart doesn't create a Horizontal Pod Autoscaler. To scale the Infisical pods on CPU usage, create one, and check it:
 
-    ```bash
+    ```bash inline
     kubectl autoscale deployment infisical-infisical-standalone-infisical \
       --namespace infisical \
       --cpu-percent=70 \
@@ -759,7 +761,7 @@ For production deployments with many users or secrets, increase these values.
 
     The cluster autoscaler was turned on when you created the cluster. To check it:
 
-    ```bash
+    ```bash inline
     gcloud container clusters describe infisical-cluster \
       --region=us-central1 \
       --format="value(autoscaling)"
@@ -773,14 +775,14 @@ For production deployments with many users or secrets, increase these values.
 
     Delete the Helm release and the namespace:
 
-    ```bash
+    ```bash inline
     helm uninstall infisical -n infisical
     kubectl delete namespace infisical
     ```
 
     Then delete the Google Cloud resources. Delete the VPC last, once nothing uses it:
 
-    ```bash
+    ```bash inline
     gcloud redis instances delete infisical-redis --region=us-central1
     gcloud sql instances delete infisical-db
     gcloud container clusters delete infisical-cluster --region=us-central1
@@ -1015,7 +1017,7 @@ For production deployments with many users or secrets, increase these values.
   <Accordion title="Pods don't start">
     Pods are stuck in `Pending`, `CrashLoopBackOff`, or `Error`. Check the pod's events and the logs of its last run:
 
-    ```bash
+    ```bash inline
     kubectl describe pod <pod-name> -n infisical
     kubectl logs <pod-name> -n infisical --previous
     ```
@@ -1031,7 +1033,7 @@ For production deployments with many users or secrets, increase these values.
   <Accordion title="Infisical can't connect to Cloud SQL">
     The logs show database connection errors. Check the instance, and connect from a debug pod:
 
-    ```bash
+    ```bash inline
     gcloud sql instances describe infisical-db
 
     kubectl run debug --rm -it --image=postgres:15 -n infisical -- \
@@ -1049,7 +1051,7 @@ For production deployments with many users or secrets, increase these values.
   <Accordion title="Infisical can't connect to Memorystore">
     The logs show Redis connection errors. Check the instance, and connect from a debug pod:
 
-    ```bash
+    ```bash inline
     gcloud redis instances describe infisical-redis --region=us-central1
 
     kubectl run debug --rm -it --image=redis:7 -n infisical -- \
@@ -1066,7 +1068,7 @@ For production deployments with many users or secrets, increase these values.
   <Accordion title="The ingress doesn't work">
     Infisical isn't reachable at its external URL. Check the ingress and the namespace events:
 
-    ```bash
+    ```bash inline
     kubectl describe ingress -n infisical
     kubectl get events -n infisical --sort-by='.lastTimestamp'
     ```
@@ -1082,7 +1084,7 @@ For production deployments with many users or secrets, increase these values.
   <Accordion title="The certificate doesn't provision">
     The `ManagedCertificate` stays in `Provisioning`. Check its status:
 
-    ```bash
+    ```bash inline
     kubectl describe managedcertificate infisical-cert -n infisical
     ```
 
@@ -1096,7 +1098,7 @@ For production deployments with many users or secrets, increase these values.
   <Accordion title="High memory or CPU usage">
     Pods are OOMKilled or throttled. Check their resource usage:
 
-    ```bash
+    ```bash inline
     kubectl top pods -n infisical
     kubectl describe pod <pod-name> -n infisical | grep -A5 "Limits\|Requests"
     ```
@@ -1112,7 +1114,7 @@ For production deployments with many users or secrets, increase these values.
   <Accordion title="Encryption key errors">
     The logs show decryption errors or an invalid encryption key. Check that the key is set:
 
-    ```bash
+    ```bash inline
     kubectl get secret infisical-secrets -n infisical -o jsonpath='{.data.ENCRYPTION_KEY}' | base64 -d
     ```
 

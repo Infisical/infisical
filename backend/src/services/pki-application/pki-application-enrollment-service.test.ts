@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
+import { AppConnectionProvider, LdapClient, LdapProvider } from "@app/domains/platform/app-connections/ce/module";
 import { Plan } from "@app/domains/platform/license/ce/module";
 import { testFeatures } from "@app/domains/platform/license/ce/testing/test-features";
 import {
@@ -13,14 +14,13 @@ import {
   MicrosoftAutoenrollmentChannelBindingStatus,
   MicrosoftAutoenrollmentKeytabSource
 } from "@app/ee/services/microsoft-autoenrollment/microsoft-autoenrollment-types";
+import { ScepChallengeType } from "@app/ee/services/pki-scep/challenge/scep-challenge-types";
 import { KeyStorePrefixes } from "@app/keystore/keystore";
 import { crypto } from "@app/lib/crypto";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, ConflictError, DatabaseError, NotFoundError } from "@app/lib/errors";
 import { KerberosEncryptionType } from "@app/lib/kerberos/kerberos-types";
 import { buildTestKeytab, buildTestKeytabEntry } from "@app/lib/kerberos/kerberos.test-helpers";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { LdapProvider } from "@app/services/app-connection/ldap/ldap-connection-enums";
 import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";
 
 import { pkiApplicationEnrollmentServiceFactory } from "./pki-application-enrollment-service";
@@ -31,21 +31,10 @@ vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }
 }));
 
-const { searchDirectoryGroups, resolveDirectorySecurityGroupNames } = vi.hoisted(() => ({
-  searchDirectoryGroups: vi.fn(),
-  resolveDirectorySecurityGroupNames: vi.fn()
-}));
-
-vi.mock("@app/services/app-connection/ldap/ldap-directory-fns", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@app/services/app-connection/ldap/ldap-directory-fns")>()),
-  searchDirectoryGroups,
-  resolveDirectorySecurityGroupNames
-}));
-
-vi.mock("@app/services/app-connection/app-connection-fns", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@app/services/app-connection/app-connection-fns")>()),
-  decryptAppConnection: vi.fn().mockResolvedValue({})
-}));
+const searchGroups = vi.spyOn(LdapClient.prototype, "searchGroups").mockReturnValue(undefined as never);
+const resolveSecurityGroupNames = vi
+  .spyOn(LdapClient.prototype, "resolveSecurityGroupNames")
+  .mockReturnValue(undefined as never);
 
 const APPLICATION_ID = "5b0f7a52-1f43-4c55-9a8e-0f6b8f2f6a11";
 const PROFILE_ID = "8d3c2b1a-0f9e-4d8c-b7a6-5f4e3d2c1b0a";
@@ -92,8 +81,7 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
       findKeytabByApplicationAndProfile: vi.fn(),
       primaryNode: vi.fn(() => "primary")
     },
-    appConnectionService: { validateAppConnectionUsageById: vi.fn() },
-    appConnectionDAL: { findById: vi.fn() },
+    connectionAccessService: { connectForProject: vi.fn(), findById: vi.fn() },
     licenseService: { getPlan: vi.fn() },
     certificateProfileDAL: { findById: vi.fn() },
     certificatePolicyDAL: { findById: vi.fn().mockResolvedValue({ validity: { max: "90d" } }), lockById: vi.fn() },
@@ -131,8 +119,8 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    searchDirectoryGroups.mockResolvedValue({ groups: [], isTruncated: false });
-    resolveDirectorySecurityGroupNames.mockImplementation(async ({ sids }: { sids: string[] }) =>
+    searchGroups.mockResolvedValue({ groups: [], isTruncated: false });
+    resolveSecurityGroupNames.mockImplementation(async (sids: string[]) =>
       Object.fromEntries(sids.map((sid) => [sid, "Servers"]))
     );
     deps.pkiApplicationDAL.findById.mockResolvedValue({ id: APPLICATION_ID, projectId: "project-id", name: "fleet" });
@@ -158,13 +146,13 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
       externalCa: null,
       internalCa: { keyAlgorithm: "RSA_2048" }
     });
-    deps.appConnectionService.validateAppConnectionUsageById.mockResolvedValue({
+    deps.connectionAccessService.connectForProject.mockResolvedValue({
       id: CONNECTION_ID,
       name: "corp-ad",
-      app: AppConnection.LDAP,
+      app: AppConnectionProvider.LDAP,
       credentials: { provider: LdapProvider.ActiveDirectory }
     });
-    deps.appConnectionDAL.findById.mockResolvedValue({ id: CONNECTION_ID, name: "corp-ad" });
+    deps.connectionAccessService.findById.mockResolvedValue({ id: CONNECTION_ID, name: "corp-ad" });
     deps.kmsKeyService.encryptWithKmsKey.mockResolvedValue(async ({ plainText }: { plainText: Buffer }) => ({
       cipherTextBlob: Buffer.concat([Buffer.from("encrypted:"), plainText])
     }));
@@ -288,7 +276,7 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
         });
 
         await expect(set({ connectionId: CONNECTION_ID, keytab: encodeKeytab([3]) })).rejects.toThrow(
-          /cannot sign that request/
+          "requires both to be the same key type"
         );
         expect(deps.microsoftAutoenrollmentEnrollmentConfigDAL.create).not.toHaveBeenCalled();
       }
@@ -323,7 +311,7 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
     });
 
     test("refuses an LDAP connection that cannot search Active Directory", async () => {
-      searchDirectoryGroups.mockRejectedValue(new Error("ECONNRESET"));
+      searchGroups.mockRejectedValue(new Error("ECONNRESET"));
 
       await expect(set({ connectionId: CONNECTION_ID, keytab: encodeKeytab([3]) })).rejects.toThrow(
         /Could not search Active Directory/
@@ -333,12 +321,12 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
 
     test("names the allowed groups from a new LDAP connection, which is also its reachability check", async () => {
       const groupSid = "S-1-5-21-1111111111-2222222222-3333333333-1300";
-      resolveDirectorySecurityGroupNames.mockResolvedValue({ [groupSid]: "Operators" });
+      resolveSecurityGroupNames.mockResolvedValue({ [groupSid]: "Operators" });
 
       await set({ connectionId: CONNECTION_ID, keytab: encodeKeytab([3]), allowedGroupSids: [groupSid] });
 
-      expect(resolveDirectorySecurityGroupNames).toHaveBeenCalledTimes(1);
-      expect(searchDirectoryGroups).not.toHaveBeenCalled();
+      expect(resolveSecurityGroupNames).toHaveBeenCalledTimes(1);
+      expect(searchGroups).not.toHaveBeenCalled();
       expect(deps.microsoftAutoenrollmentEnrollmentConfigDAL.create).toHaveBeenCalledWith(
         expect.objectContaining({ allowedGroups: JSON.stringify([{ sid: groupSid, name: "Operators" }]) }),
         "tx"
@@ -346,7 +334,7 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
     });
 
     test("refuses a new LDAP connection that cannot name the allowed groups", async () => {
-      resolveDirectorySecurityGroupNames.mockRejectedValue(new Error("ECONNRESET"));
+      resolveSecurityGroupNames.mockRejectedValue(new Error("ECONNRESET"));
 
       await expect(
         set({
@@ -359,15 +347,13 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
     });
 
     test("checks the caller may use the LDAP connection", async () => {
-      deps.appConnectionService.validateAppConnectionUsageById.mockRejectedValue(
-        new BadRequestError({ message: "no" })
-      );
+      deps.connectionAccessService.connectForProject.mockRejectedValue(new BadRequestError({ message: "no" }));
 
       await expect(set({ connectionId: CONNECTION_ID, keytab: encodeKeytab([3]) })).rejects.toBeInstanceOf(
         BadRequestError
       );
-      expect(deps.appConnectionService.validateAppConnectionUsageById).toHaveBeenCalledWith(
-        AppConnection.LDAP,
+      expect(deps.connectionAccessService.connectForProject).toHaveBeenCalledWith(
+        AppConnectionProvider.LDAP,
         { connectionId: CONNECTION_ID, projectId: "project-id" },
         actor.actor
       );
@@ -475,7 +461,7 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
         renewBeforeDays: 10,
         $incr: { templateMinorRevision: 1 }
       });
-      expect(deps.appConnectionService.validateAppConnectionUsageById).not.toHaveBeenCalled();
+      expect(deps.connectionAccessService.connectForProject).not.toHaveBeenCalled();
       expect(result.microsoftAutoenrollment.effectiveRenewBeforeSeconds).toBe(864000);
       expect(deps.microsoftAutoenrollmentEnrollmentConfigDAL.create).not.toHaveBeenCalled();
       expect(result.keytabSource).toBe(MicrosoftAutoenrollmentKeytabSource.Unchanged);
@@ -683,31 +669,27 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
 
     test("refuses changed allowed groups on the stored LDAP connection when the caller may not use that connection, before asking Active Directory", async () => {
       withExistingConfig();
-      deps.appConnectionService.validateAppConnectionUsageById.mockRejectedValue(
-        new BadRequestError({ message: "no" })
-      );
+      deps.connectionAccessService.connectForProject.mockRejectedValue(new BadRequestError({ message: "no" }));
 
       await expect(set({ allowedGroupSids: ["S-1-5-21-1111111111-2222222222-3333333333-1300"] })).rejects.toThrow("no");
-      expect(deps.appConnectionService.validateAppConnectionUsageById).toHaveBeenCalledWith(
-        AppConnection.LDAP,
+      expect(deps.connectionAccessService.connectForProject).toHaveBeenCalledWith(
+        AppConnectionProvider.LDAP,
         { connectionId: CONNECTION_ID, projectId: "project-id" },
         actor.actor
       );
-      expect(resolveDirectorySecurityGroupNames).not.toHaveBeenCalled();
-      expect(searchDirectoryGroups).not.toHaveBeenCalled();
+      expect(resolveSecurityGroupNames).not.toHaveBeenCalled();
+      expect(searchGroups).not.toHaveBeenCalled();
       expect(deps.microsoftAutoenrollmentEnrollmentConfigDAL.update).not.toHaveBeenCalled();
     });
 
     test("clears the allowed groups without checking the stored LDAP connection, since nothing is looked up", async () => {
       withExistingConfig();
-      deps.appConnectionService.validateAppConnectionUsageById.mockRejectedValue(
-        new BadRequestError({ message: "no" })
-      );
+      deps.connectionAccessService.connectForProject.mockRejectedValue(new BadRequestError({ message: "no" }));
 
       const result = await set({ allowedGroupSids: [] });
 
-      expect(deps.appConnectionService.validateAppConnectionUsageById).not.toHaveBeenCalled();
-      expect(resolveDirectorySecurityGroupNames).not.toHaveBeenCalled();
+      expect(deps.connectionAccessService.connectForProject).not.toHaveBeenCalled();
+      expect(resolveSecurityGroupNames).not.toHaveBeenCalled();
       expect(result.microsoftAutoenrollment.allowedGroups).toEqual([]);
     });
 
@@ -727,8 +709,8 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
 
       const result = await set({ renewBeforeDays: 10 });
 
-      expect(deps.appConnectionService.validateAppConnectionUsageById).not.toHaveBeenCalled();
-      expect(deps.appConnectionDAL.findById).toHaveBeenCalledWith(CONNECTION_ID);
+      expect(deps.connectionAccessService.connectForProject).not.toHaveBeenCalled();
+      expect(deps.connectionAccessService.findById).toHaveBeenCalledWith(CONNECTION_ID);
       expect(result.connectionName).toBe("corp-ad");
     });
 
@@ -826,12 +808,12 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
       await set({ allowedGroupSids: [OPERATORS_SID, SERVERS_SID] });
 
       expect(deps.microsoftAutoenrollmentEnrollmentConfigDAL.update).not.toHaveBeenCalled();
-      expect(resolveDirectorySecurityGroupNames).not.toHaveBeenCalled();
+      expect(resolveSecurityGroupNames).not.toHaveBeenCalled();
     });
 
     test("stores the group names when the groups change and serves them without asking Active Directory", async () => {
       withExistingConfig();
-      resolveDirectorySecurityGroupNames.mockResolvedValue({ [OPERATORS_SID]: "Operators" });
+      resolveSecurityGroupNames.mockResolvedValue({ [OPERATORS_SID]: "Operators" });
 
       const result = await set({ allowedGroupSids: [OPERATORS_SID] });
 
@@ -840,7 +822,7 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
         expect.objectContaining({ allowedGroups: JSON.stringify([{ sid: OPERATORS_SID, name: "Operators" }]) }),
         "tx"
       );
-      expect(resolveDirectorySecurityGroupNames).toHaveBeenCalledTimes(1);
+      expect(resolveSecurityGroupNames).toHaveBeenCalledTimes(1);
       expect(result.microsoftAutoenrollment.allowedGroups).toEqual([{ sid: OPERATORS_SID, name: "Operators" }]);
     });
 
@@ -859,7 +841,7 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
 
       await set({ renewBeforeDays: 10 });
 
-      expect(resolveDirectorySecurityGroupNames).not.toHaveBeenCalled();
+      expect(resolveSecurityGroupNames).not.toHaveBeenCalled();
     });
 
     describe("when the LDAP connection changes", () => {
@@ -867,16 +849,16 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
 
       beforeEach(() => {
         withExistingConfig();
-        deps.appConnectionService.validateAppConnectionUsageById.mockResolvedValue({
+        deps.connectionAccessService.connectForProject.mockResolvedValue({
           id: NEW_CONNECTION_ID,
           name: "branch-ad",
-          app: AppConnection.LDAP,
+          app: AppConnectionProvider.LDAP,
           credentials: { provider: LdapProvider.ActiveDirectory }
         });
       });
 
       test("refuses the stored groups the new directory does not have, naming them, instead of keeping their old names", async () => {
-        resolveDirectorySecurityGroupNames.mockResolvedValue({ [SERVERS_SID]: null });
+        resolveSecurityGroupNames.mockResolvedValue({ [SERVERS_SID]: null });
 
         await expect(set({ connectionId: NEW_CONNECTION_ID })).rejects.toThrow(
           `The LDAP connection 'branch-ad' does not find 'Servers' (${SERVERS_SID}) as security groups in its directory.`
@@ -885,7 +867,7 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
       });
 
       test("names only the groups the new directory does not have", async () => {
-        resolveDirectorySecurityGroupNames.mockResolvedValue({ [SERVERS_SID]: "Servers", [OPERATORS_SID]: null });
+        resolveSecurityGroupNames.mockResolvedValue({ [SERVERS_SID]: "Servers", [OPERATORS_SID]: null });
 
         const error = await set({
           connectionId: NEW_CONNECTION_ID,
@@ -898,7 +880,7 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
       });
 
       test("saves the groups with the names the new directory gives them", async () => {
-        resolveDirectorySecurityGroupNames.mockResolvedValue({ [SERVERS_SID]: "Branch Servers" });
+        resolveSecurityGroupNames.mockResolvedValue({ [SERVERS_SID]: "Branch Servers" });
 
         await set({ connectionId: NEW_CONNECTION_ID });
 
@@ -919,11 +901,11 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
         ...existingConfig,
         allowedGroups: [...existingConfig.allowedGroups, { sid: `${TEST_GROUP_SID_PREFIX}1300`, name: "Operators" }]
       });
-      resolveDirectorySecurityGroupNames.mockRejectedValue(new Error("ECONNRESET"));
+      resolveSecurityGroupNames.mockRejectedValue(new Error("ECONNRESET"));
 
       await set({ allowedGroupSids: [SERVERS_SID], renewBeforeDays: 10 });
 
-      expect(resolveDirectorySecurityGroupNames).toHaveBeenCalled();
+      expect(resolveSecurityGroupNames).toHaveBeenCalled();
       expect(deps.microsoftAutoenrollmentEnrollmentConfigDAL.update).toHaveBeenCalledWith(
         expect.objectContaining({ id: existingConfig.id }),
         expect.objectContaining({ allowedGroups: JSON.stringify([{ sid: SERVERS_SID, name: "Servers" }]) }),
@@ -933,7 +915,7 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
 
     test("refuses a new group it can't check while Active Directory can't be searched, naming the cause", async () => {
       withExistingConfig();
-      resolveDirectorySecurityGroupNames.mockRejectedValue(new BadRequestError({ message: "Invalid Credentials" }));
+      resolveSecurityGroupNames.mockRejectedValue(new BadRequestError({ message: "Invalid Credentials" }));
 
       await expect(set({ allowedGroupSids: [SERVERS_SID, OPERATORS_SID] })).rejects.toThrow(
         "Check that the directory is reachable and the connection's credentials are valid. Details: Invalid Credentials"
@@ -1037,6 +1019,21 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
       expect(result.microsoftAutoenrollmentUnsupportedReason).toBeNull();
     });
 
+    test("says why SCEP can't be turned on for a composite certificate authority, and has no SCEP reason for a classical one", async () => {
+      expect((await get()).scepUnsupportedReason).toBeNull();
+
+      deps.certificateAuthorityDAL.findByIdWithAssociatedCa.mockResolvedValue({
+        id: "ca-id",
+        name: "pq-root",
+        externalCa: null,
+        internalCa: { keyAlgorithm: "MLDSA87-ECDSA-P384-SHA512" }
+      });
+
+      expect((await get()).scepUnsupportedReason).toMatch(
+        /SCEP enrollment can't use this profile's certificate authority, because it has a composite key/
+      );
+    });
+
     test("gives the reason Microsoft Autoenrollment would be refused for a profile with no default key on an elliptic curve certificate authority", async () => {
       deps.certificateAuthorityDAL.findByIdWithAssociatedCa.mockResolvedValue({
         id: "ca-id",
@@ -1047,7 +1044,7 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
       const result = await get();
 
       expect(result.microsoftAutoenrollmentUnsupportedReason).toMatch(
-        /Profile 'web-servers' has no default key algorithm, so Windows requests RSA 2048 keys, but its certificate authority's ECDSA P256 key cannot sign that request/
+        "Profile 'web-servers' has no default key algorithm, so Windows requests RSA 2048 keys, but its certificate authority has an ECDSA P256 key, and Microsoft Autoenrollment requires both to be the same key type"
       );
     });
 
@@ -1237,6 +1234,30 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
     });
   });
 
+  describe("setScepEnrollment", () => {
+    test("refuses to turn on SCEP for a profile whose certificate authority is composite", async () => {
+      deps.licenseService.getPlan.mockResolvedValue(Plan.restore({ ...testFeatures(), pkiScep: true }));
+      deps.certificateAuthorityDAL.findByIdWithAssociatedCa.mockResolvedValue({
+        id: "ca-id",
+        name: "pq-root",
+        externalCa: null,
+        internalCa: { keyAlgorithm: "MLDSA65-Ed25519-SHA512" }
+      });
+
+      await expect(
+        service.setScepEnrollment({
+          applicationId: APPLICATION_ID,
+          profileId: PROFILE_ID,
+          config: { challengeType: ScepChallengeType.DYNAMIC },
+          ...actor
+        })
+      ).rejects.toThrow(
+        /SCEP enrollment can't use this profile's certificate authority, because it has a composite key/
+      );
+      expect(deps.pkiApplicationProfileDAL.transaction).not.toHaveBeenCalled();
+    });
+  });
+
   describe("clearMicrosoftAutoenrollmentEnrollment", () => {
     const clear = () =>
       service.clearMicrosoftAutoenrollmentEnrollment({
@@ -1299,6 +1320,45 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
         })
       ).rejects.toBeInstanceOf(PermissionDeniedError);
       expect(deps.microsoftAutoenrollmentEnrollmentConfigDAL.delete).not.toHaveBeenCalled();
+    });
+  });
+  describe("enrollment methods on API-only certificate authorities", () => {
+    beforeEach(() => {
+      deps.certificateAuthorityDAL.findByIdWithAssociatedCa.mockResolvedValue({
+        id: "ca-id",
+        externalCa: { type: CaType.ZEROSSL },
+        internalCa: null
+      });
+    });
+
+    test.each([
+      [
+        "ACME",
+        () => service.setAcmeEnrollment({ applicationId: APPLICATION_ID, profileId: PROFILE_ID, config: {}, ...actor })
+      ],
+      [
+        "EST",
+        () =>
+          service.setEstEnrollment({
+            applicationId: APPLICATION_ID,
+            profileId: PROFILE_ID,
+            config: { disableBootstrapCaValidation: true, passphrase: "long-enough-passphrase" },
+            ...actor
+          } as never)
+      ],
+      [
+        "SCEP",
+        () =>
+          service.setScepEnrollment({
+            applicationId: APPLICATION_ID,
+            profileId: PROFILE_ID,
+            config: { challengeType: "static", challengePassword: "long-enough-password" },
+            ...actor
+          } as never)
+      ]
+    ])("refuses %s enrollment on a ZeroSSL profile", async (method, save) => {
+      await expect(save()).rejects.toThrow(`ZeroSSL certificate authorities only support API enrollment, so ${method}`);
+      expect(deps.pkiApplicationProfileDAL.update).not.toHaveBeenCalled();
     });
   });
 });

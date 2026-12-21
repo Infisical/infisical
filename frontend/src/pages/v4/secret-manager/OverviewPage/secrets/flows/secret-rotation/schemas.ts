@@ -8,6 +8,8 @@ import {
   validateSmbPassword
 } from "@app/helpers/smb";
 import { DistinguishedNameRegex, UserPrincipalNameRegex } from "@app/helpers/string";
+import { GitLabTokenAccessLevel } from "@app/hooks/api/secretRotationsV2/types/gitlab-group-access-token-rotation";
+import { GitLabTokenScope } from "@app/hooks/api/secretRotationsV2/types/gitlab-service-account-token-rotation";
 import { groupBy, unique } from "@app/lib/fn/array";
 import { SecretNameSchema, slugSchema } from "@app/lib/schemas";
 
@@ -76,7 +78,9 @@ export enum SecretRotation {
   CloudflareR2AccessKey = "cloudflare-r2-access-key",
   StripeApiKey = "stripe-api-key",
   GcpServiceAccountKey = "gcp-service-account-key",
-  ClickHouseCredentials = "clickhouse-credentials"
+  ClickHouseCredentials = "clickhouse-credentials",
+  GitLabServiceAccountToken = "gitlab-service-account-token",
+  GitLabGroupAccessToken = "gitlab-group-access-token"
 }
 export enum AppConnection {
   AWS = "aws",
@@ -737,6 +741,51 @@ export const GcpServiceAccountKeyRotationSchema = z
     })
   })
   .merge(BaseSecretRotationSchema);
+export const GITLAB_TOKEN_NAME_MAX_LENGTH = 200;
+export const GITLAB_TOKEN_DESCRIPTION_MAX_LENGTH = 255;
+const GITLAB_TOKEN_MAX_ROTATION_INTERVAL_DAYS = 180;
+const GitLabTokenRotationParametersSchema = z.object({
+  groupId: z.string().trim().min(1, "Group required"),
+  name: z.string().trim().min(1, "Token name required").max(GITLAB_TOKEN_NAME_MAX_LENGTH),
+  description: z.string().trim().max(GITLAB_TOKEN_DESCRIPTION_MAX_LENGTH).optional(),
+  scopes: z.nativeEnum(GitLabTokenScope).array().min(1, "At least one scope is required")
+});
+const GitLabTokenRotationSecretsMappingSchema = z.object({
+  tokenId: z.string().trim().min(1, "Token ID secret name required"),
+  token: z.string().trim().min(1, "Token secret name required")
+});
+const GitLabTokenRotationIntervalSchema = z.coerce
+  .number()
+  .int("The rotation interval must be a whole number of days")
+  .min(1, "The rotation interval must be at least 1 day")
+  .max(
+    GITLAB_TOKEN_MAX_ROTATION_INTERVAL_DAYS,
+    `GitLab tokens expire within 365 days, so the interval can be at most ${GITLAB_TOKEN_MAX_ROTATION_INTERVAL_DAYS} days`
+  );
+export const GitLabServiceAccountTokenRotationSchema = z
+  .object({
+    type: z.literal(SecretRotation.GitLabServiceAccountToken),
+    parameters: GitLabTokenRotationParametersSchema.extend({
+      serviceAccountId: z.string().trim().min(1, "Service account required")
+    }),
+    secretsMapping: GitLabTokenRotationSecretsMappingSchema
+  })
+  .merge(BaseSecretRotationSchema)
+  .extend({ rotationInterval: GitLabTokenRotationIntervalSchema });
+export const GitLabGroupAccessTokenRotationSchema = z
+  .object({
+    type: z.literal(SecretRotation.GitLabGroupAccessToken),
+    parameters: GitLabTokenRotationParametersSchema.extend({
+      scopes: GitLabTokenRotationParametersSchema.shape.scopes.refine(
+        (scopes) => !scopes.includes(GitLabTokenScope.ReadUser),
+        "Group access tokens cannot have the read_user scope"
+      ),
+      accessLevel: z.nativeEnum(GitLabTokenAccessLevel)
+    }),
+    secretsMapping: GitLabTokenRotationSecretsMappingSchema
+  })
+  .merge(BaseSecretRotationSchema)
+  .extend({ rotationInterval: GitLabTokenRotationIntervalSchema });
 export const HpIloRotationSchema = z
   .object({
     type: z.literal(SecretRotation.HpIloLocalAccount),
@@ -1075,7 +1124,9 @@ export const SecretRotationV2FormSchema = (isUpdate: boolean) =>
         CloudflareR2AccessKeyRotationSchema,
         StripeApiKeyRotationSchema,
         GcpServiceAccountKeyRotationSchema,
-        ClickHouseCredentialsRotationSchema
+        ClickHouseCredentialsRotationSchema,
+        GitLabServiceAccountTokenRotationSchema,
+        GitLabGroupAccessTokenRotationSchema
       ]),
       z.object({ id: z.string().optional() })
     )
@@ -1293,6 +1344,16 @@ export const SECRET_ROTATION_MAP: Record<
     name: "ClickHouse Credentials",
     image: "ClickHouse.png",
     size: 50
+  },
+  [SecretRotation.GitLabServiceAccountToken]: {
+    name: "GitLab Service Account Token",
+    image: "GitLab.png",
+    size: 50
+  },
+  [SecretRotation.GitLabGroupAccessToken]: {
+    name: "GitLab Group Access Token",
+    image: "GitLab.png",
+    size: 50
   }
 };
 export const SECRET_ROTATION_CONNECTION_MAP: Record<SecretRotation, AppConnection> = {
@@ -1326,7 +1387,9 @@ export const SECRET_ROTATION_CONNECTION_MAP: Record<SecretRotation, AppConnectio
   [SecretRotation.CloudflareR2AccessKey]: AppConnection.Cloudflare,
   [SecretRotation.StripeApiKey]: AppConnection.Stripe,
   [SecretRotation.GcpServiceAccountKey]: AppConnection.GCP,
-  [SecretRotation.ClickHouseCredentials]: AppConnection.ClickHouse
+  [SecretRotation.ClickHouseCredentials]: AppConnection.ClickHouse,
+  [SecretRotation.GitLabServiceAccountToken]: AppConnection.GitLab,
+  [SecretRotation.GitLabGroupAccessToken]: AppConnection.GitLab
 };
 const SECRET_ROTATION_ADDITIONAL_CONNECTION_MAP: Partial<Record<SecretRotation, AppConnection[]>> =
   {
@@ -1367,5 +1430,7 @@ export const IS_ROTATION_DUAL_CREDENTIALS: Record<SecretRotation, boolean> = {
   [SecretRotation.CloudflareR2AccessKey]: true,
   [SecretRotation.StripeApiKey]: true,
   [SecretRotation.GcpServiceAccountKey]: true,
-  [SecretRotation.ClickHouseCredentials]: true
+  [SecretRotation.ClickHouseCredentials]: true,
+  [SecretRotation.GitLabServiceAccountToken]: true,
+  [SecretRotation.GitLabGroupAccessToken]: true
 };

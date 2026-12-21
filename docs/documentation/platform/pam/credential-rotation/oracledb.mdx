@@ -20,7 +20,7 @@ The rotation account needs permission to change the target user's password:
 
 For example, to create a rotation user and a user for it to rotate:
 
-```sql
+```sql inline
 -- the user that Infisical signs in as to rotate passwords
 CREATE USER infisical_rotator IDENTIFIED BY "<temporary-password>";
 GRANT CREATE SESSION TO infisical_rotator;
@@ -37,13 +37,13 @@ Add both users to Infisical PAM as Oracle accounts with the same host, port, and
 
 Infisical signs in as the rotation account, using the account's connection details and SSL settings, and runs:
 
-```sql
+```sql inline
 ALTER USER "<target-username>" IDENTIFIED BY "<generated-password>";
 ```
 
 If the account rotates its own password, the statement also includes the current password, which Oracle requires when a password policy is in force:
 
-```sql
+```sql inline
 ALTER USER "<target-username>" IDENTIFIED BY "<generated-password>" REPLACE "<current-password>";
 ```
 

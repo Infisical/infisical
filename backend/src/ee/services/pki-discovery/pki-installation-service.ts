@@ -1,4 +1,5 @@
 import { ProjectType } from "@app/db/schemas";
+import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import {
   ProjectPermissionPkiCertificateInstallationActions,
@@ -7,7 +8,6 @@ import {
   TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 
 import { TPkiCertificateInstallationDALFactory } from "./pki-certificate-installation-dal";
 import {
@@ -33,7 +33,7 @@ type TPkiInstallationServiceFactoryDep = {
   >;
   projectPermissionService: TProjectPermissionService;
   kmsDataKeyService: TKmsDataKeyService;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById">;
   queueInstallationRescan: (installationId: string) => Promise<void>;
 };
 
@@ -43,7 +43,7 @@ export const pkiInstallationServiceFactory = ({
   pkiCertificateInstallationDAL,
   projectPermissionService,
   kmsDataKeyService,
-  appConnectionDAL,
+  connectionAccessService,
   queueInstallationRescan
 }: TPkiInstallationServiceFactoryDep) => {
   const listInstallations = async ({
@@ -100,7 +100,7 @@ export const pkiInstallationServiceFactory = ({
     });
 
     const { connectionId } = (installation.locationDetails as TPkiInstallationLocationDetails | null) ?? {};
-    const connection = connectionId ? await appConnectionDAL.findById(connectionId) : undefined;
+    const connection = connectionId ? await connectionAccessService.findById(connectionId) : undefined;
 
     return {
       ...sanitizePkiInstallation(installation),

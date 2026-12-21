@@ -3,6 +3,7 @@ import { describe, expect, test, vi } from "vitest";
 import { ProjectType } from "@app/db/schemas";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
+import { FakeAiService } from "@app/domains/platform/ai/ce/testing/fake-ai-service";
 import {
   OrgPermissionAuditLogsActions,
   OrgPermissionMemberActions,
@@ -27,7 +28,7 @@ const createHarness = ({
   canReadMembers = true,
   projectType = ProjectType.SecretManager,
   users = [] as ReturnType<typeof sarah>[],
-  listIdentities = vi.fn(async () => ({ data: [] as { identity: { id: string; name: string } }[] })),
+  listIdentities = vi.fn(async () => ({ docs: [] as { identity: { id: string; name: string } }[] })),
   environments = [{ slug: "prod", name: "Production" }]
 }: {
   answer: Partial<TAuditLogAiFilterAnswer>;
@@ -38,9 +39,11 @@ const createHarness = ({
   environments?: { slug: string; name: string }[];
 }) =>
   auditLogAiFilterServiceFactory({
-    aiService: {
-      generateStructuredOutput: vi.fn(async () => ({ eventType: [], refinesCurrentSearch: false, ...answer }))
-    } as never,
+    aiService: new FakeAiService().answerStructuredOutput(async () => ({
+      eventType: [],
+      refinesCurrentSearch: false,
+      ...answer
+    })),
     orgPermissionService: {
       getOrgPermission: vi.fn(async () =>
         Permission.fromRules({
@@ -65,10 +68,8 @@ const createHarness = ({
     } as never,
     projectEnvDAL: { find: vi.fn(async () => environments) } as never,
     membershipUserDAL: { findUsers: vi.fn(async () => ({ data: users, totalCount: users.length })) } as never,
-    membershipIdentityService: {
-      listMemberships: listIdentities,
-      getMembershipByIdentityId: vi.fn()
-    } as never
+    identityOrgMembershipService: { listMemberships: listIdentities, getMembership: vi.fn() } as never,
+    identityProjectMembershipService: { listMemberships: listIdentities, getMembership: vi.fn() } as never
   });
 
 const ask = (harness: ReturnType<typeof createHarness>, projectId?: string) =>
@@ -76,7 +77,7 @@ const ask = (harness: ReturnType<typeof createHarness>, projectId?: string) =>
 
 describe("auditLogAiFilterService", () => {
   test("matches a machine identity when the question names no actor type", async () => {
-    const listIdentities = vi.fn(async () => ({ data: [{ identity: { id: IDENTITY_ID, name: "ci-bot" } }] }));
+    const listIdentities = vi.fn(async () => ({ docs: [{ identity: { id: IDENTITY_ID, name: "ci-bot" } }] }));
     const result = await ask(createHarness({ answer: { actor: "ci-bot" }, listIdentities }));
 
     expect(result.filter).toMatchObject({ actorType: ActorType.IDENTITY, actor: IDENTITY_ID });

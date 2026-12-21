@@ -1,9 +1,9 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { FastifyRequest } from "fastify";
 
-import { OauthScope } from "@app/services/oauth-client/oauth-scope";
+import { OauthScope } from "@app/lib/auth/oauth-scopes";
 
-import { createMcpToolContext, TMcpToolContext } from "./mcp-tool-fns";
+import { createMcpToolContext, TMcpToolContext, TMcpToolServices } from "./mcp-tool-fns";
 import { registerSecretManagerTools } from "./tools/secret-manager";
 
 // Each product registers its tools in its own file under tools/. They are registered only when the connection was
@@ -12,7 +12,7 @@ const PRODUCT_TOOLS: { scopes: OauthScope[]; instructions: string; register: (ct
   {
     scopes: [OauthScope.SecretsDescribe, OauthScope.SecretsRead, OauthScope.SecretsWrite],
     instructions:
-      "Secrets Management: call list-projects first to find project IDs and environment slugs. Its access levels are Describe Only (secrets:describe, names without values), Read Only (secrets:read, adds values) and Full Access (secrets:write, adds changes).",
+      "Secrets Management: call secrets-management.list-projects first to find project IDs and environment slugs. Its access levels are Describe Only (secrets:describe, names without values), Read Only (secrets:read, adds values) and Full Access (secrets:write, adds changes).",
     register: registerSecretManagerTools
   }
 ];
@@ -26,7 +26,12 @@ const $getInstructions = (scopes: string[], productInstructions: string[]) =>
   ].join("\n");
 
 // One server per request, holding the caller's identity.
-export const createMcpServer = (server: FastifyZodProvider, req: FastifyRequest, scopes: string[]) => {
+export const createMcpServer = (
+  server: FastifyZodProvider,
+  req: FastifyRequest,
+  scopes: string[],
+  services: TMcpToolServices
+) => {
   const products = PRODUCT_TOOLS.filter((product) => product.scopes.some((scope) => scopes.includes(scope)));
 
   const mcpServer = new McpServer(
@@ -41,7 +46,7 @@ export const createMcpServer = (server: FastifyZodProvider, req: FastifyRequest,
     }
   );
 
-  const ctx = createMcpToolContext(server, req, mcpServer, scopes);
+  const ctx = createMcpToolContext(server, req, mcpServer, scopes, services);
   products.forEach((product) => product.register(ctx));
 
   return mcpServer;

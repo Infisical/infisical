@@ -1,5 +1,5 @@
+import { OnePassClient } from "@app/domains/platform/app-connections/ce/module";
 import { safeRequest } from "@app/lib/validator";
-import { getOnePassInstanceUrl } from "@app/services/app-connection/1password";
 import {
   TDeleteOnePassVariable,
   TOnePassListVariables,
@@ -153,7 +153,7 @@ export const OnePassSyncFns = {
       destinationConfig: { vaultId, valueLabel }
     } = secretSync;
 
-    const instanceUrl = await getOnePassInstanceUrl(connection);
+    const instanceUrl = await new OnePassClient(connection).resolveInstanceUrl();
     const { apiToken } = connection.credentials;
 
     const { items, duplicates } = await listOnePassItems({
@@ -248,7 +248,7 @@ export const OnePassSyncFns = {
       destinationConfig: { vaultId, valueLabel }
     } = secretSync;
 
-    const instanceUrl = await getOnePassInstanceUrl(connection);
+    const instanceUrl = await new OnePassClient(connection).resolveInstanceUrl();
     const { apiToken } = connection.credentials;
 
     const { items } = await listOnePassItems({
@@ -282,7 +282,7 @@ export const OnePassSyncFns = {
       destinationConfig: { vaultId, valueLabel }
     } = secretSync;
 
-    const instanceUrl = await getOnePassInstanceUrl(connection);
+    const instanceUrl = await new OnePassClient(connection).resolveInstanceUrl();
     const { apiToken } = connection.credentials;
 
     const res = await listOnePassItems({

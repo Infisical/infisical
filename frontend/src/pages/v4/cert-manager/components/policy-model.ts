@@ -1,8 +1,17 @@
+import {
+  CertExtendedKeyUsageType,
+  CUSTOM_EXTENSION_PRESETS
+} from "@app/helpers/certificateConstants";
 import type {
   TCertificatePolicy,
   TCreateCertificatePolicyDTO,
   TCustomExtensionRule
 } from "@app/hooks/api/certificatePolicies/types";
+import {
+  COMPOSITE_KEY_ALGORITHMS,
+  isPqcAlgorithm,
+  NON_SIGNING_KEY_USAGES
+} from "@app/hooks/api/certificates/constants";
 
 export const POLICY_DOCS =
   "https://infisical.com/docs/documentation/platform/pki/settings/policies";
@@ -138,6 +147,7 @@ export const EXTENDED_KEY_USAGES = [
   "email_protection",
   "ocsp_signing",
   "smart_card_logon",
+  CertExtendedKeyUsageType.KDC_AUTH,
   "time_stamping",
   "any_purpose"
 ] as const;
@@ -149,6 +159,7 @@ const EXTENDED_KEY_USAGE_LABELS: Record<string, string> = {
   email_protection: "Email protection",
   ocsp_signing: "OCSP signing",
   smart_card_logon: "Smart card logon",
+  [CertExtendedKeyUsageType.KDC_AUTH]: "KDC authentication",
   time_stamping: "Time stamping",
   timestamping: "Time stamping",
   any_purpose: "Any extended key usage"
@@ -166,7 +177,8 @@ export const SIGNATURE_ALGORITHMS = [
   "SHA512-ECDSA",
   "ML-DSA-44",
   "ML-DSA-65",
-  "ML-DSA-87"
+  "ML-DSA-87",
+  ...COMPOSITE_KEY_ALGORITHMS
 ] as const;
 
 export const KEY_ALGORITHMS = [
@@ -178,7 +190,8 @@ export const KEY_ALGORITHMS = [
   "ECDSA-P521",
   "ML-DSA-44",
   "ML-DSA-65",
-  "ML-DSA-87"
+  "ML-DSA-87",
+  ...COMPOSITE_KEY_ALGORITHMS
 ] as const;
 
 const API_SIGNATURE: Record<string, string> = {
@@ -227,58 +240,7 @@ export const CRITICALITY_LABELS: Record<"" | Criticality, string> = {
 
 const OID_PATTERN_SOURCE = "[0-2](\\.(0|[1-9][0-9]{0,14})){1,20}";
 export const OID_PATTERN = new RegExp(`^${OID_PATTERN_SOURCE}$`);
-const TEMPLATE_INFORMATION_PATTERN = new RegExp(
-  `^(${OID_PATTERN_SOURCE}):(0|[1-9][0-9]{0,4})(\\.(0|[1-9][0-9]{0,4}))?$`
-);
-const MAX_EXTENSION_VALUE_BYTES = 2048;
-
-type ExtensionPreset = {
-  label: string;
-  placeholder: string;
-  critical: boolean;
-  validate: (value: string) => string | null;
-};
-
-const EXTENSION_PRESETS: Record<string, ExtensionPreset> = {
-  "1.3.6.1.5.5.7.1.24": {
-    critical: false,
-    label: "TLS feature (must-staple)",
-    placeholder: "5",
-    validate: (value) =>
-      /^[0-9]{1,5}(,[0-9]{1,5})*$/.test(value)
-        ? null
-        : "Value must be a comma-separated list of TLS feature numbers, for example 5 for OCSP must-staple"
-  },
-  "1.3.6.1.4.1.311.25.2": {
-    critical: false,
-    label: "AD SID security extension",
-    placeholder: "S-1-5-21-...",
-    validate: (value) =>
-      /^S-1-[0-9]{1,10}(-[0-9]{1,10}){1,14}$/.test(value)
-        ? null
-        : "Value must be a security identifier, for example S-1-5-21-1004336348-1177238915-682003330-1103"
-  },
-  "1.3.6.1.4.1.311.20.2": {
-    critical: false,
-    label: "Certificate template name",
-    placeholder: "Machine",
-    validate: (value) => {
-      if (value.length > 64) return "Template name cannot exceed 64 characters";
-      return Array.from(value).some((character) => (character.codePointAt(0) ?? 0) > 0xffff)
-        ? "Template name cannot contain characters outside the basic multilingual plane"
-        : null;
-    }
-  },
-  "1.3.6.1.4.1.311.21.7": {
-    critical: false,
-    label: "Certificate template information",
-    placeholder: "1.3.6.1.4.1.311.21.8.1.2:100.3",
-    validate: (value) =>
-      TEMPLATE_INFORMATION_PATTERN.test(value)
-        ? null
-        : "Value must be the template OID, a colon, then the version, for example 1.3.6.1.4.1.311.21.8.1.2:100.3"
-  }
-};
+const EXTENSION_PRESETS = CUSTOM_EXTENSION_PRESETS;
 
 const ISSUER_GENERATED_LABELS: Record<string, string> = {
   "1.3.6.1.4.1.11129.2.4.2": "Signed certificate timestamps",
@@ -310,14 +272,6 @@ export const extensionLabel = (oid: string, label?: string | null) =>
   oid;
 
 export const extensionPlaceholder = (oid: string) => presetOf(oid)?.placeholder ?? "Value";
-
-export const validateExtensionValue = (oid: string, value: string) => {
-  const preset = presetOf(oid);
-  if (preset) return preset.validate(value);
-  return new TextEncoder().encode(value).length > MAX_EXTENSION_VALUE_BYTES
-    ? `Value cannot exceed ${MAX_EXTENSION_VALUE_BYTES} bytes`
-    : null;
-};
 
 export const oidOptions = (extra: string[] = []) => {
   const known = Object.entries(EXTENSION_PRESETS).map(([oid, preset]) => ({
@@ -519,7 +473,7 @@ export const policyDraftOf = (policy: TCertificatePolicy): PolicyDraft => ({
         key: ruleKey(),
         oid: rule.oid,
         label: rule.label ?? "",
-        critical: (rule.critical ?? "") as "" | Criticality,
+        critical: presetCriticality(rule.oid) ? "" : ((rule.critical ?? "") as "" | Criticality),
         effect,
         value
       }))
@@ -850,7 +804,7 @@ export const applyPreset = (draft: PolicyDraft, presetId: string): PolicyDraft =
 };
 
 export type PolicyErrors = Partial<
-  Record<"name" | "description" | "signature" | "keyAlgorithm" | "extensions", string>
+  Record<"name" | "description" | "signature" | "keyAlgorithm" | "keyUsages" | "extensions", string>
 > & { rules?: Record<string, string> };
 
 const ruleValueError = (value: string) =>
@@ -901,6 +855,23 @@ export const policyStepErrors = (draft: PolicyDraft, step: number): PolicyErrors
       errors.signature = "Select at least one signature algorithm, or turn off the restriction.";
     if (draft.restrict.keyAlgorithm && !draft.keyAlgorithms.length)
       errors.keyAlgorithm = "Select at least one key algorithm, or turn off the restriction.";
+  }
+  if (step === 3 && draft.restrict.keyUsages && draft.restrict.keyAlgorithm) {
+    const requiredNonSigning = draft.keyUsages.required.filter((usage) =>
+      NON_SIGNING_KEY_USAGES.includes(usage)
+    );
+    if (
+      requiredNonSigning.length &&
+      draft.keyAlgorithms.length &&
+      draft.keyAlgorithms.every((algorithm) => isPqcAlgorithm(algorithm))
+    ) {
+      const labels = requiredNonSigning.map(usageLabel);
+      const usages =
+        labels.length > 1
+          ? `${labels.slice(0, -1).join(", ")} and ${labels[labels.length - 1]}`
+          : labels[0];
+      errors.keyUsages = `${usages} can't be required here. This policy allows only post-quantum and composite keys, and those keys can only sign. Set ${labels.length > 1 ? "these usages" : "this usage"} to Allow or Deny, or allow an RSA or ECDSA key on the Algorithms step.`;
+    }
   }
   if (step === 4 && draft.restrict.customExtensions) {
     if (draft.customExtensions.some((rule) => !rule.oid.trim()))

@@ -3,10 +3,11 @@ import { webcrypto } from "node:crypto";
 import * as x509 from "@peculiar/x509";
 
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { AppConnectionProvider, DigiCertClient } from "@app/domains/platform/app-connections/ce/module";
 import { KeyStorePrefixes } from "@app/keystore/keystore";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError, InternalServerError } from "@app/lib/errors";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
+import { CertSubjectAlternativeNameType } from "@app/services/certificate-common/certificate-constants";
 import {
   CaOrderOutcomeUnknownError,
   RetryableCaError
@@ -16,6 +17,9 @@ import { CrlReason } from "@app/services/certificate/certificate-types";
 import { AcmeDnsProvider } from "../acme/acme-certificate-authority-enums";
 import { CaStatus, CaType } from "../certificate-authority-enums";
 import { DigiCertCertificateAuthorityFns } from "./digicert-certificate-authority-fns";
+
+// executionPromise marks it a Knex transaction, which sealKnexTransaction requires.
+const KNEX_TX = { executionPromise: Promise.resolve() };
 
 const client = {
   placeOrder: vi.fn(),
@@ -47,16 +51,13 @@ vi.mock("../dns-providers/dns-txt-records", () => ({
     }
   )
 }));
-vi.mock("@app/services/app-connection/digicert/digicert-connection-fns", async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  listDigiCertProducts: async () => {
-    if (digiCertProductList.isUnavailable) throw new Error("DigiCert is unavailable");
-    return [
-      { nameId: "ssl_basic", name: "Basic OV", type: "ssl_certificate" },
-      { nameId: "ds_org", name: "Document Signing for Organization", type: "document_signing" }
-    ];
-  }
-}));
+vi.spyOn(DigiCertClient.prototype, "listProducts").mockImplementation(async () => {
+  if (digiCertProductList.isUnavailable) throw new Error("DigiCert is unavailable");
+  return [
+    { nameId: "ssl_basic", name: "Basic OV", type: "ssl_certificate" },
+    { nameId: "ds_org", name: "Document Signing for Organization", type: "document_signing" }
+  ];
+});
 vi.mock("./digicert-certificate-authority-shared", () => ({
   castDbEntryToDigiCertCertificateAuthority: (row?: { cast?: unknown }) =>
     row?.cast ?? {
@@ -135,13 +136,18 @@ const buildFns = (storedCertificateId: number, storedCertificate = digicertCerti
   } as unknown as Parameters<typeof DigiCertCertificateAuthorityFns>[0]);
 };
 
+const DNS_ALT_NAMES = [
+  { type: CertSubjectAlternativeNameType.DNS_NAME, value: "example.com" },
+  { type: CertSubjectAlternativeNameType.DNS_NAME, value: "www.example.com" }
+];
+
 const reissue = (fns: ReturnType<typeof buildFns>) =>
   fns.reissueCertificate({
     caId: CA_ID,
     orderId: ORDER_ID,
     originalCertificateId: ORIGINAL_CERTIFICATE_ID,
     commonName: "example.com",
-    altNames: ["example.com", "www.example.com"],
+    altNames: DNS_ALT_NAMES,
     csr: CSR,
     ttl: "90d"
   });
@@ -265,7 +271,7 @@ describe("DigiCert reissueCertificate", () => {
       orderId: ORDER_ID,
       originalCertificateId: ORIGINAL_CERTIFICATE_ID,
       commonName: "example.com",
-      altNames: ["example.com", "www.example.com"],
+      altNames: DNS_ALT_NAMES,
       csr: CSR,
       ttl: "90d",
       onBeforeOrder: async ({ dnsNames }) => {
@@ -357,7 +363,7 @@ describe("DigiCert orderCertificate", () => {
     await buildFns(CURRENT_CERTIFICATE_ID).orderCertificate({
       caId: CA_ID,
       commonName: "example.com",
-      altNames: ["example.com", "www.example.com"],
+      altNames: DNS_ALT_NAMES,
       csr: CSR,
       ttl: "90d",
       onBeforeOrder: async ({ dnsNames }) => {
@@ -365,6 +371,32 @@ describe("DigiCert orderCertificate", () => {
       }
     });
     expect(calls).toEqual(["onBeforeOrder:example.com,www.example.com", "placeOrder"]);
+  });
+
+  test("names DNS and IP SANs in dns_names and takes a missing common name from the first DNS SAN", async () => {
+    client.placeOrder.mockResolvedValue({ id: ORDER_ID });
+    await buildFns(CURRENT_CERTIFICATE_ID).orderCertificate({
+      caId: CA_ID,
+      commonName: "",
+      altNames: [
+        { type: CertSubjectAlternativeNameType.IP_ADDRESS, value: "10.0.0.1" },
+        { type: CertSubjectAlternativeNameType.DNS_NAME, value: "example.com" },
+        { type: CertSubjectAlternativeNameType.EMAIL, value: "ops@example.com" },
+        { type: CertSubjectAlternativeNameType.DNS_NAME, value: "www.example.com" }
+      ],
+      csr: CSR,
+      ttl: "90d"
+    });
+
+    expect(client.placeOrder).toHaveBeenCalledWith(
+      "ssl_basic",
+      expect.objectContaining({
+        certificate: expect.objectContaining({
+          common_name: "example.com",
+          dns_names: ["10.0.0.1", "www.example.com"]
+        }) as object
+      })
+    );
   });
 });
 
@@ -522,25 +554,23 @@ const TEST_ACTOR = {
 
 describe("DigiCert createCertificateAuthority", () => {
   test("rejects a DNS zone whose connection is not the app its provider needs", async () => {
-    const appConnectionDAL = {
+    const connectionAccessService = {
       findById: vi.fn(async (id: string) => ({
         id,
-        app: id === "digicert-connection" ? AppConnection.DigiCert : AppConnection.AWS
+        app: id === "digicert-connection" ? AppConnectionProvider.DigiCert : AppConnectionProvider.AWS
       }))
     };
     const certificateAuthorityDAL = { transaction: vi.fn() };
     const fns = DigiCertCertificateAuthorityFns({
-      appConnectionDAL,
       certificateAuthorityDAL,
-      appConnectionService: {
-        validateAppConnectionUsageById: vi.fn(
-          async (app: AppConnection, { connectionId }: { connectionId: string }) => {
-            if (connectionId === "aws-connection" && app !== AppConnection.AWS) {
-              throw new BadRequestError({ message: "AWS Connection cannot be used to connect to Cloudflare" });
-            }
-            return { id: connectionId };
+      connectionAccessService: {
+        ...connectionAccessService,
+        connectForProject: vi.fn(async (app: AppConnectionProvider, { connectionId }: { connectionId: string }) => {
+          if (connectionId === "aws-connection" && app !== AppConnectionProvider.AWS) {
+            throw new BadRequestError({ message: "AWS Connection cannot be used to connect to Cloudflare" });
           }
-        )
+          return { id: connectionId };
+        })
       }
     } as unknown as Parameters<typeof DigiCertCertificateAuthorityFns>[0]);
 
@@ -581,13 +611,13 @@ describe("DigiCert CA DNS zones", () => {
   let replicaMissingConnectionIds = new Set<string>();
   let lockedAccountInTx = { appConnectionId: "digicert-connection", organizationId: 777 };
 
-  const validateAppConnectionUsageById = vi.fn();
+  const connectForProject = vi.fn();
 
   const buildZoneFns = () => {
     const externalCertificateAuthorityDAL = {
       create: vi.fn(),
       update: vi.fn(),
-      findDigiCertConfigurationForUpdate: vi.fn(async (caId: string) => {
+      findExternalCaConfigurationForUpdate: vi.fn(async (caId: string) => {
         lockedRowCaId = caId;
         return { ...lockedAccountInTx, dnsZones: storedDnsZonesInTx };
       })
@@ -610,27 +640,31 @@ describe("DigiCert CA DNS zones", () => {
       findByIdWithAssociatedCa: vi.fn(async () => stored),
       create: vi.fn(async () => ({ id: CA_ID })),
       updateById: vi.fn(),
-      transaction: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => callback({}))
+      transaction: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => callback(KNEX_TX))
     };
     const fns = DigiCertCertificateAuthorityFns({
-      appConnectionDAL: {
+      connectionAccessService: {
         findById: vi.fn(async (id: string, tx?: unknown) =>
           !tx && replicaMissingConnectionIds.has(id)
             ? undefined
             : {
                 id: id.toLowerCase(),
-                app: id.toLowerCase().startsWith("digicert") ? AppConnection.DigiCert : AppConnection.Cloudflare
+                app: id.toLowerCase().startsWith("digicert")
+                  ? AppConnectionProvider.DigiCert
+                  : AppConnectionProvider.Cloudflare
               }
         ),
-        findExistingIdsForKeyShare: vi.fn(async (ids: string[]) => {
-          lockedConnectionIds = ids;
-          connectionRowsLockedForShare = true;
-          return ids.filter((id) => !deletedConnectionIds.has(id));
-        })
+        within: () => ({
+          lockExistingForKeyShare: vi.fn(async (ids: string[]) => {
+            lockedConnectionIds = ids;
+            connectionRowsLockedForShare = true;
+            return ids.filter((id) => !deletedConnectionIds.has(id));
+          })
+        }),
+        connectForProject
       },
       certificateAuthorityDAL,
-      externalCertificateAuthorityDAL,
-      appConnectionService: { validateAppConnectionUsageById }
+      externalCertificateAuthorityDAL
     } as unknown as Parameters<typeof DigiCertCertificateAuthorityFns>[0]);
     const storedDnsZones = () =>
       (externalCertificateAuthorityDAL.update.mock.calls[0][1] as { configuration: { dnsZones?: unknown } })
@@ -659,21 +693,17 @@ describe("DigiCert CA DNS zones", () => {
     lockedConnectionIds = [];
     connectionRowsLockedForShare = false;
     deletedConnectionIds = new Set();
-    validateAppConnectionUsageById.mockReset();
-    validateAppConnectionUsageById.mockImplementation(
-      async (_app: string, { connectionId }: { connectionId: string }) => ({
-        id: connectionId.toLowerCase()
-      })
-    );
+    connectForProject.mockReset();
+    connectForProject.mockImplementation(async (_app: string, { connectionId }: { connectionId: string }) => ({
+      id: connectionId.toLowerCase()
+    }));
   });
 
   test("checks the actor can still use each kept zone's DNS connection when the DigiCert account changes", async () => {
-    validateAppConnectionUsageById.mockImplementation(
-      async (_app: string, { connectionId }: { connectionId: string }) => {
-        if (connectionId === "cf-connection") throw new ForbiddenRequestError({ message: "no access" });
-        return {};
-      }
-    );
+    connectForProject.mockImplementation(async (_app: string, { connectionId }: { connectionId: string }) => {
+      if (connectionId === "cf-connection") throw new ForbiddenRequestError({ message: "no access" });
+      return {};
+    });
     const { fns, externalCertificateAuthorityDAL } = buildZoneFns();
 
     await expect(update(fns, { organizationId: 888 })).rejects.toThrow("no access");
@@ -685,8 +715,8 @@ describe("DigiCert CA DNS zones", () => {
     storedDnsZonesInTx = [];
     const { fns, storedDnsZones } = buildZoneFns();
     await update(fns, { organizationId: 888 });
-    expect(validateAppConnectionUsageById).toHaveBeenCalledWith(
-      AppConnection.Cloudflare,
+    expect(connectForProject).toHaveBeenCalledWith(
+      AppConnectionProvider.Cloudflare,
       { connectionId: "cf-connection", projectId: "project-1" },
       actor
     );
@@ -732,12 +762,10 @@ describe("DigiCert CA DNS zones", () => {
 
   test("checks a kept zone's connection even when the replica can't see it", async () => {
     replicaMissingConnectionIds = new Set(["cf-connection"]);
-    validateAppConnectionUsageById.mockImplementation(
-      async (_app: string, { connectionId }: { connectionId: string }) => {
-        if (connectionId === "cf-connection") throw new ForbiddenRequestError({ message: "no access" });
-        return { id: connectionId };
-      }
-    );
+    connectForProject.mockImplementation(async (_app: string, { connectionId }: { connectionId: string }) => {
+      if (connectionId === "cf-connection") throw new ForbiddenRequestError({ message: "no access" });
+      return { id: connectionId };
+    });
     const { fns } = buildZoneFns();
     await expect(update(fns, { organizationId: 888 })).rejects.toThrow("no access");
   });
@@ -761,24 +789,20 @@ describe("DigiCert CA DNS zones", () => {
   });
 
   test("doesn't treat a differently cased DigiCert connection ID as an account switch", async () => {
-    validateAppConnectionUsageById.mockImplementation(
-      async (_app: string, { connectionId }: { connectionId: string }) => {
-        if (connectionId === "cf-connection") throw new ForbiddenRequestError({ message: "no access" });
-        return { id: connectionId.toLowerCase() };
-      }
-    );
+    connectForProject.mockImplementation(async (_app: string, { connectionId }: { connectionId: string }) => {
+      if (connectionId === "cf-connection") throw new ForbiddenRequestError({ message: "no access" });
+      return { id: connectionId.toLowerCase() };
+    });
     const { fns, storedDnsZones } = buildZoneFns();
     await update(fns, { appConnectionId: "DIGICERT-CONNECTION" });
     expect(storedDnsZones()).toEqual([storedZone]);
   });
 
   test("keeps the linked zones without checking their DNS connections when the DigiCert account stays the same", async () => {
-    validateAppConnectionUsageById.mockImplementation(
-      async (_app: string, { connectionId }: { connectionId: string }) => {
-        if (connectionId === "cf-connection") throw new ForbiddenRequestError({ message: "no access" });
-        return {};
-      }
-    );
+    connectForProject.mockImplementation(async (_app: string, { connectionId }: { connectionId: string }) => {
+      if (connectionId === "cf-connection") throw new ForbiddenRequestError({ message: "no access" });
+      return {};
+    });
     const { fns, storedDnsZones } = buildZoneFns();
 
     await update(fns, {});
@@ -937,7 +961,8 @@ describe("DigiCert fetchAndAttachIssuedCertificate renewal carryover", () => {
         .fn()
         .mockResolvedValue({ externalIdentifier: "ext-1", syncMetadata: { isDefault: true } }),
       addCertificates: vi.fn().mockResolvedValue([]),
-      updateSyncMetadata: vi.fn().mockResolvedValue(undefined)
+      updateSyncMetadata: vi.fn().mockResolvedValue(undefined),
+      clearSyncMetadataFlag: vi.fn().mockResolvedValue(undefined)
     };
     const pkiSyncDAL = {
       primaryNode: vi.fn().mockReturnValue(PRIMARY_NODE),
@@ -1070,7 +1095,7 @@ describe("DigiCert fetchAndAttachIssuedCertificate renewal carryover", () => {
       TX
     );
     expect(certificateSyncDAL.updateSyncMetadata).toHaveBeenCalledWith("sync-1", "cert-new", { isDefault: true }, TX);
-    expect(certificateSyncDAL.updateSyncMetadata).toHaveBeenCalledWith("sync-1", "cert-b", null, TX);
+    expect(certificateSyncDAL.clearSyncMetadataFlag).toHaveBeenCalledWith("sync-1", "isDefault", TX, ["cert-b"]);
     expect(resourceMetadataDAL.insertMany).toHaveBeenCalledTimes(1);
     expect(resourceMetadataDAL.insertMany).toHaveBeenCalledWith(
       [{ key: "current-tag", value: "v2", certificateId: "cert-new", orgId: "org-1" }],

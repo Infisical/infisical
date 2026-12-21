@@ -6,7 +6,7 @@ import { Link } from "@tanstack/react-router";
 import { AgentVaultMemberType } from "@app/hooks/api/agentVault/enums";
 import type {
   TAgentVaultDelegationDetail,
-  TAgentVaultMissingAccessBundle
+  TAgentVaultMissingAccess
 } from "@app/hooks/api/agentVault/types";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
@@ -30,8 +30,22 @@ export type DelegationSubject = {
   name: string;
   subtitle: string;
   addedAt: string;
-  missingAccessBundles: TAgentVaultMissingAccessBundle[];
-};
+} & TAgentVaultMissingAccess;
+
+const missingAccessOf = ({
+  missingAccessBundles,
+  missingServices,
+  missingSkills
+}: TAgentVaultMissingAccess): TAgentVaultMissingAccess => ({
+  missingAccessBundles,
+  missingServices,
+  missingSkills
+});
+
+export const hasMissingAccess = (access: TAgentVaultMissingAccess) =>
+  access.missingAccessBundles.length > 0 ||
+  access.missingServices.length > 0 ||
+  access.missingSkills.length > 0;
 
 export const delegationSubjects = (
   delegation: TAgentVaultDelegationDetail | null | undefined
@@ -43,7 +57,7 @@ export const delegationSubjects = (
     name: group.name,
     subtitle: "Group",
     addedAt: group.addedAt,
-    missingAccessBundles: group.missingAccessBundles
+    ...missingAccessOf(group)
   })),
   ...(delegation?.users ?? []).map((user) => {
     const name = [user.firstName, user.lastName].filter(Boolean).join(" ");
@@ -54,7 +68,7 @@ export const delegationSubjects = (
       name: name || user.username || user.email || "Unknown",
       subtitle: user.email || user.username,
       addedAt: user.addedAt,
-      missingAccessBundles: user.missingAccessBundles
+      ...missingAccessOf(user)
     };
   })
 ];
@@ -71,30 +85,44 @@ export const SubjectName = ({ name, subtitle }: { name: string; subtitle: string
   </Inline>
 );
 
-export const MissingAccessBundlesHint = ({
-  bundles,
+const countOf = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
+
+// An admin can leave access out of a delegation on purpose, so this informs rather than warns.
+export const MissingAccessHint = ({
+  access,
   machineIdentityName,
   onBehalfOf
 }: {
-  bundles: TAgentVaultMissingAccessBundle[];
+  access: TAgentVaultMissingAccess;
   machineIdentityName: string;
   onBehalfOf: string;
 }) => {
   const go = useGo();
   const { orgId, projectId } = useProjectScope();
-  if (!bundles.length) return null;
+  const {
+    missingAccessBundles: bundles,
+    missingServices: services,
+    missingSkills: skills
+  } = access;
+  if (!hasMissingAccess(access)) return null;
+
+  const kinds = [
+    { count: bundles.length, noun: "bundle", icon: "package" as const },
+    { count: services.length, noun: "service", icon: "proxy" as const },
+    { count: skills.length, noun: "skill", icon: "book" as const }
+  ].filter((kind) => kind.count > 0);
 
   return (
     <HoverCard openDelay={150} closeDelay={100}>
       <HoverCardTrigger asChild>
         <button type="button" className={styles.hint}>
-          <Icon name="package" size="var(--cipher-size-icon-caption)" />
-          {`${bundles.length} ${bundles.length === 1 ? "bundle" : "bundles"} excluded`}
+          <Icon name={kinds[0].icon} size="var(--cipher-size-icon-caption)" />
+          {`${kinds.map((kind) => countOf(kind.count, kind.noun)).join(", ")} excluded`}
         </button>
       </HoverCardTrigger>
       <HoverCardContent align="end">
         <div className={styles.hintBody}>
-          <Muted>{`Sessions on behalf of ${onBehalfOf} can't use these access bundles, because "${machineIdentityName}" isn't granted them.`}</Muted>
+          <Muted>{`Sessions on behalf of ${onBehalfOf} can't use these, because "${machineIdentityName}" isn't granted them.`}</Muted>
           <ul className={styles.bundleList}>
             {bundles.map((bundle) => (
               <li key={bundle.id}>
@@ -108,8 +136,20 @@ export const MissingAccessBundlesHint = ({
                 </Link>
               </li>
             ))}
+            {services.map((service) => (
+              <li key={service.id}>{`${service.name} (service)`}</li>
+            ))}
+            {skills.map((skill) => (
+              <li key={skill.id}>{`${skill.name} (skill)`}</li>
+            ))}
           </ul>
-          <Muted>{`To include one, grant it to "${machineIdentityName}" from the bundle's access settings.`}</Muted>
+          <Muted>
+            {`To include one, grant it to "${machineIdentityName}" from its access settings.${
+              services.length || skills.length
+                ? " Grant a service or skill on its own, not through an access bundle."
+                : ""
+            }`}
+          </Muted>
         </div>
       </HoverCardContent>
     </HoverCard>

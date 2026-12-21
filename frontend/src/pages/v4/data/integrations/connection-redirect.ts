@@ -57,6 +57,19 @@ export const stateValues = (state: string): Record<string, unknown> => {
   }
 };
 
+const claimedCallbacks = new Set<string>();
+
+/**
+ * False when this page load already started completing the callback. A callback page can mount more than once,
+ * and the second mount would find the pending record gone and report a session that in fact succeeded.
+ */
+export const claimConnectionCallback = (page: "oauth" | "callback", rawState: string) => {
+  const key = `${page}:${rawState}`;
+  if (claimedCallbacks.has(key)) return false;
+  claimedCallbacks.add(key);
+  return true;
+};
+
 /** Clears the pending record only when the state matches, so a forged callback cannot drop it. */
 export const takeConnectionRedirect = (rawState: string): TakenConnectionRedirect => {
   const state = stateWithoutAppSuffix(rawState);

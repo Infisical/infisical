@@ -10,6 +10,7 @@ import { ormify, selectAllTableCols, TOrmify } from "@app/lib/knex";
 import { logger } from "@app/lib/logger";
 
 import { getCertificateFilterMatchers, TAuditLogCertificateFilter } from "./audit-log-certificate-filter";
+import { AUDIT_LOG_MATCH_COUNT_CAP, toCappedMatchCount, TAuditLogMatchCount } from "./audit-log-count-fns";
 import { ACTOR_TYPE_TO_METADATA_ID_KEY, EventType, filterableSecretEvents } from "./audit-log-types";
 
 type TAggregateQuery = {
@@ -38,6 +39,7 @@ export interface TAuditLogDALFactory extends Omit<TOrmify<TableName.AuditLog>, "
     },
     tx?: knex.Knex
   ) => Promise<TAuditLogs[]>;
+  countMatches: (arg: Parameters<TAuditLogDALFactory["find"]>[0], tx?: knex.Knex) => Promise<TAuditLogMatchCount>;
   countByDateAndActor: (
     arg: TAggregateQuery,
     tx?: knex.Knex
@@ -75,7 +77,7 @@ const MAX_RETRY_ON_FAILURE = 3;
 export const auditLogDALFactory = (db: TDbClient) => {
   const auditLogOrm = ormify(db, TableName.AuditLog);
 
-  const find: TAuditLogDALFactory["find"] = async (
+  const matchingAuditLogs = (
     {
       orgId,
       projectId,
@@ -83,8 +85,6 @@ export const auditLogDALFactory = (db: TDbClient) => {
       userAgentType,
       startDate,
       endDate,
-      limit = 20,
-      offset = 0,
       actorId,
       actorType,
       secretPath,
@@ -94,189 +94,207 @@ export const auditLogDALFactory = (db: TDbClient) => {
       eventMetadata,
       pamScope,
       certificateFilter
-    },
-    tx
+    }: Parameters<TAuditLogDALFactory["find"]>[0],
+    tx?: knex.Knex
   ) => {
-    try {
-      // Find statements
-      const sqlQuery = (tx || db.replicaNode())(TableName.AuditLog)
-        .where(`${TableName.AuditLog}.orgId`, orgId)
-        .whereRaw(`"${TableName.AuditLog}"."createdAt" >= ?::timestamptz`, [startDate])
-        .andWhereRaw(`"${TableName.AuditLog}"."createdAt" < ?::timestamptz`, [endDate])
-        // eslint-disable-next-line func-names
-        .where(function () {
-          if (projectId) {
-            void this.where(`${TableName.AuditLog}.projectId`, projectId);
-          }
-        });
-
-      if (userAgentType) {
-        void sqlQuery.where("userAgentType", userAgentType);
-      }
-
-      // PAM resource scoping: account logs by accountId, folder logs by folderId, and resource-less
-      // (product-level) logs only for product admins
-      if (pamScope) {
-        const metaColumn = `"${TableName.AuditLog}"."eventMetadata"`;
-        const placeholders = (values: string[]) => values.map(() => "?").join(", ");
-        void sqlQuery.where((scope) => {
-          let matched = false;
-          if (pamScope.accountIds.length) {
-            matched = true;
-            void scope.orWhereRaw(
-              `${metaColumn}->>'accountId' IN (${placeholders(pamScope.accountIds)})`,
-              pamScope.accountIds
-            );
-          }
-          if (pamScope.folderIds.length) {
-            matched = true;
-            void scope.orWhere((folderScope) => {
-              void folderScope
-                .whereRaw(`jsonb_exists(${metaColumn}, 'folderId')`)
-                .whereRaw(`NOT jsonb_exists(${metaColumn}, 'accountId')`)
-                .whereRaw(`${metaColumn}->>'folderId' IN (${placeholders(pamScope.folderIds)})`, pamScope.folderIds);
-            });
-          }
-          if (pamScope.includeProductLevel) {
-            matched = true;
-            void scope.orWhere((productScope) => {
-              void productScope
-                .whereRaw(`NOT jsonb_exists(${metaColumn}, 'accountId')`)
-                .whereRaw(`NOT jsonb_exists(${metaColumn}, 'folderId')`);
-            });
-          }
-          if (!matched) {
-            void scope.whereRaw("1 = 0");
-          }
-        });
-      }
-
-      // Select statements
-      void sqlQuery
-        .select(selectAllTableCols(TableName.AuditLog))
-        .limit(limit)
-        .offset(offset)
-        .orderBy(`${TableName.AuditLog}.createdAt`, "desc");
-
-      // Special case: Filter by actor ID
-      if (actorId) {
-        const metadataKey = actorType
-          ? ACTOR_TYPE_TO_METADATA_ID_KEY[actorType]
-          : ACTOR_TYPE_TO_METADATA_ID_KEY[ActorType.USER];
-        if (metadataKey) {
-          void sqlQuery.whereRaw(`"actorMetadata" @> jsonb_build_object(?::text, ?::text)`, [metadataKey, actorId]);
+    const sqlQuery = (tx || db.replicaNode())(TableName.AuditLog)
+      .where(`${TableName.AuditLog}.orgId`, orgId)
+      .whereRaw(`"${TableName.AuditLog}"."createdAt" >= ?::timestamptz`, [startDate])
+      .andWhereRaw(`"${TableName.AuditLog}"."createdAt" < ?::timestamptz`, [endDate])
+      // eslint-disable-next-line func-names
+      .where(function () {
+        if (projectId) {
+          void this.where(`${TableName.AuditLog}.projectId`, projectId);
         }
-      }
+      });
 
-      // Special case: Filter by key/value pairs in eventMetadata field
-      if (eventMetadata && Object.keys(eventMetadata).length) {
-        Object.entries(eventMetadata).forEach(([key, value]) => {
-          void sqlQuery.whereRaw(`"eventMetadata" @> jsonb_build_object(?::text, ?::text)`, [key, value]);
-        });
-      }
+    if (userAgentType) {
+      void sqlQuery.where("userAgentType", userAgentType);
+    }
 
-      // Keys are compile-time constants from the catalog, so they are inlined. Each list of values is bound as one JSON
-      // array, so a common name shared by many certificates can't run past the bind parameter limit.
-      if (certificateFilter) {
-        const metaColumn = `"${TableName.AuditLog}"."eventMetadata"`;
-        const jsonArray = (values: string[]) => JSON.stringify(values);
-        const arrayItems = (key: string) =>
-          `jsonb_array_elements(CASE WHEN jsonb_typeof(${metaColumn}->'${key}') = 'array' THEN ${metaColumn}->'${key}' ELSE '[]'::jsonb END)`;
-        const matchers = getCertificateFilterMatchers(certificateFilter);
-
-        void sqlQuery.where((certificateScope) => {
-          matchers.forEach((matcher) => {
-            switch (matcher.kind) {
-              case "value":
-                void certificateScope.orWhereRaw(
-                  `${metaColumn}->>'${matcher.key}' IN (SELECT jsonb_array_elements_text(?::jsonb))`,
-                  [jsonArray(matcher.values)]
-                );
-                break;
-              case "list":
-                void certificateScope.orWhereRaw(
-                  `jsonb_exists_any(${metaColumn}->'${matcher.key}', ARRAY(SELECT jsonb_array_elements_text(?::jsonb)))`,
-                  [jsonArray(matcher.values)]
-                );
-                break;
-              case "objectList":
-                void certificateScope.orWhereRaw(
-                  `EXISTS (SELECT 1 FROM ${arrayItems(matcher.key)} AS item WHERE item->>'${matcher.field}' IN (SELECT jsonb_array_elements_text(?::jsonb)))`,
-                  [jsonArray(matcher.values)]
-                );
-                break;
-              case "caseInsensitiveValue":
-                void certificateScope.orWhereRaw(`lower(${metaColumn}->>'${matcher.key}') = ?`, [matcher.value]);
-                break;
-              case "caseInsensitiveObjectList":
-                void certificateScope.orWhereRaw(
-                  `EXISTS (SELECT 1 FROM ${arrayItems(matcher.key)} AS item WHERE lower(item->>'${matcher.field}') = ?)`,
-                  [matcher.value]
-                );
-                break;
-              default:
-                break;
-            }
-          });
-          if (!matchers.length) {
-            void certificateScope.whereRaw("1 = 0");
-          }
-        });
-      }
-
-      const eventIsSecretType = !eventType?.length || eventType.some((event) => filterableSecretEvents.includes(event));
-      // We only want to filter for environment/secretPath/secretKey if the user is either checking for all event types
-
-      // ? Note(daniel): use the `eventMetadata" @> ?::jsonb` approach to properly use our GIN index
-      if (projectId && eventIsSecretType) {
-        if (environment || secretPath) {
-          // Handle both environment and secret path together to only use the GIN index once
-          void sqlQuery.whereRaw(`"eventMetadata" @> ?::jsonb`, [
-            JSON.stringify({
-              ...(environment && { environment }),
-              ...(secretPath && { secretPath })
-            })
-          ]);
-        }
-
-        // Handle secret key separately to include the OR condition
-        if (secretKey) {
-          void sqlQuery.whereRaw(
-            `("eventMetadata" @> ?::jsonb
-            OR "eventMetadata"->'secrets' @> ?::jsonb)`,
-            [JSON.stringify({ secretKey }), JSON.stringify([{ secretKey }])]
+    // PAM resource scoping: account logs by accountId, folder logs by folderId, and resource-less
+    // (product-level) logs only for product admins
+    if (pamScope) {
+      const metaColumn = `"${TableName.AuditLog}"."eventMetadata"`;
+      const placeholders = (values: string[]) => values.map(() => "?").join(", ");
+      void sqlQuery.where((scope) => {
+        let matched = false;
+        if (pamScope.accountIds.length) {
+          matched = true;
+          void scope.orWhereRaw(
+            `${metaColumn}->>'accountId' IN (${placeholders(pamScope.accountIds)})`,
+            pamScope.accountIds
           );
         }
+        if (pamScope.folderIds.length) {
+          matched = true;
+          void scope.orWhere((folderScope) => {
+            void folderScope
+              .whereRaw(`jsonb_exists(${metaColumn}, 'folderId')`)
+              .whereRaw(`NOT jsonb_exists(${metaColumn}, 'accountId')`)
+              .whereRaw(`${metaColumn}->>'folderId' IN (${placeholders(pamScope.folderIds)})`, pamScope.folderIds);
+          });
+        }
+        if (pamScope.includeProductLevel) {
+          matched = true;
+          void scope.orWhere((productScope) => {
+            void productScope
+              .whereRaw(`NOT jsonb_exists(${metaColumn}, 'accountId')`)
+              .whereRaw(`NOT jsonb_exists(${metaColumn}, 'folderId')`);
+          });
+        }
+        if (!matched) {
+          void scope.whereRaw("1 = 0");
+        }
+      });
+    }
+
+    // Special case: Filter by actor ID
+    if (actorId) {
+      const metadataKey = actorType
+        ? ACTOR_TYPE_TO_METADATA_ID_KEY[actorType]
+        : ACTOR_TYPE_TO_METADATA_ID_KEY[ActorType.USER];
+      if (metadataKey) {
+        void sqlQuery.whereRaw(`"actorMetadata" @> jsonb_build_object(?::text, ?::text)`, [metadataKey, actorId]);
+      }
+    }
+
+    // Special case: Filter by key/value pairs in eventMetadata field
+    if (eventMetadata && Object.keys(eventMetadata).length) {
+      Object.entries(eventMetadata).forEach(([key, value]) => {
+        void sqlQuery.whereRaw(`"eventMetadata" @> jsonb_build_object(?::text, ?::text)`, [key, value]);
+      });
+    }
+
+    // Keys are compile-time constants from the catalog, so they are inlined. Each list of values is bound as one JSON
+    // array, so a common name shared by many certificates can't run past the bind parameter limit.
+    if (certificateFilter) {
+      const metaColumn = `"${TableName.AuditLog}"."eventMetadata"`;
+      const jsonArray = (values: string[]) => JSON.stringify(values);
+      const arrayItems = (key: string) =>
+        `jsonb_array_elements(CASE WHEN jsonb_typeof(${metaColumn}->'${key}') = 'array' THEN ${metaColumn}->'${key}' ELSE '[]'::jsonb END)`;
+      const matchers = getCertificateFilterMatchers(certificateFilter);
+
+      void sqlQuery.where((certificateScope) => {
+        matchers.forEach((matcher) => {
+          switch (matcher.kind) {
+            case "value":
+              void certificateScope.orWhereRaw(
+                `${metaColumn}->>'${matcher.key}' IN (SELECT jsonb_array_elements_text(?::jsonb))`,
+                [jsonArray(matcher.values)]
+              );
+              break;
+            case "list":
+              void certificateScope.orWhereRaw(
+                `jsonb_exists_any(${metaColumn}->'${matcher.key}', ARRAY(SELECT jsonb_array_elements_text(?::jsonb)))`,
+                [jsonArray(matcher.values)]
+              );
+              break;
+            case "objectList":
+              void certificateScope.orWhereRaw(
+                `EXISTS (SELECT 1 FROM ${arrayItems(matcher.key)} AS item WHERE item->>'${matcher.field}' IN (SELECT jsonb_array_elements_text(?::jsonb)))`,
+                [jsonArray(matcher.values)]
+              );
+              break;
+            case "caseInsensitiveValue":
+              void certificateScope.orWhereRaw(`lower(${metaColumn}->>'${matcher.key}') = ?`, [matcher.value]);
+              break;
+            case "caseInsensitiveObjectList":
+              void certificateScope.orWhereRaw(
+                `EXISTS (SELECT 1 FROM ${arrayItems(matcher.key)} AS item WHERE lower(item->>'${matcher.field}') = ?)`,
+                [matcher.value]
+              );
+              break;
+            default:
+              break;
+          }
+        });
+        if (!matchers.length) {
+          void certificateScope.whereRaw("1 = 0");
+        }
+      });
+    }
+
+    const eventIsSecretType = !eventType?.length || eventType.some((event) => filterableSecretEvents.includes(event));
+    // We only want to filter for environment/secretPath/secretKey if the user is either checking for all event types
+
+    // ? Note(daniel): use the `eventMetadata" @> ?::jsonb` approach to properly use our GIN index
+    if (projectId && eventIsSecretType) {
+      if (environment || secretPath) {
+        // Handle both environment and secret path together to only use the GIN index once
+        void sqlQuery.whereRaw(`"eventMetadata" @> ?::jsonb`, [
+          JSON.stringify({
+            ...(environment && { environment }),
+            ...(secretPath && { secretPath })
+          })
+        ]);
       }
 
-      // Filter by actor type
-      if (actorType) {
-        void sqlQuery.where("actor", actorType);
+      // Handle secret key separately to include the OR condition
+      if (secretKey) {
+        void sqlQuery.whereRaw(
+          `("eventMetadata" @> ?::jsonb
+            OR "eventMetadata"->'secrets' @> ?::jsonb)`,
+          [JSON.stringify({ secretKey }), JSON.stringify([{ secretKey }])]
+        );
       }
+    }
 
-      // Filter by event types
-      if (eventType?.length) {
-        void sqlQuery.whereIn("eventType", eventType);
-      }
+    // Filter by actor type
+    if (actorType) {
+      void sqlQuery.where("actor", actorType);
+    }
 
-      if (excludeEventType?.length) {
-        void sqlQuery.whereNotIn("eventType", excludeEventType);
-      }
+    // Filter by event types
+    if (eventType?.length) {
+      void sqlQuery.whereIn("eventType", eventType);
+    }
 
-      // we timeout long running queries to prevent DB resource issues (2 minutes)
-      const docs = await sqlQuery.timeout(1000 * 120);
+    if (excludeEventType?.length) {
+      void sqlQuery.whereNotIn("eventType", excludeEventType);
+    }
 
-      return docs;
+    return sqlQuery;
+  };
+
+  const AUDIT_LOG_READ_TIMEOUT_MS = 1000 * 120;
+
+  const readAuditLogs = async <T>(query: knex.Knex.QueryBuilder, timeoutMessage: string): Promise<T> => {
+    try {
+      return (await query.timeout(AUDIT_LOG_READ_TIMEOUT_MS)) as T;
     } catch (error) {
       if (error instanceof knex.KnexTimeoutError) {
         throw new GatewayTimeoutError({
           error,
-          message: "Failed to fetch audit logs due to timeout. Add more search filters."
+          message: timeoutMessage
         });
       }
 
       throw new DatabaseError({ error });
     }
+  };
+
+  const find: TAuditLogDALFactory["find"] = async ({ limit = 20, offset = 0, ...filter }, tx) => {
+    return readAuditLogs(
+      matchingAuditLogs(filter, tx)
+        .select(selectAllTableCols(TableName.AuditLog))
+        .limit(limit)
+        .offset(offset)
+        .orderBy(`${TableName.AuditLog}.createdAt`, "desc"),
+      "Failed to fetch audit logs due to timeout. Add more search filters."
+    );
+  };
+
+  const countMatches: TAuditLogDALFactory["countMatches"] = async (filter, tx) => {
+    // No ORDER BY. The cap only needs any matches past the ceiling, and sorting the window
+    // keeps reading after the cap is already full.
+    const rows = await readAuditLogs<unknown[]>(
+      matchingAuditLogs(filter, tx)
+        .select(db.raw("1"))
+        .limit(AUDIT_LOG_MATCH_COUNT_CAP + 1),
+      "Failed to count audit logs due to timeout. Add more search filters."
+    );
+    return toCappedMatchCount(rows.length);
   };
 
   // delete all audit log that have expired
@@ -467,6 +485,7 @@ export const auditLogDALFactory = (db: TDbClient) => {
     pruneAuditLog,
     getApproximateRowCount,
     find,
+    countMatches,
     countByDateAndActor,
     countByIpAddress,
     countByAuthMethod

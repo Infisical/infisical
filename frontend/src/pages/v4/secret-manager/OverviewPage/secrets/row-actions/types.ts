@@ -22,6 +22,17 @@ export type SecretUpdate = (
   onFieldError?: (message: string) => void
 ) => Promise<boolean>;
 
+export type TargetUpdate = {
+  secret: Secret;
+  patch: Pick<SecretPatch, "comment" | "tags" | "metadata">;
+};
+
+export type TargetOutcome = {
+  environment: string;
+  status: "written" | "held" | "failed";
+  error?: string;
+};
+
 type Of<K extends Resource["kind"]> = Extract<Resource, { kind: K }>;
 
 export type RowAction =
@@ -38,7 +49,7 @@ export type RowAction =
       action: "validate" | "credentials" | "rotate" | "reconcile" | "edit" | "delete";
       entry: Of<"rotation">;
     }
-  | { kind: "honey"; action: "details" | "edit" | "revoke"; entry: Of<"honey"> }
+  | { kind: "honey"; action: "details" | "edit" | "revoke" | "delete"; entry: Of<"honey"> }
   | { kind: "proxy"; action: "edit" | "delete"; entry: Of<"proxy"> };
 
 export type RowActionTone = "ok" | "bad" | "neutral";
@@ -51,19 +62,10 @@ export type OverlayHostProps = {
     update: (current: Resource[]) => Resource[],
     feedback: ApplyFeedback,
     options?: ResourceApplyOptions
-  ) => void;
+  ) => Promise<boolean>;
   onToast: (tone: RowActionTone, feedback: FlowFeedback) => void;
 };
 
-export type RowActionHostProps<K extends RowAction["kind"]> = {
+export type RowActionHostProps<K extends RowAction["kind"]> = OverlayHostProps & {
   action?: Extract<RowAction, { kind: K }>;
-  onClose: () => void;
-  scope: FlowScope;
-  resources: readonly Resource[];
-  onApply: (
-    update: (current: Resource[]) => Resource[],
-    feedback: ApplyFeedback,
-    options?: ResourceApplyOptions
-  ) => void;
-  onToast: (tone: RowActionTone, feedback: FlowFeedback) => void;
 };

@@ -1,18 +1,15 @@
 /* eslint-disable no-await-in-loop */
 import { isAxiosError } from "axios";
 
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
-import { BadRequestError, GatewayTransportError } from "@app/lib/errors";
-import { chunkArray } from "@app/lib/fn";
 import {
-  coolifyRequest,
-  CoolifyResourceType,
-  getCoolifyErrorMessage,
-  resolveCoolifyGateway,
-  TCoolifyConnection,
-  TCoolifyGatewayDeps
-} from "@app/services/app-connection/coolify";
+  CoolifyClient,
+  coolifyErrorMessage,
+  CoolifyResourceType
+} from "@app/domains/platform/app-connections/ce/module";
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
+import { GatewayTransportError } from "@app/lib/errors";
+import { isBadRequestError } from "@app/lib/errors/guards";
+import { chunkArray } from "@app/lib/fn";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
 
 import { SecretSyncError } from "../secret-sync-errors";
@@ -22,10 +19,10 @@ import { COOLIFY_ENV_VAR_NAME_RULE, isManagedByCoolify, isValidCoolifyEnvVarName
 import { CoolifySyncScope } from "./coolify-sync-enums";
 import { TCoolifyEnvVar, TCoolifyEnvVarUpsert, TCoolifySyncWithCredentials } from "./coolify-sync-types";
 
-type TCoolifyEnvVarsApi = { connection: TCoolifyConnection; envsPath: string; deps: TCoolifyGatewayDeps };
+type TCoolifyEnvVarsApi = { client: CoolifyClient; envsPath: string };
 
-type TGatewayV2Service = Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-type TGatewayPoolService = Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+type TGatewayV2Service = Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
+type TGatewayPoolService = Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 
 const COOLIFY_RESOURCE_PATH: Record<CoolifyResourceType, string> = {
   [CoolifyResourceType.Application]: "applications",
@@ -52,7 +49,7 @@ const getOwnedEnvVars = (
 const toSyncError = (error: unknown, message: string, secretKey?: string) => {
   // A gateway that is missing or not allowed is a configuration problem a retry will not fix, while a
   // tunnel that could not be opened never reached Coolify and is left to the queue's retries
-  if (error instanceof BadRequestError && !(error instanceof GatewayTransportError)) {
+  if (isBadRequestError(error) && !(error instanceof GatewayTransportError)) {
     return new SecretSyncError({ message: error.message, secretKey, shouldRetry: false });
   }
 
@@ -61,7 +58,7 @@ const toSyncError = (error: unknown, message: string, secretKey?: string) => {
   // Retrying a request Coolify refused only delays the failure, and repeated 401s and 403s get the token
   // blocked by Coolify's failed request limit
   return new SecretSyncError({
-    message: `${message}: ${getCoolifyErrorMessage(error, "unknown error")}`,
+    message: `${message}: ${coolifyErrorMessage(error, "unknown error")}`,
     secretKey,
     shouldRetry: !(status && [400, 401, 403, 404, 422].includes(status))
   });
@@ -69,14 +66,13 @@ const toSyncError = (error: unknown, message: string, secretKey?: string) => {
 
 const getCoolifyEnvVarsApi = async (
   { connection, destinationConfig: { resourceType, resourceId } }: TCoolifySyncWithCredentials,
-  gatewayV2Service: TGatewayV2Service,
-  gatewayPoolService: TGatewayPoolService
+  gatewayConnectionService: TGatewayV2Service,
+  gatewayRoutingService: TGatewayPoolService
 ): Promise<TCoolifyEnvVarsApi> => {
   try {
     return {
-      connection: await resolveCoolifyGateway(connection, gatewayPoolService),
-      envsPath: `/${COOLIFY_RESOURCE_PATH[resourceType]}/${encodeURIComponent(resourceId)}/envs`,
-      deps: { gatewayV2Service }
+      client: await new CoolifyClient(connection, { gatewayConnectionService }).resolveGateway(gatewayRoutingService),
+      envsPath: `/${COOLIFY_RESOURCE_PATH[resourceType]}/${encodeURIComponent(resourceId)}/envs`
     };
   } catch (error) {
     throw toSyncError(error, "Failed to resolve the Coolify connection's gateway");
@@ -84,9 +80,9 @@ const getCoolifyEnvVarsApi = async (
 };
 
 // Not paginated; Coolify returns every variable of the resource in one response
-const listCoolifyEnvVars = async ({ connection, envsPath, deps }: TCoolifyEnvVarsApi) => {
+const listCoolifyEnvVars = async ({ client, envsPath }: TCoolifyEnvVarsApi) => {
   try {
-    return await coolifyRequest<TCoolifyEnvVar[]>(connection, { method: "GET", path: envsPath }, deps);
+    return await client.request<TCoolifyEnvVar[]>({ method: "GET", path: envsPath });
   } catch (error) {
     throw toSyncError(error, "Failed to list Coolify environment variables");
   }
@@ -94,26 +90,19 @@ const listCoolifyEnvVars = async ({ connection, envsPath, deps }: TCoolifyEnvVar
 
 // Coolify upserts a batch by key one variable at a time, so batches are kept small enough to finish within the
 // request timeout, and a failure part way through leaves the earlier variables written
-const upsertCoolifyEnvVars = async (
-  { connection, envsPath, deps }: TCoolifyEnvVarsApi,
-  envVars: TCoolifyEnvVarUpsert[]
-) => {
+const upsertCoolifyEnvVars = async ({ client, envsPath }: TCoolifyEnvVarsApi, envVars: TCoolifyEnvVarUpsert[]) => {
   try {
     for (const batch of chunkArray(envVars, COOLIFY_UPSERT_BATCH_SIZE)) {
-      await coolifyRequest(connection, { method: "PATCH", path: `${envsPath}/bulk`, data: { data: batch } }, deps);
+      await client.request({ method: "PATCH", path: `${envsPath}/bulk`, data: { data: batch } });
     }
   } catch (error) {
     throw toSyncError(error, "Failed to update Coolify environment variables");
   }
 };
 
-const deleteCoolifyEnvVar = async ({ connection, envsPath, deps }: TCoolifyEnvVarsApi, envVar: TCoolifyEnvVar) => {
+const deleteCoolifyEnvVar = async ({ client, envsPath }: TCoolifyEnvVarsApi, envVar: TCoolifyEnvVar) => {
   try {
-    await coolifyRequest(
-      connection,
-      { method: "DELETE", path: `${envsPath}/${encodeURIComponent(envVar.uuid)}` },
-      deps
-    );
+    await client.request({ method: "DELETE", path: `${envsPath}/${encodeURIComponent(envVar.uuid)}` });
   } catch (error) {
     if (isAxiosError(error) && error.response?.status === 404) return;
 
@@ -151,10 +140,10 @@ const createProductionEnvVarsWithoutPreviewCopies = async (
 export const CoolifySyncFns = {
   async getSecrets(
     secretSync: TCoolifySyncWithCredentials,
-    gatewayV2Service: TGatewayV2Service,
-    gatewayPoolService: TGatewayPoolService
+    gatewayConnectionService: TGatewayV2Service,
+    gatewayRoutingService: TGatewayPoolService
   ): Promise<TSecretMap> {
-    const api = await getCoolifyEnvVarsApi(secretSync, gatewayV2Service, gatewayPoolService);
+    const api = await getCoolifyEnvVarsApi(secretSync, gatewayConnectionService, gatewayRoutingService);
     const envVars = getOwnedEnvVars(secretSync, await listCoolifyEnvVars(api));
 
     // Leaving a variable out of the import would get it deleted as stale by the sync that follows
@@ -173,8 +162,8 @@ export const CoolifySyncFns = {
   async syncSecrets(
     secretSync: TCoolifySyncWithCredentials,
     payload: TSecretSyncPayload,
-    gatewayV2Service: TGatewayV2Service,
-    gatewayPoolService: TGatewayPoolService
+    gatewayConnectionService: TGatewayV2Service,
+    gatewayRoutingService: TGatewayPoolService
   ) {
     const secretMap = payload.flatten();
     const {
@@ -194,7 +183,7 @@ export const CoolifySyncFns = {
       });
     }
 
-    const api = await getCoolifyEnvVarsApi(secretSync, gatewayV2Service, gatewayPoolService);
+    const api = await getCoolifyEnvVarsApi(secretSync, gatewayConnectionService, gatewayRoutingService);
     const envVars = await listCoolifyEnvVars(api);
 
     const isPreview = scope === CoolifySyncScope.Preview;
@@ -235,12 +224,12 @@ export const CoolifySyncFns = {
   async removeSecrets(
     secretSync: TCoolifySyncWithCredentials,
     payload: TSecretSyncPayload,
-    gatewayV2Service: TGatewayV2Service,
-    gatewayPoolService: TGatewayPoolService
+    gatewayConnectionService: TGatewayV2Service,
+    gatewayRoutingService: TGatewayPoolService
   ) {
     const secretMap = payload.flatten();
     const { scope } = secretSync.destinationConfig;
-    const api = await getCoolifyEnvVarsApi(secretSync, gatewayV2Service, gatewayPoolService);
+    const api = await getCoolifyEnvVarsApi(secretSync, gatewayConnectionService, gatewayRoutingService);
     const envVars = await listCoolifyEnvVars(api);
 
     for (const envVar of envVars) {

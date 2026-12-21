@@ -103,10 +103,16 @@ const openSocket: TWebAccessTransport["openDataExplorer"] = ({
 };
 
 const transport: TWebAccessTransport = {
-  requestTicket: async ({ accountId, reason, mfaSessionId, selectedHost }) => {
+  requestTicket: async ({
+    accountId,
+    reason,
+    mfaSessionId,
+    selectedHost,
+    deviceVerificationId
+  }) => {
     const { data } = await apiRequest.post<{ ticket: string }>(
       `/api/v1/pam/accounts/${accountId}/web-access-ticket`,
-      { reason, mfaSessionId, selectedHost }
+      { reason, mfaSessionId, selectedHost, deviceVerificationId }
     );
     return data.ticket;
   },

@@ -5,6 +5,8 @@ import { Field } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { Select } from "@infisical/cipher/ui/select";
+import { CopyValue, SecretValue } from "@infisical/cipher/ui/sensitive-editor";
+import { Skeleton } from "@infisical/cipher/ui/skeleton";
 
 import {
   getSshCreateDefaultValues,
@@ -18,10 +20,41 @@ import {
 import { sshCertKeyAlgorithms } from "@app/hooks/api/dynamicSecret/constants";
 import { DynamicSecretProviders } from "@app/hooks/api/dynamicSecret/types";
 
+import { useV4Adapter } from "../../../../../../data/adapters";
 import { fieldError, ProviderGroup } from "../fields";
 import { defineFlowProvider, type DynamicSecretRendererProps } from "../types";
 
-function SshFields({ mode }: Pick<DynamicSecretRendererProps, "mode">) {
+function SshCaSetup({ dynamicSecretId }: { dynamicSecretId: string }) {
+  const adapter = useV4Adapter("secrets");
+  const caPublicKey = adapter.useSshCaPublicKey({ dynamicSecretId });
+  const setupCommand = adapter.useSshCaSetupCommand(dynamicSecretId);
+  let publicKey = <Skeleton height={32} />;
+  if (caPublicKey.data)
+    publicKey = <CopyValue value={caPublicKey.data} label="Copy CA public key" />;
+  return (
+    <>
+      <Field
+        wide
+        label="Setup Command"
+        description="Run on each host to trust certificates from this dynamic secret. Contains your access token."
+      >
+        <SecretValue value={setupCommand} label="Setup command" />
+      </Field>
+      <Field
+        wide
+        label="CA Public Key"
+        error={caPublicKey.error ? "Couldn't load the CA public key." : undefined}
+      >
+        {caPublicKey.error ? null : publicKey}
+      </Field>
+    </>
+  );
+}
+
+function SshFields({
+  mode,
+  dynamicSecretId
+}: Pick<DynamicSecretRendererProps, "mode" | "dynamicSecretId">) {
   const { control, setValue, watch } = useFormContext<TSshFormValues>();
   const [principal, setPrincipal] = useState("");
   const principals = watch("inputs.principals");
@@ -139,26 +172,13 @@ function SshFields({ mode }: Pick<DynamicSecretRendererProps, "mode">) {
           )}
         />
       ))}
-      {mode === "edit" && (
+      {mode === "edit" && dynamicSecretId && (
         <ProviderGroup
           id="ssh-setup"
           presentation="collapse"
           title="Certificate-Based Authentication"
         >
-          <Field
-            wide
-            label="Setup Command"
-            description="No certificate authority exists in this local preview, so there is no setup command to copy."
-          >
-            <Input value="" readOnly disabled />
-          </Field>
-          <Field
-            wide
-            label="CA Public Key"
-            description="No certificate authority exists in this local preview, so there is no public key to copy."
-          >
-            <Input type="password" value="" readOnly disabled />
-          </Field>
+          <SshCaSetup dynamicSecretId={dynamicSecretId} />
         </ProviderGroup>
       )}
     </ProviderGroup>

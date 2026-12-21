@@ -1,3 +1,5 @@
+import { useMemo } from "react";
+
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import {
   AUTO_APPROVAL_AI_CONSTRAINT,
@@ -14,19 +16,25 @@ import {
   PamAccessRequestStatus,
   PamApproverType,
   PamNotificationEvent,
+  SlackDirectMessageReadiness,
   type TPamApprovalConfig
 } from "@app/hooks/api/pam";
 
 import { createFixtureStore } from "../../fixture-store";
+import { demoConnectionStore } from "../../integrations/demo";
 import { accessRequestStore } from "../../pam/demo";
+import { workflowIntegrations } from "../../project-integrations/demo";
 import type { PamAccessApprovalsAdapter } from "./contract";
 
 const JIRA_CONNECTION_ID = "c0000000-0000-4000-8000-000000000001";
 const DEMO_FOLDER_ID = "f0000000-0000-4000-8000-000000000001";
+const RECONNECT_SLACK_INTEGRATION_ID = "wf-slack-contractors";
+const SLACK_UNMATCHED_USER_ID = "u-marcus";
+const DEMO_GROUP_SIZE = 4;
 
-const catalog: TAutoApprovalCatalog = {
+const seededCatalog: TAutoApprovalCatalog = {
   apps: [AppConnection.Jira],
-  fieldApps: [AppConnection.Jira],
+  fieldApps: [AppConnection.Jira, AppConnection.Linear],
   requesterApps: [],
   ai: {
     model: "claude-sonnet-4-5",
@@ -96,12 +104,67 @@ const catalog: TAutoApprovalCatalog = {
   ]
 };
 
+const linearIssueSubject: TAutoApprovalCatalog["connections"][number]["subjects"][number] = {
+  id: "submitted-issue",
+  label: "Linear issue",
+  input: { label: "Linear issue", placeholder: "ENG-123 or a link to the issue" },
+  constraints: [
+    {
+      id: "not-used-before",
+      label: "has not been used before",
+      value: AutoApprovalConstraintValue.None,
+      hasOptions: false
+    },
+    {
+      id: "assigned-to-requester",
+      label: "is assigned to the requester",
+      value: AutoApprovalConstraintValue.None,
+      hasOptions: false
+    },
+    {
+      id: "status",
+      label: "has status",
+      value: AutoApprovalConstraintValue.Many,
+      hasOptions: true
+    },
+    { id: "team", label: "is in team", value: AutoApprovalConstraintValue.Many, hasOptions: true }
+  ]
+};
+
+const createdConnectionSubjects: Partial<
+  Record<AppConnection, TAutoApprovalCatalog["connections"][number]["subjects"]>
+> = {
+  [AppConnection.Jira]: seededCatalog.connections[0].subjects.filter(({ input }) => input),
+  [AppConnection.Linear]: [linearIssueSubject]
+};
+
+const buildCatalog = (
+  created: ReturnType<typeof demoConnectionStore.get>
+): TAutoApprovalCatalog => ({
+  ...seededCatalog,
+  connections: [
+    ...seededCatalog.connections,
+    ...created.flatMap((connection) => {
+      const subjects = createdConnectionSubjects[connection.app as AppConnection];
+      if (!subjects || seededCatalog.connections.some(({ id }) => id === connection.id)) return [];
+      return [{ id: connection.id, name: connection.name, app: connection.app, subjects }];
+    })
+  ]
+});
+
+const currentCatalog = () => buildCatalog(demoConnectionStore.get());
+
 const OPTIONS: Record<string, TAutoApprovalOption[]> = {
   "project-is": [
     { value: "OPS", label: "Operations (OPS)" },
     { value: "SEC", label: "Security (SEC)" },
     { value: "INC", label: "Incidents (INC)" }
   ],
+  team: [
+    { value: "ENG", label: "Engineering (ENG)" },
+    { value: "SEC", label: "Security (SEC)" }
+  ],
+  status: ["Todo", "In Progress", "In Review", "Done"].map((label) => ({ value: label, label })),
   "status-in": ["To Do", "In Progress", "In Review", "Done"].map((label) => ({
     value: label,
     label
@@ -193,7 +256,7 @@ const configStore = createFixtureStore<Record<string, TPamApprovalConfig>>({
 });
 
 const subjectOf = (connectionId: string, subject: string) => {
-  const connection = catalog.connections.find(({ id }) => id === connectionId);
+  const connection = currentCatalog().connections.find(({ id }) => id === connectionId);
   return { connection, entry: connection?.subjects.find(({ id }) => id === subject) };
 };
 
@@ -294,7 +357,8 @@ export const pamAccessApprovalsDemo: PamAccessApprovalsAdapter = {
       breakGlassUsers,
       notificationConfigs,
       autoApproval,
-      emailApproversOnRequest
+      emailApproversOnRequest,
+      slackApprovers
     }) => {
       configStore.update((all) => {
         const current = all[folderId] ?? emptyConfig;
@@ -304,7 +368,15 @@ export const pamAccessApprovalsDemo: PamAccessApprovalsAdapter = {
             steps,
             breakGlassUsers: breakGlassUsers ?? current.breakGlassUsers,
             emailApproversOnRequest: emailApproversOnRequest ?? current.emailApproversOnRequest,
-            slackApprovers: current.slackApprovers,
+            slackApprovers: slackApprovers
+              ? {
+                  ...slackApprovers,
+                  integrationSlug:
+                    workflowIntegrations.find(
+                      ({ id }) => id === slackApprovers.workflowIntegrationId
+                    )?.slug ?? null
+                }
+              : current.slackApprovers,
             notificationConfigs: notificationConfigs
               ? current.notificationConfigs.filter((saved) =>
                   notificationConfigs.some(
@@ -336,6 +408,25 @@ export const pamAccessApprovalsDemo: PamAccessApprovalsAdapter = {
       return {};
     }
   }),
+  useSlackApproverMatches: ({ workflowIntegrationId, approvers }) => ({
+    data: workflowIntegrationId
+      ? {
+          readiness:
+            workflowIntegrationId === RECONNECT_SLACK_INTEGRATION_ID
+              ? SlackDirectMessageReadiness.NeedsReconnect
+              : SlackDirectMessageReadiness.Ready,
+          approvers: approvers.map(({ type, id }) => {
+            const total = type === PamApproverType.Group ? DEMO_GROUP_SIZE : 1;
+            const matched =
+              type === PamApproverType.Group ? total - 1 : Number(id !== SLACK_UNMATCHED_USER_ID);
+            return { type, id, matched, total, checked: true, slackHandle: null };
+          })
+        }
+      : undefined,
+    isPending: false,
+    error: null
+  }),
+  fetchSlackReinstallUrl: async () => "",
   useFolderAccessRequests: (params) => {
     const all = accessRequestStore.use();
     const matching = all.filter(
@@ -353,12 +444,11 @@ export const pamAccessApprovalsDemo: PamAccessApprovalsAdapter = {
       error: null
     };
   },
-  useAutoApprovalCatalog: () => ({
-    data: catalog,
-    isPending: false,
-    error: null,
-    refetch: async () => catalog
-  }),
+  useAutoApprovalCatalog: () => {
+    const connections = demoConnectionStore.use();
+    const data = useMemo(() => buildCatalog(connections), [connections]);
+    return { data, isPending: false, error: null, refetch: async () => currentCatalog() };
+  },
   useAutoApprovalOptions: (params, enabled) => {
     const search = params.search?.toLowerCase() ?? "";
     return {

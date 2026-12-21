@@ -12,16 +12,13 @@ import { ScrollArea } from "@infisical/cipher/ui/scroll-area";
 import { Tabs } from "@infisical/cipher/ui/tabs";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 
-import type {
-  CopySecretsFolder,
-  CopySecretsSource
-} from "@app/pages/secret-manager/OverviewPage/components/CopySecretsSheet/copySecrets.types";
 import {
   filterCopyPreviewSecrets,
   getRelativeCopyPath,
   isCopySecretSelectable,
   normalizeCopyPath
-} from "@app/pages/secret-manager/OverviewPage/components/CopySecretsSheet/copySecrets.utils";
+} from "@app/helpers/copySecrets";
+import type { CopySecretsFolder, CopySecretsSource } from "@app/helpers/copySecrets.types";
 
 import { ResourceKindIcon } from "../../../resource-kind-icon";
 

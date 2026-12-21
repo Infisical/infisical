@@ -18,7 +18,6 @@ import { Inline, InlineGrow, Stack } from "@infisical/cipher/ui/layout";
 import { DataList } from "@infisical/cipher/ui/list";
 import { MultiSelect } from "@infisical/cipher/ui/multi-select";
 import { MultiStep, type MultiStepStep } from "@infisical/cipher/ui/multi-step";
-import { SecretInput } from "@infisical/cipher/ui/secret-input";
 import { Select } from "@infisical/cipher/ui/select";
 import { Separator } from "@infisical/cipher/ui/separator";
 import { Switch } from "@infisical/cipher/ui/switch";
@@ -27,7 +26,7 @@ import { SmallText } from "@infisical/cipher/ui/text";
 import { Textarea } from "@infisical/cipher/ui/textarea";
 import axios from "axios";
 
-import { buildHookNarrowing } from "@app/components/agent-vault/hooks/hookSchema";
+import { buildHookNarrowing, listNames } from "@app/components/agent-vault/hooks/hookSchema";
 import {
   buildCreateServiceRequest,
   buildUpdateServiceRequest,
@@ -37,12 +36,16 @@ import {
 import {
   buildServiceSchema,
   credentialLabel,
+  defaultNativePorts,
   hasDatabase,
+  hasTls,
   HTTP_CREDENTIAL_TYPES,
   HTTP_METHODS,
   isAllMethods,
   isCredentialMemberProvided,
+  isOAuthSettingsCredential,
   isOAuthAuthorizationMissing,
+  isOAuthAuthorizationRejected,
   isOAuthVariableCredential,
   MCP_SERVICE_STEP_FIELDS,
   McpToolScope,
@@ -61,11 +64,15 @@ import {
   TRANSPORT_LABELS,
   UNCHANGED_SECRET
 } from "@app/components/agent-vault/service-sheet/serviceSchema";
-import { AgentVaultHooksUpgradeIntent } from "@app/components/license/UpgradeGate";
+import { AgentVaultHooksUpgradeIntent } from "@app/components/license/UpgradeGate/upgrade-intents";
 import {
   ProjectPermissionAgentVaultHookActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
+import {
+  buildResponseMasking,
+  responseMaskingSummary
+} from "@app/helpers/agentVaultResponseMasking";
 import {
   type AgentVaultTemplate,
   guessServiceTypeForRequest
@@ -76,8 +83,10 @@ import {
   AgentVaultMcpTransport,
   AgentVaultServiceType,
   AgentVaultVariableReferenceField,
+  AgentVaultVariableScope,
   AgentVaultVariableType,
-  isNativeServiceType
+  isNativeServiceType,
+  type TAgentVaultNativeServiceType
 } from "@app/hooks/api/agentVault/enums";
 import type {
   TAgentVaultMemberProvidedField,
@@ -88,7 +97,7 @@ import { useDebounce } from "@app/hooks/useDebounce";
 import { ProviderLabel } from "@app/pages/v4/components/provider-label";
 
 import { useOrgId, useProjectPermission } from "../../access/permissions";
-import { failed, readableFailure, saved } from "../../access/toast";
+import { failed, readableFailure, saved, toast } from "../../access/toast";
 import { useMultiStepClose } from "../../components/use-multi-step-close";
 import { useV4Adapter } from "../../data/adapters";
 import { useUpgradeGate } from "../../license";
@@ -105,11 +114,12 @@ import {
   type TServiceFormApi
 } from "./service-form";
 import { CustomHeaderFields, SubstitutionFields } from "./service-headers";
-import { OAuthAuthorizeCard } from "./service-oauth";
+import { MaskingFields } from "./service-masking";
+import { ServiceOAuthSignIn } from "./service-oauth-settings";
 import { OAuthVariableField } from "./service-oauth-variable";
 import { ServiceTemplatePicker } from "./service-templates";
 import { McpToolsFields, type TLoadedMcpTools } from "./service-tools";
-import { StoredVariableKeys, VariableSecretInput } from "./variable-input";
+import { StoredSecretInput, StoredVariableKeys } from "./variable-input";
 
 const STEP_FIELDS = {
   http: SERVICE_STEP_FIELDS,
@@ -143,9 +153,19 @@ const MEMBER_FIELDS_OF_TYPE: Record<AgentVaultCredentialType, TAgentVaultMemberP
 const NATIVE_FIELD_OF_CONFIG_ERROR: [string, keyof TServiceForm][] = [
   ["'host'", "host"],
   ["'port'", "port"],
+  ["'nativePort'", "nativePort"],
   ["'database'", "database"],
   ["'tls.ca'", "tlsCa"]
 ];
+
+const NATIVE_NAME_PLACEHOLDERS: Record<TAgentVaultNativeServiceType, string> = {
+  [AgentVaultServiceType.Postgres]: "orders-db",
+  [AgentVaultServiceType.Mysql]: "orders-db",
+  [AgentVaultServiceType.Cockroachdb]: "orders-db",
+  [AgentVaultServiceType.Clickhouse]: "events-db",
+  [AgentVaultServiceType.Redis]: "sessions-cache",
+  [AgentVaultServiceType.Ssh]: "build-server"
+};
 
 // The server keeps a completed authorization for 10 minutes. Expiring it here a little early covers the poll that
 // delivered it, so the sheet never offers one the server has already dropped.
@@ -180,31 +200,6 @@ const isRegistrationRequired = (error: unknown) =>
   axios.isAxiosError<{ details?: { registrationRequired?: unknown } }>(error) &&
   error.response?.data?.details?.registrationRequired === true;
 
-const StoredSecretInput = ({
-  label,
-  value,
-  hasStored,
-  invalid,
-  multiline,
-  onChange
-}: {
-  label: string;
-  value: string | undefined;
-  hasStored: boolean;
-  invalid: boolean;
-  multiline?: boolean;
-  onChange: (value: string) => void;
-}) => (
-  <SecretInput
-    aria-label={label}
-    multiline={multiline}
-    placeholder={hasStored ? "Leave blank to keep the current value" : undefined}
-    value={value === UNCHANGED_SECRET ? "" : (value ?? "")}
-    invalid={invalid}
-    onChange={(next) => onChange(next === "" && hasStored ? UNCHANGED_SECRET : next)}
-  />
-);
-
 export const ServiceSheet = ({
   projectId,
   accessBundleId,
@@ -230,6 +225,10 @@ export const ServiceSheet = ({
     ProjectPermissionAgentVaultHookActions.Create,
     ProjectPermissionSub.AgentVaultHooks
   );
+  const canEditHooks = permission.can(
+    ProjectPermissionAgentVaultHookActions.Edit,
+    ProjectPermissionSub.AgentVaultHooks
+  );
   const [hookSearch, setHookSearch] = useState("");
   const [debouncedHookSearch] = useDebounce(hookSearch);
   const savedHooks = resources.useHooks(
@@ -237,6 +236,7 @@ export const ServiceSheet = ({
     { search: debouncedHookSearch.trim() || undefined, limit: HOOK_PICKER_LIMIT },
     { enabled: canReadHooks }
   );
+  const [isEditingHook, setIsEditingHook] = useState(false);
   const [creatingHook, setCreatingHook] = useState<{
     query: string;
     complete: (option: { value: string; label: string }) => void;
@@ -275,9 +275,16 @@ export const ServiceSheet = ({
   const [loadedTools, setLoadedTools] = useState<TLoadedMcpTools | null>(null);
   const completed = useRef(false);
 
+  const selectedHook = resources.useHook(projectId, canReadHooks ? (form.hook.hookId ?? "") : "");
+  const otherHookServices =
+    selectedHook.data?.id === form.hook.hookId
+      ? selectedHook.data.usedBy.filter((entry) => entry.id !== service?.id)
+      : [];
+
   const kind = serviceKindOf(form.serviceType);
   const isMcp = kind === "mcp";
   const nativeType = isNativeServiceType(form.serviceType) ? form.serviceType : null;
+  const isClickhouse = form.serviceType === AgentVaultServiceType.Clickhouse;
   const isMemberProvided = isCredentialMemberProvided(form);
 
   const referencedKeys = useMemo(() => {
@@ -298,6 +305,13 @@ export const ServiceSheet = ({
     debouncedKeys ? debouncedKeys.split(",") : [],
     { type: AgentVaultVariableType.Text }
   );
+  // Only a project that already has an OAuth variable can still pick one. A service that uses one keeps it.
+  const { data: oauthVariables } = resources.useVariables(
+    projectId,
+    { scope: AgentVaultVariableScope.Global, type: AgentVaultVariableType.OAuth, limit: 1 },
+    { enabled: form.credentialType === AgentVaultCredentialType.OAuth }
+  );
+  const canPickOAuthVariable = (oauthVariables?.totalCount ?? 0) > 0 || form.oauthUsesVariable;
   const schema = useMemo(
     () =>
       buildServiceSchema(
@@ -308,8 +322,10 @@ export const ServiceSheet = ({
     [service, missing, oauthKeys]
   );
 
-  const dirty =
-    JSON.stringify(form) !== JSON.stringify(hasTemplateStep && picked ? pickedForm : initial);
+  // Renaming the hook from Edit hook changes the name the form holds, but not the service.
+  const comparable = (value: TServiceForm | null) =>
+    value && JSON.stringify({ ...value, hook: { ...value.hook, hookName: "" } });
+  const dirty = comparable(form) !== comparable(hasTemplateStep && picked ? pickedForm : initial);
 
   const set = useCallback(<K extends keyof TServiceForm>(key: K, value: TServiceForm[K]) => {
     setForm((current) => ({ ...current, [key]: value }));
@@ -326,6 +342,18 @@ export const ServiceSheet = ({
     });
   }, []);
   const err = (key: string) => errors[key];
+  // A port still at the default for the old TLS setting moves to the new one's; one the admin typed is kept.
+  const switchTls = (enabled: boolean) => {
+    const moved: Partial<TServiceForm> = {};
+    if (nativeType) {
+      const before = defaultNativePorts(nativeType, !enabled);
+      const after = defaultNativePorts(nativeType, enabled);
+      (["port", "nativePort"] as const).forEach((name) => {
+        if (before[name] && form[name].trim() === before[name]) moved[name] = after[name];
+      });
+    }
+    patch({ tlsEnabled: enabled, ...moved });
+  };
   const api: TServiceFormApi = {
     form,
     set,
@@ -408,6 +436,7 @@ export const ServiceSheet = ({
     ServiceStep.Details,
     ServiceStep.Credential,
     ...(isMcp ? [ServiceStep.Tools] : []),
+    ...(nativeType ? [] : [ServiceStep.Masking]),
     ...(canReadHooks ? [ServiceStep.Hook] : []),
     ServiceStep.Review
   ];
@@ -454,8 +483,7 @@ export const ServiceSheet = ({
       return false;
     }
 
-    const isMemberOAuthSave =
-      isMcp && form.credentialType === AgentVaultCredentialType.OAuth && isMemberProvided;
+    const isMemberOAuthSave = isOAuthSettingsCredential(form) && isMemberProvided;
     const isOwnAppRequired = isMemberOAuthSave && isRegistrationRequired(error);
     const memberSetupError =
       isOwnAppRequired || (isMemberOAuthSave && isMemberOAuthSetupError(error))
@@ -480,8 +508,20 @@ export const ServiceSheet = ({
       return false;
     }
 
+    const refusedField = isBadRequest
+      ? ((response.details as { field?: string } | undefined)?.field ?? "")
+      : "";
+    const refusedSetting = refusedField.startsWith("credential.")
+      ? refusedField.slice("credential.".length)
+      : "";
+    if (isOAuthSettingsCredential(form) && refusedSetting in form.oauthSettings) {
+      setErrors({ [`oauthSettings.${refusedSetting}`]: message });
+      goTo(ServiceStep.Credential);
+      return false;
+    }
+
     const rejection =
-      isMcp && form.credentialType === AgentVaultCredentialType.OAuth && !form.oauthUsesVariable
+      form.credentialType === AgentVaultCredentialType.OAuth && !form.oauthUsesVariable
         ? rejectedAuthorizationMessage(error)
         : null;
     if (rejection) {
@@ -493,6 +533,16 @@ export const ServiceSheet = ({
 
     if (isBadRequest && message.includes("needs a username")) {
       setErrors({ username: message });
+      goTo(ServiceStep.Credential);
+      return false;
+    }
+
+    if (
+      isBadRequest &&
+      form.serviceType === AgentVaultServiceType.Redis &&
+      message.includes("needs a password")
+    ) {
+      setErrors({ secret: message });
       goTo(ServiceStep.Credential);
       return false;
     }
@@ -517,6 +567,7 @@ export const ServiceSheet = ({
         transport: ServiceStep.Details,
         host: ServiceStep.Details,
         port: ServiceStep.Details,
+        nativePort: ServiceStep.Details,
         database: ServiceStep.Details,
         tls: ServiceStep.Details,
         allowedMethods: ServiceStep.Details,
@@ -524,7 +575,8 @@ export const ServiceSheet = ({
         allowedTools: ServiceStep.Tools,
         credential: ServiceStep.Credential,
         customHeaders: ServiceStep.Credential,
-        substitutions: ServiceStep.Credential
+        substitutions: ServiceStep.Credential,
+        responseMasking: ServiceStep.Masking
       };
       const FORM_FIELD_OF: Record<string, keyof TServiceForm> = {
         hostPattern: isMcp ? "serverUrl" : "hosts",
@@ -559,10 +611,13 @@ export const ServiceSheet = ({
         }
         const credentialPart =
           root === "credential" ? FORM_FIELD_OF_CREDENTIAL_PART[String(issue.path[1])] : undefined;
-        const target =
-          issue.path.length > 1 && (root === "customHeaders" || root === "substitutions")
-            ? issue.path.join(".")
-            : (credentialPart ?? FORM_FIELD_OF[root] ?? root);
+        const target = (() => {
+          if (issue.path.length > 1 && (root === "customHeaders" || root === "substitutions"))
+            return issue.path.join(".");
+          if (root === "responseMasking")
+            return issue.path[1] === "jsonKeys" ? "maskJsonKeys" : "maskPatterns";
+          return credentialPart ?? FORM_FIELD_OF[root] ?? root;
+        })();
         if (
           target === "secret" &&
           memberProvides(AgentVaultVariableReferenceField.CredentialValue)
@@ -614,7 +669,7 @@ export const ServiceSheet = ({
           value={form.name}
           maxLength={64}
           invalid={Boolean(err("name"))}
-          placeholder={nativeType ? "orders-db" : "github-api"}
+          placeholder={nativeType ? NATIVE_NAME_PLACEHOLDERS[nativeType] : "github-api"}
           autoComplete="off"
           onChange={(event) => set("name", event.target.value)}
         />
@@ -681,7 +736,7 @@ export const ServiceSheet = ({
               onChange={(event) => set("host", event.target.value)}
             />
           </Field>
-          <Field label="Port" error={err("port")}>
+          <Field label={isClickhouse ? "HTTP port" : "Port"} error={err("port")}>
             <Input
               mono
               inputMode="numeric"
@@ -690,23 +745,38 @@ export const ServiceSheet = ({
               onChange={(event) => set("port", event.target.value)}
             />
           </Field>
-          {hasDatabase(form.serviceType) && (
-            <>
-              <Field label="Database" error={err("database")} wide>
-                <Input
-                  mono
-                  value={form.database}
-                  invalid={Boolean(err("database"))}
-                  placeholder="orders"
-                  autoComplete="off"
-                  onChange={(event) => set("database", event.target.value)}
-                />
-              </Field>
-              <Switch
-                label="Use TLS"
-                checked={form.tlsEnabled}
-                onChange={(checked) => set("tlsEnabled", checked)}
+          {isClickhouse && (
+            <Field
+              label="Native port"
+              optional
+              description="clickhouse-client and other native-protocol clients need this port. curl, JDBC and clickhouse-connect use the HTTP port."
+              error={err("nativePort")}
+            >
+              <Input
+                mono
+                inputMode="numeric"
+                value={form.nativePort}
+                invalid={Boolean(err("nativePort"))}
+                autoComplete="off"
+                onChange={(event) => set("nativePort", event.target.value)}
               />
+            </Field>
+          )}
+          {hasDatabase(form.serviceType) && (
+            <Field label="Database" error={err("database")} wide>
+              <Input
+                mono
+                value={form.database}
+                invalid={Boolean(err("database"))}
+                placeholder={isClickhouse ? undefined : "orders"}
+                autoComplete="off"
+                onChange={(event) => set("database", event.target.value)}
+              />
+            </Field>
+          )}
+          {hasTls(form.serviceType) && (
+            <>
+              <Switch label="Use TLS" checked={form.tlsEnabled} onChange={switchTls} />
               {form.tlsEnabled && (
                 <>
                   <Switch
@@ -847,9 +917,7 @@ export const ServiceSheet = ({
               : AgentVaultVariableReferenceField.CredentialUsername
           )
         : [];
-    const defaultDescription = allowsVariables
-      ? "Paste the value, or type {{ to use a variable."
-      : undefined;
+    const defaultDescription = allowsVariables ? "Paste the value." : undefined;
     return (
       <Field
         label={label}
@@ -864,12 +932,10 @@ export const ServiceSheet = ({
         actions={toggle}
         wide
       >
-        <VariableSecretInput
-          projectId={projectId}
+        <StoredSecretInput
           label={label}
           value={form[key]}
           hasStored={hasStored && form[key] !== ""}
-          allowsVariables={allowsVariables}
           invalid={Boolean(err(key))}
           trailing={
             form.credentialType === AgentVaultCredentialType.Basic &&
@@ -908,29 +974,29 @@ export const ServiceSheet = ({
           />
         </Field>
       )}
-      {isMcp && form.credentialType === AgentVaultCredentialType.OAuth && !isMemberProvided && (
-        <Field label="Sign-in">
-          <Select
-            label="Sign-in"
-            value={form.oauthUsesVariable ? OAuthSource.Variable : OAuthSource.ConnectHere}
-            options={OAUTH_SOURCE_OPTIONS}
-            onChange={(next) => selectOAuthSource(next as OAuthSource)}
-          />
-        </Field>
-      )}
+      {form.credentialType === AgentVaultCredentialType.OAuth &&
+        !isMemberProvided &&
+        canPickOAuthVariable && (
+          <Field label="Sign-in">
+            <Select
+              label="Sign-in"
+              value={form.oauthUsesVariable ? OAuthSource.Variable : OAuthSource.ConnectHere}
+              options={OAUTH_SOURCE_OPTIONS}
+              onChange={(next) => selectOAuthSource(next as OAuthSource)}
+            />
+          </Field>
+        )}
       {isOAuthVariableCredential(form) && (
         <OAuthVariableField projectId={projectId} service={service} api={api} />
       )}
-      {isMcp &&
-        form.credentialType === AgentVaultCredentialType.OAuth &&
-        !form.oauthUsesVariable && (
-          <OAuthAuthorizeCard
-            projectId={projectId}
-            service={service}
-            api={api}
-            onWaitingChange={setSigningIn}
-          />
-        )}
+      {isOAuthSettingsCredential(form) && (
+        <ServiceOAuthSignIn
+          projectId={projectId}
+          service={service}
+          api={api}
+          onWaitingChange={setSigningIn}
+        />
+      )}
       {form.credentialType === AgentVaultCredentialType.Passthrough && (
         <Field label="Pass-through">
           <span>The proxy sends requests as the agent made them, with no credential added.</span>
@@ -1031,8 +1097,8 @@ export const ServiceSheet = ({
       {!nativeType && (
         <>
           <Separator />
-          <CustomHeaderFields projectId={projectId} api={api} />
-          {kind === "http" && <SubstitutionFields projectId={projectId} api={api} />}
+          <CustomHeaderFields api={api} />
+          {kind === "http" && <SubstitutionFields api={api} />}
         </>
       )}
     </Stack>
@@ -1041,9 +1107,20 @@ export const ServiceSheet = ({
   const hookContent = (
     <Field
       label="Hook"
+      actions={
+        form.hook.hookId && canEditHooks && selectedHook.data ? (
+          <Button variant="link" onClick={() => setIsEditingHook(true)}>
+            Edit hook
+          </Button>
+        ) : undefined
+      }
       description={
         isHooksOnPlan ? (
-          "Your server allows or refuses what agents send before the proxy adds the credential."
+          <>
+            Your server allows or refuses what agents send before the proxy adds the credential.
+            {otherHookServices.length > 0 &&
+              ` Also used by ${listNames(otherHookServices.map((entry) => entry.name))}, so edits to the hook apply there too.`}
+          </>
         ) : (
           <>
             Hooks aren&apos;t included in your plan, so this service&apos;s hook can&apos;t be set
@@ -1196,7 +1273,7 @@ export const ServiceSheet = ({
       const key = form.oauthVariableKey || storedOAuthVariableKey(service);
       return key ? `OAuth, uses the ${key} variable` : "OAuth, uses an OAuth variable";
     }
-    if (isMcp && form.credentialType === AgentVaultCredentialType.OAuth)
+    if (form.credentialType === AgentVaultCredentialType.OAuth)
       return `OAuth, ${oauthStatusLabel(form, service).toLowerCase()}`;
     return credentialLabel(form.serviceType, form.credentialType);
   })();
@@ -1255,6 +1332,15 @@ export const ServiceSheet = ({
   const toolsSummary =
     form.toolScope === McpToolScope.All ? "All tools" : `${form.allowedTools.length} selected`;
 
+  const maskingSummary =
+    responseMaskingSummary(
+      buildResponseMasking({
+        presets: form.maskPresets,
+        patterns: form.maskPatterns,
+        jsonKeys: form.maskJsonKeys
+      })
+    ).join(", ") || "Off";
+
   const reviewItems: [string, string][] = [
     ["Type", SERVICE_TYPE_LABELS[form.serviceType]],
     ["Name", form.name],
@@ -1263,7 +1349,10 @@ export const ServiceSheet = ({
       : []),
     [isMcp ? "Server URL" : "Target", reviewTarget || "-"],
     ...(isMcp ? [["Transport", TRANSPORT_LABELS[form.transport]] as [string, string]] : []),
-    ...(hasDatabase(form.serviceType) ? [["TLS", tlsSummary] as [string, string]] : []),
+    ...(isClickhouse
+      ? [["Native port", form.nativePort.trim() || "Not set"] as [string, string]]
+      : []),
+    ...(hasTls(form.serviceType) ? [["TLS", tlsSummary] as [string, string]] : []),
     ...(kind === "http"
       ? ([
           ["Methods", isAllMethods(form.methods) ? "All methods" : form.methods.join(", ")],
@@ -1289,17 +1378,13 @@ export const ServiceSheet = ({
           ] as [string, string]
         ]
       : []),
+    ...(nativeType ? [] : [["Masking", maskingSummary] as [string, string]]),
     ...(canReadHooks ? [["Hook", form.hook.hookName || "Off"] as [string, string]] : []),
     ...(canReadHooks && form.hook.hookId ? [["Hook checks", hookChecks] as [string, string]] : [])
   ];
 
   const isAuthorizationMissing = isOAuthAuthorizationMissing(form, service);
-  const isAuthorizationRejected =
-    isMcp &&
-    form.credentialType === AgentVaultCredentialType.OAuth &&
-    !form.oauthUsesVariable &&
-    !isMemberProvided &&
-    Boolean(form.oauthAuthorizationRejection);
+  const isAuthorizationRejected = isOAuthAuthorizationRejected(form, service);
   const signingInReason = signingIn ? "Finish or cancel signing in first." : undefined;
 
   const customName = (() => {
@@ -1401,6 +1486,16 @@ export const ServiceSheet = ({
           }
         ]
       : []),
+    ...(nativeType
+      ? []
+      : [
+          {
+            title: "Masking",
+            summary: maskingSummary,
+            validate: () => validateStep(ServiceStep.Masking),
+            content: <MaskingFields form={form} set={set} err={err} />
+          }
+        ]),
     ...(canReadHooks
       ? [
           {
@@ -1460,6 +1555,11 @@ export const ServiceSheet = ({
         navigable={!isCreate}
         step={step}
         onStepChange={stepClose.step((next) => {
+          // Leaving the Credential step unmounts it, which drops a sign-in still open.
+          if (signingInReason) {
+            toast({ title: signingInReason });
+            return;
+          }
           if (hasTemplateStep && next === 0) {
             if (JSON.stringify(form) !== JSON.stringify(pickedForm)) {
               setLeavingTemplate(true);
@@ -1491,6 +1591,21 @@ export const ServiceSheet = ({
         }}
       />
       {upgradeGate}
+      {isEditingHook && selectedHook.data && (
+        <HookFormSheet
+          key={selectedHook.data.id}
+          projectId={projectId}
+          hook={selectedHook.data}
+          onSaved={(hook) => {
+            if (hook.id === form.hook.hookId && hook.name !== form.hook.hookName)
+              setForm((current) => ({
+                ...current,
+                hook: { ...current.hook, hookName: hook.name }
+              }));
+          }}
+          onOpenChange={setIsEditingHook}
+        />
+      )}
       {creatingHook && (
         <HookFormSheet
           projectId={projectId}

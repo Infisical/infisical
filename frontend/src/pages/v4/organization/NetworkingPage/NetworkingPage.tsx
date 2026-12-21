@@ -6,6 +6,8 @@ import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Tabs } from "@infisical/cipher/ui/tabs";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 
+import { GatewayPoolsUpgradeIntent } from "@app/components/license/UpgradeGate/capability-upgrade-intents";
+import { PageTitle } from "@app/components/PageTitle";
 import {
   OrgGatewayPermissionActions,
   OrgGatewayPoolPermissionActions,
@@ -18,11 +20,11 @@ import { useOrgPermission } from "../../access/permissions";
 import { RESTRICTED } from "../../access/ui";
 import { ResourceAlertAction } from "../../components/resource-alerts";
 import { useV4Adapter } from "../../data/adapters";
+import { UpgradeGate } from "../../license";
 import { v4Path } from "../../links";
 import { useOrgPageScope } from "../../shell/page-scope";
 import { GatewaysPanel } from "./gateways";
 import { RelaysPanel } from "./relays";
-import { UpgradeDialog } from "./upgrade-dialog";
 
 const routeId = v4Path("/organizations/$orgId/networking/");
 
@@ -32,7 +34,7 @@ const docs = {
   relays: "https://infisical.com/docs/documentation/platform/gateways/relay-deployment"
 };
 
-export type NetworkingDialog = "gateway" | "pool" | "relay" | "upgrade";
+export type NetworkingDialog = "gateway" | "pool" | "relay" | "upgrade" | "upgrade-require-pools";
 
 export const NetworkingPage = () => {
   const scope = useOrgPageScope();
@@ -113,6 +115,7 @@ export const NetworkingPage = () => {
 
   return (
     <Stack gap={24}>
+      <PageTitle title="Networking" />
       <PageHeader
         scope={scope}
         title="Networking"
@@ -153,7 +156,18 @@ export const NetworkingPage = () => {
           onDialogChange={setDialog}
         />
       )}
-      <UpgradeDialog open={dialog === "upgrade"} onOpenChange={(open) => !open && closeDialog()} />
+      <UpgradeGate
+        paywallKey="organization.gateway"
+        isOpen={dialog === "upgrade"}
+        onOpenChange={(open) => !open && closeDialog()}
+        intent={GatewayPoolsUpgradeIntent}
+      />
+      <UpgradeGate
+        paywallKey="organization.gateway.require-pools"
+        isOpen={dialog === "upgrade-require-pools"}
+        onOpenChange={(open) => !open && closeDialog()}
+        intent={GatewayPoolsUpgradeIntent}
+      />
     </Stack>
   );
 };

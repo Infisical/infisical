@@ -20,17 +20,26 @@ export enum AgentVaultServiceType {
   Mcp = "mcp",
   Postgres = "postgres",
   Mysql = "mysql",
-  Ssh = "ssh"
+  Ssh = "ssh",
+  Redis = "redis",
+  Cockroachdb = "cockroachdb",
+  Clickhouse = "clickhouse"
 }
 
 export type TAgentVaultNativeServiceType =
   | AgentVaultServiceType.Postgres
   | AgentVaultServiceType.Mysql
-  | AgentVaultServiceType.Ssh;
+  | AgentVaultServiceType.Ssh
+  | AgentVaultServiceType.Redis
+  | AgentVaultServiceType.Cockroachdb
+  | AgentVaultServiceType.Clickhouse;
 
 export const AGENT_VAULT_NATIVE_SERVICE_TYPES: readonly TAgentVaultNativeServiceType[] = [
   AgentVaultServiceType.Postgres,
   AgentVaultServiceType.Mysql,
+  AgentVaultServiceType.Cockroachdb,
+  AgentVaultServiceType.Clickhouse,
+  AgentVaultServiceType.Redis,
   AgentVaultServiceType.Ssh
 ];
 
@@ -41,10 +50,16 @@ export const isNativeServiceType = (
     AGENT_VAULT_NATIVE_SERVICE_TYPES as readonly (AgentVaultServiceType | null | undefined)[]
   ).includes(type);
 
-export const AGENT_VAULT_NATIVE_DEFAULT_PORTS: Record<TAgentVaultNativeServiceType, number> = {
+// ClickHouse has no entry: its default ports follow the TLS setting (`defaultNativePorts`).
+export const AGENT_VAULT_NATIVE_DEFAULT_PORTS: Record<
+  Exclude<TAgentVaultNativeServiceType, AgentVaultServiceType.Clickhouse>,
+  number
+> = {
   [AgentVaultServiceType.Postgres]: 5432,
   [AgentVaultServiceType.Mysql]: 3306,
-  [AgentVaultServiceType.Ssh]: 22
+  [AgentVaultServiceType.Ssh]: 22,
+  [AgentVaultServiceType.Redis]: 6379,
+  [AgentVaultServiceType.Cockroachdb]: 26257
 };
 
 export enum AgentVaultMcpTransport {
@@ -80,6 +95,13 @@ export enum AgentVaultMemberType {
   Group = "group"
 }
 
+// What a grant is on: a whole access bundle, or one service or skill on its own.
+export enum AgentVaultGrantTargetType {
+  AccessBundle = "access-bundle",
+  Service = "service",
+  Skill = "skill"
+}
+
 export enum AgentVaultTrafficPolicy {
   AnyHost = "any-host",
   ServiceHosts = "service-hosts",
@@ -99,6 +121,28 @@ export enum AgentVaultSessionStatus {
 export enum AgentVaultSessionScope {
   Mine = "mine",
   All = "all"
+}
+
+/** How a session was created: minted with a session token, or by an app signing in through an MCP gateway. */
+export enum AgentVaultSessionSource {
+  Token = "token",
+  App = "app"
+}
+
+/** Why the MCP gateway's approval page can't offer Allow yet. */
+export enum AgentVaultMcpAuthorizationRefusal {
+  NotInOrg = "not-in-org",
+  ChooseOrg = "choose-org",
+  SwitchOrg = "switch-org",
+  NotAMember = "not-a-member",
+  SubOrg = "sub-org",
+  AppNotAllowed = "app-not-allowed"
+}
+
+/** Whether an app can use a service through an MCP gateway. */
+export enum AgentVaultMcpAvailability {
+  Available = "available",
+  UnsupportedTransport = "unsupportedTransport"
 }
 
 /** Which users a machine identity can start sessions on behalf of. */
@@ -163,4 +207,13 @@ export enum AgentVaultLlmUnknownUsageReason {
   Incomplete = "incomplete",
   Compressed = "compressed",
   Unrecognized = "unrecognized"
+}
+
+// Kinds of value the server knows how to find. It expands each into patterns before the proxy sees it.
+export enum AgentVaultResponseMaskingPreset {
+  Email = "email",
+  IpAddress = "ip-address",
+  PhoneNumber = "phone-number",
+  CreditCard = "credit-card",
+  Jwt = "jwt"
 }

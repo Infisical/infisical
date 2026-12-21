@@ -31,11 +31,17 @@ export class FakeProjectsService implements TProjectsService {
     return row ? Project.restore(row) : null;
   };
 
+  findNewestProjectId: TProjectsService["findNewestProjectId"] = async ({ orgId, type }) =>
+    [...this.rows.values()].filter((project) => project.orgId === orgId && project.type === type).at(-1)?.id ?? null;
+
   findProjectNames: TProjectsService["findProjectNames"] = async (projectIds) =>
     projectIds.flatMap((id) => {
       const row = this.rows.get(id);
       return row && !row.deleteAfter ? [{ id: row.id, name: row.name, orgId: row.orgId }] : [];
     });
+
+  listLiveProjectIds: TProjectsService["listLiveProjectIds"] = async (projectIds) =>
+    new Set(projectIds.filter((id) => this.rows.has(id) && !this.rows.get(id)?.deleteAfter));
 
   countWorkspaces: TProjectsService["countWorkspaces"] = async () => this.workspaces;
 

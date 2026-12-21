@@ -1,7 +1,7 @@
 import { Knex } from "knex";
 
+import { crypto } from "@app/lib/crypto/cryptography";
 import { initLogger } from "@app/lib/logger";
-import { generateRecoveryCode } from "@app/services/mfa-recovery-code/mfa-recovery-code-fns";
 
 import { TableName } from "../schemas";
 import { createOnUpdateTrigger, dropOnUpdateTrigger } from "../utils";
@@ -9,11 +9,13 @@ import { getMigrationEnvConfig } from "./utils/env-config";
 import { getMigrationEncryptionServices } from "./utils/services";
 
 const BATCH_SIZE = 500;
-// Keep in sync with MAX_RECOVERY_CODE_LIMIT in mfa-recovery-code-service.ts.
+// Keep in sync with RECOVERY_CODES_PER_SET in the User Accounts domain's RecoveryCodeSet.
 const RECOVERY_CODE_COUNT = 10;
 
+const generateRecoveryCode = () => String(crypto.randomInt(10 ** 7, 10 ** 8 - 1));
+
 // Boots just enough of the KMS stack to mint root-key ciphertext from within a
-// migration, mirroring the runtime mfaRecoveryCodeService.
+// migration, mirroring the runtime MfaFactorService.
 const startRootEncryptor = async (knex: Knex) => {
   initLogger();
   const envConfig = await getMigrationEnvConfig(knex);

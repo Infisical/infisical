@@ -292,7 +292,7 @@ const unusedSecrets = (actor: TUnusedAccessActor, stressed: boolean): TUnusedSec
 const duplicateGroups = (scenario: Scenario): TDuplicatedSecretGroup[] => {
   if (scenario === "empty") return [];
   const stressed = scenario === "stress";
-  return repeat(stressed ? 14 : 3, (group) => ({
+  return repeat(stressed ? 37 : 3, (group) => ({
     secrets: repeat(stressed ? 4 + (group % 9) : 2 + group, (index) => {
       const slug = ENVS[(group + index) % 3];
       return {
@@ -457,7 +457,7 @@ const orgDuplicateGroups = (scenario: Scenario): TOrgDuplicatedSecretGroup[] => 
       projectName: stressed ? "Regional Payments Gateway Failover Cluster" : "Archived Billing"
     }
   ];
-  return repeat(stressed ? 16 : 3, (group) => {
+  return repeat(stressed ? 51 : 3, (group) => {
     const secrets = repeat(stressed ? 3 + (group % 10) : 2 + group, (index) => {
       const slug = ENVS[(group + index) % 3];
       return {

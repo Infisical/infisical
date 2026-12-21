@@ -26,6 +26,7 @@ import type {
   TGitHubConnectionRepository,
   TListGitHubConnectionEnvironments
 } from "@app/hooks/api/appConnections/github/types";
+import type { TGitLabServiceAccount } from "@app/hooks/api/appConnections/gitlab/types";
 import type {
   TLiteLLMModel,
   TLiteLLMTeam,
@@ -89,6 +90,10 @@ export type SecretsOptionsAdapter = {
   useOpenAIProjects: ConnectionOptions<TOpenAIProject>;
   useDatadogServiceAccounts: ConnectionOptions<TDatadogServiceAccount>;
   useFireworksServiceAccounts: ConnectionOptions<TFireworksServiceAccount>;
+  useGitLabGroupServiceAccounts: (
+    dto: { connectionId: string; groupId: string },
+    options?: QueryOptions
+  ) => V4QueryResult<TGitLabServiceAccount[]>;
   useDbtProjects: ConnectionOptions<TDbtProject>;
   useSnowflakeUsers: ConnectionOptions<TSnowflakeUser>;
   useSupabaseProjects: ConnectionOptions<TSupabaseProject>;

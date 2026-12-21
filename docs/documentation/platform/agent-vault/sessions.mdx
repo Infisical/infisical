@@ -9,7 +9,7 @@ A session also gives the agent [skills](/documentation/platform/agent-vault/skil
 
 You choose how long a session lasts when you create it. After the session expires, or after [you revoke it](/documentation/platform/agent-vault/revoke-a-session), the proxy stops attaching credentials to the agent's requests within one [poll interval](/documentation/platform/agent-vault/proxies#poll-interval).
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Create a session" icon="plus" href="/documentation/platform/agent-vault/create-a-session">
     Create a session and start an agent with its token.
   </Card>
@@ -22,7 +22,7 @@ You choose how long a session lasts when you create it. After the session expire
   <Card title="Inline services" icon="plug" href="/documentation/platform/agent-vault/inline-services">
     Services and credentials that you configure when you create a session.
   </Card>
-</CardGroup>
+</Columns>
 
 ## Session statuses
 
@@ -31,6 +31,14 @@ The **Sessions** page shows each session as **Active**, **Revoked**, or **Expire
 <Frame>
   <img src="/images/platform/agent-vault/sessions-list.png" alt="The Sessions page listing active, revoked, and expired sessions with their label, identity, access bundle, creation time, and expiry, including a release-bot session on behalf of a user and a session with an inline service" />
 </Frame>
+
+## App sessions
+
+When a member connects an app, such as Claude or ChatGPT, through an [MCP gateway](/documentation/platform/agent-vault/mcp-gateways), Infisical creates a session for the app instead of a session token. On the **Sessions** page, an app session differs from other sessions in these ways:
+
+- **Identity:** the app's icon and name, and **On behalf of** with the member who connected it (if Infisical doesn't recognize the app, it shows the app's host with a **Self-reported** badge instead)
+- **Access:** **All MCP services**, which includes services the member gets access to later
+- **Expires:** no date, because the session lasts until someone [revokes it](/documentation/platform/agent-vault/revoke-a-session#app-sessions), or until the app goes unused for longer than the **Session Length** in your organization's **Security** settings
 
 ## Label a session and add metadata
 
@@ -47,7 +55,7 @@ To add a label and metadata when you create a session:
   <Tab title="CLI">
     Pass `--label`, and pass `--metadata` once for each key, as `key=value`. The value is everything after the first `=`. Both flags work with `infisical agent-vault sessions create` and with `infisical agent-vault run --access-bundle`:
 
-    ```bash
+    ```bash inline
     infisical agent-vault sessions create --access-bundle <bundle-name> \
       --label "nightly deploy" --metadata runId=8812 --metadata ticket=OPS-142
     ```
@@ -55,7 +63,7 @@ To add a label and metadata when you create a session:
   <Tab title="Python SDK">
     Pass `label` and a `metadata` dictionary to `client.agent_vault.sessions.create`:
 
-    ```python
+    ```python inline
     session = client.agent_vault.sessions.create(
         project_id="<project-id>",
         access_bundle="<access-bundle-name>",
@@ -79,12 +87,12 @@ To find the sessions of a run, list sessions by metadata with the [List sessions
 
 <Tabs>
   <Tab title="Python SDK">
-    ```python
+    ```python inline
     sessions = client.agent_vault.sessions.list(project_id="<project-id>", metadata={"runId": "8812"})
     ```
   </Tab>
   <Tab title="Node SDK">
-    ```typescript
+    ```typescript inline
     const { sessions } = await client.agentVault().sessions.list({ projectId: "<project-id>", metadata: { runId: "8812" } });
     ```
   </Tab>
@@ -102,7 +110,7 @@ To find the sessions of a run, list sessions by metadata with the [List sessions
 
 You choose a session's services and skills when you create it, and you can't change them afterwards. However, the proxy checks each session's access again once every [poll interval](/documentation/platform/agent-vault/proxies#poll-interval) (60 seconds by default). Here's how common access changes affect a session:
 
-- If someone no longer has any grant on an access bundle, directly or through a group, their sessions for that bundle stop getting credentials
+- If someone no longer has any grant on an access bundle, either their own or through a group, their sessions for that bundle stop getting credentials
 - If someone still has another grant on the bundle, such as through a group, revoking one grant doesn't affect their sessions
 - If you delete an access bundle, every session scoped to it stops getting credentials (the session still lists the bundle's name)
 - If you remove a service from an access bundle, the bundle's sessions stop getting that service's credential

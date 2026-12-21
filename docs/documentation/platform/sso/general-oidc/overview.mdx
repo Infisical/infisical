@@ -4,6 +4,8 @@ sidebarTitle: "Overview"
 description: "Learn how to configure OIDC for Infisical SSO with any OIDC-compliant identity provider"
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 <Info>
   OIDC SSO is a paid feature. If you're using Infisical Cloud, then it is
   available under the **Pro Tier**. If you're self-hosting Infisical, then you
@@ -58,12 +60,16 @@ Prerequisites:
 
       2.4. Optionally, you can define a whitelist of allowed email domains. Wildcard patterns such as `*.example.com` are supported to allow entire subdomain trees (e.g. `team.example.com`, `eng.example.com`).
 
+      2.5. Optionally, under **Advanced**, set the **Groups claim** and **Additional scopes**. Both settings support [group membership mapping](/documentation/platform/sso/general-oidc/group-membership-mapping).
+
       Finally, fill out the **Client ID** and **Client Secret** fields and press **Update** to complete the required configuration.
 
        </Step>
 
      <Step title="Enable OIDC SSO in Infisical">
       Enabling OIDC SSO allows members in your organization to log into Infisical via the configured Identity Provider
+
+      If you self-host Infisical and the instance can't send email, Infisical refuses to create or enable an OIDC configuration unless your organization turns on [**Skip email verification**](/documentation/platform/sso/overview#skip-email-verification).
 
       ![OIDC general enable OIDC](../../../../images/sso/general-oidc/org-oidc-enable.png)
     </Step>

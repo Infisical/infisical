@@ -44,6 +44,7 @@ import type {
   TAuditLogStream,
   TCreateAuditLogStreamDTO
 } from "@app/hooks/api/auditLogStreams/types";
+import { PickerBackTitle } from "@app/pages/v4/components/picker-back-title";
 import { ProviderIcon } from "@app/pages/v4/components/provider-icon";
 
 import { failed, saved } from "../../../access/toast";
@@ -494,51 +495,49 @@ const StreamForm = ({
     onDone();
   };
 
+  const title = (
+    <SheetTitle badges={<DocumentationLink href={PROVIDERS_DOCS} subject="log streams" />}>
+      <Inline gap={8} align="center" wrap={false}>
+        <ProviderMedia provider={provider} size="lg" />
+        {stream ? `Edit ${name} log stream` : `Add ${name} log stream`}
+      </Inline>
+    </SheetTitle>
+  );
+
   return (
     <SheetSections
       header={
         <SheetHeader>
-          <SheetTitle badges={<DocumentationLink href={PROVIDERS_DOCS} subject="log streams" />}>
-            <Inline gap={8} align="center" wrap={false}>
-              <ProviderMedia provider={provider} size="lg" />
-              {stream ? `Edit ${name} log stream` : `Add ${name} log stream`}
-            </Inline>
-          </SheetTitle>
+          {onBack ? (
+            <PickerBackTitle
+              label="Choose another provider"
+              disabledReason={isSubmitting ? "Wait for the log stream to save" : undefined}
+              onBack={onBack}
+            >
+              {title}
+            </PickerBackTitle>
+          ) : (
+            title
+          )}
         </SheetHeader>
       }
       footer={
         <SheetFooter>
-          <Inline gap={8} justify="between">
-            {onBack ? (
-              <Button
-                variant="ghost"
-                icon="chev-left"
-                onClick={onBack}
-                disabledReason={isSubmitting ? "Wait for the log stream to save" : undefined}
-              >
-                Back
-              </Button>
-            ) : (
-              <span />
-            )}
-            <Inline gap={8}>
-              <Button
-                variant="outline"
-                onClick={onCancel}
-                disabledReason={isSubmitting ? "Wait for the log stream to save" : undefined}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                form={formId}
-                loading={isSubmitting}
-                disabledReason={stream && !isDirty ? "No changes to save" : undefined}
-              >
-                {stream ? "Save" : "Create log stream"}
-              </Button>
-            </Inline>
-          </Inline>
+          <Button
+            variant="ghost"
+            onClick={onCancel}
+            disabledReason={isSubmitting ? "Wait for the log stream to save" : undefined}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            form={formId}
+            loading={isSubmitting}
+            disabledReason={stream && !isDirty ? "No changes to save" : undefined}
+          >
+            {stream ? "Save" : "Create log stream"}
+          </Button>
         </SheetFooter>
       }
     >

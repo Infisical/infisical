@@ -6,6 +6,7 @@ description: "Learn how to configure a Databricks Connection for Infisical."
 
 import ConfigureServicePrincipal from "/snippets/app-connections/databricks/configure-service-principal.mdx";
 import ConnectionFormFields from "/snippets/app-connections/databricks/form-fields.mdx";
+import { Tip } from "/snippets/Tip.jsx";
 
 A Databricks connection authenticates Infisical to your Databricks workspace using a [service principal](https://docs.databricks.com/en/admin/users-groups/service-principals.html) that you create for it.
 
@@ -25,51 +26,53 @@ Next, create the app connection in Infisical.
     To create the connection using the API, use the [Create Databricks Connection](/api-reference/endpoints/app-connections/databricks/create) endpoint. If the workspace isn't reachable from the internet, include the ID of a [Gateway](/documentation/platform/gateways/overview) that can reach it as `gatewayId`, or the ID of a [Gateway pool](/documentation/platform/gateways/gateway-pools) as `gatewayPoolId`.
 </Tip>
 
-<View title="Organization-level">
-    <Steps>
-        <Step>
-            In the sidebar, select **Organization Settings**, then open the **App Connections** tab.
+<Tabs>
+    <Tab title="Organization-level">
+        <Steps>
+            <Step>
+                In the sidebar, select **Organization Settings**, then open the **App Connections** tab.
 
-            ![App Connections Tab](/images/app-connections/general/add-connection.png)
-        </Step>
-        <Step>
-            Select **+ Add Connection** and choose **Databricks Connection**.
+                ![App Connections Tab](/images/app-connections/general/add-connection.png)
+            </Step>
+            <Step>
+                Select **+ Add Connection** and choose **Databricks Connection**.
 
-            ![Select Databricks Connection](/images/app-connections/databricks/select-databricks-connection.png)
-        </Step>
-        <Step>
-            Select the **Service Principal** method, then fill out the form's fields:
+                ![Select Databricks Connection](/images/app-connections/databricks/select-databricks-connection.png)
+            </Step>
+            <Step>
+                Select the **Service Principal** method, then fill out the form's fields:
 
-            <ConnectionFormFields />
+                <ConnectionFormFields />
 
-            Then, select **Connect to Databricks**.
+                Then, select **Connect to Databricks**.
 
-            ![Connect via Databricks service principal](/images/app-connections/databricks/create-databricks-service-principal-method.png)
-        </Step>
-    </Steps>
-</View>
+                ![Connect via Databricks service principal](/images/app-connections/databricks/create-databricks-service-principal-method.png)
+            </Step>
+        </Steps>
+    </Tab>
 
-<View title="Project-level">
-    <Steps>
-        <Step>
-            In your Secrets Management project, select **Integrations** from the sidebar, then open the **App Connections** tab.
-        </Step>
-        <Step>
-            Select **Add Connection** and choose **Databricks Connection**.
+    <Tab title="Project-level">
+        <Steps>
+            <Step>
+                In your Secrets Management project, select **Integrations** from the sidebar, then open the **App Connections** tab.
+            </Step>
+            <Step>
+                Select **Add Connection** and choose **Databricks Connection**.
 
-            ![Select Databricks Connection](/images/app-connections/databricks/select-databricks-connection-project.png)
-        </Step>
-        <Step>
-            Select the **Service Principal** method, then fill out the form's fields:
+                ![Select Databricks Connection](/images/app-connections/databricks/select-databricks-connection-project.png)
+            </Step>
+            <Step>
+                Select the **Service Principal** method, then fill out the form's fields:
 
-            <ConnectionFormFields />
+                <ConnectionFormFields />
 
-            Then, select **Connect to Databricks**.
+                Then, select **Connect to Databricks**.
 
-            ![Connect via Databricks service principal](/images/app-connections/databricks/create-databricks-service-principal-method-project.png)
-        </Step>
-    </Steps>
-</View>
+                ![Connect via Databricks service principal](/images/app-connections/databricks/create-databricks-service-principal-method-project.png)
+            </Step>
+        </Steps>
+    </Tab>
+</Tabs>
 
 <Check>
     Your Databricks app connection is ready to use.
@@ -79,11 +82,11 @@ Next, create the app connection in Infisical.
 
 Now that your Databricks app connection is configured, you can use it to set up the following integrations:
 
-<CardGroup cols={2}>
+<Columns cols={2}>
     <Card title="Databricks secret sync" icon="refresh-cw" href="/integrations/secret-syncs/databricks">
         Sync secrets from Infisical to a Databricks secret scope.
     </Card>
     <Card title="Databricks service principal secret rotation" icon="key" href="/documentation/platform/secret-rotation/databricks-service-principal-secret">
         Rotate the OAuth client secret of a Databricks service principal.
     </Card>
-</CardGroup>
+</Columns>

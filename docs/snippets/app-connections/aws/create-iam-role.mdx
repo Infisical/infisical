@@ -22,21 +22,16 @@ Props:
 
     {externalId === "required" && (
         <MDX>
-            <View title="Organization-level">
-                Enable **Require external ID** and enter your Organization ID. It's shown under **Organization ID** in your organization's **Settings**.
-            </View>
+            Enable **Require external ID** and enter the ID that matches where you'll create the connection:
 
-            <View title="Project-level">
-                Enable **Require external ID** and enter the ID for the type of project you'll create the connection in:
+            - **Organization-level connection:** your Organization ID, shown under **Organization ID** in your organization's **Settings**
+            - **Project-level connection in Secrets Management:** the project's ID, shown under **Project ID** in the project's settings
+            - **Project-level connection in Certificate Management:** your Organization ID, shown under **Organization ID** in your organization's **Settings**
+            - **Project-level connection in Agent Vault:** the project's ID, shown under **Project ID** in the project's **Administration** &gt; **Settings**
 
-                - **Secrets Management:** the project's ID, shown under **Project ID** in the project's settings
-                - **Certificate Management:** your Organization ID, shown under **Organization ID** in your organization's **Settings**
-                - **Agent Vault:** the project's ID, shown under **Project ID** in the project's **Administration** &gt; **Settings**
-
-                <Note>
-                    If you created a project-level connection before May 26, 2026 on Infisical Cloud (or before v0.160.7 if you self-host Infisical), Infisical sends your Organization ID for it. To use the Project ID instead, recreate the connection and update the role's trust policy.
-                </Note>
-            </View>
+            <Note>
+                If you created a project-level connection before May 26, 2026 on Infisical Cloud (or before v0.160.7 if you self-host Infisical), Infisical sends your Organization ID for it. To use the Project ID instead, recreate the connection and update the role's trust policy.
+            </Note>
 
             Infisical sends this ID every time it assumes the role, so the role only works for connections in the organization or project you named. This protects your account from the [confused deputy problem](https://docs.aws.amazon.com/IAM/latest/UserGuide/confused-deputy.html).
         </MDX>

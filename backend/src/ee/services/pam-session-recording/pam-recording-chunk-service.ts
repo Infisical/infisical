@@ -3,19 +3,19 @@ import RE2 from "re2";
 import { TPamSessions } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PamResourcePermissionActions, TPamPermissionService } from "@app/domains/pam/pam/ce/module";
+import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
+import { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
+import { isBadRequestError } from "@app/lib/errors/guards";
 import { logger } from "@app/lib/logger";
 import { OrgServiceActor } from "@app/lib/types";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { decryptAppConnection } from "@app/services/app-connection/app-connection-fns";
 
 import { PamTemplateSettingsSchema } from "../pam-account-template/pam-account-template-schemas";
 import { TPamAccountDALFactory } from "../pam-account/pam-account-dal";
@@ -44,9 +44,9 @@ type TPamSessionChunkServiceFactoryDep = {
   pamPermissionService: TPamPermissionService;
   kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
+  connectionAccessService: Pick<TConnectionAccessService, "reveal">;
   keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiryNX" | "incrementByWithExpiry" | "deleteItem">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails" | "withProxy">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   eventBusService: Pick<TEventBusService, "publish">;
 };
@@ -67,9 +67,9 @@ export const pamSessionChunkServiceFactory = ({
   pamPermissionService,
   kmsDataKeyService,
   instanceConfigService,
-  appConnectionDAL,
+  connectionAccessService,
   keyStore,
-  gatewayV2Service,
+  gatewayConnectionService,
   auditLogService,
   eventBusService
 }: TPamSessionChunkServiceFactoryDep) => {
@@ -120,13 +120,12 @@ export const pamSessionChunkServiceFactory = ({
     const location = getRecordingLocation(backend, account.settingsOverrides, account.templateSettings);
     if (!connectionId || !location) return null;
 
-    const raw = await appConnectionDAL.findById(connectionId);
-    if (!raw) {
+    const appConnection = await connectionAccessService.reveal(connectionId);
+    if (!appConnection) {
       logger.warn({ connectionId, accountId }, `Recording app connection not found [connectionId=${connectionId}]`);
       return null;
     }
 
-    const appConnection = await decryptAppConnection(raw, kmsDataKeyService);
     return buildExternalRecordingConfig(location, appConnection, instanceConfigService);
   };
   const checkSessionViewAccess = async (
@@ -313,7 +312,7 @@ export const pamSessionChunkServiceFactory = ({
               actorId: sessionActorId,
               actorType: session.identityId ? ActorType.IDENTITY : ActorType.USER,
               actorEmail: session.actorEmail,
-              gatewayV2Service
+              gatewayConnectionService
             });
           }
           await auditLogService
@@ -397,9 +396,10 @@ export const pamSessionChunkServiceFactory = ({
     return { ok: true as const, projectId: session.projectId, accountId: session.accountId, storageBackend: backend };
   };
 
-  const getSessionPlayback = async (sessionId: string, actor: TActorContext) => {
+  const getSessionPlayback = async (sessionId: string, projectId: string, actor: TActorContext) => {
     const session = await pamSessionDAL.findById(sessionId);
-    if (!session) throw new NotFoundError({ message: `Session ${sessionId} not found` });
+    if (!session || session.projectId !== projectId)
+      throw new NotFoundError({ message: `Session ${sessionId} not found` });
 
     await checkSessionViewAccess(session, actor);
 
@@ -445,10 +445,9 @@ export const pamSessionChunkServiceFactory = ({
         { err, sessionId },
         `Could not create playback links for external recording chunks [sessionId=${sessionId}]`
       );
-      playbackLinkError =
-        err instanceof BadRequestError
-          ? err.message
-          : "Infisical could not create links to this recording's external storage. Check the recording connection and storage settings of the session's account template.";
+      playbackLinkError = isBadRequestError(err)
+        ? err.message
+        : "Infisical could not create links to this recording's external storage. Check the recording connection and storage settings of the session's account template.";
     }
 
     const strandedChunk = chunks.find(
@@ -483,9 +482,10 @@ export const pamSessionChunkServiceFactory = ({
     };
   };
 
-  const getChunkCiphertext = async (sessionId: string, chunkIndex: number, actor: TActorContext) => {
+  const getChunkCiphertext = async (sessionId: string, chunkIndex: number, projectId: string, actor: TActorContext) => {
     const session = await pamSessionDAL.findById(sessionId);
-    if (!session) throw new NotFoundError({ message: `Session ${sessionId} not found` });
+    if (!session || session.projectId !== projectId)
+      throw new NotFoundError({ message: `Session ${sessionId} not found` });
 
     await checkSessionViewAccess(session, actor);
 

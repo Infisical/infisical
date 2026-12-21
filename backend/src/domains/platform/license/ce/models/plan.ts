@@ -148,6 +148,38 @@ export type TPlanFeatures = {
   pamDiscoveredAccountsPerSourceLimit?: number | null;
   pamDependenciesPerAccountLimit?: number | null;
   pamCliSessionsPerUserLimit?: number | null;
+  platformSubOrgsPerOrgLimit?: number | null;
+  platformUniversalAuthClientSecretsPerIdentityLimit?: number | null;
+  platformTokenAuthTokensPerIdentityLimit?: number | null;
+  platformGroupsPerOrgLimit?: number | null;
+  platformOrgRolesPerOrgLimit?: number | null;
+  platformProjectRolesPerProjectLimit?: number | null;
+  platformPrivilegesPerMembershipLimit?: number | null;
+  platformGroupMembershipsPerProjectLimit?: number | null;
+  platformScimTokensPerOrgLimit?: number | null;
+  platformLdapGroupMapsPerConfigLimit?: number | null;
+  platformEmailDomainsPerOrgLimit?: number | null;
+  platformOauthClientsPerOrgLimit?: number | null;
+  platformWorkflowIntegrationsPerOrgLimit?: number | null;
+  platformIncidentContactsPerOrgLimit?: number | null;
+  platformIdentityAuthTemplatesPerOrgLimit?: number | null;
+  platformExternalKmsPerOrgLimit?: number | null;
+  platformAppConnectionsPerOrgLimit?: number | null;
+  platformGatewaysPerOrgLimit?: number | null;
+  platformGatewayPoolsPerOrgLimit?: number | null;
+  platformRelaysPerOrgLimit?: number | null;
+  platformTrustedIpsPerProjectLimit?: number | null;
+  platformAlertsPerScopeLimit?: number | null;
+  pkiApplicationsPerOrgLimit?: number | null;
+  pkiCertificateProfilesPerOrgLimit?: number | null;
+  pkiCertificatePoliciesPerOrgLimit?: number | null;
+  pkiSyncsPerOrgLimit?: number | null;
+  pkiSignersPerOrgLimit?: number | null;
+  pkiDiscoveryJobsPerOrgLimit?: number | null;
+  pkiApprovalPoliciesPerOrgLimit?: number | null;
+  pkiMembersPerApplicationLimit?: number | null;
+  pkiPendingCertificateRequestsPerOrgLimit?: number | null;
+  pkiCertificatesPerApplicationLimit?: number | null;
 };
 
 // Each value is the plan field holding that flag.
@@ -255,7 +287,39 @@ export enum PlanLimit {
   PamActivePostgresRecordingSessionsPerOrg = "pamActivePostgresRecordingSessionsPerOrgLimit",
   PamDiscoveredAccountsPerSource = "pamDiscoveredAccountsPerSourceLimit",
   PamDependenciesPerAccount = "pamDependenciesPerAccountLimit",
-  PamCliSessionsPerUser = "pamCliSessionsPerUserLimit"
+  PamCliSessionsPerUser = "pamCliSessionsPerUserLimit",
+  PlatformSubOrgsPerOrg = "platformSubOrgsPerOrgLimit",
+  PlatformUniversalAuthClientSecretsPerIdentity = "platformUniversalAuthClientSecretsPerIdentityLimit",
+  PlatformTokenAuthTokensPerIdentity = "platformTokenAuthTokensPerIdentityLimit",
+  PlatformGroupsPerOrg = "platformGroupsPerOrgLimit",
+  PlatformOrgRolesPerOrg = "platformOrgRolesPerOrgLimit",
+  PlatformProjectRolesPerProject = "platformProjectRolesPerProjectLimit",
+  PlatformPrivilegesPerMembership = "platformPrivilegesPerMembershipLimit",
+  PlatformGroupMembershipsPerProject = "platformGroupMembershipsPerProjectLimit",
+  PlatformScimTokensPerOrg = "platformScimTokensPerOrgLimit",
+  PlatformLdapGroupMapsPerConfig = "platformLdapGroupMapsPerConfigLimit",
+  PlatformEmailDomainsPerOrg = "platformEmailDomainsPerOrgLimit",
+  PlatformOauthClientsPerOrg = "platformOauthClientsPerOrgLimit",
+  PlatformWorkflowIntegrationsPerOrg = "platformWorkflowIntegrationsPerOrgLimit",
+  PlatformIncidentContactsPerOrg = "platformIncidentContactsPerOrgLimit",
+  PlatformIdentityAuthTemplatesPerOrg = "platformIdentityAuthTemplatesPerOrgLimit",
+  PlatformExternalKmsPerOrg = "platformExternalKmsPerOrgLimit",
+  PlatformAppConnectionsPerOrg = "platformAppConnectionsPerOrgLimit",
+  PlatformGatewaysPerOrg = "platformGatewaysPerOrgLimit",
+  PlatformGatewayPoolsPerOrg = "platformGatewayPoolsPerOrgLimit",
+  PlatformRelaysPerOrg = "platformRelaysPerOrgLimit",
+  PlatformTrustedIpsPerProject = "platformTrustedIpsPerProjectLimit",
+  PlatformAlertsPerScope = "platformAlertsPerScopeLimit",
+  PkiApplicationsPerOrg = "pkiApplicationsPerOrgLimit",
+  PkiCertificateProfilesPerOrg = "pkiCertificateProfilesPerOrgLimit",
+  PkiCertificatePoliciesPerOrg = "pkiCertificatePoliciesPerOrgLimit",
+  PkiSyncsPerOrg = "pkiSyncsPerOrgLimit",
+  PkiSignersPerOrg = "pkiSignersPerOrgLimit",
+  PkiDiscoveryJobsPerOrg = "pkiDiscoveryJobsPerOrgLimit",
+  PkiApprovalPoliciesPerOrg = "pkiApprovalPoliciesPerOrgLimit",
+  PkiMembersPerApplication = "pkiMembersPerApplicationLimit",
+  PkiPendingCertificateRequestsPerOrg = "pkiPendingCertificateRequestsPerOrgLimit",
+  PkiCertificatesPerApplication = "pkiCertificatesPerApplicationLimit"
 }
 
 const deepFreeze = <T>(value: T): T => {
@@ -265,6 +329,8 @@ const deepFreeze = <T>(value: T): T => {
   }
   return value;
 };
+
+export const DEFAULT_PKI_DISCOVERY_JOBS_PER_ORG = 50;
 
 export class Plan {
   // Names shown to the customer when a feature is refused.
@@ -375,10 +441,12 @@ export class Plan {
     return Boolean(this.features[feature]);
   }
 
-  assert(feature: PlanFeature): void {
+  // The refusal names the feature unless the caller words its own.
+  assert(feature: PlanFeature, message?: string): void {
     if (!this.has(feature)) {
       throw new RuleViolationError({
-        message: `Your current plan does not include ${Plan.featureNames[feature]}. Upgrade your plan to use it.`
+        message:
+          message ?? `Your current plan does not include ${Plan.featureNames[feature]}. Upgrade your plan to use it.`
       });
     }
   }
@@ -396,6 +464,11 @@ export class Plan {
         return typeof maxCas === "number" && typeof maxInternalCas === "number"
           ? Math.max(maxCas, maxInternalCas)
           : (maxCas ?? null);
+      }
+      case PlanLimit.PkiDiscoveryJobsPerOrg: {
+        const cap = this.features.pkiDiscoveryJobsPerOrgLimit;
+        if (cap === undefined) return DEFAULT_PKI_DISCOVERY_JOBS_PER_ORG;
+        return typeof cap === "number" ? cap : null;
       }
       default: {
         // Offline v1 licenses are a frozen snapshot, so a newer limit can be missing.

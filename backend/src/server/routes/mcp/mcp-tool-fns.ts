@@ -6,6 +6,8 @@ import { zodToJsonSchema } from "zod-to-json-schema";
 
 import { OrganizationActionScope } from "@app/db/schemas";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
+import type { TMcpAccessService } from "@app/domains/platform/oauth-server/ce/module";
+import type { TSessionService } from "@app/domains/platform/user-accounts/ce/module";
 import { UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import {
@@ -23,7 +25,17 @@ import { toHttpError } from "@app/server/lib/domain-errors";
 import { getPermissionDenialDetails } from "@app/server/plugins/audit-log-permission-denied";
 import { TPostHogEvent } from "@app/services/telemetry/telemetry-types";
 
-export const ProjectIdSchema = z.string().trim().min(1).max(36).describe("The project ID, from list-projects.");
+export type TMcpToolServices = {
+  mcpAccessService: Pick<TMcpAccessService, "assertOrgMcpAccess">;
+  sessionService: Pick<TSessionService, "markSessionUsed">;
+};
+
+export const ProjectIdSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(36)
+  .describe("The project ID, from secrets-management.list-projects.");
 
 // The SDK validates arguments through Standard Schema, which zod 3 implements, and advertises them in tools/list
 // as JSON Schema, which zod 3 cannot produce on its own.
@@ -72,7 +84,8 @@ export const createMcpToolContext = (
   server: FastifyZodProvider,
   req: FastifyRequest,
   mcpServer: McpServer,
-  scopes: string[]
+  scopes: string[],
+  { mcpAccessService, sessionService }: TMcpToolServices
 ) => {
   const actor = { actor: req.actor };
   const auditLogInfo = { ...req.auditLogInfo, userAgentType: UserAgentType.REMOTE_MCP };
@@ -93,7 +106,7 @@ export const createMcpToolContext = (
     if (req.auth.authMode !== AuthMode.OAUTH) return;
     const { tokenVersionId, sessionLastUsed } = req.auth;
     if (!sessionLastUsed) return;
-    void server.services.authToken.markSessionUsed(tokenVersionId, sessionLastUsed).catch((error) => {
+    void sessionService.markSessionUsed(tokenVersionId, sessionLastUsed).catch((error) => {
       logger.error(error, `Failed to record MCP connection use [actorId=${req.actor.id}]`);
     });
   };
@@ -110,11 +123,12 @@ export const createMcpToolContext = (
       });
 
       // Checked on every call because turning MCP access off keeps existing connections. It is the org's setting, not
-      // a refusal of this user, so it isn't recorded as a permission denial.
+      // a refusal of this user, so it isn't recorded as a permission denial. Its refusal carries no permission check,
+      // so it is reported in HTTP terms, which the error message reads.
       try {
-        await server.services.oauthClient.assertOrgMcpAccess(req.actor.orgId);
+        await mcpAccessService.assertOrgMcpAccess(req.actor);
       } catch (error) {
-        return toToolError(error);
+        return toToolError(error instanceof Error ? toHttpError(error) : error);
       }
 
       try {
@@ -125,7 +139,7 @@ export const createMcpToolContext = (
         }
 
         // The same check consent ran, repeated because a connection outlives it: it refuses a user who has left the org
-        // or no longer meets its SSO enforcement. Not every tool reaches a permission check of its own (list-projects).
+        // or no longer meets its SSO enforcement. Not every tool reaches a permission check of its own (secrets-management.list-projects).
         await server.services.orgPermissionService.getOrgPermission({
           actor: req.actor,
           scope: OrganizationActionScope.ParentOrganization
@@ -136,7 +150,7 @@ export const createMcpToolContext = (
       } catch (error) {
         // The error never reaches the route's onError hook, which records denials for REST routes. Unlike that hook,
         // a ForbiddenRequestError counts: in a tool it is always a refusal of what the user asked for, such as
-        // create-project without the org permission or a tool the connection's scopes don't cover.
+        // secrets-management.create-project without the org permission or a tool the connection's scopes don't cover.
         const denial =
           getPermissionDenialDetails(error) ??
           (error instanceof ForbiddenRequestError ? { errorName: error.name } : undefined);

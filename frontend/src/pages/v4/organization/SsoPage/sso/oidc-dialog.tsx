@@ -17,7 +17,7 @@ import { Combobox } from "@infisical/cipher/ui/combobox";
 import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
-import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { Stack } from "@infisical/cipher/ui/layout";
 import { SecretInput } from "@infisical/cipher/ui/secret-input";
 import { Select } from "@infisical/cipher/ui/select";
 import {
@@ -47,6 +47,17 @@ enum ConfigurationType {
   DISCOVERY_URL = "discoveryURL"
 }
 
+const SCOPE_PATTERN = /^[\x21\x23-\x5B\x5D-\x7E]+$/;
+const SCOPE_ERROR = "A scope can't contain spaces, double quotes or backslashes";
+
+const validateScopeTag = (tag: string, existing: string[]) => {
+  if (!SCOPE_PATTERN.test(tag)) return SCOPE_ERROR;
+  return existing.includes(tag) ? `${tag} is already listed` : null;
+};
+
+const normalizeScopes = (scopes: string[] | null | undefined) =>
+  [...new Set((scopes ?? []).map((scope) => scope.trim()).filter(Boolean))].sort().join(" ");
+
 const schema = z
   .object({
     configurationType: z.string(),
@@ -69,6 +80,13 @@ const schema = z
     mfaAmrValues: z
       .array(z.string().trim().min(1).max(64, "Value is too long"))
       .max(20, "At most 20 values")
+      .optional(),
+    groupsClaimName: z.string().trim().max(128, "Claim name is too long").default("groups"),
+    additionalScopes: z
+      .array(
+        z.string().trim().min(1).max(128, "Scope is too long").regex(SCOPE_PATTERN, SCOPE_ERROR)
+      )
+      .max(20, "At most 20 scopes")
       .optional()
   })
   .superRefine((data, ctx) => {
@@ -131,7 +149,9 @@ const defaults: OIDCFormData = {
   clientId: "",
   jwtSignatureAlgorithm: OIDCJWTSignatureAlgorithm.RS256,
   mfaClaimName: "amr",
-  mfaAmrValues: []
+  mfaAmrValues: [],
+  groupsClaimName: "groups",
+  additionalScopes: []
 };
 
 // The stored secret never returns to the form; a blank field on update keeps it.
@@ -150,7 +170,9 @@ const toFormValues = (data: OIDCConfigData | null | undefined): OIDCFormData =>
         configurationType: data.configurationType,
         jwtSignatureAlgorithm: data.jwtSignatureAlgorithm,
         mfaClaimName: data.mfaClaimName || "amr",
-        mfaAmrValues: data.mfaAmrValues ?? []
+        mfaAmrValues: data.mfaAmrValues ?? [],
+        groupsClaimName: data.groupsClaimName || "groups",
+        additionalScopes: data.additionalScopes ?? []
       }
     : defaults;
 
@@ -176,6 +198,7 @@ export const OidcConfigDialog = ({
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [amrValueTagError, setAmrValueTagError] = useState<string | null>(null);
+  const [scopeTagError, setScopeTagError] = useState<string | null>(null);
 
   const { control, handleSubmit, reset, setError, watch } = useForm<OIDCFormData>({
     resolver: zodResolver(schema),
@@ -186,6 +209,7 @@ export const OidcConfigDialog = ({
     if (open) {
       reset(toFormValues(data));
       setAmrValueTagError(null);
+      setScopeTagError(null);
     }
   }, [data, open]);
 
@@ -223,12 +247,15 @@ export const OidcConfigDialog = ({
     clientSecret,
     jwtSignatureAlgorithm,
     mfaClaimName,
-    mfaAmrValues
+    mfaAmrValues,
+    groupsClaimName,
+    additionalScopes
   }: OIDCFormData) => {
     const mfaSignal = {
       mfaClaimName,
       mfaAmrValues: mfaAmrValues && mfaAmrValues.length > 0 ? mfaAmrValues : null
     };
+    const groupsSignal = { groupsClaimName: groupsClaimName.trim() || "groups" };
     const payload = {
       issuer,
       configurationType,
@@ -242,7 +269,9 @@ export const OidcConfigDialog = ({
       isActive: true,
       organizationId: orgId,
       jwtSignatureAlgorithm,
-      ...mfaSignal
+      additionalScopes: additionalScopes && additionalScopes.length > 0 ? additionalScopes : null,
+      ...mfaSignal,
+      ...groupsSignal
     };
 
     const isConnectionUnchanged =
@@ -257,7 +286,8 @@ export const OidcConfigDialog = ({
       (userinfoEndpoint ?? "") === (data.userinfoEndpoint ?? "") &&
       (allowedEmailDomains ?? "") === (data.allowedEmailDomains ?? "") &&
       clientId === data.clientId &&
-      jwtSignatureAlgorithm === data.jwtSignatureAlgorithm;
+      jwtSignatureAlgorithm === data.jwtSignatureAlgorithm &&
+      normalizeScopes(additionalScopes) === normalizeScopes(data.additionalScopes);
 
     // Switching providers keeps the row but blanks its secret, so an existing row is not proof one is stored.
     if (!hasStoredSecret && !clientSecret) {
@@ -269,7 +299,11 @@ export const OidcConfigDialog = ({
       if (!data) {
         await create.mutateAsync({ ...payload, clientSecret: clientSecret as string });
       } else if (isConnectionUnchanged) {
-        await update.mutateAsync({ organizationId: orgId, ...mfaSignal });
+        await update.mutateAsync({
+          organizationId: orgId,
+          ...mfaSignal,
+          ...groupsSignal
+        });
       } else {
         await update.mutateAsync({ ...payload, ...(clientSecret ? { clientSecret } : {}) });
       }
@@ -549,21 +583,85 @@ export const OidcConfigDialog = ({
                     }}
                   />
                 </FormSection>
+
+                <FormSection
+                  title="Advanced"
+                  description="How Infisical reads group memberships from your IdP."
+                >
+                  <Controller
+                    control={control}
+                    name="groupsClaimName"
+                    render={({ field, fieldState: { error } }) => (
+                      <Field
+                        wide
+                        label="Groups claim"
+                        error={error?.message}
+                        description="The claim that lists a user's groups. Infisical reads it from the ID token, or from the userinfo endpoint when the ID token doesn't include it."
+                      >
+                        <Input
+                          mono
+                          placeholder="groups"
+                          autoComplete="off"
+                          invalid={Boolean(error)}
+                          {...field}
+                        />
+                      </Field>
+                    )}
+                  />
+                  <Controller
+                    control={control}
+                    name="additionalScopes"
+                    render={({ field: { value, onChange }, fieldState: { error } }) => {
+                      const message = scopeTagError ?? error?.message;
+                      return (
+                        <Field wide>
+                          <FieldLabel htmlFor={`${formId}-scopes`}>
+                            Additional scopes (optional)
+                          </FieldLabel>
+                          <Combobox
+                            id={`${formId}-scopes`}
+                            multiple
+                            mono
+                            label="Additional scopes"
+                            placeholder="Type a scope and press Enter"
+                            emptyText="Type a scope and press Enter"
+                            options={(value ?? []).map((scope) => ({ value: scope, label: scope }))}
+                            value={value ?? []}
+                            invalid={Boolean(message)}
+                            onChange={(next) => {
+                              onChange(next);
+                              setScopeTagError(null);
+                            }}
+                            onCreate={(query) => {
+                              const tag = query.trim();
+                              if (!tag) return;
+                              const rejection = validateScopeTag(tag, value ?? []);
+                              if (rejection) {
+                                setScopeTagError(rejection);
+                                return;
+                              }
+                              onChange([...(value ?? []), tag]);
+                              setScopeTagError(null);
+                            }}
+                          />
+                          {message ? (
+                            <FieldError>{message}</FieldError>
+                          ) : (
+                            <FieldDescription>
+                              Scopes to request besides openid, profile and email, for example a
+                              scope your identity provider releases the groups claim under.
+                            </FieldDescription>
+                          )}
+                        </Field>
+                      );
+                    }}
+                  />
+                </FormSection>
               </Stack>
             </SheetBody>
-            <SheetFooter>
-              <Inline justify="between">
-                <Inline gap={8}>
-                  <Button type="submit" loading={isPending}>
-                    {isExistingConfig ? "Update configuration" : "Configure OIDC"}
-                  </Button>
-                  <SheetClose asChild>
-                    <Button type="button" variant="outline">
-                      Cancel
-                    </Button>
-                  </SheetClose>
-                </Inline>
-                {!hideDelete && (
+            <SheetFooter
+              start={
+                !hideDelete && (
                   <Button
                     type="button"
                     variant="destructive"
@@ -572,8 +670,17 @@ export const OidcConfigDialog = ({
                   >
                     Delete
                   </Button>
-                )}
-              </Inline>
+                )
+              }
+            >
+              <SheetClose asChild>
+                <Button type="button" variant="ghost">
+                  Cancel
+                </Button>
+              </SheetClose>
+              <Button type="submit" loading={isPending}>
+                {isExistingConfig ? "Update configuration" : "Configure OIDC"}
+              </Button>
             </SheetFooter>
           </form>
         </SheetContent>

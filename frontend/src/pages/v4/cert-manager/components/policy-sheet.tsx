@@ -28,8 +28,14 @@ import { Eyebrow, SmallText, Text } from "@infisical/cipher/ui/text";
 import { Textarea } from "@infisical/cipher/ui/textarea";
 
 import { PostQuantumCertificatesUpgradeIntent } from "@app/components/license/UpgradeGate/upgrade-intents";
+import { getCustomExtensionRulePlaceholder } from "@app/helpers/certificateConstants";
+import { validateCustomExtensionPattern } from "@app/helpers/certificatePolicyGuidance";
 import type { TCertificatePolicy } from "@app/hooks/api/certificatePolicies/types";
-import { isPqcAlgorithm } from "@app/hooks/api/certificates/constants";
+import {
+  getAlgorithmDisplayName,
+  isAlgorithmUnavailableInFips,
+  isPqcAlgorithm
+} from "@app/hooks/api/certificates/constants";
 import { OptionSelect } from "@app/pages/v4/components/option-select";
 
 import { useOrgId } from "../../access/permissions";
@@ -318,6 +324,8 @@ const ExtensionRuleDialog = ({
   const [draft, setDraft] = useState<ExtensionDraft>(rule ?? emptyExtension);
   const [error, setError] = useState<string>();
   const preset = isPresetExtension(draft.oid);
+  const valuePattern = draft.value.trim() || "*";
+  const valueError = validateCustomExtensionPattern(draft.oid.trim(), valuePattern) ?? undefined;
   const set = (patch: Partial<ExtensionDraft>) => setDraft((current) => ({ ...current, ...patch }));
   const confirm = () => {
     const oid = draft.oid.trim();
@@ -325,12 +333,13 @@ const ExtensionRuleDialog = ({
       setError("Enter a valid object identifier, for example 1.3.6.1.4.1.311.25.2");
       return;
     }
+    if (valueError) return;
     onSave({
       ...draft,
       oid,
       label: preset ? "" : draft.label.trim(),
       critical: preset ? "" : draft.critical,
-      value: draft.value.trim() || "*"
+      value: valuePattern
     });
     onClose();
   };
@@ -423,11 +432,13 @@ const ExtensionRuleDialog = ({
             </Field>
             <Field
               label="Value pattern"
-              description="One value this rule matches, with * as a wildcard. Use * alone for any value."
+              description="One value this rule matches, with * as a wildcard. Leave it empty or enter * alone to match any value."
+              error={valueError}
             >
               <Input
                 mono
-                placeholder="*"
+                invalid={Boolean(valueError)}
+                placeholder={preset ? getCustomExtensionRulePlaceholder(draft.oid) : "*"}
                 value={draft.value}
                 autoComplete="off"
                 onChange={(event) => set({ value: event.target.value })}
@@ -436,7 +447,7 @@ const ExtensionRuleDialog = ({
           </Stack>
           <DialogFooter>
             <Inline gap={8} justify="end">
-              <Button variant="outline" type="button" onClick={onClose}>
+              <Button variant="ghost" type="button" onClick={onClose}>
                 Cancel
               </Button>
               <Button variant="accent" type="submit">
@@ -788,9 +799,11 @@ const AlgorithmsStep = ({
   restrict,
   setErrors,
   pqcLocked,
+  fipsEnabled,
   onPqcBlocked
 }: Pick<StepProps, "draft" | "errors" | "change" | "restrict" | "setErrors"> & {
   pqcLocked: boolean;
+  fipsEnabled?: boolean;
   onPqcBlocked: () => void;
 }) => {
   const selected = {
@@ -815,6 +828,7 @@ const AlgorithmsStep = ({
       },
       clear
     );
+    if (key === "keyAlgorithms") setErrors((current) => ({ ...current, keyUsages: undefined }));
   };
   const algorithmGrid = (
     options: readonly string[],
@@ -822,25 +836,32 @@ const AlgorithmsStep = ({
     clear: keyof PolicyErrors
   ) => (
     <Grid columns={2} gap={12}>
-      {options.map((algorithm) => (
-        <Checkbox
-          key={algorithm}
-          label={
-            pqcLocked && isPqcAlgorithm(algorithm) ? (
-              <Inline gap={8} align="center">
-                {algorithm}
-                <Badge size="sm" tone="info">
-                  Enterprise
-                </Badge>
-              </Inline>
-            ) : (
-              algorithm
-            )
-          }
-          checked={selected[key].has(algorithm)}
-          onCheckedChange={(checked) => toggleAlgorithm(key, algorithm, checked === true, clear)}
-        />
-      ))}
+      {options.map((algorithm) => {
+        const isSelected = selected[key].has(algorithm);
+        const fipsUnavailable = isAlgorithmUnavailableInFips(algorithm, fipsEnabled);
+        const labelText = getAlgorithmDisplayName(algorithm);
+        return (
+          <Checkbox
+            key={algorithm}
+            label={
+              pqcLocked && isPqcAlgorithm(algorithm) ? (
+                <Inline gap={8} align="center">
+                  {labelText}
+                  <Badge size="sm" tone="info">
+                    Enterprise
+                  </Badge>
+                </Inline>
+              ) : (
+                labelText
+              )
+            }
+            description={fipsUnavailable ? "Not available in FIPS mode" : undefined}
+            checked={isSelected}
+            disabled={!isSelected && fipsUnavailable}
+            onCheckedChange={(checked) => toggleAlgorithm(key, algorithm, checked === true, clear)}
+          />
+        );
+      })}
     </Grid>
   );
   return (
@@ -880,25 +901,28 @@ const AlgorithmsStep = ({
 
 const UsagesStep = ({
   draft,
+  errors,
   change,
   restrict
-}: Pick<StepProps, "draft" | "change" | "restrict">) => {
+}: Pick<StepProps, "draft" | "errors" | "change" | "restrict">) => {
   return (
     <div className={styles.sections}>
       <SectionToggle
         label="Restrict key usages"
         checked={draft.restrict.keyUsages}
-        onCheckedChange={(on) =>
+        onCheckedChange={(on) => {
           restrict("keyUsages", on, {
             keyUsages: { required: [], allowed: [] }
-          })
-        }
+          });
+          change({}, "keyUsages");
+        }}
       >
         <UsageGrid
           options={KEY_USAGES}
           rules={draft.keyUsages}
-          onChange={(keyUsages) => change({ keyUsages })}
+          onChange={(keyUsages) => change({ keyUsages }, "keyUsages")}
         />
+        {errors.keyUsages && <FieldError>{errors.keyUsages}</FieldError>}
       </SectionToggle>
       <Separator />
       <SectionToggle
@@ -1170,6 +1194,7 @@ export const CertificatePolicySheet = ({
   onClose: () => void;
 }) => {
   const adapter = useV4Adapter("pkiPolicies");
+  const { data: serverConfig } = useV4Adapter("admin").useServerConfig();
   const create = adapter.useCreatePolicy();
   const update = adapter.useUpdatePolicy();
   const { data: subscription } = adapter.useSubscription(useOrgId());
@@ -1286,7 +1311,8 @@ export const CertificatePolicySheet = ({
             title: STEP_TITLES[2],
             summary: restrictionSummary(draft.restrict, ["signature", "keyAlgorithm"]),
             aside: stepAside(
-              "With no restriction, any signature and key algorithm is accepted. Turn one on to allow only the algorithms you choose."
+              "With no restriction, any signature and key algorithm is accepted. Turn one on to allow only the algorithms you choose.",
+              "To require that every certificate under this policy has a composite key and a composite signature, enable both the signature and key restrictions and allow only composite algorithms in each."
             ),
             validate: () => check(2),
             content: (
@@ -1297,6 +1323,7 @@ export const CertificatePolicySheet = ({
                 restrict={restrict}
                 setErrors={setErrors}
                 pqcLocked={!subscription?.pkiPqc}
+                fipsEnabled={serverConfig?.fipsEnabled}
                 onPqcBlocked={onPqcBlocked}
               />
             )
@@ -1307,7 +1334,10 @@ export const CertificatePolicySheet = ({
             aside: stepAside(
               "With no restriction, certificates can carry any key usage or extended key usage. Turn one on to mark each usage as required, allowed or denied."
             ),
-            content: <UsagesStep draft={draft} change={change} restrict={restrict} />
+            validate: () => check(3),
+            content: (
+              <UsagesStep draft={draft} errors={errors} change={change} restrict={restrict} />
+            )
           },
           {
             title: STEP_TITLES[4],

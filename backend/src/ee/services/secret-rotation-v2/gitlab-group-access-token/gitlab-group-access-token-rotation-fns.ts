@@ -13,10 +13,9 @@ export const gitLabGroupAccessTokenRotationFactory: TRotationFactory<
   TGitLabGroupAccessTokenRotationGeneratedCredentials
 > = (
   secretRotation,
-  appConnectionDAL,
-  kmsDataKeyService,
-  _gatewayV2Service,
-  _gatewayPoolService,
+  connectionAccessService,
+  _gatewayConnectionService,
+  _gatewayRoutingService,
   _keyStore,
   instanceConfigService
 ) => {
@@ -31,8 +30,7 @@ export const gitLabGroupAccessTokenRotationFactory: TRotationFactory<
     connection,
     rotationInterval,
     secretsMapping,
-    appConnectionDAL,
-    kmsDataKeyService,
+    connectionAccessService,
     instanceConfigService,
     tokensPath: `/groups/${encodeURIComponent(groupId)}/access_tokens`,
     resourceLabel: `group '${groupId}'`,

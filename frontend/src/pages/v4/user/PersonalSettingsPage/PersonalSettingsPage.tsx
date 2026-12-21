@@ -19,7 +19,7 @@ const tabs: { value: Tab; label: string }[] = [
 
 export const PersonalSettingsPage = () => {
   const navigate = useNavigate();
-  const search = useSearch({ from: "/v4/personal-settings" });
+  const search = useSearch({ from: "/personal-settings" });
 
   return (
     <TooltipProvider>
