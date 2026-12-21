@@ -185,7 +185,7 @@ const RemoveFromGroupDialog = ({
   const lastRoute = removal && !removal.member.membership && removal.member.groups.length === 1;
   return (
     <AlertDialog open={Boolean(removal)} onOpenChange={(open) => !open && onClose()}>
-      <AlertDialogContent tone="danger">
+      <AlertDialogContent tone="danger" pending={removeFromGroup.isPending}>
         <AlertDialogHeader>
           <AlertDialogTitle>
             {removal && `Remove ${name} from ${removal.group.name}?`}
