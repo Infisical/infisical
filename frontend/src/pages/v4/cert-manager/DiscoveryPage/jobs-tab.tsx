@@ -25,7 +25,7 @@ import { RESTRICTED } from "../../access/ui";
 import { listState } from "../../components/load-failed";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
-import { planGate, useUpgradeGate } from "../../license";
+import { useUpgradeGate } from "../../license";
 import { orgHref, useGo } from "../../links";
 import {
   BadgeList,
@@ -66,7 +66,7 @@ export const JobsTab = ({ orgId, projectId }: { orgId: string; projectId: string
   const go = useGo();
   const adapter = useV4Adapter("pkiDiscovery");
   const access = useDiscoveryAccess(projectId);
-  const discoveryPlan = planGate(adapter.useSubscription(useOrgId()), "pkiDiscovery");
+  const { data: subscription } = adapter.useSubscription(useOrgId());
   const { openUpgradeGate, upgradeGate } = useUpgradeGate();
   const triggerScan = adapter.useTriggerScan();
   const [search, setSearch] = useState("");
@@ -86,15 +86,13 @@ export const JobsTab = ({ orgId, projectId }: { orgId: string; projectId: string
   const total = discoveries.data?.totalCount ?? 0;
   const can = (action: ProjectPermissionPkiDiscoveryActions) =>
     access.discovery(action) ? undefined : RESTRICTED;
-  const createReason =
-    can(ProjectPermissionPkiDiscoveryActions.Create) ?? discoveryPlan.disabledReason;
   const runScanBlockedReason = useRunScanBlockedReason(rows, {
     permissionReason: can(ProjectPermissionPkiDiscoveryActions.RunScan),
     isStarting: triggerScan.isPending
   });
 
   const startCreate = () => {
-    if (discoveryPlan.isMissing) {
+    if (!subscription?.pkiDiscovery) {
       openUpgradeGate({
         intent: CertificateDiscoveryUpgradeIntent,
         paywallKey: "cert-manager.discovery-jobs"
@@ -168,7 +166,12 @@ export const JobsTab = ({ orgId, projectId }: { orgId: string; projectId: string
       title="No discovery jobs yet"
       description="Add a job to scan your network or your servers for certificates."
       actions={
-        <Button variant="outline" icon="plus" disabledReason={createReason} onClick={startCreate}>
+        <Button
+          variant="outline"
+          icon="plus"
+          disabledReason={can(ProjectPermissionPkiDiscoveryActions.Create)}
+          onClick={startCreate}
+        >
           Add job
         </Button>
       }
@@ -188,7 +191,12 @@ export const JobsTab = ({ orgId, projectId }: { orgId: string; projectId: string
             setPage(1);
           }}
         />
-        <Button variant="accent" icon="plus" disabledReason={createReason} onClick={startCreate}>
+        <Button
+          variant="accent"
+          icon="plus"
+          disabledReason={can(ProjectPermissionPkiDiscoveryActions.Create)}
+          onClick={startCreate}
+        >
           Add job
         </Button>
       </Inline>
