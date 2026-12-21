@@ -521,12 +521,16 @@ For a gateway in Kubernetes or Docker, run it inside the gateway's container:
 kubectl exec <gateway-pod> -- infisical gateway doctor <gateway-name>
 ```
 
+```bash
+docker exec <gateway-container> infisical gateway doctor <gateway-name>
+```
+
 It checks each hop to Infisical and to the relay (DNS, TCP, TLS and the relay's SSH handshake) and the host's clock. Each failed check prints a suggested fix. If the gateway is running, doctor also prints the gateway's own view of each connection, whether Infisical could connect back to it, and how long its certificates are valid.
 
 If no gateway is running on the host, pass the Infisical domain and the relay host:
 
 ```bash
-infisical gateway doctor --domain=https://app.infisical.com --relay-host=<relay-ip>
+infisical gateway doctor --domain=<your-infisical-domain> --relay-host=<relay-ip>
 ```
 </Accordion>
 
@@ -540,15 +544,16 @@ If the gateway can't connect to the relay:
 </Accordion>
 
 <Accordion title="How do I troubleshoot direct listen connectivity issues?">
-The gateway registers and looks healthy only once Infisical can reach it, so start from the Infisical host:
+The gateway registers and looks healthy only once Infisical can reach it:
 
-1. Confirm the gateway logged "Direct gateway listener started" and check the port it bound
-2. From the Infisical instance host, test the listen address:
+1. Run [`infisical gateway doctor`](/cli/reference#gateway-doctor) on the gateway's host. It shows whether Infisical could connect back to the gateway, and which address to open if it couldn't
+2. Confirm the gateway logged "Direct gateway listener started" and check the port it bound
+3. From the Infisical instance host, test the listen address:
   ```bash inline
   nc -zv gateway.internal 8443
   ```
-3. Check the inbound firewall rule allows the Infisical instance host on that port
-4. Confirm the listen address resolves from the Infisical host, not just from your own machine
+4. Check the inbound firewall rule allows the Infisical instance host on that port
+5. Confirm the listen address resolves from the Infisical host, not just from your own machine
 
 If the gateway binds a different local port than the one you advertise, such as behind a load balancer, pass `--bind` to set the local address and keep `--listen-address` as the address Infisical dials.
 </Accordion>
@@ -570,7 +575,16 @@ Check gateway logs for detailed error information:
   ```
 - **Local installation:** Logs appear in the terminal where you started the gateway
 
-To collect the logs for Infisical support, run [`infisical gateway diagnostics`](/cli/reference#gateway-diagnostics) on the gateway's host. It writes a zip file with the gateway's recent logs, the doctor results and host details, with tokens, keys and passwords removed. The logs come from a small file the gateway keeps in `/var/log/infisical` or `~/.infisical/logs`, so the zip has them even when the gateway keeps stopping. In Kubernetes, that file is lost when the container restarts unless the folder is on a volume, so attach `kubectl logs --previous` output as well.
+To collect the logs for Infisical support, run [`infisical gateway diagnostics`](/cli/reference#gateway-diagnostics) on the gateway's host. It writes a zip file with the gateway's recent logs, the doctor results and host details, with tokens, keys and passwords removed. The logs come from a log file the gateway keeps in `/var/log/infisical` or `~/.infisical/logs` (25 MB plus one older file by default), so the zip has them even when the gateway keeps stopping.
+
+In Kubernetes, write the zip inside the pod and copy it out:
+
+```bash
+kubectl exec <gateway-pod> -- infisical gateway diagnostics <gateway-name> --output-file=/tmp/gateway-diagnostics.zip
+kubectl cp <gateway-pod>:/tmp/gateway-diagnostics.zip ./gateway-diagnostics.zip
+```
+
+If the gateway keeps restarting in Kubernetes, also attach the output of `kubectl logs <gateway-pod> --previous`.
 </Accordion>
 
 <Accordion title="What happens if my enrollment token expires?">

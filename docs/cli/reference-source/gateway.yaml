@@ -25,7 +25,7 @@ commands:
   - id: gateway-doctor
     command: gateway doctor
     usage: "[name] [flags]"
-    body: Check the host's connection to Infisical and to the gateway's relay, one hop at a time, and print a suggested fix for each failed check. Run it on the gateway's host, or inside its container. If a gateway is running, doctor also prints the gateway's own view of each connection, whether Infisical could connect back to it, and how long its certificates are valid. If you name a gateway that isn't running, the check fails. It needs no token and works when the gateway can't reach Infisical. It exits with status 1 if a check fails.
+    body: Check the host's connection to Infisical and to the gateway's relay, one hop at a time, and print a suggested fix for each failed check. Run it on the gateway's host, or inside its container. If a gateway is running, doctor also prints the gateway's own view of each connection, whether Infisical could connect back to it, and how long its certificates are valid. If you name a gateway that isn't running, or one it can't read without `sudo`, it warns. It needs no token and works when the gateway can't reach Infisical. It exits with status 1 if a check fails.
     args:
       - name: name
         usage: "[name]"
@@ -80,7 +80,7 @@ commands:
         value: <int>
         type: int
         default: "25"
-        description: The size in MB at which the gateway rotates the log file that [`infisical gateway diagnostics`](/cli/reference#gateway-diagnostics) reads, in `/var/log/infisical` when it runs as root and `~/.infisical/logs` otherwise. One rotated file is kept, and `0` turns the file off.
+        description: The size in MB at which the gateway rotates the log file that [`infisical gateway diagnostics`](/cli/reference#gateway-diagnostics) reads, in `/var/log/infisical` when it runs as root and `~/.infisical/logs` otherwise. One rotated file is kept, and `0` turns the file off. Can also be set with `INFISICAL_GATEWAY_DIAGNOSTICS_LOG_MAX_SIZE`.
       - name: --domain
         value: <string>
         type: string
@@ -196,7 +196,7 @@ commands:
       - name: --log-file
         value: <string>
         type: string
-        description: A file to write the service's logs to, such as `/var/log/infisical/gateway.log`. The file is appended to and never rotated, so set up rotation for it. Without it, logs aren't written to a file.
+        description: A file to write the service's logs to, such as `/var/log/infisical/gateway.log`. The file is appended to and never rotated, so rotate it with `logrotate` (`copytruncate`). Without it, logs aren't written to a file.
       - name: --name
         value: <string>
         type: string

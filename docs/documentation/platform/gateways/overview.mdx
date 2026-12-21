@@ -58,10 +58,6 @@ It also shows the Infisical CLI version the gateway last reported. Gateways on r
 
 Relays send a heartbeat every 30 minutes and are marked unhealthy after an hour without one.
 
-### Troubleshoot an unhealthy gateway
-
-To find out why a gateway is unhealthy, run [`infisical gateway doctor`](/cli/reference#gateway-doctor) on the gateway's host. It checks each connection to Infisical and to the relay and prints a suggested fix for each failure. It needs no connection to Infisical. To send the details to Infisical support, run [`infisical gateway diagnostics`](/cli/reference#gateway-diagnostics). It writes a zip file on the host with the doctor results and the gateway's recent logs, with tokens, keys and passwords removed. It doesn't upload anything.
-
 Infisical sends organization admins an in-app notification when a gateway or relay in the organization becomes unhealthy.
 
 ### Get alerted when a gateway goes offline
@@ -86,6 +82,10 @@ To create an alert, your [organization role](/documentation/platform/access-cont
         Select **Create Alert**.
     </Step>
 </Steps>
+
+### Troubleshoot an unhealthy gateway
+
+To find out why a gateway is unhealthy, run [`infisical gateway doctor`](/cli/reference#gateway-doctor) on the gateway's host. It checks each connection to Infisical and to the relay and prints a suggested fix for each failure. It works even if the host can't reach Infisical. To send the details to Infisical support, run [`infisical gateway diagnostics`](/cli/reference#gateway-diagnostics). It writes a zip file on the host with the doctor results and the gateway's recent logs, with tokens, keys and passwords removed. It doesn't upload anything.
 
 ## High availability
 
