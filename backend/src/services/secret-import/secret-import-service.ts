@@ -17,6 +17,7 @@ import { TSecretChangePolicyServiceFactory } from "@app/ee/services/secret-chang
 import { SECRET_IMPORT_REPLICATION_QUEUED } from "@app/ee/services/secret-replication/secret-replication-constants";
 import { getReplicationFolderName } from "@app/ee/services/secret-replication/secret-replication-fns";
 import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { unique } from "@app/lib/fn";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
@@ -86,6 +87,7 @@ type TSecretImportServiceFactoryDep = {
     | "resyncImport"
     | "getSecretsFromPinnedImports"
     | "findUnpinnedImportsInPinnedChains"
+    | "findImportsHeldByChangePolicy"
   >;
   secretImportVersionDAL: Pick<TSecretImportVersionDALFactory, "countPinnedKeysNotInDestination">;
 };
@@ -1131,10 +1133,20 @@ export const secretImportServiceFactory = ({
     const unpinnedImportsByPinnedSourceFolderId = await secretImportVersionService.findUnpinnedImportsInPinnedChains(
       unique(imports.flatMap((imp, idx) => (imp.isPinned ? (countableSourceFolderIds[idx] ?? []) : [])))
     );
+    // TODO: remove with the lookup above. A pinned import whose folder is under a change policy is not served those
+    // secrets (see `addUnpinnedImportSecretsInPinnedChains`), so its pins count everything it returns.
+    const heldImports = Object.keys(unpinnedImportsByPinnedSourceFolderId).length
+      ? await secretImportVersionService.findImportsHeldByChangePolicy(
+          imports.filter(({ isPinned }) => isPinned),
+          { projectId, actor: ActorType.USER }
+        )
+      : new Map<string, unknown>();
     const hasNestedImports = imports.map((imp, idx) => {
       const sourceFolderId = countableSourceFolderIds[idx];
       if (!sourceFolderId) return false;
-      if (imp.isPinned) return Boolean(unpinnedImportsByPinnedSourceFolderId[sourceFolderId]?.length);
+      if (imp.isPinned) {
+        return !heldImports.has(imp.id) && Boolean(unpinnedImportsByPinnedSourceFolderId[sourceFolderId]?.length);
+      }
       return imp.importEnv.projectId === projectId && sourceFolderIdsWithImports.has(sourceFolderId);
     });
     hasNestedImports.forEach((isNested, idx) => {

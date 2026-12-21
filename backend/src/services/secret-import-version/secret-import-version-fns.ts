@@ -1,7 +1,9 @@
 import { Knex } from "knex";
 
 import { TSecretImports } from "@app/db/schemas";
+import { shouldApplyPolicy } from "@app/ee/services/secret-change-policy/secret-change-policy-fns";
 import { MAX_REPLICATION_DEPTH } from "@app/ee/services/secret-replication/secret-replication-constants";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, NotFoundError, throwIfClientDisconnected } from "@app/lib/errors";
 import { chunkArray, groupBy, unique } from "@app/lib/fn";
 
@@ -19,6 +21,7 @@ import {
   TFnResolveSourcePins,
   TFnToPinnedImportedSecret,
   TGetSecretsFromPinnedImportsDTO,
+  THeldImport,
   TImportedSourcePin,
   TImportPinLine,
   TOwnSourcePin,
@@ -26,6 +29,8 @@ import {
   TPinnedImportReaderFactoryDep,
   TPinnedImportSecrets,
   TPinnedSecretVersion,
+  TPinPolicyScope,
+  TPolicyCheckedImport,
   TReconcileImportPinsResult,
   TSourcePin,
   TUnpinnedImport
@@ -281,13 +286,64 @@ export type TPinnedImportReader = ReturnType<typeof pinnedImportReaderFactory>;
 export const pinnedImportReaderFactory = ({
   secretImportDAL,
   secretImportVersionDAL,
-  folderDAL
+  folderDAL,
+  secretChangePolicyService
 }: TPinnedImportReaderFactoryDep) => {
+  const findImportsHeldByChangePolicy = async (
+    secretImports: TPolicyCheckedImport[],
+    { projectId, actor }: TPinPolicyScope,
+    tx?: Knex
+  ) => {
+    const heldImports = new Map<string, THeldImport>();
+    const candidates = secretImports.filter(({ ignoreChangePolicy }) => !ignoreChangePolicy);
+    if (!candidates.length || (actor !== ActorType.USER && actor !== ActorType.IDENTITY)) return heldImports;
+
+    const destinationFolders = await folderDAL.findSecretPathByFolderIds(
+      projectId,
+      unique(candidates.map(({ folderId }) => folderId)),
+      tx
+    );
+    const destinationFolderById = new Map(
+      destinationFolders.flatMap((destinationFolder) =>
+        destinationFolder ? [[destinationFolder.id, destinationFolder] as const] : []
+      )
+    );
+    const destinationPathsByEnvironment = groupBy(
+      Array.from(destinationFolderById.values()),
+      ({ environmentSlug }) => environmentSlug
+    );
+    for (const [environmentSlug, environmentFolders] of Object.entries(destinationPathsByEnvironment)) {
+      // eslint-disable-next-line no-await-in-loop
+      const policyByPath = await secretChangePolicyService.getSecretApprovalPolicyByPaths(
+        projectId,
+        environmentSlug,
+        unique(environmentFolders.map(({ path }) => path)),
+        tx
+      );
+      candidates.forEach((secretImport) => {
+        const destinationFolder = destinationFolderById.get(secretImport.folderId);
+        if (!destinationFolder || destinationFolder.environmentSlug !== environmentSlug) return;
+        const policy = policyByPath.get(destinationFolder.path);
+        if (!shouldApplyPolicy(policy, actor)) return;
+        heldImports.set(secretImport.id, {
+          policyId: policy.id,
+          destinationFolder: {
+            id: destinationFolder.id,
+            path: destinationFolder.path,
+            environmentSlug: destinationFolder.environmentSlug
+          }
+        });
+      });
+    }
+    return heldImports;
+  };
+
   const getSecretsFromPinnedImports = async ({
     folderIds,
     decryptor,
     viewSecretValue,
     hasSecretAccess,
+    hasSecretValueAccess,
     importAccessScopeByFolderId,
     abortSignal,
     onSecretsLoaded
@@ -327,7 +383,8 @@ export const pinnedImportReaderFactory = ({
             toPinnedImportedSecret({
               version,
               decryptor,
-              viewSecretValue,
+              viewSecretValue:
+                viewSecretValue && (hasSecretValueAccess?.(importEnv.slug, importPath, version.key, []) ?? true),
               environment: importEnv.slug,
               secretPath
             })
@@ -341,6 +398,9 @@ export const pinnedImportReaderFactory = ({
   // or a folder further down its chain of pinned imports, can hold imports that are not pinned. Their secrets are not
   // in the pins, so reads find those imports here and resolve them live. The first import that has a key serves it, so
   // they come nearest folder first and, within a folder, last position first.
+  // TODO: a pinned import whose folder is under a change policy is the exception: its readers skip these imports
+  // (`findImportsHeldByChangePolicy`), so it never serves their secrets and no change request ever lists them. Once
+  // direct imports are pinned, those secrets chain into its pins and reach it through a change request.
   const findUnpinnedImportsInPinnedChains = async (sourceFolderIds: string[]) => {
     const unpinnedImportsBySourceFolderId: Record<string, TUnpinnedImport[]> = {};
     const visitedChainFolders = new Set<string>();
@@ -392,5 +452,5 @@ export const pinnedImportReaderFactory = ({
     return unpinnedImportsBySourceFolderId;
   };
 
-  return { getSecretsFromPinnedImports, findUnpinnedImportsInPinnedChains };
+  return { getSecretsFromPinnedImports, findUnpinnedImportsInPinnedChains, findImportsHeldByChangePolicy };
 };

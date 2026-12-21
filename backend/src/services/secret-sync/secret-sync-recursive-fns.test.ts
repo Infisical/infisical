@@ -211,7 +211,8 @@ describe("buildSyncPayload", () => {
       },
       pinnedImportReader: {
         getSecretsFromPinnedImports: async () => [],
-        findUnpinnedImportsInPinnedChains: async () => ({})
+        findUnpinnedImportsInPinnedChains: async () => ({}),
+        findImportsHeldByChangePolicy: async () => new Map()
       },
       expandSecretReferences: async ({ value }: { value?: string }) => value,
       decryptSecretValue: (value?: Buffer | null) => (value ? value.toString() : ""),
@@ -277,7 +278,8 @@ describe("buildSyncPayload cross-folder duplicates", () => {
     },
     pinnedImportReader: {
       getSecretsFromPinnedImports: async () => [],
-      findUnpinnedImportsInPinnedChains: async () => ({})
+      findUnpinnedImportsInPinnedChains: async () => ({}),
+      findImportsHeldByChangePolicy: async () => new Map()
     },
     expandSecretReferences: async ({ value }: { value?: string }) => value,
     decryptSecretValue: (value?: Buffer | null) => (value ? value.toString() : ""),
@@ -488,7 +490,8 @@ describe("buildSyncPayload with pinned imports", () => {
               .filter((row) => folderIds.includes(row.importFolderId))
               .map((row) => ({ ...row, secrets: row.secrets.map((secret) => ({ ...secret })) }));
           },
-          findUnpinnedImportsInPinnedChains: async () => ({})
+          findUnpinnedImportsInPinnedChains: async () => ({}),
+          findImportsHeldByChangePolicy: async () => new Map()
         },
         expandSecretReferences: async ({ value }: { value?: string }) => value,
         decryptSecretValue: (value?: Buffer | null) => (value ? value.toString() : ""),

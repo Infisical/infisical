@@ -389,10 +389,12 @@ describe("pinned and direct imports", () => {
 
 const createReadService = ({
   shouldUseSecretV2Bridge,
-  unpinnedImportsBySourceFolderId = {}
+  unpinnedImportsBySourceFolderId = {},
+  heldImportIds = []
 }: {
   shouldUseSecretV2Bridge: boolean;
   unpinnedImportsBySourceFolderId?: Record<string, { id: string }[]>;
+  heldImportIds?: string[];
 }) => {
   const sourceEnv = { id: "env-staging", slug: "staging", name: "Staging", projectId: PROJECT_ID };
   const imports = [
@@ -417,7 +419,8 @@ const createReadService = ({
   ];
   const secretImportVersionService = {
     getSecretsFromPinnedImports: vi.fn(async () => []),
-    findUnpinnedImportsInPinnedChains: vi.fn(async () => unpinnedImportsBySourceFolderId)
+    findUnpinnedImportsInPinnedChains: vi.fn(async () => unpinnedImportsBySourceFolderId),
+    findImportsHeldByChangePolicy: vi.fn(async () => new Map(heldImportIds.map((id) => [id, {}] as const)))
   };
   const secretImportVersionDAL = {
     countPinnedKeysNotInDestination: vi.fn(async (importIds: string[]) =>
@@ -622,6 +625,26 @@ describe("reads of a folder that holds a pinned import", () => {
     expect(imports[0]).toMatchObject({ id: "import-pinned", hasNestedImports: true, importedSecretCount: undefined });
     expect(secretImportVersionService.findUnpinnedImportsInPinnedChains).toHaveBeenCalledWith(["folder-shared"]);
     expect(secretImportVersionDAL.countPinnedKeysNotInDestination).toHaveBeenCalledWith([]);
+  });
+
+  test("counts the pins of a pinned import under a change policy, which serves nothing else", async () => {
+    // Setup
+    const { service, secretImportVersionDAL } = createReadService({
+      shouldUseSecretV2Bridge: true,
+      unpinnedImportsBySourceFolderId: { "folder-shared": [{ id: "import-direct-in-source" }] },
+      heldImportIds: ["import-pinned"]
+    });
+
+    // Action
+    const imports = await service.getImportsMultiEnv({
+      ...readRequest,
+      environments: ["dev"],
+      includeImportDetails: true
+    });
+
+    // Assert
+    expect(imports[0]).toMatchObject({ id: "import-pinned", hasNestedImports: false, importedSecretCount: 5 });
+    expect(secretImportVersionDAL.countPinnedKeysNotInDestination).toHaveBeenCalledWith(["import-pinned"]);
   });
 
   test("counts no pins in a project that does not use the secret v2 bridge", async () => {

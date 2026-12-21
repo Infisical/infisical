@@ -102,7 +102,7 @@ type TSecretReplicationServiceFactoryDep = {
   orgDAL: Pick<TOrgDALFactory, "findOrgById">;
   secretImportVersionService: Pick<
     TSecretImportVersionServiceFactory,
-    "getSecretsFromPinnedImports" | "findUnpinnedImportsInPinnedChains"
+    "getSecretsFromPinnedImports" | "findUnpinnedImportsInPinnedChains" | "findImportsHeldByChangePolicy"
   >;
 };
 

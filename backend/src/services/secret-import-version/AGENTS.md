@@ -72,7 +72,7 @@ folder.
   (`getSecrets`, `getSecretByName`), `secretImportService.getRawSecretsFromImports` and secret syncs
   (`buildSyncPayload`) pass it, integrations and Relative-mode reference expansion
   (`createFetchFolderSecretsWithImports`) don't yet. Code built before this service (the secret sync queue, which
-  `secretQueueService` depends on) passes the reader from `pinnedImportReaderFactory` instead: the same two read
+  `secretQueueService` depends on) passes the reader from `pinnedImportReaderFactory` instead: the same read
   functions, built from DALs alone. Only code that runs for `shouldUseSecretV2Bridge` projects may pass either, since
   pins point at `secret_versions_v2`.
 - **A pinned secret is read from its version row**, never from `secrets_v2`, and is reported with the source secret's
@@ -81,6 +81,10 @@ folder.
   tags, change request lines check the versions' folders the same way, and the secret is returned with no tags, like
   the copies of a legacy replicated import. So a rule on a tag neither hides nor grants a pinned secret. Direct imports
   still check the source secret's tags, including the ones resolved live in a pinned import's chain.
+- **A caller that checks the value separately from the listing passes `hasPinnedSecretValueAccess`** to
+  `fnSecretsV2FromImports` and reads `secretValueHidden` (`getSecretByName`). A pinned import reached through a direct
+  import lands in that direct import's list, so a value check on the list's own source never looks at the pinned
+  source.
 - **A pinned secret is served with the pinned version's metadata, never the live secret's unless they are the same
   version** (`pickPinnedVersionMetadata`). A held import pins an older version, and the live rows would give its
   destination metadata nobody approved, or a renamed secret's metadata under the key the reader was allowed to see.
@@ -93,9 +97,11 @@ folder.
   folder or further down the chain of pinned imports, so `fnSecretsV2FromImports` finds them with
   `findUnpinnedImportsInPinnedChains` and adds their secrets after the pinned ones. A key already served is skipped, and
   the imports come nearest folder first, then last position first, so the last import wins a shared key as it does in
-  legacy replication. Those values are not pinned: they change with their source, even under a change policy.
-  `getImportsMultiEnv` reports such a pinned import with `hasNestedImports: true` and no count. Remove all three
-  together; each carries the same TODO.
+  legacy replication. Those values are not pinned and change with their source, so a pinned import whose folder is
+  under a change policy never gets them (`findImportsHeldByChangePolicy` with `ActorType.USER`, whom every policy
+  holds): it serves its pins alone, or a write at the far source would change it with no request.
+  `getImportsMultiEnv` reports a pinned import that does get them with `hasNestedImports: true` and no count. Remove
+  all three together; each carries the same TODO.
 - **Pins hold what the source folder serves, one secret per key** (`resolveSourcePins`): its own shared secrets at
   their latest version, plus whatever the imports sitting in the source folder pin. No personal overrides. A direct
   import in the source folder has no pins, so nothing chains through it. When two of those share a key,

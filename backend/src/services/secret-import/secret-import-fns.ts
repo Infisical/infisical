@@ -3,6 +3,7 @@ import RE2 from "re2";
 
 import { SecretType, TSecretImports, TSecrets, TSecretsV2 } from "@app/db/schemas";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { generateCacheKeyFromData } from "@app/lib/crypto/cache";
 import { ConflictError, throwIfAnySettledClientClosed, throwIfClientDisconnected } from "@app/lib/errors";
 import { canonicalizeSecretPath, groupBy, unique } from "@app/lib/fn";
@@ -396,15 +397,20 @@ const addPinnedImportSecrets = async ({
   const positionByImportId = new Map(rootSecretImports.map(({ id, position }) => [id, position]));
   const pinnedSecretLists: TPinnedSecretList[] = [];
   pinnedImports.forEach(({ position, ...pinnedImport }) => {
+    const pinnedList = {
+      secretImportId: pinnedImport.id,
+      importFolderId: pinnedImport.importFolderId,
+      pinnedSourceFolderId: pinnedImport.folderId
+    };
     pinSlotsBySourceFolderId[pinnedImport.importFolderId]?.forEach(({ secrets, secretPath }) => {
       secrets.push(...pinnedImport.secrets.map((pinnedSecret) => ({ ...pinnedSecret, secretPath })));
-      pinnedSecretLists.push({ pinnedSourceFolderId: pinnedImport.folderId, secrets, secretPath });
+      pinnedSecretLists.push({ ...pinnedList, secrets, secretPath });
     });
     if (readFolderIds.has(pinnedImport.importFolderId)) {
       positionByImportId.set(pinnedImport.id, position);
       processedImports.push(pinnedImport);
       pinnedSecretLists.push({
-        pinnedSourceFolderId: pinnedImport.folderId,
+        ...pinnedList,
         secrets: pinnedImport.secrets,
         secretPath: getReadSecretPath(pinnedImport.importFolderId)
       });
@@ -421,16 +427,37 @@ const addPinnedImportSecrets = async ({
 // they are resolved live here and added after the pinned secrets, like the nested imports of a direct import.
 const addUnpinnedImportSecretsInPinnedChains = async ({
   pinnedSecretLists,
+  projectId,
   secretImportVersionService,
   resolveUnpinnedImports
 }: TFnAddUnpinnedImportSecretsInPinnedChains) => {
-  if (!pinnedSecretLists.length) return;
+  if (!pinnedSecretLists.length || !projectId) return;
   const unpinnedImportsBySourceFolderId = await secretImportVersionService.findUnpinnedImportsInPinnedChains(
     unique(pinnedSecretLists.flatMap(({ pinnedSourceFolderId }) => pinnedSourceFolderId ?? []))
   );
+  if (!Object.keys(unpinnedImportsBySourceFolderId).length) return;
+
+  // TODO: goes away with this function once direct imports are converted to pinned imports. A pinned import whose
+  // folder is under a change policy serves its pins alone, since a live value would change there with no request. So
+  // with prod (under a policy) pinning staging, and staging importing dev directly, prod never serves dev's secrets and
+  // no change request lists them, until the import of dev is pinned and they chain into prod's pins.
+  const heldImports = await secretImportVersionService.findImportsHeldByChangePolicy(
+    unique(pinnedSecretLists, ({ secretImportId }) => secretImportId).map(({ secretImportId, importFolderId }) => ({
+      id: secretImportId,
+      folderId: importFolderId,
+      ignoreChangePolicy: false
+    })),
+    { projectId, actor: ActorType.USER }
+  );
+  const liveSecretLists = pinnedSecretLists.filter(({ secretImportId }) => !heldImports.has(secretImportId));
   const getUnpinnedImportKey = ({ importEnv, importPath }: TUnpinnedImport) =>
     getImportUniqKey(importEnv.slug, importPath);
-  const unpinnedImports = unique(Object.values(unpinnedImportsBySourceFolderId).flat(), getUnpinnedImportKey);
+  const unpinnedImports = unique(
+    liveSecretLists.flatMap(
+      ({ pinnedSourceFolderId }) => unpinnedImportsBySourceFolderId[pinnedSourceFolderId ?? ""] ?? []
+    ),
+    getUnpinnedImportKey
+  );
   if (!unpinnedImports.length) return;
 
   const resolvedUnpinnedImports = await resolveUnpinnedImports(unpinnedImports);
@@ -438,7 +465,7 @@ const addUnpinnedImportSecretsInPinnedChains = async ({
   const resolvedSecretsByImportKey = new Map(
     resolvedUnpinnedImports.map(({ id, secrets }) => [unpinnedImportKeyById.get(id), secrets])
   );
-  pinnedSecretLists.forEach(({ pinnedSourceFolderId, secrets, secretPath }) => {
+  liveSecretLists.forEach(({ pinnedSourceFolderId, secrets, secretPath }) => {
     (unpinnedImportsBySourceFolderId[pinnedSourceFolderId ?? ""] ?? []).forEach((unpinnedImport) => {
       const resolvedSecrets = resolvedSecretsByImportKey.get(getUnpinnedImportKey(unpinnedImport)) ?? [];
       const servedKeys = new Set(secrets.map(({ key }) => key));
@@ -460,6 +487,7 @@ export const fnSecretsV2FromImports = async ({
   decryptor,
   expandSecretReferences,
   hasSecretAccess,
+  hasPinnedSecretValueAccess,
   importAccessScopeByFolderId,
   viewSecretValue,
   userId,
@@ -480,7 +508,7 @@ export const fnSecretsV2FromImports = async ({
   })[];
   secretImportVersionService?: Pick<
     TSecretImportVersionServiceFactory,
-    "getSecretsFromPinnedImports" | "findUnpinnedImportsInPinnedChains"
+    "getSecretsFromPinnedImports" | "findUnpinnedImportsInPinnedChains" | "findImportsHeldByChangePolicy"
   >;
   folderIds?: string[];
   resolveUnpinnedImportsInPinnedChains?: boolean;
@@ -498,6 +526,12 @@ export const fnSecretsV2FromImports = async ({
     secretKey: string;
   }) => Promise<string | undefined>;
   hasSecretAccess: (environment: string, secretPath: string, secretName: string, secretTagSlugs: string[]) => boolean;
+  hasPinnedSecretValueAccess?: (
+    environment: string,
+    secretPath: string,
+    secretName: string,
+    secretTagSlugs: string[]
+  ) => boolean;
   importAccessScopeByFolderId?: Map<string, { environment: string; secretPath: string }>;
   userId?: string;
   personalOverridesBehavior?: PersonalOverridesBehavior;
@@ -757,6 +791,7 @@ export const fnSecretsV2FromImports = async ({
       decryptor,
       viewSecretValue,
       hasSecretAccess,
+      hasSecretValueAccess: hasPinnedSecretValueAccess,
       importAccessScopeByFolderId,
       abortSignal,
       onSecretsLoaded: (pinnedSecretCount) => {
@@ -767,6 +802,7 @@ export const fnSecretsV2FromImports = async ({
     if (resolveUnpinnedImportsInPinnedChains) {
       await addUnpinnedImportSecretsInPinnedChains({
         pinnedSecretLists,
+        projectId,
         secretImportVersionService,
         resolveUnpinnedImports: (unpinnedImports) =>
           fnSecretsV2FromImports({
@@ -776,6 +812,7 @@ export const fnSecretsV2FromImports = async ({
             secretImportDAL,
             decryptor,
             hasSecretAccess,
+            hasPinnedSecretValueAccess,
             importAccessScopeByFolderId,
             viewSecretValue,
             userId,

@@ -91,6 +91,8 @@ export type EnvironmentInfo = {
 };
 
 export type TPinnedSecretList = {
+  secretImportId: string;
+  importFolderId: string;
   pinnedSourceFolderId?: string;
   secrets: TSecretImportSecretsV2["secrets"];
   secretPath: string;
@@ -112,6 +114,10 @@ export type TFnAddPinnedImportSecrets = {
 
 export type TFnAddUnpinnedImportSecretsInPinnedChains = {
   pinnedSecretLists: TPinnedSecretList[];
-  secretImportVersionService: Pick<TSecretImportVersionServiceFactory, "findUnpinnedImportsInPinnedChains">;
+  projectId?: string;
+  secretImportVersionService: Pick<
+    TSecretImportVersionServiceFactory,
+    "findUnpinnedImportsInPinnedChains" | "findImportsHeldByChangePolicy"
+  >;
   resolveUnpinnedImports: (unpinnedImports: TUnpinnedImport[]) => Promise<TSecretImportSecretsV2[]>;
 };

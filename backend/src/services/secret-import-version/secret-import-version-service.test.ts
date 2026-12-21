@@ -895,6 +895,31 @@ describe("reading secrets from pinned imports", () => {
     expect(imports[0].secrets[0].secretTags).toEqual([]);
   });
 
+  test("masks the value of a pinned secret the reader may not read at the pinned source", async () => {
+    // Setup
+    const { service } = createReadService({
+      pinnedImports: [pinnedImport("import-app", "folder-app", "/shared", 1)],
+      versions: [
+        pinnedVersion({ secretId: "secret-a", key: "API_KEY", folderId: "folder-shared" }),
+        pinnedVersion({ secretId: "secret-b", key: "DB_URL", folderId: "folder-shared" })
+      ]
+    });
+    const hasSecretValueAccess = vi.fn(
+      (_environment: string, _secretPath: string, secretName: string, _tags: string[]) => secretName !== "DB_URL"
+    );
+
+    // Action
+    const imports = await readPinned(service, { hasSecretValueAccess });
+
+    // Assert
+    expect(imports[0].secrets.map(({ secretKey, secretValueHidden }) => [secretKey, secretValueHidden])).toEqual([
+      ["API_KEY", false],
+      ["DB_URL", true]
+    ]);
+    expect(imports[0].secrets[1].secretValue).toBe("<hidden-by-infisical>");
+    expect(hasSecretValueAccess).toHaveBeenCalledWith("staging", "/shared", "DB_URL", []);
+  });
+
   test("reports the rows it loaded before decrypting any of them", async () => {
     // Setup
     const { service } = createReadService({

@@ -1,4 +1,5 @@
 import { TSecretsPermission } from "@app/domains/secrets-manager/secrets/ce/module";
+import { TSecretChangePolicyServiceFactory } from "@app/ee/services/secret-change-policy/secret-change-policy-service";
 import { ActorType } from "@app/lib/auth/actor-types";
 
 import { TSecretFolderDALFactory } from "../secret-folder/secret-folder-dal";
@@ -135,6 +136,12 @@ export type TGetSecretsFromPinnedImportsDTO = {
   decryptor: (value?: Buffer | null) => string;
   viewSecretValue: boolean;
   hasSecretAccess: (environment: string, secretPath: string, secretName: string, secretTagSlugs: string[]) => boolean;
+  hasSecretValueAccess?: (
+    environment: string,
+    secretPath: string,
+    secretName: string,
+    secretTagSlugs: string[]
+  ) => boolean;
   importAccessScopeByFolderId?: Map<string, { environment: string; secretPath: string }>;
   abortSignal?: AbortSignal;
   onSecretsLoaded?: (loadedSecretCount: number) => void;
@@ -143,7 +150,8 @@ export type TGetSecretsFromPinnedImportsDTO = {
 export type TPinnedImportReaderFactoryDep = {
   secretImportDAL: Pick<TSecretImportDALFactory, "findPinnedByFolderIds" | "findByFolderIds">;
   secretImportVersionDAL: Pick<TSecretImportVersionDALFactory, "findPinnedVersionsByImportIds">;
-  folderDAL: Pick<TSecretFolderDALFactory, "findByManySecretPath">;
+  folderDAL: Pick<TSecretFolderDALFactory, "findByManySecretPath" | "findSecretPathByFolderIds">;
+  secretChangePolicyService: Pick<TSecretChangePolicyServiceFactory, "getSecretApprovalPolicyByPaths">;
 };
 
 export type TFnResolvePinnedKeyWinners = {
@@ -174,6 +182,10 @@ export type THoldImportPinsForApprovalDTO = TPinWriteActor & {
 };
 
 export type TPinPolicyScope = Pick<TPinWriteActor, "projectId" | "actor">;
+
+export type TPolicyCheckedImport = { id: string; folderId: string; ignoreChangePolicy: boolean };
+
+export type THeldImport = Omit<THoldImportPinsForApprovalDTO, keyof TPinWriteActor | "secretImportId">;
 
 export type TPinCreatedSecretsDTO = TPinPolicyScope & {
   sourceFolder: { id: string; envId: string; path: string };

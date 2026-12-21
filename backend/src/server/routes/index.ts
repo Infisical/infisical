@@ -1983,7 +1983,12 @@ export const registerRoutes = async (
     gatewayConnectionService
   });
 
-  const pinnedImportReader = pinnedImportReaderFactory({ secretImportDAL, secretImportVersionDAL, folderDAL });
+  const pinnedImportReader = pinnedImportReaderFactory({
+    secretImportDAL,
+    secretImportVersionDAL,
+    folderDAL,
+    secretChangePolicyService
+  });
 
   const secretSyncQueue = secretSyncQueueFactory({
     eventEmitter,

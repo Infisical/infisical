@@ -9,7 +9,6 @@ import {
 } from "@app/domains/platform/projects/ce/module";
 import { SecretReadAccess, TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { ProjectEvents } from "@app/ee/services/project-events/project-events-types";
-import { shouldApplyPolicy } from "@app/ee/services/secret-change-policy/secret-change-policy-fns";
 import { TSecretChangePolicyServiceFactory } from "@app/ee/services/secret-change-policy/secret-change-policy-service";
 import { TSecretChangeRequestServiceFactory } from "@app/ee/services/secret-change-request/secret-change-request-service";
 import { ImportPinChangeRequestOutcome } from "@app/ee/services/secret-change-request/secret-change-request-types";
@@ -20,7 +19,7 @@ import {
 import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ConflictError, NotFoundError } from "@app/lib/errors";
-import { groupBy, unique } from "@app/lib/fn";
+import { unique } from "@app/lib/fn";
 import { runAfterCommit } from "@app/lib/knex";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
@@ -133,8 +132,6 @@ type TSecretImportVersionServiceFactoryDep = {
   keyStore: Pick<TKeyStoreFactory, "setItemWithExpiry">;
 };
 
-type TPolicyCheckedImport = { id: string; folderId: string; ignoreChangePolicy: boolean };
-
 export type TSecretImportVersionServiceFactory = ReturnType<typeof secretImportVersionServiceFactory>;
 
 export const secretImportVersionServiceFactory = ({
@@ -153,7 +150,13 @@ export const secretImportVersionServiceFactory = ({
   secretChangeRequestService,
   keyStore
 }: TSecretImportVersionServiceFactoryDep) => {
-  const pinnedImportReader = pinnedImportReaderFactory({ secretImportDAL, secretImportVersionDAL, folderDAL });
+  const pinnedImportReader = pinnedImportReaderFactory({
+    secretImportDAL,
+    secretImportVersionDAL,
+    folderDAL,
+    secretChangePolicyService
+  });
+  const { findImportsHeldByChangePolicy } = pinnedImportReader;
 
   const $queueReconcileOfSource = async ({
     actor,
@@ -208,55 +211,6 @@ export const secretImportVersionServiceFactory = ({
         message: `Environment with slug '${sourceEnv.slug}' in project with ID '${projectId}' not found`
       });
     }
-  };
-
-  const findImportsHeldByChangePolicy = async (
-    secretImports: TPolicyCheckedImport[],
-    { projectId, actor }: TPinPolicyScope,
-    tx?: Knex
-  ) => {
-    const heldImports = new Map<string, Omit<THoldImportPinsForApprovalDTO, keyof TPinWriteActor | "secretImportId">>();
-    const candidates = secretImports.filter(({ ignoreChangePolicy }) => !ignoreChangePolicy);
-    if (!candidates.length || (actor !== ActorType.USER && actor !== ActorType.IDENTITY)) return heldImports;
-
-    const destinationFolders = await folderDAL.findSecretPathByFolderIds(
-      projectId,
-      unique(candidates.map(({ folderId }) => folderId)),
-      tx
-    );
-    const destinationFolderById = new Map(
-      destinationFolders.flatMap((destinationFolder) =>
-        destinationFolder ? [[destinationFolder.id, destinationFolder] as const] : []
-      )
-    );
-    const destinationPathsByEnvironment = groupBy(
-      Array.from(destinationFolderById.values()),
-      ({ environmentSlug }) => environmentSlug
-    );
-    for (const [environmentSlug, environmentFolders] of Object.entries(destinationPathsByEnvironment)) {
-      // eslint-disable-next-line no-await-in-loop
-      const policyByPath = await secretChangePolicyService.getSecretApprovalPolicyByPaths(
-        projectId,
-        environmentSlug,
-        unique(environmentFolders.map(({ path }) => path)),
-        tx
-      );
-      candidates.forEach((secretImport) => {
-        const destinationFolder = destinationFolderById.get(secretImport.folderId);
-        if (!destinationFolder || destinationFolder.environmentSlug !== environmentSlug) return;
-        const policy = policyByPath.get(destinationFolder.path);
-        if (!shouldApplyPolicy(policy, actor)) return;
-        heldImports.set(secretImport.id, {
-          policyId: policy.id,
-          destinationFolder: {
-            id: destinationFolder.id,
-            path: destinationFolder.path,
-            environmentSlug: destinationFolder.environmentSlug
-          }
-        });
-      });
-    }
-    return heldImports;
   };
 
   const createImport = async ({
