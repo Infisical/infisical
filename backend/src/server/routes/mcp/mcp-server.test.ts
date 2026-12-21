@@ -1209,7 +1209,11 @@ describe("certificate tools", () => {
   test.each([
     [
       "certificate-manager.request-certificate",
-      { profileId: "2a181760-3638-4330-9bb9-a07c507a3be2", commonName: "a.example.com" }
+      {
+        profileId: "2a181760-3638-4330-9bb9-a07c507a3be2",
+        applicationId: "fb4276a8-07e9-4221-91bc-322faf5c4b7d",
+        commonName: "a.example.com"
+      }
     ],
     [
       "certificate-manager.update-application",
@@ -1219,6 +1223,7 @@ describe("certificate tools", () => {
       "certificate-manager.request-certificate",
       {
         profileId: "2a181760-3638-4330-9bb9-a07c507a3be2",
+        applicationId: "fb4276a8-07e9-4221-91bc-322faf5c4b7d",
         attributes: { altNames: [{ type: "dns_name", value: "a.example.com", extra: true }] }
       }
     ],
@@ -1228,7 +1233,7 @@ describe("certificate tools", () => {
     [
       "certificate-manager.create-profile",
       {
-        slug: "web",
+        name: "web",
         certificatePolicyId: "fb4276a8-07e9-4221-91bc-322faf5c4b7d",
         issuerType: "ca",
         caId: "2a181760-3638-4330-9bb9-a07c507a3be2",
@@ -1245,11 +1250,84 @@ describe("certificate tools", () => {
     expect(result.content[0].text).toContain("Unrecognized field");
   });
 
+  test("certificate-manager.create-profile takes the profile's name and returns it as name", async () => {
+    const createProfile = vi.fn().mockResolvedValue({
+      id: "profile-id",
+      slug: "web",
+      description: null,
+      projectId,
+      enrollmentType: null,
+      issuerType: "self-signed",
+      caId: null,
+      certificatePolicyId: "fb4276a8-07e9-4221-91bc-322faf5c4b7d"
+    });
+
+    const result = await callTool(
+      "certificate-manager.create-profile",
+      { name: "web", certificatePolicyId: "fb4276a8-07e9-4221-91bc-322faf5c4b7d", issuerType: "self-signed" },
+      { certificateProfile: { createProfile }, auditLog, telemetry },
+      [OauthScope.CertificateManagerRead, OauthScope.CertificateManagerWrite]
+    );
+
+    expect((createProfile.mock.calls[0][0] as { data: { slug: string } }).data.slug).toBe("web");
+    expect(output(result)).toMatchObject({ id: "profile-id", name: "web" });
+    expect(output(result)).not.toHaveProperty("slug");
+  });
+
+  test("certificate-manager.create-profile names the name field when the name has invalid characters", async () => {
+    const createProfile = vi.fn();
+
+    const result = await callTool(
+      "certificate-manager.create-profile",
+      { name: "Web Servers", certificatePolicyId: "fb4276a8-07e9-4221-91bc-322faf5c4b7d", issuerType: "self-signed" },
+      { certificateProfile: { createProfile }, auditLog, telemetry }
+    );
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain("Name must contain only lowercase letters, numbers, and hyphens");
+    expect(createProfile).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    [
+      "certificate-manager.list-profiles",
+      {},
+      {
+        listProfiles: vi.fn().mockResolvedValue({
+          profiles: [
+            {
+              id: "profile-id",
+              slug: "web",
+              description: null,
+              issuerType: "ca",
+              caId: null,
+              certificatePolicyId: null
+            }
+          ],
+          totalCount: 1
+        })
+      },
+      (result: Record<string, unknown>) => (result.profiles as Record<string, unknown>[])[0]
+    ],
+    [
+      "certificate-manager.delete-profile",
+      { certificateProfileId: "fb4276a8-07e9-4221-91bc-322faf5c4b7d" },
+      { deleteProfile: vi.fn().mockResolvedValue({ id: "profile-id", slug: "web", projectId }) },
+      (result: Record<string, unknown>) => result
+    ]
+  ])("%s returns the profile's name as name", async (tool, args, certificateProfile, pickProfile) => {
+    const result = await callTool(tool, args, { certificateProfile, auditLog, telemetry });
+
+    const profile = pickProfile(output(result));
+    expect(profile).toMatchObject({ id: "profile-id", name: "web" });
+    expect(profile).not.toHaveProperty("slug");
+  });
+
   test("certificate-manager.create-profile refuses null settings for an external certificate authority", async () => {
     const result = await callTool(
       "certificate-manager.create-profile",
       {
-        slug: "web",
+        name: "web",
         certificatePolicyId: "fb4276a8-07e9-4221-91bc-322faf5c4b7d",
         issuerType: "ca",
         caId: "2a181760-3638-4330-9bb9-a07c507a3be2",
@@ -1384,9 +1462,46 @@ describe("certificate tools", () => {
     const request = (requestCertificate: ReturnType<typeof vi.fn>) =>
       callTool(
         "certificate-manager.request-certificate",
+        {
+          profileId: "0b0f2f9e-6c1a-4a53-a2f5-3a5a3f3f1c11",
+          applicationId: "fb4276a8-07e9-4221-91bc-322faf5c4b7d",
+          attributes: { commonName: "app.example.com" }
+        },
+        { certificateV3: { requestCertificate }, auditLog, telemetry }
+      );
+
+    test("refuses a request without an application before issuing", async () => {
+      const requestCertificate = vi.fn();
+
+      const result = await callTool(
+        "certificate-manager.request-certificate",
         { profileId: "0b0f2f9e-6c1a-4a53-a2f5-3a5a3f3f1c11", attributes: { commonName: "app.example.com" } },
         { certificateV3: { requestCertificate }, auditLog, telemetry }
       );
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain("applicationId");
+      expect(requestCertificate).not.toHaveBeenCalled();
+    });
+
+    test("issues from the profile inside the application it names", async () => {
+      const requestCertificate = vi.fn().mockResolvedValue({
+        status: CertificateRequestStatus.PENDING_APPROVAL,
+        certificateRequestId: "request-id",
+        projectId,
+        profileName: "web",
+        auditEvent
+      });
+
+      await request(requestCertificate);
+
+      expect(requestCertificate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          profileId: "0b0f2f9e-6c1a-4a53-a2f5-3a5a3f3f1c11",
+          applicationId: "fb4276a8-07e9-4221-91bc-322faf5c4b7d"
+        })
+      );
+    });
 
     test("returns the request ID and status, with no certificate, while it waits for approval", async () => {
       const requestCertificate = vi.fn().mockResolvedValue({
@@ -1613,8 +1728,8 @@ describe("certificate tools", () => {
     expect(listApplicationProfiles).toHaveBeenCalledWith(expect.objectContaining({ projectId, applicationId }));
     expect(output(result)).toEqual({
       profiles: [
-        { id: "profile-1", slug: "web", description: "Web servers", enrollmentMethods: ["api", "acme"] },
-        { id: "profile-2", slug: "windows", description: null, enrollmentMethods: ["microsoft-autoenrollment"] }
+        { id: "profile-1", name: "web", description: "Web servers", enrollmentMethods: ["api", "acme"] },
+        { id: "profile-2", name: "windows", description: null, enrollmentMethods: ["microsoft-autoenrollment"] }
       ]
     });
   });

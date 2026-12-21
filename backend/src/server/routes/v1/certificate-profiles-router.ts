@@ -126,11 +126,14 @@ const CertificateProfileDefaultsResponseSchema = z
   })
   .nullish();
 
-export const CertificateProfileSlugSchema = z
-  .string()
-  .min(1)
-  .max(255)
-  .regex(new RE2("^[a-z0-9-]+$"), "Slug must contain only lowercase letters, numbers, and hyphens");
+export const buildCertificateProfileSlugSchema = (field = "Slug") =>
+  z
+    .string()
+    .min(1)
+    .max(255)
+    .regex(new RE2("^[a-z0-9-]+$"), `${field} must contain only lowercase letters, numbers, and hyphens`);
+
+export const CertificateProfileSlugSchema = buildCertificateProfileSlugSchema();
 
 export const registerCertificateProfilesRouter = async (
   server: FastifyZodProvider,

@@ -85,7 +85,7 @@ import { ProjectFilterType } from "@app/services/project/project-types";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { createCertificatePolicySchema } from "../../v1/certificate-policy-router";
-import { CertificateProfileSlugSchema } from "../../v1/certificate-profiles-router";
+import { buildCertificateProfileSlugSchema } from "../../v1/certificate-profiles-router";
 import { validateDateOrder, validateTtlAndDateFields } from "../../v1/certificate-router";
 import { ApplicationNameSchema } from "../../v1/pki-application-router";
 import { TMcpToolContext } from "../mcp-tool-fns";
@@ -906,7 +906,7 @@ export const registerCertManagerTools = ({
       return {
         profiles: profiles.map(({ id, slug, description, issuerType, caId, certificatePolicyId }) => ({
           id,
-          slug,
+          name: slug,
           description,
           issuerType,
           caId,
@@ -948,7 +948,7 @@ export const registerCertManagerTools = ({
             microsoftAutoenrollmentConfigId
           }) => ({
             id: profileId,
-            slug: profileSlug,
+            name: profileSlug,
             description: profileDescription,
             enrollmentMethods: [
               ...(apiConfigId ? [EnrollmentType.API] : []),
@@ -1061,7 +1061,7 @@ export const registerCertManagerTools = ({
         profileId: IdSchema.describe(
           "The certificate profile to issue from, from certificate-manager.list-application-profiles: one whose enrollmentMethods include api."
         ),
-        applicationId: IdSchema.optional().describe(
+        applicationId: IdSchema.describe(
           "The application the certificate belongs to: the same application you passed to certificate-manager.list-application-profiles."
         ),
         csr: csrSchema
@@ -1652,7 +1652,9 @@ export const registerCertManagerTools = ({
       description:
         "Create a Certificate Manager certificate profile, which issues certificates under a certificate policy, from a certificate authority or self-signed. Before certificate-manager.request-certificate can use it, attach it to a new application with certificate-manager.create-application, or attach it to an existing application and turn on API enrollment in Certificate Manager.",
       inputSchema: z.object({
-        slug: CertificateProfileSlugSchema.describe("The profile's name: lowercase letters, numbers and hyphens."),
+        name: buildCertificateProfileSlugSchema("Name").describe(
+          "The profile's name: lowercase letters, numbers and hyphens."
+        ),
         description: pkiDescriptionSchema.optional().describe("What the profile is for."),
         certificatePolicyId: IdSchema.describe(
           "The certificate policy certificates are issued under, from certificate-manager.list-policies."
@@ -1671,12 +1673,12 @@ export const registerCertManagerTools = ({
       }),
       annotations: { readOnlyHint: false, destructiveHint: false }
     },
-    async ({ slug, description, certificatePolicyId, issuerType, caId, externalConfigs }) => {
+    async ({ name, description, certificatePolicyId, issuerType, caId, externalConfigs }) => {
       const projectId = await $resolveProjectId();
       const certificateProfile = await server.services.certificateProfile.createProfile({
         ...actor,
         projectId,
-        data: { slug, description, certificatePolicyId, issuerType, caId, externalConfigs }
+        data: { slug: name, description, certificatePolicyId, issuerType, caId, externalConfigs }
       });
 
       await server.services.auditLog.createAuditLog({
@@ -1707,7 +1709,7 @@ export const registerCertManagerTools = ({
 
       return {
         id: certificateProfile.id,
-        slug: certificateProfile.slug,
+        name: certificateProfile.slug,
         description: certificateProfile.description,
         issuerType: certificateProfile.issuerType,
         caId: certificateProfile.caId,
@@ -1747,7 +1749,7 @@ export const registerCertManagerTools = ({
         properties: { orgId: req.actor.orgId, projectId: certificateProfile.projectId }
       });
 
-      return { id: certificateProfile.id, slug: certificateProfile.slug };
+      return { id: certificateProfile.id, name: certificateProfile.slug };
     }
   );
 
