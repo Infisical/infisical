@@ -24,6 +24,7 @@ import { FloatingActionBar } from "@infisical/cipher/ui/floating-action-bar";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Stack, Inline } from "@infisical/cipher/ui/layout";
+import { Link } from "@infisical/cipher/ui/link";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { Popover, PopoverContent, PopoverTrigger } from "@infisical/cipher/ui/popover";
 import { RowLink } from "@infisical/cipher/ui/row-link";
@@ -33,12 +34,13 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { InfoIcon, MailIcon, UserCogIcon, UsersIcon } from "lucide-react";
 
 import {
+  OrgPermissionGroupActions,
   OrgPermissionMemberActions,
   OrgPermissionSubjects
 } from "@app/context/OrgPermissionContext/types";
 import { findOrgMembershipRole } from "@app/helpers/roles";
 import type { TOrgRole } from "@app/hooks/api/roles/types";
-import type { TOrgUserAccess } from "@app/hooks/api/users/types";
+import type { TOrgUserAccess, TOrgUserAccessGroup } from "@app/hooks/api/users/types";
 
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
@@ -58,20 +60,85 @@ const GROUP_ONLY = "Access is managed through groups";
 
 const SELF_REASON = "You cannot modify your own membership";
 
+const OIDC_MANAGED = "Managed by your OIDC provider";
+
+const PARENT_MANAGED = "Managed in the parent organization";
+
+type GroupRemoval = { member: TOrgUserAccess; group: TOrgUserAccessGroup };
+
 const usernameOf = (member: TOrgUserAccess) =>
   member.user.username || member.membership?.inviteEmail || member.user.email || "";
 
 const emailOf = (member: TOrgUserAccess) =>
   member.user.email || member.membership?.inviteEmail || member.user.username;
 
+const GroupAccessRow = ({
+  member,
+  group,
+  roles,
+  onRemove
+}: {
+  member: TOrgUserAccess;
+  group: TOrgUserAccessGroup;
+  roles: readonly TOrgRole[];
+  onRemove: (removal: GroupRemoval) => void;
+}) => {
+  const access = useV4Adapter("access");
+  const orgId = useOrgId();
+  const go = useGo();
+  const { permission } = useOrgPermission();
+  const { data: oidcManaged = false } = access.useOidcManageGroupMemberships(orgId);
+  const { data, isPending } = access.useGroup(group.id);
+  let removeBlock: string | undefined;
+  if (!permission.can(OrgPermissionGroupActions.Edit, OrgPermissionSubjects.Groups))
+    removeBlock = RESTRICTED;
+  else if (oidcManaged) removeBlock = OIDC_MANAGED;
+  else if (data && data.group.orgId !== orgId) removeBlock = PARENT_MANAGED;
+  return (
+    <div className={styles.groupRow}>
+      <span className={styles.groupName}>
+        <Link link={go.link(accessLinks.orgGroup(orgId, group.id))}>{group.name}</Link>
+      </span>
+      <span className={styles.groupActions}>
+        {group.roles.slice(0, 2).map((role) => (
+          <Badge key={role.roleId ?? role.role} tone="soft">
+            {orgRoleName(roles, role)}
+          </Badge>
+        ))}
+        {group.roles.length > 2 && (
+          <Tooltip
+            content={group.roles
+              .slice(2)
+              .map((role) => orgRoleName(roles, role))
+              .join(", ")}
+          >
+            <Badge tone="outline">{`+${group.roles.length - 2}`}</Badge>
+          </Tooltip>
+        )}
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          icon="trash"
+          iconOnly
+          loading={!removeBlock && isPending}
+          disabledReason={removeBlock}
+          onClick={() => onRemove({ member, group })}
+        >
+          {`Remove from ${group.name}`}
+        </Button>
+      </span>
+    </div>
+  );
+};
+
 const GroupAccessPopover = ({
   member,
   roles,
-  onOpenGroup
+  onRemove
 }: {
   member: TOrgUserAccess;
   roles: readonly TOrgRole[];
-  onOpenGroup: (id: string) => void;
+  onRemove: (removal: GroupRemoval) => void;
 }) => (
   <Popover>
     <PopoverTrigger asChild>
@@ -85,28 +152,13 @@ const GroupAccessPopover = ({
         <strong>Access details</strong>
         <Stack gap={8}>
           {member.groups.map((group) => (
-            <div key={group.id} className={styles.groupRow}>
-              <Button variant="link" onClick={() => onOpenGroup(group.id)}>
-                {group.name}
-              </Button>
-              <span className={styles.roles}>
-                {group.roles.slice(0, 2).map((role) => (
-                  <Badge key={role.roleId ?? role.role} tone="soft">
-                    {orgRoleName(roles, role)}
-                  </Badge>
-                ))}
-                {group.roles.length > 2 && (
-                  <Tooltip
-                    content={group.roles
-                      .slice(2)
-                      .map((role) => orgRoleName(roles, role))
-                      .join(", ")}
-                  >
-                    <Badge tone="outline">{`+${group.roles.length - 2}`}</Badge>
-                  </Tooltip>
-                )}
-              </span>
-            </div>
+            <GroupAccessRow
+              key={group.id}
+              member={member}
+              group={group}
+              roles={roles}
+              onRemove={onRemove}
+            />
           ))}
         </Stack>
         {!member.membership && (
@@ -119,6 +171,60 @@ const GroupAccessPopover = ({
     </PopoverContent>
   </Popover>
 );
+
+const RemoveFromGroupDialog = ({
+  removal,
+  onClose
+}: {
+  removal: GroupRemoval | undefined;
+  onClose: () => void;
+}) => {
+  const access = useV4Adapter("access");
+  const removeFromGroup = access.useRemoveUserFromGroup();
+  const name = removal && (displayName(removal.member.user) ?? emailOf(removal.member));
+  const lastRoute = removal && !removal.member.membership && removal.member.groups.length === 1;
+  return (
+    <AlertDialog open={Boolean(removal)} onOpenChange={(open) => !open && onClose()}>
+      <AlertDialogContent tone="danger">
+        <AlertDialogHeader>
+          <AlertDialogTitle>
+            {removal && `Remove ${name} from ${removal.group.name}?`}
+          </AlertDialogTitle>
+          <AlertDialogDescription>
+            They lose every role and project access granted through this group, including in
+            sub-organizations it is linked to. A direct membership and other groups are not
+            affected.
+            {lastRoute &&
+              " They have no direct membership or other group here, so they leave this list."}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction
+            variant="destructive"
+            loading={removeFromGroup.isPending}
+            onClick={async () => {
+              if (!removal) return;
+              try {
+                await removeFromGroup.mutateAsync({
+                  groupId: removal.group.id,
+                  slug: removal.group.slug,
+                  username: removal.member.user.username
+                });
+                saved(`${name} removed from ${removal.group.name}`);
+                onClose();
+              } catch (error) {
+                failed(`Failed to remove ${name} from ${removal.group.name}`, error);
+              }
+            }}
+          >
+            Remove from group
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+};
 
 export const OrgMembersTab = () => {
   const access = useV4Adapter("access");
@@ -162,6 +268,7 @@ export const OrgMembersTab = () => {
   const [removing, setRemoving] = useState<TOrgUserAccess>();
   const [deactivating, setDeactivating] = useState<TOrgUserAccess>();
   const [bulkRemoving, setBulkRemoving] = useState<TOrgUserAccess[]>();
+  const [groupRemoval, setGroupRemoval] = useState<GroupRemoval>();
 
   const rows = useMemo(
     () =>
@@ -316,11 +423,7 @@ export const OrgMembersTab = () => {
       render: (member) =>
         member.groups.length ? (
           <span onClick={(event) => event.stopPropagation()} role="presentation">
-            <GroupAccessPopover
-              member={member}
-              roles={roles}
-              onOpenGroup={(id) => go(accessLinks.orgGroup(orgId, id))}
-            />
+            <GroupAccessPopover member={member} roles={roles} onRemove={setGroupRemoval} />
           </span>
         ) : null
     },
@@ -567,6 +670,7 @@ export const OrgMembersTab = () => {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <RemoveFromGroupDialog removal={groupRemoval} onClose={() => setGroupRemoval(undefined)} />
       <AlertDialog
         open={Boolean(deactivating)}
         onOpenChange={(open) => !open && setDeactivating(undefined)}

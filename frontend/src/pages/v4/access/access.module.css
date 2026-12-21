@@ -30,6 +30,17 @@
   justify-content: space-between;
   gap: var(--cipher-space-12);
 }
+.groupName {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.groupActions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--cipher-space-4);
+}
 .rowHint {
   display: inline-flex;
   color: var(--cipher-muted);
