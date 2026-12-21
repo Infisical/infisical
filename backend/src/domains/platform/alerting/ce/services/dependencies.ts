@@ -75,6 +75,8 @@ export type TAlertStore = {
     resourceType: string;
     resourceId: string;
   }): Promise<number>;
+  // Whole org when projectId is null, otherwise just that project.
+  countInScope(input: { orgId: string; projectId: string | null; excludeResourceTypes: string[] }): Promise<number>;
   listBySelector(selector: TAlertSelector, options?: TReadOptions): Promise<Alert[]>;
   // Locked in id order for the rest of the transaction, so the caller can decide from each condition which to delete.
   listByResourceTypeForUpdate(input: { resourceType: string; projectId: string }): Promise<Alert[]>;
@@ -516,6 +518,10 @@ export type TResourceAlertProvider<TTarget = unknown> = {
   assertPermission(input: TAlertPermissionInput): Promise<void>;
 
   supportsScopeWideAlerts?: boolean;
+
+  // For alerts that are a setting on a resource (secret reminders) rather than alerts users manage on an alerts page:
+  // they don't count toward, and aren't refused by, the per-scope alert cap.
+  exemptFromScopeAlertLimit?: boolean;
 
   // Lets a resource have several alerts per event. Its resourceType must also be in the NOT IN list of the
   // alert_unique_single_per_event index.

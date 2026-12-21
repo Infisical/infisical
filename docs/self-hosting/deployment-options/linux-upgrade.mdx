@@ -4,6 +4,8 @@ sidebarTitle: "Upgrading"
 description: "Upgrade an Infisical Linux package installation to a newer version."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 This page covers upgrading the Infisical service installed with the Linux package. Upgrades for PostgreSQL and Redis aren’t covered in this guide since they depend on your specific database deployment method.
 
 <Tip>
@@ -27,7 +29,7 @@ You can upgrade in one of two ways:
 
 Before upgrading, note your current Infisical version:
 
-```bash
+```bash inline
 cat /opt/infisical-core/version-manifest.txt
 ```
 
@@ -37,7 +39,7 @@ Look for the `infisical` component, which is the version of Infisical currently 
 
 We strongly recommend backing up your database before upgrading. Your backup approach may look different depending on how you configured PostgreSQL and whether it's self-managed or using a managed service. Here's an example of a manual backup:
 
-```bash
+```bash inline
 pg_dump -U <username> -h <db-host> -d <db-name> > infisical_backup.sql
 ```
 
@@ -57,7 +59,7 @@ Use this method for a single node, or if a brief downtime is acceptable.
   <Step>
     Stop Infisical:
 
-    ```bash
+    ```bash inline
     infisical-ctl stop
     ```
   </Step>
@@ -89,21 +91,21 @@ Use this method for a single node, or if a brief downtime is acceptable.
   <Step>
     Apply the configuration:
 
-    ```bash
+    ```bash inline
     infisical-ctl reconfigure
     ```
   </Step>
   <Step>
     Start Infisical:
 
-    ```bash
+    ```bash inline
     infisical-ctl start
     ```
   </Step>
   <Step>
     Check the service status, and look for errors in the logs:
 
-    ```bash
+    ```bash inline
     infisical-ctl status
     infisical-ctl tail
     ```
@@ -136,7 +138,7 @@ Pick one node to upgrade first. This node will run the database migrations.
       <Tab title="NGINX">
         Remove the node from the upstream pool in your NGINX configuration, then reload NGINX:
 
-        ```bash
+        ```bash inline
         sudo nano /path/to/your/nginx-config.conf
         sudo nginx -s reload
         ```
@@ -144,7 +146,7 @@ Pick one node to upgrade first. This node will run the database migrations.
       <Tab title="HAProxy">
         Put the node in maintenance mode through the HAProxy socket:
 
-        ```bash
+        ```bash inline
         echo "disable server infisical_backend/infisical-node1" | socat stdio /var/lib/haproxy/stats
         ```
       </Tab>
@@ -162,7 +164,7 @@ Pick one node to upgrade first. This node will run the database migrations.
   <Step>
     Stop Infisical on the node:
 
-    ```bash
+    ```bash inline
     infisical-ctl stop
     ```
   </Step>
@@ -194,14 +196,14 @@ Pick one node to upgrade first. This node will run the database migrations.
   <Step>
     Apply the configuration and start Infisical:
 
-    ```bash
+    ```bash inline
     infisical-ctl reconfigure
     ```
   </Step>
   <Step>
     Follow the logs until the database migrations finish:
 
-    ```bash
+    ```bash inline
     infisical-ctl tail
     ```
   </Step>
@@ -221,7 +223,7 @@ Repeat these steps on each remaining node, one node at a time:
   <Step>
     Stop Infisical on the node:
 
-    ```bash
+    ```bash inline
     infisical-ctl stop
     ```
   </Step>
@@ -253,14 +255,14 @@ Repeat these steps on each remaining node, one node at a time:
   <Step>
     Apply the configuration and start Infisical:
 
-    ```bash
+    ```bash inline
     infisical-ctl reconfigure
     ```
   </Step>
   <Step>
     Check the service status, and check in the logs that Infisical started and connected to the database and Redis:
 
-    ```bash
+    ```bash inline
     infisical-ctl status
     infisical-ctl tail
     ```
@@ -280,7 +282,7 @@ If you need to roll back to a previous version of Infisical:
   <Step>
     Stop Infisical:
 
-    ```bash
+    ```bash inline
     infisical-ctl stop
     ```
   </Step>
@@ -303,14 +305,14 @@ If you need to roll back to a previous version of Infisical:
   <Step>
     Start Infisical:
 
-    ```bash
+    ```bash inline
     infisical-ctl reconfigure
     ```
   </Step>
   <Step>
     Check the service status:
 
-    ```bash
+    ```bash inline
     infisical-ctl status
     ```
   </Step>

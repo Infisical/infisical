@@ -32,6 +32,9 @@ export class InMemoryAppConnectionsState implements TSnapshotState {
   // Connection id to GitHub App id. A connection on the instance's app has no entry, as in github_app_connections.
   gitHubAppLinks = new Map<string, string>();
 
+  // Sub-org id to root org id. An org missing here is its own root.
+  rootOrgIds = new Map<string, string>();
+
   calls: string[] = [];
 
   // Fakes a write that committed right before the row lock was granted.
@@ -229,6 +232,15 @@ export class InMemoryAppConnectionStore implements TAppConnectionStore {
 
   async countByGateway(target: TGatewayTarget) {
     return this.all().filter((record) => matchesGateway(record, target)).length;
+  }
+
+  async countInOrgTree(rootOrgId: string) {
+    return this.all().filter((record) => (this.state.rootOrgIds.get(record.orgId) ?? record.orgId) === rootOrgId)
+      .length;
+  }
+
+  async countByProject(projectId: string) {
+    return this.all().filter((record) => record.projectId === projectId).length;
   }
 }
 

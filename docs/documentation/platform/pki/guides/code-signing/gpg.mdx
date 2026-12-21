@@ -25,7 +25,7 @@ Configure the Infisical PKCS#11 module with your machine identity credentials. W
 
 Create `/etc/infisical/pkcs11.conf` (or set `INFISICAL_CONFIG` to point elsewhere):
 
-```yaml
+```yaml inline
 auth:
   method: universal-auth
   universal_auth:
@@ -38,7 +38,7 @@ signer:
 
 You can also pass the credentials via environment variables:
 
-```bash
+```bash inline
 export INFISICAL_UNIVERSAL_AUTH_CLIENT_ID="<machine-identity-client-id>"
 export INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET="<machine-identity-client-secret>"
 ```
@@ -53,18 +53,18 @@ For the full set of options, see the [PKCS#11 module configuration reference](/d
 
 <Tabs>
   <Tab title="Ubuntu / Debian">
-    ```bash
+    ```bash inline
     sudo apt-get update
     sudo apt-get install -y gnupg2 gnupg-pkcs11-scd opensc
     ```
   </Tab>
   <Tab title="macOS (Homebrew)">
-    ```bash
+    ```bash inline
     brew install gnupg gnupg-pkcs11-scd opensc
     ```
   </Tab>
   <Tab title="RHEL / Fedora">
-    ```bash
+    ```bash inline
     sudo dnf install gnupg2 gnupg-pkcs11-scd opensc
     ```
   </Tab>
@@ -74,7 +74,7 @@ For the full set of options, see the [PKCS#11 module configuration reference](/d
 
 Create `~/.gnupg/gnupg-pkcs11-scd.conf`:
 
-```
+```text inline
 providers infisical
 provider-infisical-library /usr/local/lib/libinfisical-pkcs11.so
 ```
@@ -85,7 +85,7 @@ provider-infisical-library /usr/local/lib/libinfisical-pkcs11.so
 
 Configure GnuPG to use the PKCS#11 smart card daemon. Edit `~/.gnupg/gpg-agent.conf`:
 
-```
+```text inline
 scdaemon-program /usr/bin/gnupg-pkcs11-scd
 ```
 
@@ -95,7 +95,7 @@ scdaemon-program /usr/bin/gnupg-pkcs11-scd
 
 Restart the GPG agent to apply the changes:
 
-```bash
+```bash inline
 gpgconf --kill gpg-agent
 ```
 
@@ -103,13 +103,13 @@ gpgconf --kill gpg-agent
 
 List the available keys from the PKCS#11 token:
 
-```bash
+```bash inline
 gpg --card-status
 ```
 
 The output shows your signer's key information. To use the key for signing, you need to learn the key grip and create a GPG key stub:
 
-```bash
+```bash inline
 # List key grips from the PKCS#11 token
 gpg-connect-agent "SCD LEARN" /bye
 ```
@@ -124,7 +124,7 @@ Then generate a key stub:
 
 You can generate the key stub interactively:
 
-```bash
+```bash inline
 gpg --expert --full-gen-key
 # Select option: (13) Existing key
 # Enter the key grip from the previous step
@@ -132,7 +132,7 @@ gpg --expert --full-gen-key
 
 Or use batch mode for CI/CD environments:
 
-```bash
+```bash inline
 cat > /tmp/gpg-keygen.txt <<EOF
 Key-Type: RSA
 Key-Length: 3072
@@ -153,7 +153,7 @@ Note the key ID from the output (shown as a 40-character hex string). You'll use
 
 Configure git to use your GPG key:
 
-```bash
+```bash inline
 # Set the signing key
 git config --global user.signingkey <KEY-ID>
 
@@ -166,7 +166,7 @@ git config --global tag.gpgsign true
 
 Now every commit and tag will be signed automatically:
 
-```bash
+```bash inline
 # Signed commit
 git commit -m "feat: add new feature"
 
@@ -176,7 +176,7 @@ git tag -s v1.0.0 -m "Release v1.0.0"
 
 ### Verify signatures
 
-```bash
+```bash inline
 # Verify a commit signature
 git log --show-signature -1
 
@@ -188,7 +188,7 @@ git tag -v v1.0.0
 
 Use GPG to create detached signatures for any file:
 
-```bash
+```bash inline
 # Create a detached signature
 gpg --detach-sign --armor -u <KEY-ID> release-v1.0.0.tar.gz
 
@@ -200,7 +200,7 @@ gpg --verify release-v1.0.0.tar.gz.asc release-v1.0.0.tar.gz
 
 For CI pipelines, configure the GPG agent in non-interactive mode. You need to create the key stub on each run since `GNUPGHOME` is ephemeral:
 
-```bash
+```bash inline
 export INFISICAL_UNIVERSAL_AUTH_CLIENT_ID="${INFISICAL_CLIENT_ID}"
 export INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET="${INFISICAL_CLIENT_SECRET}"
 export INFISICAL_CONFIG="/path/to/pkcs11.conf"
@@ -252,11 +252,11 @@ For any issue, enable debug logging in your config file (`"log_level": "debug"`,
 
 ## What's next?
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Sign Containers" icon="docker" iconType="brands" href="/documentation/platform/pki/guides/code-signing/cosign">
     Sign container images with Cosign
   </Card>
   <Card title="Sign Windows Binaries" icon="windows" iconType="brands" href="/documentation/platform/pki/guides/code-signing/osslsigncode">
     Sign Windows executables with osslsigncode
   </Card>
-</CardGroup>
+</Columns>

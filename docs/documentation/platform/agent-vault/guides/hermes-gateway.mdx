@@ -5,6 +5,7 @@ description: "Learn how to run the Hermes Agent gateway through Agent Vault so H
 ---
 
 import SeparateMachinesNote from "/snippets/agent-vault/SeparateMachinesNote.mdx";
+import { Tip } from "/snippets/Tip.jsx";
 
 This guide walks you through running the [Hermes Agent](https://hermes-agent.nousresearch.com/docs/) [gateway](https://hermes-agent.nousresearch.com/docs/user-guide/messaging) through Agent Vault, so Hermes can make authenticated API calls without holding any real credentials. The gateway connects Hermes to a messaging platform such as Telegram.
 
@@ -70,7 +71,7 @@ This guide uses `~/.hermes` throughout. If you've set `HERMES_HOME`, replace `~/
 
 To list the names of the keys in `~/.hermes/.env` without printing their values, run this on the Hermes machine:
 
-```bash
+```bash inline
 grep -o '^[A-Za-z_][A-Za-z0-9_]*=' ~/.hermes/.env | tr -d '='
 ```
 
@@ -149,13 +150,13 @@ The gateway runs all the time, so run the proxy as a service that starts again w
   <Tab title="systemd">
     Save the proxy token in `/etc/infisical/agent-vault-proxy.env`:
 
-    ```bash
+    ```bash inline
     INFISICAL_AGENT_VAULT_PROXY_TOKEN=<proxy-token>
     ```
 
     Run `sudo chmod 600 /etc/infisical/agent-vault-proxy.env` so that only root can read the file. Then save this unit as `/etc/systemd/system/agent-vault-proxy.service`, replacing `<your-instance-url>` with your Infisical instance URL:
 
-    ```ini
+    ```ini inline
     [Unit]
     Description=Infisical Agent Vault proxy
     After=network-online.target
@@ -172,7 +173,7 @@ The gateway runs all the time, so run the proxy as a service that starts again w
 
     Enable and start the proxy:
 
-    ```bash
+    ```bash inline
     sudo systemctl daemon-reload
     sudo systemctl enable --now agent-vault-proxy
     ```
@@ -182,7 +183,7 @@ The gateway runs all the time, so run the proxy as a service that starts again w
   <Tab title="Docker">
     Run the following command, replacing `<proxy-token>` with the proxy token and `<your-instance-url>` with your Infisical instance URL:
 
-    ```bash
+    ```bash inline
     docker run -d --restart unless-stopped --name agent-vault-proxy \
       -p 17323:17323 \
       -v agent-vault-proxy:/etc/infisical/agent-vault \
@@ -229,14 +230,14 @@ Run the commands in this step on the Hermes machine. In each command, replace `<
 
 To attach the real credentials, the proxy decrypts the HTTPS requests Hermes sends, so Hermes has to trust the proxy's certificate authority. Download the certificate from the proxy:
 
-```bash
+```bash inline
 mkdir -p ~/.hermes/agent-vault
 curl -fsS http://<proxy-host>:17323/_agent-vault/ca | jq -er .certificate > ~/.hermes/agent-vault/ca.pem
 ```
 
 The certificate travels over plain HTTP, so check that it came from your proxy before you trust it. Print its fingerprint:
 
-```bash
+```bash inline
 openssl x509 -in ~/.hermes/agent-vault/ca.pem -noout -fingerprint -sha256
 ```
 
@@ -251,7 +252,7 @@ Open `~/.hermes/.env` and replace the value of each API key that has a service i
 
 For example:
 
-```bash
+```bash inline
 OPENROUTER_API_KEY=agent-vault-openrouter
 TELEGRAM_BOT_TOKEN=__TELEGRAM_BOT_TOKEN__
 ```
@@ -266,7 +267,7 @@ The real values are now stored in Infisical, so you don't need to keep them on t
 
 Add these lines to `~/.hermes/.env`:
 
-```bash
+```bash inline
 # Send Hermes's requests through the proxy
 HTTPS_PROXY=http://x-agent-vault:<session-token>@<proxy-host>:17323
 HTTP_PROXY=http://x-agent-vault:<session-token>@<proxy-host>:17323
@@ -285,7 +286,7 @@ Replace `<session-token>` with the token from [Step 2](#create-a-session), and `
 
 Restart the gateway so it loads the new settings:
 
-```bash
+```bash inline
 hermes gateway restart
 ```
 
@@ -301,12 +302,12 @@ On the Agent Vault machine, follow the proxy's logs:
 
 <Tabs>
   <Tab title="systemd">
-    ```bash
+    ```bash inline
     sudo journalctl -u agent-vault-proxy -f
     ```
   </Tab>
   <Tab title="Docker">
-    ```bash
+    ```bash inline
     docker logs -f agent-vault-proxy
     ```
   </Tab>
@@ -350,7 +351,7 @@ Hermes writes the gateway's logs to `~/.hermes/logs/gateway.log`. On Linux, you 
 
     Run `which infisical` to find your CLI's path. In `/etc/systemd/system/agent-vault-proxy.service`, replace `/usr/local/bin/infisical` at the start of the `ExecStart=` line with that path, then reload and restart the proxy:
 
-    ```bash
+    ```bash inline
     sudo systemctl daemon-reload
     sudo systemctl restart agent-vault-proxy
     ```
@@ -395,7 +396,7 @@ Hermes writes the gateway's logs to `~/.hermes/logs/gateway.log`. On Linux, you 
 
     To keep Hermes on `api.telegram.org`, add this line to `~/.hermes/.env`, then run `hermes gateway restart`:
 
-    ```bash
+    ```bash inline
     HERMES_TELEGRAM_DISABLE_FALLBACK_IPS=true
     ```
   </Accordion>
@@ -418,7 +419,7 @@ Hermes writes the gateway's logs to `~/.hermes/logs/gateway.log`. On Linux, you 
     
     Run `hermes auth list` to find the provider's name, then reset the key and restart the gateway:
 
-    ```bash
+    ```bash inline
     hermes auth reset <provider>
     hermes gateway restart
     ```
@@ -435,7 +436,7 @@ Hermes writes the gateway's logs to `~/.hermes/logs/gateway.log`. On Linux, you 
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Services" icon="plug" href="/documentation/platform/agent-vault/services">
     Credential types, substitutions, and limits on the methods and paths an agent can use.
   </Card>
@@ -448,4 +449,4 @@ Hermes writes the gateway's logs to `~/.hermes/logs/gateway.log`. On Linux, you 
   <Card title="Session logs" icon="scroll-text" href="/documentation/platform/agent-vault/session-logs">
     Every request an agent makes during a session.
   </Card>
-</CardGroup>
+</Columns>

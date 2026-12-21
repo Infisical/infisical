@@ -23,7 +23,7 @@ Neither file includes any sensitive values, so both are safe to commit to versio
 
 In the root of your codebase, run:
 
-```bash
+```bash inline
 infisical init
 ```
 
@@ -224,7 +224,7 @@ In each directory, the CLI checks for `.infisical.yaml` first, then `.infisical.
 
 To read the project from a file somewhere else, such as one package's directory in a monorepo, pass the directory to `infisical secrets-manager run` with [`--project-config-dir`](/cli/reference#secrets-manager-run--flag-project-config-dir):
 
-```bash
+```bash inline
 infisical secrets-manager run --project-config-dir ./services/api -- npm run dev
 ```
 

@@ -25,7 +25,7 @@ Your AWS connection's IAM role or user needs the following permissions on your P
 
 To scope permissions to a single CA, set the `Resource` to that CA's ARN:
 
-```json
+```json inline
 {
   "Version": "2012-10-17",
   "Statement": [
@@ -46,7 +46,7 @@ To scope permissions to a single CA, set the `Resource` to that CA's ARN:
 
 To allow access to multiple CAs, list each ARN in the `Resource` array:
 
-```json
+```json inline
 {
   "Version": "2012-10-17",
   "Statement": [

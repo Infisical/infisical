@@ -9,7 +9,7 @@ import { RuleViolationError } from "@app/domains/lib/errors";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
 import { hasPostgresConstraintViolation, hasPostgresErrorCode } from "@app/lib/errors/postgres";
-import { selectAllTableCols } from "@app/lib/knex";
+import { orgTreeIds, selectAllTableCols } from "@app/lib/knex";
 
 import { AppConnection } from "../models/app-connection";
 import { AppConnectionProvider } from "../models/app-connection-enums";
@@ -298,6 +298,36 @@ export class AppConnectionStore implements TAppConnectionStore {
       return counts;
     } catch (error) {
       throw new DatabaseError({ error, name: "AppConnection: countConnectionsPerGitHubApp" });
+    }
+  }
+
+  // Connections in a project waiting out its deletion grace period are hidden from the list, so the customer
+  // couldn't delete them to free a slot.
+  async countInOrgTree(rootOrgId: string, options?: TReadOptions): Promise<number> {
+    try {
+      const reader = this.connection.reader(options);
+      const result = await reader(TableName.AppConnection)
+        .leftJoin(TableName.Project, `${TableName.AppConnection}.projectId`, `${TableName.Project}.id`)
+        .whereIn(`${TableName.AppConnection}.orgId`, orgTreeIds(reader, rootOrgId))
+        .whereNull(`${TableName.Project}.deleteAfter`)
+        .count({ count: `${TableName.AppConnection}.id` })
+        .first();
+      return toCount(result?.count);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "AppConnection: countInOrgTree" });
+    }
+  }
+
+  async countByProject(projectId: string, options?: TReadOptions): Promise<number> {
+    try {
+      const result = await this.connection
+        .reader(options)(TableName.AppConnection)
+        .where({ projectId })
+        .count({ count: "id" })
+        .first();
+      return toCount(result?.count);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "AppConnection: countByProject" });
     }
   }
 

@@ -41,7 +41,7 @@ You can rotate only Encrypt/Decrypt keys. To replace a Sign/Verify or Generate/V
   <Tab title="API">
     Call [the rotate key endpoint](/api-reference/endpoints/kms/keys/rotate) with the key's ID:
 
-    ```bash
+    ```bash inline
     curl --request POST \
       --url https://app.infisical.com/api/v1/kms/keys/<key-id>/rotate \
       --header 'Authorization: Bearer <access-token>'

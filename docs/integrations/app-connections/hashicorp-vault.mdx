@@ -44,7 +44,7 @@ Infisical supports two methods for connecting to HashiCorp Vault.
 
                 <Tabs>
                     <Tab title="Secret Sync">
-                        ```hcl
+                        ```hcl inline
                         path "demo_mount/data/*" {
                           capabilities = [ "create", "read", "update", "delete" ]
                         }
@@ -76,19 +76,19 @@ Infisical supports two methods for connecting to HashiCorp Vault.
 
                 **Create Infisical Role**
 
-                ```hcl
+                ```hcl inline
                 vault write auth/approle/role/infisical token_policies="infisical-policy" token_ttl=30s token_max_ttl=2m
                 ```
 
                 **Read RoleID**
 
-                ```hcl
+                ```hcl inline
                 vault read auth/approle/role/infisical/role-id
                 ```
 
                 **Generate New SecretID**
 
-                ```hcl
+                ```hcl inline
                 vault write -force auth/approle/role/infisical/secret-id
                 ```
 

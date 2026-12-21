@@ -84,6 +84,9 @@ export type TAppConnectionStore = {
   countConnectionsPerGitHubApp(orgId: string, options?: TReadOptions): Promise<Map<string | null, number>>;
   listByGateway(target: TGatewayTarget, options?: TReadOptions): Promise<TGatewayConnectionSummary[]>;
   countByGateway(target: TGatewayTarget, options?: TReadOptions): Promise<number>;
+  // Org- and project-scoped connections across the root org and its sub-orgs, skipping projects being deleted.
+  countInOrgTree(rootOrgId: string, options?: TReadOptions): Promise<number>;
+  countByProject(projectId: string, options?: TReadOptions): Promise<number>;
 };
 
 export type TConnectionUsageStore = {

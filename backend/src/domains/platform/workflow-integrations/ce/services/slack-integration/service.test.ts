@@ -273,6 +273,116 @@ describe("SlackIntegrationService.handleOAuthCallback", () => {
   });
 });
 
+describe("SlackIntegrationService workflow integrations per org cap", () => {
+  const CAP_MESSAGE =
+    "Your organization and its sub-organizations already have the maximum of 2 Slack and Microsoft Teams integrations. Delete integrations you no longer use before adding another.";
+
+  // Slack in the org + Teams in a sub-org, cap of 2.
+  const atCap = async () => {
+    const h = await build();
+    const actor = await h.member();
+    const subOrgId = randomUUID();
+    h.licenseService.setPlan(actor.org.id, { platformWorkflowIntegrationsPerOrgLimit: 2 });
+    h.licenseService.setPlan(subOrgId, { platformWorkflowIntegrationsPerOrgLimit: 2 });
+    h.memory.workflowIntegrationStore.placeOrg(subOrgId, actor.org.id);
+    await h.seed(slackIntegration({ orgId: actor.org.id, slug: "existing" }));
+    await h.seed(microsoftTeamsIntegration({ orgId: subOrgId, slug: "teams" }));
+    return { h, actor, subOrgId };
+  };
+
+  test("should refuse an install URL past the cap counted across the org tree and both providers", async () => {
+    // Setup
+    const { h, actor } = await atCap();
+
+    // Action
+    const result = h.module.slackIntegrationService.getInstallUrl({ actor, slug: "alerts" });
+
+    // Assert
+    await expect(result).rejects.toMatchObject({ name: "ResourceLimitExceeded", message: CAP_MESSAGE });
+  });
+
+  test("should allow an install URL up to the cap", async () => {
+    // Setup
+    const h = await build();
+    const actor = await h.member();
+    h.licenseService.setPlan(actor.org.id, { platformWorkflowIntegrationsPerOrgLimit: 2 });
+    await h.seed(slackIntegration({ orgId: actor.org.id, slug: "existing" }));
+    await h.seed(slackIntegration({ orgId: randomUUID(), slug: "elsewhere" }));
+
+    // Action
+    const url = await h.module.slackIntegrationService.getInstallUrl({ actor, slug: "alerts" });
+
+    // Assert
+    expect(url).toContain("metadata");
+  });
+
+  test("should keep an install Slack already completed when the cap filled during consent", async () => {
+    // Setup
+    const { h, subOrgId } = await atCap();
+    h.slackClient.nextInstall = { metadata: JSON.stringify({ slug: "alerts", orgId: subOrgId }) };
+
+    // Action
+    const outcome = await runCallback(h);
+
+    // Assert
+    expect(outcome.url).toBe(settingsUrl(subOrgId));
+    expect((await h.memory.workflowIntegrationStore.listByOrg(subOrgId)).map(({ slug }) => slug).sort()).toEqual([
+      "alerts",
+      "teams"
+    ]);
+  });
+
+  test("should not store an install past one over the cap, so install URLs minted under the cap can't pile up", async () => {
+    // Setup
+    const { h, subOrgId } = await atCap();
+    h.slackClient.nextInstall = { metadata: JSON.stringify({ slug: "first", orgId: subOrgId }) };
+    await runCallback(h);
+    h.slackClient.nextInstall = { metadata: JSON.stringify({ slug: "second", orgId: subOrgId }) };
+
+    // Action
+    const outcome = await runCallback(h);
+
+    // Assert
+    expect(outcome.url).toBe(SITE_URL);
+    expect((await h.memory.workflowIntegrationStore.listByOrg(subOrgId)).map(({ slug }) => slug).sort()).toEqual([
+      "first",
+      "teams"
+    ]);
+  });
+
+  test("should still reinstall an existing integration at the cap", async () => {
+    // Setup
+    const { h, actor } = await atCap();
+    const [existing] = await h.memory.workflowIntegrationStore.listByOrg(actor.org.id);
+    h.slackClient.nextInstall = {
+      metadata: JSON.stringify({ id: existing.id, orgId: actor.org.id }),
+      botAccessToken: "xoxb-new"
+    };
+
+    // Action
+    const outcome = await runCallback(h);
+
+    // Assert
+    expect(outcome.url).toBe(settingsUrl(actor.org.id));
+  });
+
+  test("should skip the count when the plan has no cap", async () => {
+    // Setup
+    const h = await build();
+    const actor = await h.member();
+    const count = vi.spyOn(h.memory.workflowIntegrationStore, "countInOrgTreeOf");
+    h.slackClient.nextInstall = { metadata: JSON.stringify({ slug: "alerts", orgId: actor.org.id }) };
+
+    // Action
+    await h.module.slackIntegrationService.getInstallUrl({ actor, slug: "alerts" });
+    await runCallback(h);
+
+    // Assert
+    expect(count).not.toHaveBeenCalled();
+    expect(await h.memory.workflowIntegrationStore.listByOrg(actor.org.id)).toHaveLength(1);
+  });
+});
+
 describe("SlackIntegrationService.getReinstallUrl", () => {
   test("should carry the id and the integration's org in the metadata", async () => {
     // Setup
