@@ -80,7 +80,7 @@ import { useV4Adapter } from "../../../data/adapters";
 import { type KindOverlay, ResourceKindIcon } from "../../resource-kind-icon";
 import { useRequestBreadth } from "../bridge/scopes";
 import { useValueLoader } from "../bridge/values";
-import { type LoadedValues, valueKey } from "../bridge/view-model";
+import { valueKey } from "../bridge/view-model";
 import { readableValue, type Scope, type Secret, selectionKey } from "../secrets-model";
 import type { PendingType } from "./batch/pending";
 import {
@@ -111,13 +111,11 @@ import {
   sameRow
 } from "./overview-cells";
 import { usePlanGates } from "./plan-gates";
-import {
-  referenceProblem,
-  referenceSources,
-  type ReferenceSourceOption,
-  unresolvedReferences
-} from "./reference-shortcut";
+import { useReferenceCheck } from "./reference-check";
+import { referenceSources, type ReferenceSourceOption } from "./reference-shortcut";
+import { ReferenceSourcePicker } from "./reference-source-picker";
 import { AccessInsightsSheet } from "./row-actions/access-insights-sheet";
+import { AddValueSheet } from "./row-actions/add-value-sheet";
 import { CommentForm, MetadataForm, ReminderSheet, TagForm } from "./row-actions/annotations";
 import { ConfirmDependentsDialog } from "./row-actions/confirm-dependents-dialog";
 import { EditSecretSheet } from "./row-actions/edit-secret-sheet";
@@ -126,18 +124,11 @@ import { RenameSecretDialog } from "./row-actions/rename-secret-dialog";
 import { ShareSecretSheet } from "./row-actions/share-secret-sheet";
 import type { SecretUpdate, TargetOutcome, TargetUpdate } from "./row-actions/types";
 import { VersionHistorySheet } from "./row-actions/version-history-sheet";
-import {
-  hasReference,
-  ReferenceEditor,
-  ReferenceText,
-  ResolvedValue,
-  useReferenceSource
-} from "./secret-references";
+import { hasReference, ReferenceEditor, ReferenceText, ResolvedValue } from "./secret-references";
 
 import styles from "./overview.module.css";
 
 const mask = "••••••••••••••••";
-const MAX_REFERENCE_HOPS = 10;
 const overlayOf = (secret: Secret): KindOverlay | undefined => {
   if (secret.managedBy) return "rotation";
   if (secret.honeyToken) return "honey";
@@ -250,74 +241,6 @@ function useFocusAtEnd() {
     element.setSelectionRange(element.value.length, element.value.length);
   }, []);
   return field;
-}
-
-function ReferenceSourcePicker({
-  sources,
-  compact,
-  onPick,
-  onEscape
-}: {
-  sources: ReferenceSourceOption[];
-  compact?: boolean;
-  onPick: (reference: string) => void;
-  onEscape: () => void;
-}) {
-  const loader = useValueLoader();
-  const checking = sources.filter((option) => option.secret.value.status === "loading");
-  const checkingKey = checking.map((option) => option.secret.id).join();
-  useEffect(() => {
-    if (checking.length) loader.request(checking.map((option) => option.secret));
-  }, [loader, checkingKey]);
-  const escape = (event: KeyboardEvent) => {
-    if (event.key === "Escape") onEscape();
-  };
-  const [preferred] = sources;
-  if (!preferred) return null;
-  const usable = sources.find((option) => !option.block) ?? preferred;
-  return (
-    <span className={styles.quickActions}>
-      <Button
-        variant="ghost"
-        size={compact ? "icon-xs" : "xs"}
-        iconOnly={compact}
-        icon={Link2Icon}
-        disabledReason={usable.block}
-        onMouseDown={(event) => event.preventDefault()}
-        onKeyDown={escape}
-        onClick={() => onPick(usable.reference)}
-      >
-        {`Reference ${usable.label}`}
-      </Button>
-      {sources.length > 1 && (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              iconOnly
-              icon="chev-down"
-              onMouseDown={(event) => event.preventDefault()}
-              onKeyDown={escape}
-            >
-              Reference another environment
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            {sources.map((option) => (
-              <DropdownMenuItem
-                key={option.environment}
-                disabledReason={option.block}
-                onSelect={() => onPick(option.reference)}
-              >
-                {option.label}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )}
-    </span>
-  );
 }
 
 function InlineEditor({
@@ -1592,13 +1515,15 @@ function EnvironmentValueCell({
   label,
   visible,
   ctx,
-  onUpdate
+  onUpdate,
+  onOpenSheet
 }: {
   secret: Secret;
   label: string;
   visible: boolean;
   ctx: RowContext;
   onUpdate: SecretUpdate;
+  onOpenSheet?: () => void;
 }) {
   const [editing, setEditing] = useState<{ initial: string; draft?: string }>();
   const loader = useValueLoader();
@@ -1608,6 +1533,10 @@ function EnvironmentValueCell({
   });
   const begin = async () => {
     if (!canEdit || editing) return;
+    if (onOpenSheet) {
+      onOpenSheet();
+      return;
+    }
     const current = readableValue(secret);
     if (current !== undefined || secret.value.status === "unreadable") {
       setEditing({ initial: current ?? "" });
@@ -1668,6 +1597,7 @@ function MissingValueCell({
   focus,
   compact,
   onEditingChange,
+  onOpenSheet,
   onAdd
 }: {
   scope: Scope;
@@ -1680,10 +1610,10 @@ function MissingValueCell({
   focus?: number;
   compact?: boolean;
   onEditingChange: (editing: boolean) => void;
+  onOpenSheet?: () => void;
   onAdd: SecretRowHandlers["onAddValue"];
 }) {
-  const referenceSource = useReferenceSource();
-  const loader = useValueLoader();
+  const checkReference = useReferenceCheck();
   const [restored, setRestored] = useState<string>();
   const key = draftKey(scope.project, environment.value, scope.path, name);
   useHeldDraft(key, ([held]) => {
@@ -1697,7 +1627,9 @@ function MissingValueCell({
   };
   const canAdd = !block;
   const begin = () => {
-    if (canAdd && !editing) onEditingChange(true);
+    if (!canAdd || editing) return;
+    if (onOpenSheet) onOpenSheet();
+    else onEditingChange(true);
   };
   return (
     <TableCell
@@ -1749,36 +1681,11 @@ function MissingValueCell({
             }}
             onCancel={stop}
             onSave={async (value, onFieldError) => {
-              const target = { ...scope, environment: environment.value, key: name };
-              const resources = referenceSource?.resources ?? [];
-              const keyOf = (secret: Secret) =>
-                valueKey(
-                  secret.environment,
-                  secret.path,
-                  secret.name,
-                  false,
-                  secret.version,
-                  secret.id
-                );
-              const valueIn = (current: LoadedValues) => (secret: Secret) => {
-                const fetched = current[keyOf(secret)];
-                return readableValue(secret) ?? (typeof fetched === "string" ? fetched : undefined);
-              };
-              const missing = (current: LoadedValues) =>
-                unresolvedReferences(value, target, resources, valueIn(current)).filter(
-                  (secret) => secret.value.status === "loading" && !(keyOf(secret) in current)
-                );
-              const loadChain = async (
-                current: LoadedValues,
-                hop: number
-              ): Promise<LoadedValues> => {
-                const pending = missing(current);
-                if (!pending.length || hop >= MAX_REFERENCE_HOPS) return current;
-                return loadChain(await loader.ensure(pending), hop + 1);
-              };
-              const loaded = await loadChain({}, 0);
-              const valueOf = valueIn(loaded);
-              const problem = referenceProblem({ value, target, resources, valueOf });
+              const problem = await checkReference(value, {
+                ...scope,
+                environment: environment.value,
+                key: name
+              });
               if (problem) {
                 onFieldError(problem);
                 return false;
@@ -2208,6 +2115,7 @@ function SecretRowView({
   const [adding, setAdding] = useState<string[]>([]);
   const [focus, setFocus] = useState<Record<string, number>>({});
   const [seeds, setSeeds] = useState<Record<string, { reference?: string; nonce: number }>>({});
+  const [addSheet, setAddSheet] = useState<{ environment: string; reference?: string }>();
   const loader = useValueLoader();
   const setSeed = (environment: string, reference: string | undefined) =>
     setSeeds((current) => ({
@@ -2490,6 +2398,14 @@ function SecretRowView({
                           visible={rowVisible}
                           ctx={ctx}
                           onUpdate={handlers.onUpdate}
+                          onOpenSheet={
+                            ctx.narrow
+                              ? () =>
+                                  loader
+                                    .ensure([secret])
+                                    .then(() => overlayFor(environment.value)("edit"))
+                              : undefined
+                          }
                         />
                       ) : (
                         <MissingValueCell
@@ -2507,6 +2423,11 @@ function SecretRowView({
                             if (!next && seeds[environment.value]?.reference)
                               setSeed(environment.value, undefined);
                           }}
+                          onOpenSheet={
+                            ctx.narrow
+                              ? () => setAddSheet({ environment: environment.value })
+                              : undefined
+                          }
                           onAdd={handlers.onAddValue}
                         />
                       )}
@@ -2527,6 +2448,10 @@ function SecretRowView({
                   else if (!referenceBlock && typed)
                     referenceBlock = "Discard the typed value first";
                   const open = (reference?: string) => {
+                    if (ctx.narrow) {
+                      setAddSheet({ environment: environment.value, reference });
+                      return;
+                    }
                     if (reference || !isAdding) setSeed(environment.value, reference);
                     else
                       setFocus((current) => ({
@@ -2658,6 +2583,29 @@ function SecretRowView({
             </Table>
           </TableCell>
         </TableRow>
+      )}
+      {addSheet && (
+        <AddValueSheet
+          key={`${addSheet.environment}:${addSheet.reference ?? ""}`}
+          scope={first}
+          name={name}
+          environment={
+            ctx.environments.find((option) => option.value === addSheet.environment) ?? {
+              value: addSheet.environment,
+              label: addSheet.environment
+            }
+          }
+          sources={referenceSources({
+            target: { ...first, environment: addSheet.environment, key: name },
+            entries,
+            environments: ctx.environments
+          })}
+          reference={addSheet.reference}
+          onAdd={(value, onFieldError) =>
+            handlers.onAddValue(addSheet.environment, name, value, onFieldError)
+          }
+          onClose={() => setAddSheet(undefined)}
+        />
       )}
       {renaming && (
         <RenameSecretDialog
