@@ -677,6 +677,148 @@ describe("projectScanInFlight on the job list and the job page", () => {
   });
 });
 
+describe("a job response while the replica is behind the primary", () => {
+  const { Completed, Failed, Pending, Running } = PkiDiscoveryScanStatus;
+  const job = (state: TDiscoveryScanState) => ({
+    projectId: "project-1",
+    name: state.id,
+    discoveryType: PkiDiscoveryType.AwsAcm,
+    targetConfig: { connectionIds: [CONNECTION_A], regions: [AWSRegion.US_EAST_1] },
+    isActive: true,
+    ...state
+  });
+
+  // Reads without a handle go to the replica; the primary handle and the transaction read the primary.
+  const databases = ({
+    primary,
+    replica,
+    counted = replica.length
+  }: {
+    primary: TDiscoveryScanState[];
+    replica: TDiscoveryScanState[];
+    counted?: number;
+  }) => {
+    const read = async (id: string, node?: unknown) => {
+      const row = (node ? primary : replica).find((state) => state.id === id);
+      return row && job(row);
+    };
+    const findScanStates = vi.fn(async (_projectId: string, ids: string[]) =>
+      primary.filter(
+        ({ id, lastScanStatus }) => ids.includes(id) || [Pending, Running].includes(lastScanStatus as never)
+      )
+    );
+    const service = pkiDiscoveryServiceFactory({
+      pkiDiscoveryConfigDAL: {
+        findById: read,
+        findByIdForUpdate: read,
+        findByIdWithInstallationCounts: read,
+        findByProjectId: async () => replica.map(job),
+        countByProjectId: async () => counted,
+        updateById: read,
+        transaction: async (run: (tx: unknown) => Promise<unknown>) => run("tx"),
+        findScanStates,
+        primaryNode: () => "primary"
+      },
+      projectPermissionService: { getProjectPermission: async () => ({ assert: () => {} }) },
+      connectionAccessService: { findByIds: async () => [] }
+    } as unknown as Parameters<typeof pkiDiscoveryServiceFactory>[0]);
+    return {
+      findScanStates,
+      list: () =>
+        service.listDiscoveries({ projectId: "project-1", actor } as Parameters<typeof service.listDiscoveries>[0]),
+      get: (discoveryId: string) => service.getDiscovery({ discoveryId, actor } as TGetPkiDiscoveryDTO),
+      pause: (discoveryId: string) =>
+        service.updateDiscovery({ discoveryId, isActive: false, actor } as TUpdatePkiDiscoveryDTO)
+    };
+  };
+
+  const before = { lastScanJobId: "scan-1", lastScannedAt: new Date("2026-12-14T09:00:00Z") };
+  const completed = {
+    lastScanStatus: Completed,
+    lastScanJobId: "scan-2",
+    lastScanMessage: "One region was skipped.",
+    lastScannedAt: new Date("2026-12-21T09:00:00Z")
+  };
+  const failed = { ...before, lastScanStatus: Failed, lastScanJobId: "scan-2", lastScanMessage: "Access denied." };
+
+  test.each([
+    ["a completed scan", "it running", completed, { ...before, lastScanStatus: Running }],
+    [
+      "a completed scan",
+      "an earlier failure",
+      completed,
+      { ...before, lastScanStatus: Failed, lastScanMessage: "Old." }
+    ],
+    ["a failed scan", "it pending", failed, { ...before, lastScanStatus: Pending }],
+    ["a failed scan", "an earlier completed scan", failed, { ...before, lastScanStatus: Completed }],
+    [
+      "a running scan",
+      "an earlier completed scan",
+      { ...before, lastScanStatus: Running },
+      { lastScanStatus: Completed }
+    ],
+    ["no scan after a released claim", "it pending", {}, { lastScanStatus: Pending }]
+  ])("reports %s when the replica still shows %s", async (_now, _then, current, stale) => {
+    const primary = scanState("job-1", current);
+    const { list, get, pause } = databases({ primary: [primary], replica: [scanState("job-1", stale)] });
+    const expected = { ...primary, scanInFlight: primary.lastScanStatus === Running, projectScanInFlight: false };
+
+    expect((await list()).discoveries).toEqual([expect.objectContaining(expected)]);
+    expect(await get("job-1")).toMatchObject(expected);
+    expect(await pause("job-1")).toMatchObject(expected);
+  });
+
+  test("a job deleted on the primary leaves the list and its page says it no longer exists", async () => {
+    const { list, get, pause } = databases({
+      primary: [scanState("job-1")],
+      replica: [scanState("job-1"), scanState("job-deleted", { lastScanStatus: Running })]
+    });
+    const gone = "This discovery job no longer exists. It may have been deleted.";
+
+    const { discoveries, totalCount } = await list();
+
+    expect(discoveries.map(({ id }) => id)).toEqual(["job-1"]);
+    expect(totalCount).toBe(1);
+    await expect(get("job-deleted")).rejects.toThrow(gone);
+    await expect(pause("job-deleted")).rejects.toThrow(gone);
+  });
+
+  test("the total never drops below the listed jobs when another replica already left the deleted job out", async () => {
+    const { list } = databases({
+      primary: [scanState("job-1")],
+      replica: [scanState("job-1"), scanState("job-deleted")],
+      counted: 1
+    });
+
+    expect((await list()).totalCount).toBe(1);
+  });
+
+  test("a job not on the replica yet opens and saves, and its scan is reported on the listed jobs", async () => {
+    const { list, get, pause } = databases({
+      primary: [scanState("job-1"), scanState("job-new", { lastScanStatus: Pending })],
+      replica: [scanState("job-1")]
+    });
+
+    expect((await list()).discoveries).toEqual([
+      expect.objectContaining({ id: "job-1", scanInFlight: false, projectScanInFlight: true })
+    ]);
+    expect(await get("job-new")).toMatchObject({ lastScanStatus: Pending, scanInFlight: true });
+    expect(await pause("job-new")).toMatchObject({ lastScanStatus: Pending, scanInFlight: true });
+  });
+
+  test("the list reads the primary once however many jobs it has, and not at all when it has none", async () => {
+    const states = ["job-1", "job-2", "job-3"].map((id) => scanState(id));
+    const full = databases({ primary: states, replica: states });
+    const empty = databases({ primary: [], replica: [] });
+
+    await full.list();
+
+    expect(full.findScanStates).toHaveBeenCalledTimes(1);
+    expect(await empty.list()).toEqual({ discoveries: [], totalCount: 0 });
+    expect(empty.findScanStates).not.toHaveBeenCalled();
+  });
+});
+
 describe("the 403 details for a connection an editor can't use", () => {
   const ruleFor = (connectionId: string, inverted = false) => ({
     action: "connect",
