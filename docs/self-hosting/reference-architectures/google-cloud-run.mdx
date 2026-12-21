@@ -56,7 +56,23 @@ regional VPC Connectors, and database replicas for read-heavy workloads.
     Create a Memorystore for Redis instance, and configure VPC access.
   </Step>
   <Step>
-    In Cloud Run, create a service. In **Container image URL**, enter the Infisical image with a version tag from [Docker Hub](https://hub.docker.com/r/infisical/infisical/tags), such as `infisical/infisical:<version>`.
+    Generate an encryption key and an auth secret and store them in [Secret Manager](https://cloud.google.com/secret-manager/docs):
+
+    ```bash
+    openssl rand -base64 32 | tr -d '\n' | \
+      gcloud secrets create infisical-encryption-key --data-file=-
+    openssl rand -base64 32 | tr -d '\n' | \
+      gcloud secrets create infisical-auth-secret --data-file=-
+    ```
+
+    <Warning>
+      The encryption key protects every secret in Infisical. Back it up somewhere outside Google Cloud, because without it you can't decrypt your data, even from a database backup. To read the key, run `gcloud secrets versions access latest --secret=infisical-encryption-key`.
+
+      After you first start Infisical, you can only change the key by [rotating it](/self-hosting/guides/rotating-the-encryption-key).
+    </Warning>
+  </Step>
+  <Step>
+    In Cloud Run, create a service. In **Container image URL**, enter the Infisical image with a version tag from [Docker Hub](https://hub.docker.com/r/infisical/infisical/tags), such as `infisical/infisical:<version>`. Use v0.167.18 or later, because earlier versions don't accept the base64 encryption key you generated.
 
     ![Cloud Run container image settings UI](/images/self-hosting/reference-architectures/google-cloud-run/cloud-run-container-image.png)
   </Step>
@@ -64,14 +80,21 @@ regional VPC Connectors, and database replicas for read-heavy workloads.
     Under **Environment variables**, add the [environment variables](/self-hosting/configuration/envars) that a minimal installation needs and the connection details of your Cloud SQL and Memorystore instances:
 
     ```bash
-    ENCRYPTION_KEY=<your_encryption_key>
-    AUTH_SECRET=<your_auth_secret>
     DB_CONNECTION_URI="<your_db_connection_uri>"
     SITE_URL="<your_site_url>"
     REDIS_URL="<your_redis_url>"
     ```
 
     ![Cloud Run container environment variables settings UI](/images/self-hosting/reference-architectures/google-cloud-run/container-env-vars.png)
+
+    Select **Reference a secret** and add the two secrets you created, each with the version `latest`:
+
+    | Variable | Secret |
+    |----------|--------|
+    | `ENCRYPTION_KEY` | `infisical-encryption-key` |
+    | `AUTH_SECRET` | `infisical-auth-secret` |
+
+    If the service account doesn't have the **Secret Manager Secret Accessor** role on the secrets, Cloud Run offers to grant it.
   </Step>
   <Step>
     Under networking, turn on **Connect to a VPC for outbound traffic**, so the service can reach Cloud SQL and Memorystore on their private IP addresses. Then select **Send traffic directly to a VPC**, which has lower latency but uses more IP addresses from the subnet. The Cloud Run revision has to be in the same VPC network as the instances.
