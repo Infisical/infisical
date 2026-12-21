@@ -132,7 +132,10 @@ describe("An app's sign-in to an Agent Vault MCP gateway", async () => {
 
     const gateways = await inject("GET", "/api/v1/agent-vault/mcp-gateways");
     expect(gateways.statusCode, gateways.payload).toBe(200);
-    expect((gateways.json().mcpGateways as { name: string }[]).map((gateway) => gateway.name)).toEqual(["mcp-gateway"]);
+    expect((gateways.json().mcpGateways as { name: string }[]).map((gateway) => gateway.name)).toEqual([
+      "Managed by Infisical",
+      "mcp-gateway"
+    ]);
   });
 
   test("an MCP gateway refuses agent sessions and a proxy refuses apps' tokens", async () => {

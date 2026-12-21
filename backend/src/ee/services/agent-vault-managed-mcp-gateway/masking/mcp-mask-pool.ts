@@ -1,5 +1,6 @@
 import { ChildProcess, fork, ForkOptions } from "node:child_process";
 import crypto from "node:crypto";
+import { existsSync } from "node:fs";
 import path from "node:path";
 
 import { logger } from "@app/lib/logger";
@@ -76,8 +77,12 @@ const isOutcome = (value: unknown): value is TMcpMaskOutcome => {
   return typeof outcome.masked === "boolean" && typeof outcome.body === "string";
 };
 
-// Built in dist as .mjs beside this file (a second tsdown entry); a .ts file in dev and under vitest.
-const defaultChildPath = () => path.join(__dirname, `mcp-mask-child${path.extname(__filename)}`);
+// Built in dist as .mjs beside this file (a second tsdown entry); the .ts source in dev and under vitest. Found by
+// looking rather than from __filename, which the e2e environment's module runner doesn't define.
+const defaultChildPath = () => {
+  const built = path.join(__dirname, "mcp-mask-child.mjs");
+  return existsSync(built) ? built : path.join(__dirname, "mcp-mask-child.ts");
+};
 
 // The child gets none of the API's environment: it holds no secret and must not be able to read one. Nothing of the
 // parent's execArgv either, so a debugger port or a preload isn't inherited.
