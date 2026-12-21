@@ -37,10 +37,10 @@ In Infisical, you create a hook while you add or edit the service it should chec
   <Tab title="In Infisical">
     <Steps>
       <Step>
-        Go to **All resources** > **Services** and select **Add service**, or select the service, then select **Edit service**. In the classic UI, go to **Services** and select **Add Service**, or open a service's actions menu and select **Edit**.
+        Go to **All resources** > **Services** and select **Add service**, or select the service, then select **Edit service**.
       </Step>
       <Step>
-        On the **Hook** step, open **Hook** and select **Create hook** (**Create New Hook** in the classic UI).
+        On the **Hook** step, open **Hook** and select **Create hook**.
       </Step>
       <Step>
         Enter a **Name**, such as `refund-approval`, and an optional **Description**.
@@ -108,9 +108,9 @@ When you replace the secret, each proxy keeps signing with the old secret until 
 
 <Tabs>
   <Tab title="In Infisical">
-    To edit the hook a service uses, select the service in **All resources** > **Services**, then select **Edit service**. In the classic UI, open the service's actions menu on the **Services** page and select **Edit**. On the **Hook** step, select **Edit hook**. If other services use the same hook, the step lists them, because your edit applies to them too.
+    To edit the hook a service uses, select the service in **All resources** > **Services**, then select **Edit service**. On the **Hook** step, select **Edit hook**. If other services use the same hook, the step lists them, because your edit applies to them too.
 
-    To see every hook in the project, go to **All resources** > **Services** and select **Options** > **Manage hooks** (**Services** > **Options** > **Manage Hooks** in the classic UI). The **Used by** column lists the services each hook checks. To edit a hook, select **Edit hook** (the pencil icon) on its row. To delete one, open the row's actions menu and select **Delete hook**. In the classic UI, open the hook's actions menu and select **Edit Hook** or **Delete Hook**.
+    To see every hook in the project, go to **All resources** > **Services** and select **Options** > **Manage hooks**. The **Used by** column lists the services each hook checks. To edit a hook, select **Edit hook** (the pencil icon) on its row. To delete one, open the row's actions menu and select **Delete hook**.
   </Tab>
   <Tab title="Through the API">
     To edit a hook, call the [Update hook](/api-reference/endpoints/agent-vault-hooks/update) endpoint with only the fields you want to change. If you leave out `secret`, the hook keeps its saved secret.
@@ -129,10 +129,10 @@ You pick a service's hook on the service itself. Each proxy applies the change a
   <Tab title="In Infisical">
     <Steps>
       <Step>
-        Go to **All resources** > **Services** and select **Add service**, or select the service, then select **Edit service**. In the classic UI, go to **Services** and select **Add Service**, or open a service's actions menu and select **Edit**.
+        Go to **All resources** > **Services** and select **Add service**, or select the service, then select **Edit service**.
       </Step>
       <Step>
-        On the **Hook** step, pick a saved hook in **Hook**, or select **Create hook** (**Create New Hook** in the classic UI) to [create one](#save-a-hook).
+        On the **Hook** step, pick a saved hook in **Hook**, or select **Create hook** to [create one](#save-a-hook).
       </Step>
       <Step>
         Optionally, [narrow the requests the hook checks](#narrow-the-requests-the-hook-checks) for this service: **Methods** and **Paths** for an HTTP API, or **Tools** for an MCP server.

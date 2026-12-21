@@ -185,7 +185,7 @@ For example, if the user gets a service through the **on-call** access bundle an
 
 If a user or group in the delegation can use an access bundle, service, or skill that a session on their behalf can't, Infisical lists it as excluded in two places:
 
-- In the machine identity's **Delegation** section, the row for the user or group shows the number of excluded items, and hovering over the number lists them (the classic UI counts only access bundles)
+- In the machine identity's **Delegation** section, the row for the user or group shows the number of excluded items, and hovering over the number lists them
 - The [Get delegation](/api-reference/endpoints/agent-vault-delegations/get) endpoint returns the items in `missingAccessBundles`, `missingServices`, and `missingSkills` (always empty if a machine identity that isn't an admin of the project reads its own delegation)
 
 `missingAccessBundles` lists the access bundles granted to the user or group and not to the machine identity. `missingServices` and `missingSkills` list the services and skills that the user or group has a direct grant on, and that a session on their behalf can't use.
