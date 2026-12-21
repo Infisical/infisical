@@ -8,6 +8,7 @@ import { Tabs } from "@infisical/cipher/ui/tabs";
 import { Tooltip, TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 
+import { PageTitle } from "@app/components/PageTitle";
 import { NATIVE_INTEGRATION_DEPRECATION_DATE } from "@app/const/nativeIntegrationDeprecation";
 
 import { useProjectScope } from "../../access/project/scope";
@@ -25,7 +26,20 @@ const path = v4Path("/organizations/$orgId/projects/secret-management/$projectId
 
 const APP_CONNECTIONS_TAB = "app-connections";
 
-export const IntegrationsPage = () => {
+const documentationFor = (tab: string | undefined) => {
+  if (tab === SECRET_SYNCS_TAB)
+    return <DocumentationLink href={SYNC_DOCS} subject="secret syncs" />;
+  if (tab === APP_CONNECTIONS_TAB)
+    return (
+      <DocumentationLink
+        href="https://infisical.com/docs/integrations/app-connections/overview"
+        subject="app connections"
+      />
+    );
+  return null;
+};
+
+const IntegrationsPageContent = () => {
   const { orgId, projectId } = useProjectScope();
   const { selectedTab } = useSearch({ from: route });
   const navigate = useNavigate();
@@ -93,11 +107,7 @@ export const IntegrationsPage = () => {
       <Stack gap={24}>
         <PageHeader
           title="Integrations"
-          badges={
-            activeTab === SECRET_SYNCS_TAB ? (
-              <DocumentationLink href={SYNC_DOCS} subject="secret syncs" />
-            ) : undefined
-          }
+          badges={documentationFor(activeTab)}
           tabs={
             <Tabs
               label="Integration sections"
@@ -132,3 +142,10 @@ export const IntegrationsPage = () => {
     </TooltipProvider>
   );
 };
+
+export const IntegrationsPage = () => (
+  <>
+    <PageTitle title="Integrations" />
+    <IntegrationsPageContent />
+  </>
+);

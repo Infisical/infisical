@@ -101,6 +101,56 @@ describe("ScimService.createToken", () => {
     // Assert
     await expect(result).rejects.toThrow(PermissionDeniedError);
   });
+
+  describe("tokens per org cap", () => {
+    const SUB_ORG_ID = "sub-org-id";
+
+    test("refuses a token past the cap counted across the org and its sub-orgs", async () => {
+      // Setup
+      const federation = setup();
+      federation.licenseService.setPlan(ORG_ID, { scim: true, platformScimTokensPerOrgLimit: 2 });
+      federation.scimTokenStore.placeOrg(SUB_ORG_ID, ORG_ID);
+      await seedToken(federation);
+      await seedToken(federation, { orgId: SUB_ORG_ID });
+
+      // Action
+      const result = federation.scimService.createToken({ actor, orgId: ORG_ID, description: "", ttlDays: 0 });
+
+      // Assert
+      await expect(result).rejects.toMatchObject({
+        name: "ResourceLimitExceeded",
+        message:
+          "Your organization and its sub-organizations already have the maximum of 2 SCIM tokens. Delete SCIM tokens you no longer use before creating another."
+      });
+      expect(await federation.scimTokenStore.listByOrgId(ORG_ID)).toHaveLength(1);
+    });
+
+    test("allows a token up to the cap and ignores other orgs' tokens", async () => {
+      // Setup
+      const federation = setup();
+      federation.licenseService.setPlan(ORG_ID, { scim: true, platformScimTokensPerOrgLimit: 2 });
+      await seedToken(federation);
+      await seedToken(federation, { orgId: OTHER_ORG_ID });
+
+      // Action
+      await federation.scimService.createToken({ actor, orgId: ORG_ID, description: "", ttlDays: 0 });
+
+      // Assert
+      expect(await federation.scimTokenStore.listByOrgId(ORG_ID)).toHaveLength(2);
+    });
+
+    test("skips the count when the plan has no cap", async () => {
+      // Setup
+      const federation = setup();
+      const count = vi.spyOn(federation.scimTokenStore, "countInOrgTree");
+
+      // Action
+      await federation.scimService.createToken({ actor, orgId: ORG_ID, description: "", ttlDays: 0 });
+
+      // Assert
+      expect(count).not.toHaveBeenCalled();
+    });
+  });
 });
 
 describe("ScimService.listTokens", () => {

@@ -4,6 +4,8 @@ import {
   formatRequestReferenceValue,
   formatSANType,
   isRequestReference,
+  MS_APPLICATION_POLICIES_OID,
+  OID_PATTERN_SOURCE,
   withIndefiniteArticle,
   TCertRequestReferenceValues,
   validateCustomExtensionValue
@@ -52,6 +54,20 @@ const patternClause = (verb: string, connector: string, patterns: string[]): str
 
 const isWildcardPattern = (pattern: string) => pattern.includes("*");
 
+const SINGLE_OID_PATTERN = new RegExp(`^${OID_PATTERN_SOURCE}$`);
+
+// Mirrors validateCustomExtensionPolicy in backend/src/services/certificate-policy/certificate-policy-service.ts.
+export const validateCustomExtensionPattern = (oid: string, pattern: string) => {
+  if (oid === MS_APPLICATION_POLICIES_OID && pattern.includes(",")) {
+    return "Enter one OID per rule entry, because the rule checks each OID in the list on its own";
+  }
+  if (isWildcardPattern(pattern)) return null;
+  if (oid === MS_APPLICATION_POLICIES_OID && !SINGLE_OID_PATTERN.test(pattern)) {
+    return "Enter a single OID with no spaces, for example 1.3.6.1.5.5.7.3.1";
+  }
+  return validateCustomExtensionValue(oid, pattern);
+};
+
 // Mirrors matchesNormalizedPattern in backend/src/services/certificate-policy/certificate-policy-fns.ts.
 // Both sides must already be normalized by the caller.
 const matchesNormalizedPattern = (value: string, pattern: string): boolean => {
@@ -74,21 +90,121 @@ const normalizeUri = (value: string): string => {
 const normalizeValue = (value: string, isUri: boolean) =>
   isUri ? normalizeUri(value) : value.toLowerCase();
 
-const canonicalIp = (value: string): string => {
-  try {
-    return new URL(`http://[${value}]`).hostname;
-  } catch {
-    return value.toLowerCase();
+// Mirrors toStandardIpAddress in backend/src/services/certificate-common/certificate-idn-fns.ts and the
+// IP matching in backend/src/services/certificate-policy/certificate-policy-fns.ts.
+const ZERO_PADDED_IPV4_REGEX = /^\d{1,3}(\.\d{1,3}){3}$/;
+
+const toStandardIpAddress = (value: string): string | undefined => {
+  if (ZERO_PADDED_IPV4_REGEX.test(value)) {
+    const octets = value.split(".").map(Number);
+    return octets.every((octet) => octet <= 255) ? octets.join(".") : undefined;
   }
+  if (!isIPv6(value)) return undefined;
+  try {
+    return new URL(`http://[${value}]`).hostname.slice(1, -1);
+  } catch {
+    return undefined;
+  }
+};
+
+const canonicalIp = (value: string): string => (toStandardIpAddress(value) ?? value).toLowerCase();
+
+const expandIpv6 = (standardAddress: string): string => {
+  if (!standardAddress.includes("::")) return standardAddress;
+  const [head, tail] = standardAddress.split("::").map((part) => (part ? part.split(":") : []));
+  const zeros = Array.from({ length: 8 - head.length - tail.length }, () => "0");
+  return [...head, ...zeros, ...tail].join(":");
+};
+
+const stripIpPatternPadding = (pattern: string): string =>
+  pattern
+    .split(":")
+    .map((group) =>
+      group
+        .split(".")
+        .map((part) => (/^[0-9a-f]+$/.test(part) ? part.replace(/^0+/, "") || "0" : part))
+        .join(".")
+    )
+    .join(":");
+
+const matchesIpPattern = (value: string, pattern: string): boolean => {
+  const loweredPattern = pattern.toLowerCase();
+  if (!isWildcardPattern(pattern)) {
+    return canonicalIp(value) === canonicalIp(pattern) || value.toLowerCase() === loweredPattern;
+  }
+  const address = toStandardIpAddress(value);
+  const spellings = address ? [address, expandIpv6(address)] : [value.toLowerCase()];
+  const patterns = [stripIpPatternPadding(loweredPattern), loweredPattern];
+  return spellings.some((spelling) =>
+    patterns.some((candidate) => matchesNormalizedPattern(spelling, candidate))
+  );
 };
 
 export const normalizeSanValue = (value: string, sanType?: CertSubjectAlternativeNameType) => {
   if (sanType === CertSubjectAlternativeNameType.URI) return normalizeUri(value);
-  if (sanType === CertSubjectAlternativeNameType.IP_ADDRESS && isIPv6(value))
-    return canonicalIp(value);
+  if (sanType === CertSubjectAlternativeNameType.IP_ADDRESS) return canonicalIp(value);
   if (sanType === CertSubjectAlternativeNameType.DNS_NAME)
     return value.toLowerCase().replace(/\.$/, "");
   return value.toLowerCase();
+};
+
+const NON_ASCII_REGEX = /[\u0080-\u{10FFFF}]/u;
+// Only plain domain characters, so the URL parser's own handling of other characters can't change the name.
+const DOMAIN_LIKE_REGEX = /^[^\s/?#\\:@%[\]]+$/;
+
+// The xn-- form the API converts a DNS name or email domain to before its policy check
+// (toAsciiSans in backend/src/services/certificate-common/certificate-idn-fns.ts). A label holding a
+// wildcard has no xn-- form and stays as written; a name that can't be converted is returned as given.
+const toAsciiDomain = (domain: string): string => {
+  if (!NON_ASCII_REGEX.test(domain) || !DOMAIN_LIKE_REGEX.test(domain)) return domain;
+  return domain
+    .split(".")
+    .map((label) => {
+      if (label.includes("*") || !NON_ASCII_REGEX.test(label)) return label;
+      try {
+        // A numeric last label would be read as an IPv4 address ("１２３" as "0.0.0.123").
+        const host = new URL(`http://${label}.a`).hostname;
+        return host.endsWith(".a") ? host.slice(0, -2) : label;
+      } catch {
+        return label;
+      }
+    })
+    .join(".");
+};
+
+const NON_ASCII_RUN_REGEX = /[\u0080-\u{10FFFF}]+/gu;
+// The scheme may hold a wildcard so the host of a rule like `*://bücher.example/*` is still converted.
+const URI_AUTHORITY_REGEX = /^([a-zA-Z*][a-zA-Z0-9+.*-]*:\/\/)([^/?#]*)([\s\S]*)$/;
+const URI_HOST_REGEX = /^((?:[^@]*@)?)(\[[^\]]*\]|[^:]*)([\s\S]*)$/;
+
+const percentEncodeNonAscii = (part: string) =>
+  part.replace(NON_ASCII_RUN_REGEX, (run) => encodeURIComponent(run));
+
+// The form the API converts a URI to: the host in xn-- form and other non-ASCII characters
+// percent-encoded (toAsciiUri in backend/src/services/certificate-common/certificate-idn-fns.ts).
+const toAsciiUri = (uri: string): string => {
+  if (!NON_ASCII_REGEX.test(uri)) return uri;
+  try {
+    const authorityMatch = URI_AUTHORITY_REGEX.exec(uri);
+    if (!authorityMatch) return percentEncodeNonAscii(uri);
+    const [, scheme, authority, rest] = authorityMatch;
+    const [, userInfo, host, port] = URI_HOST_REGEX.exec(authority) ?? ["", "", authority, ""];
+    return `${scheme}${percentEncodeNonAscii(userInfo)}${toAsciiDomain(host)}${percentEncodeNonAscii(port)}${percentEncodeNonAscii(rest)}`;
+  } catch {
+    return uri;
+  }
+};
+
+const toAsciiName = (value: string, sanType?: CertSubjectAlternativeNameType): string => {
+  if (sanType === CertSubjectAlternativeNameType.DNS_NAME) return toAsciiDomain(value);
+  if (sanType === CertSubjectAlternativeNameType.URI) return toAsciiUri(value);
+  if (sanType === CertSubjectAlternativeNameType.EMAIL) {
+    const atIndex = value.lastIndexOf("@");
+    return atIndex === -1
+      ? value
+      : `${value.slice(0, atIndex)}@${toAsciiDomain(value.slice(atIndex + 1))}`;
+  }
+  return value;
 };
 
 const matchesAny = (
@@ -101,15 +217,22 @@ const matchesAny = (
   Boolean(
     patterns?.some((pattern) => {
       if (!isRequestReference(pattern)) {
-        return matchesNormalizedPattern(
-          normalizeValue(value, isUri),
-          normalizeValue(pattern, isUri)
+        if (sanType === CertSubjectAlternativeNameType.IP_ADDRESS) {
+          return matchesIpPattern(value, pattern);
+        }
+        return (
+          matchesNormalizedPattern(normalizeValue(value, isUri), normalizeValue(pattern, isUri)) ||
+          matchesNormalizedPattern(
+            normalizeValue(toAsciiName(value, sanType), isUri),
+            normalizeValue(toAsciiName(pattern, sanType), isUri)
+          )
         );
       }
       const resolved = request.commonName;
       const referenceType = sanType ?? (isUri ? CertSubjectAlternativeNameType.URI : undefined);
       return resolved
-        ? normalizeSanValue(value, referenceType) === normalizeSanValue(resolved, referenceType)
+        ? normalizeSanValue(toAsciiName(value, referenceType), referenceType) ===
+            normalizeSanValue(toAsciiName(resolved, referenceType), referenceType)
         : false;
     })
   );
@@ -159,11 +282,17 @@ const dedupeNotices = (notices: PolicyNotice[]): PolicyNotice[] => [
   ...new Map(notices.map((notice) => [notice.key, notice])).values()
 ];
 
+// The API checks domain components in xn-- form, so a component also matches in that form.
+const matchesComponent = (component: string, pattern: string): boolean =>
+  matchesNormalizedPattern(component.toLowerCase(), pattern.toLowerCase()) ||
+  matchesNormalizedPattern(
+    toAsciiDomain(component).toLowerCase(),
+    toAsciiDomain(pattern).toLowerCase()
+  );
+
 const matchesSequence = (request: string[], policy: string[]): boolean =>
   request.length === policy.length &&
-  request.every((component, index) =>
-    matchesNormalizedPattern(component.toLowerCase(), policy[index].toLowerCase())
-  );
+  request.every((component, index) => matchesComponent(component, policy[index]));
 
 const matchesAnySequence = (request: string[], policies: string[][]): boolean =>
   policies.some((policy) => matchesSequence(request, policy));
@@ -213,18 +342,22 @@ const EMPTY_POLICY_RULES: CertificatePolicyRules = {
 const WILDCARD_BLOCKED_ERROR = "This policy does not allow wildcard names. Enter a specific name.";
 
 const NON_ASCII_BLOCKED_ERROR =
-  "This policy allows ASCII names only. Enter internationalized names in their xn-- form, such as xn--bcher-kva.example.com.";
+  "This policy allows an ASCII common name only. Enter an internationalized name in its xn-- form, such as xn--bcher-kva.example.com.";
 
 const NON_PRINTABLE_ASCII_REGEX = /[^\x20-\x7E]/;
 
+// Infisical converts a request's DNS SANs to their xn-- form before the policy check, but signs the
+// common name as entered, so only the common name has to be ASCII.
 const findWildcardError = (
   rules: CertificatePolicyRules,
-  isWildcardField: boolean,
+  field: CertSubjectAttributeType | CertSubjectAlternativeNameType,
   value: string
 ) => {
-  if (!rules.blocksWildcards || !isWildcardField) return undefined;
+  const isCommonName = field === CertSubjectAttributeType.COMMON_NAME;
+  if (!rules.blocksWildcards) return undefined;
+  if (!isCommonName && field !== CertSubjectAlternativeNameType.DNS_NAME) return undefined;
   if (isWildcardPattern(value)) return WILDCARD_BLOCKED_ERROR;
-  if (NON_PRINTABLE_ASCII_REGEX.test(value.trim())) return NON_ASCII_BLOCKED_ERROR;
+  if (isCommonName && NON_PRINTABLE_ASCII_REGEX.test(value.trim())) return NON_ASCII_BLOCKED_ERROR;
   return undefined;
 };
 
@@ -275,7 +408,7 @@ const acceptedSequences = (rule: TSubjectRule): string[][] | undefined => {
 };
 
 const componentMatches = (component: string, option?: string): boolean =>
-  option !== undefined && matchesNormalizedPattern(component.toLowerCase(), option.toLowerCase());
+  option !== undefined && matchesComponent(component, option);
 
 /**
  * The sequences still in play at a position, given what the rows before it already hold. Once
@@ -676,7 +809,9 @@ export const withRequiredRows = (
       if (isRequestReference(pattern) || isLeftToProfile) return;
       const isSatisfied = sans.some(
         (san) =>
-          san.type === type && san.value.trim() && matchesAny(san.value.trim(), [pattern], isUri)
+          san.type === type &&
+          san.value.trim() &&
+          matchesAny(san.value.trim(), [pattern], isUri, {}, type)
       );
       if (isSatisfied) return;
 
@@ -733,6 +868,47 @@ export type CustomExtensionsGuidance = {
   isBlocking: boolean;
 };
 
+// Mirrors findApplicationPoliciesRuleError in backend/src/services/certificate-common/certificate-extension-fns.ts:
+// order means nothing in the list, so each OID is checked on its own.
+// Mirrors findMultiOidEntriesError in backend/src/services/certificate-common/certificate-extension-fns.ts: a rule
+// saved before the per-OID check can hold an entry with several OIDs, which only an edit to the policy fixes.
+const findMultiOidEntriesError = (rule: TCustomExtensionPolicyRule) => {
+  const multiOidEntries = [
+    ...(rule.denied ?? []),
+    ...(rule.required ?? []),
+    ...(rule.allowed ?? [])
+  ].filter((pattern) => pattern.includes(","));
+  return multiOidEntries.length
+    ? `This policy's rule lists ${multiOidEntries.join(" and ")}, but each entry must be a single OID. The policy needs editing so each entry is one OID.`
+    : null;
+};
+
+const findApplicationPoliciesRuleError = (value: string, rule: TCustomExtensionPolicyRule) => {
+  const multiOidEntriesError = findMultiOidEntriesError(rule);
+  if (multiOidEntriesError) return multiOidEntriesError;
+
+  const listed = value.split(",");
+  const matchesAnyOid = (item: string, patterns: string[]) =>
+    patterns.some((pattern) => matchesNormalizedPattern(item, pattern));
+  const required = rule.required ?? [];
+  const accepted = [...required, ...(rule.allowed ?? [])];
+
+  const deniedOids = listed.filter((item) => matchesAnyOid(item, rule.denied ?? []));
+  if (deniedOids.length)
+    return `The list includes OIDs this policy denies: ${deniedOids.join(", ")}`;
+
+  const missing = required.filter(
+    (pattern) => !listed.some((item) => matchesNormalizedPattern(item, pattern))
+  );
+  if (missing.length) return `The list must include: ${missing.join(", ")}`;
+
+  const notAllowed = accepted.length ? listed.filter((item) => !matchesAnyOid(item, accepted)) : [];
+  if (notAllowed.length)
+    return `The list includes OIDs this policy does not allow: ${notAllowed.join(", ")}`;
+
+  return null;
+};
+
 export const evaluateCustomExtensions = ({
   declarations,
   rows,
@@ -769,7 +945,9 @@ export const evaluateCustomExtensions = ({
 
     if (!value) {
       if (rule?.required?.length) {
-        errorsByOid[oid] = "A value is required by this policy";
+        errorsByOid[oid] =
+          (oid === MS_APPLICATION_POLICIES_OID && findMultiOidEntriesError(rule)) ||
+          "A value is required by this policy";
       }
       return;
     }
@@ -781,6 +959,12 @@ export const evaluateCustomExtensions = ({
     }
 
     if (!rule) return;
+
+    if (oid === MS_APPLICATION_POLICIES_OID) {
+      const error = findApplicationPoliciesRuleError(value, rule);
+      if (error) errorsByOid[oid] = error;
+      return;
+    }
 
     const matchesAnyExtensionPattern = (patterns: string[]) =>
       patterns.some((pattern) => matchesNormalizedPattern(value, pattern));
@@ -849,7 +1033,7 @@ export const evaluateSubjectStep = ({
         hint: getSubjectAttributeHint(rule),
         error:
           validateSubjectAttributeValue(attr.type, attr.value, rule, rules.hasSubjectPolicy) ??
-          findWildcardError(rules, attr.type === CertSubjectAttributeType.COMMON_NAME, attr.value),
+          findWildcardError(rules, attr.type, attr.value),
         isLocked: Boolean(rule?.required?.length)
       };
     }
@@ -924,7 +1108,7 @@ export const evaluateSubjectStep = ({
     rule.required.forEach((pattern) => {
       if (isRequestReference(pattern)) return;
       const isSatisfiedBy = (san: SubjectAltName) =>
-        Boolean(san.value.trim()) && matchesAny(san.value.trim(), [pattern], isUri);
+        Boolean(san.value.trim()) && matchesAny(san.value.trim(), [pattern], isUri, {}, type);
       if (!claim(isSatisfiedBy)) claim((san) => !san.value.trim());
     });
   });
@@ -936,7 +1120,7 @@ export const evaluateSubjectStep = ({
       hint: getSanHint(rule),
       error:
         validateSanValue(san.type, san.value, rule, rules.hasSanPolicy, request) ??
-        findWildcardError(rules, san.type === CertSubjectAlternativeNameType.DNS_NAME, san.value),
+        findWildcardError(rules, san.type, san.value),
       isLocked: lockedSanRows.has(index)
     };
   });

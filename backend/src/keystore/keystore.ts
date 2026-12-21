@@ -20,8 +20,6 @@ export const PgSqlLock = {
   SecretRotationV2Creation: (folderId: string) => pgAdvisoryLockHashText(`secret-rotation-v2-creation:${folderId}`),
   CreateProject: (orgId: string) => pgAdvisoryLockHashText(`create-project:${orgId}`),
   OrgInviteSeats: (orgId: string) => pgAdvisoryLockHashText(`org-invite-seats:${orgId}`),
-  AlertsPerResource: (resourceType: string, resourceId: string) =>
-    pgAdvisoryLockHashText(`alerts-per-resource:${resourceType}:${resourceId}`),
   CreateOrganization: (userId: string) => pgAdvisoryLockHashText(`create-organization:${userId}`),
   CreateFolder: (envId: string, projectId: string) => pgAdvisoryLockHashText(`create-folder:${envId}-${projectId}`),
   InstanceRelayConfigInit: () => pgAdvisoryLockHashText("instance-relay-config-init"),
@@ -33,6 +31,12 @@ export const PgSqlLock = {
   PamResourceSshCaInit: (resourceId: string) => pgAdvisoryLockHashText(`pam-resource-ssh-ca-init:${resourceId}`),
   CreateGateway: (orgId: string) => pgAdvisoryLockHashText(`create-gateway:${orgId}`),
   CreateAgentVaultProxy: (projectId: string) => pgAdvisoryLockHashText(`create-agent-vault-proxy:${projectId}`),
+  // Taken by every write of an MCP gateway's public URL, so the per-org uniqueness check under it holds. Per org, since a
+  // URL only has to be unique within one.
+  AgentVaultProxyPublicUrl: (orgId: string) => pgAdvisoryLockHashText(`agent-vault-proxy-public-url:${orgId}`),
+  // Held exclusively while a project's allowed apps are saved and shared while an app's sign-in is recorded, so no
+  // sign-in for an app the save turns off commits after the save revoked that app's sessions.
+  AgentVaultAllowedApps: (projectId: string) => pgAdvisoryLockHashText(`agent-vault-allowed-apps:${projectId}`),
   CreateAgentVaultVariable: (projectId: string) => pgAdvisoryLockHashText(`create-agent-vault-variable:${projectId}`),
   CreateAgentVaultSkill: (projectId: string) => pgAdvisoryLockHashText(`create-agent-vault-skill:${projectId}`),
   // Taken by every write that adds a service name to a bundle or a session, so names checked under it stay unique.
@@ -130,8 +134,6 @@ export const KeyStorePrefixes = {
   IdentityUaClientSecretUsageDebounce: (clientSecretId: string) =>
     `identity-ua-client-secret-usage-debounce:${clientSecretId}` as const,
   IdentityLastLoginDebounce: (identityId: string) => `identity-last-login-debounce:${identityId}` as const,
-  IdentityOidcTokenReplay: (rootOrgId: string, tokenIdHash: string) =>
-    `identity-oidc-token-replay:${rootOrgId}:${tokenIdHash}` as const,
   IdentityLoginRootOrg: (identityId: string) => `identity-login-root-org:${identityId}` as const,
   IdentityLoginRateLimit: (scope: string, route: string, ip: string) =>
     `identity-login-rate-limit:${scope}:${route}:${ip}` as const,
@@ -150,9 +152,6 @@ export const KeyStorePrefixes = {
   ActiveSSEConnections: (projectId: string, identityId: string, connectionId: string) =>
     `sse-connections:${projectId}:${identityId}:${connectionId}` as const,
   RecentAnnouncements: "announcements:recent" as const,
-
-  AlertChannelTestCooldown: (orgId: string, actorId: string, channelType: string) =>
-    `alert-channel-test-cooldown:${orgId}:${actorId}:${channelType}` as const,
 
   // Postgres key_value_store key (pgIncrementBy/pgGetIntItem), not a Redis key
   ProjectFolderPermissionVersion: (projectId: string) => `project-folder-permission-version:${projectId}` as const,
@@ -279,6 +278,7 @@ export const KeyStorePrefixes = {
     `worker-heartbeat:{${workerType}}:${instanceId}` as const,
 
   UpdateCheckLatestVersion: "update-check-latest-version",
+  UpdateCheckCliReleases: "update-check-cli-releases",
   InvalidatingCache: "invalidating-cache",
   SecretManagerCachePattern: `${SECRET_MANAGER_CACHE_PREFIX}:*` as const,
   AuditLogMigrationAlert: "audit-log-migration-alert-last-row-count",
@@ -346,7 +346,6 @@ export const KeyStoreTtls = {
   MfaSessionInSeconds: 300, // 5 minutes
   RecentMfaAuthInSeconds: 600, // 10 minutes
   MfaCodeResendCooldownInSeconds: 60, // 1 minute
-  AlertChannelTestCooldownInSeconds: 60, // 1 minute
 
   WebAuthnChallengeInSeconds: 300, // 5 minutes
   UsedTotpCodeInSeconds: 120, // covers the full ±30s acceptance window (window:1 → 90s) with margin
@@ -365,7 +364,8 @@ export const KeyStoreTtls = {
   InsightsWeeklyHistoryCacheInSeconds: 86400, // 24 hours
   InsightsOrgCacheInSeconds: 900, // 15 minutes
   InsightsUnusedAccessCacheInSeconds: 86400, // 24 hours
-  UpdateCheckLatestVersionInSeconds: 1209600, // 14 days (survives one missed weekly check)
+  UpdateCheckLatestVersionInSeconds: 1209600, // 14 days (survives missed daily checks)
+  UpdateCheckCliReleasesInSeconds: 604800, // 7 days (survives several missed daily checks)
   InvalidatingCacheInSeconds: 1800, // 30 minutes max lock for cache invalidation job
   AuditLogMigrationAlertInSeconds: 604800, // 7 days
   AuditLogSettingsInSeconds: 600, // 10 minutes

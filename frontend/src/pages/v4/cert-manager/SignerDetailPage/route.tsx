@@ -8,10 +8,7 @@ const SearchSchema = z.object({
   selectedTab: z.enum(["overview", "approvals", "members"]).catch("overview").optional()
 });
 
-export const Route = createFileRoute(
-  "/v4/organizations/$orgId/cert-manager/code-signing/$signerId/"
-)({
-  staticData: { readiness: "full" },
+export const Route = createFileRoute("/organizations/$orgId/cert-manager/code-signing/$signerId/")({
   component: SignerDetailPage,
   validateSearch: zodValidator(SearchSchema),
   errorComponent: lazyRouteComponent(() => import("../../V4ErrorPage"), "V4ErrorPage")

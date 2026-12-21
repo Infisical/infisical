@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import ms from "ms";
 
+import type { FolderMoveBlockingType } from "@app/hooks/api/dashboard/types";
 import { PendingAction } from "@app/hooks/api/secretFolders/types";
 import { type SecretVersions, SecretType } from "@app/hooks/api/secrets/types";
 
@@ -180,6 +181,42 @@ const dynamicAt =
     entry.path === path &&
     entry.name === name;
 
+const folderMoveBlocker = (
+  state: SecretsFixtures,
+  folder: SecretsFixtures["folders"][number]
+): { blockingType: FolderMoveBlockingType; blockingPath: string } | undefined => {
+  const root = childPath(folder.path, folder.name);
+  const inside = (projectId: string, environment: string, path: string) =>
+    projectId === folder.projectId && environment === folder.environment && within(path, root);
+  const candidates: [FolderMoveBlockingType, string | undefined][] = [
+    [
+      "secret_rotation",
+      state.rotations.find((entry) =>
+        inside(entry.projectId, entry.environment.slug, entry.folder.path)
+      )?.folder.path
+    ],
+    [
+      "dynamic_secret",
+      state.dynamicSecrets.find((entry) => inside(entry.projectId, entry.environment, entry.path))
+        ?.path
+    ],
+    [
+      "honey_token",
+      state.honeyTokens.find((entry) =>
+        inside(entry.projectId, entry.environment.slug, entry.folder.path)
+      )?.folder.path
+    ],
+    [
+      "secret_import",
+      state.imports.find((entry) => inside(entry.projectId, entry.environment, entry.path))?.path
+    ]
+  ];
+  const found = candidates.find(([, path]) => path !== undefined);
+  return found ? { blockingType: found[0], blockingPath: found[1] ?? root } : undefined;
+};
+
+const DEMO_ACCESS_TOKEN = "demo-token";
+
 export const secretsFlowsDemo: SecretsFlowsAdapter = {
   ...secretsManagedDemo,
   ...secretsCommitsDemo,
@@ -249,6 +286,16 @@ export const secretsFlowsDemo: SecretsFlowsAdapter = {
     }));
     return {};
   }),
+  useSshCaPublicKey: ({ dynamicSecretId, enabled = true }) => {
+    if (!dynamicSecretId || !enabled) return { data: undefined, isPending: true, error: null };
+    return {
+      data: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFakeDemoCaKeyForPreviewOnly0000000000000 infisical-demo-ca",
+      isPending: false,
+      error: null
+    };
+  },
+  useSshCaSetupCommand: (dynamicSecretId) =>
+    `curl -H "Authorization: Bearer ${DEMO_ACCESS_TOKEN}" "${window.location.origin}/api/v1/dynamic-secrets/ssh-ca-setup/${dynamicSecretId}" | sudo bash`,
   useDynamicSecretLeases: ({ projectSlug, environmentSlug, path, dynamicSecretName, enabled }) => {
     const state = useStore().use();
     const entry = state.dynamicSecrets.find(
@@ -551,6 +598,32 @@ export const secretsFlowsDemo: SecretsFlowsAdapter = {
       };
     });
     return { isSourceUpdated: true, isDestinationUpdated: true };
+  }),
+  useFoldersMoveEligibility: (folderIds, enabled = true) => {
+    const state = useStore().use();
+    if (!enabled || !folderIds.length)
+      return { isChecking: false, canMove: false, blockedFolders: [], foldersWithRbacPolicies: [] };
+    const seen = new Set<string>();
+    const blockedFolders = folderIds.flatMap((folderId) => {
+      const folder = state.folders.find((entry) => entry.id === folderId);
+      if (!folder || seen.has(folder.name)) return [];
+      const blocker = folderMoveBlocker(state, folder);
+      if (!blocker) return [];
+      seen.add(folder.name);
+      return [{ folderName: folder.name, ...blocker }];
+    });
+    return {
+      isChecking: false,
+      canMove: blockedFolders.length === 0,
+      blockedFolders,
+      foldersWithRbacPolicies: []
+    };
+  },
+  useFoldersMoveDestinationEligibility: () => ({
+    isChecking: false,
+    isDestinationBlocked: false,
+    blockedDestinations: [],
+    hasError: false
   }),
   useMoveFolder: demoMutation((store, dto) => {
     const folder = store.get().folders.find((entry) => entry.id === dto.folderId);

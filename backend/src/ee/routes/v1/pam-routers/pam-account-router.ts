@@ -939,7 +939,7 @@ export const registerPamAccountRouter = async (server: FastifyZodProvider) => {
     url: "/:accountId/ssh-ca",
     schema: {
       operationId: "getOrCreatePamSshCa",
-      description: "Get or create an SSH certificate authority for a PAM account",
+      description: "Get or create an SSH certificate authority for an SSH PAM account",
       tags: [ApiDocsTags.PamAccounts],
       params: z.object({ accountId: z.string().uuid().describe("The ID of the account") }),
       response: {
@@ -979,7 +979,7 @@ export const registerPamAccountRouter = async (server: FastifyZodProvider) => {
     url: "/:accountId/ssh-ca-public-key",
     schema: {
       operationId: "getPamSshCaPublicKey",
-      description: "Get the SSH CA public key for a PAM account",
+      description: "Get the SSH CA public key for an SSH PAM account",
       tags: [ApiDocsTags.PamAccounts],
       params: z.object({ accountId: z.string().uuid().describe("The ID of the account") }),
       response: {
@@ -1019,7 +1019,7 @@ export const registerPamAccountRouter = async (server: FastifyZodProvider) => {
     url: "/:accountId/ssh-ca-setup",
     schema: {
       operationId: "getPamSshCaSetupScript",
-      description: "Get the SSH CA setup script for a PAM account",
+      description: "Get the SSH CA setup script for an SSH PAM account",
       tags: [ApiDocsTags.PamAccounts],
       params: z.object({ accountId: z.string().uuid().describe("The ID of the account") }),
       response: {

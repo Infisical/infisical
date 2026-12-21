@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useMutation, useQuery, useQueryClient, type UseQueryOptions } from "@tanstack/react-query";
-import { useParams } from "@tanstack/react-router";
+import { useMatches, useParams } from "@tanstack/react-router";
 import axios from "axios";
 
 import { apiRequest } from "@app/config/request";
@@ -11,7 +11,10 @@ import {
   AgentVaultVariableScope,
   AgentVaultVariableType
 } from "@app/hooks/api/agentVault/enums";
-import { SkillVersionConflictError } from "@app/hooks/api/agentVault/mutations";
+import {
+  isAgentVaultAccessBundleDetailKey,
+  SkillVersionConflictError
+} from "@app/hooks/api/agentVault/mutations";
 import {
   agentVaultGrantMembersPath,
   agentVaultKeys,
@@ -19,6 +22,7 @@ import {
   fetchAgentVaultOauthAuthorization,
   fetchAgentVaultProxyCa,
   fetchAgentVaultSkillVersion,
+  type TAgentVaultMcpGatewayList,
   type TAgentVaultProxyList
 } from "@app/hooks/api/agentVault/queries";
 import type {
@@ -31,6 +35,8 @@ import type {
   TAgentVaultGrantTarget,
   TAgentVaultHook,
   TAgentVaultHookPage,
+  TAgentVaultMcpGateway,
+  TAgentVaultMcpGatewayWithToken,
   TAgentVaultMcpTool,
   TAgentVaultGrantMember,
   TAgentVaultMemberWriteResult,
@@ -51,6 +57,7 @@ import type {
   TAgentVaultVariable,
   TCreateAgentVaultAccessBundleDTO,
   TCreateAgentVaultHookDTO,
+  TCreateAgentVaultMcpGatewayDTO,
   TCreateAgentVaultProxyDTO,
   TCreateAgentVaultServiceDTO,
   TCreateAgentVaultSkillDTO,
@@ -58,6 +65,7 @@ import type {
   TDeleteAgentVaultPersonalValuesDTO,
   TListAgentVaultAccessBundlesDTO,
   TListAgentVaultHooksDTO,
+  TListAgentVaultMcpGatewaysDTO,
   TListAgentVaultMcpToolsDTO,
   TListAgentVaultMembersDTO,
   TListAgentVaultProxiesDTO,
@@ -67,6 +75,7 @@ import type {
   TSetAgentVaultPersonalValuesDTO,
   TUpdateAgentVaultAccessBundleDTO,
   TUpdateAgentVaultHookDTO,
+  TUpdateAgentVaultMcpGatewayDTO,
   TUpdateAgentVaultProxyDTO,
   TUpdateAgentVaultServiceDTO,
   TUpdateAgentVaultSkillDTO,
@@ -77,7 +86,18 @@ import type { AgentVaultResourcesAdapter } from "./contract";
 
 // Main's hooks read the org from its own layout's route context, which v4 doesn't mount, so these are main's
 // hooks with the org taken from the v4 route instead. Keys match main's, so both apps share one cache.
-const useOrgId = () => useParams({ from: "/v4/organizations/$orgId" }).orgId;
+// The MCP gateway's approval page has no $orgId in its URL, so it falls back to the org its route context names.
+export const useOrgId = () => {
+  const { orgId } = useParams({ strict: false });
+  const contextOrgId = useMatches({
+    select: (matches) =>
+      matches.reduce(
+        (found, match) => (match.context as { organizationId?: string }).organizationId ?? found,
+        ""
+      )
+  });
+  return orgId ?? contextOrgId;
+};
 
 type TAgentVaultAccessBundleList = {
   accessBundles: TAgentVaultAccessBundleListItem[];
@@ -179,7 +199,11 @@ const useGetAgentVaultAccessBundle = (projectId: string, accessBundleId: string)
   });
 };
 
-const useListAgentVaultHooks = (projectId: string, params: TListAgentVaultHooksDTO = {}) => {
+const useListAgentVaultHooks = (
+  projectId: string,
+  params: TListAgentVaultHooksDTO = {},
+  { enabled = true }: { enabled?: boolean } = {}
+) => {
   const orgId = useOrgId();
 
   return useQuery({
@@ -190,7 +214,8 @@ const useListAgentVaultHooks = (projectId: string, params: TListAgentVaultHooksD
         params: { ...params, projectId }
       });
       return data;
-    }
+    },
+    enabled
   });
 };
 
@@ -288,6 +313,28 @@ const useListAgentVaultProxies = (
       const { data } = await apiRequest.get<TAgentVaultProxyList>("/api/v1/agent-vault/proxies", {
         params: { ...params, projectId }
       });
+      return data;
+    }
+  });
+};
+
+const useListAgentVaultMcpGateways = (
+  projectId: string,
+  params: TListAgentVaultMcpGatewaysDTO = {},
+  options?: Omit<UseQueryOptions<TAgentVaultMcpGatewayList>, "queryKey" | "queryFn">
+) => {
+  const orgId = useOrgId();
+
+  return useQuery({
+    refetchInterval: 30_000,
+    placeholderData: keepPreviousInProject(projectId),
+    ...options,
+    queryKey: agentVaultKeys.mcpGatewayList(orgId, projectId, params),
+    queryFn: async () => {
+      const { data } = await apiRequest.get<TAgentVaultMcpGatewayList>(
+        "/api/v1/agent-vault/mcp-gateways",
+        { params: { ...params, projectId } }
+      );
       return data;
     }
   });
@@ -416,6 +463,21 @@ const useListAgentVaultServices = (
     },
     placeholderData: keepPreviousInProject(projectId),
     enabled
+  });
+};
+
+const useGetAgentVaultService = (projectId: string, serviceId: string) => {
+  const orgId = useOrgId();
+
+  return useQuery({
+    queryKey: agentVaultKeys.service(orgId, projectId, serviceId),
+    queryFn: async () => {
+      const { data } = await apiRequest.get<{ service: TAgentVaultProjectService }>(
+        `/api/v1/agent-vault/services/${serviceId}`
+      );
+      return data.service;
+    },
+    enabled: Boolean(serviceId)
   });
 };
 
@@ -621,7 +683,7 @@ const useDeleteAgentVaultAccessBundle = (projectId: string) => {
       queryClient.invalidateQueries({
         queryKey: agentVaultKeys.skills(orgId, projectId)
       });
-      // The services it held list it, and the sidebar's setup count covers it.
+      // The services it held list it, in the Access column and on members' Services page.
       queryClient.invalidateQueries({
         queryKey: agentVaultKeys.services(orgId, projectId)
       });
@@ -750,7 +812,13 @@ const invalidateGrants = (
   const services = queryClient.invalidateQueries({
     queryKey: agentVaultKeys.services(orgId, projectId)
   });
-  if (type === AgentVaultGrantTargetType.Service) return services;
+  if (type === AgentVaultGrantTargetType.Service)
+    return Promise.all([
+      services,
+      queryClient.invalidateQueries({
+        predicate: isAgentVaultAccessBundleDetailKey(orgId, projectId)
+      })
+    ]);
   return Promise.all([
     services,
     queryClient.invalidateQueries({ queryKey: agentVaultKeys.accessBundles(orgId, projectId) }),
@@ -876,6 +944,80 @@ const useRevokeAgentVaultProxyAccess = (projectId: string) => {
         queryKey: agentVaultKeys.proxies(orgId, projectId)
       });
     }
+  });
+};
+
+const useInvalidateMcpGateways = (projectId: string) => {
+  const orgId = useOrgId();
+  const queryClient = useQueryClient();
+  return () =>
+    queryClient.invalidateQueries({ queryKey: agentVaultKeys.mcpGateways(orgId, projectId) });
+};
+
+const useCreateAgentVaultMcpGateway = (projectId: string) => {
+  const invalidate = useInvalidateMcpGateways(projectId);
+  return useMutation({
+    mutationFn: async (params: TCreateAgentVaultMcpGatewayDTO) => {
+      const { data } = await apiRequest.post<TAgentVaultMcpGatewayWithToken>(
+        "/api/v1/agent-vault/mcp-gateways",
+        { ...params, projectId }
+      );
+      return data;
+    },
+    onSuccess: invalidate
+  });
+};
+
+const useUpdateAgentVaultMcpGateway = (projectId: string) => {
+  const invalidate = useInvalidateMcpGateways(projectId);
+  return useMutation({
+    mutationFn: async ({ mcpGatewayId, ...params }: TUpdateAgentVaultMcpGatewayDTO) => {
+      const { data } = await apiRequest.patch<{ mcpGateway: TAgentVaultMcpGateway }>(
+        `/api/v1/agent-vault/mcp-gateways/${mcpGatewayId}`,
+        params
+      );
+      return data.mcpGateway;
+    },
+    onSuccess: invalidate
+  });
+};
+
+const useDeleteAgentVaultMcpGateway = (projectId: string) => {
+  const invalidate = useInvalidateMcpGateways(projectId);
+  return useMutation({
+    mutationFn: async (mcpGatewayId: string) => {
+      const { data } = await apiRequest.delete<{
+        mcpGateway: { id: string; name: string };
+      }>(`/api/v1/agent-vault/mcp-gateways/${mcpGatewayId}`);
+      return data.mcpGateway;
+    },
+    onSuccess: invalidate
+  });
+};
+
+const useRotateAgentVaultMcpGatewayToken = (projectId: string) => {
+  const invalidate = useInvalidateMcpGateways(projectId);
+  return useMutation({
+    mutationFn: async (mcpGatewayId: string) => {
+      const { data } = await apiRequest.post<TAgentVaultMcpGatewayWithToken>(
+        `/api/v1/agent-vault/mcp-gateways/${mcpGatewayId}/token-auth/mcp-gateway-token`
+      );
+      return data;
+    },
+    onSuccess: invalidate
+  });
+};
+
+const useRevokeAgentVaultMcpGatewayAccess = (projectId: string) => {
+  const invalidate = useInvalidateMcpGateways(projectId);
+  return useMutation({
+    mutationFn: async (mcpGatewayId: string) => {
+      const { data } = await apiRequest.post<{ mcpGateway: TAgentVaultMcpGateway }>(
+        `/api/v1/agent-vault/mcp-gateways/${mcpGatewayId}/revoke`
+      );
+      return data.mcpGateway;
+    },
+    onSuccess: invalidate
   });
 };
 
@@ -1250,6 +1392,7 @@ export const agentVaultResourcesLive: AgentVaultResourcesAdapter = {
   useRevokeGrants: useRevokeAgentVaultGrants,
 
   useServices: useListAgentVaultServices,
+  useService: useGetAgentVaultService,
   useAllServicesRequiringSetup: useListAllAgentVaultServicesRequiringSetup,
   useCreateService: useCreateAgentVaultService,
   useUpdateService: useUpdateAgentVaultService,
@@ -1302,5 +1445,12 @@ export const agentVaultResourcesLive: AgentVaultResourcesAdapter = {
   useDeleteProxy: useDeleteAgentVaultProxy,
   useRotateProxyToken: useRotateAgentVaultProxyToken,
   useRevokeProxyAccess: useRevokeAgentVaultProxyAccess,
-  useProxyCa: () => useMutation({ mutationFn: fetchAgentVaultProxyCa })
+  useProxyCa: () => useMutation({ mutationFn: fetchAgentVaultProxyCa }),
+
+  useMcpGateways: useListAgentVaultMcpGateways,
+  useCreateMcpGateway: useCreateAgentVaultMcpGateway,
+  useUpdateMcpGateway: useUpdateAgentVaultMcpGateway,
+  useDeleteMcpGateway: useDeleteAgentVaultMcpGateway,
+  useRotateMcpGatewayToken: useRotateAgentVaultMcpGatewayToken,
+  useRevokeMcpGatewayAccess: useRevokeAgentVaultMcpGatewayAccess
 };

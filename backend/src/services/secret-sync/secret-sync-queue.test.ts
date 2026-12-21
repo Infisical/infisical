@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
-import { TableName } from "@app/db/schemas";
+import { FakeAlertLifecycleService } from "@app/domains/platform/alerting/ce/testing/fake-alert-lifecycle-service";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { BadRequestError } from "@app/lib/errors";
 import { recordSecretSyncOutcomeMetric, recordSecretSyncStatusChangeMetric } from "@app/lib/telemetry/metrics";
@@ -28,11 +28,6 @@ vi.mock("@app/lib/telemetry/metrics", async (importOriginal) => ({
   recordSecretSyncStatusChangeMetric: vi.fn()
 }));
 
-vi.mock("@app/services/app-connection/app-connection-fns", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@app/services/app-connection/app-connection-fns")>()),
-  decryptAppConnectionCredentials: vi.fn(async () => ({}))
-}));
-
 vi.mock("@app/services/secret-sync/secret-sync-recursive-fns", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@app/services/secret-sync/secret-sync-recursive-fns")>()),
   buildSyncPayload: vi.fn(async () => ({}))
@@ -55,7 +50,7 @@ vi.mock("@app/services/secret/secret-fns", async (importOriginal) => ({
 }));
 
 const ATTEMPTS = 5;
-const TX = { isTransaction: true };
+const TX = { isTransaction: true, executionPromise: Promise.resolve() };
 // Matches REQUEUE_LIMIT in the queue: at this count a lock failure stops requeueing and fails the sync.
 const REQUEUE_LIMIT = 120;
 const LAST_SYNCED_AT = new Date("2026-10-01T00:00:00.000Z");
@@ -70,6 +65,7 @@ const createHarness = (
   { lockFails = false, staleLoad = false, lock }: { lockFails?: boolean; staleLoad?: boolean; lock?: unknown } = {}
 ) => {
   const handlers = new Map<string, THandler>();
+  const existingSyncIds = new Set<string>();
   const queueService = {
     start: vi.fn((name: string, fn: THandler) => {
       handlers.set(name, fn);
@@ -110,6 +106,7 @@ const createHarness = (
       return { ...state };
     }),
     updateAndReturnIds: vi.fn(async () => [] as string[]),
+    findExistingIds: vi.fn(async (ids: string[]) => ids.filter((id) => existingSyncIds.has(id))),
     transaction: vi.fn(async <T>(callback: (tx: unknown) => Promise<T>) => callback(TX))
   };
   const eventEmitter = {
@@ -117,14 +114,7 @@ const createHarness = (
       async () => undefined
     )
   };
-  const alertService = {
-    deleteAlertsForDeletedResources: vi.fn<
-      (input: { resourceType: string; resourceIds: string[] }, tx?: unknown) => Promise<number>
-    >(async () => 0),
-    findOrphanedResourceIds: vi.fn<
-      (input: { resourceType: string; resourceTable: string; limit: number }) => Promise<string[]>
-    >(async () => [])
-  };
+  const alertLifecycleService = new FakeAlertLifecycleService();
 
   const projectDAL = { findById: vi.fn(async () => undefined) };
   const secretV2BridgeDAL = { invalidateSecretCacheByProjectId: vi.fn(async () => undefined) };
@@ -145,11 +135,12 @@ const createHarness = (
       decrementByOrDelete: vi.fn(async () => 0)
     },
     kmsDataKeyService: { createCipherPairWithDataKey: vi.fn(async () => ({ decryptor: () => Buffer.from("") })) },
+    connectionAccessService: { revealStored: vi.fn(async (stored: object) => ({ ...stored, credentials: {} })) },
     auditLogService: { createAuditLog: vi.fn(async () => undefined) },
     telemetryService: { sendPostHogEvents: vi.fn(async () => undefined) },
     licenseService: new FakeLicenseService(),
     eventEmitter,
-    alertService
+    alertLifecycleService
   } as never);
 
   const runSync = (attempt: number, data: Record<string, unknown> = {}) =>
@@ -177,7 +168,8 @@ const createHarness = (
     secretV2BridgeDAL,
     secretSyncDAL,
     eventEmitter,
-    alertService,
+    alertLifecycleService,
+    existingSyncIds,
     queueService,
     projectDAL,
     inAppNotificationService,
@@ -454,35 +446,42 @@ describe("sync alert cleanup", () => {
     vi.clearAllMocks();
   });
 
-  test("the daily job reaps orphaned sync alerts batch by batch until a batch comes back short", async () => {
-    const { runJob, alertService } = createHarness(healthy);
-    let fullBatch: string[] = [];
-    alertService.findOrphanedResourceIds
-      .mockImplementationOnce(async ({ limit }) => {
-        fullBatch = Array.from({ length: limit }, (_, index) => `deleted-${index}`);
-        return fullBatch;
-      })
-      .mockResolvedValueOnce(["deleted-last"]);
+  test("the daily job pages through the alerts' sync ids and reaps each page's missing syncs", async () => {
+    const { runJob, alertLifecycleService } = createHarness(healthy);
+    const deletedIds = Array.from({ length: 501 }, (_, index) => `deleted-${String(index).padStart(3, "0")}`);
+    alertLifecycleService.seedResourceIds("secret.sync", deletedIds);
 
     await runJob(QueueJobs.DailySecretSyncRetry);
 
-    expect(alertService.findOrphanedResourceIds).toHaveBeenCalledTimes(2);
-    expect(alertService.findOrphanedResourceIds.mock.calls[0][0]).toMatchObject({
-      resourceType: "secret.sync",
-      resourceTable: TableName.SecretSync
-    });
-    expect(alertService.deleteAlertsForDeletedResources.mock.calls).toEqual([
-      [{ resourceType: "secret.sync", resourceIds: fullBatch }],
-      [{ resourceType: "secret.sync", resourceIds: ["deleted-last"] }]
+    expect(alertLifecycleService.resourceIdPages).toEqual([
+      { resourceType: "secret.sync", afterResourceId: undefined, limit: 500 },
+      { resourceType: "secret.sync", afterResourceId: deletedIds[499], limit: 500 }
+    ]);
+    expect(alertLifecycleService.deletedForDeletedResources).toMatchObject([
+      { resourceType: "secret.sync", resourceIds: deletedIds.slice(0, 500) },
+      { resourceType: "secret.sync", resourceIds: [deletedIds[500]] }
+    ]);
+  });
+
+  test("the daily job keeps the alerts of syncs that still exist", async () => {
+    const { runJob, alertLifecycleService, existingSyncIds } = createHarness(healthy);
+    const liveId = "3b6f8f0e-5c0a-4f43-8a3e-9a2b6d1c7e55";
+    existingSyncIds.add(liveId);
+    alertLifecycleService.seedResourceIds("secret.sync", [liveId, "deleted-1"]);
+
+    await runJob(QueueJobs.DailySecretSyncRetry);
+
+    expect(alertLifecycleService.deletedForDeletedResources).toMatchObject([
+      { resourceType: "secret.sync", resourceIds: ["deleted-1"] }
     ]);
   });
 
   test("the daily job deletes nothing when no sync alert is orphaned", async () => {
-    const { runJob, alertService } = createHarness(healthy);
+    const { runJob, alertLifecycleService } = createHarness(healthy);
 
     await runJob(QueueJobs.DailySecretSyncRetry);
 
-    expect(alertService.deleteAlertsForDeletedResources).not.toHaveBeenCalled();
+    expect(alertLifecycleService.deletedForDeletedResources).toHaveLength(0);
   });
 });
 

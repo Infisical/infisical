@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { PkiDiscoveryConfigsSchema, PkiDiscoveryScanHistorySchema } from "@app/db/schemas";
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import {
   DEFAULT_TLS_PORTS,
@@ -17,12 +18,11 @@ import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { openApiHidden, slugSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { pkiDescriptionSchema } from "@app/services/certificate-common/certificate-constants";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 const DiscoveryConnectionsSchema = z
-  .array(z.object({ id: z.string().uuid(), name: z.string(), app: z.nativeEnum(AppConnection) }))
+  .array(z.object({ id: z.string().uuid(), name: z.string(), app: z.nativeEnum(AppConnectionProvider) }))
   .optional();
 
 export const registerPkiDiscoveryRouter = async (server: FastifyZodProvider) => {

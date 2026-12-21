@@ -7,6 +7,7 @@ import {
   RuleViolationError
 } from "@app/domains/lib/errors";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
+import { ResourceLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermissionRelayActions,
   OrgPermissionSubjects,
@@ -77,7 +78,8 @@ export class RelayService implements TRelayService {
     private readonly orgPermissionService: TOrgPermissionService,
     private readonly resourceAuthMethodService: TResourceAuthMethodService,
     private readonly relayProbeClient: TRelayProbeClient,
-    private readonly hostValidationClient: THostValidationClient
+    private readonly hostValidationClient: THostValidationClient,
+    private readonly licenseService: TLicenseService
   ) {}
 
   async registerRelay({
@@ -145,9 +147,18 @@ export class RelayService implements TRelayService {
 
     await this.hostValidationClient.assertRelayHostValid(host);
 
+    const limits = await this.licenseService.getResourceLimits(actor.org.id);
     const relay = Relay.create({ name, host, orgId: actor.org.id });
     const resource = { type: ResourceType.Relay, id: relay.id };
     await this.transactionRunner.run(async ({ stores, tx }) => {
+      if (limits.max(ResourceLimit.RelaysPerOrg) !== null) {
+        limits.assertWithin({
+          limit: ResourceLimit.RelaysPerOrg,
+          used: await stores.relayStore.countInOrgTree(actor.org.rootOrgId),
+          describe: (max) =>
+            `Your organization and its sub-organizations already have the maximum of ${max} relays. Delete relays you no longer use before creating another.`
+        });
+      }
       await stores.relayStore.insert(relay);
       await this.resourceAuthMethodService.within(tx).bind({ resource, authMethod });
     });

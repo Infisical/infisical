@@ -7,6 +7,7 @@ import { TApplicationPermissionService } from "@app/domains/certificates/cert-ma
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
+import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import {
   ProjectPermissionCertificateProfileActions,
   ProjectPermissionSub,
@@ -18,6 +19,7 @@ import { isPqcAlgorithm } from "@app/lib/crypto/pqc/pqc-utils";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { ms } from "@app/lib/ms";
+import { getResourceLimits, TResourceLimits } from "@app/lib/resource-limits";
 import { TApprovalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
 import { CertRequestPolicyOperation } from "@app/services/approval-policy/approval-policy-enums";
 import { TApprovalPolicyServiceFactory } from "@app/services/approval-policy/approval-policy-service";
@@ -46,11 +48,18 @@ import {
 } from "@app/services/certificate-common/certificate-change-attribution";
 import {
   assertCompositeCsrSignature,
+  extractCsrEncodedNames,
+  extractEncodedNames,
   extractSubjectAltNames,
   parseCsr
 } from "@app/services/certificate-common/certificate-csr-utils";
 import { certificateNotFoundError } from "@app/services/certificate-common/certificate-errors";
 import { TResolvedCustomExtension } from "@app/services/certificate-common/certificate-extension-fns";
+import {
+  toAsciiDomainComponents,
+  toAsciiNameFields,
+  toAsciiSans
+} from "@app/services/certificate-common/certificate-idn-fns";
 import { assertPkiResourceInActorOrg } from "@app/services/certificate-common/pki-org-scope-fns";
 import { describePolicyViolations } from "@app/services/certificate-policy/certificate-policy-fns";
 import { TCertificatePolicyServiceFactory } from "@app/services/certificate-policy/certificate-policy-service";
@@ -79,7 +88,6 @@ import {
 import { TCertificateSecretDALFactory } from "@app/services/certificate/certificate-secret-dal";
 import { CertKeyAlgorithm, CertSignatureAlgorithm, CertStatus } from "@app/services/certificate/certificate-types";
 import { TApiEnrollmentConfigDALFactory } from "@app/services/enrollment-config/api-enrollment-config-dal";
-import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { TPkiAlertV2QueueServiceFactory } from "@app/services/pki-alert-v2/pki-alert-v2-queue";
 import { PkiAlertEventType } from "@app/services/pki-alert-v2/pki-alert-v2-types";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
@@ -111,7 +119,12 @@ import {
   assertCanRevokeCertificate,
   TCertificateIssuanceCaller
 } from "../certificate-common/certificate-permission-fns";
-import { TCertificateQuotaDeps } from "../certificate-common/certificate-quota-fns";
+import {
+  assertCertificatesPerApplicationLimit,
+  assertPendingCertificateRequestsLimit,
+  isLiveCertificate,
+  TCertificateQuotaDeps
+} from "../certificate-common/certificate-quota-fns";
 import { buildCertificateQuotaKey } from "../certificate-common/certificate-quota-key";
 import {
   assertKeyIssuable,
@@ -124,7 +137,7 @@ import {
   validatePqcLicense
 } from "../certificate-common/certificate-utils";
 import { CertificateReissueMap, getExternalMetadataRenewalTtl } from "../certificate-common/external-metadata-schemas";
-import { TCertificateRequest } from "../certificate-policy/certificate-policy-types";
+import { TCertificateRequest, TEncodedRequestNames } from "../certificate-policy/certificate-policy-types";
 import {
   assertNoRenewalAwaitingApproval,
   holdCertificateRequestForApproval,
@@ -204,6 +217,8 @@ type TCertificateRenewalServiceFactoryDep = {
     | "getOriginatingRequestByCertId"
     | "hasRenewalAwaitingApproval"
     | "canRenewFromCsr"
+    | "countByApplication"
+    | "countByProfileWithoutApplication"
   >;
   certificateBodyDAL: Pick<TCertificateBodyDALFactory, "create" | "findOne">;
   certificateSecretDAL: Pick<TCertificateSecretDALFactory, "findOne" | "create">;
@@ -223,7 +238,7 @@ type TCertificateRenewalServiceFactoryDep = {
   certificateRequestService: Pick<TCertificateRequestServiceFactory, "createCertificateRequest">;
   certificateRequestDAL: Pick<
     TCertificateRequestDALFactory,
-    "attachCertificate" | "transitionFromPending" | "updateById" | "findById"
+    "attachCertificate" | "transitionFromPending" | "updateById" | "findById" | "countPendingInOrgTree"
   >;
   resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "insertMany" | "delete" | "find">;
   pkiAlertV2Queue?: Pick<TPkiAlertV2QueueServiceFactory, "queueCertificateEvent">;
@@ -243,7 +258,7 @@ type TCertificateRenewalServiceFactoryDep = {
   approvalPolicyService: Pick<TApprovalPolicyServiceFactory, "matchPolicy" | "createRequestFromPolicy">;
   approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "findStepsByPolicyId">;
   userDAL: Pick<TUserDALFactory, "findById">;
-  identityDAL: Pick<TIdentityDALFactory, "findById">;
+  machineIdentityService: Pick<TIdentityService, "findById">;
 };
 
 // An imported or discovered certificate was never reviewed by Infisical, so every renewal of it is held.
@@ -266,11 +281,33 @@ const getSelfSignedSignatureForKey = (keyAlgorithm: CertKeyAlgorithm) => {
 class RenewalBlockedError extends BadRequestError {
   readonly renewalError: string;
 
-  constructor(renewalError: string) {
-    super({ message: renewalError });
+  constructor(renewalError: string, cause?: Pick<BadRequestError, "name" | "details">) {
+    super({ message: renewalError, name: cause?.name, details: cause?.details });
     this.renewalError = renewalError;
   }
 }
+
+// Names stored on the certificate or its stored CSR fail the same way on every attempt, so automatic
+// renewal records the error instead of retrying them daily.
+const blockRenewalOnNameError = <T>(readNames: () => T): T => {
+  try {
+    return readNames();
+  } catch (err) {
+    if (err instanceof BadRequestError && !(err instanceof RenewalBlockedError)) {
+      throw new RenewalBlockedError(err.message);
+    }
+    throw err;
+  }
+};
+
+const convertStoredNames = <T>(names: T, toAscii: (stored: T) => T): { names: T; error?: BadRequestError } => {
+  try {
+    return { names: toAscii(names) };
+  } catch (err) {
+    if (err instanceof BadRequestError) return { names, error: err };
+    throw err;
+  }
+};
 
 type TRenewalActor = {
   actor: ActorType;
@@ -340,7 +377,7 @@ export const certificateRenewalServiceFactory = ({
   approvalPolicyService,
   approvalPolicyDAL,
   userDAL,
-  identityDAL
+  machineIdentityService
 }: TCertificateRenewalServiceFactoryDep) => {
   const $openRenewalRequest = async (
     request: Parameters<TCertificateRequestServiceFactory["createCertificateRequest"]>[0],
@@ -650,7 +687,6 @@ export const certificateRenewalServiceFactory = ({
         subjectOverride,
         customExtensions: resolvedCustomExtensions,
         commonName: certificateRequest.commonName,
-        altNames: isCsrAuthoritative ? undefined : requestedAltNames.map((san) => san.value).join(","),
         altNameEntries,
         basicConstraints: caBasicConstraints,
         pathLength: certificateRequest.basicConstraints?.pathLength,
@@ -844,18 +880,22 @@ export const certificateRenewalServiceFactory = ({
     const profile = certificate.profileId
       ? await certificateProfileDAL.findByIdWithConfigs(certificate.profileId)
       : undefined;
-    if (!profile) return [];
+    const noNames = { altNames: [], encodedAltNames: [] };
+    if (!profile) return noNames;
     if (!internal && actor) {
       await $authorizeRenewal({ originalCert: certificate, profile, actor, isEditingCertificate });
     }
 
-    if (!encryptedCertificate) return [];
+    if (!encryptedCertificate) return noNames;
     const kmsDecryptor = await kmsKeyService.decryptWithKmsKey({
       kmsId: await kmsDataKeyService.getProjectCertificateKmsKeyId(certificate.projectId)
     });
     const x509Certificate = new x509.X509Certificate(await kmsDecryptor({ cipherTextBlob: encryptedCertificate }));
     const sanExtension = x509Certificate.getExtension("2.5.29.17");
-    return sanExtension ? extractSubjectAltNames(sanExtension.value) : [];
+    return {
+      altNames: sanExtension ? extractSubjectAltNames(sanExtension.value) : [],
+      encodedAltNames: extractEncodedNames(x509Certificate).subjectAlternativeNames
+    };
   };
 
   const $resolveRenewalIssuer = async (
@@ -917,6 +957,7 @@ export const certificateRenewalServiceFactory = ({
     isStoredCsr,
     issuedFrom,
     attributes,
+    encodedNames,
     keySource,
     originalSignatureAlgorithm,
     originalKeyAlgorithm,
@@ -930,6 +971,7 @@ export const certificateRenewalServiceFactory = ({
     isStoredCsr: boolean;
     issuedFrom: TOriginatingCertificateRequest;
     attributes?: TRenewCertificateDTO["attributes"];
+    encodedNames?: TEncodedRequestNames;
     keySource: CertificateRenewalKeySource;
     originalSignatureAlgorithm?: CertSignatureAlgorithm;
     originalKeyAlgorithm?: CertKeyAlgorithm;
@@ -944,13 +986,21 @@ export const certificateRenewalServiceFactory = ({
 
     const requested = issuedFrom.exists ? issuedFrom : null;
 
-    const requestedAltNames = resolveRenewalAltNames(issuedFrom, originalCert.altNames);
+    // Names stored before they were written in punycode are converted, as a new request's would be.
+    // One that can't be is kept as stored and blocks the renewal only if the renewal still carries it.
+    const subject = resolveRenewalSubject(issuedFrom, originalCert);
+    const storedAltNames = convertStoredNames(resolveRenewalAltNames(issuedFrom, originalCert.altNames), toAsciiSans);
+    const storedDomainComponents = convertStoredNames(
+      subject.domainComponents,
+      (domainComponents) => domainComponents && toAsciiDomainComponents(domainComponents)
+    );
 
     const originalRequest: TCertificateRequest = {
       commonName: requested?.commonName || originalCert.commonName || undefined,
-      ...resolveRenewalSubject(issuedFrom, originalCert),
+      ...subject,
+      domainComponents: storedDomainComponents.names,
       ...resolveRenewalUsages(issuedFrom, originalCert),
-      subjectAlternativeNames: requestedAltNames,
+      subjectAlternativeNames: storedAltNames.names,
       validity: { ttl: originalTtl },
       signatureAlgorithm: originalSignatureAlgorithm,
       keyAlgorithm: originalKeyAlgorithm,
@@ -978,6 +1028,14 @@ export const certificateRenewalServiceFactory = ({
             (isStoredCsr ? storedCsrCustomExtensions : (csrRenewalRequest.customExtensions ?? carriedCustomExtensions))
         }
       : buildRenewalCertificateRequest({ original: originalRequest, attributes });
+
+    const carriedNameError =
+      !csrRenewalRequest &&
+      ((attributes?.altNames === undefined && storedAltNames.error) ||
+        (attributes?.domainComponents === undefined && storedDomainComponents.error));
+    if (carriedNameError) {
+      throw new RenewalBlockedError(carriedNameError.message);
+    }
 
     if (
       keySource === CertificateRenewalKeySource.Reuse &&
@@ -1010,7 +1068,9 @@ export const certificateRenewalServiceFactory = ({
       validity: { ttl }
     };
 
-    const validationResult = certificatePolicyService.validateRequestAgainstPolicy(policy, certificateRequest);
+    const validationResult = certificatePolicyService.validateRequestAgainstPolicy(policy, certificateRequest, {
+      encodedNames
+    });
     if (!validationResult.isValid) {
       throw new RenewalBlockedError(describePolicyViolations(validationResult.errors));
     }
@@ -1439,6 +1499,27 @@ export const certificateRenewalServiceFactory = ({
     });
   };
 
+  const $assertRenewalOfNonLiveCertificateWithinLimit = async (
+    originalCert: TCertificates,
+    resourceLimits: TResourceLimits,
+    tx: Knex
+  ) => {
+    if (isLiveCertificate(originalCert)) return;
+    try {
+      await assertCertificatesPerApplicationLimit({
+        resourceLimits,
+        certificateDAL,
+        projectId: originalCert.projectId,
+        applicationId: originalCert.applicationId,
+        profileId: originalCert.profileId,
+        tx
+      });
+    } catch (err) {
+      if (err instanceof BadRequestError) throw new RenewalBlockedError(err.message, err);
+      throw err;
+    }
+  };
+
   // Callers read this after the renewal has committed, and the name only labels the result, so a failed read
   // mustn't turn a finished renewal into an error.
   const $resolveApplicationName = async (applicationId?: string | null) => {
@@ -1471,7 +1552,8 @@ export const certificateRenewalServiceFactory = ({
       effectiveKeyAlgorithm,
       effectiveSignatureAlgorithm,
       ttl,
-      resolvedCustomExtensions
+      resolvedCustomExtensions,
+      resourceLimits
     }: {
       approval: {
         policy: TCertificateRequestApprovalPolicy;
@@ -1494,6 +1576,7 @@ export const certificateRenewalServiceFactory = ({
       effectiveSignatureAlgorithm: CertSignatureAlgorithm;
       ttl: string;
       resolvedCustomExtensions?: TResolvedCustomExtension[];
+      resourceLimits: TResourceLimits;
     },
     tx: Knex
   ) => {
@@ -1572,6 +1655,7 @@ export const certificateRenewalServiceFactory = ({
           name: approval.requester.requesterName,
           email: approval.requester.requesterEmail
         },
+        resourceLimits,
         tx
       }
     );
@@ -1622,7 +1706,7 @@ export const certificateRenewalServiceFactory = ({
     removeRootsFromChain,
     renewalKeySource: requestedKeySource,
     csr: requestedCsr,
-    attributes,
+    attributes: requestedAttributes,
     externalConfiguration,
     approvedRenewal
   }: TRenewCertificateInput & {
@@ -1641,14 +1725,20 @@ export const certificateRenewalServiceFactory = ({
       actorName: null
     };
     if (approvedRenewal) {
-      platformRequestedBy = await toStoredCertificateChange({ userDAL, identityDAL }, approvedRenewal.requestedBy);
+      platformRequestedBy = await toStoredCertificateChange(
+        { userDAL, machineIdentityService },
+        approvedRenewal.requestedBy
+      );
     }
     const actorCtx: TRenewalActor = actor
       ? {
           actor: actor.principal.type,
           actorId: actor.principal.id,
           actorOrgId: actor.org.id,
-          requestedBy: await toStoredCertificateChange({ userDAL, identityDAL }, attributeChangeToActor(actor))
+          requestedBy: await toStoredCertificateChange(
+            { userDAL, machineIdentityService },
+            attributeChangeToActor(actor)
+          )
         }
       : {
           actor: ActorType.PLATFORM,
@@ -1656,6 +1746,7 @@ export const certificateRenewalServiceFactory = ({
           actorOrgId: organizationId ?? "",
           requestedBy: platformRequestedBy
         };
+    const attributes = requestedAttributes && toAsciiNameFields(requestedAttributes);
     const callerKeySource = resolveRenewalKeySource({ renewalKeySource: requestedKeySource, csr: requestedCsr });
     let keySource = callerKeySource;
     let csr = requestedCsr;
@@ -1685,6 +1776,9 @@ export const certificateRenewalServiceFactory = ({
       commonName: null,
       altNames: null
     };
+    let issuedEncodedAltNames: TEncodedRequestNames["subjectAlternativeNames"] = [];
+    // Raised only once the caller is authorized, since it can quote a stored name.
+    let issuedAltNamesError: BadRequestError | undefined;
     if (
       keySource === CertificateRenewalKeySource.Reuse &&
       !(await certificateSecretDAL.findOne({ certId: certificateId }))
@@ -1693,20 +1787,26 @@ export const certificateRenewalServiceFactory = ({
       const importedBody = originatingRequest.csr ? null : await certificateBodyDAL.findOne({ certId: certificateId });
       const storedCsr = originatingRequest.csr ?? importedBody?.importedCsr ?? null;
       if (storedCsr) {
+        const importedNames = originatingRequest.exists
+          ? null
+          : await $readImportedCertificateAltNames({
+              certificate: certForLicenseChecks,
+              encryptedCertificate: importedBody?.encryptedCertificate,
+              actor,
+              isEditingCertificate,
+              internal
+            });
+        const storedAltNames = importedNames
+          ? null
+          : convertStoredNames(resolveRenewalAltNames(originatingRequest, certForLicenseChecks.altNames), toAsciiSans);
+        issuedAltNamesError = storedAltNames?.error;
         issuedNames = {
           commonName: originatingRequest.exists
             ? originatingRequest.commonName
             : certForLicenseChecks.commonName || null,
-          altNames: originatingRequest.exists
-            ? resolveRenewalAltNames(originatingRequest, certForLicenseChecks.altNames)
-            : await $readImportedCertificateAltNames({
-                certificate: certForLicenseChecks,
-                encryptedCertificate: importedBody?.encryptedCertificate,
-                actor,
-                isEditingCertificate,
-                internal
-              })
+          altNames: storedAltNames ? storedAltNames.names : (importedNames?.altNames ?? null)
         };
+        issuedEncodedAltNames = importedNames?.encodedAltNames ?? [];
         keySource = CertificateRenewalKeySource.Csr;
         csr = storedCsr;
         isStoredCsr = true;
@@ -1732,11 +1832,18 @@ export const certificateRenewalServiceFactory = ({
       const renewalCaId = renewalProfile?.caId || certForLicenseChecks.caId;
       const renewalCa = renewalCaId ? await certificateAuthorityDAL.findByIdWithAssociatedCa(renewalCaId) : undefined;
       checkedRenewalCaId = renewalCaId ?? null;
-      if (caSignsCsrAsSent(renewalCa?.externalCa?.type as CaType | undefined)) csrRenewalRequest = csrNamesRequest;
+      if (caSignsCsrAsSent(renewalCa?.externalCa?.type as CaType | undefined)) {
+        csrRenewalRequest = csrNamesRequest;
+        issuedEncodedAltNames = [];
+        issuedAltNamesError = undefined;
+      }
     }
 
     await $assertRequestedAlgorithmsLicensed({ originalCert: certForLicenseChecks, csrRenewalRequest, attributes });
     const quotaUsage = await $assertRenewalQuota({ originalCert: certForLicenseChecks, csrRenewalRequest, attributes });
+    const certificateProject = await projectDAL.findById(certForLicenseChecks.projectId);
+    if (!certificateProject) throw certificateNotFoundError({ id: certificateId });
+    const resourceLimits = await getResourceLimits(licenseService, certificateProject.orgId);
 
     const approvalPolicy = approvedRenewal
       ? null
@@ -1770,6 +1877,11 @@ export const certificateRenewalServiceFactory = ({
             : await $authorizeRenewal({ originalCert, profile, actor, isEditingCertificate }, tx);
 
         assertCertificateNotDeleted(originalCert);
+        await $assertRenewalOfNonLiveCertificateWithinLimit(originalCert, resourceLimits, tx);
+
+        if (issuedAltNamesError) {
+          throw new RenewalBlockedError(issuedAltNamesError.message);
+        }
 
         const { issuerType, ca, caType, policy } = await $resolveRenewalIssuer(
           {
@@ -1808,6 +1920,10 @@ export const certificateRenewalServiceFactory = ({
           });
         }
 
+        // A renewal that keeps an imported certificate's names checks the types that certificate encodes too.
+        const renewalCsr = keySource === CertificateRenewalKeySource.Csr ? csr : undefined;
+        const readCsrEncodedNames = () => (renewalCsr ? extractCsrEncodedNames(renewalCsr) : undefined);
+        const csrEncodedNames = isStoredCsr ? blockRenewalOnNameError(readCsrEncodedNames) : readCsrEncodedNames();
         const { certificateRequest, replayedRequest, ttl, resolvedCustomExtensions } = $buildValidatedRenewalRequest({
           originalCert,
           policy,
@@ -1816,6 +1932,10 @@ export const certificateRenewalServiceFactory = ({
           isStoredCsr,
           issuedFrom: originatingRequest,
           attributes,
+          encodedNames: csrEncodedNames && {
+            ...csrEncodedNames,
+            subjectAlternativeNames: [...csrEncodedNames.subjectAlternativeNames, ...issuedEncodedAltNames]
+          },
           keySource,
           originalSignatureAlgorithm,
           originalKeyAlgorithm,
@@ -1972,7 +2092,8 @@ export const certificateRenewalServiceFactory = ({
               effectiveKeyAlgorithm,
               effectiveSignatureAlgorithm,
               ttl,
-              resolvedCustomExtensions
+              resolvedCustomExtensions,
+              resourceLimits
             },
             tx
           );
@@ -1991,7 +2112,10 @@ export const certificateRenewalServiceFactory = ({
           return {
             renewalMode: CertificateRenewalMode.KeyPreserving as const,
             resolvedCustomExtensions,
-            altNameEntries: isStoredCsr ? certificateRequest.subjectAlternativeNames : undefined,
+            altNameEntries:
+              isStoredCsr || keySource === CertificateRenewalKeySource.Reuse
+                ? certificateRequest.subjectAlternativeNames
+                : undefined,
             keySource,
             csr,
             ca,
@@ -2034,6 +2158,14 @@ export const certificateRenewalServiceFactory = ({
             };
           }
           if (caType && caSupportsCapability(caType, CaCapability.RENEW_CERTIFICATES)) {
+            if (!approvedCertificateRequestId) {
+              await assertPendingCertificateRequestsLimit({
+                resourceLimits,
+                certificateRequestDAL,
+                orgId: certificateProject.orgId,
+                tx
+              });
+            }
             return {
               renewalMode: CertificateRenewalMode.ExternalCa as const,
               ca,

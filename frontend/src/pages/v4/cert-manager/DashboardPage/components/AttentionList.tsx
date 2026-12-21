@@ -55,7 +55,7 @@ const attentionItems = (stats: TDashboardStats): AttentionItem[] => {
 };
 
 export const AttentionList = ({ stats }: { stats: TDashboardStats }) => {
-  const { orgId } = useParams({ from: "/v4/organizations/$orgId" });
+  const { orgId } = useParams({ from: "/organizations/$orgId" });
   const items = attentionItems(stats);
 
   if (items.length === 0)

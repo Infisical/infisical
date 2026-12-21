@@ -1,5 +1,6 @@
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TPamPermissionService } from "@app/domains/pam/pam/ce/module";
+import { TAlertRecipientService } from "@app/domains/platform/alerting/ce/module";
 import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import {
   clearPersonalValuesInOrgs,
@@ -9,7 +10,6 @@ import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
 import { TPamAccountDALFactory } from "@app/ee/services/pam-account/pam-account-dal";
 import { terminatePamSessionsLosingGroupAccess } from "@app/ee/services/pam-session/pam-session-access-fns";
 import { TPamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
-import { TAlertChannelRecipientDALFactory } from "@app/services/alert/alert-channel-recipient-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { groupExitConsumerFactory, TOrgAccessLockDeps, withOrgAccessLocks } from "./group-exit-consumer";
@@ -65,19 +65,21 @@ export const groupExitAgentVaultCleanupConsumerFactory = (
     }
   });
 
-export const groupExitAlertRecipientCleanupConsumerFactory = (
-  deps: TOrgAccessLockDeps & {
-    alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "pruneOutOfScopeRecipients">;
-  }
-) =>
+export type TAlertRecipientCleanupDeps = TOrgAccessLockDeps & {
+  alertRecipientService: Pick<TAlertRecipientService, "within">;
+};
+
+export const pruneAlertRecipientsInOrg = async (deps: TAlertRecipientCleanupDeps, orgId: string, userIds: string[]) => {
+  if (!userIds.length) return;
+  await withOrgAccessLocks(deps, { orgId, actorIds: userIds }, (tx) =>
+    deps.alertRecipientService.within(sealKnexTransaction(tx)).pruneOutOfScope({ userIds })
+  );
+};
+
+export const groupExitAlertRecipientCleanupConsumerFactory = (deps: TAlertRecipientCleanupDeps) =>
   groupExitConsumerFactory({
     name: GROUP_EXIT_ALERT_RECIPIENT_CLEANUP_CONSUMER,
-    cleanupOrg: async (orgId, { userIds }) => {
-      if (!userIds.length) return;
-      await withOrgAccessLocks(deps, { orgId, actorIds: userIds }, (tx) =>
-        deps.alertChannelRecipientDAL.pruneOutOfScopeRecipients({ userIds }, tx)
-      );
-    }
+    cleanupOrg: (orgId, { userIds }) => pruneAlertRecipientsInOrg(deps, orgId, userIds)
   });
 
 // Neither the gateway nor web access re-checks a running session, so a member who lost LaunchSessions with the group

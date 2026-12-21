@@ -55,6 +55,29 @@ outside `src/domains` reach it.
     working) and answers a 404 when nothing was deleted.
   - A service never records audit: `exchangeSubjectToken` returns what the token exchange audit event records, and the
     router records it once the token is issued.
+- **Resources products serve** (`oauthResourceService`, `services/oauth-resources/`). A product outside the domains can
+  serve its own resource (RFC 8707) through this server; Agent Vault's MCP gateways do (`OauthProductResource` in
+  `@app/lib/auth/oauth`). The core `/authorize` and consent page serve only Infisical's MCP server and refuse any other
+  resource. The product publishes its own authorization server entry (RFC 8414 metadata and its own `/authorize`) that
+  names this server's token endpoint, resolves and checks the resource itself, then calls
+  `authorizeResourceConsent`, which requires PKCE, runs the same consent checks as core
+  (`helpers/consent-standing.ts`) and gives the sign-in its own session, recorded in `oauth_authorizations` with the
+  product's kind. The MCP connections list filters on `mcp`, so these rows never show there.
+  - The product's own record is written by `recordSignIn`, after the session commits and before a code is issued. It
+    runs in the product's transaction, not this domain's, so a throw is undone by revoking the session; nothing can use
+    the session in between because no code exists yet. Never hand this domain's transaction to a product.
+  - The code carries `resourceKind` and the tokens `oauthResourceKind` (signed by `issueDelegatedTokens`), with `aud`
+    the canonical resource URL (`canonicalizeOauthResourceUrl`). `inject-identity.ts` refuses a token with that claim
+    everywhere, so `verifyResourceAccessToken` is the only way to accept one. It checks the claims, the session and its
+    recorded grant (replica, then primary for a sign-in a moment old) and the org's sign-in policy for the token's
+    user, since the product's request authenticated as something else. The caller applies the blocklist (EE) and marks
+    the session used.
+  - A product registers one `TOauthResourceProvider` per kind with `registerProvider`, from `server/routes/index.ts`
+    after its services are built. `refreshTokens` asks its `checkRefresh` before each refresh: a refusal revokes the
+    session, a thrown error fails only that refresh. Which kind a refreshed session has comes from its recorded grant,
+    never the token's claims, because a pod from before the claim existed re-signs tokens without it. Only a token
+    that could be a product's (the claim, or an `aud` that is not the MCP endpoint) costs that read, so core's own
+    tokens refresh with the queries they always had.
 - **Routers** (`router/`): `registerOauthRouter` (`/api/v1/oauth/*`, registered in `server/routes/v1/index.ts`) and
   `registerOauthServerMetadataRouter` (RFC 8414 metadata, in `server/routes/api-routes.ts`), and
   `registerMcpConnectionRouter` (`GET` and `DELETE /api/v1/organization/mcp-connections`, registered in the org router

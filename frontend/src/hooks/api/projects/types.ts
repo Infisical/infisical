@@ -14,7 +14,8 @@ export enum ProjectType {
   KMS = "kms",
   SecretScanning = "secret-scanning",
   PAM = "pam",
-  AgentVault = "agent-vault"
+  AgentVault = "agent-vault",
+  InfraManager = "infra-management"
 }
 
 export enum ProjectUserMembershipTemporaryMode {

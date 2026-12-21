@@ -144,38 +144,47 @@ describe("listing internal certificate authorities", () => {
 });
 
 describe("deleteCaAndReleaseExternalKey", () => {
-  const TX = { raw: vi.fn(async () => undefined) };
-  const run = async (deletedRows: unknown[], remainingCa: unknown = { id: CA_ID }, orphanedAlertIds: string[] = []) => {
+  // sealKnexTransaction accepts only a Knex transaction, which it recognizes by executionPromise.
+  const TX = { raw: vi.fn(async () => undefined), executionPromise: Promise.resolve() };
+  const OTHER_CA_ID = "5d1c7f2e-8a3b-4c6d-9e0f-1a2b3c4d5e6f";
+  const run = async (
+    deletedRows: unknown[],
+    remainingCa: unknown = { id: CA_ID },
+    alerts: { id: string; condition: unknown }[] = [],
+    liveCaIds: string[] = []
+  ) => {
     const actual = await vi.importActual<typeof import("./certificate-authority-fns")>("./certificate-authority-fns");
     const releaseKeys = vi.fn();
     const deleteCa = vi.fn(async () => deletedRows);
-    const findAlertIdsTargetingOnlyCaForUpdate = vi.fn(async () => orphanedAlertIds);
-    const deleteAlertsByIds = vi.fn(async () => orphanedAlertIds.length);
+    const findCas = vi.fn(async () => liveCaIds.map((id) => ({ id })));
+    const listAlertsForResourceTypeForUpdate = vi.fn(async () => alerts);
+    const deleteAlertsByIds = vi.fn(async (ids: string[]) => ids.length);
+    const within = vi.fn(() => ({ listAlertsForResourceTypeForUpdate, deleteAlertsByIds }));
     const result = actual.deleteCaAndReleaseExternalKey({
       caId: CA_ID,
       caName: "root-ca",
       projectId: "project-1",
       certificateAuthorityDAL: {
         delete: deleteCa,
+        find: findCas,
         findById: vi.fn(async () => remainingCa),
         primaryNode: vi.fn(() => PRIMARY),
         transaction: vi.fn(async (cb: (tx: unknown) => unknown) => cb(TX))
       },
       certificateAuthoritySecretDAL: { findOne: vi.fn(async () => undefined), primaryNode: vi.fn() },
       caKeySourceService: { describeKey: vi.fn(async () => ({})), prepareKeyReleases: vi.fn(async () => releaseKeys) },
-      certManagerCaAlertDAL: { findAlertIdsTargetingOnlyCaForUpdate },
-      alertService: { deleteAlertsByIds }
+      alertLifecycleService: { within }
     } as never);
-    return { result, releaseKeys, deleteCa, findAlertIdsTargetingOnlyCaForUpdate, deleteAlertsByIds };
+    return { result, releaseKeys, deleteCa, findCas, within, listAlertsForResourceTypeForUpdate, deleteAlertsByIds };
   };
 
   test("refuses when protection was turned on after the check, and keeps the key and the CA's alerts", async () => {
-    const { result, releaseKeys, deleteCa, deleteAlertsByIds } = await run([]);
+    const { result, releaseKeys, deleteCa, within } = await run([]);
 
     await expect(result).rejects.toThrow('Certificate authority "root-ca" has delete protection enabled');
     expect(deleteCa).toHaveBeenCalledWith({ id: CA_ID, hasDeleteProtection: false }, TX);
     expect(releaseKeys).not.toHaveBeenCalled();
-    expect(deleteAlertsByIds).not.toHaveBeenCalled();
+    expect(within).not.toHaveBeenCalled();
   });
 
   test("reports a CA another request already deleted as not found and keeps the key", async () => {
@@ -193,15 +202,26 @@ describe("deleteCaAndReleaseExternalKey", () => {
   });
 
   test("deletes, in the delete transaction, the CA alerts this CA was the last live CA of", async () => {
-    const { result, findAlertIdsTargetingOnlyCaForUpdate, deleteAlertsByIds } = await run([{ id: CA_ID }], undefined, [
-      "alert-1"
-    ]);
+    const { result, findCas, listAlertsForResourceTypeForUpdate, deleteAlertsByIds } = await run(
+      [{ id: CA_ID }],
+      undefined,
+      [
+        { id: "sole", condition: { alertBefore: "30d", caIds: [CA_ID.toUpperCase()] } },
+        { id: "other-live", condition: { alertBefore: "30d", caIds: [CA_ID, OTHER_CA_ID] } },
+        { id: "unrelated", condition: { alertBefore: "30d", caIds: [OTHER_CA_ID] } }
+      ],
+      [OTHER_CA_ID]
+    );
 
     await result;
     expect(TX.raw).toHaveBeenCalledWith("SELECT pg_advisory_xact_lock(?)", [
       PgSqlLock.DeleteCertificateAuthority("project-1")
     ]);
-    expect(findAlertIdsTargetingOnlyCaForUpdate).toHaveBeenCalledWith({ projectId: "project-1", caId: CA_ID }, TX);
-    expect(deleteAlertsByIds).toHaveBeenCalledWith(["alert-1"], TX);
+    expect(listAlertsForResourceTypeForUpdate).toHaveBeenCalledWith({
+      resourceType: "cert-manager.certificate-authority",
+      projectId: "project-1"
+    });
+    expect(findCas).toHaveBeenCalledWith({ projectId: "project-1", $in: { id: [OTHER_CA_ID] } }, { tx: TX });
+    expect(deleteAlertsByIds).toHaveBeenCalledWith(["sole"]);
   });
 });

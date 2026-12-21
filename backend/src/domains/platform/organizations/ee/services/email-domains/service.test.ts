@@ -164,6 +164,61 @@ describe("EmailDomainService.createEmailDomain", () => {
     );
     expect(contested.status).toBe(EmailDomainStatus.Pending);
   });
+
+  describe("email domains per org cap", () => {
+    const seedDomain = (store: InMemoryEmailDomainStore, orgId: string, domain: string) => {
+      const record = EmailDomain.create({ orgId, domain }).toJSON();
+      store.rows.set(record.id, record);
+    };
+
+    test("should refuse a domain past the cap counted across the org and its sub-orgs, pending or verified", async () => {
+      // Setup
+      const { service, store, actor, org, licenseService } = await arrange();
+      licenseService.setPlan(org.id, { samlSSO: true, platformEmailDomainsPerOrgLimit: 2 });
+      const subOrgId = randomUUID();
+      store.placeOrg(subOrgId, org.id);
+      seedDomain(store, org.id, "one.com");
+      const verified = EmailDomain.create({ orgId: subOrgId, domain: "two.com" }).toJSON();
+      store.rows.set(verified.id, { ...verified, status: EmailDomainStatus.Verified });
+
+      // Action
+      const result = service.createEmailDomain({ actor: actor(), domain: "three.com" });
+
+      // Assert
+      await expect(result).rejects.toMatchObject({
+        name: "ResourceLimitExceeded",
+        message:
+          "Your organization and its sub-organizations already have the maximum of 2 email domains. Delete email domains you no longer use before adding another."
+      });
+      expect(store.rows.size).toBe(2);
+    });
+
+    test("should allow a domain up to the cap, ignoring other orgs' domains", async () => {
+      // Setup
+      const { service, store, actor, org, licenseService, otherOrgDomain } = await arrange();
+      licenseService.setPlan(org.id, { samlSSO: true, platformEmailDomainsPerOrgLimit: 2 });
+      seedDomain(store, org.id, "one.com");
+      otherOrgDomain("other.com", EmailDomainStatus.Pending);
+
+      // Action
+      const created = await service.createEmailDomain({ actor: actor(), domain: "two.com" });
+
+      // Assert
+      expect(created.domain).toBe("two.com");
+    });
+
+    test("should skip the count when the plan has no cap", async () => {
+      // Setup
+      const { service, store, actor } = await arrange();
+      const count = vi.spyOn(store, "countInOrgTree");
+
+      // Action
+      await service.createEmailDomain({ actor: actor(), domain: "example.com" });
+
+      // Assert
+      expect(count).not.toHaveBeenCalled();
+    });
+  });
 });
 
 describe("EmailDomainService.verifyEmailDomain", () => {
@@ -627,6 +682,45 @@ describe("EmailDomainService.hasVerifiedDomain", () => {
 
     // Assert
     expect(result).toBe(false);
+  });
+});
+
+describe("EmailDomainService.listVerifiedDomains", () => {
+  const addDomain = (
+    store: InMemoryEmailDomainStore,
+    orgId: string,
+    domain: string,
+    status: EmailDomainStatus,
+    storedAs = domain
+  ) => {
+    const record = { ...EmailDomain.create({ orgId, domain }).toJSON(), domain: storedAs, status };
+    store.rows.set(record.id, record);
+  };
+
+  test("should list the org's verified domains lowercased, leaving out pending ones and other orgs'", async () => {
+    // Setup
+    const { service, store, org, otherOrgDomain } = await arrange();
+    addDomain(store, org.id, "corp.com", EmailDomainStatus.Verified);
+    addDomain(store, org.id, "mixed.com", EmailDomainStatus.Verified, "Mixed.COM");
+    addDomain(store, org.id, "pending.com", EmailDomainStatus.Pending);
+    otherOrgDomain("other.com", EmailDomainStatus.Verified);
+
+    // Action
+    const domains = await service.listVerifiedDomains(org.id);
+
+    // Assert
+    expect([...domains].sort()).toEqual(["corp.com", "mixed.com"]);
+  });
+
+  test("should list nothing for an org without verified domains", async () => {
+    // Setup
+    const { service } = await arrange();
+
+    // Action
+    const domains = await service.listVerifiedDomains(randomUUID());
+
+    // Assert
+    expect(domains).toEqual([]);
   });
 });
 

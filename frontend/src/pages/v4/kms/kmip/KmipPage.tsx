@@ -25,6 +25,7 @@ import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useParams } from "@tanstack/react-router";
 
 import { KmipUpgradeIntent } from "@app/components/license/UpgradeGate/capability-upgrade-intents";
+import { PageTitle } from "@app/components/PageTitle";
 import {
   ProjectPermissionKmipActions,
   ProjectPermissionSub
@@ -57,9 +58,9 @@ type Overlay =
   | { kind: "delete"; client: TKmipClient }
   | { kind: "upgrade" };
 
-export const KmipPage = () => {
+const KmipPageContent = () => {
   const { projectId } = useParams({
-    from: "/v4/organizations/$orgId/projects/kms/$projectId/kmip"
+    from: "/organizations/$orgId/projects/kms/$projectId/kmip"
   });
   const orgId = useOrgId();
   const kmip = useV4Adapter("kmip");
@@ -315,3 +316,10 @@ export const KmipPage = () => {
     </TooltipProvider>
   );
 };
+
+export const KmipPage = () => (
+  <>
+    <PageTitle title="KMIP" />
+    <KmipPageContent />
+  </>
+);

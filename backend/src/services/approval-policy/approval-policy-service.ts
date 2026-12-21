@@ -15,7 +15,6 @@ import {
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import {
@@ -25,6 +24,7 @@ import {
   ProjectPermissionSub,
   TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
+import { TChatDeliveryService } from "@app/domains/platform/workflow-integrations/ce/module";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -33,15 +33,15 @@ import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
 import { ms } from "@app/lib/ms";
 import { isScopeNarrowedRequest } from "@app/lib/request-context/oauth-delegation";
+import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TPkiApplicationDALFactory } from "@app/services/pki-application/pki-application-dal";
-import { TSlackIntegrationDALFactory } from "@app/services/slack/slack-integration-dal";
 import { TSmtpService } from "@app/services/smtp/smtp-service";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { TMembershipDALFactory } from "../membership/membership-dal";
 import { TProjectMembershipDALFactory } from "../project-membership/project-membership-dal";
-import { dispatchApprovalNotification } from "./approval-notification-fns";
+import { dispatchApprovalNotification, TApprovalNotificationDeps } from "./approval-notification-fns";
 import {
   TApprovalPolicyBypassersDALFactory,
   TApprovalPolicyDALFactory,
@@ -59,7 +59,8 @@ import {
   ApprovalRequestStatus,
   ApprovalRequestStepStatus,
   ApproverType,
-  EnforcementLevel
+  EnforcementLevel,
+  PKI_APPROVAL_POLICY_TYPES
 } from "./approval-policy-enums";
 import { assertStepsCanComplete } from "./approval-policy-fns";
 import {
@@ -99,7 +100,6 @@ import {
 } from "./auto-approval/auto-approval-fns";
 import { TAutoApprovalServiceFactory } from "./auto-approval/auto-approval-service";
 import { TAutoApprovalConfig, TAutoApprovalEvidence } from "./auto-approval/auto-approval-types";
-import { TApprovalSlackDmStores } from "./slack-direct-message/approval-slack-dm-fns";
 
 type TApprovalPolicyServiceFactoryDep = {
   approvalPolicyDAL: TApprovalPolicyDALFactory;
@@ -112,9 +112,8 @@ type TApprovalPolicyServiceFactoryDep = {
   approvalRequestStepEligibleApproversDAL: TApprovalRequestStepEligibleApproversDALFactory;
   approvalRequestGrantsDAL: TApprovalRequestGrantsDALFactory;
   userGroupMembershipDAL: TUserGroupMembershipDALFactory;
-  slackIntegrationDAL: Pick<TSlackIntegrationDALFactory, "findByIdWithWorkflowIntegrationDetails">;
-  kmsDataKeyService: TKmsDataKeyService;
-  slackDirectMessageStores: TApprovalSlackDmStores;
+  chatDeliveryService: Pick<TChatDeliveryService, "post">;
+  slackDirectMessages: NonNullable<TApprovalNotificationDeps["slackDirectMessages"]>;
   orgDAL: Pick<TOrgDALFactory, "findEffectiveOrgMembership" | "findById">;
   inAppNotificationService: TInAppNotificationService;
   orgPermissionService: TOrgPermissionService;
@@ -177,9 +176,8 @@ export const approvalPolicyServiceFactory = ({
   approvalRequestStepEligibleApproversDAL,
   approvalRequestGrantsDAL,
   userGroupMembershipDAL,
-  slackIntegrationDAL,
-  kmsDataKeyService,
-  slackDirectMessageStores,
+  chatDeliveryService,
+  slackDirectMessages,
   orgDAL,
   inAppNotificationService,
   orgPermissionService,
@@ -210,9 +208,8 @@ export const approvalPolicyServiceFactory = ({
     orgDAL,
     inAppNotificationService,
     smtpService,
-    slackIntegrationDAL,
-    kmsDataKeyService,
-    slackDirectMessageStores,
+    chatDeliveryService,
+    slackDirectMessages,
     eventEmitter
   };
 
@@ -830,6 +827,18 @@ export const approvalPolicyServiceFactory = ({
       if (existing) {
         throw new BadRequestError({
           message: `An approval policy named '${existing.name}' already governs this scope. Update it instead of creating another.`
+        });
+      }
+    }
+
+    if (PKI_APPROVAL_POLICY_TYPES.includes(policyType)) {
+      const resourceLimits = await getResourceLimits(licenseService, actor.orgId);
+      if (resourceLimits.max(ResourceLimit.PkiApprovalPoliciesPerOrg) !== null) {
+        resourceLimits.assertWithin({
+          limit: ResourceLimit.PkiApprovalPoliciesPerOrg,
+          used: await approvalPolicyDAL.countPkiPoliciesInOrgTree(actor.orgId),
+          describe: (max) =>
+            `Your organization already has the maximum of ${max} certificate approval policies. Delete policies you no longer use before creating another.`
         });
       }
     }

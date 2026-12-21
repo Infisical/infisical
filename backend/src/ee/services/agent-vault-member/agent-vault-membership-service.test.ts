@@ -151,16 +151,10 @@ const buildService = ({
         })
       )
     },
-    identityDAL: {
-      // Honours a projectId filter, because the ownership check pushes it into the query rather than
-      // comparing in JS: a mock that ignored it would report every identity as Agent Vault's own.
-      find: vi.fn(({ projectId }: { projectId?: string }) =>
-        Promise.resolve(
-          projectId && projectId !== identityProjectId
-            ? []
-            : [{ id: IDENTITY_ID, name: "agent", orgId: ORG_ID, projectId: identityProjectId }]
-        )
-      )
+    machineIdentityService: {
+      findByIds: vi
+        .fn()
+        .mockResolvedValue([{ id: IDENTITY_ID, name: "agent", orgId: ORG_ID, projectId: identityProjectId }])
     },
     groupDAL: { find: vi.fn().mockResolvedValue([]) },
     userDAL: { find: vi.fn().mockResolvedValue([]) },

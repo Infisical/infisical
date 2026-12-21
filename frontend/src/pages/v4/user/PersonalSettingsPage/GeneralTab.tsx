@@ -21,7 +21,6 @@ import { Stack } from "@infisical/cipher/ui/layout";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { SettingsCard, useAutosave } from "@infisical/cipher/ui/settings-card";
 import { toast } from "@infisical/cipher/ui/sonner";
-import { Meta } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import { useNavigate, useRouteContext } from "@tanstack/react-router";
 import { LogOut } from "lucide-react";
@@ -36,8 +35,6 @@ import { copyText } from "../../clipboard";
 import { usePageSize } from "../../components/use-page-size";
 import { usePersonalSettings } from "../../data/personal/contract";
 import { orgHref, v4Path } from "../../links";
-import { resolveV4Href } from "../../resolveV4Href";
-import { useSwitchToClassic } from "../../shell/switch-to-classic";
 
 const SESSION_PAGE_SIZES = [10, 20, 50];
 
@@ -55,8 +52,8 @@ const fullDate = (date: Date) =>
   });
 
 const useSignedOutHref = () => {
-  const { v4Mode } = useRouteContext({ from: "/v4/personal-settings" });
-  return v4Mode === "demo" ? orgHref("demo", "/projects") : resolveV4Href(v4Path("/login"), v4Mode);
+  const { v4Mode } = useRouteContext({ from: "/personal-settings" });
+  return v4Mode === "demo" ? orgHref("demo", "/projects") : v4Path("/login");
 };
 
 const Profile = () => {
@@ -116,19 +113,10 @@ const Profile = () => {
   );
 };
 
-const LastAccessed = ({ lastUsed, createdAt }: { lastUsed: Date; createdAt: Date }) => (
-  <Stack gap={0}>
-    <Tooltip content={fullDate(lastUsed)}>
-      <time dateTime={lastUsed.toISOString()} className="w-fit cursor-help">
-        {timeAgo(lastUsed, new Date())}
-      </time>
-    </Tooltip>
-    <Tooltip content={fullDate(createdAt)}>
-      <Meta mono={false} className="w-fit cursor-help">
-        Created {timeAgo(createdAt, new Date())}
-      </Meta>
-    </Tooltip>
-  </Stack>
+const sessionCreated = (session: TokenVersion) => (
+  <Tooltip content={fullDate(new Date(session.createdAt))}>
+    <span className="cursor-help">Created {timeAgo(new Date(session.createdAt), new Date())}</span>
+  </Tooltip>
 );
 
 const Sessions = () => {
@@ -163,23 +151,21 @@ const Sessions = () => {
       id: "device",
       header: "Device",
       width: 220,
-      render: (row) => {
-        const { os, browser } = formatSessionUserAgent(row.userAgent);
-        return (
-          <Stack gap={0}>
-            <span>{os || "Unknown operating system"}</span>
-            <Meta mono={false}>{browser || "Unknown browser"}</Meta>
-          </Stack>
-        );
-      }
+      render: (row) => formatSessionUserAgent(row.userAgent).os || "Unknown operating system",
+      secondary: (row) => formatSessionUserAgent(row.userAgent).browser || "Unknown browser"
     },
     {
       id: "lastUsed",
       header: "Last accessed",
       width: 200,
       render: (row) => (
-        <LastAccessed lastUsed={new Date(row.lastUsed)} createdAt={new Date(row.createdAt)} />
-      )
+        <Tooltip content={fullDate(new Date(row.lastUsed))}>
+          <time dateTime={new Date(row.lastUsed).toISOString()} className="w-fit cursor-help">
+            {timeAgo(new Date(row.lastUsed), new Date())}
+          </time>
+        </Tooltip>
+      ),
+      secondary: sessionCreated
     }
   ];
 
@@ -222,7 +208,6 @@ const Sessions = () => {
       loadingRows={3}
       getRowId={(row) => row.id}
       rowLabel={(row) => row.ip || row.id}
-      rowHeight={64}
       rowActions={{
         inline: [{ label: "Sign out", icon: LogOut, onSelect: (row) => setRevoking(row) }],
         renderMenu: (row) => (
@@ -483,32 +468,11 @@ const DeleteAccount = () => {
   );
 };
 
-const ClassicUi = () => {
-  const switchToClassic = useSwitchToClassic();
-  return (
-    <SettingsCard
-      title="Classic UI"
-      description="Applies to this browser. Switch back anytime from Personal settings."
-      action={
-        <Button
-          variant="outline"
-          size="xs"
-          onClick={() => switchToClassic("/personal-settings", "settings-card")}
-        >
-          Switch to classic UI
-        </Button>
-      }
-    />
-  );
-};
-
 export const GeneralTab = () => {
-  const { v4Mode } = useRouteContext({ from: "/v4/personal-settings" });
   return (
     <Stack gap={24}>
       <Profile />
       <Sessions />
-      {v4Mode === "live" && <ClassicUi />}
       <DeleteAccount />
     </Stack>
   );

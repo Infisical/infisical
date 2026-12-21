@@ -1,0 +1,257 @@
+version: v0.167.29
+releasedAt: 2026-12-17T18:41:23-05:00
+sourceTag: v0.167.29
+previousTag: v0.167.28
+impactLevel: high
+summary: This release has 10 breaking changes, 4 known issues for self-hosted
+  operators to review before upgrading. Startup runs 4 database migrations.
+requiresDbMigration: true
+breakingChanges:
+  - title: Agent Vault projects without OAuth variables can't add them
+    description: POST /api/v1/agent-vault/variables returns a 400 for an OAuth
+      variable in an Agent Vault project that has no OAuth variables yet.
+      Projects that already have one keep working unchanged.
+    action: Before upgrading, change scripts that create OAuth variables in new
+      Agent Vault projects to give each service its own OAuth sign-in instead.
+      See
+      https://infisical.com/docs/documentation/platform/agent-vault/moving-off-variables#oauth-variables.
+    confidence: high
+    evidence:
+      - type: pr
+        ref: "#10515"
+        url: https://github.com/Infisical/infisical/pull/10515
+        description: "Merge pull request #10515 from
+          Infisical/scott/agent-vault-service-oauth"
+  - title: Infrastructure Management runs, state and locks moved under stacks
+    description: Each Infrastructure Management project now holds stacks, and an
+      existing project that has runs, state, saved settings or a connected
+      repository gets one named "default". The run, state, state version and
+      lock routes under /api/v1/iac/projects/{projectId}/ return 404 at their
+      old paths, and engine, working directory and auto-apply are no longer
+      fields of /settings, nor triggerPaths of /vcs-connection.
+    action: Change API clients to list stacks with GET
+      /api/v1/iac/projects/{projectId}/stacks and call the same routes under
+      /api/v1/iac/projects/{projectId}/stacks/{stackId}/, and to set engine,
+      working directory, auto-apply and triggerPaths with PATCH on the stack.
+    confidence: high
+    evidence:
+      - type: pr
+        ref: "#10598"
+        url: https://github.com/Infisical/infisical/pull/10598
+        description: "Merge pull request #10598 from Infisical/devin/1797401435-iac-stacks"
+  - title: Infrastructure Management commit status renamed per stack
+    description: The GitHub commit status of a run is now named
+      infisical/iac/{stackId} instead of infisical/iac/{projectId}, so a branch
+      protection rule that requires the old name never passes, and a run still
+      in progress during the upgrade leaves its old status pending.
+    action: In each repository with a branch protection rule that requires an
+      infisical/iac/ status, replace it with the status of each stack after the
+      next run reports it.
+    confidence: high
+    evidence:
+      - type: pr
+        ref: "#10598"
+        url: https://github.com/Infisical/infisical/pull/10598
+        description: "Merge pull request #10598 from Infisical/devin/1797401435-iac-stacks"
+  - title: Certificate templates and subscribers removed from the UI
+    description: The Certificate Manager pages for legacy certificate templates and
+      subscribers are removed. Existing templates and subscribers, including
+      template EST settings, keep working, but you can only view or change them
+      through the API until the API is removed in a later release.
+    action: Move certificate issuance, including EST clients, to certificate
+      profiles under Applications, following
+      https://infisical.com/docs/documentation/platform/pki/migration. Until
+      then, find existing records with `GET
+      /api/v2/pki/certificate-templates?projectId=<projectId>` and `GET
+      /api/v1/projects/<projectId>/pki-subscribers`, and manage template EST
+      settings through
+      `/api/v1/pki/certificate-templates/<templateId>/est-config`.
+    confidence: high
+    evidence:
+      - type: pr
+        ref: "#10557"
+        url: https://github.com/Infisical/infisical/pull/10557
+        description: "Merge pull request #10557 from
+          Infisical/sheen/pki-660-remove-certificate-templates-and-subscribers"
+  - title: MCP server tool names start with `secrets-management.`
+    description: Every Secrets Management tool on the hosted MCP server is renamed
+      with a `secrets-management.` prefix, such as
+      `secrets-management.list-secrets` instead of `list-secrets`. The old names
+      no longer work.
+    action: Update MCP client allow-lists, prompts, and skills that name a tool by
+      its old name, and audit log filters on MCP permission denials, which now
+      record the new name.
+    confidence: high
+    evidence:
+      - type: pr
+        ref: "#10595"
+        url: https://github.com/Infisical/infisical/pull/10595
+        description: "Merge pull request #10595 from
+          Infisical/carlos/mcp-secrets-tool-prefix"
+  - title: The Member role can no longer create gateway pools
+    description: POST /api/v1/gateway-pools now returns a 403 for users and machine
+      identities with the built-in Member organization role. Members can still
+      list gateway pools and attach them to resources, and pools they created in
+      the previous version stay in place.
+    action: Give users or machine identities that create gateway pools a custom
+      organization role with Create Gateway Pools, and Edit Gateway Pools to add
+      gateways to them. Custom roles copied from Member keep the permission
+      until you remove it.
+    confidence: high
+    evidence:
+      - type: pr
+        ref: "#10591"
+        url: https://github.com/Infisical/infisical/pull/10591
+        description: "Merge pull request #10591 from
+          Infisical/bernie/pki-657-consolidate-organization-level-permissions"
+  - title: The new web UI opens by default, with Classic as a fallback
+    description: Every user now opens the new web UI, including sign-in, sign-up,
+      OAuth consent and public secret sharing pages. Self-hosted instances never
+      got the earlier gradual rollout, so most users see it for the first time
+      after this upgrade.
+    action: No action required. Until a later release removes Classic, a user can
+      switch back to it from the account menu or Personal settings, and the
+      choice applies only in that browser.
+    confidence: high
+    evidence:
+      - type: pr
+        ref: "#10643"
+        url: https://github.com/Infisical/infisical/pull/10643
+        description: "feature(ui): open v4 by default, including sign-in and public
+          pages (#10643)"
+  - title: Responses to outbound requests are limited to 10 MB
+    description: Requests Infisical makes to external services (app connections,
+      secret syncs, webhooks, dynamic secrets) now fail when the response is
+      larger than 10 MB, unless that integration sets its own limit.
+    action: No action required. If an integration starts failing with "Response
+      exceeded the 10 MB size limit", report it so its limit can be raised.
+    confidence: high
+    evidence:
+      - type: pr
+        ref: "#10509"
+        url: https://github.com/Infisical/infisical/pull/10509
+        description: "Merge pull request #10509 from Infisical/SEC-472"
+  - title: REDIS_SENTINEL_ENABLE_TLS now enables TLS
+    description: With REDIS_SENTINEL_ENABLE_TLS=true, Infisical now connects to
+      Redis Sentinel and the Redis nodes over TLS. The previous version ignored
+      the setting and connected in plaintext, so an instance whose Sentinel or
+      Redis nodes do not accept TLS no longer starts.
+    action: Before upgrading, enable TLS on every Sentinel and Redis node with a
+      certificate that matches the address Sentinel announces, and set
+      NODE_EXTRA_CA_CERTS for a private CA. Otherwise, set
+      REDIS_SENTINEL_ENABLE_TLS=false.
+    confidence: high
+    evidence:
+      - type: pr
+        ref: "#10532"
+        url: https://github.com/Infisical/infisical/pull/10532
+        description: "Merge pull request #10532 from Infisical/PLATFOR-974"
+  - title: Managing linked machine identities in sub-organizations needs link-identity
+    description: Linking a root organization machine identity into a
+      sub-organization, changing its roles there or unlinking it now requires
+      the new link-identity permission on the caller's root organization role.
+      The built-in admin role has it; users whose root role is a custom role can
+      no longer do these until it is added.
+    action: After upgrading, add Link Identity under Sub-Organizations to each
+      custom root organization role that should manage linked machine identities
+      in sub-organizations.
+    confidence: high
+    evidence:
+      - type: pr
+        ref: "#10474"
+        url: https://github.com/Infisical/infisical/pull/10474
+        description: "Merge pull request #10474 from Infisical/PLATFOR-949"
+dbSchemaChanges:
+  - title: Database migrations run at startup
+    description: This release adds 4 database migrations.
+    action: No manual action required; Infisical runs migrations during startup.
+      Back up the database before upgrading.
+    confidence: high
+    evidence:
+      - type: file
+        ref: backend/src/db/migrations/20261210120000_agent-vault-service-response-masking.ts
+        path: backend/src/db/migrations/20261210120000_agent-vault-service-response-masking.ts
+      - type: file
+        ref: backend/src/db/migrations/20261215094127_certificate-request-partition-bounds.ts
+        path: backend/src/db/migrations/20261215094127_certificate-request-partition-bounds.ts
+      - type: file
+        ref: backend/src/db/migrations/20261216120000_agent-vault-allowed-apps.ts
+        path: backend/src/db/migrations/20261216120000_agent-vault-allowed-apps.ts
+      - type: file
+        ref: backend/src/db/migrations/20261216120000_iac-stacks.ts
+        path: backend/src/db/migrations/20261216120000_iac-stacks.ts
+configChanges: []
+deploymentNotes: []
+knownIssues:
+  - title: Agent Vault services not yet signed in to OAuth on the previous version
+    description: An Agent Vault service can now be saved with OAuth settings before
+      anyone signs it in, and shows Not Connected until then. Pods still on the
+      previous version, during the rolling deploy or after a rollback, forward
+      requests to such a service without an OAuth token instead of refusing
+      them.
+    action: Wait until every pod runs the new version before saving Agent Vault
+      services that aren't signed in yet. Before rolling back, sign in or delete
+      any Agent Vault service that shows Not Connected.
+    confidence: high
+    evidence:
+      - type: pr
+        ref: "#10515"
+        url: https://github.com/Infisical/infisical/pull/10515
+        description: "Merge pull request #10515 from
+          Infisical/scott/agent-vault-service-oauth"
+  - title: Certificate alert "Send one email to all recipients" during a rolling
+      deploy
+    description: While pods of the previous version still run, saving a certificate
+      alert's email channels on one of them drops the "Send one email to all
+      recipients" setting, and alerts those pods send go out as one email per
+      recipient.
+    action: Wait until every pod runs the new version before creating or editing
+      certificate alerts. If some were saved during the rollout, reopen them
+      afterwards and turn the setting on where you want it.
+    confidence: high
+    evidence:
+      - type: pr
+        ref: "#10641"
+        url: https://github.com/Infisical/infisical/pull/10641
+        description: "Merge pull request #10641 from
+          Infisical/carlos/pki-616-alert-single-email-domains"
+  - title: Startup migration on certificate_requests waits up to 10 seconds for each
+      lock
+    description: A startup migration adds a constraint to certificate_requests and
+      waits at most 10 seconds for each lock on the table and its partitions. If
+      a long query or transaction holds one, the migration fails and the new
+      version exits at startup.
+    action: Upgrade when no long-running queries or transactions are open on
+      certificate_requests or its partitions. If startup reports a lock timeout,
+      wait for the blocking transaction to finish and start the new version
+      again.
+    confidence: high
+    evidence:
+      - type: pr
+        ref: "#10580"
+        url: https://github.com/Infisical/infisical/pull/10580
+        description: "Merge pull request #10580 from
+          Infisical/carlos/pki-652-decide-how-to-stop-certificate-polling-from"
+  - title: Rolling back deletes Infrastructure Management stacks other than "default"
+    description: Rolling the database back to the previous version keeps each
+      project's "default" stack and deletes every other stack with its state,
+      runs and variables.
+    action: Before rolling back, save the state of every stack not named "default"
+      with the API. `GET /api/v1/iac/projects/{projectId}/stacks` lists each
+      stack with its `currentStateVersionId`, and `GET
+      /api/v1/iac/projects/{projectId}/stacks/{stackId}/state-versions/{stateVersionId}/raw`
+      downloads that state file (needs the "read raw" state permission).
+    confidence: high
+    evidence:
+      - type: pr
+        ref: "#10598"
+        url: https://github.com/Infisical/infisical/pull/10598
+        description: "Merge pull request #10598 from Infisical/devin/1797401435-iac-stacks"
+generatedBy:
+  generator: "@infisical/upgrade-impact"
+  generatorVersion: "2"
+  model: fragments
+  generatedAt: 2026-12-18T00:21:03.953Z
+  sourceRange:
+    from: v0.167.28
+    to: v0.167.29

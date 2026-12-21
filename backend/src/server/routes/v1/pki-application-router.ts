@@ -43,7 +43,7 @@ export const registerPkiApplicationRouter = async (server: FastifyZodProvider) =
       body: z.object({
         name: ApplicationNameSchema,
         description: z.string().max(256).optional(),
-        profileIds: z.array(z.string().uuid()).optional()
+        profileIds: z.array(z.string().uuid()).max(100).optional()
       }),
       response: {
         200: z.object({ application: PkiApplicationsSchema })

@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useIsMobile } from "@infisical/cipher/hooks/use-mobile";
 import { FilterBar, type FilterBarFilter } from "@infisical/cipher/patterns/filter-bar";
 import {
   Accordion,
@@ -18,13 +19,21 @@ import {
   DialogHeader,
   DialogTitle
 } from "@infisical/cipher/ui/dialog";
-import { DropdownMenuItem, DropdownMenuLabel } from "@infisical/cipher/ui/dropdown-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger
+} from "@infisical/cipher/ui/dropdown-menu";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Field } from "@infisical/cipher/ui/field";
 import { FloatingActionBar } from "@infisical/cipher/ui/floating-action-bar";
+import { HoverCard, HoverCardContent, HoverCardTrigger } from "@infisical/cipher/ui/hover-card";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { DataList } from "@infisical/cipher/ui/list";
 import { Pagination } from "@infisical/cipher/ui/pagination";
+import { RowButton } from "@infisical/cipher/ui/row-link";
 import { Select } from "@infisical/cipher/ui/select";
 import {
   Sheet,
@@ -33,12 +42,12 @@ import {
   SheetDescription,
   SheetFooter,
   SheetHeader,
-  SheetSubheader,
   SheetTitle
 } from "@infisical/cipher/ui/sheet";
 import { Skeleton } from "@infisical/cipher/ui/skeleton";
 import { Heading, Meta } from "@infisical/cipher/ui/text";
 import { Textarea } from "@infisical/cipher/ui/textarea";
+import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import { format, formatDistanceToNowStrict } from "date-fns";
 
 import {
@@ -63,7 +72,7 @@ import type {
   TSecretScanningFindingResource
 } from "@app/hooks/api/secretScanningV2/types";
 import { ProviderIcon } from "@app/pages/v4/components/provider-icon";
-import { providerMedia } from "@app/pages/v4/components/provider-label";
+import { ProviderLabel, providerMedia } from "@app/pages/v4/components/provider-label";
 
 import { useProjectPermission } from "../../access/permissions";
 import { failed, toast } from "../../access/toast";
@@ -71,11 +80,16 @@ import { ShowMoreFooter } from "../../components/show-more-footer";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 
+import styles from "./findings.module.css";
+
+const PREFETCH_DWELL_MS = 150;
+
 export type FindingsStatusFilter = SecretScanningFindingStatus | "all";
 export type FindingsFilters = {
   status: FindingsStatusFilter;
   dataSourceId?: string;
   resourceId?: string;
+  scanId?: string;
 };
 
 const NO_UPDATE = "You don't have permission to update findings";
@@ -400,6 +414,199 @@ const FindingLocations = ({
   );
 };
 
+const NOT_IN_LIST = "This finding isn't in the current list";
+
+const FindingStepper = ({
+  position,
+  onMove
+}: {
+  position: { index: number; total: number } | null;
+  onMove: (offset: number) => void;
+}) => {
+  const previousBlock =
+    (!position && NOT_IN_LIST) ||
+    (position?.index === 0 && "Already at the first finding") ||
+    undefined;
+  const nextBlock =
+    (!position && NOT_IN_LIST) ||
+    (position && position.index >= position.total - 1 && "Already at the last finding") ||
+    undefined;
+  const previous = (
+    <Button
+      variant="ghost"
+      size="icon"
+      icon="arrow-up"
+      iconOnly
+      disabledReason={previousBlock}
+      onClick={() => onMove(-1)}
+    >
+      Previous finding
+    </Button>
+  );
+  const next = (
+    <Button
+      variant="ghost"
+      size="icon"
+      icon="arrow-down"
+      iconOnly
+      disabledReason={nextBlock}
+      onClick={() => onMove(1)}
+    >
+      Next finding
+    </Button>
+  );
+  return (
+    <div className={styles.stepper}>
+      {previousBlock ? (
+        previous
+      ) : (
+        <Tooltip content="Previous finding" shortcut="K">
+          {previous}
+        </Tooltip>
+      )}
+      {nextBlock ? (
+        next
+      ) : (
+        <Tooltip content="Next finding" shortcut="J">
+          {next}
+        </Tooltip>
+      )}
+      {position && (
+        <Meta mono={false} className={styles.stepperCount}>
+          {position.index + 1} of {position.total}
+        </Meta>
+      )}
+    </div>
+  );
+};
+
+const FindingDescription = ({
+  text,
+  pending,
+  ...props
+}: { text?: string; pending: boolean } & React.ComponentProps<"div">) => {
+  const [open, setOpen] = useState(false);
+  const line = useRef<HTMLSpanElement>(null);
+  return (
+    <div {...props} className={styles.descriptionSlot}>
+      {pending && <Skeleton width="70%" />}
+      {!pending && text && (
+        <HoverCard
+          open={open}
+          onOpenChange={(next) =>
+            setOpen(
+              next && Boolean(line.current && line.current.scrollWidth > line.current.clientWidth)
+            )
+          }
+        >
+          <HoverCardTrigger asChild>
+            <span ref={line} className={styles.descriptionLine}>
+              {text}
+            </span>
+          </HoverCardTrigger>
+          <HoverCardContent align="start">{text}</HoverCardContent>
+        </HoverCard>
+      )}
+    </div>
+  );
+};
+
+const FindingStatusActions = ({
+  finding,
+  blocked,
+  reopening,
+  onChangeStatus
+}: {
+  finding: TSecretScanningFinding;
+  blocked?: string;
+  reopening: boolean;
+  onChangeStatus: (status: SecretScanningFindingStatus) => void;
+}) => {
+  const compact = useIsMobile();
+  const unresolved = finding.status === SecretScanningFindingStatus.Unresolved;
+  return unresolved ? (
+    <Inline gap={8} align="center" wrap={false}>
+      {compact ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="icon" icon="more" iconOnly>
+              More status actions
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem
+              disabledReason={blocked}
+              onSelect={() => onChangeStatus(SecretScanningFindingStatus.Ignore)}
+            >
+              Ignore
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabledReason={blocked}
+              onSelect={() => onChangeStatus(SecretScanningFindingStatus.FalsePositive)}
+            >
+              Mark false positive
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : (
+        <>
+          <Button
+            variant="ghost"
+            disabledReason={blocked}
+            onClick={() => onChangeStatus(SecretScanningFindingStatus.Ignore)}
+          >
+            Ignore
+          </Button>
+          <Button
+            variant="outline"
+            disabledReason={blocked}
+            onClick={() => onChangeStatus(SecretScanningFindingStatus.FalsePositive)}
+          >
+            Mark false positive
+          </Button>
+        </>
+      )}
+      <Button
+        variant="accent"
+        disabledReason={blocked}
+        onClick={() => onChangeStatus(SecretScanningFindingStatus.Resolved)}
+      >
+        Mark resolved
+      </Button>
+    </Inline>
+  ) : (
+    <Button
+      variant="outline"
+      disabledReason={blocked}
+      loading={reopening}
+      onClick={() => onChangeStatus(SecretScanningFindingStatus.Unresolved)}
+    >
+      Reopen
+    </Button>
+  );
+};
+
+const useStepKeys = (enabled: boolean, onMove: (offset: number) => void) => {
+  useEffect(() => {
+    if (!enabled) return undefined;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target instanceof Element ? event.target : null;
+      if (
+        target?.closest(
+          'input, textarea, select, [contenteditable="true"], [role="menu"], [role="listbox"], [data-slot="dialog-content"], [data-slot="alert-dialog-content"]'
+        )
+      )
+        return;
+      if (document.querySelector('[data-slot="dialog-content"]')) return;
+      if (event.key === "j") onMove(1);
+      if (event.key === "k") onMove(-1);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [enabled, onMove]);
+};
+
 const FindingSheet = ({
   finding,
   position,
@@ -419,67 +626,42 @@ const FindingSheet = ({
 }) => {
   const reason = canUpdate ? undefined : NO_UPDATE;
   const primary = finding?.resources[0];
-  const source = primary ? SECRET_SCANNING_DATA_SOURCE_MAP[primary.dataSourceType] : undefined;
-  const { data: locations } = useV4Adapter("secretScanning").useFindingLocations(finding?.id ?? "");
-  const latestLocation = locations?.locations[0];
+  const { data: locations, isPending } = useV4Adapter("secretScanning").useFindingLocations(
+    finding?.id ?? ""
+  );
+  const description = locations?.locations[0]?.details.description || undefined;
+  const [slot, setSlot] = useState<{ findingId: string; reserved: boolean }>();
+  if (finding && slot?.findingId !== finding.id)
+    setSlot({ findingId: finding.id, reserved: isPending || Boolean(description) });
+  const reserved = slot?.findingId === finding?.id ? slot?.reserved : isPending;
+  useStepKeys(Boolean(finding), onMove);
+  const sourceLine = primary && (
+    <ProviderLabel kind="secret-scanning" value={primary.dataSourceType} size="sm">
+      {primary.dataSourceName}
+    </ProviderLabel>
+  );
   return (
     <Sheet open={Boolean(finding)} onOpenChange={(next) => !next && onClose()}>
       <SheetContent size="lg" onOpenAutoFocus={(event) => event.preventDefault()}>
-        {finding && primary && source && (
+        {finding && primary && (
           <>
             <SheetHeader>
-              <SheetTitle>
+              <SheetTitle className={styles.title} title={finding.rule}>
                 <code>{finding.rule}</code>
               </SheetTitle>
-              {latestLocation && (
-                <SheetDescription>{latestLocation.details.description}</SheetDescription>
+              {reserved ? (
+                <>
+                  <SheetDescription asChild>
+                    <FindingDescription text={description} pending={isPending} />
+                  </SheetDescription>
+                  <div className={styles.sourceLine}>{sourceLine}</div>
+                </>
+              ) : (
+                <SheetDescription asChild>
+                  <div className={styles.sourceLine}>{sourceLine}</div>
+                </SheetDescription>
               )}
             </SheetHeader>
-            <SheetSubheader>
-              <Inline gap={8} align="center" justify="between" wrap={false}>
-                <Inline gap={8} align="center" wrap={false}>
-                  <ProviderIcon icon={source.image} alt={`${source.name} data source`} size="sm" />
-                  <Meta mono={false}>{primary.dataSourceName}</Meta>
-                </Inline>
-                <Inline gap={4} align="center" wrap={false}>
-                  {position && (
-                    <Meta mono={false}>
-                      {position.index + 1} of {position.total}
-                    </Meta>
-                  )}
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    icon="arrow-up"
-                    iconOnly
-                    disabledReason={
-                      (!position && "This finding isn't in the current list") ||
-                      (position?.index === 0 && "Already at the first finding") ||
-                      undefined
-                    }
-                    onClick={() => onMove(-1)}
-                  >
-                    Previous finding
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    icon="arrow-down"
-                    iconOnly
-                    disabledReason={
-                      (!position && "This finding isn't in the current list") ||
-                      (position &&
-                        position.index >= position.total - 1 &&
-                        "Already at the last finding") ||
-                      undefined
-                    }
-                    onClick={() => onMove(1)}
-                  >
-                    Next finding
-                  </Button>
-                </Inline>
-              </Inline>
-            </SheetSubheader>
             <SheetBody>
               <Stack gap={24}>
                 <DataList
@@ -511,47 +693,33 @@ const FindingSheet = ({
               </Stack>
             </SheetBody>
             <SheetFooter>
-              <Inline gap={8} align="center" justify="end">
-                {finding.status === SecretScanningFindingStatus.Unresolved ? (
-                  <Inline gap={8} align="center">
-                    <Button
-                      variant="ghost"
-                      disabledReason={reason}
-                      onClick={() => onChangeStatus(SecretScanningFindingStatus.Ignore)}
-                    >
-                      Ignore
-                    </Button>
-                    <Button
-                      variant="outline"
-                      disabledReason={reason}
-                      onClick={() => onChangeStatus(SecretScanningFindingStatus.FalsePositive)}
-                    >
-                      Mark false positive
-                    </Button>
-                    <Button
-                      variant="accent"
-                      disabledReason={reason}
-                      onClick={() => onChangeStatus(SecretScanningFindingStatus.Resolved)}
-                    >
-                      Mark resolved
-                    </Button>
-                  </Inline>
-                ) : (
-                  <Button
-                    variant="outline"
-                    disabledReason={reason}
-                    loading={reopening}
-                    onClick={() => onChangeStatus(SecretScanningFindingStatus.Unresolved)}
-                  >
-                    Reopen
-                  </Button>
-                )}
-              </Inline>
+              <div className={styles.footer}>
+                <FindingStepper position={position} onMove={onMove} />
+                <FindingStatusActions
+                  finding={finding}
+                  blocked={reason}
+                  reopening={reopening}
+                  onChangeStatus={onChangeStatus}
+                />
+              </div>
             </SheetFooter>
           </>
         )}
       </SheetContent>
     </Sheet>
+  );
+};
+
+const findingMedia = (finding: TSecretScanningFinding) => {
+  const primary = finding.resources[0];
+  if (!primary) return null;
+  const source = SECRET_SCANNING_DATA_SOURCE_MAP[primary.dataSourceType];
+  return (
+    <ProviderIcon
+      icon={source.image}
+      alt={`${source.name} data source ${primary.dataSourceName}`}
+      size="sm"
+    />
   );
 };
 
@@ -578,6 +746,13 @@ export const FindingsTable = ({
   const [pageSize, setPageSize] = usePageSize("secretScanningFindingsTable", 20);
   const [selected, setSelected] = useState<string[]>([]);
   const [opened, setOpened] = useState<TSecretScanningFinding | null>(null);
+  const prefetchLocations = scanning.usePrefetchFindingLocations();
+  const intent = useRef<number>(undefined);
+  const prefetchOnIntent = (findingId: string) => {
+    window.clearTimeout(intent.current);
+    intent.current = window.setTimeout(() => prefetchLocations(findingId), PREFETCH_DWELL_MS);
+  };
+  useEffect(() => () => window.clearTimeout(intent.current), []);
   const [change, setChange] = useState<{
     findings: TSecretScanningFinding[];
     status: SecretScanningFindingStatus;
@@ -593,6 +768,7 @@ export const FindingsTable = ({
       status: status === "all" ? undefined : status,
       dataSourceId,
       resourceId: filters.resourceId,
+      scanId: filters.scanId,
       orderBy: sortable[sort.columnId],
       orderDirection: sort.direction === "asc" ? OrderByDirection.ASC : OrderByDirection.DESC,
       offset: (page - 1) * pageSize,
@@ -618,6 +794,21 @@ export const FindingsTable = ({
   const totalCount = data?.totalCount ?? 0;
   const openFinding = opened ? (findings.find((item) => item.id === opened.id) ?? opened) : null;
   const openIndex = opened ? findings.findIndex((item) => item.id === opened.id) : -1;
+  const previousFinding = openIndex > 0 ? findings[openIndex - 1] : undefined;
+  const nextFinding = openIndex >= 0 ? findings[openIndex + 1] : undefined;
+  const previousId = previousFinding?.id;
+  const nextId = nextFinding?.id;
+  useEffect(() => {
+    if (previousId) prefetchLocations(previousId);
+    if (nextId) prefetchLocations(nextId);
+  }, [previousId, nextId, prefetchLocations]);
+  const moveOpened = useCallback(
+    (offset: number) => {
+      const target = offset < 0 ? previousFinding : nextFinding;
+      if (target) setOpened(target);
+    },
+    [previousFinding, nextFinding]
+  );
   const resourceTitle = dataSource
     ? RESOURCE_DESCRIPTION_HELPER[dataSource.type].singularTitle
     : "Resource";
@@ -626,7 +817,8 @@ export const FindingsTable = ({
     ...(!scope && filters.dataSourceId
       ? [{ field: "dataSource", values: [filters.dataSourceId] }]
       : []),
-    ...(filters.resourceId ? [{ field: "resource", values: [filters.resourceId] }] : [])
+    ...(filters.resourceId ? [{ field: "resource", values: [filters.resourceId] }] : []),
+    ...(filters.scanId ? [{ field: "scan", values: [filters.scanId] }] : [])
   ];
   const [chips, setChips] = useState<FilterBarFilter[]>(toolbarFilters);
   const chipValue = (field: string) => chips.find((chip) => chip.field === field)?.values[0];
@@ -634,11 +826,12 @@ export const FindingsTable = ({
   useEffect(() => {
     if (
       chipValue("resource") === filters.resourceId &&
+      chipValue("scan") === filters.scanId &&
       (scope || chipValue("dataSource") === filters.dataSourceId)
     )
       return;
     setChips(toolbarFilters());
-  }, [filters.dataSourceId, filters.resourceId]);
+  }, [filters.dataSourceId, filters.resourceId, filters.scanId]);
 
   useEffect(() => {
     if (!data || isPlaceholderData) return;
@@ -699,31 +892,18 @@ export const FindingsTable = ({
       header: resourceTitle,
       primary: true,
       sortable: true,
-      width: 340,
+      minWidth: 240,
       maxWidth: 340,
       text: (row) => `${resourceSummary(row)} ${locationsLabel(row.locationCount)}`,
-      render: (row) => {
-        const primary = row.resources[0];
-        if (!primary) return null;
-        const source = SECRET_SCANNING_DATA_SOURCE_MAP[primary.dataSourceType];
-        return (
-          <Inline gap={12} align="center" wrap={false}>
-            <ProviderIcon
-              icon={source.image}
-              alt={`${source.name} data source ${primary.dataSourceName}`}
-              size="sm"
-            />
-            <Stack gap={0} style={{ minWidth: 0 }}>
-              <div>
-                <Button variant="link" underline="hover" onClick={() => setOpened(row)}>
-                  <code>{resourceSummary(row)}</code>
-                </Button>
-              </div>
-              <Meta mono={false}>{locationsLabel(row.locationCount)}</Meta>
-            </Stack>
-          </Inline>
-        );
-      }
+      mono: true,
+      media: findingMedia,
+      render: (row) =>
+        row.resources[0] ? (
+          <RowButton onClick={() => setOpened(row)}>
+            <code>{resourceSummary(row)}</code>
+          </RowButton>
+        ) : null,
+      secondary: (row) => (row.resources[0] ? locationsLabel(row.locationCount) : undefined)
     },
     {
       id: "rule",
@@ -750,7 +930,11 @@ export const FindingsTable = ({
 
   const statusLabel = status === "all" ? "" : `${statusOf(status).label.toLowerCase()} `;
   const scopeLabel = scope ? "" : (dataSource?.name ?? "");
-  const filtered = status !== "all" || Boolean(filters.resourceId) || Boolean(scopeLabel);
+  const filtered =
+    status !== "all" ||
+    Boolean(filters.resourceId) ||
+    Boolean(filters.scanId) ||
+    Boolean(scopeLabel);
 
   return (
     <>
@@ -783,6 +967,16 @@ export const FindingsTable = ({
                   options: resources.map((item) => ({ value: item.id, label: item.name }))
                 }
               ]
+            : []),
+          ...(filters.scanId
+            ? [
+                {
+                  key: "scan",
+                  label: "Scan",
+                  type: "select" as const,
+                  options: [{ value: filters.scanId, label: filters.scanId.slice(0, 8) }]
+                }
+              ]
             : [])
         ]}
         value={chips}
@@ -799,7 +993,8 @@ export const FindingsTable = ({
           setChips(kept);
           refilter({
             ...(scope ? {} : { dataSourceId: nextSource }),
-            resourceId: kept.find((chip) => chip.field === "resource")?.values[0]
+            resourceId: kept.find((chip) => chip.field === "resource")?.values[0],
+            scanId: kept.find((chip) => chip.field === "scan")?.values[0]
           });
         }}
         actions={
@@ -850,7 +1045,12 @@ export const FindingsTable = ({
         selectable
         selectedIds={selected}
         onSelectionChange={setSelected}
-        onRowActivate={(row) => setOpened(row)}
+        rowProps={(row) => ({
+          onPointerEnter: () => prefetchOnIntent(row.id),
+          onPointerLeave: () => window.clearTimeout(intent.current),
+          onFocus: () => prefetchOnIntent(row.id),
+          onBlur: () => window.clearTimeout(intent.current)
+        })}
         empty={
           <EmptyState
             size="sm"
@@ -934,10 +1134,7 @@ export const FindingsTable = ({
         canUpdate={canUpdate}
         reopening={reopening}
         onClose={() => setOpened(null)}
-        onMove={(offset) => {
-          const next = findings[openIndex + offset];
-          if (next) setOpened(next);
-        }}
+        onMove={moveOpened}
         onChangeStatus={(next) => openFinding && changeStatus([openFinding], next)}
       />
       <StatusDialog

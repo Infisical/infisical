@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
+import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
 import { Stack } from "@infisical/cipher/ui/layout";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Tabs } from "@infisical/cipher/ui/tabs";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 
+import { PageTitle } from "@app/components/PageTitle";
 import { PolicyType } from "@app/hooks/api/policies/enums";
 
 import { useV4Adapter } from "../../data/adapters";
@@ -18,7 +20,7 @@ import { TabSection } from "./tabs";
 
 const ROUTE = v4Path("/organizations/$orgId/projects/secret-management/$projectId/approval");
 
-export const SecretApprovalsPage = () => {
+const SecretApprovalsPageContent = () => {
   const { orgId, projectId } = useParams({ from: ROUTE });
   const {
     selectedTab,
@@ -112,6 +114,19 @@ export const SecretApprovalsPage = () => {
     <Stack gap={24}>
       <PageHeader
         title="Approval workflows"
+        badges={
+          tab === TabSection.ResourceApprovalRequests ? (
+            <DocumentationLink
+              href="https://infisical.com/docs/documentation/platform/access-controls/access-requests"
+              subject="access requests"
+            />
+          ) : (
+            <DocumentationLink
+              href="https://infisical.com/docs/documentation/platform/pr-workflows"
+              subject="approval workflows"
+            />
+          )
+        }
         description="Require review before secrets change in sensitive environments and folders."
         tabs={
           <Tabs
@@ -138,3 +153,10 @@ export const SecretApprovalsPage = () => {
     </Stack>
   );
 };
+
+export const SecretApprovalsPage = () => (
+  <>
+    <PageTitle title="Secret approvals" />
+    <SecretApprovalsPageContent />
+  </>
+);

@@ -70,6 +70,7 @@ export type TAuditLogSecretScanningScanType = "historical" | "realtime";
 export type TAuditLogAppConnection =
   | "github"
   | "github-radar"
+  | "github-iac"
   | "aws"
   | "databricks"
   | "gcp"
@@ -208,6 +209,7 @@ export type TAuditLogCertExtendedKeyUsage =
   | "timeStamping"
   | "ocspSigning"
   | "smartCardLogon"
+  | "kdcAuth"
   | "anyExtendedKeyUsage";
 
 export type TAuditLogCertificateRevocationSource = "microsoft-intune" | "same-certificate";

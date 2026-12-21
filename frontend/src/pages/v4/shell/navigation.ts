@@ -12,7 +12,9 @@ export type ShellLevel =
   | "kms"
   | "scanning"
   | "pam"
-  | "agent-vault";
+  | "agent-vault"
+  | "infra"
+  | "infra-stack";
 
 export type ShellNavItem = {
   id: string;
@@ -23,6 +25,8 @@ export type ShellNavItem = {
   count?: number;
   drillIn?: boolean;
   children?: readonly ShellNavItem[];
+  // A group otherwise starts open only while it holds the current page.
+  defaultOpen?: boolean;
 };
 
 export type ShellNavSection = {
@@ -32,6 +36,7 @@ export type ShellNavSection = {
 
 export type ShellProductNavItem = {
   id: string;
+  type: ProjectType;
   label: string;
   icon: IconName;
   hue: number;
@@ -108,6 +113,17 @@ export const products = [
     folder: "folder-agent",
     blurb: "Give AI agents scoped access to secrets and services.",
     hue: 152
+  },
+  {
+    type: ProjectType.InfraManager,
+    slug: "infra-management",
+    keywords: ["iac", "terraform", "opentofu", "tofu", "infrastructure", "state"],
+    label: "Infrastructure Management",
+    sidebarLabel: "Infrastructure (IaC)",
+    icon: "layers",
+    folder: "folder",
+    blurb: "Provision and manage infrastructure as code",
+    hue: 295
   }
 ] as const satisfies readonly {
   type: ProjectType;
@@ -141,11 +157,13 @@ export const productHome = (product: ShellProduct) => {
 export const projectBase = (type: ProjectType, projectId: string) =>
   `/projects/${productOf(type).slug}/${projectId}`;
 
+const HOME_PAGE: Partial<Record<ProjectType, string>> = { [ProjectType.InfraManager]: "stacks" };
+
 // Agent Vault's index route picks the page, since members and admins start in different places.
 export const projectHome = (type: ProjectType, projectId: string) =>
   type === ProjectType.AgentVault
     ? projectBase(type, projectId)
-    : `${projectBase(type, projectId)}/overview`;
+    : `${projectBase(type, projectId)}/${HOME_PAGE[type] ?? "overview"}`;
 
 const access = (path: string): ShellNavItem => ({
   id: "access",
@@ -303,6 +321,7 @@ export const productNavItems = (blocked: ReadonlySet<ProjectType>): ShellProduct
       const pages = productSections(product)[0].items;
       return {
         id: product.slug,
+        type: product.type,
         label: product.sidebarLabel,
         icon: product.icon,
         hue: product.hue,
@@ -355,6 +374,36 @@ export const projectSections = (base: string): readonly ShellNavSection[] => [
         tab("webhooks", "Webhooks", "webhook", "tab-project-webhooks"),
         tab("audit-log-settings", "Audit logs", "history", "tab-audit-logs")
       ])
+    ]
+  }
+];
+
+export const infraSections = (base: string): readonly ShellNavSection[] => [
+  {
+    items: [{ id: "stacks", label: "Stacks", icon: "layers", path: `${base}/stacks` }]
+  },
+  {
+    label: "Administration",
+    items: [
+      access(base),
+      settings(base, (tab) => [
+        tab("general", "General", "settings", "tab-project-general"),
+        tab("execution", "Execution", "server", "tab-execution"),
+        tab("version-control", "Version control", "git", "tab-version-control"),
+        tab("shared-variables", "Shared variables", "braces", "tab-shared-variables")
+      ])
+    ]
+  }
+];
+
+export const infraStackSections = (base: string): readonly ShellNavSection[] => [
+  {
+    items: [
+      { id: "overview", label: "Overview", icon: "layout-grid", path: `${base}/overview` },
+      { id: "runs", label: "Runs", icon: "activity", path: `${base}/runs` },
+      { id: "state", label: "State", icon: "archive", path: `${base}/state` },
+      { id: "variables", label: "Variables", icon: "braces", path: `${base}/variables` },
+      { id: "settings", label: "Settings", icon: "settings", path: `${base}/settings` }
     ]
   }
 ];
@@ -452,6 +501,13 @@ export const pkiSections: readonly ShellNavSection[] = [
         label: "Certificate profiles",
         icon: "file-badge",
         path: `${pki}/certificate-profiles`
+      },
+      {
+        id: "approval-policies",
+        label: "Approval policies",
+        icon: "list-checks",
+        path: `${pki}/approvals`,
+        search: { selectedTab: "policies" }
       }
     ]
   },
@@ -565,17 +621,17 @@ export const agentVaultSections = (base: string): readonly ShellNavSection[] => 
       { id: "services", label: "Services", icon: "proxy", path: `${base}/services` },
       { id: "skills", label: "Skills", icon: "book", path: `${base}/skills` },
       {
-        id: "access-bundles",
-        label: "Access bundles",
-        icon: "package",
-        path: `${base}/access-bundles`
-      },
-      {
         id: "personal-variables",
         label: "Personal variables",
         icon: "braces",
         path: `${base}/variables`,
         search: { selectedTab: AgentVaultVariableScope.Personal }
+      },
+      {
+        id: "my-connected-apps",
+        label: "Connected apps",
+        icon: "cable",
+        path: `${base}/connected-apps`
       }
     ]
   },
@@ -592,16 +648,10 @@ export const agentVaultSections = (base: string): readonly ShellNavSection[] => 
         id: "all-resources",
         label: "All resources",
         icon: "layers",
-        path: `${base}/access-bundles`,
+        path: `${base}/services`,
         search: allResourcesSearch,
+        defaultOpen: true,
         children: [
-          {
-            id: "all-access-bundles",
-            label: "Access bundles",
-            icon: "package",
-            path: `${base}/access-bundles`,
-            search: allResourcesSearch
-          },
           {
             id: "all-services",
             label: "Services",
@@ -615,6 +665,34 @@ export const agentVaultSections = (base: string): readonly ShellNavSection[] => 
             icon: "book",
             path: `${base}/skills`,
             search: allResourcesSearch
+          },
+          {
+            id: "all-access-bundles",
+            label: "Access bundles",
+            icon: "package",
+            path: `${base}/access-bundles`,
+            search: allResourcesSearch
+          }
+        ]
+      },
+      {
+        id: "infrastructure",
+        label: "Infrastructure",
+        icon: "network",
+        path: `${base}/proxies`,
+        defaultOpen: true,
+        children: [
+          {
+            id: "proxies",
+            label: "Proxies",
+            icon: "server",
+            path: `${base}/proxies`
+          },
+          {
+            id: "mcp-gateways",
+            label: "MCP gateways",
+            icon: "globe",
+            path: `${base}/mcp-gateways`
           }
         ]
       },
@@ -625,18 +703,12 @@ export const agentVaultSections = (base: string): readonly ShellNavSection[] => 
         path: `${base}/variables`,
         search: { selectedTab: AgentVaultVariableScope.Global }
       },
-      { id: "hooks", label: "Hooks", icon: "webhook", path: `${base}/hooks` },
-      {
-        id: "proxies",
-        label: "Proxies",
-        icon: "server",
-        path: `${base}/proxies`
-      },
       access(base),
       audit(base),
       settings(base, (tab) => [
         tab("general", "General", "settings", "tab-project-general"),
         tab("session-logs", "Session logs", "history", "tab-session-logs"),
+        tab("connected-apps-settings", "Connected apps", "cable", "tab-connected-apps"),
         tab("audit-log-settings", "Audit logs", "history", "tab-audit-logs")
       ])
     ]

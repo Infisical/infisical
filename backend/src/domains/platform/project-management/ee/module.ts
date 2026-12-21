@@ -5,6 +5,7 @@ import { TransactionRunner } from "@app/domains/lib/transactions";
 import type { TMembershipService, TPrivilegeService } from "@app/domains/platform/access-control/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
+import type { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import type { TActorContextService, TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import type { TProjectPermissionService, TProjectsService } from "@app/domains/platform/projects/ce/module";
 import type { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
@@ -39,9 +40,9 @@ export type TProjectManagementEeDeps = {
   actorContextService: TActorContextService<TActorContextBase>;
   membershipService: TMembershipService;
   privilegeService: TPrivilegeService;
+  identityService: Pick<TIdentityService, "findById">;
   // Folder grants, for GET /projects/:projectId/permissions only.
   secretsPermissionService: TSecretsPermissionService;
-  isCloud: boolean;
 };
 
 export class ProjectManagementEeModule {
@@ -64,8 +65,8 @@ export class ProjectManagementEeModule {
     actorContextService,
     membershipService,
     privilegeService,
-    secretsPermissionService,
-    isCloud
+    identityService,
+    secretsPermissionService
   }: TProjectManagementEeDeps) {
     const projectPrivilegeLookupStore = new ProjectPrivilegeLookupStore(poolStoreConnection(db));
     this.projectPrivilegeService = new ProjectPrivilegeService(
@@ -75,11 +76,14 @@ export class ProjectManagementEeModule {
       membershipService,
       privilegeService,
       projectPrivilegeLookupStore,
-      secretsPermissionService
+      identityService,
+      secretsPermissionService,
+      licenseService
     );
     this.projectPermissionsService = new ProjectPermissionsService(
       secretsPermissionService,
-      projectPrivilegeLookupStore
+      projectPrivilegeLookupStore,
+      identityService
     );
     this.projectEncryptionService = new ProjectEncryptionService(
       projectPermissionService,
@@ -94,8 +98,7 @@ export class ProjectManagementEeModule {
       new TransactionRunner<TProjectManagementEeStores>(db, (trx, locks) => ({
         projectTemplateStore: new ProjectTemplateStore(singleStoreConnection(trx)),
         locks
-      })),
-      isCloud
+      }))
     );
   }
 }
