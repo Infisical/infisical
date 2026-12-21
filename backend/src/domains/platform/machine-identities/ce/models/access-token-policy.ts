@@ -52,6 +52,20 @@ export class AccessTokenPolicy {
     return AccessTokenPolicy.restore(record);
   }
 
+  // Tokens that never expire, have no use limit and work from any address: the instance admin identity's.
+  static nonExpiring(): AccessTokenPolicy {
+    return new AccessTokenPolicy(
+      0,
+      0,
+      0,
+      0,
+      Object.freeze([
+        { type: IPType.IPV4, prefix: 0, ipAddress: "0.0.0.0" },
+        { type: IPType.IPV6, prefix: 0, ipAddress: "::" }
+      ])
+    );
+  }
+
   static restore(record: TAccessTokenPolicyRecord): AccessTokenPolicy {
     return new AccessTokenPolicy(
       Number(record.accessTokenTTL) || 0,

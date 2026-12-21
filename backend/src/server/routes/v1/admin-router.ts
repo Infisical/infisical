@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { IdentitiesSchema, OrganizationsSchema, OrgMembershipsSchema, OrgMembershipStatus } from "@app/db/schemas";
 import { InstanceAdminAccess } from "@app/domains/platform/instance-config-core/ce/module";
-import { SanitizedInstanceConfigSchema } from "@app/domains/platform/instance-management/ce/module";
+import { InstanceSetupPlan, SanitizedInstanceConfigSchema } from "@app/domains/platform/instance-management/ce/module";
 import { RootKeyEncryptionStrategy } from "@app/domains/platform/kms-core/ce/module";
 import type { TInvitationResendService } from "@app/domains/platform/org-management/ce/module";
 import { CRON_JOB_TRIGGER, ENCRYPTION_KEY_ROTATION } from "@app/lib/api-docs";
@@ -10,14 +10,13 @@ import { AuthMode } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { CronJobName } from "@app/lib/cron/cron-job";
 import { crypto } from "@app/lib/crypto/cryptography";
-import { BadRequestError, ForbiddenRequestError } from "@app/lib/errors";
+import { ForbiddenRequestError, InternalServerError } from "@app/lib/errors";
 import { PASSWORD_POLICY, PasswordPolicySchema, PKCS12_PASSWORD_POLICY } from "@app/lib/validator/password-policy";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { addAuthOriginDomainCookie, setRefreshTokenCookie } from "@app/server/lib/cookie";
 import { auditSafeText, GenericResourceNameSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyInstanceAdmin } from "@app/server/plugins/auth/superAdmin";
-import { SuperAdminErrorCode } from "@app/services/super-admin/super-admin-types";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { SanitizedUserSchema } from "../sanitizedSchemas";
@@ -25,6 +24,57 @@ import { SanitizedUserSchema } from "../sanitizedSchemas";
 const SuperAdminSchema = SanitizedUserSchema.extend({
   superAdmin: z.boolean().optional().nullable()
 });
+
+// Awaits only the first event, as both setup routes always have.
+const recordInstanceSetup = async (
+  server: FastifyZodProvider,
+  {
+    plan,
+    user,
+    organization
+  }: {
+    plan: InstanceSetupPlan;
+    user: { id: string; username: string; email?: string | null; firstName?: string | null; lastName?: string | null };
+    organization: { id: string; name: string };
+  }
+) => {
+  const { telemetry } = server.services;
+  const distinctId = user.username ?? "";
+  const email = user.email ?? "";
+
+  await telemetry.sendPostHogEvents({
+    event: PostHogEventTypes.AdminInit,
+    distinctId,
+    properties: { username: user.username, email, lastName: user.lastName || "", firstName: user.firstName || "" }
+  });
+  void telemetry.sendPostHogEvents({
+    event: PostHogEventTypes.UserSignedUp,
+    distinctId,
+    properties: { username: user.username, email, signupMethod: plan.signupMethod }
+  });
+  void telemetry.sendPostHogEvents({
+    event: PostHogEventTypes.OrganizationCreated,
+    distinctId,
+    organizationId: organization.id,
+    properties: { name: organization.name }
+  });
+
+  const identifyAs = user.username ?? user.email ?? "";
+  if (identifyAs) {
+    void telemetry.identifyUser(
+      identifyAs,
+      {
+        email: user.email ?? undefined,
+        username: user.username,
+        userId: user.id,
+        firstName: user.firstName ?? undefined,
+        lastName: user.lastName ?? undefined,
+        superAdmin: true
+      },
+      { skipDedup: true }
+    );
+  }
+};
 
 export const registerAdminRouter = async (
   server: FastifyZodProvider,
@@ -614,73 +664,25 @@ export const registerAdminRouter = async (
     },
     handler: async (req, res) => {
       const appCfg = getConfig();
-      const { initialized } = await server.services.instanceConfigService.getSettings();
-      if (initialized) {
-        throw new BadRequestError({
-          name: SuperAdminErrorCode.InstanceAlreadySetUp,
-          message: "Admin account has already been set up"
-        });
-      }
-      const { user, token, organization } = await server.services.superAdmin.adminSignUp({
+      const plan = InstanceSetupPlan.forConsole({
         ...req.body,
-        ip: req.realIp,
-        userAgent: req.headers["user-agent"] || ""
+        defaultOrganizationName: appCfg.INITIAL_ORGANIZATION_NAME
       });
-
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.AdminInit,
-        distinctId: user.user.username ?? "",
-        properties: {
-          username: user.user.username,
-          email: user.user.email ?? "",
-          lastName: user.user.lastName || "",
-          firstName: user.user.firstName || ""
-        }
+      const { user, organization, tokens } = await server.services.instanceSetup.setUp({
+        plan,
+        client: { ip: req.realIp, userAgent: req.headers["user-agent"] || "" }
       });
+      if (!tokens) throw new InternalServerError({ message: "Setting up from the console did not sign the admin in" });
+      await recordInstanceSetup(server, { plan, user, organization });
 
-      void server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.UserSignedUp,
-        distinctId: user.user.username ?? "",
-        properties: {
-          username: user.user.username,
-          email: user.user.email ?? "",
-          signupMethod: "admin_init"
-        }
-      });
-
-      void server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.OrganizationCreated,
-        distinctId: user.user.username ?? "",
-        organizationId: organization.id,
-        properties: {
-          name: organization.name
-        }
-      });
-
-      const adminDistinctId = user.user.username ?? user.user.email ?? "";
-      if (adminDistinctId) {
-        void server.services.telemetry.identifyUser(
-          adminDistinctId,
-          {
-            email: user.user.email ?? undefined,
-            username: user.user.username,
-            userId: user.user.id,
-            firstName: user.user.firstName ?? undefined,
-            lastName: user.user.lastName ?? undefined,
-            superAdmin: true
-          },
-          { skipDedup: true }
-        );
-      }
-
-      setRefreshTokenCookie(res, token.refresh, appCfg.HTTPS_ENABLED);
+      setRefreshTokenCookie(res, tokens.refresh, appCfg.HTTPS_ENABLED);
 
       addAuthOriginDomainCookie(res);
 
       return {
         message: "Successfully set up admin account",
-        user: user.user,
-        token: token.access,
+        user,
+        token: tokens.access,
         organization,
         new: "123"
       };
@@ -731,62 +733,24 @@ export const registerAdminRouter = async (
       }
     },
     handler: async (req) => {
-      const { user, organization, machineIdentity } = await server.services.superAdmin.bootstrapInstance({
-        ...req.body,
-        organizationName: req.body.organization
+      const plan = InstanceSetupPlan.forBootstrap({
+        email: req.body.email,
+        password: req.body.password,
+        organizationName: req.body.organization,
+        setupToken: req.body.setupToken
       });
-
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.AdminInit,
-        distinctId: user.user.username ?? "",
-        properties: {
-          username: user.user.username,
-          email: user.user.email ?? "",
-          lastName: user.user.lastName || "",
-          firstName: user.user.firstName || ""
-        }
+      const { user, organization, adminIdentity } = await server.services.instanceSetup.setUp({
+        plan,
+        client: { ip: req.realIp, userAgent: req.headers["user-agent"] || "" }
       });
-
-      void server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.UserSignedUp,
-        distinctId: user.user.username ?? "",
-        properties: {
-          username: user.user.username,
-          email: user.user.email ?? "",
-          signupMethod: "admin_bootstrap"
-        }
-      });
-
-      void server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.OrganizationCreated,
-        distinctId: user.user.username ?? "",
-        organizationId: organization.id,
-        properties: {
-          name: organization.name
-        }
-      });
-
-      const bootstrapDistinctId = user.user.username ?? user.user.email ?? "";
-      if (bootstrapDistinctId) {
-        void server.services.telemetry.identifyUser(
-          bootstrapDistinctId,
-          {
-            email: user.user.email ?? undefined,
-            username: user.user.username,
-            userId: user.user.id,
-            firstName: user.user.firstName ?? undefined,
-            lastName: user.user.lastName ?? undefined,
-            superAdmin: true
-          },
-          { skipDedup: true }
-        );
-      }
+      if (!adminIdentity) throw new InternalServerError({ message: "Bootstrapping created no admin identity" });
+      await recordInstanceSetup(server, { plan, user, organization });
 
       return {
         message: "Successfully bootstrapped instance",
-        user: user.user,
+        user,
         organization,
-        identity: machineIdentity
+        identity: { ...adminIdentity.identity.toJSON(), credentials: { token: adminIdentity.accessToken } }
       };
     }
   });

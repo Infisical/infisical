@@ -52,6 +52,9 @@ export type TCredentialService = {
   }): Promise<{ token: string; user: TUsers; userEncryptionVersion: 2 }>;
   // For an account that signs in another way: lets it also sign in with email, so a password can be set.
   enableEmailAuth(authorization: string | undefined): Promise<void>;
+  // The hash to store for a password an account is created with. checkBreach refuses a password found in a known
+  // breach.
+  hashNewPassword(password: string, options: { checkBreach: boolean }): Promise<string>;
 };
 
 const DUMMY_USER_ID = "00000000-0000-0000-0000-000000000000";
@@ -294,6 +297,11 @@ export class CredentialService implements TCredentialService {
     });
 
     this.emailDispatchMetrics.recordRequest({ purpose, email: unsanitizedUsername, outcome: "sent" });
+  }
+
+  async hashNewPassword(password: string, { checkBreach }: { checkBreach: boolean }): Promise<string> {
+    if (checkBreach) await this.assertNotBreached(password);
+    return crypto.hashing().createHash(password, this.config.saltRounds);
   }
 
   private async replacePassword(user: User, newPassword: string) {

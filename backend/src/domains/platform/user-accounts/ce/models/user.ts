@@ -172,6 +172,36 @@ export class User {
     });
   }
 
+  // The account that sets the instance up: a server admin from the start, with nothing left to verify or accept.
+  static firstAdmin({
+    email,
+    firstName,
+    lastName,
+    hashedPassword
+  }: {
+    email: string;
+    firstName: string;
+    lastName?: string | null;
+    hashedPassword: string;
+  }): User {
+    const now = new Date();
+    return User.restore({
+      id: randomUUID(),
+      username: email,
+      email,
+      firstName,
+      lastName: lastName ?? null,
+      superAdmin: true,
+      isEmailVerified: true,
+      isAccepted: true,
+      authMethods: [AuthMethod.EMAIL],
+      isGhost: false,
+      hashedPassword,
+      createdAt: now,
+      updatedAt: now
+    });
+  }
+
   // An email signup whose code was confirmed: verified, accepted only once the account is completed.
   static signedUp(email: string): User {
     const now = new Date();

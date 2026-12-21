@@ -75,7 +75,11 @@ describe("Gateway offline alert delivery on Postgres", () => {
         listServerAdminEmails: async () => [],
         listUsers: notUsed,
         grantServerAdmin: notUsed,
-        revokeServerAdmin: notUsed
+        revokeServerAdmin: notUsed,
+        isAddressTaken: notUsed,
+        within: () => {
+          throw new Error("not used");
+        }
       },
       membershipService: { listUserRoleAssignmentsInOrgs: async () => [] },
       userService: { listUsersByIds: async () => [] },

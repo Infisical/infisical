@@ -103,7 +103,11 @@ describe("GatewayHealthService on Postgres", () => {
         listServerAdminEmails: async () => serverAdminEmails,
         listUsers: notUsed,
         grantServerAdmin: notUsed,
-        revokeServerAdmin: notUsed
+        revokeServerAdmin: notUsed,
+        isAddressTaken: notUsed,
+        within: () => {
+          throw new Error("not used");
+        }
       },
       mailer
     );

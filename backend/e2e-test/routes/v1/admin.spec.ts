@@ -3,7 +3,6 @@ import { randomUUID } from "node:crypto";
 import { TableName } from "@app/db/schemas";
 import { seedData1 } from "@app/db/seed-data";
 import { LoginMethod, OVERRIDABLE_ENV_KEYS, type TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
-import { SuperAdminErrorCode } from "@app/services/super-admin/super-admin-types";
 
 // registerRoutes publishes its services for the e2e suite; writes through the service also refresh the shared cache.
 const instanceConfig = () =>
@@ -197,7 +196,7 @@ describe("Admin V1 Router", () => {
 
       expect(response.statusCode).toBe(400);
       expect(response.json()).toMatchObject({
-        error: SuperAdminErrorCode.AuthMethodLockout
+        error: "SUPER_ADMIN_AUTH_METHOD_LOCKOUT"
       });
     });
   });

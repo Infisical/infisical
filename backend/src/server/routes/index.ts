@@ -368,6 +368,7 @@ import { groupProjectDALFactory } from "@app/services/group-project/group-projec
 import { groupProjectServiceFactory } from "@app/services/group-project/group-project-service";
 import { hsmConnectorDALFactory } from "@app/services/hsm-connector/hsm-connector-dal";
 import { hsmConnectorServiceFactory } from "@app/services/hsm-connector/hsm-connector-service";
+import { instanceSetupServiceFactory } from "@app/services/instance-setup/instance-setup-service";
 import { integrationAuthDALFactory } from "@app/services/integration-auth/integration-auth-dal";
 import { integrationAuthServiceFactory } from "@app/services/integration-auth/integration-auth-service";
 import { integrationDALFactory } from "@app/services/integration/integration-dal";
@@ -1283,9 +1284,6 @@ export const registerRoutes = async (
     eventBusService,
     userDAL,
     userAliasDAL,
-    identityService: domains.machineIdentities.identityService,
-    sessionIssuanceService,
-    instanceConfigService,
     orgService,
     orgDAL,
     licenseService,
@@ -1302,6 +1300,12 @@ export const registerRoutes = async (
     inviteeAccountService: domains.userAccounts.inviteeAccountService,
     accountDeletionService: domains.userAccounts.accountDeletionService,
     gatewayConnectionService
+  });
+
+  const instanceSetupService = instanceSetupServiceFactory({
+    instanceSetupService: domains.instanceManagement.instanceSetupService,
+    orgService,
+    orgDAL
   });
 
   const offlineUsageReportService = offlineUsageReportServiceFactory({
@@ -4460,6 +4464,7 @@ export const registerRoutes = async (
     subOrganization: subOrgService,
     oidcIssuer: oidcIssuerService,
     superAdmin: superAdminService,
+    instanceSetup: instanceSetupService,
     cronJob,
     kmsDataKeyService,
     kmsRootKeyService,

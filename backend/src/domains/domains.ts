@@ -109,6 +109,7 @@ export type TDomainDeps = {
     | "JWT_MFA_LIFETIME"
     | "AUTH_SECRET"
     | "SALT_ROUNDS"
+    | "INSTANCE_SETUP_TOKEN"
     | "JWT_SIGNUP_LIFETIME"
     | "CAPTCHA_SECRET"
     | "CAPTCHA_SITE_KEY"
@@ -794,7 +795,12 @@ export const createDomains = async (deps: TDomainDeps) => {
     organizationsService,
     licenseService: license.licenseService,
     instanceEmailDomains: organizationsEe.emailDomainService,
-    config: { isCloud: deps.envConfig.isCloud }
+    serverAdminService: userAccounts.serverAdminService,
+    credentialService: userAccounts.credentialService,
+    sessionIssuanceService: userAccounts.sessionIssuanceService,
+    orgUserMembershipService: organizations.orgUserMembershipService,
+    usageMeteringService: license.usageMeteringService,
+    config: { isCloud: deps.envConfig.isCloud, setupToken: deps.envConfig.INSTANCE_SETUP_TOKEN }
   });
 
   // Infisical as an OAuth provider. Nothing depends on it.

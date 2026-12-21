@@ -3,7 +3,6 @@ import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { Actor } from "@app/domains/platform/access-control/ce/module";
 import { TAlertRecipientService } from "@app/domains/platform/alerting/ce/module";
 import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
-import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { RootKeyEncryptionStrategy, TKmsRootKeyService } from "@app/domains/platform/kms-core/ce/module";
 import {
   Meter,
@@ -12,23 +11,19 @@ import {
   TLicenseService,
   TUsageMeteringService
 } from "@app/domains/platform/license/ce/module";
-import { AccessTokenPolicy, TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import { TOrgUserMembershipService } from "@app/domains/platform/organizations/ce/module";
-import type { TAccountDeletionService, TSessionIssuanceService } from "@app/domains/platform/user-accounts/ce/module";
+import type { TAccountDeletionService } from "@app/domains/platform/user-accounts/ce/module";
 import { TInviteeAccountService, TOneTimeTokenService, TokenType } from "@app/domains/platform/user-accounts/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
 import { TPamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
-import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
-import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
-import { IPType } from "@app/lib/ip";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { OrgServiceActor } from "@app/lib/types";
 import { isDisposableEmail, sanitizeEmail, validateEmail } from "@app/lib/validator";
-import { assertPasswordNotBreached } from "@app/lib/validator/breached-password";
 import { SmtpTemplates, TSmtpService } from "@app/services/smtp/smtp-service";
 
 import { TMembershipUserDALFactory } from "../membership-user/membership-user-dal";
@@ -40,19 +35,10 @@ import { TOrgServiceFactory } from "../org/org-service";
 import { TUserAliasDALFactory } from "../user-alias/user-alias-dal";
 import { TUserDALFactory } from "../user/user-dal";
 import { deleteUsersInTransaction, emitUserDeletionMeters } from "../user/user-deletion-fns";
-import { assertInstanceSetupToken } from "./super-admin-fns";
-import {
-  SuperAdminErrorCode,
-  TAdminBootstrapInstanceDTO,
-  TAdminSignUpDTO,
-  TCreateOrganizationDTO,
-  TGetOrganizationsDTO
-} from "./super-admin-types";
+import { TCreateOrganizationDTO, TGetOrganizationsDTO } from "./super-admin-types";
 
 type TSuperAdminServiceFactoryDep = {
-  identityService: Pick<TIdentityService, "within">;
   orgDAL: TOrgDALFactory;
-  instanceConfigService: TInstanceConfigService;
   userDAL: TUserDALFactory;
   membershipUserDAL: TMembershipUserDALFactory;
   membershipRoleDAL: TMembershipRoleDALFactory;
@@ -64,7 +50,6 @@ type TSuperAdminServiceFactoryDep = {
   projectAccessRevokeService: Pick<TProjectAccessRevokeServiceFactory, "revokeActorsInOrgs">;
   orgUserMembershipService: Pick<TOrgUserMembershipService, "within">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
-  sessionIssuanceService: Pick<TSessionIssuanceService, "issueUserTokens">;
   kmsRootKeyService: TKmsRootKeyService;
   orgService: Pick<TOrgServiceFactory, "createOrganization">;
   licenseService: TLicenseService;
@@ -78,16 +63,13 @@ type TSuperAdminServiceFactoryDep = {
 export type TSuperAdminServiceFactory = ReturnType<typeof superAdminServiceFactory>;
 
 export const superAdminServiceFactory = ({
-  instanceConfigService,
   userDAL,
   orgDAL,
   userAliasDAL,
-  sessionIssuanceService,
   orgService,
   kmsRootKeyService,
   licenseService,
   usageMeteringService,
-  identityService,
   smtpService,
   oneTimeTokenService,
   membershipUserDAL,
@@ -102,189 +84,6 @@ export const superAdminServiceFactory = ({
   inviteeAccountService,
   accountDeletionService
 }: TSuperAdminServiceFactoryDep) => {
-  const adminSignUp = async ({
-    lastName,
-    firstName,
-    email,
-    password,
-    organizationName,
-    ip,
-    userAgent,
-    setupToken
-  }: TAdminSignUpDTO) => {
-    const appCfg = getConfig();
-    assertInstanceSetupToken(setupToken);
-
-    const sanitizedEmail = email.trim().toLowerCase();
-    const existingUser = await userDAL.findOne({ username: sanitizedEmail });
-    if (existingUser) throw new BadRequestError({ name: "Admin sign up", message: "User already exists" });
-
-    await assertPasswordNotBreached(password);
-    // The lookup can take seconds, so another admin signup may have finished meanwhile.
-    const { initialized } = await instanceConfigService.getSettings();
-    if (initialized) throw new BadRequestError({ message: "Admin account has already been set up" });
-
-    const hashedPassword = await crypto.hashing().createHash(password, appCfg.SALT_ROUNDS);
-
-    const initialOrganizationName = organizationName ?? appCfg.INITIAL_ORGANIZATION_NAME ?? "Admin Org";
-
-    // One transaction from the claim to completion: of two signups at once, the second waits on the claim and is
-    // refused before it creates anything.
-    const { userInfo, organization } = await userDAL.transaction(async (tx) => {
-      const instanceConfig = instanceConfigService.within(sealKnexTransaction(tx));
-      await instanceConfig.claimSetup();
-
-      const newUser = await userDAL.create(
-        {
-          firstName,
-          lastName,
-          username: sanitizedEmail,
-          email: sanitizedEmail,
-          superAdmin: true,
-          isGhost: false,
-          isAccepted: true,
-          authMethods: [AuthMethod.EMAIL],
-          isEmailVerified: true,
-          hashedPassword
-        },
-        tx
-      );
-      const newOrganization = await orgService.createOrganization(
-        { userId: newUser.id, orgName: initialOrganizationName },
-        tx
-      );
-
-      await instanceConfig.completeSetup({ closeSignUp: !appCfg.isCloud });
-      return { userInfo: { user: { ...newUser, hashedPassword: null } }, organization: newOrganization };
-    });
-
-    await usageMeteringService.syncSeats(organization.id);
-    usageMeteringService.emit(organization.id, Meter.PamIdentities);
-    await instanceConfigService.refreshSharedCopy();
-    // Not awaited: a slow License Server must not hold up signup.
-    void licenseService.bindInstanceLicense();
-
-    const token = await sessionIssuanceService.issueUserTokens({
-      userId: userInfo.user.id,
-      authMethod: AuthMethod.EMAIL,
-      ip,
-      userAgent,
-      organizationId: undefined
-    });
-    // TODO(akhilmhdh-pg): telemetry service
-    return { token, user: userInfo, organization };
-  };
-
-  const bootstrapInstance = async ({ email, password, organizationName, setupToken }: TAdminBootstrapInstanceDTO) => {
-    const appCfg = getConfig();
-    const sanitizedEmail = email.trim().toLowerCase();
-    const { initialized } = await instanceConfigService.getSettings();
-    if (initialized) {
-      throw new BadRequestError({
-        name: SuperAdminErrorCode.InstanceAlreadySetUp,
-        message: "Instance has already been set up"
-      });
-    }
-
-    assertInstanceSetupToken(setupToken);
-
-    const existingUser = await userDAL.findOne({ email: sanitizedEmail });
-    if (existingUser) throw new BadRequestError({ name: "Instance initialization", message: "User already exists" });
-
-    const hashedPassword = await crypto.hashing().createHash(password, appCfg.SALT_ROUNDS);
-    const initialOrganizationName = organizationName ?? "Admin Org";
-
-    // One transaction from the claim to completion, as in adminSignUp.
-    const { userInfo, organization, identity, credentials } = await userDAL.transaction(async (tx) => {
-      const instanceConfig = instanceConfigService.within(sealKnexTransaction(tx));
-      await instanceConfig.claimSetup();
-
-      const newUser = await userDAL.create(
-        {
-          firstName: "Admin",
-          lastName: "User",
-          username: sanitizedEmail,
-          email: sanitizedEmail,
-          superAdmin: true,
-          isGhost: false,
-          isAccepted: true,
-          authMethods: [AuthMethod.EMAIL],
-          isEmailVerified: true,
-          hashedPassword
-        },
-        tx
-      );
-
-      const userEnc = await userDAL.createUserEncryption(
-        {
-          userId: newUser.id,
-          encryptionVersion: 2,
-          hashedPassword
-        },
-        tx
-      );
-
-      const newOrganization = await orgService.createOrganization(
-        { userId: newUser.id, orgName: initialOrganizationName },
-        tx
-      );
-
-      const machineIdentities = identityService.within(sealKnexTransaction(tx));
-      const newIdentity = await machineIdentities.createIdentity({
-        name: "Instance Admin Identity",
-        orgId: newOrganization.id
-      });
-      await orgUserMembershipService.within(sealKnexTransaction(tx)).addMember({
-        orgId: newOrganization.id,
-        actor: Actor.identity(newIdentity.id),
-        roles: [{ role: OrgMembershipRole.Admin, isTemporary: false }],
-        customRoleIds: new Map()
-      });
-
-      const { accessToken } = await machineIdentities.attachTokenAuth({
-        identity: newIdentity,
-        policy: AccessTokenPolicy.restore({
-          accessTokenTTL: 0,
-          accessTokenMaxTTL: 0,
-          accessTokenNumUsesLimit: 0,
-          accessTokenPeriod: 0,
-          accessTokenTrustedIps: [
-            { type: IPType.IPV4, prefix: 0, ipAddress: "0.0.0.0" },
-            { type: IPType.IPV6, prefix: 0, ipAddress: "::" }
-          ]
-        }),
-        tokenName: "Instance Admin Token",
-        orgId: newOrganization.id,
-        rootOrgId: newOrganization.id,
-        parentOrgId: newOrganization.id
-      });
-
-      await instanceConfig.completeSetup({ closeSignUp: !appCfg.isCloud, adminIdentityId: newIdentity.id });
-
-      return {
-        userInfo: { user: { ...newUser, hashedPassword: null }, enc: userEnc },
-        organization: newOrganization,
-        identity: newIdentity.toJSON(),
-        credentials: { token: accessToken }
-      };
-    });
-
-    await usageMeteringService.syncSeats(organization.id);
-    usageMeteringService.emit(organization.id, Meter.PamIdentities);
-    await instanceConfigService.refreshSharedCopy();
-    // Not awaited: a slow License Server must not hold up signup.
-    void licenseService.bindInstanceLicense();
-
-    return {
-      user: userInfo,
-      organization,
-      machineIdentity: {
-        ...identity,
-        credentials
-      }
-    };
-  };
-
   // Memberships must be captured before the delete wipes them.
   const emitUserDeletionMeterEvents = (orgMemberships: { scopeOrgId?: string | null }[]) =>
     emitUserDeletionMeters(usageMeteringService, [
@@ -571,8 +370,6 @@ export const superAdminServiceFactory = ({
   };
 
   return {
-    adminSignUp,
-    bootstrapInstance,
     deleteUser,
     updateRootEncryptionStrategy,
     getOrganizations,

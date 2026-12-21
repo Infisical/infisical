@@ -144,3 +144,64 @@ describe("ServerAdminService.revokeServerAdmin", () => {
     await expect(result).rejects.toMatchObject({ name: "User", message: "User not found" });
   });
 });
+
+describe("ServerAdminService.isAddressTaken", () => {
+  test("should match the address as a username or as an email, whichever is asked", async () => {
+    // Setup
+    const { serverAdminService, userStore } = arrange();
+    userStore.add({ username: "ada", email: "ada@example.com" });
+
+    // Action
+    const byUsername = await serverAdminService.isAddressTaken({ address: "ada@example.com", matchOn: "username" });
+    const byEmail = await serverAdminService.isAddressTaken({ address: "ada@example.com", matchOn: "email" });
+
+    // Assert
+    expect(byUsername).toBe(false);
+    expect(byEmail).toBe(true);
+  });
+});
+
+describe("ServerAdminService.within.createFirstAdmin", () => {
+  const account = { email: "ada@example.com", firstName: "Ada", hashedPassword: "hash" };
+
+  test("should store a verified, accepted server admin who signs in by email", async () => {
+    // Setup
+    const { serverAdminService, userStore } = arrange();
+
+    // Action
+    const admin = await serverAdminService.within({} as never).createFirstAdmin({
+      ...account,
+      withKeyPlaceholder: false
+    });
+
+    // Assert
+    expect(admin.toJSON()).toMatchObject({
+      username: "ada@example.com",
+      email: "ada@example.com",
+      firstName: "Ada",
+      lastName: null,
+      superAdmin: true,
+      isAccepted: true,
+      isEmailVerified: true,
+      isGhost: false,
+      authMethods: ["email"],
+      hashedPassword: "hash"
+    });
+    expect(await userStore.findById(admin.id)).not.toBeNull();
+    expect(userStore.hasKeyRow(admin.id)).toBe(false);
+  });
+
+  test("should add the empty key row when asked", async () => {
+    // Setup
+    const { serverAdminService, userStore } = arrange();
+
+    // Action
+    const admin = await serverAdminService.within({} as never).createFirstAdmin({
+      ...account,
+      withKeyPlaceholder: true
+    });
+
+    // Assert
+    expect(userStore.hasKeyRow(admin.id)).toBe(true);
+  });
+});

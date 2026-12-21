@@ -214,3 +214,19 @@ describe("AccessTokenPolicy.requestedTtls", () => {
     ]);
   });
 });
+
+describe("AccessTokenPolicy.nonExpiring", () => {
+  test("should set no TTL, use limit or period and trust every address", () => {
+    // Action
+    const record = AccessTokenPolicy.nonExpiring().toJSON();
+
+    // Assert
+    expect(record).toEqual({
+      accessTokenTTL: 0,
+      accessTokenMaxTTL: 0,
+      accessTokenNumUsesLimit: 0,
+      accessTokenPeriod: 0,
+      accessTokenTrustedIps: WILDCARDS
+    });
+  });
+});

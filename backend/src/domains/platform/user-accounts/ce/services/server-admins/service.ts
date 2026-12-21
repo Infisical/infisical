@@ -1,9 +1,10 @@
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
+import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { InstanceFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 
 import { User } from "../../models/user";
-import { TUserStore } from "../dependencies";
+import { TUserStore, TUserStores } from "../dependencies";
 
 // The instance's users as a server admin manages them. Callers check that the actor is a server admin.
 export type TServerAdminService = {
@@ -19,13 +20,46 @@ export type TServerAdminService = {
   revokeServerAdmin(userId: string): Promise<User>;
   // For instance-wide alerts (an instance relay gone silent).
   listServerAdminEmails(): Promise<string[]>;
+  // Whether an account already holds the address, as its username or as its email.
+  isAddressTaken(input: { address: string; matchOn: "username" | "email" }): Promise<boolean>;
+  within(tx: TTransaction): TServerAdminTransaction;
+};
+
+// For setting the instance up, which creates the first admin and its organization in one transaction.
+export type TServerAdminTransaction = {
+  // withKeyPlaceholder adds the empty key row that clients on the bootstrap path expect to find.
+  createFirstAdmin(input: {
+    email: string;
+    firstName: string;
+    lastName?: string | null;
+    hashedPassword: string;
+    withKeyPlaceholder: boolean;
+  }): Promise<User>;
 };
 
 export class ServerAdminService implements TServerAdminService {
   constructor(
     private readonly userStore: TUserStore,
+    private readonly transactionRunner: TTransactionRunner<TUserStores>,
     private readonly licenseService: TLicenseService
   ) {}
+
+  async isAddressTaken({ address, matchOn }: { address: string; matchOn: "username" | "email" }): Promise<boolean> {
+    if (matchOn === "username") return Boolean(await this.userStore.findByUsername(address));
+    return (await this.userStore.listByEmail(address)).length > 0;
+  }
+
+  within(tx: TTransaction): TServerAdminTransaction {
+    const runner = this.transactionRunner.within(tx);
+    return {
+      createFirstAdmin: ({ withKeyPlaceholder, ...account }) =>
+        runner.run(async ({ stores }) => {
+          const admin = await stores.userStore.insert(User.firstAdmin(account));
+          if (withKeyPlaceholder) await stores.userStore.ensureKeyPlaceholder(admin.id);
+          return admin;
+        })
+    };
+  }
 
   async listUsers(input: { limit: number; offset: number; searchTerm: string; adminsOnly: boolean }) {
     return this.userStore.listForServerAdmin(input);

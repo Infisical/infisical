@@ -94,7 +94,11 @@ const setup = () => {
     listServerAdminEmails: async () => [...serverAdminEmails],
     listUsers: notUsed,
     grantServerAdmin: notUsed,
-    revokeServerAdmin: notUsed
+    revokeServerAdmin: notUsed,
+    isAddressTaken: notUsed,
+    within: () => {
+      throw new Error("not used");
+    }
   };
   const mailer = new FakeMailer();
 
