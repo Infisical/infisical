@@ -3843,7 +3843,8 @@ export const registerRoutes = async (
     licenseService,
     pamSessionEventChunkDAL,
     keyStore,
-    eventBusService
+    eventBusService,
+    aiService: domains.ai.aiService
   });
 
   const certificateV3Service = certificateV3ServiceFactory({

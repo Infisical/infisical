@@ -1,8 +1,17 @@
 /* eslint-disable class-methods-use-this */
 import { z } from "zod";
 
+import type { TActorContext } from "@app/domains/lib/actor-context";
+
 import { TOrgAiConfigRecord } from "../models/org-ai-config";
-import { TAiJudgeResult, TAiService, TGenerateStructuredOutputInput, TRunAiJudgeInput } from "../services/ai/service";
+import {
+  OrgAiAccess,
+  TAiJudgeResult,
+  TAiService,
+  TGenerateStructuredOutputForOrgInput,
+  TGenerateStructuredOutputInput,
+  TRunAiJudgeInput
+} from "../services/ai/service";
 
 export const fakeJudgeResult = (overrides: Partial<TAiJudgeResult> = {}): TAiJudgeResult => ({
   approve: false,
@@ -21,6 +30,9 @@ export class FakeAiService implements TAiService {
   readonly modelLookups: string[] = [];
 
   readonly judgeCalls: TRunAiJudgeInput[] = [];
+
+  // Orgs missing here are Allowed when they have a model
+  readonly deniedOrgs = new Set<string>();
 
   private judge: (input: TRunAiJudgeInput) => Promise<TAiJudgeResult> = async () => fakeJudgeResult();
 
@@ -55,6 +67,21 @@ export class FakeAiService implements TAiService {
 
   async generateStructuredOutput<T extends z.AnyZodObject>(
     input: TGenerateStructuredOutputInput<T>
+  ): Promise<z.infer<T>> {
+    return (await this.structuredOutput(
+      input as unknown as TGenerateStructuredOutputInput<z.AnyZodObject>
+    )) as z.infer<T>;
+  }
+
+  async getOrgAiAccess(actor: TActorContext): Promise<{ access: OrgAiAccess; connectionId?: string }> {
+    const model = this.models.get(actor.org.id);
+    if (!model) return { access: OrgAiAccess.NoModel };
+    const access = this.deniedOrgs.has(actor.org.id) ? OrgAiAccess.NoAccess : OrgAiAccess.Allowed;
+    return { access, connectionId: model.connectionId };
+  }
+
+  async generateStructuredOutputForOrg<T extends z.AnyZodObject>(
+    input: TGenerateStructuredOutputForOrgInput<T>
   ): Promise<z.infer<T>> {
     return (await this.structuredOutput(
       input as unknown as TGenerateStructuredOutputInput<z.AnyZodObject>
