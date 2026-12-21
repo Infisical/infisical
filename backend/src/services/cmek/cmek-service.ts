@@ -544,7 +544,7 @@ export const cmekServiceFactory = ({
 
     const generate = await kmsKeyService.generateMac({ kmsId: keyId });
 
-    const { mac, algorithm } = generate({ data: Buffer.from(data, "base64") });
+    const { mac, algorithm } = await generate({ data: Buffer.from(data, "base64") });
 
     return {
       mac: mac.toString("base64"),
@@ -573,7 +573,7 @@ export const cmekServiceFactory = ({
 
     const verify = await kmsKeyService.verifyMac({ kmsId: keyId });
 
-    const { macValid, algorithm } = verify({
+    const { macValid, algorithm } = await verify({
       data: Buffer.from(data, "base64"),
       mac: Buffer.from(mac, "base64")
     });

@@ -20,6 +20,7 @@ import {
   bootRootKeyService,
   fakeHsm,
   loadRootKeyWith,
+  rootKeyReloaderFor,
   rootKeyTestEnv,
   rootKeyWrappingsFor
 } from "../../testing/root-key-fixture";
@@ -62,12 +63,14 @@ const buildCleanup = async ({
   if (snapshot) {
     vi.spyOn(memory.rootKeyConfigStore, "findAll").mockResolvedValue([RootKeyConfig.restore(snapshot)]);
   }
+  const rootKeys = LiveRootKeys.single(RootKey.generate());
   const service = new KmsRootKeyService(
     memory.transactionRunner,
     memory.stores,
-    LiveRootKeys.single(RootKey.generate()),
+    rootKeys,
     rootKeyTestEnv({ KMS_ROOT_KEY_RETENTION_DAYS: RETENTION_DAYS }),
-    rootKeyWrappingsFor(rootKeyTestEnv())
+    rootKeyWrappingsFor(rootKeyTestEnv()),
+    rootKeyReloaderFor(rootKeys, memory.stores)
   );
   return { service, isRetained: async () => Boolean(await memory.rootKeyConfigStore.findById(RETAINED_ID)) };
 };
@@ -81,7 +84,7 @@ describe("KmsRootKeyService root key", () => {
     const blob = service.encryptWithRootKey()(Buffer.from("kept"));
 
     // Assert
-    expect(service.decryptWithRootKey()(blob).toString()).toBe("kept");
+    expect((await service.decryptWithRootKey()(blob)).toString()).toBe("kept");
   });
 
   test("should return a stable cookie signing key derived from the root key", async () => {
@@ -148,7 +151,7 @@ describe("KmsRootKeyService.updateEncryptionStrategy", () => {
     const active = await memory.rootKeyConfigStore.findById(KMS_ROOT_CONFIG_UUID);
     expect(active?.strategy).toBe(RootKeyEncryptionStrategy.HSM);
     expect(active?.kekLabel).toBeNull();
-    expect(service.decryptWithRootKey()(blob).toString()).toBe("kept");
+    expect((await service.decryptWithRootKey()(blob)).toString()).toBe("kept");
   });
 
   test("should re-wrap the same root key under the encryption key when switching from HSM to software", async () => {
@@ -172,7 +175,7 @@ describe("KmsRootKeyService.updateEncryptionStrategy", () => {
     expect(before?.strategy).toBe(RootKeyEncryptionStrategy.HSM);
     expect(active?.strategy).toBe(RootKeyEncryptionStrategy.Software);
     expect(active?.kekLabel).toMatch(/^[0-9a-f]{32}$/);
-    expect(service.decryptWithRootKey()(blob).toString()).toBe("kept");
+    expect((await service.decryptWithRootKey()(blob)).toString()).toBe("kept");
     expect(rebooted.writeKey.equals(rootKey.writeKey)).toBe(true);
     expect(rebooted.decrypt(blob).toString()).toBe("kept");
   });
@@ -272,12 +275,14 @@ describe("KmsRootKeyService.listEncryptionStrategies", () => {
   test("should refuse when there is no root config", async () => {
     // Setup
     const memory = new InMemoryKmsCoreStores();
+    const rootKeys = LiveRootKeys.single(RootKey.generate());
     const service = new KmsRootKeyService(
       memory.transactionRunner,
       memory.stores,
-      LiveRootKeys.single(RootKey.generate()),
+      rootKeys,
       rootKeyTestEnv(),
-      rootKeyWrappingsFor(rootKeyTestEnv())
+      rootKeyWrappingsFor(rootKeyTestEnv()),
+      rootKeyReloaderFor(rootKeys, memory.stores)
     );
 
     // Action
@@ -922,7 +927,14 @@ describe("KmsRootKeyService with several root keys", () => {
     await loadRootKeyWith(deps);
     await addSecondRootKey(memory);
     const rootKeys = await loadRootKeyWith(deps);
-    const service = new KmsRootKeyService(memory.transactionRunner, memory.stores, rootKeys, env, rootKeyWrappings);
+    const service = new KmsRootKeyService(
+      memory.transactionRunner,
+      memory.stores,
+      rootKeys,
+      env,
+      rootKeyWrappings,
+      rootKeyReloaderFor(rootKeys, memory.stores, rootKeyWrappings)
+    );
     return { memory, service, rootKeys };
   };
 
@@ -1017,7 +1029,14 @@ describe("KmsRootKeyService with several root keys", () => {
     };
     const onlyFirst = await loadRootKeyWith(deps);
     await addSecondRootKey(memory);
-    const stale = new KmsRootKeyService(memory.transactionRunner, memory.stores, onlyFirst, env, deps.rootKeyWrappings);
+    const stale = new KmsRootKeyService(
+      memory.transactionRunner,
+      memory.stores,
+      onlyFirst,
+      env,
+      deps.rootKeyWrappings,
+      rootKeyReloaderFor(onlyFirst, memory.stores, deps.rootKeyWrappings)
+    );
 
     // Action
     const result = stale.createRotation({});
@@ -1060,6 +1079,46 @@ describe("KmsRootKeyService with several root keys", () => {
       [2, RootKeyEncryptionStrategy.HSM],
       [3, RootKeyEncryptionStrategy.Software]
     ]);
-    expect(service.decryptWithRootKey()(blob).toString()).toBe("kept");
+    expect((await service.decryptWithRootKey()(blob)).toString()).toBe("kept");
+  });
+});
+
+describe("KmsRootKeyService.decryptWithRootKey after another instance promotes a root key", () => {
+  // This instance boots on root key 1, then another boots, promotes root key 2 and writes a value with it.
+  const writtenByAnotherInstance = async () => {
+    const booted = await bootRootKeyService();
+    await booted.service.createRootKeyRotation();
+    const env = rootKeyTestEnv();
+    const other = await loadRootKeyWith({
+      transactionRunner: booted.memory.transactionRunner,
+      stores: booted.memory.stores,
+      env,
+      rootKeyWrappings: rootKeyWrappingsFor(env)
+    });
+    return { ...booted, written: other.encrypt(Buffer.from("written elsewhere")) };
+  };
+
+  test("should load the new root key and decrypt instead of failing", async () => {
+    // Setup
+    const { service, rootKey, written } = await writtenByAnotherInstance();
+
+    // Action
+    const plain = await service.decryptWithRootKey()(written);
+
+    // Assert
+    expect(plain.toString()).toBe("written elsewhere");
+    expect([rootKey.versions, rootKey.writeVersion]).toEqual([[1, 2], 1]);
+  });
+
+  test("should load the new root key on the caller's transaction", async () => {
+    // Setup
+    const { memory, service, rootKey, written } = await writtenByAnotherInstance();
+
+    // Action
+    const plain = await memory.transactionRunner.run(({ tx }) => service.decryptWithRootKey(tx)(written));
+
+    // Assert
+    expect(plain.toString()).toBe("written elsewhere");
+    expect(rootKey.has(2)).toBe(true);
   });
 });

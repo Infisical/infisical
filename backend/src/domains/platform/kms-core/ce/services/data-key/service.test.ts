@@ -9,6 +9,7 @@ import { ProjectKey } from "../../models/project-key";
 import { RootKey } from "../../models/root-key";
 import { InMemoryKmsCoreStores } from "../../testing/in-memory-kms-core-stores";
 import { TInMemoryProjectRow } from "../../testing/in-memory-platform-rows";
+import { rootKeyReloaderFor } from "../../testing/root-key-fixture";
 import { TExternalKmsHook, TKmsCoreStores, TProjectKeyStore } from "../dependencies";
 import { KeyCipher } from "../helpers/key-cipher";
 import { KmsDataKeyService, KmsDataKey, KmsType } from "./service";
@@ -33,7 +34,7 @@ const build = (externalKms?: TExternalKmsHook) => {
     mem.transactionRunner,
     mem.stores,
     rootKeys,
-    new KeyCipher(mem.stores, rootKeys, externalKms)
+    new KeyCipher(mem.stores, rootKeys, rootKeyReloaderFor(rootKeys, mem.stores), externalKms)
   );
   return { mem, rootKeys, service };
 };
@@ -48,7 +49,7 @@ const buildCached = (externalKms?: TExternalKmsHook) => {
     mem.transactionRunner,
     mem.stores,
     rootKeys,
-    new KeyCipher(mem.stores, rootKeys, externalKms),
+    new KeyCipher(mem.stores, rootKeys, rootKeyReloaderFor(rootKeys, mem.stores), externalKms),
     cache
   );
   return { mem, rootKeys, keyStore, cache, service };
@@ -78,7 +79,12 @@ const withLaggingReplica = (mem: InMemoryKmsCoreStores, projectId: string) => {
     id === projectId && options?.readFrom !== ReadFrom.Primary ? null : mem.stores.projectKeyStore.find(id, options);
   const replica: TKmsCoreStores = { ...mem.stores, projectKeyStore };
   const rootKeys = LiveRootKeys.single(RootKey.generate());
-  return new KmsDataKeyService(mem.transactionRunner, replica, rootKeys, new KeyCipher(replica, rootKeys, undefined));
+  return new KmsDataKeyService(
+    mem.transactionRunner,
+    replica,
+    rootKeys,
+    new KeyCipher(replica, rootKeys, rootKeyReloaderFor(rootKeys, replica), undefined)
+  );
 };
 
 const setProjectRow = (mem: InMemoryKmsCoreStores, projectId: string, patch: Partial<TInMemoryProjectRow>) => {

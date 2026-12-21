@@ -39,11 +39,11 @@ export class EncryptedSlackCredentials extends EncryptedCredentials {
     );
   }
 
-  decrypt(decrypt: TDecrypt): SlackAppCredentials {
+  async decrypt(decrypt: TDecrypt): Promise<SlackAppCredentials> {
     return SlackAppCredentials.restore({
-      clientId: EncryptedCredentials.decryptText(this.clientId, decrypt),
-      clientSecret: EncryptedCredentials.decryptText(this.clientSecret, decrypt),
-      signingSecret: EncryptedCredentials.decryptText(this.signingSecret, decrypt)
+      clientId: await EncryptedCredentials.decryptText(this.clientId, decrypt),
+      clientSecret: await EncryptedCredentials.decryptText(this.clientSecret, decrypt),
+      signingSecret: await EncryptedCredentials.decryptText(this.signingSecret, decrypt)
     });
   }
 

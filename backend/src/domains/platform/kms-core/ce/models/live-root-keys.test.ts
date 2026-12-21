@@ -98,3 +98,40 @@ describe("LiveRootKeys", () => {
     expect(rootKeys.versions).toEqual([1, 2]);
   });
 });
+
+describe("LiveRootKeys.admit", () => {
+  test("should decrypt with an admitted key and keep encrypting with the key it booted with", () => {
+    // Setup
+    const first = RootKey.generate();
+    const second = RootKey.generate();
+    const rootKeys = LiveRootKeys.single(first);
+    const writtenElsewhere = LiveRootKeys.of(
+      [
+        { version: 1, rootKey: first },
+        { version: 2, rootKey: second }
+      ],
+      2
+    ).encrypt(Buffer.from("written after the promotion"));
+
+    // Action
+    rootKeys.admit(2, second);
+
+    // Assert
+    expect(rootKeys.decrypt(writtenElsewhere).toString()).toBe("written after the promotion");
+    expect([rootKeys.writeVersion, rootKeys.newestVersion, rootKeys.versions]).toEqual([1, 2, [1, 2]]);
+    expect(rootKeys.cookieSigningKey()).toBe(first.cookieSigningKey());
+    expect(first.decrypt(rootKeys.encrypt(Buffer.from("new value"))).toString()).toBe("new value");
+  });
+
+  test("should refuse a key that differs from the one it holds for that version", () => {
+    // Setup
+    const rootKeys = LiveRootKeys.single(RootKey.generate());
+
+    // Action
+    const result = () => rootKeys.admit(1, RootKey.generate());
+
+    // Assert
+    expect(result).toThrow(ExternalSystemError);
+    expect(result).toThrow("Two stored copies of root key version 1 hold different keys");
+  });
+});

@@ -3,7 +3,7 @@ import { RuleViolationError } from "@app/domains/lib/errors";
 import { EncryptedSlackCredentials } from "./encrypted-slack-credentials";
 
 const encrypt = (plainText: Buffer) => Buffer.from(`encrypted:${plainText.toString()}`);
-const decrypt = (cipherText: Buffer) => Buffer.from(cipherText.toString().replace(/^encrypted:/, ""));
+const decrypt = async (cipherText: Buffer) => Buffer.from(cipherText.toString().replace(/^encrypted:/, ""));
 
 describe("EncryptedSlackCredentials.change", () => {
   test("should encrypt the given values and keep the rest", () => {
@@ -24,7 +24,7 @@ describe("EncryptedSlackCredentials.change", () => {
     });
   });
 
-  test("should refuse to clear a value and leave the credentials unchanged", () => {
+  test("should refuse to clear a value and leave the credentials unchanged", async () => {
     // Setup
     const credentials = EncryptedSlackCredentials.restore({}).change(
       { clientId: "id", clientSecret: "secret" },
@@ -37,7 +37,7 @@ describe("EncryptedSlackCredentials.change", () => {
     // Assert
     expect(act).toThrow(RuleViolationError);
     expect(act).toThrow("Slack client secret cannot be empty");
-    expect(credentials.decrypt(decrypt).toJSON()).toEqual({
+    expect((await credentials.decrypt(decrypt)).toJSON()).toEqual({
       clientId: "id",
       clientSecret: "secret",
       signingSecret: ""
@@ -46,18 +46,18 @@ describe("EncryptedSlackCredentials.change", () => {
 });
 
 describe("EncryptedSlackCredentials.decrypt", () => {
-  test("should read a value that is not set as an empty string", () => {
+  test("should read a value that is not set as an empty string", async () => {
     // Setup
     const credentials = EncryptedSlackCredentials.restore({ encryptedSlackClientId: Buffer.from("encrypted:id") });
 
     // Action
-    const decrypted = credentials.decrypt(decrypt);
+    const decrypted = await credentials.decrypt(decrypt);
 
     // Assert
     expect(decrypted.toJSON()).toEqual({ clientId: "id", clientSecret: "", signingSecret: "" });
   });
 
-  test("should encrypt a signing secret and refuse to clear it once set", () => {
+  test("should encrypt a signing secret and refuse to clear it once set", async () => {
     // Setup
     const credentials = EncryptedSlackCredentials.restore({}).change({ signingSecret: "signing" }, encrypt);
 
@@ -65,7 +65,11 @@ describe("EncryptedSlackCredentials.decrypt", () => {
     const act = () => credentials.change({ signingSecret: "" }, encrypt);
 
     // Assert
-    expect(credentials.decrypt(decrypt).toJSON()).toEqual({ clientId: "", clientSecret: "", signingSecret: "signing" });
+    expect((await credentials.decrypt(decrypt)).toJSON()).toEqual({
+      clientId: "",
+      clientSecret: "",
+      signingSecret: "signing"
+    });
     expect(act).toThrow("Slack signing secret cannot be empty");
   });
 });

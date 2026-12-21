@@ -1,6 +1,6 @@
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, StateConflictError } from "@app/domains/lib/errors";
-import { TTransactionRunner } from "@app/domains/lib/transactions";
+import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { logger } from "@app/lib/logger";
 
@@ -10,6 +10,7 @@ import { RootKeyConfig, RootKeyEncryptionStrategy } from "../../models/root-key-
 import { RootKeyRing } from "../../models/root-key-ring";
 import { TKmsCoreStores } from "../dependencies";
 import { removeRootKeyConfig } from "./root-key-helpers";
+import { RootKeyReloader } from "./root-key-reloader";
 import { RootKeyWrappings } from "./root-key-wrappings";
 
 const ROOT_KEY_STRATEGY_CHANGED =
@@ -70,7 +71,9 @@ export type TUpdatedRotation = {
 
 export type TKmsRootKeyService = {
   encryptWithRootKey(): (plainText: Buffer) => Buffer<ArrayBuffer>;
-  decryptWithRootKey(): (cipherText: Buffer) => Buffer<ArrayBuffer>;
+  // Async: a value written with a root key another pod promoted after this one booted waits for this pod to load it.
+  // Pass `tx` when decrypting inside a transaction, so that load reads on it instead of taking another connection.
+  decryptWithRootKey(tx?: TTransaction): (cipherText: Buffer) => Promise<Buffer<ArrayBuffer>>;
   getCookieSigningKey(): string;
   listEncryptionStrategies(): Promise<{ strategies: TEncryptionStrategyOption[] }>;
   updateEncryptionStrategy(strategy: RootKeyEncryptionStrategy): Promise<void>;
@@ -93,15 +96,19 @@ export class KmsRootKeyService implements TKmsRootKeyService {
     private readonly stores: TKmsCoreStores,
     private readonly rootKeys: LiveRootKeys,
     private readonly env: TKmsCoreEnv,
-    private readonly rootKeyWrappings: RootKeyWrappings
+    private readonly rootKeyWrappings: RootKeyWrappings,
+    private readonly rootKeyReloader: RootKeyReloader
   ) {}
 
   encryptWithRootKey() {
     return (plainText: Buffer) => this.rootKeys.encrypt(plainText);
   }
 
-  decryptWithRootKey() {
-    return (cipherText: Buffer) => this.rootKeys.decrypt(cipherText);
+  decryptWithRootKey(tx?: TTransaction) {
+    const open = (cipherText: Buffer) => () => this.rootKeys.decrypt(cipherText);
+    if (!tx) return (cipherText: Buffer) => this.rootKeyReloader.retrying(open(cipherText));
+    const runner = this.transactionRunner.within(tx);
+    return (cipherText: Buffer) => runner.run(({ stores }) => this.rootKeyReloader.retrying(open(cipherText), stores));
   }
 
   getCookieSigningKey() {

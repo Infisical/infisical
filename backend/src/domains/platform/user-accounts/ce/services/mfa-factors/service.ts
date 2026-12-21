@@ -2,7 +2,7 @@ import { authenticator } from "otplib";
 
 import { TUsers } from "@app/db/schemas";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
-import { TTransactionRunner } from "@app/domains/lib/transactions";
+import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { TKmsRootKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TOrganizationsService } from "@app/domains/platform/organizations/ce/module";
 import { MfaMethod } from "@app/lib/auth/actor-types";
@@ -84,10 +84,11 @@ export class MfaFactorService implements TMfaFactorService {
     private readonly config: TMfaFactorConfig
   ) {}
 
-  private cipher(): TRecoveryCodeCipher {
+  // Pass `tx` when the codes are decrypted inside a transaction.
+  private cipher(tx?: TTransaction): TRecoveryCodeCipher {
     return {
       encrypt: this.kmsRootKeyService.encryptWithRootKey(),
-      decrypt: this.kmsRootKeyService.decryptWithRootKey()
+      decrypt: this.kmsRootKeyService.decryptWithRootKey(tx)
     };
   }
 
@@ -262,7 +263,7 @@ export class MfaFactorService implements TMfaFactorService {
       return existing ?? stores.totpFactorStore.insert({ userId, encryptedSecret });
     });
 
-    const secret = factor.secret(this.kmsRootKeyService.decryptWithRootKey());
+    const secret = await factor.secret(this.kmsRootKeyService.decryptWithRootKey());
     return { otpUrl: authenticator.keyuri(user.username, TOTP_ISSUER, secret) };
   }
 
@@ -271,7 +272,7 @@ export class MfaFactorService implements TMfaFactorService {
     if (!factor) throw new EntityNotFoundError({ message: "TOTP configuration not found" });
     if (factor.isVerified) throw new RuleViolationError({ message: "TOTP configuration has already been verified" });
 
-    if (!factor.matches(totp, this.kmsRootKeyService.decryptWithRootKey()))
+    if (!(await factor.matches(totp, this.kmsRootKeyService.decryptWithRootKey())))
       throw new RuleViolationError({ message: "Invalid TOTP token" });
 
     factor.markVerified();
@@ -284,7 +285,7 @@ export class MfaFactorService implements TMfaFactorService {
     if (!factor) throw new EntityNotFoundError({ message: "TOTP configuration not found" });
     factor.assertVerified();
 
-    if (!factor.matches(totp, this.kmsRootKeyService.decryptWithRootKey()))
+    if (!(await factor.matches(totp, this.kmsRootKeyService.decryptWithRootKey())))
       throw new PermissionDeniedError({ message: "Invalid TOTP" });
 
     if (!(await this.mfaChallengeCache.claimTotpCode(userId, totp))) {
@@ -311,11 +312,10 @@ export class MfaFactorService implements TMfaFactorService {
   }
 
   async consumeRecoveryCode({ userId, recoveryCode }: { userId: string; recoveryCode: string }): Promise<void> {
-    const cipher = this.cipher();
-    await this.transactionRunner.run(async ({ stores }) => {
+    await this.transactionRunner.run(async ({ stores, tx }) => {
       const set = await stores.recoveryCodeStore.findByUserForUpdate(userId);
       if (!set) throw new EntityNotFoundError({ message: "Recovery codes not found" });
-      set.consume(recoveryCode, cipher);
+      await set.consume(recoveryCode, this.cipher(tx));
       await stores.recoveryCodeStore.save(set);
     });
   }

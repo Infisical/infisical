@@ -4,11 +4,17 @@ import { RootKey } from "./root-key";
 import { RootKeyCiphertext } from "./root-key-ciphertext";
 import { FIRST_INTERNAL_ROOT_KEY_VERSION } from "./root-key-config";
 
-// The root keys a pod unwrapped at boot, one per version: the active one encrypts, every one decrypts what it wrote.
-// Held in memory only. RootKeyRing describes the same keys as stored: KEK-wrapped rows, several per version.
+const differentCopiesError = (version: number) =>
+  new ExternalSystemError({
+    message: `Two stored copies of root key version ${version} hold different keys, so the instance cannot tell which one encrypted its data.`
+  });
+
+// The root keys a pod holds, one per version: the active one encrypts, every one decrypts what it wrote. Held in
+// memory only, and one instance per pod shared by every service, so a key admitted after boot reaches all of them.
+// RootKeyRing describes the same keys as stored: KEK-wrapped rows, several per version.
 export class LiveRootKeys {
   private constructor(
-    private readonly loadedKeys: ReadonlyMap<number, RootKey>,
+    private readonly loadedKeys: Map<number, RootKey>,
     readonly writeVersion: number
   ) {}
 
@@ -17,11 +23,7 @@ export class LiveRootKeys {
     for (const { version, rootKey } of keys) {
       const existing = loadedKeys.get(version);
       // Two copies of one version that open to different bytes mean the table is damaged; either choice loses data.
-      if (existing && !existing.equals(rootKey)) {
-        throw new ExternalSystemError({
-          message: `Two stored copies of root key version ${version} hold different keys, so the instance cannot tell which one encrypted its data.`
-        });
-      }
+      if (existing && !existing.equals(rootKey)) throw differentCopiesError(version);
       loadedKeys.set(version, rootKey);
     }
     if (!loadedKeys.has(writeVersion)) {
@@ -53,6 +55,18 @@ export class LiveRootKeys {
 
   has(version: number): boolean {
     return this.loadedKeys.has(version);
+  }
+
+  get newestVersion(): number {
+    return Math.max(...this.loadedKeys.keys());
+  }
+
+  // A root key another pod promoted after this one booted, for decrypting what that pod wrote. The write key stays
+  // the one this pod booted with: only a restart moves it (and the cookie key derived from it).
+  admit(version: number, rootKey: RootKey): void {
+    const existing = this.loadedKeys.get(version);
+    if (existing && !existing.equals(rootKey)) throw differentCopiesError(version);
+    this.loadedKeys.set(version, rootKey);
   }
 
   // Root key 1 output is byte-identical to before rotation existed, so pods of the previous release read it.

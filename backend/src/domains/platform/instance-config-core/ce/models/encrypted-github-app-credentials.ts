@@ -47,13 +47,13 @@ export class EncryptedGitHubAppCredentials extends EncryptedCredentials {
     );
   }
 
-  decrypt(decrypt: TDecrypt): GitHubAppCredentials {
+  async decrypt(decrypt: TDecrypt): Promise<GitHubAppCredentials> {
     return GitHubAppCredentials.restore({
-      clientId: EncryptedCredentials.decryptText(this.clientId, decrypt),
-      clientSecret: EncryptedCredentials.decryptText(this.clientSecret, decrypt),
-      appSlug: EncryptedCredentials.decryptText(this.appSlug, decrypt),
-      appId: EncryptedCredentials.decryptText(this.appId, decrypt),
-      privateKey: EncryptedCredentials.decryptText(this.privateKey, decrypt)
+      clientId: await EncryptedCredentials.decryptText(this.clientId, decrypt),
+      clientSecret: await EncryptedCredentials.decryptText(this.clientSecret, decrypt),
+      appSlug: await EncryptedCredentials.decryptText(this.appSlug, decrypt),
+      appId: await EncryptedCredentials.decryptText(this.appId, decrypt),
+      privateKey: await EncryptedCredentials.decryptText(this.privateKey, decrypt)
     });
   }
 

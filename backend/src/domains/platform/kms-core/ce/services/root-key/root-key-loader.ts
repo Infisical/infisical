@@ -139,24 +139,8 @@ export class RootKeyLoader {
 
   // Root key `version`, from the first of its KEK copies the configured KEK or HSM unwraps. Several copies exist
   // while a KEK rotation is staged or its previous key is retained.
-  private async unwrapVersion(
-    ring: RootKeyRing,
-    version: number
-  ): Promise<{ rootKey: RootKey; row: RootKeyConfig; errors: unknown[] } | { rootKey: null; errors: unknown[] }> {
-    const errors: unknown[] = [];
-    for (const row of ring.resolutionOrderFor(version)) {
-      // eslint-disable-next-line no-await-in-loop -- at most three copies, and the first hit returns
-      const rootKey = await this.rootKeyWrappings.unwrap(row).then(
-        (key) => key,
-        (err: unknown) => {
-          if (row.strategy === RootKeyEncryptionStrategy.HSM) throw err;
-          errors.push(err);
-          return null;
-        }
-      );
-      if (rootKey) return { rootKey, row, errors };
-    }
-    return { rootKey: null, errors };
+  private unwrapVersion(ring: RootKeyRing, version: number) {
+    return this.rootKeyWrappings.unwrapFirst(ring.resolutionOrderFor(version));
   }
 
   private async undecryptableError(errors: unknown[]) {

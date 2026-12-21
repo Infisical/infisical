@@ -5,7 +5,7 @@ import { INSTANCE_CONFIG_ID, InstanceConfig, TInstanceConfigRecord } from "./ins
 import { LoginMethod } from "./login-policy";
 
 const encrypt = (plainText: Buffer) => Buffer.from(`encrypted:${plainText.toString()}`);
-const decrypt = (cipherText: Buffer) => Buffer.from(cipherText.toString().replace(/^encrypted:/, ""));
+const decrypt = async (cipherText: Buffer) => Buffer.from(cipherText.toString().replace(/^encrypted:/, ""));
 
 const distinctRecord = (): TInstanceConfigRecord => ({
   id: INSTANCE_CONFIG_ID,
@@ -273,7 +273,7 @@ describe("InstanceConfig.revokeAdminIdentity", () => {
 });
 
 describe("InstanceConfig.changeSlackCredentials", () => {
-  test("should store the credentials encrypted and read them back", () => {
+  test("should store the credentials encrypted and read them back", async () => {
     // Setup
     const config = freshConfig();
 
@@ -282,7 +282,7 @@ describe("InstanceConfig.changeSlackCredentials", () => {
 
     // Assert
     expect(config.toJSON().encryptedSlackClientId?.toString()).toBe("encrypted:id");
-    expect(config.slackCredentials(decrypt).toJSON()).toEqual({
+    expect((await config.slackCredentials(decrypt)).toJSON()).toEqual({
       clientId: "id",
       clientSecret: "secret",
       signingSecret: ""
@@ -292,7 +292,7 @@ describe("InstanceConfig.changeSlackCredentials", () => {
   test.each([
     ["clientId", "Slack client ID cannot be empty"],
     ["clientSecret", "Slack client secret cannot be empty"]
-  ])("should refuse an empty %s by name and change nothing", (field, message) => {
+  ])("should refuse an empty %s by name and change nothing", async (field, message) => {
     // Setup
     const config = freshConfig();
     config.changeSlackCredentials({ clientId: "id", clientSecret: "secret" }, encrypt);
@@ -302,7 +302,7 @@ describe("InstanceConfig.changeSlackCredentials", () => {
 
     // Assert
     expect(act).toThrow(message);
-    expect(config.slackCredentials(decrypt).toJSON()).toEqual({
+    expect((await config.slackCredentials(decrypt)).toJSON()).toEqual({
       clientId: "id",
       clientSecret: "secret",
       signingSecret: ""
@@ -311,7 +311,7 @@ describe("InstanceConfig.changeSlackCredentials", () => {
 });
 
 describe("InstanceConfig.changeMicrosoftTeamsCredentials", () => {
-  test("should keep the values left undefined", () => {
+  test("should keep the values left undefined", async () => {
     // Setup
     const config = freshConfig();
     config.changeMicrosoftTeamsCredentials({ appId: "app", clientSecret: "secret", botId: "bot" }, encrypt);
@@ -320,7 +320,7 @@ describe("InstanceConfig.changeMicrosoftTeamsCredentials", () => {
     config.changeMicrosoftTeamsCredentials({ botId: "new-bot" }, encrypt);
 
     // Assert
-    expect(config.microsoftTeamsCredentials(decrypt).toJSON()).toEqual({
+    expect((await config.microsoftTeamsCredentials(decrypt)).toJSON()).toEqual({
       appId: "app",
       clientSecret: "secret",
       botId: "new-bot"
@@ -331,7 +331,7 @@ describe("InstanceConfig.changeMicrosoftTeamsCredentials", () => {
     ["appId", "Microsoft Teams app ID cannot be empty"],
     ["clientSecret", "Microsoft Teams client secret cannot be empty"],
     ["botId", "Microsoft Teams bot ID cannot be empty"]
-  ])("should refuse an empty %s by name and change nothing", (field, message) => {
+  ])("should refuse an empty %s by name and change nothing", async (field, message) => {
     // Setup
     const config = freshConfig();
     config.changeMicrosoftTeamsCredentials({ appId: "app", clientSecret: "secret", botId: "bot" }, encrypt);
@@ -341,7 +341,7 @@ describe("InstanceConfig.changeMicrosoftTeamsCredentials", () => {
 
     // Assert
     expect(act).toThrow(message);
-    expect(config.microsoftTeamsCredentials(decrypt).toJSON()).toEqual({
+    expect((await config.microsoftTeamsCredentials(decrypt)).toJSON()).toEqual({
       appId: "app",
       clientSecret: "secret",
       botId: "bot"
@@ -350,7 +350,7 @@ describe("InstanceConfig.changeMicrosoftTeamsCredentials", () => {
 });
 
 describe("InstanceConfig.changeGitHubAppCredentials", () => {
-  test("should store an empty value, which clears it", () => {
+  test("should store an empty value, which clears it", async () => {
     // Setup
     const config = freshConfig();
     config.changeGitHubAppCredentials(
@@ -362,7 +362,7 @@ describe("InstanceConfig.changeGitHubAppCredentials", () => {
     config.changeGitHubAppCredentials({ clientSecret: "" }, encrypt);
 
     // Assert
-    expect(config.gitHubAppCredentials(decrypt).toJSON()).toEqual({
+    expect((await config.gitHubAppCredentials(decrypt)).toJSON()).toEqual({
       clientId: "id",
       clientSecret: "",
       appSlug: "slug",
@@ -373,7 +373,7 @@ describe("InstanceConfig.changeGitHubAppCredentials", () => {
 });
 
 describe("InstanceConfig.replaceEnvOverrides", () => {
-  test("should encrypt the overrides and read them back", () => {
+  test("should encrypt the overrides and read them back", async () => {
     // Setup
     const config = freshConfig();
     const overrides = EnvOverrides.restore({ CLIENT_ID_GITHUB_LOGIN: "abc" });
@@ -382,16 +382,16 @@ describe("InstanceConfig.replaceEnvOverrides", () => {
     config.replaceEnvOverrides(overrides, encrypt);
 
     // Assert
-    expect(config.envOverrides(decrypt).toJSON()).toEqual({ CLIENT_ID_GITHUB_LOGIN: "abc" });
+    expect((await config.envOverrides(decrypt)).toJSON()).toEqual({ CLIENT_ID_GITHUB_LOGIN: "abc" });
     expect(config.toJSON().encryptedEnvOverrides?.toString().startsWith("encrypted:")).toBe(true);
   });
 
-  test("should read no overrides when none were stored", () => {
+  test("should read no overrides when none were stored", async () => {
     // Setup
     const config = freshConfig();
 
     // Action
-    const overrides = config.envOverrides(decrypt);
+    const overrides = await config.envOverrides(decrypt);
 
     // Assert
     expect(overrides.toJSON()).toEqual({});

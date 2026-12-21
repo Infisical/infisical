@@ -20,6 +20,7 @@ import {
   fakeHsm,
   ROOT_KEY_TEST_ENCRYPTION_KEY,
   loadRootKeyWith,
+  rootKeyReloaderFor,
   rootKeyTestEnv,
   rootKeyWrappingsFor,
   TRootKeyLoaderDeps
@@ -51,7 +52,14 @@ const depsFor = (
 });
 
 const serviceFor = (memory: InMemoryKmsCoreStores, rootKey: LiveRootKeys, env = rootKeyTestEnv()) =>
-  new KmsRootKeyService(memory.transactionRunner, memory.stores, rootKey, env, rootKeyWrappingsFor(env));
+  new KmsRootKeyService(
+    memory.transactionRunner,
+    memory.stores,
+    rootKey,
+    env,
+    rootKeyWrappingsFor(env),
+    rootKeyReloaderFor(rootKey, memory.stores, rootKeyWrappingsFor(env))
+  );
 
 // Adds root key `version` wrapped under the env's KEK and makes it the one that encrypts; root key 1 starts retiring.
 const addRootKeyVersion = async (
@@ -103,7 +111,8 @@ const fipsServiceFor = (memory: InMemoryKmsCoreStores, rootKey: LiveRootKeys) =>
     memory.stores,
     rootKey,
     fipsEnv(),
-    rootKeyWrappingsFor(fipsEnv(), { isFipsEnabled: () => true })
+    rootKeyWrappingsFor(fipsEnv(), { isFipsEnabled: () => true }),
+    rootKeyReloaderFor(rootKey, memory.stores, rootKeyWrappingsFor(fipsEnv(), { isFipsEnabled: () => true }))
   );
 
 describe("RootKeyLoader", () => {
@@ -740,7 +749,8 @@ describe("RootKeyLoader with a staged root key rotation", () => {
       memory.stores,
       first,
       env,
-      rootKeyWrappingsFor(env, { rootKeyWrapper })
+      rootKeyWrappingsFor(env, { rootKeyWrapper }),
+      rootKeyReloaderFor(first, memory.stores, rootKeyWrappingsFor(env, { rootKeyWrapper }))
     ).createRootKeyRotation();
 
     // Action

@@ -172,7 +172,7 @@ describe("InstanceConfigService.updateConfig", () => {
     // Assert
     const row = await memory.instanceConfigStore.find();
     if (!row) throw new Error("row missing");
-    expect(row.envOverrides(kmsCore.kmsRootKeyService.decryptWithRootKey()).toJSON()).toEqual({
+    expect((await row.envOverrides(kmsCore.kmsRootKeyService.decryptWithRootKey())).toJSON()).toEqual({
       CLIENT_ID_GITHUB_LOGIN: "from-admin"
     });
   });
@@ -560,7 +560,7 @@ describe("InstanceConfigService.updateConfig", () => {
 
     // Assert
     const row = await memory.instanceConfigStore.find();
-    expect(row?.envOverrides(kmsCore.kmsRootKeyService.decryptWithRootKey()).toJSON()).toEqual({});
+    expect((await row?.envOverrides(kmsCore.kmsRootKeyService.decryptWithRootKey()))?.toJSON()).toEqual({});
     const config = await service.getOverridableEnv();
     expect(config.CLIENT_ID_GITHUB_LOGIN).toBeUndefined();
     expect(config.DISABLE_PUBLIC_SECRET_SHARING).toBe(false);

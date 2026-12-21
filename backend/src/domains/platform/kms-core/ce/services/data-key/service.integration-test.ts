@@ -6,6 +6,7 @@ import { pgAdvisoryLockHashText } from "@app/lib/crypto/hashtext";
 import { buildKmsCoreStoreAccess } from "../../data-access/kms-core-stores";
 import { LiveRootKeys } from "../../models/live-root-keys";
 import { RootKey } from "../../models/root-key";
+import { rootKeyReloaderFor } from "../../testing/root-key-fixture";
 import { KeyCipher } from "../helpers/key-cipher";
 import { KmsDataKeyService, KmsDataKey, KmsType } from "./service";
 
@@ -15,7 +16,12 @@ describe("KmsDataKeyService on Postgres", () => {
   const newService = () => {
     const { transactionRunner, stores } = buildKmsCoreStoreAccess(h.db, () => h.db);
     const rootKeys = LiveRootKeys.single(RootKey.generate());
-    return new KmsDataKeyService(transactionRunner, stores, rootKeys, new KeyCipher(stores, rootKeys, undefined));
+    return new KmsDataKeyService(
+      transactionRunner,
+      stores,
+      rootKeys,
+      new KeyCipher(stores, rootKeys, rootKeyReloaderFor(rootKeys, stores), undefined)
+    );
   };
 
   // Polls until another connection is queued on the advisory lock, which proves it asked for the same id.

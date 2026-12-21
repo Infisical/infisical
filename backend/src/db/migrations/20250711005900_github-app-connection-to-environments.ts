@@ -19,33 +19,37 @@ export async function up(knex: Knex) {
 
   const tasks = existingSuperAdminsWithGithubConnection.map(async (admin) => {
     const overrides = (
-      admin.encryptedEnvOverrides ? JSON.parse(decryptor(Buffer.from(admin.encryptedEnvOverrides)).toString()) : {}
+      admin.encryptedEnvOverrides
+        ? JSON.parse((await decryptor(Buffer.from(admin.encryptedEnvOverrides))).toString())
+        : {}
     ) as Record<string, string>;
 
     if (admin.encryptedGitHubAppConnectionClientId) {
-      overrides.INF_APP_CONNECTION_GITHUB_APP_CLIENT_ID = decryptor(
-        admin.encryptedGitHubAppConnectionClientId
+      overrides.INF_APP_CONNECTION_GITHUB_APP_CLIENT_ID = (
+        await decryptor(admin.encryptedGitHubAppConnectionClientId)
       ).toString();
     }
 
     if (admin.encryptedGitHubAppConnectionClientSecret) {
-      overrides.INF_APP_CONNECTION_GITHUB_APP_CLIENT_SECRET = decryptor(
-        admin.encryptedGitHubAppConnectionClientSecret
+      overrides.INF_APP_CONNECTION_GITHUB_APP_CLIENT_SECRET = (
+        await decryptor(admin.encryptedGitHubAppConnectionClientSecret)
       ).toString();
     }
 
     if (admin.encryptedGitHubAppConnectionPrivateKey) {
-      overrides.INF_APP_CONNECTION_GITHUB_APP_PRIVATE_KEY = decryptor(
-        admin.encryptedGitHubAppConnectionPrivateKey
+      overrides.INF_APP_CONNECTION_GITHUB_APP_PRIVATE_KEY = (
+        await decryptor(admin.encryptedGitHubAppConnectionPrivateKey)
       ).toString();
     }
 
     if (admin.encryptedGitHubAppConnectionSlug) {
-      overrides.INF_APP_CONNECTION_GITHUB_APP_SLUG = decryptor(admin.encryptedGitHubAppConnectionSlug).toString();
+      overrides.INF_APP_CONNECTION_GITHUB_APP_SLUG = (
+        await decryptor(admin.encryptedGitHubAppConnectionSlug)
+      ).toString();
     }
 
     if (admin.encryptedGitHubAppConnectionId) {
-      overrides.INF_APP_CONNECTION_GITHUB_APP_ID = decryptor(admin.encryptedGitHubAppConnectionId).toString();
+      overrides.INF_APP_CONNECTION_GITHUB_APP_ID = (await decryptor(admin.encryptedGitHubAppConnectionId)).toString();
     }
 
     const encryptedEnvOverrides = encryptor(Buffer.from(JSON.stringify(overrides)));

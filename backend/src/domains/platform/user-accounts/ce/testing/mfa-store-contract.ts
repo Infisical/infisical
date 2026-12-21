@@ -32,7 +32,7 @@ export const inMemoryMfaStoreFixture = async (): Promise<TMfaStoreFixture> => {
 
 const cipher: TRecoveryCodeCipher = {
   encrypt: (plainText) => Buffer.from(plainText.toString("base64")),
-  decrypt: (cipherText) => Buffer.from(cipherText.toString(), "base64")
+  decrypt: async (cipherText) => Buffer.from(cipherText.toString(), "base64")
 };
 
 const passkey = (userId: string, overrides: Partial<{ credentialId: string; name: string }> = {}) => ({
@@ -367,7 +367,7 @@ export const describeMfaStoreContract = (name: string, setup: () => Promise<TMfa
 
       // Assert
       const found = await recoveryCodeStore.findByUser(userId);
-      expect(found?.codes(cipher)).toEqual(codes);
+      expect(await found?.codes(cipher)).toEqual(codes);
       expect(await recoveryCodeStore.findByUser(await newUser())).toBeNull();
     });
 
@@ -382,7 +382,7 @@ export const describeMfaStoreContract = (name: string, setup: () => Promise<TMfa
       await recoveryCodeStore.replace(fresh.set);
 
       // Assert
-      expect((await recoveryCodeStore.findByUser(userId))!.codes(cipher)).toEqual(fresh.codes);
+      expect(await (await recoveryCodeStore.findByUser(userId))!.codes(cipher)).toEqual(fresh.codes);
     });
 
     test("should save a set with a code spent", async () => {
@@ -392,13 +392,13 @@ export const describeMfaStoreContract = (name: string, setup: () => Promise<TMfa
       const { set, codes } = RecoveryCodeSet.generate(userId, cipher);
       await recoveryCodeStore.replace(set);
       const locked = (await recoveryCodeStore.findByUserForUpdate(userId))!;
-      locked.consume(codes[3], cipher);
+      await locked.consume(codes[3], cipher);
 
       // Action
       await recoveryCodeStore.save(locked);
 
       // Assert
-      expect((await recoveryCodeStore.findByUser(userId))!.codes(cipher)).toEqual(
+      expect(await (await recoveryCodeStore.findByUser(userId))!.codes(cipher)).toEqual(
         codes.filter((_, index) => index !== 3)
       );
     });

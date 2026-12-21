@@ -29,12 +29,12 @@ export class TotpFactor {
     return this.verified;
   }
 
-  secret(decrypt: (cipherText: Buffer) => Buffer): string {
-    return decrypt(this.encryptedSecret).toString();
+  async secret(decrypt: (cipherText: Buffer) => Promise<Buffer>): Promise<string> {
+    return (await decrypt(this.encryptedSecret)).toString();
   }
 
-  matches(totp: string, decrypt: (cipherText: Buffer) => Buffer): boolean {
-    return authenticator.verify({ token: totp, secret: this.secret(decrypt) });
+  async matches(totp: string, decrypt: (cipherText: Buffer) => Promise<Buffer>): Promise<boolean> {
+    return authenticator.verify({ token: totp, secret: await this.secret(decrypt) });
   }
 
   assertVerified(): void {

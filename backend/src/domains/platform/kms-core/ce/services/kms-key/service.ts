@@ -118,10 +118,10 @@ export type TKmsKeyService = {
   >;
   generateMac(input: {
     kmsId: string;
-  }): Promise<(input: { data: Buffer }) => { mac: Buffer; algorithm: HmacAlgorithm }>;
+  }): Promise<(input: { data: Buffer }) => Promise<{ mac: Buffer; algorithm: HmacAlgorithm }>>;
   verifyMac(input: {
     kmsId: string;
-  }): Promise<(input: { data: Buffer; mac: Buffer }) => { macValid: boolean; algorithm: HmacAlgorithm }>;
+  }): Promise<(input: { data: Buffer; mac: Buffer }) => Promise<{ macValid: boolean; algorithm: HmacAlgorithm }>>;
 
   within(tx: TTransaction): TKmsKeyTransaction;
 };
@@ -286,16 +286,18 @@ export class KmsKeyService implements TKmsKeyService {
 
   async getKeyMaterial({ kmsId }: { kmsId: string }) {
     const key = await requireKey(this.stores.kmsKeyStore, kmsId);
-    return Buffer.from(key.exportMaterial(this.rootKeys));
+    return Buffer.from(await this.keyCipher.openingRootKeys(() => key.exportMaterial(this.rootKeys)));
   }
 
   async getBulkKeyMaterial({ kmsIds }: { kmsIds: string[] }) {
     const keys = await this.stores.kmsKeyStore.find({ ids: kmsIds });
-    return keys.map((key) => ({
-      kmsId: key.id,
-      name: key.name,
-      keyMaterial: Buffer.from(key.exportMaterial(this.rootKeys, ` [kmsId=${key.id}]`))
-    }));
+    return this.keyCipher.openingRootKeys(() =>
+      keys.map((key) => ({
+        kmsId: key.id,
+        name: key.name,
+        keyMaterial: Buffer.from(key.exportMaterial(this.rootKeys, ` [kmsId=${key.id}]`))
+      }))
+    );
   }
 
   async encryptWithKmsKey({ kmsId }: { kmsId: string }) {
@@ -310,29 +312,30 @@ export class KmsKeyService implements TKmsKeyService {
 
   async getPublicKey({ kmsId }: { kmsId: string }, options?: TReadOptions) {
     const key = await requireKey(this.stores.kmsKeyStore, kmsId, options);
-    return key.publicKey(this.rootKeys);
+    return this.keyCipher.openingRootKeys(() => key.publicKey(this.rootKeys));
   }
 
   async signWithKmsKey({ kmsId }: Pick<TSignWithKmsDTO, "kmsId">, options?: TReadOptions) {
     const key = await requireKey(this.stores.kmsKeyStore, kmsId, options);
     return ({ data, signingAlgorithm, isDigest }: Pick<TSignWithKmsDTO, "data" | "signingAlgorithm" | "isDigest">) =>
-      key.sign(this.rootKeys, { data, signingAlgorithm, isDigest });
+      this.keyCipher.openingRootKeys(() => key.sign(this.rootKeys, { data, signingAlgorithm, isDigest }));
   }
 
   async verifyWithKmsKey({ kmsId, signingAlgorithm }: Pick<TVerifyWithKmsDTO, "kmsId" | "signingAlgorithm">) {
     const key = await requireKey(this.stores.kmsKeyStore, kmsId);
     return ({ data, signature, isDigest }: Pick<TVerifyWithKmsDTO, "data" | "signature" | "isDigest">) =>
-      key.verify(this.rootKeys, { data, signature, signingAlgorithm, isDigest });
+      this.keyCipher.openingRootKeys(() => key.verify(this.rootKeys, { data, signature, signingAlgorithm, isDigest }));
   }
 
   async generateMac({ kmsId }: { kmsId: string }) {
     const key = await requireKey(this.stores.kmsKeyStore, kmsId);
-    return ({ data }: { data: Buffer }) => key.generateMac(this.rootKeys, data);
+    return ({ data }: { data: Buffer }) => this.keyCipher.openingRootKeys(() => key.generateMac(this.rootKeys, data));
   }
 
   async verifyMac({ kmsId }: { kmsId: string }) {
     const key = await requireKey(this.stores.kmsKeyStore, kmsId);
-    return ({ data, mac }: { data: Buffer; mac: Buffer }) => key.verifyMac(this.rootKeys, data, mac);
+    return ({ data, mac }: { data: Buffer; mac: Buffer }) =>
+      this.keyCipher.openingRootKeys(() => key.verifyMac(this.rootKeys, data, mac));
   }
 
   // Key row and material commit together. A duplicate name in a project hits the unique index: callers turn that

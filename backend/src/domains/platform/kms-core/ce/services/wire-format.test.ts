@@ -86,7 +86,7 @@ describe("KMS wire format (legacy fixtures)", () => {
       wrappedKey: b64(wrappedKey.wrapped),
       keyBytes: 32
     });
-    const rootPlain = module.kmsRootKeyService.decryptWithRootKey()(b64(rootKey.cipherTextBlob));
+    const rootPlain = await module.kmsRootKeyService.decryptWithRootKey()(b64(rootKey.cipherTextBlob));
     const inputPlain = DataKey.fromBytes(b64(inputKey.key)).decrypt(b64(inputKey.cipherTextBlob));
 
     // Assert

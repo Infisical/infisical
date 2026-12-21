@@ -5,6 +5,7 @@ import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { buildKmsCoreStoreAccess } from "../../data-access/kms-core-stores";
 import { LiveRootKeys } from "../../models/live-root-keys";
 import { RootKey } from "../../models/root-key";
+import { rootKeyReloaderFor } from "../../testing/root-key-fixture";
 import { KeyCipher } from "../helpers/key-cipher";
 import { KmsDataKeyService, KmsDataKey } from "./service";
 
@@ -17,7 +18,12 @@ describe("KmsDataKeyService.within on Postgres", () => {
 
   const newService = (rootKeys = LiveRootKeys.single(RootKey.generate())) => {
     const { transactionRunner, stores } = buildKmsCoreStoreAccess(h.db, () => h.db);
-    return new KmsDataKeyService(transactionRunner, stores, rootKeys, new KeyCipher(stores, rootKeys, undefined));
+    return new KmsDataKeyService(
+      transactionRunner,
+      stores,
+      rootKeys,
+      new KeyCipher(stores, rootKeys, rootKeyReloaderFor(rootKeys, stores), undefined)
+    );
   };
 
   const kmsKeyCount = async (orgId: string) => {

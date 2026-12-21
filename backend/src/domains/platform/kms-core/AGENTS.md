@@ -105,6 +105,14 @@ same name. The `kms` prefix keeps a deps list readable next to DALs and other se
   that key and every live one: under the root key lock, `RootKeyRing.promoteRootKey` makes every copy of it `active`
   with `internalRootKeyActivatedAt` and every copy of the previous write key `retiring`, saved in one transaction. A
   pod that cannot open the staged key logs it and boots on the current keys. Migrations never promote.
+- **A running pod loads a root key another pod promoted the first time it meets a value written with it**
+  (`RootKeyReloader`), so the request waits instead of failing; concurrent misses share one load. Every service holds
+  the pod's one `LiveRootKeys`, and `admit` adds the key for decrypting only: the write key and the cookie key change
+  only at boot. Run anything in the domain that opens something wrapped with the root key through
+  `RootKeyReloader.retrying` (`KeyCipher.openingRootKeys` in services). It must only read, since it runs again after
+  the load. Inside a caller's transaction, pass that transaction's stores (a joined `KeyCipher` does), so the load
+  reads on it: a load that waits for another pool connection deadlocks once every connection is held by a
+  transaction waiting on that load.
 
 ## Formats
 
@@ -128,8 +136,9 @@ same name. The `kms` prefix keeps a deps list readable next to DALs and other se
   migration and the legacy tier reads `ENCRYPTION_KEY` as text. The relabel replaces any `ROOT_ENCRYPTION_KEY`
   already set, so never rely on the two variables holding independent keys: an older key lives only in the legacy-key
   snapshot, which migrations do not load, so a migration that decrypts legacy rows must load it explicitly.
-- **The root key never leaves the domain.** Callers encrypt and decrypt with it (`encryptWithRootKey`) and get a key
-  derived from it (`getCookieSigningKey`). The checks on the env key that wraps it (missing `ENCRYPTION_KEY`, its FIPS
+- **The root key never leaves the domain.** Callers encrypt and decrypt with it (`encryptWithRootKey`,
+  `decryptWithRootKey`, which is async and takes the caller's transaction when there is one) and get a key derived from
+  it (`getCookieSigningKey`). The checks on the env key that wraps it (missing `ENCRYPTION_KEY`, its FIPS
   format) run in `RootKeyLoader`, not in `crypto.initialize`.
 
 ## Licensing and editions

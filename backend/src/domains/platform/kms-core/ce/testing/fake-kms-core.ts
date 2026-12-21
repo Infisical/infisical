@@ -119,7 +119,7 @@ export class FakeKmsCore {
         ]
       ),
       encryptWithRootKey: () => (plainText: Buffer) => this.rootKeys.encrypt(plainText),
-      decryptWithRootKey: () => (cipherText: Buffer) => this.rootKeys.decrypt(cipherText),
+      decryptWithRootKey: () => async (cipherText: Buffer) => this.rootKeys.decrypt(cipherText),
       getCookieSigningKey: () => this.rootKeys.cookieSigningKey()
     };
   }

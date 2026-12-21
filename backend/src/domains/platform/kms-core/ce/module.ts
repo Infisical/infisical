@@ -15,6 +15,7 @@ import { TKmsCoreHooks, TKmsCoreStores } from "./services/dependencies";
 import { KeyCipher } from "./services/helpers/key-cipher";
 import { KmsKeyService, TKmsKeyService } from "./services/kms-key/service";
 import { RootKeyLoader } from "./services/root-key/root-key-loader";
+import { RootKeyReloader } from "./services/root-key/root-key-reloader";
 import { RootKeyWrappings } from "./services/root-key/root-key-wrappings";
 import { KmsRootKeyService, TKmsCoreEnv, TKmsRootKeyService } from "./services/root-key/service";
 
@@ -91,9 +92,17 @@ export class KmsCoreModule {
       deps.skipRotationState
     ).load();
 
-    const kmsRootKeyService = new KmsRootKeyService(transactionRunner, stores, rootKeys, deps.env, rootKeyWrappings);
+    const rootKeyReloader = new RootKeyReloader(rootKeys, stores, rootKeyWrappings);
+    const kmsRootKeyService = new KmsRootKeyService(
+      transactionRunner,
+      stores,
+      rootKeys,
+      deps.env,
+      rootKeyWrappings,
+      rootKeyReloader
+    );
     const cache = deps.keyStore ? new ProjectDataKeyCache(deps.keyStore) : undefined;
-    const keyCipher = new KeyCipher(stores, rootKeys, externalKms);
+    const keyCipher = new KeyCipher(stores, rootKeys, rootKeyReloader, externalKms);
     const kmsDataKeyService = new KmsDataKeyService(transactionRunner, stores, rootKeys, keyCipher, cache);
     const kmsKeyService = new KmsKeyService(transactionRunner, stores, rootKeys, keyCipher);
     return new KmsCoreModule(kmsRootKeyService, kmsKeyService, kmsDataKeyService);

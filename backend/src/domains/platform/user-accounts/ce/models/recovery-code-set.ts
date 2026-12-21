@@ -12,7 +12,7 @@ export type TRecoveryCodeSetRecord = {
 // The root key's encryption, passed in by the service: the set never holds a key.
 export type TRecoveryCodeCipher = {
   encrypt(plainText: Buffer): Buffer;
-  decrypt(cipherText: Buffer): Buffer;
+  decrypt(cipherText: Buffer): Promise<Buffer>;
 };
 
 const RECOVERY_CODES_PER_SET = 10;
@@ -46,12 +46,12 @@ export class RecoveryCodeSet {
     return this.currentEncryptedRecoveryCodes;
   }
 
-  codes(cipher: TRecoveryCodeCipher): string[] {
-    return cipher.decrypt(this.currentEncryptedRecoveryCodes).toString().split(",").filter(Boolean);
+  async codes(cipher: TRecoveryCodeCipher): Promise<string[]> {
+    return (await cipher.decrypt(this.currentEncryptedRecoveryCodes)).toString().split(",").filter(Boolean);
   }
 
-  consume(code: string, cipher: TRecoveryCodeCipher): void {
-    const codes = this.codes(cipher);
+  async consume(code: string, cipher: TRecoveryCodeCipher): Promise<void> {
+    const codes = await this.codes(cipher);
     const remaining = codes.filter((candidate) => candidate !== code);
     if (remaining.length === codes.length) throw new PermissionDeniedError({ message: "Invalid recovery code" });
     this.currentEncryptedRecoveryCodes = cipher.encrypt(pack(remaining));

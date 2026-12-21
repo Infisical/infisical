@@ -6,6 +6,7 @@ import { LiveRootKeys } from "../../models/live-root-keys";
 import { OrganizationKey } from "../../models/organization-key";
 import { RootKey } from "../../models/root-key";
 import { InMemoryKmsCoreStores } from "../../testing/in-memory-kms-core-stores";
+import { rootKeyReloaderFor } from "../../testing/root-key-fixture";
 import { KmsDataKey, KmsDataKeyService } from "../data-key/service";
 import { TExternalKmsHook, TKmsCoreStores, TKmsKeyStore, TOrganizationKeyStore } from "../dependencies";
 import { KeyCipher, requireKey } from "./key-cipher";
@@ -104,7 +105,7 @@ const cipherOnLaggingOrgReplica = async ({ orgHasDataKey = true, isLagging = tru
       mem.transactionRunner,
       mem.stores,
       rootKeys,
-      new KeyCipher(mem.stores, rootKeys, fakeExternalKms())
+      new KeyCipher(mem.stores, rootKeys, rootKeyReloaderFor(rootKeys, mem.stores), fakeExternalKms())
     );
     await service.createCipherPairWithDataKey({ type: KmsDataKey.Organization, orgId: "org-1" });
   }
@@ -126,7 +127,11 @@ const cipherOnLaggingOrgReplica = async ({ orgHasDataKey = true, isLagging = tru
       : mem.stores.organizationKeyStore.find(orgId, options);
   };
   const replica: TKmsCoreStores = { ...mem.stores, organizationKeyStore };
-  return { cipher: new KeyCipher(replica, rootKeys, fakeExternalKms()), external, reads };
+  return {
+    cipher: new KeyCipher(replica, rootKeys, rootKeyReloaderFor(rootKeys, replica), fakeExternalKms()),
+    external,
+    reads
+  };
 };
 
 describe("KeyCipher with an external key", () => {

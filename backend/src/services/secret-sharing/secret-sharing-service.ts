@@ -2,6 +2,7 @@ import { Knex } from "knex";
 
 import { OrganizationActionScope, OrgMembershipStatus, TOrganizations, TSecretSharing } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TKmsRootKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
@@ -339,7 +340,7 @@ export const secretSharingServiceFactory = ({
     }
 
     const decryptWithRoot = kmsRootKeyService.decryptWithRootKey();
-    const decryptedSecret = decryptWithRoot(secretRequest.encryptedSecret);
+    const decryptedSecret = await decryptWithRoot(secretRequest.encryptedSecret);
 
     return { ...secretRequest, secretValue: decryptedSecret.toString() };
   };
@@ -675,12 +676,12 @@ export const secretSharingServiceFactory = ({
         }
       }
 
-      const decryptWithRoot = kmsRootKeyService.decryptWithRootKey();
+      const decryptWithRoot = kmsRootKeyService.decryptWithRootKey(sealKnexTransaction(tx));
 
       if (!sharedSecret.encryptedSecret) {
         throw new BadRequestError({ message: "Secret has no value specified" });
       }
-      const decryptedSecretValue = decryptWithRoot(sharedSecret.encryptedSecret);
+      const decryptedSecretValue = await decryptWithRoot(sharedSecret.encryptedSecret);
 
       let organization: TOrganizations | undefined;
 

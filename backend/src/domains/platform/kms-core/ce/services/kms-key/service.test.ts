@@ -9,9 +9,20 @@ import { KmsKey, KmsKeyUsage } from "../../models/kms-key";
 import { LiveRootKeys } from "../../models/live-root-keys";
 import { RootKey } from "../../models/root-key";
 import { InMemoryKmsCoreStores } from "../../testing/in-memory-kms-core-stores";
+import {
+  bootRootKeyService,
+  loadRootKeyWith,
+  rootKeyReloaderFor,
+  rootKeyTestEnv,
+  rootKeyWrappingsFor
+} from "../../testing/root-key-fixture";
 import { TExternalKmsHook } from "../dependencies";
 import { KeyCipher } from "../helpers/key-cipher";
 import { KmsKeyService } from "./service";
+
+vi.mock("@app/lib/logger", () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }
+}));
 
 const setup = (options: { withHook?: boolean } = {}) => {
   const memory = new InMemoryKmsCoreStores();
@@ -28,7 +39,12 @@ const setup = (options: { withHook?: boolean } = {}) => {
     memory.transactionRunner,
     memory.stores,
     rootKeys,
-    new KeyCipher(memory.stores, rootKeys, options.withHook === false ? undefined : hook)
+    new KeyCipher(
+      memory.stores,
+      rootKeys,
+      rootKeyReloaderFor(rootKeys, memory.stores),
+      options.withHook === false ? undefined : hook
+    )
   );
 
   const seedOrgKey = async (orgId: string) => {
@@ -588,13 +604,13 @@ describe("KmsKeyService cryptography", () => {
 
     // Action
     const generate = await service.generateMac({ kmsId: key.id });
-    const { mac, algorithm } = generate({ data });
+    const { mac, algorithm } = await generate({ data });
     const verify = await service.verifyMac({ kmsId: key.id });
 
     // Assert
     expect(algorithm).toBe(HmacAlgorithm.HMAC_SHA_256);
-    expect(verify({ data, mac }).macValid).toBe(true);
-    expect(verify({ data: Buffer.from("changed"), mac }).macValid).toBe(false);
+    expect((await verify({ data, mac })).macValid).toBe(true);
+    expect((await verify({ data: Buffer.from("changed"), mac })).macValid).toBe(false);
   });
 });
 
@@ -629,5 +645,73 @@ describe("KmsKeyService external keys", () => {
     // Assert
     expect(plain.toString()).toBe("hello");
     expect(hookCalls.encrypt).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("KmsKeyService after another instance promotes a root key", () => {
+  // Instance B boots on root key 1. An admin stages root key 2 and instance A boots on it, then creates a KMS key, so
+  // the key's material is wrapped with a root key instance B has never loaded.
+  const keyFromAnotherInstance = async () => {
+    const { memory, service: rootKeyService, rootKey: rootKeysB } = await bootRootKeyService();
+    await rootKeyService.createRootKeyRotation();
+    const env = rootKeyTestEnv();
+    const rootKeysA = await loadRootKeyWith({
+      transactionRunner: memory.transactionRunner,
+      stores: memory.stores,
+      env,
+      rootKeyWrappings: rootKeyWrappingsFor(env)
+    });
+    const serviceOn = (rootKeys: LiveRootKeys) =>
+      new KmsKeyService(
+        memory.transactionRunner,
+        memory.stores,
+        rootKeys,
+        new KeyCipher(memory.stores, rootKeys, rootKeyReloaderFor(rootKeys, memory.stores), undefined)
+      );
+    const instanceA = serviceOn(rootKeysA);
+    const key = await instanceA.generateKmsKey(customerKey(orgId(), "p1"));
+    const encrypt = await instanceA.encryptWithKmsKey({ kmsId: key.id });
+    const { cipherTextBlob } = await encrypt({ plainText: Buffer.from("written on A") });
+    return { memory, rootKeysB, instanceB: serviceOn(rootKeysB), key, cipherTextBlob };
+  };
+
+  test("should load the newer root key and decrypt instead of failing", async () => {
+    // Setup
+    const { rootKeysB, instanceB, key, cipherTextBlob } = await keyFromAnotherInstance();
+
+    // Action
+    const decrypt = await instanceB.decryptWithKmsKey({ kmsId: key.id });
+    const plain = await decrypt({ cipherTextBlob });
+
+    // Assert
+    expect(plain.toString()).toBe("written on A");
+    expect([rootKeysB.versions, rootKeysB.writeVersion]).toEqual([[1, 2], 1]);
+  });
+
+  test("should load the newer root key inside the caller's transaction", async () => {
+    // Setup
+    const { memory, instanceB, key, cipherTextBlob } = await keyFromAnotherInstance();
+
+    // Action
+    const plain = await memory.transactionRunner.run(async ({ tx }) => {
+      const decrypt = await instanceB.within(tx).decryptWithKmsKey({ kmsId: key.id });
+      return decrypt({ cipherTextBlob });
+    });
+
+    // Assert
+    expect(plain.toString()).toBe("written on A");
+  });
+
+  test("should load the newer root key to encrypt with the key", async () => {
+    // Setup
+    const { instanceB, key } = await keyFromAnotherInstance();
+
+    // Action
+    const encrypt = await instanceB.encryptWithKmsKey({ kmsId: key.id });
+    const { cipherTextBlob } = await encrypt({ plainText: Buffer.from("written on B") });
+
+    // Assert
+    const decrypt = await instanceB.decryptWithKmsKey({ kmsId: key.id });
+    expect((await decrypt({ cipherTextBlob })).toString()).toBe("written on B");
   });
 });
