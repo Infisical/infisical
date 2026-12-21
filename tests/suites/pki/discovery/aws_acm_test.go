@@ -842,7 +842,7 @@ func TestPkiDiscoveryAwsAcm_Trigger(t *testing.T) {
 		// Assert
 		require.NoError(t, err)
 		require.Equal(t, http.StatusForbidden, res.StatusCode())
-		require.Equal(t, "Please wait at least 24 hour(s) between manual scans", apierr.Message(res.Body))
+		require.Regexp(t, `^This job completed a scan less than 24 hours ago\. You can run a manual scan again after \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC\.$`, apierr.Message(res.Body))
 		latest := pki.ScanFinished(t, tn.Admin, discovery)
 		require.Equal(t, first.JSON200.Id, latest.JSON200.Id)
 	})

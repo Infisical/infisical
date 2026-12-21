@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import axios from "axios";
 
 import { createNotification } from "@app/components/notifications";
 import { apiRequest } from "@app/config/request";
@@ -56,6 +57,12 @@ export const useUpdatePkiDiscovery = () => {
         text: "Successfully updated discovery job",
         type: "success"
       });
+    },
+    // A 409 means the job changed since the form loaded it, so refetch it for the next edit to start from.
+    onError: (error, { discoveryId }) => {
+      if (!axios.isAxiosError(error) || error.response?.status !== 409) return;
+      queryClient.invalidateQueries({ queryKey: [...pkiDiscoveryKeys.all, "list"] });
+      queryClient.invalidateQueries({ queryKey: pkiDiscoveryKeys.discovery(discoveryId) });
     }
   });
 };

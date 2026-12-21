@@ -57,6 +57,7 @@ import {
   useDiscoveryAccess
 } from "../DiscoveryPage/discovery-shared";
 import { DiscoveryJobSheet } from "../DiscoveryPage/job-sheet";
+import { scanCooldownReason } from "../DiscoveryPage/scan-cooldown";
 
 const routeId = v4Path("/organizations/$orgId/cert-manager/discovery/$discoveryId");
 
@@ -232,6 +233,7 @@ const ScanRuns = ({
   if (!access.discovery(ProjectPermissionPkiDiscoveryActions.RunScan)) blocked = RESTRICTED;
   else if (!discovery.isActive) blocked = "This job is paused";
   else if (isScanRunning) blocked = "A scan is already running";
+  else blocked = scanCooldownReason(discovery);
 
   const runScan = async () => {
     try {

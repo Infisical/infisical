@@ -27,6 +27,20 @@ const MAX_HOST_CONNECTIONS = 100;
 export const MAX_SEARCH_FOLDERS = 20;
 export const MAX_SKIP_FOLDERS = 50;
 
+type SelectedConnection = { id: string; name: string };
+
+// The editor may use only the connections listed for them, so a selected connection missing from that list is one
+// they can't use. The server refuses an edit that widens the scan unless the editor can use every connection on it.
+export const unusableConnections = (selected: SelectedConnection[], available: { id: string }[]) =>
+  selected.filter((connection) => !available.some(({ id }) => id === connection.id));
+
+export const widenHint = (unusable: SelectedConnection[], change: string, remaining: string) =>
+  unusable.length
+    ? `${change} needs permission to use every connection on this job, and you can't use ${unusable
+        .map((connection) => connection.name)
+        .join(", ")}. You can still ${remaining}.`
+    : undefined;
+
 export const SCAN_INTERVAL_OPTIONS = [
   { value: "1", label: "Daily" },
   { value: "7", label: "Weekly" },

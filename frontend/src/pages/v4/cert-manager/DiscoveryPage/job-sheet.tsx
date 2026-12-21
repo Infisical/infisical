@@ -56,9 +56,11 @@ import {
   MIN_CIDR_PREFIX,
   parseTargets,
   SCAN_INTERVAL_OPTIONS,
+  unusableConnections,
   updateJobDto,
   validateKubernetesNamespace,
-  validateLinuxFolder
+  validateLinuxFolder,
+  widenHint
 } from "./job-form";
 
 type StepProps = {
@@ -75,6 +77,19 @@ const STORE_DESCRIPTIONS: Record<WindowsCertificateStore, string> = {
   [WindowsCertificateStore.IntermediateCertificationAuthorities]: "Intermediate CA certificates.",
   [WindowsCertificateStore.TrustedRootCertificationAuthorities]:
     "Root CAs this server trusts, including the public ones built into Windows."
+};
+
+const useUnusableConnections = (
+  draft: JobDraft,
+  app: AppConnection.Kubernetes | AppConnection.AWS,
+  projectId: string
+) => {
+  const { connections, isPending, error } = useV4Adapter("pkiDiscovery").useHostConnections(
+    [app],
+    projectId
+  );
+  if (isPending || error) return [];
+  return unusableConnections(draft.connections, connections);
 };
 
 const SERVER_STORES = [
@@ -179,9 +194,7 @@ const HostsStep = ({
     ...connections.filter((connection) => !unusableReason(connection)),
     ...connections.filter((connection) => unusableReason(connection))
   ];
-  const missingSelected = draft.connections.filter(
-    (selected) => !connections.some((connection) => connection.id === selected.id)
-  );
+  const missingSelected = unusableConnections(draft.connections, connections);
   const [createdError, setCreatedError] = useState<string>();
   const create = useConnectionCreateAction(projectId, {
     app,
@@ -216,7 +229,8 @@ const HostsStep = ({
     ...missingSelected.map((connection) => ({
       value: connection.id,
       label: connection.name,
-      media
+      media,
+      description: isPending || loadError ? undefined : "You can't use this connection"
     }))
   ];
   const names = new Map(options.map((option) => [option.value, option.label]));
@@ -278,7 +292,8 @@ const HostsStep = ({
   );
 };
 
-const RegionsStep = ({ draft, errors, set }: StepProps) => {
+const RegionsStep = ({ draft, errors, set, projectId }: StepProps & { projectId: string }) => {
+  const unusable = useUnusableConnections(draft, AppConnection.AWS, projectId);
   const known = new Set(awsRegionOptions.map((option) => option.value));
   const options = [
     ...awsRegionOptions,
@@ -290,9 +305,14 @@ const RegionsStep = ({ draft, errors, set }: StepProps) => {
     <Field
       label="Regions"
       description={
-        draft.regions.includes("us-east-1")
-          ? undefined
-          : "CloudFront distributions use certificates in US East (N. Virginia), us-east-1. Include it to find them."
+        [
+          draft.regions.includes("us-east-1")
+            ? undefined
+            : "CloudFront distributions use certificates in US East (N. Virginia), us-east-1. Include it to find them.",
+          widenHint(unusable, "Adding a region", "remove regions")
+        ]
+          .filter(Boolean)
+          .join(" ") || undefined
       }
       error={errors.regions}
       wide
@@ -470,18 +490,36 @@ const StoresStep = ({ draft, errors, set }: StepProps) => (
   </Stack>
 );
 
-const NamespacesStep = ({ draft, errors, set }: StepProps) => {
+const NamespacesStep = ({
+  draft,
+  errors,
+  set,
+  projectId,
+  savedNamespaces
+}: StepProps & { projectId: string; savedNamespaces: string[] }) => {
   const [tagError, setTagError] = useState<string>();
+  const unusable = useUnusableConnections(draft, AppConnection.Kubernetes, projectId);
   const message = tagError ?? errors.namespaceDraft ?? errors.namespaces;
+  // A job that already scans every namespace can't widen, so the hint only applies to a saved list.
+  const hint = savedNamespaces.length
+    ? widenHint(
+        unusable,
+        "Adding a namespace, or clearing the list to scan every namespace,",
+        "remove namespaces"
+      )
+    : undefined;
   return (
     <Field
       label="Namespaces"
       optional
-      description={
+      description={[
         draft.namespaces.length
           ? "Only these namespaces are scanned in each cluster."
-          : "Every namespace in each cluster is scanned. Add namespaces to scan only those."
-      }
+          : "Every namespace in each cluster is scanned. Add namespaces to scan only those.",
+        hint
+      ]
+        .filter(Boolean)
+        .join(" ")}
       error={message}
       wide
     >
@@ -747,7 +785,13 @@ const JobSheet = ({
             "After each scan, the installation of a renewed secret shows only its current certificate, and the installation of a deleted secret is removed. Namespaces the service account can't list are reported in the scan, and their installations stay as they are."
           ),
           validate: check("namespaces"),
-          content: <NamespacesStep {...stepProps} />
+          content: (
+            <NamespacesStep
+              {...stepProps}
+              projectId={projectId}
+              savedNamespaces={isEdit ? (initial?.namespaces ?? []) : []}
+            />
+          )
         }
       ];
     if (type === PkiDiscoveryType.AwsAcm)
@@ -776,7 +820,7 @@ const JobSheet = ({
             "A region a connection can't read is skipped and listed in the scan. After a complete read of a region, installations no longer in AWS are removed. Their certificates stay in your inventory."
           ),
           validate: check("regions"),
-          content: <RegionsStep {...stepProps} />
+          content: <RegionsStep {...stepProps} projectId={projectId} />
         }
       ];
     if (type === PkiDiscoveryType.WindowsServer)
@@ -906,6 +950,9 @@ const JobSheet = ({
         step={step}
         onStepChange={stepClose.step((next) => {
           if (!isEdit && next === 0) setType(undefined);
+          // A step's errors come from its own Continue, so a step reached again starts clean. Going forward keeps them,
+          // because a jump that stops at a failing step sets its errors just before moving there.
+          if (next < step) setErrors({});
           setStep(next);
         })}
         onOpenChange={stepClose.open((next) => {
