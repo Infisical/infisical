@@ -513,12 +513,12 @@ export const EnvironmentsSettings = () => {
   const { openUpgradeGate, upgradeGate } = useUpgradeGate();
   const projectTemplate = useTemplateManaged(projectId, ManagedResourceType.Environment);
   const managedReason = (environment: ProjectEnv) =>
-    projectTemplate.isEnvironment(environment.id) ? projectTemplate.reason : undefined;
+    projectTemplate.isManagedEnvironment(environment.id) ? projectTemplate.reason : undefined;
   const { active, busy, reorder } = useEnvironmentOrder(
     projectId,
     project?.environments,
     Boolean(projectError),
-    (environment) => projectTemplate.isEnvironment(environment.id)
+    (environment) => projectTemplate.isManagedEnvironment(environment.id)
   );
 
   const can = (action: ProjectPermissionActions) =>
@@ -554,7 +554,7 @@ export const EnvironmentsSettings = () => {
         >
           <Inline gap={8} wrap={false}>
             {environment.name}
-            {projectTemplate.isEnvironment(environment.id) && (
+            {projectTemplate.isManagedEnvironment(environment.id) && (
               <ManagedBadge resourceType={ManagedResourceType.Environment} />
             )}
           </Inline>
@@ -572,7 +572,7 @@ export const EnvironmentsSettings = () => {
 
   const activeActions: DataTableRowActions<ProjectEnv> = {
     renderMenu: (environment) =>
-      projectTemplate.isEnvironment(environment.id) ? undefined : (
+      projectTemplate.isManagedEnvironment(environment.id) ? undefined : (
         <>
           <DropdownMenuItem disabledReason={editBlocked} onSelect={() => openEdit(environment)}>
             <Icon name="pencil" />
@@ -594,7 +594,7 @@ export const EnvironmentsSettings = () => {
   const managedActions = projectTemplate.reason
     ? managedActionsColumn({
         actions: activeActions,
-        isLocked: (environment: ProjectEnv) => projectTemplate.isEnvironment(environment.id),
+        isLocked: (environment: ProjectEnv) => projectTemplate.isManagedEnvironment(environment.id),
         reason: projectTemplate.reason,
         label: (environment) => environment.name
       })
@@ -651,7 +651,7 @@ export const EnvironmentsSettings = () => {
                   ? {
                       onReorder: reorder,
                       isRowDisabled: (environment) =>
-                        busy || projectTemplate.isEnvironment(environment.id)
+                        busy || projectTemplate.isManagedEnvironment(environment.id)
                     }
                   : undefined
               }

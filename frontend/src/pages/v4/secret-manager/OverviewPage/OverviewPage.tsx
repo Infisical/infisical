@@ -448,7 +448,7 @@ const OverviewPageContent = () => {
   const projectTemplate = useTemplateManaged(projectId, ManagedResourceType.Environment);
   const managedEnvironmentSlugs = new Set(
     (projectQuery.data?.environments ?? [])
-      .filter((environment) => projectTemplate.isEnvironment(environment.id))
+      .filter((environment) => projectTemplate.isManagedEnvironment(environment.id))
       .map((environment) => environment.slug)
   );
   const planGates = usePlanGateHost(projectId, projectEnvironments.length);

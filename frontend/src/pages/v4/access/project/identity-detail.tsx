@@ -476,7 +476,8 @@ export const ProjectIdentityDetail = () => {
     supportsAssumePrivileges(scope.projectType) &&
     permission.can(ProjectPermissionIdentityActions.AssumePrivileges, target);
   const lockReason =
-    projectTemplate.isMembership(membership.id) || projectTemplate.isIdentity(identity.id)
+    projectTemplate.isManagedMembership(membership.id) ||
+    projectTemplate.isManagedIdentity(identity.id)
       ? projectTemplate.reason
       : undefined;
 
@@ -571,7 +572,9 @@ export const ProjectIdentityDetail = () => {
           identity={identity}
           open={editing}
           onOpenChange={setEditing}
-          lockReason={projectTemplate.isIdentity(identity.id) ? projectTemplate.reason : undefined}
+          lockReason={
+            projectTemplate.isManagedIdentity(identity.id) ? projectTemplate.reason : undefined
+          }
         />
       )}
       <AssumePrivilegesDialog

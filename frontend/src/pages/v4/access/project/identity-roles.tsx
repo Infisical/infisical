@@ -160,8 +160,8 @@ export const IdentityRoleDetailsSection = ({
     permission.can(ProjectPermissionIdentityActions.Edit, identitySubject(membership.identity.id));
   const projectTemplate = useTemplateManaged(projectId, ManagedResourceType.Membership);
   const lockReason =
-    projectTemplate.isMembership(membership.id) ||
-    projectTemplate.isIdentity(membership.identity.id)
+    projectTemplate.isManagedMembership(membership.id) ||
+    projectTemplate.isManagedIdentity(membership.identity.id)
       ? projectTemplate.reason
       : undefined;
   const addable = assignable.filter(

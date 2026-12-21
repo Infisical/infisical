@@ -132,10 +132,11 @@ export const ProjectMembersTab = () => {
           )}
         >
           {personName(member.user) ?? (member.user.email || member.inviteEmail || <Muted>-</Muted>)}
-          {(member.user.isOrgMembershipPending || projectTemplate.isMembership(member.id)) && (
+          {(member.user.isOrgMembershipPending ||
+            projectTemplate.isManagedMembership(member.id)) && (
             <span className={accessStyles.linkBadges}>
               {member.user.isOrgMembershipPending && <Badge>Pending</Badge>}
-              {projectTemplate.isMembership(member.id) && (
+              {projectTemplate.isManagedMembership(member.id) && (
                 <ManagedBadge resourceType={ManagedResourceType.Membership} />
               )}
             </span>
@@ -161,7 +162,7 @@ export const ProjectMembersTab = () => {
     menuDisabledReason: (member) => (isSelf(member) ? SELF_REASON : undefined),
     // Without assuming privileges the menu only removes the user, which a template-managed membership can't do.
     renderMenu: (member) =>
-      !assumable && projectTemplate.isMembership(member.id) ? undefined : (
+      !assumable && projectTemplate.isManagedMembership(member.id) ? undefined : (
         <>
           {assumable && (
             <>
@@ -178,7 +179,7 @@ export const ProjectMembersTab = () => {
           <DropdownMenuItem
             variant="destructive"
             disabledReason={
-              (projectTemplate.isMembership(member.id) && projectTemplate.reason) ||
+              (projectTemplate.isManagedMembership(member.id) && projectTemplate.reason) ||
               (canDelete ? undefined : RESTRICTED)
             }
             onSelect={() => setRemoving(member)}
@@ -195,7 +196,7 @@ export const ProjectMembersTab = () => {
     projectTemplate.reason && !assumable
       ? managedActionsColumn({
           actions: rowActions,
-          isLocked: (member: TWorkspaceUser) => projectTemplate.isMembership(member.id),
+          isLocked: (member: TWorkspaceUser) => projectTemplate.isManagedMembership(member.id),
           reason: projectTemplate.reason,
           label: (member) =>
             personName(member.user) ?? (member.user.email || member.inviteEmail || "User")

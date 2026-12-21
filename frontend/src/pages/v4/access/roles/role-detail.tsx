@@ -692,7 +692,7 @@ const ProjectRoleDetail = ({ projectId, roleSlug }: { projectId: string; roleSlu
         backHref={backHref}
         backLabel={isAgentVault ? "Project access control" : undefined}
         projectType={scope.projectType}
-        managedReason={projectTemplate.isRole(role.id) ? projectTemplate.reason : undefined}
+        managedReason={projectTemplate.isManagedRole(role.id) ? projectTemplate.reason : undefined}
         readOnlyReason={
           ADMIN_OR_MEMBER_PRODUCTS.has(scope.projectType)
             ? "This product only applies the Admin and Member roles, so rules on other roles have no effect"

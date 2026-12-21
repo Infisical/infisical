@@ -393,7 +393,7 @@ export const ProjectGroupDetail = () => {
     );
 
   const { group } = membership;
-  const lockReason = projectTemplate.isMembership(membership.id)
+  const lockReason = projectTemplate.isManagedMembership(membership.id)
     ? projectTemplate.reason
     : undefined;
   return (

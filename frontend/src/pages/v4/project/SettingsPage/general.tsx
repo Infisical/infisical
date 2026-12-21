@@ -414,7 +414,7 @@ export const ProjectGeneralSettings = ({
   const showDanger = !dangerNeedsDeletePermission || canDeleteProject;
   return (
     <Stack gap={24}>
-      <TemplateManagedBanner link={projectTemplate.link} />
+      <TemplateManagedBanner projectLink={projectTemplate.projectLink} />
 
       <ProjectDetails
         key={project.id}

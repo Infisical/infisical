@@ -49,7 +49,7 @@ export const ProjectGroupsTab = () => {
   const gates = useProjectPlanGates();
   const projectTemplate = useTemplateManaged(projectId, ManagedResourceType.Membership);
   const lockReasonOf = (row: TGroupMembership) =>
-    projectTemplate.isMembership(row.id) ? projectTemplate.reason : undefined;
+    projectTemplate.isManagedMembership(row.id) ? projectTemplate.reason : undefined;
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<TGroupMembership>();
   const canCreate = permission.can(ProjectPermissionActions.Create, ProjectPermissionSub.Groups);
@@ -75,7 +75,7 @@ export const ProjectGroupsTab = () => {
       render: (row) => (
         <RowLink link={go.link(accessLinks.projectGroup(scope, row.group.id))}>
           {row.group.name}
-          {projectTemplate.isMembership(row.id) && (
+          {projectTemplate.isManagedMembership(row.id) && (
             <span className={accessStyles.linkBadges}>
               <ManagedBadge resourceType={ManagedResourceType.Membership} />
             </span>

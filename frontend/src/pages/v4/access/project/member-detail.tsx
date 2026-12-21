@@ -101,7 +101,7 @@ export const ProjectMemberDetail = () => {
   );
 
   const isCertManager = scope.projectType === ProjectType.CertificateManager;
-  const isManaged = projectTemplate.isMembership(member.id);
+  const isManaged = projectTemplate.isManagedMembership(member.id);
 
   const remove = async () => {
     setRemoving(false);

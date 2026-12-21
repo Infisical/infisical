@@ -169,7 +169,7 @@ export const ProjectRolesTab = () => {
       render: (role) => (
         <RowLink link={go.link(accessLinks.projectRole(scope, role.slug))}>
           {role.name}
-          {(isDefault(role) || projectTemplate.isRole(role.id)) && (
+          {(isDefault(role) || projectTemplate.isManagedRole(role.id)) && (
             <span className={accessStyles.linkBadges}>
               {isDefault(role) && (
                 <Badge
@@ -179,7 +179,7 @@ export const ProjectRolesTab = () => {
                   Default
                 </Badge>
               )}
-              {projectTemplate.isRole(role.id) && (
+              {projectTemplate.isManagedRole(role.id) && (
                 <ManagedBadge resourceType={ManagedResourceType.Role} />
               )}
             </span>
@@ -227,7 +227,7 @@ export const ProjectRolesTab = () => {
     renderMenu: (role) => {
       const custom = isCustomProjectRole(role.slug);
       const roleIsDefault = isDefault(role);
-      const editable = custom && !projectTemplate.isRole(role.id);
+      const editable = custom && !projectTemplate.isManagedRole(role.id);
       return (
         <>
           <DropdownMenuItem
@@ -253,7 +253,7 @@ export const ProjectRolesTab = () => {
             variant="destructive"
             disabledReason={
               (!custom && "Built-in roles can't be deleted") ||
-              (projectTemplate.isRole(role.id) && projectTemplate.reason) ||
+              (projectTemplate.isManagedRole(role.id) && projectTemplate.reason) ||
               (!canDelete && RESTRICTED) ||
               (roleIsDefault ? DEFAULT_REASON : undefined)
             }

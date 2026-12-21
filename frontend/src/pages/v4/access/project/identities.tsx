@@ -142,7 +142,8 @@ export const ProjectIdentitiesTab = () => {
     permission.can(action, identitySubject(identityId));
   const projectTemplate = useTemplateManaged(projectId, ManagedResourceType.Membership);
   const isManaged = (row: ProjectIdentityMembership) =>
-    projectTemplate.isMembership(row.id) || projectTemplate.isIdentity(row.identity.id);
+    projectTemplate.isManagedMembership(row.id) ||
+    projectTemplate.isManagedIdentity(row.identity.id);
 
   const columns: DataTableColumn<IdentityRow>[] = [
     {

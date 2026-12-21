@@ -105,7 +105,9 @@ export const MemberRolesSection = ({
   const updateRoles = useV4Adapter("access").useUpdateProjectUserRoles();
   const { canEdit, assignable } = useMemberRoleAccess(projectId, member.user.email);
   const projectTemplate = useTemplateManaged(projectId, ManagedResourceType.Membership);
-  const lockReason = projectTemplate.isMembership(member.id) ? projectTemplate.reason : undefined;
+  const lockReason = projectTemplate.isManagedMembership(member.id)
+    ? projectTemplate.reason
+    : undefined;
   const gates = useProjectPlanGates();
   const [adding, setAdding] = useState<number>();
   const [editing, setEditing] = useState<Grant>();

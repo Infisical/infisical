@@ -37,10 +37,10 @@ export const useTemplateManaged = (projectId: string, resourceType: ManagedResou
     return {
       link,
       isProjectManaged: Boolean(link),
-      isEnvironment: isIn(link?.environmentIds),
-      isRole: isIn(link?.roleIds),
-      isMembership: isIn(link?.membershipIds),
-      isIdentity: isIn(link?.identityIds),
+      isManagedEnvironment: isIn(link?.environmentIds),
+      isManagedRole: isIn(link?.roleIds),
+      isManagedMembership: isIn(link?.membershipIds),
+      isManagedIdentity: isIn(link?.identityIds),
       reason: link ? getManagedByText(resourceType) : undefined
     };
   }, [data]);
