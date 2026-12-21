@@ -1070,3 +1070,135 @@ describe("pkiResourceAccessService id casing", () => {
     }
   );
 });
+
+describe("pkiResourceAccessService last-Admin rule during a concurrent handoff", () => {
+  const arrangeHandoff = async () => {
+    const ctx = arrange();
+    await ctx.seedOrgAndProject();
+    const adminA = await seedResourceRow(
+      ctx,
+      { userId: ctx.adminUserId },
+      ResourceMembershipRole.Admin,
+      ResourceType.CertificateAuthority,
+      ctx.caId
+    );
+    const operatorB = await seedResourceRow(
+      ctx,
+      { userId: ctx.memberUserId },
+      ResourceMembershipRole.Operator,
+      ResourceType.CertificateAuthority,
+      ctx.caId
+    );
+    const { membershipService } = ctx.projects;
+    const promoteBThenRemoveA = async () => {
+      await membershipService.changeMembership({
+        membershipId: operatorB.id,
+        roles: [{ role: ResourceMembershipRole.Admin, isTemporary: false }],
+        builtInRoles: [ResourceMembershipRole.Operator, ResourceMembershipRole.Admin],
+        plan: { customRoles: false, temporaryAccess: false }
+      });
+      await membershipService.removeMembers({
+        scope: {
+          scope: RESOURCE_SCOPE,
+          orgId: ctx.orgId,
+          projectId: ctx.projectId,
+          resourceType: ResourceType.CertificateAuthority,
+          resourceId: ctx.caId
+        },
+        membershipIds: [adminA.id]
+      });
+    };
+    const rolesOfB = async () =>
+      (await membershipService.getMemberById(operatorB.id))?.roles.map((assignment) => assignment.role);
+    return { ctx, operatorB, membershipService, promoteBThenRemoveA, rolesOfB };
+  };
+
+  test("refuses removing an Admin promoted after the Admins were read when they are now the only one", async () => {
+    const { ctx, operatorB, membershipService, promoteBThenRemoveA, rolesOfB } = await arrangeHandoff();
+    const removeMembers = membershipService.removeMembers.bind(membershipService);
+    vi.spyOn(membershipService, "removeMembers").mockImplementationOnce(async (input) => {
+      await promoteBThenRemoveA();
+      return removeMembers(input);
+    });
+
+    const revoke = ctx.accessService.revokeAccess({
+      actor: ctx.actorForUser(ctx.adminUserId),
+      projectId: ctx.projectId,
+      resourceType: ResourceType.CertificateAuthority,
+      resourceId: ctx.caId,
+      membershipId: operatorB.id
+    });
+
+    await expect(revoke).rejects.toThrow(/At least one Admin must remain/);
+    expect(await rolesOfB()).toEqual([ResourceMembershipRole.Admin]);
+  });
+
+  test("refuses demoting an Admin promoted after the Admins were read when they are now the only one", async () => {
+    const { ctx, operatorB, membershipService, promoteBThenRemoveA, rolesOfB } = await arrangeHandoff();
+    const changeMembership = membershipService.changeMembership.bind(membershipService);
+    vi.spyOn(membershipService, "changeMembership").mockImplementationOnce(async (input) => {
+      await promoteBThenRemoveA();
+      return changeMembership(input);
+    });
+
+    const demote = ctx.accessService.updateAccess({
+      actor: ctx.actorForUser(ctx.adminUserId),
+      projectId: ctx.projectId,
+      resourceType: ResourceType.CertificateAuthority,
+      resourceId: ctx.caId,
+      membershipId: operatorB.id,
+      role: ResourceMembershipRole.Operator
+    });
+
+    await expect(demote).rejects.toThrow(/At least one Admin must remain/);
+    expect(await rolesOfB()).toEqual([ResourceMembershipRole.Admin]);
+  });
+});
+
+describe("pkiResourceAccessService last-Admin rule on an item with no Admin who can act", () => {
+  const arrangeOnlyAdminWhoCannotAct = async () => {
+    const ctx = arrange();
+    await ctx.seedOrgAndProject();
+    const noAccessUserId = randomUUID();
+    await seedOrgRow(ctx, { userId: noAccessUserId });
+    await seedProductRow(ctx, { userId: noAccessUserId }, ProjectMembershipRole.NoAccess);
+    const adminWhoCannotAct = await seedResourceRow(
+      ctx,
+      { userId: noAccessUserId },
+      ResourceMembershipRole.Admin,
+      ResourceType.CertificateAuthority,
+      ctx.caId
+    );
+    return { ctx, adminWhoCannotAct };
+  };
+
+  test("allows a Product Admin to remove an Admin with no live Certificate Manager role", async () => {
+    const { ctx, adminWhoCannotAct } = await arrangeOnlyAdminWhoCannotAct();
+
+    const revoke = ctx.accessService.revokeAccess({
+      actor: ctx.actorForUser(ctx.adminUserId),
+      projectId: ctx.projectId,
+      resourceType: ResourceType.CertificateAuthority,
+      resourceId: ctx.caId,
+      membershipId: adminWhoCannotAct.id
+    });
+
+    await expect(revoke).resolves.toMatchObject({ membershipId: adminWhoCannotAct.id });
+    expect(await ctx.projects.membershipService.getMemberById(adminWhoCannotAct.id)).toBeNull();
+  });
+
+  test("allows a Product Admin to demote an Admin with no live Certificate Manager role to Operator", async () => {
+    const { ctx, adminWhoCannotAct } = await arrangeOnlyAdminWhoCannotAct();
+
+    const demote = ctx.accessService.updateAccess({
+      actor: ctx.actorForUser(ctx.adminUserId),
+      projectId: ctx.projectId,
+      resourceType: ResourceType.CertificateAuthority,
+      resourceId: ctx.caId,
+      membershipId: adminWhoCannotAct.id,
+      role: ResourceMembershipRole.Operator
+    });
+
+    await expect(demote).resolves.toMatchObject({ grant: { role: ResourceMembershipRole.Operator } });
+  });
+});

@@ -450,7 +450,6 @@ export class MembershipStore implements TMembershipStore {
           .where(`${TableName.Membership}.scopeResourceId`, scope.resourceId);
       }
       if (holders.usersOnly) void query.whereNotNull(`${TableName.Membership}.actorUserId`);
-      if (holders.amongMembershipIds) void query.whereIn(`${TableName.Membership}.id`, holders.amongMembershipIds);
       if (holders.countsUnexpiredTemporary) {
         void query.where((qb) => {
           void qb

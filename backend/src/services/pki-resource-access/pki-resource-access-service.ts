@@ -156,7 +156,9 @@ enum ProductAccess {
   NotInProduct = "not-in-product"
 }
 
-const buildRetainAdmin = (scope: TPkiResourceScope, adminsWhoCanAct: string[]): TRetainRole => ({
+type TJudgedAdmins = { canAct: string[]; cannotAct: string[] };
+
+const buildRetainAdmin = (scope: TPkiResourceScope, judgedAdmins: TJudgedAdmins): TRetainRole => ({
   role: ResourceMembershipRole.Admin,
   scope: {
     scope: "resource",
@@ -164,7 +166,8 @@ const buildRetainAdmin = (scope: TPkiResourceScope, adminsWhoCanAct: string[]): 
     resourceType: scope.resourceType,
     resourceId: scope.resourceId
   },
-  holders: { usersOnly: false, countsUnexpiredTemporary: false, amongMembershipIds: adminsWhoCanAct },
+  holders: { usersOnly: false, countsUnexpiredTemporary: false },
+  judgedHolders: judgedAdmins,
   enforced: "when-losing-a-holder",
   refusal: LAST_ADMIN_REFUSAL(scope.resourceType)
 });
@@ -330,14 +333,18 @@ export const pkiResourceAccessServiceFactory = ({
       : ProductAccess.NotInProduct;
   };
 
-  // Read before the write and counted again under the last-Admin lock, so two Admins demoting each other at once
-  // can't both pass.
-  const $adminsWhoCanAct = async (scope: TPkiResourceScope, memberships?: Membership[]): Promise<string[]> => {
+  // Judged before the write, since Access Control can't tell who can act. The last-Admin lock then counts only Admin
+  // rows still there and judged able to act, and treats any Admin row not judged unable (one promoted after this read)
+  // as one the change would lose, so two Admins demoting each other, or a concurrent handoff, can't leave none.
+  const $judgeAdmins = async (scope: TPkiResourceScope, memberships?: Membership[]): Promise<TJudgedAdmins> => {
     const admins = (
       memberships ?? (await membershipService.listMembers(scope, undefined, { readFrom: ReadFrom.Primary }))
     ).filter((membership) => membership.holdsPermanently(ResourceMembershipRole.Admin));
     const access = await Promise.all(admins.map((membership) => $productAccess(scope, membership.actor)));
-    return admins.filter((_, i) => access[i] === ProductAccess.Live).map((membership) => membership.id);
+    return {
+      canAct: admins.filter((_, i) => access[i] === ProductAccess.Live).map((membership) => membership.id),
+      cannotAct: admins.filter((_, i) => access[i] !== ProductAccess.Live).map((membership) => membership.id)
+    };
   };
 
   const listMyRoles: TPkiResourceAccessService["listMyRoles"] = ({ actor, projectId, resourceType }) =>
@@ -364,7 +371,7 @@ export const pkiResourceAccessServiceFactory = ({
     // or demote.
     const [details, adminsWhoCanAct] = await Promise.all([
       $buildDetailsMap(memberships),
-      $adminsWhoCanAct(scope, memberships).then((ids) => new Set(ids))
+      $judgeAdmins(scope, memberships).then(({ canAct }) => new Set(canAct))
     ]);
     const grants: TPkiResourceAccessRosterGrant[] = [];
     for (const m of memberships) {
@@ -468,7 +475,7 @@ export const pkiResourceAccessServiceFactory = ({
       roles: [roleInput],
       builtInRoles: BUILTIN_PKI_RESOURCE_ROLES,
       plan: { customRoles: false, temporaryAccess: false },
-      mustRetainRole: buildRetainAdmin(scope, await $adminsWhoCanAct(scope))
+      mustRetainRole: buildRetainAdmin(scope, await $judgeAdmins(scope))
     });
 
     const details = await $buildDetailsMap([saved]);
@@ -495,14 +502,14 @@ export const pkiResourceAccessServiceFactory = ({
       throw new NotFoundError({ message: `Access grant with ID '${membershipId}' not found.` });
     }
 
-    const [details, adminsWhoCanAct] = await Promise.all([$buildDetailsMap([existing]), $adminsWhoCanAct(scope)]);
+    const [details, judgedAdmins] = await Promise.all([$buildDetailsMap([existing]), $judgeAdmins(scope)]);
     const existingGrant = $toGrant(existing, details, new Date());
     const targetLabel = existingGrant ? formatTargetLabel(existingGrant) : existing.actor.id;
 
     const { removed } = await membershipService.removeMembers({
       scope,
       membershipIds: [membershipId],
-      mustRetainRole: buildRetainAdmin(scope, adminsWhoCanAct)
+      mustRetainRole: buildRetainAdmin(scope, judgedAdmins)
     });
     if (!removed.length) {
       throw new NotFoundError({ message: `Access grant with ID '${membershipId}' not found.` });

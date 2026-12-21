@@ -520,7 +520,7 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
         expect([excluding, only]).toEqual([1, 1]);
       });
 
-      test("should count only the holders the owner lists in amongMembershipIds", async () => {
+      test("should count only the listed holders, and none for an empty list", async () => {
         // Setup
         const { seed, membershipStore, orgId, projectId, newUser } = await arrange();
         const scope = { scope: AccessScope.Project as const, orgId, projectId };
@@ -533,21 +533,23 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
         const countScope = { scope: "project" as const, projectId };
 
         // Action
-        const [among, amongNone] = await Promise.all([
+        const [onlyListed, onlyNone] = await Promise.all([
           membershipStore.countLiveRoleHolders({
             scope: countScope,
             role: "admin",
-            holders: { ...ANY_ACTOR, amongMembershipIds: [listed.id] }
+            holders: ANY_ACTOR,
+            onlyMembershipIds: [listed.id]
           }),
           membershipStore.countLiveRoleHolders({
             scope: countScope,
             role: "admin",
-            holders: { ...ANY_ACTOR, amongMembershipIds: [] }
+            holders: ANY_ACTOR,
+            onlyMembershipIds: []
           })
         ]);
 
         // Assert
-        expect([among, amongNone]).toEqual([1, 0]);
+        expect([onlyListed, onlyNone]).toEqual([1, 0]);
       });
     });
 
