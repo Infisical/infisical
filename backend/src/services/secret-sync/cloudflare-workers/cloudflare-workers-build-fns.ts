@@ -1,6 +1,6 @@
 import { AxiosError } from "axios";
 
-import { CloudflareClient } from "@app/domains/platform/app-connections/ce/module";
+import { CloudflareClient, TCloudflareWorkersBuildTrigger } from "@app/domains/platform/app-connections/ce/module";
 import { SecretSyncError } from "@app/services/secret-sync/secret-sync-errors";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
 import { TSecretMap } from "@app/services/secret-sync/secret-sync-types";
@@ -16,27 +16,6 @@ type TBuildContext = {
   scriptId: string;
   triggerId: string;
   isSecret: boolean;
-};
-
-const $getContext = (secretSync: TCloudflareWorkersSyncWithCredentials): TBuildContext => {
-  const {
-    connection,
-    destinationConfig: { scriptId, triggerId, variableType = CloudflareWorkersVariableType.Secret }
-  } = secretSync;
-
-  if (!triggerId) {
-    throw new SecretSyncError({
-      message: "This sync's scope is build but it has no build trigger. Select a build trigger and sync again.",
-      shouldRetry: false
-    });
-  }
-
-  return {
-    client: new CloudflareClient(connection),
-    scriptId,
-    triggerId,
-    isSecret: variableType === CloudflareWorkersVariableType.Secret
-  };
 };
 
 const $throwBuildRequestError = (ctx: TBuildContext, err: unknown, secretKey?: string): never => {
@@ -55,7 +34,7 @@ const $throwBuildRequestError = (ctx: TBuildContext, err: unknown, secretKey?: s
     if (status === 401 || status === 403) {
       throw new SecretSyncError({
         message:
-          "Cloudflare refused access to the Worker's build variables. The connection's API token needs the Workers Builds Configuration Edit permission, and must be a user API token: Cloudflare rejects account-owned tokens on Workers Builds.",
+          "Cloudflare refused access to the Worker's Workers Builds configuration. The connection's API token needs the Workers Builds Configuration Edit permission, and must be a user API token: Cloudflare rejects account-owned tokens on Workers Builds.",
         error: err,
         secretKey,
         shouldRetry: false
@@ -64,6 +43,45 @@ const $throwBuildRequestError = (ctx: TBuildContext, err: unknown, secretKey?: s
   }
 
   return throwOnCloudflareRequestError(err, secretKey);
+};
+
+const $getContext = async (secretSync: TCloudflareWorkersSyncWithCredentials): Promise<TBuildContext> => {
+  const {
+    connection,
+    destinationConfig: { scriptId, triggerId, variableType = CloudflareWorkersVariableType.Secret }
+  } = secretSync;
+
+  if (!triggerId) {
+    throw new SecretSyncError({
+      message: "This sync's scope is build but it has no build trigger. Select a build trigger and sync again.",
+      shouldRetry: false
+    });
+  }
+
+  const ctx: TBuildContext = {
+    client: new CloudflareClient(connection),
+    scriptId,
+    triggerId,
+    isSecret: variableType === CloudflareWorkersVariableType.Secret
+  };
+
+  // The build variable endpoints take only the trigger ID, so without this a sync whose Worker was changed would
+  // keep writing to, and deleting from, another Worker's trigger.
+  let triggers: TCloudflareWorkersBuildTrigger[];
+  try {
+    triggers = await ctx.client.listWorkersBuildTriggers(scriptId);
+  } catch (err) {
+    return $throwBuildRequestError(ctx, err);
+  }
+
+  if (!triggers.some((trigger) => trigger.id === triggerId)) {
+    throw new SecretSyncError({
+      message: `Worker '${scriptId}' has no Workers Builds trigger with ID '${triggerId}'. The trigger may have been deleted or may belong to another Worker. Select one of this Worker's build triggers and sync again.`,
+      shouldRetry: false
+    });
+  }
+
+  return ctx;
 };
 
 const $listVariables = async (ctx: TBuildContext) => {
@@ -94,7 +112,7 @@ const $isManaged = (secretSync: TCloudflareWorkersSyncWithCredentials, key: stri
   matchesSchema(key, secretSync.environment?.slug || "", secretSync.syncOptions.keySchema);
 
 export const syncBuildVariables = async (secretSync: TCloudflareWorkersSyncWithCredentials, secretMap: TSecretMap) => {
-  const ctx = $getContext(secretSync);
+  const ctx = await $getContext(secretSync);
   const existing = await $listVariables(ctx);
 
   // Turning a secret into a plain variable would show its value in the dashboard, and the reverse would hide a
@@ -137,7 +155,7 @@ export const removeBuildVariables = async (
   secretSync: TCloudflareWorkersSyncWithCredentials,
   secretMap: TSecretMap
 ) => {
-  const ctx = $getContext(secretSync);
+  const ctx = await $getContext(secretSync);
   const existing = await $listVariables(ctx);
 
   const toDelete = Object.entries(existing)

@@ -5,6 +5,7 @@ import { Combobox, type ComboboxOption } from "@infisical/cipher/ui/combobox";
 import { Stack } from "@infisical/cipher/ui/layout";
 import { Switch } from "@infisical/cipher/ui/switch";
 
+import { getApiErrorMessage } from "@app/helpers/errors";
 import {
   CLOUDFLARE_PAGES_VARIABLE_TYPE_LABELS,
   CLOUDFLARE_SECRETS_STORE_SCOPE_LABELS,
@@ -501,7 +502,11 @@ function CloudflareWorkersDestination() {
               : trigger.name
           }))}
           placeholder="Select a build trigger..."
-          emptyText="No build triggers found. Connect the Worker to a Git repository in Cloudflare first."
+          emptyText={
+            triggers.error
+              ? (getApiErrorMessage(triggers.error) ?? "Couldn't load the Worker's build triggers.")
+              : "No build triggers found. Connect the Worker to a Git repository in Cloudflare first."
+          }
           loading={triggers.isPending && Boolean(connectionId && scriptId)}
           disabled={!scriptId}
         />

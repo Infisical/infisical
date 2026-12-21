@@ -13,10 +13,15 @@ import { TCloudflareWorkersSyncWithCredentials } from "./cloudflare-workers-type
 vi.mock("@app/lib/config/env", () => ({ getConfig: () => ({}) }));
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 
-const { get, patch, del } = vi.hoisted(() => ({
+const { get, safeGet, patch, del } = vi.hoisted(() => ({
   get: vi.fn(),
+  safeGet: vi.fn(),
   patch: vi.fn(),
   del: vi.fn()
+}));
+vi.mock("@app/lib/validator", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  safeRequest: { get: safeGet }
 }));
 vi.mock("@app/lib/config/request", async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -24,6 +29,7 @@ vi.mock("@app/lib/config/request", async (importOriginal) => ({
 }));
 
 const TRIGGER_ID = "7a3f1c52-0d4e-4b8a-9f61-2c5e8d9b1a04";
+const ACCOUNT_URL = "https://api.cloudflare.com/client/v4/accounts/account-id";
 const VARIABLES_URL = `https://api.cloudflare.com/client/v4/accounts/account-id/builds/triggers/${TRIGGER_ID}/environment_variables`;
 
 const buildSync = (
@@ -56,6 +62,14 @@ const syncSecrets = (secretSync: TCloudflareWorkersSyncWithCredentials, payload:
 const stubTrigger = (variables: Record<string, { is_secret: boolean; value: string | null }>) =>
   get.mockResolvedValue({ data: { result: variables } });
 
+const stubWorkerTriggers = (triggerIds: string[]) =>
+  safeGet.mockImplementation(async (url: string) => {
+    if (url === `${ACCOUNT_URL}/workers/scripts`) return { data: { result: [{ id: "my-worker", tag: "worker-tag" }] } };
+    if (url === `${ACCOUNT_URL}/builds/workers/worker-tag/triggers`)
+      return { data: { result: triggerIds.map((id) => ({ trigger_uuid: id, trigger_name: id })) } };
+    throw new Error(`unexpected GET ${url}`);
+  });
+
 const httpError = (status: number) =>
   new AxiosError(`Request failed with status code ${status}`, "ERR_BAD_REQUEST", undefined, undefined, {
     status,
@@ -65,6 +79,7 @@ const httpError = (status: number) =>
 describe("CloudflareWorkersSyncFns with build scope", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    stubWorkerTriggers([TRIGGER_ID]);
     patch.mockResolvedValue({ data: { success: true } });
     del.mockResolvedValue({ data: { success: true } });
   });
@@ -134,8 +149,23 @@ describe("CloudflareWorkersSyncFns with build scope", () => {
     expect(del).toHaveBeenCalledWith(`${VARIABLES_URL}/toString`, expect.anything());
   });
 
+  it("fails without touching the trigger when it belongs to another Worker", async () => {
+    stubWorkerTriggers(["0c9e2f7a-5b1d-4e3a-8c6f-9d2b4a7e1f30"]);
+    stubTrigger({ STALE: { is_secret: true, value: null } });
+
+    await expect(syncSecrets(buildSync(), payloadOf({ API_KEY: "key" }))).rejects.toThrow(
+      /Worker 'my-worker' has no Workers Builds trigger/
+    );
+    await expect(CloudflareWorkersSyncFns.removeSecrets(buildSync(), payloadOf({ STALE: "x" }))).rejects.toThrow(
+      SecretSyncError
+    );
+    expect(get).not.toHaveBeenCalled();
+    expect(patch).not.toHaveBeenCalled();
+    expect(del).not.toHaveBeenCalled();
+  });
+
   it("names the permission and token type when Cloudflare refuses access", async () => {
-    get.mockRejectedValue(httpError(403));
+    safeGet.mockRejectedValue(httpError(403));
 
     const error = await syncSecrets(buildSync(), payloadOf({ API_KEY: "key" })).catch((err: unknown) => err);
     expect(error).toBeInstanceOf(SecretSyncError);
