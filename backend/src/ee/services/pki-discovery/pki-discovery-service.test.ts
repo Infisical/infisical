@@ -1,3 +1,4 @@
+import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { AWSRegion } from "@app/domains/platform/app-connections/ce/module";
 
 import { pkiDiscoveryServiceFactory } from "./pki-discovery-service";
@@ -5,6 +6,7 @@ import {
   PkiDiscoveryType,
   TGetPkiDiscoveryDTO,
   TPkiDiscoveryTargetConfig,
+  TTriggerPkiDiscoveryScanDTO,
   TUpdatePkiDiscoveryDTO
 } from "./pki-discovery-types";
 
@@ -15,16 +17,27 @@ const actor = { org: { id: "org-1" } } as unknown as TUpdatePkiDiscoveryDTO["act
 const setup = (
   discoveryType: PkiDiscoveryType,
   targetConfig: TPkiDiscoveryTargetConfig,
-  lockedTargetConfig: TPkiDiscoveryTargetConfig = targetConfig
+  lockedTargetConfig: TPkiDiscoveryTargetConfig = targetConfig,
+  { refusedConnectionId, lastScannedAt = null }: { refusedConnectionId?: string; lastScannedAt?: Date | null } = {}
 ) => {
-  const connectForProject = vi.fn(async (_app: unknown, { connectionId }: { connectionId: string }) => ({
-    id: connectionId,
-    name: connectionId,
-    gatewayId: "gateway-1",
-    gatewayPoolId: null
-  }));
+  const connectForProject = vi.fn(async (_app: unknown, { connectionId }: { connectionId: string }) => {
+    if (connectionId === refusedConnectionId) {
+      throw new PermissionDeniedError({
+        denial: { action: "connect", subject: "app-connections", matchedRules: [] }
+      });
+    }
+    return { id: connectionId, name: connectionId, gatewayId: "gateway-1", gatewayPoolId: null };
+  });
   const updateById = vi.fn(async (_id: string, update: unknown) => update);
-  const job = { id: "job-1", projectId: "project-1", discoveryType, targetConfig };
+  const job = {
+    id: "job-1",
+    projectId: "project-1",
+    discoveryType,
+    targetConfig,
+    isActive: true,
+    lastScannedAt,
+    lastScanStatus: null
+  };
   const service = pkiDiscoveryServiceFactory({
     pkiDiscoveryConfigDAL: {
       findById: vi.fn(async () => job),
@@ -44,8 +57,11 @@ const setup = (
     connectionAccessService: {
       connectForProject,
       // Postgres returns uuids lower case whatever case the query used.
-      findByIds: vi.fn(async (ids: string[]) => ids.map((id) => ({ id: id.toLowerCase(), name: id, app: "aws" })))
-    }
+      findByIds: vi.fn(async (ids: string[]) =>
+        ids.map((id) => ({ id: id.toLowerCase(), name: id === CONNECTION_B ? "prod-readonly" : id, app: "aws" }))
+      )
+    },
+    queuePkiDiscoveryScan: vi.fn()
   } as unknown as Parameters<typeof pkiDiscoveryServiceFactory>[0]);
 
   const update = (next: TPkiDiscoveryTargetConfig) =>
@@ -146,6 +162,61 @@ describe("updateDiscovery re-checks Connect on connections the job already uses"
     await update(kubernetes(next));
 
     expect(checkedConnections()).toEqual([]);
+  });
+
+  test("names the AWS connection the editor can't use when a region is added", async () => {
+    const { update, updateById } = setup(PkiDiscoveryType.AwsAcm, acm([AWSRegion.US_EAST_1]), undefined, {
+      refusedConnectionId: CONNECTION_B
+    });
+
+    const refusal = update(acm([AWSRegion.US_EAST_1, AWSRegion.EU_WEST_1]));
+
+    await expect(refusal).rejects.toThrow(PermissionDeniedError);
+    await expect(refusal).rejects.toThrow(
+      "Adding a region needs permission to use every connection on the job. You can't use the AWS connection 'prod-readonly'."
+    );
+    expect(updateById).not.toHaveBeenCalled();
+  });
+
+  test("names the Kubernetes connection the editor can't use when a namespace is added", async () => {
+    const { update } = setup(PkiDiscoveryType.Kubernetes, kubernetes(["default"]), undefined, {
+      refusedConnectionId: CONNECTION_B
+    });
+
+    await expect(update(kubernetes(["default", "ingress-nginx"]))).rejects.toThrow(
+      "Adding a namespace needs permission to use every connection on the job. You can't use the Kubernetes connection 'prod-readonly'."
+    );
+  });
+
+  test("keeps the plain refusal for a connection the edit adds", async () => {
+    const { update } = setup(PkiDiscoveryType.AwsAcm, acm([AWSRegion.US_EAST_1], [CONNECTION_A]), undefined, {
+      refusedConnectionId: CONNECTION_B
+    });
+
+    await expect(update(acm([AWSRegion.US_EAST_1, AWSRegion.EU_WEST_1]))).rejects.toThrow(
+      "You are not allowed to connect on app-connections"
+    );
+  });
+});
+
+describe("triggerScan", () => {
+  const trigger = (lastScannedAt: Date | null) =>
+    setup(PkiDiscoveryType.AwsAcm, { connectionIds: [CONNECTION_A], regions: [AWSRegion.US_EAST_1] }, undefined, {
+      lastScannedAt
+    }).service.triggerScan({ discoveryId: "job-1", actor } as TTriggerPkiDiscoveryScanDTO);
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-21T10:00:00Z"));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test("refuses within 24 hours of the last completed scan and says when a manual scan is allowed", async () => {
+    await expect(trigger(new Date("2026-12-21T08:30:20Z"))).rejects.toThrow(
+      "This job completed a scan less than 24 hours ago. You can run a manual scan again after 2026-12-22 08:31 UTC."
+    );
   });
 });
 

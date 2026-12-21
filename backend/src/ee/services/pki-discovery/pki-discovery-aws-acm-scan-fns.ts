@@ -570,6 +570,6 @@ export const AWS_ACM_SCAN: THostScanDefinition<TAwsAcmTargetConfig> = {
   schema: AwsAcmTargetConfigSchema,
   hostConcurrency: ACM_CONNECTION_CONCURRENCY,
   writeConcurrency: 2,
-  widensTarget: widensAwsAcmRegions,
+  widening: { edit: "Adding a region", widens: widensAwsAcmRegions },
   scanConnection: scanAwsAcmConnection
 };

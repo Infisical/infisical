@@ -57,6 +57,23 @@ describe("finishScanRun", () => {
     expect(JSON.parse(update.scannedTargets as string)).toEqual(scannedTargets);
   });
 
+  test("starts the manual scan cooldown only when the run completed", async () => {
+    const completed = deps();
+    const failed = deps();
+
+    await finishScanRun(run, completed.deps);
+    await finishScanRun({ ...run, status: PkiDiscoveryScanStatus.Failed }, failed.deps);
+
+    expect(completed.deps.pkiDiscoveryConfigDAL.updateById).toHaveBeenCalledWith(
+      "discovery-1",
+      expect.objectContaining({ lastScanStatus: PkiDiscoveryScanStatus.Completed, lastScannedAt: run.completedAt }),
+      "tx"
+    );
+    const [, failedUpdate] = vi.mocked(failed.deps.pkiDiscoveryConfigDAL.updateById).mock.calls[0];
+    expect(failedUpdate).toMatchObject({ lastScanStatus: PkiDiscoveryScanStatus.Failed });
+    expect(failedUpdate).not.toHaveProperty("lastScannedAt");
+  });
+
   test("stores null for scan types that list no targets", async () => {
     const { deps: scanDeps, historyUpdate } = deps();
 

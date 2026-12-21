@@ -67,7 +67,7 @@ The installation details show the AWS account, region, service, and ARN. Infisic
 
 A scan removes an installation if the certificate or resource is gone from AWS, but only after it reads an account's region completely. If the scan couldn't read everything in a region, it keeps every installation in that region.
 
-If ACM keeps failing in a region during a scan, for example during an AWS outage, the scan stops reading that region once ACM returns a temporary error, such as a server error or a timeout, 10 times in a row. It keeps every installation there and notes that ACM kept failing. Scan again once AWS recovers.
+If ACM keeps failing in a region during a scan, for example during an AWS outage, the scan stops reading that region once ACM returns a temporary error, such as a server error or a timeout, 10 times in a row. It keeps every installation there and notes that ACM kept failing. Once AWS recovers, the next scan reads the region again. You can [run it yourself](#manual-scans) 24 hours after the last completed scan.
 
 AWS can keep a deleted resource in a certificate's in-use list for up to about 20 minutes, so a scan in that time keeps its installation and a later scan removes it.
 
@@ -82,7 +82,7 @@ Each connection needs the [IAM permissions](#iam-permissions) in every region on
 
 Include `us-east-1` to find the certificates your CloudFront distributions serve.
 
-On the job's page, the **Regions scanned** column in **Scan runs** shows how many regions each scan covered, adding up the regions of every connection. Hover over the count to see the first 20 connection and region lines, such as `prod-readonly (123456789012): us-east-1`, with failed and partial lines first, followed by `and N more` for the rest. A line ends in `(failed)` if the scan couldn't read that region, or `(partial)` if it read only part of it. It ends in `(ignored, the job changed)` if someone edited or paused the job while the scan read that region, so the scan saved nothing from it and removed no installations there. When two connections reach the same account and the first read of a region is complete, the scan doesn't read that region again, and the other connection's line ends in `(read through <connection>)`, such as `prod-audit (123456789012): us-east-1 (read through prod-readonly)`.
+On the job's page, the **Regions scanned** column in **Scan runs** shows how many regions each scan covered, adding up the regions of every connection. Hover over the count to see the first 20 connection and region lines, such as `prod-readonly (123456789012): us-east-1`, with failed and partial lines first, followed by `and N more` for the rest. A line ends in `(failed)` if the scan couldn't read that region, or `(partial)` if it read only part of it. It ends in `(ignored, the job changed)` if someone edited or paused the job while the scan read that region, so the scan saved nothing from it and removed no installations there. When two connections reach the same account and the first read of a region is complete, the scan doesn't read that region again, and the other connection's line ends in `(read through <connection>)`, such as `prod-audit (123456789012): us-east-1 (read through prod-readonly)`. If the scan couldn't look up the AWS account of a connection, it reads none of that connection's regions, and each of its lines shows `account unknown` in place of the account ID, such as `prod-readonly (account unknown): us-east-1 (failed)`.
 
 A job can't include these newer ACM regions yet: `ca-west-1`, `il-central-1`, `mx-central-1`, `ap-southeast-5`, `ap-southeast-6`, `ap-southeast-7`, `ap-east-2`, and `sa-west-1`.
 
@@ -112,13 +112,13 @@ If you self-host Infisical with the [FIPS image](/self-hosting/guides/production
         In **Certificate Manager**, go to **Discovery** and select **Add job**, then select **AWS Certificate Manager**.
       </Step>
       <Step>
-        In **AWS connections**, select the connection for each account to scan. To add a connection without leaving the form, select **Create AWS connection**.
+        In **AWS connections**, select the connection for each account to scan. To add a connection without leaving the form, select **Create AWS connection**. Select **Continue**.
       </Step>
       <Step>
-        In **Regions**, select every region to scan.
+        In **Regions**, select every region to scan, then select **Continue**.
       </Step>
       <Step>
-        Enter a **Name** and an optional **Description**. To run the job on a schedule, turn on **Scan on a schedule** and pick a **Scan interval**.
+        Enter a **Name** and an optional **Description**. To run the job on a schedule, turn on **Scan on a schedule** and pick a **Scan interval**. Select **Continue**.
       </Step>
       <Step>
         Review the job and select **Create job**.
@@ -135,6 +135,10 @@ If you self-host Infisical with the [FIPS image](/self-hosting/guides/production
   </Tab>
 </Tabs>
 
+### Manual scans
+
+You can run a scan yourself once 24 hours have passed since the job's last completed scan, whether you ran that scan or it ran on the schedule. Until then, **Run scan** is turned off and shows when you can run the next one. A failed scan doesn't count, so you can run a scan again as soon as one fails, and a scheduled scan that fails runs again the next day.
+
 ## FAQ
 
 <AccordionGroup>
@@ -145,7 +149,7 @@ If you self-host Infisical with the [FIPS image](/self-hosting/guides/production
     CloudFront distributions use certificates from `us-east-1`. Add `us-east-1` to the job's regions.
   </Accordion>
   <Accordion title="Why are some installations still there after I deleted the load balancer?">
-    The scan removes installations only in regions it read completely. Check the job's latest scan for skipped regions or regions that stopped at [5,000 certificates](#certificate-limit), fix the cause, and scan again.
+    The scan removes installations only in regions it read completely. Check the job's latest scan for skipped regions or regions that stopped at [5,000 certificates](#certificate-limit), fix the cause, and wait for the next scan, or [run one yourself](#manual-scans) 24 hours after the last completed scan.
   </Accordion>
   <Accordion title="Can I scan an account through a gateway?">
     No. Infisical calls AWS directly, so an ACM discovery job doesn't accept a gateway.

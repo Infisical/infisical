@@ -164,8 +164,7 @@ export const awsUseCaseGroups = [
               Action: [
                 "acm:ListCertificates",
                 "acm:DescribeCertificate",
-                "acm:GetCertificate",
-                "sts:GetCallerIdentity"
+                "acm:GetCertificate"
               ],
               Resource: "*"
             }

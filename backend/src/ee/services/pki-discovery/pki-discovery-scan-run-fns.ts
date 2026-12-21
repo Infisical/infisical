@@ -168,7 +168,9 @@ export const finishScanRun = async (
       discoveryId,
       {
         lastScanStatus: status,
-        lastScannedAt: completedAt,
+        // Only a completed scan starts the manual scan cooldown and the scheduler's interval, so a failed job is
+        // retried on the next scheduled pass and can be rerun by hand at once.
+        ...(status === PkiDiscoveryScanStatus.Completed && { lastScannedAt: completedAt }),
         lastScanMessage: truncateString(errorMessage, DB_VARCHAR_LIMIT)
       },
       tx

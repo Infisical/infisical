@@ -833,8 +833,9 @@ export type THostScanDefinition<TConfig extends THostScanTargetConfig = THostSca
   // whose concurrent writes touch disjoint rows. ACM can: each account and region writes its own rows, and its claim
   // (claimAcmPair) keeps writes of one pair in sequence.
   writeConcurrency?: number;
-  // Whether an edit lets a scan read more through the connections the job already has, so Connect is checked again.
-  widensTarget?: (previous: TConfig, next: TConfig) => boolean;
+  // An edit that lets a scan read more through the connections the job already has, so Connect is checked again.
+  // `edit` opens the refusal shown when the editor can't use one of them ("Adding a region").
+  widening?: { edit: string; widens: (previous: TConfig, next: TConfig) => boolean };
   scanConnection: (
     connection: TAppConnectionRow | undefined,
     label: string,

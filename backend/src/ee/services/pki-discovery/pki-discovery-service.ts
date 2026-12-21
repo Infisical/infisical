@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { ProjectType, TableName } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { PermissionDeniedError } from "@app/domains/lib/errors";
 import {
   TConnectionAccessService,
   AppConnectionProvider,
@@ -130,18 +131,38 @@ export const pkiDiscoveryServiceFactory = ({
     targetConfig: TPkiDiscoveryTargetConfig,
     projectId: string,
     actor: TActorContext,
-    existingConnectionIds?: string[]
+    existingConnectionIds?: string[],
+    widenedConnectionIds?: string[]
   ): Promise<THostTargetConfig> => {
     const hostType = getHostScanDefinition(discoveryType);
     const config = $parseTargetConfig<THostTargetConfig>(hostType.schema, targetConfig);
     const alreadyValidated = new Set(existingConnectionIds);
+    const widened = new Set(widenedConnectionIds);
     const newConnectionIds = config.connectionIds.filter((connectionId) => !alreadyValidated.has(connectionId));
     const limit = pLimit(CONNECTION_VALIDATION_CONCURRENCY);
-    const connections = await Promise.all(
-      newConnectionIds.map((connectionId) =>
-        limit(() => connectionAccessService.connectForProject(hostType.app, { connectionId, projectId }, actor))
-      )
-    );
+    const connect = async (connectionId: string) => {
+      try {
+        return await connectionAccessService.connectForProject(hostType.app, { connectionId, projectId }, actor);
+      } catch (error) {
+        if (
+          !hostType.widening ||
+          !widened.has(connectionId) ||
+          !(error instanceof PermissionDeniedError) ||
+          !error.denial ||
+          error.isBoundaryRefusal
+        ) {
+          throw error;
+        }
+        const [connection] = await connectionAccessService.findByIds([connectionId]);
+        if (!connection) throw error;
+        throw new PermissionDeniedError({
+          denial: error.denial,
+          cause: error,
+          message: `${hostType.widening.edit} needs permission to use every connection on the job. You can't use the ${APP_CONNECTION_NAME_MAP[hostType.app]} connection '${connection.name}'.`
+        });
+      }
+    };
+    const connections = await Promise.all(newConnectionIds.map((connectionId) => limit(() => connect(connectionId))));
     if (
       discoveryType === PkiDiscoveryType.WindowsServer &&
       selectsCaStoresWithoutImport(config as TWindowsServerTargetConfig)
@@ -182,7 +203,8 @@ export const pkiDiscoveryServiceFactory = ({
     hasGateway,
     projectId,
     actor,
-    existingConnectionIds
+    existingConnectionIds,
+    widenedConnectionIds
   }: {
     discoveryType: PkiDiscoveryType;
     targetConfig: TPkiDiscoveryTargetConfig;
@@ -190,6 +212,8 @@ export const pkiDiscoveryServiceFactory = ({
     projectId: string;
     actor: TActorContext;
     existingConnectionIds?: string[];
+    // Connections the job already has that an edit widening the target re-checks, so a refusal can say why.
+    widenedConnectionIds?: string[];
   }): Promise<TPkiDiscoveryTargetConfig> => {
     switch (discoveryType) {
       case PkiDiscoveryType.Network:
@@ -198,7 +222,14 @@ export const pkiDiscoveryServiceFactory = ({
       case PkiDiscoveryType.WindowsServer:
       case PkiDiscoveryType.Kubernetes:
       case PkiDiscoveryType.AwsAcm:
-        return $validateHostTarget(discoveryType, targetConfig, projectId, actor, existingConnectionIds);
+        return $validateHostTarget(
+          discoveryType,
+          targetConfig,
+          projectId,
+          actor,
+          existingConnectionIds,
+          widenedConnectionIds
+        );
       default:
         throw new BadRequestError({ message: `Unsupported discovery type: ${discoveryType as string}` });
     }
@@ -352,17 +383,23 @@ export const pkiDiscoveryServiceFactory = ({
 
     // A connection the job already uses skips the Connect check, unless the edit lets the scan read more through it
     // (more namespaces of a cluster, more regions of an account): then every connection of the job is checked again.
-    const connectionsSkippingConnectCheck = (savedTargetConfig: unknown): string[] => {
-      if (!targetConfig || !isHostDiscoveryType(discoveryType)) return [];
+    const widensSavedTarget = (savedTargetConfig: unknown): boolean => {
+      if (!targetConfig || !isHostDiscoveryType(discoveryType)) return false;
       const hostType = getHostScanDefinition(discoveryType);
-      const widens = hostType.widensTarget?.(
-        savedTargetConfig as THostTargetConfig,
-        $parseTargetConfig<THostTargetConfig>(hostType.schema, targetConfig)
+      return Boolean(
+        hostType.widening?.widens(
+          savedTargetConfig as THostTargetConfig,
+          $parseTargetConfig<THostTargetConfig>(hostType.schema, targetConfig)
+        )
       );
-      return widens ? [] : hostConnectionIds(discoveryType, savedTargetConfig);
     };
+    const connectionsSkippingConnectCheck = (savedTargetConfig: unknown): string[] =>
+      targetConfig && !widensSavedTarget(savedTargetConfig) ? hostConnectionIds(discoveryType, savedTargetConfig) : [];
     const existingConnectionIds = isHostDiscoveryType(discoveryType)
       ? connectionsSkippingConnectCheck(discovery.targetConfig)
+      : undefined;
+    const widenedConnectionIds = widensSavedTarget(discovery.targetConfig)
+      ? hostConnectionIds(discoveryType, discovery.targetConfig)
       : undefined;
 
     const validatedTargetConfig = targetConfig
@@ -372,7 +409,8 @@ export const pkiDiscoveryServiceFactory = ({
           hasGateway: effectiveHasGateway,
           projectId: discovery.projectId,
           actor,
-          existingConnectionIds
+          existingConnectionIds,
+          widenedConnectionIds
         })
       : undefined;
 
@@ -571,11 +609,13 @@ export const pkiDiscoveryServiceFactory = ({
       throw new BadRequestError({ message: "Cannot trigger scan on an inactive discovery configuration" });
     }
 
+    // lastScannedAt is set only by a completed scan, manual or scheduled, so a failed scan can be retried at once.
     if (discovery.lastScannedAt) {
-      const hoursSinceLastScan = (Date.now() - new Date(discovery.lastScannedAt).getTime()) / (1000 * 60 * 60);
-      if (hoursSinceLastScan < SCAN_RATE_LIMIT_HOURS) {
+      const allowedAt = new Date(discovery.lastScannedAt).getTime() + SCAN_RATE_LIMIT_HOURS * 60 * 60 * 1000;
+      if (Date.now() < allowedAt) {
+        const allowedAtMinute = new Date(Math.ceil(allowedAt / 60_000) * 60_000);
         throw new ForbiddenRequestError({
-          message: `Please wait at least ${SCAN_RATE_LIMIT_HOURS} hour(s) between manual scans`
+          message: `This job completed a scan less than ${SCAN_RATE_LIMIT_HOURS} hours ago. You can run a manual scan again after ${allowedAtMinute.toISOString().slice(0, 16).replace("T", " ")} UTC.`
         });
       }
     }

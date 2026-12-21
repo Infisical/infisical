@@ -645,6 +645,9 @@ export const KUBERNETES_SCAN: THostScanDefinition<TKubernetesTargetConfig> = {
   ...KUBERNETES_SCAN_TYPE,
   schema: KubernetesTargetConfigSchema,
   hostConcurrency: KUBERNETES_CLUSTER_CONCURRENCY,
-  widensTarget: (previous, next) => widensKubernetesNamespaces(previous.namespaces, next.namespaces),
+  widening: {
+    edit: "Adding a namespace",
+    widens: (previous, next) => widensKubernetesNamespaces(previous.namespaces, next.namespaces)
+  },
   scanConnection: scanKubernetesConnection
 };
