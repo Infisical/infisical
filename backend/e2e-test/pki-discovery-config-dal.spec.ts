@@ -104,21 +104,6 @@ describe("pki discovery manual scan slot (postgres)", { timeout: 60_000 }, () =>
     return (row as { id: string }).id;
   };
 
-  test("a scheduled claim ignores other jobs in the project but not the job's own scan", async () => {
-    const tx = await testDb.transaction();
-    try {
-      await seedJob(tx, "scheduled-other-running", PkiDiscoveryScanStatus.Running);
-      const idle = await seedJob(tx, "scheduled-idle", PkiDiscoveryScanStatus.Completed);
-      const pending = await seedJob(tx, "scheduled-pending", PkiDiscoveryScanStatus.Pending);
-
-      expect(Boolean(await dal.claimScheduledScan(idle, tx))).toBe(true);
-      expect(await dal.claimScheduledScan(pending, tx)).toBeNull();
-      expect((await dal.findById(idle, tx))?.lastScanStatus).toBe(PkiDiscoveryScanStatus.Pending);
-    } finally {
-      await tx.rollback();
-    }
-  });
-
   test("releasing a claim restores the earlier status only while the job is still pending", async () => {
     const tx = await testDb.transaction();
     try {

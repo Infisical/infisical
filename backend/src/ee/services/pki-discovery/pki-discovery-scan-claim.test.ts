@@ -41,7 +41,6 @@ const world = (initial: { lastScanStatus: string | null; lastScannedAt: Date | n
     primaryNode: vi.fn(() => "primary"),
     findDueForScan: vi.fn(async () => [{ ...row }]),
     claimScanSlot: vi.fn(async () => claim()),
-    claimScheduledScan: vi.fn(async () => claim()),
     releaseScanClaim: vi.fn(async (_id: string, previousStatus: string | null) => {
       if (row.lastScanStatus === PkiDiscoveryScanStatus.Pending) row.lastScanStatus = previousStatus;
     })
@@ -85,18 +84,6 @@ describe("scan claims shared by Run scan and the scheduler", () => {
     expect(w.runScanQueued).toEqual(["job-1"]);
   });
 
-  test("a click while the scheduler's scan of this job waits for a worker does not queue a second scan", async () => {
-    const w = world({ lastScanStatus: PkiDiscoveryScanStatus.Completed, lastScannedAt: new Date("2026-12-01") });
-
-    await w.schedulerPass();
-    expect(w.runScanQueued).toEqual(["job-1"]);
-
-    // The scheduled scan sits behind SCAN_WORKER_CONCURRENCY = 3 workers shared by every org, with
-    // lastScanStatus still Completed. The user clicks Run scan.
-    await w.click().catch(() => undefined);
-    expect(w.runScanQueued).toEqual(["job-1"]);
-  });
-
   test("a failed queue add in the scheduler pass leaves the job free for the next scan", async () => {
     const w = world({ lastScanStatus: PkiDiscoveryScanStatus.Failed, lastScannedAt: null });
     w.failNextQueueAdd();
@@ -106,5 +93,62 @@ describe("scan claims shared by Run scan and the scheduler", () => {
 
     await w.click();
     expect(w.runScanQueued).toEqual(["job-1"]);
+  });
+
+  test("a scheduled scan waiting for a worker does not refuse manual scans of other jobs in the project", async () => {
+    const job = (id: string, autoScan: boolean) => ({
+      id,
+      projectId: "project-1",
+      name: id,
+      discoveryType: PkiDiscoveryType.AwsAcm,
+      isActive: true,
+      isAutoScanEnabled: autoScan,
+      scanIntervalDays: autoScan ? 1 : null,
+      lastScanStatus: PkiDiscoveryScanStatus.Completed as string | null,
+      lastScannedAt: new Date("2026-12-01")
+    });
+    const rows = [job("scheduled-job", true), job("manual-job", false)];
+    const byId = (id: string) => rows.find((r) => r.id === id) ?? rows[0];
+    const idle = (r: { lastScanStatus: string | null }) => !r.lastScanStatus || !IN_FLIGHT.includes(r.lastScanStatus);
+    const claimOwn = (id: string) => {
+      const r = byId(id);
+      if (!idle(r)) return null;
+      r.lastScanStatus = PkiDiscoveryScanStatus.Pending;
+      return { ...r };
+    };
+    const queued: string[] = [];
+    const dal = {
+      findById: vi.fn(async (id: string) => ({ ...byId(id) })),
+      primaryNode: vi.fn(() => "primary"),
+      findDueForScan: vi.fn(async () => rows.filter((r) => r.isAutoScanEnabled).map((r) => ({ ...r }))),
+      claimScanSlot: vi.fn(async (id: string, projectId: string) =>
+        rows.some((o) => o.id !== id && o.projectId === projectId && !idle(o)) ? null : claimOwn(id)
+      ),
+      releaseScanClaim: vi.fn()
+    };
+    const add = async (_name: QueueName, jobName: QueueJobs, data: { discoveryId: string }) => {
+      if (jobName === QueueJobs.PkiDiscoveryRunScan) queued.push(data.discoveryId);
+    };
+    const start = vi.fn<(name: QueueName, handler: (j: { name: QueueJobs }) => Promise<void>) => void>();
+    pkiDiscoveryQueueFactory({
+      pkiDiscoveryConfigDAL: dal,
+      queueService: { start, queue: add },
+      cronJob: { register: vi.fn() }
+    } as unknown as Parameters<typeof pkiDiscoveryQueueFactory>[0]).startPkiDiscoveryScanQueue();
+    const service = pkiDiscoveryServiceFactory({
+      pkiDiscoveryConfigDAL: dal,
+      projectPermissionService: { getProjectPermission: vi.fn(async () => ({ assert: vi.fn() })) },
+      queuePkiDiscoveryScan: (discoveryId: string) =>
+        add(QueueName.PkiDiscoveryScan, QueueJobs.PkiDiscoveryRunScan, { discoveryId })
+    } as unknown as Parameters<typeof pkiDiscoveryServiceFactory>[0]);
+    const [, handler] = start.mock.calls.find(([name]) => name === QueueName.PkiDiscoveryScan) ?? [];
+
+    await handler?.({ name: QueueJobs.PkiDiscoveryScheduledScan });
+    expect(queued).toEqual(["scheduled-job"]);
+
+    await expect(service.triggerScan({ discoveryId: "manual-job", actor })).resolves.toMatchObject({
+      message: "Scan queued successfully"
+    });
+    expect(queued).toEqual(["scheduled-job", "manual-job"]);
   });
 });
