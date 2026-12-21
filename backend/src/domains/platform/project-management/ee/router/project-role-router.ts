@@ -56,9 +56,10 @@ const registerProjectRoleRoutes = (
             "Please choose a different slug, the slug you have entered is reserved"
           )
           .describe(PROJECT_ROLE.CREATE.slug),
-        name: z.string().min(1).trim().describe(PROJECT_ROLE.CREATE.name),
-        description: z.string().trim().nullish().describe(PROJECT_ROLE.CREATE.description),
+        name: z.string().min(1).trim().max(255).describe(PROJECT_ROLE.CREATE.name),
+        description: z.string().trim().max(255).nullish().describe(PROJECT_ROLE.CREATE.description),
         permissions: ProjectPermissionV2Schema.array()
+          .max(500)
           .describe(PROJECT_ROLE.CREATE.permissions)
           .refine(checkForInvalidPermissionCombination)
       }),
@@ -138,9 +139,10 @@ const registerProjectRoleRoutes = (
           )
           .optional()
           .describe(PROJECT_ROLE.UPDATE.slug),
-        name: z.string().trim().optional().describe(PROJECT_ROLE.UPDATE.name),
-        description: z.string().trim().nullish().describe(PROJECT_ROLE.UPDATE.description),
+        name: z.string().trim().max(255).optional().describe(PROJECT_ROLE.UPDATE.name),
+        description: z.string().trim().max(255).nullish().describe(PROJECT_ROLE.UPDATE.description),
         permissions: ProjectPermissionV2Schema.array()
+          .max(500)
           .describe(PROJECT_ROLE.UPDATE.permissions)
           .optional()
           .superRefine(checkForInvalidPermissionCombination)

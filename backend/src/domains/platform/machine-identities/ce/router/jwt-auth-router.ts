@@ -14,19 +14,19 @@ import { formatCommaSeparatedPolicyValues } from "../models/policy-values";
 import { TJwtAuthWithOrg } from "../services/dependencies";
 import { accessTokenResponseSchema } from "./helpers/access-token-response-schema";
 import { identityLoginAudit, loginClientOf } from "./helpers/identity-login-audit";
+import { policyClaimsRecordSchema } from "./helpers/policy-claims-schema";
 import { TMachineIdentitiesRouterDeps } from "./types";
 
 const AUTH_METHOD = IdentityAuthMethod.JWT_AUTH;
 
-const validateJwtAuthAudiencesField = z.string().trim().default("").transform(formatCommaSeparatedPolicyValues);
+const validateJwtAuthAudiencesField = z
+  .string()
+  .trim()
+  .max(255)
+  .default("")
+  .transform(formatCommaSeparatedPolicyValues);
 
-const validateJwtBoundClaimsField = z.record(z.string()).transform((data) => {
-  const formattedClaims: Record<string, string> = {};
-  Object.keys(data).forEach((key) => {
-    formattedClaims[key] = formatCommaSeparatedPolicyValues(data[key]);
-  });
-  return formattedClaims;
-});
+const validateJwtBoundClaimsField = policyClaimsRecordSchema;
 
 const IdentityJwtAuthResponseSchema = IdentityJwtAuthsSchema.omit({
   encryptedJwksCaCert: true,
@@ -37,15 +37,16 @@ const IdentityJwtAuthResponseSchema = IdentityJwtAuthsSchema.omit({
 });
 
 const CreateBaseSchema = z.object({
-  boundIssuer: z.string().trim().default("").describe(JWT_AUTH.ATTACH.boundIssuer),
+  boundIssuer: z.string().trim().max(255).default("").describe(JWT_AUTH.ATTACH.boundIssuer),
   boundAudiences: validateJwtAuthAudiencesField.describe(JWT_AUTH.ATTACH.boundAudiences),
   boundClaims: validateJwtBoundClaimsField.describe(JWT_AUTH.ATTACH.boundClaims),
-  boundSubject: z.string().trim().default("").describe(JWT_AUTH.ATTACH.boundSubject),
+  boundSubject: z.string().trim().max(255).default("").describe(JWT_AUTH.ATTACH.boundSubject),
   accessTokenTrustedIps: z
     .object({
-      ipAddress: z.string().trim()
+      ipAddress: z.string().trim().max(64)
     })
     .array()
+    .max(1000)
     .min(1)
     .default([{ ipAddress: "0.0.0.0/0" }, { ipAddress: "::/0" }])
     .describe(JWT_AUTH.ATTACH.accessTokenTrustedIps),
@@ -62,15 +63,16 @@ const CreateBaseSchema = z.object({
 
 const UpdateBaseSchema = z
   .object({
-    boundIssuer: z.string().trim().default("").describe(JWT_AUTH.UPDATE.boundIssuer),
+    boundIssuer: z.string().trim().max(255).default("").describe(JWT_AUTH.UPDATE.boundIssuer),
     boundAudiences: validateJwtAuthAudiencesField.describe(JWT_AUTH.UPDATE.boundAudiences),
     boundClaims: validateJwtBoundClaimsField.describe(JWT_AUTH.UPDATE.boundClaims),
-    boundSubject: z.string().trim().default("").describe(JWT_AUTH.UPDATE.boundSubject),
+    boundSubject: z.string().trim().max(255).default("").describe(JWT_AUTH.UPDATE.boundSubject),
     accessTokenTrustedIps: z
       .object({
-        ipAddress: z.string().trim()
+        ipAddress: z.string().trim().max(64)
       })
       .array()
+      .max(1000)
       .min(1)
       .default([{ ipAddress: "0.0.0.0/0" }, { ipAddress: "::/0" }])
       .describe(JWT_AUTH.UPDATE.accessTokenTrustedIps),

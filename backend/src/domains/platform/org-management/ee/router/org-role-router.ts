@@ -41,9 +41,9 @@ export const registerOrgRoleRouter = async (
             "Please choose a different slug, the slug you have entered is reserved"
           )
           .describe(ORG_ROLE.CREATE.slug),
-        name: z.string().min(1).trim().describe(ORG_ROLE.CREATE.name),
-        description: z.string().trim().nullish().describe(ORG_ROLE.CREATE.description),
-        permissions: OrgPermissionSchema.array().describe(ORG_ROLE.CREATE.permissions)
+        name: z.string().min(1).trim().max(255).describe(ORG_ROLE.CREATE.name),
+        description: z.string().trim().max(255).nullish().describe(ORG_ROLE.CREATE.description),
+        permissions: OrgPermissionSchema.array().max(500).describe(ORG_ROLE.CREATE.permissions)
       }),
       response: {
         200: z.object({
@@ -148,9 +148,9 @@ export const registerOrgRoleRouter = async (
           )
           .optional()
           .describe(ORG_ROLE.UPDATE.slug),
-        name: z.string().trim().optional().describe(ORG_ROLE.UPDATE.name),
-        description: z.string().trim().nullish().describe(ORG_ROLE.UPDATE.description),
-        permissions: OrgPermissionSchema.array().optional().describe(ORG_ROLE.UPDATE.permissions)
+        name: z.string().trim().max(255).optional().describe(ORG_ROLE.UPDATE.name),
+        description: z.string().trim().max(255).nullish().describe(ORG_ROLE.UPDATE.description),
+        permissions: OrgPermissionSchema.array().max(500).optional().describe(ORG_ROLE.UPDATE.permissions)
       }),
       response: {
         200: z.object({

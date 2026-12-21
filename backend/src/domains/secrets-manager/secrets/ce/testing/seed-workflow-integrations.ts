@@ -5,6 +5,7 @@ import { AccessScope, OrgMembershipRole } from "@app/db/schemas";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
 import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
 import { FakeKmsCore } from "@app/domains/platform/kms-core/ce/testing/fake-kms-core";
+import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import {
   actorContext,
   actorOrg,
@@ -40,6 +41,7 @@ export const seedWorkflowIntegrations = async (db: TDbClient) => {
     orgPermissionService,
     kmsDataKeyService: new FakeKmsCore().kmsDataKeyService,
     instanceConfigService,
+    licenseService: new FakeLicenseService(),
     siteUrl: SITE_URL,
     authSecret: "auth-secret",
     isCloud: false,

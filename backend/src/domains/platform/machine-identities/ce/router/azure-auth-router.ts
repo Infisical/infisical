@@ -122,10 +122,11 @@ export const registerAzureAuthRouter = async (server: FastifyZodProvider, deps: 
           allowedServicePrincipalIds: commaSeparatedListSchema.describe(AZURE_AUTH.ATTACH.allowedServicePrincipalIds),
           accessTokenTrustedIps: z
             .object({
-              ipAddress: z.string().trim()
+              ipAddress: z.string().trim().max(64)
             })
             .array()
             .min(1)
+            .max(1000)
             .default([{ ipAddress: "0.0.0.0/0" }, { ipAddress: "::/0" }])
             .describe(AZURE_AUTH.ATTACH.accessTokenTrustedIps),
           accessTokenTTL: z
@@ -212,10 +213,11 @@ export const registerAzureAuthRouter = async (server: FastifyZodProvider, deps: 
             .describe(AZURE_AUTH.UPDATE.allowedServicePrincipalIds),
           accessTokenTrustedIps: z
             .object({
-              ipAddress: z.string().trim()
+              ipAddress: z.string().trim().max(64)
             })
             .array()
             .min(1)
+            .max(1000)
             .optional()
             .describe(AZURE_AUTH.UPDATE.accessTokenTrustedIps),
           accessTokenTTL: z.number().int().min(0).max(315360000).optional().describe(AZURE_AUTH.UPDATE.accessTokenTTL),

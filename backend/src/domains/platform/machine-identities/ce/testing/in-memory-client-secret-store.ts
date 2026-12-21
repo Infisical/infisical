@@ -17,6 +17,17 @@ export class InMemoryClientSecretStore implements TClientSecretStore {
     return row && row.identityUAId === universalAuthId ? ClientSecret.restore({ ...row }) : null;
   }
 
+  async countLive({ universalAuthId }: { universalAuthId: string }) {
+    const now = Date.now();
+    return [...this.rows.values()].filter(
+      (row) =>
+        row.identityUAId === universalAuthId &&
+        !row.isClientSecretRevoked &&
+        !(row.clientSecretNumUsesLimit > 0 && row.clientSecretNumUses >= row.clientSecretNumUsesLimit) &&
+        !(row.clientSecretTTL > 0 && row.createdAt.getTime() + row.clientSecretTTL * 1000 < now)
+    ).length;
+  }
+
   async listActive({ universalAuthId, prefix }: { universalAuthId: string; prefix?: string }): Promise<ClientSecret[]> {
     return [...this.rows.values()]
       .filter(

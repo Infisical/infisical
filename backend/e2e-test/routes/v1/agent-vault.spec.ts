@@ -1019,7 +1019,10 @@ describe("Agent Vault V1 Router", async () => {
 
   describe("access bundles", async () => {
     test("reading a bundle by ID names its project, which the URL doesn't carry", async () => {
-      const projectId = await createAgentVaultProject({ authToken: jwtAuthToken, name: `av-bundle-project-${Date.now()}` });
+      const projectId = await createAgentVaultProject({
+        authToken: jwtAuthToken,
+        name: `av-bundle-project-${Date.now()}`
+      });
       try {
         const created = await injectRaw("POST", "/api/v1/agent-vault/access-bundles", { projectId, name: "elsewhere" });
         expect(created.statusCode, created.payload).toBe(200);
@@ -2053,7 +2056,10 @@ describe("Agent Vault V1 Router", async () => {
           name: `av-retiring-${Date.now()}`
         });
         try {
-          await run(agentVaultRequester(jwtAuthToken, () => projectId), projectId);
+          await run(
+            agentVaultRequester(jwtAuthToken, () => projectId),
+            projectId
+          );
         } finally {
           await deleteAgentVaultProject({ authToken: jwtAuthToken, projectId });
         }
@@ -7950,7 +7956,7 @@ describe("Agent Vault V1 Router", async () => {
             }
           ]
         };
-        const mintFor = (onBehalfOf: Record<string, string>) =>
+        const mintWithInlineSkill = (onBehalfOf: Record<string, string>) =>
           bot.as("POST", sessionsUrl, { skills: [inlineSkill], onBehalfOf });
         try {
           await grantBundle(bundle.id, { userIds: [alice.userId] });
@@ -7958,10 +7964,10 @@ describe("Agent Vault V1 Router", async () => {
 
           // A member of Agent Vault, an org member outside it, and no one at all read the same.
           const replies = await Promise.all([
-            mintFor({ userId: alice.userId }),
-            mintFor({ userId: outsider.userId }),
-            mintFor({ userId: crypto.randomUUID() }),
-            mintFor({ userEmail: `obo-ski-probe-nobody-${stamp}@example.com` })
+            mintWithInlineSkill({ userId: alice.userId }),
+            mintWithInlineSkill({ userId: outsider.userId }),
+            mintWithInlineSkill({ userId: crypto.randomUUID() }),
+            mintWithInlineSkill({ userEmail: `obo-ski-probe-nobody-${stamp}@example.com` })
           ]);
           replies.forEach((reply) => {
             expect(reply.statusCode).toBe(400);
@@ -7972,7 +7978,7 @@ describe("Agent Vault V1 Router", async () => {
 
           // Once the identity holds a bundle, the same request starts the session.
           await grantBundle(bundle.id, { machineIdentityIds: [bot.id] });
-          const minted = await mintFor({ userId: alice.userId });
+          const minted = await mintWithInlineSkill({ userId: alice.userId });
           expect(minted.statusCode, minted.payload).toBe(200);
           expect(
             (minted.json().session.skills as { name: string; isInline: boolean }[]).map((skill) => skill.name)
@@ -12102,9 +12108,7 @@ describe("Agent Vault V1 Router", async () => {
         });
 
         // An admin who also holds a direct grant still shows as an admin in the granted list.
-        expect(
-          (await inject("POST", serviceMembersUrl(service.id), { userIds: [seedData1.id] })).statusCode
-        ).toBe(200);
+        expect((await inject("POST", serviceMembersUrl(service.id), { userIds: [seedData1.id] })).statusCode).toBe(200);
         expect((await rowsOf(`${serviceMembersUrl(service.id)}?limit=100`)).get(seedData1.id)?.isAdmin).toBe(true);
 
         // A group whose project role has expired no longer gives its members the service.
@@ -12168,8 +12172,11 @@ describe("Agent Vault V1 Router", async () => {
         testDb("agent_vault_personal_values").where({ serviceId: service.id, userId: member.userId });
       try {
         expect(
-          (await inject("POST", `/api/v1/agent-vault/access-bundles/${bundle.id}/members`, { userIds: [member.userId] }))
-            .statusCode
+          (
+            await inject("POST", `/api/v1/agent-vault/access-bundles/${bundle.id}/members`, {
+              userIds: [member.userId]
+            })
+          ).statusCode
         ).toBe(200);
         expect((await inject("POST", serviceMembersUrl(service.id), { userIds: [member.userId] })).statusCode).toBe(
           200

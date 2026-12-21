@@ -191,5 +191,20 @@ export const describeAuthTemplateStoreContract = (name: string, setup: () => Pro
         message: "Templates with auth method 'aws' are not supported"
       });
     });
+
+    test("should count the templates of the org", async () => {
+      // Setup
+      const { store, newOrgId } = await setup();
+      const [orgId, otherOrgId] = [await newOrgId(), await newOrgId()];
+      await store.insert(newTemplate(orgId, "first"));
+      await store.insert(newTemplate(orgId, "second"));
+      await store.insert(newTemplate(otherOrgId, "other"));
+
+      // Action
+      const count = await store.countInOrgTree(orgId);
+
+      // Assert
+      expect(count).toBe(2);
+    });
   });
 };

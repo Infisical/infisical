@@ -12,6 +12,8 @@ import {
 } from "@app/domains/lib/errors";
 import { ActorPermission } from "@app/domains/platform/access-control/ce/module";
 import { FakeKmsCore } from "@app/domains/platform/kms-core/ce/testing/fake-kms-core";
+import { InstanceType } from "@app/domains/platform/license/ce/module";
+import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { OrgPermissionGatewayActions, OrgPermissionSubjects } from "@app/domains/platform/organizations/ce/module";
 import {
   actorContext,
@@ -142,6 +144,7 @@ const setup = ({
   isCloud = false
 }: { ability?: MongoAbility; isCloud?: boolean } = {}) => {
   const memory = buildInMemoryGatewayStores();
+  const licenseService = new FakeLicenseService();
   const kms = new FakeKmsCore();
   const orgPermissionService = new FakeOrgPermissionService();
   orgPermissionService.getOrgPermission = async ({ actor, orgId }) => {
@@ -179,7 +182,8 @@ const setup = ({
     loadTracker.tracker,
     probeClient.client,
     hostValidation.client,
-    isCloud
+    isCloud,
+    licenseService
   );
 
   const org = actorOrg();
@@ -209,6 +213,7 @@ const setup = ({
     org,
     user,
     gatewayService,
+    licenseService,
     resourceAuthMethodService,
     orgGatewayCaService,
     gatewayConnectionService,
@@ -250,39 +255,61 @@ describe("GatewayService.createGateway", () => {
     expect(view?.method).toBe(ResourceAuthMethodType.Token);
   });
 
-  test("should refuse the fifty-first gateway in an org", async () => {
+  test("should refuse a gateway past the plan's cap, counting the sub-orgs too", async () => {
     // Setup
-    const { gatewayService, user, addGateway, gatewayStore } = setup();
-    await Promise.all(Array.from({ length: 50 }, () => addGateway()));
+    const { gatewayService, user, addGateway, gatewayStore, licenseService } = setup();
+    licenseService.setPlan(user.org.id, { platformGatewaysPerOrgLimit: 2 });
+    const subOrgId = randomUUID();
+    gatewayStore.seedOrganization(subOrgId, "sub", user.org.id);
+    await addGateway();
+    await addGateway({ orgId: subOrgId });
 
     // Action
     const result = gatewayService.createGateway({ actor: user, name: "one-too-many", authMethod: tokenAuth });
 
     // Assert
     await expect(result).rejects.toThrow(
-      new RuleViolationError({ message: "Organization has reached the maximum limit of 50 gateways" })
+      "Your organization and its sub-organizations already have the maximum of 2 gateways. Delete gateways you no longer use before creating another."
     );
     expect(await gatewayStore.findByName({ orgId: user.org.id, name: "one-too-many" })).toBeNull();
   });
 
-  test("should let only one of two concurrent creates take the last slot", async () => {
+  test("should allow gateways up to the plan's cap", async () => {
     // Setup
-    const { gatewayService, user, addGateway } = setup();
-    await Promise.all(Array.from({ length: 49 }, () => addGateway()));
+    const { gatewayService, user, addGateway, gatewayStore, licenseService } = setup();
+    licenseService.setPlan(user.org.id, { platformGatewaysPerOrgLimit: 2 });
+    await addGateway();
 
     // Action
-    const results = await Promise.allSettled([
-      gatewayService.createGateway({ actor: user, name: "a", authMethod: tokenAuth }),
-      gatewayService.createGateway({ actor: user, name: "b", authMethod: tokenAuth })
-    ]);
+    await gatewayService.createGateway({ actor: user, name: "last-slot", authMethod: tokenAuth });
 
     // Assert
-    // The in-memory runner's rollback restores a whole-store snapshot, so the store count is not checked here.
-    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
-    const refusal = results.find((result) => result.status === "rejected");
-    expect((refusal as PromiseRejectedResult).reason).toEqual(
-      new RuleViolationError({ message: "Organization has reached the maximum limit of 50 gateways" })
-    );
+    expect(await gatewayStore.countInOrgTree(user.org.id)).toBe(2);
+  });
+
+  test("should not count gateways when the plan has no cap", async () => {
+    // Setup
+    const { gatewayService, user, gatewayStore } = setup();
+    const countSpy = vi.spyOn(gatewayStore, "countInOrgTree");
+
+    // Action
+    await gatewayService.createGateway({ actor: user, name: "uncapped", authMethod: tokenAuth });
+
+    // Assert
+    expect(countSpy).not.toHaveBeenCalled();
+  });
+
+  test("should not cap gateways off Infisical Cloud", async () => {
+    // Setup
+    const { gatewayService, user, gatewayStore, licenseService } = setup();
+    licenseService.instance = { ...licenseService.instance, instanceType: InstanceType.OnPrem };
+    licenseService.setPlan(user.org.id, { platformGatewaysPerOrgLimit: 0 });
+
+    // Action
+    const { gateway } = await gatewayService.createGateway({ actor: user, name: "uncapped", authMethod: tokenAuth });
+
+    // Assert
+    expect(await gatewayStore.findById(gateway.id)).not.toBeNull();
   });
 
   test("should refuse a name already taken in the org", async () => {
@@ -309,7 +336,7 @@ describe("GatewayService.createGateway", () => {
 
     // Assert
     await expect(result).rejects.toThrow(PermissionDeniedError);
-    expect(await gatewayStore.countByOrg(user.org.id)).toBe(0);
+    expect(await gatewayStore.countInOrgTree(user.org.id)).toBe(0);
   });
 
   test("should check the proxy, preflight and encrypt a Kubernetes reviewer before binding it", async () => {

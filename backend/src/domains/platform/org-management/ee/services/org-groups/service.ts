@@ -9,7 +9,7 @@ import {
   TGroupRoleInput,
   TOrgGroupRoleEntry
 } from "@app/domains/platform/access-control/ce/module";
-import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
+import { PlanFeature, ResourceLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermissionGroupActions,
   OrgPermissionSubjects,
@@ -77,11 +77,25 @@ export class OrgGroupService implements TOrgGroupService {
       });
     }
 
+    const limits = await this.licenseService.getResourceLimits(actor.org.rootOrgId);
     return this.groupManagementService.createGroup({
       orgId: actor.org.id,
       name,
       slug,
-      role: groupRoleOf(role, requested)
+      role: groupRoleOf(role, requested),
+      countCap:
+        limits.max(ResourceLimit.GroupsPerOrg) === null
+          ? undefined
+          : {
+              rootOrgId: actor.org.rootOrgId,
+              assertWithin: (used) =>
+                limits.assertWithin({
+                  limit: ResourceLimit.GroupsPerOrg,
+                  used,
+                  describe: (max) =>
+                    `Your organization and its sub-organizations already have the maximum of ${max} groups. Delete groups you no longer use before creating another.`
+                })
+            }
     });
   }
 

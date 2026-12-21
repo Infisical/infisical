@@ -5,7 +5,7 @@ import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors
 import { SmtpTemplates, TDomainMailer } from "@app/domains/lib/mail";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
-import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
+import { PlanFeature, ResourceLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermissionActions,
   OrgPermissionSubjects,
@@ -101,6 +101,17 @@ export class ScimService implements TScimService {
       PlanFeature.Scim,
       "Failed to create a SCIM token due to plan restriction. Upgrade plan to create a SCIM token."
     );
+
+    const limits = await this.licenseService.getResourceLimits(orgId);
+    if (limits.max(ResourceLimit.ScimTokensPerOrg) !== null) {
+      const used = await this.scimTokenStore.countInOrgTree(actor.org.rootOrgId, { readFrom: ReadFrom.Primary });
+      limits.assertWithin({
+        limit: ResourceLimit.ScimTokensPerOrg,
+        used,
+        describe: (max) =>
+          `Your organization and its sub-organizations already have the maximum of ${max} SCIM tokens. Delete SCIM tokens you no longer use before creating another.`
+      });
+    }
 
     const token = await this.scimTokenStore.insert(ScimToken.create({ orgId, description, ttlDays }));
     const scimToken = crypto

@@ -9,6 +9,13 @@ const sameName = (a: TRelayRecord, b: TRelayRecord) => Boolean(a.orgId) && a.org
 export class InMemoryRelayStore implements TRelayStore {
   private rows: TRelayRecord[] = [];
 
+  // sub-org id -> root org id; anything missing is a root
+  private readonly rootOrgIds = new Map<string, string>();
+
+  seedSubOrganization(id: string, rootOrgId: string): void {
+    this.rootOrgIds.set(id, rootOrgId);
+  }
+
   async findById(id: string): Promise<Relay | null> {
     return this.restoreFirst((row) => row.id === id);
   }
@@ -40,6 +47,10 @@ export class InMemoryRelayStore implements TRelayStore {
       throw new RuleViolationError({ message: `A relay named "${record.name}" already exists` });
     }
     this.rows.push(record);
+  }
+
+  async countInOrgTree(rootOrgId: string): Promise<number> {
+    return this.rows.filter((row) => row.orgId && (this.rootOrgIds.get(row.orgId) ?? row.orgId) === rootOrgId).length;
   }
 
   async updateHost(id: string, host: string): Promise<Relay | null> {

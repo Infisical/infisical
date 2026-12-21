@@ -1,6 +1,7 @@
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
+import type { TLicenseService } from "@app/domains/platform/license/ce/module";
 import type { TProjectsService } from "@app/domains/platform/projects/ce/module";
 import type { TSlackIntegrationService } from "@app/domains/platform/workflow-integrations/ce/module";
 
@@ -116,9 +117,10 @@ export class AlertService implements TAlertService {
     private readonly ciphers: TAlertChannelCiphers,
     private readonly alertChannelService: TAlertChannelService,
     private readonly projectsService: TProjectsService,
-    private readonly slackIntegrationService: TSlackIntegrationService
+    private readonly slackIntegrationService: TSlackIntegrationService,
+    licenseService: Pick<TLicenseService, "getResourceLimits">
   ) {
-    this.writeDeps = { registry, ciphers, alertStore, alertChannelService };
+    this.writeDeps = { registry, ciphers, alertStore, alertChannelService, licenseService };
   }
 
   async createAlert(input: TCreateAlertInput): Promise<TAlertView> {

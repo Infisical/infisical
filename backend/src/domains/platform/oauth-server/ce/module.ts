@@ -4,6 +4,7 @@ import { poolStoreConnection, singleStoreConnection } from "@app/domains/lib/dat
 import type { TDomainKeyStore } from "@app/domains/lib/key-store";
 import { TransactionRunner } from "@app/domains/lib/transactions";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   TActorContextService,
   TOrganizationSettings,
@@ -59,6 +60,7 @@ export type TOauthServerDeps = {
   sessionService: TSessionService;
   // User Federation EE's OIDC service; the OIDC config is EE.
   subjectTokenVerifier: TSubjectTokenVerifier;
+  licenseService: TLicenseService;
   config: {
     siteUrl?: string;
     mcpServerUrl?: string;
@@ -102,6 +104,7 @@ export class OauthServerModule {
       deps.organizationsService,
       deps.subjectTokenVerifier,
       deps.sessionService,
+      deps.licenseService,
       { accessTokenLifetime: deps.config.accessTokenLifetime, saltRounds: deps.config.saltRounds }
     );
     const tokenLifetimes = {

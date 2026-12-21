@@ -8,7 +8,7 @@ import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { auditSafeText } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
-import { identityMetadataInputSchema, identityMetadataResponseSchema } from "./helpers/identity-metadata-schema";
+import { identityMetadataListInputSchema, identityMetadataResponseSchema } from "./helpers/identity-metadata-schema";
 import { TMachineIdentitiesRouterDeps } from "./types";
 
 const sanitizedIdentitySchema = IdentitiesSchema.pick({
@@ -44,7 +44,7 @@ export const registerOrgIdentityRouter = async (
       body: z.object({
         name: auditSafeText(z.string().trim().min(1).max(255)).describe(IDENTITIES.CREATE.name),
         hasDeleteProtection: z.boolean().default(false).describe(IDENTITIES.CREATE.hasDeleteProtection),
-        metadata: z.array(identityMetadataInputSchema).optional().describe(IDENTITIES.CREATE.metadata)
+        metadata: identityMetadataListInputSchema.optional().describe(IDENTITIES.CREATE.metadata)
       }),
       response: {
         200: z.object({
@@ -94,7 +94,7 @@ export const registerOrgIdentityRouter = async (
       body: z.object({
         name: z.string().trim().min(1).max(255).optional().describe(IDENTITIES.UPDATE.name),
         hasDeleteProtection: z.boolean().optional().describe(IDENTITIES.UPDATE.hasDeleteProtection),
-        metadata: z.array(identityMetadataInputSchema).optional().describe(IDENTITIES.UPDATE.metadata)
+        metadata: identityMetadataListInputSchema.optional().describe(IDENTITIES.UPDATE.metadata)
       }),
       response: {
         200: z.object({
