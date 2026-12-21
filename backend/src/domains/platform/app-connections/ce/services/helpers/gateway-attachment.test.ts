@@ -10,7 +10,7 @@ import {
   OrgPermissionSubjects
 } from "@app/domains/platform/organizations/ce/module";
 
-import { assertGatewayExists, assertMayAttachGateways, assertPlanAllowsGateways } from "./gateway-attachment";
+import { assertGatewayAttachable, assertMayAttachGateways, assertPlanAllowsGateways } from "./gateway-attachment";
 
 describe("assertPlanAllowsGateways", () => {
   test("refuses an org whose plan has no gateways", async () => {
@@ -42,28 +42,63 @@ describe("assertMayAttachGateways", () => {
   });
 });
 
-describe("assertGatewayExists", () => {
+describe("assertGatewayAttachable", () => {
+  const allowAll = { assertIndividualGatewayAllowed: async () => {} };
+
   test("a gateway missing from the org reads as not found", async () => {
-    const result = assertGatewayExists({ findGatewayById: async () => null }, "gw-1", "org-1");
+    const result = assertGatewayAttachable(
+      { gatewayReadService: { findGatewayById: async () => null }, gatewayAttachService: allowAll },
+      "gw-1",
+      "org-1"
+    );
 
     await expect(result).rejects.toBeInstanceOf(EntityNotFoundError);
     await expect(result).rejects.toThrow(getMissingGatewayMessage("gw-1"));
   });
 
-  test("looks the gateway up in the given org", async () => {
-    const lookups: unknown[] = [];
+  test("looks the gateway up in the given org, then asks whether it may be attached on its own", async () => {
+    const calls: unknown[] = [];
 
-    await assertGatewayExists(
+    await assertGatewayAttachable(
       {
-        findGatewayById: async (query) => {
-          lookups.push(query);
-          return {} as never;
+        gatewayReadService: {
+          findGatewayById: async (query) => {
+            calls.push(["find", query]);
+            return {} as never;
+          }
+        },
+        gatewayAttachService: {
+          assertIndividualGatewayAllowed: async (query) => {
+            calls.push(["allowed", query]);
+          }
         }
       },
       "gw-1",
       "org-1"
     );
 
-    expect(lookups).toEqual([{ gatewayId: "gw-1", orgId: "org-1" }]);
+    expect(calls).toEqual([
+      ["find", { gatewayId: "gw-1", orgId: "org-1" }],
+      ["allowed", { gatewayId: "gw-1", orgId: "org-1" }]
+    ]);
+  });
+
+  test("refuses when the org requires gateway pools", async () => {
+    const refusal = new RuleViolationError({ message: "pools only" });
+
+    await expect(
+      assertGatewayAttachable(
+        {
+          gatewayReadService: { findGatewayById: async () => ({}) as never },
+          gatewayAttachService: {
+            assertIndividualGatewayAllowed: async () => {
+              throw refusal;
+            }
+          }
+        },
+        "gw-1",
+        "org-1"
+      )
+    ).rejects.toBe(refusal);
   });
 });

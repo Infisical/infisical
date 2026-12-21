@@ -18,7 +18,6 @@ import { AppConnectionProvider } from "../models/app-connection-enums";
 import { TAppConnectionWithFederatedCredential } from "../models/app-connection-federated-credential";
 import { APP_CONNECTION_NAME_MAP } from "../models/app-connection-maps";
 import { TAppConnection, TAppConnectionConfig, TAppConnectionRaw } from "../models/app-connection-types";
-import { TGitHubAppInstanceType } from "../models/github-app";
 import { ProductConnectionCatalog } from "../models/product-connection-catalog";
 import { TOnePassConnectionConfig } from "../models/providers/1password/1password-connection-types";
 import { ADCSConnectionMethod } from "../models/providers/adcs/adcs-connection-enums";
@@ -137,6 +136,7 @@ import {
   TGatewayServices,
   TConvertedGitHubAppManifest,
   TGitHubAppCredentialsSource,
+  TGitHubAppManifestConversion,
   TGitHubAppRegistrationInput,
   TResolvedGitHubAppCredentials
 } from "../services/dependencies";
@@ -860,15 +860,7 @@ export class ConnectionProviderRegistry implements TConnectionProviderRegistry {
     return buildGitHubAppRegistration(input);
   }
 
-  convertGitHubAppManifest(input: {
-    code: string;
-    host: string | null;
-    instanceType: TGitHubAppInstanceType;
-    gatewayId: string | null;
-    gatewayPoolId: string | null;
-    orgId: string;
-    projectId: string | null;
-  }): Promise<TConvertedGitHubAppManifest> {
+  convertGitHubAppManifest(input: TGitHubAppManifestConversion): Promise<TConvertedGitHubAppManifest> {
     return GitHubClient.convertGitHubAppManifest(input, {
       gatewayConnectionService: this.deps.gateway.gatewayConnectionService,
       gatewayRoutingService: this.deps.gateway.gatewayRoutingService

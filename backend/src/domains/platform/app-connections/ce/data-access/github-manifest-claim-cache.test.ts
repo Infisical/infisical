@@ -1,7 +1,6 @@
 import { describe, expect, test } from "vitest";
 
 import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-key-store";
-import { KeyStorePrefixes } from "@app/keystore/keystore";
 
 import { GitHubManifestClaimCache } from "./github-manifest-claim-cache";
 
@@ -37,15 +36,15 @@ describe("GitHubManifestClaimCache", () => {
   });
 
   // Pods of the previous release read and write the same keys during a rolling deploy.
-  test("writes the keys the key store prefixes name", async () => {
+  test("writes the keys pods of the previous release use", async () => {
     const { cache, keyStore } = build();
 
     await cache.claimState("jti-1", 600);
     await cache.claimName(orgScope, "sync");
     await cache.claimName(projectScope, "sync");
 
-    expect(await keyStore.getItem(KeyStorePrefixes.UsedGitHubManifestState("jti-1"))).toBe("1");
-    expect(await keyStore.getItem(KeyStorePrefixes.GitHubManifestNameLock("org-1", null, "sync"))).toBe("1");
-    expect(await keyStore.getItem(KeyStorePrefixes.GitHubManifestNameLock("org-1", "proj-1", "sync"))).toBe("1");
+    expect(await keyStore.getItem("used-github-manifest-state:jti-1")).toBe("1");
+    expect(await keyStore.getItem("github-manifest-name-lock:org-1:org:sync")).toBe("1");
+    expect(await keyStore.getItem("github-manifest-name-lock:org-1:proj-1:sync")).toBe("1");
   });
 });

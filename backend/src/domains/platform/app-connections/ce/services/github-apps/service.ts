@@ -24,7 +24,11 @@ import {
 import { TGitHubAppCredentialsService } from "../github-app-credentials/service";
 import { encryptTexts } from "../helpers/connection-cipher";
 import { ConnectionPermissions, orgConnectionCheck } from "../helpers/connection-permissions";
-import { assertGatewayExists, assertMayAttachGateways, assertPlanAllowsGateways } from "../helpers/gateway-attachment";
+import {
+  assertGatewayAttachable,
+  assertMayAttachGateways,
+  assertPlanAllowsGateways
+} from "../helpers/gateway-attachment";
 
 export type TInitiateGitHubManifestDTO = {
   name: string;
@@ -92,14 +96,13 @@ export class GitHubAppsService implements TGitHubAppsService {
   // Lets the manifest exchange route through a gateway when the GitHub host (e.g. a private GitHub Enterprise Server)
   // isn't directly reachable from the Infisical backend.
   private async assertGatewayConfigUsable(
-    { gatewayId, gatewayPoolId }: { gatewayId?: string | null; gatewayPoolId?: string | null },
+    { gatewayId, gatewayPoolId }: { gatewayId?: string; gatewayPoolId?: string },
     actor: TActorContext
   ) {
     if (gatewayId) {
       await assertPlanAllowsGateways(this.licenseService, actor.org.id);
       assertMayAttachGateways(await this.orgPermissionService.getOrgPermission({ actor }));
-      await assertGatewayExists(this.gateway.gatewayReadService, gatewayId, actor.org.id);
-      await this.gateway.gatewayAttachService.assertIndividualGatewayAllowed({ orgId: actor.org.id, gatewayId });
+      await assertGatewayAttachable(this.gateway, gatewayId, actor.org.id);
       return;
     }
     if (gatewayPoolId) {

@@ -190,9 +190,6 @@ export const KeyStorePrefixes = {
   RecentMfaAuth: (userId: string, tokenVersionId: string) => `recent-mfa-auth:${userId}:${tokenVersionId}` as const,
   UsedTotpCode: (userId: string, code: string) => `used-totp-code:${userId}:${code}` as const,
   UsedAccountRecoveryToken: (userId: string, jti: string) => `used-account-recovery-token:${userId}:${jti}` as const,
-  UsedGitHubManifestState: (jti: string) => `used-github-manifest-state:${jti}` as const,
-  GitHubManifestNameLock: (orgId: string, projectId: string | null, name: string) =>
-    `github-manifest-name-lock:${orgId}:${projectId ?? "org"}:${name}` as const,
 
   // OAuth 2.0 authorization server (Infisical as an OAuth provider)
   OauthAuthorizationCode: (code: string) => `oauth-authorization-code:${code}` as const,

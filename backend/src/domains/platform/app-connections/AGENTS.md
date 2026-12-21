@@ -120,8 +120,8 @@ earlier: it reads the legacy ports per call.
 Gateways come from the Gateway domain via `gateway: TGatewayServices` (`services/dependencies.ts`). A tunneling
 provider takes `gatewayConnectionService` and `gatewayRoutingService` in its constructor. Attach-time checks
 (`findGatewayById`, `assertIndividualGatewayAllowed`, `resolveAttachableGatewayFromPool`) stay in
-`AppConnectionsService` and `GitHubAppsService`, after the permission check; the plan, permission and existence
-checks both share are in `services/helpers/gateway-attachment.ts`.
+`AppConnectionsService` and `GitHubAppsService`, after the permission check; the plan, permission and
+`assertGatewayAttachable` checks both share are in `services/helpers/gateway-attachment.ts`.
 
 ## Adding a provider
 

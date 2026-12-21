@@ -1,5 +1,9 @@
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
-import { getMissingGatewayMessage, TGatewayReadService } from "@app/domains/platform/gateway/ce/module";
+import {
+  getMissingGatewayMessage,
+  TGatewayAttachService,
+  TGatewayReadService
+} from "@app/domains/platform/gateway/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermission,
@@ -22,11 +26,16 @@ export const assertMayAttachGateways = (orgPermission: OrgPermission) => {
   });
 };
 
-export const assertGatewayExists = async (
-  gatewayReadService: Pick<TGatewayReadService, "findGatewayById">,
+/** The gateway exists in the org, and the org lets it be attached on its own rather than through a pool. */
+export const assertGatewayAttachable = async (
+  gateway: {
+    gatewayReadService: Pick<TGatewayReadService, "findGatewayById">;
+    gatewayAttachService: Pick<TGatewayAttachService, "assertIndividualGatewayAllowed">;
+  },
   gatewayId: string,
   orgId: string
 ) => {
-  const gateway = await gatewayReadService.findGatewayById({ gatewayId, orgId });
-  if (!gateway) throw new EntityNotFoundError({ message: getMissingGatewayMessage(gatewayId) });
+  const found = await gateway.gatewayReadService.findGatewayById({ gatewayId, orgId });
+  if (!found) throw new EntityNotFoundError({ message: getMissingGatewayMessage(gatewayId) });
+  await gateway.gatewayAttachService.assertIndividualGatewayAllowed({ orgId, gatewayId });
 };

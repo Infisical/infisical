@@ -177,6 +177,17 @@ export type TGitHubAppRegistrationInput = {
 
 export type TGitHubAppRegistration = { manifest: TGitHubAppManifest; actionUrl: string };
 
+export type TGitHubAppManifestConversion = {
+  code: string;
+  host: string | null;
+  instanceType: TGitHubAppInstanceType;
+  gatewayId: string | null;
+  gatewayPoolId: string | null;
+  // Only for the failure log, so an operator can tell which registration failed.
+  orgId: string;
+  projectId: string | null;
+};
+
 export type TResolvedGitHubAppCredentials = {
   appId: string;
   slug: string;
@@ -255,16 +266,7 @@ export type TConnectionProviderRegistry = {
   assertGitHubHostAllowed(host?: string | null): void;
   buildGitHubAppRegistration(input: TGitHubAppRegistrationInput): TGitHubAppRegistration;
   // Trades the code GitHub hands back after the user creates an app from a manifest for that app's credentials.
-  convertGitHubAppManifest(input: {
-    code: string;
-    host: string | null;
-    instanceType: TGitHubAppInstanceType;
-    gatewayId: string | null;
-    gatewayPoolId: string | null;
-    // Only for the failure log, so an operator can tell which registration failed.
-    orgId: string;
-    projectId: string | null;
-  }): Promise<TConvertedGitHubAppManifest>;
+  convertGitHubAppManifest(input: TGitHubAppManifestConversion): Promise<TConvertedGitHubAppManifest>;
   // Best effort: failures are logged, never thrown.
   uninstallGitHubAppInstallations(credentials: TResolvedGitHubAppCredentials, gitHubAppId: string): Promise<void>;
 };

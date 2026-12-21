@@ -6,8 +6,7 @@ const NAME_LOCK_TTL_SECONDS = 60;
 
 type TScope = { orgId: string; projectId: string | null };
 
-// Same keys as KeyStorePrefixes.UsedGitHubManifestState and GitHubManifestNameLock, which pods of the previous release
-// still use during a rolling deploy. Not imported, since ce/ takes @app/keystore/keystore only as a type.
+// The keys are frozen: pods of the previous release claim and release the same entries during a rolling deploy.
 const stateKey = (jti: string) => `used-github-manifest-state:${jti}`;
 const nameKey = ({ orgId, projectId }: TScope, name: string) =>
   `github-manifest-name-lock:${orgId}:${projectId ?? "org"}:${name}`;

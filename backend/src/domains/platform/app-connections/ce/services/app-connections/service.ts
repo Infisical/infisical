@@ -43,7 +43,11 @@ import {
 } from "../helpers/credential-rotation-changes";
 import { decryptAppConnection, decryptListedConnection } from "../helpers/decrypt-app-connection";
 import { enterpriseAppCheck } from "../helpers/enterprise-app-check";
-import { assertGatewayExists, assertMayAttachGateways, assertPlanAllowsGateways } from "../helpers/gateway-attachment";
+import {
+  assertGatewayAttachable,
+  assertMayAttachGateways,
+  assertPlanAllowsGateways
+} from "../helpers/gateway-attachment";
 
 export type TCreateAppConnectionDTO = Pick<
   TAppConnectionInput,
@@ -159,11 +163,6 @@ export class AppConnectionsService implements TAppConnectionsService {
     };
   }
 
-  private async assertGatewayAttachable(gatewayId: string, orgId: string) {
-    await assertGatewayExists(this.gateway.gatewayReadService, gatewayId, orgId);
-    await this.gateway.gatewayAttachService.assertIndividualGatewayAllowed({ orgId, gatewayId });
-  }
-
   async listAppConnections(actor: TActorContext, provider?: AppConnectionProvider, projectId?: string) {
     const listings = projectId
       ? await this.listReadableInProject(actor, projectId, provider)
@@ -260,7 +259,7 @@ export class AppConnectionsService implements TAppConnectionsService {
     if (gatewayId) {
       await assertPlanAllowsGateways(this.licenseService, actor.org.id);
       assertMayAttachGateways(orgPermission);
-      await this.assertGatewayAttachable(gatewayId, actor.org.id);
+      await assertGatewayAttachable(this.gateway, gatewayId, actor.org.id);
     }
 
     if (gatewayPoolId) {
@@ -419,7 +418,7 @@ export class AppConnectionsService implements TAppConnectionsService {
 
       if (gatewayId) {
         await assertPlanAllowsGateways(this.licenseService, actor.org.id);
-        await this.assertGatewayAttachable(gatewayId, actor.org.id);
+        await assertGatewayAttachable(this.gateway, gatewayId, actor.org.id);
       }
     }
 

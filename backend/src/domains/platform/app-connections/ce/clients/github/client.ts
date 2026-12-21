@@ -26,13 +26,13 @@ import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { getAppConnectionMethodName } from "../../models/app-connection-method-names";
-import { TGitHubAppInstanceType } from "../../models/github-app";
 import { GitHubConnectionMethod } from "../../models/providers/github/github-connection-enums";
 import { TGitHubConnection, TGitHubConnectionConfig } from "../../models/providers/github/github-connection-types";
 import {
   TConvertedGitHubAppManifest,
   TGitHubAppCredentialsSource,
   TGitHubAppManifest,
+  TGitHubAppManifestConversion,
   TGitHubAppRegistration,
   TGitHubAppRegistrationInput,
   TResolvedGitHubAppCredentials
@@ -635,23 +635,7 @@ export class GitHubClient {
   }
 
   static async convertGitHubAppManifest(
-    {
-      code,
-      host,
-      instanceType,
-      gatewayId,
-      gatewayPoolId,
-      orgId,
-      projectId
-    }: {
-      code: string;
-      host: string | null;
-      instanceType: TGitHubAppInstanceType;
-      gatewayId: string | null;
-      gatewayPoolId: string | null;
-      orgId: string;
-      projectId: string | null;
-    },
+    { code, host, instanceType, gatewayId, gatewayPoolId, orgId, projectId }: TGitHubAppManifestConversion,
     {
       gatewayConnectionService,
       gatewayRoutingService
