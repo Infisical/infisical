@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import * as React from "react";
+import { createRoot, type Root } from "react-dom/client";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { AxiosError, AxiosHeaders } from "axios";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
