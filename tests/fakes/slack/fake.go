@@ -136,9 +136,6 @@ type User struct {
 	ID             string `json:"id"`
 	Email          string `json:"email"`
 	EmailConfirmed bool   `json:"emailConfirmed"`
-	IsBot          bool   `json:"isBot,omitempty"`
-	Deleted        bool   `json:"deleted,omitempty"`
-	IsRestricted   bool   `json:"isRestricted,omitempty"`
 }
 
 // IM is the bot's direct message channel with one user.
@@ -483,9 +480,9 @@ func (w *Workspace) lookupByEmail(p url.Values) body {
 	return body{"ok": true, "user": body{
 		"id":                  u.ID,
 		"team_id":             w.Team.ID,
-		"deleted":             u.Deleted,
-		"is_bot":              u.IsBot,
-		"is_restricted":       u.IsRestricted,
+		"deleted":             false,
+		"is_bot":              false,
+		"is_restricted":       false,
 		"is_ultra_restricted": false,
 		"is_email_confirmed":  u.EmailConfirmed,
 		"profile":             body{"email": u.Email},

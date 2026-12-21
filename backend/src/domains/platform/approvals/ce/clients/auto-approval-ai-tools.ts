@@ -19,9 +19,9 @@ const APP_CONNECTION_AI_TOOLS: Partial<
   [AppConnectionProvider.Linear]: LINEAR_AI_TOOLS
 };
 
-export const AI_CONTEXT_APPS = Object.keys(APP_CONNECTION_AI_TOOLS) as AppConnectionProvider[];
+const AI_CONTEXT_APPS = Object.keys(APP_CONNECTION_AI_TOOLS) as AppConnectionProvider[];
 
-export const listAppConnectionAiTools = (app: string) =>
+const listAppConnectionAiTools = (app: string) =>
   Object.entries(APP_CONNECTION_AI_TOOLS[app as AppConnectionProvider] ?? {}).map(([name, tool]) => ({
     name,
     description: tool.description

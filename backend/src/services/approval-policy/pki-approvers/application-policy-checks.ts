@@ -57,7 +57,6 @@ type TApplicationApproverChecks = Required<
     | "scopeType"
     | "matchPolicy"
     | "findUndecidableRequestIds"
-    | "canAccess"
     | "validateConstraints"
     | "isLiveApprover"
     | "assertCanReview"
@@ -171,9 +170,6 @@ export const applicationApproverChecksFactory = (
 
     findUndecidableRequestIds: (requests) =>
       findUndecidableCertificateActionRequestIds(deps, policyType, requests, orgDAL.primaryNode()),
-
-    // An approved request acts on the certificate rather than leaving a standing grant behind.
-    canAccess: async () => null,
 
     validateConstraints: () => ({ valid: true }),
 

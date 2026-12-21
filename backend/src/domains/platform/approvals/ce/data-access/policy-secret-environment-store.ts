@@ -35,7 +35,7 @@ export class PolicySecretEnvironmentStore implements TPolicySecretEnvironmentSto
     try {
       await this.connection.writer()(E).forUpdate().where({ policyId }).orderBy("id", "asc");
     } catch (error) {
-      throw new DatabaseError({ error, name: "Find approval policy secret environments by policy id for update" });
+      throw new DatabaseError({ error, name: "Lock approval policy secret environments" });
     }
   }
 

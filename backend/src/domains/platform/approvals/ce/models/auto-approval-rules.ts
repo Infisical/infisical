@@ -44,7 +44,7 @@ export const getAvailableAutoApprovalConstraints = (
 };
 
 // Leaving the availability out allows every provider and condition in the registry
-export const isAutoApprovalAppAvailable = (availability: TAutoApprovalAvailability | undefined, app: string) =>
+const isAutoApprovalAppAvailable = (availability: TAutoApprovalAvailability | undefined, app: string) =>
   !availability || Object.hasOwn(availability.providers, app);
 
 export const filterAvailableAutoApprovalApps = <T extends string>(

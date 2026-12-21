@@ -1,12 +1,4 @@
-import { TActorContext } from "@app/domains/lib/actor-context";
-import { ApprovalAccessStatus, ApproverType } from "@app/domains/platform/approvals/ce/module";
-import { OrgServiceActor } from "@app/lib/types";
-
-export type TApprovalActor = Pick<OrgServiceActor, "id" | "type" | "authMethod" | "orgId">;
-
-// Also carries the actor context the service's own permission checks need. req.actor is one; without a
-// request, build one with toApprovalActorContext.
-export type TApprovalActorContext = TApprovalActor & TActorContext;
+import { ApproverType } from "@app/domains/platform/approvals/ce/module";
 
 export interface ApprovalPolicyStep {
   name?: string | null;
@@ -17,8 +9,6 @@ export interface ApprovalPolicyStep {
     id: string;
   }[];
 }
-
-export { ApprovalAccessStatus };
 
 export type TApprovalRequestSubjectMetadata = {
   certificateRequestId?: string;

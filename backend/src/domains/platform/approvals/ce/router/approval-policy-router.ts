@@ -12,7 +12,6 @@ import { APPROVAL_POLICY_AUTO_APPROVAL } from "@app/lib/api-docs";
 import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { auditSafeText } from "@app/server/lib/schemas";
-import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { withRoutePrefix } from "@app/server/lib/with-route-prefix";
 import { isUserSessionAuth } from "@app/server/plugins/auth/inject-identity";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
@@ -669,7 +668,6 @@ const registerApprovalPolicyEndpoints = (
       const telemetry = await services.approvalAccessService.buildTelemetryEvent({
         action: ApprovalAuditAction.RequestReviewed,
         request,
-        distinctId: getTelemetryDistinctId(req),
         decision: "approved"
       });
       if (telemetry) services.telemetry.record(req, telemetry);
@@ -725,7 +723,6 @@ const registerApprovalPolicyEndpoints = (
       const telemetry = await services.approvalAccessService.buildTelemetryEvent({
         action: ApprovalAuditAction.RequestBypassed,
         request,
-        distinctId: getTelemetryDistinctId(req),
         decision: "approved"
       });
       if (telemetry) services.telemetry.record(req, telemetry);
@@ -780,7 +777,6 @@ const registerApprovalPolicyEndpoints = (
       const telemetry = await services.approvalAccessService.buildTelemetryEvent({
         action: ApprovalAuditAction.RequestReviewed,
         request,
-        distinctId: getTelemetryDistinctId(req),
         decision: "rejected"
       });
       if (telemetry) services.telemetry.record(req, telemetry);
@@ -949,8 +945,7 @@ const registerApprovalPolicyEndpoints = (
       if (request) {
         const telemetry = await services.approvalAccessService.buildTelemetryEvent({
           action: ApprovalAuditAction.GrantRevoked,
-          request,
-          distinctId: getTelemetryDistinctId(req)
+          request
         });
         if (telemetry) services.telemetry.record(req, telemetry);
       }

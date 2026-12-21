@@ -8,6 +8,7 @@ import {
   TPamPermissionService
 } from "@app/domains/pam/pam/ce/module";
 import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
+import { ApprovalAccessStatus } from "@app/domains/platform/approvals/ce/module";
 import type {
   TGatewayAttachService,
   TGatewayConnectionService,
@@ -29,7 +30,6 @@ import { logger } from "@app/lib/logger";
 import { getResourceLimits, resourceLimitsForPlan, ResourceLimit } from "@app/lib/resource-limits";
 import { createSshKeyPair, SshCertKeyAlgorithm } from "@app/lib/ssh";
 import { TActorInput } from "@app/lib/types";
-import { ApprovalAccessStatus } from "@app/services/approval-policy/approval-policy-types";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
 import { TMembershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
 import { TOrgDALFactory } from "@app/services/org/org-dal";

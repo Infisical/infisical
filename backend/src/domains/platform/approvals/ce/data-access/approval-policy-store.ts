@@ -442,31 +442,10 @@ export class ApprovalPolicyStore implements TApprovalPolicyStore {
     if (!filter.userId && !filter.groupId) return;
     try {
       const knex = this.connection.writer();
-      const affected = (await whereSubject(
-        whereScopeType(
-          knex(P)
-            .where(`${P}.projectId`, filter.projectId)
-            .innerJoin(S, `${S}.policyId`, `${P}.id`)
-            .innerJoin(SA, `${SA}.policyStepId`, `${S}.id`),
-          filter
-        ),
-        SA,
+      const stepIds = whereScopeType(
+        knex(P).where(`${P}.projectId`, filter.projectId).innerJoin(S, `${S}.policyId`, `${P}.id`),
         filter
-      )
-        .distinct(`${P}.id`, `${P}.name`)
-        .select<{ id: string; name: string }[]>()) as { id: string; name: string }[];
-      if (!affected.length) return;
-
-      const stepIds = (
-        await knex(S)
-          .whereIn(
-            "policyId",
-            affected.map((policy) => policy.id)
-          )
-          .select<{ id: string }[]>("id")
-      ).map((step) => step.id);
-      if (!stepIds.length) return;
-
+      ).select(`${S}.id`);
       await whereSubject(knex(SA).whereIn("policyStepId", stepIds), SA, filter).delete();
     } catch (error) {
       throw new DatabaseError({ error, name: "Delete step approvers by subject" });
@@ -477,13 +456,7 @@ export class ApprovalPolicyStore implements TApprovalPolicyStore {
     if (!filter.userId && !filter.groupId) return;
     try {
       const knex = this.connection.writer();
-      const policyIds = (
-        await whereScopeType(knex(P).where(`${P}.projectId`, filter.projectId), filter).select<{ id: string }[]>(
-          `${P}.id`
-        )
-      ).map((policy) => policy.id);
-      if (!policyIds.length) return;
-
+      const policyIds = whereScopeType(knex(P).where(`${P}.projectId`, filter.projectId), filter).select(`${P}.id`);
       await whereSubject(knex(B).whereIn("policyId", policyIds), B, filter).delete();
     } catch (error) {
       throw new DatabaseError({ error, name: "Delete bypassers by subject" });

@@ -116,9 +116,6 @@ export const certRequestApprovalResourceFactory = ({
     );
   },
 
-  // Certificate approvals issue a certificate rather than leaving a standing grant behind.
-  canAccess: async () => null,
-
   validateConstraints: () => ({ valid: true }),
 
   // An update names only the settings it changes, so the stored ones survive it. A policy's operation is fixed

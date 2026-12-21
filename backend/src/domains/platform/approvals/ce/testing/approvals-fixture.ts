@@ -19,7 +19,7 @@ export const step = (approvers: { type: ApproverType; id: string }[], requiredAp
   approvers
 });
 
-export const policyFixture = (overrides: Partial<TCreateApprovalPolicyInput> = {}): ApprovalPolicy =>
+const policyFixture = (overrides: Partial<TCreateApprovalPolicyInput> = {}): ApprovalPolicy =>
   ApprovalPolicy.create({
     projectId: randomUUID(),
     organizationId: randomUUID(),

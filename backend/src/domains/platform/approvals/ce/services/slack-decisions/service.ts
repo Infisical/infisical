@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-import type { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { StateConflictError } from "@app/domains/lib/errors";
 import type { TOrganizationsService } from "@app/domains/platform/organizations/ce/module";
@@ -22,7 +21,7 @@ import { ApprovalAuditAction, ApprovalPolicyType, ApprovalRequestStatus } from "
 import { TApprovalAccessService } from "../access/service";
 import { TApprovalDecisionService } from "../decisions/service";
 import {
-  TApprovalActor,
+  toApprovalActor,
   TApprovalReads,
   TApprovalsBlocklist,
   TApprovalSlackDecisionLegacyPorts,
@@ -88,14 +87,6 @@ const isUnsafeDenyReason = (reason: string | null) =>
 // Errors the approver can act on; anything else may carry internal details.
 const isUserFacingError = (err: unknown): err is Error =>
   isBadRequestError(err) || isForbiddenError(err) || isNotFoundError(err) || err instanceof StateConflictError;
-
-const toApprovalActor = (actor: TActorContext): TApprovalActor => ({
-  ...actor,
-  id: actor.principal.id,
-  type: actor.principal.type,
-  authMethod: actor.principal.type === ActorType.USER ? actor.principal.authMethod : null,
-  orgId: actor.org.id
-});
 
 type TDecision = { messageId: string; slackUserId: string; slackTeamId?: string } & (
   | { approve: true }

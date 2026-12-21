@@ -117,7 +117,6 @@ export type TApprovalAccessService = {
   buildTelemetryEvent(args: {
     action: ApprovalAuditAction;
     request: TApprovalRequestView;
-    distinctId: string;
     decision?: string;
   }): Promise<TTelemetryEntry | null>;
 };

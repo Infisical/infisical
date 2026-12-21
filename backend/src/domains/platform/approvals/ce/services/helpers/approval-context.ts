@@ -7,7 +7,7 @@ import type {
   TGroupService,
   TMembershipService
 } from "@app/domains/platform/access-control/ce/module";
-import type { TEventEmitterService, TEventInput } from "@app/domains/platform/events/ce/module";
+import type { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 import type { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import type { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import type { TUserService } from "@app/domains/platform/user-accounts/ce/module";
@@ -190,7 +190,7 @@ export class ApprovalContext {
     }
   }
 
-  async verifyProjectUserMembership(userIds: string[], orgId: string, projectId: string): Promise<void> {
+  private async verifyProjectUserMembership(userIds: string[], orgId: string, projectId: string): Promise<void> {
     const uniqueUserIds = [...new Set(userIds)];
     if (uniqueUserIds.length === 0) return;
 
@@ -281,19 +281,15 @@ export class ApprovalContext {
     }
   }
 
-  buildEvents(event: ApprovalNotificationEvent | ApprovalRequestClosure, requests: ApprovalRequest[]): TEventInput[] {
-    return requests.flatMap(
-      (request) => this.findType(request.type)?.buildEvent?.({ event, request: request.toJSON() }) ?? []
-    );
-  }
-
   // Emits in the caller's transaction, so the outbox row commits or rolls back with the change it reports.
   async emitWithin(
     tx: TTransaction,
     event: ApprovalNotificationEvent | ApprovalRequestClosure,
     requests: ApprovalRequest[]
   ): Promise<void> {
-    const events = this.buildEvents(event, requests);
+    const events = requests.flatMap(
+      (request) => this.findType(request.type)?.buildEvent?.({ event, request: request.toJSON() }) ?? []
+    );
     if (events.length > 0) await this.deps.eventEmitterService.within(tx).emit(events);
   }
 

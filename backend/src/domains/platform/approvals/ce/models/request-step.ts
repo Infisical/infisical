@@ -106,7 +106,7 @@ export class RequestStep {
     }
   }
 
-  hasApprovalFrom(userId: string): boolean {
+  private hasApprovalFrom(userId: string): boolean {
     return this.decisions.some(
       (decision) => decision.approverUserId === userId && decision.decision === ApprovalRequestApprovalDecision.Approved
     );

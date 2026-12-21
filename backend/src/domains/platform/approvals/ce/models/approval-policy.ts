@@ -198,13 +198,13 @@ export class ApprovalPolicy {
     this.currentMaxRequestTtl = maxRequestTtl;
   }
 
-  changeConditions(conditions: unknown): void {
+  private changeConditions(conditions: unknown): void {
     this.changes.row = true;
     this.currentConditions = { version: CURRENT_ENVELOPE_VERSION, conditions };
   }
 
   // Replaces as-is: the policy type merges with the stored constraints first if it needs to.
-  changeConstraints(constraints: unknown): void {
+  private changeConstraints(constraints: unknown): void {
     this.changes.row = true;
     this.currentConstraints = { version: CURRENT_ENVELOPE_VERSION, constraints };
   }
@@ -215,17 +215,17 @@ export class ApprovalPolicy {
     this.currentSteps = steps.map((step) => PolicyStep.restore(step));
   }
 
-  changeBypassers(bypassers: TApproverRecord[]): void {
+  private changeBypassers(bypassers: TApproverRecord[]): void {
     this.changes.bypassers = true;
     this.currentBypassers = bypassers.map((bypasser) => Approver.restore(bypasser));
   }
 
-  changeEnforcement(level: EnforcementLevel): void {
+  private changeEnforcement(level: EnforcementLevel): void {
     this.changes.row = true;
     this.currentEnforcementLevel = level;
   }
 
-  changeMachineIdentityBypass(bypass: boolean): void {
+  private changeMachineIdentityBypass(bypass: boolean): void {
     this.changes.row = true;
     this.currentBypassForMachineIdentities = bypass;
   }

@@ -387,18 +387,17 @@ export type TPrivilegeStore = {
   // Return the stored row, with the timestamps Postgres set.
   insert(privilege: Privilege): Promise<Privilege>;
   save(privilege: Privilege): Promise<Privilege>;
-  // Also revokes the approval grant behind it while active (the grantId foreign key only nulls itself).
+  // The caller reports the deleted row's grantId (the grantId foreign key only nulls itself).
   deleteById(id: string): Promise<Privilege | null>;
-  // Also revokes the approval grants behind them. Returns the count.
   deleteForActorInScope(input: { scope: TMembershipScope; actor: Actor }): Promise<TDeletedPrivileges>;
-  // Every project of the orgs, pending deletion and folder grants included. Also revokes their approval grants.
+  // Every project of the orgs, pending deletion and folder grants included.
   deleteForActorsInOrgs(input: {
     orgIds: string[];
     userIds: string[];
     identityIds: string[];
   }): Promise<TDeletedPrivileges>;
   // The actors' privileges, folder grants included, in the orgs' projects they no longer reach (no project membership
-  // of their own or through a group), revoking their approval grants. Returns how many were deleted.
+  // of their own or through a group).
   deleteUnreachableForActorsInOrgs(input: TOrgActors): Promise<TDeletedPrivileges>;
 };
 
@@ -412,7 +411,7 @@ export type TGroupMemberStore = {
   listUserIds(groupId: string, options?: TReadOptions): Promise<string[]>;
   // Every user of each group, pending ones included, in one query. A group with no users has no key.
   listUserIdsByGroupIds(groupIds: string[], options?: TReadOptions): Promise<Map<string, string[]>>;
-  // Pending membership counts. One query.
+  // Which of these groups the user is in, pending members included. One query.
   findGroupIdsOfUser(input: { userId: string; groupIds: string[] }, options?: TReadOptions): Promise<Set<string>>;
   // The org that owns the group and every org it is linked into, for the removed event.
   findGroupOrgIds(groupId: string, options?: TReadOptions): Promise<string[]>;

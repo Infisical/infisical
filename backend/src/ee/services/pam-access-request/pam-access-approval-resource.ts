@@ -1036,9 +1036,9 @@ export const pamAccessApprovalResourceFactory = ({
     });
   };
 
-  const buildTelemetryEvent: THook<"buildTelemetryEvent"> = async ({ action, request, distinctId, decision }) => {
+  const buildTelemetryEvent: THook<"buildTelemetryEvent"> = async ({ action, request, decision }) => {
     const orgId = request.organizationId;
-    const base = { distinctId, organizationId: orgId };
+    const base = { organizationId: orgId };
 
     if (action === ApprovalAuditAction.RequestReviewed) {
       return {

@@ -17,7 +17,8 @@ import {
   TApprovalPolicyService,
   TApprovalReads,
   TApprovalRequestService,
-  TAutoApprovalPolicyResponse
+  TAutoApprovalPolicyResponse,
+  toApprovalActor
 } from "@app/domains/platform/approvals/ce/module";
 import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
@@ -31,7 +32,6 @@ import {
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
-import { toApprovalActorContext } from "@app/services/approval-policy/approval-policy-fns";
 import { TPamAccessPolicyInputs } from "@app/services/approval-policy/pam-access/pam-access-policy-types";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
@@ -170,7 +170,7 @@ export const pamAccessRequestServiceFactory = ({
       ApprovalPolicyType.PamAccess,
       ApprovalPolicyScope.PamFolder,
       folderId,
-      toApprovalActorContext(actor)
+      toApprovalActor(actor)
     );
     return { ...config, autoApproval: config.autoApproval as TAutoApprovalPolicyResponse };
   };
@@ -180,7 +180,7 @@ export const pamAccessRequestServiceFactory = ({
     await pamAccessApprovalResource.assertCanManagePolicy?.({
       projectId,
       scopeId: folderId,
-      actor: toApprovalActorContext(ctx),
+      actor: toApprovalActor(ctx),
       action: PolicyManagementAction.Edit
     });
 
@@ -421,7 +421,7 @@ export const pamAccessRequestServiceFactory = ({
         conditions: [],
         constraints: { accessDuration: { min: "30s", max: "7d" } }
       },
-      toApprovalActorContext(actor)
+      toApprovalActor(actor)
     );
 
     // Removed only once the policy saves, so a failed save keeps the Slack configs.
@@ -471,7 +471,7 @@ export const pamAccessRequestServiceFactory = ({
     }
 
     const request = await approvalRequestService
-      .getRequestById(requestId, toApprovalActorContext(actor))
+      .getRequestById(requestId, toApprovalActor(actor))
       .then(({ request: found }) => found)
       .catch((error: unknown) => {
         if (error instanceof PermissionDeniedError) return null;
@@ -506,7 +506,7 @@ export const pamAccessRequestServiceFactory = ({
       accountId,
       folderId,
       accessType,
-      actor: toApprovalActorContext(actor)
+      actor: toApprovalActor(actor)
     });
 
     const policy = request.policyId ? await approvalReads.findPolicy(request.policyId) : null;
@@ -514,7 +514,7 @@ export const pamAccessRequestServiceFactory = ({
     const { request: updatedRequest, bypassMetadata } = await approvalDecisionService.approveRequest(
       requestId,
       { bypassReason: trimmedReason },
-      toApprovalActorContext(actor),
+      toApprovalActor(actor),
       ApprovalPolicyType.PamAccess
     );
 
@@ -583,7 +583,7 @@ export const pamAccessRequestServiceFactory = ({
         accountId: account.id,
         folderId: account.folderId,
         accessType,
-        actor: toApprovalActorContext(actor)
+        actor: toApprovalActor(actor)
       });
     }
 
@@ -610,7 +610,7 @@ export const pamAccessRequestServiceFactory = ({
         requesterName: requester.name,
         requesterEmail: requester.email
       },
-      toApprovalActorContext(actor)
+      toApprovalActor(actor)
     );
 
     if (breakGlass) {
@@ -660,7 +660,7 @@ export const pamAccessRequestServiceFactory = ({
       ApprovalPolicyScope.PamFolder,
       folderId,
       { status: status as ApprovalRequestStatus | undefined, offset, limit },
-      toApprovalActorContext(actor)
+      toApprovalActor(actor)
     );
 
     return {
@@ -676,7 +676,7 @@ export const pamAccessRequestServiceFactory = ({
       ApprovalPolicyType.PamAccess,
       ApprovalPolicyScope.PamFolder,
       { projectId, scopeId: folderId },
-      toApprovalActorContext(ctx)
+      toApprovalActor(ctx)
     );
 
     return { requests: await pamAccessApprovalResource.decorateRequests(requests) };
@@ -689,7 +689,7 @@ export const pamAccessRequestServiceFactory = ({
       ApprovalPolicyType.PamAccess,
       ApprovalPolicyScope.PamFolder,
       projectId,
-      toApprovalActorContext(ctx)
+      toApprovalActor(ctx)
     );
   };
 

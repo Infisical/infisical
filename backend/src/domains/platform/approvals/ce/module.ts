@@ -93,79 +93,49 @@ export {
   PolicyManagementAction,
   StepShortfallKind
 } from "./models/enums";
+export { toApprovalActor } from "./services/dependencies";
 export type {
   TApprovalActor,
   TApprovalApprover,
-  TApprovalGrantLock,
-  TApprovalGrantSpec,
   TApprovalGrantView,
   TApprovalNotification,
   TApprovalPolicyView,
   TApprovalReads,
   TApprovalRequestView,
   TApprovalScope,
-  TApprovalSlackDirectMessage,
-  TApprovalsBlocklist,
   TApprovalType,
-  TAutoApprovalDevice,
   TReportApprovedActionFailure
 } from "./services/dependencies";
 
-export type {
-  TApprovalPolicyService,
-  TApprovalPolicyTransaction,
-  TPolicyChangesInput
-} from "./services/policies/service";
-export type { TApprovalRequestService, TPreApproveInput } from "./services/requests/service";
-export type { TApprovalAccessService, TApproverRoster, TAccessStatusResult } from "./services/access/service";
+export type { TApprovalPolicyService, TApprovalPolicyTransaction } from "./services/policies/service";
+export type { TApprovalRequestService } from "./services/requests/service";
+export type { TApprovalAccessService } from "./services/access/service";
 export type { TApprovalDecisionService } from "./services/decisions/service";
-export type { TApprovalSlackDecisionService } from "./services/slack-decisions/service";
-export type {
-  TApprovalSlackDirectMessageService,
-  TSendApprovalSlackDirectMessagesInput
-} from "./services/slack-direct-messages/service";
-export { APPROVAL_SLACK_DM_RESOLUTION_CONSUMER } from "./services/consumers/approval-slack-dm-resolution-consumer";
-export type { TApprovalGrantService, TApprovalGrantTransaction } from "./services/grants/service";
-export type { TApprovalLifecycleService, TApprovalLifecycleTransaction } from "./services/lifecycle/service";
-export type {
-  TApprovalRevisableReviewService,
-  TRevisableReviewTransaction
-} from "./services/revisable-reviews/service";
-export type { TLiveApprovers, TReviewShortfall } from "./models/approval-request";
+export type { TApprovalGrantService } from "./services/grants/service";
+export type { TApprovalLifecycleService } from "./services/lifecycle/service";
+export type { TApprovalRevisableReviewService } from "./services/revisable-reviews/service";
+export type { TReviewShortfall } from "./models/approval-request";
 export type { TStepDecisionRecord } from "./models/request-step";
 export { PolicyStep } from "./models/policy-step";
 export type {
   TApprovalSlackDecisionLegacyPorts,
   TApprovalsLegacyPorts,
-  TDelegatedApprovalDecisionNotifier,
-  TDelegatedApprovalDispatchDetails,
   TDelegatedApprovalDispatchDetailsBuilder,
   TDelegatedApprovalLegacyPorts
 } from "./services/dependencies";
 
 export {
   DelegatedApprovalCallbackEvent,
-  DelegatedApprovalDecision,
   DelegatedApprovalPolicyType,
   DelegatedApprovalRequestStatus
 } from "./models/delegated-enums";
 export { DelegatedApprovalRequestSchema, DelegatedApprovalSchema } from "./models/delegated-approval-details";
-export type {
-  TDelegatedApprovalProviderDetails,
-  TDelegatedApprovalRequestDetails
-} from "./models/delegated-approval-details";
-export type { TDelegatedApprovalPolicyRecord } from "./models/delegated-approval-policy";
 export type { TDelegatedApprovalRequestRecord } from "./models/delegated-approval-request";
-export type {
-  TDelegatedApprovalPolicyInput,
-  TDelegatedApprovalService,
-  TDelegatedApprovalTransaction
-} from "./services/delegated-approvals/service";
+export type { TDelegatedApprovalPolicyInput, TDelegatedApprovalService } from "./services/delegated-approvals/service";
 export type { TDelegatedApprovalCallbackService } from "./services/delegated-callback/service";
 export {
   assertDelegatedApprovalPolicyConstraints,
-  assertPolicyTypeSupportsDelegatedApproval,
-  type TDelegatedApprovalSupportedPolicyType
+  assertPolicyTypeSupportsDelegatedApproval
 } from "./models/delegated-approval-policy";
 export { DELEGATED_APPROVAL_CONNECTION_MAP } from "./services/helpers/delegated-approval";
 export {
@@ -174,24 +144,14 @@ export {
 } from "./services/helpers/delegated-approval-constants";
 
 export {
-  AutoApprovalCatalogSchema,
   AutoApprovalConfigResponseSchema,
   AutoApprovalConfigSchema,
   AutoApprovalInputDetailsSchema,
   AutoApprovalInputValuesSchema,
-  AutoApprovalOutcomeSchema,
-  AutoApprovalSelectedSchema,
-  AutoApprovalSiblingsSchema
+  AutoApprovalOutcomeSchema
 } from "./router/auto-approval-schemas";
 export { registerApprovalPolicyRouter } from "./router/approval-policy-router";
-export type {
-  TApprovalPolicyEndpointsConfig,
-  TApprovalPolicyRouterConfig,
-  TApprovalPolicyRouterServices,
-  TApprovalPolicyTypeRoutes,
-  TAutoApprovalEndpointHandlers,
-  TAutoApprovalEndpointsConfig
-} from "./router/approval-policy-router";
+export type { TApprovalPolicyRouterConfig } from "./router/approval-policy-router";
 export {
   areAutoApprovalInputsRequiredTogether,
   getAutoApprovalSummary,
@@ -204,20 +164,13 @@ export {
 export { SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY } from "./models/auto-approval-types";
 export type {
   TAutoApprovalConfig,
-  TAutoApprovalContext,
   TAutoApprovalEvidence,
   TAutoApprovalInputValue,
   TAutoApprovalOutcome,
   TAutoApprovalPolicyResponse,
-  TDevicePostureJudge,
   TStoredAutoApproval
 } from "./models/auto-approval-types";
-export type {
-  TAutoApprovalCatalog,
-  TAutoApprovalInputDetails,
-  TAutoApprovalService,
-  TAutoApprovalTransaction
-} from "./services/auto-approval/service";
+export type { TAutoApprovalService } from "./services/auto-approval/service";
 
 export type TApprovalsDeps = (
   | { db: TDbClient }

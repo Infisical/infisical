@@ -10,8 +10,8 @@ const IdentifierSchema = slugSchema({ field: "Identifier" });
 
 const ConditionValueSchema = z.string().trim().min(1, "Values cannot be empty").max(255);
 
-export const AUTO_APPROVAL_AI_PROMPT_MAX_LENGTH = 4000;
-export const AUTO_APPROVAL_AI_MAX_CONTEXT_CONNECTIONS = 5;
+const AUTO_APPROVAL_AI_PROMPT_MAX_LENGTH = 4000;
+const AUTO_APPROVAL_AI_MAX_CONTEXT_CONNECTIONS = 5;
 
 export const AutoApprovalConfigSchema = z
   .object({

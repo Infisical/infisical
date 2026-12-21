@@ -68,7 +68,7 @@ export class ApprovalSlackMessageStore implements TApprovalSlackMessageStore {
         .orderBy("createdAt", "asc")) as TApprovalRequestSlackMessages[];
       return rows.map(toModel);
     } catch (error) {
-      throw new DatabaseError({ error, name: "FindApprovalRequestSlackMessagesByRequestIds" });
+      throw new DatabaseError({ error, name: "List approval request slack messages by request ids" });
     }
   }
 

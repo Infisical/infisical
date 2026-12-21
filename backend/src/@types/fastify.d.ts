@@ -6,11 +6,11 @@ import { TUsers } from "@app/db/schemas";
 import { TAgentVaultAccessService, TAgentVaultUsageService } from "@app/domains/agent-vault/agent-vault/ce/module";
 import type { TBlocklistService } from "@app/domains/domains";
 import { TProviderLookups } from "@app/domains/platform/app-connections/ce/module";
-import {
+import type {
+  ApprovalsModule,
   TDelegatedApprovalCallbackService,
   TDelegatedApprovalService
 } from "@app/domains/platform/approvals/ce/module";
-import type { ApprovalsModule } from "@app/domains/platform/approvals/ce/module";
 import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
 import { TGatewayReadService } from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";

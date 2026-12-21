@@ -3,7 +3,7 @@ import { TApproverRecord } from "../../models/approver";
 import { TAutoApprovalPolicyResponse } from "../../models/auto-approval-types";
 import { TPolicyStepRecord } from "../../models/policy-step";
 
-export type TPolicyStepResponse = {
+type TPolicyStepResponse = {
   name?: string;
   requiredApprovals: number;
   notifyApprovers?: boolean;
@@ -11,7 +11,7 @@ export type TPolicyStepResponse = {
 };
 
 // Stored steps leave out a name that was never set and a notify flag that is null, as the API always has.
-export const presentPolicyStep = (step: TPolicyStepRecord): TPolicyStepResponse => ({
+const presentPolicyStep = (step: TPolicyStepRecord): TPolicyStepResponse => ({
   requiredApprovals: step.requiredApprovals,
   approvers: step.approvers,
   ...(step.name ? { name: step.name } : {}),

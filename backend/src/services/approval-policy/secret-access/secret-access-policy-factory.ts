@@ -3,6 +3,7 @@ import {
   ApprovalNotificationEvent,
   ApprovalPolicyType,
   TApprovalPolicyView,
+  TApprovalRequestView,
   TApprovalType
 } from "@app/domains/platform/approvals/ce/module";
 import {
@@ -35,6 +36,16 @@ const SECRET_ACCESS_EVENTS: Partial<Record<string, SecretAccessRequestEvent>> = 
   [ApprovalNotificationEvent.Approved]: SecretAccessRequestEvent.Approved,
   [ApprovalNotificationEvent.Rejected]: SecretAccessRequestEvent.Denied,
   [ApprovalNotificationEvent.Bypassed]: SecretAccessRequestEvent.Bypassed
+};
+
+const REQUESTER_LEFT_PROJECT_MESSAGE =
+  "The user who created this access request is no longer a member of this project, so access cannot be granted.";
+
+const requireRequesterId = ({ requesterId }: TApprovalRequestView) => {
+  if (!requesterId) {
+    throw new NotFoundError({ message: "The user who created this access request no longer exists" });
+  }
+  return requesterId;
 };
 
 type TSecretAccessApprovalGlobalResourceDep = {
@@ -111,16 +122,9 @@ export const secretAccessApprovalGlobalResourceFactory = ({
       ),
 
     prepareGrant: async (request) => {
-      const { requesterId } = request;
-      if (!requesterId) {
-        throw new NotFoundError({ message: "The user who created this access request no longer exists" });
-      }
-
+      const requesterId = requireRequesterId(request);
       if (!(await membershipDAL.isUserProjectMember({ projectId: request.projectId, userId: requesterId }))) {
-        throw new BadRequestError({
-          message:
-            "The user who created this access request is no longer a member of this project, so access cannot be granted."
-        });
+        throw new BadRequestError({ message: REQUESTER_LEFT_PROJECT_MESSAGE });
       }
 
       const data = getSecretAccessRequestData(request);
@@ -130,11 +134,7 @@ export const secretAccessApprovalGlobalResourceFactory = ({
     buildDelegatedDispatchDetails: buildSecretAccessDispatchDetails,
 
     onGrantIssuedWithin: async (tx, { request, grant }) => {
-      const { requesterId } = request;
-      if (!requesterId) {
-        throw new NotFoundError({ message: "The user who created this access request no longer exists" });
-      }
-
+      const requesterId = requireRequesterId(request);
       // Held until commit, so a concurrent removal either lands first (and we refuse) or waits and deletes the
       // privilege written below.
       if (
@@ -142,10 +142,7 @@ export const secretAccessApprovalGlobalResourceFactory = ({
           .within(tx)
           .lockUserProjectMemberships({ projectId: request.projectId, userId: requesterId }))
       ) {
-        throw new BadRequestError({
-          message:
-            "The user who created this access request is no longer a member of this project, so access cannot be granted."
-        });
+        throw new BadRequestError({ message: REQUESTER_LEFT_PROJECT_MESSAGE });
       }
 
       await privilegeService.within(tx).createGrantPrivilege(

@@ -13,7 +13,7 @@ export type TResourceMembershipForActor = TMemberships & {
   forActorId: string;
 };
 
-// Id order matches lockUserProjectMemberships, so a grant and a removal cannot deadlock on two
+// Id order matches Access Control's lockUserProjectMemberships, so a grant and a removal cannot deadlock on two
 // membership rows. Returns only the rows still present: a missing row was already removed, or the
 // member was added back under a new one, and deleting privileges for it would wipe that new grant.
 export const lockMembershipsById = async (ids: string[], tx: Knex) => {
@@ -199,44 +199,6 @@ export const membershipDALFactory = (db: TDbClient) => {
     }
   };
 
-  // Same rows removal locks, held across the privilege insert. A privilege written after that
-  // delete survives and takes effect if the user is added back. Locks every matching membership
-  // in id order, direct or through a group. The group subquery is not locked; removal locks the
-  // group's project membership instead.
-  const lockUserProjectMemberships = async ({ projectId, userId }: { projectId: string; userId: string }, tx: Knex) => {
-    try {
-      const userGroupSubquery = tx(TableName.UserGroupMembership).where("userId", userId).select("groupId");
-
-      const lockedMemberships = (await tx(TableName.Membership)
-        .where(`${TableName.Membership}.scope`, AccessScope.Project)
-        .where(`${TableName.Membership}.scopeProjectId`, projectId)
-        .where((qb) => {
-          void qb
-            .where(`${TableName.Membership}.actorUserId`, userId)
-            .orWhereIn(`${TableName.Membership}.actorGroupId`, userGroupSubquery);
-        })
-        .orderBy(`${TableName.Membership}.id`)
-        .select(`${TableName.Membership}.id`)
-        .forUpdate()) as { id: string }[];
-      if (!lockedMemberships.length) return false;
-
-      const membership = (await tx(TableName.Membership)
-        .whereIn(
-          `${TableName.Membership}.id`,
-          lockedMemberships.map(({ id }) => id)
-        )
-        .where((qb) => {
-          void qb
-            .where(`${TableName.Membership}.actorUserId`, userId)
-            .orWhereIn(`${TableName.Membership}.actorGroupId`, userGroupSubquery);
-        })
-        .first(`${TableName.Membership}.id`)) as { id: string } | undefined;
-      return Boolean(membership);
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Lock user project memberships" });
-    }
-  };
-
   // The project memberships of these users, identities and groups, taken FOR SHARE and returned only while they still
   // exist. A removal takes them FOR UPDATE in id order before it deletes them, so the caller's transaction waits for
   // one in flight and then sees the row gone, and a removal that starts later waits for the caller. The user, identity
@@ -395,7 +357,6 @@ export const membershipDALFactory = (db: TDbClient) => {
     findResourceMembershipsForActors,
     findResourceMembershipsForGroup,
     isUserProjectMember,
-    lockUserProjectMemberships,
     lockProjectMembershipsForActors,
     lockOrgMembershipForUser,
     lockResourceMembershipForActor

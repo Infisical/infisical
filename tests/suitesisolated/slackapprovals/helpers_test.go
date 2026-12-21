@@ -15,6 +15,7 @@ import (
 	"github.com/Infisical/infisical/tests/infra/fakenet"
 	"github.com/Infisical/infisical/tests/internal/apierr"
 	"github.com/Infisical/infisical/tests/internal/id"
+	"github.com/Infisical/infisical/tests/internal/wait"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
@@ -128,19 +129,23 @@ func buttonValue(t *testing.T, msg slack.Message, actionID string) string {
 	return ""
 }
 
-// click posts a button click to the interactions route as Slack does, signed with the
-// instance's signing secret.
+// click posts a button click as the approver's Slack would and returns its trigger id.
 func (f dmFolder) click(t *testing.T, slackUserID, actionID, messageID string) string {
 	t.Helper()
 	trigger := id.Short() + "." + id.Short()
-	f.interact(t, map[string]any{
+	f.interact(t, f.blockAction(t, slackUserID, actionID, messageID, trigger))
+	return trigger
+}
+
+func (f dmFolder) blockAction(t *testing.T, slackUserID, actionID, messageID, trigger string) map[string]any {
+	t.Helper()
+	return map[string]any{
 		"type":       "block_actions",
 		"user":       map[string]any{"id": slackUserID},
 		"team":       map[string]any{"id": f.ws.State(t).Team.ID},
 		"trigger_id": trigger,
 		"actions":    []map[string]any{{"action_id": actionID, "value": messageID}},
-	})
-	return trigger
+	}
 }
 
 func (f dmFolder) submitDeny(t *testing.T, slackUserID, messageID, reason string) {
@@ -159,13 +164,20 @@ func (f dmFolder) submitDeny(t *testing.T, slackUserID, messageID, reason string
 
 func (f dmFolder) interact(t *testing.T, payload map[string]any) {
 	t.Helper()
-	in, err := slack.NewInteraction(slack.SigningSecret, payload)
+	res := f.post(t, slack.SigningSecret, payload)
+	require.Equalf(t, http.StatusOK, res.StatusCode(), "posting the interaction: %s", apierr.Body(res.Body))
+}
+
+// post sends payload to the interactions route signed with secret, as Slack does.
+func (f dmFolder) post(t *testing.T, secret string, payload map[string]any) *api.HandleSlackInteractionResponse {
+	t.Helper()
+	in, err := slack.NewInteraction(secret, payload)
 	require.NoError(t, err)
 	res, err := f.tn.Anonymous(t).HandleSlackInteractionWithBodyWithResponse(t.Context(),
 		&api.HandleSlackInteractionParams{XSlackRequestTimestamp: &in.Timestamp, XSlackSignature: &in.Signature},
 		"application/x-www-form-urlencoded", strings.NewReader(in.Body))
 	require.NoError(t, err)
-	require.Equalf(t, http.StatusOK, res.StatusCode(), "posting the interaction: %s", apierr.Body(res.Body))
+	return res
 }
 
 func (f dmFolder) request(t *testing.T, requestID uuid.UUID) *api.GetPamAccessApprovalRequestResponse {
@@ -174,4 +186,14 @@ func (f dmFolder) request(t *testing.T, requestID uuid.UUID) *api.GetPamAccessAp
 	require.NoError(t, err)
 	require.NotNilf(t, res.JSON200, "reading the request returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
 	return res
+}
+
+func (f dmFolder) waitDecided(t *testing.T, requestID uuid.UUID) string {
+	t.Helper()
+	var status string
+	wait.Until(t, "the request to be decided", func() bool {
+		status = f.request(t, requestID).JSON200.Request.Status
+		return status != "pending"
+	})
+	return status
 }

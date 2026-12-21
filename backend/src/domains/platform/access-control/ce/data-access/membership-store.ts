@@ -400,17 +400,33 @@ export class MembershipStore implements TMembershipStore {
   async lockUserProjectMemberships({ projectId, userId }: { projectId: string; userId: string }): Promise<boolean> {
     try {
       const knex = this.connection.writer();
-      const userGroups = knex(TableName.UserGroupMembership).where("userId", userId).select("groupId");
-      const rows = (await knex(TableName.Membership)
+      const userGroups = () => knex(TableName.UserGroupMembership).where("userId", userId).select("groupId");
+      const locked = (await knex(TableName.Membership)
         .where("scope", AccessScope.Project)
         .where("scopeProjectId", projectId)
         .where((qb) => {
-          void qb.where("actorUserId", userId).orWhereIn("actorGroupId", userGroups);
+          void qb.where("actorUserId", userId).orWhereIn("actorGroupId", userGroups());
         })
         .orderBy("id")
         .select("id")
         .forUpdate()) as { id: string }[];
-      return rows.length > 0;
+      if (!locked.length) return false;
+      // The group subquery read the snapshot from before the lock wait, so it still counts a group the user left
+      // while we waited. A new statement sees that removal.
+      const stillReaches = (await knex(TableName.Membership)
+        .where(
+          inList(
+            knex,
+            "id",
+            locked.map(({ id }) => id),
+            "uuid"
+          )
+        )
+        .where((qb) => {
+          void qb.where("actorUserId", userId).orWhereIn("actorGroupId", userGroups());
+        })
+        .first("id")) as { id: string } | undefined;
+      return Boolean(stillReaches);
     } catch (error) {
       throw new DatabaseError({ error, name: "Lock user project memberships" });
     }

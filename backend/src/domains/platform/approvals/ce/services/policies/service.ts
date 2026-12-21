@@ -416,12 +416,7 @@ export class ApprovalPolicyService implements TApprovalPolicyService {
       approvers: input.steps?.flatMap((step) => step.approvers ?? []) ?? [],
       bypassers: input.bypassers ?? []
     });
-    const autoApprovalConfig = await this.validateAutoApproval(
-      policy.type as ApprovalPolicyType,
-      policy.projectId,
-      input.autoApproval,
-      actor
-    );
+    const autoApprovalConfig = await this.validateAutoApproval(policyType, policy.projectId, input.autoApproval, actor);
     const type = this.context.findType(policy.type);
 
     const updated = await this.transactionRunner.run(async ({ stores }) => {

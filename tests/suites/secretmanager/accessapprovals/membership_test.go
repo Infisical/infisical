@@ -8,7 +8,6 @@ import (
 	"github.com/Infisical/infisical/tests/fixture"
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/internal/apierr"
-	"github.com/Infisical/infisical/tests/internal/wait"
 	"github.com/stretchr/testify/require"
 )
 
@@ -65,10 +64,6 @@ func TestAccessApprovalMembership_Remove(t *testing.T) {
 		// Assert
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusOK, res.StatusCode(), "removing the member returned %s", apierr.Body(res.Body))
-		// Removing the membership deletes the privilege, which revokes its grant in the same transaction.
-		wait.Until(t, "the removed member's grant to be revoked", func() bool {
-			return statusOf(t, g.proj, leaving) == "revoked"
-		})
 		removed, kept := requestByID(t, g.proj, leaving), requestByID(t, g.proj, staying)
 		require.Equal(t, "revoked", removed.Status)
 		require.Nil(t, removed.Privilege)
@@ -88,9 +83,6 @@ func TestAccessApprovalMembership_Remove(t *testing.T) {
 		res, err := g.tn.Admin.API.DeleteProjectMembershipWithResponse(t.Context(), g.proj.ID, membershipID(t, g.proj, g.requester))
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusOK, res.StatusCode(), "removing the member returned %s", apierr.Body(res.Body))
-		wait.Until(t, "the removed member's grant to be revoked", func() bool {
-			return statusOf(t, g.proj, first) == "revoked"
-		})
 		g.proj.Grant(t, g.requester, "requester")
 
 		// Action

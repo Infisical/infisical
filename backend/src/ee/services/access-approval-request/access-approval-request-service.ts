@@ -5,7 +5,8 @@ import {
   ApprovalPolicyType,
   ApprovalRequestApprovalDecision,
   ApprovalRequestGrantStatus,
-  ApprovalRequestStatus
+  ApprovalRequestStatus,
+  toApprovalActor
 } from "@app/domains/platform/approvals/ce/module";
 import { PlanFeature } from "@app/domains/platform/license/ce/module";
 import {
@@ -22,7 +23,7 @@ import { logger } from "@app/lib/logger";
 import { ms } from "@app/lib/ms";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
 import { QueueJobs, QueueName } from "@app/queue";
-import { isApprovalRequestExpired, toApprovalActorContext } from "@app/services/approval-policy/approval-policy-fns";
+import { isApprovalRequestExpired } from "@app/services/approval-policy/approval-policy-fns";
 import {
   getSecretAccessAllowedSelfApprovals,
   getSecretAccessRequestData,
@@ -622,7 +623,7 @@ export const secretAccessApprovalRequestServiceFactory = ({
     }
 
     const actorGroupIds = await $getActorGroupIds(actor.principal.id, actor.org.id);
-    const approvalActor = toApprovalActorContext(actor);
+    const approvalActor = toApprovalActor(actor);
 
     const [project, requestedByUser] = await Promise.all([
       projectDAL.findById(request.projectId),

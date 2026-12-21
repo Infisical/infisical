@@ -320,6 +320,14 @@ export type TApprovalActor = TActorContext & {
   authMethod: string | null;
 };
 
+export const toApprovalActor = (actor: TActorContext): TApprovalActor => ({
+  ...actor,
+  id: actor.principal.id,
+  type: actor.principal.type,
+  authMethod: actor.principal.type === ActorType.USER ? actor.principal.authMethod : null,
+  orgId: actor.org.id
+});
+
 export type TApprovalApprover = TApproverRecord;
 
 export type TPolicyCountFilter = { types: string[]; projectIds: string[]; excludeScopeType?: string };
@@ -364,9 +372,6 @@ export type TApprovalSlackDirectMessage = {
   allowDecisions: boolean;
   message: TSlackPayload;
 };
-
-// Null when the grant is gone or no longer active.
-export type TApprovalGrantLock = (tx: TTransaction, grantId: string) => Promise<TApprovalGrantView | null>;
 
 // Read before the approval transaction opens.
 export type TApprovalGrantSpec = { attributes: unknown; expiresAt: Date | null };
@@ -433,7 +438,6 @@ export type TApprovalType = {
   buildTelemetryEvent?(args: {
     action: ApprovalAuditAction;
     request: TApprovalRequestView;
-    distinctId: string;
     decision?: string;
   }): Promise<TTelemetryEntry | null>;
   buildAuditEvent?(args: {

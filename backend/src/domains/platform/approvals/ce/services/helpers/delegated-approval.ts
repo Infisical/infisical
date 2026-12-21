@@ -1,6 +1,5 @@
 import { UnrecoverableError } from "bullmq";
 
-import { ReadFrom, TReadOptions } from "@app/domains/lib/data-access";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { APP_CONNECTION_NAME_MAP, AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 
@@ -16,9 +15,7 @@ import {
 } from "../dependencies";
 import type { TApprovalLifecycleService } from "../lifecycle/service";
 import type { TApprovalTypeRegistry } from "../type-registry/registry";
-import { TApprovalsPoolStores } from "./approval-context";
-
-const PRIMARY: TReadOptions = { readFrom: ReadFrom.Primary };
+import { PRIMARY, TApprovalsPoolStores } from "./approval-context";
 
 export const DELEGATED_APPROVAL_NAME_MAP: Record<DelegatedApprovalPolicyType, string> = {
   [DelegatedApprovalPolicyType.ServiceNow]: "ServiceNow"
@@ -95,12 +92,10 @@ export const getDelegatedApprovalDispatchDetailsBuilder = (
   return (request) => type.buildDelegatedDispatchDetails!(request);
 };
 
-// A delegated request that can no longer be decided closes the approval request with it, so the
-// requester is not left waiting and the policy is freed for editing. Only waiting_approval rows are
-// moved: a row that was already decided keeps its outcome. Pass a runner joined to the caller's
-// transaction to run inside it.
-// Locks the approval request first (the order every writer of both rows uses) and closes it only if the delegated
-// row transitioned.
+// A delegated request that can no longer be decided closes the approval request with it, so the requester is not
+// left waiting and the policy is freed for editing. Locks the approval request first (the order every writer of both
+// rows uses) and closes it only if the delegated row transitioned, so a row already decided keeps its outcome. Pass a
+// runner joined to the caller's transaction to run inside it.
 export const closeDelegatedApprovalRequest = (
   transactionRunner: TTransactionRunner<TApprovalsStores>,
   approvalLifecycleService: Pick<TApprovalLifecycleService, "within">,

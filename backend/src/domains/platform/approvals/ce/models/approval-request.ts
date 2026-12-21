@@ -345,7 +345,7 @@ export class ApprovalRequest {
     return ReviewOutcome.rejected();
   }
 
-  assertOpen(): void {
+  private assertOpen(): void {
     if (!this.isOpen) throw new RuleViolationError({ message: NOT_OPEN });
   }
 
@@ -435,7 +435,7 @@ export class ApprovalRequest {
   }
 
   cancel(): void {
-    if (!this.isPending) throw new RuleViolationError({ message: NOT_PENDING });
+    this.assertPending();
     this.currentStatus = ApprovalRequestStatus.Cancelled;
   }
 
