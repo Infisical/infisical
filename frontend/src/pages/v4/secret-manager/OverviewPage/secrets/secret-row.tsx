@@ -80,7 +80,7 @@ import { useV4Adapter } from "../../../data/adapters";
 import { type KindOverlay, ResourceKindIcon } from "../../resource-kind-icon";
 import { useRequestBreadth } from "../bridge/scopes";
 import { useValueLoader } from "../bridge/values";
-import { valueKey } from "../bridge/view-model";
+import { type LoadedValues, valueKey } from "../bridge/view-model";
 import { readableValue, type Scope, type Secret, selectionKey } from "../secrets-model";
 import type { PendingType } from "./batch/pending";
 import {
@@ -112,10 +112,10 @@ import {
 } from "./overview-cells";
 import { usePlanGates } from "./plan-gates";
 import {
-  referencedSecrets,
   referenceProblem,
   referenceSources,
-  type ReferenceSourceOption
+  type ReferenceSourceOption,
+  unresolvedReferences
 } from "./reference-shortcut";
 import { AccessInsightsSheet } from "./row-actions/access-insights-sheet";
 import { CommentForm, MetadataForm, ReminderSheet, TagForm } from "./row-actions/annotations";
@@ -137,6 +137,7 @@ import {
 import styles from "./overview.module.css";
 
 const mask = "••••••••••••••••";
+const MAX_REFERENCE_HOPS = 10;
 const overlayOf = (secret: Secret): KindOverlay | undefined => {
   if (secret.managedBy) return "rotation";
   if (secret.honeyToken) return "honey";
@@ -1750,28 +1751,34 @@ function MissingValueCell({
             onSave={async (value, onFieldError) => {
               const target = { ...scope, environment: environment.value, key: name };
               const resources = referenceSource?.resources ?? [];
-              const loaded = await loader.ensure(referencedSecrets(value, target, resources));
-              const problem = referenceProblem({
-                value,
-                target,
-                resources,
-                valueOf: (secret) => {
-                  const fetched =
-                    loaded[
-                      valueKey(
-                        secret.environment,
-                        secret.path,
-                        secret.name,
-                        false,
-                        secret.version,
-                        secret.id
-                      )
-                    ];
-                  return (
-                    readableValue(secret) ?? (typeof fetched === "string" ? fetched : undefined)
-                  );
-                }
-              });
+              const keyOf = (secret: Secret) =>
+                valueKey(
+                  secret.environment,
+                  secret.path,
+                  secret.name,
+                  false,
+                  secret.version,
+                  secret.id
+                );
+              const valueIn = (current: LoadedValues) => (secret: Secret) => {
+                const fetched = current[keyOf(secret)];
+                return readableValue(secret) ?? (typeof fetched === "string" ? fetched : undefined);
+              };
+              const missing = (current: LoadedValues) =>
+                unresolvedReferences(value, target, resources, valueIn(current)).filter(
+                  (secret) => secret.value.status === "loading" && !(keyOf(secret) in current)
+                );
+              const loadChain = async (
+                current: LoadedValues,
+                hop: number
+              ): Promise<LoadedValues> => {
+                const pending = missing(current);
+                if (!pending.length || hop >= MAX_REFERENCE_HOPS) return current;
+                return loadChain(await loader.ensure(pending), hop + 1);
+              };
+              const loaded = await loadChain({}, 0);
+              const valueOf = valueIn(loaded);
+              const problem = referenceProblem({ value, target, resources, valueOf });
               if (problem) {
                 onFieldError(problem);
                 return false;
