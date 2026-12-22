@@ -608,7 +608,10 @@ const OverviewPageContent = () => {
     syncEnvironment !== undefined ||
     breadthHolders > 0
   );
+  const overviewHasEveryRow =
+    page === 1 && overview.data !== undefined && overview.data.totalCount <= perPage;
   const overviewHolds = (scope: { environment: string; path: string }) =>
+    overviewHasEveryRow &&
     include("secret") &&
     !debounced &&
     !tags.length &&
