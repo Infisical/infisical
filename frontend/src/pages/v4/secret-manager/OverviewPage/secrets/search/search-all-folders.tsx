@@ -74,11 +74,11 @@ type Hit = {
 };
 type Results = { hits: Hit[]; total: number; limitNote?: string };
 
-const KINDS: { kind: SearchKind; label: string; filterBy?: string }[] = [
+const KINDS: { kind: SearchKind; label: string }[] = [
   { kind: "folder", label: "Folders" },
-  { kind: "dynamic", label: "Dynamic secrets", filterBy: "dynamic" },
-  { kind: "rotation", label: "Secret rotations", filterBy: "rotation" },
-  { kind: "secret", label: "Secrets", filterBy: "secret" }
+  { kind: "dynamic", label: "Dynamic secrets" },
+  { kind: "rotation", label: "Secret rotations" },
+  { kind: "secret", label: "Secrets" }
 ];
 const ALL_KINDS = KINDS.map((entry) => entry.kind);
 const blankCondition = (id: number): Condition => ({ id, key: "", value: "" });
@@ -227,6 +227,32 @@ const withMetadataCondition = (conditions: Condition[], { key, value }: Metadata
   return [...conditions, { id: nextId(conditions), key, value }];
 };
 
+const VISIBLE_METADATA = 2;
+
+function MetadataDetail({
+  entry,
+  onFilter
+}: {
+  entry: Metadata;
+  onFilter: (entry: Metadata) => void;
+}) {
+  return (
+    <div className={styles.metaCard}>
+      <code className={styles.metaKey}>{entry.key}</code>
+      <code className={styles.metaFull}>{entry.value || "Empty"}</code>
+      <Button
+        variant="outline"
+        size="xs"
+        icon="search"
+        disabledReason={entry.value ? undefined : "This metadata has no value to match"}
+        onClick={() => onFilter(entry)}
+      >
+        Filter by this
+      </Button>
+    </div>
+  );
+}
+
 function MetadataBadges({
   metadata,
   onFilter
@@ -234,38 +260,53 @@ function MetadataBadges({
   metadata: Metadata[];
   onFilter: (entry: Metadata) => void;
 }) {
-  return metadata.map((entry) => (
-    <HoverCard key={`${entry.key}:${entry.value ?? ""}`} openDelay={200} closeDelay={150}>
-      <HoverCardTrigger asChild>
-        <Badge
-          tone="outline"
-          mono
-          tabIndex={0}
-          data-row-interactive
-          aria-label={`${entry.key}: ${entry.value || "empty"}`}
-          className={styles.metaBadge}
-        >
-          <span className={styles.metaKey}>{entry.key}</span>
-          <span className={styles.metaValue}>{entry.value || "Empty"}</span>
-        </Badge>
-      </HoverCardTrigger>
-      <HoverCardContent align="start">
-        <div className={styles.metaCard}>
-          <code className={styles.metaKey}>{entry.key}</code>
-          <code className={styles.metaFull}>{entry.value || "Empty"}</code>
-          <Button
-            variant="outline"
-            size="xs"
-            icon="search"
-            disabledReason={entry.value ? undefined : "This metadata has no value to match"}
-            onClick={() => onFilter(entry)}
-          >
-            Filter by this
-          </Button>
-        </div>
-      </HoverCardContent>
-    </HoverCard>
-  ));
+  const keyOf = (entry: Metadata) => `${entry.key}:${entry.value ?? ""}`;
+  const hidden = metadata.slice(VISIBLE_METADATA);
+  return (
+    <>
+      {metadata.slice(0, VISIBLE_METADATA).map((entry) => (
+        <HoverCard key={keyOf(entry)} openDelay={200} closeDelay={150}>
+          <HoverCardTrigger asChild>
+            <Badge
+              tone="outline"
+              mono
+              tabIndex={0}
+              data-row-interactive
+              aria-label={`${entry.key}: ${entry.value || "empty"}`}
+              className={styles.metaBadge}
+            >
+              <span className={styles.metaKey}>{entry.key}</span>
+              <span className={styles.metaValue}>{entry.value || "Empty"}</span>
+            </Badge>
+          </HoverCardTrigger>
+          <HoverCardContent align="start">
+            <MetadataDetail entry={entry} onFilter={onFilter} />
+          </HoverCardContent>
+        </HoverCard>
+      ))}
+      {hidden.length > 0 && (
+        <HoverCard openDelay={200} closeDelay={150}>
+          <HoverCardTrigger asChild>
+            <Badge
+              tone="outline"
+              tabIndex={0}
+              data-row-interactive
+              aria-label={`${hidden.length} more metadata`}
+            >
+              +{hidden.length}
+            </Badge>
+          </HoverCardTrigger>
+          <HoverCardContent align="start">
+            <div className={styles.metaList}>
+              {hidden.map((entry) => (
+                <MetadataDetail key={keyOf(entry)} entry={entry} onFilter={onFilter} />
+              ))}
+            </div>
+          </HoverCardContent>
+        </HoverCard>
+      )}
+    </>
+  );
 }
 
 function MetadataConditions({
@@ -577,8 +618,7 @@ function ResultsTable({
               search: {
                 secretPath: hit.location,
                 environments: [hit.environment],
-                search: searchOf(hit),
-                filterBy: KINDS.find((entry) => entry.kind === hit.kind)?.filterBy
+                search: searchOf(hit)
               }
             }}
             onClickCapture={(event) => select(event, hit)}
@@ -587,13 +627,14 @@ function ResultsTable({
           </RowLink>
         </span>
       ),
-      secondary: (hit) => hit.matched
+      secondary: hits.some((hit) => hit.matched) ? (hit) => hit.matched : undefined
     },
     {
       id: "location",
       header: "Location",
       mono: true,
       width: 220,
+      dropFirst: true,
       text: (hit) => hit.location,
       render: (hit) => <MiddleTruncate mono keepEnd={24} text={hit.location} />
     },
@@ -602,6 +643,7 @@ function ResultsTable({
       header: "Metadata",
       width: 300,
       minWidth: 280,
+      dropFirst: true,
       text: (hit) => hit.metadata.map((entry) => `${entry.key} ${entry.value ?? ""}`).join(", "),
       render: (hit) => (
         <span className={styles.badges}>
