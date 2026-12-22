@@ -13,6 +13,10 @@ Infisical creates each decoy key in a [honey token project](#honey-token-project
 - [Permission](/documentation/platform/honey-tokens/overview#permissions) to create honey tokens in the project, which only project **Admins** have by default
 - An [OpenAI connection](/integrations/app-connections/openai) with an admin API key, created at the organization level (honey tokens can't use a connection created inside a project)
 
+<Tip>
+  For security, create the connection's admin API key in a separate, empty OpenAI organization rather than the one your team uses. An admin API key can manage every project, user, and API key in its organization, and an empty organization keeps the decoy keys away from your real projects and data.
+</Tip>
+
 ## Honey token projects
 
 Infisical keeps each decoy key in an OpenAI project that holds only honey token keys:

@@ -54,6 +54,10 @@ You need an OpenAI **Admin API key** created by an **Organization Owner**. Admin
     Create a dedicated Admin API key for Infisical rather than reusing an existing one. This makes it easy to rotate or revoke access independently.
 </Tip>
 
+<Tip>
+    For a connection used by [honey tokens](/documentation/platform/honey-tokens/openai), create the admin API key in a separate, empty OpenAI organization rather than the one your team uses. An admin API key can manage every project, user, and API key in its organization, and an empty organization keeps the decoy keys away from your real projects and data.
+</Tip>
+
 ## Create OpenAI connection in Infisical
 
 <Tabs>
