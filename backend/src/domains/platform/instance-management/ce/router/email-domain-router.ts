@@ -7,10 +7,11 @@ import { verifyInstanceAdmin } from "@app/server/plugins/auth/superAdmin";
 
 import { TInstanceEmailDomainRouterDeps } from "./types";
 
-// Mounted at /api/v1/admin beside the legacy admin router.
+// Mounted at /api/v1/admin beside the legacy admin router. Organizations EE owns every rule here, so the routes call
+// its instance admin methods directly.
 export const registerInstanceEmailDomainRouter = async (
   server: FastifyZodProvider,
-  { instanceEmailDomainService }: TInstanceEmailDomainRouterDeps
+  { instanceEmailDomains }: TInstanceEmailDomainRouterDeps
 ) => {
   server.route({
     method: "GET",
@@ -36,7 +37,7 @@ export const registerInstanceEmailDomainRouter = async (
     },
     onRequest: verifyInstanceAdmin([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
-      return instanceEmailDomainService.listEmailDomains(req.query);
+      return instanceEmailDomains.listEmailDomainsAsInstanceAdmin(req.query);
     }
   });
 
@@ -60,7 +61,7 @@ export const registerInstanceEmailDomainRouter = async (
     },
     onRequest: verifyInstanceAdmin([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
-      const emailDomain = await instanceEmailDomainService.assignEmailDomain(req.body);
+      const emailDomain = await instanceEmailDomains.assignEmailDomainAsInstanceAdmin(req.body);
       return { emailDomain };
     }
   });
@@ -84,7 +85,7 @@ export const registerInstanceEmailDomainRouter = async (
     },
     onRequest: verifyInstanceAdmin([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
-      const emailDomain = await instanceEmailDomainService.deleteEmailDomain(req.params.emailDomainId);
+      const emailDomain = await instanceEmailDomains.deleteEmailDomainAsInstanceAdmin(req.params.emailDomainId);
       return { emailDomain };
     }
   });

@@ -11,7 +11,7 @@ import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import type { TSsoUserEmailSyncSkipReason } from "@app/domains/platform/audit-log/ce/module";
 import { EventType } from "@app/domains/platform/audit-log/ce/module";
-import type { TSignInMethods } from "@app/domains/platform/instance-config-core/ce/module";
+import type { LoginMethod } from "@app/domains/platform/instance-config-core/ce/module";
 import { TOrganizationsService } from "@app/domains/platform/organizations/ce/module";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { unique } from "@app/lib/fn/array";
@@ -108,8 +108,8 @@ export type TFederatedAccountService = {
   findAlias(ref: TExternalAccountRef): Promise<UserAlias | null>;
   resolveExternalAccount(input: TResolveExternalAccountInput): Promise<TExternalAccountResolution>;
   signInWithExternalAccount(input: TSignInWithExternalAccountInput): Promise<TExternalSignIn>;
-  // What the user can sign in with, null when the user doesn't exist.
-  findSignInMethods(userId: string, options?: TReadOptions): Promise<TSignInMethods | null>;
+  // The login methods the user can sign in with, null when the user doesn't exist.
+  findSignInMethods(userId: string, options?: TReadOptions): Promise<LoginMethod[] | null>;
   // Maps provisioning identifiers (a UPN, say) to the users the org's SSO aliases point at. Call it only once an exact
   // username lookup missed, so an alias never shadows a real account. Sub-orgs usually have no IdP of their own, so a
   // member's alias may live on the root org.
@@ -183,7 +183,7 @@ export class FederatedAccountService implements TFederatedAccountService {
     return this.userAliasStore.findByExternalId(ref);
   }
 
-  async findSignInMethods(userId: string, options?: TReadOptions): Promise<TSignInMethods | null> {
+  async findSignInMethods(userId: string, options?: TReadOptions): Promise<LoginMethod[] | null> {
     const user = await this.userStore.findById(userId, options);
     if (!user) return null;
     return user.signInMethods(await this.userAliasStore.listTypesByUserId(userId, options));

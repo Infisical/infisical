@@ -31,7 +31,7 @@ export type TAuthMethodAdminServiceDeps = Omit<TIdentityAuthPermissionDeps, "pro
   transactionRunner: TTransactionRunner<TMachineIdentitiesStores>;
   identityDirectory: Pick<IdentityDirectory, "findOrgMemberIdentity">;
   projectPermissionService: Pick<TProjectPermissionService, "getGrantPermissions" | "getProjectPermission">;
-  instanceConfigService: TInstanceConfigService;
+  instanceConfigService: Pick<TInstanceConfigService, "assertMayModifyIdentity">;
   licenseService: Pick<TLicenseService, "getPlan">;
   eventEmitterService: Pick<TEventEmitterService, "within">;
   accessTokenService: Pick<TAccessTokenService, "within" | "bumpRevocationVersion" | "invalidateTrustedIps">;

@@ -27,7 +27,7 @@ export type TIdentityLifecycleDeps = {
   accessTokenService: Pick<TAccessTokenService, "within" | "bumpRevocationVersion">;
   alertLifecycleService: Pick<TAlertLifecycleService, "within">;
   usageMeteringService: Pick<TUsageMeteringService, "syncSeats" | "emit" | "emitAll">;
-  instanceConfigService: TInstanceConfigService;
+  instanceConfigService: Pick<TInstanceConfigService, "assertMayModifyIdentity">;
 };
 
 export type TRoleAssignment = { roles: TRoleInput[]; customRoleIds: ReadonlyMap<string, string> };

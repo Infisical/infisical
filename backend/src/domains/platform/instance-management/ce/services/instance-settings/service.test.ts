@@ -11,10 +11,10 @@ import {
 import { buildOrganizations } from "@app/domains/platform/organizations/ce/testing/build-organizations";
 import { UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 import { buildUserAccounts } from "@app/domains/platform/user-accounts/ce/testing/build-user-accounts";
+import { FakeMicrosoftTeamsIntegrationService } from "@app/domains/platform/workflow-integrations/ce/testing/fake-microsoft-teams-integration-service";
 import { AuthMethod } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
 
-import { FakeMicrosoftTeamsIntegrationService } from "../../testing/fake-microsoft-teams-integration-service";
 import { InstanceSettingsService } from "./service";
 
 vi.mock("@app/lib/logger", () => ({

@@ -103,7 +103,7 @@ built after this domain; something another domain needs stays here.
     org verified), and `isDomainSsoEnforced` (User Accounts' `TSsoEnforcedDomains`: email signup refuses addresses on
     a domain an SSO-enforcing org verified). Claims and verifications take the
     frozen `PgSqlLock.EmailDomainCreationLock` key (`data-access/email-domain-locks.ts`), which pods of the previous
-    release still take. The admin console (Instance Management's `instanceEmailDomainService`) assigns and deletes through
+    release still take. The admin console (Instance Management's `router/email-domain-router.ts`) assigns and deletes through
     `assignEmailDomainAsInstanceAdmin` and `deleteEmailDomainAsInstanceAdmin`, which check no org permission or org
     plan: the route checks the instance admin, and the assign itself refuses a sub-org and, on a self-hosted instance,
     an instance plan without an SSO method. `EmailDomainVerificationError` names are matched by clients; never rename them. Only legacy

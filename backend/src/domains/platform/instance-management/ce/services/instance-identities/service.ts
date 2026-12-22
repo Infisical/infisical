@@ -23,12 +23,11 @@ export class InstanceIdentityService implements TInstanceIdentityService {
 
   async listIdentities(query: { offset: number; limit: number; searchTerm: string }) {
     const { identities, total } = await this.identityService.searchByName(query);
-    const { adminIdentityIds } = await this.instanceConfigService.getSettings();
+    const adminIds = new Set(
+      await this.instanceConfigService.findInstanceAdminIdentityIds(identities.map((identity) => identity.id))
+    );
     return {
-      identities: identities.map((identity) => ({
-        identity,
-        isInstanceAdmin: Boolean(adminIdentityIds?.includes(identity.id))
-      })),
+      identities: identities.map((identity) => ({ identity, isInstanceAdmin: adminIds.has(identity.id) })),
       total
     };
   }

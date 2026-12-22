@@ -21,9 +21,7 @@ import { TMicrosoftTeamsIntegrationService } from "@app/domains/platform/workflo
 import { CacheInvalidationCache } from "./data-access/cache-invalidation-cache";
 import { SetupToken } from "./models/setup-token";
 import { CacheInvalidationService, TCacheInvalidationService } from "./services/cache-invalidation/service";
-import { TInstanceEmailDomains } from "./services/dependencies";
 import { CacheInvalidationQueue } from "./services/helpers/cache-invalidation-queue";
-import { InstanceEmailDomainService, TInstanceEmailDomainService } from "./services/instance-email-domains/service";
 import { InstanceEncryptionService, TInstanceEncryptionService } from "./services/instance-encryption/service";
 import { InstanceIdentityService, TInstanceIdentityService } from "./services/instance-identities/service";
 import { InstanceOrganizationService, TInstanceOrganizationService } from "./services/instance-organizations/service";
@@ -41,7 +39,6 @@ export { SanitizedInstanceConfigSchema } from "./router/instance-config-schema";
 export { registerInstanceSettingsRouter } from "./router/settings-router";
 export type { TCacheInvalidationService } from "./services/cache-invalidation/service";
 export type { TInstanceEmailDomains } from "./services/dependencies";
-export type { TInstanceEmailDomainService } from "./services/instance-email-domains/service";
 export type { TInstanceEncryptionService } from "./services/instance-encryption/service";
 export type { TInstanceIdentityService } from "./services/instance-identities/service";
 export type { TInstanceOrganizationService } from "./services/instance-organizations/service";
@@ -63,7 +60,6 @@ export type TInstanceManagementDeps = {
   identityService: TIdentityService;
   organizationsService: TOrganizationsService;
   licenseService: TLicenseService;
-  instanceEmailDomains: TInstanceEmailDomains;
   serverAdminService: TServerAdminService;
   credentialService: TCredentialService;
   sessionIssuanceService: TSessionIssuanceService;
@@ -80,8 +76,6 @@ export class InstanceManagementModule {
 
   readonly instanceIdentityService: TInstanceIdentityService;
 
-  readonly instanceEmailDomainService: TInstanceEmailDomainService;
-
   readonly cacheInvalidationService: TCacheInvalidationService;
 
   readonly instanceSetupService: TInstanceSetupService;
@@ -97,7 +91,6 @@ export class InstanceManagementModule {
       deps.microsoftTeamsIntegrationService
     );
     this.instanceIdentityService = new InstanceIdentityService(deps.identityService, deps.instanceConfigService);
-    this.instanceEmailDomainService = new InstanceEmailDomainService(deps.instanceEmailDomains);
     this.cacheInvalidationService = new CacheInvalidationService(
       deps.queueService,
       new CacheInvalidationCache(deps.keyStore)

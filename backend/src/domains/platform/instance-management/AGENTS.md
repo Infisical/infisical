@@ -8,8 +8,12 @@ another domain needs goes to the owner, not here.
 
 - **No domain imports it.** Lint (`.oxlintrc.json`) refuses `@app/domains/platform/instance-management/**` anywhere
   under `src/domains` except `domains.ts`. It never imports another domain's `ee/`: what it needs from one is a port in
-  `services/dependencies.ts` that `domains.ts` fills (`TInstanceEmailDomains`, over Organizations EE's
-  `emailDomainService`).
+  `services/dependencies.ts` (`TInstanceEmailDomains`, over Organizations EE's `emailDomainService`), filled where the
+  router is mounted.
+- **A service here means a rule or an orchestration.** A route that only reads or writes one owner calls that owner's
+  service (`instanceConfigService.getIntegrationCredentials`, `kmsRootKeyService.listEncryptionStrategies`, the email
+  domain port); never add a class that only forwards. A route that combines owners, or checks something before the
+  write, gets a service here.
 - **No `server.services` entries.** Its routers get its services as register arguments from
   `server/routes/v1/index.ts`, mounted under `/admin` beside the legacy `admin-router.ts`.
 - **Every service assumes an instance admin.** No service checks the actor: each route's `onRequest` is
@@ -21,20 +25,24 @@ another domain needs goes to the owner, not here.
   `invalidating-cache` Redis key are shared with pods of the previous release; never rename them.
 - **Settings (`instanceSettingsService`):** `PATCH /admin/config` through `instanceConfigService.updateConfig`. Before
   disabling login methods it reads the acting admin's sign-in methods (User Accounts'
-  `federatedAccountService.findSignInMethods`) so `LoginPolicy.assertKeepsAccess` can refuse a change that would lock
+  `federatedAccountService.findSignInMethods`, which answers in `LoginMethod`s) so `LoginPolicy.assertKeepsAccess` can refuse a change that would lock
   them out, and after saving Teams credentials it asks Workflow Integrations to rebuild the Teams bot. The response
   schema (`router/instance-config-schema.ts`) is the allowlist of what the console may see.
-- **Identities (`instanceIdentityService`), email domains (`instanceEmailDomainService`), cache
-  (`cacheInvalidationService`):** thin use cases over Machine Identities, Organizations EE and the keystore. The email
-  domain rules (root orgs only, an SSO method on the instance's plan) live in Organizations EE's `...AsInstanceAdmin`
-  methods; add a new one there, not in `instanceEmailDomainService`. The cache pattern is built from
+- **Identities (`instanceIdentityService`), cache (`cacheInvalidationService`):** thin use cases over Machine
+  Identities and the keystore. Which identities are instance admins comes from
+  `instanceConfigService.findInstanceAdminIdentityIds`, never from reading `adminIdentityIds`, which compares ids
+  without case. The cache pattern is built from
   `SECRET_MANAGER_CACHE_PREFIX`, never a copied literal. `InstanceManagementModule.start()` registers the cache worker;
   call it once, from `server/routes/index.ts`.
+- **Email domains (`router/email-domain-router.ts`):** no service. The rules (root orgs only, an SSO method on the
+  instance's plan) live in Organizations EE's `...AsInstanceAdmin` methods; add a new one there.
 - **Setup (`instanceSetupService`):** the setup page (`POST /admin/signup`) and `POST /admin/bootstrap` are one flow
   described by an `InstanceSetupPlan` (`forConsole` / `forBootstrap`): the plan says what differs (setup token, breach
   check, admin identity, session). The service exposes the steps (`prepare`, `within(tx).createFirstAdmin`,
   `within(tx).complete`, `finish`); the transaction belongs to the legacy orchestrator because creating the first
-  organization is still legacy code. Never branch on which route called: add the difference to the plan.
+  organization is still legacy code. Never branch on which route called: add the difference to the plan. That one
+  transaction carries writes of Instance Config Core, User Accounts, Machine Identities and Organizations (see
+  "Instance setup shares one transaction" in `src/domains/AGENTS.md`).
 - **Organizations (`instanceOrganizationService`):** `joinOrganization` runs here end to end and opens no transaction:
   `orgUserMembershipService.addUserMember` checks for an existing membership and adds the new one in Organizations'
   own, so this domain takes no `db`. Creating an organization is split like setup: `authorizeCreate` (cloud refusal,

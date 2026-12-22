@@ -3,13 +3,22 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
 import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
-import type { TSignInMethods } from "@app/domains/platform/instance-config-core/ce/module";
+import { LoginMethod } from "@app/domains/platform/instance-config-core/ce/module";
 import { AuthMethod, MfaMethod } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { asDate } from "@app/lib/fn/dates";
 
 import { EmailAddress } from "./email-address";
 import { UserAliasType } from "./user-alias";
+
+// SAML and OIDC are missing on purpose: those logins are not stored in a user's auth methods, only as an alias.
+const LOGIN_METHOD_BY_AUTH_METHOD: Partial<Record<string, LoginMethod>> = {
+  [AuthMethod.EMAIL]: LoginMethod.EMAIL,
+  [AuthMethod.GOOGLE]: LoginMethod.GOOGLE,
+  [AuthMethod.GITLAB]: LoginMethod.GITLAB,
+  [AuthMethod.GITHUB]: LoginMethod.GITHUB,
+  [AuthMethod.LDAP]: LoginMethod.LDAP
+};
 
 export type TUserRecord = {
   id: string;
@@ -238,14 +247,13 @@ export class User {
     return this.methods ?? [];
   }
 
-  // What the account can sign in with. SAML and OIDC logins are not stored in the auth methods, so they are read off
-  // the alias types the account holds.
-  signInMethods(aliasTypes: readonly string[]): TSignInMethods {
-    return {
-      authMethods: this.authMethods,
-      hasSamlAlias: aliasTypes.includes(UserAliasType.SAML),
-      hasOidcAlias: aliasTypes.includes(UserAliasType.OIDC)
-    };
+  // The login methods the account can sign in with. SAML and OIDC logins are not stored in the auth methods, so they
+  // are read off the alias types the account holds.
+  signInMethods(aliasTypes: readonly string[]): LoginMethod[] {
+    const methods = this.authMethods.flatMap((authMethod) => LOGIN_METHOD_BY_AUTH_METHOD[authMethod] ?? []);
+    if (aliasTypes.includes(UserAliasType.SAML)) methods.push(LoginMethod.SAML);
+    if (aliasTypes.includes(UserAliasType.OIDC)) methods.push(LoginMethod.OIDC);
+    return methods;
   }
 
   get hasPassword(): boolean {

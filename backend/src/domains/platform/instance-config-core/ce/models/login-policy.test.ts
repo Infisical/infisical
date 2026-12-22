@@ -117,42 +117,21 @@ describe("LoginPolicy.restore", () => {
 });
 
 describe("LoginPolicy.assertKeepsAccess", () => {
-  const signIn = { authMethods: ["email"], hasSamlAlias: false, hasOidcAlias: false };
-
-  test("should accept methods that include one the account signs in with", () => {
+  test("should accept methods that include one the admin signs in with", () => {
     // Action
-    const check = () => LoginPolicy.assertKeepsAccess([LoginMethod.GOOGLE, LoginMethod.EMAIL], signIn);
+    const check = () => LoginPolicy.assertKeepsAccess([LoginMethod.GOOGLE, LoginMethod.EMAIL], [LoginMethod.EMAIL]);
 
     // Assert
     expect(check).not.toThrow();
   });
 
-  test("should refuse methods the account signs in with none of, under the lockout error name", () => {
+  test("should refuse methods the admin signs in with none of, under the lockout error name", () => {
     // Action
-    const check = () => LoginPolicy.assertKeepsAccess([LoginMethod.GOOGLE, LoginMethod.SAML], signIn);
+    const check = () => LoginPolicy.assertKeepsAccess([LoginMethod.GOOGLE, LoginMethod.SAML], [LoginMethod.EMAIL]);
 
     // Assert
     expect(check).toThrow(RuleViolationError);
     expect(check).toThrow("You must configure at least one auth method to prevent account lockout");
     expect(check).toThrow(expect.objectContaining({ name: "SUPER_ADMIN_AUTH_METHOD_LOCKOUT" }));
-  });
-
-  test.each([
-    [LoginMethod.SAML, { ...signIn, hasSamlAlias: true }],
-    [LoginMethod.OIDC, { ...signIn, hasOidcAlias: true }]
-  ])("should accept %s alone for an account holding that alias", (method, withAlias) => {
-    // Action
-    const check = () => LoginPolicy.assertKeepsAccess([method], withAlias);
-
-    // Assert
-    expect(check).not.toThrow();
-  });
-
-  test("should not count a SAML provider in the account's auth methods as a SAML alias", () => {
-    // Action
-    const check = () => LoginPolicy.assertKeepsAccess([LoginMethod.SAML], { ...signIn, authMethods: ["okta-saml"] });
-
-    // Assert
-    expect(check).toThrow(RuleViolationError);
   });
 });

@@ -255,7 +255,7 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
         instanceIdentityService: instanceManagement.instanceIdentityService
       });
       await adminRouter.register(registerInstanceEmailDomainRouter, {
-        instanceEmailDomainService: instanceManagement.instanceEmailDomainService
+        instanceEmailDomains: domains.organizationsEe.emailDomainService
       });
       await adminRouter.register(registerInstanceOrganizationRouter, {
         instanceOrganizationService: instanceManagement.instanceOrganizationService

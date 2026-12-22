@@ -10,21 +10,17 @@ const DEFAULT_ORGANIZATION_NAME = "Admin Org";
 
 type TEntry = "console" | "bootstrap";
 
-type TPlan = {
-  email: string;
-  password: string;
-  firstName: string;
-  lastName: string | undefined;
-  organizationName: string;
-  setupToken: string | undefined;
-};
-
 // How a fresh instance gets its first admin and organization. The setup page and the bootstrap endpoint (`infisical
 // bootstrap`) run the same flow; what differs between them is answered here.
 export class InstanceSetupPlan {
   private constructor(
     private readonly entry: TEntry,
-    private readonly plan: TPlan
+    readonly email: string,
+    readonly password: string,
+    readonly firstName: string,
+    readonly lastName: string | undefined,
+    readonly organizationName: string,
+    readonly setupToken: string | undefined
   ) {}
 
   // The setup page: a person names themselves and is signed in afterwards.
@@ -46,14 +42,15 @@ export class InstanceSetupPlan {
     defaultOrganizationName?: string;
     setupToken?: string;
   }): InstanceSetupPlan {
-    return new InstanceSetupPlan("console", {
-      email: InstanceSetupPlan.normalizeEmail(email),
+    return new InstanceSetupPlan(
+      "console",
+      InstanceSetupPlan.normalizeEmail(email),
       password,
       firstName,
       lastName,
-      organizationName: organizationName ?? defaultOrganizationName ?? DEFAULT_ORGANIZATION_NAME,
+      organizationName ?? defaultOrganizationName ?? DEFAULT_ORGANIZATION_NAME,
       setupToken
-    });
+    );
   }
 
   // The bootstrap endpoint: automation gets an admin machine identity and its token to keep configuring with.
@@ -68,42 +65,19 @@ export class InstanceSetupPlan {
     organizationName?: string;
     setupToken?: string;
   }): InstanceSetupPlan {
-    return new InstanceSetupPlan("bootstrap", {
-      email: InstanceSetupPlan.normalizeEmail(email),
+    return new InstanceSetupPlan(
+      "bootstrap",
+      InstanceSetupPlan.normalizeEmail(email),
       password,
-      firstName: "Admin",
-      lastName: "User",
-      organizationName: organizationName ?? DEFAULT_ORGANIZATION_NAME,
+      "Admin",
+      "User",
+      organizationName ?? DEFAULT_ORGANIZATION_NAME,
       setupToken
-    });
+    );
   }
 
   private static normalizeEmail(email: string): string {
     return email.trim().toLowerCase();
-  }
-
-  get email(): string {
-    return this.plan.email;
-  }
-
-  get password(): string {
-    return this.plan.password;
-  }
-
-  get firstName(): string {
-    return this.plan.firstName;
-  }
-
-  get lastName(): string | undefined {
-    return this.plan.lastName;
-  }
-
-  get organizationName(): string {
-    return this.plan.organizationName;
-  }
-
-  get setupToken(): string | undefined {
-    return this.plan.setupToken;
   }
 
   get createsAdminIdentity(): boolean {

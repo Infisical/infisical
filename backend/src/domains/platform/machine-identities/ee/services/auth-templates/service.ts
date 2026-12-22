@@ -156,7 +156,7 @@ export class AuthTemplateService implements TAuthTemplateService {
     private readonly projectPermissionService: Pick<TProjectPermissionService, "getGrantPermissions">,
     private readonly folderGrantPermissions: TFolderGrantPermissions,
     private readonly actorGrantsService: Pick<TActorGrantsService, "getActorGrants">,
-    private readonly instanceConfigService: Pick<TInstanceConfigService, "getSettings">,
+    private readonly instanceConfigService: Pick<TInstanceConfigService, "findInstanceAdminIdentityIds">,
     private readonly licenseService: Pick<TLicenseService, "getPlan" | "getResourceLimits">,
     private readonly kmsDataKeyService: Pick<TKmsDataKeyService, "createCipherPairWithDataKey">,
     private readonly gatewayReadService: Pick<TGatewayReadService, "findGatewayById" | "findPoolById">,
@@ -584,8 +584,12 @@ export class AuthTemplateService implements TAuthTemplateService {
     linkedIdentities: TAuthTemplateUsage[];
   }): Promise<void> {
     if (linkedIdentities.length > 0 && !InstanceAdminAccess.of(actor.principal).isHeld) {
-      const { adminIdentityIds } = await this.instanceConfigService.getSettings();
-      const adminIdentity = linkedIdentities.find(({ identityId }) => adminIdentityIds?.includes(identityId));
+      const adminIds = new Set(
+        await this.instanceConfigService.findInstanceAdminIdentityIds(
+          linkedIdentities.map(({ identityId }) => identityId)
+        )
+      );
+      const adminIdentity = linkedIdentities.find(({ identityId }) => adminIds.has(identityId));
       if (adminIdentity) {
         throw new PermissionDeniedError({
           message: `Auth template '${template.name}' is linked to server admin identity '${adminIdentity.identityName}'. Ask a server admin to update it, or unlink the identity from the template first.`

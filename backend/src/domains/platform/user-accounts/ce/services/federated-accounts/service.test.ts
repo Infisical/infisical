@@ -88,16 +88,16 @@ const aliasedUser = (
 };
 
 describe("FederatedAccountService.findSignInMethods", () => {
-  test("should return the user's auth methods and the SSO providers they hold an alias for", async () => {
+  test("should return the login methods of the user's auth methods and SSO aliases, not of a SAML auth method", async () => {
     // Setup
     const accounts = arrange();
-    const { user } = aliasedUser(accounts, { user: { authMethods: ["email"] } });
+    const { user } = aliasedUser(accounts, { user: { authMethods: ["email", "okta-saml"] } });
 
     // Action
     const signIn = await accounts.federatedAccountService.findSignInMethods(user.id);
 
     // Assert
-    expect(signIn).toEqual({ authMethods: ["email"], hasSamlAlias: false, hasOidcAlias: true });
+    expect(signIn).toEqual(["email", "oidc"]);
   });
 
   test("should return null for a user that does not exist", async () => {

@@ -802,7 +802,6 @@ export const createDomains = async (deps: TDomainDeps) => {
     identityService: machineIdentities.identityService,
     organizationsService,
     licenseService: license.licenseService,
-    instanceEmailDomains: organizationsEe.emailDomainService,
     serverAdminService: userAccounts.serverAdminService,
     credentialService: userAccounts.credentialService,
     sessionIssuanceService: userAccounts.sessionIssuanceService,

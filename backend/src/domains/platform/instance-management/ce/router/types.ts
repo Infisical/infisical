@@ -3,7 +3,7 @@ import { TInstanceConfigService } from "@app/domains/platform/instance-config-co
 import { TKmsRootKeyService } from "@app/domains/platform/kms-core/ce/module";
 
 import { TCacheInvalidationService } from "../services/cache-invalidation/service";
-import { TInstanceEmailDomainService } from "../services/instance-email-domains/service";
+import { TInstanceEmailDomains } from "../services/dependencies";
 import { TInstanceEncryptionService } from "../services/instance-encryption/service";
 import { TInstanceIdentityService } from "../services/instance-identities/service";
 import { TInstanceOrganizationService } from "../services/instance-organizations/service";
@@ -17,7 +17,7 @@ export type TInstanceSettingsRouterDeps = {
 
 export type TInstanceIdentityRouterDeps = { instanceIdentityService: TInstanceIdentityService };
 
-export type TInstanceEmailDomainRouterDeps = { instanceEmailDomainService: TInstanceEmailDomainService };
+export type TInstanceEmailDomainRouterDeps = { instanceEmailDomains: TInstanceEmailDomains };
 
 export type TInstanceCacheRouterDeps = {
   cacheInvalidationService: TCacheInvalidationService;

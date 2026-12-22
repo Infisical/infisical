@@ -69,6 +69,8 @@ export type TInstanceConfigService = {
   getLoginPolicy(): Promise<LoginPolicy>;
   getSignUpPolicy(): Promise<SignUpPolicy>;
   isInstanceAdminIdentity(identityId: string): Promise<boolean>;
+  // Which of these identities are instance admins, from one read of the config.
+  findInstanceAdminIdentityIds(identityIds: string[]): Promise<string[]>;
   // Refuses a caller who is not an instance admin changing an instance admin identity, its auth methods or its
   // credentials.
   assertMayModifyIdentity(principal: TPrincipal, identityId: string): Promise<void>;
@@ -119,6 +121,11 @@ export class InstanceConfigService implements TInstanceConfigService {
   async isInstanceAdminIdentity(identityId: string): Promise<boolean> {
     const config = await this.readConfig();
     return config.isAdminIdentity(identityId);
+  }
+
+  async findInstanceAdminIdentityIds(identityIds: string[]): Promise<string[]> {
+    const config = await this.readConfig();
+    return identityIds.filter((identityId) => config.isAdminIdentity(identityId));
   }
 
   async assertMayModifyIdentity(principal: TPrincipal, identityId: string): Promise<void> {

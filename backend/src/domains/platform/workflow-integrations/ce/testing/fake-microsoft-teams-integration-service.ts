@@ -1,10 +1,10 @@
-import { TMicrosoftTeamsIntegrationService } from "@app/domains/platform/workflow-integrations/ce/module";
+import { TMicrosoftTeamsIntegrationService } from "../services/microsoft-teams-integration/service";
 
 const notFaked = (method: string) => async (): Promise<never> => {
   throw new Error(`FakeMicrosoftTeamsIntegrationService does not fake ${method}`);
 };
 
-// Records the bot rebuilds the instance settings ask for. Nothing else of the service is faked.
+// Records the bot rebuilds a caller asks for. Nothing else of the service is faked.
 export class FakeMicrosoftTeamsIntegrationService implements TMicrosoftTeamsIntegrationService {
   readonly rebuilds: { appId: string; clientSecret: string; configUpdatedAt: Date }[] = [];
 

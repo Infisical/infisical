@@ -73,6 +73,8 @@ export class FakeInstanceConfigService implements TInstanceConfigService {
 
   isInstanceAdminIdentity = (identityId: string) => this.service.isInstanceAdminIdentity(identityId);
 
+  findInstanceAdminIdentityIds = (identityIds: string[]) => this.service.findInstanceAdminIdentityIds(identityIds);
+
   assertMayModifyIdentity = (principal: TPrincipal, identityId: string) =>
     this.service.assertMayModifyIdentity(principal, identityId);
 

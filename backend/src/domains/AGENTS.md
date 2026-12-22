@@ -332,8 +332,9 @@ the event has to commit or roll back with the write it describes. Emitting after
 whenever the pod dies in between.
 
 - `eventEmitterService.within(tx)` returns `TEventEmitterTransaction`, which can only `emit`. Call it inside your `run` with
-  the `tx` you were handed. This, Resource Auth's and Machine Identities' `within(tx)` and the identity writes' joins
-  (below) are the only cases where `tx` goes to another domain and a method of another domain runs inside `run`.
+  the `tx` you were handed. This, Resource Auth's and Machine Identities' `within(tx)`, the identity writes' joins and
+  instance setup (below) are the only cases where `tx` goes to another domain and a method of another domain runs
+  inside `run`.
 - It costs one insert on your connection: no lock, no read, no network call, and nothing waits on another
   domain's rows. Validation runs in memory before it.
 - A malformed event throws and fails your transaction, on purpose. So does a failed insert: don't catch either,
@@ -376,6 +377,22 @@ identity's alerts (`alertLifecycleService.within(tx).deleteAlertsForDeletedResou
 no foreign key and a rolled-back delete must keep them. The v1 create also counts the seat limit under
 `organizationsService.within(tx).lockAndCountBillableOrgActors`. These run in `IdentityLifecycle`
 (`ce/services/helpers/identity-lifecycle.ts`); no other Machine Identities code hands its `tx` to another domain.
+
+### Instance setup shares one transaction
+
+Setting a fresh instance up, and the admin console creating an organization with its admins, are the two flows where
+Instance Management hands one `tx` to several domains. Either the instance has its admin, organization and admin
+identity or it has none of them: a half-finished setup leaves an instance nobody can sign in to or set up again.
+
+- `instanceSetupService.within(tx)` passes the `tx` to Instance Config Core (`claimSetup`, `completeSetup`), User
+  Accounts (`serverAdminService.within(tx).createFirstAdmin`), Machine Identities (`createIdentity`, `attachTokenAuth`)
+  and Organizations (`addMember`). `instanceOrganizationService.within(tx).inviteAdmins` passes it to User Accounts
+  (`findOrCreateInvitees`) and Organizations.
+- The legacy orchestrators in `src/services/instance-management/` own the transaction, because creating the
+  organization is still legacy code. Hash the password and read the plan before it; sync seats, mail and sign in
+  after the commit.
+- This is not a precedent. Setup runs once per instance and the org create is an instance admin action, so neither
+  competes for the pool. A flow users run takes the "Across domains" route.
 
 ### Actors
 

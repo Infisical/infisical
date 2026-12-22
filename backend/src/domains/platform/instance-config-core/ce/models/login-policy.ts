@@ -1,5 +1,4 @@
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { AuthMethod } from "@app/lib/auth/actor-types";
 
 import { DefaultAuthOrg, TDefaultAuthOrgRecord } from "./default-auth-org";
 
@@ -14,22 +13,6 @@ export enum LoginMethod {
 }
 
 const LOGIN_METHODS: readonly string[] = Object.values(LoginMethod);
-
-// SAML and OIDC are missing on purpose: those logins are not stored in a user's auth methods, only as an alias.
-const OWN_AUTH_METHOD: Partial<Record<LoginMethod, AuthMethod>> = {
-  [LoginMethod.EMAIL]: AuthMethod.EMAIL,
-  [LoginMethod.GOOGLE]: AuthMethod.GOOGLE,
-  [LoginMethod.GITLAB]: AuthMethod.GITLAB,
-  [LoginMethod.GITHUB]: AuthMethod.GITHUB,
-  [LoginMethod.LDAP]: AuthMethod.LDAP
-};
-
-// What one account can sign in with.
-export type TSignInMethods = {
-  authMethods: readonly string[];
-  hasSamlAlias: boolean;
-  hasOidcAlias: boolean;
-};
 
 // Field names match the super_admin row, so restore() takes the row as it is.
 export type TLoginPolicyRecord = TDefaultAuthOrgRecord & {
@@ -46,15 +29,10 @@ export class LoginPolicy {
     private readonly defaultAuthOrg: DefaultAuthOrg
   ) {}
 
-  // Refuses a set of login methods that would leave the admin changing them unable to sign in again.
-  static assertKeepsAccess(methods: readonly LoginMethod[], signIn: TSignInMethods): void {
-    const keepsAccess = methods.some((method) => {
-      if (method === LoginMethod.SAML) return signIn.hasSamlAlias;
-      if (method === LoginMethod.OIDC) return signIn.hasOidcAlias;
-      const authMethod = OWN_AUTH_METHOD[method];
-      return authMethod !== undefined && signIn.authMethods.includes(authMethod);
-    });
-    if (!keepsAccess) {
+  // Refuses a set of login methods that would leave the admin changing them, who signs in with `heldByAdmin`, unable
+  // to sign in again.
+  static assertKeepsAccess(methods: readonly LoginMethod[], heldByAdmin: readonly LoginMethod[]): void {
+    if (!methods.some((method) => heldByAdmin.includes(method))) {
       throw new RuleViolationError({
         name: "SUPER_ADMIN_AUTH_METHOD_LOCKOUT",
         message: "You must configure at least one auth method to prevent account lockout"

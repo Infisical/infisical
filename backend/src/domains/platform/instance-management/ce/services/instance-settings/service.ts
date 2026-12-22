@@ -32,8 +32,8 @@ export class InstanceSettingsService implements TInstanceSettingsService {
   }): Promise<TInstanceConfigSettings> {
     // A machine identity admin signs in with none of the login methods, so there is nothing to lock it out of.
     if (patch.enabledLoginMethods && actor.principal.type === ActorType.USER) {
-      const signInMethods = await this.federatedAccountService.findSignInMethods(actor.principal.id);
-      if (signInMethods) LoginPolicy.assertKeepsAccess(patch.enabledLoginMethods, signInMethods);
+      const heldByAdmin = await this.federatedAccountService.findSignInMethods(actor.principal.id);
+      if (heldByAdmin) LoginPolicy.assertKeepsAccess(patch.enabledLoginMethods, heldByAdmin);
     }
 
     const settings = await this.instanceConfigService.updateConfig(patch);
