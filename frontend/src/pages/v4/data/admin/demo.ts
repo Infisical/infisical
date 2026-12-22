@@ -4,7 +4,7 @@ import {
   type AdminEmailDomain,
   type AdminIntegrationsConfig,
   LoginMethod,
-  type OrganizationWithProjects,
+  type AdminOrganizationMember,
   RootKeyEncryptionStrategy,
   SuperAdminErrorCode,
   type TEncryptionKeyRotation,
@@ -231,7 +231,12 @@ const project = (id: string, name: string, createdAt: string) => ({
 const initialUsers = users.get();
 const userById = (id: string) => initialUsers.find((entry) => entry.id === id)!;
 
-const organizations = createFixtureStore<OrganizationWithProjects[]>([
+type DemoOrganization = Organization & {
+  members: AdminOrganizationMember[];
+  projects: ReturnType<typeof project>[];
+};
+
+const organizations = createFixtureStore<DemoOrganization[]>([
   {
     ...organization(V4_DEMO_ORG_ID, "Acme Corp", "acme-corp", "2024-03-14T09:00:00Z"),
     members: [
@@ -530,8 +535,23 @@ export const adminDemo: AdminAdapter = {
       .use()
       .filter((entry) => matches(filters.searchTerm, entry.name, entry.slug));
     const { items, totalCount } = slicePage(all, filters);
-    return ok({ organizations: items, totalCount });
+    return ok({
+      organizations: items.map((entry) => ({
+        id: entry.id,
+        name: entry.name,
+        slug: entry.slug,
+        memberCount: entry.members.length,
+        projectCount: entry.projects.length,
+        hasAcceptedAdmin: entry.members.some(
+          (item) => item.role === "admin" && item.status === OrgMembershipStatus.Accepted
+        ),
+        isMember: entry.members.some((item) => item.user.id === "u-sarah")
+      })),
+      totalCount
+    });
   },
+  useOrganizationMembers: (organizationId) =>
+    ok(organizations.use().find((entry) => entry.id === organizationId)?.members ?? []),
   useCreateOrganization: fixtureMutation(({ name }) => {
     const created = organization(
       crypto.randomUUID(),

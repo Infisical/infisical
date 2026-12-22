@@ -6,7 +6,7 @@ import { AuthMode } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { InternalServerError } from "@app/lib/errors";
 import { PasswordPolicySchema } from "@app/lib/validator/password-policy";
-import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
+import { writeLimit } from "@app/server/config/rateLimiter";
 import { addAuthOriginDomainCookie, setRefreshTokenCookie } from "@app/server/lib/cookie";
 import { GenericResourceNameSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
@@ -71,60 +71,6 @@ const recordInstanceSetup = async (
 };
 
 export const registerAdminRouter = async (server: FastifyZodProvider) => {
-  server.route({
-    method: "GET",
-    url: "/organization-management/organizations",
-    config: {
-      rateLimit: readLimit
-    },
-    schema: {
-      operationId: "listAdminOrganizations",
-      querystring: z.object({
-        searchTerm: z.string().default(""),
-        offset: z.coerce.number().default(0),
-        limit: z.coerce.number().max(100).default(20)
-      }),
-      response: {
-        200: z.object({
-          organizations: OrganizationsSchema.extend({
-            members: z
-              .object({
-                user: z.object({
-                  id: z.string(),
-                  email: z.string().nullish(),
-                  username: z.string(),
-                  firstName: z.string().nullish(),
-                  lastName: z.string().nullish()
-                }),
-                membershipId: z.string(),
-                role: z.string(),
-                roleId: z.string().nullish(),
-                status: z.string().nullish()
-              })
-              .array(),
-            projects: z
-              .object({
-                name: z.string(),
-                id: z.string(),
-                slug: z.string(),
-                createdAt: z.date()
-              })
-              .array()
-          }).array(),
-          total: z.number()
-        })
-      }
-    },
-    onRequest: verifyInstanceAdmin([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
-    handler: async (req) => {
-      const result = await server.services.instanceOrganization.listOrganizations({
-        ...req.query
-      });
-
-      return result;
-    }
-  });
-
   server.route({
     method: "DELETE",
     url: "/organization-management/organizations/:organizationId/memberships/:membershipId",

@@ -1812,6 +1812,43 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
     });
   });
 
+  describe(`MembershipStore.countUserMembersInOrgs contract (${name})`, () => {
+    test("should count each org's user rows whatever their status, and leave out an org without one", async () => {
+      // Setup
+      const { seed, membershipStore, newOrg, newUser, newIdentity } = await arrange();
+      const [org, otherOrg, empty, unasked] = [await newOrg(), await newOrg(), await newOrg(), await newOrg()];
+      const group = await seed.group({ orgId: org });
+      const memberships: Parameters<typeof seed.membership>[0][] = [
+        { orgId: org, actor: { userId: await newUser() }, status: OrgMembershipStatus.Accepted },
+        { orgId: org, actor: { userId: await newUser() }, status: OrgMembershipStatus.Invited },
+        { orgId: org, actor: { userId: await newUser() }, status: OrgMembershipStatus.Accepted, isActive: false },
+        { orgId: org, actor: { identityId: await newIdentity(org) } },
+        { orgId: org, actor: { groupId: group.id } },
+        { orgId: otherOrg, actor: { userId: await newUser() }, status: OrgMembershipStatus.Accepted },
+        { orgId: empty, actor: { identityId: await newIdentity(empty) } },
+        { orgId: unasked, actor: { userId: await newUser() }, status: OrgMembershipStatus.Accepted }
+      ].map((input) => ({ scope: AccessScope.Organization, ...input }));
+      for (const input of memberships) {
+        // eslint-disable-next-line no-await-in-loop
+        await seed.membership(input);
+      }
+
+      // Action
+      const counts = await membershipStore.countUserMembersInOrgs([org, otherOrg, empty]);
+      const none = await membershipStore.countUserMembersInOrgs([]);
+
+      // Assert
+      expect(counts).toHaveLength(2);
+      expect(counts).toEqual(
+        expect.arrayContaining([
+          { orgId: org, count: 3 },
+          { orgId: otherOrg, count: 1 }
+        ])
+      );
+      expect(none).toEqual([]);
+    });
+  });
+
   describe(`MembershipStore.countAcceptedUserOrgs contract (${name})`, () => {
     test("should count the listed orgs where the user's own org row is accepted and active", async () => {
       // Setup

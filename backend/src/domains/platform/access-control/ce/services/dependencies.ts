@@ -52,6 +52,8 @@ export type TGrantScope = TMembershipScope;
 // Held directly or through one of the actor's groups.
 export type TOrgRoleAssignee = { orgId: string; userId: string };
 
+export type TOrgUserMemberCount = { orgId: string; count: number };
+
 export type TActorMembership = { actor: TPrincipalActor; membership: Membership };
 
 export type { TRoleOwner };
@@ -238,6 +240,9 @@ export type TMembershipStore = {
     input: { orgIds: string[]; role: string },
     options?: TReadOptions
   ): Promise<TOrgRoleAssignee[]>;
+  // Users with an org row of their own in each org, whatever its status, ghosts included. An org with none gets no
+  // entry.
+  countUserMembersInOrgs(orgIds: string[], options?: TReadOptions): Promise<TOrgUserMemberCount[]>;
   // Users whose own org row in the org is accepted and active.
   countAcceptedUserMembers(orgId: string, options?: TReadOptions): Promise<number>;
   pageAcceptedUserMemberIds(input: TUserIdPage & { orgId: string }, options?: TReadOptions): Promise<string[]>;

@@ -9,6 +9,7 @@ import { sanitizeSqlLikeString } from "@app/lib/fn";
 import { Project } from "../models/project";
 import {
   TDeletedProjectView,
+  TOrgProjectCount,
   TOrgProjectPage,
   TProjectName,
   TProjectSearch,
@@ -62,6 +63,22 @@ const toDeletedBy = (row: TDeletedProjectRow): TDeletedProjectView["deletedBy"] 
 // Reads tables a future domain will own; see ../../AGENTS.md.
 export class ProjectStore implements TProjectStore {
   constructor(private readonly connection: TStoreConnection) {}
+
+  async countOrgProjects(orgIds: string[], options?: TReadOptions): Promise<TOrgProjectCount[]> {
+    if (!orgIds.length) return [];
+    try {
+      const knex = this.connection.reader(options);
+      const rows = (await knex(TableName.Project)
+        .where(inList(knex, "orgId", orgIds, "uuid"))
+        .whereNull("deleteAfter")
+        .groupBy("orgId")
+        .select("orgId")
+        .count("*", { as: "count" })) as { orgId: string; count: string | number }[];
+      return rows.map((row) => ({ orgId: row.orgId, count: toCount(row.count) }));
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Count org projects" });
+    }
+  }
 
   async countWorkspaces(orgId: string, options?: TReadOptions): Promise<number> {
     try {

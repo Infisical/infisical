@@ -147,7 +147,8 @@ permission from what Access Control returns.
 - **Membership reads other domains compose with** instead of joining `memberships`: `listOrgMembershipsReaching`
   (every org row an actor holds, directly or through a group; Organizations' org lists, MFA orgs and sub-org
   `accessibleTo`), `pageSignInUserIds` and `listOrgsWhereUserIsLastRoleHolder` (User Accounts' deletion rules),
-  `countAcceptedUserMembers` and `pageAcceptedUserMemberIds` (the activation banner),
+  `countAcceptedUserMembers` and `pageAcceptedUserMemberIds` (the activation banner), `countUserMembersInOrgs` (every
+  user row per org for a page of orgs; the admin console's org list),
   `listUserRoleAssignmentsInOrgs` (the users holding a role on their own org row; Federation's SCIM token expiry
   notices and Gateway's offline gateway and relay alerts), `findUsersWithActiveOrgMembership` (`findOrgsWithActiveMembership`'s rule for one org and a page of users;
   the OAuth Server's MCP connections), and in a caller's transaction

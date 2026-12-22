@@ -35,8 +35,7 @@ const arrange = () => {
       const result = await cb(tx);
       steps.push("commit");
       return result;
-    }),
-    findOrganizationsByFilter: vi.fn().mockResolvedValue({ organizations: [], total: 0 })
+    })
   };
   const membershipUserDAL = { findOne: vi.fn() };
   const membershipRoleDAL = { findOne: vi.fn() };
@@ -90,19 +89,6 @@ test("creating an organization opens no transaction when it is refused", async (
 
   await expect(result).rejects.toThrow("not supported for cloud instances");
   expect(orgDAL.transaction).not.toHaveBeenCalled();
-});
-
-test("listing organizations sorts by name", async () => {
-  const { service, orgDAL } = arrange();
-
-  await service.listOrganizations({ offset: 20, limit: 10, searchTerm: "ac" });
-
-  expect(orgDAL.findOrganizationsByFilter).toHaveBeenCalledWith({
-    offset: 20,
-    limit: 10,
-    searchTerm: "ac",
-    sortBy: "name"
-  });
 });
 
 test("an admin cannot remove their own membership from the admin console", async () => {

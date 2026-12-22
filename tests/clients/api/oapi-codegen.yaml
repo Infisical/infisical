@@ -730,6 +730,7 @@ output-options:
     - googleLoginCallback
     - listAdminEmailDomains
     - listAdminIdentities
+    - listAdminOrganizationMembers
     - listAdminOrganizations
     - listAdminUsers
     - resendAdminOrganizationInvite

@@ -38,6 +38,7 @@ import {
   TProjectResourceActors,
   TReachableProjectsPage,
   TOrgRoleAssignee,
+  TOrgUserMemberCount,
   TReachingOrgMembership,
   TRoleHolderRule,
   TUserOrgMembership
@@ -929,6 +930,23 @@ export class MembershipStore implements TMembershipStore {
         )) as TOrgRoleAssignee[];
     } catch (error) {
       throw new DatabaseError({ error, name: "List user role assignments in orgs" });
+    }
+  }
+
+  async countUserMembersInOrgs(orgIds: string[], options?: TReadOptions): Promise<TOrgUserMemberCount[]> {
+    if (!orgIds.length) return [];
+    try {
+      const knex = this.connection.reader(options);
+      const rows = (await knex(TableName.Membership)
+        .where("scope", AccessScope.Organization)
+        .where(inList(knex, "scopeOrgId", orgIds, "uuid"))
+        .whereNotNull("actorUserId")
+        .groupBy("scopeOrgId")
+        .select(knex.ref("scopeOrgId").as("orgId"))
+        .count("*", { as: "count" })) as { orgId: string; count: string | number }[];
+      return rows.map((row) => ({ orgId: row.orgId, count: toCount(row.count) }));
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Count user members in orgs" });
     }
   }
 

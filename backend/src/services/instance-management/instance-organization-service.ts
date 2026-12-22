@@ -30,8 +30,8 @@ type TInstanceOrganizationServiceFactoryDep = {
 
 export type TInstanceOrganizationServiceFactory = ReturnType<typeof instanceOrganizationServiceFactory>;
 
-// Admin console org flows that still run on legacy code: the list query spans tables several domains own, org create
-// bootstraps products, and member removal revokes project access. Instance Management owns the create's rules.
+// Admin console org flows that still run on legacy code: org create bootstraps products, and member removal revokes
+// project access. Instance Management owns the create's rules.
 export const instanceOrganizationServiceFactory = ({
   instanceOrganizationService,
   orgService,
@@ -44,9 +44,6 @@ export const instanceOrganizationServiceFactory = ({
   usageMeteringService,
   auditLogService
 }: TInstanceOrganizationServiceFactoryDep) => {
-  const listOrganizations = ({ offset, limit, searchTerm }: { offset: number; limit: number; searchTerm: string }) =>
-    orgDAL.findOrganizationsByFilter({ offset, searchTerm, sortBy: "name", limit });
-
   const createOrganization = async ({
     name,
     inviteAdminEmails,
@@ -119,5 +116,5 @@ export const instanceOrganizationServiceFactory = ({
     return { ...organizationMembership, role: membershipRole.role, orgId: organizationId };
   };
 
-  return { listOrganizations, createOrganization, removeMember };
+  return { createOrganization, removeMember };
 };

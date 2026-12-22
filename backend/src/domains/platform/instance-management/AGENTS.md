@@ -42,6 +42,9 @@ If another domain needs something, put it in the owner, not here.
   session. Never branch on which route called, add the difference to the plan.
 - **Organizations (`instanceOrganizationService`).** `joinOrganization` runs here end to end. Org create is split
   into `authorizeCreate`, `within(tx).inviteAdmins` and `finishCreate` (seat sync and mails, after the commit).
+  `listOrganizations` returns counts and flags per org, never member or project rows: it pages root orgs through
+  Organizations and asks Access Control, Projects and User Accounts about that page in a fixed number of queries. Keep
+  it that way and put anything per member in `listOrganizationMembers`, which reads one org.
 - **Operations (`router/operations-router.ts`).** The offline usage report and `scheduledJobService.runNow`, which
   needs `ALLOW_CRON_JOB_TRIGGER`. The usage report, invitation resend and update check are ports filled at mount,
   because their services are built after `createDomains`.
@@ -51,7 +54,7 @@ If another domain needs something, put it in the owner, not here.
 
 ## Legacy orchestrators
 
-`src/services/instance-management/` has `instance-setup-service.ts`, `instance-organization-service.ts` (list, create,
+`src/services/instance-management/` has `instance-setup-service.ts`, `instance-organization-service.ts` (create,
 remove member) and `instance-user-service.ts` (delete users). Each one only holds a transaction around legacy code
 (`orgService.createOrganization`, `deleteOrgMembershipsFn`, `deleteUsersInTransaction`). Setup and org create hand
 that one `tx` to several domains, see "Instance setup shares one transaction" in `src/domains/AGENTS.md`. Move a flow

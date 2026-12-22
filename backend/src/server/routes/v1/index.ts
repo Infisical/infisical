@@ -248,7 +248,7 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
       await adminRouter.register(registerInstanceSettingsRouter, {
         instanceSettingsService: instanceManagement.instanceSettingsService,
         instanceConfigService: domains.instanceConfigCore.instanceConfigService,
-        updateCheck: server.services.updateCheck
+        updateCheck: { getAvailableUpdateVersion: () => server.services.updateCheck.getAvailableUpdateVersion() }
       });
       await adminRouter.register(registerInstanceIdentityRouter, {
         instanceIdentityService: instanceManagement.instanceIdentityService
@@ -261,7 +261,7 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
         invitationResends: domains.orgManagement.invitationResendService
       });
       await adminRouter.register(registerInstanceOperationsRouter, {
-        usageReports: server.services.offlineUsageReport,
+        usageReports: { generateUsageReportCSV: () => server.services.offlineUsageReport.generateUsageReportCSV() },
         scheduledJobService: instanceManagement.scheduledJobService
       });
       await adminRouter.register(registerInstanceEncryptionRouter, {

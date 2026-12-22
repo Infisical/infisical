@@ -11,6 +11,7 @@ import { FakeUsageMeteringService } from "@app/domains/platform/license/ce/testi
 import { testFeatures } from "@app/domains/platform/license/ce/testing/test-features";
 import { actorOrg } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
 import { buildOrganizations } from "@app/domains/platform/organizations/ce/testing/build-organizations";
+import { FakeProjectsService } from "@app/domains/platform/projects/ce/testing/fake-projects-service";
 import { buildUserAccounts } from "@app/domains/platform/user-accounts/ce/testing/build-user-accounts";
 import { crypto } from "@app/lib/crypto/cryptography";
 
@@ -45,11 +46,13 @@ const arrange = ({ isCloud = false, isDevelopmentMode = false } = {}) => {
     licenseService
   });
   const usageMeteringService = new FakeUsageMeteringService();
+  const projectsService = new FakeProjectsService();
   const service = new InstanceOrganizationService(
     organizations.organizationsService!,
     organizations.orgUserMembershipService!,
     accessControl.membershipService,
     accounts.userService,
+    projectsService,
     accounts.inviteeAccountService,
     accounts.oneTimeTokenService,
     licenseService,
@@ -61,8 +64,175 @@ const arrange = ({ isCloud = false, isDevelopmentMode = false } = {}) => {
   organizations.organizationStore.add(org);
   const memberOf = (orgId: string, userId: string) =>
     accessControl.membershipService.getMember({ scope: AccessScope.Organization, orgId }, Actor.user(userId));
-  return { ...accounts, accessControl, licenseService, usageMeteringService, service, org, memberOf };
+  const addOrg = (name: string) => {
+    const added = actorOrg({ name });
+    organizations.organizationStore.add(added);
+    return added;
+  };
+  const addMember = async (
+    orgId: string,
+    user: Parameters<typeof accounts.userStore.add>[0],
+    { role = OrgMembershipRole.Member as string, status = OrgMembershipStatus.Accepted } = {}
+  ) => {
+    const added = accounts.userStore.add(user);
+    await organizations.orgUserMembershipService!.within(tx).addMember({
+      orgId,
+      actor: Actor.user(added.id),
+      roles: [{ role, isTemporary: false }],
+      customRoleIds: new Map(),
+      status
+    });
+    return added;
+  };
+  return {
+    ...accounts,
+    accessControl,
+    licenseService,
+    usageMeteringService,
+    projectsService,
+    service,
+    org,
+    memberOf,
+    addOrg,
+    addMember
+  };
 };
+
+describe("InstanceOrganizationService.listOrganizations", () => {
+  test("should page root orgs by name with their member and project counts", async () => {
+    // Setup
+    const { service, org, addOrg, addMember, projectsService } = arrange();
+    const beta = addOrg("Beta");
+    await addMember(org.id, { username: "ada@example.com" }, { role: OrgMembershipRole.Admin });
+    await addMember(org.id, { username: "bob@example.com" }, { status: OrgMembershipStatus.Invited });
+    projectsService.countOrgProjects = async () => [{ orgId: org.id, count: 4 }];
+
+    // Action
+    const page = await service.listOrganizations({ limit: 10, offset: 0 });
+    const second = await service.listOrganizations({ limit: 1, offset: 1 });
+
+    // Assert
+    expect(page).toEqual({
+      totalCount: 2,
+      organizations: [
+        {
+          id: org.id,
+          name: "Acme",
+          slug: `org-${org.id}`,
+          memberCount: 2,
+          projectCount: 4,
+          hasAcceptedAdmin: true,
+          isMember: false
+        },
+        {
+          id: beta.id,
+          name: "Beta",
+          slug: `org-${beta.id}`,
+          memberCount: 0,
+          projectCount: 0,
+          hasAcceptedAdmin: false,
+          isMember: false
+        }
+      ]
+    });
+    expect(second.organizations.map((listed) => listed.id)).toEqual([beta.id]);
+    expect(second.totalCount).toBe(2);
+  });
+
+  test("should not count a ghost user as a member or as the org's accepted admin", async () => {
+    // Setup
+    const { service, org, addMember } = arrange();
+    await addMember(org.id, { username: "sudo@infisical.com", isGhost: true }, { role: OrgMembershipRole.Admin });
+    await addMember(org.id, { username: "ada@example.com" });
+
+    // Action
+    const { organizations } = await service.listOrganizations({ limit: 10, offset: 0 });
+
+    // Assert
+    expect(organizations[0]).toMatchObject({ memberCount: 1, hasAcceptedAdmin: false });
+  });
+
+  test("should not treat an admin who has not accepted the invitation as an accepted admin", async () => {
+    // Setup
+    const { service, org, addMember } = arrange();
+    await addMember(
+      org.id,
+      { username: "ada@example.com" },
+      { role: OrgMembershipRole.Admin, status: OrgMembershipStatus.Invited }
+    );
+
+    // Action
+    const { organizations } = await service.listOrganizations({ limit: 10, offset: 0 });
+
+    // Assert
+    expect(organizations[0]).toMatchObject({ memberCount: 1, hasAcceptedAdmin: false });
+  });
+
+  test("should mark only the orgs the viewer is a member of", async () => {
+    // Setup
+    const { service, org, addOrg, addMember } = arrange();
+    const beta = addOrg("Beta");
+    const viewer = await addMember(beta.id, { username: "root@example.com", superAdmin: true });
+
+    // Action
+    const { organizations } = await service.listOrganizations({ limit: 10, offset: 0, viewerUserId: viewer.id });
+
+    // Assert
+    expect(organizations.map((listed) => [listed.id, listed.isMember])).toEqual([
+      [org.id, false],
+      [beta.id, true]
+    ]);
+  });
+});
+
+describe("InstanceOrganizationService.listOrganizationMembers", () => {
+  test("should list the org's user members with their role and status, ghosts left out", async () => {
+    // Setup
+    const { service, org, addOrg, addMember, memberOf } = arrange();
+    const ada = await addMember(
+      org.id,
+      { username: "ada@example.com", email: "ada@example.com", firstName: "Ada", lastName: "Lovelace" },
+      { role: OrgMembershipRole.Admin }
+    );
+    const bob = await addMember(org.id, { username: "bob@example.com" }, { status: OrgMembershipStatus.Invited });
+    await addMember(org.id, { username: "sudo@infisical.com", isGhost: true }, { role: OrgMembershipRole.Admin });
+    await addMember(addOrg("Beta").id, { username: "eve@example.com" });
+
+    // Action
+    const members = await service.listOrganizationMembers(org.id);
+
+    // Assert
+    expect(members).toHaveLength(2);
+    expect(members.find((member) => member.user.id === ada.id)).toEqual({
+      user: {
+        id: ada.id,
+        email: "ada@example.com",
+        username: "ada@example.com",
+        firstName: "Ada",
+        lastName: "Lovelace"
+      },
+      membershipId: (await memberOf(org.id, ada.id))?.id,
+      status: OrgMembershipStatus.Accepted,
+      role: OrgMembershipRole.Admin,
+      roleId: null
+    });
+    expect(members.find((member) => member.user.id === bob.id)).toMatchObject({
+      status: OrgMembershipStatus.Invited,
+      role: OrgMembershipRole.Member
+    });
+  });
+
+  test("should refuse an org that does not exist", async () => {
+    // Setup
+    const { service } = arrange();
+
+    // Action
+    const result = service.listOrganizationMembers(randomUUID());
+
+    // Assert
+    await expect(result).rejects.toThrow(EntityNotFoundError);
+  });
+});
 
 describe("InstanceOrganizationService.authorizeCreate", () => {
   test("should return the admins to invite, each address once", async () => {

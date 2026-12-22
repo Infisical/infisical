@@ -1,7 +1,6 @@
 package offline_test
 
 import (
-	"encoding/json"
 	"net/http"
 	"testing"
 
@@ -78,29 +77,23 @@ func TestSelfHostedAdmin_EncryptionStrategy(t *testing.T) {
 // admin lists it, or nil when there is no such org.
 func adminOrgMembers(t *testing.T, h *harness.Stack, name string) map[string]string {
 	t.Helper()
-	res, err := h.InstanceAdmin(t).API.ListAdminOrganizationsWithResponse(t.Context(), &api.ListAdminOrganizationsParams{SearchTerm: &name})
+	admin := h.InstanceAdmin(t).API
+	orgs, err := admin.ListAdminOrganizationsWithResponse(t.Context(), &api.ListAdminOrganizationsParams{SearchTerm: &name})
 	require.NoError(t, err)
-	require.Equalf(t, http.StatusOK, res.StatusCode(), "answered: %s", apierr.Body(res.Body))
-	var body struct {
-		Organizations []struct {
-			Name    string `json:"name"`
-			Members []struct {
-				User struct {
-					Email string `json:"email"`
-				} `json:"user"`
-				Role   string `json:"role"`
-				Status string `json:"status"`
-			} `json:"members"`
-		} `json:"organizations"`
-	}
-	require.NoError(t, json.Unmarshal(res.Body, &body))
-	for _, o := range body.Organizations {
+	require.Equalf(t, http.StatusOK, orgs.StatusCode(), "answered: %s", apierr.Body(orgs.Body))
+	for _, o := range orgs.JSON200.Organizations {
 		if o.Name != name {
 			continue
 		}
+		res, err := admin.ListAdminOrganizationMembersWithResponse(t.Context(), o.Id)
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusOK, res.StatusCode(), "answered: %s", apierr.Body(res.Body))
+		require.EqualValues(t, len(res.JSON200.Members), o.MemberCount)
 		out := map[string]string{}
-		for _, m := range o.Members {
-			out[m.User.Email] = m.Role + " " + m.Status
+		for _, m := range res.JSON200.Members {
+			require.NotNil(t, m.User.Email)
+			require.NotNil(t, m.Status)
+			out[*m.User.Email] = m.Role + " " + *m.Status
 		}
 		return out
 	}

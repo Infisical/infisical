@@ -10,6 +10,7 @@ import {
   TOrganizationsService,
   TOrgUserMembershipService
 } from "@app/domains/platform/organizations/ce/module";
+import { TProjectsService } from "@app/domains/platform/projects/ce/module";
 import {
   TInviteeAccountService,
   TokenType,
@@ -17,6 +18,7 @@ import {
   TUserService,
   User
 } from "@app/domains/platform/user-accounts/ce/module";
+import { ActorType } from "@app/lib/auth/actor-types";
 
 import { AdminOrganizationInvite } from "../../models/admin-organization-invite";
 
@@ -27,6 +29,15 @@ const adminRole = [{ role: OrgMembershipRole.Admin, isTemporary: false }];
 // Callers check the actor is an instance admin. Org create is still legacy code, so the legacy caller owns that
 // transaction: authorizeCreate first, within(tx).inviteAdmins after its org create, finishCreate after the commit.
 export type TInstanceOrganizationService = {
+  // A page of root orgs by name. search matches name or slug. isMember is about viewerUserId.
+  listOrganizations(input: {
+    search?: string;
+    limit: number;
+    offset: number;
+    viewerUserId?: string;
+  }): Promise<{ organizations: TAdminOrganization[]; totalCount: number }>;
+  // The org's own user members, ghosts left out.
+  listOrganizationMembers(orgId: string): Promise<TAdminOrganizationMember[]>;
   // Refuses on Infisical Cloud and when the instance has no seat left.
   authorizeCreate(input: { inviteAdminEmails: string[] }): Promise<AdminOrganizationInvite>;
   within(tx: TTransaction): TInstanceOrganizationTransaction;
@@ -47,12 +58,33 @@ export type TInstanceOrganizationTransaction = {
 
 export type TJoinedOrganization = Omit<TMembershipRecord, "roles"> & { role: string; orgId: string };
 
+// Counts cover the org itself, not its sub-orgs. Ghost users are never counted.
+export type TAdminOrganization = {
+  id: string;
+  name: string;
+  slug: string;
+  memberCount: number;
+  projectCount: number;
+  hasAcceptedAdmin: boolean;
+  isMember: boolean;
+};
+
+export type TAdminOrganizationMember = {
+  user: { id: string; email: string | null; username: string; firstName: string | null; lastName: string | null };
+  membershipId: string;
+  status: string | null;
+  // A custom role's name or a built-in role's slug. roleId is set for a custom role only.
+  role: string;
+  roleId: string | null;
+};
+
 export class InstanceOrganizationService implements TInstanceOrganizationService {
   constructor(
     private readonly organizationsService: TOrganizationsService,
     private readonly orgUserMembershipService: TOrgUserMembershipService,
     private readonly membershipService: TMembershipService,
     private readonly userService: TUserService,
+    private readonly projectsService: TProjectsService,
     private readonly inviteeAccountService: TInviteeAccountService,
     private readonly oneTimeTokenService: TOneTimeTokenService,
     private readonly licenseService: TLicenseService,
@@ -60,6 +92,92 @@ export class InstanceOrganizationService implements TInstanceOrganizationService
     private readonly mailer: TDomainMailer,
     private readonly config: TInstanceOrganizationConfig
   ) {}
+
+  async listOrganizations({
+    search,
+    limit,
+    offset,
+    viewerUserId
+  }: {
+    search?: string;
+    limit: number;
+    offset: number;
+    viewerUserId?: string;
+  }): Promise<{ organizations: TAdminOrganization[]; totalCount: number }> {
+    const { organizations, totalCount } = await this.organizationsService.listRootOrganizations({
+      search,
+      limit,
+      offset
+    });
+    const orgIds = organizations.map((org) => org.id);
+    const [memberCounts, admins, projectCounts, viewerMemberships] = await Promise.all([
+      this.membershipService.countUserMembersInOrgs(orgIds),
+      this.membershipService.listUserRoleAssignmentsInOrgs({ orgIds, role: OrgMembershipRole.Admin }),
+      this.projectsService.countOrgProjects(orgIds),
+      viewerUserId ? this.membershipService.listUserOrgMemberships(viewerUserId) : []
+    ]);
+    // listUsersByIds leaves ghosts out, so an admin it doesn't return is one.
+    const realAdminIds = new Set(
+      (await this.userService.listUsersByIds([...new Set(admins.map((admin) => admin.userId))])).map((user) => user.id)
+    );
+    const memberCountByOrg = new Map(memberCounts.map((row) => [row.orgId, row.count]));
+    const projectCountByOrg = new Map(projectCounts.map((row) => [row.orgId, row.count]));
+    const viewerOrgIds = new Set(viewerMemberships.map((membership) => membership.orgId));
+
+    return {
+      totalCount,
+      organizations: organizations.map((org) => {
+        const adminIds = new Set(admins.filter((admin) => admin.orgId === org.id).map((admin) => admin.userId));
+        const ghostCount = [...adminIds].filter((userId) => !realAdminIds.has(userId)).length;
+        return {
+          id: org.id,
+          name: org.name,
+          slug: org.slug,
+          // A ghost user is always an accepted admin of its org, so the admins hold every ghost to leave out.
+          memberCount: Math.max((memberCountByOrg.get(org.id) ?? 0) - ghostCount, 0),
+          projectCount: projectCountByOrg.get(org.id) ?? 0,
+          hasAcceptedAdmin: adminIds.size > ghostCount,
+          isMember: viewerOrgIds.has(org.id)
+        };
+      })
+    };
+  }
+
+  async listOrganizationMembers(orgId: string): Promise<TAdminOrganizationMember[]> {
+    const org = await this.organizationsService.findRootOrganization(orgId);
+    if (!org) throw new EntityNotFoundError({ message: `Could not find organization with ID "${orgId}"` });
+
+    const memberships = await this.membershipService.listMembers(
+      { scope: AccessScope.Organization, orgId },
+      { actorType: ActorType.USER }
+    );
+    const users = new Map(
+      (await this.userService.listUsersByIds(memberships.map((membership) => membership.actor.id))).map((user) => [
+        user.id,
+        user
+      ])
+    );
+    return memberships.flatMap((membership) => {
+      const user = users.get(membership.actor.id);
+      if (!user) return [];
+      const [role] = membership.roles;
+      return [
+        {
+          user: {
+            id: user.id,
+            email: user.email,
+            username: user.username,
+            firstName: user.firstName,
+            lastName: user.lastName
+          },
+          membershipId: membership.id,
+          status: membership.status,
+          role: role?.displayName ?? OrgMembershipRole.NoAccess,
+          roleId: role?.customRoleId ?? null
+        }
+      ];
+    });
+  }
 
   async authorizeCreate({ inviteAdminEmails }: { inviteAdminEmails: string[] }): Promise<AdminOrganizationInvite> {
     if (this.config.isCloud && !this.config.isDevelopmentMode) {

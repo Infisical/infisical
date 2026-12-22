@@ -7,6 +7,7 @@ import { TKmsRootKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import { TOrganizationsService, TOrgUserMembershipService } from "@app/domains/platform/organizations/ce/module";
+import { TProjectsService } from "@app/domains/platform/projects/ce/module";
 import {
   TCredentialService,
   TFederatedAccountService,
@@ -67,6 +68,7 @@ export type TInstanceManagementDeps = {
   microsoftTeamsIntegrationService: TMicrosoftTeamsIntegrationService;
   identityService: TIdentityService;
   organizationsService: TOrganizationsService;
+  projectsService: TProjectsService;
   licenseService: TLicenseService;
   serverAdminService: TServerAdminService;
   credentialService: TCredentialService;
@@ -132,6 +134,7 @@ export class InstanceManagementModule {
       deps.orgUserMembershipService,
       deps.membershipService,
       deps.userService,
+      deps.projectsService,
       deps.inviteeAccountService,
       deps.oneTimeTokenService,
       deps.licenseService,

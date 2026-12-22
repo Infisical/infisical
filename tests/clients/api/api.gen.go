@@ -23114,9 +23114,9 @@ type InvalidateAdminCacheJSONBodyType string
 
 // ListAdminOrganizationsParams defines parameters for ListAdminOrganizations.
 type ListAdminOrganizationsParams struct {
-	SearchTerm *string  `form:"searchTerm,omitempty" json:"searchTerm,omitempty"`
-	Offset     *float32 `form:"offset,omitempty" json:"offset,omitempty"`
-	Limit      *float32 `form:"limit,omitempty" json:"limit,omitempty"`
+	SearchTerm *string `form:"searchTerm,omitempty" json:"searchTerm,omitempty"`
+	Offset     *int    `form:"offset,omitempty" json:"offset,omitempty"`
+	Limit      *int    `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // CreateAdminOrganizationJSONBody defines parameters for CreateAdminOrganization.
@@ -111892,67 +111892,13 @@ type ListAdminOrganizationsResponse struct {
 	Response
 	JSON200 *struct {
 		Organizations []struct {
-			AiConnectionId                        *openapi_types.UUID `json:"aiConnectionId,omitempty"`
-			AiModel                               *string             `json:"aiModel,omitempty"`
-			AllowCrossProjectSecretSharing        *bool               `json:"allowCrossProjectSecretSharing,omitempty"`
-			AllowSecretSharingOutsideOrganization *bool               `json:"allowSecretSharingOutsideOrganization,omitempty"`
-			AllowedMfaMethods                     *[]string           `json:"allowedMfaMethods,omitempty"`
-			AuthEnforced                          *bool               `json:"authEnforced,omitempty"`
-			BlockDuplicateSecretSyncDestinations  *bool               `json:"blockDuplicateSecretSyncDestinations,omitempty"`
-			BypassOrgAuthEnabled                  *bool               `json:"bypassOrgAuthEnabled,omitempty"`
-			CreatedAt                             time.Time           `json:"createdAt"`
-			CreatedByUserId                       *openapi_types.UUID `json:"createdByUserId,omitempty"`
-			CustomerId                            *string             `json:"customerId,omitempty"`
-			DefaultCertManagerProjectId           *string             `json:"defaultCertManagerProjectId,omitempty"`
-			DefaultMembershipRole                 *string             `json:"defaultMembershipRole,omitempty"`
-			EnforceMfa                            *bool               `json:"enforceMfa,omitempty"`
-			GoogleSsoAuthEnforced                 *bool               `json:"googleSsoAuthEnforced,omitempty"`
-			GoogleSsoAuthLastUsed                 *time.Time          `json:"googleSsoAuthLastUsed,omitempty"`
-			Id                                    openapi_types.UUID  `json:"id"`
-			KmsDefaultKeyId                       *openapi_types.UUID `json:"kmsDefaultKeyId,omitempty"`
-			KmsEncryptedDataKey                   interface{}         `json:"kmsEncryptedDataKey,omitempty"`
-			KmsProductEnabled                     *bool               `json:"kmsProductEnabled,omitempty"`
-			MaxSharedSecretLifetime               *float32            `json:"maxSharedSecretLifetime,omitempty"`
-			MaxSharedSecretViewLimit              *float32            `json:"maxSharedSecretViewLimit,omitempty"`
-			McpEnabled                            *bool               `json:"mcpEnabled,omitempty"`
-			Members                               []struct {
-				MembershipId string  `json:"membershipId"`
-				Role         string  `json:"role"`
-				RoleId       *string `json:"roleId,omitempty"`
-				Status       *string `json:"status,omitempty"`
-				User         struct {
-					Email     *string `json:"email,omitempty"`
-					FirstName *string `json:"firstName,omitempty"`
-					Id        string  `json:"id"`
-					LastName  *string `json:"lastName,omitempty"`
-					Username  string  `json:"username"`
-				} `json:"user"`
-			} `json:"members"`
-			Name                                string              `json:"name"`
-			OrgWideSecretValueTrackingEnabled   *bool               `json:"orgWideSecretValueTrackingEnabled,omitempty"`
-			ParentOrgId                         *openapi_types.UUID `json:"parentOrgId,omitempty"`
-			PkiProductEnabled                   *bool               `json:"pkiProductEnabled,omitempty"`
-			PrivilegeUpgradeInitiatedAt         *time.Time          `json:"privilegeUpgradeInitiatedAt,omitempty"`
-			PrivilegeUpgradeInitiatedByUsername *string             `json:"privilegeUpgradeInitiatedByUsername,omitempty"`
-			Projects                            []struct {
-				CreatedAt time.Time `json:"createdAt"`
-				Id        string    `json:"id"`
-				Name      string    `json:"name"`
-				Slug      string    `json:"slug"`
-			} `json:"projects"`
-			RequireGatewayPools         *bool               `json:"requireGatewayPools,omitempty"`
-			RootOrgId                   *openapi_types.UUID `json:"rootOrgId,omitempty"`
-			ScannerProductEnabled       *bool               `json:"scannerProductEnabled,omitempty"`
-			ScimEnabled                 *bool               `json:"scimEnabled,omitempty"`
-			SecretShareBrandConfig      interface{}         `json:"secretShareBrandConfig,omitempty"`
-			SecretsProductEnabled       *bool               `json:"secretsProductEnabled,omitempty"`
-			ShareSecretsProductEnabled  *bool               `json:"shareSecretsProductEnabled,omitempty"`
-			ShouldUseNewPrivilegeSystem *bool               `json:"shouldUseNewPrivilegeSystem,omitempty"`
-			Slug                        string              `json:"slug"`
-			SsoMfaTrust                 *string             `json:"ssoMfaTrust,omitempty"`
-			TrustSsoEmails              *bool               `json:"trustSsoEmails,omitempty"`
-			UpdatedAt                   time.Time           `json:"updatedAt"`
-			UserTokenExpiration         *string             `json:"userTokenExpiration,omitempty"`
+			HasAcceptedAdmin bool               `json:"hasAcceptedAdmin"`
+			Id               openapi_types.UUID `json:"id"`
+			IsMember         bool               `json:"isMember"`
+			MemberCount      int                `json:"memberCount"`
+			Name             string             `json:"name"`
+			ProjectCount     int                `json:"projectCount"`
+			Slug             string             `json:"slug"`
 		} `json:"organizations"`
 		Total float32 `json:"total"`
 	}
@@ -112121,6 +112067,34 @@ func (c *ClientWithResponses) JoinAdminOrganizationWithResponse(ctx context.Cont
 	req := c.newRequest(http.MethodPost, "/api/v1/admin/organization-management/organizations/{organizationId}/access")
 	req.pathParam("organizationId", organizationId)
 	res := new(JoinAdminOrganizationResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListAdminOrganizationMembersResponse is the answer to ListAdminOrganizationMembers.
+type ListAdminOrganizationMembersResponse struct {
+	Response
+	JSON200 *struct {
+		Members []struct {
+			MembershipId string  `json:"membershipId"`
+			Role         string  `json:"role"`
+			RoleId       *string `json:"roleId"`
+			Status       *string `json:"status"`
+			User         struct {
+				Email     *string `json:"email"`
+				FirstName *string `json:"firstName"`
+				Id        string  `json:"id"`
+				LastName  *string `json:"lastName"`
+				Username  string  `json:"username"`
+			} `json:"user"`
+		} `json:"members"`
+	}
+}
+
+// ListAdminOrganizationMembersWithResponse calls GET /api/v1/admin/organization-management/organizations/{organizationId}/memberships.
+func (c *ClientWithResponses) ListAdminOrganizationMembersWithResponse(ctx context.Context, organizationId openapi_types.UUID, reqEditors ...RequestEditorFn) (*ListAdminOrganizationMembersResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/admin/organization-management/organizations/{organizationId}/memberships")
+	req.pathParam("organizationId", organizationId)
+	res := new(ListAdminOrganizationMembersResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 

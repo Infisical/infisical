@@ -148,6 +148,44 @@ export const describeProjectStoreContract = (name: string, setup: () => Promise<
       expect(none).toBeNull();
     });
 
+    test("should count each org's live projects, and leave out an org without one", async () => {
+      // Setup
+      const { store, newOrg } = await setup();
+      const [orgId, otherOrgId, emptyOrgId, unaskedOrgId] = [
+        await newOrg(),
+        await newOrg(),
+        await newOrg(),
+        await newOrg()
+      ];
+      const insert = (org: string, type = ProjectType.SecretManager) =>
+        store.insert(Project.create({ orgId: org, name: "Counted", slug: `counted-${randomUUID()}`, type }));
+      await insert(orgId);
+      await insert(orgId, ProjectType.CertificateManager);
+      await insert(otherOrgId);
+      await insert(unaskedOrgId);
+      const deleting = await insert(orgId);
+      deleting.softDelete({
+        hardDelete: false,
+        gracePeriod: true,
+        deletedBy: { type: "user", id: "00000000-0000-0000-0000-000000000001" }
+      });
+      await store.softDelete(deleting);
+
+      // Action
+      const counts = await store.countOrgProjects([orgId, otherOrgId, emptyOrgId]);
+      const none = await store.countOrgProjects([]);
+
+      // Assert
+      expect(counts).toHaveLength(2);
+      expect(counts).toEqual(
+        expect.arrayContaining([
+          { orgId, count: 2 },
+          { orgId: otherOrgId, count: 1 }
+        ])
+      );
+      expect(none).toEqual([]);
+    });
+
     test("should find the names of live projects in any org, skipping deleted projects and unknown ids", async () => {
       // Setup
       const { store, newOrg } = await setup();

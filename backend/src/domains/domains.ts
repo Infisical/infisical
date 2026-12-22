@@ -810,6 +810,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     microsoftTeamsIntegrationService: workflowIntegrations.microsoftTeamsIntegrationService,
     identityService: machineIdentities.identityService,
     organizationsService,
+    projectsService,
     licenseService: license.licenseService,
     serverAdminService: userAccounts.serverAdminService,
     credentialService: userAccounts.credentialService,

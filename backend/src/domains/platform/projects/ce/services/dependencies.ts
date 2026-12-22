@@ -16,6 +16,8 @@ export type TProjectName = { id: string; name: string; orgId: string };
 
 export type TOrgProjectPage = { projects: Project[]; count: number };
 
+export type TOrgProjectCount = { orgId: string; count: number };
+
 export type TProjectSearchSort = "name" | "description" | "createdAt";
 
 export type TProjectSearch = {
@@ -59,6 +61,8 @@ export type TProjectStore = {
     page: { search?: string; limit?: number; offset?: number },
     options?: TReadOptions
   ): Promise<TOrgProjectPage>;
+  // Live projects of each org itself, any type, sub-orgs' projects left out. An org with none gets no entry.
+  countOrgProjects(orgIds: string[], options?: TReadOptions): Promise<TOrgProjectCount[]>;
   countWorkspaces(orgId: string, options?: TReadOptions): Promise<number>;
   // Skips projects scheduled for deletion and ids that don't exist.
   findProjectNames(projectIds: string[], options?: TReadOptions): Promise<TProjectName[]>;

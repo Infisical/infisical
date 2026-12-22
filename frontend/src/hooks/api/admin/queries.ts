@@ -8,6 +8,7 @@ import {
   AdminGetOrganizationsFilters,
   AdminGetUsersFilters,
   AdminIntegrationsConfig,
+  AdminOrganizationMember,
   TEncryptionKeyRotationsPage,
   TEncryptionRootKey,
   TGetEmailDomainsResponse,
@@ -32,6 +33,8 @@ export const adminQueryKeys = {
   getUsers: (filters: AdminGetUsersFilters) => [adminStandaloneKeys.getUsers, { filters }] as const,
   getOrganizations: (filters?: AdminGetOrganizationsFilters) =>
     [adminStandaloneKeys.getOrganizations, ...(filters ? [{ filters }] : [])] as const,
+  getOrganizationMembers: (organizationId?: string) =>
+    [adminStandaloneKeys.getOrganizations, "members", organizationId] as const,
   getIdentities: (filters: AdminGetIdentitiesFilters) =>
     [adminStandaloneKeys.getIdentities, { filters }] as const,
   getAdminSlackConfig: () => ["admin-slack-config"] as const,
@@ -67,6 +70,20 @@ export const useAdminGetOrganizations = (filters: AdminGetOrganizationsFilters) 
       return { organizations: data.organizations, totalCount: data.total };
     },
     placeholderData: (previousData) => previousData
+  });
+};
+
+export const useAdminGetOrganizationMembers = (organizationId?: string) => {
+  return useQuery({
+    queryKey: adminQueryKeys.getOrganizationMembers(organizationId),
+    queryFn: async () => {
+      const { data } = await apiRequest.get<{ members: AdminOrganizationMember[] }>(
+        `/api/v1/admin/organization-management/organizations/${organizationId}/memberships`
+      );
+
+      return data.members;
+    },
+    enabled: Boolean(organizationId)
   });
 };
 
