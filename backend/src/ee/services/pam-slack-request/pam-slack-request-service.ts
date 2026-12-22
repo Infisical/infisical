@@ -102,6 +102,9 @@ const ModalStateSchema = z.object({
   accountId: z.string().uuid().optional()
 });
 
+const RECONNECT_MESSAGE =
+  "Your organization's Slack integration needs to be reconnected. Ask an Infisical organization admin to reconnect it under Integrations > Workflow Integrations.";
+
 const OrganizationChoiceSchema = z.object({ orgId: z.string().uuid(), integrationId: z.string().uuid() });
 
 const SlackActorSchema = z.object({
@@ -501,7 +504,7 @@ export const pamSlackRequestServiceFactory = ({
       for (const { orgId, integrationId } of choices) {
         // eslint-disable-next-line no-await-in-loop
         const org = await orgDAL.findById(orgId);
-        if (org) organizations.push({ orgId, integrationId, name: org.name });
+        if (org) organizations.push({ orgId, integrationId, name: org.name, slug: org.slug });
       }
       await $updateModal(state, viewId, organizationPickerModal(state, organizations));
       return;
@@ -515,9 +518,7 @@ export const pamSlackRequestServiceFactory = ({
     }
     const shown = await $updateModal(chosen, viewId, accountPickerModal(chosen));
     if (!shown && choice.integrationId !== state.integrationId) {
-      await refuse(
-        "Your organization's Slack integration needs to be reconnected. Ask an Infisical organization admin to reconnect it under Integrations > Workflow Integrations."
-      );
+      await refuse(RECONNECT_MESSAGE);
     }
   };
 
@@ -529,7 +530,7 @@ export const pamSlackRequestServiceFactory = ({
       await $updateModal(
         input.state,
         input.viewId,
-        messageModal(input.state, "Something went wrong. Try again in a moment.")
+        messageModal(input.state, "Infisical couldn't prepare your access request. Run /infisical pam again.")
       );
     }
   };
@@ -877,7 +878,7 @@ export const pamSlackRequestServiceFactory = ({
       void attempt.then(async (err) => {
         if (!err) return;
         logger.warn(err, `A PAM request from Slack was refused after the modal closed [orgId=${state.orgId}]`);
-        const why = isUserFacingError(err) && err.message ? err.message : "Something went wrong.";
+        const why = isUserFacingError(err) && err.message ? err.message : "Run /infisical pam to try again.";
         await $tellUser(state, payload.user.id, `Your access request couldn't be created. ${why}`);
       });
       return { response_action: "clear" };
@@ -885,7 +886,10 @@ export const pamSlackRequestServiceFactory = ({
     if (outcome === null) return { response_action: "clear" };
 
     logger.warn(outcome, `A PAM request from Slack was refused [orgId=${state.orgId}]`);
-    const why = isUserFacingError(outcome) && outcome.message ? outcome.message : "Something went wrong. Try again.";
+    const why =
+      isUserFacingError(outcome) && outcome.message
+        ? outcome.message
+        : "Infisical couldn't create your access request. Submit it again.";
     return { response_action: "errors", errors: { [PAM_SLACK_REASON_BLOCK_ID]: why } };
   };
 
@@ -932,7 +936,7 @@ export const pamSlackRequestServiceFactory = ({
       });
     } catch (err) {
       logger.warn(err, `A PAM request cancel from Slack was refused [cardId=${cardId}]`);
-      const why = isUserFacingError(err) && err.message ? err.message : "Something went wrong.";
+      const why = isUserFacingError(err) && err.message ? err.message : "Press Cancel Request again.";
       await $tellUser(state, slackUserId, `Couldn't cancel this request. ${why}`);
     }
     await syncCards(card.orgId, [card.approvalRequestId]);
@@ -968,10 +972,19 @@ export const pamSlackRequestServiceFactory = ({
       await $updateModal(state, viewId, messageModal(state, blocker));
       return;
     }
-    await $updateModal(state, viewId, loadingModal(state));
     const org = await orgDAL.findById(parsed.data.orgId);
+    const chosen: TPamSlackModalState = {
+      ...state,
+      ...parsed.data,
+      orgName: org ? `${org.name.slice(0, 120)} (${org.slug.slice(0, 70)})` : undefined
+    };
+    // The integration that opened the modal can be gone by now, so the chosen one takes over.
+    if (!(await $updateModal(chosen, viewId, loadingModal(chosen)))) {
+      await $updateModal(state, viewId, messageModal(state, RECONNECT_MESSAGE));
+      return;
+    }
     await $showOrganizationOrError({
-      state: { ...state, orgName: org?.name.slice(0, 200) },
+      state: chosen,
       viewId,
       integrations: [parsed.data]
     });

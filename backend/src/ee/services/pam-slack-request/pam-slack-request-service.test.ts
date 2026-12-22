@@ -181,7 +181,12 @@ const buildCommand = ({ memberOf, pamIn = memberOf }: { memberOf: string[]; pamI
   deps.chatDeliveryService.updateSlackModal.mockResolvedValue({ integrationMissing: false, refusal: null });
   deps.chatDeliveryService.findSlackUserEmail.mockResolvedValue({ status: "found", email: "Riley@example.com" });
   Object.assign(deps.orgDAL, {
-    findById: vi.fn(async (id: string) => ({ id, rootOrgId: null, name: names[id] })),
+    findById: vi.fn(async (id: string) => ({
+      id,
+      rootOrgId: null,
+      name: names[id],
+      slug: `${names[id].toLowerCase()}-x1`
+    })),
     findEffectiveOrgMembership: vi.fn(async ({ orgId }: { orgId: string }) =>
       memberOf.includes(orgId) ? { status: "accepted", isActive: true } : null
     )
@@ -234,6 +239,7 @@ describe("pamSlackRequestService organization routing", () => {
     await run();
     expect(lastUpdate().text).toContain("Acme");
     expect(lastUpdate().text).toContain("Globex");
+    expect(lastUpdate().text).toContain("globex-x1");
     expect(lastUpdate().state.userId).toBeUndefined();
   });
 
@@ -281,9 +287,28 @@ describe("pamSlackRequestService organization routing", () => {
   test("shows the accounts of the picked organization under its name", async () => {
     const { service, lastUpdate } = buildCommand({ memberOf: [ORG_ID, OTHER_ORG_ID] });
     await service.interactionHandler.handle(pickOrganization(`${OTHER_ORG_ID}:${OTHER_INTEGRATION_ID}`));
-    expect(lastUpdate().text).toContain("Organization: Globex");
+    expect(lastUpdate().text).toContain("Organization: Globex (globex-x1)");
     expect(lastUpdate().text).toContain("Pick the account you need");
     expect(lastUpdate().state).toMatchObject({ ...SECOND, userId: USER_ID });
+  });
+
+  test("uses only the picked organization's integration once it is chosen", async () => {
+    const { service, deps } = buildCommand({ memberOf: [ORG_ID, OTHER_ORG_ID] });
+    await service.interactionHandler.handle(pickOrganization(`${OTHER_ORG_ID}:${OTHER_INTEGRATION_ID}`));
+    const updates = deps.chatDeliveryService.updateSlackModal.mock.calls as unknown as [{ integrationId: string }][];
+    expect(updates.map(([input]) => input.integrationId)).toEqual([OTHER_INTEGRATION_ID, OTHER_INTEGRATION_ID]);
+    expect(deps.chatDeliveryService.findSlackUserEmail).toHaveBeenCalledWith(expect.objectContaining(SECOND));
+  });
+
+  test("asks for a reconnect when the picked organization can't update the modal", async () => {
+    const { service, deps, lastUpdate } = buildCommand({ memberOf: [ORG_ID, OTHER_ORG_ID] });
+    deps.chatDeliveryService.updateSlackModal.mockResolvedValueOnce({
+      integrationMissing: false,
+      refusal: { failure: "auth-rejected" }
+    } as never);
+    await service.interactionHandler.handle(pickOrganization(`${OTHER_ORG_ID}:${OTHER_INTEGRATION_ID}`));
+    expect(lastUpdate().text).toContain("needs to be reconnected");
+    expect(lastUpdate().integrationId).toBe(INTEGRATION_ID);
   });
 
   test("refuses a picked organization the user has since left", async () => {

@@ -45,7 +45,7 @@ export type TPamSlackModalState = {
   accountId?: string;
 };
 
-export type TPamSlackOrganizationChoice = { orgId: string; integrationId: string; name: string };
+export type TPamSlackOrganizationChoice = { orgId: string; integrationId: string; name: string; slug: string };
 
 export type TPamSlackAccountChoice = {
   id: string;
@@ -186,8 +186,9 @@ export const organizationPickerModal = (state: TPamSlackModalState, organization
         type: "static_select",
         action_id: PamSlackAction.Organization,
         placeholder: plain("Select organization"),
-        options: organizations.slice(0, MAX_SELECT_OPTIONS).map(({ orgId, integrationId, name }) => ({
+        options: organizations.slice(0, MAX_SELECT_OPTIONS).map(({ orgId, integrationId, name, slug }) => ({
           text: plain(truncate(name, 75)),
+          description: plain(truncate(slug, 75)),
           value: `${orgId}${ORGANIZATION_VALUE_SEPARATOR}${integrationId}`
         }))
       }
