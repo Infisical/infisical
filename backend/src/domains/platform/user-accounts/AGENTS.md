@@ -170,7 +170,7 @@ Federation's (`SamlSignInService`, `OidcSignInService`, `LdapSignInService`, `So
 - **`inviteeAccountService`** gives Org Management's invitations their accounts and checks nothing:
   `provisionInvitees` finds or creates an invited placeholder (with its key row) per new address, in one transaction;
   Org Management then adds the memberships through Org Core in its own. A failed add leaves the accounts, and a retry
-  reuses them. Super-admin org create calls `inviteeAccountService.within(sealKnexTransaction(tx)).findOrCreateInvitees`
+  reuses them. The admin console's org create calls `inviteeAccountService.within(sealKnexTransaction(tx)).findOrCreateInvitees`
   in its transaction.
 - **`serverAdminService`** is the server admin's user list and the server admin flag (`router/server-admin-router.ts`,
   the `/user-management/users` routes under `/api/v1/admin`). Granting needs the instance user management

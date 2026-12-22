@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: low
+title: Admin organization list returns counts instead of members and projects
+description: GET /api/v1/admin/organization-management/organizations no longer returns members, projects or organization settings. Each organization now has only id, name, slug, memberCount, projectCount, hasAcceptedAdmin and isMember, and a limit below 1 or a negative offset is refused with a 422.
+action: Change scripts that read members from this response to call GET /api/v1/admin/organization-management/organizations/{organizationId}/memberships for each organization.

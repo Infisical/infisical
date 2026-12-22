@@ -35,7 +35,7 @@ import {
 import { InstanceSetupService, TInstanceSetupService } from "./services/instance-setup/service";
 import { ScheduledJobService, TScheduledJobService } from "./services/scheduled-jobs/service";
 
-export { CacheType } from "./models/cache-invalidation";
+export { CacheType } from "./models/cache-type";
 export { InstanceSetupPlan } from "./models/instance-setup-plan";
 export { registerInstanceCacheRouter } from "./router/cache-router";
 export { registerInstanceEmailDomainRouter } from "./router/email-domain-router";
@@ -46,20 +46,9 @@ export { registerInstanceOrganizationRouter } from "./router/organization-router
 export { registerInstanceSettingsRouter } from "./router/settings-router";
 export { registerInstanceSetupRouter } from "./router/setup-router";
 export { registerInstanceUserRouter } from "./router/user-router";
-export type { TCacheInvalidationService } from "./services/cache-invalidation/service";
-export type {
-  TInstanceEmailDomains,
-  TInstanceOrganizationFlows,
-  TInstanceSetupFlow,
-  TInstanceSetupTelemetry,
-  TInstanceUserDeletion
-} from "./services/dependencies";
-export type { TInstanceEncryptionService } from "./services/instance-encryption/service";
-export type { TInstanceIdentityService } from "./services/instance-identities/service";
+export type { TInstanceSetupTelemetry } from "./services/dependencies";
 export type { TInstanceOrganizationService } from "./services/instance-organizations/service";
-export type { TInstanceSettingsService } from "./services/instance-settings/service";
 export type { TInstanceSetupService } from "./services/instance-setup/service";
-export type { TScheduledJobService } from "./services/scheduled-jobs/service";
 
 export type TInstanceManagementDeps = {
   mailer: TDomainMailer;
@@ -159,8 +148,6 @@ export class InstanceManagementModule {
   }
 
   start(): void {
-    this.deps.queueService.start(CacheInvalidationQueue.name, async (job) =>
-      this.cacheInvalidationService.invalidate(job.data.data.type)
-    );
+    this.deps.queueService.start(CacheInvalidationQueue.name, async () => this.cacheInvalidationService.invalidate());
   }
 }

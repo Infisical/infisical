@@ -5,7 +5,7 @@ import { AuthMode } from "@app/lib/auth/actor-types";
 import { invalidateCacheLimit, readLimit } from "@app/server/config/rateLimiter";
 import { verifyInstanceAdmin } from "@app/server/plugins/auth/superAdmin";
 
-import { CacheType } from "../models/cache-invalidation";
+import { CacheType } from "../models/cache-type";
 import { TInstanceCacheRouterDeps } from "./types";
 
 // Mounted at /api/v1/admin.

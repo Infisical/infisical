@@ -1,5 +1,5 @@
 import { findOnReplicaThenPrimary, ReadFrom, TReadOptions } from "@app/domains/lib/data-access";
-import { RuleViolationError } from "@app/domains/lib/errors";
+import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import type { TKmsRootKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TPrincipal } from "@app/lib/auth/principal";
@@ -128,9 +128,13 @@ export class InstanceConfigService implements TInstanceConfigService {
   }
 
   async assertMayModifyIdentity(principal: TPrincipal, identityId: string): Promise<void> {
-    const access = InstanceAdminAccess.of(principal);
-    if (access.isHeld) return;
-    access.assertMayModifyIdentity(await this.isInstanceAdminIdentity(identityId));
+    if (InstanceAdminAccess.of(principal).isHeld) return;
+    if (await this.isInstanceAdminIdentity(identityId)) {
+      throw new PermissionDeniedError({
+        message:
+          "You are attempting to modify an instance admin identity. This requires elevated instance admin privileges"
+      });
+    }
   }
 
   async getSlackCredentials(): Promise<SlackAppCredentials> {

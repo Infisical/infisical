@@ -200,7 +200,7 @@ export class InstanceOrganizationService implements TInstanceOrganizationService
       found?.scope === AccessScope.Organization && found.orgId === organizationId && found.actor.type === ActorType.USER
         ? found
         : null;
-    // Only a user admin gets the membership check, as before. A machine identity falls through to the role check.
+    // A user and a machine identity get different not-found messages for a missing membership. Both are API contract.
     if (removedByUserId) {
       if (!membership) {
         throw new EntityNotFoundError({

@@ -21,14 +21,4 @@ export class InstanceAdminAccess {
   assertHeld(): void {
     if (!this.held) throw new PermissionDeniedError({ message: "Requires elevated super admin privileges" });
   }
-
-  // Only an instance admin may change an instance admin identity, its auth methods or its credentials.
-  assertMayModifyIdentity(isInstanceAdminIdentity: boolean): void {
-    if (!this.held && isInstanceAdminIdentity) {
-      throw new PermissionDeniedError({
-        message:
-          "You are attempting to modify an instance admin identity. This requires elevated instance admin privileges"
-      });
-    }
-  }
 }

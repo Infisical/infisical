@@ -55,25 +55,3 @@ describe("InstanceAdminAccess.assertHeld", () => {
     expect(check).not.toThrow();
   });
 });
-
-describe("InstanceAdminAccess.assertMayModifyIdentity", () => {
-  test("should refuse a caller without it changing an instance admin identity", () => {
-    // Action
-    const check = () => InstanceAdminAccess.of(user(false)).assertMayModifyIdentity(true);
-
-    // Assert
-    expect(check).toThrow(PermissionDeniedError);
-    expect(check).toThrow("You are attempting to modify an instance admin identity");
-  });
-
-  test.each([
-    ["a caller without it changing an ordinary identity", user(false), false],
-    ["an instance admin changing an instance admin identity", user(true), true]
-  ])("should allow %s", (_name, principal, isInstanceAdminIdentity) => {
-    // Action
-    const check = () => InstanceAdminAccess.of(principal).assertMayModifyIdentity(isInstanceAdminIdentity);
-
-    // Assert
-    expect(check).not.toThrow();
-  });
-});

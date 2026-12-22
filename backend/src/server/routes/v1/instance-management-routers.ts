@@ -25,7 +25,7 @@ export const registerInstanceManagementRouters = async (server: FastifyZodProvid
   const setupTelemetry: TInstanceSetupTelemetry = {
     recordSetup: async ({ plan, user, organization }) => {
       const telemetryService = server.services.telemetry;
-      const distinctId = user.username ?? "";
+      const distinctId = user.username;
       const email = user.email ?? "";
 
       await telemetryService.sendPostHogEvents({
@@ -45,21 +45,18 @@ export const registerInstanceManagementRouters = async (server: FastifyZodProvid
         properties: { name: organization.name }
       });
 
-      const identifyAs = user.username ?? user.email ?? "";
-      if (identifyAs) {
-        void telemetryService.identifyUser(
-          identifyAs,
-          {
-            email: user.email ?? undefined,
-            username: user.username,
-            userId: user.id,
-            firstName: user.firstName ?? undefined,
-            lastName: user.lastName ?? undefined,
-            superAdmin: true
-          },
-          { skipDedup: true }
-        );
-      }
+      void telemetryService.identifyUser(
+        distinctId,
+        {
+          email: user.email ?? undefined,
+          username: user.username,
+          userId: user.id,
+          firstName: user.firstName ?? undefined,
+          lastName: user.lastName ?? undefined,
+          superAdmin: true
+        },
+        { skipDedup: true }
+      );
     }
   };
 
