@@ -100,8 +100,12 @@ Invariants for `pki-discovery-*` and `pki-installation-*` that the code doesn't 
     ARN across renewals, and a certificate a Linux or network scan found has no link to the entry.
   - An installation is written once, when every certificate ID it needs is final: `savePairInstallations` leaves the ones
     that wait for such an entry (its own row and its `InUseBy` resources) to `settleRun`, and both write through
-    `saveAcmInstallations`. A path that learns a certificate ID later than that must feed `certificateIdByArn` before the
-    installations are planned, or the certificate gets no installation.
+    `saveAcmInstallations`. A path that learns a certificate ID later than that must feed the run share's
+    `certificateIdByArn` before the installations are written, or the certificate gets no installation.
+  - What waits is kept per account and region, not per read. A later partial read through another connection adds its
+    certificates to a waiting installation and never replaces or drops it, and a later complete read replaces all of it.
+    Links are replaced only when one complete read named and knew every certificate of the location, and a waiting
+    row's details (`inUse`) come from that complete read when there is one.
   - Only an entry ACM withholds for its revoked state gets the note to delete it from ACM. A denied, throttled or failed
     download keeps its own message.
 - Connection IDs in every target schema are lower-cased on parse, because Postgres returns them lower case and the scan

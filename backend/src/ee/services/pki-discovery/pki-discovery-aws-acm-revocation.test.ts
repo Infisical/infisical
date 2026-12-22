@@ -11,7 +11,12 @@ import { resolveCertificateStatus, revocationReasonToCrlCode } from "@app/servic
 import { CertStatus, CrlReason } from "@app/services/certificate/certificate-types";
 import { PkiAlertEventType } from "@app/services/pki-alert-v2/pki-alert-v2-types";
 
-import { TAcmCertificate, TAcmPairSnapshot, TAcmRevocation } from "./pki-discovery-aws-acm-reader";
+import {
+  TAcmCertificate,
+  TAcmPairCompleteness,
+  TAcmPairSnapshot,
+  TAcmRevocation
+} from "./pki-discovery-aws-acm-reader";
 import { AWS_ACM_SCAN, scanAwsAcmConnection } from "./pki-discovery-aws-acm-scan-fns";
 import { computeCertFingerprint } from "./pki-discovery-fns";
 import {
@@ -233,20 +238,20 @@ const setup = ({
 
   type TReads = TAcmCertificate[] | Partial<Record<AWSRegion, TAcmCertificate[]>>;
   // Runs the connections in order as one run, then settles the run as executeHostScan does.
-  const scanRun = async (reads: [string, TReads][], run = startRun(), notes: string[] = []) => {
+  const scanRun = async (reads: [string, TReads, TAcmPairCompleteness?][], run = startRun(), notes: string[] = []) => {
     acmReader.openAcmAccountSession.mockImplementation(async ({ connection }: { connection: { id: string } }) => ({
       connectionId: connection.id,
       accountId: ACCOUNT
     }));
     const outcomes: THostScanOutcome[] = [];
-    for (const [connectionId, certificates] of reads) {
+    for (const [connectionId, certificates, completeness = { kind: "complete" as const }] of reads) {
       acmReader.readAcmPair.mockImplementation(
         async (session: { connectionId: string }, region: AWSRegion): Promise<TAcmPairSnapshot> => ({
           accountId: ACCOUNT,
           region,
           connectionId: session.connectionId,
           certificates: Array.isArray(certificates) ? certificates : (certificates[region] ?? []),
-          completeness: { kind: "complete" },
+          completeness,
           notes
         })
       );
@@ -277,7 +282,7 @@ const setup = ({
           certificateIds: string[];
           refreshOnly: boolean;
           replaceCertificateLinks: boolean;
-          locationDetails: { arn: string };
+          locationDetails: { arn: string; inUse?: boolean };
         }
     );
   return {
@@ -775,6 +780,205 @@ describe("a certificate revoked in ACM", () => {
           expect(message).toBeNull();
         }
       );
+    });
+
+    describe("when several connections read the region", () => {
+      const NLB = `arn:aws:elasticloadbalancing:us-east-1:${ACCOUNT}:loadbalancer/net/edge/60dc6c495c0c9199`;
+      const PARTIAL: TAcmPairCompleteness = { kind: "partial", reason: "capped" };
+      const COMPLETE: TAcmPairCompleteness = { kind: "complete" };
+      const DENIED = ["1 certificate could not be downloaded."];
+      const revokedA = (inUseBy = [ALB]) => withheld("a", { inUseBy });
+      const readableB = (inUseBy = [ALB]) => cert("b", { pem: EXPIRED_PEM, inUseBy });
+      const unreadableB = () => cert("b", { pem: null, inUseBy: [ALB] });
+
+      // Certificates are built inside each test, because their PEM only exists once beforeAll ran.
+      type TRead = [() => TAcmCertificate[], TAcmPairCompleteness];
+      // Applies the run's writes in order as the database would. The load balancer already links a certificate no read
+      // names, so a write that replaces links shows.
+      const linksAfter = async (first: TRead, second: TRead, ...later: TRead[]) => {
+        const { scanRun, rows, upserts } = setup({ stored: [storedCertificate()] });
+        const connectionIds = [CONNECTION_ID, SECOND_CONNECTION_ID, CONNECTION_ID];
+        const { message, run } = await scanRun(
+          [first, second, ...later].map(([certificates, completeness], i) => [
+            connectionIds[i],
+            certificates(),
+            completeness
+          ]),
+          undefined,
+          DENIED
+        );
+        const idOf = (pem: string) => rows.find((row) => row.fingerprintSha256 === fingerprintOf(pem))?.id;
+        const nameOf = (id: string) => ({ [`${idOf(PEM)}`]: "a", [`${idOf(EXPIRED_PEM)}`]: "b" })[id] ?? id;
+        const links = new Map<string, Set<string>>([[ALB, new Set(["old"])]]);
+        const inUse = new Map<string, boolean | undefined>();
+        upserts().forEach(({ locationDetails, certificateIds, replaceCertificateLinks }) => {
+          const { arn } = locationDetails;
+          const kept = replaceCertificateLinks ? [] : (links.get(arn) ?? []);
+          links.set(arn, new Set([...kept, ...certificateIds.map(nameOf)]));
+          inUse.set(arn, locationDetails.inUse);
+        });
+        return { linksOf: (arn: string) => [...(links.get(arn) ?? [])].sort(), inUse, message, run };
+      };
+
+      const bothOrders = (one: TRead, other: TRead): [string, TRead, TRead][] => [
+        ["in that order", one, other],
+        ["in the other order", other, one]
+      ];
+
+      test.each(bothOrders([() => [revokedA(), readableB()], PARTIAL], [() => [revokedA()], PARTIAL]))(
+        "a certificate only one of two partial reads names stays linked while the other waits, %s",
+        async (_order, first, second) => {
+          const { linksOf } = await linksAfter(first, second);
+
+          expect(linksOf(ALB)).toEqual(["a", "b", "old"]);
+        }
+      );
+
+      test.each(bothOrders([() => [revokedA()], PARTIAL], [() => [readableB()], PARTIAL]))(
+        "a partial read that waits for nothing keeps what the other waits for, %s",
+        async (_order, first, second) => {
+          const { linksOf } = await linksAfter(first, second);
+
+          expect(linksOf(ALB)).toEqual(["a", "b", "old"]);
+          expect(linksOf(certArn("a"))).toEqual(["a"]);
+        }
+      );
+
+      test.each(bothOrders([() => [revokedA(), unreadableB()], PARTIAL], [() => [revokedA(), readableB()], PARTIAL]))(
+        "a certificate only one of two partial reads can download is linked, %s",
+        async (_order, first, second) => {
+          const { linksOf } = await linksAfter(first, second);
+
+          expect(linksOf(ALB)).toEqual(["a", "b", "old"]);
+        }
+      );
+
+      test.each(
+        bothOrders(
+          [() => [revokedA([ALB, NLB]), readableB([NLB])], PARTIAL],
+          [() => [cert("a", { revocation: revocation(), inUseBy: [ALB] })], PARTIAL]
+        )
+      )(
+        "a certificate one partial read downloads is linked to every resource the other named, %s",
+        async (_order, first, second) => {
+          const { linksOf } = await linksAfter(first, second);
+
+          expect(linksOf(ALB)).toEqual(["a", "old"]);
+          expect(linksOf(NLB)).toEqual(["a", "b"]);
+        }
+      );
+
+      test("a later complete read takes over everything an earlier partial read left waiting", async () => {
+        const { linksOf } = await linksAfter(
+          [() => [revokedA([ALB, NLB]), readableB()], PARTIAL],
+          [() => [revokedA(), readableB([])], COMPLETE]
+        );
+
+        expect(linksOf(ALB)).toEqual(["a"]);
+        expect(linksOf(NLB)).toEqual([]);
+      });
+
+      test("a later complete read that no longer lists the revoked certificate leaves nothing waiting", async () => {
+        const { linksOf, message } = await linksAfter(
+          [() => [withheld("a", { inUseBy: [ALB], identity: null })], PARTIAL],
+          [() => [readableB()], COMPLETE]
+        );
+
+        expect(linksOf(ALB)).toEqual(["b"]);
+        expect(linksOf(certArn("a"))).toEqual([]);
+        expect(message).not.toContain("is revoked and AWS Certificate Manager no longer returns it");
+      });
+
+      test.each([
+        ["waits for the same certificate", () => [revokedA()]],
+        ["waits for nothing", () => [cert("c", { pem: null, inUseBy: [NLB] })]]
+      ])("an earlier complete read still replaces links when a later partial read %s", async (_later, certificates) => {
+        const { linksOf } = await linksAfter([() => [revokedA(), readableB()], COMPLETE], [certificates, PARTIAL]);
+
+        expect(linksOf(ALB)).toEqual(["a", "b"]);
+      });
+
+      test("a later partial read that names a certificate the complete read did not adds it and removes nothing", async () => {
+        const { linksOf } = await linksAfter([() => [revokedA()], COMPLETE], [() => [readableB()], PARTIAL]);
+
+        expect(linksOf(ALB)).toEqual(["a", "b", "old"]);
+      });
+
+      test.each([
+        ["complete", COMPLETE],
+        ["partial", PARTIAL]
+      ])(
+        "a certificate an earlier %s read downloaded is linked, without replacing links, when the complete read could not",
+        async (_kind, completeness) => {
+          const { linksOf } = await linksAfter(
+            [() => [revokedA(), readableB()], completeness],
+            [() => [revokedA(), unreadableB()], COMPLETE]
+          );
+
+          expect(linksOf(ALB)).toEqual(["a", "b", "old"]);
+        }
+      );
+
+      test("a later partial read that can't download it and calls it issued doesn't undo what AWS said of its revocation", async () => {
+        const { linksOf, run } = await linksAfter(
+          [() => [revokedA()], PARTIAL],
+          [() => [cert("a", { pem: null, inUseBy: [ALB] })], PARTIAL]
+        );
+
+        expect(linksOf(certArn("a"))).toEqual(["a"]);
+        expect(linksOf(ALB)).toEqual(["a", "old"]);
+        expect([...run.certificateIds]).toEqual(["cert-stored"]);
+      });
+
+      test("two partial reads that together name every certificate still remove nothing", async () => {
+        const { linksOf } = await linksAfter([() => [revokedA()], PARTIAL], [() => [revokedA(), readableB()], PARTIAL]);
+
+        expect(linksOf(ALB)).toContain("old");
+      });
+
+      test.each([
+        ["an earlier complete read over a partial one", COMPLETE, PARTIAL, true],
+        ["a later complete read over a partial one", PARTIAL, COMPLETE, false],
+        ["the later of two partial reads", PARTIAL, PARTIAL, false]
+      ])("whether it is in use comes from %s", async (_source, first, second, expected) => {
+        const { inUse } = await linksAfter([() => [revokedA()], first], [() => [revokedA([])], second]);
+
+        expect(inUse.get(certArn("a"))).toBe(expected);
+      });
+
+      test("the complete read still decides whether it is in use after two partial reads, one naming another certificate", async () => {
+        const { inUse, linksOf } = await linksAfter(
+          [() => [revokedA()], COMPLETE],
+          [() => [revokedA([]), readableB()], PARTIAL],
+          [() => [revokedA([])], PARTIAL]
+        );
+
+        expect(inUse.get(certArn("a"))).toBe(true);
+        expect(linksOf(ALB)).toEqual(["a", "b", "old"]);
+      });
+
+      const unknownA = (bodyWithheld: boolean) => withheld("a", { bodyWithheld, identity: null });
+      test.each([
+        ["first", () => [unknownA(true)], () => [unknownA(false)], "prod-aws"],
+        ["second", () => [unknownA(false)], () => [unknownA(true)], "audit-aws"]
+      ])("is noted once when only the %s read learned that ACM withholds it", async (_which, first, second, label) => {
+        const { message } = await linksAfter([first, PARTIAL], [second, PARTIAL]);
+
+        expect(message?.split(NOTE)).toHaveLength(2);
+        expect(message).toContain(label);
+      });
+
+      test.each(
+        bothOrders(
+          [() => [cert("a", { revocation: revocation({ identity: null }) })], PARTIAL],
+          [() => [unknownA(true)], PARTIAL]
+        )
+      )("is not noted as missing when one of the reads imported it, %s", async (_order, first, second) => {
+        const { message, linksOf } = await linksAfter(first, second);
+
+        expect(message).not.toContain(NOTE);
+        expect(linksOf(certArn("a"))).toEqual(["a"]);
+      });
     });
 
     test("does not make a second connection to the account read the region again", async () => {
