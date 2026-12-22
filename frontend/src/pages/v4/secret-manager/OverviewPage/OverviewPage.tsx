@@ -2598,13 +2598,15 @@ const OverviewPageContent = () => {
         <EmptyState
           icon="search"
           title="No matches in this folder"
+          description="Clear filters or search all folders"
           actions={
             <>
               <Button variant="outline" onClick={clearFilters}>
                 Clear search
               </Button>
               <Button
-                variant="outline"
+                variant="secondary"
+                icon="globe"
                 onClick={() => {
                   overviewAnalytics.interaction({ action: "search-all-folders", source: "search" });
                   setSearchAllOpen(true);
