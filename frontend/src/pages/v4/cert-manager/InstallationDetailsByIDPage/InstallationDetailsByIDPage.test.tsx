@@ -7,7 +7,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   PkiCloudLocationKind,
   PkiInstallationLocationType,
-  type TPkiInstallation
+  type TPkiInstallation,
+  type TPkiInstallationCert
 } from "@app/hooks/api/pkiDiscovery/types";
 
 import { InstallationDetailsByIDPage } from "./InstallationDetailsByIDPage";
@@ -123,14 +124,15 @@ it("says the installation is not found when the server hides or lacks it", () =>
 
 const show = (
   locationType: PkiInstallationLocationType,
-  locationDetails: TPkiInstallation["locationDetails"]
+  locationDetails: TPkiInstallation["locationDetails"],
+  certificates: Partial<TPkiInstallationCert>[] = []
 ) => {
   query.data = {
     id: "installation-1",
     name: "api",
     locationType,
     locationDetails,
-    certificates: [],
+    certificates,
     lastSeenAt: "2026-12-18T11:43:00.000Z",
     createdAt: "2026-12-04T10:52:00.000Z"
   };
@@ -151,6 +153,23 @@ it("shows the type of an installation outside AWS, which is never unattached", (
   show(PkiInstallationLocationType.Network, { fqdn: "api.acme.com", port: 443 });
   expect(host.textContent).toContain("TypeTLS endpoint");
   expect(host.textContent).not.toContain("Unattached");
+});
+
+it.each([
+  ["still valid", "2099-01-01T00:00:00.000Z"],
+  ["expired", "2020-01-01T00:00:00.000Z"]
+])("shows a revoked certificate that is %s as Revoked", (_, notAfter) => {
+  show(PkiInstallationLocationType.Network, { fqdn: "api.acme.com", port: 443 }, [
+    { certificateId: "revoked", commonName: "old.acme.com", status: "revoked", notAfter },
+    {
+      certificateId: "active",
+      commonName: "new.acme.com",
+      status: "active",
+      notAfter: "2099-01-01T00:00:00.000Z"
+    }
+  ]);
+  expect(host.textContent).toContain("old.acme.comRevoked");
+  expect(host.textContent).toContain("new.acme.comHealthy");
 });
 
 it.each([undefined, "unknown"])("shows no service for an AWS resource saved with %s", (service) => {

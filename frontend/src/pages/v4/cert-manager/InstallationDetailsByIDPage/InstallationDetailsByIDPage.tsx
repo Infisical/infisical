@@ -27,6 +27,7 @@ import {
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 import { getCertValidUntilBadgeDetails } from "@app/helpers/certificateTable";
+import { CertStatus } from "@app/hooks/api/certificates/enums";
 import {
   PkiCertificateFileFormatLabels,
   PkiInstallationLocationType,
@@ -159,11 +160,17 @@ const detailItems = (installation: TPkiInstallation) => {
   return items;
 };
 
-const ExpiryStatus = ({ cert }: { cert: TPkiInstallationCert }) => {
+const CertificateStatus = ({ cert }: { cert: TPkiInstallationCert }) => {
   if (cert.deletedAt)
     return (
       <Badge tone="outline" dot>
         Deleted
+      </Badge>
+    );
+  if (cert.status === CertStatus.REVOKED)
+    return (
+      <Badge tone="bad" dot>
+        Revoked
       </Badge>
     );
   if (!cert.notAfter)
@@ -222,7 +229,12 @@ const InstallationDetail = ({
         </RowLink>
       )
     },
-    { id: "status", header: "Status", width: 160, render: (cert) => <ExpiryStatus cert={cert} /> },
+    {
+      id: "status",
+      header: "Status",
+      width: 160,
+      render: (cert) => <CertificateStatus cert={cert} />
+    },
     {
       id: "serial",
       header: "Serial number",

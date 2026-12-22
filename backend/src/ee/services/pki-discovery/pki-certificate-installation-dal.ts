@@ -131,7 +131,10 @@ export const pkiCertificateInstallationDALFactory = (db: TDbClient) => {
       }
 
       const docs = (await query
-        .orderBy(`${TableName.PkiCertificateInstallation}.lastSeenAt`, "desc")
+        .orderBy([
+          { column: `${TableName.PkiCertificateInstallation}.lastSeenAt`, order: "desc" },
+          { column: `${TableName.PkiCertificateInstallation}.id`, order: "asc" }
+        ])
         .offset(offset)
         .limit(limit)) as (TPkiCertificateInstallations & {
         certificatesCount: number;

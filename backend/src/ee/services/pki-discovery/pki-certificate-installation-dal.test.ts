@@ -22,6 +22,14 @@ describe("findByProjectId", () => {
     expect(queries[0].bindings).toContain(10);
   });
 
+  test("pages in one fixed order when a scan saw many installations at the same time", async () => {
+    const { queries } = await list([]);
+
+    expect(queries[0].sql).toMatch(
+      /order by "pki_certificate_installations"\."lastSeenAt" desc, "pki_certificate_installations"\."id" asc limit \?$/
+    );
+  });
+
   test("counts the same links the names come from", async () => {
     const { queries } = await list([]);
 
