@@ -440,7 +440,10 @@ export interface ProjectCreateEvent {
     name: string;
     slug?: string;
     type: ProjectType;
-    template?: { id: string; name: string; version: 1 | 2 };
+    // The template name the request sent, as logged before templates had versions.
+    template?: string;
+    // The template the project was created from; absent for Infisical's built-in default.
+    projectTemplate?: { id: string; name: string; version: 1 | 2 };
   };
 }
 
