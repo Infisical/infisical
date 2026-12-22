@@ -4,7 +4,7 @@ description: "Values, such as API keys, that any service in an Agent Vault proje
 ---
 
 <Warning>
-  Agent Vault is retiring variables. Your existing variables keep working, but a project can't add text variables unless it already has one. [Replace each variable](/documentation/platform/agent-vault/moving-off-variables) with its value in the services that use it.
+  Agent Vault is retiring variables. Your existing variables keep working, but a project can't add text variables unless it already has one. Replace each variable with its value in the [services](/documentation/platform/agent-vault/services#edit-a-service) that use it.
 </Warning>
 
 A text variable is a [global variable](/documentation/platform/agent-vault/variables) that holds a value, such as an API key. You give the variable a key, such as `GITHUB_TOKEN`, and any [service](/documentation/platform/agent-vault/services) in the project can use the variable by referencing the key within double braces: `{{GITHUB_TOKEN}}`. When an agent sends a request, the [proxy](/documentation/platform/agent-vault/proxies) replaces each reference with the variable's value.
@@ -83,7 +83,7 @@ To delete a variable:
 </Steps>
 
 <Note>
-If any service still uses the variable, the dialog lists those services, and you can't delete the variable until you [replace the reference with the value](/documentation/platform/agent-vault/moving-off-variables#move-a-text-variable-into-its-services) in each one.
+If any service still uses the variable, the dialog lists those services, and you can't delete the variable until you [edit each one](/documentation/platform/agent-vault/services#edit-a-service) to replace the reference with the value.
 </Note>
 
 <Frame>
@@ -100,4 +100,4 @@ To see your personal variables, go to **Variables** in your Agent Vault project.
   <img src="/images/platform/agent-vault/variables-personal.png" alt="The Personal Variables tab, listing the personal variables GITHUB_PAT and SLACK_USER_TOKEN" />
 </Frame>
 
-You [update](#update-a-variable) and [delete](#delete-a-variable) personal variables the same way as global variables. If your personal values for a service use a personal variable, you can't delete the variable until you [replace the reference with the value](/documentation/platform/agent-vault/moving-off-variables#move-personal-variables-into-your-personal-values) in the service.
+You [update](#update-a-variable) and [delete](#delete-a-variable) personal variables the same way as global variables. If your personal values for a service use a personal variable, you can't delete the variable until you replace the reference with the value in your [personal values](/documentation/platform/agent-vault/access-bundles#set-up-your-personal-values) for the service.

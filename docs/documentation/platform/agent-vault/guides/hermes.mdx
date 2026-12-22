@@ -5,9 +5,12 @@ description: "Launch Hermes Agent with Agent Vault so it can call HTTP APIs and 
 ---
 
 import QuickstartPrereqs from "/snippets/agent-vault/QuickstartPrereqs.mdx";
-import QuickstartSetup from "/snippets/agent-vault/QuickstartSetup.mdx";
+import ProxyCreate from "/snippets/agent-vault/ProxyCreate.mdx";
+import ProxySession from "/snippets/agent-vault/ProxySession.mdx";
 import QuickstartShellNotes from "/snippets/agent-vault/QuickstartShellNotes.mdx";
 import QuickstartVerify from "/snippets/agent-vault/QuickstartVerify.mdx";
+import ProxyTroubleshooting from "/snippets/agent-vault/ProxyTroubleshooting.mdx";
+import ProxyNextSteps from "/snippets/agent-vault/ProxyNextSteps.mdx";
 import { Tip } from "/snippets/Tip.jsx";
 
 This guide walks you through using Agent Vault to launch Hermes Agent so it can call HTTP APIs and MCP servers without having access to their credentials.
@@ -23,11 +26,19 @@ This guide walks you through using Agent Vault to launch Hermes Agent so it can 
   <li>[Hermes Agent](https://hermes-agent.nousresearch.com/docs/getting-started/installation), with an API key for a model provider</li>
 </ul>
 
-<QuickstartSetup />
+## Step 1: Set up in Infisical
+
+### Create a proxy
+
+<ProxyCreate />
+
+### Create a session
+
+<ProxySession />
 
 ## Step 2: Launch your agent
 
-Start the agent with [`infisical agent-vault run`](/cli/reference#agent-vault-run), which sends the agent's HTTP traffic through the proxy. Calls to services in your access bundle leave the proxy with the real credential attached.
+Start the agent with [`infisical agent-vault run`](/cli/reference#agent-vault-run), which sends the agent's HTTP traffic through the proxy. When the agent calls one of the session's services, the proxy attaches the real credential.
 
 <Tabs>
   <Tab title="Shell">
@@ -83,7 +94,7 @@ Start the agent with [`infisical agent-vault run`](/cli/reference#agent-vault-ru
           agent-vault-agent hermes --tui --provider anthropic
         ```
 
-        The proxy replaces the `agent-vault` placeholder with the key from your access bundle's Anthropic service. For another provider, set that provider's key variable and `--provider` instead. Hermes saves its settings in the `hermes-home` volume, so you keep them between runs.
+        The proxy replaces the `agent-vault` placeholder with the key from your Anthropic service. For another provider, set that provider's key variable and `--provider` instead. Hermes saves its settings in the `hermes-home` volume, so you keep them between runs.
       </Step>
     </Steps>
 
@@ -91,4 +102,14 @@ Start the agent with [`infisical agent-vault run`](/cli/reference#agent-vault-ru
   </Tab>
 </Tabs>
 
+## Step 3: Verify it works
+
 <QuickstartVerify />
+
+## Troubleshooting
+
+<ProxyTroubleshooting />
+
+## Next steps
+
+<ProxyNextSteps />
