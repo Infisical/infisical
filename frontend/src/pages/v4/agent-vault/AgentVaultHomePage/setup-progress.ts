@@ -26,11 +26,12 @@ export const useAgentVaultSetupProgress = (orgId: string, projectId: string) => 
   );
   const hasService = (services.data?.totalCount ?? 0) > 0;
   const hasAgent = canSetUp && (sessions.data?.totalCount ?? 0) > 0;
-  const completedCount = [hasService, hasAgent].filter(Boolean).length;
-  const isLoaded = Boolean(services.data && sessions.data);
   return {
     hasAgent,
-    completedCount,
-    isIncomplete: canSetUp && isLoaded && completedCount < SETUP_STEP_COUNT
+    /** Until this settles, hasAgent being false says nothing. */
+    isCheckingAgents: canSetUp && sessions.isPending && !sessions.error,
+    completedCount: hasService ? 1 : 0,
+    // A connected agent ends setup, whatever it was given to use.
+    isIncomplete: canSetUp && Boolean(services.data && sessions.data) && !hasAgent
   };
 };

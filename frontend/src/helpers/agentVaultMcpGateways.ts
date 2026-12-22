@@ -56,7 +56,7 @@ export const mcpGatewayConnectOptions = (
     return [{ id, name, url: mcpGateway.mcpUrl, blocked: null }];
   });
 
-// Why the managed MCP gateway can't be used on this instance, for a member with no other MCP gateway to connect to.
+// Why the managed MCP gateway can't be used on this instance. No self-hosted one can be created while it holds.
 export const unavailableMcpGatewayOptionReason = (options: TMcpGatewayConnectOption[]) => {
   const blocked = options.find((option) => option.blocked?.kind === "unavailable")?.blocked;
   return blocked?.kind === "unavailable" ? blocked.reason : null;

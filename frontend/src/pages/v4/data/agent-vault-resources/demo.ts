@@ -50,6 +50,7 @@ import type {
   TCreateAgentVaultServiceDTO,
   TCreateAgentVaultVariableDTO,
   TListAgentVaultMcpGatewaysDTO,
+  TListAgentVaultServicesDTO,
   TUpdateAgentVaultHookDTO,
   TUpdateAgentVaultServiceDTO,
   TUpdateAgentVaultVariableDTO
@@ -1771,6 +1772,42 @@ const listDemoMcpGateways = query(
   }
 );
 
+const listServices = (state: State, params: TListAgentVaultServicesDTO) => {
+  const rows = state.services
+    .filter((service) =>
+      matches(params.search, service.name, service.description, hostPatternsOf(service).join(" "))
+    )
+    .filter(
+      (service) =>
+        params.requiresSetup === undefined || needsSetup(service) === params.requiresSetup
+    )
+    .filter(
+      (service) =>
+        !params.granted ||
+        isGrantedToViewer(state, { type: AgentVaultGrantTargetType.Service, id: service.id }) ||
+        state.bundles.some(
+          (bundle) =>
+            bundle.serviceIds.includes(service.id) &&
+            bundle.members.some((granted) => granted.id === CURRENT_USER_ID)
+        )
+    );
+  const sorted = sortBy(
+    rows,
+    (a, b) => {
+      if (params.orderBy === "type") return a.type.localeCompare(b.type);
+      if (params.orderBy === "createdAt") return a.createdAt.localeCompare(b.createdAt);
+      return a.name.localeCompare(b.name);
+    },
+    params.orderDirection
+  );
+  return {
+    services: page(sorted, params.limit, params.offset).map((service) =>
+      projectService(state, service)
+    ),
+    totalCount: rows.length
+  };
+};
+
 export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
   useAccessBundles: query("accessBundles", (state, _projectId: string, params = {}) => {
     const rows = state.bundles
@@ -1947,47 +1984,20 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
     };
   }),
 
-  useServices: query("services", (state, _projectId: string, params = {}) => {
-    const rows = state.services
-      .filter((service) =>
-        matches(params.search, service.name, service.description, hostPatternsOf(service).join(" "))
-      )
-      .filter(
-        (service) =>
-          params.requiresSetup === undefined || needsSetup(service) === params.requiresSetup
-      )
-      .filter(
-        (service) =>
-          !params.granted ||
-          isGrantedToViewer(state, { type: AgentVaultGrantTargetType.Service, id: service.id }) ||
-          state.bundles.some(
-            (bundle) =>
-              bundle.serviceIds.includes(service.id) &&
-              bundle.members.some((granted) => granted.id === CURRENT_USER_ID)
-          )
-      );
-    const sorted = sortBy(
-      rows,
-      (a, b) => {
-        if (params.orderBy === "type") return a.type.localeCompare(b.type);
-        if (params.orderBy === "createdAt") return a.createdAt.localeCompare(b.createdAt);
-        return a.name.localeCompare(b.name);
-      },
-      params.orderDirection
-    );
-    return {
-      services: page(sorted, params.limit, params.offset).map((service) =>
-        projectService(state, service)
-      ),
-      totalCount: rows.length
-    };
-  }),
+  useServices: query("services", (state, _projectId: string, params = {}) =>
+    listServices(state, params)
+  ),
   useService: query("service", (state, _projectId: string, id: string) => {
     const service = state.services.find((seed) => seed.id === id);
     return (service ? projectService(state, service) : undefined) as NonNullable<
       ReturnType<typeof projectService>
     >;
   }),
+  useAllServices: query(
+    "all-services",
+    (state, _projectId: string, params = {}) =>
+      listServices(state, { ...params, limit: state.services.length }).services
+  ),
   useAllServicesRequiringSetup: query("all-services-requiring-setup", (state) =>
     state.services.filter(needsSetup).map((service) => projectService(state, service))
   ),

@@ -1,3 +1,5 @@
+import type { TAgentVaultMcpApp } from "@app/hooks/api/agentVault/types";
+
 export type TConnectAppStep = {
   title: string;
   detail?: string;
@@ -128,3 +130,12 @@ export const CONNECT_APP_GUIDES: TConnectAppGuide[] = [
     ]
   }
 ];
+
+/**
+ * Whether a sign-in came from another app on the list, so it can't be the one this guide is for. An app Infisical doesn't
+ * recognize could be, and "Another app" covers them all.
+ */
+export const isOtherGuidesApp = (guide: TConnectAppGuide, app: Pick<TAgentVaultMcpApp, "key">) =>
+  guide.key !== OTHER_APP &&
+  app.key !== guide.key &&
+  CONNECT_APP_GUIDES.some(({ key }) => key === app.key);

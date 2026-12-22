@@ -31,6 +31,7 @@ import { useV4Adapter } from "../../data/adapters";
 import { AgentVaultDocs } from "./agent-vault-utils";
 import {
   CONNECT_APP_GUIDES,
+  isOtherGuidesApp,
   OTHER_APP,
   type TConnectAppGuide,
   type TConnectAppStep
@@ -64,14 +65,19 @@ export const ConnectAppTiles = ({ onSelect }: { onSelect: (guide: TConnectAppGui
   </Grid>
 );
 
-/** The app that signed in since this mounted, polled for while enabled. */
-const useNewlyConnectedApp = (orgId: string, projectId: string, enabled: boolean) => {
+/**
+ * The guide's app once it signs in, polled for from the moment this mounts. Mount it per attempt: a sign-in from before
+ * then, even one the cached list doesn't have yet, isn't this one.
+ */
+const useNewlyConnectedApp = (orgId: string, projectId: string, guide: TConnectAppGuide) => {
   const [knownIds, setKnownIds] = useState<ReadonlySet<string>>();
-  const findNew = (data?: TAgentVaultSessionList) =>
-    knownIds && data?.sessions.find((session) => session.client && !knownIds.has(session.id));
+  const newSignIns = (list?: TAgentVaultSessionList) =>
+    knownIds && list ? list.sessions.filter(({ id, client }) => client && !knownIds.has(id)) : [];
+  const findConnected = (list?: TAgentVaultSessionList) =>
+    newSignIns(list).find(({ client }) => client && !isOtherGuidesApp(guide, client));
   const agentVault = useV4Adapter("agentVault");
   const refreshSessions = agentVault.useRefreshSessions(orgId, projectId);
-  const { data } = agentVault.useSessions(
+  const { data, error, isFetchedAfterMount } = agentVault.useSessions(
     orgId,
     projectId,
     {
@@ -80,17 +86,21 @@ const useNewlyConnectedApp = (orgId: string, projectId: string, enabled: boolean
       statuses: [AgentVaultSessionStatus.Active],
       limit: 50
     },
-    { enabled, pollEvery: SIGN_IN_POLL_MS, pollUntil: (list) => Boolean(findNew(list)) }
+    {
+      fresh: true,
+      pollEvery: SIGN_IN_POLL_MS,
+      pollUntil: (list) => Boolean(findConnected(list))
+    }
   );
-  if (enabled && data && !knownIds)
+  // A failed fetch also counts as fetched, with the cached list still in data.
+  if (data && isFetchedAfterMount && !error && !knownIds)
     setKnownIds(new Set(data.sessions.map((session) => session.id)));
-  const connected = findNew(data) || null;
-  const connectedId = connected?.id;
+  const newCount = newSignIns(data).length;
   // The page behind the dialog polls far less often, and would still ask for a first agent once this closes.
   useEffect(() => {
-    if (connectedId) refreshSessions();
-  }, [connectedId]);
-  return connected?.client ?? null;
+    if (newCount) refreshSessions();
+  }, [newCount]);
+  return findConnected(data)?.client ?? null;
 };
 
 const GuideStep = ({ step, number }: { step: TConnectAppStep; number: number }) => (
@@ -135,36 +145,27 @@ type TConnectAppProps = {
   picker?: (onSelectApp: (guide: TConnectAppGuide) => void) => ReactNode;
 };
 
-const ConnectAppContent = ({
+const ConnectAppSteps = ({
   orgId,
   projectId,
   endpoints,
-  guide: initialGuide,
-  picker,
+  endpoint,
+  guide,
+  onSelectEndpoint,
+  onBack,
   onClose
-}: TConnectAppProps & { onClose: () => void }) => {
-  const [guide, setGuide] = useState(initialGuide);
-  const [selectedId, setSelectedId] = useState<string>();
-  const connected = useNewlyConnectedApp(orgId, projectId, Boolean(guide));
-  const endpoint: TMcpGatewayConnectOption | undefined =
-    endpoints.find((option) => option.id === selectedId) ?? endpoints[0];
-
-  if (!guide || !endpoint)
-    return (
-      <DialogContent size="md">
-        <DialogHeader>
-          <DialogTitle>{picker ? "Connect an agent" : "Connect an app"}</DialogTitle>
-          <DialogDescription>Choose where you want to use your services.</DialogDescription>
-        </DialogHeader>
-        <DialogBody>
-          {picker ? picker(setGuide) : <ConnectAppTiles onSelect={setGuide} />}
-        </DialogBody>
-      </DialogContent>
-    );
-
+}: Pick<TConnectAppProps, "orgId" | "projectId" | "endpoints"> & {
+  endpoint: TMcpGatewayConnectOption;
+  guide: TConnectAppGuide;
+  onSelectEndpoint: (id?: string) => void;
+  /** Set when the dialog started from the list of apps. */
+  onBack?: () => void;
+  onClose: () => void;
+}) => {
+  const connected = useNewlyConnectedApp(orgId, projectId, guide);
   if (connected)
     return (
-      <DialogContent size="md">
+      <>
         <DialogHeader>
           <DialogTitle>{mcpAppLabel(connected)} is connected</DialogTitle>
           <DialogDescription>
@@ -181,7 +182,7 @@ const ConnectAppContent = ({
             Done
           </Button>
         </DialogFooter>
-      </DialogContent>
+      </>
     );
 
   const isOther = guide.key === OTHER_APP;
@@ -192,14 +193,14 @@ const ConnectAppContent = ({
     </Inline>
   );
   return (
-    <DialogContent size="md">
+    <>
       <DialogHeader>
-        {initialGuide ? (
-          title
-        ) : (
-          <PickerBackTitle label="Choose another app" onBack={() => setGuide(undefined)}>
+        {onBack ? (
+          <PickerBackTitle label="Choose another app" onBack={onBack}>
             {title}
           </PickerBackTitle>
+        ) : (
+          title
         )}
         <DialogDescription>
           {isOther ? "The app" : guide.name} signs in as you and can use only your services.
@@ -213,7 +214,7 @@ const ConnectAppContent = ({
                 label="MCP gateway"
                 options={endpoints.map((option) => ({ value: option.id, label: option.name }))}
                 value={endpoint.id}
-                onValueChange={(next) => setSelectedId(next ?? undefined)}
+                onValueChange={(next) => onSelectEndpoint(next ?? undefined)}
               />
             </Field>
           )}
@@ -235,6 +236,47 @@ const ConnectAppContent = ({
           </Button>
         </Inline>
       </DialogFooter>
+    </>
+  );
+};
+
+const ConnectAppContent = ({
+  orgId,
+  projectId,
+  endpoints,
+  guide: initialGuide,
+  picker,
+  onClose
+}: TConnectAppProps & { onClose: () => void }) => {
+  const [guide, setGuide] = useState(initialGuide);
+  const [selectedId, setSelectedId] = useState<string>();
+  const endpoint: TMcpGatewayConnectOption | undefined =
+    endpoints.find((option) => option.id === selectedId) ?? endpoints[0];
+  return (
+    <DialogContent size="md">
+      {guide && endpoint ? (
+        <ConnectAppSteps
+          key={guide.key}
+          orgId={orgId}
+          projectId={projectId}
+          endpoints={endpoints}
+          endpoint={endpoint}
+          guide={guide}
+          onSelectEndpoint={setSelectedId}
+          onBack={initialGuide ? undefined : () => setGuide(undefined)}
+          onClose={onClose}
+        />
+      ) : (
+        <>
+          <DialogHeader>
+            <DialogTitle>{picker ? "Connect an agent" : "Connect an app"}</DialogTitle>
+            <DialogDescription>Choose where you want to use your services.</DialogDescription>
+          </DialogHeader>
+          <DialogBody>
+            {picker ? picker(setGuide) : <ConnectAppTiles onSelect={setGuide} />}
+          </DialogBody>
+        </>
+      )}
     </DialogContent>
   );
 };

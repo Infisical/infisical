@@ -8,6 +8,7 @@ import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { Link } from "@infisical/cipher/ui/link";
 import { List, ListRow } from "@infisical/cipher/ui/list";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
+import { Pagination } from "@infisical/cipher/ui/pagination";
 import { SmallText, StatusText } from "@infisical/cipher/ui/text";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useParams } from "@tanstack/react-router";
@@ -19,9 +20,11 @@ import { PageTitle } from "@app/components/PageTitle";
 import {
   ProjectPermissionAgentVaultProxyActions,
   ProjectPermissionAgentVaultSessionActions,
+  ProjectPermissionAgentVaultSkillActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 import { mcpAppLabel } from "@app/helpers/agentVaultMcpApps";
+import { unavailableMcpGatewayOptionReason } from "@app/helpers/agentVaultMcpGateways";
 import {
   canManageAgentVaultGrants,
   canManageAgentVaultProxies,
@@ -30,11 +33,13 @@ import {
 import type { AgentVaultTemplate } from "@app/helpers/agentVaultTemplates";
 import { useLocalStorageState } from "@app/hooks";
 import { AgentVaultSessionScope, AgentVaultSessionStatus } from "@app/hooks/api/agentVault/enums";
+import type { TAgentVaultSessionList } from "@app/hooks/api/agentVault/queries";
 import type {
   TAgentVaultProjectService,
   TAgentVaultService,
   TAgentVaultSession
 } from "@app/hooks/api/agentVault/types";
+import { useResetPageHelper } from "@app/hooks/useResetPageHelper";
 
 import { useProjectPermission } from "../../access/permissions";
 import { useV4Adapter } from "../../data/adapters";
@@ -60,8 +65,7 @@ import { PathStrip } from "./path-strip";
 import { useAgentVaultSetupProgress } from "./setup-progress";
 import { SetupSteps } from "./setup-steps";
 
-// The most the list endpoint returns at once. Counts come from the response's total.
-const SERVICE_LIMIT = 100;
+// Counts come from the response's total.
 const SESSION_LIMIT = 50;
 const PROXY_LIMIT = 20;
 const SIGN_IN_ROWS = 3;
@@ -137,6 +141,76 @@ const ServicesToSignIn = ({
         </Inline>
       )}
     </Stack>
+  );
+};
+
+/** The caller's active agents, apps and sessions alike. No other page lists a member's sessions. */
+const YourAgents = ({
+  orgId,
+  projectId,
+  firstPage
+}: {
+  orgId: string;
+  projectId: string;
+  /** What the page already loaded, shown until this has its own rows. */
+  firstPage?: TAgentVaultSessionList;
+}) => {
+  const [page, setPage] = useState(1);
+  const offset = (page - 1) * AGENT_ROWS;
+  const { data = firstPage } = useV4Adapter("agentVault").useSessions(orgId, projectId, {
+    scope: AgentVaultSessionScope.Mine,
+    statuses: [AgentVaultSessionStatus.Active],
+    limit: AGENT_ROWS,
+    offset
+  });
+  const totalCount = data?.totalCount ?? 0;
+  useResetPageHelper({ totalCount, offset, setPage });
+  return (
+    <List
+      label="Your agents"
+      title="Your agents"
+      count={totalCount || undefined}
+      countPlacement="title"
+      variant="framed"
+      footer={
+        totalCount > AGENT_ROWS && (
+          <Pagination
+            label="Agent pages"
+            variant="compact"
+            page={page}
+            onPageChange={setPage}
+            total={totalCount}
+            pageSize={AGENT_ROWS}
+          />
+        )
+      }
+      empty={
+        <EmptyState
+          ghost={false}
+          size="sm"
+          media="bare"
+          icon="cable"
+          title="None of the connected agents are yours"
+          description="Connect one to use these services from Claude, ChatGPT or another app."
+        />
+      }
+    >
+      {data?.sessions.slice(0, AGENT_ROWS).map((session) => (
+        <ListRow
+          key={session.id}
+          value={session.id}
+          label={agentName(session)}
+          title={session.client ? session.client.name : agentName(session)}
+          badge={session.client ? <McpAppHost app={session.client} /> : undefined}
+          media={<AgentMedia session={session} />}
+          description={
+            session.client
+              ? `Connected ${ago(session.createdAt)}`
+              : `Session created ${ago(session.createdAt)}`
+          }
+        />
+      ))}
+    </List>
   );
 };
 
@@ -250,17 +324,18 @@ const Home = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
     ProjectPermissionSub.AgentVaultSessions
   );
 
+  const canReadSkills = permission.can(
+    ProjectPermissionAgentVaultSkillActions.Read,
+    ProjectPermissionSub.AgentVaultSkills
+  );
+
   // Whoever manages services reaches every one of them, so theirs is the whole project's list.
-  const reachable = resources.useServices(
+  const reachable = resources.useAllServices(
     projectId,
-    {
-      granted: canManageServices ? undefined : true,
-      orderBy: "name",
-      orderDirection: "asc",
-      limit: SERVICE_LIMIT
-    },
+    { granted: canManageServices ? undefined : true },
     { enabled: !isPermissionPending }
   );
+  const skills = resources.useSkills(projectId, { limit: 1 }, { enabled: canReadSkills });
   const own = agentVault.useSessions(orgId, projectId, {
     scope: AgentVaultSessionScope.Mine,
     statuses: [AgentVaultSessionStatus.Active],
@@ -286,17 +361,20 @@ const Home = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
   const progress = useAgentVaultSetupProgress(orgId, projectId);
   const canStartSession = useCanStartSession(orgId, projectId);
 
-  const services = reachable.data?.services ?? [];
-  const serviceCount = reachable.data?.totalCount ?? 0;
-  const ownAgents = own.data?.sessions ?? [];
+  const services = reachable.data ?? [];
+  const serviceCount = services.length;
+  const hasSkills = Boolean(skills.data?.totalCount);
   const ownCount = own.data?.totalCount ?? 0;
-  const setup = homeSetupOf({ services, canAddServices: canManageServices });
-  const isLive = serviceCount > 0 && (ownCount > 0 || progress.hasAgent);
+  const shownAgents = canManageServices && canReadAnySession ? everyone.data : own.data;
+  const agentCount = shownAgents?.totalCount ?? 0;
+  const setup = homeSetupOf({ services, hasSkills, canAddServices: canManageServices });
+  const isLive =
+    (serviceCount > 0 || hasSkills) && (ownCount > 0 || agentCount > 0 || progress.hasAgent);
   // Once agents run, whoever manages services hears only about the ones granted to them by name. Every service whose
   // members each sign in would list here otherwise.
-  const { data: granted } = resources.useServices(
+  const { data: granted } = resources.useAllServices(
     projectId,
-    { granted: true, requiresSetup: true, limit: SERVICE_LIMIT },
+    { granted: true, requiresSetup: true },
     { enabled: isLive && canManageServices }
   );
 
@@ -308,16 +386,20 @@ const Home = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
   const [connecting, setConnecting] = useState<{ guide?: TConnectAppGuide }>();
   const [startingSession, setStartingSession] = useState<{ start?: TSessionStart }>();
 
-  if (isPermissionPending || (reachable.isPending && !reachable.error) || own.isPending)
-    return <PageLoader label="Loading Agent Vault" />;
+  // Each of these decides between setup and an overview of a project in use.
+  const isLoading =
+    isPermissionPending ||
+    (reachable.isPending && !reachable.error) ||
+    own.isPending ||
+    (!serviceCount && canReadSkills && skills.isPending && !skills.error) ||
+    (!ownCount && progress.isCheckingAgents);
+  if (isLoading) return <PageLoader label="Loading Agent Vault" />;
 
   const proxyRows = proxies.data?.proxies ?? [];
   const proxyCount = proxies.data?.totalCount ?? 0;
   const hasProxy = proxyCount > 0;
   const isProxyConnected = proxyRows.some((proxy) => proxy.heartbeat);
   const { selfHosted } = mcpEndpoints;
-  const shownAgents = canManageServices && canReadAnySession ? everyone.data : own.data;
-  const agentCount = shownAgents?.totalCount ?? 0;
   const agentLogos = [
     ...new Map(
       (shownAgents?.sessions ?? []).map((session) => [
@@ -330,7 +412,7 @@ const Home = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
   // A member can't renew a shared sign-in, so once their agents run it is left to the Services page.
   const brokenShared = isLive && !canManageServices ? [] : setup.unavailable;
   const signInRows = [
-    ...(isLive && canManageServices ? (granted?.services ?? []) : setup.toSignIn),
+    ...(isLive && canManageServices ? (granted ?? []) : setup.toSignIn),
     ...brokenShared
   ];
   const servicesHref = canManageServices ? `${base}/services?selectedTab=all` : `${base}/services`;
@@ -460,7 +542,7 @@ const Home = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
         }
       />
     );
-  else if (!serviceCount && !canManageServices)
+  else if (!isLive && !serviceCount && !canManageServices)
     body = (
       <Card>
         <EmptyState
@@ -484,7 +566,6 @@ const Home = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
       <SetupSteps
         steps={setup.steps}
         services={services}
-        serviceCount={serviceCount}
         onAddService={(template) => setAddingService({ template })}
         signInDescription={
           setup.toSignIn.length
@@ -506,55 +587,23 @@ const Home = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
             {signInList}
           </Card>
         )}
-        <List
-          label="Your agents"
-          title="Your agents"
-          count={ownCount || undefined}
-          countPlacement="title"
-          variant="framed"
-          action={
-            ownCount > AGENT_ROWS && (
-              <Button variant="ghost" size="sm" onClick={() => go(`${base}/applications`)}>
-                View all
-              </Button>
-            )
-          }
-          empty={
-            <EmptyState
-              ghost={false}
-              size="sm"
-              media="bare"
-              icon="cable"
-              title="None of the connected agents are yours"
-              description="Connect one to use these services from Claude, ChatGPT or another app."
-            />
-          }
-        >
-          {ownAgents.slice(0, AGENT_ROWS).map((session) => (
-            <ListRow
-              key={session.id}
-              value={session.id}
-              label={agentName(session)}
-              title={session.client ? session.client.name : agentName(session)}
-              badge={session.client ? <McpAppHost app={session.client} /> : undefined}
-              media={<AgentMedia session={session} />}
-              description={
-                session.client
-                  ? `Connected ${ago(session.createdAt)}`
-                  : `Session created ${ago(session.createdAt)}`
-              }
-            />
-          ))}
-        </List>
+        <YourAgents orgId={orgId} projectId={projectId} firstPage={own.data} />
         {canManageServices && (
           <NextSteps
             projectId={projectId}
             base={base}
             isUnshared={
-              canManageAgentVaultGrants(permission) && !services.some(isSharedWithSomeone)
+              serviceCount > 0 &&
+              canManageAgentVaultGrants(permission) &&
+              !services.some(isSharedWithSomeone)
             }
             offersProxy={canManageProxies && proxies.data?.totalCount === 0}
-            offersMcpGateway={canManageProxies && mcpEndpoints.isLoaded && selfHosted.length === 0}
+            offersMcpGateway={
+              canManageProxies &&
+              mcpEndpoints.isLoaded &&
+              selfHosted.length === 0 &&
+              !unavailableMcpGatewayOptionReason(mcpEndpoints.options)
+            }
           />
         )}
       </>
@@ -562,7 +611,6 @@ const Home = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
 
   return (
     <TooltipProvider>
-      <PageTitle title="Home" />
       <Stack gap={24}>
         <PageHeader
           title="Home"
@@ -623,5 +671,10 @@ export const AgentVaultHomePage = () => {
   const { orgId, projectId } = useParams({
     from: v4Path("/organizations/$orgId/projects/agent-vault/$projectId/home")
   });
-  return <Home key={projectId} orgId={orgId} projectId={projectId} />;
+  return (
+    <>
+      <PageTitle title="Home" />
+      <Home key={projectId} orgId={orgId} projectId={projectId} />
+    </>
+  );
 };

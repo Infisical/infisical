@@ -32,12 +32,14 @@ const needsOwnSignIn = (service: TAgentVaultService) => {
   );
 };
 
-/** What stands between the caller and an agent that can use their services, from the services they reach. */
+/** What stands between the caller and an agent with something to use, from the services and skills they reach. */
 export const homeSetupOf = ({
   services,
+  hasSkills,
   canAddServices
 }: {
   services: TAgentVaultService[];
+  hasSkills: boolean;
   canAddServices: boolean;
 }) => {
   const toSignIn = services.filter(needsOwnSignIn);
@@ -45,6 +47,8 @@ export const homeSetupOf = ({
     (service) => serviceConnectionOf(service) === ServiceConnection.Unavailable
   );
   const hasReadyService = services.length > toSignIn.length + unavailable.length;
+  // A session can run on skills alone, but an account the caller can still connect comes first.
+  const canConnectAgent = hasReadyService || (hasSkills && !toSignIn.length);
 
   const steps: THomeSetupStep[] = [];
   if (canAddServices)
@@ -54,10 +58,10 @@ export const homeSetupOf = ({
     });
   if (toSignIn.length || unavailable.length)
     steps.push({ step: HomeStep.SignIn, state: HomeStepState.Open });
-  if (canAddServices || services.length)
+  if (canAddServices || services.length || hasSkills)
     steps.push({
       step: HomeStep.ConnectAgent,
-      state: hasReadyService ? HomeStepState.Open : HomeStepState.Later
+      state: canConnectAgent ? HomeStepState.Open : HomeStepState.Later
     });
 
   return { steps, toSignIn, unavailable, hasAppService: services.some(isUsableByApps) };

@@ -164,6 +164,8 @@ export const ConnectAgent = ({
   const { options, canRead, isLoaded, isLoadFailed } = mcpEndpoints;
   const isProxyConnected = proxyState === ProxyState.Connected;
   const off = options.find((option) => option.blocked?.kind === "off");
+  // The server refuses to create an MCP gateway for the same reason, so there is none to set up instead.
+  const unavailableReason = unavailableMcpGatewayOptionReason(options);
 
   let apps = (
     <Stack gap={16}>
@@ -214,6 +216,8 @@ export const ConnectAgent = ({
       ) : (
         <Notice>{MCP_GATEWAY_OFF_MEMBER_TEXT}</Notice>
       );
+  else if (blocker === ConnectBlocker.NoGateway && unavailableReason)
+    apps = <Notice>{unavailableReason}</Notice>;
   else if (blocker === ConnectBlocker.NoGateway)
     apps = (
       <Notice
@@ -225,7 +229,7 @@ export const ConnectAgent = ({
           )
         }
       >
-        {unavailableMcpGatewayOptionReason(options) ?? "Apps connect through an MCP gateway."}{" "}
+        Apps connect through an MCP gateway.{" "}
         {canManageProxies
           ? "Run your own to connect apps."
           : "Ask a project admin to set up an MCP gateway."}

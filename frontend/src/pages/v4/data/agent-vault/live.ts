@@ -314,6 +314,7 @@ export const agentVaultLive: AgentVaultAdapter = {
           ? false
           : (options?.pollEvery ?? 30_000),
       placeholderData: keepPreviousInProject(projectId),
+      ...(options?.fresh && { staleTime: 0 }),
       queryKey: agentVaultKeys.sessionList(orgId, projectId, params),
       queryFn: async () => {
         const { statuses, sources, metadata, ...rest } = params;

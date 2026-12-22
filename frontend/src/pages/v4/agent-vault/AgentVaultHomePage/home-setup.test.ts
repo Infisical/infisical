@@ -28,8 +28,11 @@ const brokenShared = service({
   }
 });
 
-const stepsOf = (services: TAgentVaultService[], canAddServices: boolean) =>
-  homeSetupOf({ services, canAddServices }).steps.map(({ step, state }) => [step, state]);
+const stepsOf = (services: TAgentVaultService[], canAddServices: boolean, hasSkills = false) =>
+  homeSetupOf({ services, hasSkills, canAddServices }).steps.map(({ step, state }) => [
+    step,
+    state
+  ]);
 
 describe("homeSetupOf", () => {
   test("an admin of a new project adds a service before connecting an agent", () => {
@@ -58,15 +61,34 @@ describe("homeSetupOf", () => {
     ]);
   });
 
+  test("skills are enough to connect an agent when there is no account to connect first", () => {
+    expect(stepsOf([], true, true)).toEqual([
+      [HomeStep.AddService, HomeStepState.Open],
+      [HomeStep.ConnectAgent, HomeStepState.Open]
+    ]);
+    expect(stepsOf([brokenShared], false, true)).toEqual([
+      [HomeStep.SignIn, HomeStepState.Open],
+      [HomeStep.ConnectAgent, HomeStepState.Open]
+    ]);
+    expect(stepsOf([unsigned], false, true)).toEqual([
+      [HomeStep.SignIn, HomeStepState.Open],
+      [HomeStep.ConnectAgent, HomeStepState.Later]
+    ]);
+  });
+
   test("a broken shared sign-in is kept apart from the caller's own", () => {
-    const setup = homeSetupOf({ services: [brokenShared, unsigned], canAddServices: true });
+    const setup = homeSetupOf({
+      services: [brokenShared, unsigned],
+      hasSkills: false,
+      canAddServices: true
+    });
     expect(setup.toSignIn).toEqual([unsigned]);
     expect(setup.unavailable).toEqual([brokenShared]);
   });
 
   test("only an MCP service over streamable HTTP counts as usable by apps", () => {
     const hasAppService = (entry: TAgentVaultService) =>
-      homeSetupOf({ services: [entry], canAddServices: true }).hasAppService;
+      homeSetupOf({ services: [entry], hasSkills: false, canAddServices: true }).hasAppService;
     expect(hasAppService(service())).toBe(true);
     expect(hasAppService(service({ transport: AgentVaultMcpTransport.Sse }))).toBe(false);
     expect(hasAppService(service({ type: AgentVaultServiceType.Http }))).toBe(false);

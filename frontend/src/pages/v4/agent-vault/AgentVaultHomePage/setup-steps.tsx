@@ -34,9 +34,9 @@ const withoutMcp = (text: string) => text.replace(/ MCP$/, "").replace(/ as MCP 
 
 const SHOWN_NAMES = 3;
 
-const addedText = (services: TAgentVaultService[], totalCount: number) => {
+const addedText = (services: TAgentVaultService[]) => {
   const names = services.slice(0, SHOWN_NAMES).map((service) => service.name);
-  const more = totalCount - names.length;
+  const more = services.length - names.length;
   return `${nameList(more > 0 ? [...names, `${more} more`] : names)} added.`;
 };
 
@@ -104,7 +104,6 @@ const AddServiceTiles = ({ onAdd }: { onAdd: (template?: AgentVaultTemplate) => 
 export const SetupSteps = ({
   steps,
   services,
-  serviceCount,
   onAddService,
   signInList,
   signInDescription,
@@ -112,7 +111,6 @@ export const SetupSteps = ({
 }: {
   steps: THomeSetupStep[];
   services: TAgentVaultService[];
-  serviceCount: number;
   onAddService: (template?: AgentVaultTemplate) => void;
   signInList: ReactNode;
   signInDescription: string;
@@ -124,7 +122,7 @@ export const SetupSteps = ({
       stateOf(HomeStep.AddService) === HomeStepState.Done
         ? {
             title: "Add a service",
-            description: addedText(services, serviceCount),
+            description: addedText(services),
             action: (
               <Button variant="ghost" size="sm" icon="plus" onClick={() => onAddService()}>
                 Add another
@@ -146,7 +144,7 @@ export const SetupSteps = ({
       stateOf(HomeStep.ConnectAgent) === HomeStepState.Later
         ? {
             title: "Connect an agent",
-            description: serviceCount
+            description: services.length
               ? "Connect at least one account first, so your agent has something to use."
               : undefined
           }

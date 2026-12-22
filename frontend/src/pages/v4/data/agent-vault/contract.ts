@@ -95,8 +95,13 @@ export type AgentVaultAdapter = {
       pollUntil?: (data: TAgentVaultSessionList) => boolean;
       /** How often to poll, in milliseconds. Defaults to 30 seconds. */
       pollEvery?: number;
+      /** Fetches on mount even when a recent list is cached. */
+      fresh?: boolean;
     }
-  ) => V4QueryResult<TAgentVaultSessionList>;
+  ) => V4QueryResult<TAgentVaultSessionList> & {
+    /** False while data can still be a list cached before this mounted. */
+    isFetchedAfterMount: boolean;
+  };
   /** Reloads every session list of the project, for a session something outside this page created. */
   useRefreshSessions: (orgId: string, projectId: string) => () => Promise<unknown>;
   useSession: (

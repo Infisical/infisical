@@ -1178,6 +1178,7 @@ export const agentVaultDemo: AgentVaultAdapter = {
       );
     return {
       data: { sessions: matched.slice(offset, offset + limit), totalCount: matched.length },
+      isFetchedAfterMount: true,
       isPending: false,
       error: null
     };
