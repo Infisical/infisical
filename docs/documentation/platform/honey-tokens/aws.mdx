@@ -1,22 +1,22 @@
 ---
 title: "AWS honey tokens"
 sidebarTitle: "AWS"
-description: "Plant decoy AWS access keys that alert your team every time anyone uses them."
+description: "Plant decoy AWS access keys that alert your team when anyone uses them and record every call made with them."
 ---
 
-An AWS honey token is a decoy AWS access key that Infisical stores as secrets in your project. If an attacker gets hold of your secrets and makes an AWS API call with the key, Infisical alerts your team with the call they made, their IP address, and the AWS region. Plant one where an attacker would look for AWS credentials, such as next to the secrets of an app that runs on AWS.
+An AWS honey token is a decoy AWS access key that Infisical stores as secrets in your project. If an attacker gets hold of your secrets and makes an AWS API call with the key, Infisical alerts your team and records the call they made, their IP address, and the AWS region. Plant one where an attacker would look for AWS credentials, such as next to the secrets of an app that runs on AWS.
 
 ## AWS account for the decoy keys
 
 Infisical creates each decoy key as an IAM user in one of two AWS accounts:
 
-- **Infisical managed**: an AWS account that Infisical manages (available with no setup on Infisical Cloud, and on a self-hosted instance only if your instance administrator set it up)
+- **Infisical managed**: an AWS account that Infisical manages, available with no setup on Infisical Cloud only
 - **Self hosted**: an AWS account that your organization owns, which an organization admin [connects to Infisical](/documentation/platform/honey-tokens/own-aws-account) first
 
 ## Prerequisites
 
 - [Permission](/documentation/platform/honey-tokens/overview#permissions) to create honey tokens in the project, which only project **Admins** have by default
-- If you use **Self hosted**, [your own AWS account](/documentation/platform/honey-tokens/own-aws-account) connected to Infisical
+- If you use **Self hosted** or you self-host Infisical, [your own AWS account](/documentation/platform/honey-tokens/own-aws-account) connected to Infisical
 
 ## Create an AWS honey token
 
@@ -28,7 +28,7 @@ Infisical creates each decoy key as an IAM user in one of two AWS accounts:
     Select **Add new** > **Add honey token**, then select **AWS**.
   </Step>
   <Step>
-    In the **Configuration** step, choose the **Environment** to plant the honey token in, then choose the **AWS account** that holds the decoy key: **Infisical managed** or **Self hosted**.
+    In the **Configuration** step, choose the **Environment** to plant the honey token in, then choose the **AWS account** that holds the decoy key: **Infisical managed** or **Self hosted**. If you self-host Infisical, only **Self hosted** is available.
   </Step>
   <Step>
     In the **Mapping** step, enter the names of the secrets that hold the decoy key:
@@ -56,6 +56,8 @@ Infisical records every AWS API call made with the decoy key, including calls th
 - The API call, such as `GetCallerIdentity` or `ListBuckets`
 - The source IP address, AWS region, and user agent
 - The time AWS recorded the call, and the time Infisical received it
+
+Infisical sends at most one alert per honey token every 24 hours, so later calls in that window appear only in the events.
 
 After you deal with an incident, you can [reset](/documentation/platform/honey-tokens/overview#reset-a-triggered-honey-token) the honey token so it alerts again on the next call.
 

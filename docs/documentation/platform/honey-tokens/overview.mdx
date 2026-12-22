@@ -24,7 +24,7 @@ Honey tokens are decoy credentials that act as tripwires. When an attacker gains
   badges={honeyTokenBadges}
 />
 
-## How honey tokens work
+## Honey token lifecycle
 
 1. You create a honey token in a folder of your project. Infisical creates real decoy credentials with the provider, such as an AWS access key, and stores them as secrets next to your real secrets.
 2. The decoy secrets look like any other secret, and Infisical sends them wherever the folder's secrets go, such as through secret syncs and integrations.
@@ -102,11 +102,12 @@ You can't undo a revocation.
 ![Revoke a honey token](/images/platform/honey-tokens/honey-token-revoke.png)
 
 <Note>
-  When you delete a project or organization, Infisical first deletes the decoy credentials of its honey tokens from
-  the provider. When you delete a folder, an hourly background job does the same for the honey tokens the folder
-  contained. A deleted environment stays restorable for 14 days, so Infisical cleans up its honey tokens only after
-  the environment is permanently deleted. To disable the credentials right away, revoke the honey token before you
-  delete the environment.
+  When you delete a project or organization, Infisical attempts to delete the decoy credentials of its honey tokens
+  from the provider. When you delete a folder, an hourly background job attempts the same for the honey tokens the
+  folder contained. A deleted environment stays restorable for 14 days, so Infisical cleans up its honey tokens only
+  after the environment is permanently deleted. If the provider refuses a deletion, the credentials stay in place. To
+  make sure the credentials are disabled, revoke each honey token before you delete its project, organization,
+  environment, or folder.
 </Note>
 
 ### Delete a revoked honey token

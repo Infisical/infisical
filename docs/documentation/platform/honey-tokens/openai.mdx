@@ -4,9 +4,11 @@ sidebarTitle: "OpenAI"
 description: "Plant decoy OpenAI API keys that alert your team the first time anyone uses them."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 An OpenAI honey token is a decoy OpenAI API key that Infisical stores as a secret in your project. If an attacker gets hold of your secrets and tries the key, Infisical alerts your team. Plant one where an attacker would look for OpenAI credentials, such as next to the secrets of an app that calls OpenAI.
 
-Infisical creates each decoy key in a [honey token project](#honey-token-projects) in your own OpenAI organization. An attacker can't use the key to run models on your account.
+Infisical creates each decoy key in a [honey token project](#honey-token-projects) in your own OpenAI organization. Infisical blocks the project's models and caps each key's spending, which limits what an attacker can do with the key.
 
 ## Prerequisites
 
@@ -21,8 +23,9 @@ Infisical creates each decoy key in a [honey token project](#honey-token-project
 
 Infisical keeps each decoy key in an OpenAI project that holds only honey token keys:
 
-- Infisical sets every rate limit in the project to 0, so decoy keys can't run models
-- Each decoy key also has a monthly spend limit of $1
+- Shortly after it creates the honey token, Infisical sets the project's model rate limits to 0 in the background, and sets them again each time it checks the key
+- OpenAI doesn't let Infisical change the rate limits of fine-tuned models, so a decoy key may still run one if the project has any
+- Each decoy key has a monthly spend limit of $1, which caps use before the rate limits apply and of any model they don't cover
 - You can pick a project that another honey token already uses with the same OpenAI connection, or create a new project with the honey token
 - Infisical refuses a project that holds API keys that honey tokens didn't create, because the rate limits would stop those keys too
 
@@ -79,7 +82,8 @@ The honey token is now **Active**.
 Infisical checks each OpenAI honey token's key every 5 minutes. OpenAI records only the time a key was last used, not who used it or what they called. As a result:
 
 - Infisical detects the first use of the key, usually within 5 minutes
-- The alert and the honey token's events show the key ID and the time Infisical detected the use, but no IP address or region
+- The honey token's events show the key ID and the time Infisical detected the use, but no IP address or region
+- The alert names the honey token, its environment and secret path, and the time of the use
 
 After its first use, the honey token stays **Triggered**. You can't reset an OpenAI honey token, because OpenAI never reports a second use. To keep watching for the same leak, revoke the honey token and create a new one.
 

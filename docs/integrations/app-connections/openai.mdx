@@ -9,7 +9,7 @@ import { Tip } from "/snippets/Tip.jsx";
 Infisical supports connecting to OpenAI using an **Admin API Key**. Infisical uses this connection to:
 
 - Create and rotate OpenAI project service accounts with [Secret Rotation](/documentation/platform/secret-rotation/openai-service-account)
-- Create decoy OpenAI API keys for [honey tokens](/documentation/platform/honey-tokens/openai), which need a connection created at the organization level
+- Create decoy OpenAI API keys for [honey tokens](/documentation/platform/honey-tokens/openai), which need a connection created in your organization's **Integrations** > **App connections**, not inside a project
 
 ## Prerequisites
 
@@ -65,6 +65,8 @@ You need an OpenAI **Admin API key** created by an **Organization Owner**. Admin
         <Steps>
             <Step title="Navigate to App Connections">
                 In your Infisical dashboard, go to **Integrations** → **App Connections** tab in your project.
+
+                For honey tokens, open **Integrations** > **App connections** in your organization instead, because honey tokens can't use a connection created inside a project.
 
                 ![App Connections Tab](/images/app-connections/general/revamped-app-connection-tab.png)
             </Step>

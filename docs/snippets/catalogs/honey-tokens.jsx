@@ -11,7 +11,7 @@ export const honeyTokens = [
     slug: "aws",
     path: "/documentation/platform/honey-tokens/aws",
     description:
-      "Plant decoy AWS access keys that alert on every AWS API call made with them. No setup on Infisical Cloud.",
+      "Plant decoy AWS access keys that record every AWS API call made with them and alert your team. No setup on Infisical Cloud.",
     category: "Cloud Providers",
     detection: "Every use",
   },
