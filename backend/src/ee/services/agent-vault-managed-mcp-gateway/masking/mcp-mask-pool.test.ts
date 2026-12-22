@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import path from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -152,15 +153,46 @@ describe("the masking child's start", () => {
   }, 20_000);
 
   it("passes its own node flags, never the API's", async () => {
-    const options = mcpMaskChildForkOptions("/app/dist/mcp-mask-child.mjs", { ...MCP_MASK_POOL_LIMITS });
-    expect(options.env).toEqual({});
-    expect(options.execArgv).toEqual(["--max-old-space-size=256"]);
-    expect(options.serialization).toBe("advanced");
+    vi.spyOn(crypto, "getFips").mockReturnValue(0);
+    try {
+      const options = mcpMaskChildForkOptions("/app/dist/mcp-mask-child.mjs", { ...MCP_MASK_POOL_LIMITS });
+      expect(options.env).toEqual({});
+      expect(options.execArgv).toEqual(["--max-old-space-size=256"]);
+      expect(options.serialization).toBe("advanced");
+    } finally {
+      vi.restoreAllMocks();
+    }
 
+    // The real child runs in whatever mode this process is in, so its flags follow it.
     const pool = poolOf({ childPath: FAKE_CHILD });
     const argv = JSON.parse(bodyOf((await ask(pool, "argv")).outcome)) as string[];
-    expect(argv).toEqual(["--max-old-space-size=256", "--import", "tsx"]);
+    const fips = crypto.getFips() === 1 ? ["--force-fips"] : [];
+    expect(argv).toEqual(["--max-old-space-size=256", ...fips, "--import", "tsx"]);
   }, 20_000);
+
+  it("passes FIPS on to the child with only the two variables OpenSSL needs", () => {
+    const before = { ...process.env };
+    Object.assign(process.env, {
+      OPENSSL_CONF: "/app/nodejs.fips.cnf",
+      OPENSSL_MODULES: "/usr/local/lib/ossl-modules",
+      AUTH_SECRET: "auth-secret-value"
+    });
+    vi.spyOn(crypto, "getFips").mockReturnValue(1);
+    try {
+      const options = mcpMaskChildForkOptions("/app/dist/mcp-mask-child.mjs", { ...MCP_MASK_POOL_LIMITS });
+      expect(options.env).toEqual({
+        OPENSSL_CONF: "/app/nodejs.fips.cnf",
+        OPENSSL_MODULES: "/usr/local/lib/ossl-modules"
+      });
+      expect(options.execArgv).toEqual(["--max-old-space-size=256", "--force-fips"]);
+    } finally {
+      vi.restoreAllMocks();
+      ["OPENSSL_CONF", "OPENSSL_MODULES", "AUTH_SECRET"].forEach((name) => {
+        if (before[name] === undefined) delete process.env[name];
+        else process.env[name] = before[name];
+      });
+    }
+  });
 });
 
 describe("the masking pool", () => {

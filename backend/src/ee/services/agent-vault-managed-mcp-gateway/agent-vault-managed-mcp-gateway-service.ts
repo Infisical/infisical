@@ -8,7 +8,7 @@ import { AuthModeJwtTokenPayload } from "@app/domains/platform/user-accounts/ce/
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { AuthTokenType } from "@app/lib/auth/actor-types";
 import { OauthProductResource } from "@app/lib/auth/oauth";
-import { createConcurrencyLimiter } from "@app/lib/concurrency/concurrency-limiter";
+import { createConcurrencyLimiter, createKeyedConcurrencyLimiter } from "@app/lib/concurrency/concurrency-limiter";
 import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { ForbiddenRequestError, NotFoundError, UnauthorizedError } from "@app/lib/errors";
@@ -175,6 +175,15 @@ export const agentVaultManagedMcpGatewayServiceFactory = ({
     limit: MCP_LIMITS.resolveConcurrency,
     maxWaitMs: MCP_LIMITS.resolveWaitMs,
     maxQueueDepth: 256
+  });
+
+  const bodyReads = createKeyedConcurrencyLimiter({
+    globalLimit: MCP_LIMITS.podBodyReads,
+    perKeyLimit: MCP_LIMITS.signInBodyReads,
+    maxWaitMs: MCP_LIMITS.bodyReadWaitMs,
+    maxQueueDepth: 256,
+    maxTrackedKeys: 10_000,
+    maxTotalInFlight: 1_024
   });
 
   // Whether the org brokers on the free tier, which picks its rate limits. Plan state, not request state, so a pod keeps
@@ -568,7 +577,15 @@ export const agentVaultManagedMcpGatewayServiceFactory = ({
         }
       }
 
-      const bodyBytes = await readBody(body, raw);
+      const reading = await bodyReads.tryRun(
+        outcome.kind === "ok" ? outcome.auth.resolved.sessionId : `refused:${gateway.rootOrgId}`,
+        () => readBody(body, raw)
+      );
+      if (!reading.admitted) {
+        refuse(503, JSONRPC_INTERNAL_ERROR, MCP_TEXT.busy, "busy", { "retry-after": "1" }, DECISION.error);
+        return;
+      }
+      const bodyBytes = reading.value;
       const msg = parseInboundMcp(bodyBytes);
       log.method = msg.method;
       messageId = msg.id;

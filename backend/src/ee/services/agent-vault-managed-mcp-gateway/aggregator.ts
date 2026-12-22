@@ -526,17 +526,21 @@ const callTool = async (
       : undefined;
   const keepAlive = req.acceptsSse ? setInterval(() => res.comment(), KEEPALIVE_MS) : null;
 
+  // One deadline for the app's call, shared by every attempt below, so a retry in the other protocol version or with
+  // the server's headers never gets a fresh five minutes.
+  const deadline = AbortSignal.any([call.signal, AbortSignal.timeout(MCP_LIMITS.callTimeoutMs)]);
   try {
     const msg = { id: newOutboundId(), method: MCP_METHOD_TOOLS_CALL, params, name: tool };
     let x = await requestUpstream(call, deps.versionMemo, svc, msg, {
       limit: MCP_LIMITS.upstreamReplyBytes,
-      onProgress
+      onProgress,
+      signal: deadline
     });
     // The call goes without Mcp-Param headers, since nothing keeps tool schemas. A server that wants them refuses before
     // it runs the tool, so the service is listed for them and the call sent once more.
     const rpcError = replyError(x);
     if (rpcError?.code === MCP_HEADER_MISMATCH && reachedServer(x)) {
-      const listing = await listService(deps, req, svc, call.signal);
+      const listing = await listService(deps, req, svc, deadline);
       const headers =
         listing.outcome === "ok"
           ? paramHeadersFor(
@@ -551,7 +555,7 @@ const callTool = async (
           deps.versionMemo,
           svc,
           { ...msg, id: newOutboundId(), paramHeaders: headers },
-          { limit: MCP_LIMITS.upstreamReplyBytes, onProgress }
+          { limit: MCP_LIMITS.upstreamReplyBytes, onProgress, signal: deadline }
         );
       }
     }

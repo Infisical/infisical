@@ -31,6 +31,12 @@ export const MCP_LIMITS = {
   maskingBudgetMsPerMinute: 120_000,
   freeTierMaskingBudgetMsPerMinute: 12_000,
 
+  // Request bodies being read at once, each up to requestBodyBytes: the pod's memory for uploads, and one sign-in's share
+  // of it, so slow uploads from one app can't hold the pod's memory or refuse everyone (the CLI's 256 MiB and 64 MiB).
+  podBodyReads: 256,
+  signInBodyReads: 64,
+  bodyReadWaitMs: 1_000,
+
   callTimeoutMs: 5 * 60 * 1000,
   connectTimeoutMs: 5_000,
   requestBodyTimeoutMs: 30_000,

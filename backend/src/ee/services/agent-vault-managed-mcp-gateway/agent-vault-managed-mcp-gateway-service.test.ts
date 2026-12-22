@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 import http from "node:http";
-import { Readable } from "node:stream";
+import { PassThrough, Readable } from "node:stream";
 
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
@@ -293,8 +293,8 @@ const setup = ({
       raw: { method, headers: allHeaders, headersDistinct } as unknown as http.IncomingMessage,
       rawResponse: res as unknown as http.ServerResponse,
       body:
-        body === undefined
-          ? undefined
+        body === undefined || body instanceof Readable
+          ? body
           : Readable.from([Buffer.from(typeof body === "string" ? body : JSON.stringify(body))]),
       ip
     });
@@ -809,6 +809,66 @@ describe("tenant fairness limits", () => {
     expect(await on.hasRoom(ORG_ID, true)).toBe(false);
     on.charge(ORG_ID, 5_000);
     expect(keyStore.incrementByWithFixedExpiry).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("request bodies being read at once", () => {
+  test("one sign-in's slow uploads get busy past its share, while another sign-in is still read", async () => {
+    const OTHER_TOKEN = appToken(PROJECT_ID, { sub: "other-sign-in" });
+    const resolve = vi.fn(async ({ accessToken }: { accessToken: string }) => ({
+      resolved: { ...resolvedSession(), sessionId: accessToken === OTHER_TOKEN ? "other-session" : SESSION_ID },
+      signIn: signInFor()
+    }));
+    const { send } = setup({ resolve });
+    const ping = { jsonrpc: "2.0", id: 1, method: "ping" };
+
+    // Bodies that never finish arriving, the way a slow upload holds the read open.
+    const stalled = Array.from({ length: 64 }, () => new PassThrough());
+    const pending = stalled.map((stream) => send({ body: stream }));
+    await new Promise((resolveWait) => {
+      setTimeout(resolveWait, 50);
+    });
+
+    const refused = await send({ body: ping });
+    expect(refused.status).toBe(503);
+    expect(refused.json.error?.message).toBe("The MCP gateway is busy. Try again in a moment.");
+    expect(refused.headers["retry-after"]).toBe("1");
+
+    expect((await send({ body: ping, token: OTHER_TOKEN })).status).toBe(200);
+
+    stalled.forEach((stream) => stream.end(JSON.stringify(ping)));
+    expect((await Promise.all(pending)).every((res) => res.status === 200)).toBe(true);
+    expect((await send({ body: ping })).status).toBe(200);
+  }, 10_000);
+});
+
+describe("a tool call's time limit", () => {
+  test("a fallback to the older protocol version gets no fresh five minutes", async () => {
+    // Stands in for the clock: every five-minute timer can be fired by hand.
+    const callTimers: AbortController[] = [];
+    const realTimeout = AbortSignal.timeout.bind(AbortSignal);
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms: number) => {
+      if (ms !== 5 * 60 * 1000) return realTimeout(ms);
+      const timer = new AbortController();
+      callTimers.push(timer);
+      return timer.signal;
+    });
+    try {
+      const { send } = setup();
+      upstream.handler = () => {
+        // The first attempt takes the whole five minutes, then the server refuses it as a version it doesn't speak.
+        if (upstream.requests.length === 1) callTimers.forEach((timer) => timer.abort());
+        return { status: 404, headers: {}, body: "" };
+      };
+      const res = await send({
+        body: { jsonrpc: "2.0", id: "call-1", method: "tools/call", params: { name: "linear__search", arguments: {} } }
+      });
+      expect(upstream.requests.length).toBeGreaterThan(1);
+      expect(upstream.requests.slice(1).every((request) => request.aborted)).toBe(true);
+      expect(JSON.stringify(res.json.result)).toContain("Couldn't reach the linear MCP server");
+    } finally {
+      timeout.mockRestore();
+    }
   });
 });
 
