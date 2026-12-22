@@ -1270,6 +1270,54 @@ describe("imports whose destination a secret change policy covers", () => {
   );
 
   test.each(blockedStagingImports)(
+    "an updated or deleted secret leaves every import of a long chain untouched when the first one is $name",
+    async ({ options }) => {
+      // Setup
+      const chainLength = 10;
+      const chainFolders = Array.from({ length: chainLength }, (_, index) => ({
+        ...qaFolder,
+        id: `folder-chain-${index}`,
+        path: `/chain-${index}`
+      }));
+      const chainImports = chainFolders.map(({ id }, index) => ({
+        ...stagingImport,
+        id: `import-chain-${index}`,
+        folderId: id,
+        importEnv: index === 0 ? "env-staging" : "env-qa",
+        importPath: index === 0 ? "/" : `/chain-${index - 1}`
+      }));
+      const { service, secretImportVersionDAL } = createWriteService({
+        pinningImports: [stagingImport, devImport, ...chainImports],
+        destinationFolders: [stagingFolder, devFolder, ...chainFolders],
+        changedImportIds: ["import-dev"],
+        sourceFolderIdByPath: {
+          ...sourceFolderIdByPath,
+          "env-staging:/": "folder-staging",
+          ...Object.fromEntries(chainFolders.map(({ id, path }) => [`env-qa:${path}`, id]))
+        },
+        ...options
+      });
+
+      // Action
+      await service.movePinsOfUpdatedSecrets(
+        { sourceFolderId: "folder-prod-shared", secretIds: ["secret-a"], ...POLICY_SCOPE },
+        TX as never
+      );
+      await service.removePinsOfDeletedSecrets({ secretIds: ["secret-a"], ...POLICY_SCOPE }, TX as never);
+
+      // Assert
+      expect(secretImportVersionDAL.moveNewerPinsBySecretIds).toHaveBeenCalledWith(
+        expect.objectContaining({ secretImportIds: ["import-dev"] }),
+        TX
+      );
+      expect(secretImportVersionDAL.deletePinsBySecretIds).toHaveBeenCalledWith(
+        expect.objectContaining({ secretImportIds: ["import-dev"] }),
+        TX
+      );
+    }
+  );
+
+  test.each(blockedStagingImports)(
     "a folder change reconciles the free import and queues the one $name after commit",
     async ({ options }) => {
       // Setup

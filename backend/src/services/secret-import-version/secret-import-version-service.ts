@@ -11,10 +11,7 @@ import { SecretReadAccess, TSecretsPermissionService } from "@app/domains/secret
 import { TSecretChangePolicyServiceFactory } from "@app/ee/services/secret-change-policy/secret-change-policy-service";
 import { TSecretChangeRequestServiceFactory } from "@app/ee/services/secret-change-request/secret-change-request-service";
 import { ImportPinChangeRequestOutcome } from "@app/ee/services/secret-change-request/secret-change-request-types";
-import {
-  MAX_REPLICATION_DEPTH,
-  SECRET_IMPORT_REPLICATION_QUEUED
-} from "@app/ee/services/secret-replication/secret-replication-constants";
+import { SECRET_IMPORT_REPLICATION_QUEUED } from "@app/ee/services/secret-replication/secret-replication-constants";
 import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ConflictError, NotFoundError } from "@app/lib/errors";
@@ -667,7 +664,7 @@ export const secretImportVersionServiceFactory = ({
       const blockedSourceFolderIds = new Set(
         pinningImports.flatMap(({ id, folderId }) => (blockedImportIds.has(id) ? [folderId] : []))
       );
-      for (let depth = 0; depth <= MAX_REPLICATION_DEPTH; depth += 1) {
+      for (let pass = 0; pass < unblockedImports.length; pass += 1) {
         const newlyBlocked = unblockedImports.filter(({ id }) => {
           const sourceFolderId = sourceFolderIdByImportId.get(id);
           return !blockedImportIds.has(id) && sourceFolderId && blockedSourceFolderIds.has(sourceFolderId);
