@@ -88,8 +88,10 @@ const cert = (id: string, overrides: Partial<TAcmCertificate> = {}): TAcmCertifi
   ...overrides
 });
 
-const withheld = (id: string, { arn = certArn(id), ...overrides }: Partial<TAcmRevocation> & { arn?: string } = {}) =>
-  cert(id, { arn, pem: null, revocation: revocation({ bodyWithheld: true, ...overrides }) });
+const withheld = (
+  id: string,
+  { arn = certArn(id), inUseBy = [], ...overrides }: Partial<TAcmRevocation> & { arn?: string; inUseBy?: string[] } = {}
+) => cert(id, { arn, inUseBy, pem: null, revocation: revocation({ bodyWithheld: true, ...overrides }) });
 
 type TCertificateRow = {
   id: string;
@@ -231,7 +233,7 @@ const setup = ({
 
   type TReads = TAcmCertificate[] | Partial<Record<AWSRegion, TAcmCertificate[]>>;
   // Runs the connections in order as one run, then settles the run as executeHostScan does.
-  const scanRun = async (reads: [string, TReads][], run = startRun()) => {
+  const scanRun = async (reads: [string, TReads][], run = startRun(), notes: string[] = []) => {
     acmReader.openAcmAccountSession.mockImplementation(async ({ connection }: { connection: { id: string } }) => ({
       connectionId: connection.id,
       accountId: ACCOUNT
@@ -245,7 +247,7 @@ const setup = ({
           connectionId: session.connectionId,
           certificates: Array.isArray(certificates) ? certificates : (certificates[region] ?? []),
           completeness: { kind: "complete" },
-          notes: []
+          notes
         })
       );
       const name = connectionId === CONNECTION_ID ? "prod-aws" : "audit-aws";
@@ -568,8 +570,126 @@ describe("a certificate revoked in ACM", () => {
       expect(announced().audits).toHaveLength(1);
       expect(announced().alerts).toHaveLength(1);
       expect(message).toBeNull();
-      expect(run.certificateIds.size).toBe(0);
+      expect([...run.certificateIds]).toEqual(["cert-stored"]);
+      expect(run.installationIds.size).toBe(1);
       expect(certificateDAL.find.mock.calls[0][1]).toEqual({ tx: "primary" });
+    });
+
+    const linksByArn = (upserts: { locationDetails: { arn: string }; certificateIds: string[] }[]) =>
+      Object.fromEntries(upserts.map(({ locationDetails, certificateIds }) => [locationDetails.arn, certificateIds]));
+
+    test.each([
+      ["discovered by another scan", {}],
+      ["issued by Infisical", { source: CertificateSource.Issued }],
+      ["imported into Infisical", { source: CertificateSource.Imported }]
+    ])(
+      "and that was %s gets its ACM installation and its load balancer's link, each written once",
+      async (_origin, overrides) => {
+        const { scan, upserts } = setup({
+          stored: [storedCertificate(overrides)],
+          existing: [
+            { id: "acm-row", arn: certArn("a") },
+            { id: "alb-row", arn: ALB }
+          ]
+        });
+
+        const { run } = await scan([
+          withheld("a", { inUseBy: [ALB] }),
+          cert("b", { pem: EXPIRED_PEM, inUseBy: [ALB] })
+        ]);
+
+        expect(upserts()).toHaveLength(3);
+        expect(linksByArn(upserts())).toEqual({
+          [certArn("a")]: ["cert-stored"],
+          [certArn("b")]: ["cert-new-1"],
+          [ALB]: ["cert-stored", "cert-new-1"]
+        });
+        upserts().forEach((upsert) =>
+          expect(upsert).toMatchObject({ refreshOnly: false, replaceCertificateLinks: true })
+        );
+        expect(run.installationIds.size).toBe(3);
+        expect([...run.certificateIds].sort()).toEqual(["cert-new-1", "cert-stored"]);
+        expect(run.removedInstallationIds.size).toBe(0);
+      }
+    );
+
+    test("and that nobody knows leaves its load balancer the other certificate, without replacing links", async () => {
+      const { scan, upserts } = setup();
+
+      await scan([withheld("a", { inUseBy: [ALB] }), cert("b", { pem: EXPIRED_PEM, inUseBy: [ALB] })]);
+
+      expect(upserts().find(({ locationDetails }) => locationDetails.arn === ALB)).toMatchObject({
+        certificateIds: ["cert-new-1"],
+        refreshOnly: false,
+        replaceCertificateLinks: false
+      });
+    });
+
+    test("is matched to the discovered record when Infisical also holds one it issued under another spelling", async () => {
+      const issued = storedCertificate({
+        id: "cert-issued",
+        serialNumber: "0a1b2c",
+        source: CertificateSource.Issued,
+        fingerprintSha256: ""
+      });
+      const { scan, rows, upserts } = setup({ stored: [issued, storedCertificate()] });
+
+      const { message } = await scan([withheld("a")]);
+
+      expect(rows).toEqual([issued, expect.objectContaining({ status: CertStatus.REVOKED })]);
+      expect(upserts()[0].certificateIds).toEqual(["cert-stored"]);
+      expect(message).toBeNull();
+    });
+
+    test("writes nothing and is noted when the job can't be read at the end of the run", async () => {
+      const before = storedCertificate();
+      const { scan, rows, findJob, upserts } = setup({ stored: [before] });
+      findJob.mockImplementationOnce(findJob.getMockImplementation()!).mockRejectedValue(new Error("db blip"));
+
+      const { message } = await scan([withheld("a", { inUseBy: [ALB] })]);
+
+      expect(rows).toEqual([before]);
+      expect(upserts()).toEqual([]);
+      expect(message).toContain("2 installations could not be saved. The next scan reads them again.");
+    });
+
+    test("is linked even when its revocation can't be saved", async () => {
+      const { scan, certificateDAL, upserts } = setup({ stored: [storedCertificate()] });
+      certificateDAL.update.mockRejectedValueOnce(new Error("db blip"));
+
+      const { message } = await scan([withheld("a")]);
+
+      expect(upserts()).toEqual([expect.objectContaining({ certificateIds: ["cert-stored"] })]);
+      expect(message).toContain("could not save that 1 certificate was revoked in AWS");
+    });
+
+    test("is noted when its installation can't be saved", async () => {
+      const { scan } = setup({ stored: [storedCertificate()] });
+      upsertInstallationWithLinks.mockRejectedValueOnce(new Error("db blip"));
+
+      const { message } = await scan([withheld("a")]);
+
+      expect(message).toBe(
+        "AWS Certificate Manager in us-east-1 (prod-aws): 1 installation could not be saved. The next scan reads it again."
+      );
+    });
+
+    test("and that a second connection can download is written from that connection's read only", async () => {
+      const { scanRun, upserts } = setup();
+      const denied = withheld("a", { bodyWithheld: false, inUseBy: [ALB] });
+
+      const { run } = await scanRun(
+        [
+          [CONNECTION_ID, [denied]],
+          [SECOND_CONNECTION_ID, [cert("a", { revocation: revocation(), inUseBy: [ALB] })]]
+        ],
+        undefined,
+        ["1 certificate could not be downloaded."]
+      );
+
+      expect(upserts()).toHaveLength(2);
+      expect(linksByArn(upserts())).toEqual({ [certArn("a")]: ["cert-new-1"], [ALB]: ["cert-new-1"] });
+      expect(run.installationIds.size).toBe(2);
     });
 
     test.each(["0a:1b:2c", "0A:1B:2C", "00:0a:1b:2c", "a:1b:2c"])("matches serial number %s", async (serialNumber) => {
@@ -643,9 +763,12 @@ describe("a certificate revoked in ACM", () => {
       test.each(reads)(
         "%s is Revoked in that run, silently because the run added it, and not noted",
         async (_order, read) => {
-          const { scanRun, rows, announced } = setup({ regions: [REGION, EU] });
+          const { scanRun, rows, announced, upserts } = setup({ regions: [REGION, EU] });
 
           const { message } = await scanRun(read());
+
+          expect(upserts()).toHaveLength(2);
+          upserts().forEach(({ certificateIds }) => expect(certificateIds).toEqual([rows[0].id]));
 
           expect(rows).toEqual([expect.objectContaining({ status: CertStatus.REVOKED })]);
           expect(announced()).toEqual(SILENT);
@@ -681,12 +804,14 @@ describe("a certificate revoked in ACM", () => {
 
     test("is left alone when the job stopped scanning the region before the run ended", async () => {
       const before = storedCertificate();
-      const { scan, rows, findJob } = setup({ stored: [before] });
+      const { scan, rows, findJob, upserts } = setup({ stored: [before] });
       findJob.mockImplementationOnce(findJob.getMockImplementation()!).mockResolvedValue(undefined);
 
-      const { message } = await scan([withheld("a")]);
+      const { message, run } = await scan([withheld("a", { inUseBy: [ALB] })]);
 
       expect(rows).toEqual([before]);
+      expect(upserts()).toEqual([]);
+      expect(run.installationIds.size).toBe(0);
       expect(message).toBeNull();
     });
   });

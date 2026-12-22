@@ -682,7 +682,7 @@ func TestPkiDiscoveryAwsAcm_Revocation(t *testing.T) {
 		})
 	}
 
-	t.Run("should mark a certificate revoked when ACM withholds the revoked entry and another region still returns it", func(t *testing.T) {
+	t.Run("should mark and link a certificate when ACM withholds the revoked entry and another region still returns it", func(t *testing.T) {
 		t.Parallel()
 
 		// Setup
@@ -691,9 +691,11 @@ func TestPkiDiscoveryAwsAcm_Revocation(t *testing.T) {
 		acct := newACMAccount(t, tn)
 		held := acct.seed(t, "eu-west-1", aws.ACMCertificate{DomainName: targetName()})
 		revokedAt := time.Now().UTC().AddDate(0, 0, -3).Truncate(time.Second)
-		acct.seed(t, aws.Region, aws.ACMCertificate{
+		alb := acct.loadBalancerARN(aws.Region)
+		withheld := acct.seed(t, aws.Region, aws.ACMCertificate{
 			Certificate: acct.cp.CertificatesIn(t, "eu-west-1")[held[0]].Certificate,
 			Status:      "REVOKED", RevokedAt: &revokedAt, RevocationReason: "KEY_COMPROMISE", WithholdBody: true,
+			InUseBy: []string{alb},
 		})
 
 		// Action
@@ -702,9 +704,18 @@ func TestPkiDiscoveryAwsAcm_Revocation(t *testing.T) {
 		// Assert
 		require.Equal(t, "completed", got.JSON200.Status, scanMessage(got))
 		require.Empty(t, scanMessage(got))
-		linked := certificatesAt(t, tn, pki.ACMInstallations(t, tn.Admin, proj, acct.AccountID)[held[0]].ID)
+		rows := pki.ACMInstallations(t, tn.Admin, proj, acct.AccountID)
+		linked := certificatesAt(t, tn, rows[held[0]].ID)
 		require.Len(t, linked, 1)
 		requireRevoked(t, tn, linked[0].ID, revokedAt, keyCompromise)
+		for _, arn := range []string{withheld[0], alb} {
+			require.Contains(t, rows, arn)
+			at := certificatesAt(t, tn, rows[arn].ID)
+			require.Len(t, at, 1)
+			require.Equal(t, linked[0].ID, at[0].ID)
+		}
+		require.Equal(t, 1, count(got.JSON200.CertificatesFoundCount))
+		require.Equal(t, 3, count(got.JSON200.InstallationsFoundCount))
 	})
 
 	t.Run("should say to delete a revoked certificate that ACM withholds and Infisical never discovered", func(t *testing.T) {

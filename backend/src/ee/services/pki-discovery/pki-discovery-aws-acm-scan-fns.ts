@@ -69,7 +69,8 @@ type TDiscoveryJobScope = Pick<TPkiDiscoveryConfigs, "isActive" | "targetConfig"
 type TAcmPairOutcome = { status: PkiDiscoveryScannedTargetStatus; reusable: boolean; readBy: string };
 
 type TAcmPair = Pick<TAcmPairSnapshot, "accountId" | "region" | "connectionId">;
-type TUnimportedRevocation = { revocation: TAcmRevocation; pair: TAcmPair; label: string };
+// A written read that still has revoked entries whose certificate it didn't import. Its snapshot holds no bodies.
+type TUnsettledRead = { snapshot: TAcmPairSnapshot; label: string; certificateIdByArn: Map<string, string | null> };
 
 // Several connections can reach one account, so a run reads each account and region once. Pairs are keyed
 // `${accountId}:${region}`, and the state lives as long as the run object.
@@ -81,9 +82,10 @@ type TAcmRunShare = {
   waiters: Map<string, number>;
   // Every connection of the run whose account lookup named the account.
   connectionIdsByAccount: Map<string, Set<string>>;
-  // Revoked ACM entries the run read but didn't import, by ARN. Settled after the last connection, because another
-  // entry, region or connection can still import the same certificate.
-  unimportedRevocations: Map<string, TUnimportedRevocation>;
+  // Installations whose certificates aren't all known yet, by fingerprint, with the read to write each one from. They
+  // are written once, after the last connection, because any other entry, region or connection of the run can still
+  // import the certificate of a revoked entry that ACM returned no body for.
+  unsettledInstallations: Map<string, TUnsettledRead>;
 };
 
 const acmRunShares = new WeakMap<TAcmRun, TAcmRunShare>();
@@ -96,7 +98,7 @@ const runShareOf = (run: TAcmRun) => {
       derChains: new Map(),
       waiters: new Map(),
       connectionIdsByAccount: new Map(),
-      unimportedRevocations: new Map()
+      unsettledInstallations: new Map()
     };
     acmRunShares.set(run, share);
   }
@@ -218,6 +220,7 @@ type TAcmInstallationPlan = {
   locationDetails: TPkiInstallationLocationDetails;
   name: string;
   installationType: PkiInstallationType;
+  certificateArns: string[];
   certificateIds: string[];
   refreshOnly: boolean;
   replaceCertificateLinks: boolean;
@@ -233,10 +236,12 @@ const buildPlan = (
     | { kind: PkiCloudLocationKind.AwsAcmCertificate; inUse: boolean }
     | { kind: PkiCloudLocationKind.AwsResource }
   ),
-  linkedCertificateIds: (string | null)[]
+  certificateArns: string[],
+  certificateIdByArn: Map<string, string | null>
 ): TAcmInstallationPlan => {
-  const certificateIds = [...new Set(linkedCertificateIds.filter((id): id is string => Boolean(id)))];
-  const everyLinkImported = linkedCertificateIds.every(Boolean);
+  const linkedCertificateIds = certificateArns.map((certificateArn) => certificateIdByArn.get(certificateArn) ?? null);
+  const certificateIds = [...new Set(linkedCertificateIds.filter((id) => id !== null))];
+  const everyLinkKnown = linkedCertificateIds.every((id) => id !== null);
   return {
     arn,
     fingerprint: computeAwsAcmFingerprint(snapshot.accountId, snapshot.region, arn),
@@ -249,11 +254,12 @@ const buildPlan = (
     },
     name,
     installationType: installationTypeForArn(arn),
+    certificateArns,
     certificateIds,
-    // A location with nothing imported is only refreshed, never created.
+    // A location with no known certificate is only refreshed, never created.
     refreshOnly: certificateIds.length === 0,
-    // Links are replaced only from a whole read where every certificate the location serves imported.
-    replaceCertificateLinks: isCompleteAcmPair(snapshot) && everyLinkImported && certificateIds.length > 0
+    // Links are replaced only from a whole read where every certificate the location serves is known.
+    replaceCertificateLinks: isCompleteAcmPair(snapshot) && everyLinkKnown && certificateIds.length > 0
   };
 };
 
@@ -279,7 +285,8 @@ export const planAcmInstallations = (
           kind: PkiCloudLocationKind.AwsAcmCertificate,
           inUse: certificate.inUseBy.length > 0
         },
-        [certificateIdByArn.get(certificate.arn) ?? null]
+        [certificate.arn],
+        certificateIdByArn
       )
     ),
     ...[...certificatesByResource.entries()].map(([resourceArn, certificateArns]) =>
@@ -290,7 +297,8 @@ export const planAcmInstallations = (
           name: resourceInstallationName(resourceArn, snapshot),
           kind: PkiCloudLocationKind.AwsResource
         },
-        certificateArns.map((arn) => certificateIdByArn.get(arn) ?? null)
+        certificateArns,
+        certificateIdByArn
       )
     )
   ];
@@ -376,73 +384,170 @@ const revokeKnownCertificate = async (
   if (!insertedByRun) await announceDiscoveredRevocation(revoked, revocation.reason, deps);
 };
 
-// The live certificates in the project with the identity AWS gives. Serial number alone is too weak for a write that
-// nothing undoes: only one CA's serial numbers are unique.
-const findCertificatesByIdentity = async (
+// The live certificate in the project with the identity AWS gives, whichever way it got there. Serial number alone is too
+// weak for a write that nothing undoes: only one CA's serial numbers are unique. A discovered record wins over one
+// Infisical issued before it stored fingerprints, which discovery couldn't recognize; any other tie is no match.
+const findCertificateByIdentity = async (
   { identity }: TAcmRevocation,
   projectId: string,
   { certificateDAL }: Pick<THostScanDeps, "certificateDAL">
-) =>
-  identity
-    ? certificateDAL.find(
-        {
-          projectId,
-          deletedAt: null,
-          notBefore: identity.notBefore,
-          notAfter: identity.notAfter,
-          $in: { serialNumber: getSerialNumberSpellingsInEitherCase(identity.serialNumber.replaceAll(":", "")) }
-        },
-        { tx: certificateDAL.primaryNode() }
-      )
-    : [];
+) => {
+  if (!identity) return undefined;
+  const matches = await certificateDAL.find(
+    {
+      projectId,
+      deletedAt: null,
+      notBefore: identity.notBefore,
+      notAfter: identity.notAfter,
+      $in: { serialNumber: getSerialNumberSpellingsInEitherCase(identity.serialNumber.replaceAll(":", "")) }
+    },
+    { tx: certificateDAL.primaryNode() }
+  );
+  const discovered = matches.filter(({ source }) => source === CertificateSource.Discovered);
+  const [match, ...others] = discovered.length > 0 ? discovered : matches;
+  return others.length === 0 ? match : undefined;
+};
 
-// Marks the revoked entries the run couldn't import wherever the inventory already holds their certificate, whichever
-// scan found it, and notes the ones ACM will never return.
-const settleUnimportedRevocations = async (run: TAcmRun, deps: THostScanDeps): Promise<THostScanPlacedIssue[]> => {
-  const entries = [...runShareOf(run).unimportedRevocations.entries()];
-  if (entries.length === 0) return [];
-  const withheld: TUnimportedRevocation[] = [];
-  const failed: TUnimportedRevocation[] = [];
+const installationFailureIssue = (count: number) =>
+  count === 1
+    ? "1 installation could not be saved. The next scan reads it again."
+    : `${count.toLocaleString("en-US")} installations could not be saved. The next scan reads them again.`;
+
+// Returns how many could not be saved.
+const saveAcmInstallations = async (
+  plans: TAcmInstallationPlan[],
+  run: TAcmRun,
+  deps: THostScanDeps,
+  logContext: string
+) => {
+  let failures = 0;
+  for (const plan of plans) {
+    try {
+      // eslint-disable-next-line no-await-in-loop
+      const installationId = await upsertInstallationWithLinks(
+        {
+          fingerprint: plan.fingerprint,
+          locationType: PkiInstallationLocationType.Cloud,
+          locationDetails: plan.locationDetails,
+          name: plan.name,
+          installationType: plan.installationType,
+          certificateIds: plan.certificateIds,
+          refreshOnly: plan.refreshOnly,
+          replaceCertificateLinks: plan.replaceCertificateLinks,
+          linksAccumulate: false
+        },
+        run.ctx,
+        deps
+      );
+      if (installationId) run.installationIds.add(installationId);
+    } catch (error) {
+      failures += 1;
+      toHostScanErrorMessage(error, `AWS ACM discovery installation write failed ${logContext} [arn=${plan.arn}]`);
+    }
+  }
+  return failures;
+};
+
+// Writes the installations whose certificates are all known now, and leaves the rest to settleAcmRun. A later read of
+// the pair takes over what an earlier one left, and a complete one takes over all of it.
+const savePairInstallations = async (
+  read: TUnsettledRead,
+  revokedArnsWithoutCertificate: Set<string>,
+  run: TAcmRun,
+  deps: THostScanDeps,
+  logContext: string
+) => {
+  const { snapshot, certificateIdByArn } = read;
+  const { unsettledInstallations } = runShareOf(run);
+  if (isCompleteAcmPair(snapshot)) {
+    unsettledInstallations.forEach(({ snapshot: { accountId, region } }, fingerprint) => {
+      if (accountId === snapshot.accountId && region === snapshot.region) unsettledInstallations.delete(fingerprint);
+    });
+  }
+  const plans = Map.groupBy(planAcmInstallations(snapshot, certificateIdByArn), ({ certificateArns }) =>
+    certificateArns.some((arn) => revokedArnsWithoutCertificate.has(arn)) ? "unsettled" : "settled"
+  );
+  const settled = plans.get("settled") ?? [];
+  const unsettled = plans.get("unsettled") ?? [];
+  settled.forEach(({ fingerprint }) => unsettledInstallations.delete(fingerprint));
+  if (unsettled.length > 0) {
+    const withoutBodies = {
+      ...read,
+      snapshot: {
+        ...snapshot,
+        certificates: snapshot.certificates.map((certificate) => ({ ...certificate, pem: null, chainPem: null }))
+      }
+    };
+    unsettled.forEach(({ fingerprint }) => unsettledInstallations.set(fingerprint, withoutBodies));
+  }
+  return saveAcmInstallations(settled, run, deps, logContext);
+};
+
+// Looks up the certificate of each revoked entry the run couldn't import, now that every import of the run is done, then
+// writes the installations that waited for it. Notes the entries that ACM will never return and nobody knows.
+const settleAcmRun = async (run: TAcmRun, deps: THostScanDeps): Promise<THostScanPlacedIssue[]> => {
+  const { unsettledInstallations } = runShareOf(run);
+  if (unsettledInstallations.size === 0) return [];
 
   let job: TDiscoveryJobScope;
+  let jobUnread = false;
   try {
     job = await deps.pkiDiscoveryConfigDAL.findById(run.discoveryId, deps.pkiCertificateInstallationDAL.primaryNode());
   } catch (error) {
-    toHostScanErrorMessage(error, `AWS ACM discovery revocation settling failed [discoveryId=${run.discoveryId}]`);
-    failed.push(...entries.map(([, entry]) => entry));
-    entries.length = 0;
+    jobUnread = true;
+    toHostScanErrorMessage(error, `AWS ACM discovery settling failed [discoveryId=${run.discoveryId}]`);
   }
 
-  for (const [arn, entry] of entries) {
-    const { revocation, pair } = entry;
-    if (acmPairStillScanned(job, accountConnectionIds(run, pair), pair.region)) {
-      try {
-        // eslint-disable-next-line no-await-in-loop
-        const known = await findCertificatesByIdentity(revocation, run.projectId, deps);
-        const discovered = known.filter(({ source }) => source === CertificateSource.Discovered);
-        // eslint-disable-next-line no-await-in-loop
-        if (discovered.length === 1) await revokeKnownCertificate(discovered[0].id, revocation, run, deps);
-        else if (revocation.bodyWithheld && known.length === discovered.length) withheld.push(entry);
-      } catch (error) {
-        toHostScanErrorMessage(
-          error,
-          `AWS ACM discovery revocation write failed [discoveryId=${run.discoveryId}] [arn=${arn}]`
-        );
-        failed.push(entry);
+  const placedIssues: THostScanPlacedIssue[] = [];
+  for (const read of new Set(unsettledInstallations.values())) {
+    const { snapshot, label, certificateIdByArn } = read;
+    const { accountId, region, connectionId } = snapshot;
+    const logContext = `[discoveryId=${run.discoveryId}] [connectionId=${connectionId}] [accountId=${accountId}] [region=${region}]`;
+    const plansOfRead = () =>
+      planAcmInstallations(snapshot, certificateIdByArn).filter(
+        ({ fingerprint }) => unsettledInstallations.get(fingerprint) === read
+      );
+    let withheldCount = 0;
+    let revocationFailures = 0;
+    let installationFailures = 0;
+
+    if (jobUnread) {
+      installationFailures = plansOfRead().length;
+    } else if (acmPairStillScanned(job, accountConnectionIds(run, snapshot), region)) {
+      for (const { arn, revocation } of snapshot.certificates) {
+        const isUnsettled =
+          !certificateIdByArn.get(arn) &&
+          unsettledInstallations.get(computeAwsAcmFingerprint(accountId, region, arn)) === read;
+        if (revocation && isUnsettled) {
+          try {
+            // eslint-disable-next-line no-await-in-loop
+            const certificate = await findCertificateByIdentity(revocation, run.projectId, deps);
+            if (certificate) {
+              certificateIdByArn.set(arn, certificate.id);
+              run.certificateIds.add(certificate.id);
+              // eslint-disable-next-line no-await-in-loop
+              await revokeKnownCertificate(certificate.id, revocation, run, deps);
+            } else if (revocation.bodyWithheld) {
+              withheldCount += 1;
+            }
+          } catch (error) {
+            revocationFailures += 1;
+            toHostScanErrorMessage(error, `AWS ACM discovery revocation write failed ${logContext} [arn=${arn}]`);
+          }
+        }
       }
+      // eslint-disable-next-line no-await-in-loop
+      installationFailures = await saveAcmInstallations(plansOfRead(), run, deps, logContext);
     }
-  }
 
-  const countedByPlace = (group: TUnimportedRevocation[], toReason: (count: number) => string) =>
-    [...Map.groupBy(group, ({ label, pair }) => JSON.stringify([label, pair.accountId, pair.region])).values()].map(
-      (inPlace): THostScanPlacedIssue => ({
-        target: inPlace[0].label,
-        subject: ACM_SUBJECT,
-        place: inPlace[0].pair.region,
-        reason: toReason(inPlace.length)
-      })
-    );
-  return [...countedByPlace(withheld, withheldBodyIssue), ...countedByPlace(failed, revocationFailureIssue)];
+    const reasons = [
+      ...(withheldCount > 0 ? [withheldBodyIssue(withheldCount)] : []),
+      ...(revocationFailures > 0 ? [revocationFailureIssue(revocationFailures)] : []),
+      ...(installationFailures > 0 ? [installationFailureIssue(installationFailures)] : [])
+    ];
+    placedIssues.push(...reasons.map((reason) => ({ target: label, subject: ACM_SUBJECT, place: region, reason })));
+  }
+  return placedIssues;
 };
 
 const removeMissingAcmInstallations = async (snapshot: TCompleteAcmPairSnapshot, run: TAcmRun, deps: THostScanDeps) => {
@@ -500,7 +605,7 @@ export const writeAcmPair = async (
   const importFailures = new Map<TImportFailureKind, number>();
   const otherFailures = new Map<string, number>();
   let revocationFailures = 0;
-  const { unimportedRevocations } = runShareOf(run);
+  const revokedArnsWithoutCertificate = new Set<string>();
   // Revoked entries first: a new certificate that another entry of the region holds unrevoked is then inserted as
   // Revoked, not inserted as Active and revoked after.
   const revokedFirst = snapshot.certificates.toSorted(
@@ -537,12 +642,7 @@ export const writeAcmPair = async (
     certificateIdByArn.set(arn, imported?.certificateId ?? null);
     if (imported) run.certificateIds.add(imported.certificateId);
 
-    if (revocation && !imported) {
-      const { accountId, region, connectionId } = snapshot;
-      unimportedRevocations.set(arn, { revocation, pair: { accountId, region, connectionId }, label });
-    } else {
-      unimportedRevocations.delete(arn);
-    }
+    if (revocation && !imported) revokedArnsWithoutCertificate.add(arn);
     if (revocation && imported && imported.insertedStatus !== CertStatus.REVOKED) {
       try {
         // eslint-disable-next-line no-await-in-loop
@@ -565,38 +665,16 @@ export const writeAcmPair = async (
     issues.push(revocationFailureIssue(revocationFailures));
   }
 
-  let installationFailures = 0;
-  for (const plan of planAcmInstallations(snapshot, certificateIdByArn)) {
-    try {
-      // eslint-disable-next-line no-await-in-loop
-      const installationId = await upsertInstallationWithLinks(
-        {
-          fingerprint: plan.fingerprint,
-          locationType: PkiInstallationLocationType.Cloud,
-          locationDetails: plan.locationDetails,
-          name: plan.name,
-          installationType: plan.installationType,
-          certificateIds: plan.certificateIds,
-          refreshOnly: plan.refreshOnly,
-          replaceCertificateLinks: plan.replaceCertificateLinks,
-          linksAccumulate: false
-        },
-        run.ctx,
-        deps
-      );
-      if (installationId) run.installationIds.add(installationId);
-    } catch (error) {
-      installationFailures += 1;
-      toHostScanErrorMessage(error, `AWS ACM discovery installation write failed ${logContext} [arn=${plan.arn}]`);
-    }
-  }
+  const installationFailures = await savePairInstallations(
+    { snapshot, label, certificateIdByArn },
+    revokedArnsWithoutCertificate,
+    run,
+    deps,
+    logContext
+  );
   if (installationFailures > 0) {
     retryable = true;
-    issues.push(
-      installationFailures === 1
-        ? "1 installation could not be saved. The next scan reads it again."
-        : `${installationFailures.toLocaleString("en-US")} installations could not be saved. The next scan reads them again.`
-    );
+    issues.push(installationFailureIssue(installationFailures));
   }
 
   if (isCompleteAcmPair(snapshot)) {
@@ -789,5 +867,5 @@ export const AWS_ACM_SCAN: THostScanDefinition<TAwsAcmTargetConfig> = {
   writeConcurrency: 2,
   widening: { edit: "Adding a region", widens: widensAwsAcmRegions },
   scanConnection: scanAwsAcmConnection,
-  settleRun: settleUnimportedRevocations
+  settleRun: settleAcmRun
 };

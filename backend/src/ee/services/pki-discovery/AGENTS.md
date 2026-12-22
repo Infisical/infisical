@@ -92,9 +92,13 @@ Invariants for `pki-discovery-*` and `pki-installation-*` that the code doesn't 
     hold the same certificate unrevoked.
   - AWS doesn't promise the body of a revoked certificate. An entry read without one is settled in `settleRun`, after
     every connection is written, because any other entry of the run can still import the certificate. It is matched by
-    serial number and both validity dates against the live discovered certificates of the project, whichever scan found
-    them; anything but exactly one match marks nothing. Never match on the installation's links: an ACM entry keeps its
+    serial number and both validity dates against the project's live certificates, whichever way they got there (a
+    discovered one first); anything but exactly one match is no match. Never match on the installation's links: an ACM entry keeps its
     ARN across renewals, and a certificate a Linux or network scan found has no link to the entry.
+  - An installation is written once, when every certificate ID it needs is final: `savePairInstallations` leaves the ones
+    that wait for such an entry (its own row and its `InUseBy` resources) to `settleRun`, and both write through
+    `saveAcmInstallations`. A path that learns a certificate ID later than that must feed `certificateIdByArn` before the
+    installations are planned, or the certificate gets no installation.
   - Only an entry ACM withholds for its revoked state gets the note to delete it from ACM. A denied, throttled or failed
     download keeps its own message.
 - Connection IDs in every target schema are lower-cased on parse, because Postgres returns them lower case and the scan

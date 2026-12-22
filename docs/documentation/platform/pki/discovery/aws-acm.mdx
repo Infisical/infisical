@@ -62,7 +62,7 @@ A revoked certificate shows the revocation date and reason from ACM. If a certif
 
 AWS might not return a revoked certificate to the scan. What happens then depends on your inventory:
 
-- If any discovery job already added the certificate to your inventory, the scan marks it Revoked
+- If the certificate is already in your inventory, the scan links it to its installations and marks it Revoked (a certificate that Infisical issued or someone imported into Infisical [keeps its status](#certificate-status))
 - If the certificate isn't in your inventory, the scan can't add it, and every scan notes this until you delete the certificate from ACM
 
 ### Certificate limit
