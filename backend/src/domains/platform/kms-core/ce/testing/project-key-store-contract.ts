@@ -202,8 +202,8 @@ export const describeProjectKeyStoreContract = (name: string, setup: () => Promi
       await harness.store.claimKmsKey(otherKey);
       await harness.store.claimDataKey(otherKey);
 
-      expect(await harness.store.findWrappedDataKey(kmsKeyId)).toEqual(Buffer.from("data-key"));
-      expect(await harness.store.findWrappedDataKey(otherKmsKeyId)).toEqual(Buffer.from("other-data-key"));
+      expect(await harness.store.findWrappedDataKeys(kmsKeyId)).toEqual([Buffer.from("data-key")]);
+      expect(await harness.store.findWrappedDataKeys(otherKmsKeyId)).toEqual([Buffer.from("other-data-key")]);
     });
 
     test("should find no wrapped data key for a key no project uses, or uses only for certificates", async () => {
@@ -215,8 +215,8 @@ export const describeProjectKeyStoreContract = (name: string, setup: () => Promi
       key.assignCertificateKey(certificateKmsKeyId);
       await harness.store.claimCertificateKey(key);
 
-      expect(await harness.store.findWrappedDataKey(unused)).toBeNull();
-      expect(await harness.store.findWrappedDataKey(certificateKmsKeyId)).toBeNull();
+      expect(await harness.store.findWrappedDataKeys(unused)).toEqual([]);
+      expect(await harness.store.findWrappedDataKeys(certificateKmsKeyId)).toEqual([]);
     });
 
     test("should find no wrapped data key while the project on the key has none yet", async () => {
@@ -227,7 +227,7 @@ export const describeProjectKeyStoreContract = (name: string, setup: () => Promi
       key.assignKmsKey(kmsKeyId);
       await harness.store.claimKmsKey(key);
 
-      expect(await harness.store.findWrappedDataKey(kmsKeyId)).toBeNull();
+      expect(await harness.store.findWrappedDataKeys(kmsKeyId)).toEqual([]);
     });
 
     test("should find the wrapped data key of one project on the key while another on it has none yet", async () => {
@@ -244,7 +244,23 @@ export const describeProjectKeyStoreContract = (name: string, setup: () => Promi
       await harness.store.claimKmsKey(readyKey);
       await harness.store.claimDataKey(readyKey);
 
-      expect(await harness.store.findWrappedDataKey(kmsKeyId)).toEqual(Buffer.from("data-key"));
+      expect(await harness.store.findWrappedDataKeys(kmsKeyId)).toEqual([Buffer.from("data-key")]);
+    });
+
+    test("should find the wrapped data key of every project on the key", async () => {
+      const harness = await setup();
+      const { kmsKeyId } = await projectWithKey(harness);
+      const second = await harness.newProject();
+      const secondKey = (await harness.store.find(second.projectId))!;
+      secondKey.assignKmsKey(kmsKeyId);
+      secondKey.assignDataKey(Buffer.from("second-data-key"));
+      await harness.store.claimKmsKey(secondKey);
+      await harness.store.claimDataKey(secondKey);
+
+      const found = await harness.store.findWrappedDataKeys(kmsKeyId);
+
+      expect(found).toHaveLength(2);
+      expect(found).toEqual(expect.arrayContaining([Buffer.from("data-key"), Buffer.from("second-data-key")]));
     });
 
     test("should find the wrapped data key of a project scheduled for deletion", async () => {
@@ -252,7 +268,7 @@ export const describeProjectKeyStoreContract = (name: string, setup: () => Promi
       const { projectId, kmsKeyId } = await projectWithKey(harness);
       await harness.scheduleDeletion(projectId);
 
-      expect(await harness.store.findWrappedDataKey(kmsKeyId)).toEqual(Buffer.from("data-key"));
+      expect(await harness.store.findWrappedDataKeys(kmsKeyId)).toEqual([Buffer.from("data-key")]);
     });
 
     test("should find the wrapped data key under the key a project switched to, and none under the one it left", async () => {
@@ -262,8 +278,8 @@ export const describeProjectKeyStoreContract = (name: string, setup: () => Promi
       const key = (await harness.store.find(projectId))!;
       await harness.store.switchKey(key, key.switchTo(newKmsKeyId, Buffer.from("rewrapped")));
 
-      expect(await harness.store.findWrappedDataKey(newKmsKeyId)).toEqual(Buffer.from("rewrapped"));
-      expect(await harness.store.findWrappedDataKey(kmsKeyId)).toBeNull();
+      expect(await harness.store.findWrappedDataKeys(newKmsKeyId)).toEqual([Buffer.from("rewrapped")]);
+      expect(await harness.store.findWrappedDataKeys(kmsKeyId)).toEqual([]);
     });
 
     test("should find a project's org, including a project scheduled for deletion", async () => {

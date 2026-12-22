@@ -271,7 +271,9 @@ curl -X PATCH https://app.infisical.com/api/v1/external-kms/azure/<your-kms-id> 
 - `<your-access-token>` is an [access token](/api-reference/overview/authentication) for a user or machine identity that can edit the organization's external KMS
 - If you self-host Infisical, replace `https://app.infisical.com` with the address of your instance
 
-Before Infisical saves the change, it unwraps the project key of a project that uses the KMS. If the new vault holds a different key with the same name, Infisical refuses the change.
+Before Infisical saves the change, it unwraps a project key with every version of the key that a project on the KMS uses. If the new vault holds a different key with the same name, or doesn't hold one of those versions, Infisical refuses the change.
+
+An Azure key backup holds only the versions that existed when you created the backup. If you rotated the key after you created the backup, restore the key from a newer backup.
 
 ### Project KMS backup
 

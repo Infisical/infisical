@@ -44,11 +44,11 @@ export class FakeExternalKmsProviders {
       cleanup: async () => undefined,
       generateInputKmsKey: async () => inputs,
       getKeysList: async () => ({ keys: ["fake-key"] }),
-      validateUnwrap: async (blob: Buffer) => {
+      validateUnwrap: async (blobs: Buffer[]) => {
         await this.call();
-        this.azureUnwrapChecks.push(blob);
+        this.azureUnwrapChecks.push(...blobs);
         if (this.failValidation) throw new Error("connection refused");
-        cipher.decrypt(blob, this.key);
+        blobs.forEach((blob) => cipher.decrypt(blob, this.key));
       }
     });
     this.providers = {

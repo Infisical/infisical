@@ -2469,7 +2469,7 @@ describe("AzureKmsClient.validateUnwrap", () => {
     h.vault.requests.length = 0;
 
     // Action
-    const result = await h.client.validateUnwrap(blob);
+    const result = await h.client.validateUnwrap([blob]);
 
     // Assert
     expect(result).toBeUndefined();
@@ -2502,7 +2502,7 @@ describe("AzureKmsClient.validateUnwrap", () => {
       arrange(h.vault);
 
       // Action
-      await h.client.validateUnwrap(blob);
+      await h.client.validateUnwrap([blob]);
       const refusedWrap = await failureOf(h, () => h.client.validateConnection());
 
       // Assert
@@ -2519,7 +2519,7 @@ describe("AzureKmsClient.validateUnwrap", () => {
     h.vault.disableVersion(oldVersion);
 
     // Action
-    const error = await failureOf(h, () => h.client.validateUnwrap(blob));
+    const error = await failureOf(h, () => h.client.validateUnwrap([blob]));
 
     // Assert
     expect(error.constructor).toBe(RuleViolationError);
@@ -2536,7 +2536,7 @@ describe("AzureKmsClient.validateUnwrap", () => {
     const foreign = AzureWrappedKey.create({ keyVersion: stored.keyVersion, ciphertext: randomBytes(256) }).toBytes();
 
     // Action
-    const error = await failureOf(h, () => h.client.validateUnwrap(foreign));
+    const error = await failureOf(h, () => h.client.validateUnwrap([foreign]));
 
     // Assert
     expect(error.constructor).toBe(RuleViolationError);
@@ -2554,7 +2554,7 @@ describe("AzureKmsClient.validateUnwrap", () => {
     h.vault.deleteVersion(oldVersion);
 
     // Action
-    const error = await failureOf(h, () => h.client.validateUnwrap(blob));
+    const error = await failureOf(h, () => h.client.validateUnwrap([blob]));
 
     // Assert
     expect(error.constructor).toBe(RuleViolationError);
@@ -2565,12 +2565,34 @@ describe("AzureKmsClient.validateUnwrap", () => {
     expect(h.vault.operations()).toEqual(["unwrapkey"]);
   });
 
+  test("should unwrap one blob per key version with one token, and refuse a vault that lacks one of them", async () => {
+    // Setup
+    const h = await setup();
+    const oldVersion = h.vault.currentVersion;
+    const oldBlobs = [h.vault.wrapOutside(randomBytes(32)), h.vault.wrapOutside(randomBytes(32))];
+    h.vault.rotate();
+    const newVersion = h.vault.currentVersion;
+    const blobs = [...oldBlobs, h.vault.wrapOutside(randomBytes(32))];
+
+    // Action
+    await h.client.validateUnwrap(blobs);
+    const requests = h.vault.requests.map(({ url }) => url);
+    const signIns = h.entra.requests.length;
+    h.vault.deleteVersion(newVersion);
+    const error = await failureOf(h, () => h.client.validateUnwrap(blobs));
+
+    // Assert
+    expect(requests).toEqual([`${KEY_URL}/${oldVersion}/unwrapkey`, `${KEY_URL}/${newVersion}/unwrapkey`]);
+    expect(signIns).toBe(1);
+    expectSays(error, [`Azure Key Vault '${VAULT_HOST}' has no version '${newVersion}' of key '${KEY_NAME}'.`]);
+  });
+
   test("should refuse a blob that is not an Azure blob without calling out", async () => {
     // Setup
     const h = await setup();
 
     // Action
-    const error = await failureOf(h, () => h.client.validateUnwrap(Buffer.alloc(40, 3)), { warnings: 0 });
+    const error = await failureOf(h, () => h.client.validateUnwrap([Buffer.alloc(40, 3)]), { warnings: 0 });
 
     // Assert
     expect(error.constructor).toBe(RuleViolationError);
@@ -2586,7 +2608,7 @@ describe("AzureKmsClient.validateUnwrap", () => {
     h.entra.fail(c.failure);
 
     // Action
-    const error = await failureOf(h, () => h.client.validateUnwrap(blob));
+    const error = await failureOf(h, () => h.client.validateUnwrap([blob]));
 
     // Assert
     expectKind(error, "admin", c.outcome);
@@ -2604,7 +2626,7 @@ describe("AzureKmsClient.validateUnwrap", () => {
     h.vault.fail("unwrapkey", c.failure);
 
     // Action
-    const error = await failureOf(h, () => h.client.validateUnwrap(blob));
+    const error = await failureOf(h, () => h.client.validateUnwrap([blob]));
 
     // Assert
     expectKind(error, "admin", c.admin);
@@ -2625,7 +2647,7 @@ describe("AzureKmsClient.validateUnwrap", () => {
     let settled = false;
 
     // Action
-    const failing = failureOf(h, () => h.client.validateUnwrap(blob)).finally(() => {
+    const failing = failureOf(h, () => h.client.validateUnwrap([blob])).finally(() => {
       settled = true;
     });
     await vi.advanceTimersByTimeAsync(VALIDATE_DEADLINE_MS - 1);

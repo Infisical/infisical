@@ -125,8 +125,9 @@ name. The `kms` prefix keeps a deps list readable next to DALs and other service
 - **An Azure key's name never changes, and its vault changes only with proof.** A wrapped project key names only the
   key version, so `validateAzureUpdate` (`ee/services/external-kms/service.ts`) refuses another `keyName` and takes a
   new `vaultBaseUrl` only together with the credential. Prove a configuration change by unwrapping a data key a
-  project already holds (`projectKeyStore.findWrappedDataKey`, then `validateUnwrap`), and fall back to
-  `validateConnection` only when no project uses the key. Never prove it with a wrap instead: an expired key version
+  project already holds (`projectKeyStore.findWrappedDataKeys`, then `validateUnwrap`), and fall back to
+  `validateConnection` only when no project uses the key. Prove another vault on every project's data key
+  (`validateUnwrap` opens one per key version): a vault restored from a backup lacks the versions made after it. Never prove it with a wrap instead: an expired key version
   still unwraps but no longer wraps, and replacing an expired client secret must not wait for a key rotation.
 - **Who answered decides the error.** A provider that answered and refused is a `RuleViolationError` while the caller
   is configuring the key, and at use time a `StateConflictError` named `ExternalKmsRefused`

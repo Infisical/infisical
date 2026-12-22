@@ -145,8 +145,11 @@ export class AzureKmsClient implements TAzureKmsProvider {
 
   // For a configuration change on a key projects already use: what must keep working is opening the keys they hold,
   // wrapped by versions that may since have expired, which Azure still unwraps with but no longer wraps with.
-  async validateUnwrap(encryptedBlob: Buffer): Promise<void> {
-    const wrapped = AzureWrappedKey.fromBytes(encryptedBlob);
+  // One unwrap per key version among them: a vault restored from a backup holds only the versions that backup had.
+  async validateUnwrap(encryptedBlobs: Buffer[]): Promise<void> {
+    const byVersion = new Map(
+      encryptedBlobs.map((blob) => AzureWrappedKey.fromBytes(blob)).map((wrapped) => [wrapped.keyVersion, wrapped])
+    );
     await this.run(
       "unwrap",
       "admin",
@@ -154,7 +157,11 @@ export class AzureKmsClient implements TAzureKmsProvider {
       VALIDATE_CALL_TIMEOUT_MS,
       async (call) => {
         const accessToken = await this.signIn(call, { fresh: true });
-        await this.unwrap(wrapped, accessToken, call);
+        // shortcut: one deadline for every version, enough for the few a key has in use; scale it if keys reach dozens.
+        for (const wrapped of byVersion.values()) {
+          // eslint-disable-next-line no-await-in-loop -- stops at the first version the vault cannot open
+          await this.unwrap(wrapped, accessToken, call);
+        }
       },
       { openingExistingProjectKey: true }
     );

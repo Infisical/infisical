@@ -9,8 +9,8 @@ export type TGcpKmsProvider = TExternalKmsProviderFns & {
 };
 
 export type TAzureKmsProvider = TExternalKmsProviderFns & {
-  // Proves a changed configuration still opens a data key a project already holds.
-  validateUnwrap: (encryptedBlob: Buffer) => Promise<void>;
+  // Proves a changed configuration still opens the data keys projects already hold, one per key version among them.
+  validateUnwrap: (encryptedBlobs: Buffer[]) => Promise<void>;
 };
 
 // Replaceable so tests can use a fake provider. The client validates `inputs`.

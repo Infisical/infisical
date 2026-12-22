@@ -258,7 +258,8 @@ export class ExternalKmsService implements TExternalKmsService {
       });
     }
     const inputs = { ...merged, keyName: stored.keyName };
-    if (inputs.vaultBaseUrl !== stored.vaultBaseUrl && !changes.credential) {
+    const vaultChanged = inputs.vaultBaseUrl !== stored.vaultBaseUrl;
+    if (vaultChanged && !changes.credential) {
       throw new RuleViolationError({
         message:
           "To change the vault of an Azure Key Vault KMS, send the credential, client secret included, in the same request."
@@ -267,14 +268,16 @@ export class ExternalKmsService implements TExternalKmsService {
 
     // What has to keep working is opening the keys projects already hold. Proven on one of them when there is one,
     // even if the key's current version has expired and can no longer wrap: replacing an expired client secret must
-    // not wait for a key rotation. With no project on the key yet, a wrap and unwrap decides, as on create.
-    const wrappedProjectKey = await this.stores.projectKeyStore.findWrappedDataKey(key.id, {
+    // not wait for a key rotation. Another vault is proven on all of them, because one restored from a backup lacks
+    // the key versions made after it. With no project on the key yet, a wrap and unwrap decides, as on create.
+    const wrappedProjectKeys = await this.stores.projectKeyStore.findWrappedDataKeys(key.id, {
       readFrom: ReadFrom.Primary
     });
     const client = await this.providers.azure({ inputs });
     return ExternalKmsService.withClient(client, "Azure", "Failed to validate Azure connection", async () => {
-      if (wrappedProjectKey) await client.validateUnwrap(wrappedProjectKey);
-      else await client.validateConnection();
+      if (wrappedProjectKeys.length) {
+        await client.validateUnwrap(vaultChanged ? wrappedProjectKeys : wrappedProjectKeys.slice(0, 1));
+      } else await client.validateConnection();
       return { inputs, version: currentVersion, awsInputs: null };
     });
   }

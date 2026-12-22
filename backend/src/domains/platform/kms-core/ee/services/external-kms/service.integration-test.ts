@@ -224,14 +224,14 @@ describe("External KMS keys on Postgres", () => {
     const { module, externalKmsService } = await build();
     const external = await externalKmsService.create({ orgId: tn.org.id, name: "azure-key", provider: azureInputs });
     const projectKeyStore = new ProjectKeyStore(poolStoreConnection(h.db));
-    const before = await projectKeyStore.findWrappedDataKey(external.id);
+    const before = await projectKeyStore.findWrappedDataKeys(external.id);
 
     // Action
     await module.kmsDataKeyService.updateProjectSecretManagerKmsKey({
       projectId: tn.project.id,
       kms: { type: KmsType.External, kmsId: external.id }
     });
-    const whileOnIt = await projectKeyStore.findWrappedDataKey(external.id);
+    const whileOnIt = await projectKeyStore.findWrappedDataKeys(external.id);
     const project = await h.db(TableName.Project).where({ id: tn.project.id }).first();
     await module.kmsDataKeyService.updateProjectSecretManagerKmsKey({
       projectId: tn.project.id,
@@ -239,10 +239,10 @@ describe("External KMS keys on Postgres", () => {
     });
 
     // Assert
-    expect(before).toBeNull();
-    expect(whileOnIt).toEqual(project?.kmsSecretManagerEncryptedDataKey);
-    expect(whileOnIt?.length).toBeGreaterThan(0);
-    expect(await projectKeyStore.findWrappedDataKey(external.id)).toBeNull();
+    expect(before).toEqual([]);
+    expect(whileOnIt).toEqual([project?.kmsSecretManagerEncryptedDataKey]);
+    expect(whileOnIt[0].length).toBeGreaterThan(0);
+    expect(await projectKeyStore.findWrappedDataKeys(external.id)).toEqual([]);
   });
 
   test("should prove a changed Azure credential on the data key a project holds, and store it", async () => {

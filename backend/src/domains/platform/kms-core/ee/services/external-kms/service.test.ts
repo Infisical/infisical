@@ -730,6 +730,31 @@ describe("ExternalKmsService.update for Azure Key Vault", () => {
     expect(await ctx.openStoredInputs(created.id)).toMatchObject({ credential: azureCredential("rotated-secret") });
   });
 
+  test("should prove a new credential on the data key of one project, and another vault on every project's", async () => {
+    // Setup
+    const ctx = setup();
+    const { created } = await createAzureKey(ctx);
+    const first = await switchProjectTo(ctx, created.id);
+    const second = await switchProjectTo(ctx, created.id);
+
+    // Action
+    await ctx.service.update(created.id, {
+      provider: { type: KmsProviders.Azure, inputs: { credential: azureCredential("rotated-secret") } }
+    });
+    const provenForCredential = [...ctx.fake.azureUnwrapChecks];
+    ctx.fake.azureUnwrapChecks.length = 0;
+    await ctx.service.update(created.id, {
+      provider: {
+        type: KmsProviders.Azure,
+        inputs: { vaultBaseUrl: "https://restored-vault.vault.azure.net", credential: azureCredential() }
+      }
+    });
+
+    // Assert
+    expect(provenForCredential).toEqual([first]);
+    expect(ctx.fake.azureUnwrapChecks).toEqual([first, second]);
+  });
+
   test("should refuse a change that can no longer open the data key a project holds", async () => {
     // Setup
     const ctx = setup();
