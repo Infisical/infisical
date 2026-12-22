@@ -1,7 +1,6 @@
 import { StateConflictError } from "@app/domains/lib/errors";
 import { DatabaseError } from "@app/lib/errors";
 
-import { SLASH_COMMANDS_TAKEN_MESSAGE } from "../data-access/workflow-integration-store";
 import { WorkflowIntegrationProvider } from "../models/enums";
 import { TWorkflowIntegrationRecord, WorkflowIntegration } from "../models/workflow-integration";
 import { TWorkflowIntegrationFilter, TWorkflowIntegrationStore } from "../services/dependencies";
@@ -101,14 +100,13 @@ export class InMemoryWorkflowIntegrationStore implements TWorkflowIntegrationSto
     ).map(toModel);
   }
 
-  async findSlackWithSlashCommandsByTeamId(teamId: string) {
-    const [row] = this.oldestFirst(
+  async listSlackWithSlashCommandsByTeamId(teamId: string) {
+    return this.oldestFirst(
       (candidate) =>
         candidate.record.provider === WorkflowIntegrationProvider.Slack &&
         candidate.record.slack.teamId === teamId &&
         candidate.record.slack.slashCommandsEnabled
-    );
-    return row ? toModel(row) : null;
+    ).map(toModel);
   }
 
   async create(integration: WorkflowIntegration) {
@@ -117,7 +115,6 @@ export class InMemoryWorkflowIntegrationStore implements TWorkflowIntegrationSto
       (row) => row.record.orgId === record.orgId && row.record.slug === record.slug
     );
     if (duplicate) throw slugConflict(record.slug);
-    this.assertSlashCommandsFree(record);
     if (this.rows.has(record.id))
       throw new DatabaseError({
         error: new Error("duplicate workflow integration"),
@@ -135,25 +132,11 @@ export class InMemoryWorkflowIntegrationStore implements TWorkflowIntegrationSto
       (row) => row.record.id !== record.id && row.record.orgId === record.orgId && row.record.slug === record.slug
     );
     if (duplicate) throw slugConflict(record.slug);
-    this.assertSlashCommandsFree(record);
     this.rows.set(record.id, { sequence: existing.sequence, record: copyRecord(record) });
   }
 
   async delete(id: string) {
     this.rows.delete(id);
-  }
-
-  private assertSlashCommandsFree(record: ReturnType<WorkflowIntegration["toJSON"]>) {
-    if (record.provider !== WorkflowIntegrationProvider.Slack || !record.slack.slashCommandsEnabled) return;
-    const { teamId } = record.slack;
-    const taken = [...this.rows.values()].some(
-      (row) =>
-        row.record.id !== record.id &&
-        row.record.provider === WorkflowIntegrationProvider.Slack &&
-        row.record.slack.teamId === teamId &&
-        row.record.slack.slashCommandsEnabled
-    );
-    if (taken) throw new StateConflictError({ message: SLASH_COMMANDS_TAKEN_MESSAGE });
   }
 
   private read(id: string) {

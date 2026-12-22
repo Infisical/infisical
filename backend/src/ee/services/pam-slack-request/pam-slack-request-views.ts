@@ -6,6 +6,7 @@ export const PAM_SLACK_PREFIX = "pam_";
 
 export enum PamSlackAction {
   Account = "pam_account",
+  Organization = "pam_organization",
   Cancel = "pam_cancel",
   RequestAgain = "pam_request_again",
   Link = "pam_link"
@@ -16,9 +17,12 @@ export const PAM_SLACK_DURATION_BLOCK_ID = "duration";
 export const PAM_SLACK_REASON_BLOCK_ID = "reason";
 export const PAM_SLACK_INPUT_ACTION_ID = "value";
 export const PAM_SLACK_ACCOUNT_BLOCK_ID = "account";
+export const PAM_SLACK_ORGANIZATION_BLOCK_ID = "organization";
 export const PAM_SLACK_MAX_REASON_LENGTH = 500;
 const MAX_DECISION_TEXT_LENGTH = 1000;
 const MAX_APPROVERS_TEXT_LENGTH = 1000;
+
+const MAX_SELECT_OPTIONS = 100;
 
 const DEFAULT_DURATION = "1h";
 const DURATION_PRESETS: { value: string; label: string; seconds: number }[] = [
@@ -36,8 +40,12 @@ export type TPamSlackModalState = {
   integrationId: string;
   slackUserId: string;
   userId?: string;
+  // Set when the user picked between organizations.
+  orgName?: string;
   accountId?: string;
 };
+
+export type TPamSlackOrganizationChoice = { orgId: string; integrationId: string; name: string };
 
 export type TPamSlackAccountChoice = {
   id: string;
@@ -155,9 +163,43 @@ export const messageModal = (state: TPamSlackModalState, text: string) => ({
   blocks: [{ type: "section", text: markdown(text) }]
 });
 
+const organizationBlocks = (state: TPamSlackModalState) =>
+  state.orgName
+    ? [{ type: "context", elements: [markdown(`Organization: ${escapeSlack(truncate(state.orgName, 200))}`)] }]
+    : [];
+
+const ORGANIZATION_VALUE_SEPARATOR = ":";
+
+export const parseOrganizationValue = (value: string) => {
+  const [orgId = "", integrationId = ""] = value.split(ORGANIZATION_VALUE_SEPARATOR);
+  return { orgId, integrationId };
+};
+
+export const organizationPickerModal = (state: TPamSlackModalState, organizations: TPamSlackOrganizationChoice[]) => ({
+  ...baseModal(state),
+  blocks: [
+    {
+      type: "section",
+      block_id: PAM_SLACK_ORGANIZATION_BLOCK_ID,
+      text: markdown("*Organization*"),
+      accessory: {
+        type: "static_select",
+        action_id: PamSlackAction.Organization,
+        placeholder: plain("Select organization"),
+        options: organizations.slice(0, MAX_SELECT_OPTIONS).map(({ orgId, integrationId, name }) => ({
+          text: plain(truncate(name, 75)),
+          value: `${orgId}${ORGANIZATION_VALUE_SEPARATOR}${integrationId}`
+        }))
+      }
+    },
+    { type: "context", elements: [markdown("Pick the Infisical organization the account belongs to.")] }
+  ]
+});
+
 export const accountPickerModal = (state: TPamSlackModalState) => ({
   ...baseModal(state),
   blocks: [
+    ...organizationBlocks(state),
     accountPickerBlock(),
     { type: "context", elements: [markdown("Pick the account you need. You can search by name.")] }
   ]
@@ -176,7 +218,7 @@ export const accountDetailsModal = ({
   approvers: string | null;
   needsAutoApprovalInputs?: boolean;
 }) => {
-  const blocks: unknown[] = [accountPickerBlock(account)];
+  const blocks: unknown[] = [...organizationBlocks(state), accountPickerBlock(account)];
   const note = (text: string, button?: unknown) => {
     blocks.push({ type: "section", text: markdown(text), ...(button ? { accessory: button } : {}) });
     return { ...baseModal(state), close: plain("Close"), blocks };

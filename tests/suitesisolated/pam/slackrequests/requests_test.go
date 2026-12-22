@@ -110,7 +110,7 @@ func TestSlackCommand_Pam(t *testing.T) {
 
 		// Assert
 		require.Contains(t, string(w.modal(t, trigger, 1).View),
-			"Infisical couldn't match your Slack account to a member of this organization.")
+			"Infisical couldn't match your Slack account to an organization member.")
 	})
 
 	t.Run("should answer the workspace's own setup steps when its integration has slash commands off", func(t *testing.T) {
@@ -257,24 +257,28 @@ func TestSlackRequest_Lifecycle(t *testing.T) {
 	})
 }
 
-func TestSlackIntegration_SlashCommandsClaim(t *testing.T) {
+func TestSlackCommand_SharedWorkspace(t *testing.T) {
 	t.Parallel()
 	h := harness.From(t)
 	enableCommands(t, h, true)
 
-	t.Run("should refuse slash commands for a workspace another organization already answers for", func(t *testing.T) {
+	t.Run("should file the request in the member's own organization when another one shares the workspace", func(t *testing.T) {
 		t.Parallel()
 
 		// Setup
-		teamID := newTeamID()
-		installWorkspace(t, h.NewTenant(t), teamID, true)
-		second := installWorkspace(t, h.NewTenant(t), teamID, false)
+		first := newRequester(t, h)
+		second := newRequesterIn(t, first.share(t, h.NewTenant(t)))
 
 		// Action
-		res := second.setCommands(t, true)
+		answer := second.submit(t, "1h", "investigating an incident")
 
 		// Assert
-		require.Equal(t, http.StatusConflict, res.StatusCode(), apierr.Body(res.Body))
-		require.Contains(t, apierr.Body(res.Body), "Another Slack integration already answers /infisical in this Slack workspace")
+		require.Equal(t, "clear", answer["response_action"])
+		_, status := second.onlyRequest(t)
+		require.Equal(t, "pending", status)
+		res, err := first.tn.Admin.API.ListPamAccessRequestsWithResponse(t.Context(), &api.ListPamAccessRequestsParams{FolderId: first.folder.ID})
+		require.NoError(t, err)
+		require.NotNil(t, res.JSON200)
+		require.Empty(t, res.JSON200.Requests)
 	})
 }

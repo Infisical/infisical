@@ -65,6 +65,7 @@ import {
   decisionReply,
   loadingModal,
   messageModal,
+  organizationPickerModal,
   PAM_SLACK_ACCOUNT_BLOCK_ID,
   PAM_SLACK_DURATION_BLOCK_ID,
   PAM_SLACK_INPUT_ACTION_ID,
@@ -74,6 +75,7 @@ import {
   PAM_SLACK_REQUEST_CALLBACK_ID,
   PamSlackAction,
   PamSlackCardState,
+  parseOrganizationValue,
   requestCard,
   TPamSlackAccountChoice,
   TPamSlackCard,
@@ -96,8 +98,11 @@ const ModalStateSchema = z.object({
   integrationId: z.string().uuid(),
   slackUserId: z.string().max(64),
   userId: z.string().uuid().optional(),
+  orgName: z.string().max(255).optional(),
   accountId: z.string().uuid().optional()
 });
+
+const OrganizationChoiceSchema = z.object({ orgId: z.string().uuid(), integrationId: z.string().uuid() });
 
 const SlackActorSchema = z.object({
   user: z.object({ id: z.string().max(64) }),
@@ -147,6 +152,8 @@ const PayloadSchema = z.discriminatedUnion("type", [
   SlackActorSchema.extend({ type: z.literal("view_submission"), view: ViewSchema }),
   SlackActorSchema.extend({ type: z.literal("view_closed"), view: ViewSchema })
 ]);
+
+type TOrgIntegration = TSlackCommandInvocation["integrations"][number];
 
 type TPayload = z.infer<typeof PayloadSchema>;
 
@@ -284,36 +291,21 @@ export const pamSlackRequestServiceFactory = ({
     );
   };
 
-  // The same bar as approver DMs.
-  const $resolveUser = async ({
-    orgId,
-    integrationId,
-    slackUserId
-  }: {
-    orgId: string;
-    integrationId: string;
-    slackUserId: string;
-  }): Promise<{ userId: string } | { error: string }> => {
-    const found = await chatDeliveryService.findSlackUserEmail({ orgId, integrationId, slackUserId });
-    if (found.status === "refused" || found.status === "integration-missing") {
-      return { error: "Infisical couldn't read your Slack profile. Try again in a moment." };
+  // The same bar as approver DMs: exactly one active member of the org with this verified email.
+  const $findMemberships = async (slackEmail: string, integrations: TOrgIntegration[]) => {
+    const users = (await userDAL.find({ email: slackEmail.toLowerCase() })).filter(
+      (user) => user.isEmailVerified && !user.isGhost
+    );
+    const memberships: (TOrgIntegration & { userId: string })[] = [];
+    for (const integration of integrations) {
+      const members = [];
+      for (const user of users) {
+        // eslint-disable-next-line no-await-in-loop
+        if (await isActiveOrgMember(orgDAL, user.id, integration.orgId)) members.push(user);
+      }
+      if (members.length === 1) memberships.push({ ...integration, userId: members[0].id });
     }
-    const noAccount =
-      "Infisical couldn't match your Slack account to a member of this organization. Your Slack email must match a verified email on your Infisical account.";
-    if (found.status === "not-found") return { error: noAccount };
-
-    const email = found.email.toLowerCase();
-    const users = (await userDAL.find({ email })).filter((user) => user.isEmailVerified && !user.isGhost);
-    const members = [];
-    for (const user of users) {
-      // eslint-disable-next-line no-await-in-loop
-      if (await isActiveOrgMember(orgDAL, user.id, orgId)) members.push(user);
-    }
-    if (members.length !== 1) return { error: noAccount };
-    if (await $isBlocked(members[0], orgId)) {
-      return { error: "Your Infisical account can't request access in this organization." };
-    }
-    return { userId: members[0].id };
+    return memberships;
   };
 
   const $actorFor = async (userId: string, orgId: string): Promise<TActorContext | null> => {
@@ -380,7 +372,11 @@ export const pamSlackRequestServiceFactory = ({
     }
   };
 
-  const $updateModal = async (state: TPamSlackModalState, viewId: string, view: Record<string, unknown>) => {
+  const $updateModal = async (
+    state: TPamSlackModalState,
+    viewId: string,
+    view: Record<string, unknown>
+  ): Promise<boolean> => {
     const result = await chatDeliveryService.updateSlackModal({
       orgId: state.orgId,
       integrationId: state.integrationId,
@@ -392,6 +388,7 @@ export const pamSlackRequestServiceFactory = ({
         `Failed to update a PAM Slack request modal [failure=${result.refusal.failure}] [slackError=${result.refusal.providerError ?? "none"}]`
       );
     }
+    return !result.integrationMissing && !result.refusal;
   };
 
   const $showAccount = async (state: TPamSlackModalState, viewId: string, accountId: string) => {
@@ -427,72 +424,135 @@ export const pamSlackRequestServiceFactory = ({
     );
   };
 
-  // Opens the modal at once, since the trigger expires 3 seconds after the click, then fills it in.
-  const openRequestModal = async ({
-    orgId,
-    integrationId,
-    slackUserId,
-    triggerId,
+  // Any org's install can open the modal, since they share one Slack app; a later one covers a revoked token.
+  const $openLoadingModal = async (integrations: TOrgIntegration[], slackUserId: string, triggerId: string) => {
+    for (const { orgId, integrationId } of integrations) {
+      const state: TPamSlackModalState = { orgId, integrationId, slackUserId };
+      // eslint-disable-next-line no-await-in-loop -- the trigger opens one modal
+      const opened = await chatDeliveryService
+        .openSlackModal({ orgId, integrationId, triggerId, view: loadingModal(state) })
+        .catch((err: unknown) => {
+          logger.warn(err, `Failed to open the PAM Slack request modal [orgId=${orgId}]`);
+          return null;
+        });
+      if (opened && !opened.integrationMissing) {
+        if (!opened.refusal) return opened.viewId ? { state, viewId: opened.viewId } : null;
+        logger.warn(
+          `Failed to open the PAM Slack request modal [orgId=${orgId}] [failure=${opened.refusal.failure}] [slackError=${opened.refusal.providerError ?? "none"}]`
+        );
+        if (opened.refusal.failure !== ChatPostFailure.AuthRejected) return null;
+      }
+    }
+    return null;
+  };
+
+  const $showOrganization = async ({
+    state,
+    viewId,
+    integrations,
     accountId
   }: {
-    orgId: string;
-    integrationId: string;
-    slackUserId: string;
-    triggerId: string;
+    state: TPamSlackModalState;
+    viewId: string;
+    integrations: TOrgIntegration[];
     accountId?: string;
   }) => {
-    const state: TPamSlackModalState = { orgId, integrationId, slackUserId };
-    const opened = await chatDeliveryService.openSlackModal({
-      orgId,
-      integrationId,
-      triggerId,
-      view: loadingModal(state)
-    });
-    if (opened.integrationMissing || opened.refusal || !opened.viewId) {
-      logger.warn(
-        `Failed to open the PAM Slack request modal [orgId=${orgId}] [failure=${opened.integrationMissing ? "integration-missing" : (opened.refusal?.failure ?? "no-view-id")}]`
+    const refuse = (text: string) => $updateModal(state, viewId, messageModal(state, text));
+    const found = await chatDeliveryService.findSlackUserEmail(state);
+    if (found.status === "refused" || found.status === "integration-missing") {
+      await refuse("Infisical couldn't read your Slack profile. Try again in a moment.");
+      return;
+    }
+    const memberships = found.status === "not-found" ? [] : await $findMemberships(found.email, integrations);
+    if (!memberships.length) {
+      await refuse(
+        "Infisical couldn't match your Slack account to an organization member. Your Slack email must match a verified email on your Infisical account."
       );
       return;
     }
-    const { viewId } = opened;
 
-    try {
-      const resolved = await $resolveUser(state);
-      if ("error" in resolved) {
-        await $updateModal(state, viewId, messageModal(state, resolved.error));
-        return;
+    let hasActor = false;
+    const choices: typeof memberships = [];
+    for (const membership of memberships) {
+      // eslint-disable-next-line no-await-in-loop
+      const actor = await $actorFor(membership.userId, membership.orgId);
+      if (actor) {
+        hasActor = true;
+        // eslint-disable-next-line no-await-in-loop
+        const projectId = await pamProjectResolver.resolve(membership.orgId);
+        // eslint-disable-next-line no-await-in-loop
+        if (await $isPamMember(actor, projectId)) choices.push(membership);
       }
-      const withUser = { ...state, userId: resolved.userId };
-      const actor = await $actorFor(resolved.userId, orgId);
-      if (!actor || !(await $isPamMember(actor, await pamProjectResolver.resolve(orgId)))) {
-        await $updateModal(
-          state,
-          viewId,
-          messageModal(state, "You aren't a member of PAM in this organization. Ask a PAM admin to add you.")
-        );
-        return;
-      }
-      if (!accountId) {
-        await $updateModal(withUser, viewId, accountPickerModal(withUser));
-        return;
-      }
-      await $showAccount(withUser, viewId, accountId);
-    } catch (err) {
-      logger.error(err, `Failed to prepare the PAM Slack request modal [orgId=${orgId}]`);
-      await $updateModal(state, viewId, messageModal(state, "Something went wrong. Try again in a moment."));
     }
+    if (!hasActor) {
+      await refuse("Your Infisical account can't request access in this organization.");
+      return;
+    }
+    if (!choices.length) {
+      await refuse(
+        memberships.length > 1
+          ? "You aren't a member of PAM in any of your organizations. Ask a PAM admin to add you."
+          : "You aren't a member of PAM in this organization. Ask a PAM admin to add you."
+      );
+      return;
+    }
+    if (choices.length > 1) {
+      const organizations = [];
+      for (const { orgId, integrationId } of choices) {
+        // eslint-disable-next-line no-await-in-loop
+        const org = await orgDAL.findById(orgId);
+        if (org) organizations.push({ orgId, integrationId, name: org.name });
+      }
+      await $updateModal(state, viewId, organizationPickerModal(state, organizations));
+      return;
+    }
+
+    const [choice] = choices;
+    const chosen: TPamSlackModalState = { ...state, ...choice };
+    if (accountId) {
+      await $showAccount(chosen, viewId, accountId);
+      return;
+    }
+    const shown = await $updateModal(chosen, viewId, accountPickerModal(chosen));
+    if (!shown && choice.integrationId !== state.integrationId) {
+      await refuse(
+        "Your organization's Slack integration needs to be reconnected. Ask an Infisical organization admin to reconnect it under Integrations > Workflow Integrations."
+      );
+    }
+  };
+
+  const $showOrganizationOrError = async (input: Parameters<typeof $showOrganization>[0]) => {
+    try {
+      await $showOrganization(input);
+    } catch (err) {
+      logger.error(err, `Failed to prepare the PAM Slack request modal [orgId=${input.state.orgId}]`);
+      await $updateModal(
+        input.state,
+        input.viewId,
+        messageModal(input.state, "Something went wrong. Try again in a moment.")
+      );
+    }
+  };
+
+  // Opens the modal at once, since the trigger expires 3 seconds after the click, then fills it in.
+  const openRequestModal = async ({
+    integrations,
+    slackUserId,
+    triggerId,
+    accountId
+  }: TSlackCommandInvocation & { accountId?: string }) => {
+    const opened = await $openLoadingModal(integrations, slackUserId, triggerId);
+    if (!opened) {
+      logger.warn(`No Slack integration could open the PAM request modal [tried=${integrations.length}]`);
+      return;
+    }
+    await $showOrganizationOrError({ ...opened, integrations, accountId });
   };
 
   const commandHandler: TSlackCommandHandler = {
     subcommand: PAM_SLACK_SUBCOMMAND,
     description: "Request access to a PAM account",
-    handle: (invocation: TSlackCommandInvocation) =>
-      openRequestModal({
-        orgId: invocation.orgId,
-        integrationId: invocation.integrationId,
-        slackUserId: invocation.slackUserId,
-        triggerId: invocation.triggerId
-      })
+    handle: (invocation: TSlackCommandInvocation) => openRequestModal(invocation)
   };
 
   const $accountOptions = async (
@@ -893,11 +953,27 @@ export const pamSlackRequestServiceFactory = ({
     }
     const request = await approvalRequestDAL.findById(card.approvalRequestId);
     await openRequestModal({
-      orgId: card.orgId,
-      integrationId: card.workflowIntegrationId,
+      integrations: [{ orgId: card.orgId, integrationId: card.workflowIntegrationId }],
       slackUserId,
       triggerId,
       accountId: request ? requestDataOf(request)?.accountId : undefined
+    });
+  };
+
+  const $pickOrganization = async (state: TPamSlackModalState, viewId: string, value: string, teamId?: string) => {
+    const parsed = OrganizationChoiceSchema.safeParse(parseOrganizationValue(value));
+    if (!parsed.success) return;
+    const blocker = await $integrationBlocker(parsed.data, teamId);
+    if (blocker) {
+      await $updateModal(state, viewId, messageModal(state, blocker));
+      return;
+    }
+    await $updateModal(state, viewId, loadingModal(state));
+    const org = await orgDAL.findById(parsed.data.orgId);
+    await $showOrganizationOrError({
+      state: { ...state, orgName: org?.name.slice(0, 200) },
+      viewId,
+      integrations: [parsed.data]
     });
   };
 
@@ -917,6 +993,13 @@ export const pamSlackRequestServiceFactory = ({
         return;
       }
       await $showAccount(state, payload.view.id, accountId);
+      return;
+    }
+    if (action.action_id === PamSlackAction.Organization && payload.view) {
+      const state = parseState(payload.view.private_metadata);
+      const value = action.selected_option?.value;
+      if (!state || state.slackUserId !== payload.user.id || !value) return;
+      await $pickOrganization(state, payload.view.id, value, payload.team?.id);
       return;
     }
     if (action.action_id === PamSlackAction.Cancel && action.value) {

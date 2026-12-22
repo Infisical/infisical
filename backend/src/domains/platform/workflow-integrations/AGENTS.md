@@ -48,9 +48,10 @@ Slack also offers approver DMs (Approvals is the one caller): `slackDirectMessag
   because Slack drops a click it hasn't heard back about within 3 seconds. Each handler owns an action and callback id
   `prefix` (`approval_`, `pam_`); registering one that overlaps another throws. Name every new action and view id with
   the handler's prefix, or it reaches no handler.
-- **`POST /slack/commands` answers only for the one integration in the Slack team with slash commands on**
-  (`findSlackWithSlashCommandsByTeamId`, and the store refuses a second across all orgs), and only if its install holds
-  `SLACK_COMMAND_BOT_SCOPES`. The instance admin's `slackCommandsEnabled` gates asking for the `commands` scope, for
+- **A Slack team belongs to no org, so `POST /slack/commands` never picks one.** Several orgs can turn slash commands on
+  for the same team, and the handler gets one integration per org (`listSlackWithSlashCommandsByTeamId`, only installs
+  holding `SLACK_COMMAND_BOT_SCOPES`). It must route by the Slack user's own memberships, and never act in or name an
+  org the user isn't an active member of. The instance admin's `slackCommandsEnabled` gates asking for the `commands` scope, for
   the same reason as the DM scopes, and also refuses every command; a handler re-checks both switches on each later
   click and submission, since either can be turned off while a modal is open. Handlers run after the acknowledgement, so they open modals with the trigger id
   right away (it expires in 3 seconds) and do slow work after.

@@ -53,6 +53,18 @@ type workspace struct {
 func installWorkspace(t *testing.T, tn *harness.Tenant, teamID string, commandsOn bool) workspace {
 	t.Helper()
 	ws := slack.NewWorkspace(t, fixture.FakenetAdmin(t, tn), slack.WithTeam(teamID, "Acme "+id.Short()))
+	return installInto(t, tn, ws, teamID, commandsOn)
+}
+
+// share installs the same Slack workspace into another tenant, with slash commands on there too.
+func (w workspace) share(t *testing.T, tn *harness.Tenant) workspace {
+	t.Helper()
+	w.ws.Seed(t, slack.WithMoreInstalls(1))
+	return installInto(t, tn, w.ws, w.teamID, true)
+}
+
+func installInto(t *testing.T, tn *harness.Tenant, ws *slack.ControlPlane, teamID string, commandsOn bool) workspace {
+	t.Helper()
 	slug := "slack-" + id.Short()
 	installURL, err := tn.Admin.API.GetSlackInstallUrlWithResponse(t.Context(), &api.GetSlackInstallUrlParams{Slug: slug})
 	require.NoError(t, err)
@@ -184,7 +196,12 @@ type requester struct {
 func newRequester(t *testing.T, h *harness.Stack) requester {
 	t.Helper()
 	tn := h.NewTenant(t)
-	w := installWorkspace(t, tn, newTeamID(), true)
+	return newRequesterIn(t, installWorkspace(t, tn, newTeamID(), true))
+}
+
+func newRequesterIn(t *testing.T, w workspace) requester {
+	t.Helper()
+	tn := w.tn
 	gw := pam.NewOfflineGateway(t, tn)
 	folder := pam.NewFolder(t, tn)
 	tmpl := pam.NewTemplate(t, tn, gw, pam.WithPolicies(map[string]any{"requires-approval": true}))

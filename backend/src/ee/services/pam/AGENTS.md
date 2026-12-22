@@ -193,7 +193,8 @@ removed, never added or edited.
 **Slack requests** (`pam-slack-request/`) act for a Slack member matched by verified email, outside any session, so
 every entry point (command, picker, submit, Cancel, Request Again) re-checks active org membership, the blocklist, that
 the click came from the Slack user the modal or card belongs to, and both slash command switches. Keep those checks
-when adding another Slack action.
+when adding another Slack action. Several orgs can use one Slack workspace: `/infisical pam` goes to the orgs where the
+user is an active member and in PAM, and asks which one when there are several.
 
 ## Policies & Settings
 

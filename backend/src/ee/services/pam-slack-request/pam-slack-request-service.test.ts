@@ -1,9 +1,14 @@
 import { describe, expect, test, vi } from "vitest";
 
+import { ForbiddenRequestError } from "@app/lib/errors";
 import { ApprovalRequestStatus } from "@app/services/approval-policy/approval-policy-enums";
 
 import { pamSlackRequestServiceFactory, TPamSlackRequestServiceDep } from "./pam-slack-request-service";
 import { PAM_SLACK_REQUEST_CALLBACK_ID, PamSlackAction } from "./pam-slack-request-views";
+
+vi.mock("@app/lib/logger", () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }
+}));
 
 const ORG_ID = "6f9619ff-8b86-4011-b42d-00c04fc964ff";
 const INTEGRATION_ID = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
@@ -160,6 +165,143 @@ const build = ({
   };
 };
 
+const OTHER_ORG_ID = "1b4e28ba-2fa1-41d2-883f-0016d3cca427";
+const OTHER_INTEGRATION_ID = "2c5ea4c0-4067-41e9-8bad-9b1deb4d3b7d";
+const FIRST = { orgId: ORG_ID, integrationId: INTEGRATION_ID };
+const SECOND = { orgId: OTHER_ORG_ID, integrationId: OTHER_INTEGRATION_ID };
+
+const buildCommand = ({ memberOf, pamIn = memberOf }: { memberOf: string[]; pamIn?: string[] }) => {
+  const { service, deps } = build();
+  const names: Record<string, string> = { [ORG_ID]: "Acme", [OTHER_ORG_ID]: "Globex" };
+  deps.chatDeliveryService.openSlackModal.mockResolvedValue({
+    integrationMissing: false,
+    refusal: null,
+    viewId: "V1"
+  });
+  deps.chatDeliveryService.updateSlackModal.mockResolvedValue({ integrationMissing: false, refusal: null });
+  deps.chatDeliveryService.findSlackUserEmail.mockResolvedValue({ status: "found", email: "Riley@example.com" });
+  Object.assign(deps.orgDAL, {
+    findById: vi.fn(async (id: string) => ({ id, rootOrgId: null, name: names[id] })),
+    findEffectiveOrgMembership: vi.fn(async ({ orgId }: { orgId: string }) =>
+      memberOf.includes(orgId) ? { status: "accepted", isActive: true } : null
+    )
+  });
+  Object.assign(deps.pamProjectResolver, { resolve: vi.fn(async (orgId: string) => orgId) });
+  Object.assign(deps.pamAccountService, {
+    listAccessible: vi.fn(async ({ projectId }: { projectId: string }) => {
+      if (!pamIn.includes(projectId)) throw new ForbiddenRequestError({ message: "no" });
+      return { accounts: [], totalCount: 0 };
+    })
+  });
+  const run = () =>
+    service.commandHandler.handle({ integrations: [FIRST, SECOND], slackUserId: SLACK_USER, triggerId: "trigger" });
+  const lastUpdate = () => {
+    const [input] = deps.chatDeliveryService.updateSlackModal.mock.lastCall as unknown as [
+      { orgId: string; integrationId: string; view: { private_metadata: string; blocks: unknown[] } }
+    ];
+    const savedState = JSON.parse(input.view.private_metadata) as { orgId: string; userId?: string };
+    return { ...input, text: JSON.stringify(input.view.blocks), state: savedState };
+  };
+  return { service, deps, run, lastUpdate };
+};
+
+const pickOrganization = (value: string, slackUserId = SLACK_USER) =>
+  form({
+    type: "block_actions",
+    user: { id: slackUserId },
+    team: { id: TEAM_ID },
+    trigger_id: "trigger",
+    view: {
+      id: "V1",
+      callback_id: PAM_SLACK_REQUEST_CALLBACK_ID,
+      private_metadata: JSON.stringify({ ...FIRST, slackUserId: SLACK_USER })
+    },
+    actions: [{ action_id: PamSlackAction.Organization, selected_option: { value } }]
+  });
+
+describe("pamSlackRequestService organization routing", () => {
+  test("goes straight to the accounts of the only organization the user belongs to", async () => {
+    const { run, lastUpdate } = buildCommand({ memberOf: [OTHER_ORG_ID] });
+    await run();
+    expect(lastUpdate().text).toContain("Pick the account you need");
+    expect(lastUpdate().text).not.toContain("Organization");
+    expect(lastUpdate().state).toEqual({ ...SECOND, slackUserId: SLACK_USER, userId: USER_ID });
+    expect(lastUpdate().integrationId).toBe(OTHER_INTEGRATION_ID);
+  });
+
+  test("asks which organization when the user is in PAM in several", async () => {
+    const { run, lastUpdate } = buildCommand({ memberOf: [ORG_ID, OTHER_ORG_ID] });
+    await run();
+    expect(lastUpdate().text).toContain("Acme");
+    expect(lastUpdate().text).toContain("Globex");
+    expect(lastUpdate().state.userId).toBeUndefined();
+  });
+
+  test("skips an organization where the user isn't in PAM", async () => {
+    const { run, lastUpdate } = buildCommand({ memberOf: [ORG_ID, OTHER_ORG_ID], pamIn: [OTHER_ORG_ID] });
+    await run();
+    expect(lastUpdate().state.orgId).toBe(OTHER_ORG_ID);
+    expect(lastUpdate().text).toContain("Pick the account you need");
+  });
+
+  test.each([
+    ["no organization", { memberOf: [] }, "couldn't match your Slack account"],
+    ["organizations without PAM", { memberOf: [ORG_ID, OTHER_ORG_ID], pamIn: [] }, "in any of your organizations"],
+    ["one organization without PAM", { memberOf: [ORG_ID], pamIn: [] }, "in this organization"]
+  ])("explains why a member of %s can't request", async (_name, options, expected) => {
+    const { run, lastUpdate } = buildCommand(options);
+    await run();
+    expect(lastUpdate().text).toContain(expected);
+    expect(lastUpdate().text).not.toContain("Globex");
+  });
+
+  test("opens the modal through another organization when the first one's token was revoked", async () => {
+    const { deps, run, lastUpdate } = buildCommand({ memberOf: [OTHER_ORG_ID] });
+    deps.chatDeliveryService.openSlackModal.mockResolvedValueOnce({
+      integrationMissing: false,
+      refusal: { failure: "auth-rejected" },
+      viewId: null
+    });
+    await run();
+    expect(deps.chatDeliveryService.openSlackModal).toHaveBeenCalledTimes(2);
+    expect(lastUpdate().text).toContain("Pick the account you need");
+  });
+
+  test("asks for a reconnect when the user's own organization can't update the modal", async () => {
+    const { deps, run, lastUpdate } = buildCommand({ memberOf: [OTHER_ORG_ID] });
+    deps.chatDeliveryService.updateSlackModal.mockResolvedValueOnce({
+      integrationMissing: false,
+      refusal: { failure: "auth-rejected" }
+    } as never);
+    await run();
+    expect(lastUpdate().text).toContain("needs to be reconnected");
+    expect(lastUpdate().integrationId).toBe(INTEGRATION_ID);
+  });
+
+  test("shows the accounts of the picked organization under its name", async () => {
+    const { service, lastUpdate } = buildCommand({ memberOf: [ORG_ID, OTHER_ORG_ID] });
+    await service.interactionHandler.handle(pickOrganization(`${OTHER_ORG_ID}:${OTHER_INTEGRATION_ID}`));
+    expect(lastUpdate().text).toContain("Organization: Globex");
+    expect(lastUpdate().text).toContain("Pick the account you need");
+    expect(lastUpdate().state).toMatchObject({ ...SECOND, userId: USER_ID });
+  });
+
+  test("refuses a picked organization the user has since left", async () => {
+    const { service, lastUpdate } = buildCommand({ memberOf: [ORG_ID] });
+    await service.interactionHandler.handle(pickOrganization(`${OTHER_ORG_ID}:${OTHER_INTEGRATION_ID}`));
+    expect(lastUpdate().text).toContain("couldn't match your Slack account");
+  });
+
+  test.each([
+    ["another Slack user", `${OTHER_ORG_ID}:${OTHER_INTEGRATION_ID}`, "U2"],
+    ["a malformed value", "nope", SLACK_USER]
+  ])("ignores an organization pick from %s", async (_name, value, slackUserId) => {
+    const { service, deps } = buildCommand({ memberOf: [ORG_ID, OTHER_ORG_ID] });
+    await service.interactionHandler.handle(pickOrganization(value, slackUserId));
+    expect(deps.chatDeliveryService.updateSlackModal).not.toHaveBeenCalled();
+  });
+});
+
 describe("pamSlackRequestService", () => {
   test("a submission from another Slack user closes the modal without creating a request", async () => {
     const { service, deps } = build();
@@ -218,7 +360,6 @@ describe("pamSlackRequestService", () => {
 
   test("account options are empty for a member outside PAM", async () => {
     const { service, deps } = build();
-    const { ForbiddenRequestError } = await import("@app/lib/errors");
     deps.pamAccountService.listAccessible.mockRejectedValueOnce(new ForbiddenRequestError({ message: "no" }));
     expect(await service.interactionHandler.immediateResponse?.(suggestion())).toEqual({ options: [] });
   });

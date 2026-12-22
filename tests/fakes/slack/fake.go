@@ -100,8 +100,12 @@ type Workspace struct {
 	// cap beyond limit's own maximum.
 	PageSize int `json:"pageSize,omitempty"`
 
-	// Installed is set when the code is redeemed. A code works once.
+	// Installed is set when the code is redeemed. A code works once, plus MoreInstalls times.
 	Installed bool `json:"installed"`
+
+	// MoreInstalls lets further organizations install the app into the workspace. They all
+	// get the same bot token, because they share one Slack app.
+	MoreInstalls int `json:"moreInstalls,omitempty"`
 
 	// RedirectURI is the redirect_uri oauth.v2.access was called with.
 	RedirectURI string `json:"redirectUri,omitempty"`
@@ -229,8 +233,11 @@ func (w *Workspace) oauthAccess(r *http.Request, p url.Values) body {
 	if secret != ClientSecret {
 		return fail("bad_client_secret")
 	}
-	if !w.seeded() || w.Installed {
+	if !w.seeded() || (w.Installed && w.MoreInstalls == 0) {
 		return fail("invalid_code")
+	}
+	if w.Installed {
+		w.MoreInstalls--
 	}
 	w.Installed = true
 	w.RedirectURI = p.Get("redirect_uri")
@@ -579,6 +586,9 @@ func (w *Workspace) Seed(raw []byte) error {
 	w.Users = append(w.Users, in.Users...)
 	if in.GrantedScopes != "" {
 		w.GrantedScopes = in.GrantedScopes
+	}
+	if in.MoreInstalls > 0 {
+		w.MoreInstalls = in.MoreInstalls
 	}
 	if in.PageSize > 0 {
 		w.PageSize = in.PageSize

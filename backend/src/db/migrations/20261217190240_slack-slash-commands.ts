@@ -3,7 +3,7 @@ import { Knex } from "knex";
 import { TableName } from "../schemas";
 import { createOnUpdateTrigger, dropOnUpdateTrigger } from "../utils";
 
-const SLACK_TEAM_COMMANDS_INDEX = "slack_integrations_team_id_slash_commands_unique";
+const SLACK_TEAM_COMMANDS_INDEX = "slack_integrations_team_id_slash_commands_index";
 
 export async function up(knex: Knex): Promise<void> {
   if (!(await knex.schema.hasColumn(TableName.SuperAdmin, "slackCommandsEnabled"))) {
@@ -17,8 +17,7 @@ export async function up(knex: Knex): Promise<void> {
       t.boolean("slashCommandsEnabled").notNullable().defaultTo(false);
     });
   }
-  // One integration per Slack workspace answers /infisical, whichever org it belongs to.
-  await knex.raw(`CREATE UNIQUE INDEX IF NOT EXISTS ?? ON ?? ("teamId") WHERE "slashCommandsEnabled" = true`, [
+  await knex.raw(`CREATE INDEX IF NOT EXISTS ?? ON ?? ("teamId") WHERE "slashCommandsEnabled" = true`, [
     SLACK_TEAM_COMMANDS_INDEX,
     TableName.SlackIntegrations
   ]);

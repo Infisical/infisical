@@ -1,12 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { OrgMembershipRole } from "@app/db/schemas";
-import {
-  EntityNotFoundError,
-  PermissionDeniedError,
-  RuleViolationError,
-  StateConflictError
-} from "@app/domains/lib/errors";
+import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { OrgPermissionActions, OrgPermissionSubjects } from "@app/domains/platform/organizations/ce/module";
 
 import { SlackSlashCommandReadiness, WorkflowIntegrationProvider, WorkflowIntegrationStatus } from "../../models/enums";
@@ -563,7 +558,7 @@ describe("SlackIntegrationService slash commands", () => {
     await expect(result).rejects.toThrow("instance admin");
   });
 
-  test("should let only one integration per Slack workspace answer slash commands, across orgs", async () => {
+  test("should let several orgs turn on slash commands for the same Slack workspace", async () => {
     // Setup
     const h = await build(COMMANDS_READY);
     const [actor, otherActor] = [await h.member(), await h.member()];
@@ -573,13 +568,11 @@ describe("SlackIntegrationService slash commands", () => {
     await h.module.slackIntegrationService.update({ actor: otherActor, id: theirs.id, slashCommandsEnabled: true });
 
     // Action
-    const result = h.module.slackIntegrationService.update({ actor, id: mine.id, slashCommandsEnabled: true });
+    await h.module.slackIntegrationService.update({ actor, id: mine.id, slashCommandsEnabled: true });
 
     // Assert
-    await expect(result).rejects.toThrow(StateConflictError);
-    expect((await h.memory.workflowIntegrationStore.findById(mine.id))?.slackInstallation().slashCommandsEnabled).toBe(
-      false
-    );
+    const answering = await h.memory.workflowIntegrationStore.listSlackWithSlashCommandsByTeamId("T-shared");
+    expect(answering.map((integration) => integration.id)).toEqual([mine.id, theirs.id]);
   });
 
   test.each([

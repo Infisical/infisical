@@ -121,20 +121,12 @@ const oldestFirst = <T extends Knex.QueryBuilder>(query: T): T =>
 
 const SLUG_CONSTRAINT = "workflow_integrations_orgid_slug_unique";
 
-const SLASH_COMMANDS_CONSTRAINT = "slack_integrations_team_id_slash_commands_unique";
-
-export const SLASH_COMMANDS_TAKEN_MESSAGE =
-  "Another Slack integration already answers /infisical in this Slack workspace. Turn slash commands off there first.";
-
 const slugConflictOr = (error: unknown, slug: string, name: string) => {
   if (hasPostgresConstraintViolation(error, DatabaseErrorCode.UniqueViolation, SLUG_CONSTRAINT)) {
     return new StateConflictError({
       message: `A workflow integration with the slug '${slug}' already exists in this organization.`,
       cause: error
     });
-  }
-  if (hasPostgresConstraintViolation(error, DatabaseErrorCode.UniqueViolation, SLASH_COMMANDS_CONSTRAINT)) {
-    return new StateConflictError({ message: SLASH_COMMANDS_TAKEN_MESSAGE, cause: error });
   }
   return new DatabaseError({ error, name });
 };
@@ -225,19 +217,17 @@ export class WorkflowIntegrationStore implements TWorkflowIntegrationStore {
     }
   }
 
-  async findSlackWithSlashCommandsByTeamId(
-    teamId: string,
-    options?: TReadOptions
-  ): Promise<WorkflowIntegration | null> {
+  async listSlackWithSlashCommandsByTeamId(teamId: string, options?: TReadOptions): Promise<WorkflowIntegration[]> {
     try {
-      const row = (await joined(this.connection.reader(options))
-        .where(`${TableName.WorkflowIntegrations}.integration`, WorkflowIntegrationProvider.Slack)
-        .where(`${TableName.SlackIntegrations}.teamId`, teamId)
-        .where(`${TableName.SlackIntegrations}.slashCommandsEnabled`, true)
-        .first()) as TJoinedRow | undefined;
-      return row ? toModel(row) : null;
+      const rows = (await oldestFirst(
+        joined(this.connection.reader(options))
+          .where(`${TableName.WorkflowIntegrations}.integration`, WorkflowIntegrationProvider.Slack)
+          .where(`${TableName.SlackIntegrations}.teamId`, teamId)
+          .where(`${TableName.SlackIntegrations}.slashCommandsEnabled`, true)
+      )) as TJoinedRow[];
+      return rows.map(toModel);
     } catch (error) {
-      throw new DatabaseError({ error, name: "Find Slack integration answering slash commands" });
+      throw new DatabaseError({ error, name: "List Slack integrations answering slash commands" });
     }
   }
 

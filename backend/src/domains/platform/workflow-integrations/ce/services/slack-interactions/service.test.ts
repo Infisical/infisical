@@ -220,14 +220,14 @@ const recordingCommand = () => {
 describe("SlackInteractionService.acknowledgeCommand", () => {
   const seedWorkspace = async (
     h: Awaited<ReturnType<typeof build>>,
-    overrides: { slashCommandsEnabled?: boolean; botScopes?: string[] } = {}
+    overrides: { orgId?: string; slashCommandsEnabled?: boolean; botScopes?: string[] } = {}
   ) => {
     const installation = slackInstallation({
       teamId: "T1",
       botScopes: overrides.botScopes ?? COMMAND_SCOPES,
       slashCommandsEnabled: overrides.slashCommandsEnabled ?? true
     });
-    return h.seed(slackIntegration({ orgId: randomUUID(), installation }));
+    return h.seed(slackIntegration({ orgId: overrides.orgId ?? randomUUID(), installation }));
   };
 
   test("should hand the subcommand to its handler with the org of the workspace's integration", async () => {
@@ -247,11 +247,32 @@ describe("SlackInteractionService.acknowledgeCommand", () => {
     expect(response).toBe("");
     expect(invocations).toEqual([
       {
-        orgId: integration.orgId,
-        integrationId: integration.id,
+        integrations: [{ orgId: integration.orgId, integrationId: integration.id }],
         slackUserId: "U1",
         triggerId: "trigger-1"
       }
+    ]);
+  });
+
+  test("should hand over one ready integration per org when several orgs use the workspace", async () => {
+    // Setup
+    const h = await build();
+    await seedWorkspace(h, { botScopes: [...SLACK_CHANNEL_BOT_SCOPES] });
+    await seedWorkspace(h, { slashCommandsEnabled: false });
+    const first = await seedWorkspace(h);
+    await seedWorkspace(h, { orgId: first.orgId });
+    const second = await seedWorkspace(h);
+    const { handler, invocations } = recordingCommand();
+    h.module.slackInteractionService.registerCommand(handler);
+
+    // Action
+    await h.module.slackInteractionService.acknowledgeCommand(command({ text: "pam" }));
+    await vi.waitFor(() => expect(invocations).toHaveLength(1));
+
+    // Assert
+    expect(invocations[0].integrations).toEqual([
+      { orgId: first.orgId, integrationId: first.id },
+      { orgId: second.orgId, integrationId: second.id }
     ]);
   });
 

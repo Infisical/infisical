@@ -302,47 +302,30 @@ export const describeWorkflowIntegrationStoreContract = (name: string, setup: TS
       expect((await store.findById(second.id))?.slug).toBe("free");
     });
 
-    test("should find the one integration that answers slash commands for a Slack workspace", async () => {
+    test("should list every org's integration with slash commands on for a Slack workspace, oldest first", async () => {
       // Setup
       const { store, newOrgId } = await setup();
       const teamId = `T${randomUUID()}`;
-      await store.create(slackIntegration({ orgId: await newOrgId(), installation: slackInstallation({ teamId }) }));
-      const answering = slackIntegration({
-        orgId: await newOrgId(),
-        installation: slackInstallation({ teamId, slashCommandsEnabled: true })
-      });
-      await store.create(answering);
-
-      // Action
-      const found = await store.findSlackWithSlashCommandsByTeamId(teamId);
-      const missing = await store.findSlackWithSlashCommandsByTeamId(`T${randomUUID()}`);
-
-      // Assert
-      expect(found?.id).toBe(answering.id);
-      expect(found?.slackInstallation().slashCommandsEnabled).toBe(true);
-      expect(missing).toBeNull();
-    });
-
-    test("should refuse a second integration answering slash commands for the same workspace", async () => {
-      // Setup
-      const { store, newOrgId } = await setup();
-      const teamId = `T${randomUUID()}`;
-      await store.create(
-        slackIntegration({
+      const seed = async (slashCommandsEnabled: boolean, workspace = teamId) => {
+        const integration = slackIntegration({
           orgId: await newOrgId(),
-          installation: slackInstallation({ teamId, slashCommandsEnabled: true })
-        })
-      );
-      const second = slackIntegration({
-        orgId: await newOrgId(),
-        installation: slackInstallation({ teamId, slashCommandsEnabled: true })
-      });
+          installation: slackInstallation({ teamId: workspace, slashCommandsEnabled })
+        });
+        await store.create(integration);
+        return integration.id;
+      };
+      await seed(false);
+      const first = await seed(true);
+      const second = await seed(true);
+      await seed(true, `T${randomUUID()}`);
 
       // Action
-      const result = store.create(second);
+      const found = await store.listSlackWithSlashCommandsByTeamId(teamId);
+      const missing = await store.listSlackWithSlashCommandsByTeamId(`T${randomUUID()}`);
 
       // Assert
-      await expect(result).rejects.toBeInstanceOf(StateConflictError);
+      expect(found.map((integration) => integration.id)).toEqual([first, second]);
+      expect(missing).toEqual([]);
     });
 
     test("should allow the same slug in another org", async () => {

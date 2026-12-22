@@ -92,6 +92,21 @@ func TestSlackFake_OAuth(t *testing.T) {
 		require.Equal(t, "invalid_code", res.str("error"))
 	})
 
+	t.Run("should give a second organization the same bot token when the workspace allows another install", func(t *testing.T) {
+		// Setup
+		fakes, cp := newWorkspace(t)
+		cp.Seed(t, slack.WithMoreInstalls(1))
+		installed(t, fakes, cp)
+
+		// Action
+		second := exchange(t, fakes, cp.Code, slack.ClientSecret)
+		third := exchange(t, fakes, cp.Code, slack.ClientSecret)
+
+		// Assert
+		require.Equal(t, cp.BotToken(), second.str("access_token"))
+		require.Equal(t, "invalid_code", third.str("error"))
+	})
+
 	t.Run("should refuse a code no test seeded", func(t *testing.T) {
 		// Setup
 		fakes, _ := newWorkspace(t)

@@ -25,8 +25,8 @@ export type TWorkflowIntegrationStore = {
   countInOrgTreeOf(orgId: string, options?: TReadOptions): Promise<number>;
   // Every Teams integration for the tenant, oldest first: several orgs may connect the same tenant.
   listMicrosoftTeamsByTenantId(tenantId: string, options?: TReadOptions): Promise<WorkflowIntegration[]>;
-  // The workspace's one Slack integration with slash commands on, whichever org it belongs to.
-  findSlackWithSlashCommandsByTeamId(teamId: string, options?: TReadOptions): Promise<WorkflowIntegration | null>;
+  // Every Slack integration of the workspace with slash commands on, oldest first: several orgs may use one workspace.
+  listSlackWithSlashCommandsByTeamId(teamId: string, options?: TReadOptions): Promise<WorkflowIntegration[]>;
   // Writes the workflow_integrations row and the provider's row under the same id.
   create(integration: WorkflowIntegration): Promise<void>;
   // Writes every field of both rows.

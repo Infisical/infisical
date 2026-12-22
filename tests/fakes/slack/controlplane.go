@@ -61,6 +61,9 @@ func WithUsers(users ...User) any { return Workspace{Users: users} }
 // WithGrantedScopes is a seed fragment for an install that grants only these scopes.
 func WithGrantedScopes(scopes string) any { return Workspace{GrantedScopes: scopes} }
 
+// WithMoreInstalls is a seed fragment letting n more organizations redeem the workspace's code.
+func WithMoreInstalls(n int) any { return Workspace{MoreInstalls: n} }
+
 // DirectMessageChannel is the id of the bot's DM with a user, once conversations.open made it.
 func DirectMessageChannel(userID string) string { return "D" + userID }
 

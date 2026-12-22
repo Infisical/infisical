@@ -37,8 +37,8 @@ export type TSlackInteractionHandler = {
 };
 
 export type TSlackCommandInvocation = {
-  orgId: string;
-  integrationId: string;
+  // One per org with slash commands on in the workspace. The handler picks by the Slack user's own memberships.
+  integrations: { orgId: string; integrationId: string }[];
   slackUserId: string;
   triggerId: string;
 };
@@ -180,14 +180,22 @@ export class SlackInteractionService implements TSlackInteractionService {
     const handler = this.commands.get(first.toLowerCase());
     if (!handler) return ephemeral(this.helpText(form.command));
 
-    const integration = await this.workflowIntegrationStore.findSlackWithSlashCommandsByTeamId(form.team_id);
-    const installation = integration?.isInstalled() ? integration.slackInstallation() : null;
-    if (!integration || !installation || (form.api_app_id && installation.appId !== form.api_app_id)) {
+    const answering = (await this.workflowIntegrationStore.listSlackWithSlashCommandsByTeamId(form.team_id)).filter(
+      (integration) =>
+        integration.isInstalled() && (!form.api_app_id || integration.slackInstallation().appId === form.api_app_id)
+    );
+    if (!answering.length) {
       return ephemeral(
         `${form.command} isn't turned on for this Slack workspace. An Infisical organization admin can turn on Slash Commands for the Slack integration under Integrations > Workflow Integrations.`
       );
     }
-    if (!installation.canReceiveCommands()) {
+    const byOrg = new Map<string, { orgId: string; integrationId: string }>();
+    answering
+      .filter((integration) => integration.slackInstallation().canReceiveCommands())
+      .forEach(({ orgId, id }) => {
+        if (!byOrg.has(orgId)) byOrg.set(orgId, { orgId, integrationId: id });
+      });
+    if (!byOrg.size) {
       return ephemeral(
         `${form.command} needs the Slack integration to be reconnected. Ask an Infisical organization admin to reconnect it under Integrations > Workflow Integrations.`
       );
@@ -195,8 +203,7 @@ export class SlackInteractionService implements TSlackInteractionService {
 
     void handler
       .handle({
-        orgId: integration.orgId,
-        integrationId: integration.id,
+        integrations: [...byOrg.values()],
         slackUserId: form.user_id,
         triggerId: form.trigger_id
       })
