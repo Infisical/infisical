@@ -357,7 +357,7 @@ export const TemplateV2ReviewApply = ({
           }
           onClick={submit}
         >
-          {`Apply to ${plural(ready.length, "project")}`}
+          {`Apply to ${plural(ready.length, "Project")}`}
         </Button>
       </Inline>
     </Stack>
