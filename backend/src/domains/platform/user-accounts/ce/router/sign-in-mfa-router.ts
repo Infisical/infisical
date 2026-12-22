@@ -2,6 +2,7 @@ import { FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 
 import { AuthenticationRefusedError, EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
+import { USERS } from "@app/lib/api-docs";
 import { MfaMethod } from "@app/lib/auth/actor-types";
 import { mfaRateLimit } from "@app/server/config/rateLimiter";
 import { addAuthOriginDomainCookie, setRefreshTokenCookie } from "@app/server/lib/cookie";
@@ -214,7 +215,7 @@ export const registerSignInMfaRouter = async (
           challengeMethod: z.nativeEnum(MfaMethod),
           usableMethods: z.nativeEnum(MfaMethod).array(),
           enrollableMethods: z.nativeEnum(MfaMethod).array(),
-          hasRecoveryCodes: z.boolean()
+          hasRecoveryCodes: z.boolean().describe(USERS.GET_MFA_METHODS.hasRecoveryCodes)
         })
       }
     },
