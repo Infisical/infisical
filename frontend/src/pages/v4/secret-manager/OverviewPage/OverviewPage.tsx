@@ -34,7 +34,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger
 } from "@infisical/cipher/ui/dropdown-menu";
-import { EmptyState } from "@infisical/cipher/ui/empty";
+import { EmptyScope, EmptyState } from "@infisical/cipher/ui/empty";
 import { FloatingActionBar } from "@infisical/cipher/ui/floating-action-bar";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
@@ -536,14 +536,18 @@ const OverviewPageContent = () => {
   const setPage = (next: number) => setPaging({ scope: pageScope, page: next });
   const include = (kind: ResourceKind) =>
     (!tags.length || kind === "secret") && (!types.length || types.includes(kind));
+  const overviewScope = {
+    projectId,
+    environments: visibleEnvironments.map((environment) => environment.value),
+    secretPath: path,
+    orderBy: sort.field as DashboardSecretsOrderBy,
+    orderDirection: sort.direction === "asc" ? OrderByDirection.ASC : OrderByDirection.DESC,
+    sortEnvironment: sort.environment,
+    limit: perPage
+  };
   const overview = adapter.useOverview(
     {
-      projectId,
-      environments: visibleEnvironments.map((environment) => environment.value),
-      secretPath: path,
-      orderBy: sort.field as DashboardSecretsOrderBy,
-      orderDirection: sort.direction === "asc" ? OrderByDirection.ASC : OrderByDirection.DESC,
-      sortEnvironment: sort.environment,
+      ...overviewScope,
       includeFolders: include("folder"),
       includeDynamicSecrets: include("dynamic"),
       includeSecrets: include("secret"),
@@ -553,13 +557,39 @@ const OverviewPageContent = () => {
       includeProxiedServices: include("proxy"),
       search: debounced,
       tags: Object.fromEntries(tags.map((tag) => [tag, true])),
-      limit: perPage,
       offset: (page - 1) * perPage
     },
     {
       refetchInterval: (cached) =>
         cached.state.data?.imports?.some((entry) => entry.isReplicationRunning) ? 5000 : false
     }
+  );
+  const appliedFilters = { search: debounced.trim(), types, tags };
+  const [settledFilters, setSettledFilters] = useState(appliedFilters);
+  if (
+    !overview.isPending &&
+    !overview.isPlaceholderData &&
+    JSON.stringify(settledFilters) !== JSON.stringify(appliedFilters)
+  )
+    setSettledFilters(appliedFilters);
+  const isFiltered = Boolean(
+    settledFilters.search || settledFilters.types.length || settledFilters.tags.length
+  );
+  const unfilteredOverview = adapter.useOverview(
+    {
+      ...overviewScope,
+      includeFolders: true,
+      includeDynamicSecrets: true,
+      includeSecrets: true,
+      includeImports: true,
+      includeSecretRotations: true,
+      includeHoneyTokens: true,
+      includeProxiedServices: true,
+      search: "",
+      tags: {},
+      offset: 0
+    },
+    { enabled: isFiltered }
   );
   const valueStore = useSecretValues(projectId);
   const [breadthHolders, setBreadthHolders] = useState(0);
@@ -1095,12 +1125,13 @@ const OverviewPageContent = () => {
   });
   const matches = [...groups.entries()].filter(
     ([, entries]) =>
-      entries[0].name.toLowerCase().includes(query.trim().toLowerCase()) &&
-      (!types.length || types.includes(entries[0].kind)) &&
-      (!tags.length ||
+      entries[0].name.toLowerCase().includes(settledFilters.search.toLowerCase()) &&
+      (!settledFilters.types.length || settledFilters.types.includes(entries[0].kind)) &&
+      (!settledFilters.tags.length ||
         (entries[0].kind === "secret" &&
           entries.some(
-            (entry) => entry.kind === "secret" && tags.some((tag) => entry.tags.includes(tag))
+            (entry) =>
+              entry.kind === "secret" && settledFilters.tags.some((tag) => entry.tags.includes(tag))
           )))
   );
   const sortValue = (entries: Resource[]) => {
@@ -1132,7 +1163,7 @@ const OverviewPageContent = () => {
   const pinned =
     page === 1 ? quickAdded.flatMap((key) => sorted.filter(([entry]) => entry === key)) : [];
   const ordered = [...pinned, ...sorted.filter((row) => !pinned.includes(row))];
-  const unmatchedImports = query.trim()
+  const unmatchedImports = settledFilters.search
     ? [...groups.values()].filter((entries) => entries[0].kind === "import").length -
       matches.filter(([, entries]) => entries[0].kind === "import").length
     : 0;
@@ -1192,7 +1223,10 @@ const OverviewPageContent = () => {
     revealed.current = signature;
     root.current?.querySelector("tbody tr[data-recent]")?.scrollIntoView({ block: "nearest" });
   }, [recent, isRecentShown]);
-  const isFiltered = Boolean(query.trim() || types.length || tags.length);
+  const folderEmpty = isFiltered
+    ? unfilteredOverview.data?.totalCount === 0 && !pendingHere.length
+    : totalCount === 0;
+  const resolvingEmpty = isFiltered && totalCount === 0 && unfilteredOverview.isPending;
   const tagOptions = tagList.map((tag) => tag.slug).sort();
   const selectableOnPage = windowRows.flatMap(([, entries]) =>
     selectableKinds.includes(entries[0].kind) ? entries.map(selectionKey) : []
@@ -2552,7 +2586,7 @@ const OverviewPageContent = () => {
     />
   );
   const emptyState = (() => {
-    if (query.trim())
+    if (!folderEmpty && settledFilters.search)
       return (
         <EmptyState
           icon="search"
@@ -2575,55 +2609,53 @@ const OverviewPageContent = () => {
           }
         />
       );
-    if (isFiltered) return <NoResultsState size="default" filters onClear={clearFilters} />;
+    if (!folderEmpty) return <NoResultsState size="default" filters onClear={clearFilters} />;
     if (createBlock) return <EmptyState icon="key" title="This table is empty" />;
     return (
-      <div className={styles.dropPad}>
-        <EmptyState
-          icon="upload"
-          title="This table is empty"
-          description="Drag and drop a secrets file here"
-          actions={
-            <>
-              {gate(
-                writeBlock,
-                <Button
-                  variant="outline"
-                  icon="upload"
-                  disabledReason={writeBlock}
-                  onClick={() => {
-                    overviewAnalytics.interaction({
-                      action: "import-entry",
-                      source: "empty-state",
-                      resourceType: "mixed"
-                    });
-                    setImportRequest({ step: "upload" });
-                  }}
-                >
-                  Upload secrets
-                </Button>
-              )}
-              {gate(
-                writeBlock,
-                <Button
-                  icon="plus"
-                  disabledReason={writeBlock}
-                  onClick={() => {
-                    overviewAnalytics.interaction({
-                      action: "create-entry",
-                      source: "empty-state",
-                      resourceType: "secret"
-                    });
-                    openFlow("secret");
-                  }}
-                >
-                  Add a new secret
-                </Button>
-              )}
-            </>
-          }
-        />
-      </div>
+      <EmptyState
+        icon="upload"
+        title="This table is empty"
+        description="Drag and drop a secrets file here"
+        actions={
+          <>
+            {gate(
+              writeBlock,
+              <Button
+                variant="outline"
+                icon="upload"
+                disabledReason={writeBlock}
+                onClick={() => {
+                  overviewAnalytics.interaction({
+                    action: "import-entry",
+                    source: "empty-state",
+                    resourceType: "mixed"
+                  });
+                  setImportRequest({ step: "upload" });
+                }}
+              >
+                Upload secrets
+              </Button>
+            )}
+            {gate(
+              writeBlock,
+              <Button
+                icon="plus"
+                disabledReason={writeBlock}
+                onClick={() => {
+                  overviewAnalytics.interaction({
+                    action: "create-entry",
+                    source: "empty-state",
+                    resourceType: "secret"
+                  });
+                  openFlow("secret");
+                }}
+              >
+                Add a new secret
+              </Button>
+            )}
+          </>
+        }
+      />
     );
   })();
   const unavailableState = (() => {
@@ -3280,7 +3312,7 @@ const OverviewPageContent = () => {
                           </TableRow>
                         </TableHeader>
                         <TableBody>
-                          {loading &&
+                          {(loading || resolvingEmpty) &&
                             Array.from({ length: 8 }, (_, index) => (
                               <TableRow key={`skeleton-${index + 1}`}>
                                 <TableCell pin="start" selection divider={false}>
@@ -3297,14 +3329,12 @@ const OverviewPageContent = () => {
                                 </TableCell>
                               </TableRow>
                             ))}
-                          {!loading && totalCount === 0 && (
+                          {!loading && !resolvingEmpty && totalCount === 0 && (
                             <TableRow>
-                              <TableCell
-                                colSpan={colSpan}
-                                className={styles.emptyCell}
-                                data-dropzone={!isFiltered || undefined}
-                              >
-                                {emptyState}
+                              <TableCell colSpan={colSpan} className={styles.emptyCell}>
+                                <div className={styles.emptyPad}>
+                                  <EmptyScope fill>{emptyState}</EmptyScope>
+                                </div>
                               </TableCell>
                             </TableRow>
                           )}
