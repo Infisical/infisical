@@ -11,12 +11,12 @@ const adminHeaders = () => ({ authorization: `Bearer ${jwtAuthToken}` });
 const metadataEntries = (count: number) =>
   Array.from({ length: count }, (_, i) => ({ key: `key-${i}`, value: `value-${i}` }));
 
-const createIdentity = (name: string) =>
+const createIdentity = (name: string, metadata?: { key: string; value: string }[]) =>
   testServer.inject({
     method: "POST",
     url: "/api/v1/identities",
     headers: adminHeaders(),
-    body: { name, role: OrgMembershipRole.NoAccess, organizationId: ORG_ID }
+    body: { name, role: OrgMembershipRole.NoAccess, organizationId: ORG_ID, metadata }
   });
 
 const deleteIdentity = (identityId: string) =>
@@ -25,8 +25,8 @@ const deleteIdentity = (identityId: string) =>
 describe("Request input limits", () => {
   const created: string[] = [];
 
-  const newIdentity = async (name: string) => {
-    const res = await createIdentity(name);
+  const newIdentity = async (name: string, metadata?: { key: string; value: string }[]) => {
+    const res = await createIdentity(name, metadata);
     expect(res.statusCode).toBe(200);
     const id = res.json().identity.id as string;
     created.push(id);
@@ -37,9 +37,23 @@ describe("Request input limits", () => {
     await Promise.all(created.map((id) => deleteIdentity(id)));
   });
 
-  test("should keep every metadata entry when an identity with more than 50 is renamed", async () => {
+  test("should accept 50 metadata entries on an identity and refuse 51", async () => {
     // Setup
-    const identityId = await newIdentity("limits-metadata-many");
+    const accepted = await newIdentity("limits-metadata-50", metadataEntries(50));
+
+    // Action
+    const refused = await createIdentity("limits-metadata-51", metadataEntries(51));
+
+    // Assert
+    expect(refused.statusCode).toBe(422);
+    expect(await testDb(TableName.IdentityMetadata).where({ identityId: accepted }).count("id").first()).toEqual({
+      count: "50"
+    });
+  });
+
+  test("should still read and update an identity stored with more metadata than the limit", async () => {
+    // Setup
+    const identityId = await newIdentity("limits-metadata-legacy");
     await testDb(TableName.IdentityMetadata).insert(
       metadataEntries(60).map((entry) => ({ ...entry, identityId, orgId: ORG_ID }))
     );
@@ -54,7 +68,7 @@ describe("Request input limits", () => {
       method: "PATCH",
       url: `/api/v1/identities/${identityId}`,
       headers: adminHeaders(),
-      body: { name: "limits-metadata-many-renamed" }
+      body: { name: "limits-metadata-legacy-renamed" }
     });
 
     // Assert

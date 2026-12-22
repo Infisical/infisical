@@ -1,5 +1,0 @@
-category: breaking
-impactLevel: low
-title: Secret and machine identity metadata have no 50-entry limit
-description: The v3 and v4 secret create and update routes, single and batch, accept secretMetadata with more than 50 entries again, after refusing it since v0.167.19. The 50-entry metadata limit in "Size limits on identity, role, membership and SSO request fields" does not apply to machine identities either.
-action: No action required. Skip any earlier upgrade step to reduce secret or machine identity metadata to 50 entries, but still shorten secret comments over 10,000 characters.

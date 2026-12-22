@@ -16,7 +16,10 @@ export const identityMetadataInputSchema = z.object({
   value: boundedText("value", 1020)
 });
 
-export const identityMetadataListInputSchema = z.array(identityMetadataInputSchema);
+// Requests only: identities saved before this limit can hold more, and must still read back.
+export const identityMetadataListInputSchema = z
+  .array(identityMetadataInputSchema)
+  .max(50, "A machine identity can have at most 50 metadata entries");
 
 // Unbounded, so metadata stored before the input limits, or that the column holds, always reads back.
 export const identityMetadataResponseSchema = z.object({ key: z.string(), value: z.string() });
