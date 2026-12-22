@@ -93,6 +93,7 @@ const acmCert = (
   arn,
   domainName: null,
   inUseBy,
+  identity: null,
   revocation,
   pem,
   chainPem: null
@@ -454,7 +455,7 @@ describe("AWS Certificate Manager discovery writes (postgres)", { timeout: 60_00
 
     pairRead = {
       certificates: [
-        acmCert(arnA, PEM_A, [], { revokedAt, reason: CrlReason.SUPERSEDED, identity: null, bodyWithheld: false }),
+        acmCert(arnA, PEM_A, [], { revokedAt, reason: CrlReason.SUPERSEDED, bodyWithheld: false }),
         acmCert(arnB, PEM_B)
       ]
     };

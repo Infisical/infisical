@@ -954,34 +954,51 @@ describe("readAcmPair certificates", () => {
     expect(snapshot.completeness).toEqual({ kind: "complete" });
   });
 
-  test("carries the date AWS gives for a revoked certificate, and its identity only when AWS gives all of it", async () => {
+  test("carries the date AWS gives for a revoked certificate", async () => {
     const revokedAt = new Date("2026-12-01T10:00:00Z");
-    const [notBefore, notAfter] = [new Date("2026-01-01T00:00:00Z"), new Date("2027-01-01T00:00:00Z")];
     const snapshot = await read({
       primary: [{ arns: [certArn("a"), certArn("bare")] }],
       describe: (arn) =>
         arn.endsWith("bare")
-          ? { Status: "REVOKED", Serial: "0a:1b:2c", NotBefore: notBefore }
-          : {
-              Status: "REVOKED",
-              RevokedAt: revokedAt,
-              RevocationReason: "KEY_COMPROMISE",
-              Serial: "0a:1b:2c",
-              NotBefore: notBefore,
-              NotAfter: notAfter
-            }
+          ? { Status: "REVOKED" }
+          : { Status: "REVOKED", RevokedAt: revokedAt, RevocationReason: "KEY_COMPROMISE" }
     });
 
     expect(snapshot.certificates.map(({ revocation }) => revocation)).toEqual([
-      {
-        revokedAt,
-        reason: CrlReason.KEY_COMPROMISE,
-        identity: { serialNumber: "0a:1b:2c", notBefore, notAfter },
-        bodyWithheld: false
-      },
-      { revokedAt: null, reason: CrlReason.UNSPECIFIED, identity: null, bodyWithheld: false }
+      { revokedAt, reason: CrlReason.KEY_COMPROMISE, bodyWithheld: false },
+      { revokedAt: null, reason: CrlReason.UNSPECIFIED, bodyWithheld: false }
     ]);
   });
+
+  test.each(["ISSUED", "REVOKED"])(
+    "carries the identity of an entry that is %s, downloaded or not, only when AWS gives all of it",
+    async (Status) => {
+      const [NotBefore, NotAfter] = [new Date("2026-01-01T00:00:00Z"), new Date("2027-01-01T00:00:00Z")];
+      const whole = { Status, Serial: "0a:1b:2c", NotBefore, NotAfter };
+      const described: Record<string, Record<string, unknown>> = {
+        [certArn("a")]: whole,
+        [certArn("denied")]: whole,
+        [certArn("no-serial")]: { ...whole, Serial: undefined },
+        [certArn("no-start")]: { ...whole, NotBefore: undefined },
+        [certArn("no-end")]: { ...whole, NotAfter: undefined }
+      };
+      const snapshot = await read({
+        primary: [{ arns: Object.keys(described) }],
+        describe: (arn) => described[arn],
+        get: (arn) =>
+          arn.endsWith("denied") ? awsError("AccessDeniedException") : { Certificate: "PEM", CertificateChain: "" }
+      });
+
+      const identity = { serialNumber: "0a:1b:2c", notBefore: NotBefore, notAfter: NotAfter };
+      expect(snapshot.certificates.map((certificate) => certificate.identity)).toEqual([
+        identity,
+        identity,
+        null,
+        null,
+        null
+      ]);
+    }
+  );
 
   test.each([
     ...Object.values(CrlReason).map((reason): [string | undefined, CrlReason] => [reason, reason]),

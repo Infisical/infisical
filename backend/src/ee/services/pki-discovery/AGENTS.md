@@ -75,7 +75,7 @@ Invariants for `pki-discovery-*` and `pki-installation-*` that the code doesn't 
     removed when its ARN is in no certificate's `InUseBy` and in no certificate of the snapshot, which leaves out a
     certificate ListCertificates no longer returns and one DescribeCertificate reports as gone. A revoked certificate
     is in the snapshot until it is deleted from ACM, so its rows stay. Links are
-    replaced only from a complete read where every certificate the location serves imported.
+    replaced only from a complete read where every certificate the location serves is known.
 - An ACM installation's identity is (aws, account ID, region, ARN) (`computeAwsAcmFingerprint`), never the connection,
   so two connections to one account write the same rows. A CloudFront ARN has no region and is keyed under
   `us-east-1`. Rows use `locationType: cloud` with `locationDetails.kind` from `PkiCloudLocationKind`: one per ACM
@@ -96,19 +96,21 @@ Invariants for `pki-discovery-*` and `pki-installation-*` that the code doesn't 
     revocation. The run can insert one as Active when another ACM entry holds it unrevoked.
   - Apply the revocation after every import outcome, cached ones included: another ACM entry, region or account can
     hold the same certificate unrevoked.
-  - AWS doesn't promise the body of a revoked certificate. An entry read without one is settled in `settleRun`, after
-    every connection is written, because any other entry of the run can still import the certificate. It is matched by
-    serial number and both validity dates against the project's live certificates, whichever way they got there (a
-    discovered one first); anything but exactly one match is no match. Never match on the installation's links: an ACM entry keeps its
-    ARN across renewals, and a certificate a Linux or network scan found has no link to the entry.
+  - An ARN is a place, not a certificate: a renewal or reimport puts another certificate under it. An entry holds the
+    certificate its own read imported, otherwise the known one with the identity AWS describes (`TAcmCertificate.identity`:
+    serial number and both validity dates), otherwise it is unknown and links nothing. Never carry a certificate ID from
+    one read to another by ARN, and never match on the installation's links.
+  - The identity is matched by `findCertificatesByIdentity`, in batches, against the project's live certificates, whichever
+    way they got there (a discovered one first); anything but exactly one match is no match. It covers an entry that isn't
+    revoked but couldn't be downloaded too, which is linked and never changes status.
   - An installation is written once, when every certificate ID it needs is final: `savePairInstallations` leaves the ones
-    that wait for such an entry (its own row and its `InUseBy` resources) to `settleRun`, and both write through
-    `saveAcmInstallations`. A path that learns a certificate ID later than that must feed the run share's
-    `certificateIdByArn` before the installations are written, or the certificate gets no installation.
+    that link an entry read without its certificate (its own row and its `InUseBy` resources) to `settleRun`, which runs
+    after every connection is written, because any other entry of the run can still import the certificate. Both write
+    through `saveAcmInstallations`.
   - What waits is kept per account and region, not per read. A later partial read through another connection adds its
-    certificates to a waiting installation and never replaces or drops it, and a later complete read replaces all of it.
-    Links are replaced only when one complete read named and knew every certificate of the location, and a waiting
-    row's details (`inUse`) come from that complete read when there is one.
+    links to a waiting installation and never replaces or drops it, and a later complete read replaces all of it.
+    Links are replaced only when one complete read named every certificate of the location and all are known, and a
+    waiting row's details (`inUse`) come from that complete read when there is one.
   - Only an entry ACM withholds for its revoked state gets the note to delete it from ACM. A denied, throttled or failed
     download keeps its own message.
 - Connection IDs in every target schema are lower-cased on parse, because Postgres returns them lower case and the scan

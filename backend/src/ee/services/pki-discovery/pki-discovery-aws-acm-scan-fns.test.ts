@@ -87,6 +87,7 @@ const cert = (id: string, overrides: Partial<TAcmCertificate> = {}): TAcmCertifi
   arn: certArn(id),
   domainName: "shop.example.com",
   inUseBy: [],
+  identity: null,
   revocation: null,
   pem: PEM,
   chainPem: null,
@@ -1394,7 +1395,7 @@ describe("executeHostScan over a whole job", () => {
         [AWSRegion.US_EAST_1]: snapshot([
           cert("a", {
             pem: null,
-            revocation: { revokedAt: null, reason: CrlReason.UNSPECIFIED, identity: null, bodyWithheld: true }
+            revocation: { revokedAt: null, reason: CrlReason.UNSPECIFIED, bodyWithheld: true }
           })
         ])
       })

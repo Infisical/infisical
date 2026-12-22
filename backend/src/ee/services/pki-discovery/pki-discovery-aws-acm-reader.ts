@@ -113,11 +113,11 @@ const REGION_SPECIFIC_STS_ERRORS = [...REGION_NOT_ENABLED_ERRORS, "RegionDisable
 // Only these say the region itself is off. InvalidClientTokenId in every region means the access key is wrong.
 const REGION_DISABLED_STS_ERRORS = ["RegionDisabledException", "OptInRequired"];
 
+export type TAcmCertificateIdentity = { serialNumber: string; notBefore: Date; notAfter: Date };
+
 export type TAcmRevocation = {
   revokedAt: Date | null;
   reason: CrlReason;
-  // Finds the certificate in the inventory when its body isn't available. Null unless AWS gives all three.
-  identity: { serialNumber: string; notBefore: Date; notAfter: Date } | null;
   // ACM answered GetCertificate without the body because the certificate is revoked, so no later scan will get it.
   bodyWithheld: boolean;
 };
@@ -126,9 +126,11 @@ export type TAcmCertificate = {
   arn: string;
   domainName: string | null;
   inUseBy: string[];
+  // Which certificate the ARN holds now, because a renewal or reimport replaces it under the same ARN. Null unless AWS
+  // gives all three.
+  identity: TAcmCertificateIdentity | null;
   revocation: TAcmRevocation | null;
-  // Null when GetCertificate failed or the read stopped before it: the certificate is then not imported, and its
-  // existing rows are only refreshed.
+  // Null when GetCertificate failed or the read stopped before it, so the certificate can't be imported.
   pem: string | null;
   chainPem: string | null;
 };
@@ -481,7 +483,7 @@ type TListingStop = "capped" | "repeated-token" | "page-limit";
 
 // `stopped`: the read stopped starting requests (the session expired, or ACM kept failing) before this one ran.
 type TDescribeOutcome =
-  | ({ kind: "present" } & Pick<TAcmCertificate, "domainName" | "inUseBy" | "revocation">)
+  | ({ kind: "present" } & Pick<TAcmCertificate, "domainName" | "inUseBy" | "identity" | "revocation">)
   | { kind: "gone" }
   | { kind: "unreadable"; reason: string }
   | { kind: "stopped" };
@@ -649,15 +651,15 @@ export const readAcmPair = async (session: TAcmAccountSession, region: AWSRegion
           kind: "present",
           domainName: detail.DomainName ?? null,
           inUseBy: detail.InUseBy ?? [],
+          identity:
+            detail.Serial && detail.NotBefore && detail.NotAfter
+              ? { serialNumber: detail.Serial, notBefore: detail.NotBefore, notAfter: detail.NotAfter }
+              : null,
           revocation:
             detail.Status === CertificateStatus.REVOKED
               ? {
                   revokedAt: detail.RevokedAt ?? null,
                   reason: toCrlReason(detail.RevocationReason),
-                  identity:
-                    detail.Serial && detail.NotBefore && detail.NotAfter
-                      ? { serialNumber: detail.Serial, notBefore: detail.NotBefore, notAfter: detail.NotAfter }
-                      : null,
                   bodyWithheld: false
                 }
               : null
@@ -684,11 +686,12 @@ export const readAcmPair = async (session: TAcmAccountSession, region: AWSRegion
             arn,
             domainName: described.domainName,
             inUseBy: described.inUseBy,
+            identity: described.identity,
             revocation: described.revocation,
             pem: null,
             chainPem: null
           };
-          // The region is partial once stopped, so keeping the certificate without a body only refreshes its rows.
+          // The region is partial once stopped, so a certificate without a body is kept for its rows.
           if (stopReason) return certificate;
           try {
             const body = await acm.get(arn);

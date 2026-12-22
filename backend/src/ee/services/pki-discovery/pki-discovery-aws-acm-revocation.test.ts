@@ -13,6 +13,7 @@ import { PkiAlertEventType } from "@app/services/pki-alert-v2/pki-alert-v2-types
 
 import {
   TAcmCertificate,
+  TAcmCertificateIdentity,
   TAcmPairCompleteness,
   TAcmPairSnapshot,
   TAcmRevocation
@@ -78,15 +79,20 @@ const fingerprintOf = (pem: string) => computeCertFingerprint(Buffer.from(new x5
 const revocation = (overrides: Partial<TAcmRevocation> = {}): TAcmRevocation => ({
   revokedAt: REVOKED_AT,
   reason: CrlReason.KEY_COMPROMISE,
-  identity: { serialNumber: "0a:1b:2c", notBefore: NOT_BEFORE, notAfter: NOT_AFTER },
   bodyWithheld: false,
   ...overrides
 });
+
+// What AWS describes for PEM, for EXPIRED_PEM, and for a certificate that replaced one under its ARN.
+const IDENTITY: TAcmCertificateIdentity = { serialNumber: "0a:1b:2c", notBefore: NOT_BEFORE, notAfter: NOT_AFTER };
+const EXPIRED_IDENTITY = { ...IDENTITY, serialNumber: "0a:1b:2d", notAfter: new Date("2025-06-01") };
+const REPLACED_IDENTITY = { ...IDENTITY, serialNumber: "0a:1b:2e" };
 
 const cert = (id: string, overrides: Partial<TAcmCertificate> = {}): TAcmCertificate => ({
   arn: certArn(id),
   domainName: "shop.example.com",
   inUseBy: [],
+  identity: IDENTITY,
   revocation: null,
   pem: PEM,
   chainPem: null,
@@ -95,8 +101,15 @@ const cert = (id: string, overrides: Partial<TAcmCertificate> = {}): TAcmCertifi
 
 const withheld = (
   id: string,
-  { arn = certArn(id), inUseBy = [], ...overrides }: Partial<TAcmRevocation> & { arn?: string; inUseBy?: string[] } = {}
-) => cert(id, { arn, inUseBy, pem: null, revocation: revocation({ bodyWithheld: true, ...overrides }) });
+  {
+    arn = certArn(id),
+    inUseBy = [],
+    identity = IDENTITY,
+    ...overrides
+  }: Partial<TAcmRevocation> & Partial<Pick<TAcmCertificate, "arn" | "inUseBy" | "identity">> = {}
+) => cert(id, { arn, inUseBy, identity, pem: null, revocation: revocation({ bodyWithheld: true, ...overrides }) });
+
+const denied = (id: string, overrides: Partial<TAcmCertificate> = {}) => cert(id, { pem: null, ...overrides });
 
 type TCertificateRow = {
   id: string;
@@ -484,7 +497,7 @@ describe("a certificate revoked in ACM", () => {
   test("that has also expired is Revoked, not Expired", async () => {
     const { scan, rows } = setup();
 
-    await scan([cert("a", { pem: EXPIRED_PEM, revocation: revocation() })]);
+    await scan([cert("a", { pem: EXPIRED_PEM, identity: EXPIRED_IDENTITY, revocation: revocation() })]);
 
     expect(resolveCertificateStatus(rows[0])).toBe(CertStatus.REVOKED);
   });
@@ -600,7 +613,7 @@ describe("a certificate revoked in ACM", () => {
 
         const { run } = await scan([
           withheld("a", { inUseBy: [ALB] }),
-          cert("b", { pem: EXPIRED_PEM, inUseBy: [ALB] })
+          cert("b", { pem: EXPIRED_PEM, identity: EXPIRED_IDENTITY, inUseBy: [ALB] })
         ]);
 
         expect(upserts()).toHaveLength(3);
@@ -621,7 +634,10 @@ describe("a certificate revoked in ACM", () => {
     test("and that nobody knows leaves its load balancer the other certificate, without replacing links", async () => {
       const { scan, upserts } = setup();
 
-      await scan([withheld("a", { inUseBy: [ALB] }), cert("b", { pem: EXPIRED_PEM, inUseBy: [ALB] })]);
+      await scan([
+        withheld("a", { inUseBy: [ALB] }),
+        cert("b", { pem: EXPIRED_PEM, identity: EXPIRED_IDENTITY, inUseBy: [ALB] })
+      ]);
 
       expect(upserts().find(({ locationDetails }) => locationDetails.arn === ALB)).toMatchObject({
         certificateIds: ["cert-new-1"],
@@ -681,11 +697,11 @@ describe("a certificate revoked in ACM", () => {
 
     test("and that a second connection can download is written from that connection's read only", async () => {
       const { scanRun, upserts } = setup();
-      const denied = withheld("a", { bodyWithheld: false, inUseBy: [ALB] });
+      const undownloaded = withheld("a", { bodyWithheld: false, inUseBy: [ALB] });
 
       const { run } = await scanRun(
         [
-          [CONNECTION_ID, [denied]],
+          [CONNECTION_ID, [undownloaded]],
           [SECOND_CONNECTION_ID, [cert("a", { revocation: revocation(), inUseBy: [ALB] })]]
         ],
         undefined,
@@ -700,7 +716,7 @@ describe("a certificate revoked in ACM", () => {
     test.each(["0a:1b:2c", "0A:1B:2C", "00:0a:1b:2c", "a:1b:2c"])("matches serial number %s", async (serialNumber) => {
       const { scan, rows } = setup({ stored: [storedCertificate()] });
 
-      await scan([withheld("a", { identity: { serialNumber, notBefore: NOT_BEFORE, notAfter: NOT_AFTER } })]);
+      await scan([withheld("a", { identity: { ...IDENTITY, serialNumber } })]);
 
       expect(rows[0].status).toBe(CertStatus.REVOKED);
     });
@@ -720,15 +736,14 @@ describe("a certificate revoked in ACM", () => {
       expect(message).toBeNull();
     });
 
-    const identity = { serialNumber: "0a:1b:2c", notBefore: NOT_BEFORE, notAfter: NOT_AFTER };
-    test.each<[string, Partial<TCertificateRow>[], TAcmRevocation["identity"]]>([
-      ["another serial number", [{}], { ...identity, serialNumber: "0a:1b:2d" }],
-      ["another start of validity", [{}], { ...identity, notBefore: new Date("2025-01-02") }],
-      ["another end of validity", [{}], { ...identity, notAfter: new Date("2098-01-01") }],
+    test.each<[string, Partial<TCertificateRow>[], TAcmCertificate["identity"]]>([
+      ["another serial number", [{}], { ...IDENTITY, serialNumber: "0a:1b:2d" }],
+      ["another start of validity", [{}], { ...IDENTITY, notBefore: new Date("2025-01-02") }],
+      ["another end of validity", [{}], { ...IDENTITY, notAfter: new Date("2098-01-01") }],
       ["no identity from AWS", [{}], null],
-      ["another project", [{ projectId: "project-2" }], identity],
-      ["a deleted record", [{ deletedAt: new Date("2026-11-01") }], identity],
-      ["two records", [{}, { id: "cert-other", serialNumber: "0a1b2c" }], identity]
+      ["another project", [{ projectId: "project-2" }], IDENTITY],
+      ["a deleted record", [{ deletedAt: new Date("2026-11-01") }], IDENTITY],
+      ["two records", [{}, { id: "cert-other", serialNumber: "0a1b2c" }], IDENTITY]
     ])("marks nothing and is noted when the only match is on %s", async (_case, overrides, awsIdentity) => {
       const stored = overrides.map((override) => storedCertificate(override));
       const { scan, rows } = setup({ stored });
@@ -788,8 +803,8 @@ describe("a certificate revoked in ACM", () => {
       const COMPLETE: TAcmPairCompleteness = { kind: "complete" };
       const DENIED = ["1 certificate could not be downloaded."];
       const revokedA = (inUseBy = [ALB]) => withheld("a", { inUseBy });
-      const readableB = (inUseBy = [ALB]) => cert("b", { pem: EXPIRED_PEM, inUseBy });
-      const unreadableB = () => cert("b", { pem: null, inUseBy: [ALB] });
+      const readableB = (inUseBy = [ALB]) => cert("b", { pem: EXPIRED_PEM, identity: EXPIRED_IDENTITY, inUseBy });
+      const unreadableB = () => denied("b", { identity: EXPIRED_IDENTITY, inUseBy: [ALB] });
 
       // Certificates are built inside each test, because their PEM only exists once beforeAll ran.
       type TRead = [() => TAcmCertificate[], TAcmPairCompleteness];
@@ -891,7 +906,7 @@ describe("a certificate revoked in ACM", () => {
 
       test.each([
         ["waits for the same certificate", () => [revokedA()]],
-        ["waits for nothing", () => [cert("c", { pem: null, inUseBy: [NLB] })]]
+        ["waits for nothing", () => [denied("c", { identity: null, inUseBy: [NLB] })]]
       ])("an earlier complete read still replaces links when a later partial read %s", async (_later, certificates) => {
         const { linksOf } = await linksAfter([() => [revokedA(), readableB()], COMPLETE], [certificates, PARTIAL]);
 
@@ -908,21 +923,21 @@ describe("a certificate revoked in ACM", () => {
         ["complete", COMPLETE],
         ["partial", PARTIAL]
       ])(
-        "a certificate an earlier %s read downloaded is linked, without replacing links, when the complete read could not",
+        "a certificate an earlier %s read downloaded is known to a complete read that could not, so it replaces links",
         async (_kind, completeness) => {
           const { linksOf } = await linksAfter(
             [() => [revokedA(), readableB()], completeness],
             [() => [revokedA(), unreadableB()], COMPLETE]
           );
 
-          expect(linksOf(ALB)).toEqual(["a", "b", "old"]);
+          expect(linksOf(ALB)).toEqual(["a", "b"]);
         }
       );
 
       test("a later partial read that can't download it and calls it issued doesn't undo what AWS said of its revocation", async () => {
         const { linksOf, run } = await linksAfter(
           [() => [revokedA()], PARTIAL],
-          [() => [cert("a", { pem: null, inUseBy: [ALB] })], PARTIAL]
+          [() => [denied("a", { inUseBy: [ALB] })], PARTIAL]
         );
 
         expect(linksOf(certArn("a"))).toEqual(["a"]);
@@ -957,6 +972,63 @@ describe("a certificate revoked in ACM", () => {
         expect(linksOf(ALB)).toEqual(["a", "b", "old"]);
       });
 
+      const replacedA = (inUseBy: string[]) => denied("a", { identity: REPLACED_IDENTITY, inUseBy });
+
+      test.each(bothOrders([() => [cert("a", { inUseBy: [ALB] })], PARTIAL], [() => [replacedA([ALB, NLB])], PARTIAL]))(
+        "a resource named only by the read that couldn't download the replacement is not linked to the replaced certificate, %s",
+        async (_order, first, second) => {
+          const { linksOf } = await linksAfter(first, second);
+
+          expect(linksOf(NLB)).toEqual([]);
+          expect(linksOf(ALB)).toEqual(["a", "old"]);
+        }
+      );
+
+      test.each(
+        bothOrders(
+          [() => [cert("a", { inUseBy: [ALB] })], PARTIAL],
+          [() => [denied("a", { identity: null, inUseBy: [ALB, NLB] })], PARTIAL]
+        )
+      )(
+        "a resource named only by a read AWS gave no identity is not linked to what the other read found there, %s",
+        async (_order, first, second) => {
+          const { linksOf } = await linksAfter(first, second);
+
+          expect(linksOf(NLB)).toEqual([]);
+        }
+      );
+
+      test("a replacement that a complete read downloads takes the replaced certificate's links", async () => {
+        const { linksOf } = await linksAfter(
+          [() => [cert("a", { inUseBy: [ALB] })], COMPLETE],
+          [() => [cert("a", { pem: EXPIRED_PEM, identity: EXPIRED_IDENTITY, inUseBy: [ALB, NLB] })], COMPLETE]
+        );
+
+        expect(linksOf(certArn("a"))).toEqual(["b"]);
+        expect(linksOf(ALB)).toEqual(["b"]);
+        expect(linksOf(NLB)).toEqual(["b"]);
+      });
+
+      test("a replacement known from another scan is linked in place of the replaced certificate", async () => {
+        const { scanRun, upserts } = setup({
+          stored: [storedCertificate({ id: "cert-replacement", serialNumber: "0A1B2E", fingerprintSha256: "other" })]
+        });
+
+        await scanRun(
+          [
+            [CONNECTION_ID, [cert("a", { inUseBy: [ALB] })]],
+            [SECOND_CONNECTION_ID, [replacedA([ALB, NLB])]]
+          ],
+          undefined,
+          DENIED
+        );
+
+        const last = Object.fromEntries(upserts().map((upsert) => [upsert.locationDetails.arn, upsert]));
+        [certArn("a"), ALB, NLB].forEach((arn) =>
+          expect(last[arn]).toMatchObject({ certificateIds: ["cert-replacement"], replaceCertificateLinks: true })
+        );
+      });
+
       const unknownA = (bodyWithheld: boolean) => withheld("a", { bodyWithheld, identity: null });
       test.each([
         ["first", () => [unknownA(true)], () => [unknownA(false)], "prod-aws"],
@@ -969,10 +1041,7 @@ describe("a certificate revoked in ACM", () => {
       });
 
       test.each(
-        bothOrders(
-          [() => [cert("a", { revocation: revocation({ identity: null }) })], PARTIAL],
-          [() => [unknownA(true)], PARTIAL]
-        )
+        bothOrders([() => [cert("a", { revocation: revocation() })], PARTIAL], [() => [withheld("a")], PARTIAL])
       )("is not noted as missing when one of the reads imported it, %s", async (_order, first, second) => {
         const { message, linksOf } = await linksAfter(first, second);
 
@@ -1001,7 +1070,7 @@ describe("a certificate revoked in ACM", () => {
       const { message } = await scan([withheld("a")]);
 
       expect(message).toBe(
-        "AWS Certificate Manager in us-east-1 (prod-aws): Infisical could not save that 1 certificate was revoked in AWS. The next scan reads it again."
+        "AWS Certificate Manager in us-east-1 (prod-aws): 1 installation could not be saved. The next scan reads it again."
       );
       expect(rows[0].status).toBe(CertStatus.ACTIVE);
     });
@@ -1017,6 +1086,78 @@ describe("a certificate revoked in ACM", () => {
       expect(upserts()).toEqual([]);
       expect(run.installationIds.size).toBe(0);
       expect(message).toBeNull();
+    });
+  });
+
+  describe("that isn't revoked and can't be downloaded", () => {
+    const DENIAL = "1 certificate could not be downloaded, so it was not imported. Access denied.";
+    const scanDenied = async (certificate: TAcmCertificate, stored: TCertificateRow[]) => {
+      const harness = setup({ stored, existing: [{ id: "stale-row", arn: certArn("gone") }] });
+      const { message, run } = await harness.scanRun([[CONNECTION_ID, [certificate]]], undefined, [DENIAL]);
+      return { ...harness, message, run };
+    };
+
+    test.each([
+      ["discovered by another scan", {}],
+      ["issued by Infisical", { source: CertificateSource.Issued }],
+      ["imported into Infisical", { source: CertificateSource.Imported }],
+      ["revoked in Infisical", { status: CertStatus.REVOKED, revokedAt: new Date("2026-01-01") }]
+    ])("is linked to its ACM entry and resources, and not changed, when it was %s", async (_origin, overrides) => {
+      const before = storedCertificate(overrides);
+      const { rows, upserts, announced, message, run } = await scanDenied(denied("a", { inUseBy: [ALB] }), [before]);
+
+      expect(upserts().map(({ locationDetails }) => locationDetails.arn)).toEqual([certArn("a"), ALB]);
+      upserts().forEach((upsert) =>
+        expect(upsert).toMatchObject({
+          certificateIds: ["cert-stored"],
+          refreshOnly: false,
+          replaceCertificateLinks: true
+        })
+      );
+      expect([...run.certificateIds]).toEqual(["cert-stored"]);
+      expect([...run.removedInstallationIds]).toEqual(["stale-row"]);
+      expect(rows).toEqual([before]);
+      expect(announced()).toEqual(SILENT);
+      expect(message).toBe(`AWS Certificate Manager in us-east-1 (prod-aws): ${DENIAL}`);
+    });
+
+    test.each<[string, Partial<TCertificateRow>[], TAcmCertificateIdentity | null]>([
+      ["nobody knows it", [], IDENTITY],
+      ["AWS gives no identity", [{}], null],
+      ["the inventory only holds the certificate it replaced", [{}], REPLACED_IDENTITY]
+    ])("is noted, and neither created nor linked, when %s", async (_state, overrides, identity) => {
+      const stored = overrides.map((override) => storedCertificate(override));
+      const { rows, upserts, message, run } = await scanDenied(denied("a", { identity, inUseBy: [ALB] }), stored);
+
+      expect(upserts()).toHaveLength(2);
+      upserts().forEach((upsert) =>
+        expect(upsert).toMatchObject({ certificateIds: [], refreshOnly: true, replaceCertificateLinks: false })
+      );
+      expect(rows).toEqual(stored);
+      expect(run.certificateIds.size).toBe(0);
+      expect([...run.removedInstallationIds]).toEqual(["stale-row"]);
+      expect(message).toContain(DENIAL);
+    });
+
+    test("is looked up together with the others, not one query each", async () => {
+      const serialOf = (i: number) => (0x100000 + i).toString(16);
+      const count = 1200;
+      const { scan, upserts, certificateDAL } = setup({
+        stored: Array.from({ length: count }, (_, i) =>
+          storedCertificate({ id: `cert-${i}`, serialNumber: serialOf(i), fingerprintSha256: `${i}` })
+        )
+      });
+
+      await scan(
+        Array.from({ length: count }, (_, i) =>
+          denied(`${i}`, { identity: { ...IDENTITY, serialNumber: serialOf(i) } })
+        )
+      );
+
+      expect(upserts().map(({ certificateIds }) => certificateIds)).toEqual(
+        Array.from({ length: count }, (_, i) => [`cert-${i}`])
+      );
+      expect(certificateDAL.find.mock.calls.length).toBeLessThanOrEqual(3);
     });
   });
 
