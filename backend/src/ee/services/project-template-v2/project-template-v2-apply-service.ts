@@ -520,7 +520,8 @@ export const projectTemplateV2ApplyServiceFactory = ({
   };
 
   // Applies one revision of a template to one linked project, in one transaction. Locks in the order project creation
-  // takes them (the template, then the members' org access, then the groups), so the two can't deadlock.
+  // takes them (the template, then the members' org access, then the groups), so the two can't deadlock. The link and
+  // the project row come first: deleting a project locks only its row.
   const applyToProject = async ({
     orgId,
     templateId,
@@ -544,6 +545,8 @@ export const projectTemplateV2ApplyServiceFactory = ({
     const outcome = await projectTemplateV2DAL.transaction(async (tx) => {
       const link = await projectTemplateV2DAL.lockProjectLink(projectId, tx);
       if (!link || link.templateId !== templateId) return null;
+      // Deleting a project keeps its link until the hard delete, so a project deleted after it was queued is skipped.
+      if (!(await projectTemplateV2DAL.lockLiveProject(projectId, tx))) return null;
       if (!(await projectTemplateV2DAL.lockById(templateId, tx))) return null;
       const stored = await projectTemplateV2DAL.findById(templateId, tx);
       // Saved since the run started: the project waits for the next apply, which the user previews again.
@@ -624,7 +627,7 @@ export const projectTemplateV2ApplyServiceFactory = ({
       };
     });
 
-    // Unlinked, relinked or the template deleted since the run started: nothing to report.
+    // Unlinked, relinked, the project or the template deleted since the run started: nothing to report.
     if (!outcome) return { status: ProjectTemplateV2LinkStatus.Skipped };
     if (outcome.status === ProjectTemplateV2LinkStatus.Applied && outcome.templateName) {
       // Project memberships and identities are metered, the way creating them anywhere else reports them.

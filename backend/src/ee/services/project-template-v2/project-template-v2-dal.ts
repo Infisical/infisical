@@ -510,6 +510,20 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
     }
   };
 
+  // Shares the row a project deletion updates, so the two can't run at once. Undefined for a deleted project.
+  const lockLiveProject = async (projectId: string, tx: Knex) => {
+    try {
+      return (await tx(TableName.Project)
+        .where({ id: projectId })
+        .whereNull("softDeletedAt")
+        .forShare()
+        .select("id")
+        .first()) as { id: string } | undefined;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Lock live project for project template v2 apply" });
+    }
+  };
+
   const updateProjectLinks = async (
     { templateId, projectIds }: { templateId: string; projectIds: string[] },
     data: Omit<TProjectTemplateV2ProjectLinksUpdate, "projectId" | "templateId">,
@@ -731,6 +745,7 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
     findLinkedProjectIdsAfter,
     findLinkedProjectsPage,
     lockProjectLink,
+    lockLiveProject,
     updateProjectLinks,
     updateProjectLinkForRun,
     updateUnqueuedLinksForRun,
