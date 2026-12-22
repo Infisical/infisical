@@ -40,7 +40,7 @@ Infisical creates each decoy key as an IAM user in one of two AWS accounts:
     In the **Details** step, enter a **Name** for the honey token, unique within the folder, and an optional **Description**.
   </Step>
   <Step>
-    In the **Alerts** step, choose the [recipients and channels](/documentation/platform/honey-tokens/usage#get-alerted-when-a-honey-token-is-triggered) that Infisical notifies when someone uses the key.
+    In the **Alerts** step, choose the [recipients and channels](/documentation/platform/honey-tokens/overview#get-alerted-when-a-honey-token-is-triggered) that Infisical notifies when someone uses the key.
   </Step>
   <Step>
     Select **Create honey token**.
@@ -57,10 +57,10 @@ Infisical records every AWS API call made with the decoy key, including calls th
 - The source IP address, AWS region, and user agent
 - The time AWS recorded the call, and the time Infisical received it
 
-After you deal with an incident, you can [reset](/documentation/platform/honey-tokens/usage#reset-a-triggered-honey-token) the honey token so it alerts again on the next call.
+After you deal with an incident, you can [reset](/documentation/platform/honey-tokens/overview#reset-a-triggered-honey-token) the honey token so it alerts again on the next call.
 
 ## Revoke an AWS honey token
 
-When you [revoke](/documentation/platform/honey-tokens/usage#revoke-a-honey-token) an AWS honey token, Infisical deletes its IAM user and access key in AWS and removes the decoy secrets from your project.
+When you [revoke](/documentation/platform/honey-tokens/overview#revoke-a-honey-token) an AWS honey token, Infisical deletes its IAM user and access key in AWS and removes the decoy secrets from your project.
 
 If AWS refuses one of the deletions, Infisical shows the error and leaves the honey token's status unchanged, so you can retry. AWS doesn't undo a deletion that already succeeded. For example, if AWS denies `iam:DeleteUser`, it may already have deleted the access key, so the decoy key no longer works.

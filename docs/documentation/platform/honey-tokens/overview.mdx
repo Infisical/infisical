@@ -5,6 +5,8 @@ description: "Detect unauthorized access to your secrets by planting decoy AWS a
 ---
 
 import { Tip } from "/snippets/Tip.jsx";
+import { CatalogBrowser } from "/snippets/CatalogBrowser.jsx";
+import { honeyTokens, honeyTokenCategories, honeyTokenBadges } from "/snippets/catalogs/honey-tokens.jsx";
 
 Honey tokens are decoy credentials that act as tripwires. When an attacker gains access to your secrets and attempts to use a honey token, Infisical detects the activity and immediately alerts you and your team.
 
@@ -12,33 +14,106 @@ Honey tokens are decoy credentials that act as tripwires. When an attacker gains
   Visual learner? Watch an [introduction to honey tokens in Infisical](https://www.youtube.com/watch?v=ifgwwuQ_C30).
 </Tip>
 
+## Supported providers
+
+<CatalogBrowser
+  id="honey-tokens"
+  items={honeyTokens}
+  categories={honeyTokenCategories}
+  noun="honey token"
+  badges={honeyTokenBadges}
+/>
+
 ## How honey tokens work
 
 1. You create a honey token in a folder of your project. Infisical creates real decoy credentials with the provider, such as an AWS access key, and stores them as secrets next to your real secrets.
 2. The decoy secrets look like any other secret, and Infisical sends them wherever the folder's secrets go, such as through secret syncs and integrations.
-3. If someone uses the decoy credentials, Infisical marks the honey token as **Triggered** and alerts the people and channels you [choose for that honey token](/documentation/platform/honey-tokens/usage#get-alerted-when-a-honey-token-is-triggered).
-
-## Providers
-
-Each provider plants a different kind of credential and detects its use differently:
-
-| Provider | Decoy credential | Infisical alerts on | Setup |
-| --- | --- | --- | --- |
-| AWS | An AWS access key | Every AWS API call made with the key, with the call, IP address, and region | None on Infisical Cloud, or your own AWS account |
-| OpenAI | An OpenAI API key | The first use of the key | An OpenAI connection with an admin API key |
-
-<Columns cols={2}>
-  <Card title="AWS" icon="cloud" href="/documentation/platform/honey-tokens/aws">
-    Plant decoy AWS access keys that alert on every AWS API call made with them.
-  </Card>
-  <Card title="OpenAI" icon="key" href="/documentation/platform/honey-tokens/openai">
-    Plant decoy OpenAI API keys that alert the first time anyone uses them.
-  </Card>
-</Columns>
+3. If someone uses the decoy credentials, Infisical marks the honey token as **Triggered** and [alerts](#get-alerted-when-a-honey-token-is-triggered) the people and channels you choose for that honey token.
 
 ## Manage honey tokens
 
-Whichever provider you use, you [manage honey tokens](/documentation/platform/honey-tokens/usage) the same way: set up their alerts, review their events, and reset, revoke, or delete them.
+You manage honey tokens the same way whichever provider holds their decoy credentials. Where AWS and OpenAI honey tokens behave differently, each section says how.
+
+### Get alerted when a honey token is triggered
+
+When someone uses a honey token's credentials, Infisical marks the honey token as **Triggered**, records the event, and sends the honey token's alert to your team by email, Slack, Microsoft Teams, webhook, PagerDuty, or incident.io. Project admins also get an in-app notification, even if the honey token has no alert.
+
+The alert includes:
+
+- The name, environment, and path of the honey token
+- The use that Infisical detected (for an AWS honey token, the API call, source IP address, and region)
+- The time of the use, and the time Infisical detected it
+- A link to the honey token in Infisical
+
+If you create a honey token in Infisical and can edit honey tokens in its environment and path, the alert is on by default, with an email to the project's admins.
+
+<Note>
+  To avoid alert fatigue, Infisical sends at most one alert and one in-app notification per honey token every 24
+  hours. Infisical still records every use of the credentials in the honey token's events.
+</Note>
+
+To set up or change a honey token's alert, you need [permission](#permissions) to edit honey tokens in the honey token's environment and path.
+
+<Steps>
+  <Step>
+    For a new honey token, go to the **Alerts** step while you create it. For an existing honey token, open the menu on the honey token's row, select **Edit**, and go to the **Alerts** step.
+  </Step>
+  <Step>
+    Turn on **Alert when triggered**.
+  </Step>
+  <Step>
+    Select **Add channel** and set up at least one [notification channel](/documentation/platform/identities/machine-identities#notification-channels). For an email channel, choose members or groups in **Recipients**, or type an email address on one of your organization's [verified email domains](/documentation/platform/email-domain).
+  </Step>
+  <Step>
+    Select **Create honey token** for a new honey token, or **Update honey token** for an existing one.
+  </Step>
+</Steps>
+
+If you create honey tokens through the API, create each honey token's alert with the [Create alert](/api-reference/endpoints/alerts/create) endpoint, using `secret.honey-token` as the resource type, the honey token's ID as the resource ID, and `secret.honey-token.triggered` as the event.
+
+### View events
+
+To see a honey token's events since its last reset, open the menu on the honey token's row and select **View details**. The events show different details for each provider:
+
+- **AWS**: the API call, region, source IP address, and user agent of each call
+- **OpenAI**: the key ID and the time Infisical detected the key's first use
+
+![Honey token details](/images/platform/honey-tokens/honey-token-view-details.png)
+
+### Reset a triggered honey token
+
+You can reset only AWS honey tokens. OpenAI reports only the first use of a key, so a reset OpenAI honey token could never trigger again. To keep watching for an OpenAI leak, revoke the honey token and create a new one.
+
+If an AWS honey token is **Triggered** and you've dealt with the incident, select **Reset** in its details to return it to **Active**. Reset hides the earlier events from the honey token's details, and Infisical sends an alert the next time someone uses the key, without waiting out the 24-hour limit.
+
+![Reset a honey token](/images/platform/honey-tokens/honey-token-reset.png)
+
+### Revoke a honey token
+
+To permanently deactivate a honey token, select **Revoke** in its details or its row menu. Infisical then:
+
+1. Deletes the decoy credentials from the provider: the IAM user and access key in AWS, or the service account and key in OpenAI
+2. Removes the decoy secrets from the project
+3. Marks the honey token as **Revoked**
+4. Deletes the honey token's alert
+
+You can't undo a revocation.
+
+![Revoke a honey token](/images/platform/honey-tokens/honey-token-revoke.png)
+
+<Note>
+  When you delete a project or organization, Infisical first deletes the decoy credentials of its honey tokens from
+  the provider. When you delete a folder, an hourly background job does the same for the honey tokens the folder
+  contained. A deleted environment stays restorable for 14 days, so Infisical cleans up its honey tokens only after
+  the environment is permanently deleted. To disable the credentials right away, revoke the honey token before you
+  delete the environment.
+</Note>
+
+### Delete a revoked honey token
+
+A revoked honey token stays on the dashboard so you can review its events. To remove it, open the menu on the honey token's row and select **Delete**. Infisical permanently deletes the honey token and its events.
+
+You can only delete a honey token after you revoke it. Deleting a honey token requires the Read and Revoke permissions on honey tokens.
 
 ## Permissions
 

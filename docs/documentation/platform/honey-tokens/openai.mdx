@@ -59,7 +59,7 @@ OpenAI doesn't let you delete a project, only archive it. If you archive a honey
     In the **Details** step, enter a **Name** for the honey token, unique within the folder, and an optional **Description**.
   </Step>
   <Step>
-    In the **Alerts** step, choose the [recipients and channels](/documentation/platform/honey-tokens/usage#get-alerted-when-a-honey-token-is-triggered) that Infisical notifies when someone uses the key.
+    In the **Alerts** step, choose the [recipients and channels](/documentation/platform/honey-tokens/overview#get-alerted-when-a-honey-token-is-triggered) that Infisical notifies when someone uses the key.
   </Step>
   <Step>
     Select **Create honey token**.
@@ -96,6 +96,6 @@ If Infisical can't check a honey token, for example because OpenAI rejects the c
 
 ## Revoke an OpenAI honey token
 
-When you [revoke](/documentation/platform/honey-tokens/usage#revoke-a-honey-token) an OpenAI honey token, Infisical deletes its service account and decoy key in OpenAI and removes the decoy secret from your project. The OpenAI project stays, so other honey tokens can still use it.
+When you [revoke](/documentation/platform/honey-tokens/overview#revoke-a-honey-token) an OpenAI honey token, Infisical deletes its service account and decoy key in OpenAI and removes the decoy secret from your project. The OpenAI project stays, so other honey tokens can still use it.
 
 You can't delete an OpenAI connection while honey tokens that aren't revoked use it, because Infisical needs the connection to check and revoke them.

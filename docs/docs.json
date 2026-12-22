@@ -261,17 +261,11 @@
                     "root": "documentation/platform/honey-tokens/overview",
                     "pages": [
                       {
-                        "group": "Providers",
-                        "pages": [
-                          {
-                            "group": "AWS",
-                            "root": "documentation/platform/honey-tokens/aws",
-                            "pages": ["documentation/platform/honey-tokens/own-aws-account"]
-                          },
-                          "documentation/platform/honey-tokens/openai"
-                        ]
+                        "group": "AWS",
+                        "root": "documentation/platform/honey-tokens/aws",
+                        "pages": ["documentation/platform/honey-tokens/own-aws-account"]
                       },
-                      "documentation/platform/honey-tokens/usage"
+                      "documentation/platform/honey-tokens/openai"
                     ]
                   }
                 ]
@@ -6579,6 +6573,10 @@
     {
       "source": "/documentation/platform/honey-tokens/aws/usage",
       "destination": "/documentation/platform/honey-tokens/aws"
+    },
+    {
+      "source": "/documentation/platform/honey-tokens/usage",
+      "destination": "/documentation/platform/honey-tokens/overview"
     },
     {
       "source": "/documentation/platform/pam/recording-storage",
