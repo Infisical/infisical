@@ -15,7 +15,13 @@ import {
   useRemoveUserFromGroup,
   useUpdateGroup
 } from "@app/hooks/api/groups/mutations";
-import { groupByIdQuery, groupKeys, useListGroupMembers } from "@app/hooks/api/groups/queries";
+import {
+  groupByIdQuery,
+  groupKeys,
+  useListGroupMachineIdentities,
+  useListGroupMembers,
+  useListGroupUsers
+} from "@app/hooks/api/groups/queries";
 import { FilterReturnedProjects, type TGroupProject } from "@app/hooks/api/groups/types";
 import {
   useAddIdentityAliCloudAuth,
@@ -109,6 +115,8 @@ import {
   useListIdentityProjectPrivileges
 } from "@app/hooks/api/identityProjectAdditionalPrivilege/queries";
 import {
+  useGetVaultAuthMounts,
+  useGetVaultKubernetesAuthRoles,
   useGetVaultMounts,
   useGetVaultNamespaces,
   useGetVaultPolicies
@@ -126,12 +134,16 @@ import { orgGroupMembershipQuery } from "@app/hooks/api/orgGroupMembership/queri
 import {
   useCreateOrgIdentity,
   useDeleteOrgIdentity,
+  useSetOrgIdentityDisabled,
   useUpdateOrgIdentity
 } from "@app/hooks/api/orgIdentity/mutations";
 import { useCreateOrgIdentityMembership } from "@app/hooks/api/orgIdentityMembership/mutation";
 import { orgIdentityMembershipQuery } from "@app/hooks/api/orgIdentityMembership/queries";
 import { pamKeys, resolvePamProjectId } from "@app/hooks/api/pam/queries";
-import { useUpdateProjectIdentity } from "@app/hooks/api/projectIdentity";
+import {
+  useSetProjectIdentityDisabled,
+  useUpdateProjectIdentity
+} from "@app/hooks/api/projectIdentity";
 import {
   useCreateProjectIdentity,
   useDeleteProjectIdentity
@@ -212,7 +224,7 @@ import type { V4QueryResult } from "../contract";
 import { useProjectById } from "../projectQuery";
 import type { AccessAdapter } from "./contract";
 
-const useOrgId = () => useParams({ from: "/v4/organizations/$orgId" }).orgId;
+const useOrgId = () => useParams({ from: "/organizations/$orgId" }).orgId;
 
 type IdentityAuthMutationHook = () => { mutateAsync: (variables: never) => Promise<unknown> };
 
@@ -272,6 +284,7 @@ export const accessLive: AccessAdapter = {
     useQuery(identityProjectMembershipsQuery(useOrgId(), identityId)),
   useCreateOrgIdentity,
   useUpdateOrgIdentity,
+  useSetOrgIdentityDisabled,
   useDeleteOrgIdentity,
   useAvailableOrgIdentities: (options) =>
     useQuery({ ...orgIdentityMembershipQuery.listAvailable(), enabled: options?.enabled }),
@@ -352,6 +365,8 @@ export const accessLive: AccessAdapter = {
   useOrgGroups: useSearchOrganizationGroups,
   useGroup: (groupId) => useQuery(groupByIdQuery(useOrgId(), groupId)),
   useGroupMembers: useListGroupMembers,
+  useGroupUsers: useListGroupUsers,
+  useGroupMachineIdentities: useListGroupMachineIdentities,
   useGroupProjects: (groupId) =>
     useQuery({
       queryKey: [...groupKeys.forGroupProjects(groupId), "assigned"],
@@ -459,6 +474,7 @@ export const accessLive: AccessAdapter = {
   useCreateProjectManagedIdentity: useCreateProjectIdentity,
   useDeleteProjectManagedIdentity: useDeleteProjectIdentity,
   useUpdateProjectManagedIdentity: useUpdateProjectIdentity,
+  useSetProjectManagedIdentityDisabled: useSetProjectIdentityDisabled,
 
   useProjectGroups: useListWorkspaceGroups,
   useProjectGroup: useGetWorkspaceGroupMembershipDetails,
@@ -480,5 +496,7 @@ export const accessLive: AccessAdapter = {
   useAvailableAppConnections: useListAvailableAppConnections,
   useVaultNamespaces: useGetVaultNamespaces,
   useVaultPolicies: useGetVaultPolicies,
-  useVaultMounts: useGetVaultMounts
+  useVaultMounts: useGetVaultMounts,
+  useVaultAuthMounts: useGetVaultAuthMounts,
+  useVaultKubernetesAuthRoles: useGetVaultKubernetesAuthRoles
 };

@@ -45,6 +45,8 @@ export type ReferenceSource = {
 
 const ReferenceSourceContext = createContext<ReferenceSource | undefined>(undefined);
 
+export const useReferenceSource = () => useContext(ReferenceSourceContext);
+
 export function ReferenceSourceProvider({
   value,
   children
@@ -508,7 +510,8 @@ export function ReferenceEditor({
     box.scrollLeft = field.scrollLeft;
   }, [multiline]);
 
-  useLayoutEffect(sync);
+  // Reads layout, so it runs when what the layer mirrors changes and not on every render of the page.
+  useLayoutEffect(sync, [sync, value, hidden]);
   useEffect(() => {
     const field = control.current;
     if (!field) return undefined;

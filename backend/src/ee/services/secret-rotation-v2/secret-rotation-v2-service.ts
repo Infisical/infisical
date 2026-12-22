@@ -3,7 +3,10 @@ import isEqual from "lodash.isequal";
 
 import { SecretType, TableName } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
-import { RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
+import { StateConflictError } from "@app/domains/lib/errors";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
+import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import { EventModificationType } from "@app/domains/platform/events/ce/module";
 import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
@@ -77,17 +80,15 @@ import { KeyStorePrefixes, PgSqlLock, TKeyStoreFactory } from "@app/keystore/key
 import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, DatabaseError, InternalServerError, NotFoundError } from "@app/lib/errors";
+import { isBadRequestError } from "@app/lib/errors/guards";
 import { takeRowScanWindow } from "@app/lib/fn";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
 import { countOnPrimary, getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
 import { recordSecretRotationOutcomeMetric, recordSecretRotationStatusChangeMetric } from "@app/lib/telemetry/metrics";
 import { OrderByDirection } from "@app/lib/types";
+import { isUuidV4 } from "@app/lib/validator";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
-import { TAlertServiceFactory } from "@app/services/alert/alert-service";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { decryptAppConnection } from "@app/services/app-connection/app-connection-fns";
-import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
 import { TFolderCommitServiceFactory } from "@app/services/folder-commit/folder-commit-service";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 import { TProjectBotServiceFactory } from "@app/services/project-bot/project-bot-service";
@@ -160,7 +161,10 @@ type TLocalAccountRotationGeneratedCredentials =
 
 export type TSecretRotationV2ServiceFactoryDep = {
   secretRotationV2DAL: TSecretRotationV2DALFactory;
-  appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
+  connectionAccessService: Pick<
+    TConnectionAccessService,
+    "connectForProject" | "findById" | "reveal" | "saveRefreshedCredentials" | "revealStored"
+  >;
   secretsPermissionService: TSecretsPermissionService;
   projectBotService: Pick<TProjectBotServiceFactory, "getBotKey">;
   kmsDataKeyService: TKmsDataKeyService;
@@ -192,10 +196,9 @@ export type TSecretRotationV2ServiceFactoryDep = {
   secretTagDAL: Pick<TSecretTagDALFactory, "saveTagsToSecretV2" | "deleteTagsToSecretV2" | "find">;
   secretQueueService: Pick<TSecretQueueFactory, "syncSecrets" | "removeSecretReminder">;
   queueService: Pick<TQueueServiceFactory, "queue">;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "update" | "updateById" | "transaction">;
   folderCommitService: Pick<TFolderCommitServiceFactory, "createCommit">;
   eventEmitter: TEventEmitter;
-  alertService: Pick<TAlertServiceFactory, "deleteAlertsForDeletedResources" | "findOrphanedResourceIds">;
+  alertLifecycleService: Pick<TAlertLifecycleService, "within" | "listResourceIds" | "deleteAlertsForDeletedResources">;
   gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
@@ -269,7 +272,7 @@ export const secretRotationV2ServiceFactory = ({
   secretTagDAL,
   resourceMetadataDAL,
   secretsPermissionService,
-  appConnectionService,
+  connectionAccessService,
   projectBotService,
   licenseService,
   kmsDataKeyService,
@@ -280,8 +283,7 @@ export const secretRotationV2ServiceFactory = ({
   queueService,
   folderCommitService,
   eventEmitter,
-  alertService,
-  appConnectionDAL,
+  alertLifecycleService,
   gatewayConnectionService,
   gatewayRoutingService,
   telemetryService,
@@ -622,7 +624,7 @@ export const secretRotationV2ServiceFactory = ({
       });
 
     // validates permission to connect and app is valid for rotation type
-    const connection = await appConnectionService.validateAppConnectionUsageById(
+    const connection = await connectionAccessService.connectForProject(
       getSecretRotationConnectionApps(payload.type),
       { connectionId: payload.connectionId, projectId },
       actor
@@ -642,8 +644,7 @@ export const secretRotationV2ServiceFactory = ({
         connection,
         rotationInterval: payload.rotationInterval
       } as TSecretRotationV2WithConnection,
-      appConnectionDAL,
-      kmsDataKeyService,
+      connectionAccessService,
       gatewayConnectionService,
       gatewayRoutingService,
       keyStore,
@@ -809,8 +810,7 @@ export const secretRotationV2ServiceFactory = ({
         throw err;
       }
 
-      if (err instanceof BadRequestError || err instanceof RuleViolationError || err instanceof StateConflictError)
-        throw err;
+      if (isBadRequestError(err) || err instanceof StateConflictError) throw err;
 
       throw new BadRequestError({
         message: parseRotationErrorMessage(err)
@@ -1016,8 +1016,6 @@ export const secretRotationV2ServiceFactory = ({
         }
       }
 
-      if (err instanceof BadRequestError) throw err;
-
       throw err;
     }
   };
@@ -1070,15 +1068,15 @@ export const secretRotationV2ServiceFactory = ({
           });
         }
 
-        await alertService.deleteAlertsForDeletedResources(
-          { resourceType: SECRET_ROTATION_RESOURCE_TYPE, resourceIds: [rotationId] },
-          tx
-        );
+        await alertLifecycleService.within(sealKnexTransaction(tx)).deleteAlertsForDeletedResources({
+          resourceType: SECRET_ROTATION_RESOURCE_TYPE,
+          resourceIds: [rotationId]
+        });
         return secretRotationV2DAL.deleteById(rotationId, tx);
       });
 
     if (revokeGeneratedCredentials) {
-      const appConnection = await decryptAppConnection(connection, kmsDataKeyService);
+      const appConnection = await connectionAccessService.revealStored(connection);
 
       const passwordValidationContext = await $resolvePasswordValidationContext({
         projectId,
@@ -1092,8 +1090,7 @@ export const secretRotationV2ServiceFactory = ({
           ...secretRotation,
           connection: appConnection
         } as TSecretRotationV2WithConnection,
-        appConnectionDAL,
-        kmsDataKeyService,
+        connectionAccessService,
         gatewayConnectionService,
         gatewayRoutingService,
         keyStore,
@@ -1452,7 +1449,7 @@ export const secretRotationV2ServiceFactory = ({
     }
 
     try {
-      const appConnection = await decryptAppConnection(connection, kmsDataKeyService);
+      const appConnection = await connectionAccessService.revealStored(connection);
 
       const generatedCredentials = await decryptSecretRotationCredentials({
         projectId,
@@ -1477,8 +1474,7 @@ export const secretRotationV2ServiceFactory = ({
           ...secretRotation,
           connection: appConnection
         } as TSecretRotationV2WithConnection,
-        appConnectionDAL,
-        kmsDataKeyService,
+        connectionAccessService,
         gatewayConnectionService,
         gatewayRoutingService,
         keyStore,
@@ -1815,7 +1811,7 @@ export const secretRotationV2ServiceFactory = ({
     if (isRotationOccurring)
       throw new BadRequestError({ message: `A rotation is in progress. Please try again shortly.` });
 
-    const appConnection = await decryptAppConnection(connection, kmsDataKeyService);
+    const appConnection = await connectionAccessService.revealStored(connection);
 
     const generatedCredentials = await decryptSecretRotationCredentials({
       projectId,
@@ -1833,8 +1829,7 @@ export const secretRotationV2ServiceFactory = ({
         ...secretRotation,
         connection: appConnection
       } as TSecretRotationV2WithConnection,
-      appConnectionDAL,
-      kmsDataKeyService,
+      connectionAccessService,
       gatewayConnectionService,
       gatewayRoutingService,
       keyStore,
@@ -2183,7 +2178,7 @@ export const secretRotationV2ServiceFactory = ({
     const activeCredentials = generatedCredentials[
       secretRotation.activeIndex
     ] as TLocalAccountRotationGeneratedCredentials[number];
-    const appConnection = await decryptAppConnection(connection, kmsDataKeyService);
+    const appConnection = await connectionAccessService.revealStored(connection);
 
     const passwordValidationContext = await $resolvePasswordValidationContext({
       projectId,
@@ -2203,8 +2198,7 @@ export const secretRotationV2ServiceFactory = ({
         },
         connection: appConnection
       } as TSecretRotationV2WithConnection,
-      appConnectionDAL,
-      kmsDataKeyService,
+      connectionAccessService,
       gatewayConnectionService,
       gatewayRoutingService,
       keyStore,
@@ -2311,21 +2305,32 @@ export const secretRotationV2ServiceFactory = ({
   // environment or project deletion), which no rotation code sees and which nothing cascades to because
   // alerts.resourceId has no foreign key.
   const reapOrphanedRotationAlerts = async () => {
-    for (let batch = 0; batch < MAX_ORPHAN_REAP_BATCHES; batch += 1) {
-      // eslint-disable-next-line no-await-in-loop -- each batch is deleted before the next is read
-      const orphanedRotationIds = await alertService.findOrphanedResourceIds({
+    let afterResourceId: string | undefined;
+    let reapedBatches = 0;
+    while (reapedBatches < MAX_ORPHAN_REAP_BATCHES) {
+      // eslint-disable-next-line no-await-in-loop -- each page is read after the previous one is reaped
+      const resourceIds = await alertLifecycleService.listResourceIds({
         resourceType: SECRET_ROTATION_RESOURCE_TYPE,
-        resourceTable: TableName.SecretRotationV2,
+        afterResourceId,
         limit: ORPHAN_REAP_BATCH_SIZE
       });
-      if (orphanedRotationIds.length === 0) return;
+      if (resourceIds.length === 0) return;
 
       // eslint-disable-next-line no-await-in-loop -- see above
-      await alertService.deleteAlertsForDeletedResources({
-        resourceType: SECRET_ROTATION_RESOURCE_TYPE,
-        resourceIds: orphanedRotationIds
-      });
-      if (orphanedRotationIds.length < ORPHAN_REAP_BATCH_SIZE) return;
+      const existingRotationIds = new Set(await secretRotationV2DAL.findExistingIds(resourceIds.filter(isUuidV4)));
+      const orphanedRotationIds = resourceIds.filter(
+        (resourceId) => !existingRotationIds.has(resourceId.toLowerCase())
+      );
+      if (orphanedRotationIds.length) {
+        // eslint-disable-next-line no-await-in-loop -- see above
+        await alertLifecycleService.deleteAlertsForDeletedResources({
+          resourceType: SECRET_ROTATION_RESOURCE_TYPE,
+          resourceIds: orphanedRotationIds
+        });
+        reapedBatches += 1;
+      }
+      if (resourceIds.length < ORPHAN_REAP_BATCH_SIZE) return;
+      afterResourceId = resourceIds[resourceIds.length - 1];
     }
     logger.warn(`Stopped reaping orphaned secret rotation alerts after ${MAX_ORPHAN_REAP_BATCHES} batches`);
   };

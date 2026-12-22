@@ -1,5 +1,7 @@
 import { TableName, ProjectType } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import type { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
+import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import {
   TGatewayConnectionService,
   TGatewayReadService,
@@ -27,15 +29,11 @@ import { getProcessedPermissionRules } from "@app/lib/casl/permission-filter-uti
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { TActorInput } from "@app/lib/types";
 import { TQueueServiceFactory } from "@app/queue";
-import { TAlertServiceFactory } from "@app/services/alert/alert-service";
-import { TCertManagerCaAlertDALFactory } from "@app/services/alert/providers/cert-manager-ca-alert-dal";
 import { isInstanceWidePkiQuota } from "@app/services/certificate-common/certificate-quota-scope";
 import { assertPkiResourceInActorOrg } from "@app/services/certificate-common/pki-org-scope-fns";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 import { TPkiApplicationDALFactory } from "@app/services/pki-application/pki-application-dal";
 
-import { TAppConnectionDALFactory } from "../app-connection/app-connection-dal";
-import { TAppConnectionServiceFactory } from "../app-connection/app-connection-service";
 import { TCertificateProfileDALFactory } from "../certificate-profile/certificate-profile-dal";
 import { TCertificateRequestDALFactory } from "../certificate-request/certificate-request-dal";
 import {
@@ -138,6 +136,14 @@ import {
 } from "./digicert/digicert-certificate-authority-types";
 import { TExternalCertificateAuthorityDALFactory } from "./external-certificate-authority-dal";
 import {
+  castDbEntryToGcpCasCertificateAuthority,
+  GcpCasCertificateAuthorityFns
+} from "./gcp-cas/gcp-cas-certificate-authority-fns";
+import {
+  TCreateGcpCasCertificateAuthorityDTO,
+  TUpdateGcpCasCertificateAuthorityDTO
+} from "./gcp-cas/gcp-cas-certificate-authority-types";
+import {
   castDbEntryToGoDaddyCertificateAuthority,
   GoDaddyCertificateAuthorityFns
 } from "./godaddy/godaddy-certificate-authority-fns";
@@ -173,15 +179,17 @@ import {
 } from "./zerossl/zerossl-certificate-authority-types";
 
 type TCertificateAuthorityServiceFactoryDep = {
-  certManagerCaAlertDAL: Pick<TCertManagerCaAlertDALFactory, "findAlertIdsTargetingOnlyCaForUpdate">;
-  alertService: Pick<TAlertServiceFactory, "deleteAlertsByIds">;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "update" | "updateById" | "findExistingIdsForKeyShare">;
-  appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
+  connectionAccessService: Pick<
+    TConnectionAccessService,
+    "findById" | "reveal" | "saveRefreshedCredentials" | "within" | "connectForProject"
+  >;
+  alertLifecycleService: Pick<TAlertLifecycleService, "within">;
   certificateAuthorityDAL: Pick<
     TCertificateAuthorityDALFactory,
     | "transaction"
     | "primaryNode"
     | "create"
+    | "find"
     | "findById"
     | "updateById"
     | "delete"
@@ -262,15 +270,13 @@ type TCertificateAuthorityServiceFactoryDep = {
 export type TCertificateAuthorityServiceFactory = ReturnType<typeof certificateAuthorityServiceFactory>;
 
 export const certificateAuthorityServiceFactory = ({
-  certManagerCaAlertDAL,
-  alertService,
+  alertLifecycleService,
   certificateAuthorityDAL,
   projectDAL,
   telemetryService,
   projectPermissionService,
   internalCertificateAuthorityService,
-  appConnectionDAL,
-  appConnectionService,
+  connectionAccessService,
   externalCertificateAuthorityDAL,
   certificateDAL,
   certificateBodyDAL,
@@ -306,8 +312,7 @@ export const certificateAuthorityServiceFactory = ({
   apiEnrollmentConfigDAL
 }: TCertificateAuthorityServiceFactoryDep) => {
   const acmeFns = AcmeCertificateAuthorityFns({
-    appConnectionDAL,
-    appConnectionService,
+    connectionAccessService,
     certificateAuthorityDAL,
     externalCertificateAuthorityDAL,
     certificateDAL,
@@ -327,8 +332,7 @@ export const certificateAuthorityServiceFactory = ({
   });
 
   const azureAdCsFns = AzureAdCsCertificateAuthorityFns({
-    appConnectionDAL,
-    appConnectionService,
+    connectionAccessService,
     certificateAuthorityDAL,
     externalCertificateAuthorityDAL,
     certificateDAL,
@@ -343,8 +347,7 @@ export const certificateAuthorityServiceFactory = ({
   });
 
   const adcsFns = ADCSCertificateAuthorityFns({
-    appConnectionDAL,
-    appConnectionService,
+    connectionAccessService,
     certificateAuthorityDAL,
     externalCertificateAuthorityDAL,
     certificateDAL,
@@ -359,8 +362,7 @@ export const certificateAuthorityServiceFactory = ({
   });
 
   const venafiTppFns = VenafiTppCertificateAuthorityFns({
-    appConnectionDAL,
-    appConnectionService,
+    connectionAccessService,
     certificateAuthorityDAL,
     externalCertificateAuthorityDAL,
     certificateDAL,
@@ -374,8 +376,7 @@ export const certificateAuthorityServiceFactory = ({
   });
 
   const awsPcaFns = AwsPcaCertificateAuthorityFns({
-    appConnectionDAL,
-    appConnectionService,
+    connectionAccessService,
     certificateAuthorityDAL,
     externalCertificateAuthorityDAL,
     certificateDAL,
@@ -387,9 +388,21 @@ export const certificateAuthorityServiceFactory = ({
     certificateProfileDAL
   });
 
+  const gcpCasFns = GcpCasCertificateAuthorityFns({
+    connectionAccessService,
+    certificateAuthorityDAL,
+    externalCertificateAuthorityDAL,
+    certificateDAL,
+    certificateBodyDAL,
+    certificateSecretDAL,
+    kmsDataKeyService,
+    instanceConfigService,
+    kmsKeyService,
+    oidcIssuerService
+  });
+
   const digicertFns = DigiCertCertificateAuthorityFns({
-    appConnectionDAL,
-    appConnectionService,
+    connectionAccessService,
     certificateAuthorityDAL,
     externalCertificateAuthorityDAL,
     certificateDAL,
@@ -407,8 +420,7 @@ export const certificateAuthorityServiceFactory = ({
     gatewayRoutingService
   });
   const godaddyFns = GoDaddyCertificateAuthorityFns({
-    appConnectionDAL,
-    appConnectionService,
+    connectionAccessService,
     certificateAuthorityDAL,
     externalCertificateAuthorityDAL,
     certificateDAL,
@@ -418,8 +430,7 @@ export const certificateAuthorityServiceFactory = ({
     kmsKeyService
   });
   const zerosslFns = ZeroSslCertificateAuthorityFns({
-    appConnectionDAL,
-    appConnectionService,
+    connectionAccessService,
     certificateAuthorityDAL,
     externalCertificateAuthorityDAL,
     certificateDAL,
@@ -435,8 +446,7 @@ export const certificateAuthorityServiceFactory = ({
     queueService
   });
   const awsAcmPublicCaFns = AwsAcmPublicCaCertificateAuthorityFns({
-    appConnectionDAL,
-    appConnectionService,
+    connectionAccessService,
     certificateAuthorityDAL,
     externalCertificateAuthorityDAL,
     certificateDAL,
@@ -577,6 +587,17 @@ export const certificateAuthorityServiceFactory = ({
       });
     }
 
+    if (type === CaType.GCP_CAS) {
+      return gcpCasFns.createCertificateAuthority({
+        name,
+        projectId,
+        configuration: configuration as TCreateGcpCasCertificateAuthorityDTO["configuration"],
+        status,
+        hasDeleteProtection,
+        actor
+      });
+    }
+
     if (type === CaType.DIGICERT) {
       return digicertFns.createCertificateAuthority({
         name,
@@ -692,6 +713,10 @@ export const certificateAuthorityServiceFactory = ({
       return castDbEntryToAwsPcaCertificateAuthority(certificateAuthority);
     }
 
+    if (type === CaType.GCP_CAS) {
+      return castDbEntryToGcpCasCertificateAuthority(certificateAuthority);
+    }
+
     if (type === CaType.DIGICERT) {
       return castDbEntryToDigiCertCertificateAuthority(certificateAuthority);
     }
@@ -780,6 +805,10 @@ export const certificateAuthorityServiceFactory = ({
 
     if (type === CaType.AWS_PCA) {
       return castDbEntryToAwsPcaCertificateAuthority(certificateAuthority);
+    }
+
+    if (type === CaType.GCP_CAS) {
+      return castDbEntryToGcpCasCertificateAuthority(certificateAuthority);
     }
 
     if (type === CaType.DIGICERT) {
@@ -908,6 +937,10 @@ export const certificateAuthorityServiceFactory = ({
 
     if (type === CaType.AWS_PCA) {
       return awsPcaFns.listCertificateAuthorities({ projectId, permissionFilters });
+    }
+
+    if (type === CaType.GCP_CAS) {
+      return gcpCasFns.listCertificateAuthorities({ projectId, permissionFilters });
     }
 
     if (type === CaType.DIGICERT) {
@@ -1074,6 +1107,17 @@ export const certificateAuthorityServiceFactory = ({
       });
     }
 
+    if (type === CaType.GCP_CAS) {
+      return gcpCasFns.updateCertificateAuthority({
+        id: certificateAuthority.id,
+        configuration: configuration as TUpdateGcpCasCertificateAuthorityDTO["configuration"],
+        actor,
+        status,
+        name,
+        hasDeleteProtection
+      });
+    }
+
     if (type === CaType.DIGICERT) {
       return digicertFns.updateCertificateAuthority({
         id: certificateAuthority.id,
@@ -1182,8 +1226,7 @@ export const certificateAuthorityServiceFactory = ({
       certificateAuthorityDAL,
       certificateAuthoritySecretDAL,
       caKeySourceService,
-      certManagerCaAlertDAL,
-      alertService
+      alertLifecycleService
     });
 
     if (type === CaType.INTERNAL) {
@@ -1214,6 +1257,10 @@ export const certificateAuthorityServiceFactory = ({
 
     if (type === CaType.AWS_PCA) {
       return castDbEntryToAwsPcaCertificateAuthority(certificateAuthority);
+    }
+
+    if (type === CaType.GCP_CAS) {
+      return castDbEntryToGcpCasCertificateAuthority(certificateAuthority);
     }
 
     if (type === CaType.DIGICERT) {
@@ -1337,6 +1384,16 @@ export const certificateAuthorityServiceFactory = ({
       });
     }
 
+    if (type === CaType.GCP_CAS) {
+      return gcpCasFns.updateCertificateAuthority({
+        id: certificateAuthority.id,
+        configuration: configuration as TUpdateGcpCasCertificateAuthorityDTO["configuration"],
+        actor,
+        status,
+        name
+      });
+    }
+
     if (type === CaType.DIGICERT) {
       return digicertFns.updateCertificateAuthority({
         id: certificateAuthority.id,
@@ -1443,8 +1500,7 @@ export const certificateAuthorityServiceFactory = ({
       certificateAuthorityDAL,
       certificateAuthoritySecretDAL,
       caKeySourceService,
-      certManagerCaAlertDAL,
-      alertService
+      alertLifecycleService
     });
 
     if (type === CaType.INTERNAL) {
@@ -1475,6 +1531,10 @@ export const certificateAuthorityServiceFactory = ({
 
     if (type === CaType.AWS_PCA) {
       return castDbEntryToAwsPcaCertificateAuthority(certificateAuthority);
+    }
+
+    if (type === CaType.GCP_CAS) {
+      return castDbEntryToGcpCasCertificateAuthority(certificateAuthority);
     }
 
     if (type === CaType.DIGICERT) {
@@ -1567,13 +1627,18 @@ export const certificateAuthorityServiceFactory = ({
   const getCaById = async ({
     caId,
     actor,
-    isInternal
+    isInternal,
+    isPrimaryRead
   }: {
     caId: string;
     actor: TActorContext;
     isInternal?: boolean;
+    isPrimaryRead?: boolean;
   }) => {
-    const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId);
+    const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(
+      caId,
+      isPrimaryRead ? certificateAuthorityDAL.primaryNode() : undefined
+    );
     if (!ca) {
       throw new NotFoundError({ message: "CA not found" });
     }
@@ -1612,6 +1677,10 @@ export const certificateAuthorityServiceFactory = ({
 
     if (caType === CaType.AWS_PCA) {
       return awsPcaFns.revokeCertificate({ caId, serialNumber, reason });
+    }
+
+    if (caType === CaType.GCP_CAS) {
+      return gcpCasFns.revokeCertificate({ caId, serialNumber, reason });
     }
 
     if (caType === CaType.DIGICERT) {
@@ -1770,8 +1839,7 @@ export const certificateAuthorityServiceFactory = ({
         processGoDaddyPendingValidationRequest(
           {
             certificateAuthorityDAL,
-            appConnectionDAL,
-            kmsDataKeyService,
+            connectionAccessService,
             certificateRequestDAL,
             certificateRequestService,
             resourceMetadataDAL,
@@ -1787,8 +1855,7 @@ export const certificateAuthorityServiceFactory = ({
         processDigiCertPendingValidationRequest(
           {
             certificateAuthorityDAL,
-            appConnectionDAL,
-            kmsDataKeyService,
+            connectionAccessService,
             certificateRequestDAL,
             certificateRequestService,
             digicertFns,
@@ -1806,8 +1873,7 @@ export const certificateAuthorityServiceFactory = ({
         processZeroSslPendingValidationRequest(
           {
             certificateAuthorityDAL,
-            appConnectionDAL,
-            kmsDataKeyService,
+            connectionAccessService,
             certificateRequestDAL,
             certificateRequestService,
             resourceMetadataDAL,

@@ -20,7 +20,7 @@ import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Pagination } from "@infisical/cipher/ui/pagination";
-import { CellLink } from "@infisical/cipher/ui/row-link";
+import { CellLink, RowButton } from "@infisical/cipher/ui/row-link";
 import { Highlight, Meta } from "@infisical/cipher/ui/text";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useParams } from "@tanstack/react-router";
@@ -38,6 +38,7 @@ import { ProviderIcon } from "@app/pages/v4/components/provider-icon";
 
 import { failed, saved } from "../../access/toast";
 import { usePageSize } from "../../components/use-page-size";
+import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref, useGo, v4Path } from "../../links";
 import { formatDuration, isMachineSession } from "./session-format";
@@ -202,12 +203,13 @@ export const PamSessionsPage = () => {
     | PamSessionStatus
     | undefined;
 
-  const { data, isPending } = pam.useSessions(projectId, {
+  const { data, isPending, isPlaceholderData } = pam.useSessions(projectId, {
     offset: (page - 1) * perPage,
     limit: perPage,
     search: debouncedSearch.trim() || undefined,
     status
   });
+  const searchPending = useSearchPending(debouncedSearch, isPlaceholderData);
   const sessions = data?.sessions ?? [];
   const totalCount = data?.totalCount ?? 0;
   const now = Date.now();
@@ -227,7 +229,11 @@ export const PamSessionsPage = () => {
       primary: true,
       width: 240,
       text: (row) => row.actorName,
-      render: (row) => <Highlight text={row.actorName} query={query} />,
+      render: (row) => (
+        <RowButton onClick={() => sheet.openSheet(row.id)}>
+          <Highlight text={row.actorName} query={query} />
+        </RowButton>
+      ),
       secondary: actorDetail(query)
     },
     {
@@ -309,6 +315,12 @@ export const PamSessionsPage = () => {
               placeholder="Search by account, user, or folder..."
               slashShortcut
               value={search}
+              pending={searchPending.search}
+              onClear={() => {
+                setSearch("");
+                setPage(1);
+              }}
+              clearLabel="Clear search"
               onChange={(event) => {
                 setSearch(event.target.value);
                 setPage(1);
@@ -321,10 +333,9 @@ export const PamSessionsPage = () => {
           rows={sessions}
           columns={columns}
           loading={isPending}
+          refreshing={searchPending.results}
           getRowId={(row) => row.id}
           rowLabel={(row) => `${row.actorName} on ${row.accountName}`}
-          // v4-check-ignore row-activate-navigates -- opens the session sheet in place; the search param only keeps it addressable
-          onRowActivate={(row) => sheet.openSheet(row.id)}
           rowActions={{
             menuLabel: "Session options",
             renderMenu: (row) => (

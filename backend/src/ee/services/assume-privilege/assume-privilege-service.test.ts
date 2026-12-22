@@ -40,7 +40,7 @@ const createService = (requesterRules: Rule[]) => {
         .fn()
         .mockImplementation((id: string) => Promise.resolve({ id, email: USERS[id], username: `${id}-name` }))
     },
-    identityDAL: { findById: vi.fn() }
+    machineIdentityService: { findById: vi.fn() }
   } as never);
 };
 
@@ -145,7 +145,7 @@ describe("assume member privileges", () => {
       },
       actorContextService,
       userDAL: { findById },
-      identityDAL: { findById: vi.fn() }
+      machineIdentityService: { findById: vi.fn() }
     } as never);
 
     await expect(assume(service, "outsider")).rejects.toThrow("not a member");

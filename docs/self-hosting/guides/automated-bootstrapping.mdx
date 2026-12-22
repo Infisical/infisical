@@ -22,7 +22,7 @@ You can bootstrap a new Infisical instance without the UI, from the API, the CLI
   <Tab title="API">
     Call the [Bootstrap instance](/api-reference/endpoints/admin/bootstrap-instance) endpoint:
 
-    ```bash
+    ```bash inline
     curl -X POST \
       -H "Content-Type: application/json" \
       -d '{"email":"admin@example.com","password":"<your-secure-password>","organization":"<your-org-name>"}' \
@@ -34,7 +34,7 @@ You can bootstrap a new Infisical instance without the UI, from the API, the CLI
   <Tab title="CLI">
     Run [`infisical bootstrap`](/cli/reference#bootstrap). This example uses `jq` to print only the machine identity's token:
 
-    ```bash
+    ```bash inline
     infisical bootstrap --domain="https://infisical.example.com" --email="admin@example.com" --password="<your-secure-password>" --organization="<your-org-name>" | jq ".identity.credentials.token"
     ```
 
@@ -47,7 +47,7 @@ You can bootstrap a new Infisical instance without the UI, from the API, the CLI
       <Step>
         Before you deploy, create a secret with the admin user's credentials in the release namespace. It must contain the `INFISICAL_ADMIN_EMAIL` and `INFISICAL_ADMIN_PASSWORD` keys:
 
-        ```bash
+        ```bash inline
         kubectl create secret generic infisical-bootstrap-credentials \
           --from-literal=INFISICAL_ADMIN_EMAIL="admin@example.com" \
           --from-literal=INFISICAL_ADMIN_PASSWORD="<your-secure-password>" \
@@ -59,7 +59,7 @@ You can bootstrap a new Infisical instance without the UI, from the API, the CLI
       <Step>
         Turn on bootstrapping in your Helm values:
 
-        ```yaml
+        ```yaml inline
         infisical:
           autoBootstrap:
             enabled: true
@@ -99,7 +99,7 @@ You can bootstrap a new Infisical instance without the UI, from the API, the CLI
 
     To base64-encode a value, use the `encodeBase64` function. For example, this template stores three values:
 
-    ```yaml
+    ```yaml inline
     secretTemplate: |
       {
         "data": {
@@ -118,7 +118,7 @@ You can bootstrap a new Infisical instance without the UI, from the API, the CLI
       <Step>
         Copy the secret into the release namespace, with whatever keys your `secretTemplate` produced:
 
-        ```bash
+        ```bash inline
         release_namespace=<your-release-namespace>
 
         kubectl get secret infisical-bootstrap-secret -n default -o json \
@@ -130,7 +130,7 @@ You can bootstrap a new Infisical instance without the UI, from the API, the CLI
       <Step>
         Check the copy, then delete the original:
 
-        ```bash
+        ```bash inline
         kubectl get secret infisical-bootstrap-secret -n "$release_namespace"
         kubectl delete secret infisical-bootstrap-secret -n default
         ```
@@ -188,7 +188,7 @@ The identity uses [Token Auth](/documentation/platform/identities/token-auth), a
 
 The token has full programmatic control of your Infisical instance, so you can use it to make authenticated requests that create and manage Infisical resources. For example, to call the [Create project](/api-reference/endpoints/projects/create-project) endpoint:
 
-```bash
+```bash inline
 curl -X POST \
   -H "Authorization: Bearer ${INFISICAL_TOKEN}" \
   -H "Content-Type: application/json" \

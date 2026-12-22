@@ -388,8 +388,10 @@ output-options:
     - deleteOrgMembership
     - deleteOrganizationGroupMembership
     - deleteOrganizationIdentityMembership
+    - deleteOrganizationMachineIdentity
     - deletePostgreSQLCredentialsRotation
     - deleteProject
+    - deleteProjectMachineIdentity
     - deleteProjectIdentityMembership
     - deleteProjectMembership
     - deleteProjectRole
@@ -399,6 +401,7 @@ output-options:
     - deleteSecretReminder
     - deleteSecretTag
     - deleteSharedSecret
+    - deleteTokenAuth
     - deleteTrustedIp
     - deleteUserFolderAccess
     - deleteWebhook
@@ -547,6 +550,7 @@ output-options:
     - updateSecretFoldersBatch
     - updateSecretImport
     - updateSecretTag
+    - updateTokenAuth
     - updateTrustedIp
     - updateUserFolderAccess
     - updateUserProjectAdditionalPrivilege
@@ -566,6 +570,56 @@ output-options:
     - patchScimUser
     - deleteScimUser
     - listScimGroups
+    - claimIacJob
+    - heartbeatIacJob
+    - getIacJobSource
+    - listIacJobVariables
+    - uploadIacJobPlan
+    - downloadIacJobPlan
+    - reportIacJobResult
+    - getIacJobState
+    - lockIacJobState
+    - unlockIacJobState
+    - appendIacJobLogs
+    - writeIacJobState
+    - receiveIacGitHubWebhook
+    - createGitHubIacAppConnection
+    - listGitHubIacRepositories
+    - listGitHubIacBranches
+    - getIacSettings
+    - updateIacSettings
+    - listIacStacks
+    - createIacStack
+    - getIacStack
+    - updateIacStack
+    - deleteIacStack
+    - lockIacState
+    - unlockIacState
+    - listIacVariables
+    - createIacVariable
+    - updateIacVariable
+    - deleteIacVariable
+    - listIacStackVariables
+    - createIacStackVariable
+    - updateIacStackVariable
+    - deleteIacStackVariable
+    - listIacRuns
+    - createIacRun
+    - getIacRun
+    - confirmIacRun
+    - discardIacRun
+    - cancelIacRun
+    - retryIacRun
+    - getIacRunLogs
+    - getIacRunPlan
+    - getIacState
+    - listIacStateVersions
+    - getIacStateVersion
+    - downloadIacStateVersion
+    - importIacState
+    - getIacVcsConnection
+    - saveIacVcsConnection
+    - deleteIacVcsConnection
     - getScimGroup
     - createScimGroup
     - replaceScimGroup
@@ -753,8 +807,23 @@ output-options:
     - getGithubOrgSyncConfig
     - listWorkflowIntegrations
     - getSlackInstallUrl
+    - getSlackReinstallUrl
+    - handleSlackOAuthCallback
+    - listSlackIntegrations
+    - getSlackIntegration
+    - updateSlackIntegration
+    - deleteSlackIntegration
+    - listSlackIntegrationChannels
+    - getSlackIntegrationAlertCount
     - listMicrosoftTeamsIntegrations
     - getMicrosoftTeamsClientId
+    - completeMicrosoftTeamsIntegration
+    - checkMicrosoftTeamsInstallationStatus
+    - listMicrosoftTeamsIntegrationTeams
+    - getProjectWorkflowIntegrationConfig
+    - updateProjectWorkflowIntegration
+    - deleteProjectWorkflowIntegration
+    - testAlertChannel
     - createAzureKeyVaultAppConnection
     - updateAzureKeyVaultAppConnection
     - createGcpAppConnection
@@ -996,6 +1065,11 @@ output-options:
     - updateAwsPcaCertificateAuthorityV1
     - getAwsAcmPublicCaCertificateAuthorityV1
     - updateAwsAcmPublicCaCertificateAuthorityV1
+    - createGcpCasCertificateAuthorityV1
+    - listGcpCasCertificateAuthoritiesV1
+    - getGcpCasCertificateAuthorityV1
+    - updateGcpCasCertificateAuthorityV1
+    - deleteGcpCasCertificateAuthorityV1
     - getAzureAdcsTemplates
     - createCaSigningConfig
     - installCaCertificateVenafi
@@ -1110,10 +1184,13 @@ output-options:
     - createProjectRoleV1
     - createUserProjectAdditionalPrivilege
     - updateOrganizationGroupMembership
+    - updateOrganizationIdentityMembership
     - updateProjectRoleV1
     - deleteProjectRoleV1
     - getIdentityProjectAdditionalPrivilege
     - getOrganizationGroupMembership
+    - getOrganizationIdentityMembershipById
+    - listOrganizationIdentityMemberships
     - getProjectRoleByIdV1
     - getProjectRoleBySlugV1
     - listAccessibleOrganizationsWithSubOrgs

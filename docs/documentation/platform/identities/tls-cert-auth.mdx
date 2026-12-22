@@ -141,7 +141,7 @@ To access the Infisical API as the identity, you need to send a TLS request to `
 
 Below is an example of how you can authenticate with Infisical using NodeJS.
 
-```javascript
+```javascript inline
 const fs = require("fs");
 const https = require("https");
 const axios = require("axios");
@@ -212,7 +212,7 @@ ALL TLS cert [login](/api-reference/endpoints/tls-cert-auth/login) requests **MU
 
 When **Bind Access Tokens to Client Certificate** is enabled on any identity, the proxy must set the header on **every** API request, not only on the login endpoint. Otherwise bound tokens are rejected on every request after login.
 
-```nginx
+```nginx inline
 server {
     listen 443 ssl;
     ssl_certificate /etc/nginx/tls/server.crt;

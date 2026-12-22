@@ -38,8 +38,13 @@ const OrgBlockedActions = () => {
   );
 };
 
-export const V4ErrorPage = ({ error }: ErrorComponentProps) => {
-  const { status, projectAccessDenied, projectId, details, homeHref } = useErrorContext(error);
+export const V4ErrorPage = ({
+  error,
+  projectId: deniedProjectId,
+  accessTarget
+}: ErrorComponentProps & { projectId?: string; accessTarget?: string }) => {
+  const { status, projectAccessDenied, details, homeHref, ...context } = useErrorContext(error);
+  const projectId = deniedProjectId ?? context.projectId;
   if (isOrganizationBlockedError(error))
     return (
       <>
@@ -58,12 +63,16 @@ export const V4ErrorPage = ({ error }: ErrorComponentProps) => {
         <PageTitle title="Access denied" />
         <ErrorState
           preset="forbidden"
-          description={projectAccessDenied ? "You aren't a member of this project." : undefined}
+          description={
+            projectAccessDenied
+              ? `You aren't a member of ${accessTarget ?? "this project"}.`
+              : undefined
+          }
           details={details}
           homeHref={homeHref}
           actions={
             projectAccessDenied && projectId ? (
-              <RequestAccessAction projectId={projectId} />
+              <RequestAccessAction projectId={projectId} name={accessTarget} />
             ) : undefined
           }
         />

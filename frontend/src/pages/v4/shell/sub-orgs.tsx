@@ -57,7 +57,6 @@ export const useSubOrgSwitcher = ({
   const options: SwitcherOption[] = subOrgs.map((entry) => ({
     value: entry.id,
     label: entry.name,
-    group: "Current organization",
     media: <span aria-hidden className={styles.subOrgGuide} />
   }));
   const actions: SwitcherAction[] = [

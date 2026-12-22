@@ -28,7 +28,7 @@ const application = (id: string) => ({
   certificateCount: 0
 });
 
-const setup = ({ isAdmin }: { isAdmin: boolean }) => {
+const setup = ({ isAdmin, isDelegated = false }: { isAdmin: boolean; isDelegated?: boolean }) => {
   const findByProjectId = vi.fn(async (_projectId: string, options: { applicationIds?: string[] }) =>
     [JOINED_ID, OTHER_ID]
       .filter((id) => !options.applicationIds || options.applicationIds.includes(id))
@@ -44,7 +44,11 @@ const setup = ({ isAdmin }: { isAdmin: boolean }) => {
     pkiApplicationDAL: { findByProjectId, countByProjectId },
     membershipDAL: { findResourceMembershipsForActor },
     projectPermissionService: {
-      getProjectPermission: vi.fn(async () => ({ assert: vi.fn(), hasRole: vi.fn(() => isAdmin) }))
+      getProjectPermission: vi.fn(async () => ({
+        assert: vi.fn(),
+        hasRole: vi.fn(() => isAdmin && !isDelegated),
+        grants: { hasActiveRole: vi.fn(() => isAdmin) }
+      }))
     }
   } as unknown as Parameters<typeof pkiApplicationServiceFactory>[0]);
 
@@ -66,6 +70,14 @@ describe("listApplications membership", () => {
       { id: JOINED_ID, isMember: true },
       { id: OTHER_ID, isMember: false }
     ]);
+  });
+
+  test("an admin using a delegated OAuth token sees every application too", async () => {
+    const { service } = setup({ isAdmin: true, isDelegated: true });
+
+    const result = await service.listApplications({ projectId: PROJECT_ID, actor });
+
+    expect(result.total).toBe(2);
   });
 
   test("an admin asking for their applications only gets the ones they are a member of", async () => {

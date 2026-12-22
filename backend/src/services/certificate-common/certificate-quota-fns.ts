@@ -1,8 +1,15 @@
+import { Knex } from "knex";
+
 import { TCertManagerService } from "@app/domains/certificates/cert-manager/ce/module";
 import { PlanLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
+import { ResourceLimit, TResourceLimits } from "@app/lib/resource-limits";
+import { TCertificateRequestDALFactory } from "@app/services/certificate-request/certificate-request-dal";
+import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
+import { findEndOfRenewalChain } from "@app/services/certificate/certificate-fns";
+import { CertStatus } from "@app/services/certificate/certificate-types";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 
 import { buildCertificateQuotaKey, certificateHasWildcard } from "./certificate-quota-key";
@@ -79,19 +86,22 @@ export const assertCertificateQuota = async ({
   commonName,
   altNames,
   deps,
-  isApprovedRequest = false
+  isApprovedRequest = false,
+  hasWildcard
 }: {
   orgId: string;
   commonName?: string | null;
   altNames?: string | null;
   deps: TCertificateQuotaDeps;
   isApprovedRequest?: boolean;
+  /** Set when the certificate holds names besides commonName and altNames (more than one CN). */
+  hasWildcard?: boolean;
   // quotaOrgId is the scope the cache is keyed on: the tree root, or PKI_INSTANCE_QUOTA_SCOPE when the
   // caps count the whole instance. Callers must pass it back to recordNewCertificateQuotaKey rather
   // than their own orgId.
 }): Promise<{ quotaKey: string; isNewQuotaKey: boolean; quotaOrgId: string; isWildcard: boolean }> => {
   const quotaKey = buildCertificateQuotaKey({ commonName, altNames });
-  const isWildcard = certificateHasWildcard({ commonName, altNames });
+  const isWildcard = hasWildcard ?? certificateHasWildcard({ commonName, altNames });
   const plan = await deps.licenseService.getPlan(orgId);
   const unlimited = { quotaKey, isNewQuotaKey: false, quotaOrgId: orgId, isWildcard };
 
@@ -102,12 +112,16 @@ export const assertCertificateQuota = async ({
   // either count, and this is what lets an org sitting at its cap keep renewing. Remove it and its
   // certs expire.
   const isInstanceWide = isInstanceWidePkiQuota(deps.licenseService);
-  const isAlreadyActive = await deps.certManagerService.isCertificateQuotaKeyActive(
+  const keyStatus = await deps.certManagerService.getCertificateQuotaKeyStatus(
     isInstanceWide ? undefined : orgId,
     quotaKey
   );
+  const isAlreadyActive = keyStatus.isActive;
   const quotaOrgId = isInstanceWide ? PKI_INSTANCE_QUOTA_SCOPE : await deps.certManagerService.resolveRootOrgId(orgId);
-  if (isAlreadyActive) return { quotaKey, isNewQuotaKey: false, quotaOrgId, isWildcard };
+  // A certificate whose wildcard name isn't one of the names it is keyed by (an import with several
+  // common names) can make an active ordinary key count as a wildcard, so it still faces the wildcard cap.
+  const addsWildcardToActiveKey = isAlreadyActive && isWildcard && !keyStatus.hasWildcard;
+  if (isAlreadyActive && !addsWildcardToActiveKey) return { quotaKey, isNewQuotaKey: false, quotaOrgId, isWildcard };
   const scopeNote = isInstanceWide ? " across this instance" : "";
   const holder = isInstanceWide ? "this instance" : "your organization";
 
@@ -136,7 +150,7 @@ export const assertCertificateQuota = async ({
     refuse(counts.wildcard, plan.limit(PlanLimit.WildcardCertificates), "active wildcard certificates");
   }
 
-  if (plan.exceeds(PlanLimit.Certificates, counts.total)) {
+  if (!addsWildcardToActiveKey && plan.exceeds(PlanLimit.Certificates, counts.total)) {
     refuse(counts.total, plan.limit(PlanLimit.Certificates), "active certificates");
   }
 
@@ -149,16 +163,96 @@ export const assertCertificateQuotaForProject = async ({
   commonName,
   altNames,
   deps,
-  isApprovedRequest = false
+  isApprovedRequest = false,
+  hasWildcard
 }: {
   projectId: string;
   commonName?: string | null;
   altNames?: string | null;
   deps: TCertificateQuotaDeps;
   isApprovedRequest?: boolean;
+  hasWildcard?: boolean;
 }): Promise<{ quotaKey: string; isNewQuotaKey: boolean; quotaOrgId: string; isWildcard: boolean }> => {
   const project = await deps.projectDAL.findById(projectId);
   if (!project) throw new NotFoundError({ message: `Project with ID '${projectId}' not found` });
 
-  return assertCertificateQuota({ orgId: project.orgId, commonName, altNames, deps, isApprovedRequest });
+  return assertCertificateQuota({ orgId: project.orgId, commonName, altNames, deps, isApprovedRequest, hasWildcard });
+};
+
+export const isLiveCertificate = (certificate: {
+  status?: string | null;
+  deletedAt?: Date | null;
+  revokedAt?: Date | null;
+  renewedByCertificateId?: string | null;
+  notAfter: Date;
+}) =>
+  certificate.status === CertStatus.ACTIVE &&
+  !certificate.deletedAt &&
+  !certificate.revokedAt &&
+  !certificate.renewedByCertificateId &&
+  new Date(certificate.notAfter) > new Date();
+
+export const replacesLiveCertificate = async (
+  certificateDAL: Pick<TCertificateDALFactory, "findById" | "primaryNode">,
+  originalCertificateId?: string | null
+) => {
+  if (!originalCertificateId) return false;
+  const primary = certificateDAL.primaryNode();
+  const replacedCertificateId = await findEndOfRenewalChain(certificateDAL, originalCertificateId, { tx: primary });
+  const replaced = await certificateDAL.findById(replacedCertificateId, primary);
+  return Boolean(replaced && isLiveCertificate(replaced));
+};
+
+export const assertCertificatesPerApplicationLimit = async ({
+  resourceLimits,
+  certificateDAL,
+  projectId,
+  applicationId,
+  profileId,
+  tx
+}: {
+  resourceLimits: TResourceLimits;
+  certificateDAL: Pick<TCertificateDALFactory, "countByApplication" | "countByProfileWithoutApplication">;
+  projectId: string;
+  applicationId?: string | null;
+  profileId?: string | null;
+  tx?: Knex;
+}) => {
+  if (resourceLimits.max(ResourceLimit.PkiCertificatesPerApplication) === null) return;
+  if (applicationId) {
+    resourceLimits.assertWithin({
+      limit: ResourceLimit.PkiCertificatesPerApplication,
+      used: await certificateDAL.countByApplication(projectId, applicationId, tx),
+      describe: (max) =>
+        `This application already holds the maximum of ${max} active certificates. Revoke or delete certificates it no longer needs before issuing another.`
+    });
+    return;
+  }
+  if (!profileId) return;
+  resourceLimits.assertWithin({
+    limit: ResourceLimit.PkiCertificatesPerApplication,
+    used: await certificateDAL.countByProfileWithoutApplication(projectId, profileId, tx),
+    describe: (max) =>
+      `This certificate profile already holds the maximum of ${max} active certificates outside an application. Revoke or delete certificates it no longer needs before issuing another.`
+  });
+};
+
+export const assertPendingCertificateRequestsLimit = async ({
+  resourceLimits,
+  certificateRequestDAL,
+  orgId,
+  tx
+}: {
+  resourceLimits: TResourceLimits;
+  certificateRequestDAL: Pick<TCertificateRequestDALFactory, "countPendingInOrgTree">;
+  orgId: string;
+  tx?: Knex;
+}) => {
+  if (resourceLimits.max(ResourceLimit.PkiPendingCertificateRequestsPerOrg) === null) return;
+  resourceLimits.assertWithin({
+    limit: ResourceLimit.PkiPendingCertificateRequestsPerOrg,
+    used: await certificateRequestDAL.countPendingInOrgTree(orgId, tx),
+    describe: (max) =>
+      `Your organization already has the maximum of ${max} pending certificate requests. Wait for pending requests to be approved, rejected or completed before submitting another.`
+  });
 };

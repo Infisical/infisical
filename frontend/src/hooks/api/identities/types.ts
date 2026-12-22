@@ -17,6 +17,7 @@ export type Identity = {
   id: string;
   name: string;
   hasDeleteProtection: boolean;
+  isDisabled: boolean;
   authMethods: IdentityAuthMethod[];
   activeLockoutAuthMethods: IdentityAuthMethod[];
   createdAt: string;
@@ -128,6 +129,7 @@ export type CreateIdentityDTO = {
   organizationId: string;
   role?: string;
   hasDeleteProtection: boolean;
+  isDisabled?: boolean;
   metadata?: { key: string; value: string }[];
 };
 
@@ -138,6 +140,12 @@ export type UpdateIdentityDTO = {
   hasDeleteProtection?: boolean;
   organizationId: string;
   metadata?: { key: string; value: string }[];
+};
+
+export type SetIdentityDisabledDTO = {
+  identityId: string;
+  organizationId: string;
+  isDisabled: boolean;
 };
 
 export type DeleteIdentityDTO = {
@@ -1032,7 +1040,7 @@ export type IdentityMembershipSearchResult = {
   lastLoginAuthMethod?: IdentityAuthMethod | null;
   lastLoginTime?: string | null;
   roles: IdentityMembershipSearchRole[];
-  identity: Pick<Identity, "id" | "name" | "hasDeleteProtection" | "orgId"> & {
+  identity: Pick<Identity, "id" | "name" | "hasDeleteProtection" | "isDisabled" | "orgId"> & {
     authMethods: IdentityAuthMethod[];
     activeLockoutAuthMethods: IdentityAuthMethod[];
   };

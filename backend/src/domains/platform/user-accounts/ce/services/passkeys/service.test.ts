@@ -6,6 +6,7 @@ import { MfaMethod } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
 
 import { TokenType } from "../../models/one-time-token";
+import { MAX_PASSKEYS_PER_USER } from "../../models/webauthn-credential";
 import { arrangeMfa } from "../../testing/arrange-mfa";
 
 const verifier = vi.hoisted(() => ({
@@ -78,6 +79,16 @@ describe("PasskeyService.generateRegistrationOptions", () => {
     const { passkeyService } = arrangeMfa();
 
     await expect(passkeyService.generateRegistrationOptions("missing")).rejects.toBeInstanceOf(EntityNotFoundError);
+  });
+
+  test("refuses to start a registration once the user has the maximum of passkeys", async () => {
+    const { passkeyService, addUser, addPasskeys } = arrangeMfa();
+    const user = addUser();
+    await addPasskeys(user.id, MAX_PASSKEYS_PER_USER);
+
+    await expect(passkeyService.generateRegistrationOptions(user.id)).rejects.toMatchObject({
+      name: "ResourceLimitExceeded"
+    });
   });
 });
 
@@ -184,6 +195,48 @@ describe("PasskeyService.verifyRegistration", () => {
     await expect(passkeyService.verifyRegistration({ userId: user.id, registrationResponse })).rejects.toThrow(
       "This credential has already been registered"
     );
+  });
+
+  test("refuses a passkey past the per-user cap, on every instance, and stores nothing", async () => {
+    // Setup
+    const { passkeyService, webAuthnCredentialStore, addUser, addPasskeys } = arrangeMfa();
+    const user = addUser();
+    await addPasskeys(user.id, MAX_PASSKEYS_PER_USER - 1);
+    await passkeyService.generateRegistrationOptions(user.id);
+    await webAuthnCredentialStore.insert({
+      userId: user.id,
+      credentialId: "registered-meanwhile",
+      publicKey: "key",
+      counter: 0,
+      transports: null,
+      name: "Other tab"
+    });
+    verifier.verifyRegistrationResponse.mockResolvedValue(verifiedRegistration());
+
+    // Action
+    const result = passkeyService.verifyRegistration({ userId: user.id, registrationResponse });
+
+    // Assert
+    await expect(result).rejects.toMatchObject({
+      name: "ResourceLimitExceeded",
+      message: `You already have the maximum of ${MAX_PASSKEYS_PER_USER} passkeys. Remove passkeys you no longer use before registering another.`
+    });
+    expect(await webAuthnCredentialStore.listByUser(user.id)).toHaveLength(MAX_PASSKEYS_PER_USER);
+  });
+
+  test("registers a passkey up to the per-user cap", async () => {
+    // Setup
+    const { passkeyService, webAuthnCredentialStore, addUser, addPasskeys } = arrangeMfa();
+    const user = addUser();
+    await addPasskeys(user.id, MAX_PASSKEYS_PER_USER - 1);
+    await passkeyService.generateRegistrationOptions(user.id);
+    verifier.verifyRegistrationResponse.mockResolvedValue(verifiedRegistration());
+
+    // Action
+    await passkeyService.verifyRegistration({ userId: user.id, registrationResponse });
+
+    // Assert
+    expect(await webAuthnCredentialStore.listByUser(user.id)).toHaveLength(MAX_PASSKEYS_PER_USER);
   });
 });
 

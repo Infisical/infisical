@@ -2,13 +2,16 @@ import { z } from "zod";
 
 import { AccessScope, AccessScopeData, ProjectType } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
-import { PermissionDeniedError } from "@app/domains/lib/errors";
+import { EntityNotFoundError, PermissionDeniedError } from "@app/domains/lib/errors";
+import type { TAiService } from "@app/domains/platform/ai/ce/module";
+import type { TIdentityOrgMembershipService } from "@app/domains/platform/org-management/ce/module";
 import {
   OrgPermissionAuditLogsActions,
   OrgPermissionMemberActions,
   OrgPermissionSubjects,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
+import type { TIdentityProjectMembershipService } from "@app/domains/platform/project-management/ce/module";
 import {
   ProjectPermissionAuditLogsActions,
   ProjectPermissionSub,
@@ -17,8 +20,6 @@ import {
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { canonicalizeSecretPath } from "@app/lib/fn";
-import { TAiServiceFactory } from "@app/services/ai/ai-service";
-import { TMembershipIdentityServiceFactory } from "@app/services/membership-identity/membership-identity-service";
 import { TMembershipUserDALFactory } from "@app/services/membership-user/membership-user-dal";
 import { TProjectEnvDALFactory } from "@app/services/project-env/project-env-dal";
 
@@ -33,12 +34,13 @@ import { filterableSecretEvents } from "./audit-log-types";
 const MAX_ACTOR_MATCHES = 20;
 
 type TAuditLogAiFilterServiceFactoryDep = {
-  aiService: Pick<TAiServiceFactory, "generateStructuredOutput">;
+  aiService: TAiService;
   orgPermissionService: Pick<TOrgPermissionService, "getOrgPermission">;
   projectPermissionService: Pick<TProjectPermissionService, "getProjectPermission">;
   projectEnvDAL: Pick<TProjectEnvDALFactory, "find">;
   membershipUserDAL: Pick<TMembershipUserDALFactory, "findUsers">;
-  membershipIdentityService: Pick<TMembershipIdentityServiceFactory, "listMemberships" | "getMembershipByIdentityId">;
+  identityOrgMembershipService: Pick<TIdentityOrgMembershipService, "listMemberships" | "getMembership">;
+  identityProjectMembershipService: Pick<TIdentityProjectMembershipService, "listMemberships" | "getMembership">;
 };
 
 export type TAuditLogAiFilterServiceFactory = ReturnType<typeof auditLogAiFilterServiceFactory>;
@@ -49,9 +51,28 @@ export const auditLogAiFilterServiceFactory = ({
   projectPermissionService,
   projectEnvDAL,
   membershipUserDAL,
-  membershipIdentityService
+  identityOrgMembershipService,
+  identityProjectMembershipService
 }: TAuditLogAiFilterServiceFactoryDep) => {
   // The users or machine identities, among those the requester can view, that a name or ID could mean
+  const $findOrgIdentities = async (actor: TActorContext, search: string, isId: boolean) =>
+    isId
+      ? [await identityOrgMembershipService.getMembership({ actor, identityId: search })]
+      : (await identityOrgMembershipService.listMemberships({ actor, identityName: search, limit: MAX_ACTOR_MATCHES }))
+          .docs;
+
+  const $findProjectIdentities = async (actor: TActorContext, projectId: string, search: string, isId: boolean) =>
+    isId
+      ? [await identityProjectMembershipService.getMembership({ actor, projectId, identityId: search })]
+      : (
+          await identityProjectMembershipService.listMemberships({
+            actor,
+            projectId,
+            identityName: search,
+            limit: MAX_ACTOR_MATCHES
+          })
+        ).docs;
+
   const $findActorCandidates = async (
     actorType: ActorType.USER | ActorType.IDENTITY,
     search: string,
@@ -79,28 +100,23 @@ export const auditLogAiFilterServiceFactory = ({
 
     // The identity service checks identity read permission, including rules limited to single identities
     try {
-      const memberships = isId
-        ? [
-            await membershipIdentityService.getMembershipByIdentityId({
-              actor,
-              scopeData,
-              selector: { identityId: search }
-            })
-          ]
-        : (
-            await membershipIdentityService.listMemberships({
-              actor,
-              scopeData,
-              data: { identityName: search, limit: MAX_ACTOR_MATCHES }
-            })
-          ).data;
+      const memberships =
+        scopeData.scope === AccessScope.Project
+          ? await $findProjectIdentities(actor, scopeData.projectId, search, isId)
+          : await $findOrgIdentities(actor, search, isId);
       return memberships.map(({ identity }) => ({
         id: identity.id,
         name: identity.name,
         keys: [identity.id, identity.name]
       }));
     } catch (error) {
-      if (error instanceof NotFoundError || error instanceof PermissionDeniedError) return [];
+      if (
+        error instanceof NotFoundError ||
+        error instanceof EntityNotFoundError ||
+        error instanceof PermissionDeniedError
+      ) {
+        return [];
+      }
       throw error;
     }
   };

@@ -7,14 +7,14 @@ icon: "network"
 
 Some of the systems Infisical connects to aren't reachable from the internet: a database in a private subnet, an on-premises appliance, a server behind a corporate firewall. This section covers the two pieces that make those reachable.
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Gateways" icon="server" href="/documentation/platform/gateways/gateway-deployment">
     A lightweight service you run inside your own network, next to the resources Infisical needs to reach. It can connect out to a relay, or listen for Infisical to connect to it.
   </Card>
   <Card title="Relays" icon="route" href="/documentation/platform/gateways/relay-deployment/overview">
     The routing layer between Infisical and your gateways. Passes encrypted traffic through without storing or inspecting it. Use the managed relays, or run your own closer to your infrastructure.
   </Card>
-</CardGroup>
+</Columns>
 
 If a target is reachable from the internet, app connections and dynamic secrets can reach it without a gateway by allowing [Infisical Cloud's IP addresses](/documentation/setup/networking) through your firewall. PAM always requires a gateway, as do HSM, ADCS, and discovery.
 
@@ -62,7 +62,7 @@ Infisical sends organization admins an in-app notification when a gateway or rel
 
 ### Get alerted when a gateway goes offline
 
-Set up a **Gateway Offline** alert to notify your team through email, Slack, Microsoft Teams, a webhook, or PagerDuty when a gateway becomes unhealthy. The alert covers every gateway in your organization, including gateways you add later.
+Set up a **Gateway Offline** alert to notify your team through email, Slack, Microsoft Teams, a webhook, PagerDuty, or incident.io when a gateway becomes unhealthy. The alert covers every gateway in your organization, including gateways you add later.
 
 Infisical sends one notification when a gateway misses two check-ins in a row, so a single failed check-in doesn't notify anyone. If the gateway stays offline, Infisical doesn't send another notification until the gateway is back online and then goes offline again. Infisical sends at most one notification per gateway per hour, even if the gateway keeps going offline and coming back. Organization admins get the in-app notification on the same schedule, whether or not an alert is set up.
 

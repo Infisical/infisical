@@ -101,7 +101,7 @@ const teamsTeams: Record<string, MicrosoftTeamsIntegrationTeam[]> = {
   ]
 };
 
-const workflowIntegrations: WorkflowIntegration[] = [
+export const workflowIntegrations: WorkflowIntegration[] = [
   {
     id: "wf-slack-acme",
     slug: "acme-slack",

@@ -11,7 +11,7 @@ import {
 } from "@infisical/cipher/ui/popover";
 import { SlidersHorizontalIcon } from "lucide-react";
 
-import type { CopySecretsAttributes } from "@app/pages/secret-manager/OverviewPage/components/CopySecretsSheet/copySecrets.types";
+import type { CopySecretsAttributes } from "@app/helpers/copySecrets.types";
 
 import styles from "./copy-secrets.module.css";
 

@@ -137,6 +137,7 @@ export const eventToNameMap: { [K in EventType]: string } = {
   [EventType.UPDATE_ALERT]: "Update alert",
   [EventType.DELETE_ALERT]: "Delete alert",
   [EventType.TEST_ALERT_CHANNEL]: "Test alert channel",
+  [EventType.ALERT_DELIVERY_FAILED]: "Alert delivery failed",
   [EventType.CREATE_AUDIT_LOG_STREAM]: "Create audit log stream",
   [EventType.UPDATE_AUDIT_LOG_STREAM]: "Update audit log stream",
   [EventType.DELETE_AUDIT_LOG_STREAM]: "Delete audit log stream",
@@ -179,6 +180,10 @@ export const eventToNameMap: { [K in EventType]: string } = {
   [EventType.CMEK_VERIFY]: "Verify with KMS key",
   [EventType.CMEK_GENERATE_MAC]: "Generate MAC with KMS key",
   [EventType.CMEK_VERIFY_MAC]: "Verify MAC with KMS key",
+  [EventType.CMEK_ENCAPSULATE]: "Encapsulate with KMS key",
+  [EventType.CMEK_DECAPSULATE]: "Decapsulate with KMS key",
+  [EventType.CMEK_WRAP_KEY]: "Wrap key with KMS key",
+  [EventType.CMEK_UNWRAP_KEY]: "Unwrap key with KMS key",
   [EventType.CMEK_LIST_SIGNING_ALGORITHMS]: "List signing algorithms for KMS key",
   [EventType.CMEK_GET_PUBLIC_KEY]: "Get public key for KMS key",
   [EventType.CMEK_GET_PRIVATE_KEY]: "Get private key for KMS key",
@@ -497,6 +502,8 @@ export const eventToNameMap: { [K in EventType]: string } = {
   [EventType.EXTERNAL_MIGRATION_UPDATE]: "Update External Migration",
   [EventType.EXTERNAL_MIGRATION_DELETE]: "Delete External Migration",
   [EventType.IMPORT_VAULT_SECRETS]: "Import Vault secrets",
+  [EventType.IAC_STATE_IMPORT]: "Import infrastructure state",
+  [EventType.IAC_STACK_DELETE]: "Delete infrastructure stack",
   [EventType.GATEWAY_CREATE]: "Create gateway",
   [EventType.GATEWAY_UPDATE]: "Update gateway",
   [EventType.GATEWAY_DELETE]: "Delete gateway",
@@ -538,6 +545,7 @@ export const eventToNameMap: { [K in EventType]: string } = {
   [EventType.AGENT_VAULT_VARIABLE_DELETE]: "Delete variable",
   [EventType.AGENT_VAULT_VARIABLE_VALUE_VIEW]: "View variable value",
   [EventType.AGENT_VAULT_OAUTH_VARIABLE_CONNECT]: "Connect OAuth variable",
+  [EventType.AGENT_VAULT_SERVICE_OAUTH_CONNECT]: "Connect service OAuth",
   [EventType.AGENT_VAULT_PERSONAL_VALUES_SET]: "Set personal values",
   [EventType.AGENT_VAULT_PERSONAL_VALUES_DELETE]: "Remove personal values",
   [EventType.AGENT_VAULT_SKILL_CREATE]: "Create skill",
@@ -572,9 +580,16 @@ export const eventToNameMap: { [K in EventType]: string } = {
   [EventType.AGENT_VAULT_PROXY_UPDATE]: "Update proxy",
   [EventType.AGENT_VAULT_PROXY_REVOKE]: "Revoke proxy access",
   [EventType.AGENT_VAULT_PROXY_DELETE]: "Delete proxy",
+  [EventType.AGENT_VAULT_MCP_GATEWAY_CREATE]: "Create MCP gateway",
+  [EventType.AGENT_VAULT_MCP_GATEWAY_UPDATE]: "Update MCP gateway",
+  [EventType.AGENT_VAULT_MCP_GATEWAY_TOKEN_ROTATE]: "Rotate MCP gateway token",
+  [EventType.AGENT_VAULT_MCP_GATEWAY_REVOKE]: "Revoke MCP gateway access",
+  [EventType.AGENT_VAULT_MCP_GATEWAY_DELETE]: "Delete MCP gateway",
   [EventType.AGENT_VAULT_SESSION_LOG_SETTINGS_UPDATE]: "Update session log settings",
+  [EventType.AGENT_VAULT_ALLOWED_APPS_UPDATE]: "Update allowed apps",
   [EventType.PERMISSION_DENIED]: "Permission denied",
-  [EventType.UPDATE_AUDIT_LOG_SETTINGS]: "Update audit log settings"
+  [EventType.UPDATE_AUDIT_LOG_SETTINGS]: "Update audit log settings",
+  [EventType.EXPORT_AUDIT_LOGS]: "Export audit logs"
 };
 
 export const userAgentTypeToNameMap: { [K in UserAgentType]: string } = {
@@ -631,7 +646,8 @@ export const projectToEventsMap: Partial<Record<ProjectType, EventType[]>> = {
     EventType.PAM_DISCOVERY_SOURCE_UPDATE,
     EventType.PAM_DISCOVERY_SOURCE_DELETE,
     EventType.PAM_DISCOVERY_SCAN,
-    EventType.PAM_DISCOVERED_ACCOUNT_IMPORT
+    EventType.PAM_DISCOVERED_ACCOUNT_IMPORT,
+    EventType.EXPORT_AUDIT_LOGS
   ],
   [ProjectType.AgentVault]: [
     EventType.AGENT_VAULT_ACCESS_BUNDLE_CREATE,
@@ -648,6 +664,7 @@ export const projectToEventsMap: Partial<Record<ProjectType, EventType[]>> = {
     EventType.AGENT_VAULT_VARIABLE_DELETE,
     EventType.AGENT_VAULT_VARIABLE_VALUE_VIEW,
     EventType.AGENT_VAULT_OAUTH_VARIABLE_CONNECT,
+    EventType.AGENT_VAULT_SERVICE_OAUTH_CONNECT,
     EventType.AGENT_VAULT_PERSONAL_VALUES_SET,
     EventType.AGENT_VAULT_PERSONAL_VALUES_DELETE,
     EventType.AGENT_VAULT_SKILL_CREATE,
@@ -682,6 +699,13 @@ export const projectToEventsMap: Partial<Record<ProjectType, EventType[]>> = {
     EventType.AGENT_VAULT_PROXY_UPDATE,
     EventType.AGENT_VAULT_PROXY_REVOKE,
     EventType.AGENT_VAULT_PROXY_DELETE,
-    EventType.AGENT_VAULT_SESSION_LOG_SETTINGS_UPDATE
+    EventType.AGENT_VAULT_MCP_GATEWAY_CREATE,
+    EventType.AGENT_VAULT_MCP_GATEWAY_UPDATE,
+    EventType.AGENT_VAULT_MCP_GATEWAY_TOKEN_ROTATE,
+    EventType.AGENT_VAULT_MCP_GATEWAY_REVOKE,
+    EventType.AGENT_VAULT_MCP_GATEWAY_DELETE,
+    EventType.AGENT_VAULT_SESSION_LOG_SETTINGS_UPDATE,
+    EventType.AGENT_VAULT_ALLOWED_APPS_UPDATE,
+    EventType.EXPORT_AUDIT_LOGS
   ]
 };

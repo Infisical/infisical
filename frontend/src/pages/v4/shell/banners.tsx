@@ -27,7 +27,6 @@ import { useCertManagerProjectId } from "../cert-manager/components/certificate"
 import { useV4Adapter, useV4Mode } from "../data/adapters";
 import { useV4Session } from "../data/session/contract";
 import { orgHref, useGo } from "../links";
-import { useResolveV4Href } from "../resolveV4Href";
 
 import styles from "./shell.module.css";
 
@@ -390,14 +389,13 @@ const AssumedPrivilegesBanner = ({ projectId, home }: { projectId: string; home:
   const shell = useV4Adapter("shell");
   const live = useV4Mode() === "live";
   const go = useGo();
-  const resolve = useResolveV4Href();
   const { data: assumed } = shell.useAssumedPrivileges(projectId);
   const exit = shell.useExitAssumedPrivileges();
   if (!assumed) return null;
   const leave = async () => {
     try {
       await exit.mutateAsync({ projectId });
-      if (live) window.location.assign(resolve(home));
+      if (live) window.location.assign(home);
       else go(home);
     } catch (error) {
       failed("Failed to exit assumed privileges", error);
@@ -436,7 +434,6 @@ const PamAssumed = ({ orgId, home }: { orgId: string; home: string }) => {
 };
 
 const CertManagerInstanceBanner = ({ orgId }: { orgId: string }) => {
-  const resolve = useResolveV4Href();
   const go = useGo();
   const { data } = useV4Adapter("shell").useCertManagerInstance(orgId);
   if (!data?.isMultiInstance) return null;
@@ -468,7 +465,7 @@ const CertManagerInstanceBanner = ({ orgId }: { orgId: string }) => {
             size="sm"
             onClick={() => {
               setCertManagerActiveProjectCookie(orgId, active.id);
-              window.location.assign(resolve(orgHref(orgId, "/cert-manager/overview")));
+              window.location.assign(orgHref(orgId, "/cert-manager/overview"));
             }}
           >
             Switch to active project

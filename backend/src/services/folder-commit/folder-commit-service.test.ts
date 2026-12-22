@@ -100,8 +100,9 @@ describe("folderCommitServiceFactory", () => {
     findById: vi.fn().mockResolvedValue({})
   };
 
-  const mockIdentityDAL = {
-    findById: vi.fn().mockResolvedValue({})
+  const mockMachineIdentityService = {
+    findById: vi.fn().mockResolvedValue({}),
+    within: vi.fn()
   };
 
   const mockEventEmitter = {
@@ -207,8 +208,7 @@ describe("folderCommitServiceFactory", () => {
       folderTreeCheckpointResourcesDAL: mockFolderTreeCheckpointResourcesDAL,
       // @ts-expect-error - Mock implementation doesn't need all interface methods for testing
       userDAL: mockUserDAL,
-      // @ts-expect-error - Mock implementation doesn't need all interface methods for testing
-      identityDAL: mockIdentityDAL,
+      machineIdentityService: mockMachineIdentityService,
       // @ts-expect-error - Mock implementation doesn't need all interface methods for testing
       folderDAL: mockFolderDAL,
       // @ts-expect-error - Mock implementation doesn't need all interface methods for testing
@@ -328,7 +328,7 @@ describe("folderCommitServiceFactory", () => {
       const folderData = { id: "folder-id", envId: "env-id" };
       const commitData = { id: "commit-id", folderId: "folder-id" };
 
-      mockIdentityDAL.findById.mockResolvedValue(identityData);
+      mockMachineIdentityService.findById.mockResolvedValue(identityData);
       mockFolderDAL.findById.mockResolvedValue(folderData);
       mockFolderCommitDAL.create.mockResolvedValue(commitData);
       mockFolderCheckpointDAL.findLatestByFolderId.mockResolvedValue(null);
@@ -367,7 +367,7 @@ describe("folderCommitServiceFactory", () => {
       const result = await folderCommitService.createCommit(data);
 
       // Assert
-      expect(mockIdentityDAL.findById).toHaveBeenCalledWith(identityData.id, undefined);
+      expect(mockMachineIdentityService.findById).toHaveBeenCalledWith(identityData.id);
       expect(mockFolderDAL.findById).toHaveBeenCalledWith(folderData.id, undefined);
       expect(mockFolderCommitDAL.create).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -392,6 +392,50 @@ describe("folderCommitServiceFactory", () => {
       );
       expect(mockFolderCommitQueueService.scheduleTreeCheckpoint).toHaveBeenCalledWith(folderData.envId);
       expect(result).toEqual(commitData);
+    });
+
+    it("should read an identity actor's name on the caller's transaction", async () => {
+      // Setup
+      const tx = { isTransaction: true } as unknown as Knex;
+      const findIdentityOnTx = vi.fn().mockResolvedValue({ id: "identity-id", name: "testidentity" });
+      mockMachineIdentityService.within.mockReturnValue({ findById: findIdentityOnTx });
+      mockFolderDAL.findById.mockResolvedValue({ id: "folder-id", envId: "env-id" });
+      mockFolderCommitDAL.create.mockResolvedValue({ id: "commit-id", folderId: "folder-id" });
+      mockFolderCheckpointDAL.findLatestByFolderId.mockResolvedValue(null);
+      mockFolderCommitDAL.findLatestCommit.mockResolvedValue({ id: "latest-commit-id" });
+      mockFolderDAL.findByParentId.mockResolvedValue([]);
+      mockSecretVersionV2BridgeDAL.findLatestSharedVersionsByFolderId.mockResolvedValue([]);
+      mockFolderVersionDAL.find.mockResolvedValue({
+        "folder-version-1": {
+          id: "folder-version-1",
+          folderId: "sub-folder-id",
+          envId: "env-id",
+          name: "F",
+          version: 1
+        }
+      });
+
+      // Action
+      await folderCommitService.createCommit(
+        {
+          actor: { type: ActorType.IDENTITY, metadata: { id: "identity-id" } },
+          message: "Test commit",
+          folderId: "folder-id",
+          changes: [{ type: CommitType.ADD, folderVersionId: "folder-version-1" }],
+          omitIgnoreFilter: true
+        },
+        tx
+      );
+
+      // Assert
+      expect(mockMachineIdentityService.within).toHaveBeenCalledWith({ sealed: tx });
+      expect(findIdentityOnTx).toHaveBeenCalledWith("identity-id");
+      expect(mockMachineIdentityService.findById).not.toHaveBeenCalled();
+      expect(mockFolderCommitDAL.create).toHaveBeenCalledWith(
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+        expect.objectContaining({ actorMetadata: expect.objectContaining({ name: "testidentity" }) }),
+        tx
+      );
     });
 
     it.each([

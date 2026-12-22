@@ -395,11 +395,9 @@
           {
             "group": [
               "@infisical/cipher",
-              "@infisical/cipher/**",
-              "@app/pages/v4",
-              "@app/pages/v4/**"
+              "@infisical/cipher/**"
             ],
-            "message": "v4 is incubating. Only src/pages/v4 may import it or Cipher."
+            "message": "Only src/pages/v4 may import Cipher."
           }
         ]
       }
@@ -1245,12 +1243,6 @@
   },
   "overrides": [
     {
-      "files": ["**/*.stories.tsx"],
-      "rules": {
-        "react/rules-of-hooks": "off"
-      }
-    },
-    {
       "files": [
         "src/pages/v4/**/*.{ts,tsx}"
       ],
@@ -1272,14 +1264,11 @@
                   "@app/components/v2/**",
                   "@app/components/v3",
                   "@app/components/v3/**",
-                  "!@app/components/v3/platform/ThemeProvider/ThemeProvider",
+                  "@app/components/license/UpgradeGate",
                   "@app/layouts/**",
                   "@app/views/**",
                   "@app/pages/**",
                   "!@app/pages/v4/**",
-                  "!@app/pages/**/*.utils",
-                  "!@app/pages/**/helpers",
-                  "!@app/pages/**/parseNestedJson",
                   "@fortawesome/*",
                   "react-icons",
                   "react-icons/*"

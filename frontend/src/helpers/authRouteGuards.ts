@@ -3,7 +3,6 @@ import { isRedirect, type ParsedLocation, redirect } from "@tanstack/react-route
 import { addSeconds, formatISO } from "date-fns";
 import { z } from "zod";
 
-import { captureSignupCompleted } from "@app/components/analytics/experiments/signupFlow/signupExperiment";
 import {
   getSignupTrialBillingSearch,
   parseSignupTrialSearch
@@ -15,6 +14,7 @@ import { SessionStorageKeys } from "@app/const";
 import { isAccountBlockedError } from "@app/helpers/blocklist";
 import { isInfisicalCloud } from "@app/helpers/platform";
 import { consumeLoginRedirectUrl } from "@app/helpers/sessionStorage";
+import { getSsoEnforcementError } from "@app/helpers/ssoEnforcement";
 import { adminQueryKeys } from "@app/hooks/api/admin/queries";
 import { TServerConfig } from "@app/hooks/api/admin/types";
 import {
@@ -32,7 +32,6 @@ import {
 import { onRequestError, setAuthToken } from "@app/hooks/api/reactQuery";
 import { clearSession, fetchUserDetails, logoutUser } from "@app/hooks/api/users/queries";
 import { userKeys } from "@app/hooks/api/users/query-keys";
-import { getSsoEnforcementError } from "@app/pages/auth/SelectOrgPage/SelectOrg.utils";
 
 type TAuthRouteContext = {
   queryClient: QueryClient;
@@ -149,8 +148,6 @@ export const autoSelectOrganization = async ({
     } catch {
       // best-effort attribution; it must never block the signup redirect
     }
-    captureSignupCompleted("sso");
-
     // Provider-verified signups arrive with no org; send them to org setup instead of the
     // personal-org fallback. Fetch errors fall through to the strip-redirect, whose main
     // flow re-fetches and surfaces them.

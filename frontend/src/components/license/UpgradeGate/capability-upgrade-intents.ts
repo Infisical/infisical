@@ -11,6 +11,7 @@ export type CapabilityUpgradeIntent = {
     | "sub_organization"
     | "external_kms"
     | "kmip"
+    | "kms_pqc"
     | "audit_logs"
     | "audit_log_retention_days"
     | "audit_log_streams"
@@ -118,6 +119,14 @@ export const KmipUpgradeIntent = {
   featureKey: "kmip",
   title: "Unlock KMIP",
   description: "Manage cryptographic keys through KMIP-compatible clients.",
+  isEnterpriseFeature: true
+} satisfies CapabilityUpgradeIntent;
+
+export const KmsPqcUpgradeIntent = {
+  scope: "platform",
+  featureKey: "kms_pqc",
+  title: "Unlock Post-Quantum KMS Keys",
+  description: "Create and import post-quantum KMS keys (ML-DSA and ML-KEM).",
   isEnterpriseFeature: true
 } satisfies CapabilityUpgradeIntent;
 

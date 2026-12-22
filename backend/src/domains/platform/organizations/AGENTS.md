@@ -108,7 +108,8 @@ built after this domain; something another domain needs stays here.
     plan: its route checks the instance admin, and it checks the instance's plan itself. `EmailDomainVerificationError` names are matched by clients; never rename them. Only legacy
     SCIM user changes (`scim-user-change-service.ts`) still read `email_domains` through `email-domain-fns`. User
     Federation's sign-in reads verified domains through this service, and `isEmailDomainOwnedBy`, which User Accounts' federated account port calls (as `TEmailDomainOwnership`) to decide
-    whether the IdP profile sync may move an address.
+    whether the IdP profile sync may move an address. `listVerifiedDomains` (lowercased, no permission check) is for
+    Alerting's email recipients.
 - **EE router** (`ee/router/email-domain-router.ts`), mounted from `server/routes/v1/organizations-ee-routers.ts`,
   which passes the audit log recorder and a `TTelemetryRecorder` (`domains/lib/telemetry`); routes send
   `PostHogEventTypes` directly.
@@ -121,7 +122,8 @@ built after this domain; something another domain needs stays here.
   table goes through its owner's service. Don't add to this list.
 - **Declared exception, org-row columns other domains own:** login, MFA, secret sharing, AI and billing columns live
   on `organizations`. Updating those (`PATCH /api/v1/organization/:id`) stays in legacy `orgService.updateOrg` for
-  now. Also read, never written: `organizations.authEnforced` and `scimEnabled` (email domain management, in
+  now. The AI columns (`aiConnectionId`, `aiModel`) are the exception: only the AI domain touches them, through
+  `organizationsService.findAiSettings` / `updateAiSettings`, which check nothing (AI does the checks). Also read, never written: `organizations.authEnforced` and `scimEnabled` (email domain management, in
   `EmailDomainStore.listOrgManagementFlags` and `isOrgAuthEnforced`), since Organizations EE is built before User
   Federation and can't ask its `orgSsoSettingsService`.
 - **Declared exception, SSO columns on the org row:** `authEnforced`, `scimEnabled`, `googleSsoAuthEnforced`,

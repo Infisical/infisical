@@ -1,9 +1,9 @@
 import { TActorContext } from "@app/domains/lib/actor-context";
-import { ReadFrom } from "@app/domains/lib/data-access";
+import { ReadFrom, TReadOptions } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
-import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
+import { PlanFeature, ResourceLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermissionEmailDomainActions,
   OrgPermissionSubjects,
@@ -39,6 +39,8 @@ export type TEmailDomainService = {
   // Whether the org has verified the address's domain, which is what lets it manage the address through SSO.
   isEmailDomainOwnedBy(input: { email: string; orgId: string }): Promise<boolean>;
   hasVerifiedDomain(orgId: string): Promise<boolean>;
+  // The org's verified domains, lowercased. No permission check: the caller decides who may see them.
+  listVerifiedDomains(orgId: string, options?: TReadOptions): Promise<string[]>;
   // Whether the org that verified the domain enforces SSO, so an address on it signs in only through that org's
   // identity provider.
   isDomainSsoEnforced(domain: string): Promise<boolean>;
@@ -104,6 +106,12 @@ export class EmailDomainService implements TEmailDomainService {
     return this.emailDomainStore.isDomainVerifiedByAny({ domain, orgIds: [orgId] });
   }
 
+  async listVerifiedDomains(orgId: string, options?: TReadOptions): Promise<string[]> {
+    return (await this.emailDomainStore.listByOrg(orgId, options))
+      .filter((emailDomain) => emailDomain.isVerified)
+      .map((emailDomain) => emailDomain.domain.toLowerCase());
+  }
+
   async isDomainSsoEnforced(domain: string): Promise<boolean> {
     const orgId = await this.findVerifiedDomainOrgId(domain);
     return orgId ? this.emailDomainStore.isOrgAuthEnforced(orgId) : false;
@@ -126,9 +134,18 @@ export class EmailDomainService implements TEmailDomainService {
       });
     }
 
+    const limits = await this.licenseService.getResourceLimits(actor.org.id);
     const emailDomain = EmailDomain.create({ orgId: actor.org.id, domain });
     const created = await this.transactionRunner.run(async ({ stores }) => {
       await stores.emailDomainLocks.domainClaim();
+      if (limits.max(ResourceLimit.EmailDomainsPerOrg) !== null) {
+        limits.assertWithin({
+          limit: ResourceLimit.EmailDomainsPerOrg,
+          used: await stores.emailDomainStore.countInOrgTree(actor.org.rootOrgId),
+          describe: (max) =>
+            `Your organization and its sub-organizations already have the maximum of ${max} email domains. Delete email domains you no longer use before adding another.`
+        });
+      }
       EmailDomain.assertClaimable(actor.org.id, await stores.emailDomainStore.listByDomain(emailDomain.domain));
       return stores.emailDomainStore.insert(emailDomain);
     });

@@ -4,10 +4,10 @@ import { v4Path } from "../../links";
 
 export const LegacyAppConnectionOauthCallbackRedirect = () => {
   const { organizationId } = useRouteContext({
-    from: "/v4/organization/app-connections/$appConnection/oauth/callback"
+    from: "/organization/app-connections/$appConnection/oauth/callback"
   });
   const { appConnection } = useParams({
-    from: "/v4/organization/app-connections/$appConnection/oauth/callback"
+    from: "/organization/app-connections/$appConnection/oauth/callback"
   });
   return (
     <Navigate

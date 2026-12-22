@@ -45,7 +45,7 @@ Before you begin, make sure you have:
   <Step title="Install the Infisical Operator">
     The [Infisical Operator](/integrations/platforms/kubernetes/overview) runs inside your cluster and reconciles the secret-synchronization resources you create.
 
-    ```bash
+    ```bash inline
     helm repo add infisical-helm-charts 'https://dl.cloudsmith.io/public/infisical/helm-charts/helm/charts/'
     helm repo update
     helm install infisical-operator infisical-helm-charts/secrets-operator
@@ -55,13 +55,13 @@ Before you begin, make sure you have:
 
     Confirm the operator pod is running:
 
-    ```bash
+    ```bash inline
     kubectl get pods -n default
     ```
 
     You should see a pod whose name begins with `infisical-opera-controller-manager-` in the `Running` state with `1/1` ready:
 
-    ```text
+    ```text inline
     NAME                                                  READY   STATUS    RESTARTS   AGE
     infisical-opera-controller-manager-xxxxxxxxxx-xxxxx   1/1     Running   0          30s
     ```
@@ -115,7 +115,7 @@ Before you begin, make sure you have:
 
     Create the token-reviewer service account:
 
-    ```bash
+    ```bash inline
     kubectl apply -f - <<'EOF'
     apiVersion: v1
     kind: ServiceAccount
@@ -127,7 +127,7 @@ Before you begin, make sure you have:
 
     Create a long-lived token secret for it:
 
-    ```bash
+    ```bash inline
     kubectl apply -f - <<'EOF'
     apiVersion: v1
     kind: Secret
@@ -142,7 +142,7 @@ Before you begin, make sure you have:
 
     Bind the token-reviewer service account to the built-in `system:auth-delegator` ClusterRole. This lets the Infisical backend, acting with this service account's JWT, submit TokenReview requests. Without this binding, TokenReview calls are denied.
 
-    ```bash
+    ```bash inline
     kubectl apply -f - <<'EOF'
     apiVersion: rbac.authorization.k8s.io/v1
     kind: ClusterRoleBinding
@@ -161,7 +161,7 @@ Before you begin, make sure you have:
 
     Create the operator's working service account:
 
-    ```bash
+    ```bash inline
     kubectl apply -f - <<'EOF'
     apiVersion: v1
     kind: ServiceAccount
@@ -181,7 +181,7 @@ Before you begin, make sure you have:
   <Step title="Verify the service accounts and tokens">
     Confirm the two service accounts exist:
 
-    ```bash
+    ```bash inline
     kubectl get serviceaccount -n default | grep infisical
     ```
 
@@ -189,7 +189,7 @@ Before you begin, make sure you have:
 
     Confirm the token reviewer's token secret exists:
 
-    ```bash
+    ```bash inline
     kubectl get secrets -n default | grep infisical
     ```
 
@@ -201,14 +201,14 @@ Before you begin, make sure you have:
 
     Print the Token Reviewer JWT:
 
-    ```bash
+    ```bash inline
     kubectl get secret infisical-token-reviewer-token -n default \
       -o jsonpath='{.data.token}' | base64 -d
     ```
 
     Print the cluster CA certificate:
 
-    ```bash
+    ```bash inline
     kubectl get secret infisical-token-reviewer-token -n default \
       -o jsonpath='{.data.ca\.crt}' | base64 -d
     ```
@@ -236,7 +236,7 @@ The `v1beta1` CRDs split connection and authentication into two reusable objects
   <Step title="Create the InfisicalConnection">
     Save the manifest below as `infisical-connection.yaml`:
 
-    ```yaml
+    ```yaml inline
     apiVersion: secrets.infisical.com/v1beta1
     kind: InfisicalConnection
     metadata:
@@ -252,19 +252,19 @@ The `v1beta1` CRDs split connection and authentication into two reusable objects
 
     Apply the resource:
 
-    ```bash
+    ```bash inline
     kubectl apply -f infisical-connection.yaml
     ```
 
     On each reconcile, the operator health-checks the instance by calling `<address>/api/status` and sets the `secrets.infisical.com/IsReady` condition on the result. Healthy connections are re-checked every 5 minutes. Confirm the connection is ready:
 
-    ```bash
+    ```bash inline
     kubectl get infisicalconnection infisical-connection -n default
     ```
 
     You should see `True` in the `READY` column:
 
-    ```text
+    ```text inline
     NAME                   AGE   ADDRESS                     READY
     infisical-connection   10s   https://app.infisical.com   True
     ```
@@ -275,7 +275,7 @@ The `v1beta1` CRDs split connection and authentication into two reusable objects
   <Step title="Store the Identity ID in a Kubernetes Secret">
     In `v1beta1`, the Machine Identity ID is never written inline in a manifest. `InfisicalAuth` reads it from a Kubernetes Secret through a reference. Create that Secret now. Replace `your-identity-id` with the Identity ID you recorded:
 
-    ```bash
+    ```bash inline
     kubectl apply -f - <<'EOF'
     apiVersion: v1
     kind: Secret
@@ -290,7 +290,7 @@ The `v1beta1` CRDs split connection and authentication into two reusable objects
 
     Confirm the Secret exists and holds the `identityId` key:
 
-    ```bash
+    ```bash inline
     kubectl get secret kubernetes-credentials -n default -o jsonpath='{.data}' | jq 'keys'
     ```
 
@@ -300,7 +300,7 @@ The `v1beta1` CRDs split connection and authentication into two reusable objects
   <Step title="Create the InfisicalAuth">
     The `InfisicalAuth` ties everything together: it references the connection, names the auth method, points at the Identity ID Secret, and names the service account the operator presents. Save the manifest below as `infisical-auth.yaml`:
 
-    ```yaml
+    ```yaml inline
     apiVersion: secrets.infisical.com/v1beta1
     kind: InfisicalAuth
     metadata:
@@ -329,19 +329,19 @@ The `v1beta1` CRDs split connection and authentication into two reusable objects
 
     Apply the resource:
 
-    ```bash
+    ```bash inline
     kubectl apply -f infisical-auth.yaml
     ```
 
     On reconcile, the operator performs a real login against the connection. The referenced `InfisicalConnection` must be ready first. Confirm the auth is ready:
 
-    ```bash
+    ```bash inline
     kubectl get infisicalauth infisical-auth -n default
     ```
 
     You should see `True` in the `READY` column:
 
-    ```text
+    ```text inline
     NAME             CONNECTION             METHOD       AGE   READY
     infisical-auth   infisical-connection   kubernetes   10s   True
     ```
@@ -358,7 +358,7 @@ The [`InfisicalStaticSecret`](/integrations/platforms/kubernetes/infisical-stati
   <Step title="Create the InfisicalStaticSecret resource">
     Save the manifest below as `infisical-static-secret.yaml`. Replace `your-project-slug` and the environment slug you confirmed (`prod` unless yours differs).
 
-    ```yaml
+    ```yaml inline
     apiVersion: secrets.infisical.com/v1beta1
     kind: InfisicalStaticSecret
     metadata:
@@ -401,7 +401,7 @@ The [`InfisicalStaticSecret`](/integrations/platforms/kubernetes/infisical-stati
 
     Apply the resource:
 
-    ```bash
+    ```bash inline
     kubectl apply -f infisical-static-secret.yaml
     ```
   </Step>
@@ -409,26 +409,26 @@ The [`InfisicalStaticSecret`](/integrations/platforms/kubernetes/infisical-stati
   <Step title="Verify the InfisicalStaticSecret synced">
     Confirm the resource synced. If the `SYNCED` column is empty at first, wait a few seconds for the first reconcile and run it again:
 
-    ```bash
+    ```bash inline
     kubectl get infisicalstaticsecret infisical-static-secret-demo -n default
     ```
 
     You should see `True` in the `SYNCED` column:
 
-    ```text
+    ```text inline
     NAME                           AGE   AUTH METHOD   SYNCED   AFFECTED DEPLOYMENTS
     infisical-static-secret-demo   15s   kubernetes    True     0 deployments were redeployed due to secret changes
     ```
 
     Confirm the operator created the managed secret:
 
-    ```bash
+    ```bash inline
     kubectl get secret managed-secret -n default
     ```
 
     View the secret contents:
 
-    ```bash
+    ```bash inline
     kubectl get secret managed-secret -n default -o jsonpath='{.data}' | jq
     ```
 
@@ -438,7 +438,7 @@ The [`InfisicalStaticSecret`](/integrations/platforms/kubernetes/infisical-stati
   <Step title="Deploy a demo app that consumes the secret">
     Save this Deployment as `demo-deployment.yaml`. It mounts `managed-secret` as environment variables into an nginx pod.
 
-    ```yaml
+    ```yaml inline
     apiVersion: apps/v1
     kind: Deployment
     metadata:
@@ -466,13 +466,13 @@ The [`InfisicalStaticSecret`](/integrations/platforms/kubernetes/infisical-stati
 
     Apply it:
 
-    ```bash
+    ```bash inline
     kubectl apply -f demo-deployment.yaml
     ```
 
     Wait 15 to 20 seconds, then confirm the deployment and pod are ready:
 
-    ```bash
+    ```bash inline
     kubectl get deployments -n default
     kubectl get pods -l app=nginx -n default
     ```
@@ -481,7 +481,7 @@ The [`InfisicalStaticSecret`](/integrations/platforms/kubernetes/infisical-stati
   <Step title="Confirm the secret reached the pod">
     Check that the environment variable is present in the running pod:
 
-    ```bash
+    ```bash inline
     kubectl exec -it $(kubectl get pod -l app=nginx -n default -o jsonpath='{.items[0].metadata.name}') -n default -- env | grep SMTP
     ```
 
@@ -497,7 +497,7 @@ The [`InfisicalStaticSecretPush`](/integrations/platforms/kubernetes/infisical-s
   <Step title="Create the source Kubernetes Secret">
     Save this as `source-secret.yaml`:
 
-    ```yaml
+    ```yaml inline
     apiVersion: v1
     kind: Secret
     metadata:
@@ -510,7 +510,7 @@ The [`InfisicalStaticSecretPush`](/integrations/platforms/kubernetes/infisical-s
 
     Apply and verify it:
 
-    ```bash
+    ```bash inline
     kubectl apply -f source-secret.yaml
     kubectl get secret push-secret-demo -n default -o yaml
     ```
@@ -519,7 +519,7 @@ The [`InfisicalStaticSecretPush`](/integrations/platforms/kubernetes/infisical-s
   <Step title="Create the InfisicalStaticSecretPush resource">
     Save the manifest below as `push-secret.yaml`. Replace `your-project-slug`, and set `environmentSlug` to the environment you want to push into (the slug you confirmed earlier).
 
-    ```yaml
+    ```yaml inline
     apiVersion: secrets.infisical.com/v1beta1
     kind: InfisicalStaticSecretPush
     metadata:
@@ -554,7 +554,7 @@ The [`InfisicalStaticSecretPush`](/integrations/platforms/kubernetes/infisical-s
 
     Apply the resource:
 
-    ```bash
+    ```bash inline
     kubectl apply -f push-secret.yaml
     ```
   </Step>
@@ -562,13 +562,13 @@ The [`InfisicalStaticSecretPush`](/integrations/platforms/kubernetes/infisical-s
   <Step title="Verify the push reached Infisical">
     Confirm the resource synced. If the `SYNCED` column is empty at first, wait a few seconds for the first reconcile and run it again:
 
-    ```bash
+    ```bash inline
     kubectl get infisicalstaticsecretpush push-secret-demo -n default
     ```
 
     You should see `True` in the `SYNCED` column:
 
-    ```text
+    ```text inline
     NAME               AGE   AUTH METHOD   SYNCED   ERROR
     push-secret-demo   15s   kubernetes    True     false
     ```
@@ -608,7 +608,7 @@ The [`InfisicalDynamicSecretLease`](/integrations/platforms/kubernetes/infisical
 
     Save the manifest below as `dynamic-secret.yaml`. Replace `your-project-slug`, and set `environmentSlug` to your confirmed slug.
 
-    ```yaml
+    ```yaml inline
     apiVersion: secrets.infisical.com/v1beta1
     kind: InfisicalDynamicSecretLease
     metadata:
@@ -642,7 +642,7 @@ The [`InfisicalDynamicSecretLease`](/integrations/platforms/kubernetes/infisical
 
     Apply the resource:
 
-    ```bash
+    ```bash inline
     kubectl apply -f dynamic-secret.yaml
     ```
   </Step>
@@ -650,7 +650,7 @@ The [`InfisicalDynamicSecretLease`](/integrations/platforms/kubernetes/infisical
   <Step title="Verify the lease was created">
     Confirm the operator created the Kubernetes Secret holding the lease credentials. If it isn't there yet, wait a few seconds for the first reconcile and run the command again:
 
-    ```bash
+    ```bash inline
     kubectl get secret dynamic-secret-test -n default -o yaml
     ```
 
@@ -680,7 +680,7 @@ If a sync doesn't produce the expected result, inspect the resources' status con
   <Accordion title="The InfisicalConnection is not Ready">
     Describe the resource and read its conditions:
 
-    ```bash
+    ```bash inline
     kubectl describe infisicalconnection infisical-connection -n default
     ```
 
@@ -695,7 +695,7 @@ If a sync doesn't produce the expected result, inspect the resources' status con
   <Accordion title="The InfisicalAuth is not ready or authentication fails">
     Describe the resource and read its conditions:
 
-    ```bash
+    ```bash inline
     kubectl describe infisicalauth infisical-auth -n default
     ```
 
@@ -709,7 +709,7 @@ If a sync doesn't produce the expected result, inspect the resources' status con
   <Accordion title="The managed secret is missing or the InfisicalStaticSecret is not syncing">
     Describe the resource and read its conditions:
 
-    ```bash
+    ```bash inline
     kubectl describe infisicalstaticsecret infisical-static-secret-demo -n default
     ```
 
@@ -721,14 +721,14 @@ If a sync doesn't produce the expected result, inspect the resources' status con
 
     Then check the operator logs:
 
-    ```bash
+    ```bash inline
     kubectl logs -l control-plane=controller-manager -n default
     ```
   </Accordion>
   <Accordion title="The push to Infisical did not appear">
     Describe the resource and read its conditions:
 
-    ```bash
+    ```bash inline
     kubectl describe infisicalstaticsecretpush push-secret-demo -n default
     ```
 
@@ -740,14 +740,14 @@ If a sync doesn't produce the expected result, inspect the resources' status con
 
     Then check the operator logs:
 
-    ```bash
+    ```bash inline
     kubectl logs -l control-plane=controller-manager -n default
     ```
   </Accordion>
   <Accordion title="The dynamic secret lease was not created">
     Describe the resource and read its conditions:
 
-    ```bash
+    ```bash inline
     kubectl describe infisicaldynamicsecretlease dynamic-secret-demo -n default
     ```
 
@@ -759,7 +759,7 @@ If a sync doesn't produce the expected result, inspect the resources' status con
 
     Then check the operator logs:
 
-    ```bash
+    ```bash inline
     kubectl logs -l control-plane=controller-manager -n default
     ```
   </Accordion>
@@ -775,7 +775,7 @@ Remove the resources this guide created so you don't leave an active database le
       Because the `InfisicalStaticSecretPush` was created with `deletionPolicy: Delete`, deleting it also removes the pushed `API_KEY` secret from your Infisical project. If you pushed into a shared environment, make sure that is what you want.
     </Warning>
 
-    ```bash
+    ```bash inline
     kubectl delete infisicaldynamicsecretlease dynamic-secret-demo -n default
     kubectl delete infisicalstaticsecretpush push-secret-demo -n default
     kubectl delete infisicalstaticsecret infisical-static-secret-demo -n default
@@ -785,21 +785,21 @@ Remove the resources this guide created so you don't leave an active database le
 
 2. Delete the auth object, then the connection it references:
 
-    ```bash
+    ```bash inline
     kubectl delete infisicalauth infisical-auth -n default
     kubectl delete infisicalconnection infisical-connection -n default
     ```
 
 3. Delete the demo app and the remaining secrets, including the Identity ID Secret:
 
-    ```bash
+    ```bash inline
     kubectl delete deployment nginx-demo -n default
     kubectl delete secret push-secret-demo kubernetes-credentials -n default
     ```
 
 4. Delete the service accounts, the token reviewer's token secret, and the ClusterRoleBinding:
 
-    ```bash
+    ```bash inline
     kubectl delete secret infisical-token-reviewer-token -n default
     kubectl delete serviceaccount infisical-token-reviewer infisical-service-account -n default
     kubectl delete clusterrolebinding infisical-token-reviewer-binding
@@ -807,7 +807,7 @@ Remove the resources this guide created so you don't leave an active database le
 
 5. Uninstall the operator:
 
-    ```bash
+    ```bash inline
     helm uninstall infisical-operator
     ```
 

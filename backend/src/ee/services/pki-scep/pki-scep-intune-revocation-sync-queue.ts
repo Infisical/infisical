@@ -1,27 +1,25 @@
 /* eslint-disable no-await-in-loop */
 import * as x509 from "@peculiar/x509";
 
+import { ReadFrom } from "@app/domains/lib/data-access";
+import {
+  TConnectionAccessService,
+  AppConnectionProvider,
+  INTUNE_MAX_REVOCATION_REQUESTS,
+  IntuneRevocationErrorCode,
+  IntuneServiceClient,
+  MicrosoftEntraTokenResource,
+  MicrosoftIntuneClient,
+  TIntuneRevocationRequest,
+  TIntuneRevocationResult,
+  TMicrosoftIntuneConnectionCredentials
+} from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
 import { logger } from "@app/lib/logger";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { decryptAppConnectionCredentials } from "@app/services/app-connection/app-connection-fns";
-import {
-  discoverPkiConnectorServiceUri,
-  getMicrosoftEntraToken,
-  INTUNE_MAX_REVOCATION_REQUESTS,
-  IntuneRevocationErrorCode,
-  intuneDownloadRevocationRequests,
-  intuneUploadRevocationResults,
-  MicrosoftEntraTokenResource,
-  TIntuneRevocationRequest,
-  TIntuneRevocationResult,
-  TMicrosoftIntuneConnectionCredentials
-} from "@app/services/app-connection/microsoft-intune";
 import { TCertificateAuthorityCertDALFactory } from "@app/services/certificate-authority/certificate-authority-cert-dal";
 import { CertificateChangeVia } from "@app/services/certificate-common/certificate-change-attribution";
 import { TCertificateBodyDALFactory } from "@app/services/certificate/certificate-body-dal";
@@ -57,7 +55,7 @@ type TMatchedCertificate = Awaited<
 type TScepIntuneRevocationSyncQueueFactoryDep = {
   cronJob: TCronJobFactory;
   scepEnrollmentConfigDAL: Pick<TScepEnrollmentConfigDALFactory, "find">;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "find">;
+  connectionAccessService: Pick<TConnectionAccessService, "findByIds" | "reveal">;
   kmsDataKeyService: Pick<TKmsDataKeyService, "createCipherPairWithDataKey" | "getProjectCertificateKmsKeyId">;
   kmsKeyService: Pick<TKmsKeyService, "decryptWithKmsKey">;
   certificateDAL: Pick<TCertificateDALFactory, "findScepCertsByValidationConnectionsAndSerials" | "primaryNode">;
@@ -99,7 +97,7 @@ const normalizeDistinguishedName = (distinguishedName: string) => {
 export const scepIntuneRevocationSyncQueueFactory = ({
   cronJob,
   scepEnrollmentConfigDAL,
-  appConnectionDAL,
+  connectionAccessService,
   kmsDataKeyService,
   kmsKeyService,
   certificateDAL,
@@ -114,12 +112,10 @@ export const scepIntuneRevocationSyncQueueFactory = ({
     let lastError: unknown;
     for (const { id, credentials } of connections) {
       try {
-        const graphToken = await getMicrosoftEntraToken(credentials, MicrosoftEntraTokenResource.Graph);
-        const serviceUri = await discoverPkiConnectorServiceUri(graphToken.accessToken);
-        const { accessToken: intuneAccessToken } = await getMicrosoftEntraToken(
-          credentials,
-          MicrosoftEntraTokenResource.Intune
-        );
+        const intune = new MicrosoftIntuneClient({ credentials });
+        const graphToken = await intune.getEntraToken(MicrosoftEntraTokenResource.Graph);
+        const serviceUri = await intune.discoverPkiConnectorServiceUri(graphToken.accessToken);
+        const { accessToken: intuneAccessToken } = await intune.getEntraToken(MicrosoftEntraTokenResource.Intune);
         return { serviceUri, intuneAccessToken };
       } catch (err) {
         lastError = err;
@@ -291,14 +287,11 @@ export const scepIntuneRevocationSyncQueueFactory = ({
 
   const syncOrgTenant = async ({ tenantId, orgId, connections, answersUnmatchedRequests }: TOrgTenant) => {
     const { serviceUri, intuneAccessToken } = await getTenantAccess(connections);
+    const intuneService = new IntuneServiceClient(serviceUri, intuneAccessToken);
     const readIssuer = createIssuerReader();
 
     for (let batch = 0; batch < MAX_BATCHES_PER_ORG_TENANT; batch += 1) {
-      const revocationRequests = await intuneDownloadRevocationRequests({
-        intuneAccessToken,
-        serviceUri,
-        caConfiguration: orgId
-      });
+      const revocationRequests = await intuneService.downloadRevocationRequests(orgId);
       if (revocationRequests.length === 0) return;
 
       const serialNumbers = [...new Set(revocationRequests.map((request) => request.serialNumber.toLowerCase()))];
@@ -327,7 +320,7 @@ export const scepIntuneRevocationSyncQueueFactory = ({
       await certificateService.rebuildCrlsAfterPlatformRevocations(crlCaIds);
 
       if (results.length > 0) {
-        await intuneUploadRevocationResults({ intuneAccessToken, serviceUri, results });
+        await intuneService.uploadRevocationResults(results);
       }
 
       logger.info(
@@ -357,24 +350,19 @@ export const scepIntuneRevocationSyncQueueFactory = ({
     ];
     if (connectionIds.length === 0) return [];
 
-    const connections = await appConnectionDAL.find(
-      {
-        $in: { id: connectionIds },
-        app: AppConnection.MicrosoftIntune
-      },
-      { tx: primary }
+    const connections = await connectionAccessService.findByIds(
+      connectionIds,
+      { provider: AppConnectionProvider.MicrosoftIntune },
+      { readFrom: ReadFrom.Primary }
     );
 
     const orgTenants = new Map<string, TOrgTenant>();
     const orgIdsWithUnreadableConnections = new Set<string>();
     for (const connection of connections) {
       try {
-        const credentials = (await decryptAppConnectionCredentials({
-          orgId: connection.orgId,
-          projectId: connection.projectId,
-          encryptedCredentials: connection.encryptedCredentials,
-          kmsDataKeyService
-        })) as TMicrosoftIntuneConnectionCredentials;
+        const revealed = await connectionAccessService.reveal(connection.id, { readFrom: ReadFrom.Primary });
+        if (!revealed) continue;
+        const credentials = revealed.credentials as TMicrosoftIntuneConnectionCredentials;
 
         const tenantId = credentials.tenantId.toLowerCase();
         const key = `${tenantId}:${connection.orgId}`;

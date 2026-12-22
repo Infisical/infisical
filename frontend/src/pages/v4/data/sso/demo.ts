@@ -210,7 +210,11 @@ const oauthClients = createFixtureStore<TOauthClient[]>([
 const secret = () => `ics_${crypto.randomUUID().replace(/-/g, "")}`;
 
 const oauthScopes: Record<string, string> = {
-  "secrets:read": "Read secrets, folders, and imports"
+  "secrets:read": "Read secrets, folders, and imports",
+  "certificate-manager:read":
+    "See certificates and their chains, certificate requests, certificate authorities, certificate profiles, certificate policies, certificate syncs and applications, without private keys",
+  "certificate-manager:write":
+    "Read certificate private keys; request, renew, revoke and delete certificates; create and delete certificate authorities, certificate profiles, certificate policies and certificate syncs; and create, change and delete applications"
 };
 
 const authorizeInfo = (
@@ -227,6 +231,14 @@ const authorizeInfo = (
   const requested = [...new Set((scope ?? "").split(/\s+/).filter(Boolean))];
   const unknown = requested.filter((entry) => !oauthScopes[entry]);
   if (unknown.length) throw new Error(`Unknown scope: ${unknown.join(", ")}`);
+  if (
+    requested.includes("certificate-manager:write") &&
+    !requested.includes("certificate-manager:read")
+  ) {
+    throw new Error(
+      "The certificate-manager:write scope can only be granted with certificate-manager:read. Request both for Certificate Manager Full Access."
+    );
+  }
   return {
     clientName: client.name,
     clientDescription: client.description,
@@ -285,7 +297,9 @@ export const ssoDemo: SsoAdapter = {
       manageGroupMemberships: Boolean(dto.manageGroupMemberships),
       jwtSignatureAlgorithm: dto.jwtSignatureAlgorithm ?? OIDCJWTSignatureAlgorithm.RS256,
       mfaClaimName: dto.mfaClaimName ?? "amr",
-      mfaAmrValues: dto.mfaAmrValues ?? null
+      mfaAmrValues: dto.mfaAmrValues ?? null,
+      groupsClaimName: dto.groupsClaimName ?? "groups",
+      additionalScopes: dto.additionalScopes ?? null
     } as OIDCConfigData);
     return {};
   }),

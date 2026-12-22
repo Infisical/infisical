@@ -160,7 +160,7 @@ export const CreateFolderDialog = ({
           </form>
           <DialogFooter>
             <Inline gap={8} justify="end">
-              <Button variant="outline" onClick={guard.requestDiscard}>
+              <Button variant="ghost" onClick={guard.requestDiscard}>
                 Cancel
               </Button>
               <Button variant="accent" type="submit" form="pam-create-folder" loading={pending}>

@@ -6,6 +6,7 @@ import {
   CertSubjectAlternativeNameType,
   CertSubjectAttributeType
 } from "@app/services/certificate-common/certificate-constants";
+import type { TAltNameEntry } from "@app/services/certificate-common/certificate-constants";
 import {
   TCustomExtensionRule,
   TProfileCustomExtension,
@@ -130,10 +131,26 @@ export interface TCertificateRequest {
   customExtensions?: TRequestCustomExtension[];
 }
 
+/**
+ * Every subject value and SAN a CSR or certificate encodes. A CA given the CSR as it is signs these
+ * rather than the request's single values and inferred SAN types, so the policy checks them too.
+ */
+export interface TEncodedRequestNames {
+  subjectAttributes: Array<{ type: TSingleValuedSubjectAttributeType; value: string }>;
+  /** Each SAN under its encoded type and, when different, the type inferred from its value. */
+  subjectAlternativeNames: TAltNameEntry[];
+}
+
 export interface TPolicyValidationOptions {
   skipRequired?: boolean;
   issuerAddedExtensions?: TResolvedCustomExtension[];
   profileCustomExtensions?: TProfileCustomExtension[] | null;
+  encodedNames?: TEncodedRequestNames;
+  /**
+   * The subject is already signed (an imported certificate), so its values are checked only as they
+   * are, not also in the form a CA would sign them in.
+   */
+  isSubjectSigned?: boolean;
 }
 
 export interface TPolicyValidationResult {

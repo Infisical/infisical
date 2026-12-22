@@ -1,5 +1,7 @@
 import { memo, type ReactNode } from "react";
+import { Alert } from "@infisical/cipher/ui/alert";
 import { Badge, type BadgeTone } from "@infisical/cipher/ui/badge";
+import { Button } from "@infisical/cipher/ui/button";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@infisical/cipher/ui/dropdown-menu";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { RowLink } from "@infisical/cipher/ui/row-link";
@@ -15,7 +17,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-  TableRowIndicators
+  TableRowActions
 } from "@infisical/cipher/ui/table";
 import { StatusText } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
@@ -27,11 +29,15 @@ import {
   ClockIcon,
   FileKeyIcon,
   FolderInputIcon,
+  GitBranchIcon,
   HandshakeIcon,
+  ImportIcon,
   ListIcon,
+  LockIcon,
   RefreshCwIcon,
   TriangleAlertIcon,
   UsersIcon,
+  type LucideIcon,
   XIcon
 } from "lucide-react";
 
@@ -44,12 +50,12 @@ import {
   ProjectPermissionSecretRotationActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
+import { followRowLink } from "@app/helpers/rowLink";
 import type { SecretRotation } from "@app/hooks/api/secretRotationsV2";
 import { providerMedia } from "@app/pages/v4/components/provider-label";
 
 import type { ScopeState } from "../../../data/secrets/contract";
 import { v4Path } from "../../../links";
-import { notPorted } from "../../../not-ported";
 import { nameLabel } from "../../../shell/resource-name";
 import { ResourceKindIcon } from "../../resource-kind-icon";
 import { withoutDefaults } from "../../search-defaults";
@@ -60,8 +66,8 @@ import {
   type Secret,
   selectionKey
 } from "../secrets-model";
-import { isRotationTypeSupported } from "./flows/secret-rotation/model";
 import { childPath } from "./flows/shared";
+import { useOverviewAnalytics } from "./overview-analytics";
 import {
   ChildSelectCell,
   ChildSelectHead,
@@ -312,17 +318,14 @@ const specs: Record<Exclude<ResourceKind, "secret" | "folder" | "import">, Spec>
         ProjectPermissionSecretRotationActions.Read,
         "validate this rotation's credentials"
       );
-      const unsupported = isRotationTypeSupported(item)
-        ? undefined
-        : notPorted(`${item.provider} rotations`);
-      const credentialsBlock =
-        rotationGate(
-          ProjectPermissionSecretRotationActions.ReadGeneratedCredentials,
-          "view this rotation's generated credentials"
-        ) ?? unsupported;
-      const editBlock =
-        rotationGate(ProjectPermissionSecretRotationActions.Edit, "edit this rotation") ??
-        unsupported;
+      const credentialsBlock = rotationGate(
+        ProjectPermissionSecretRotationActions.ReadGeneratedCredentials,
+        "view this rotation's generated credentials"
+      );
+      const editBlock = rotationGate(
+        ProjectPermissionSecretRotationActions.Edit,
+        "edit this rotation"
+      );
       const block = rotationGate(
         ProjectPermissionSecretRotationActions.Delete,
         "delete this rotation"
@@ -413,7 +416,7 @@ const specs: Record<Exclude<ResourceKind, "secret" | "folder" | "import">, Spec>
     },
     actions: (entry, ctx) => {
       const item = entry as Of<"honey">;
-      const run = (action: "details" | "edit" | "revoke") => () =>
+      const run = (action: "details" | "edit" | "revoke" | "delete") => () =>
         ctx.onAction({ kind: "honey", action, entry: item });
       const honeyGate = (action: ProjectPermissionHoneyTokenActions, verb: string) =>
         item.status === "revoked"
@@ -430,6 +433,13 @@ const specs: Record<Exclude<ResourceKind, "secret" | "folder" | "import">, Spec>
         ProjectPermissionHoneyTokenActions.Revoke,
         "revoke this honey token"
       );
+      const deleteBlock = gate(
+        ctx,
+        ProjectPermissionSub.HoneyTokens,
+        ProjectPermissionHoneyTokenActions.Revoke,
+        { environment: item.environment, secretPath: item.path },
+        "delete this honey token"
+      );
       return {
         inline: [],
         menu: (
@@ -444,15 +454,25 @@ const specs: Record<Exclude<ResourceKind, "secret" | "folder" | "import">, Spec>
               Edit
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem
-              disabledReason={revokeBlock}
-
-              variant="destructive"
-              onSelect={run("revoke")}
-            >
-              <Icon name="alert" />
-              Revoke
-            </DropdownMenuItem>
+            {item.status === "revoked" ? (
+              <DropdownMenuItem
+                disabledReason={deleteBlock}
+                variant="destructive"
+                onSelect={run("delete")}
+              >
+                <Icon name="trash" />
+                Delete
+              </DropdownMenuItem>
+            ) : (
+              <DropdownMenuItem
+                disabledReason={revokeBlock}
+                variant="destructive"
+                onSelect={run("revoke")}
+              >
+                <Icon name="alert" />
+                Revoke
+              </DropdownMenuItem>
+            )}
           </>
         )
       };
@@ -699,13 +719,48 @@ function KindRowView({
   );
 }
 
+function MissingFolderCell({
+  environment,
+  block,
+  onOpen
+}: {
+  environment: { value: string; label: string };
+  block?: string;
+  onOpen: () => void;
+}) {
+  const label = `Create folder in ${environment.label}`;
+  const trigger = (
+    <Button
+      variant="ghost"
+      size="icon-xs"
+      iconOnly
+      icon="plus"
+      className={styles.cellCreate}
+      disabledReason={block}
+      onClick={(event) => {
+        stopRowClick(event);
+        onOpen();
+      }}
+    >
+      {label}
+    </Button>
+  );
+  return (
+    <StatusCell
+      status="missing"
+      markAction={block ? trigger : <Tooltip content={label}>{trigger}</Tooltip>}
+    />
+  );
+}
+
 function FolderRowView({
   rowKey,
   entries,
   ctx,
   secretPath,
   onEdit,
-  onDelete
+  onDelete,
+  onCreateIn
 }: {
   rowKey: string;
   entries: Of<"folder">[];
@@ -713,7 +768,9 @@ function FolderRowView({
   secretPath: string;
   onEdit: (folder: Of<"folder">) => void;
   onDelete: (folder: Of<"folder">) => void;
+  onCreateIn?: (folder: Of<"folder">, environment: string) => void;
 }) {
+  const overviewAnalytics = useOverviewAnalytics();
   const first = entries[0];
   const folderScopes = entries.map((entry) => ({
     environment: entry.environment,
@@ -810,6 +867,8 @@ function FolderRowView({
         data-recent={ctx.recent.includes(rowKey) || undefined}
         data-pending={ctx.pending?.[first.id]}
         className={styles.row}
+        onClick={followRowLink}
+        onAuxClick={followRowLink}
       >
         <SelectCell
           kind="folder"
@@ -836,6 +895,13 @@ function FolderRowView({
                   )
               }}
               className={styles.folderLink}
+              onClick={() =>
+                overviewAnalytics.interaction({
+                  action: "folder-navigation",
+                  source: "row",
+                  resourceType: "folder"
+                })
+              }
             >
               {first.name}
               <span
@@ -854,9 +920,25 @@ function FolderRowView({
           </div>
         </TableCell>
         {!ctx.single &&
-          ctx.columns.map((environment) => (
-            <StatusCell key={environment.value} status={presenceOf(entries, environment.value)} />
-          ))}
+          ctx.columns.map((environment) => {
+            const status = presenceOf(entries, environment.value);
+            return status === "missing" && onCreateIn ? (
+              <MissingFolderCell
+                key={environment.value}
+                environment={environment}
+                block={gate(
+                  ctx,
+                  ProjectPermissionSub.SecretFolders,
+                  ProjectPermissionActions.Create,
+                  { environment: environment.value, secretPath: first.path },
+                  "create folders here"
+                )}
+                onOpen={() => onCreateIn(first, environment.value)}
+              />
+            ) : (
+              <StatusCell key={environment.value} status={status} />
+            );
+          })}
         <TableActionsCell slots={ctx.narrow ? 1 : ROW_ACTION_SLOTS} onClick={stopRowClick}>
           <RowActions lazy folded={ctx.narrow} {...rowActions} />
         </TableActionsCell>
@@ -871,14 +953,15 @@ const environmentLabel = (slug: string) =>
 const sourceLabelOf = (entry: Of<"import">) =>
   `${environmentLabel(entry.source.environment)} ${entry.source.path}`;
 
-const secretCount = (count: number) => `${count} ${count === 1 ? "secret" : "secrets"}`;
+const secretCount = (count: number) =>
+  `${count.toLocaleString()} ${count === 1 ? "secret" : "secrets"}`;
 
 const replicationOf = (entry: Of<"import">, count?: number, single = false) => {
   const from = count === undefined ? "" : ` ${secretCount(count)} from ${sourceLabelOf(entry)}.`;
   if (entry.replicationRunning)
     return {
       tone: "neutral" as const,
-      icon: RefreshCwIcon,
+      loading: true,
       label: "Syncing",
       reason: `Replicating secrets from ${sourceLabelOf(entry)}.`
     };
@@ -894,16 +977,82 @@ const replicationOf = (entry: Of<"import">, count?: number, single = false) => {
     return {
       tone: "bad" as const,
       icon: TriangleAlertIcon,
-      label: "Failed",
+      label: "Sync failed",
+      short: "Failed",
       reason: `Replication failed ${when}. ${entry.replicationDetails ?? "No reason was recorded."} ${single ? "Resync to try again." : `Resync from the ${environmentLabel(entry.environment)} view.`}`
     };
   return {
     tone: "ok" as const,
     icon: RefreshCwIcon,
     label: "Synced",
+    count,
     reason: `Replicated ${when}.${from}`
   };
 };
+
+type FlagStatus = {
+  tone: "neutral" | "ok" | "warn" | "bad";
+  icon?: LucideIcon;
+  loading?: boolean;
+  label: string;
+  short?: string;
+  reason?: string;
+};
+
+function FlagText({ status }: { status: FlagStatus }) {
+  return (
+    <div className={styles.flagFit}>
+      <StatusText
+        size="sm"
+        tone={status.tone}
+        icon={status.icon}
+        loading={status.loading}
+        reason={status.reason}
+        className={styles.flagStatus}
+        data-label={status.short ? "long" : undefined}
+      >
+        {status.short ? (
+          <>
+            <span className={styles.flagLong}>{status.label}</span>
+            <span className={styles.flagShort}>{status.short}</span>
+          </>
+        ) : (
+          status.label
+        )}
+      </StatusText>
+    </div>
+  );
+}
+
+function CountText({
+  count,
+  reason,
+  status
+}: {
+  count?: number;
+  reason?: string;
+  status?: FlagStatus;
+}) {
+  return (
+    <StatusText
+      size="sm"
+      tone={status?.tone}
+      icon={status?.icon ?? ImportIcon}
+      className={styles.importCount}
+      loading={count === undefined}
+      reason={reason}
+    >
+      {count === undefined ? (
+        ""
+      ) : (
+        <span className={styles.importCountFit}>
+          <span className={styles.importCountNumber}>{count.toLocaleString()}</span>
+          <span>{`\u00a0${count === 1 ? "secret" : "secrets"}`}</span>
+        </span>
+      )}
+    </StatusText>
+  );
+}
 
 export type ImportSource = {
   secrets: (entry: Of<"import">) => Secret[];
@@ -912,43 +1061,86 @@ export type ImportSource = {
   ownKeys: (entry: Of<"import">) => Set<string>;
 };
 
-function ImportEnvCell({ entry, source }: { entry?: Of<"import">; source: ImportSource }) {
+type ImportRequests = NonNullable<RowContext["importRequests"]>[string];
+
+function ImportRequestsLink({
+  requests,
+  importPath
+}: {
+  requests: ImportRequests;
+  importPath: string;
+}) {
+  const label = `${requests.count} change request${requests.count === 1 ? "" : "s"} pending approval`;
+  return (
+    <Tooltip content={label}>
+      <Button
+        variant="ghost"
+        size="icon-row"
+        icon="inbox"
+        iconOnly
+        asChild
+        className={styles.importRequests}
+      >
+        <a href={requests.href} onClick={stopRowClick}>
+          {`${label} for secret import ${importPath}`}
+        </a>
+      </Button>
+    </Tooltip>
+  );
+}
+
+function ImportEnvCell({
+  entry,
+  source,
+  requests
+}: {
+  entry?: Of<"import">;
+  source: ImportSource;
+  requests?: ImportRequests;
+}) {
   if (!entry) return <StatusCell status="missing" />;
-  const status = (() => {
+  const status = ((): FlagStatus | { count?: number; reason?: string; synced?: FlagStatus } => {
     if (source.missing(entry))
       return {
-        tone: "warn" as const,
+        tone: "warn",
         icon: TriangleAlertIcon,
         label: "Source missing",
+        short: "Missing",
         reason: `${sourceLabelOf(entry)} no longer exists, so this import adds no secrets.`
       };
     if (entry.revoked)
       return {
-        tone: "neutral" as const,
+        tone: "warn",
         icon: BanIcon,
         label: "Revoked",
         reason: `${entry.sourceProjectName ?? "The source project"} revoked access to these secrets.`
       };
     const state = source.state(entry);
-    const total =
-      state === "loaded" && !entry.hasNestedImports ? source.secrets(entry).length : undefined;
-    // The backend counts a replication import from its source folder, which includes secrets still waiting on approval.
-    if (entry.replicated) return replicationOf(entry, total);
-    const count = entry.importedCount ?? total;
+    const names =
+      state === "loaded" ? new Set(source.secrets(entry).map((secret) => secret.name)) : undefined;
+    const total = names?.size;
+    if (entry.replicated) {
+      const replication = replicationOf(entry, total);
+      return replication.count === undefined
+        ? replication
+        : { count: replication.count, reason: replication.reason, synced: replication };
+    }
     if (state === "failed")
       return {
-        tone: "bad" as const,
+        tone: "bad",
         icon: TriangleAlertIcon,
-        label: "Unavailable",
+        label: "Can\u2019t load",
+        short: "Error",
         reason: "Couldn't load the secrets in this folder."
       };
-    if (entry.hasNestedImports)
-      return {
-        tone: "neutral" as const,
-        icon: FolderInputIcon,
-        label: "Nested imports",
-        reason: `${sourceLabelOf(entry)} also imports secrets from other folders.`
-      };
+    const ownKeys = names && source.ownKeys(entry);
+    const listed = names && [...names].filter((name) => !ownKeys?.has(name)).length;
+    // The backend count sees every override in this folder but not the value permission filter, and the listed
+    // count is the reverse, so each can only be too high.
+    const count =
+      listed !== undefined && entry.importedCount !== undefined
+        ? Math.min(listed, entry.importedCount)
+        : (listed ?? entry.importedCount);
     return {
       count,
       reason:
@@ -957,19 +1149,31 @@ function ImportEnvCell({ entry, source }: { entry?: Of<"import">; source: Import
           : `${secretCount(count)} from ${sourceLabelOf(entry)}.${total !== undefined && total > count ? ` ${total - count} overridden in this folder.` : ""}`
     };
   })();
+  const content =
+    "label" in status ? (
+      <FlagText status={status} />
+    ) : (
+      <CountText count={status.count} reason={status.reason} status={status.synced} />
+    );
   return (
     <TableCell className={styles.importCell}>
-      {"label" in status ? (
-        <StatusText size="sm" tone={status.tone} icon={status.icon} reason={status.reason}>
-          {status.label}
-        </StatusText>
+      {requests && !entry.revoked ? (
+        <div className={styles.importStatusLine}>
+          {content}
+          <ImportRequestsLink requests={requests} importPath={entry.source.path} />
+        </div>
       ) : (
-        <StatusText size="sm" loading={status.count === undefined} reason={status.reason}>
-          {status.count ?? ""}
-        </StatusText>
+        content
       )}
     </TableCell>
   );
+}
+
+const IMPORT_OVERRIDE_LABEL = "Overridden";
+
+function SourceKeyCell({ destinations }: { destinations: string[] }) {
+  if (!destinations.length) return <StatusCell status="missing" />;
+  return <StatusCell status="source" label={`Source for ${destinations.join(", ")}`} />;
 }
 
 function ImportedKeyCell({
@@ -988,14 +1192,63 @@ function ImportedKeyCell({
     return <StatusCell status="present" label="Imported into environment" />;
   return (
     <TableCell className={styles.importCell}>
-      <StatusText
-        size="sm"
-        reason={`${environmentLabel(entry.environment)} sets its own ${name}, so this value is not used there.`}
-      >
-        Overridden
-      </StatusText>
+      <FlagText
+        status={{
+          tone: "neutral",
+          icon: GitBranchIcon,
+          label: IMPORT_OVERRIDE_LABEL,
+          reason: `${environmentLabel(entry.environment)} sets its own ${name}, so this value is not used there.`
+        }}
+      />
     </TableCell>
   );
+}
+
+export const DUPLICATE_KEY_REASON =
+  "Another secret in this folder has the same key, so this value can't be shown.";
+
+function ImportedValue({
+  secret,
+  overriddenBy,
+  visible
+}: {
+  secret: Secret;
+  overriddenBy?: string;
+  visible: boolean;
+}) {
+  const blocked = ((): FlagStatus | undefined => {
+    if (overriddenBy)
+      return {
+        tone: "neutral",
+        icon: GitBranchIcon,
+        label: IMPORT_OVERRIDE_LABEL,
+        reason: `Using ${secret.name} from ${overriddenBy}.`
+      };
+    if (secret.value.status === "unreadable")
+      return {
+        tone: "neutral",
+        icon: LockIcon,
+        label: "No access",
+        reason: "You do not have access to view the current value."
+      };
+    if (secret.value.status === "failed")
+      return secret.value.message === DUPLICATE_KEY_REASON
+        ? {
+            tone: "warn",
+            icon: TriangleAlertIcon,
+            label: "Duplicate key",
+            reason: DUPLICATE_KEY_REASON
+          }
+        : {
+            tone: "bad",
+            icon: TriangleAlertIcon,
+            label: "Unavailable",
+            reason: secret.value.message
+          };
+    return undefined;
+  })();
+  if (!blocked) return <SecretValue secret={secret} visible={visible} />;
+  return <FlagText status={blocked} />;
 }
 
 const EMPTY_IMPORT_MESSAGES: Record<ScopeState, string> = {
@@ -1056,11 +1309,15 @@ export function ImportRow({
     if (!entry.replicated) return null;
     const status = replicationOf(entry, undefined, true);
     return (
-      <Tooltip content={status.reason}>
-        <span className={styles.hint} data-tone={status.tone === "bad" ? "bad" : undefined}>
-          <Icon icon={status.icon} label={`Replication ${status.label.toLowerCase()}`} />
-        </span>
-      </Tooltip>
+      <StatusText
+        size="sm"
+        tone={status.tone}
+        icon={status.icon}
+        loading={status.loading}
+        reason={status.reason}
+      >
+        {status.label}
+      </StatusText>
     );
   };
   const importGate = (entry: Of<"import">, action: ProjectPermissionActions, verb: string) =>
@@ -1111,7 +1368,17 @@ export function ImportRow({
     ) : undefined
   };
   const keys = expanded && !first.revoked ? source.secrets(first) : [];
-  const emptyMessage = keys.length === 0 ? EMPTY_IMPORT_MESSAGES[source.state(first)] : undefined;
+  const ownKeys = ctx.single && keys.length > 0 ? source.ownKeys(first) : new Set<string>();
+  const requests = ctx.single && !first.revoked ? ctx.importRequests?.[first.id] : undefined;
+  const pendingRequestsText = requests
+    ? `There ${requests.count === 1 ? "is 1 change request" : `are ${requests.count} change requests`} pending for this import.`
+    : "";
+  const isWaitingOnApproval =
+    Boolean(requests) && keys.length === 0 && source.state(first) === "loaded";
+  const emptyMessage =
+    keys.length === 0 && !isWaitingOnApproval
+      ? EMPTY_IMPORT_MESSAGES[source.state(first)]
+      : undefined;
   const entryAt = (environment: string) =>
     entries.find((entry) => entry.environment === environment);
   const readable = entries.filter((entry) => !entry.revoked);
@@ -1123,6 +1390,8 @@ export function ImportRow({
           )
         ]
       : [];
+  const sourceColumn =
+    !crossProject && first.source.path === first.path ? first.source.environment : undefined;
   const multiEmpty = readable.length
     ? EMPTY_IMPORT_MESSAGES[source.state(readable[0])]
     : "Access to this source was revoked, so its secrets are not shown.";
@@ -1152,31 +1421,68 @@ export function ImportRow({
               </span>
               {label}
               <RowStateBadges rowKey={rowKey} ctx={ctx} />
-              {ctx.single && first.revoked && (
+              {ctx.single && (first.revoked || first.replicated) && (
                 <span className={styles.push}>
-                  <Badge tone="bad">
-                    <Icon icon={XIcon} />
-                    Secret share revoked
-                  </Badge>
+                  {first.revoked && (
+                    <StatusText
+                      size="sm"
+                      tone="warn"
+                      icon={BanIcon}
+                      reason={`${first.sourceProjectName ?? "The source project"} revoked access to these secrets.`}
+                    >
+                      Revoked
+                    </StatusText>
+                  )}
+                  {replication(first)}
                 </span>
               )}
-              {ctx.single && <TableRowIndicators>{replication(first)}</TableRowIndicators>}
             </div>
           </TableCell>
           {!ctx.single &&
-            ctx.columns.map((environment) => (
-              <ImportEnvCell
-                key={environment.value}
-                entry={entryAt(environment.value)}
-                source={source}
-              />
-            ))}
+            ctx.columns.map((environment) => {
+              const entry = entryAt(environment.value);
+              return (
+                <ImportEnvCell
+                  key={environment.value}
+                  entry={entry}
+                  source={source}
+                  requests={entry && ctx.importRequests?.[entry.id]}
+                />
+              );
+            })}
           <TableActionsCell slots={ctx.narrow ? 1 : ROW_ACTION_SLOTS} onClick={stopRowClick}>
-            {ctx.single && <RowActions lazy {...rowActions} />}
+            {ctx.single && (
+              <TableRowActions>
+                {requests && (
+                  <ImportRequestsLink requests={requests} importPath={first.source.path} />
+                )}
+                <RowActions lazy {...rowActions} />
+              </TableRowActions>
+            )}
           </TableActionsCell>
         </TableRow>
       </RowContextMenu>
-      {ctx.single && expanded && !first.revoked && (
+      {requests && expanded && (
+        <TableRow className={styles.importedRow}>
+          <TableCell pin="start" selection divider={false} />
+          <TableCell colSpan={3} className={styles.importAlertCell}>
+            <Alert
+              tone="info"
+              title={isWaitingOnApproval ? "Waiting on approval" : "Pending approval"}
+              actions={
+                <Button variant="outline" size="xs" asChild>
+                  <a href={requests.href}>Review requests</a>
+                </Button>
+              }
+            >
+              {isWaitingOnApproval
+                ? `${pendingRequestsText} Its secrets appear here once it's approved.`
+                : pendingRequestsText}
+            </Alert>
+          </TableCell>
+        </TableRow>
+      )}
+      {ctx.single && expanded && !first.revoked && !isWaitingOnApproval && (
         <TableRow className={styles.nestedHead}>
           <TableCell pin="start" selection divider={false} />
           <TableCell pin="start" pinOffset="var(--cipher-size-row)" className={styles.nameCell}>
@@ -1192,10 +1498,18 @@ export function ImportRow({
           <TableRow key={secret.id} className={styles.importedRow}>
             <TableCell pin="start" selection divider={false} />
             <TableCell pin="start" pinOffset="var(--cipher-size-row)" className={styles.nameCell}>
-              <span className={styles.truncate}>{secret.name}</span>
+              <div className={styles.truncate}>{secret.name}</div>
             </TableCell>
             <TableCell colSpan={2} className={styles.valueCell}>
-              <SecretValue secret={secret} visible={revealAll} />
+              <ImportedValue
+                secret={secret}
+                overriddenBy={
+                  ownKeys.has(secret.name)
+                    ? `${environmentLabel(first.environment)} ${first.path}`
+                    : undefined
+                }
+                visible={revealAll}
+              />
             </TableCell>
           </TableRow>
         ))}
@@ -1220,16 +1534,25 @@ export function ImportRow({
           <TableRow key={name} className={styles.importedRow}>
             <TableCell pin="start" selection divider={false} />
             <TableCell pin="start" pinOffset="var(--cipher-size-row)" className={styles.nameCell}>
-              <span className={styles.truncate}>{name}</span>
+              <div className={styles.truncate}>{name}</div>
             </TableCell>
-            {ctx.columns.map((environment) => (
-              <ImportedKeyCell
-                key={environment.value}
-                entry={entryAt(environment.value)}
-                name={name}
-                source={source}
-              />
-            ))}
+            {ctx.columns.map((environment) =>
+              sourceColumn === environment.value && !entryAt(environment.value) ? (
+                <SourceKeyCell
+                  key={environment.value}
+                  destinations={readable
+                    .filter((entry) => source.secrets(entry).some((secret) => secret.name === name))
+                    .map((entry) => environmentLabel(entry.environment))}
+                />
+              ) : (
+                <ImportedKeyCell
+                  key={environment.value}
+                  entry={entryAt(environment.value)}
+                  name={name}
+                  source={source}
+                />
+              )
+            )}
             <TableActionsCell slots={ctx.narrow ? 1 : ROW_ACTION_SLOTS} />
           </TableRow>
         ))}

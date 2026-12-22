@@ -294,7 +294,9 @@ const envSchema = z
     REDIS_SENTINEL_MASTER_NAME: zpStr(
       z.string().optional().default("mymaster").describe("The name of the Redis master set monitored by Sentinel")
     ),
-    REDIS_SENTINEL_ENABLE_TLS: zodStrBool.optional().describe("Whether to use TLS/SSL for Redis Sentinel connection"),
+    REDIS_SENTINEL_ENABLE_TLS: zodStrBool
+      .optional()
+      .describe("Whether to use TLS/SSL for the connections to Redis Sentinel and to the Redis nodes it reports"),
     REDIS_SENTINEL_USERNAME: zpStr(z.string().optional().describe("Authentication username for Redis Sentinel")),
     REDIS_SENTINEL_PASSWORD: zpStr(z.string().optional().describe("Authentication password for Redis Sentinel")),
     REDIS_CLUSTER_HOSTS: zpStr(
@@ -849,7 +851,11 @@ const envSchema = z
     TNS_ADMIN: zpStr(z.string().optional()),
 
     /* INTERNAL ----------------------------------------------------------------------------- */
-    INTERNAL_REGION: zpStr(z.enum(["us", "eu"]).optional())
+    INTERNAL_REGION: zpStr(z.enum(["us", "eu"]).optional()),
+    // Strictly internal. Infrastructure Management is not yet advertised or recommended to the
+    // public: leave this off on every instance outside Infisical's own testing. While off, the
+    // product is hidden in the UI and no Infrastructure Management project can be created.
+    INTERNAL_INFRA_MANAGEMENT_ENABLED: zodStrBool.default("false")
   })
   .refine(
     (data) => Boolean(data.REDIS_URL) || Boolean(data.REDIS_SENTINEL_HOSTS) || Boolean(data.REDIS_CLUSTER_HOSTS),

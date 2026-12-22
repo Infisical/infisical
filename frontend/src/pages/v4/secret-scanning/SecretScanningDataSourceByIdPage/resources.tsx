@@ -70,6 +70,7 @@ import { errorMessage, failed, toast } from "../../access/toast";
 import { AccessRestricted, projectPermission, RESTRICTED } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { usePageSize } from "../../components/use-page-size";
+import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 
@@ -282,7 +283,7 @@ export const ResourcesTab = ({ dataSource }: { dataSource: TSecretScanningDataSo
   const [addingAll, setAddingAll] = useState(false);
   const [removing, setRemoving] = useState<TSecretScanningResourceWithDetails>();
   const [pending, setPending] = useState(false);
-  const { data, isPending } = scanning.useResourcesWithDetails(
+  const { data, isPending, isPlaceholderData } = scanning.useResourcesWithDetails(
     {
       dataSourceId: dataSource.id,
       type: dataSource.type,
@@ -294,6 +295,7 @@ export const ResourcesTab = ({ dataSource }: { dataSource: TSecretScanningDataSo
     },
     { enabled: canRead, refetchInterval: 30000 }
   );
+  const searchPending = useSearchPending(debounced, isPlaceholderData);
   const triggerScan = scanning.useTriggerScan();
   const removeResource = scanning.useRemoveResource();
   const addAllResources = scanning.useAddAllResources();
@@ -344,7 +346,6 @@ export const ResourcesTab = ({ dataSource }: { dataSource: TSecretScanningDataSo
             params: { orgId, type: dataSource.type, dataSourceId: dataSource.id },
             search: { resourceId: row.id }
           }}
-          chevron={false}
         >
           <code>{row.name}</code>
         </RowLink>
@@ -402,6 +403,12 @@ export const ResourcesTab = ({ dataSource }: { dataSource: TSecretScanningDataSo
             placeholder={`Search ${resource.pluralNoun}...`}
             slashShortcut
             value={query}
+            pending={searchPending.search}
+            onClear={() => {
+              setQuery("");
+              setPage(1);
+            }}
+            clearLabel="Clear search"
             onChange={(event) => {
               setQuery(event.target.value);
               setPage(1);
@@ -442,6 +449,7 @@ export const ResourcesTab = ({ dataSource }: { dataSource: TSecretScanningDataSo
         rows={rows}
         columns={columns}
         loading={isPending}
+        refreshing={searchPending.results}
         loadingRows={3}
         getRowId={(row) => row.id}
         rowLabel={(row) => row.name}

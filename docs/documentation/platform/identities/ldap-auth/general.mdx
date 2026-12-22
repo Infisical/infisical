@@ -71,7 +71,7 @@ To create and manage LDAP auth templates, see our [Machine Identity Auth Templat
     <Step title="Authenticating with the identity">
       After configuring LDAP auth for your identity, you can authenticate with the identity and obtain an access token using your LDAP credentials.
 
-      ```bash
+      ```bash inline
         curl --request POST \
           --url https://app.infisical.com/api/v1/auth/ldap-auth/login \
           --header 'Content-Type: application/json' \
@@ -88,7 +88,7 @@ To create and manage LDAP auth templates, see our [Machine Identity Auth Templat
 
       If successful, you'll receive an access token in the response body.
 
-      ```json
+      ```json inline
       {
         "accessToken": "your-access-token",
         "expiresIn": 2592000,

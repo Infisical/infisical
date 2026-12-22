@@ -7,6 +7,7 @@ import { ReadFrom, TReadOptions } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { InMemoryTransactionRunner } from "@app/domains/lib/transactions/testing/in-memory-transaction-runner";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
+import { InstanceType } from "@app/domains/platform/license/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import {
   actorContext,
@@ -52,6 +53,7 @@ const arrange = async ({
 } = {}) => {
   const accessControl = buildAccessControl();
   const licenseService = new FakeLicenseService();
+  if (!isCloud) licenseService.instance = { ...licenseService.instance, instanceType: InstanceType.OnPrem };
   const { organizationStore, orgPermissionService } = buildOrganizations({ ...accessControl, licenseService });
   const org = actorOrg();
   organizationStore.add(org);
@@ -74,7 +76,7 @@ const arrange = async ({
     },
     (locks) => ({ projectTemplateStore: store, locks })
   );
-  const service = new ProjectTemplateService(orgPermissionService, licenseService, store, runner, isCloud);
+  const service = new ProjectTemplateService(orgPermissionService, licenseService, store, runner);
   const actor = actorContext({ principal: userPrincipal({ id: userId }), org });
 
   const ada = { membershipId: randomUUID(), username: "ada@example.com" };

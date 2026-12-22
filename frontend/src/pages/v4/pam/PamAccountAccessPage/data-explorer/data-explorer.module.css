@@ -133,3 +133,25 @@
 .tabularNums {
   font-variant-numeric: tabular-nums;
 }
+.aiPrompt {
+  width: calc(var(--cipher-size-popover) * 1.5);
+}
+.aiPromptRow {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--cipher-space-8);
+}
+.aiPromptRow > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.aiSetup {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--cipher-space-8);
+  width: var(--cipher-size-popover);
+}
+.fixReview {
+  padding: var(--cipher-space-12) var(--cipher-space-12) 0;
+}

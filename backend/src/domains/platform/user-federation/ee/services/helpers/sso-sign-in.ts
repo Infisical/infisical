@@ -30,6 +30,7 @@ export type TSsoSignInStart = {
   account: TExternalAccount;
   organization: Organization;
   isIdpAuthoritative: boolean;
+  trustsSsoEmails: boolean;
 };
 
 type TSignInWithExternalAccountInput = Parameters<TFederatedAccountService["signInWithExternalAccount"]>[0];
@@ -101,7 +102,8 @@ export class SsoSignInFlow {
     private readonly organizationsService: TOrganizationsService,
     private readonly orgSsoSettingsStore: Pick<TOrgSsoSettingsStore, "findByOrgId">,
     private readonly orgUserMembershipService: TOrgUserMembershipService,
-    private readonly usageMeteringService: TUsageMeteringService
+    private readonly usageMeteringService: TUsageMeteringService,
+    private readonly config: { isCloud: boolean }
   ) {}
 
   async begin({
@@ -143,7 +145,8 @@ export class SsoSignInFlow {
       sanitizedEmail,
       account,
       organization,
-      isIdpAuthoritative: isIdpAuthoritativeForDomain({ isAuthEnforced: ssoSettings.isSsoEnforced, domainOwned })
+      isIdpAuthoritative: isIdpAuthoritativeForDomain({ isAuthEnforced: ssoSettings.isSsoEnforced, domainOwned }),
+      trustsSsoEmails: ssoSettings.trustsSsoEmails(!this.config.isCloud)
     };
   }
 

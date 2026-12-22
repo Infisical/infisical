@@ -25,6 +25,7 @@ import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useParams } from "@tanstack/react-router";
 
 import { KmipUpgradeIntent } from "@app/components/license/UpgradeGate/capability-upgrade-intents";
+import { PageTitle } from "@app/components/PageTitle";
 import {
   ProjectPermissionKmipActions,
   ProjectPermissionSub
@@ -41,6 +42,7 @@ import { useOrgId, useProjectPermission } from "../../access/permissions";
 import { failed, saved } from "../../access/toast";
 import { AccessRestricted, projectPermission, RESTRICTED } from "../../access/ui";
 import { usePageSize } from "../../components/use-page-size";
+import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
 import { UpgradeGate } from "../../license";
 import { KmipCertificateDialog } from "./certificate-dialog";
@@ -57,9 +59,9 @@ type Overlay =
   | { kind: "delete"; client: TKmipClient }
   | { kind: "upgrade" };
 
-export const KmipPage = () => {
+const KmipPageContent = () => {
   const { projectId } = useParams({
-    from: "/v4/organizations/$orgId/projects/kms/$projectId/kmip"
+    from: "/organizations/$orgId/projects/kms/$projectId/kmip"
   });
   const orgId = useOrgId();
   const kmip = useV4Adapter("kmip");
@@ -76,7 +78,7 @@ export const KmipPage = () => {
     ProjectPermissionKmipActions.ReadClients,
     ProjectPermissionSub.Kmip
   );
-  const { data, isPending, error } = kmip.useClients({
+  const { data, isPending, error, isPlaceholderData } = kmip.useClients({
     projectId: canRead ? projectId : "",
     offset: (page - 1) * perPage,
     limit: perPage,
@@ -84,6 +86,7 @@ export const KmipPage = () => {
     orderBy: KmipClientOrderBy.Name,
     orderDirection: direction === "asc" ? OrderByDirection.ASC : OrderByDirection.DESC
   });
+  const searchPending = useSearchPending(debouncedSearch, isPlaceholderData);
   const clients = data?.kmipClients ?? [];
   const totalCount = data?.totalCount ?? 0;
 
@@ -179,6 +182,12 @@ export const KmipPage = () => {
               placeholder="Search KMIP clients by name"
               slashShortcut
               value={search}
+              pending={searchPending.search}
+              onClear={() => {
+                setSearch("");
+                setPage(1);
+              }}
+              clearLabel="Clear search"
               onChange={(event) => {
                 setSearch(event.target.value);
                 setPage(1);
@@ -189,6 +198,7 @@ export const KmipPage = () => {
               rows={clients}
               columns={columns}
               loading={isPending && !error}
+              refreshing={searchPending.results}
               getRowId={(client) => client.id}
               rowLabel={(client) => client.name}
               sort={{ columnId: "name", direction }}
@@ -315,3 +325,10 @@ export const KmipPage = () => {
     </TooltipProvider>
   );
 };
+
+export const KmipPage = () => (
+  <>
+    <PageTitle title="KMIP" />
+    <KmipPageContent />
+  </>
+);

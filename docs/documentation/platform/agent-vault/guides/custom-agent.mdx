@@ -5,6 +5,7 @@ description: "Launch your custom agent with Agent Vault so it can call HTTP APIs
 ---
 
 import SeparateMachinesNote from "/snippets/agent-vault/SeparateMachinesNote.mdx";
+import { Tip } from "/snippets/Tip.jsx";
 
 If you have a custom agent harness that you start from code rather than a CLI, you can connect it to Agent Vault via the Infisical API. The agent's HTTP client sends each request through an Agent Vault [proxy](/documentation/platform/agent-vault/proxies) with a [session](/documentation/platform/agent-vault/sessions) token, and the proxy attaches the real credential before forwarding the request to the API or MCP server.
 
@@ -45,7 +46,7 @@ Finally, create a session. The session token is the only credential your agent h
 
 <Steps>
   <Step>
-    In the same project, go to **Sessions** and select **Create Session**.
+    In the same project, go to **My resources** > **Services** and select **Create session**.
   </Step>
   <Step>
     Pick your access bundle, set a duration under **Expires**, then select **Create Session**.
@@ -63,13 +64,13 @@ Finally, create a session. The session token is the only credential your agent h
 
 The proxy decrypts each HTTPS request to attach the credential, so the agent has to trust the proxy's certificate authority. On the agent's machine, download the certificate from the proxy:
 
-```bash
+```bash inline
 curl -fsS http://<proxy-host>:17323/_agent-vault/ca | jq -er .certificate > ca.pem
 ```
 
 The certificate travels over plain HTTP, so check that it came from your proxy before you trust it. Print its fingerprint:
 
-```bash
+```bash inline
 openssl x509 -in ca.pem -noout -fingerprint -sha256
 ```
 
@@ -88,7 +89,7 @@ Delete the real API keys from the agent's code and configuration. Most SDKs refu
 
 Set the proxy and the certificate in the agent's HTTP client. The proxy URL has the session token as its password:
 
-```text
+```text inline
 http://x-agent-vault:<session-token>@<proxy-host>:17323
 ```
 
@@ -96,7 +97,7 @@ http://x-agent-vault:<session-token>@<proxy-host>:17323
   <Tab title="Environment variables">
     Most HTTP clients read the proxy and the certificate from environment variables, so if you set these variables for the agent's process, you don't need to change its code:
 
-    ```bash
+    ```bash inline
     export HTTPS_PROXY=http://x-agent-vault:<session-token>@<proxy-host>:17323
     export HTTP_PROXY=http://x-agent-vault:<session-token>@<proxy-host>:17323
     export NO_PROXY=localhost,127.0.0.1
@@ -113,7 +114,7 @@ http://x-agent-vault:<session-token>@<proxy-host>:17323
   <Tab title="Python">
     With the Anthropic SDK, pass a `DefaultHttpxClient` with the proxy and the certificate. The OpenAI SDK takes the same client, as `openai.DefaultHttpxClient`:
 
-    ```python
+    ```python inline
     import ssl
 
     import anthropic
@@ -131,7 +132,7 @@ http://x-agent-vault:<session-token>@<proxy-host>:17323
 
     With [`requests`](https://requests.readthedocs.io/), set the proxy and the certificate on a session:
 
-    ```python
+    ```python inline
     import requests
 
     PROXY_URL = "http://x-agent-vault:<session-token>@<proxy-host>:17323"
@@ -146,7 +147,7 @@ http://x-agent-vault:<session-token>@<proxy-host>:17323
   <Tab title="Node.js">
     With [`undici`](https://undici.nodejs.org/), pass a `ProxyAgent` as the dispatcher:
 
-    ```javascript
+    ```javascript inline
     import { readFileSync } from "node:fs";
     import { rootCertificates } from "node:tls";
     import { ProxyAgent, fetch } from "undici";
@@ -166,7 +167,7 @@ http://x-agent-vault:<session-token>@<proxy-host>:17323
   <Tab title="Go">
     Set the proxy and the certificate on the `http.Transport`:
 
-    ```go
+    ```go inline
     caPEM, err := os.ReadFile("/path/to/ca.pem")
     if err != nil {
         log.Fatal(err)
@@ -236,11 +237,11 @@ To replace sessions automatically, such as for a process that runs for days, cre
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Create a session" icon="plus" href="/documentation/platform/agent-vault/create-a-session">
     Create a session for each agent run from your own code.
   </Card>
   <Card title="Services" icon="plug" href="/documentation/platform/agent-vault/services">
     Limit the methods and paths an agent can use, and replace placeholders with real values.
   </Card>
-</CardGroup>
+</Columns>

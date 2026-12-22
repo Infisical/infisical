@@ -2,7 +2,7 @@ import { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { Role, TRoleChanges, TRoleService } from "@app/domains/platform/access-control/ce/module";
-import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
+import { PlanFeature, ResourceLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   isCustomProjectRole,
   ProjectPermissionActions,
@@ -94,7 +94,29 @@ export class ProjectRoleService implements TProjectRoleService {
       actor,
       "Failed to create custom role due to plan RBAC restriction. Upgrade to Infisical Enterprise plan to create custom roles."
     );
-    return customView(await this.roleService.createRole({ owner: { projectId }, name, slug, description, rules }));
+    const limits = await this.licenseService.getResourceLimits(actor.org.id);
+    return customView(
+      await this.roleService.createRole({
+        owner: { projectId },
+        name,
+        slug,
+        description,
+        rules,
+        countCap:
+          limits.max(ResourceLimit.ProjectRolesPerProject) === null
+            ? undefined
+            : {
+                counting: { projectId },
+                assertWithin: (used) =>
+                  limits.assertWithin({
+                    limit: ResourceLimit.ProjectRolesPerProject,
+                    used,
+                    describe: (max) =>
+                      `This project already has the maximum of ${max} custom roles. Delete roles you no longer use before creating another.`
+                  })
+              }
+      })
+    );
   }
 
   async updateRole({ actor, projectId, roleId, changes }: TUpdateProjectRoleInput) {

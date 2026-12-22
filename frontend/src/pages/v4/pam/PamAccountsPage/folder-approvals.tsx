@@ -53,11 +53,13 @@ import {
 import { ConfirmAction } from "./confirm-action";
 import { FolderAlerts } from "./folder-alerts";
 import { usePamDirectory } from "./members";
+import { SlackApproversCard, type TSlackApproversDraft } from "./slack-approvers";
 
 type Approver = { type: PamApproverType; id: string };
 type ApproverRow = Approver & { name: string; subtitle?: string };
 
 const TABLE_PREFERENCE = "pamFolderAccessRequestsTable";
+const MAX_SLACK_MATCH_APPROVERS = 50;
 const approverKey = ({ type, id }: Approver) => `${type}:${id}`;
 
 const EVENT_LABELS: Record<PamNotificationEvent, string> = {
@@ -241,6 +243,17 @@ const LegacyNotifications = ({
   </Card>
 );
 
+const breakGlassBadge = (request: TPamAccessRequest) =>
+  request.isBreakGlass ? (
+    <Badge
+      reason={request.bypassReason ? `Reason: "${request.bypassReason}"` : undefined}
+      tone="bad"
+      icon="shield"
+    >
+      Break-glass
+    </Badge>
+  ) : undefined;
+
 const FolderRequests = ({ folderId, canRevoke }: { folderId: string; canRevoke: boolean }) => {
   const pam = useV4Adapter("pam");
   const pamAccess = useV4Adapter("pamAccess");
@@ -303,7 +316,7 @@ const FolderRequests = ({ folderId, canRevoke }: { folderId: string; canRevoke: 
     {
       id: "status",
       header: "Status",
-      width: 176,
+      width: 248,
       valign: "top",
       render: (request) => {
         const info = requestStatus(request);
@@ -315,27 +328,15 @@ const FolderRequests = ({ folderId, canRevoke }: { folderId: string; canRevoke: 
             {info.label}
           </StatusText>
         );
-        return (
-          <Stack gap={4}>
-            {request.autoApprovedAt ? (
-              <Tooltip content={`Approved by the rule "${rule?.name ?? "auto-approval"}"`}>
-                {label}
-              </Tooltip>
-            ) : (
-              label
-            )}
-            {request.isBreakGlass && (
-              <Badge
-                reason={request.bypassReason ? `Reason: "${request.bypassReason}"` : undefined}
-                tone="bad"
-                icon="shield"
-              >
-                Break-glass
-              </Badge>
-            )}
-          </Stack>
+        return request.autoApprovedAt ? (
+          <Tooltip content={`Approved by the rule "${rule?.name ?? "auto-approval"}"`}>
+            {label}
+          </Tooltip>
+        ) : (
+          label
         );
-      }
+      },
+      badges: breakGlassBadge
     },
     ...(canRevoke
       ? [
@@ -465,16 +466,19 @@ type Draft = {
   notifications: TPamNotificationConfig[];
   autoApproval: TAutoApprovalDraft;
   emailApprovers: boolean;
+  slackApprovers: TSlackApproversDraft;
 };
 
 const draftChanges = (draft: Draft, current: Draft) => ({
   emailApprovers: draft.emailApprovers !== current.emailApprovers,
+  slackApprovers: JSON.stringify(draft.slackApprovers) !== JSON.stringify(current.slackApprovers),
   notifications: JSON.stringify(draft.notifications) !== JSON.stringify(current.notifications),
   autoApproval:
     serializeAutoApprovalDraft(draft.autoApproval) !==
     serializeAutoApprovalDraft(current.autoApproval),
   any:
     draft.emailApprovers !== current.emailApprovers ||
+    JSON.stringify(draft.slackApprovers) !== JSON.stringify(current.slackApprovers) ||
     JSON.stringify(draft.approvers) !== JSON.stringify(current.approvers) ||
     JSON.stringify(draft.breakGlass) !== JSON.stringify(current.breakGlass) ||
     JSON.stringify(draft.notifications) !== JSON.stringify(current.notifications) ||
@@ -488,6 +492,7 @@ const ApprovalsEditor = ({
   canRevoke,
   initialDraft: savedState,
   slugById,
+  savedSlackIntegration,
   onDirtyChange,
   onOpenAlert
 }: {
@@ -496,6 +501,7 @@ const ApprovalsEditor = ({
   canRevoke: boolean;
   initialDraft: Draft;
   slugById: Record<string, string>;
+  savedSlackIntegration?: { id: string; slug: string };
   onDirtyChange: (dirty: boolean) => void;
   onOpenAlert: (alert?: TAlert) => void;
 }) => {
@@ -512,7 +518,9 @@ const ApprovalsEditor = ({
   const bodyRef = useRef<HTMLDivElement>(null);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string>();
-  const { approvers, breakGlass, notifications, autoApproval, emailApprovers } = draft;
+  const [slackError, setSlackError] = useState<string>();
+  const { approvers, breakGlass, notifications, autoApproval, emailApprovers, slackApprovers } =
+    draft;
   const changes = draftChanges(draft, savedState);
   const dirty = changes.any;
 
@@ -530,7 +538,14 @@ const ApprovalsEditor = ({
     commit(savedState);
     setShowErrors(false);
     setFormError(undefined);
+    setSlackError(undefined);
   };
+
+  const { data: slackMatches } = pamAccess.useSlackApproverMatches({
+    folderId,
+    workflowIntegrationId: slackApprovers.enabled ? slackApprovers.workflowIntegrationId : null,
+    approvers: approvers.slice(0, MAX_SLACK_MATCH_APPROVERS)
+  });
 
   const memberUserIds = new Set(
     (folderMembers?.users ?? []).flatMap(({ userId }) => (userId ? [userId] : []))
@@ -557,12 +572,24 @@ const ApprovalsEditor = ({
       }
       return { ...approver, name: directory.groupMap.get(approver.id) ?? approver.id };
     });
+  const approverName = ({ type, id }: Approver) =>
+    (type === PamApproverType.User
+      ? directory.userMap.get(id)?.name
+      : directory.groupMap.get(id)) ?? id;
   const without = (list: Approver[], target: Approver) =>
     list.filter((entry) => approverKey(entry) !== approverKey(target));
 
   const save = async () => {
     if (breakGlass.length > 0 && approvers.length === 0 && autoApproval.rules.length === 0) {
       setFormError("Break-glass users need approvers or auto-approval rules to skip.");
+      return;
+    }
+    if (slackApprovers.enabled && !slackApprovers.workflowIntegrationId) {
+      setSlackError("Select a Slack integration.");
+      setFormError(undefined);
+      requestAnimationFrame(() =>
+        bodyRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
+      );
       return;
     }
     if (autoApproval.rules.some((rule) => !isRuleComplete(rule, catalog?.connections))) {
@@ -582,7 +609,15 @@ const ApprovalsEditor = ({
         breakGlassUsers: breakGlass,
         ...(changes.emailApprovers ? { emailApproversOnRequest: emailApprovers } : {}),
         notificationConfigs: changes.notifications ? notifications : undefined,
-        autoApproval: changes.autoApproval ? toAutoApprovalConfig(autoApproval) : undefined
+        autoApproval: changes.autoApproval ? toAutoApprovalConfig(autoApproval) : undefined,
+        slackApprovers: changes.slackApprovers
+          ? {
+              workflowIntegrationId: slackApprovers.enabled
+                ? slackApprovers.workflowIntegrationId
+                : null,
+              allowDecisions: slackApprovers.allowDecisions
+            }
+          : undefined
       });
       onDirtyChange(false);
       saved("Approval configuration saved");
@@ -627,6 +662,20 @@ const ApprovalsEditor = ({
             checked={emailApprovers}
             disabled={saving}
             onChange={(checked) => change({ emailApprovers: checked })}
+          />
+          <SlackApproversCard
+            draft={slackApprovers}
+            matches={slackApprovers.enabled ? slackMatches : undefined}
+            approverName={approverName}
+            isEmailOn={emailApprovers}
+            dirty={dirty}
+            disabled={saving}
+            error={slackError}
+            savedIntegration={savedSlackIntegration}
+            onChange={(next) => {
+              if (next.workflowIntegrationId || !next.enabled) setSlackError(undefined);
+              change({ slackApprovers: next });
+            }}
           />
           <ApproverCard
             title="Break-glass users"
@@ -710,8 +759,14 @@ export const FolderApprovals = ({
       ({ workflowIntegrationId, channels, events }) => ({ workflowIntegrationId, channels, events })
     ),
     autoApproval: toAutoApprovalDraft(config.autoApproval),
-    emailApprovers: config.emailApproversOnRequest ?? true
+    emailApprovers: config.emailApproversOnRequest ?? true,
+    slackApprovers: {
+      enabled: Boolean(config.slackApprovers?.workflowIntegrationId),
+      workflowIntegrationId: config.slackApprovers?.workflowIntegrationId ?? null,
+      allowDecisions: config.slackApprovers?.allowDecisions ?? false
+    }
   };
+  const savedSlack = config.slackApprovers;
   return (
     <ApprovalsEditor
       key={JSON.stringify(stored)}
@@ -725,6 +780,11 @@ export const FolderApprovals = ({
           entry.integrationSlug
         ])
       )}
+      savedSlackIntegration={
+        savedSlack?.workflowIntegrationId && savedSlack.integrationSlug
+          ? { id: savedSlack.workflowIntegrationId, slug: savedSlack.integrationSlug }
+          : undefined
+      }
       onDirtyChange={onDirtyChange}
       onOpenAlert={onOpenAlert}
     />

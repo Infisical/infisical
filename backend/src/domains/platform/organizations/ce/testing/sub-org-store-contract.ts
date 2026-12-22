@@ -44,6 +44,20 @@ export const describeSubOrgStoreContract = (name: string, setup: () => Promise<T
       return { ...fixture, rootOrgId, subOrg };
     };
 
+    test("should count the sub-orgs of the root only", async () => {
+      // Setup
+      const { subOrgStore, newRootOrg, rootOrgId, subOrg } = await arrange();
+      await subOrg("Alpha");
+      await subOrg("Beta");
+      await subOrg("Echo", await newRootOrg());
+
+      // Action
+      const count = await subOrgStore.countInRoot(rootOrgId);
+
+      // Assert
+      expect(count).toBe(2);
+    });
+
     test("should list only the given sub-orgs of the root, counting before it pages", async () => {
       // Setup
       const { subOrgStore, newRootOrg, rootOrgId, subOrg } = await arrange();
@@ -99,6 +113,34 @@ export const describeSubOrgStoreContract = (name: string, setup: () => Promise<T
 
       // Assert
       expect(found).toMatchObject({ totalCount: 1, subOrgs: [{ id: platform.id }] });
+    });
+
+    test("should find a sub-org by slug at any depth under its root and nowhere else", async () => {
+      // Setup
+      const { subOrgStore, organizationStore, newRootOrg, rootOrgId, subOrg } = await arrange();
+      const team = await subOrg("Team");
+      const nested = await organizationStore.insert(
+        Organization.createSubOrganization({
+          id: randomUUID(),
+          name: "Nested",
+          slug: `nested-${randomUUID().slice(0, 8)}`,
+          rootOrgId,
+          parentOrgId: team.id
+        })
+      );
+      const otherRoot = await newRootOrg();
+
+      // Action
+      const found = await Promise.all([
+        subOrgStore.findInRootBySlug({ rootOrgId, slug: team.slug }),
+        subOrgStore.findInRootBySlug({ rootOrgId, slug: nested.slug }),
+        subOrgStore.findInRootBySlug({ rootOrgId: otherRoot, slug: team.slug }),
+        subOrgStore.findInRootBySlug({ rootOrgId, slug: "missing" })
+      ]);
+
+      // Assert
+      expect(found.map((org) => org?.id ?? null)).toEqual([team.id, nested.id, null, null]);
+      expect(found[1]).toMatchObject({ rootOrgId, parentOrgId: team.id });
     });
   });
 };

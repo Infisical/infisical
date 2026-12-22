@@ -1,7 +1,7 @@
 import { SimpleAuthenticationDetailsProvider } from "oci-common";
 import { z } from "zod";
 
-import { TOCIConnection } from "@app/ee/services/app-connections/oci";
+import { TOCIConnection } from "@app/domains/domains";
 
 import { CreateOCIVaultSyncSchema, OCIVaultSyncListItemSchema, OCIVaultSyncSchema } from "./oci-vault-sync-schemas";
 

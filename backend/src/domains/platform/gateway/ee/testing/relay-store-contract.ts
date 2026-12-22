@@ -9,15 +9,24 @@ import { InMemoryRelayStore } from "./in-memory-relay-store";
 export type TRelayStoreFixture = {
   relayStore: TRelayStore;
   newOrg: () => Promise<string>;
+  newSubOrg: (rootOrgId: string) => Promise<string>;
   // A machine identity in the org, for the legacy identity-bound relays.
   newIdentity: (orgId: string) => Promise<string>;
 };
 
-export const inMemoryRelayStoreFixture = async (): Promise<TRelayStoreFixture> => ({
-  relayStore: new InMemoryRelayStore(),
-  newOrg: async () => randomUUID(),
-  newIdentity: async () => randomUUID()
-});
+export const inMemoryRelayStoreFixture = async (): Promise<TRelayStoreFixture> => {
+  const relayStore = new InMemoryRelayStore();
+  return {
+    relayStore,
+    newOrg: async () => randomUUID(),
+    newSubOrg: async (rootOrgId) => {
+      const id = randomUUID();
+      relayStore.seedSubOrganization(id, rootOrgId);
+      return id;
+    },
+    newIdentity: async () => randomUUID()
+  };
+};
 
 const HOUR = Relay.HEARTBEAT_STALE_AFTER_MS;
 const ago = (ms: number) => new Date(Date.now() - ms);
@@ -34,6 +43,22 @@ export const describeRelayStoreContract = (name: string, setup: () => Promise<TR
       await relayStore.insert(relay);
       return relay;
     };
+
+    test("should count the org relays of the root org and its sub-orgs, not instance or other orgs' relays", async () => {
+      // Setup
+      const { relayStore, newOrg, newSubOrg } = await setup();
+      const rootOrgId = await newOrg();
+      await insertRelay(relayStore, { orgId: rootOrgId });
+      await insertRelay(relayStore, { orgId: await newSubOrg(rootOrgId) });
+      await insertRelay(relayStore, { orgId: await newOrg() });
+      await insertRelay(relayStore, { orgId: null });
+
+      // Action
+      const count = await relayStore.countInOrgTree(rootOrgId);
+
+      // Assert
+      expect(count).toBe(2);
+    });
 
     test("should insert a relay and read every column back", async () => {
       // Setup

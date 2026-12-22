@@ -1,5 +1,11 @@
-import { AccessScope } from "@app/db/schemas";
-import { Actor, TGroupMemberKind, TPrincipalActor, TPrivilegeHolderKind } from "@app/domains/lib/actor-context";
+import { AccessScope, TMemberships } from "@app/db/schemas";
+import {
+  Actor,
+  TGroupMemberKind,
+  TPrincipalActor,
+  TPrincipalActorKind,
+  TPrivilegeHolderKind
+} from "@app/domains/lib/actor-context";
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { TStoreLocks, TTransaction } from "@app/domains/lib/transactions";
 import { OrderByDirection } from "@app/lib/types";
@@ -100,6 +106,8 @@ export type TRoleStore = {
   listByProjects(projectIds: string[], options?: TReadOptions): Promise<Role[]>;
   // Any scope.
   countAssignments(roleId: string, options?: TReadOptions): Promise<number>;
+  countOrgRolesInOrgTree(rootOrgId: string, options?: TReadOptions): Promise<number>;
+  countProjectRoles(projectId: string, options?: TReadOptions): Promise<number>;
   // insert and save refuse a slug the owner already uses. delete refuses a role still referenced.
   insert(role: Role): Promise<Role>;
   save(role: Role): Promise<Role>;
@@ -166,6 +174,27 @@ export type TMembershipStore = {
     input: { orgId: string; userIds: string[]; identityIds: string[] },
     options?: TReadOptions
   ): Promise<{ userIds: Set<string>; identityIds: Set<string> }>;
+  // Every identity findActorsWithActiveOrgAccess would return for the org.
+  listIdentitiesWithActiveOrgAccess(orgId: string, options?: TReadOptions): Promise<Set<string>>;
+  // Identities with a row of their own in the scope, active or not and whatever its roles; groups don't count. With
+  // identityIds, only those of them.
+  listDirectIdentityIds(
+    scope: TMembershipScope,
+    filter: { identityIds?: string[] },
+    options?: TReadOptions
+  ): Promise<Set<string>>;
+  // Distinct identities with an active row in any of these projects, their own or one held by a group they are in.
+  countIdentitiesInProjects(projectIds: string[], options?: TReadOptions): Promise<number>;
+  // Every identity membership in the scope with every role, in assignment order; memberships without a role included.
+  listScopeIdentityMemberships(
+    query: TIdentityMembershipScopeQuery,
+    options?: TReadOptions
+  ): Promise<TIdentityMembershipDetail[]>;
+  // The org rows of these identities in these orgs that have a login stamped.
+  listIdentityOrgLogins(
+    input: { orgIds: string[]; identityIds: string[] },
+    options?: TReadOptions
+  ): Promise<TIdentityOrgLogin[]>;
   // Of these users, those whose org row with status accepted or unset is active: their own such row decides, and
   // without one any active such group row does. Pass a page of ids, not an unbounded list.
   findUsersWithActiveOrgMembership(
@@ -214,6 +243,16 @@ export type TMembershipStore = {
   pageAcceptedUserMemberIds(input: TUserIdPage & { orgId: string }, options?: TReadOptions): Promise<string[]>;
   // How many of these orgs the user holds an accepted, active org row of its own in.
   countAcceptedUserOrgs(input: { userId: string; orgIds: string[] }, options?: TReadOptions): Promise<number>;
+  // Per scope, the users and groups in it now. A user needs its own active, accepted org row and, at a project, its own
+  // project row or a project row of a group it is in (isPending is not read). A group needs to be the org's own at the
+  // org scope, or hold a project row at a project. Roles, temporary access and project deletion are not read. One entry
+  // per scope, in order.
+  findPrincipalsInScopes(scopes: TPrincipalScope[], options?: TReadOptions): Promise<TPrincipalReach[]>;
+  // The users' own org rows in the org, whatever their status or active flag. Groups are not followed.
+  findOwnUserOrgMemberships(
+    input: { orgId: string; userIds: string[] },
+    options?: TReadOptions
+  ): Promise<Map<string, TOwnOrgMembershipState>>;
   // Its own and its groups', with status accepted or unset.
   findOrgMembershipsReaching(
     input: { actor: TPrincipalActor; orgIds: string[] },
@@ -229,6 +268,15 @@ export type TMembershipStore = {
   saveProjectFavorites(membership: Membership): Promise<void>;
   // Stamps the sign-in on the user's own org membership. Nothing happens without one.
   recordUserLogin(input: { userId: string; orgId: string; authMethod: string; at: Date }): Promise<void>;
+  // Stamps the login on the identity's own membership where it lives: its project when projectId is set, else its
+  // org. Nothing happens without one.
+  recordIdentityLogin(input: {
+    identityId: string;
+    orgId: string;
+    projectId?: string | null;
+    authMethod: string;
+    at: Date;
+  }): Promise<void>;
   // Sets the user's own org membership to accepted: only an invited one when onlyIfInvited, else whatever its status.
   // Nothing happens without one.
   acceptUserInvitation(input: { userId: string; orgId: string; onlyIfInvited: boolean }): Promise<void>;
@@ -260,6 +308,18 @@ export type TMembershipStore = {
 };
 
 export type TOrgActors = { orgIds: string[]; userIds: string[]; identityIds: string[] };
+
+// An org (projectId null) or one of its projects, with the users and groups to check against it.
+export type TPrincipalScope = { orgId: string; projectId: string | null; userIds: string[]; groupIds: string[] };
+
+export type TPrincipalIds = { userIds: Set<string>; groupIds: Set<string> };
+
+export type TPrincipalReach = { orgId: string; projectId: string | null } & TPrincipalIds;
+
+export type TOwnOrgMembershipState = { isActive: boolean; status: string | null };
+
+// What User Accounts knows about a user, which Access Control doesn't store.
+export type TUserAccountState = { userId: string; isAccepted: boolean };
 
 export type TProjectResourceActors = {
   projectIds: string[];
@@ -307,6 +367,8 @@ export type TPrivilegeStore = {
     options?: TReadOptions
   ): Promise<Privilege | null>;
   listForActor(input: TActorPrivilegeScope, options?: TReadOptions): Promise<Privilege[]>;
+  // Skips folder grants, same as listForActor.
+  countForActor(input: TActorPrivilegeScope, options?: TReadOptions): Promise<number>;
   // Declared exception: reads the approval request and policy approvers behind each privilege from approval tables.
   listForActorWithApprovalStatus(
     input: TActorPrivilegeScope,
@@ -335,6 +397,8 @@ export type TGroupMemberStore = {
   ): Promise<GroupMember[]>;
   // Every user in the group, pending ones included, in no particular order.
   listUserIds(groupId: string, options?: TReadOptions): Promise<string[]>;
+  // Every user of each group, pending ones included, in one query. A group with no users has no key.
+  listUserIdsByGroupIds(groupIds: string[], options?: TReadOptions): Promise<Map<string, string[]>>;
   // The org that owns the group and every org it is linked into, for the removed event.
   findGroupOrgIds(groupId: string, options?: TReadOptions): Promise<string[]>;
   insert(members: GroupMember[]): Promise<void>;
@@ -344,13 +408,23 @@ export type TGroupMemberStore = {
 };
 
 // identity_metadata: the attributes a user or identity holds in one org.
+export type TActorAttribute = { id: string; key: string; value: string };
+
+export type TActorAttributes = TActorAttribute & { actorId: string };
+
 export type TIdentityAttributeStore = {
+  // Returns the rows it inserted.
   replace(input: {
     orgId: string;
     actor: TPrincipalActor;
     attributes: { key: string; value: string }[];
-  }): Promise<void>;
+  }): Promise<TActorAttribute[]>;
   deleteForActor(input: { orgId: string; actor: TPrincipalActor }): Promise<void>;
+  // Without orgId, every org's rows of these actors.
+  listForActors(
+    input: { actorType: TPrincipalActorKind; actorIds: string[]; orgId?: string },
+    options?: TReadOptions
+  ): Promise<TActorAttributes[]>;
 };
 
 export type TGroupMembershipScope =
@@ -388,6 +462,30 @@ export type TGroupMembershipRoleView = {
   updatedAt: Date;
 };
 
+// Which identity memberships of orgId to read: its org rows, and the rows of these projects ("all": every project of
+// orgId). The identity listings load a whole scope, which stays small: identities are billed per seat.
+export type TIdentityMembershipScopeQuery = {
+  orgId: string;
+  includeOrgScope: boolean;
+  projectIds?: string[] | "all";
+  identityId?: string;
+};
+
+export type TIdentityMembershipRoleDetail = TGroupMembershipRoleView & {
+  customRoleId: string | null;
+  customRoleDescription: string | null;
+  customRolePermissions: unknown;
+};
+
+export type TIdentityMembershipDetail = TMemberships & { roles: TIdentityMembershipRoleDetail[] };
+
+export type TIdentityOrgLogin = {
+  identityId: string;
+  orgId: string;
+  lastLoginTime: Date;
+  lastLoginAuthMethod: string | null;
+};
+
 // Read-only shape for listings, not a model.
 export type TGroupMembershipView = {
   id: string;
@@ -422,8 +520,17 @@ export type TOwnGroupsQuery = { orgId: string; name?: string; id?: string };
 // customRoleId is null for a built-in slug.
 export type TGroupRoleInput = { slug: string; customRoleId: string | null };
 
+// Runs inside the create's tx.
+export type TGroupCountCap = { rootOrgId: string; assertWithin: (used: number) => void };
+
 // Without a slug the group derives one from its name.
-export type TCreateGroupInput = { orgId: string; name: string; slug?: string; role: TGroupRoleInput };
+export type TCreateGroupInput = {
+  orgId: string;
+  name: string;
+  slug?: string;
+  role: TGroupRoleInput;
+  countCap?: TGroupCountCap;
+};
 
 // EE. Implemented in ee/ and wired in domains.ts. The scope owner authorizes first.
 export type TGroupManagementService = {

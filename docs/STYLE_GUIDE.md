@@ -228,21 +228,27 @@ Use a callout for information the reader shouldn't miss:
 <Info>Additional context that's good to know.</Info>
 ```
 
+`<Tip>` is this site's own component, not Mintlify's, so a page that uses it imports it below the frontmatter:
+
+```mdx
+import { Tip } from "/snippets/Tip.jsx";
+```
+
 List page-level prerequisites under a `## Prerequisites` heading, not in a callout.
 
 ### Navigation
 
-Use `<Card>` and `<CardGroup>` to link to related pages:
+Use `<Card>` and `<Columns>` to link to related pages:
 
 ```mdx
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Quick Start" icon="rocket" href="/docs/quick-start">
     Get started in 5 minutes.
   </Card>
   <Card title="Concepts" icon="book" href="/docs/concepts">
     Understand the fundamentals.
   </Card>
-</CardGroup>
+</Columns>
 ```
 
 ### Diagrams and visuals
@@ -829,7 +835,7 @@ doesn't make sense on its own in the sidebar. Without a `sidebarTitle`, the side
 
 - Prerequisites (if any)
 - Step-by-step procedures
-- Next steps with `<CardGroup>`
+- Next steps with `<Columns>`
 
 **Concept pages:**
 
@@ -855,9 +861,9 @@ same way the section's sidebar is organized.
   - **A card per page** when the pages are alternatives the reader chooses between and the
     reader needs to see every option (for example, Self-hosting has a card for each deployment
     platform so readers can find the platform they already use)
-- If the section has enough groups that one `<CardGroup>` would be too long, give each group a
+- If the section has enough groups that one `<Columns>` would be too long, give each group a
   `##` heading with the same name the sidebar uses; a short section can put all its cards in
-  one `<CardGroup>` with no headings
+  one `<Columns>` with no headings
 - Use each page's sidebar label as the title of the card that links to the page
 - Put longer explanations after the cards, so readers looking for a link don't have to scroll
   past the explanations to find it

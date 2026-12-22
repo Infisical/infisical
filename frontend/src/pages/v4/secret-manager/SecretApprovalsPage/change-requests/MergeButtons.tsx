@@ -102,7 +102,7 @@ export const MergeButtons = ({
           </Field>
           <DialogFooter>
             <Button
-              variant="outline"
+              variant="ghost"
               disabledReason={merging ? "Wait for the merge to finish" : undefined}
               onClick={() => setBypassOpen(false)}
             >

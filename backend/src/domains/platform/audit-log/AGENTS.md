@@ -46,6 +46,12 @@ Two services, split by who calls them, like Events:
 - A failed store or delivery leaves the buffer untrimmed; the next drain retries the same batch. Storage is
   idempotent on `id` (Postgres `ON CONFLICT DO NOTHING`, ClickHouse `ReplacingMergeTree`), and consumers must be too.
   A corrupt entry, or one without `orgId`/`expiresAt`, is skipped and trimmed.
+- **One row must never hold back a batch.** A row the storage or a consumer can never take fails every retry, and
+  nothing queued behind it is stored or streamed. So `toAuditLogRow` cuts what a request controls to what everything
+  downstream can take: the text columns a request fills (`ipAddress`, `userAgent`, `projectId`, `projectName`) to the
+  width of Postgres' `varchar(255)`, and metadata to `MAX_PAYLOAD_DEPTH` levels of nesting, because serializing a
+  payload nested a few thousand levels deep overflows the stack in the database driver or a consumer. Give a new text
+  column a request can fill the same cut. A consumer must take every row `toAuditLogRow` can produce.
 - `DISABLE_POSTGRES_AUDIT_LOG_STORAGE` is read per batch from Instance Config Core. With it on, nothing is stored in
   Postgres but consumers still receive the batch, so log streams keep working.
 - **Consumers** (`TAuditLogConsumer`) receive each stored batch. Push, not pull: storing and delivering are retried
@@ -81,6 +87,7 @@ Two services, split by who calls them, like Events:
   means a producer changed: update the catalog deliberately.
 - Integration (`*.integration-test.ts`): the buffer contract on a real Redis (`setupRedis`), the store contract
   (`ee/testing/audit-log-store-contract.ts`, also run on the in-memory store) and ingestion into real `audit_logs`,
-  including a failed insert leaving the buffer untrimmed.
+  including a failed insert leaving the buffer untrimmed, and oversized text and deep nesting not holding back a
+  batch.
 - Blackbox: `tests/suites/secretmanager/auditlogs/` and `tests/suites/auditlog/` cover recording, retention, settings
   and stream delivery end to end.

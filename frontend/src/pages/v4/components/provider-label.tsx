@@ -1,6 +1,8 @@
 import * as React from "react";
+import { Icon, type IconName } from "@infisical/cipher/ui/icon";
 import { NameLine } from "@infisical/cipher/ui/name-line";
 
+import { MCP_APP_MAP } from "@app/helpers/agentVaultMcpApps";
 import { APP_CONNECTION_MAP } from "@app/helpers/appConnections";
 import { AUDIT_LOG_STREAM_PROVIDER_MAP } from "@app/helpers/auditLogStreams";
 import { HONEY_TOKEN_MAP } from "@app/helpers/honeyTokens";
@@ -29,6 +31,7 @@ type ProviderKeys = {
   "audit-log-stream": LogProvider;
   "honey-token": HoneyTokenType;
   "identity-auth": IdentityAuthMethod;
+  "mcp-app": string;
   "pki-discovery": PkiDiscoveryType;
   "pki-sync": PkiSync;
   "secret-rotation": SecretRotation;
@@ -48,6 +51,18 @@ const IDENTITY_AUTH_IMAGES: Partial<Record<IdentityAuthMethod, string>> = {
   [IdentityAuthMethod.LDAP_AUTH]: "LDAP.png"
 };
 
+const IDENTITY_AUTH_GLYPHS: Partial<Record<IdentityAuthMethod, IconName>> = {
+  [IdentityAuthMethod.TOKEN_AUTH]: "key",
+  [IdentityAuthMethod.UNIVERSAL_AUTH]: "id-badge",
+  [IdentityAuthMethod.JWT_AUTH]: "braces",
+  [IdentityAuthMethod.OIDC_AUTH]: "sign-in",
+  [IdentityAuthMethod.TLS_CERT_AUTH]: "cert",
+  [IdentityAuthMethod.SPIFFE_AUTH]: "shield-check"
+};
+
+const glyphOf = (kind: ProviderKind | undefined, key: unknown) =>
+  kind === "identity-auth" ? IDENTITY_AUTH_GLYPHS[key as IdentityAuthMethod] : undefined;
+
 const PROVIDERS: { [K in ProviderKind]: (key: ProviderKeys[K]) => Provider | undefined } = {
   "app-connection": (key) => APP_CONNECTION_MAP[key],
   "audit-log-stream": (key) => AUDIT_LOG_STREAM_PROVIDER_MAP[key],
@@ -56,6 +71,7 @@ const PROVIDERS: { [K in ProviderKind]: (key: ProviderKeys[K]) => Provider | und
     identityAuthToNameMap[key]
       ? { name: identityAuthToNameMap[key], image: IDENTITY_AUTH_IMAGES[key] }
       : undefined,
+  "mcp-app": (key) => MCP_APP_MAP[key],
   "pki-discovery": (key) => PKI_DISCOVERY_TYPE_MAP[key],
   "pki-sync": (key) => PKI_SYNC_MAP[key],
   "secret-rotation": (key) => SECRET_ROTATION_MAP[key],
@@ -72,8 +88,8 @@ type ProviderSource =
   | { kind?: never; value?: never; provider: Provider };
 
 /**
- * The provider logo for a Cipher media slot (option rows, triggers, chips, badges, titles), or
- * undefined for a provider with no logo, which then shows its name alone.
+ * The provider logo for a Cipher media slot (option rows, triggers, chips, badges, titles), a
+ * glyph for an identity auth method with no vendor, or undefined, which then shows its name alone.
  */
 export const providerMedia = <K extends ProviderKind>(
   kind: K,
@@ -81,7 +97,9 @@ export const providerMedia = <K extends ProviderKind>(
   size: "sm" | "md" | "xl" = "sm"
 ) => {
   const image = providerOf(kind, key)?.image;
-  return image ? <ProviderIcon icon={image} alt="" size={size} /> : undefined;
+  if (image) return <ProviderIcon icon={image} alt="" size={size} />;
+  const glyph = glyphOf(kind, key);
+  return glyph ? <Icon name={glyph} /> : undefined;
 };
 
 /**
@@ -97,11 +115,12 @@ export function ProviderLabel({
   ...props
 }: ProviderSource & { size?: "sm" | "md" } & React.ComponentPropsWithRef<"div">) {
   const image = (provider ?? providerOf(kind as ProviderKind, value as never))?.image;
+  const glyph = provider ? undefined : glyphOf(kind, value);
+  let media: React.ReactNode;
+  if (image) media = <ProviderIcon icon={image} alt="" size={size ?? "md"} />;
+  else if (glyph) media = <Icon name={glyph} />;
   return (
-    <NameLine
-      {...props}
-      media={image ? <ProviderIcon icon={image} alt="" size={size ?? "md"} /> : undefined}
-    >
+    <NameLine {...props} media={media}>
       {children ?? (provider ?? providerOf(kind as ProviderKind, value as never))?.name}
     </NameLine>
   );

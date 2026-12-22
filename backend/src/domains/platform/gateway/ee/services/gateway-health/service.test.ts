@@ -5,13 +5,13 @@ import { FakeMailer } from "@app/domains/lib/mail/testing/fake-mailer";
 import { TStoreLocks } from "@app/domains/lib/transactions";
 import { InMemoryTransactionRunner } from "@app/domains/lib/transactions/testing/in-memory-transaction-runner";
 import { FakeMembershipService } from "@app/domains/platform/access-control/ce/testing/fake-membership-service";
+import { PAGERDUTY_MAX_INCIDENTS_PER_RUN } from "@app/domains/platform/alerting/ce/module";
 import { TEventInput } from "@app/domains/platform/events/ce/module";
 import { FakeEventEmitterService } from "@app/domains/platform/events/ce/testing/fake-event-emitter-service";
 import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { FakeInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/testing/fake-in-app-notification-service";
 import { TServerAdminService } from "@app/domains/platform/user-accounts/ce/module";
 import { InMemoryUserStore } from "@app/domains/platform/user-accounts/ce/testing/in-memory-user-store";
-import { PAGERDUTY_MAX_INCIDENTS_PER_RUN } from "@app/services/alert/channels/alert-channel-pagerduty-fns";
 import { SmtpTemplates } from "@app/services/smtp/smtp-templates";
 
 import {

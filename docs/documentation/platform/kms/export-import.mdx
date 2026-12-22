@@ -22,13 +22,13 @@ You can export a key only if **Allow Export** was turned on when the key was cre
     In your KMS project, go to **Overview**, select the options menu on the key's row, then select **Export Key**.
   </Step>
   <Step>
-    Copy or download the key material. For a Sign/Verify key, you can also copy or download the public key.
+    Copy or download the key material. For a Sign/Verify or Encapsulate/Decapsulate key, you can also copy or download the public key.
   </Step>
 </Steps>
 
 To get a key's private key or key material through the API, call [the private key endpoint](/api-reference/endpoints/kms/keys/private-key).
 
-A Sign/Verify key's public key isn't secret, so any member who can see the key can get its public key, even if the key doesn't allow export. To get the public key through the API, call [the public key endpoint](/api-reference/endpoints/kms/keys/public-key).
+An asymmetric key's public key isn't secret, so private export permissions and **Allow Export** aren't required to read it. For an enabled Sign/Verify or Encapsulate/Decapsulate key, any caller with the **Read** permission (or the key's operation permissions: **Sign**/**Verify** for signing keys, **Encapsulate**/**Decapsulate** for ML-KEM keys) can fetch the public key through the [Retrieve public key](/api-reference/endpoints/kms/keys/public-key) endpoint.
 
 ## Export several keys
 
@@ -52,7 +52,7 @@ Infisical downloads a file named `kms-keys-export-<date>.json`. To export keys t
 ## Import keys
 
 <Note>
-  To import keys, you need the **Admin** or **Member** role in the KMS project, or a custom role that can create keys.
+  To import keys, you need the **Admin** or **Member** role in the KMS project, or a custom role that can create keys. Importing ML-DSA or ML-KEM post-quantum keys also requires the [Enterprise](https://infisical.com/pricing) plan.
 </Note>
 
 <Steps>
@@ -75,7 +75,7 @@ Every imported key starts at version 1, so ciphertexts encrypted with an earlier
 
 An import file is a JSON array of up to 100 keys, in the same format as an export file:
 
-```json
+```json inline
 [
   {
     "name": "my-aes-key",
@@ -101,6 +101,12 @@ An import file is a JSON array of up to 100 keys, in the same format as an expor
     "algorithm": "HMAC_SHA_256",
     "keyMaterial": "<base64-encoded-key-material>",
     "isExportable": false
+  },
+  {
+    "name": "my-ml-kem-key",
+    "keyType": "encapsulate-decapsulate",
+    "algorithm": "ML_KEM_768",
+    "privateKey": "<base64-encoded-private-key>"
   }
 ]
 ```
@@ -112,7 +118,7 @@ The key's name, made of lowercase letters, numbers, and hyphens, up to 32 charac
 </ResponseField>
 
 <ResponseField name="keyType" type="string" required>
-`encrypt-decrypt`, `sign-verify`, or `generate-verify-mac`.
+`encrypt-decrypt`, `sign-verify`, `generate-verify-mac`, or `encapsulate-decapsulate`.
 </ResponseField>
 
 <ResponseField name="algorithm" type="string" required>
@@ -124,10 +130,10 @@ For an Encrypt/Decrypt or Generate/Verify MAC key, the key material, Base64 enco
 </ResponseField>
 
 <ResponseField name="privateKey" type="string">
-For a Sign/Verify key, the private key in PKCS#8 format (or PKCS#1 for an RSA key), Base64 encoded.
+For a Sign/Verify or Encapsulate/Decapsulate key, the private key in PKCS#8 format (or PKCS#1 for an RSA key), Base64 encoded.
 
 <Note>
-Use PEM encoding for an RSA, ECC, or Ed25519 key, and DER encoding for an ML-DSA key. Infisical derives the public key from the private key, so you don't need to include `publicKey`.
+Use PEM encoding for an RSA, ECC, or Ed25519 key, and DER encoding for an ML-DSA or ML-KEM key (RFC 9935 `seed`, `expandedKey`, or `both` PKCS#8 DER for ML-KEM, such as output from `openssl genpkey -algorithm ML-KEM-768 -outform DER` with OpenSSL 3.5 or later). The public key is derived from the private key, so you don't need to include `publicKey`.
 </Note>
 </ResponseField>
 

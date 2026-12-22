@@ -153,6 +153,7 @@ export enum EventType {
   UPDATE_ALERT = "update-alert",
   DELETE_ALERT = "delete-alert",
   TEST_ALERT_CHANNEL = "test-alert-channel",
+  ALERT_DELIVERY_FAILED = "alert-delivery-failed",
   CREATE_AUDIT_LOG_STREAM = "create-audit-log-stream",
   UPDATE_AUDIT_LOG_STREAM = "update-audit-log-stream",
   DELETE_AUDIT_LOG_STREAM = "delete-audit-log-stream",
@@ -191,6 +192,10 @@ export enum EventType {
   CMEK_VERIFY = "cmek-verify",
   CMEK_GENERATE_MAC = "cmek-generate-mac",
   CMEK_VERIFY_MAC = "cmek-verify-mac",
+  CMEK_ENCAPSULATE = "cmek-encapsulate",
+  CMEK_DECAPSULATE = "cmek-decapsulate",
+  CMEK_WRAP_KEY = "cmek-wrap-key",
+  CMEK_UNWRAP_KEY = "cmek-unwrap-key",
   CMEK_LIST_SIGNING_ALGORITHMS = "cmek-list-signing-algorithms",
   CMEK_GET_PUBLIC_KEY = "cmek-get-public-key",
   CMEK_GET_PRIVATE_KEY = "cmek-get-private-key",
@@ -491,6 +496,8 @@ export enum EventType {
   IMPORT_VAULT_SECRETS = "import-vault-secrets",
 
   // Gateway
+  IAC_STATE_IMPORT = "iac-state-import",
+  IAC_STACK_DELETE = "iac-stack-delete",
   GATEWAY_CREATE = "gateway-create",
   GATEWAY_UPDATE = "gateway-update",
   GATEWAY_DELETE = "gateway-delete",
@@ -534,6 +541,7 @@ export enum EventType {
   AGENT_VAULT_VARIABLE_DELETE = "agent-vault-variable-delete",
   AGENT_VAULT_VARIABLE_VALUE_VIEW = "agent-vault-variable-value-view",
   AGENT_VAULT_OAUTH_VARIABLE_CONNECT = "agent-vault-oauth-variable-connect",
+  AGENT_VAULT_SERVICE_OAUTH_CONNECT = "agent-vault-service-oauth-connect",
   AGENT_VAULT_PERSONAL_VALUES_SET = "agent-vault-personal-values-set",
   AGENT_VAULT_PERSONAL_VALUES_DELETE = "agent-vault-personal-values-delete",
   AGENT_VAULT_SKILL_CREATE = "agent-vault-skill-create",
@@ -568,7 +576,19 @@ export enum EventType {
   AGENT_VAULT_PROXY_UPDATE = "agent-vault-proxy-update",
   AGENT_VAULT_PROXY_REVOKE = "agent-vault-proxy-revoke",
   AGENT_VAULT_PROXY_DELETE = "agent-vault-proxy-delete",
+  AGENT_VAULT_MCP_GATEWAY_CREATE = "agent-vault-mcp-gateway-create",
+  AGENT_VAULT_MCP_GATEWAY_UPDATE = "agent-vault-mcp-gateway-update",
+  AGENT_VAULT_MCP_GATEWAY_TOKEN_ROTATE = "agent-vault-mcp-gateway-token-rotate",
+  AGENT_VAULT_MCP_GATEWAY_REVOKE = "agent-vault-mcp-gateway-revoke",
+  AGENT_VAULT_MCP_GATEWAY_DELETE = "agent-vault-mcp-gateway-delete",
   AGENT_VAULT_SESSION_LOG_SETTINGS_UPDATE = "agent-vault-session-log-settings-update",
+  AGENT_VAULT_ALLOWED_APPS_UPDATE = "agent-vault-allowed-apps-update",
   PERMISSION_DENIED = "permission-denied",
-  UPDATE_AUDIT_LOG_SETTINGS = "update-audit-log-settings"
+  UPDATE_AUDIT_LOG_SETTINGS = "update-audit-log-settings",
+  EXPORT_AUDIT_LOGS = "export-audit-logs"
+}
+
+export enum AuditLogExportFormat {
+  Json = "json",
+  Csv = "csv"
 }

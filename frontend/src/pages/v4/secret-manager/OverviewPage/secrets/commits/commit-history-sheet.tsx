@@ -45,6 +45,8 @@ import {
 
 import type {
   Commit,
+  CommitAuthor,
+  CommitAuthorFilter,
   CommitWithChanges,
   RollbackPreview,
   TFolderCommitChanges
@@ -54,6 +56,7 @@ import { wasErrorReported } from "@app/hooks/api/reactQuery";
 import { errorMessage } from "../../../../access/toast";
 import { copyText } from "../../../../clipboard";
 import { ShowMoreFooter } from "../../../../components/show-more-footer";
+import { useAppliedSearch, useSearchPending } from "../../../../components/use-search-pending";
 import { useV4Adapter } from "../../../../data/adapters";
 import { kindTone } from "../../../resource-kind";
 import type { Scope } from "../../secrets-model";
@@ -105,6 +108,12 @@ const toViewCommit = (commit: Commit): ViewCommit => ({
 
 const authorName = (commit: ViewCommit) =>
   commit.actorType === "platform" ? "Platform" : commit.actor;
+const authorLabel = (author: CommitAuthor) =>
+  author.name || (author.actorType === "platform" ? "Platform" : author.actorType);
+const toAuthorFilter = (author: CommitAuthor): CommitAuthorFilter =>
+  author.actorId ? { actorId: author.actorId } : { actorType: author.actorType };
+const sameAuthor = (a?: CommitAuthorFilter, b?: CommitAuthorFilter) =>
+  a?.actorId === b?.actorId && a?.actorType === b?.actorType;
 const shortId = (id: string) => id.substring(0, 8);
 const commitTitle = (message?: string | null) =>
   message ? (
@@ -374,6 +383,7 @@ const toRestoreFolders = (
 
 function HistoryToolbar({
   search,
+  pending,
   onSearch,
   author,
   authors,
@@ -382,13 +392,15 @@ function HistoryToolbar({
   onSort
 }: {
   search: string;
+  pending: boolean;
   onSearch: (search: string) => void;
-  author?: string;
-  authors: string[];
-  onAuthor: (author?: string) => void;
+  author?: CommitAuthorFilter;
+  authors: CommitAuthor[];
+  onAuthor: (author?: CommitAuthorFilter) => void;
   sort: "asc" | "desc";
   onSort: (sort: "asc" | "desc") => void;
 }) {
+  const selected = authors.find((candidate) => sameAuthor(toAuthorFilter(candidate), author));
   return (
     <>
       <Input
@@ -397,28 +409,29 @@ function HistoryToolbar({
         value={search}
         aria-label="Search commits"
         placeholder="Search commits, keys, or folders..."
+        pending={pending}
         onChange={(event) => {
           onSearch(event.target.value);
         }}
-        trailing={
-          search ? (
-            <Button variant="ghost" size="icon-xs" iconOnly icon="x" onClick={() => onSearch("")}>
-              Clear search
-            </Button>
-          ) : undefined
-        }
+        onClear={() => onSearch("")}
+        clearLabel="Clear search"
       />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button layout="trigger" variant="outline">
-            <span className={styles.authorLabel}>{`Author: ${author ?? "Anyone"}`}</span>
+            <span className={styles.authorLabel}>
+              {`Author: ${selected ? authorLabel(selected) : "Anyone"}`}
+            </span>
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem onSelect={() => onAuthor(undefined)}>Anyone</DropdownMenuItem>
-          {authors.map((name) => (
-            <DropdownMenuItem key={name} onSelect={() => onAuthor(name)}>
-              {name}
+          {authors.map((candidate) => (
+            <DropdownMenuItem
+              key={`${candidate.actorType}-${candidate.actorId ?? "none"}`}
+              onSelect={() => onAuthor(toAuthorFilter(candidate))}
+            >
+              {authorLabel(candidate)}
             </DropdownMenuItem>
           ))}
         </DropdownMenuContent>
@@ -698,14 +711,10 @@ function RestoreLayout({
 
 const NO_ENVIRONMENT = { value: "", label: "" };
 
-const historyList = (
-  data: { commits: Commit[]; total: number } | undefined,
-  author: string | undefined
-) => {
+const historyList = (data: { commits: Commit[]; total: number } | undefined) => {
   const loaded = (data?.commits ?? []).map(toViewCommit);
   return {
-    authors: [...new Set(loaded.map(authorName))].sort((a, b) => a.localeCompare(b)),
-    groups: groupByDate(loaded.filter((commit) => !author || authorName(commit) === author)),
+    groups: groupByDate(loaded),
     remaining: Math.max((data?.total ?? 0) - loaded.length, 0)
   };
 };
@@ -756,9 +765,11 @@ export function CommitHistorySheet({
   scope,
   onToast,
   environment: environmentProp,
+  initialSearch = "",
   rollbackBlock
 }: Pick<OverlayHostProps, "onClose" | "scope" | "onToast"> & {
   environment?: { value: string; label: string };
+  initialSearch?: string;
   rollbackBlock?: string;
 }) {
   const adapter = useV4Adapter("secrets");
@@ -768,7 +779,7 @@ export function CommitHistorySheet({
   const [view, setView] = useState<View>({ name: "history" });
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<"asc" | "desc">("desc");
-  const [author, setAuthor] = useState<string>();
+  const [author, setAuthor] = useState<CommitAuthorFilter>();
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [fullState, setFullState] = useState<Record<string, boolean>>({});
   const [revertOpen, setRevertOpen] = useState(false);
@@ -781,6 +792,8 @@ export function CommitHistorySheet({
     if (open) {
       setShown(environmentProp);
       setView({ name: "history" });
+      setSearch(initialSearch);
+      setAuthor(undefined);
       setCollapsed({});
       setFullState({});
     }
@@ -794,13 +807,17 @@ export function CommitHistorySheet({
   };
   const changeScope = { project: scope.project, environment: environment.value, path: scope.path };
   const envName = environment.label || environmentLabel(environment.value);
+  const appliedSearch = useAppliedSearch(search.trim());
   const history = adapter.useCommitHistory({
     ...folder,
-    search: search.trim() || undefined,
+    search: appliedSearch || undefined,
     sort,
+    author,
     enabled: open
   });
-  const { authors, groups, remaining } = historyList(history.data, author);
+  const historyPending = useSearchPending(appliedSearch, history.isPlaceholderData);
+  const authors = adapter.useCommitAuthors({ ...folder, enabled: open }).data ?? [];
+  const { groups, remaining } = historyList(history.data);
 
   const commitId = view.name === "history" ? "" : view.commitId;
   const details = adapter.useCommitDetails(scope.project, commitId).data?.changes;
@@ -881,6 +898,7 @@ export function CommitHistorySheet({
       <SheetSubheader key="subheader" className={styles.toolbar}>
         <HistoryToolbar
           search={search}
+          pending={historyPending.search}
           onSearch={setSearch}
           author={author}
           authors={authors}

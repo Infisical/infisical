@@ -4,6 +4,7 @@ import { FastifyRequest } from "fastify";
 import { OauthScope } from "@app/lib/auth/oauth-scopes";
 
 import { createMcpToolContext, TMcpToolContext, TMcpToolServices } from "./mcp-tool-fns";
+import { registerCertManagerTools } from "./tools/cert-manager";
 import { registerSecretManagerTools } from "./tools/secret-manager";
 
 // Each product registers its tools in its own file under tools/. They are registered only when the connection was
@@ -12,8 +13,14 @@ const PRODUCT_TOOLS: { scopes: OauthScope[]; instructions: string; register: (ct
   {
     scopes: [OauthScope.SecretsDescribe, OauthScope.SecretsRead, OauthScope.SecretsWrite],
     instructions:
-      "Secrets Management: call list-projects first to find project IDs and environment slugs. Its access levels are Describe Only (secrets:describe, names without values), Read Only (secrets:read, adds values) and Full Access (secrets:write, adds changes).",
+      "Secrets Management: call secrets-management.list-projects first to find project IDs and environment slugs. Its access levels are Describe Only (secrets:describe, names without values), Read Only (secrets:read, adds values) and Full Access (secrets:write, adds changes).",
     register: registerSecretManagerTools
+  },
+  {
+    scopes: [OauthScope.CertificateManagerRead, OauthScope.CertificateManagerWrite],
+    instructions:
+      "Certificate Manager: call certificate-manager.list-applications first to find application IDs, then certificate-manager.list-application-profiles to find the profile a certificate is requested from. Its access levels are Read Only (certificate-manager:read, certificates and chains without private keys) and Full Access (certificate-manager:write, adds certificate-manager.get-private-key and the tools that request, renew, revoke and delete certificates, create, change and delete applications, and create and delete certificate authorities, policies, profiles and syncs).",
+    register: registerCertManagerTools
   }
 ];
 

@@ -7,9 +7,8 @@ import { ProjectAccessControlTabs } from "@app/types/project";
 import { AccessControlPage } from "../AccessControlPage";
 
 export const Route = createFileRoute(
-  "/v4/organizations/$orgId/projects/agent-vault/$projectId/access-management"
+  "/organizations/$orgId/projects/agent-vault/$projectId/access-management"
 )({
-  staticData: { readiness: "full" },
   component: AccessControlPage,
   validateSearch: zodValidator(
     z.object({

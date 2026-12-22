@@ -27,17 +27,18 @@ import {
   ProjectPermissionCertificateActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
+import { getCertSourceLabel } from "@app/helpers/certificateTable";
 import type { EnrollmentType } from "@app/hooks/api/certificateProfiles/types";
 import { certKeyAlgorithmToNameMap } from "@app/hooks/api/certificates/constants";
 import type { CertKeyAlgorithm } from "@app/hooks/api/certificates/enums";
 import type { TCertificate } from "@app/hooks/api/certificates/types";
-import { getCertSourceLabel } from "@app/pages/cert-manager/CertificatesPage/components/CertificatesTable.utils";
 
 import { useDebounced } from "../../access/org/use-debounced";
 import { useProjectPermission } from "../../access/permissions";
 import { errorMessage } from "../../access/toast";
 import { AccessRestricted, labelledPermission, RESTRICTED } from "../../access/ui";
 import { usePageSize } from "../../components/use-page-size";
+import { useAppliedSearch, useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
 import { certificateHref, useGo, v4Path } from "../../links";
 import {
@@ -381,16 +382,18 @@ const Inventory = ({ orgId, projectId }: { orgId: string; projectId: string }) =
   );
   const [action, setAction] = useState<CertificateRowAction>();
 
-  const { data, isPending, error } = certificates.useCertificates({
+  const appliedQuery = useAppliedSearch(query.trim());
+  const { data, isPending, error, isPlaceholderData } = certificates.useCertificates({
     projectId,
     offset: (page - 1) * pageSize,
     limit: pageSize,
-    search: query.trim() || undefined,
+    search: appliedQuery || undefined,
     ...filterParams(filters),
     includeDeleted: includeDeleted || undefined,
     sortBy: sortKeys[sort.columnId],
     sortOrder: sort.direction
   });
+  const searchPending = useSearchPending(appliedQuery, isPlaceholderData);
   const { data: stats } = certificates.useDashboardStats(projectId);
   const { canImport } = useInventoryAccess(projectId);
   const { data: authorities = [] } = certificates.useCertificateAuthorities();
@@ -402,7 +405,7 @@ const Inventory = ({ orgId, projectId }: { orgId: string; projectId: string }) =
   const rows = data?.certificates ?? [];
   const totalCount = data?.totalCount ?? 0;
   const total = stats?.totals.total ?? totalCount;
-  const caType = (cert: TCertificate) => authorities.find((ca) => ca.id === cert.caId)?.type;
+  const issuingCa = (cert: TCertificate) => authorities.find((ca) => ca.id === cert.caId);
   const open = (id: string) => go(certificateHref(orgId, id));
   const filtered = Boolean(query.trim()) || filters.some((filter) => filter.values.length > 0);
   const clear = () => {
@@ -466,6 +469,12 @@ const Inventory = ({ orgId, projectId }: { orgId: string; projectId: string }) =
               placeholder="Search by SAN, CN, ID or serial number"
               slashShortcut
               value={query}
+              pending={searchPending.search}
+              onClear={() => {
+                setQuery("");
+                setPage(1);
+              }}
+              clearLabel="Clear search"
               onChange={(event) => {
                 setQuery(event.target.value);
                 setPage(1);
@@ -484,6 +493,7 @@ const Inventory = ({ orgId, projectId }: { orgId: string; projectId: string }) =
           label="Certificates"
           rows={rows}
           loading={isPending && !error}
+          refreshing={searchPending.results}
           columns={columns.filter((column) => !hiddenSet.has(column.id))}
           getRowId={(r) => r.id}
           rowLabel={(r) => certificateName(r)}
@@ -491,7 +501,7 @@ const Inventory = ({ orgId, projectId }: { orgId: string; projectId: string }) =
             renderMenu: (r) => (
               <CertificateRowMenu
                 cert={r}
-                caType={caType(r)}
+                ca={issuingCa(r)}
                 projectId={projectId}
                 onView={() => open(r.id)}
                 onAction={(kind) => setAction({ kind, cert: r })}
@@ -545,7 +555,7 @@ const Inventory = ({ orgId, projectId }: { orgId: string; projectId: string }) =
       {action && (
         <CertificateRowDialogs
           action={action}
-          caType={caType(action.cert)}
+          ca={issuingCa(action.cert)}
           projectId={projectId}
           onClose={() => setAction(undefined)}
         />

@@ -304,5 +304,17 @@ export const membershipGroupDALFactory = (db: TDbClient) => {
     }
   };
 
-  return { ...orm, findGroups, getGroupById };
+  const countProjectGroups = async (projectId: string, tx?: Knex) => {
+    try {
+      const [doc] = await (tx || db.replicaNode())(TableName.Membership)
+        .where({ scope: AccessScope.Project, scopeProjectId: projectId })
+        .whereNotNull("actorGroupId")
+        .count({ count: "id" });
+      return Number(doc?.count ?? 0);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Count project group memberships" });
+    }
+  };
+
+  return { ...orm, findGroups, getGroupById, countProjectGroups };
 };
