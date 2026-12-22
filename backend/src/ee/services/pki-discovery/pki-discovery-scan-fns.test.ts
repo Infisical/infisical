@@ -83,7 +83,7 @@ describe("processDiscoveredCertificate", () => {
       kmsEncryptor: vi.fn()
     } as unknown as Parameters<typeof processDiscoveredCertificate>[2]);
 
-    expect(result).toEqual({ kind: "imported", certificateId: "cert-2" });
+    expect(result).toEqual({ kind: "imported", certificateId: "cert-2", isNew: false });
     expect(findOneLiveFirst).toHaveBeenNthCalledWith(
       2,
       { projectId: "project-1", fingerprintSha256: certResult.fingerprint },
@@ -160,7 +160,7 @@ describe("processDiscoveredCertificate", () => {
       signatureAlgorithm: "ML-DSA-65"
     });
 
-    expect(result).toEqual({ kind: "imported", certificateId: "cert-1" });
+    expect(result).toEqual({ kind: "imported", certificateId: "cert-1", isNew: false });
     expect(certificateDAL.updateById).toHaveBeenCalledWith("cert-1", {
       keyAlgorithm: "ML-DSA-65",
       signatureAlgorithm: "ML-DSA-65"
@@ -195,7 +195,7 @@ describe("processDiscoveredCertificate", () => {
     const failing = makeExistingCertDAL({ id: "cert-2", source: "discovered", keyAlgorithm: "RSA-2048" });
     failing.updateById.mockRejectedValue(new Error("connection reset"));
     const result = await runWithExisting(failing, { ...certResult, keyAlgorithm: "RSA_2048" });
-    expect(result).toEqual({ kind: "imported", certificateId: "cert-2" });
+    expect(result).toEqual({ kind: "imported", certificateId: "cert-2", isNew: false });
   });
 });
 

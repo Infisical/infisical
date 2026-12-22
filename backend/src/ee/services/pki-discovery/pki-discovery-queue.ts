@@ -22,6 +22,7 @@ import { executeHostScan } from "./pki-discovery-host-scan-fns";
 import { getHostScanDefinition, isHostDiscoveryType } from "./pki-discovery-host-types";
 import { TPkiDiscoveryInstallationDALFactory } from "./pki-discovery-installation-dal";
 import { rescanInstallation } from "./pki-discovery-rescan-fns";
+import { TRevocationAnnouncementDeps } from "./pki-discovery-revocation-fns";
 import { executeScan } from "./pki-discovery-scan-fns";
 import { TPkiDiscoveryScanHistoryDALFactory } from "./pki-discovery-scan-history-dal";
 import { failScanRun, isScanInFlight } from "./pki-discovery-scan-run-fns";
@@ -53,7 +54,7 @@ type TPkiDiscoveryQueueFactoryDep = {
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId" | "selectGatewayFromPool">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
-};
+} & TRevocationAnnouncementDeps;
 
 const SCAN_WORKER_CONCURRENCY = 3;
 const RESCAN_WORKER_CONCURRENCY = 3;
@@ -79,7 +80,9 @@ export const pkiDiscoveryQueueFactory = ({
   gatewayReadService,
   gatewayRoutingService,
   telemetryService,
-  auditLogService
+  auditLogService,
+  certificateAlertEventEmitter,
+  pkiAlertV2Queue
 }: TPkiDiscoveryQueueFactoryDep) => {
   const scanDeps = {
     connectionAccessService,
@@ -98,7 +101,9 @@ export const pkiDiscoveryQueueFactory = ({
     gatewayReadService,
     gatewayRoutingService,
     telemetryService,
-    auditLogService
+    auditLogService,
+    certificateAlertEventEmitter,
+    pkiAlertV2Queue
   };
 
   const startPkiDiscoveryScanQueue = () => {

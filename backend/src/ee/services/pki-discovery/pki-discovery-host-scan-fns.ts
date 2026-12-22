@@ -54,6 +54,7 @@ import {
   TCertificateScanResponse
 } from "./pki-discovery-host-fns";
 import { TPkiDiscoveryInstallationDALFactory } from "./pki-discovery-installation-dal";
+import { TRevocationAnnouncementDeps } from "./pki-discovery-revocation-fns";
 import { processDiscoveredCertificate, TCertificateSaveOutcome, TKmsEncryptor } from "./pki-discovery-scan-fns";
 import { TPkiDiscoveryScanHistoryDALFactory } from "./pki-discovery-scan-history-dal";
 import {
@@ -106,7 +107,7 @@ export type THostScanDeps = {
   gatewayRoutingService: Pick<TGatewayRoutingService, "selectGatewayFromPool">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
-};
+} & TRevocationAnnouncementDeps;
 
 type TResolvedHost = {
   connectionId: string;
@@ -451,7 +452,6 @@ export const scanHost = (
 // A leaf that could not be parsed is `unreadable`, and no later attempt changes that.
 export type TCertificateImportOutcome = TCertificateSaveOutcome | { kind: "unreadable" };
 type TSettledImport = Exclude<TCertificateImportOutcome, { kind: "notSaved" }>;
-type TUnimportable = Exclude<TSettledImport, { kind: "imported" }>;
 
 export type TWriteContext = {
   projectId: string;
@@ -460,11 +460,9 @@ export type TWriteContext = {
   importStandaloneCaCertificates: boolean;
   kmsEncryptor: TKmsEncryptor;
   // Only settled outcomes are kept, so a certificate whose save failed for a temporary reason (`notSaved`) is tried
-  // again the next time the scan meets it.
-  certificateIdsByFingerprint: Map<string, string>;
-  // Keyed by the leaf's DER fingerprint too, since the same certificate met on another host, secret or region arrives
-  // in a different Buffer.
-  unimportableByFingerprint?: Map<string, TUnimportable>;
+  // again the next time the scan meets it. Keyed by the leaf's DER fingerprint, since the same certificate met on
+  // another host, secret or region arrives in a different Buffer; importsByLeaf saves hashing a repeated Buffer.
+  importsByFingerprint: Map<string, TSettledImport>;
   importsByLeaf?: WeakMap<Buffer, TSettledImport>;
   targetInstallationId?: string;
 };
@@ -496,14 +494,11 @@ export const importCertificateChain = async (
   const fingerprint = computeCertFingerprint(leaf);
   const settle = (outcome: TSettledImport) => {
     ctx.importsByLeaf?.set(leaf, outcome);
-    if (outcome.kind === "imported") ctx.certificateIdsByFingerprint.set(fingerprint, outcome.certificateId);
-    else ctx.unimportableByFingerprint?.set(fingerprint, outcome);
+    ctx.importsByFingerprint.set(fingerprint, outcome);
     return outcome;
   };
-  const knownUnimportable = ctx.unimportableByFingerprint?.get(fingerprint);
-  if (knownUnimportable) return settle(knownUnimportable);
-  const knownCertificateId = ctx.certificateIdsByFingerprint.get(fingerprint);
-  if (knownCertificateId) return settle({ kind: "imported", certificateId: knownCertificateId });
+  const knownByFingerprint = ctx.importsByFingerprint.get(fingerprint);
+  if (knownByFingerprint) return settle(knownByFingerprint);
   const parsed = parseCertificateDer(leaf);
   if (!parsed) return settle({ kind: "unreadable" });
   parsed.pemChain = [...parsed.pemChain, ...chain.slice(1).map(derToPem)];
@@ -932,8 +927,7 @@ export const executeHostScan = async <TConfig extends THostScanTargetConfig>(
         scanTime: startedAt,
         importStandaloneCaCertificates: targetConfig.importStandaloneCaCertificates ?? false,
         kmsEncryptor,
-        certificateIdsByFingerprint: new Map(),
-        unimportableByFingerprint: new Map(),
+        importsByFingerprint: new Map(),
         importsByLeaf: new WeakMap()
       },
       writeLimit: pLimit(definition.writeConcurrency ?? 1),

@@ -91,7 +91,7 @@ export const rescanInstallation = async (installationId: string, deps: THostScan
         scanTime: new Date(),
         importStandaloneCaCertificates: targetConfig.importStandaloneCaCertificates,
         kmsEncryptor,
-        certificateIdsByFingerprint: new Map(),
+        importsByFingerprint: new Map(),
         targetInstallationId: installation.id
       },
       deps

@@ -39,6 +39,11 @@ export const registerPkiInstallationRouter = async (server: FastifyZodProvider) 
           installations: z.array(
             SanitizedPkiInstallationSchema.extend({
               certificatesCount: z.number().optional(),
+              certificateNames: z
+                .array(z.string())
+                .describe(
+                  "Common names of up to 10 certificates at the installation, most recently seen first. certificatesCount has the total."
+                ),
               primaryCertName: z.string().nullable().optional(),
               discoveryName: z.string().nullable().optional()
             })

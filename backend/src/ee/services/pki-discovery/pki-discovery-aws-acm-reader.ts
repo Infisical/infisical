@@ -7,6 +7,7 @@ import {
   KeyAlgorithm,
   ListCertificatesCommand,
   ListCertificatesCommandInput,
+  RevocationReason,
   RootHierarchyType
 } from "@aws-sdk/client-acm";
 import pLimit from "p-limit";
@@ -32,6 +33,7 @@ import {
   isAwsThrottlingError,
   isAwsTransientError
 } from "@app/services/certificate-authority/certificate-authority-errors";
+import { CrlReason } from "@app/services/certificate/certificate-types";
 
 export const MAX_ACM_CERTIFICATES_PER_PAIR = 5000;
 const ACM_PAGE_SIZE = 1000;
@@ -51,7 +53,8 @@ const ACM_REQUEST_RATES = { list: 8, describe: 10, get: 10 };
 export const ACM_LISTED_STATUSES: CertificateStatus[] = [
   CertificateStatus.ISSUED,
   CertificateStatus.EXPIRED,
-  CertificateStatus.INACTIVE
+  CertificateStatus.INACTIVE,
+  CertificateStatus.REVOKED
 ];
 const ACM_LISTING_FILTERS: ListCertificatesCommandInput = {
   CertificateStatuses: ACM_LISTED_STATUSES,
@@ -107,9 +110,14 @@ const REGION_SPECIFIC_STS_ERRORS = [...REGION_NOT_ENABLED_ERRORS, "RegionDisable
 // Only these say the region itself is off. InvalidClientTokenId in every region means the access key is wrong.
 const REGION_DISABLED_STS_ERRORS = ["RegionDisabledException", "OptInRequired"];
 
+// Any field AWS leaves out is null, except the reason, which is then Unspecified.
+export type TAcmRevocation = { revokedAt: Date | null; reason: CrlReason; serialNumber: string | null };
+
 export type TAcmCertificate = {
   arn: string;
+  domainName: string | null;
   inUseBy: string[];
+  revocation: TAcmRevocation | null;
   // Null when GetCertificate failed or the read stopped before it: the certificate is then not imported, and its
   // existing rows are only refreshed.
   pem: string | null;
@@ -464,12 +472,17 @@ type TListingStop = "capped" | "repeated-token" | "page-limit";
 
 // `stopped`: the read stopped starting requests (the session expired, or ACM kept failing) before this one ran.
 type TDescribeOutcome =
-  | { kind: "present"; inUseBy: string[] }
+  | ({ kind: "present" } & Pick<TAcmCertificate, "domainName" | "inUseBy" | "revocation">)
   | { kind: "gone" }
   | { kind: "unreadable"; reason: string }
   | { kind: "stopped" };
 
 const ACM_NO_STATUS_REASON = "AWS Certificate Manager described the certificate with no status.";
+
+const toCrlReason = (awsReason: string | undefined): CrlReason => {
+  if (awsReason === RevocationReason.SUPERCEDED) return CrlReason.SUPERSEDED;
+  return Object.values(CrlReason).find((reason) => reason === awsReason) ?? CrlReason.UNSPECIFIED;
+};
 
 const certificateCount = (count: number) =>
   `${count.toLocaleString("en-US")} ${count === 1 ? "certificate" : "certificates"}`;
@@ -622,9 +635,20 @@ export const readAcmPair = async (session: TAcmAccountSession, region: AWSRegion
           return { kind: "unreadable", reason: ACM_NO_STATUS_REASON };
         }
         consecutiveFailures.describe = 0;
-        // Revoked or pending since the listing: it is gone from what ACM holds now.
         if (!ACM_LISTED_STATUSES.includes(detail.Status)) return { kind: "gone" };
-        return { kind: "present", inUseBy: detail.InUseBy ?? [] };
+        return {
+          kind: "present",
+          domainName: detail.DomainName ?? null,
+          inUseBy: detail.InUseBy ?? [],
+          revocation:
+            detail.Status === CertificateStatus.REVOKED
+              ? {
+                  revokedAt: detail.RevokedAt ?? null,
+                  reason: toCrlReason(detail.RevocationReason),
+                  serialNumber: detail.Serial ?? null
+                }
+              : null
+        };
       } catch (error) {
         if (errorName(error) === "ResourceNotFoundException") {
           consecutiveFailures.describe = 0;
@@ -645,7 +669,9 @@ export const readAcmPair = async (session: TAcmAccountSession, region: AWSRegion
 
           const certificate: TAcmCertificate = {
             arn,
+            domainName: described.domainName,
             inUseBy: described.inUseBy,
+            revocation: described.revocation,
             pem: null,
             chainPem: null
           };
@@ -659,11 +685,14 @@ export const readAcmPair = async (session: TAcmAccountSession, region: AWSRegion
               consecutiveFailures.get = 0;
             } else {
               downloadFailures.push("AWS Certificate Manager returned no certificate body.");
-              countFailure(
-                "get",
-                () =>
-                  `AWS Certificate Manager's GetCertificate returned no certificate body for ${ACM_CONSECUTIVE_FAILURE_LIMIT} certificates in a row, so Infisical stopped reading its certificates and removed nothing.`
-              );
+              // AWS doesn't promise a revoked certificate's body, so a missing one says nothing about an outage.
+              if (!certificate.revocation) {
+                countFailure(
+                  "get",
+                  () =>
+                    `AWS Certificate Manager's GetCertificate returned no certificate body for ${ACM_CONSECUTIVE_FAILURE_LIMIT} certificates in a row, so Infisical stopped reading its certificates and removed nothing.`
+                );
+              }
             }
           } catch (error) {
             downloadFailures.push(recordFailure(error, "get"));

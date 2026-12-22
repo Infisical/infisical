@@ -67,15 +67,28 @@ Invariants for `pki-discovery-*` and `pki-installation-*` that the code doesn't 
     snapshot per account and region that is `complete`, `partial` or `failed`; only `selectAcmInstallationsToRemove`
     decides what is gone, and it takes a `TCompleteAcmPairSnapshot`, so a partial read can't reach a delete. A row is
     removed when its ARN is in no certificate's `InUseBy` and in no certificate of the snapshot, which leaves out a
-    certificate ListCertificates no longer returns and one DescribeCertificate reports as gone or revoked. Links are
+    certificate ListCertificates no longer returns and one DescribeCertificate reports as gone. A revoked certificate
+    is in the snapshot until it is deleted from ACM, so its rows stay. Links are
     replaced only from a complete read where every certificate the location serves imported.
 - An ACM installation's identity is (aws, account ID, region, ARN) (`computeAwsAcmFingerprint`), never the connection,
   so two connections to one account write the same rows. A CloudFront ARN has no region and is keyed under
   `us-east-1`. Rows use `locationType: cloud` with `locationDetails.kind` from `PkiCloudLocationKind`: one per ACM
   certificate and one per resource in its `InUseBy`, linked to every certificate it serves (SNI).
-- Discovery sets a certificate `active` when it inserts it and never changes its status afterwards; expiry comes from
-  `notAfter` at read time. ACM lists only ISSUED, EXPIRED and INACTIVE certificates, so a revoked one is never
-  imported, and its ACM rows go on the next complete read.
+- `locationDetails.inUse` (whether `InUseBy` named anything) is only on an ACM certificate's own row, never on a
+  resource's. Names are `<region>:acm/<domain> (<start of the certificate ID>)` for certificates and
+  `<region>:<resource> (<account>)` for resources, at most 64 characters with the suffix kept whole, and never affect
+  identity.
+- Discovery sets a certificate `active` when it inserts it; expiry comes from `notAfter` at read time. The one status
+  change it makes is to `revoked`, for a certificate ACM reports as REVOKED, and only through
+  `revokeDiscoveredCertificate` (`pki-discovery-revocation-fns.ts`): one conditional update that skips a certificate
+  that isn't `source = discovered`, is deleted or is already revoked. Never write a status anywhere else, and never
+  un-revoke, whatever ACM says later.
+  - Announce (audit event and revocation alerts) only when that update changed the row and the scan didn't insert the
+    certificate (`isNew`), or a first scan of an account alerts once per old revocation.
+  - Apply the revocation after every import outcome, cached ones included: another ACM entry, region or account can
+    hold the same certificate unrevoked.
+  - AWS doesn't promise the body of a revoked certificate. Without one, the certificate its ACM row already links is
+    revoked, but only when its serial number is the one AWS gives, because an ACM entry keeps its ARN across renewals.
 - Connection IDs in every target schema are lower-cased on parse, because Postgres returns them lower case and the scan
   and `acmPairStillScanned` compare them as strings. Jobs saved before that can still hold upper-case IDs, so read a
   saved job's IDs through its schema or `hostConnectionIds` (`pki-discovery-service.ts`), never off `targetConfig`.

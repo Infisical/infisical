@@ -4197,7 +4197,9 @@ export const registerRoutes = async (
     gatewayConnectionService,
     gatewayReadService,
     gatewayRoutingService,
-    auditLogService
+    auditLogService,
+    certificateAlertEventEmitter,
+    pkiAlertV2Queue
   });
 
   const pkiDiscoveryService = pkiDiscoveryServiceFactory({

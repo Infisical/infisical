@@ -372,7 +372,9 @@ test("writeHostFile names a new installation after the hostname and links its ce
     scanTime: new Date("2026-10-07T00:00:00Z"),
     importStandaloneCaCertificates: false,
     kmsEncryptor: vi.fn(),
-    certificateIdsByFingerprint: new Map([[computeCertFingerprint(der), "cert-1"]])
+    importsByFingerprint: new Map([
+      [computeCertFingerprint(der), { kind: "imported" as const, certificateId: "cert-1", isNew: false }]
+    ])
   } as unknown as Parameters<typeof writeHostFile>[2];
 
   await writeHostFile(
@@ -435,7 +437,7 @@ describe("upsertInstallationWithLinks", () => {
       projectId: "c2a1f0e9-8d7c-4b6a-9f5e-4d3c2b1a0f9e",
       discoveryId: "job-1",
       scanTime,
-      certificateIdsByFingerprint: new Map()
+      importsByFingerprint: new Map()
     } as unknown as Parameters<typeof upsertInstallationWithLinks>[1];
 
     const installationId = await upsertInstallationWithLinks(
@@ -554,13 +556,14 @@ test("importCertificateChain tries a certificate again after a save that failed,
     scanTime: new Date("2026-10-07T00:00:00Z"),
     importStandaloneCaCertificates: false,
     kmsEncryptor: vi.fn().mockResolvedValue({ cipherTextBlob: Buffer.from("encrypted") }),
-    certificateIdsByFingerprint: new Map<string, string>()
+    importsByFingerprint: new Map()
   };
 
   await expect(importCertificateChain([der], {}, ctx, deps)).resolves.toEqual({ kind: "notSaved" });
   await expect(importCertificateChain([Buffer.from(der)], {}, ctx, deps)).resolves.toEqual({
     kind: "imported",
-    certificateId: "cert-1"
+    certificateId: "cert-1",
+    isNew: true
   });
   await expect(importCertificateChains([[der], [Buffer.from(der)]], {}, ctx, deps)).resolves.toEqual([
     "cert-1",
@@ -605,8 +608,7 @@ describe("importCertificateChains with a serial number held by another live cert
       scanTime: new Date("2026-10-07T00:00:00Z"),
       importStandaloneCaCertificates: false,
       kmsEncryptor,
-      certificateIdsByFingerprint: new Map<string, string>(),
-      unimportableByFingerprint: new Map(),
+      importsByFingerprint: new Map(),
       importsByLeaf: new WeakMap()
     };
     // One leaf met in 50 places of one scan: pooled into one buffer, or read separately on each host, secret or region.
@@ -682,14 +684,15 @@ test("importCertificateChain answers a repeated leaf buffer from the scan's cach
     scanTime: new Date("2026-10-07T00:00:00Z"),
     importStandaloneCaCertificates: false,
     kmsEncryptor: vi.fn(),
-    certificateIdsByFingerprint: new Map<string, string>(),
-    importsByLeaf: new WeakMap([[pooledLeaf, { kind: "imported" as const, certificateId: "cert-1" }]])
+    importsByFingerprint: new Map(),
+    importsByLeaf: new WeakMap([[pooledLeaf, { kind: "imported" as const, certificateId: "cert-1", isNew: false }]])
   };
   vi.mocked(parseCertificateDer).mockClear();
 
   await expect(importCertificateChain([pooledLeaf], {}, ctx, {} as THostScanDeps)).resolves.toEqual({
     kind: "imported",
-    certificateId: "cert-1"
+    certificateId: "cert-1",
+    isNew: false
   });
   await expect(importCertificateChain([unparsableLeaf], {}, ctx, {} as THostScanDeps)).resolves.toEqual({
     kind: "unreadable"
@@ -706,8 +709,7 @@ test("importCertificateChain parses an unreadable body met again in another buff
     scanTime: new Date("2026-10-07T00:00:00Z"),
     importStandaloneCaCertificates: false,
     kmsEncryptor: vi.fn(),
-    certificateIdsByFingerprint: new Map(),
-    unimportableByFingerprint: new Map(),
+    importsByFingerprint: new Map(),
     importsByLeaf: new WeakMap()
   };
   vi.mocked(parseCertificateDer).mockClear();

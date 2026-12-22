@@ -20,6 +20,7 @@ import { FakeInstanceConfigService } from "@app/domains/platform/instance-config
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
+import { CrlReason } from "@app/services/certificate/certificate-types";
 
 import {
   ACM_JOB_HAS_NO_FIPS_REGION,
@@ -524,7 +525,7 @@ describe("readAcmPair listing", () => {
     expect(listRequests).toHaveLength(2);
     const [primary, n2] = listRequests;
     expect(listRequests.map(({ MaxItems }) => MaxItems)).toEqual([1000, 1000]);
-    expect(primary.CertificateStatuses).toEqual(["ISSUED", "EXPIRED", "INACTIVE"]);
+    expect(primary.CertificateStatuses).toEqual(["ISSUED", "EXPIRED", "INACTIVE", "REVOKED"]);
     expect(primary.Includes?.keyTypes).toEqual(
       expect.arrayContaining([
         "EC_prime256v1",
@@ -879,6 +880,16 @@ describe("readAcmPair early stop", () => {
     expect(count("GetCertificate")).toBeLessThan(30);
   });
 
+  test("revoked certificates without a body never stop the read, since AWS doesn't promise one", async () => {
+    const snapshot = await read({ primary: [{ arns }], describe: () => ({ Status: "REVOKED" }), get: () => ({}) });
+
+    expect(snapshot.completeness).toEqual({ kind: "complete" });
+    expect(snapshot.certificates).toHaveLength(30);
+    expect(snapshot.notes).toEqual([
+      "30 certificates could not be downloaded, so they were not imported. AWS Certificate Manager returned no certificate body."
+    ]);
+  });
+
   test("AccessDenied on every description is not an outage and never stops the read", async () => {
     const snapshot = await read({ primary: [{ arns }], describe: () => awsError("AccessDeniedException") });
 
@@ -912,15 +923,50 @@ describe("readAcmPair certificates", () => {
     ]);
   });
 
-  test("keeps expired and inactive certificates, and drops one revoked since the listing", async () => {
-    const statuses: Record<string, string> = { e: "EXPIRED", i: "INACTIVE", r: "REVOKED" };
+  test("keeps expired, inactive and revoked certificates, and drops one that is not issued", async () => {
+    const statuses: Record<string, string> = { e: "EXPIRED", i: "INACTIVE", r: "REVOKED", p: "PENDING_VALIDATION" };
     const snapshot = await read({
-      primary: [{ arns: [certArn("e"), certArn("i"), certArn("r")] }],
+      primary: [{ arns: [certArn("e"), certArn("i"), certArn("r"), certArn("p")] }],
       describe: (arn) => ({ Status: statuses[arn.slice(-1)] })
     });
 
-    expect(snapshot.certificates.map(({ arn }) => arn)).toEqual([certArn("e"), certArn("i")]);
-    expect(listRequests[0].CertificateStatuses).not.toContain("REVOKED");
+    expect(snapshot.certificates.map(({ arn, revocation }) => ({ arn, revoked: revocation !== null }))).toEqual([
+      { arn: certArn("e"), revoked: false },
+      { arn: certArn("i"), revoked: false },
+      { arn: certArn("r"), revoked: true }
+    ]);
+    expect(snapshot.completeness).toEqual({ kind: "complete" });
+  });
+
+  test("carries the date and serial number AWS gives for a revoked certificate", async () => {
+    const revokedAt = new Date("2026-12-01T10:00:00Z");
+    const snapshot = await read({
+      primary: [{ arns: [certArn("a"), certArn("bare")] }],
+      describe: (arn) =>
+        arn.endsWith("bare")
+          ? { Status: "REVOKED" }
+          : { Status: "REVOKED", RevokedAt: revokedAt, RevocationReason: "KEY_COMPROMISE", Serial: "0a:1b:2c" }
+    });
+
+    expect(snapshot.certificates.map(({ revocation }) => revocation)).toEqual([
+      { revokedAt, reason: CrlReason.KEY_COMPROMISE, serialNumber: "0a:1b:2c" },
+      { revokedAt: null, reason: CrlReason.UNSPECIFIED, serialNumber: null }
+    ]);
+  });
+
+  test.each([
+    ...Object.values(CrlReason).map((reason): [string | undefined, CrlReason] => [reason, reason]),
+    ["SUPERCEDED", CrlReason.SUPERSEDED],
+    ["REMOVE_FROM_CRL", CrlReason.UNSPECIFIED],
+    ["SOMETHING_NEW", CrlReason.UNSPECIFIED],
+    [undefined, CrlReason.UNSPECIFIED]
+  ])("reads AWS's revocation reason %s as %s", async (awsReason, reason) => {
+    const snapshot = await read({
+      primary: [{ arns: [certArn("a")] }],
+      describe: () => ({ Status: "REVOKED", RevocationReason: awsReason })
+    });
+
+    expect(snapshot.certificates[0].revocation?.reason).toBe(reason);
   });
 
   test("a description without a status keeps the certificate's rows: the region is partial, not complete", async () => {
@@ -934,14 +980,14 @@ describe("readAcmPair certificates", () => {
     expect(snapshot.certificates.map(({ arn }) => arn)).toEqual([certArn("a")]);
   });
 
-  test("carries InUseBy from each description", async () => {
+  test("carries InUseBy and the domain name from each description", async () => {
     const alb = "arn:aws:elasticloadbalancing:us-east-1:111122223333:loadbalancer/app/web/1";
     const snapshot = await read({
       primary: [{ arns: [certArn("a")] }],
-      describe: () => ({ Status: "ISSUED", InUseBy: [alb] })
+      describe: () => ({ Status: "ISSUED", InUseBy: [alb], DomainName: "api.acme.com" })
     });
 
-    expect(snapshot.certificates[0].inUseBy).toEqual([alb]);
+    expect(snapshot.certificates[0]).toMatchObject({ inUseBy: [alb], domainName: "api.acme.com" });
   });
 });
 

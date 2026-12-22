@@ -16,7 +16,8 @@ import {
   TAcmCertificate,
   TAcmPairCompleteness,
   TAcmPairSnapshot,
-  TAcmReader
+  TAcmReader,
+  TAcmRevocation
 } from "@app/ee/services/pki-discovery/pki-discovery-aws-acm-reader";
 import { AWS_ACM_SCAN } from "@app/ee/services/pki-discovery/pki-discovery-aws-acm-scan-fns";
 import { pkiDiscoveryConfigDALFactory } from "@app/ee/services/pki-discovery/pki-discovery-config-dal";
@@ -35,7 +36,7 @@ import {
 import { initLogger } from "@app/lib/logger";
 import { certificateBodyDALFactory } from "@app/services/certificate/certificate-body-dal";
 import { certificateDALFactory } from "@app/services/certificate/certificate-dal";
-import { CertStatus } from "@app/services/certificate/certificate-types";
+import { CertStatus, CrlReason } from "@app/services/certificate/certificate-types";
 import { projectDALFactory } from "@app/services/project/project-dal";
 
 import { createIsolatedOrgAndProject } from "./testUtils/fixtures";
@@ -83,9 +84,16 @@ beforeAll(async () => {
   ]);
 });
 
-const acmCert = (arn: string, pem: string, inUseBy: string[] = []): TAcmCertificate => ({
+const acmCert = (
+  arn: string,
+  pem: string,
+  inUseBy: string[] = [],
+  revocation: TAcmRevocation | null = null
+): TAcmCertificate => ({
   arn,
+  domainName: null,
   inUseBy,
+  revocation,
   pem,
   chainPem: null
 });
@@ -191,7 +199,9 @@ const buildDeps = (orgId: string, connectionIds: string[]) => {
       createAuditLog: async (call: TAuditCall) => {
         audits.push(call);
       }
-    }
+    },
+    certificateAlertEventEmitter: { notify: async () => {} },
+    pkiAlertV2Queue: { queueCertificateEvent: async () => {} }
   } as unknown as THostScanDeps;
   return { deps, audits };
 };
@@ -428,8 +438,8 @@ describe("AWS Certificate Manager discovery writes (postgres)", { timeout: 60_00
     expect(certificatesAfter).toEqual(certificatesBefore);
   });
 
-  test("an imported certificate later revoked in ACM loses its ACM rows but keeps its inventory status", async () => {
-    const { deps } = buildDeps(ctx.orgId, [connectionA]);
+  test("a discovered certificate later revoked in ACM becomes Revoked, and stays so once deleted from ACM", async () => {
+    const { deps, audits } = buildDeps(ctx.orgId, [connectionA]);
     const region = AWSRegion.US_EAST_1;
     const alb = albArn(ACCOUNT_A, region, "web");
     const arnA = certArn(ACCOUNT_A, region, "a");
@@ -440,20 +450,31 @@ describe("AWS Certificate Manager discovery writes (postgres)", { timeout: 60_00
 
     await executeHostScan(jobId, definitionWith(reader), deps);
     const certificateA = await certificateIdByCommonName(ctx.projectId, "a.example.com");
-    const before = await testDb(TableName.Certificate).where({ id: certificateA }).first();
+    const revokedAt = new Date("2026-12-01T10:00:00Z");
 
-    // The reader lists ISSUED, EXPIRED and INACTIVE only, so a revoked certificate drops out of the listing, along
-    // with the ALB it no longer serves.
+    pairRead = {
+      certificates: [
+        acmCert(arnA, PEM_A, [], { revokedAt, reason: CrlReason.SUPERSEDED, serialNumber: null }),
+        acmCert(arnB, PEM_B)
+      ]
+    };
+    // Two jobs reading the same revocation at once record it once.
+    const otherJobId = await createJob(ctx.projectId, { connectionIds: [connectionA], regions: [region] });
+    await Promise.all([jobId, otherJobId].map((id) => executeHostScan(id, definitionWith(reader), deps)));
+
+    expect((await findInstallations(ctx.projectId)).map(({ arn }) => arn)).toEqual([arnA, arnB].sort());
+    const revoked = await testDb(TableName.Certificate).where({ id: certificateA }).first();
+    expect(revoked).toMatchObject({ status: CertStatus.REVOKED, revokedAt, deletedAt: null });
+    expect(
+      audits.filter(({ event }) => event.type === EventType.REVOKE_CERT).map(({ event }) => event.metadata.certId)
+    ).toEqual([certificateA]);
+
     pairRead = { certificates: [acmCert(arnB, PEM_B)] };
     await executeHostScan(jobId, definitionWith(reader), deps);
 
     expect((await findInstallations(ctx.projectId)).map(({ arn }) => arn)).toEqual([arnB]);
-    const after = await testDb(TableName.Certificate).where({ id: certificateA }).first();
-    expect(after).toEqual(before);
-    expect(after?.status).toBe(CertStatus.ACTIVE);
-    expect(after?.deletedAt).toBeNull();
-    const certificates = await findCertificates(ctx.projectId);
-    expect(certificates.every(({ status }) => status !== CertStatus.REVOKED)).toBe(true);
+    const afterDeletion = await testDb(TableName.Certificate).where({ id: certificateA }).first();
+    expect(afterDeletion).toEqual(revoked);
   });
 
   // The scheduler starts a second scan of a job whose scan looks lost, and the first can turn out to be alive.

@@ -69,7 +69,7 @@ const scan = async (
     projectId: "project-1",
     orgId: "org-1",
     targetConfig,
-    ctx: { projectId: "project-1", scanTime: new Date(), certificateIdsByFingerprint: new Map() },
+    ctx: { projectId: "project-1", scanTime: new Date(), importsByFingerprint: new Map() },
     writeLimit: (write: () => Promise<unknown>) => write(),
     certificateIds: new Set<string>(),
     installationIds: new Set<string>(),

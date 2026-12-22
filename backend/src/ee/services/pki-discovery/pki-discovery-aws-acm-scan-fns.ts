@@ -6,11 +6,13 @@ import { AppConnectionProvider, AWSRegion, TAwsConnection } from "@app/domains/p
 import { splitPemChain } from "@app/lib/certificates/x509-fns";
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
+import { toMinimalSerialNumber } from "@app/services/certificate/certificate-fns";
 
 import {
   ACM_READER,
   isCompleteAcmPair,
   parseArn,
+  TAcmCertificate,
   TAcmPairSnapshot,
   TCompleteAcmPairSnapshot
 } from "./pki-discovery-aws-acm-reader";
@@ -29,12 +31,8 @@ import {
   upsertInstallationWithLinks,
   withConnectionScanSlot
 } from "./pki-discovery-host-scan-fns";
-import {
-  DB_SHORT_VARCHAR_LIMIT,
-  PkiDiscoveryScannedTargetStatus,
-  TPkiDiscoveryScannedTarget,
-  truncateString
-} from "./pki-discovery-scan-run-fns";
+import { announceDiscoveredRevocation, revokeDiscoveredCertificate } from "./pki-discovery-revocation-fns";
+import { PkiDiscoveryScannedTargetStatus, TPkiDiscoveryScannedTarget } from "./pki-discovery-scan-run-fns";
 import { AwsAcmTargetConfigSchema } from "./pki-discovery-schemas";
 import {
   PkiCloudLocationKind,
@@ -49,6 +47,9 @@ import {
 const ACM_CONNECTION_CONCURRENCY = 8;
 export const ACM_REGION_CONCURRENCY = 3;
 const CLOUDFRONT_SERVICE = "cloudfront";
+const LOAD_BALANCING_SERVICE = "elasticloadbalancing";
+const MAX_INSTALLATION_NAME_LENGTH = 64;
+const NAME_CERTIFICATE_ID_LENGTH = 8;
 const ACM_SUBJECT = "AWS Certificate Manager";
 
 type TAcmRun = THostScanRun<TAwsAcmTargetConfig>;
@@ -142,7 +143,7 @@ export const widensAwsAcmRegions = (previous: TAwsAcmTargetConfig, next: TAwsAcm
 
 export const installationTypeForArn = (arn: string): PkiInstallationType => {
   const service = parseArn(arn)?.service;
-  if (service === "elasticloadbalancing") return PkiInstallationType.LoadBalancer;
+  if (service === LOAD_BALANCING_SERVICE) return PkiInstallationType.LoadBalancer;
   if (service === CLOUDFRONT_SERVICE) return PkiInstallationType.Cdn;
   return PkiInstallationType.Unknown;
 };
@@ -159,11 +160,44 @@ export const computeAwsAcmFingerprint = (accountId: string, region: AWSRegion, a
     filePath: arn
   });
 
+const fitName = (prefix: string, middle: string, suffix: string) => {
+  const room = MAX_INSTALLATION_NAME_LENGTH - prefix.length - suffix.length;
+  return `${prefix}${middle.length > room ? `${middle.slice(0, room - 3)}...` : middle}${suffix}`;
+};
+
+// A region can hold several ACM entries for one domain, so the start of the certificate ID tells them apart.
+const certificateInstallationName = ({ arn, domainName }: TAcmCertificate, region: AWSRegion) => {
+  const certificateId = arn.slice(arn.lastIndexOf("/") + 1);
+  return domainName
+    ? fitName(`${region}:`, `acm/${domainName}`, ` (${certificateId.slice(0, NAME_CERTIFICATE_ID_LENGTH)})`)
+    : fitName(`${region}:`, `acm/${certificateId}`, "");
+};
+
+const resourceLabel = (arn: string) => {
+  const parsed = parseArn(arn);
+  if (!parsed) return arn;
+  const { service, resource } = parsed;
+  const [resourceType, ...path] = resource.split("/");
+  if (service === LOAD_BALANCING_SERVICE && resourceType === "loadbalancer") {
+    // app/<name>/<id>, net/<name>/<id> or gwy/<name>/<id>; a classic load balancer has only its name.
+    return path.length > 1 ? path.slice(0, 2).join("/") : `elb/${path.join("/")}`;
+  }
+  if (service === CLOUDFRONT_SERVICE && resourceType === "distribution") return `${service}/${path.join("/")}`;
+  return resource.startsWith(service) ? resource : `${service}/${resource.replace(/^\//, "")}`;
+};
+
+const resourceInstallationName = (arn: string, snapshot: TAcmPairSnapshot) =>
+  fitName(
+    parseArn(arn)?.service === CLOUDFRONT_SERVICE ? "" : `${snapshot.region}:`,
+    resourceLabel(arn),
+    ` (${snapshot.accountId})`
+  );
+
 type TAcmInstallationPlan = {
   arn: string;
   fingerprint: string;
   locationDetails: TPkiInstallationLocationDetails;
-  name: string | null;
+  name: string;
   installationType: PkiInstallationType;
   certificateIds: string[];
   refreshOnly: boolean;
@@ -172,28 +206,30 @@ type TAcmInstallationPlan = {
 
 const buildPlan = (
   snapshot: TAcmPairSnapshot,
-  arn: string,
-  kind: PkiCloudLocationKind,
+  {
+    arn,
+    name,
+    ...kindDetails
+  }: { arn: string; name: string } & (
+    | { kind: PkiCloudLocationKind.AwsAcmCertificate; inUse: boolean }
+    | { kind: PkiCloudLocationKind.AwsResource }
+  ),
   linkedCertificateIds: (string | null)[]
 ): TAcmInstallationPlan => {
-  const parsed = parseArn(arn);
-  const region = identityRegion(arn, snapshot.region);
   const certificateIds = [...new Set(linkedCertificateIds.filter((id): id is string => Boolean(id)))];
   const everyLinkImported = linkedCertificateIds.every(Boolean);
   return {
     arn,
     fingerprint: computeAwsAcmFingerprint(snapshot.accountId, snapshot.region, arn),
     locationDetails: {
-      kind,
+      ...kindDetails,
       accountId: snapshot.accountId,
-      region,
+      region: identityRegion(arn, snapshot.region),
       arn,
-      awsService: parsed?.service || "unknown"
+      awsService: parseArn(arn)?.service || "unknown"
     },
-    // The region leads so a truncated name in the list still shows it.
-    name: truncateString(`${region}:${parsed?.resource || arn} (${snapshot.accountId})`, DB_SHORT_VARCHAR_LIMIT),
-    installationType:
-      kind === PkiCloudLocationKind.AwsAcmCertificate ? PkiInstallationType.Unknown : installationTypeForArn(arn),
+    name,
+    installationType: installationTypeForArn(arn),
     certificateIds,
     // A location with nothing imported is only refreshed, never created.
     refreshOnly: certificateIds.length === 0,
@@ -216,15 +252,25 @@ export const planAcmInstallations = (
   );
   return [
     ...snapshot.certificates.map((certificate) =>
-      buildPlan(snapshot, certificate.arn, PkiCloudLocationKind.AwsAcmCertificate, [
-        certificateIdByArn.get(certificate.arn) ?? null
-      ])
+      buildPlan(
+        snapshot,
+        {
+          arn: certificate.arn,
+          name: certificateInstallationName(certificate, snapshot.region),
+          kind: PkiCloudLocationKind.AwsAcmCertificate,
+          inUse: certificate.inUseBy.length > 0
+        },
+        [certificateIdByArn.get(certificate.arn) ?? null]
+      )
     ),
     ...[...certificatesByResource.entries()].map(([resourceArn, certificateArns]) =>
       buildPlan(
         snapshot,
-        resourceArn,
-        PkiCloudLocationKind.AwsResource,
+        {
+          arn: resourceArn,
+          name: resourceInstallationName(resourceArn, snapshot),
+          kind: PkiCloudLocationKind.AwsResource
+        },
         certificateArns.map((arn) => certificateIdByArn.get(arn) ?? null)
       )
     )
@@ -279,6 +325,50 @@ const importFailureIssue = (kind: TImportFailureKind, count: number) =>
     ? IMPORT_FAILURE_REASONS[kind].one
     : IMPORT_FAILURE_REASONS[kind].many.replace("{count}", count.toLocaleString("en-US"));
 
+const revocationFailureIssue = (count: number) =>
+  count === 1
+    ? "Infisical could not save that 1 certificate was revoked in AWS. The next scan reads it again."
+    : `Infisical could not save that ${count.toLocaleString("en-US")} certificates were revoked in AWS. The next scan reads them again.`;
+
+// The certificate an ACM entry already links, for a revoked entry whose body wasn't imported. An entry keeps its ARN
+// across renewals, so the link can still be the certificate it held before; only a matching serial number is revoked.
+const findLinkedRevokedCertificateId = async (
+  { arn, revocation }: TAcmCertificate,
+  snapshot: TAcmPairSnapshot,
+  run: TAcmRun,
+  deps: THostScanDeps
+) => {
+  if (!revocation?.serialNumber) return undefined;
+  const serialNumber = toMinimalSerialNumber(revocation.serialNumber.replaceAll(":", ""));
+  const linked = await deps.pkiCertificateInstallationDAL.findLinkedCertificates(
+    run.projectId,
+    computeAwsAcmFingerprint(snapshot.accountId, snapshot.region, arn),
+    deps.pkiCertificateInstallationDAL.primaryNode()
+  );
+  return linked.find((certificate) => toMinimalSerialNumber(certificate.serialNumber) === serialNumber)?.id;
+};
+
+// A certificate this scan inserted is revoked without an announcement: its revocation is history, and a first scan
+// would send one alert for each.
+const saveAcmRevocation = async (
+  certificate: TAcmCertificate,
+  imported: { certificateId: string; isNew: boolean } | null,
+  snapshot: TAcmPairSnapshot,
+  run: TAcmRun,
+  deps: THostScanDeps
+) => {
+  if (!certificate.revocation) return;
+  const { revokedAt, reason } = certificate.revocation;
+  const certificateId =
+    imported?.certificateId ?? (await findLinkedRevokedCertificateId(certificate, snapshot, run, deps));
+  if (!certificateId) return;
+  const revoked = await revokeDiscoveredCertificate(
+    { certificateId, revokedAt: revokedAt ?? run.ctx.scanTime, reason },
+    deps
+  );
+  if (revoked && !imported?.isNew) await announceDiscoveredRevocation(revoked, reason, deps);
+};
+
 const removeMissingAcmInstallations = async (snapshot: TCompleteAcmPairSnapshot, run: TAcmRun, deps: THostScanDeps) => {
   const existing = await deps.pkiCertificateInstallationDAL.findAwsAcmInstallations(
     run.projectId,
@@ -332,8 +422,9 @@ export const writeAcmPair = async (
   const certificateIdByArn = new Map<string, string | null>();
   const importFailures = new Map<TImportFailureKind, number>();
   const otherFailures = new Map<string, number>();
+  let revocationFailures = 0;
   for (const certificate of snapshot.certificates) {
-    let certificateId: string | null = null;
+    let imported: { certificateId: string; isNew: boolean } | null = null;
     if (certificate.pem) {
       try {
         const chain = pemToDerChain(certificate.pem, certificate.chainPem, derChains);
@@ -348,7 +439,7 @@ export const writeAcmPair = async (
               )
             : { kind: "unreadable" };
         if (outcome.kind === "imported") {
-          certificateId = outcome.certificateId;
+          imported = outcome;
         } else {
           importFailures.set(outcome.kind, (importFailures.get(outcome.kind) ?? 0) + 1);
           if (outcome.kind === "notSaved") retryable = true;
@@ -359,8 +450,15 @@ export const writeAcmPair = async (
         retryable = true;
       }
     }
-    certificateIdByArn.set(certificate.arn, certificateId);
-    if (certificateId) run.certificateIds.add(certificateId);
+    certificateIdByArn.set(certificate.arn, imported?.certificateId ?? null);
+    if (imported) run.certificateIds.add(imported.certificateId);
+    try {
+      // eslint-disable-next-line no-await-in-loop
+      await saveAcmRevocation(certificate, imported, snapshot, run, deps);
+    } catch (error) {
+      revocationFailures += 1;
+      toHostScanErrorMessage(error, `AWS ACM discovery revocation write failed ${logContext} [arn=${certificate.arn}]`);
+    }
   }
   importFailures.forEach((count, kind) => issues.push(importFailureIssue(kind, count)));
   otherFailures.forEach((count, reason) =>
@@ -368,6 +466,11 @@ export const writeAcmPair = async (
       `${count.toLocaleString("en-US")} certificate${count === 1 ? " was" : "s were"} not imported. ${reason}`
     )
   );
+
+  if (revocationFailures > 0) {
+    retryable = true;
+    issues.push(revocationFailureIssue(revocationFailures));
+  }
 
   let installationFailures = 0;
   for (const plan of planAcmInstallations(snapshot, certificateIdByArn)) {

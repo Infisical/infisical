@@ -168,6 +168,8 @@ export type TPkiInstallationLocationDetails = {
   region?: AWSRegion;
   arn?: string;
   awsService?: string;
+  // Only on an ACM certificate's own row: whether any AWS resource uses it.
+  inUse?: boolean;
 };
 
 export type TPkiInstallationMetadata = {

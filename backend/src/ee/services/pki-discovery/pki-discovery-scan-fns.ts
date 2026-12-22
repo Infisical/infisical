@@ -634,7 +634,8 @@ const refreshDiscoveredAlgorithms = async (
 const LIVE_SERIAL_UNIQUE_INDEX = "certificates_serialnumber_live_unique";
 
 export type TCertificateSaveOutcome =
-  | { kind: "imported"; certificateId: string }
+  // `isNew` when this scan inserted it, rather than found it in the inventory.
+  | { kind: "imported"; certificateId: string; isNew: boolean }
   // Another live certificate, possibly in another organization, holds its serial number; retrying won't change that.
   | { kind: "duplicateSerial" }
   // KMS or the database refused it; another attempt may succeed.
@@ -664,7 +665,7 @@ export const processDiscoveredCertificate = async (
       if (existingCert.source === CertificateSource.Discovered && !existingCert.deletedAt) {
         await refreshDiscoveredAlgorithms(existingCert, certResult, certificateDAL);
       }
-      return { kind: "imported", certificateId: existingCert.id };
+      return { kind: "imported", certificateId: existingCert.id, isNew: false };
     }
 
     const friendlyName =
@@ -737,7 +738,7 @@ export const processDiscoveredCertificate = async (
       return cert;
     });
 
-    return { kind: "imported", certificateId: newCert.id };
+    return { kind: "imported", certificateId: newCert.id, isNew: true };
   } catch (error) {
     // A unique violation is either a concurrent scan inserting the same certificate, which the lookup finds, or the
     // global serial number index, which it doesn't.
@@ -752,7 +753,7 @@ export const processDiscoveredCertificate = async (
         });
       if (existingCert) {
         logger.debug({ fingerprint: certResult.fingerprint }, "Certificate already exists (concurrent insert)");
-        return { kind: "imported", certificateId: existingCert.id };
+        return { kind: "imported", certificateId: existingCert.id, isNew: false };
       }
       // Without the lookup a concurrent insert of this same certificate can't be ruled out, so only a confirmed miss
       // settles it.

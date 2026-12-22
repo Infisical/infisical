@@ -84,7 +84,9 @@ beforeAll(async () => {
 
 const cert = (id: string, overrides: Partial<TAcmCertificate> = {}): TAcmCertificate => ({
   arn: certArn(id),
+  domainName: "shop.example.com",
   inUseBy: [],
+  revocation: null,
   pem: PEM,
   chainPem: null,
   ...overrides
@@ -204,7 +206,7 @@ const setup = (
     projectId: "project-1",
     orgId: "org-1",
     targetConfig: { connectionIds, regions },
-    ctx: { projectId: "project-1", scanTime: new Date("2026-12-18T00:00:00Z"), certificateIdsByFingerprint: new Map() },
+    ctx: { projectId: "project-1", scanTime: new Date("2026-12-18T00:00:00Z"), importsByFingerprint: new Map() },
     writeLimit: (write: () => Promise<unknown>) => write(),
     certificateIds: new Set<string>(),
     installationIds: new Set<string>(),
@@ -239,7 +241,7 @@ beforeEach(() => {
   let next = 0;
   hostScan.importCertificateChain.mockImplementation(async () => {
     next += 1;
-    return { kind: "imported", certificateId: `certificate-${next}` };
+    return { kind: "imported", certificateId: `certificate-${next}`, isNew: true };
   });
   hostScan.upsertInstallationWithLinks.mockImplementation(
     async ({ fingerprint }: { fingerprint: string }) => `installation-${fingerprint.slice(0, 8)}`
@@ -873,7 +875,7 @@ describe("writing a region", () => {
 
   test("an SNI group where one certificate failed to import only adds links", async () => {
     hostScan.importCertificateChain
-      .mockResolvedValueOnce({ kind: "imported", certificateId: "certificate-a" })
+      .mockResolvedValueOnce({ kind: "imported", certificateId: "certificate-a", isNew: true })
       .mockResolvedValueOnce({ kind: "unreadable" });
     const { scan } = setup();
 
@@ -915,7 +917,7 @@ describe("writing a region", () => {
     );
   });
 
-  test("imports expired and inactive certificates through the shared import path, and never touches a certificate's status", async () => {
+  test("imports every certificate through the shared import path, and leaves the status of one ACM did not revoke alone", async () => {
     const { scan, deps } = setup();
 
     await scan(
@@ -1065,17 +1067,15 @@ describe("writing a region", () => {
     );
   });
 
-  test("installation names come from the ARN and never from the connection, and a stored name is never replaced", async () => {
+  test("installation names come from AWS and never from the connection, and a stored name is never replaced", async () => {
     const { scan } = setup();
 
-    await scan(fakeReader({ [AWSRegion.US_EAST_1]: snapshot([cert("a", { inUseBy: [ALB] })]) }));
+    await scan(fakeReader({ [AWSRegion.US_EAST_1]: snapshot([cert("7c1e3a5f-1234", { inUseBy: [ALB] })]) }));
 
-    expect(upsertCalls().map(({ name }) => name)).toEqual(
-      expect.arrayContaining([
-        `us-east-1:loadbalancer/app/web/50dc6c495c0c9188 (${ACCOUNT})`,
-        `us-east-1:certificate/a (${ACCOUNT})`
-      ])
-    );
+    expect(upsertCalls().map(({ name }) => name)).toEqual([
+      "us-east-1:acm/shop.example.com (7c1e3a5f)",
+      `us-east-1:app/web (${ACCOUNT})`
+    ]);
     upsertCalls().forEach((call) => {
       expect(call.name).not.toMatch(/prod-aws/);
       expect(call.isGeneratedName).toBeUndefined();
@@ -1085,6 +1085,77 @@ describe("writing a region", () => {
 });
 
 describe("planAcmInstallations", () => {
+  const CERTIFICATE_ID = "7c1e3a5f-0b2d-4c4e-8f60-718293a4b5c6";
+  const elb = (resource: string) => `arn:aws:elasticloadbalancing:us-east-1:${ACCOUNT}:loadbalancer/${resource}`;
+  const nameOf = (certificate: TAcmCertificate, arn: string) =>
+    planAcmInstallations(snapshot([certificate]), new Map()).find((plan) => plan.arn === arn)?.name;
+
+  test.each([
+    ["an application load balancer", elb("app/api-alb/50dc6c495c0c9188"), `us-east-1:app/api-alb (${ACCOUNT})`],
+    ["a network load balancer", elb("net/edge/50dc6c495c0c9188"), `us-east-1:net/edge (${ACCOUNT})`],
+    ["a gateway load balancer", elb("gwy/fw/50dc6c495c0c9188"), `us-east-1:gwy/fw (${ACCOUNT})`],
+    ["a classic load balancer", elb("my-elb"), `us-east-1:elb/my-elb (${ACCOUNT})`],
+    ["a CloudFront distribution", CLOUDFRONT, `cloudfront/E2QWRUHAPOMQZL (${ACCOUNT})`],
+    [
+      "another service's resource",
+      `arn:aws:network-firewall:us-east-1:${ACCOUNT}:firewall/edge`,
+      `us-east-1:network-firewall/firewall/edge (${ACCOUNT})`
+    ],
+    [
+      "a resource that already starts with its service",
+      `arn:aws:apprunner:us-east-1:${ACCOUNT}:apprunner/web`,
+      `us-east-1:apprunner/web (${ACCOUNT})`
+    ],
+    [
+      "a resource that starts with a slash",
+      "arn:aws:apigateway:us-east-1::/domainnames/api.example.com",
+      `us-east-1:apigateway/domainnames/api.example.com (${ACCOUNT})`
+    ],
+    ["a value that is not an ARN", "not-an-arn", `us-east-1:not-an-arn (${ACCOUNT})`]
+  ])("names %s after its AWS resource", (_resource, arn, name) => {
+    expect(nameOf(cert("a", { inUseBy: [arn] }), arn)).toBe(name);
+  });
+
+  test("names an ACM certificate after its domain and the start of its ID, or its whole ID without a domain", () => {
+    const arn = certArn(CERTIFICATE_ID);
+
+    expect(nameOf(cert(CERTIFICATE_ID, { domainName: "api.acme.com" }), arn)).toBe(
+      "us-east-1:acm/api.acme.com (7c1e3a5f)"
+    );
+    expect(nameOf(cert(CERTIFICATE_ID, { domainName: null }), arn)).toBe(`us-east-1:acm/${CERTIFICATE_ID}`);
+  });
+
+  test("shortens a long domain or resource to fit 64 characters, and never the suffix", () => {
+    const longDomain = `${"a".repeat(60)}.example.com`;
+    const longFirewall = `arn:aws:network-firewall:us-east-1:${ACCOUNT}:firewall/${"f".repeat(128)}`;
+    const certificate = cert(CERTIFICATE_ID, { domainName: longDomain, inUseBy: [longFirewall] });
+
+    const certificateName = nameOf(certificate, certArn(CERTIFICATE_ID));
+    const firewallName = nameOf(certificate, longFirewall);
+
+    expect(certificateName).toMatch(/^us-east-1:acm\/a+\.\.\. \(7c1e3a5f\)$/);
+    expect(certificateName).toHaveLength(64);
+    expect(firewallName).toMatch(/^us-east-1:network-firewall\/firewall\/f+\.\.\. \(111122223333\)$/);
+    expect(firewallName).toHaveLength(64);
+  });
+
+  test("a name of exactly 64 characters is kept whole", () => {
+    const domainName = "d".repeat(64 - "us-east-1:acm/ (7c1e3a5f)".length);
+
+    expect(nameOf(cert(CERTIFICATE_ID, { domainName }), certArn(CERTIFICATE_ID))).toBe(
+      `us-east-1:acm/${domainName} (7c1e3a5f)`
+    );
+  });
+
+  test("says whether an AWS resource uses a certificate on the certificate's own row, and never on the resource's", () => {
+    const plans = planAcmInstallations(snapshot([cert("used", { inUseBy: [ALB] }), cert("unused")]), new Map());
+    const detailsOf = (arn: string) => plans.find((plan) => plan.arn === arn)?.locationDetails;
+
+    expect(detailsOf(certArn("used"))?.inUse).toBe(true);
+    expect(detailsOf(certArn("unused"))?.inUse).toBe(false);
+    expect(detailsOf(ALB)).not.toHaveProperty("inUse");
+  });
+
   test("a CloudFront distribution is a CDN keyed under us-east-1", () => {
     const [, distribution] = planAcmInstallations(
       snapshot([cert("a", { inUseBy: [CLOUDFRONT] })]),
@@ -1092,7 +1163,7 @@ describe("planAcmInstallations", () => {
     );
 
     expect(distribution).toMatchObject({
-      name: `us-east-1:distribution/E2QWRUHAPOMQZL (${ACCOUNT})`,
+      name: `cloudfront/E2QWRUHAPOMQZL (${ACCOUNT})`,
       installationType: PkiInstallationType.Cdn,
       locationDetails: { region: "us-east-1", awsService: "cloudfront", arn: CLOUDFRONT },
       fingerprint: computeAwsAcmFingerprint(ACCOUNT, AWSRegion.US_EAST_1, CLOUDFRONT)

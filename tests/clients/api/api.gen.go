@@ -124509,6 +124509,8 @@ type ListPkiInstallationsResponse struct {
 	Response
 	JSON200 *struct {
 		Installations []struct {
+			// CertificateNames Common names of up to 10 certificates at the installation, most recently seen first. certificatesCount has the total.
+			CertificateNames  []string  `json:"certificateNames"`
 			CertificatesCount *float32  `json:"certificatesCount,omitempty"`
 			CreatedAt         time.Time `json:"createdAt"`
 			DiscoveryName     *string   `json:"discoveryName,omitempty"`

@@ -21,6 +21,7 @@ const SEARCHED_LOCATION_DETAILS = [
   "region"
 ];
 const DELETE_BATCH_SIZE = 500;
+const MAX_CERTIFICATE_NAMES = 10;
 
 export type TPkiCertificateInstallationDALFactory = ReturnType<typeof pkiCertificateInstallationDALFactory>;
 
@@ -48,33 +49,31 @@ export const pkiCertificateInstallationDALFactory = (db: TDbClient) => {
     try {
       const knex = tx || db.replicaNode();
 
+      const linkedCertificates = () =>
+        knex(TableName.PkiCertificateInstallationCert)
+          .join(
+            TableName.Certificate,
+            `${TableName.PkiCertificateInstallationCert}.certificateId`,
+            `${TableName.Certificate}.id`
+          )
+          .where(
+            `${TableName.PkiCertificateInstallationCert}.installationId`,
+            knex.ref(`${TableName.PkiCertificateInstallation}.id`)
+          );
+
       const query: Knex.QueryBuilder = knex(TableName.PkiCertificateInstallation)
         .select(selectAllTableCols(TableName.PkiCertificateInstallation))
+        .select(knex.raw(`(?)::int as "certificatesCount"`, [linkedCertificates().count("*")]))
         .select(
-          knex.raw(`(?)::int as "certificatesCount"`, [
-            knex(TableName.PkiCertificateInstallationCert)
-              .count("*")
-              .where(
-                `${TableName.PkiCertificateInstallationCert}.installationId`,
-                knex.ref(`${TableName.PkiCertificateInstallation}.id`)
-              )
-          ])
-        )
-        .select(
-          knex.raw(`(?) as "primaryCertName"`, [
-            knex(TableName.PkiCertificateInstallationCert)
+          knex.raw(`ARRAY(?) as "certificateNames"`, [
+            linkedCertificates()
               .select(`${TableName.Certificate}.commonName`)
-              .join(
-                TableName.Certificate,
-                `${TableName.PkiCertificateInstallationCert}.certificateId`,
-                `${TableName.Certificate}.id`
-              )
-              .where(
-                `${TableName.PkiCertificateInstallationCert}.installationId`,
-                knex.ref(`${TableName.PkiCertificateInstallation}.id`)
-              )
-              .orderBy(`${TableName.PkiCertificateInstallationCert}.lastSeenAt`, "desc")
-              .limit(1)
+              .orderBy([
+                { column: `${TableName.PkiCertificateInstallationCert}.lastSeenAt`, order: "desc" },
+                { column: `${TableName.Certificate}.commonName`, order: "asc" },
+                { column: `${TableName.Certificate}.id`, order: "asc" }
+              ])
+              .limit(MAX_CERTIFICATE_NAMES)
           ])
         )
         .select(
@@ -131,17 +130,16 @@ export const pkiCertificateInstallationDALFactory = (db: TDbClient) => {
         });
       }
 
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-      const docs = await query
+      const docs = (await query
         .orderBy(`${TableName.PkiCertificateInstallation}.lastSeenAt`, "desc")
         .offset(offset)
-        .limit(limit);
-
-      return docs as (TPkiCertificateInstallations & {
+        .limit(limit)) as (TPkiCertificateInstallations & {
         certificatesCount: number;
-        primaryCertName: string | null;
+        certificateNames: string[];
         discoveryName: string | null;
       })[];
+
+      return docs.map((doc) => ({ ...doc, primaryCertName: doc.certificateNames[0] ?? null }));
     } catch (error) {
       throw new DatabaseError({ error, name: "Find PKI certificate installations by project ID" });
     }
@@ -354,6 +352,32 @@ export const pkiCertificateInstallationDALFactory = (db: TDbClient) => {
     }
   };
 
+  const findLinkedCertificates = async (projectId: string, locationFingerprint: string, tx?: Knex) => {
+    try {
+      return await (tx || db.replicaNode())(TableName.PkiCertificateInstallation)
+        .join(
+          TableName.PkiCertificateInstallationCert,
+          `${TableName.PkiCertificateInstallation}.id`,
+          `${TableName.PkiCertificateInstallationCert}.installationId`
+        )
+        .join(
+          TableName.Certificate,
+          `${TableName.PkiCertificateInstallationCert}.certificateId`,
+          `${TableName.Certificate}.id`
+        )
+        .where({
+          [`${TableName.PkiCertificateInstallation}.projectId` as "projectId"]: projectId,
+          [`${TableName.PkiCertificateInstallation}.locationFingerprint` as "locationFingerprint"]: locationFingerprint
+        })
+        .select<{ id: string; serialNumber: string }[]>(
+          `${TableName.Certificate}.id`,
+          `${TableName.Certificate}.serialNumber`
+        );
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find certificates linked to a PKI installation by fingerprint" });
+    }
+  };
+
   // Skips the row when a scan saw it after seenAt, checked against the row at update time, so a scan that finishes
   // late cannot overwrite a newer scan's read. Returns undefined when it skipped the row.
   const updateUnlessSeenAfter = async (
@@ -425,6 +449,7 @@ export const pkiCertificateInstallationDALFactory = (db: TDbClient) => {
     primaryNode,
     findKubernetesSecretsByCluster,
     findAwsAcmInstallations,
+    findLinkedCertificates,
     updateUnlessSeenAfter,
     deleteByIds,
     findKeystoreCredentialsByHost,
