@@ -2601,11 +2601,10 @@ const OverviewPageContent = () => {
           description="Clear filters or search all folders"
           actions={
             <>
-              <Button variant="outline" onClick={clearFilters}>
+              <Button variant="ghost" onClick={clearFilters}>
                 Clear search
               </Button>
               <Button
-                variant="secondary"
                 icon="globe"
                 onClick={() => {
                   overviewAnalytics.interaction({ action: "search-all-folders", source: "search" });
@@ -2659,7 +2658,7 @@ const OverviewPageContent = () => {
                   openFlow("secret");
                 }}
               >
-                Add a new secret
+                New secret
               </Button>
             )}
           </>
