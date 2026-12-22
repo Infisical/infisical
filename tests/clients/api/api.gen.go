@@ -142982,6 +142982,7 @@ type UpdateProjectMachineIdentityResponse struct {
 			CreatedAt                time.Time          `json:"createdAt"`
 			HasDeleteProtection      *bool              `json:"hasDeleteProtection,omitempty"`
 			Id                       openapi_types.UUID `json:"id"`
+			IsDisabled               *bool              `json:"isDisabled,omitempty"`
 			Metadata                 *[]struct {
 				Id    string `json:"id"`
 				Key   string `json:"key"`
