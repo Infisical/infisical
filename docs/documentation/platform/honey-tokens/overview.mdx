@@ -8,32 +8,37 @@ import { Tip } from "/snippets/Tip.jsx";
 
 Honey tokens are decoy credentials that act as tripwires. When an attacker gains access to your secrets and attempts to use a honey token, Infisical detects the activity and immediately alerts you and your team.
 
-Each honey token is planted alongside your real secrets so it appears genuine. Any attempt to use these credentials triggers an alert, which notifies the people and channels you [choose for that honey token](/documentation/platform/honey-tokens/usage#get-alerted-when-a-honey-token-is-triggered).
-
-Infisical supports two kinds of honey tokens:
-
-- [AWS IAM access keys](/documentation/platform/honey-tokens/usage), which alert on every AWS API call made with them
-- [OpenAI API keys](/documentation/platform/honey-tokens/openai), which alert the first time anyone uses them
-
 <Tip>
   Visual learner? Watch an [introduction to honey tokens in Infisical](https://www.youtube.com/watch?v=ifgwwuQ_C30).
 </Tip>
 
-## Get started
+## How honey tokens work
 
-On Infisical Cloud, you can create AWS honey tokens right away, with no setup. If you self-host Infisical, an organization admin first connects your own AWS account. OpenAI honey tokens need an [OpenAI connection](/integrations/app-connections/openai) created at the organization level.
+1. You create a honey token in a folder of your project. Infisical creates real decoy credentials with the provider, such as an AWS access key, and stores them as secrets next to your real secrets.
+2. The decoy secrets look like any other secret, and Infisical sends them wherever the folder's secrets go, such as through secret syncs and integrations.
+3. If someone uses the decoy credentials, Infisical marks the honey token as **Triggered** and alerts the people and channels you [choose for that honey token](/documentation/platform/honey-tokens/usage#get-alerted-when-a-honey-token-is-triggered).
+
+## Providers
+
+Each provider plants a different kind of credential and detects its use differently:
+
+| Provider | Decoy credential | Infisical alerts on | Setup |
+| --- | --- | --- | --- |
+| AWS | An AWS access key | Every AWS API call made with the key, with the call, IP address, and region | None on Infisical Cloud, or your own AWS account |
+| OpenAI | An OpenAI API key | The first use of the key | An OpenAI connection with an admin API key |
 
 <Columns cols={2}>
-  <Card title="Usage" icon="bell-ring" href="/documentation/platform/honey-tokens/usage">
-    Create and manage honey tokens in your projects.
-  </Card>
-  <Card title="Your own AWS account" icon="cloud" href="/documentation/platform/honey-tokens/own-aws-account">
-    Keep honey token decoy credentials in an AWS account that your organization owns.
+  <Card title="AWS" icon="cloud" href="/documentation/platform/honey-tokens/aws">
+    Plant decoy AWS access keys that alert on every AWS API call made with them.
   </Card>
   <Card title="OpenAI" icon="key" href="/documentation/platform/honey-tokens/openai">
-    Plant decoy OpenAI API keys in your projects.
+    Plant decoy OpenAI API keys that alert the first time anyone uses them.
   </Card>
 </Columns>
+
+## Manage honey tokens
+
+Whichever provider you use, you [manage honey tokens](/documentation/platform/honey-tokens/usage) the same way: set up their alerts, review their events, and reset, revoke, or delete them.
 
 ## Permissions
 
