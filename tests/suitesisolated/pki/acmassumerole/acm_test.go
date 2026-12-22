@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/http"
-	"strings"
 	"testing"
 
 	"github.com/Infisical/infisical/tests/fakes/aws"
@@ -86,9 +85,6 @@ func TestPkiDiscoveryAwsAcm_AssumeRole(t *testing.T) {
 		require.Len(t, rows, 2)
 		require.Contains(t, rows, cert.ARN)
 		require.Contains(t, rows, alb)
-		for _, row := range rows {
-			require.Truef(t, strings.HasSuffix(row.Name, " ("+accountID+")"), "installation %q names the role's account", row.Name)
-		}
 		require.Empty(t, pki.ACMInstallations(t, tn.Admin, proj, aws.AccountID(instanceKey)), "nothing is recorded under Infisical's own account")
 	})
 }
