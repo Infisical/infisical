@@ -315,9 +315,7 @@ export const registerSlackRoutes = async (
         slashCommandsEnabled: z
           .boolean()
           .optional()
-          .describe(
-            "Answer the /infisical slash command in this Slack workspace. Only one integration per workspace can, across organizations."
-          )
+          .describe("Answer the /infisical slash command in this Slack workspace.")
       }),
       response: {
         200: sanitizedSlackIntegrationSchema

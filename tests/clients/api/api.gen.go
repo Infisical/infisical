@@ -65511,7 +65511,7 @@ type GetSlackIntegration200JSONResponseBodySlashCommandsReadiness string
 type UpdateSlackIntegrationJSONBody struct {
 	Description *string `json:"description,omitempty"`
 
-	// SlashCommandsEnabled Answer the /infisical slash command in this Slack workspace. Only one integration per workspace can, across organizations.
+	// SlashCommandsEnabled Answer the /infisical slash command in this Slack workspace.
 	SlashCommandsEnabled *bool   `json:"slashCommandsEnabled,omitempty"`
 	Slug                 *string `json:"slug,omitempty"`
 }
