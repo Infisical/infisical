@@ -65,6 +65,7 @@ import {
   type TFolderNode
 } from "@app/helpers/parseNestedJson";
 
+import type { ScopeState } from "../../../../data/secrets/contract";
 import { kindTone } from "../../../resource-kind";
 import type { Resource, Secret } from "../../secrets-model";
 import { environmentLabel, folderExists, secretsAt } from "../flows/shared";
@@ -99,6 +100,7 @@ export type ImportSecretsRequest = {
 
 type Props = OverlayHostProps & {
   request?: ImportSecretsRequest;
+  scopeState: (scope: { environment: string; path: string }) => ScopeState;
   onComplete?: (environments: string[]) => void;
 };
 
@@ -206,6 +208,7 @@ function ImportSecretsContent({
   onToast,
   onClose,
   onComplete,
+  scopeState,
   closed
 }: Props & { request: ImportSecretsRequest; closed: boolean }) {
   const initialParsedSecrets = request.parsed;
@@ -486,6 +489,19 @@ function ImportSecretsContent({
       });
     })
   );
+  const targetStates = selectedEnvs.flatMap((environment) =>
+    writes
+      .filter(({ path }) => folderExists(resources, scope.project, environment, path))
+      .map(({ path }) => ({ environment, path, state: scopeState({ environment, path }) }))
+  );
+  const unloadedTarget =
+    targetStates.find((target) => target.state === "failed") ??
+    targetStates.find((target) => target.state === "loading");
+  if (!uploadReason && unloadedTarget)
+    uploadReason =
+      unloadedTarget.state === "failed"
+        ? `Couldn't load the existing secrets in ${environmentLabel(unloadedTarget.environment)} ${unloadedTarget.path}`
+        : `Loading the existing secrets in ${environmentLabel(unloadedTarget.environment)} ${unloadedTarget.path}`;
   const conflictEnvironments = (rowId: string) =>
     conflicts.filter((conflict) => conflict.rowId === rowId).map((entry) => entry.environment);
 

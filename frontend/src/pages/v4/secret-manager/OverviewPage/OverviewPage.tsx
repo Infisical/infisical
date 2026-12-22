@@ -608,7 +608,10 @@ const OverviewPageContent = () => {
     syncEnvironment !== undefined ||
     breadthHolders > 0
   );
+  const overviewHasEveryRow =
+    page === 1 && overview.data !== undefined && overview.data.totalCount <= perPage;
   const overviewHolds = (scope: { environment: string; path: string }) =>
+    overviewHasEveryRow &&
     include("secret") &&
     !debounced &&
     !tags.length &&
@@ -3792,6 +3795,7 @@ const OverviewPageContent = () => {
                 <ImportSecretsSheet
                   {...host}
                   request={importRequest}
+                  scopeState={(scope) => (overviewHolds(scope) ? "loaded" : breadth.state(scope))}
                   onClose={() => setImportRequest(undefined)}
                   onComplete={(targets) => {
                     if (
