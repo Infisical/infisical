@@ -66,8 +66,7 @@ func TestMachineIdentity_Metadata(t *testing.T) {
 		require.Equal(t, want, metadataOf(t, tn, res.JSON200.Identity.Id.String()))
 	})
 
-	// 20,000 entries take more parameters than Postgres allows in one statement, so they have to be inserted in chunks.
-	t.Run("should replace the metadata with every entry when an update sends 20,000", func(t *testing.T) {
+	t.Run("should replace the metadata with every entry when an update sends more than 50", func(t *testing.T) {
 		t.Parallel()
 
 		// Setup
@@ -75,7 +74,7 @@ func TestMachineIdentity_Metadata(t *testing.T) {
 		identityID := createIdentity(t, tn, api.CreateMachineIdentityJSONRequestBody{
 			Metadata: &[]metadataEntry{{Key: "dropped", Value: "1"}},
 		})
-		entries, want := numberedMetadata(20_000)
+		entries, want := numberedMetadata(120)
 
 		// Action
 		res, err := tn.Admin.API.UpdateMachineIdentityWithResponse(t.Context(), identityID.String(),

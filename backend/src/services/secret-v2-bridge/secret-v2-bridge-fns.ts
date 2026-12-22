@@ -218,22 +218,21 @@ export const fnSecretBulkInsert = async ({
     tx
   );
 
-  const newSecretMetadata = inputSecrets.flatMap(({ key: secretKey, secretMetadata }) => {
-    if (secretMetadata) {
-      return secretMetadata.map(({ key, value, encryptedValue }) => ({
-        key,
-        value,
-        encryptedValue,
-        secretId: newSecretGroupedByKeyName[secretKey][0].id,
-        orgId
-      }));
-    }
-    return [];
-  });
-  for (let i = 0; i < newSecretMetadata.length; i += BULK_BATCH_SIZE) {
-    // eslint-disable-next-line no-await-in-loop
-    await resourceMetadataDAL.insertMany(newSecretMetadata.slice(i, i + BULK_BATCH_SIZE), tx);
-  }
+  await resourceMetadataDAL.insertMany(
+    inputSecrets.flatMap(({ key: secretKey, secretMetadata }) => {
+      if (secretMetadata) {
+        return secretMetadata.map(({ key, value, encryptedValue }) => ({
+          key,
+          value,
+          encryptedValue,
+          secretId: newSecretGroupedByKeyName[secretKey][0].id,
+          orgId
+        }));
+      }
+      return [];
+    }),
+    tx
+  );
 
   if (newSecretTags.length) {
     const secTags = await secretTagDAL.saveTagsToSecretV2(newSecretTags, tx);
@@ -439,22 +438,21 @@ export const fnSecretBulkUpdate = async ({
     tx
   );
 
-  const updatedSecretMetadata = inputSecrets.flatMap(({ filter: { id }, data: { secretMetadata } }) => {
-    if (secretMetadata) {
-      return secretMetadata.map(({ key, value, encryptedValue }) => ({
-        key,
-        value,
-        encryptedValue,
-        secretId: id,
-        orgId
-      }));
-    }
-    return [];
-  });
-  for (let i = 0; i < updatedSecretMetadata.length; i += BULK_BATCH_SIZE) {
-    // eslint-disable-next-line no-await-in-loop
-    await resourceMetadataDAL.insertMany(updatedSecretMetadata.slice(i, i + BULK_BATCH_SIZE), tx);
-  }
+  await resourceMetadataDAL.insertMany(
+    inputSecrets.flatMap(({ filter: { id }, data: { secretMetadata } }) => {
+      if (secretMetadata) {
+        return secretMetadata.map(({ key, value, encryptedValue }) => ({
+          key,
+          value,
+          encryptedValue,
+          secretId: id,
+          orgId
+        }));
+      }
+      return [];
+    }),
+    tx
+  );
 
   // After the metadata is replaced too, since it counts toward the folder.
   if (folderBytesBefore) {

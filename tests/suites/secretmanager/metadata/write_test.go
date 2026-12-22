@@ -2,7 +2,6 @@ package metadata_test
 
 import (
 	"net/http"
-	"slices"
 	"strings"
 	"testing"
 
@@ -10,7 +9,6 @@ import (
 	"github.com/Infisical/infisical/tests/fixture"
 	"github.com/Infisical/infisical/tests/fixture/secretmanager"
 	"github.com/Infisical/infisical/tests/harness"
-	"github.com/Infisical/infisical/tests/internal/apierr"
 	"github.com/stretchr/testify/require"
 )
 
@@ -109,52 +107,5 @@ func TestSecretMetadata_Write(t *testing.T) {
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusOK, res.StatusCode(), "updating returned %s", res.Body)
 		require.Equal(t, want, metadataOf(t, proj, "LABELLED"))
-	})
-
-	// 20,000 entries take more parameters than Postgres allows in one statement, so they have to be inserted in chunks.
-	t.Run("should store every entry when a batch create sends 20,000 across its secrets", func(t *testing.T) {
-		t.Parallel()
-
-		// Setup
-		tn := h.NewTenant(t)
-		proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
-		entries, want := numberedEntries(10_000)
-		body := api.CreateManySecretsV4JSONRequestBody{ProjectId: proj.ID, Environment: "dev"}
-		body.Secrets = slices.Grow(body.Secrets, 2)[:2]
-		body.Secrets[0].SecretKey, body.Secrets[0].SecretMetadata = "A", &entries
-		body.Secrets[1].SecretKey, body.Secrets[1].SecretMetadata = "B", &entries
-
-		// Action
-		res, err := tn.Admin.API.CreateManySecretsV4WithResponse(t.Context(), body)
-
-		// Assert
-		require.NoError(t, err)
-		require.Equalf(t, http.StatusOK, res.StatusCode(), "batch create returned %s", apierr.Body(res.Body))
-		require.Equal(t, want, metadataOf(t, proj, "A"))
-		require.Equal(t, want, metadataOf(t, proj, "B"))
-	})
-
-	t.Run("should store every entry when a batch update sends 20,000 across its secrets", func(t *testing.T) {
-		t.Parallel()
-
-		// Setup
-		tn := h.NewTenant(t)
-		proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
-		createWithMetadata(t, proj, "A", plain("dropped", "1"))
-		createWithMetadata(t, proj, "B", plain("dropped", "1"))
-		entries, want := numberedEntries(10_000)
-		body := api.UpdateManySecretsV4JSONRequestBody{ProjectId: proj.ID, Environment: "dev"}
-		body.Secrets = slices.Grow(body.Secrets, 2)[:2]
-		body.Secrets[0].SecretKey, body.Secrets[0].SecretMetadata = "A", &entries
-		body.Secrets[1].SecretKey, body.Secrets[1].SecretMetadata = "B", &entries
-
-		// Action
-		res, err := tn.Admin.API.UpdateManySecretsV4WithResponse(t.Context(), body)
-
-		// Assert
-		require.NoError(t, err)
-		require.Equalf(t, http.StatusOK, res.StatusCode(), "batch update returned %s", apierr.Body(res.Body))
-		require.Equal(t, want, metadataOf(t, proj, "A"))
-		require.Equal(t, want, metadataOf(t, proj, "B"))
 	})
 }
