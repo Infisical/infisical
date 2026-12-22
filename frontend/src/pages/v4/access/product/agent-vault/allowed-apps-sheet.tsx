@@ -36,12 +36,12 @@ import type {
   TUpdateAgentVaultAllowedAppsDTO
 } from "@app/hooks/api/agentVault/types";
 
-import { useProjectPermission } from "../../../access/permissions";
-import { saved } from "../../../access/toast";
-import { RESTRICTED } from "../../../access/ui";
+import { McpAppMedia } from "../../../agent-vault/resources/mcp-app";
 import { useV4Adapter } from "../../../data/adapters";
 import { useV4Session } from "../../../data/session/contract";
-import { McpAppMedia } from "../../resources/mcp-app";
+import { useProjectPermission } from "../../permissions";
+import { saved } from "../../toast";
+import { RESTRICTED } from "../../ui";
 
 const OTHER_APPS = { name: "Other apps", host: null, key: null };
 

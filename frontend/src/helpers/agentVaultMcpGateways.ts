@@ -66,4 +66,4 @@ export const MCP_GATEWAY_OFF_MEMBER_TEXT = "Ask a project admin to turn on the M
 
 export const MANAGED_MCP_GATEWAY_DISABLE_TITLE = "Disable the managed MCP gateway?";
 export const MANAGED_MCP_GATEWAY_DISABLE_TEXT =
-  "Apps stay connected but can't use it until you turn it back on. To remove an app's access for good, disconnect it in Connected apps.";
+  "Apps stay connected but can't use it until you turn it back on. To remove an app's access for good, disconnect it in Applications.";

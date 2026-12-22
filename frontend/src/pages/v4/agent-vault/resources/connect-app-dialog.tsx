@@ -43,16 +43,9 @@ import css from "./connect-app.module.css";
 const SIGN_IN_POLL_MS = 3_000;
 const TRY_IT_PROMPT = "What tools do you have from agent-vault?";
 
-export const ConnectAppTiles = ({
-  onSelect,
-  children
-}: {
-  onSelect: (guide: TConnectAppGuide) => void;
-  /** Tiles after the apps, such as the caller's own agent. */
-  children?: ReactNode;
-}) => (
+export const ConnectAppTiles = ({ onSelect }: { onSelect: (guide: TConnectAppGuide) => void }) => (
   // The six apps fill two rows of three.
-  <Grid columns={children ? 4 : 3} min="tile" gap={8}>
+  <Grid columns={3} min="tile" gap={8}>
     {CONNECT_APP_GUIDES.map((guide) => (
       <Tile
         key={guide.key}
@@ -68,7 +61,6 @@ export const ConnectAppTiles = ({
         onClick={() => onSelect(guide)}
       />
     ))}
-    {children}
   </Grid>
 );
 
@@ -135,12 +127,12 @@ const GuideStep = ({ step, number }: { step: TConnectAppStep; number: number }) 
 type TConnectAppProps = {
   orgId: string;
   projectId: string;
-  /** The MCP gateways apps can sign in through now. The dialog needs at least one. */
+  /** The MCP gateways apps can sign in through now. Without a picker, the dialog needs at least one. */
   endpoints: TMcpGatewayConnectOption[];
   /** The app to open on. Without one the dialog starts from the list of apps. */
   guide?: TConnectAppGuide;
-  /** More tiles after the apps in the list. */
-  children?: ReactNode;
+  /** Replaces the list of apps, for a page that offers other kinds of agent beside them. */
+  picker?: (onSelectApp: (guide: TConnectAppGuide) => void) => ReactNode;
 };
 
 const ConnectAppContent = ({
@@ -148,23 +140,24 @@ const ConnectAppContent = ({
   projectId,
   endpoints,
   guide: initialGuide,
-  children,
+  picker,
   onClose
 }: TConnectAppProps & { onClose: () => void }) => {
   const [guide, setGuide] = useState(initialGuide);
   const [selectedId, setSelectedId] = useState<string>();
   const connected = useNewlyConnectedApp(orgId, projectId, Boolean(guide));
-  const endpoint = endpoints.find((option) => option.id === selectedId) ?? endpoints[0];
+  const endpoint: TMcpGatewayConnectOption | undefined =
+    endpoints.find((option) => option.id === selectedId) ?? endpoints[0];
 
-  if (!guide)
+  if (!guide || !endpoint)
     return (
       <DialogContent size="md">
         <DialogHeader>
-          <DialogTitle>{children ? "Connect an agent" : "Connect an app"}</DialogTitle>
+          <DialogTitle>{picker ? "Connect an agent" : "Connect an app"}</DialogTitle>
           <DialogDescription>Choose where you want to use your services.</DialogDescription>
         </DialogHeader>
         <DialogBody>
-          <ConnectAppTiles onSelect={setGuide}>{children}</ConnectAppTiles>
+          {picker ? picker(setGuide) : <ConnectAppTiles onSelect={setGuide} />}
         </DialogBody>
       </DialogContent>
     );
@@ -252,7 +245,7 @@ export const ConnectAppDialog = ({
   onOpenChange,
   ...props
 }: TConnectAppProps & { open: boolean; onOpenChange: (open: boolean) => void }) => {
-  const isOpen = open && props.endpoints.length > 0;
+  const isOpen = open && (Boolean(props.picker) || props.endpoints.length > 0);
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
       {isOpen && <ConnectAppContent {...props} onClose={() => onOpenChange(false)} />}

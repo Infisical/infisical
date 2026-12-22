@@ -2,7 +2,7 @@ import { type ReactNode } from "react";
 import { Card, CardContent } from "@infisical/cipher/ui/card";
 import { Halftone } from "@infisical/cipher/ui/halftone";
 import { Icon } from "@infisical/cipher/ui/icon";
-import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { Inline } from "@infisical/cipher/ui/layout";
 import { SmallText, Text } from "@infisical/cipher/ui/text";
 
 import { ProjectType } from "@app/hooks/api/projects/types";
@@ -12,14 +12,15 @@ import { productOf } from "../../shell/navigation";
 
 import css from "./home.module.css";
 
-const EXAMPLE_AGENTS = ["Claude.svg", "OpenAI.png", "VSCode.svg"];
-const EXAMPLE_SERVICES = ["GitHub.png", "Linear.svg", "Notion.svg", "Sentry.svg"];
+const EXAMPLE_AGENTS = ["Claude.svg", "OpenAI.png"];
+const EXAMPLE_SERVICES = ["GitHub.png", "Linear.svg", "Notion.svg"];
 
-const Examples = ({ images }: { images: string[] }) => (
-  <Inline gap={12} align="center" wrap={false} className={css.examples} aria-hidden>
+const Examples = ({ images, children }: { images: string[]; children?: ReactNode }) => (
+  <Inline gap={8} align="center" wrap={false} className={css.examples} aria-hidden>
     {images.map((image) => (
       <ProviderIcon key={image} icon={image} alt="" size="md" />
     ))}
+    {children}
   </Inline>
 );
 
@@ -32,27 +33,27 @@ const Stop = ({
   title: string;
   media: ReactNode;
   status?: ReactNode;
-  /** What this end does, until there is a status to show. */
+  /** What belongs at this end, until there is a status to show. */
   hint: string;
 }) => (
   <li className={css.stop}>
-    <span className={css.stopMedia}>{media}</span>
-    <Stack gap={2}>
+    {media}
+    <div className={css.stopText}>
       <Text>{title}</Text>
       <SmallText muted={!status}>{status ?? hint}</SmallText>
-    </Stack>
+    </div>
   </li>
 );
 
-const Arrow = () => (
-  <li className={css.arrow} aria-hidden>
-    <Icon name="arrow-right" />
+const Connector = () => (
+  <li className={css.connector} aria-hidden>
+    <Icon name="arrow-right" size={14} />
   </li>
 );
 
 /**
- * How a request travels, which is also the project's state: each end shows examples until it has something of its
- * own to show.
+ * How a request travels, which is also the project's state: each stop says what belongs there until it has something of
+ * its own to show.
  */
 export const PathStrip = ({
   isProjectWide,
@@ -72,28 +73,31 @@ export const PathStrip = ({
       <ol className={css.path} aria-label="How Agent Vault works">
         <Stop
           title={isProjectWide ? "Agents" : "Your agents"}
-          media={agents?.media ?? <Examples images={EXAMPLE_AGENTS} />}
+          media={
+            agents?.media ?? (
+              <Examples images={EXAMPLE_AGENTS}>
+                <Icon name="terminal" size={20} />
+              </Examples>
+            )
+          }
           status={agents?.status}
-          hint="Ask for a service. They never hold a credential."
+          hint="Apps, CLI or sandboxes"
         />
-        <Arrow />
+        <Connector />
         <li className={css.vault}>
-          <Halftone tone="accent" seed="agent-vault-home" width={180} height={64} ambient />
-          <span className={css.stopMedia}>
-            <Icon name={productOf(ProjectType.AgentVault).icon} size={24} />
-          </span>
-          <Stack gap={2}>
+          <Halftone tone="accent" seed="agent-vault-home" width={96} height={64} ambient />
+          <Icon name={productOf(ProjectType.AgentVault).icon} size={24} />
+          <div className={css.stopText}>
             <Text>Agent Vault</Text>
-            <SmallText muted>Checks access, adds the credential and logs the request.</SmallText>
-            {infrastructure}
-          </Stack>
+            {infrastructure || <SmallText muted>Adds the credential, logs the request</SmallText>}
+          </div>
         </li>
-        <Arrow />
+        <Connector />
         <Stop
           title={isProjectWide ? "Services" : "Your services"}
           media={services?.media ?? <Examples images={EXAMPLE_SERVICES} />}
           status={services?.status}
-          hint="Get a normal request, with the credential in place."
+          hint="MCP, APIs or databases"
         />
       </ol>
     </CardContent>

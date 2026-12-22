@@ -42,7 +42,7 @@ import { ConnectAppDialog } from "../resources/connect-app-dialog";
 import { useAgentVaultMcpEndpoints } from "../resources/mcp-endpoints";
 import { appColumn, appOfRow, connectedColumn, loadFailed, useConnections } from "./connections";
 
-const route = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/connected-apps");
+const route = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/applications");
 
 const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
   const go = useGo();
@@ -81,7 +81,7 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
     <>
       <Stack gap={24}>
         <PageHeader
-          title="Connected apps"
+          title="Applications"
           description={
             project.name ? `Apps you connected to ${project.name}.` : "Apps you connected."
           }
@@ -96,7 +96,7 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
           }
         />
         <DataTable
-          label="Connected apps"
+          label="Applications"
           rows={rows}
           columns={[appColumn, connectedColumn]}
           loading={isPending}
@@ -110,7 +110,7 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
               <EmptyState
                 size="sm"
                 media="bare"
-                icon="cable"
+                icon="app-window"
                 title="No apps connected yet"
                 description="Connect Claude, ChatGPT or another app from Home and it shows up here."
                 actions={
@@ -170,19 +170,19 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
   );
 };
 
-export const AgentVaultConnectedAppsPage = () => {
+export const AgentVaultApplicationsPage = () => {
   const { orgId, projectId } = useParams({ from: route });
   const { isPending } = useProjectPermission(projectId);
   if (isPending)
     return (
       <>
-        <PageTitle title="Connected apps" />
-        <PageLoader label="Loading connected apps" />
+        <PageTitle title="Applications" />
+        <PageLoader label="Loading applications" />
       </>
     );
   return (
     <TooltipProvider>
-      <PageTitle title="Connected apps" />
+      <PageTitle title="Applications" />
       <MemberView key={projectId} orgId={orgId} projectId={projectId} />
     </TooltipProvider>
   );

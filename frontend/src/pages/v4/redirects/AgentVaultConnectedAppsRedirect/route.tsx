@@ -1,10 +1,10 @@
 import { createFileRoute, lazyRouteComponent } from "@tanstack/react-router";
 
-import { AgentVaultConnectedAppsPage } from "./AgentVaultConnectedAppsPage";
+import { AgentVaultConnectedAppsRedirect } from "./AgentVaultConnectedAppsRedirect";
 
 export const Route = createFileRoute(
   "/organizations/$orgId/projects/agent-vault/$projectId/connected-apps"
 )({
-  component: AgentVaultConnectedAppsPage,
+  component: AgentVaultConnectedAppsRedirect,
   errorComponent: lazyRouteComponent(() => import("../../V4ErrorPage"), "V4ErrorPage")
 });

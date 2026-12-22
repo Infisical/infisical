@@ -25,7 +25,7 @@ export const useAgentVaultSetupProgress = (orgId: string, projectId: string) => 
     { enabled: canSetUp, pollUntil: (data) => data.totalCount > 0 }
   );
   const hasService = (services.data?.totalCount ?? 0) > 0;
-  const hasAgent = (sessions.data?.totalCount ?? 0) > 0;
+  const hasAgent = canSetUp && (sessions.data?.totalCount ?? 0) > 0;
   const completedCount = [hasService, hasAgent].filter(Boolean).length;
   const isLoaded = Boolean(services.data && sessions.data);
   return {

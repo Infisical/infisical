@@ -44,6 +44,7 @@ import {
   CreateSessionSheet,
   useCanStartSession
 } from "../AgentVaultSessionsPage/create-session-sheet";
+import type { TSessionStart } from "../AgentVaultSessionsPage/sandbox";
 import { AgentVaultDocs } from "../resources/agent-vault-utils";
 import { ConnectAppDialog } from "../resources/connect-app-dialog";
 import type { TConnectAppGuide } from "../resources/connect-app-guides";
@@ -53,7 +54,7 @@ import { ConnectionCell, useConnectService } from "../resources/my-services-tabl
 import { PersonalValuesDialog } from "../resources/personal-values-dialog";
 import { ServiceSheet } from "../resources/service-sheet";
 import { ServiceGlyphList, serviceMedia } from "../resources/shared";
-import { ConnectAgent, connectAppBlockerOf, OwnAgentTile } from "./connect-agent";
+import { ConnectAgent, connectAppBlockerOf, ProxyState } from "./connect-agent";
 import { homeSetupOf } from "./home-setup";
 import { PathStrip } from "./path-strip";
 import { useAgentVaultSetupProgress } from "./setup-progress";
@@ -200,7 +201,7 @@ const NextSteps = ({
             value="proxy"
             label="Run your own agents"
             title="Run your own agents"
-            description="A proxy lets agents in a sandbox, container or CI use any API or database, not only MCP services."
+            description="A proxy lets agents you start with the Infisical CLI or in a sandbox use any API or database, not only MCP services."
             media={<Icon name="server" />}
             actions={
               <Button variant="outline" size="sm" onClick={() => go(`${base}/proxies?create=true`)}>
@@ -305,7 +306,7 @@ const Home = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
     service?: TAgentVaultService;
   }>();
   const [connecting, setConnecting] = useState<{ guide?: TConnectAppGuide }>();
-  const [isStartingSession, setIsStartingSession] = useState(false);
+  const [startingSession, setStartingSession] = useState<{ start?: TSessionStart }>();
 
   if (isPermissionPending || (reachable.isPending && !reachable.error) || own.isPending)
     return <PageLoader label="Loading Agent Vault" />;
@@ -344,7 +345,31 @@ const Home = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
   );
 
   const blocker = connectAppBlockerOf(mcpEndpoints, setup.hasAppService);
-  const canConnectApp = !blocker && mcpEndpoints.endpoints.length > 0;
+  let proxyState = ProxyState.Unknown;
+  if (proxies.data) {
+    proxyState = hasProxy ? ProxyState.NotStarted : ProxyState.None;
+    if (isProxyConnected) proxyState = ProxyState.Connected;
+  }
+  const connectAgent = (onSelectApp: (guide: TConnectAppGuide) => void) => (
+    <ConnectAgent
+      projectId={projectId}
+      base={base}
+      mcpEndpoints={mcpEndpoints}
+      blocker={blocker}
+      proxyState={proxyState}
+      canManageServices={canManageServices}
+      canManageProxies={canManageProxies}
+      onSelectApp={onSelectApp}
+      onStartSession={(start) => {
+        setConnecting(undefined);
+        setStartingSession({ start });
+      }}
+      onAddService={() => {
+        setConnecting(undefined);
+        setAddingService({});
+      }}
+    />
+  );
 
   const hosted = [...proxyRows, ...selfHosted];
   const downCount = hosted.filter((entry) => entry.heartbeat && !entry.isHealthy).length;
@@ -446,7 +471,7 @@ const Home = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
           actions={
             isProxyConnected &&
             canStartSession && (
-              <Button variant="outline" onClick={() => setIsStartingSession(true)}>
+              <Button variant="outline" onClick={() => setStartingSession({})}>
                 Create session
               </Button>
             )
@@ -467,22 +492,7 @@ const Home = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
             : "The sign-in everyone shares for these services isn't working."
         }
         signInList={signInList}
-        isConnectBlocked={Boolean(blocker)}
-        connectAgent={
-          <ConnectAgent
-            projectId={projectId}
-            base={base}
-            mcpEndpoints={mcpEndpoints}
-            blocker={blocker}
-            hasProxy={hasProxy}
-            isProxyConnected={isProxyConnected}
-            canManageServices={canManageServices}
-            canManageProxies={canManageProxies}
-            onSelectApp={(guide) => setConnecting({ guide })}
-            onSelectOwnAgent={() => setIsStartingSession(true)}
-            onAddService={() => setAddingService({})}
-          />
-        }
+        connectAgent={connectAgent((guide) => setConnecting({ guide }))}
       />
     );
   else
@@ -504,7 +514,7 @@ const Home = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
           variant="framed"
           action={
             ownCount > AGENT_ROWS && (
-              <Button variant="ghost" size="sm" onClick={() => go(`${base}/connected-apps`)}>
+              <Button variant="ghost" size="sm" onClick={() => go(`${base}/applications`)}>
                 View all
               </Button>
             )
@@ -566,16 +576,7 @@ const Home = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
                     Add a service
                   </Button>
                 )}
-                <Button
-                  variant="accent"
-                  icon="cable"
-                  disabledReason={
-                    canConnectApp || isProxyConnected
-                      ? undefined
-                      : "Agents need an MCP service and an MCP gateway, or a proxy"
-                  }
-                  onClick={() => (canConnectApp ? setConnecting({}) : setIsStartingSession(true))}
-                >
+                <Button variant="accent" icon="cable" onClick={() => setConnecting({})}>
                   Connect an agent
                 </Button>
               </>
@@ -604,22 +605,15 @@ const Home = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
         endpoints={mcpEndpoints.endpoints}
         open={Boolean(connecting)}
         guide={connecting?.guide}
+        picker={connectAgent}
         onOpenChange={(open) => !open && setConnecting(undefined)}
-      >
-        {isProxyConnected && (
-          <OwnAgentTile
-            onSelect={() => {
-              setConnecting(undefined);
-              setIsStartingSession(true);
-            }}
-          />
-        )}
-      </ConnectAppDialog>
+      />
       <CreateSessionSheet
         orgId={orgId}
         projectId={projectId}
-        open={isStartingSession}
-        onOpenChange={setIsStartingSession}
+        open={Boolean(startingSession)}
+        start={startingSession?.start}
+        onOpenChange={(open) => !open && setStartingSession(undefined)}
       />
     </TooltipProvider>
   );

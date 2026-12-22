@@ -108,8 +108,7 @@ export const SetupSteps = ({
   onAddService,
   signInList,
   signInDescription,
-  connectAgent,
-  isConnectBlocked
+  connectAgent
 }: {
   steps: THomeSetupStep[];
   services: TAgentVaultService[];
@@ -118,8 +117,6 @@ export const SetupSteps = ({
   signInList: ReactNode;
   signInDescription: string;
   connectAgent: ReactNode;
-  /** connectAgent then says what is missing, so the step leaves its own description out. */
-  isConnectBlocked: boolean;
 }) => {
   const stateOf = (step: HomeStep) => steps.find((entry) => entry.step === step)?.state;
   const contents: Record<HomeStep, TStepContent> = {
@@ -155,9 +152,6 @@ export const SetupSteps = ({
           }
         : {
             title: "Connect an agent",
-            description: isConnectBlocked
-              ? undefined
-              : "Pick where you work. It signs in as you, so there are no keys to copy.",
             children: connectAgent
           }
   };

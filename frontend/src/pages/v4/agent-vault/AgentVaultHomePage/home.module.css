@@ -2,9 +2,8 @@
   container-type: inline-size;
 }
 .path {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr);
-  align-items: stretch;
+  display: flex;
+  align-items: center;
   gap: var(--cipher-space-16);
   margin: 0;
   padding: 0;
@@ -14,42 +13,50 @@
 .vault {
   position: relative;
   display: flex;
-  flex-direction: column;
+  align-items: center;
   gap: var(--cipher-space-12);
   min-width: 0;
-  padding: var(--cipher-space-16);
+}
+.stop {
+  flex: none;
 }
 .vault {
   isolation: isolate;
+  overflow: hidden;
+  padding: var(--cipher-space-8) var(--cipher-space-16);
   background: var(--cipher-tint);
 }
 .vault > :not([aria-hidden]) {
   position: relative;
 }
-.stopMedia {
-  display: flex;
-  align-items: center;
-  height: var(--cipher-space-32);
+.stopText {
+  min-width: 0;
 }
 .examples {
   opacity: 0.6;
 }
-.arrow {
+/* Takes the width the stops leave, so the ends sit at the card's edges. */
+.connector {
   display: flex;
+  flex: 1 1 var(--cipher-space-24);
   align-items: center;
+  gap: var(--cipher-space-4);
   color: var(--cipher-muted);
 }
-@container (max-width: 45rem) {
+.connector::before {
+  content: "";
+  flex: 1 1 0;
+  height: var(--cipher-size-control-border);
+  background: var(--cipher-line-soft);
+}
+@container (max-width: 48rem) {
   .path {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--cipher-space-8);
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--cipher-space-12);
   }
-  .arrow {
-    padding-inline-start: var(--cipher-space-16);
-    transform-origin: center;
-  }
-  .arrow > svg {
-    transform: rotate(90deg);
+  .connector {
+    display: none;
   }
 }
 

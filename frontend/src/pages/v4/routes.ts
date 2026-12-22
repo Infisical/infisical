@@ -286,8 +286,12 @@ export const v4Routes: VirtualRouteNode[] = [
         "v4/agent-vault/AgentVaultMcpGatewaysPage/route.tsx"
       ),
       route(
+        "/agent-vault/$projectId/applications",
+        "v4/agent-vault/AgentVaultApplicationsPage/route.tsx"
+      ),
+      route(
         "/agent-vault/$projectId/connected-apps",
-        "v4/agent-vault/AgentVaultConnectedAppsPage/route.tsx"
+        "v4/redirects/AgentVaultConnectedAppsRedirect/route.tsx"
       ),
       route(
         "/cert-manager/$projectId/$",

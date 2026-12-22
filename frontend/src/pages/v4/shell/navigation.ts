@@ -629,10 +629,10 @@ export const agentVaultSections = (base: string): readonly ShellNavSection[] => 
         search: { selectedTab: AgentVaultVariableScope.Personal }
       },
       {
-        id: "my-connected-apps",
-        label: "Connected apps",
-        icon: "cable",
-        path: `${base}/connected-apps`
+        id: "my-applications",
+        label: "Applications",
+        icon: "app-window",
+        path: `${base}/applications`
       }
     ]
   },
@@ -709,7 +709,6 @@ export const agentVaultSections = (base: string): readonly ShellNavSection[] => 
       settings(base, (tab) => [
         tab("general", "General", "settings", "tab-project-general"),
         tab("session-logs", "Session logs", "history", "tab-session-logs"),
-        tab("connected-apps-settings", "Connected apps", "cable", "tab-connected-apps"),
         tab("audit-log-settings", "Audit logs", "history", "tab-audit-logs")
       ])
     ]

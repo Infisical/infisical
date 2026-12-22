@@ -31,7 +31,7 @@ describe("Agent Vault sidebar", () => {
       { label: undefined, items: ["home"] },
       {
         label: "My resources",
-        items: ["services", "skills", "personal-variables", "my-connected-apps"]
+        items: ["services", "skills", "personal-variables", "my-applications"]
       }
     ]);
   });
@@ -80,13 +80,13 @@ describe("Agent Vault sidebar", () => {
     expect(at("/access-bundles/bundle-1").current?.id).toBe("all-access-bundles");
     expect(at("/variables").current?.id).toBe("personal-variables");
     expect(at("/variables", "global").current?.id).toBe("global-variables");
-    expect(at("/connected-apps").current?.id).toBe("my-connected-apps");
+    expect(at("/applications").current?.id).toBe("my-applications");
   });
 
-  test("Connected apps for admins is a Settings tab", () => {
-    expect(resolveShellLocation(`${base}/settings`, "tab-connected-apps", false)).toMatchObject({
-      current: { id: "connected-apps-settings" },
-      group: { id: "settings" }
+  test("Applications for admins is a tab of Access control", () => {
+    expect(resolveShellLocation(`${base}/access-management`, "applications", false)).toMatchObject({
+      current: { id: "access" },
+      group: undefined
     });
   });
 

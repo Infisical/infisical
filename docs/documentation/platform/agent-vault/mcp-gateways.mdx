@@ -25,10 +25,10 @@ To connect an app through it:
 
 <Steps>
   <Step>
-    In your Agent Vault project, go to **Services** and select **Connect an App**.
+    In your Agent Vault project, go to **Home**. If the page has a **Connect an agent** button, select it.
   </Step>
   <Step>
-    If the dialog shows an **MCP Gateway** picker, pick **Managed by Infisical**. Then copy the **MCP URL**.
+    On the **Apps** tab, select your app. If the dialog shows an **MCP gateway** picker, pick **Managed by Infisical**. Then copy the MCP URL.
   </Step>
   <Step>
     [Add the MCP URL to your app](/documentation/platform/agent-vault/guides/apps#step-2-add-the-mcp-url-to-your-app) and sign in to Infisical.
@@ -59,7 +59,7 @@ If members should connect apps only through your own MCP gateway, an admin of th
 While the managed MCP gateway is off:
 
 - Apps that members already connected stay connected, but each request from those apps fails with "The MCP gateway for this project is turned off. Ask a project admin to turn it on." (Claude shows "The connector's server returned an error." instead)
-- Members can't connect new apps through it, and **Connect an App** shows no MCP URL for it
+- Members can't connect new apps through it, and **Home** shows no MCP URL for it
 
 To turn it back on, select **Enable** on the same menu. If the managed MCP gateway was off for less than your organization's [**Session Length**](/documentation/platform/agent-vault/sessions#app-sessions), connected apps work again without members connecting them again. If it was off for longer, members sign in from the app again.
 
@@ -110,7 +110,7 @@ Run your own MCP gateway with the Infisical CLI if:
   </Step>
 </Steps>
 
-Members add `<public URL>/mcp`, such as `https://mcp.acme.com/mcp`, to their apps. This is the MCP URL. Once the MCP gateway has connected to Infisical, members can copy the MCP URL by selecting **Connect an App** on the **Services** page and picking the MCP gateway.
+Members add `<public URL>/mcp`, such as `https://mcp.acme.com/mcp`, to their apps. This is the MCP URL. Once the MCP gateway has connected to Infisical, members can [copy the MCP URL](/documentation/platform/agent-vault/guides/apps#step-1-copy-the-mcp-url) from **Home**.
 
 ### Start the MCP gateway
 
@@ -165,15 +165,11 @@ Select **Rotate MCP Gateway Token** on the MCP gateway's menu, then restart the 
 
 Admins of the project choose which apps members can connect to it. Until an admin turns an app off, members can connect any app.
 
-<Note>
-You can choose which apps can connect only in the new UI. To switch, go to **Personal Settings** > **General** and select **Switch to new UI**. If you stay on the classic UI, use the API.
-</Note>
-
 <Tabs>
   <Tab title="Dashboard">
     <Steps>
       <Step>
-        In your Agent Vault project, go to **Administration** > **Settings** > **Connected apps** and select **Allowed apps**.
+        In your Agent Vault project, go to **Administration** > **Access control** > **Applications** and select **Allowed apps**.
       </Step>
       <Step>
         Turn each app on or off: Claude, Claude Code, ChatGPT, Codex, VS Code, and **Other apps**, which covers every app that isn't in the list.
@@ -230,10 +226,10 @@ Some MCP servers need a protocol session: they refuse requests until the client 
 
 Each time a member allows an app, Infisical creates an [app session](/documentation/platform/agent-vault/sessions#app-sessions) for it, and the app's requests appear in the session's [logs](/documentation/platform/agent-vault/session-logs). If the member loses access to a service or leaves the project, the app [loses access](/documentation/platform/agent-vault/sessions#access-changes) the same way the member's other sessions do.
 
-To [disconnect an app](/documentation/platform/agent-vault/revoke-a-session#app-sessions), go to **Connected apps** in the new UI, or to **Sessions** in the classic UI:
+To [disconnect an app](/documentation/platform/agent-vault/revoke-a-session#app-sessions), go to **Applications**:
 
-- Members find the apps they connected under **My resources** > **Connected apps**
-- Admins find every member's apps under **Administration** > **Settings** > **Connected apps**
+- Members find the apps they connected under **My resources** > **Applications**
+- Admins find every member's apps under **Administration** > **Access control** > **Applications**
 
 Admins also see each app connection as a session on the **Sessions** page.
 
