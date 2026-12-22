@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: medium
+title: Certificate approval policies refuse unknown profiles
+description: Creating or updating a cert-request, cert-revocation or cert-deletion policy under /api/v1/approval-policies returns a 400 when profileNames is empty or names a certificate profile that isn't attached to the policy's Application.
+action: In scripts that create these policies, attach each certificate profile to the Application before naming it in a policy.

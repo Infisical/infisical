@@ -44,6 +44,7 @@ describe("approvalPolicyService.updateById constraints", () => {
       id: "policy-1",
       type,
       projectId: "project-1",
+      conditions: { version: 1, conditions: [] },
       constraints: { version: 1, constraints: storedConstraints }
     };
     const approvalPolicyDAL = {

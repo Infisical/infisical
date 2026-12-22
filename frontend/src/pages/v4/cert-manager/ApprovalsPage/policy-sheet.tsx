@@ -31,11 +31,12 @@ import {
 } from "@app/hooks/api/pkiApplications/types";
 
 import { useProjectPermission } from "../../access/permissions";
-import { readableFailure, saved } from "../../access/toast";
+import { failed, readableFailure, saved } from "../../access/toast";
 import { ApprovalSteps } from "../../components/approval-steps";
 import { useMultiStepClose } from "../../components/use-multi-step-close";
 import { useV4Adapter } from "../../data/adapters";
 import { policyTypeLabel } from "../components/approval";
+import { canCreateAttachableProfile } from "../components/profile-model";
 import { CertificateProfileSheet } from "../components/profile-sheet";
 
 type StepDraft = {
@@ -90,9 +91,14 @@ const draftOf = (policy?: TApprovalPolicy): Draft => ({
   name: policy?.name ?? "",
   policyType: policy?.type ?? ApprovalPolicyType.CertRequest,
   maxRequestTtl: policy?.maxRequestTtl ?? "",
-  profileNames:
-    (policy?.conditions.conditions as CertRequestPolicyConditions | undefined)?.[0]?.profileNames ??
-    [],
+  // A policy covers a certificate when any of its conditions does, so they edit as one list.
+  profileNames: [
+    ...new Set(
+      ((policy?.conditions.conditions ?? []) as CertRequestPolicyConditions).flatMap(
+        (condition) => condition.profileNames
+      )
+    )
+  ],
   bypassForMachineIdentities: policy?.bypassForMachineIdentities ?? false,
   steps: policy?.steps.length
     ? policy.steps.map((step, index) => ({
@@ -188,10 +194,33 @@ const PolicyForm = ({ projectId, policy, application, onClose }: PolicySheetProp
   const [step, setStep] = useState(0);
   const [discarding, setDiscarding] = useState(false);
   const [creatingProfile, setCreatingProfile] = useState<string>();
-  const canCreateProfile = useProjectPermission(projectId).permission.can(
-    ProjectPermissionCertificateProfileActions.Create,
-    ProjectPermissionSub.CertificateProfiles
-  );
+  const { permission } = useProjectPermission(projectId);
+  const canCreateProfile = application
+    ? canCreateAttachableProfile(permission)
+    : permission.can(
+        ProjectPermissionCertificateProfileActions.Create,
+        ProjectPermissionSub.CertificateProfiles
+      );
+  const attachProfiles = applications.useAttachProfiles();
+  // An Application's policy can only name profiles attached to it.
+  const selectCreatedProfile = async (profile: { id: string; slug: string }) => {
+    if (application) {
+      try {
+        await attachProfiles.mutateAsync({
+          applicationId: application.id,
+          profileIds: [profile.id]
+        });
+      } catch (error) {
+        failed(
+          `Created ${profile.slug}, but couldn't attach it to ${application.name}. Attach it in the Application's settings, then select it here.`,
+          error
+        );
+        return;
+      }
+    }
+    setDraft((current) => ({ ...current, profileNames: [...current.profileNames, profile.slug] }));
+    setErrors((current) => ({ ...current, profileNames: undefined }));
+  };
   const completed = useRef(false);
   const isCertificateAction = isCertificateActionPolicyType(draft.policyType);
 
@@ -295,14 +324,14 @@ const PolicyForm = ({ projectId, policy, application, onClose }: PolicySheetProp
             }))
           };
           if (policy) {
-            const conditions = (policy.conditions.conditions as CertRequestPolicyConditions).slice(
-              1
-            );
+            // The names loaded with the form can be out of date, so they're only sent when the user changed them.
+            const profilesChanged =
+              JSON.stringify(draft.profileNames) !== JSON.stringify(initial.profileNames);
             await update
               .mutateAsync({
                 policyType: policy.type,
                 policyId: policy.id,
-                conditions: [{ profileNames: draft.profileNames }, ...conditions],
+                ...(profilesChanged && { conditions: [{ profileNames: draft.profileNames }] }),
                 ...fields
               })
               .catch(readableFailure("Could not update the policy."));
@@ -540,7 +569,8 @@ const PolicyForm = ({ projectId, policy, application, onClose }: PolicySheetProp
         <CertificateProfileSheet
           projectId={projectId}
           initialSlug={creatingProfile}
-          onCreated={(profile) => set("profileNames", [...draft.profileNames, profile.slug])}
+          requireAttach={Boolean(application)}
+          onCreated={selectCreatedProfile}
           onClose={() => setCreatingProfile(undefined)}
         />
       )}

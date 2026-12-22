@@ -210,6 +210,11 @@ each click's signature before `approvalSlackInteractionServiceFactory` (the regi
 
 Every path in `approval-policy-service.ts` that commits a pending request as cancelled or expired calls `$emitClosures` in the same transaction, or the request's Slack message keeps showing it as pending. Code outside the service closes requests through its methods (`cancelRequest`, `reapScope`, `reapSubject`, `expireOverdueRequests`), never by updating `approval_requests` directly.
 
+A policy that names something a user can rename stores its ID: implement `resolveConditions` (what a save stores, refusing
+a name it can't find) and `presentConditions` (the current names a response returns), and match on the ID. Certificate
+types share `pki-approvers/certificate-profile-conditions.ts`; matching on the profile's name let a rename turn approval
+off with no error.
+
 A new approval type's `postApprovalRoutine` must never throw, because it runs after the approval has committed. Throwing
 can't undo the approval, would fail the approver's request for an approval that went through, and never reaches the
 requester. `approveRequest` runs it for the approval that completes the request, and `createRequest` runs it for a

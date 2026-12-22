@@ -41,6 +41,8 @@ import { crypto } from "@app/lib/crypto/cryptography";
 import { isPqcAlgorithm } from "@app/lib/crypto/pqc";
 import { BadRequestError, ConflictError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { ResourceLimit } from "@app/lib/resource-limits";
+import { TApprovalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
+import { updatePoliciesForRenamedProfile } from "@app/services/approval-policy/pki-approvers/certificate-profile-conditions";
 import { assertPkiResourceAccess } from "@app/services/pki-resource-access/assert-pki-resource-access";
 import type { TPkiResourceAccessService } from "@app/services/pki-resource-access/pki-resource-access-service";
 
@@ -395,6 +397,7 @@ export type TCertificateProfileCreateData = Omit<
 };
 
 type TCertificateProfileServiceFactoryDep = {
+  approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "findCertificatePoliciesForUpdate" | "updateById">;
   certificateProfileDAL: TCertificateProfileDALFactory;
   certificatePolicyDAL: TCertificatePolicyDALFactory;
   certificatePolicyService: Pick<TCertificatePolicyServiceFactory, "validateRequestAgainstPolicy">;
@@ -417,9 +420,9 @@ type TCertificateProfileServiceFactoryDep = {
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
   resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "find">;
-  pkiApplicationProfileDAL?: Pick<
+  pkiApplicationProfileDAL: Pick<
     TPkiApplicationProfileDALFactory,
-    "findOneByApplicationAndProfile" | "findByApplicationId" | "findAllByProfileId" | "primaryNode"
+    "find" | "findOneByApplicationAndProfile" | "findByApplicationId" | "findAllByProfileId" | "primaryNode"
   >;
   licenseService: Pick<TLicenseService, "getPlan">;
 };
@@ -486,7 +489,8 @@ export const certificateProfileServiceFactory = ({
   kmsKeyService,
   resourceMetadataDAL,
   pkiApplicationProfileDAL,
-  licenseService
+  licenseService,
+  approvalPolicyDAL
 }: TCertificateProfileServiceFactoryDep) => {
   const $assertProfileAccess = ({
     actor,
@@ -1249,7 +1253,16 @@ export const certificateProfileServiceFactory = ({
         await certificatePolicyDAL.lockById(existingProfile.certificatePolicyId, tx);
         await $assertMicrosoftAutoenrollmentStillWorks(windowsTemplate, tx);
       }
+      // An edit that overlapped this one can have renamed the profile since it was loaded.
+      const previousName = data.slug ? (await certificateProfileDAL.findByIdForUpdate(profileId, tx))?.slug : undefined;
       const profileResult = await certificateProfileDAL.updateById(profileId, profileUpdateData, tx);
+      if (previousName && data.slug !== previousName) {
+        await updatePoliciesForRenamedProfile(
+          { approvalPolicyDAL, certificateProfileDAL, pkiApplicationProfileDAL },
+          { projectId: existingProfile.projectId, profileId, previousName },
+          tx
+        );
+      }
       return profileResult;
     });
 

@@ -1043,7 +1043,7 @@ export const pkiScepServiceFactory = ({
       { approvalPolicyService, approvalPolicyDAL },
       {
         projectId: profile.projectId,
-        profileName: profile.slug,
+        profile,
         applicationId,
         actor: ActorType.SCEP_ACCOUNT,
         operation: isRenewal ? CertRequestPolicyOperation.Renewal : CertRequestPolicyOperation.Issuance

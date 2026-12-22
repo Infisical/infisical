@@ -2823,7 +2823,8 @@ export const registerRoutes = async (
     kmsKeyService,
     resourceMetadataDAL,
     pkiApplicationProfileDAL,
-    licenseService
+    licenseService,
+    approvalPolicyDAL
   });
 
   const honeyTokenConfigService = honeyTokenConfigServiceFactory({
@@ -3932,7 +3933,9 @@ export const registerRoutes = async (
     telemetryService,
     membershipDAL,
     membershipRoleDAL,
-    userGroupMembershipDAL
+    userGroupMembershipDAL,
+    certificateProfileDAL,
+    pkiApplicationProfileDAL
   }) as TApprovalResourceRegistry[ApprovalPolicyType];
 
   approvalResources[ApprovalPolicyType.CertRevocation] = certRevocationApprovalResourceFactory({
@@ -3943,7 +3946,9 @@ export const registerRoutes = async (
     userGroupMembershipDAL,
     orgDAL,
     userDAL,
-    groupDAL
+    groupDAL,
+    certificateProfileDAL,
+    pkiApplicationProfileDAL
   }) as TApprovalResourceRegistry[ApprovalPolicyType];
 
   approvalResources[ApprovalPolicyType.CertDeletion] = certDeletionApprovalResourceFactory({
@@ -3954,7 +3959,9 @@ export const registerRoutes = async (
     userGroupMembershipDAL,
     orgDAL,
     userDAL,
-    groupDAL
+    groupDAL,
+    certificateProfileDAL,
+    pkiApplicationProfileDAL
   }) as TApprovalResourceRegistry[ApprovalPolicyType];
 
   const certificateV3Queue = certificateV3QueueServiceFactory({

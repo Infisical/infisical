@@ -25,7 +25,7 @@ const makePolicy = (overrides: Record<string, unknown>) => ({
   isActive: true,
   scopeType: ApprovalPolicyScope.PkiApplication,
   scopeId: applicationId,
-  conditions: { version: 1, conditions: [{ profileNames: ["prod-tls"] }] },
+  conditions: { version: 1, conditions: [{ profileNames: ["prod-tls"], profileIds: ["prod-tls-id"] }] },
   steps: [],
   ...overrides
 });
@@ -153,11 +153,18 @@ describe("certRevocationApprovalResourceFactory.matchPolicy", () => {
       makePolicy({ id: "other-app", scopeId: otherApplicationId }),
       makePolicy({ id: "inactive", isActive: false }),
       makePolicy({ id: "legacy", scopeType: null, scopeId: null }),
-      makePolicy({ id: "other-profile", conditions: { version: 1, conditions: [{ profileNames: ["dev-tls"] }] } }),
+      makePolicy({
+        id: "other-profile",
+        conditions: { version: 1, conditions: [{ profileNames: ["dev-tls"], profileIds: ["dev-tls-id"] }] }
+      }),
       makePolicy({ id: "match" })
     ]);
 
-    const policy = await resource.matchPolicy("project", { profileName: "prod-tls", applicationId });
+    const policy = await resource.matchPolicy("project", {
+      profileId: "prod-tls-id",
+      profileName: "prod-tls",
+      applicationId
+    });
 
     expect(policy?.id).toBe("match");
     expect(deps.approvalPolicyDAL.findByProjectId).toHaveBeenCalledWith(
@@ -171,7 +178,11 @@ describe("certRevocationApprovalResourceFactory.matchPolicy", () => {
   it("matches nothing when no policy lists the certificate's profile", async () => {
     const { resource } = setup([makePolicy({})]);
 
-    const policy = await resource.matchPolicy("project", { profileName: "dev-tls", applicationId });
+    const policy = await resource.matchPolicy("project", {
+      profileId: "dev-tls-id",
+      profileName: "dev-tls",
+      applicationId
+    });
 
     expect(policy).toBeNull();
   });
@@ -203,7 +214,11 @@ describe("certRevocationApprovalResourceFactory.matchPolicy", () => {
       ]
     );
 
-    const policy = await resource.matchPolicy("project", { profileName: "prod-tls", applicationId });
+    const policy = await resource.matchPolicy("project", {
+      profileId: "prod-tls-id",
+      profileName: "prod-tls",
+      applicationId
+    });
 
     expect(policy?.steps.map((step) => step.approvers)).toEqual([
       [{ type: ApproverType.User, id: "operator" }],
@@ -244,7 +259,11 @@ describe("certRevocationApprovalResourceFactory.matchPolicy", () => {
       { deactivated: ["deactivated"] }
     );
 
-    const policy = await resource.matchPolicy("project", { profileName: "prod-tls", applicationId });
+    const policy = await resource.matchPolicy("project", {
+      profileId: "prod-tls-id",
+      profileName: "prod-tls",
+      applicationId
+    });
 
     expect(policy?.steps.map((step) => ("approverCount" in step ? step.approverCount : undefined))).toEqual([2, 0, 0]);
     expect(deps.membershipDAL.find).toHaveBeenCalledWith(
@@ -270,7 +289,11 @@ describe("certRevocationApprovalResourceFactory organization access of approvers
       groupLinks,
       orgAccess
     );
-    const policy = await resource.matchPolicy("project", { profileName: "prod-tls", applicationId });
+    const policy = await resource.matchPolicy("project", {
+      profileId: "prod-tls-id",
+      profileName: "prod-tls",
+      applicationId
+    });
     const undecidable = (
       await resource.findUndecidableRequestIds?.({
         requests: [

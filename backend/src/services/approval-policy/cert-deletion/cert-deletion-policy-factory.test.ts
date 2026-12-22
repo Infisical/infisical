@@ -77,7 +77,7 @@ const deletionPolicy = {
   isActive: true,
   scopeType: ApprovalPolicyScope.PkiApplication,
   scopeId: applicationId,
-  conditions: { version: 1, conditions: [{ profileNames: ["prod-tls"] }] },
+  conditions: { version: 1, conditions: [{ profileNames: ["prod-tls"], profileIds: ["prod-tls-id"] }] },
   steps: [
     {
       requiredApprovals: 1,
@@ -99,7 +99,11 @@ describe("certDeletionApprovalResourceFactory.matchPolicy", () => {
       ]
     );
 
-    const policy = await resource.matchPolicy("project", { profileName: "prod-tls", applicationId });
+    const policy = await resource.matchPolicy("project", {
+      profileId: "prod-tls-id",
+      profileName: "prod-tls",
+      applicationId
+    });
 
     expect(deps.approvalPolicyDAL.findByProjectId).toHaveBeenCalledWith(
       ApprovalPolicyType.CertDeletion,
@@ -115,7 +119,9 @@ describe("certDeletionApprovalResourceFactory.matchPolicy", () => {
   it("matches nothing when no deletion policy lists the certificate's profile", async () => {
     const { resource } = setup([deletionPolicy]);
 
-    await expect(resource.matchPolicy("project", { profileName: "dev-tls", applicationId })).resolves.toBeNull();
+    await expect(
+      resource.matchPolicy("project", { profileId: "dev-tls-id", profileName: "dev-tls", applicationId })
+    ).resolves.toBeNull();
   });
 });
 

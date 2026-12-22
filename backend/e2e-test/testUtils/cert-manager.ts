@@ -384,6 +384,8 @@ type TApplicationApprovalRequestByType = {
 
 type TPkiApprovalPolicyType = keyof TApplicationApprovalRequestByType;
 
+type TPkiPolicyConditions = { conditions: { profileNames: string[] }[] };
+
 const approvalPoliciesUrl = (policyType: TPkiApprovalPolicyType) => `/api/v1/approval-policies/${policyType}`;
 
 // Policies need the pkiApprovals plan feature (see overrideLicenseFeatures).
@@ -431,6 +433,38 @@ export const updateApprovalPolicy = (dto: {
     (res) => ok<{ policy: { id: string } }>(res).policy
   );
 
+export const setApprovalPolicyProfiles = (dto: {
+  policyType: TPkiApprovalPolicyType;
+  policyId: string;
+  profileNames: string[];
+  authToken: string;
+}) =>
+  request(
+    {
+      method: "PATCH",
+      url: `${approvalPoliciesUrl(dto.policyType)}/${dto.policyId}`,
+      headers: auth(dto.authToken),
+      body: { conditions: [{ profileNames: dto.profileNames }] }
+    },
+    (res) => ok<{ policy: { id: string; conditions: TPkiPolicyConditions } }>(res).policy
+  );
+
+export const checkApprovalPolicyMatch = (dto: {
+  policyType: TPkiApprovalPolicyType;
+  projectId: string;
+  inputs: { profileName: string; applicationId: string; operation?: string };
+  authToken: string;
+}) =>
+  request(
+    {
+      method: "POST",
+      url: `${approvalPoliciesUrl(dto.policyType)}/check-policy-match`,
+      headers: auth(dto.authToken),
+      body: { projectId: dto.projectId, inputs: dto.inputs }
+    },
+    ok<{ requiresApproval: boolean }>
+  );
+
 export const getApprovalPolicy = (dto: { policyType: TPkiApprovalPolicyType; policyId: string; authToken: string }) =>
   request(
     {
@@ -438,7 +472,7 @@ export const getApprovalPolicy = (dto: { policyType: TPkiApprovalPolicyType; pol
       url: `${approvalPoliciesUrl(dto.policyType)}/${dto.policyId}`,
       headers: auth(dto.authToken)
     },
-    (res) => ok<{ policy: { id: string; steps: TApprovalPolicyStep[] } }>(res).policy
+    (res) => ok<{ policy: { id: string; steps: TApprovalPolicyStep[]; conditions: TPkiPolicyConditions } }>(res).policy
   );
 
 // The query the Certificate Manager requests page and its sidebar count send.
@@ -528,6 +562,17 @@ export const detachApplicationProfile = (dto: { applicationId: string; profileId
       method: "DELETE",
       url: `/api/v1/cert-manager/applications/${dto.applicationId}/profiles/${dto.profileId}`,
       headers: auth(dto.authToken)
+    },
+    ok
+  );
+
+export const renameCertificateProfile = (dto: { profileId: string; slug: string; authToken: string }) =>
+  request(
+    {
+      method: "PATCH",
+      url: `/api/v1/cert-manager/certificate-profiles/${dto.profileId}`,
+      headers: auth(dto.authToken),
+      body: { slug: dto.slug }
     },
     ok
   );

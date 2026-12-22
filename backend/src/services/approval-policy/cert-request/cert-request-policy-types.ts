@@ -13,7 +13,7 @@ import {
 } from "./cert-request-policy-schemas";
 
 export type TCertRequestPolicy = z.infer<typeof CertRequestPolicySchema>;
-export type TCertRequestPolicyInputs = z.infer<typeof CertRequestPolicyInputsSchema>;
+export type TCertRequestPolicyInputs = z.infer<typeof CertRequestPolicyInputsSchema> & { profileId: string };
 export type TCertRequestPolicyConditions = z.infer<typeof CertRequestPolicyConditionsSchema>;
 export type TCertRequestPolicyConstraints = z.infer<typeof CertRequestPolicyConstraintsSchema>;
 

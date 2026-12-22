@@ -37,6 +37,11 @@ import { TApprovalResource } from "../approval-policy-types";
 import { getApprovalRequestAuditLabel } from "../approval-request-fns";
 import { findLiveApproverEntries, PKI_APPROVER_RULES } from "../pki-approvers/application-approver-checks";
 import { buildCertManagerApprovalUrl } from "../pki-approvers/cert-manager-approval-url";
+import {
+  certificateProfileConditionsFactory,
+  policyCoversProfile,
+  TCertificateProfileConditionsDep
+} from "../pki-approvers/certificate-profile-conditions";
 import { buildPkiDecisionNotification } from "../pki-approvers/pki-decision-notification";
 import {
   getRenewedCertificateId,
@@ -50,7 +55,7 @@ import {
   TCertRequestRequestData
 } from "./cert-request-policy-types";
 
-type TCertRequestApprovalResourceDep = {
+type TCertRequestApprovalResourceDep = TCertificateProfileConditionsDep & {
   approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "findByProjectId" | "findById" | "primaryNode">;
   approvalPolicyService: Pick<TApprovalPolicyServiceFactory, "notifyApprovedActionFailed">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
@@ -78,12 +83,16 @@ export const certRequestApprovalResourceFactory = ({
   telemetryService,
   membershipDAL,
   membershipRoleDAL,
-  userGroupMembershipDAL
+  userGroupMembershipDAL,
+  certificateProfileDAL,
+  pkiApplicationProfileDAL
 }: TCertRequestApprovalResourceDep): TApprovalResource<
   TCertRequestPolicyInputs,
   TCertRequestPolicy,
   TCertRequestRequestData
 > => ({
+  ...certificateProfileConditionsFactory({ certificateProfileDAL, pkiApplicationProfileDAL }),
+
   matchPolicy: async (projectId, inputs) => {
     const policies = await approvalPolicyDAL.findByProjectId(ApprovalPolicyType.CertRequest, projectId);
 
@@ -99,9 +108,7 @@ export const certRequestApprovalResourceFactory = ({
         (isRenewal || parseCertRequestPolicyOperation(p) === CertRequestPolicyOperation.Issuance)
     );
 
-    const covering = candidates.filter((p) =>
-      p.conditions.conditions.some((c) => c.profileNames.includes(inputs.profileName))
-    );
+    const covering = candidates.filter((p) => policyCoversProfile(p, inputs));
 
     // A Renewal policy holds every renewal, which includes everything an Issuance policy would hold of it.
     return (

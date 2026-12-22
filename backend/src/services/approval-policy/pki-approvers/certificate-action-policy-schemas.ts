@@ -46,7 +46,8 @@ export const CertificateActionPolicyConstraintsSchema = z.object({});
 export const CertificateActionPolicySchema = BaseApprovalPolicySchema.extend({
   conditions: z.object({
     version: z.literal(1),
-    conditions: CertificateActionPolicyConditionsSchema
+    // Not the create schema: a policy whose profiles were all deleted covers none, and still has to be readable.
+    conditions: z.object({ profileNames: z.string().array() }).array()
   }),
   constraints: z.object({
     version: z.literal(1),

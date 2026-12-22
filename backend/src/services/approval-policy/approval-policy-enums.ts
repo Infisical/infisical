@@ -30,12 +30,14 @@ export enum ApprovalPolicyType {
   SecretAccess = "secret-access"
 }
 
-export const PKI_APPROVAL_POLICY_TYPES = [
+// The types whose policies cover certificate profiles.
+export const CERTIFICATE_POLICY_TYPES = [
   ApprovalPolicyType.CertRequest,
   ApprovalPolicyType.CertRevocation,
-  ApprovalPolicyType.CertDeletion,
-  ApprovalPolicyType.CertCodeSigning
+  ApprovalPolicyType.CertDeletion
 ];
+
+export const PKI_APPROVAL_POLICY_TYPES = [...CERTIFICATE_POLICY_TYPES, ApprovalPolicyType.CertCodeSigning];
 
 export enum ApprovalPolicyScope {
   Project = "project",

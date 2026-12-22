@@ -49,13 +49,13 @@ export const matchCertificateRequestApprovalPolicy = async (
   },
   {
     projectId,
-    profileName,
+    profile,
     applicationId,
     actor,
     operation = CertRequestPolicyOperation.Issuance
   }: {
     projectId: string;
-    profileName: string;
+    profile: { id: string; slug: string };
     applicationId?: string | null;
     actor: ActorType;
     operation?: CertRequestPolicyOperation;
@@ -63,7 +63,8 @@ export const matchCertificateRequestApprovalPolicy = async (
 ): Promise<TCertificateRequestApprovalPolicy | null> => {
   const findPolicy = async (policyOperation: CertRequestPolicyOperation) =>
     (await approvalPolicyService.matchPolicy(ApprovalPolicyType.CertRequest, projectId, {
-      profileName,
+      profileId: profile.id,
+      profileName: profile.slug,
       operation: policyOperation,
       applicationId: applicationId ?? undefined
     })) as TCertRequestPolicy | null;

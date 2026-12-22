@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { apiRequest } from "@app/config/request";
+import { approvalPolicyQuery } from "@app/hooks/api/approvalPolicies/queries";
 import { pkiApplicationKeys } from "@app/hooks/api/pkiApplications/queries";
 import { ApiErrorTypes } from "@app/hooks/api/types";
 
@@ -56,6 +57,7 @@ export const useUpdateCertificateProfile = () => {
         queryKey: certificateProfileKeys.getById(profileId)
       });
       queryClient.invalidateQueries({ queryKey: pkiApplicationKeys.all });
+      queryClient.invalidateQueries({ queryKey: approvalPolicyQuery.allKey() });
     }
   });
 };
@@ -78,6 +80,7 @@ export const useDeleteCertificateProfile = () => {
         queryKey: certificateProfileKeys.getById(profileId)
       });
       queryClient.invalidateQueries({ queryKey: pkiApplicationKeys.all });
+      queryClient.invalidateQueries({ queryKey: approvalPolicyQuery.allKey() });
     }
   });
 };

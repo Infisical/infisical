@@ -49,6 +49,7 @@ import {
   TApprovalPolicyStepsDALFactory
 } from "./approval-policy-dal";
 import {
+  CERTIFICATE_POLICY_TYPES,
   ApprovalAuditAction,
   ApprovalNotificationEvent,
   ApprovalPolicyScope,
@@ -72,6 +73,7 @@ import {
   TApprovalActorContext,
   TApprovalPolicy,
   TApprovalPolicyInputs,
+  TApprovalPolicyMatchQuery,
   TApprovalRequest,
   TApprovalRequestData,
   TApprovalResourceRegistry,
@@ -159,11 +161,6 @@ export const toApprovalActorContext = (actor: TActorContext): TApprovalActorCont
   authMethod: actor.principal.type === ActorType.USER ? actor.principal.authMethod : null,
   orgId: actor.org.id
 });
-
-const isCertificatePolicyType = (policyType: ApprovalPolicyType) =>
-  policyType === ApprovalPolicyType.CertRequest ||
-  policyType === ApprovalPolicyType.CertRevocation ||
-  policyType === ApprovalPolicyType.CertDeletion;
 
 export const approvalPolicyServiceFactory = ({
   approvalPolicyDAL,
@@ -473,6 +470,19 @@ export const approvalPolicyServiceFactory = ({
     return policies.map((policy) => ({
       ...policy,
       autoApproval: autoApprovalService.toPolicyResponse(stored.get(policy.id))
+    }));
+  };
+
+  const $withCurrentConditions = async <T extends TApprovalPolicies>(
+    policyType: ApprovalPolicyType,
+    policies: T[],
+    tx?: Knex
+  ): Promise<T[]> => {
+    const conditions = await resources[policyType]?.presentConditions?.(policies, tx);
+    if (!conditions) return policies;
+    return policies.map((policy, index) => ({
+      ...policy,
+      conditions: { version: 1, conditions: conditions[index] }
     }));
   };
 
@@ -797,7 +807,7 @@ export const approvalPolicyServiceFactory = ({
 
     // Certificate issuance, revocation and deletion only: code signing follows pkiCodeSigning and PAM has its own
     // product entitlement.
-    if (isCertificatePolicyType(policyType)) {
+    if (CERTIFICATE_POLICY_TYPES.includes(policyType)) {
       const plan = await licenseService.getPlan(actor.orgId);
       if (!plan.has(PlanFeature.PkiApprovals)) {
         throw new BadRequestError({
@@ -861,13 +871,16 @@ export const approvalPolicyServiceFactory = ({
       : undefined;
 
     const writePolicy = async (tx: Knex) => {
+      const storedConditions =
+        (await resources[policyType]?.resolveConditions?.({ projectId, scopeId: dbScopeId, conditions, tx })) ??
+        conditions;
       const newPolicy = await approvalPolicyDAL.create(
         {
           projectId,
           organizationId: actor.orgId,
           name,
           maxRequestTtl,
-          conditions: { version: 1, conditions },
+          conditions: { version: 1, conditions: storedConditions },
           constraints: { version: 1, constraints },
           type: policyType,
           bypassForMachineIdentities: bypassForMachineIdentities ?? false,
@@ -928,7 +941,7 @@ export const approvalPolicyServiceFactory = ({
         await autoApprovalService.replaceConfig(newPolicy.id, autoApprovalConfig, tx);
       }
 
-      const [withAutoApproval] = await $withAutoApproval([newPolicy], tx);
+      const [withAutoApproval] = await $withAutoApproval(await $withCurrentConditions(policyType, [newPolicy], tx), tx);
       return withAutoApproval;
     };
 
@@ -974,7 +987,7 @@ export const approvalPolicyServiceFactory = ({
       scopeId: dbScopeId
     });
 
-    return { policies: await $withAutoApproval(policies), projectId };
+    return { policies: await $withAutoApproval(await $withCurrentConditions(policyType, policies)), projectId };
   };
 
   const getById = async (policyId: string, actor: TApprovalActorContext, policyType: ApprovalPolicyType) => {
@@ -997,7 +1010,7 @@ export const approvalPolicyServiceFactory = ({
     const [steps, bypassers, [withAutoApproval]] = await Promise.all([
       approvalPolicyDAL.findStepsByPolicyId(policyId),
       approvalPolicyDAL.findBypassersByPolicyId(policyId),
-      $withAutoApproval([policy])
+      $withCurrentConditions(policyType, [policy]).then((policies) => $withAutoApproval(policies))
     ]);
 
     return { policy: { ...withAutoApproval, steps, bypassers } };
@@ -1084,7 +1097,15 @@ export const approvalPolicyServiceFactory = ({
       }
 
       if (conditions !== undefined) {
-        updateDoc.conditions = { version: 1, conditions };
+        const storedConditions =
+          (await resources[policyType]?.resolveConditions?.({
+            projectId: policy.projectId,
+            scopeId: policyScopeId,
+            conditions,
+            stored: (lockedPolicy?.conditions as TApprovalPolicy["conditions"] | null | undefined)?.conditions,
+            tx
+          })) ?? conditions;
+        updateDoc.conditions = { version: 1, conditions: storedConditions };
       }
 
       if (constraints !== undefined) {
@@ -1169,7 +1190,7 @@ export const approvalPolicyServiceFactory = ({
         await autoApprovalService.replaceConfig(policyId, autoApprovalConfig, tx);
       }
 
-      const [withAutoApproval] = await $withAutoApproval([updated], tx);
+      const [withAutoApproval] = await $withAutoApproval(await $withCurrentConditions(policyType, [updated], tx), tx);
       return withAutoApproval;
     });
 
@@ -2448,14 +2469,17 @@ export const approvalPolicyServiceFactory = ({
 
   const checkPolicyMatch = async (
     policyType: ApprovalPolicyType,
-    { projectId, inputs }: { projectId: string; inputs: TApprovalPolicyInputs },
+    { projectId, inputs: query }: { projectId: string; inputs: TApprovalPolicyMatchQuery },
     actor: TApprovalActorContext
   ) => {
     await projectPermissionService.getProjectPermission({ actor, projectId });
 
     const resource = $resource(policyType);
 
-    const policy = await resource.matchPolicy(projectId, inputs);
+    const inputs = resource.resolveMatchInputs
+      ? await resource.resolveMatchInputs(projectId, query)
+      : (query as TApprovalPolicyInputs);
+    const policy = inputs && (await resource.matchPolicy(projectId, inputs));
 
     if (!policy) {
       return { requiresApproval: false, hasActiveGrant: false };

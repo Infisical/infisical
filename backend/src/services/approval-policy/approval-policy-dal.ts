@@ -8,6 +8,7 @@ import { ormify, selectAllTableCols, sqlNestRelationships } from "@app/lib/knex"
 import { certManagerProjectIdsInOrgTree } from "@app/services/cert-manager-instance/cert-manager-resource-limit-fns";
 
 import {
+  CERTIFICATE_POLICY_TYPES,
   ApprovalPolicyScope,
   ApprovalPolicyType,
   ApproverType,
@@ -33,6 +34,19 @@ export const approvalPolicyDALFactory = (db: TDbClient) => {
       return await tx(TableName.ApprovalPolicies).where({ id }).forShare().first();
     } catch (error) {
       throw new DatabaseError({ error, name: "FindApprovalPolicyByIdForShare" });
+    }
+  };
+
+  // Locked in one order, so two profiles renamed at once can't deadlock on the policies they share.
+  const findCertificatePoliciesForUpdate = async (projectId: string, tx: Knex) => {
+    try {
+      return await tx(TableName.ApprovalPolicies)
+        .where({ projectId })
+        .whereIn("type", CERTIFICATE_POLICY_TYPES)
+        .orderBy("id", "asc")
+        .forUpdate();
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find certificate approval policies for update" });
     }
   };
 
@@ -645,6 +659,7 @@ export const approvalPolicyDALFactory = (db: TDbClient) => {
     findByIdForUpdate,
     countPkiPoliciesInOrgTree,
     findByIdForShare,
+    findCertificatePoliciesForUpdate,
     findStepsByPolicyId,
     findBypassersByPolicyId,
     findBypassersByPolicyIds,

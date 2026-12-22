@@ -1,0 +1,5 @@
+category: known-issue
+impactLevel: high
+title: Approval policies whose certificate profile was already renamed
+description: A certificate approval policy now keeps covering a profile after a rename, but one whose profile was renamed before this upgrade still names the old profile and doesn't hold its certificates for approval.
+action: After upgrading, open each Application's approval policies and replace any certificate profile name that no longer exists with the current one.

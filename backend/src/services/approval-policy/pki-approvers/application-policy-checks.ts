@@ -21,11 +21,17 @@ import {
   isCertificateActionRequestUndecidable,
   TCertificateActionPolicyType
 } from "./certificate-action-policy-fns";
+import {
+  certificateProfileConditionsFactory,
+  policyCoversProfile,
+  TCertificateProfileConditionsDep
+} from "./certificate-profile-conditions";
 
-export type TApplicationApproverChecksDep = TPkiApprovingPeopleDeps & {
-  approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "findByProjectId" | "primaryNode">;
-  groupDAL: Pick<TGroupDALFactory, "find">;
-};
+export type TApplicationApproverChecksDep = TPkiApprovingPeopleDeps &
+  TCertificateProfileConditionsDep & {
+    approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "findByProjectId" | "primaryNode">;
+    groupDAL: Pick<TGroupDALFactory, "find">;
+  };
 
 type TApplicationProfilePolicy = {
   isActive?: boolean | null;
@@ -33,7 +39,7 @@ type TApplicationProfilePolicy = {
   steps: { approvers: TApproverEntry[] }[];
 };
 
-type TApplicationProfileInputs = { profileName: string; applicationId: string };
+type TApplicationProfileInputs = { profileId: string; profileName: string; applicationId: string };
 
 export type TMatchedApplicationPolicy<P extends TApplicationProfilePolicy> = Omit<P, "steps"> & {
   steps: (P["steps"][number] & { approverCount: number })[];
@@ -42,6 +48,9 @@ export type TMatchedApplicationPolicy<P extends TApplicationProfilePolicy> = Omi
 type TApplicationApproverChecks<P extends TApplicationProfilePolicy> = Pick<
   TApprovalResource<TApplicationProfileInputs>,
   | "scopeType"
+  | "resolveConditions"
+  | "presentConditions"
+  | "resolveMatchInputs"
   | "findUndecidableRequestIds"
   | "canAccess"
   | "validateConstraints"
@@ -63,6 +72,8 @@ export const applicationApproverChecksFactory = <P extends TApplicationProfilePo
   const approverRule = PKI_APPROVER_RULES[policyType];
 
   const checks: TApplicationApproverChecks<P> = {
+    ...certificateProfileConditionsFactory(deps),
+
     scopeType: ApprovalPolicyScope.PkiApplication,
 
     // A missing policy sends the caller down the direct path, so a replica that hasn't seen a new policy would skip
@@ -78,9 +89,7 @@ export const applicationApproverChecksFactory = <P extends TApplicationProfilePo
         primaryDb
       )) as unknown as P[];
 
-      const policy = policies.find(
-        (p) => p.isActive && p.conditions.conditions.some((c) => c.profileNames.includes(inputs.profileName))
-      );
+      const policy = policies.find((p) => p.isActive && policyCoversProfile(p, inputs));
       if (!policy) return null;
 
       const people = await resolveApprovingPeople(

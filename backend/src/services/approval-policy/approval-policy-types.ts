@@ -92,6 +92,13 @@ export type TApprovalPolicyInputs =
   | TCertificateActionPolicyInputs
   | TCodeSigningPolicyInputs
   | TSecretAccessPolicyInputs;
+// What a caller of the policy match endpoint sends. Certificate types are named by profile there, and matched by ID.
+export type TApprovalPolicyMatchQuery =
+  | TPamAccessPolicyInputs
+  | Omit<TCertRequestPolicyInputs, "profileId">
+  | Omit<TCertificateActionPolicyInputs, "profileId">
+  | TCodeSigningPolicyInputs
+  | TSecretAccessPolicyInputs;
 export type TApprovalPolicyConditions =
   | TPamAccessPolicyConditions
   | TCertRequestPolicyConditions
@@ -237,6 +244,22 @@ export type TApprovalResource<
   matchPolicy: (projectId: string, inputs: I) => Promise<P | null>;
   canAccess: (projectId: string, actorId: string, inputs: I) => Promise<TApprovalRequestGrants | null>;
   validateConstraints: (policy: P, requestData: R) => { valid: boolean; errors?: string[] };
+
+  // What a save stores for the conditions the caller sent, for a type whose conditions name things that can be renamed
+  // or not exist: it refuses a name it can't find and stores what the name refers to. `stored` is the policy's
+  // conditions before an update.
+  resolveConditions?: (args: {
+    projectId: string;
+    scopeId: string | null;
+    conditions: TApprovalPolicyConditions;
+    stored?: TApprovalPolicyConditions;
+    tx: Knex;
+  }) => Promise<TApprovalPolicyConditions>;
+  // The conditions a response returns for each stored policy, in order.
+  presentConditions?: (policies: { conditions?: unknown }[], tx?: Knex) => Promise<TApprovalPolicyConditions[]>;
+  // The inputs matchPolicy needs, from the ones a caller of the policy match endpoint sent. Null when they name nothing
+  // a policy could cover.
+  resolveMatchInputs?: (projectId: string, inputs: Omit<I, "profileId">) => Promise<I | null>;
 
   // The constraints an update stores, from the stored ones and the ones the caller sent. Without it, an update
   // replaces the stored constraints with the ones it sent.

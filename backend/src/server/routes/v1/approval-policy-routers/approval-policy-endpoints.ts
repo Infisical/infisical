@@ -18,7 +18,7 @@ import {
   PKI_APPROVAL_POLICY_TYPES
 } from "@app/services/approval-policy/approval-policy-enums";
 import {
-  TApprovalPolicyInputs,
+  TApprovalPolicyMatchQuery,
   TCreatePolicyDTO,
   TCreateRequestDTO,
   TUpdatePolicyDTO
@@ -198,7 +198,7 @@ export const registerApprovalPolicyEndpoints = ({
   createRequestSchema?: z.ZodType<TCreateRequestDTO>;
   requestResponseSchema: z.ZodObject<z.ZodRawShape>;
   grantResponseSchema: z.ZodObject<z.ZodRawShape>;
-  inputsSchema: z.ZodType<TApprovalPolicyInputs>;
+  inputsSchema: z.ZodType<TApprovalPolicyMatchQuery>;
   checkPolicyMatchResponseSchema: z.ZodObject<z.ZodRawShape>;
   // Whether callers may open an approval request directly. Policy types whose requests are
   // only ever created server-side, as part of the flow being gated, must leave this off.

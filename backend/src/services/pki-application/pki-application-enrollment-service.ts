@@ -799,6 +799,7 @@ export const pkiApplicationEnrollmentServiceFactory = ({
         ApprovalPolicyType.CertRequest,
         projectId,
         {
+          profileId: profile.id,
           profileName: profile.slug,
           applicationId
         }

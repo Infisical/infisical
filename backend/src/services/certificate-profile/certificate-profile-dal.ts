@@ -131,6 +131,14 @@ export const certificateProfileDALFactory = (db: TDbClient) => {
     }
   };
 
+  const findByIdForUpdate = async (id: string, tx: Knex) => {
+    try {
+      return await tx(TableName.PkiCertificateProfile).where({ id }).forUpdate().first();
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find certificate profile by id for update" });
+    }
+  };
+
   const findByIdWithOwnerOrgId = async (
     id: string,
     tx?: Knex
@@ -780,6 +788,7 @@ export const certificateProfileDALFactory = (db: TDbClient) => {
     updateById,
     deleteById,
     findById,
+    findByIdForUpdate,
     findByIdWithOwnerOrgId,
     findByIdWithConfigs,
     findBySlugAndProjectId,

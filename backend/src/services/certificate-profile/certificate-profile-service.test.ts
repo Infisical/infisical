@@ -63,6 +63,7 @@ describe("CertificateProfileService", () => {
   const mockCertificateProfileDAL = {
     create: vi.fn(),
     findById: vi.fn(),
+    findByIdForUpdate: vi.fn(),
     findByIdWithOwnerOrgId: vi.fn(),
     updateById: vi.fn(),
     deleteById: vi.fn(),
@@ -245,6 +246,7 @@ describe("CertificateProfileService", () => {
   } as unknown as TCertificateSecretDALFactory;
 
   const mockPkiApplicationProfileDAL = {
+    find: vi.fn(),
     findOneByApplicationAndProfile: vi.fn(),
     findByApplicationId: vi.fn(),
     findAllByProfileId: vi.fn(),
@@ -331,7 +333,8 @@ describe("CertificateProfileService", () => {
       kmsKeyService: mockKmsService,
       resourceMetadataDAL: mockResourceMetadataDAL,
       pkiApplicationProfileDAL: mockPkiApplicationProfileDAL,
-      licenseService: { getPlan: vi.fn() }
+      licenseService: { getPlan: vi.fn() },
+      approvalPolicyDAL: { findCertificatePoliciesForUpdate: vi.fn().mockResolvedValue([]), updateById: vi.fn() }
     });
   });
 

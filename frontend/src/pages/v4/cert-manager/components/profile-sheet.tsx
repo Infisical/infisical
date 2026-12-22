@@ -1045,7 +1045,8 @@ export const CertificateProfileSheet = ({
   mode?: "create" | "edit" | "clone";
   initialSlug?: string;
   requireAttach?: boolean;
-  onCreated?: (profile: TCertificateProfile) => void;
+  // The sheet stays open until this settles.
+  onCreated?: (profile: TCertificateProfile) => void | Promise<void>;
   onClose: () => void;
 }) => {
   const orgId = useOrgId();
@@ -1343,7 +1344,7 @@ export const CertificateProfileSheet = ({
           ...(defaults && { defaults })
         });
         saved(`Certificate profile ${slug} created`);
-        onCreated?.(created);
+        await onCreated?.(created);
       }
     } catch (error) {
       if (isAxiosError(error) && error.response?.data?.error === ApiErrorTypes.ConflictError) {

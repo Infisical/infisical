@@ -901,6 +901,7 @@ describe("certificate deletion behind an approval policy", () => {
         applicationName: "web"
       });
       expect(ctx.approvalPolicyService.matchPolicy).toHaveBeenCalledWith(ApprovalPolicyType.CertDeletion, "project-1", {
+        profileId: "profile-1",
         profileName: "web-servers",
         applicationId: "app-1"
       });

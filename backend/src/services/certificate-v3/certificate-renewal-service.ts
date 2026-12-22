@@ -1690,7 +1690,7 @@ export const certificateRenewalServiceFactory = ({
       { approvalPolicyService, approvalPolicyDAL },
       {
         projectId: profile.projectId,
-        profileName: profile.slug,
+        profile,
         applicationId: originalCert.applicationId,
         actor,
         operation: CertRequestPolicyOperation.Renewal

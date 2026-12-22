@@ -111,10 +111,7 @@ Deletion policies don't apply to these deletions:
 - Deleting your organization
 - Deleting a certificate that has no profile, such as one imported without a profile
 
-A deletion policy lists profiles by name. It covers a certificate only while the certificate is in the policy's Application. These changes end the policy's coverage, and an Application Admin can then delete the certificate right away:
-
-- Renaming the certificate's profile, until you update the policy with the new name
-- Detaching the certificate's profile from the Application and deleting the profile
+A deletion policy covers a certificate only while the certificate is in the policy's Application. If you detach the certificate's profile from the Application and delete the profile, the policy no longer covers the certificate, and an Application Admin can then delete it right away.
 
 If you delete an Application, Infisical also deletes its approval policies and all of its approval requests, decided ones included, and its members lose access to its certificates. A [Product Admin](/documentation/platform/pki/concepts/access-control#product-level) can then delete those certificates right away.
 
@@ -131,7 +128,7 @@ In your Application, go to the **Settings** tab and find the **Approval Policies
     | **Policy Name** | A descriptive name like `production-cert-approval` |
     | **Max. Request TTL** | How long a request can remain pending before expiring |
     | **Policy Type** | **Issuance**, **Renewal**, **Revocation**, or **Deletion** (you can't change it after you create the policy) |
-    | **Certificate Profiles** | Which profiles require approval |
+    | **Certificate Profiles** | Which profiles attached to the Application require approval. Renaming a profile doesn't change which policies cover it. |
     | **Bypass approval for machine identities** | Allow automated systems to skip approval (not Revocation or Deletion policies) |
   </Step>
   <Step title="Configure approval steps">

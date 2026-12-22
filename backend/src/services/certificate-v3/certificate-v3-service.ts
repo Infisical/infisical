@@ -696,7 +696,7 @@ export const certificateV3ServiceFactory = ({
 
     const approvalPolicy = await matchCertificateRequestApprovalPolicy(
       { approvalPolicyService, approvalPolicyDAL },
-      { projectId: profile.projectId, profileName: profile.slug, applicationId, actor }
+      { projectId: profile.projectId, profile, applicationId, actor }
     );
 
     const profileDefaultedRequest = applyProfileDefaults(certificateRequest, profile.defaults);
@@ -1603,7 +1603,7 @@ export const certificateV3ServiceFactory = ({
       { approvalPolicyService, approvalPolicyDAL },
       {
         projectId: profile.projectId,
-        profileName: profile.slug,
+        profile,
         applicationId,
         actor,
         operation: isRenewal ? CertRequestPolicyOperation.Renewal : CertRequestPolicyOperation.Issuance
@@ -2206,7 +2206,7 @@ export const certificateV3ServiceFactory = ({
 
     const approvalPolicy = await matchCertificateRequestApprovalPolicy(
       { approvalPolicyService, approvalPolicyDAL },
-      { projectId: profile.projectId, profileName: profile.slug, applicationId, actor }
+      { projectId: profile.projectId, profile, applicationId, actor }
     );
     const resourceLimits = await getResourceLimits(licenseService, actorOrgId);
 

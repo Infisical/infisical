@@ -31,14 +31,14 @@ describe("certRequestApprovalResourceFactory.matchPolicy", () => {
     isActive: true,
     scopeType: null,
     scopeId: null,
-    conditions: { version: 1, conditions: [{ profileNames: ["web-servers"] }] },
+    conditions: { version: 1, conditions: [{ profileNames: ["web-servers"], profileIds: ["web-servers-id"] }] },
     constraints: { version: 1, constraints: operation ? { operation } : {} }
   });
 
   const match = (policies: unknown[], operation?: CertRequestPolicyOperation) =>
     certRequestApprovalResourceFactory({
       approvalPolicyDAL: { findByProjectId: vi.fn().mockResolvedValue(policies) }
-    } as never).matchPolicy("project-1", { profileName: "web-servers", operation });
+    } as never).matchPolicy("project-1", { profileId: "web-servers-id", profileName: "web-servers", operation });
 
   const { Issuance, Renewal } = CertRequestPolicyOperation;
 

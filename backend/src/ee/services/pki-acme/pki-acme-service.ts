@@ -1377,7 +1377,7 @@ export const pkiAcmeServiceFactory = ({
         { approvalPolicyService, approvalPolicyDAL },
         {
           projectId: profile.projectId,
-          profileName: profile.slug,
+          profile,
           applicationId: accountApplicationId,
           actor: ActorType.ACME_ACCOUNT
         }

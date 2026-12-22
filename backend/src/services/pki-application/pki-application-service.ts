@@ -75,7 +75,7 @@ type TPkiApplicationServiceFactoryDep = {
   >;
   membershipDAL: Pick<TMembershipDALFactory, "find" | "create" | "delete" | "findResourceMembershipsForActor">;
   membershipRoleDAL: Pick<TMembershipRoleDALFactory, "create" | "delete">;
-  approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "delete">;
+  approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "delete" | "findCertificatePoliciesForUpdate">;
   approvalRequestDAL: Pick<TApprovalRequestDALFactory, "delete">;
   pkiSyncDAL: Pick<TPkiSyncDALFactory, "find">;
   projectPermissionService: TProjectPermissionService;
@@ -353,6 +353,8 @@ export const pkiApplicationServiceFactory = ({
         await membershipDAL.delete({ $in: { id: ids } }, tx);
       }
       await approvalRequestDAL.delete({ scopeType: ApprovalPolicyScope.PkiApplication, scopeId: applicationId }, tx);
+      // Renaming a certificate profile locks these policies too, so take them in the same order.
+      await approvalPolicyDAL.findCertificatePoliciesForUpdate(application.projectId, tx);
       await approvalPolicyDAL.delete({ scopeType: ApprovalPolicyScope.PkiApplication, scopeId: applicationId }, tx);
       const alertLifecycle = alertLifecycleService.within(sealKnexTransaction(tx));
       await alertLifecycle.deleteAlertsForDeletedResource({

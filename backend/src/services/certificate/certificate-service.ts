@@ -743,6 +743,7 @@ export const certificateServiceFactory = ({
     if (!profile) return null;
 
     const policy = (await approvalPolicyService.matchPolicy(policyType, projectId, {
+      profileId: profile.id,
       profileName: profile.slug,
       applicationId: cert.applicationId
     })) as TMatchedCertificateActionPolicy | null;

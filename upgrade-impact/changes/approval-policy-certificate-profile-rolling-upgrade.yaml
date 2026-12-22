@@ -1,0 +1,5 @@
+category: known-issue
+impactLevel: high
+title: Renaming certificate profiles during the upgrade can turn approval off
+description: While pods of the previous version still run, renaming a certificate profile or saving a certificate approval policy can leave the policy not covering that profile, so its certificates aren't held for approval.
+action: Don't rename certificate profiles or edit certificate approval policies until every pod runs the new version.
