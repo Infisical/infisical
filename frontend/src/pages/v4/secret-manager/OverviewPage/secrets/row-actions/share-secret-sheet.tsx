@@ -35,6 +35,7 @@ import { SecretSharingAccessType } from "@app/hooks/api/secretSharing/types";
 import { errorMessage } from "../../../../access/toast";
 import { copyText } from "../../../../clipboard";
 import { useV4Adapter } from "../../../../data/adapters";
+import { sharedSecretLink } from "../../../../secret-sharing/links";
 
 import styles from "./row-actions.module.css";
 
@@ -136,7 +137,7 @@ export function ShareSecretSheet({
         expiresAt: formatExpiry(form.expiresIn),
         views: form.shouldLimitView ? form.viewLimit : "Unlimited",
         recipients: recipients.length,
-        url: recipients.length ? undefined : `${window.location.origin}/shared/secret/${id}`
+        url: recipients.length ? undefined : sharedSecretLink(id)
       });
       setForm(blank);
     } catch (error) {
