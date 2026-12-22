@@ -2260,6 +2260,7 @@ function SecretRowView({
               <span className={styles.name} title={name}>
                 {name}
               </span>
+              <RowStateBadges rowKey={rowKey} ctx={ctx} />
               <span className={styles.expandTrail}>
                 <ExpandToggle
                   size="icon-xs"
@@ -2268,7 +2269,6 @@ function SecretRowView({
                   onToggle={() => setExpanded(!expanded)}
                 />
               </span>
-              <RowStateBadges rowKey={rowKey} ctx={ctx} />
             </div>
           </TableCell>
           {ctx.columns.map((environment) => {
