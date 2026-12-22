@@ -2642,14 +2642,14 @@ export const CERTIFICATES = {
     deletedByActorName:
       "The name of the user or machine identity that deleted this certificate, as it was when they deleted it. For a certificate deleted before names were recorded, their current name, or null if they no longer exist.",
     deletedVia:
-      "How the deletion reached Infisical: the client that sent the request ('ui', 'api', 'terraform', 'cli', 'sdk', 'kubernetes-operator'), 'approval-request' when a deletion approval request was approved, or 'expired-certificate-cleanup'. The client is read from the request's User-Agent header. Null for certificates deleted before this was recorded.",
+      "How the deletion reached Infisical: the client that sent the request ('ui', 'api', 'terraform', 'cli', 'sdk', 'kubernetes-operator', 'mcp'), 'approval-request' when a deletion approval request was approved, or 'expired-certificate-cleanup'. The client is read from the request's User-Agent header, except 'mcp', which marks a change made through the MCP server. Null for certificates deleted before this was recorded.",
     revokedByActorType:
       "Who revoked this certificate: 'user' or 'identity', or 'platform' when Infisical revoked it on behalf of another system (see revokedVia). Null when the certificate isn't revoked or was revoked before this was recorded.",
     revokedByActorId: "The ID of the user or machine identity that revoked this certificate.",
     revokedByActorName:
       "The name of the user or machine identity that revoked this certificate, as it was when they revoked it.",
     revokedVia:
-      "How the revocation reached Infisical: the client that sent the request ('ui', 'api', 'terraform', 'cli', 'sdk', 'kubernetes-operator'), 'approval-request' when a revocation approval request was approved, 'microsoft-intune' for a revocation Intune asked for, 'certificate-authority' when the certificate authority had revoked it outside Infisical, or 'code-signing-cleanup' for a certificate issued for a code signing signer that never took it. The client is read from the request's User-Agent header. Null when the certificate isn't revoked or was revoked before this was recorded.",
+      "How the revocation reached Infisical: the client that sent the request ('ui', 'api', 'terraform', 'cli', 'sdk', 'kubernetes-operator', 'mcp'), 'approval-request' when a revocation approval request was approved, 'microsoft-intune' for a revocation Intune asked for, 'certificate-authority' when the certificate authority had revoked it outside Infisical, or 'code-signing-cleanup' for a certificate issued for a code signing signer that never took it. The client is read from the request's User-Agent header, except 'mcp', which marks a change made through the MCP server. Null when the certificate isn't revoked or was revoked before this was recorded.",
     renewedAt:
       "When the certificate that renewed this one was issued, or null if this certificate hasn't been renewed. See renewedByCertificateId for that certificate.",
     renewedByActorType:
@@ -2658,7 +2658,7 @@ export const CERTIFICATES = {
     renewedByActorName:
       "The name of the user or machine identity that renewed this certificate, as it was when they renewed it.",
     renewedVia:
-      "How the renewal reached Infisical: the client that sent the request ('ui', 'api', 'terraform', 'cli', 'sdk', 'kubernetes-operator'), 'approval-request' when a renewal approval request was approved, 'auto-renewal', or the enrollment protocol whose client renewed it ('est', 'scep', 'microsoft-autoenrollment'). Null when this certificate hasn't been renewed or was renewed before this was recorded."
+      "How the renewal reached Infisical: the client that sent the request ('ui', 'api', 'terraform', 'cli', 'sdk', 'kubernetes-operator', 'mcp'), 'approval-request' when a renewal approval request was approved, 'auto-renewal', or the enrollment protocol whose client renewed it ('est', 'scep', 'microsoft-autoenrollment'). Null when this certificate hasn't been renewed or was renewed before this was recorded."
   },
   GET_REQUEST: {
     applicationId:
@@ -6177,7 +6177,23 @@ export const HONEY_TOKENS = {
   CONFIG: {
     config: "Settings that depend on the honey token's type.",
     managedBy:
-      "Who manages the AWS account that holds the decoy credentials. `instance` uses the AWS account set up for this Infisical instance (Infisical's own account on Infisical Cloud) and needs no organization setup. `organization` uses the AWS account your organization connected in Organization Settings. Defaults to `organization` when creating."
+      "Who manages the account that holds the decoy credentials. `instance` uses the AWS account set up for this Infisical instance (Infisical's own account on Infisical Cloud) and needs no organization setup; only AWS honey tokens support it. `organization` uses the account your organization connected in Organization Settings. Defaults to `organization` when creating.",
+    connectionId:
+      "The ID of the organization-level app connection the honey token's credential is created through. Required for OpenAI honey tokens, which are revoked through the same connection.",
+    openaiProjectId:
+      "The ID of the OpenAI project that holds the decoy key. For OpenAI honey tokens, set this or newOpenAIProjectName. It must be a project another honey token of your organization already uses with the same connection, since a decoy key can read everything in its project. Infisical sets every rate limit in it to 0 so a decoy key cannot run models, and refuses a project that holds API keys honey tokens did not create.",
+    newOpenAIProjectName:
+      "For OpenAI honey tokens, the name of a new OpenAI project to create for the decoy key, instead of openaiProjectId. Infisical creates it with the token and sets every rate limit in it to 0. OpenAI projects can't be deleted, only archived."
+  },
+  LIST_OPENAI_PROJECTS: {
+    projectId: "The ID of the Infisical project the honey tokens will be created in.",
+    connectionId: "The ID of the organization-level OpenAI connection to list the projects of.",
+    projects:
+      "The active OpenAI projects of this connection that honey tokens of your organization already use. Only these can be chosen as openaiProjectId."
+  },
+  CHECK: {
+    lastCheckError:
+      "Why Infisical could not check the honey token's credential with its provider on the last check, or null when the check succeeded."
   }
 };
 

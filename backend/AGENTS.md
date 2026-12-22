@@ -467,16 +467,20 @@ Check a `resource` or `aud` with `oauthAuthorizationService.isMcpResource` and n
 the endpoint has two addresses. MCP-only scopes (`OauthScopeRequest`) are only
 granted with that resource, so OAuth applications using the REST API still only get `secrets:read`. `inject-identity.ts` rejects a token with `aud` everywhere but `MCP_ENDPOINT_PATH`, and
 the MCP route rejects OAuth tokens without it; keep both, or an MCP client becomes a delegated client of the whole API. The MCP route accepts user logins only (`AuthMode.OAUTH`), so a tool may
-only do what a route accepting `AuthMode.OAUTH` does. The environment tools are the one exception: Full Access names
+only do what a route accepting `AuthMode.OAUTH` does. Two sets of tools are exceptions. The environment tools: Full Access names
 environment changes on the consent screen and `secrets-management.delete-environment` only soft deletes, but the environment routes stay
 closed to `AuthMode.OAUTH`, because a token-exchange token carries no scopes and must not change project settings
-(Administration above). The tools call services directly, so each does what its REST
+(Administration above). The Certificate Manager tools that request and renew certificates or read a private key: Full Access
+names those on the consent screen, but their routes in `certificate-router.ts` stay closed to `AuthMode.OAUTH`, because a
+certificate or key keeps authenticating after the OAuth application is revoked (see the delegated-token rule above). The tools call services directly, so each does what its REST
 route does (audit log with `UserAgentType.REMOTE_MCP`, secret read activity, the same PostHog event). Each product's tools
 live in `server/routes/mcp/tools/<product>.ts` and are registered in `PRODUCT_TOOLS` (`mcp-server.ts`) with that
 product's scopes, so a connection only lists the tools of products it was granted; register through the context's
 `registerTool`, which applies the scope check, the organization's MCP access switch (`mcpEnabled`, checked by
 `oauthAuthorizationService.assertOrgMcpAccess` because turning it off keeps existing connections) and the denial audit
-every tool needs.
+every tool needs. A PR that adds or changes a route of a product with tools decides in the same PR whether a tool is added or changed to
+match, because the tools call the services directly and nothing else keeps the two in step; for each such route it
+leaves without a tool change, the PR description says why.
 
 **Resources products serve.** A product can serve its own OAuth resource (Agent Vault's MCP gateways) through the OAuth
 Server's `oauthResourceService`, registering a provider from `server/routes/index.ts` once its services are built. Its
@@ -725,7 +729,7 @@ Products that notify only through Alerting, and what each must keep:
 - **Secret rotation failures go only through Alerting.** The `secret.rotation` provider's single event, `secret.rotation.failed`, is emitted by `rotateGeneratedCredentials` in the transaction that marks a rotation Failed, and only on the final attempt of a scheduled rotation. Admins still get the in-app notification from the `SecretRotationV2SendNotification` job, and the project webhook still fires. The frontend creates a new rotation's alert with a second call after the rotation is saved, so a rotation created through the API has no alert unless the caller creates one. Deleting a rotation reaps its alerts in the delete transaction, and `reapOrphanedRotationAlerts` on the daily rotation cron catches rotations removed by folder, environment or project cascades.
 - **Secret scanning notifications go only through Alerting**, with no in-app notification and no notification to the commit author. Its rules live in `src/ee/services/secret-scanning-v2/AGENTS.md`. A product that gives a new resource alerts nobody created builds them with `alertLifecycleService.prepareDefaultAlert`, which skips the permission and recipient checks a user's create runs, and writes them with `within(sealKnexTransaction(tx)).applyPreparedAlert` in its own transaction; prepare before that transaction, since preparing calls KMS.
 - **Secret sync failures go only through Alerting.** The `secret.sync` provider's single event, `secret.sync.failed` (`services/secret-sync/secret-sync-events.ts`), is emitted by `secret-sync-queue.ts` in the transaction that marks a sync, import or remove Failed, on its final attempt or when it gives up on lock contention, and carries the action and the failure message. Project admins still get the in-app notification, and the project's Slack and Microsoft Teams integrations still fire, from the `SecretSyncSendActionFailedNotifications` job. The frontend creates a new sync's alert with a second call, so a sync created through the API has no alert unless the caller creates one. A sync whose source folder was deleted keeps its alert, and the provider checks permissions on it without an environment or path, as the sync service does. Deleting a sync reaps its alerts in the delete transaction, and `$reapOrphanedSyncAlerts` on the daily sync retry job catches syncs removed by project cascades.
-- **Honey token triggers go only through Alerting.** `handleTrigger` emits `secret.honey-token.triggered` in the transaction where `tryMarkTriggered` wins the 24-hour cooldown; don't emit outside it, since event alerts are never deduped. The same win sends project admins an in-app notification (`HONEY_TOKEN_TRIGGERED`); keep it, because it is the only notice a token without an alert gets. Every path that marks a token revoked (`revokeHoneyToken`, `honey-token-cleanup-service.ts`) deletes its alerts in the same transaction, because a revoked token can never fire or be edited. Keep tokens whose environment is awaiting deletion (`includePendingDeletion` on path lookups), since deleting an environment doesn't revoke them; filter out projects awaiting deletion, whose key no longer resolves.
+- **Honey token triggers go only through Alerting.** Every trigger, pushed (`handleTrigger`) or polled (OpenAI), goes through `honeyTokenService.recordTrigger`, which inserts the event, wins the 24-hour cooldown with `tryMarkTriggered` and emits `secret.honey-token.triggered` in one transaction. Don't emit outside it, since event alerts are never deduped. The same win sends project admins an in-app notification (`HONEY_TOKEN_TRIGGERED`); keep it, because it is the only notice a token without an alert gets. Every path that marks a token revoked (`revokeHoneyToken`, `honey-token-cleanup-service.ts`) deletes its alerts in the same transaction, because a revoked token can never fire or be edited. Keep tokens whose environment is awaiting deletion (`includePendingDeletion` on path lookups), since deleting an environment doesn't revoke them; filter out projects awaiting deletion, whose key no longer resolves.
 - **Gateway outages go only through Alerting.** Emit `networking.gateway.offline` only inside the `claimOfflineAlerts` claim in `GatewayHealthService.notifyOfflineGateways`, since event alerts are never deduped. Alerts are org-wide only (no `resourceId`), so deleting a gateway has nothing to reap. Read `src/domains/platform/gateway/AGENTS.md` before changing when a gateway counts as offline or how reconnects re-arm the alert.
 
 **Secret access and change policies email their approvers only through their alerts**, using the `approvers` recipient; the in-app and chat notifications stay in the request flow. A policy created through the API has no alerts, so its approvers get no email until one is added, which is why both policy wizards add the requested and bypassed alerts to every new policy. The `secret.access-policy` and `secret.change-policy` providers (`ee/services/secret-approval-policy-alerts/`) hear events from `access-approval-request-events.ts` and `secret-change-request-events.ts`, emitted by `access-approval-request-service.ts` and `secret-change-request-service.ts` in the transaction that creates, advances, decides or bypasses a request (a delegated ServiceNow decision emits after commit, in `notifyDelegatedDecision`). Every event carries the request's `currentStep` as `stepNumber`: `findApprovers` sends a requested event to that step's approvers and any other event to every step's, so moving a request to its next step must emit the requested event again or that step's approvers are never emailed. A change request counts as approved on the review that meets its last unmet step, or when an auto-approval rule approves it. A new way to decide a request must emit the matching event. Deleting a policy (`deleteAccessApprovalPolicy`, `deleteSecretApprovalPolicy`) reaps its alerts in its delete transaction.
@@ -1232,12 +1236,32 @@ queue.
 
 **Dynamic secret lease secrets needed at revoke time go in `dynamic_secret_leases.encryptedLeaseData`**, never in `externalEntityId` or `config` (both plaintext, and `externalEntityId` is returned by every lease route and logged in audit events). A provider opts in by listing the `create()` `data` keys in `persistedLeaseFields`; the lease service encrypts them with the project's SecretManager key and every revoke path passes them back as `metadata.leaseData`. Lease routes return `SanitizedDynamicSecretLeaseSchema` so the column never reaches a response. Secret _config_ fields are listed separately in `DYNAMIC_SECRET_SECRET_FIELDS` (`providers/redact.ts`), as dotted paths so nested secrets work (`clientAuth.clientSecret`): reads strip them via `redactStoredInputs`, and an update that omits one keeps the stored value via `restoreOmittedSecretFields`, because the update merge is shallow.
 
-**Deleting a honey token row without revoking it leaks its AWS IAM user.** Revocation needs the project KMS
+**Deleting a honey token row without revoking it leaks its provider credential** (an AWS IAM user, an OpenAI service account). Revocation needs the project KMS
 key, so it must run before the project is gone (`honey-token-cleanup-service.ts`): folder and environment
 deletes leave a folderless row (`folderId` is `SET NULL`) that the `HoneyTokenCleanup` queue
 (`honey-token-cleanup-queue.ts`) reaps, and
 `deleteProject` and `deleteOrganizationById` revoke and mark the rows revoked before deleting, leaving the rows
 to the `projectId` cascade (so a failed delete leaves them, correctly marked revoked).
+
+**OpenAI honey tokens** (`ee/services/honey-token/openai/`) need no org setup: each token's `config` names its
+connection and project (`connectionId`, `openaiProjectId`). A token goes in a project created with it
+(`newOpenAIProjectName` on create) or in one another token of the same org already uses with the same connection
+(`isOpenAIProjectInUse`); refuse any other, because a decoy key can read everything in its project and only
+Infisical's own rows can vouch for one. Create the project only inside `createCredentials`, after every other check,
+since OpenAI projects can only be archived. Token create queues the lockdown (`queueOpenAIHoneyTokenProjectLockdown`),
+one request per model setting every rate limit to 0; nothing waits on it, since the key's $1 spend limit covers the
+gap and every poll reruns it. It stops every key in the project, so refuse a project holding keys honey tokens didn't
+create (`findOpenAIProjectKeysNotFromHoneyTokens`). A cron queues one `HoneyTokenOpenAI` poll per connection and
+project with active tokens, which reads each key's `last_used_at` (set by any request, even a refused one) and
+records problems, including a failed poll, in `lastCheckError`. Triggered tokens are not polled, since a key reports
+only its first use, so their project is no longer locked down again either. Never call OpenAI with a decoy key, even
+to test the lockdown, since that spends its only signal; check the project through the admin API
+(`checkOpenAIHoneyTokenProject`). Call OpenAI's admin API through `createOpenAIAdminClient`
+(`services/app-connection/openai/openai-admin-client.ts`), which turns every Axios error into an
+`OpenAIRequestError`; an Axios error carries the admin key in its request headers and loggers print errors whole. The connection has no foreign key
+from the token, so `deleteAppConnection` refuses to delete one an unrevoked token uses (`countHoneyTokenUsage`).
+Revoke through the token's own `connectionId` and `openaiProjectId`, treating a 404 or `project_archived` as already
+revoked, or revocation and cleanup fail on every retry.
 
 **Gateways: there is only one generation.** Gateway v1 (`ee/services/gateway`, `lib/gateway`, the QUIC
 transport over `@infisical/quic`, and `/api/v1/gateways`) is gone; the Gateway domain

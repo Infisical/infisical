@@ -26,7 +26,10 @@ import {
   OrgPermissionActions,
   OrgPermissionSubjects
 } from "@app/context/OrgPermissionContext/types";
-import { getSecretsManagementAccessLevel } from "@app/helpers/oauthAccessLevels";
+import {
+  getCertificateManagerAccessLevel,
+  getSecretsManagementAccessLevel
+} from "@app/helpers/oauthAccessLevels";
 import type { TMcpConnection } from "@app/hooks/api/mcpConnections/types";
 import type { Organization } from "@app/hooks/api/organization/types";
 import { timeAgo } from "@app/lib/fn/date";
@@ -36,6 +39,7 @@ import { formatDateTime } from "../../access/roles";
 import { failed, saved } from "../../access/toast";
 import { AccessRestricted, ListToolbar, orgPermission, RESTRICTED } from "../../access/ui";
 import { usePageSize } from "../../components/use-page-size";
+import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
 
 const PAGE_SIZES = [10, 20, 50, 100];
@@ -45,6 +49,17 @@ const ACCESS_LEVEL_TONE: Record<string, BadgeTone> = {
   info: "info",
   warning: "warn"
 };
+
+const renderAccessLevel = (
+  level: ReturnType<
+    typeof getSecretsManagementAccessLevel | typeof getCertificateManagerAccessLevel
+  >
+) =>
+  level ? (
+    <Badge tone={ACCESS_LEVEL_TONE[level.badge.variant]}>{level.title}</Badge>
+  ) : (
+    <Badge tone="outline">No access</Badge>
+  );
 
 const memberName = ({ firstName, lastName, username, email }: TMcpConnection["user"]) =>
   [firstName, lastName].filter(Boolean).join(" ") || username || email || "Unknown member";
@@ -85,13 +100,16 @@ const connectionColumns: DataTableColumn<TMcpConnection>[] = [
     secondary: (row) => row.clientId && <Meta truncate>{row.clientId}</Meta>
   },
   {
-    id: "access",
-    header: "Access level",
-    width: 140,
-    render: (row) => {
-      const level = getSecretsManagementAccessLevel(row.scopes);
-      return <Badge tone={ACCESS_LEVEL_TONE[level.badge.variant]}>{level.title}</Badge>;
-    }
+    id: "secretsManagementAccess",
+    header: "Secrets Management",
+    width: 160,
+    render: (row) => renderAccessLevel(getSecretsManagementAccessLevel(row.scopes))
+  },
+  {
+    id: "certificateManagerAccess",
+    header: "Certificate Manager",
+    width: 160,
+    render: (row) => renderAccessLevel(getCertificateManagerAccessLevel(row.scopes))
   },
   {
     id: "authorized",
@@ -113,12 +131,13 @@ const McpConnections = ({ organization }: { organization: Organization }) => {
   const debounced = useDebounced(search.trim());
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = usePageSize("mcpConnectionsTable", 10);
-  const { data, isPending, error, refetch } = adapter.useMcpConnections({
+  const { data, isPending, error, refetch, isPlaceholderData } = adapter.useMcpConnections({
     orgId: organization.id,
     offset: (page - 1) * perPage,
     limit: perPage,
     search: debounced || undefined
   });
+  const searchPending = useSearchPending(debounced, isPlaceholderData);
   const revoke = adapter.useRevokeMcpConnection();
   const [revoking, setRevoking] = useState<TMcpConnection>();
   const [confirming, setConfirming] = useState(false);
@@ -172,6 +191,7 @@ const McpConnections = ({ organization }: { organization: Organization }) => {
         rows={rows}
         columns={connectionColumns}
         loading={isPending}
+        refreshing={searchPending.results}
         stackBelow={640}
         getRowId={(row) => row.id}
         rowLabel={(row) => `${row.clientName}, ${memberName(row.user)}`}
@@ -227,6 +247,7 @@ const McpConnections = ({ organization }: { organization: Organization }) => {
           total > 0 || searching ? (
             <ListToolbar
               search={search}
+              pending={searchPending.search}
               onSearch={(value) => {
                 setSearch(value);
                 setPage(1);

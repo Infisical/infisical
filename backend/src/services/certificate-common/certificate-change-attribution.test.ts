@@ -32,7 +32,7 @@ describe("getRequestVia", () => {
     [UserAgentType.K8_OPERATOR, CertificateChangeVia.KubernetesOperator],
     [UserAgentType.NODE_SDK, CertificateChangeVia.Sdk],
     [UserAgentType.PYTHON_SDK, CertificateChangeVia.Sdk],
-    [UserAgentType.REMOTE_MCP, CertificateChangeVia.Api],
+    [UserAgentType.REMOTE_MCP, CertificateChangeVia.Mcp],
     [UserAgentType.SLACK, CertificateChangeVia.Api],
     [UserAgentType.OTHER, CertificateChangeVia.Api],
     [undefined, CertificateChangeVia.Api],

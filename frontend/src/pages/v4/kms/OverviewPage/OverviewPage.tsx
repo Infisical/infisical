@@ -31,6 +31,7 @@ import { failed, saved, toast } from "../../access/toast";
 import { AccessRestricted, projectPermission } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { usePageSize } from "../../components/use-page-size";
+import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
 import { useProjectName } from "../../shell/resource-name";
 import { ImportKeysDialog } from "../keys/import-dialog";
@@ -445,13 +446,14 @@ const OverviewPageContent = () => {
     columnId: "name",
     direction: "asc"
   });
-  const { data, isPending, isFetching } = kms.useKeys({
+  const { data, isPending, isPlaceholderData } = kms.useKeys({
     projectId,
     offset: (page - 1) * pageSize,
     limit: pageSize,
     search: debouncedSearch,
     orderDirection: sort.direction === "asc" ? OrderByDirection.ASC : OrderByDirection.DESC
   });
+  const searchPending = useSearchPending(debouncedSearch, isPlaceholderData);
   const updateKey = kms.useUpdateKey();
   const bulkExport = kms.useBulkExport();
   const keys = data?.keys ?? [];
@@ -566,6 +568,7 @@ const OverviewPageContent = () => {
           searchLabel="Search keys"
           searchPlaceholder="Search keys by name or ID"
           searchValue={search}
+          pending={searchPending.search}
           onSearchChange={(value) => {
             setSearch(value);
             changePage(1);
@@ -576,7 +579,7 @@ const OverviewPageContent = () => {
           rows={keys}
           columns={columns}
           loading={isPending}
-          refreshing={isFetching && !isPending}
+          refreshing={searchPending.results}
           getRowId={(r) => r.id}
           rowLabel={(r) => r.name}
           rowActions={{

@@ -123,6 +123,7 @@ import { honeyTokenCleanupServiceFactory } from "@app/ee/services/honey-token/ho
 import { honeyTokenDALFactory } from "@app/ee/services/honey-token/honey-token-dal";
 import { honeyTokenEventDALFactory } from "@app/ee/services/honey-token/honey-token-event-dal";
 import { honeyTokenServiceFactory } from "@app/ee/services/honey-token/honey-token-service";
+import { honeyTokenOpenAIQueueFactory } from "@app/ee/services/honey-token/openai/honey-token-openai-queue";
 import { iacIntegrationsServiceFactory } from "@app/ee/services/iac-management/iac-integrations-service";
 import { insightsDALFactory } from "@app/ee/services/insights/insights-dal";
 import { insightsServiceFactory } from "@app/ee/services/insights/insights-service";
@@ -416,6 +417,7 @@ import { pkiApplicationServiceFactory } from "@app/services/pki-application/pki-
 import { pkiCollectionDALFactory } from "@app/services/pki-collection/pki-collection-dal";
 import { pkiCollectionItemDALFactory } from "@app/services/pki-collection/pki-collection-item-dal";
 import { pkiCollectionServiceFactory } from "@app/services/pki-collection/pki-collection-service";
+import { pkiResourceAccessServiceFactory } from "@app/services/pki-resource-access/pki-resource-access-service";
 import { pkiSubscriberDALFactory } from "@app/services/pki-subscriber/pki-subscriber-dal";
 import { pkiSubscriberQueueServiceFactory } from "@app/services/pki-subscriber/pki-subscriber-queue";
 import { pkiSubscriberServiceFactory } from "@app/services/pki-subscriber/pki-subscriber-service";
@@ -961,6 +963,7 @@ export const registerRoutes = async (
   );
 
   const honeyTokenCleanupService = honeyTokenCleanupServiceFactory({
+    queueService,
     honeyTokenDAL,
     honeyTokenConfigDAL,
     connectionAccessService,
@@ -1461,9 +1464,25 @@ export const registerRoutes = async (
     licenseService
   });
 
+  const { pkiResourcePermissionService } = domains.certManager;
+
+  const pkiResourceAccessService = pkiResourceAccessServiceFactory({
+    membershipService: domains.accessControl.membershipService,
+    actorGrantsService: domains.accessControl.actorGrantsService,
+    pkiResourcePermissionService,
+    certificateAuthorityDAL,
+    certificatePolicyDAL,
+    certificateProfileDAL,
+    userDAL,
+    machineIdentityService: domains.machineIdentities.identityService,
+    groupDAL
+  });
+
   const certificatePolicyService = certificatePolicyServiceFactory({
     projectPermissionService,
     applicationPermissionService,
+    pkiResourcePermissionService,
+    pkiResourceAccessService,
     certificatePolicyDAL,
     projectDAL,
     licenseService
@@ -2783,6 +2802,8 @@ export const registerRoutes = async (
   const certificateProfileService = certificateProfileServiceFactory({
     projectPermissionService,
     applicationPermissionService,
+    pkiResourcePermissionService,
+    pkiResourceAccessService,
     certificateProfileDAL,
     certificatePolicyDAL,
     certificatePolicyService,
@@ -2816,6 +2837,7 @@ export const registerRoutes = async (
 
   const honeyTokenService = honeyTokenServiceFactory({
     secretsPermissionService,
+    queueService,
     eventEmitter,
     honeyTokenDAL,
     honeyTokenConfigDAL,
@@ -2844,6 +2866,14 @@ export const registerRoutes = async (
     projectMembershipDAL,
     orgDAL,
     userDAL
+  });
+
+  const honeyTokenOpenAIQueue = honeyTokenOpenAIQueueFactory({
+    queueService,
+    cronJob,
+    honeyTokenDAL,
+    connectionAccessService,
+    honeyTokenService
   });
 
   const proxiedServiceService = proxiedServiceServiceFactory({
@@ -3154,7 +3184,7 @@ export const registerRoutes = async (
   });
 
   const certificateAuthorityCrlService = certificateAuthorityCrlServiceFactory({
-    projectPermissionService,
+    pkiResourcePermissionService,
     certificateAuthorityDAL,
     certificateAuthorityCrlDAL,
     certificateAuthorityCertDAL,
@@ -3172,6 +3202,8 @@ export const registerRoutes = async (
   const internalCertificateAuthorityService = internalCertificateAuthorityServiceFactory({
     alertLifecycleService,
     projectPermissionService,
+    pkiResourcePermissionService,
+    pkiResourceAccessService,
     certificateAuthorityDAL,
     certificateAuthorityCertDAL,
     certificateAuthorityCrossSignedCertDAL,
@@ -3199,7 +3231,7 @@ export const registerRoutes = async (
   });
 
   const certificateAuthorityCrossSignedCertService = certificateAuthorityCrossSignedCertServiceFactory({
-    projectPermissionService,
+    pkiResourcePermissionService,
     certificateAuthorityDAL,
     certificateAuthorityCertDAL,
     certificateAuthorityCrossSignedCertDAL,
@@ -3223,7 +3255,7 @@ export const registerRoutes = async (
   });
 
   const caSigningConfigService = caSigningConfigServiceFactory({
-    projectPermissionService,
+    pkiResourcePermissionService,
     caSigningConfigDAL,
     certificateAuthorityDAL,
     internalCertificateAuthorityDAL,
@@ -3327,6 +3359,8 @@ export const registerRoutes = async (
   const certificateAuthorityService = certificateAuthorityServiceFactory({
     alertLifecycleService,
     projectPermissionService,
+    pkiResourcePermissionService,
+    pkiResourceAccessService,
     oidcIssuerService,
     instanceConfigService,
     pkiApplicationDAL,
@@ -3380,6 +3414,7 @@ export const registerRoutes = async (
 
   const certManagerExportService = certManagerExportServiceFactory({
     orgPermissionService,
+    pkiResourceAccessService,
     certificateAuthorityDAL,
     internalCertificateAuthorityDAL,
     certificateAuthorityCertDAL,
@@ -3858,6 +3893,7 @@ export const registerRoutes = async (
     certificateSecretDAL,
     certificateAuthorityDAL,
     certificateProfileDAL,
+    certificateProfileService,
     certificatePolicyService,
     acmeAccountDAL,
     internalCaService: internalCertificateAuthorityService,
@@ -4021,7 +4057,7 @@ export const registerRoutes = async (
   });
 
   const pkiScepService = pkiScepServiceFactory({
-    projectPermissionService,
+    pkiResourcePermissionService,
     applicationPermissionService,
     keyStore,
     pkiApplicationDAL,
@@ -4418,6 +4454,7 @@ export const registerRoutes = async (
   projectEnvQueue.init();
   projectCleanupQueue.init();
   honeyTokenCleanupQueue.init();
+  honeyTokenOpenAIQueue.init();
   domains.gatewayEe.start();
   secretReadActivityQueue.init();
   certificateRequestPartitionQueue.init();
@@ -4520,6 +4557,7 @@ export const registerRoutes = async (
     certificateProfile: certificateProfileService,
     pkiApplication: pkiApplicationService,
     pkiApplicationMembership: pkiApplicationMembershipService,
+    pkiResourceAccess: pkiResourceAccessService,
     signerMembership: signerMembershipService,
     signerPolicy: signerPolicyService,
     pkiApplicationEnrollment: pkiApplicationEnrollmentService,

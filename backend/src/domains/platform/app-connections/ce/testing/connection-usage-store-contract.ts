@@ -12,6 +12,8 @@ export type TConnectionUsageSeeder = {
     status: "pending_validation" | "issued",
     dcvConnectionId: string
   ): Promise<string>;
+  // An OpenAI honey token keeps the connection it checks and revokes through in its JSON config.
+  honeyToken(project: TUsageProject, status: "active" | "triggered" | "revoked", connectionId: string): Promise<void>;
 };
 
 export type TConnectionUsageStoreHarness = {
@@ -62,6 +64,19 @@ export const describeConnectionUsageStoreContract = (
         [first, second].sort()
       );
       expect(await store.findPendingCertificateRequestIdsValidatingThrough(connectionId, 1)).toHaveLength(1);
+    });
+
+    test("counts the honey tokens that still check and revoke through the connection", async () => {
+      const { store, newProject, newConnection, seed } = await setup();
+      const project = await newProject();
+      const connectionId = await newConnection(project);
+      await seed.honeyToken(project, "active", connectionId);
+      await seed.honeyToken(project, "triggered", connectionId);
+      await seed.honeyToken(project, "revoked", connectionId);
+      await seed.honeyToken(project, "active", await newConnection(project));
+
+      expect(await store.countUnrevokedHoneyTokens(connectionId)).toBe(2);
+      expect(await store.countUnrevokedHoneyTokens(await newConnection(project))).toBe(0);
     });
   });
 };
