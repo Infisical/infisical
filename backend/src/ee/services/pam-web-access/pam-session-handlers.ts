@@ -18,7 +18,8 @@ export type TWebAccessHandler = (
 type TSessionHandlerEntry = {
   gatewayAccountType: PamAccountType;
   handler: TWebAccessHandler;
-  // A gateway advertising `pamWebAccess` runs the session itself, so `handler` only serves older gateways
+  // A gateway advertising `pamWebAccess` runs the session itself, so `handler` only serves one that doesn't: an
+  // older gateway, or one that can't start its worker
   runsOnGateway?: boolean;
 } & (
   | { hasAiQueryAssist?: false }

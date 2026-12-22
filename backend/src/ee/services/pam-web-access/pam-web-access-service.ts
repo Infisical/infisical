@@ -730,7 +730,8 @@ export const pamWebAccessServiceFactory = ({
           ...combineGatewayOptions(resultPolicyGatewayOptions(account), recordingGatewayOptions(account))
         },
         async (gatewayId) => {
-          // Checked per attempt, since a pool can mix current gateways with older ones that need the platform's drivers
+          // Checked per attempt, since a pool can mix gateways that run the session with ones that need the platform's
+          // drivers, because they are older or can't start their worker
           const runsOnGateway =
             handlerEntry.runsOnGateway === true &&
             gatewayRunsWebAccess(await gatewayReadService.findGatewayById({ gatewayId }));
