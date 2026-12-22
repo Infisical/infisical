@@ -1,14 +1,8 @@
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { Badge } from "@infisical/cipher/ui/badge";
-import { Checkbox } from "@infisical/cipher/ui/checkbox";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger
-} from "@infisical/cipher/ui/collapsible";
+import { FileTree, type FileTreeNode } from "@infisical/cipher/ui/file-tree";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
-import { ScrollArea } from "@infisical/cipher/ui/scroll-area";
 import { Tabs } from "@infisical/cipher/ui/tabs";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 
@@ -120,204 +114,122 @@ const createTree = (
   return setPreviewChanges(root);
 };
 
-const getSelectableIds = (node: FolderNode): string[] => [
-  ...node.secrets.filter(isCopySecretSelectable).map(({ id }) => id),
-  ...node.folders.flatMap((folder) => getSelectableIds(folder))
-];
+const FOLDER_PREFIX = "folder:";
+const NO_FOLDER_PATHS: string[] = [];
+const SECRET_PREFIX = "secret:";
 
-const getFolderPaths = (node: FolderNode): string[] => [
-  ...(node.path === "/" ? [] : [node.path]),
-  ...node.folders.flatMap(getFolderPaths)
-];
+const byName = <T extends { name: string }>(left: T, right: T) =>
+  left.name.localeCompare(right.name);
 
-const getAllIds = (node: FolderNode): string[] => [
-  ...node.secrets.map(({ id }) => id),
-  ...node.folders.flatMap(getAllIds)
-];
+const countSelectable = (node: FolderNode, counts: Map<string, number>): number => {
+  const count =
+    node.secrets.filter(isCopySecretSelectable).length +
+    node.folders.reduce((sum, child) => sum + countSelectable(child, counts), 0);
+  counts.set(node.path, count);
+  return count;
+};
 
-function Folder({
+const countAll = (node: FolderNode, counts: Map<string, number>): number => {
+  const count =
+    node.secrets.length + node.folders.reduce((sum, child) => sum + countAll(child, counts), 0);
+  counts.set(node.path, count);
+  return count;
+};
+
+function StatusBadge({
+  name,
+  label,
+  description,
+  tone
+}: {
+  name: string;
+  label: string;
+  description: string;
+  tone: "soft" | "outline" | "warn";
+}) {
+  const badge = <Badge tone={tone}>{label}</Badge>;
+  if (!description) return badge;
+  return (
+    <Tooltip content={description}>
+      <button type="button" className={styles.badgeButton} aria-label={`${name}: ${label}`}>
+        {badge}
+      </button>
+    </Tooltip>
+  );
+}
+
+const toNodes = ({
   node,
-  selectionNode,
-  selectedIds,
-  selectedFolderPaths,
+  counts,
   isDisabled,
   isReadOnly,
-  isChangePreview,
-  idPrefix,
-  onSelectionChange
+  isChangePreview
 }: {
   node: FolderNode;
-  selectionNode: FolderNode;
-  selectedIds: Set<string>;
-  selectedFolderPaths: Set<string>;
+  counts: Map<string, number>;
   isDisabled: boolean;
   isReadOnly: boolean;
   isChangePreview: boolean;
-  idPrefix: string;
-  onSelectionChange: (ids: string[], folderPaths: string[]) => void;
-}) {
-  const [isOpen, setIsOpen] = useState(true);
-  const selectableIds = getSelectableIds(selectionNode);
-  const folderPaths = getFolderPaths(selectionNode);
-  const selectedFolderCount = folderPaths.filter((path) => selectedFolderPaths.has(path)).length;
-  const allSelected =
-    selectableIds.every((id) => selectedIds.has(id)) &&
-    folderPaths.every((path) => selectedFolderPaths.has(path)) &&
-    selectableIds.length + folderPaths.length > 0;
-  const selectedCount = selectableIds.filter((id) => selectedIds.has(id)).length;
-  const checkboxId = `${idPrefix}-folder-${encodeURIComponent(node.path)}`;
-
-  const toggleFolder = (isChecked: boolean) => {
-    const next = new Set(selectedIds);
-    selectableIds.forEach((id) => (isChecked ? next.add(id) : next.delete(id)));
-    const nextFolders = new Set(selectedFolderPaths);
-    folderPaths.forEach((path) => (isChecked ? nextFolders.add(path) : nextFolders.delete(path)));
-    onSelectionChange([...next], [...nextFolders]);
-  };
-
-  return (
-    <li>
-      <Collapsible open={isOpen} onOpenChange={setIsOpen}>
-        <div
-          className={styles.treeRow}
-          data-read-only={isReadOnly || undefined}
-          data-dimmed={(isChangePreview && !node.hasPreviewChanges) || undefined}
-        >
-          <CollapsibleTrigger
-            type="button"
-            className={styles.treeToggle}
-            aria-label={`${isOpen ? "Collapse" : "Expand"} ${node.name}`}
-          >
-            <Icon name={isOpen ? "folder-open" : "folder"} className={styles.folderGlyph} />
-            <Icon name="chev-right" className={styles.chevronGlyph} />
-          </CollapsibleTrigger>
-          {!isReadOnly && (
-            <Checkbox
-              id={checkboxId}
-              checked={allSelected || selectedCount > 0 || selectedFolderCount > 0}
-              indeterminate={!allSelected && (selectedCount > 0 || selectedFolderCount > 0)}
-              disabled={isDisabled || selectableIds.length + folderPaths.length === 0}
-              onCheckedChange={(checked) => toggleFolder(checked === true)}
-            />
-          )}
-          {isReadOnly ? (
-            <span className={styles.treeName}>{node.name}</span>
-          ) : (
-            <label htmlFor={checkboxId} className={styles.treeName}>
-              {node.name}
-            </label>
-          )}
-          <span className={styles.treeMeta}>
-            {node.previewStatus ? (
-              <Badge tone="outline">New folder</Badge>
-            ) : (
-              `${isReadOnly ? getAllIds(node).length : selectableIds.length} secrets`
-            )}
-          </span>
-        </div>
-        <CollapsibleContent>
-          <ul className={styles.treeChildren}>
-            {[...node.secrets]
-              .sort((left, right) => left.name.localeCompare(right.name))
-              .map((secret) => {
-                const secretId = `${idPrefix}-secret-${secret.id}`;
-                const isSelectable = isCopySecretSelectable(secret);
-                const restrictionLabel = getRestrictionLabel(secret);
-                return (
-                  <li
-                    key={secret.id}
-                    className={styles.treeRow}
-                    data-read-only={isReadOnly || undefined}
-                    data-dimmed={(isChangePreview && !secret.previewStatus) || undefined}
-                  >
-                    <Icon name="key" className={styles.secretGlyph} />
-                    {!isReadOnly && (
-                      <Checkbox
-                        id={secretId}
-                        checked={selectedIds.has(secret.id)}
-                        disabled={isDisabled || !isSelectable}
-                        onCheckedChange={(checked) => {
-                          const next = new Set(selectedIds);
-                          if (checked === true) next.add(secret.id);
-                          else next.delete(secret.id);
-                          onSelectionChange([...next], [...selectedFolderPaths]);
-                        }}
-                      />
-                    )}
-                    {isReadOnly ? (
-                      <span className={styles.treeName} data-mono>
-                        {secret.name}
-                      </span>
-                    ) : (
-                      <label
-                        htmlFor={secretId}
-                        className={styles.treeName}
-                        data-mono
-                        data-disabled={!isSelectable || undefined}
-                      >
-                        {secret.name}
-                      </label>
-                    )}
-                    <span className={styles.treeMeta}>
-                      {restrictionLabel && !isReadOnly && (
-                        <Tooltip content={getRestrictionDescription(secret)}>
-                          <button
-                            type="button"
-                            className={styles.badgeButton}
-                            aria-label={`${secret.name}: ${restrictionLabel}`}
-                          >
-                            <Badge tone="soft">{restrictionLabel}</Badge>
-                          </button>
-                        </Tooltip>
-                      )}
-                      {secret.previewStatus && (
-                        <Tooltip content={getPreviewDescription(secret)}>
-                          <button
-                            type="button"
-                            className={styles.badgeButton}
-                            aria-label={`${secret.name}: ${getPreviewLabel(secret.previewStatus)}`}
-                          >
-                            <Badge tone={secret.previewStatus === "new" ? "outline" : "warn"}>
-                              {getPreviewLabel(secret.previewStatus)}
-                            </Badge>
-                          </button>
-                        </Tooltip>
-                      )}
-                    </span>
-                  </li>
-                );
-              })}
-            {[...node.folders]
-              .sort((left, right) => left.name.localeCompare(right.name))
-              .map((folder) => (
-                <Folder
-                  key={folder.path}
-                  node={folder}
-                  selectionNode={
-                    selectionNode.folders.find(({ path }) => path === folder.path) ?? folder
-                  }
-                  selectedIds={selectedIds}
-                  selectedFolderPaths={selectedFolderPaths}
-                  isDisabled={isDisabled}
-                  isReadOnly={isReadOnly}
-                  isChangePreview={isChangePreview}
-                  idPrefix={idPrefix}
-                  onSelectionChange={onSelectionChange}
+}): FileTreeNode => {
+  let meta: ReactNode = `${counts.get(node.path) ?? 0} secrets`;
+  if (node.previewStatus) meta = <Badge tone="outline">New folder</Badge>;
+  return {
+    id: `${FOLDER_PREFIX}${node.path}`,
+    name: node.name,
+    type: "folder",
+    meta,
+    muted: isChangePreview && !node.hasPreviewChanges,
+    children: [
+      ...[...node.secrets].sort(byName).map((secret): FileTreeNode => {
+        const restrictionLabel = isReadOnly ? undefined : getRestrictionLabel(secret);
+        return {
+          id: `${SECRET_PREFIX}${secret.id}`,
+          name: secret.name,
+          type: "file",
+          icon: "key",
+          disabled: !isReadOnly && (isDisabled || !isCopySecretSelectable(secret)),
+          muted: isChangePreview && !secret.previewStatus,
+          meta: (restrictionLabel || secret.previewStatus) && (
+            <>
+              {restrictionLabel && (
+                <StatusBadge
+                  name={secret.name}
+                  label={restrictionLabel}
+                  description={getRestrictionDescription(secret)}
+                  tone="soft"
                 />
-              ))}
-          </ul>
-        </CollapsibleContent>
-      </Collapsible>
-    </li>
-  );
-}
+              )}
+              {secret.previewStatus && (
+                <StatusBadge
+                  name={secret.name}
+                  label={getPreviewLabel(secret.previewStatus)}
+                  description={getPreviewDescription(secret)}
+                  tone={secret.previewStatus === "new" ? "outline" : "warn"}
+                />
+              )}
+            </>
+          )
+        };
+      }),
+      ...[...node.folders]
+        .sort(byName)
+        .map((folder) => toNodes({ node: folder, counts, isDisabled, isReadOnly, isChangePreview }))
+    ]
+  };
+};
+
+const collectIds = (node: FileTreeNode, folders: string[], enabled: string[]) => {
+  if (node.type === "folder") folders.push(node.id);
+  if (!node.disabled) enabled.push(node.id);
+  node.children?.forEach((child) => collectIds(child, folders, enabled));
+};
 
 export function CopySecretsTree({
   secrets,
   sourcePath,
   folders,
   selectedIds,
-  selectedFolderPaths = [],
+  selectedFolderPaths = NO_FOLDER_PATHS,
   isDisabled = false,
   isReadOnly = false,
   showChangesFilter = false,
@@ -341,7 +253,9 @@ export function CopySecretsTree({
 }) {
   const [search, setSearch] = useState("");
   const [internalPreviewFilter, setInternalPreviewFilter] = useState<PreviewFilter>("changes");
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
   const previewFilter = controlledPreviewFilter ?? internalPreviewFilter;
+  const rootPath = normalizeCopyPath(sourcePath);
   const scopedSecrets = useMemo(
     () => filterCopyPreviewSecrets({ secrets, rootPath: sourcePath }),
     [secrets, sourcePath]
@@ -373,8 +287,42 @@ export function CopySecretsTree({
   const filteredFolders = previewFolders.filter(
     ({ path }) => !query || path.toLocaleLowerCase().includes(query)
   );
-  const tree = createTree(filteredSecrets, filteredFolders, sourcePath);
-  const selectionTree = createTree(scopedSecrets, scopedFolders, sourcePath);
+  const { items, folderIds, enabledIds } = useMemo(() => {
+    const counts = new Map<string, number>();
+    if (isReadOnly) countAll(createTree(filteredSecrets, filteredFolders, sourcePath), counts);
+    else countSelectable(createTree(scopedSecrets, scopedFolders, sourcePath), counts);
+    const root = toNodes({
+      node: createTree(filteredSecrets, filteredFolders, sourcePath),
+      counts,
+      isDisabled,
+      isReadOnly,
+      isChangePreview: showChangesFilter
+    });
+    const allFolders: string[] = [];
+    const enabled: string[] = [];
+    collectIds(root, allFolders, enabled);
+    return { items: [root], folderIds: allFolders, enabledIds: enabled };
+  }, [
+    filteredSecrets,
+    filteredFolders,
+    scopedSecrets,
+    scopedFolders,
+    sourcePath,
+    isDisabled,
+    isReadOnly,
+    showChangesFilter
+  ]);
+  const rootId = `${FOLDER_PREFIX}${rootPath}`;
+  const checkedIds = useMemo(() => {
+    const ids = [
+      ...selectedIds.map((id) => `${SECRET_PREFIX}${id}`),
+      ...selectedFolderPaths.map((path) => `${FOLDER_PREFIX}${path}`)
+    ];
+    if (rootPath !== "/") return ids;
+    const checked = new Set(ids);
+    const everyChildChecked = enabledIds.every((id) => id === rootId || checked.has(id));
+    return everyChildChecked && enabledIds.length > 1 ? [...ids, rootId] : ids;
+  }, [selectedIds, selectedFolderPaths, rootPath, rootId, enabledIds]);
   const selectionCountLabel = `${selectedIds.length} ${selectedIds.length === 1 ? "secret" : "secrets"} and ${selectedFolderPaths.length} ${selectedFolderPaths.length === 1 ? "folder" : "folders"} selected`;
   let countLabel = selectionCountLabel;
   if (isReadOnly) {
@@ -446,25 +394,36 @@ export function CopySecretsTree({
           </span>
         )}
       </div>
-      <ScrollArea className={styles.treeScroll}>
+      <div className={styles.treeScroll}>
         {filteredSecrets.length || filteredFolders.length ? (
-          <ul className={styles.tree} aria-label={`Secrets under ${normalizeCopyPath(sourcePath)}`}>
-            <Folder
-              node={tree}
-              selectionNode={selectionTree}
-              selectedIds={new Set(selectedIds)}
-              selectedFolderPaths={new Set(selectedFolderPaths)}
-              isDisabled={isDisabled}
-              isReadOnly={isReadOnly}
-              isChangePreview={showChangesFilter}
-              idPrefix={idPrefix}
-              onSelectionChange={onSelectionChange}
-            />
-          </ul>
+          <FileTree
+            label={`Secrets under ${rootPath}`}
+            items={items}
+            selectable="none"
+            truncate="end"
+            expanded={folderIds.filter((id) => !collapsed.has(id))}
+            onExpandedChange={(ids) => {
+              const open = new Set(ids);
+              setCollapsed(new Set(folderIds.filter((id) => !open.has(id))));
+            }}
+            checkable={!isReadOnly}
+            checkedIds={checkedIds}
+            onCheckedChange={(ids) => {
+              const nextSecretIds: string[] = [];
+              const nextFolderPaths: string[] = [];
+              ids.forEach((id) => {
+                if (id.startsWith(SECRET_PREFIX))
+                  nextSecretIds.push(id.slice(SECRET_PREFIX.length));
+                else if (id !== rootId || rootPath !== "/")
+                  nextFolderPaths.push(id.slice(FOLDER_PREFIX.length));
+              });
+              onSelectionChange(nextSecretIds, nextFolderPaths);
+            }}
+          />
         ) : (
           <div className={styles.treeEmpty}>{emptyMessage}</div>
         )}
-      </ScrollArea>
+      </div>
     </div>
   );
 }
