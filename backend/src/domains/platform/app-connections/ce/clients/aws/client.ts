@@ -24,6 +24,7 @@ import { ProjectType } from "@app/db/schemas";
 import { ExternalSystemError, RuleViolationError } from "@app/domains/lib/errors";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { CustomAWSHasher } from "@app/lib/aws/hashing";
+import { AWS_BACKGROUND_REQUEST_TIMEOUTS } from "@app/lib/aws/request-timeouts";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { logger } from "@app/lib/logger";
 import { SecretSync } from "@app/services/secret-sync/secret-sync-enums";
@@ -269,7 +270,7 @@ export class AwsClient {
       ...(stsEndpoint && stsRegion.isValidEndpoint
         ? { endpoint: stsEndpoint }
         : { useFipsEndpoint: crypto.isFipsModeEnabled() }),
-      requestHandler: { connectionTimeout: 10_000, requestTimeout: 30_000 }
+      requestHandler: AWS_BACKGROUND_REQUEST_TIMEOUTS
     });
 
     const { Account } = await sts.send(new GetCallerIdentityCommand({}));
