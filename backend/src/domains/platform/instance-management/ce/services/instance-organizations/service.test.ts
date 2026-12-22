@@ -255,6 +255,23 @@ describe("InstanceOrganizationService.authorizeMemberRemoval", () => {
     expect(asIdentity).toEqual({ role: OrgMembershipRole.Admin });
   });
 
+  test("should accept the org id in uppercase", async () => {
+    // Setup
+    const { service, org, addMember, memberOf } = arrange();
+    const ada = await addMember(org.id, { username: "ada@example.com" }, { role: OrgMembershipRole.Admin });
+    const membershipId = (await memberOf(org.id, ada.id))!.id;
+
+    // Action
+    const result = service.authorizeMemberRemoval({
+      organizationId: org.id.toUpperCase(),
+      membershipId,
+      removedByUserId: randomUUID()
+    });
+
+    // Assert
+    await expect(result).resolves.toEqual({ role: OrgMembershipRole.Admin });
+  });
+
   test("should refuse an admin removing their own membership", async () => {
     // Setup
     const { service, org, addMember, memberOf } = arrange();

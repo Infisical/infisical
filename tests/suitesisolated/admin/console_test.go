@@ -7,6 +7,7 @@ import (
 
 	"github.com/Infisical/infisical/tests/clients/api"
 	"github.com/Infisical/infisical/tests/fixture"
+	"github.com/Infisical/infisical/tests/fixture/secretmanager"
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/harness/infisical"
 	"github.com/Infisical/infisical/tests/internal/apierr"
@@ -386,9 +387,13 @@ func TestAdminEmailDomains(t *testing.T) {
 func TestAdminCache_Invalidate(t *testing.T) {
 	h := harness.From(t)
 
-	t.Run("should start the invalidation and report it finished", func(t *testing.T) {
+	t.Run("should run the invalidation and report it finished", func(t *testing.T) {
 		// Setup
 		admin := h.InstanceAdmin(t)
+		project := fixture.NewProject(t, h.NewTenant(t), fixture.WithProjectType("secret-manager"))
+		// The job pauses for over a second after deleting keys, so with a cached read its running state can be polled.
+		secretmanager.CreateSecret(t, project, "dev", "CACHED", "value")
+		secretmanager.ListSecrets(t, project, "dev")
 
 		// Action
 		res, err := admin.API.InvalidateAdminCacheWithResponse(t.Context(), api.InvalidateAdminCacheJSONRequestBody{
@@ -399,6 +404,10 @@ func TestAdminCache_Invalidate(t *testing.T) {
 		require.NoError(t, err)
 		requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
 		require.Equal(t, "Cache invalidation job started", res.JSON200.Message)
+		wait.Until(t, "the cache invalidation to start", func() bool {
+			status, err := admin.API.GetAdminCacheInvalidationStatusWithResponse(t.Context())
+			return err == nil && status.JSON200 != nil && status.JSON200.Invalidating
+		})
 		wait.Until(t, "the cache invalidation to finish", func() bool {
 			status, err := admin.API.GetAdminCacheInvalidationStatusWithResponse(t.Context())
 			return err == nil && status.JSON200 != nil && !status.JSON200.Invalidating
