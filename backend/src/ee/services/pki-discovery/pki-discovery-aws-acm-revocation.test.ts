@@ -55,6 +55,8 @@ const certArn = (id: string, region: AWSRegion = REGION) => `arn:aws:acm:${regio
 
 let PEM = "";
 let EXPIRED_PEM = "";
+// Another certificate with PEM's serial number and dates, as two private CAs can issue.
+let TWIN_PEM = "";
 const selfSigned = async (serialNumber: string, notAfter: string) => {
   const keys = await globalThis.crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
     "sign",
@@ -71,7 +73,11 @@ const selfSigned = async (serialNumber: string, notAfter: string) => {
   return certificate.toString("pem");
 };
 beforeAll(async () => {
-  [PEM, EXPIRED_PEM] = await Promise.all([selfSigned("0a1b2c", "2099-01-01"), selfSigned("0a1b2d", "2025-06-01")]);
+  [PEM, EXPIRED_PEM, TWIN_PEM] = await Promise.all([
+    selfSigned("0a1b2c", "2099-01-01"),
+    selfSigned("0a1b2d", "2025-06-01"),
+    selfSigned("0a1b2c", "2099-01-01")
+  ]);
 });
 
 const fingerprintOf = (pem: string) => computeCertFingerprint(Buffer.from(new x509.X509Certificate(pem).rawData));
@@ -115,6 +121,7 @@ type TCertificateRow = {
   id: string;
   projectId: string;
   commonName: string;
+  altNames?: string | null;
   serialNumber: string;
   fingerprintSha256: string;
   source: string | null;
@@ -164,7 +171,10 @@ const certificateStore = (rows: TCertificateRow[]) => {
     findOneLiveFirst: vi.fn(async (filter: TFilter) => matching(filter)[0]),
     create: vi.fn(async (data: Omit<TCertificateRow, "id" | "deletedAt" | "applicationId">) => {
       if (rows.some(({ serialNumber, deletedAt }) => serialNumber === data.serialNumber && !deletedAt)) {
-        throw new DatabaseError({ name: "Create", error: { code: DatabaseErrorCode.UniqueViolation } });
+        throw new DatabaseError({
+          name: "Create",
+          error: { code: DatabaseErrorCode.UniqueViolation, constraint: "certificates_serialnumber_live_unique" }
+        });
       }
       created += 1;
       const row = { deletedAt: null, applicationId: null, ...data, id: `cert-new-${created}` };
@@ -404,8 +414,7 @@ describe("a certificate revoked in ACM", () => {
     ],
     ["issued by Infisical", { source: CertificateSource.Issued }],
     ["issued by Infisical before sources were recorded", { source: null }],
-    ["imported into Infisical", { source: CertificateSource.Imported }],
-    ["deleted from the inventory", { deletedAt: new Date("2026-11-01") }]
+    ["imported into Infisical", { source: CertificateSource.Imported }]
   ])("is not changed when %s, but stays linked to its installation", async (_state, overrides) => {
     const before = storedCertificate(overrides);
     const { scan, rows, announced, upserts } = setup({ stored: [before] });
@@ -554,7 +563,7 @@ describe("a certificate revoked in ACM", () => {
 
   describe("whose body ACM no longer returns", () => {
     const NOTE =
-      "1 certificate is revoked and AWS Certificate Manager no longer returns it, so Infisical couldn't add it. Delete it from AWS Certificate Manager to stop this message.";
+      "1 certificate is revoked and AWS Certificate Manager no longer returns it, so Infisical couldn't add it. To stop this message, delete it from AWS Certificate Manager. If an AWS resource uses it, remove it from that resource first.";
 
     test("is noted once with what to do on every scan when Infisical never discovered it, and the region stays complete", async () => {
       const { scan, rows, upserts } = setup({ existing: [{ id: "stale-row", arn: certArn("gone") }] });
@@ -575,7 +584,7 @@ describe("a certificate revoked in ACM", () => {
       const { message } = await setup().scan([withheld("a"), withheld("b")]);
 
       expect(message).toBe(
-        "AWS Certificate Manager in us-east-1 (prod-aws): 2 certificates are revoked and AWS Certificate Manager no longer returns them, so Infisical couldn't add them. Delete them from AWS Certificate Manager to stop this message."
+        "AWS Certificate Manager in us-east-1 (prod-aws): 2 certificates are revoked and AWS Certificate Manager no longer returns them, so Infisical couldn't add them. To stop this message, delete them from AWS Certificate Manager. If an AWS resource uses one, remove it from that resource first."
       );
     });
 
@@ -751,6 +760,33 @@ describe("a certificate revoked in ACM", () => {
       const { message } = await scan([withheld("a", { identity: awsIdentity })]);
 
       expect(rows).toEqual(stored);
+      expect(message).toContain(NOTE);
+    });
+
+    test.each([
+      ["common name, in any letter case", "Shop.Example.com", {}],
+      ["other names", "api.example.com", { altNames: "shop.example.com, API.example.com" }]
+    ])("is marked when AWS's domain is one of the record's %s", async (_where, domainName, overrides) => {
+      const { scan, rows } = setup({ stored: [storedCertificate(overrides)] });
+
+      const { message } = await scan([{ ...withheld("a"), domainName }]);
+
+      expect(rows[0].status).toBe(CertStatus.REVOKED);
+      expect(message).toBeNull();
+    });
+
+    test.each([
+      ["another domain", "other.example.com"],
+      ["no domain", null]
+    ])("is linked but not marked, and noted, when AWS gives %s", async (_case, domainName) => {
+      const before = storedCertificate();
+      const { scan, rows, announced, upserts } = setup({ stored: [before] });
+
+      const { message } = await scan([{ ...withheld("a"), domainName }]);
+
+      expect(rows).toEqual([before]);
+      expect(announced()).toEqual(SILENT);
+      expect(upserts()).toEqual([expect.objectContaining({ certificateIds: ["cert-stored"] })]);
       expect(message).toContain(NOTE);
     });
 
@@ -1086,6 +1122,97 @@ describe("a certificate revoked in ACM", () => {
       expect(upserts()).toEqual([]);
       expect(run.installationIds.size).toBe(0);
       expect(message).toBeNull();
+    });
+  });
+
+  // AWS returned these, so Infisical knows they are not the certificate that shares their serial number and dates.
+  describe("that Infisical read but did not add", () => {
+    const PARTIAL: TAcmPairCompleteness = { kind: "partial", reason: "capped" };
+    const twin = (overrides: Partial<TAcmCertificate> = {}) =>
+      cert("a", { pem: TWIN_PEM, inUseBy: [ALB], ...overrides });
+    const expectNothingLinked = (upserts: ReturnType<ReturnType<typeof setup>["upserts"]>) => {
+      expect(upserts.length).toBeGreaterThan(0);
+      upserts.forEach((upsert) =>
+        expect(upsert).toMatchObject({ certificateIds: [], refreshOnly: true, replaceCertificateLinks: false })
+      );
+    };
+    const states = [
+      ["issued", null],
+      ["revoked", revocation()]
+    ] as const;
+
+    test.each(states)(
+      "because of its serial number is named, and leaves the certificate that has it alone, when %s in ACM",
+      async (_state, revoked) => {
+        const before = storedCertificate();
+        const { scan, rows, announced, upserts } = setup({ stored: [before] });
+
+        const { message, run } = await scan([twin({ revocation: revoked })]);
+
+        expect(rows).toEqual([before]);
+        expect(announced()).toEqual(SILENT);
+        expectNothingLinked(upserts());
+        expect(run.certificateIds.size).toBe(0);
+        expect(message).toBe(
+          "AWS Certificate Manager in us-east-1 (prod-aws): Infisical couldn't add shop.example.com (a), because another certificate in the inventory has the same serial number."
+        );
+      }
+    );
+
+    test.each(states)(
+      "because its save failed leaves the certificate with its serial number alone, when %s in ACM",
+      async (_state, revoked) => {
+        const before = storedCertificate();
+        const { scan, scanRun, rows, announced, upserts } = setup({ stored: [before] });
+        const { run } = await scanRun([]);
+        vi.mocked(run.ctx.kmsEncryptor).mockRejectedValue(new Error("KMS down"));
+
+        await scan([twin({ revocation: revoked })], { run });
+
+        expect(rows).toEqual([before]);
+        expect(announced()).toEqual(SILENT);
+        expectNothingLinked(upserts());
+      }
+    );
+
+    const refused = (): TAcmCertificate[] => [twin({ revocation: revocation() })];
+    const undownloaded = (): TAcmCertificate[] => [
+      withheld("a", { inUseBy: [ALB] }),
+      withheld("b", { arn: certArn("b"), inUseBy: [ALB], bodyWithheld: false })
+    ];
+    test.each([
+      ["after", refused, undownloaded],
+      ["before", undownloaded, refused]
+    ])(
+      "is not taken for that certificate by a connection that is denied its body %s the read that got it",
+      async (_order, first, second) => {
+        const before = storedCertificate();
+        const { scanRun, rows, announced, upserts } = setup({ stored: [before] });
+
+        await scanRun([
+          [CONNECTION_ID, first(), PARTIAL],
+          [SECOND_CONNECTION_ID, second(), PARTIAL]
+        ]);
+
+        expect(rows).toEqual([before]);
+        expect(announced()).toEqual(SILENT);
+        expectNothingLinked(upserts());
+      }
+    );
+
+    test("because it was deleted from the inventory is named, not linked, counted or added again", async () => {
+      const before = storedCertificate({ deletedAt: new Date("2026-11-01") });
+      const { scan, rows, announced, upserts } = setup({ stored: [before] });
+
+      const { message, run } = await scan([cert("a", { inUseBy: [ALB], revocation: revocation() })]);
+
+      expect(rows).toEqual([before]);
+      expect(announced()).toEqual(SILENT);
+      expectNothingLinked(upserts());
+      expect(run.certificateIds.size).toBe(0);
+      expect(message).toBe(
+        "AWS Certificate Manager in us-east-1 (prod-aws): Infisical didn't add shop.example.com (a), because it was deleted from the inventory."
+      );
     });
   });
 

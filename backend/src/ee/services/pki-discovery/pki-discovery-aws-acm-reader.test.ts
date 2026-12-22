@@ -1,3 +1,6 @@
+import { createServer } from "node:http";
+import { AddressInfo } from "node:net";
+
 import {
   ACMClient,
   CertificateStatus,
@@ -11,7 +14,6 @@ import { AssumeRoleCommand, GetCallerIdentityCommand, STSClient } from "@aws-sdk
 import { ExternalSystemError } from "@app/domains/lib/errors";
 import {
   AppConnectionProvider,
-  AwsClient,
   AwsConnectionMethod,
   AWSRegion,
   TAwsConnection
@@ -23,10 +25,12 @@ import { logger } from "@app/lib/logger";
 import { CrlReason } from "@app/services/certificate/certificate-types";
 
 import {
+  ACM_CREDENTIALS_REJECTED,
   ACM_JOB_HAS_NO_FIPS_REGION,
   ACM_JOB_REGIONS_NOT_ENABLED,
   ACM_NO_FIPS_ENDPOINT,
   ACM_REGION_NOT_ENABLED,
+  ACM_SCAN_TIME_LIMIT_REACHED,
   MAX_ACM_CERTIFICATES_PER_PAIR,
   mapAcmError,
   MAX_ACM_LISTING_PAGES,
@@ -43,6 +47,19 @@ vi.mock("@app/lib/logger", () => ({ logger: { error: vi.fn(), info: vi.fn(), war
 // The reader paces itself to ACM's quotas; the tests skip the waits.
 vi.mock("@app/lib/delay", () => ({ delay: vi.fn(async () => {}) }));
 
+// Keeps every option as it ships and only makes the waits short enough to test.
+vi.mock("@app/lib/aws/request-timeouts", async (importOriginal) => {
+  const { AWS_BACKGROUND_REQUEST_TIMEOUTS } = await importOriginal<typeof import("@app/lib/aws/request-timeouts")>();
+  return {
+    AWS_BACKGROUND_REQUEST_TIMEOUTS: Object.fromEntries(
+      Object.entries(AWS_BACKGROUND_REQUEST_TIMEOUTS).map(([name, value]) => [
+        name,
+        typeof value === "number" ? value / 300 : value
+      ])
+    )
+  };
+});
+
 const ACCOUNT = "111122223333";
 const REGION = AWSRegion.US_EAST_1;
 const ROLE_ARN = "arn:aws:iam::111122223333:role/infisical-discovery";
@@ -57,7 +74,7 @@ const networkError = (code: string) => Object.assign(new Error("socket"), { name
 
 type TFakeAcm = {
   primary: ({ arns: string[]; NextToken?: string } | Error)[] | Error;
-  n2?: { arns: string[]; NextToken?: string }[] | Error;
+  n2?: ({ arns: string[]; NextToken?: string } | Error)[] | Error;
   describe?: (arn: string) => Record<string, unknown> | Error;
   get?: (arn: string) => Record<string, unknown> | Error;
 };
@@ -100,7 +117,9 @@ const stubAcm = (fake: TFakeAcm) => {
   }) as never);
 };
 
-const fakeSession = (): TAcmAccountSession & { renew: ReturnType<typeof vi.fn> } => {
+const LATER = new Date("2999-01-01");
+
+const fakeSession = (): TAcmAccountSession & Record<"renew" | "areCredentialsRejected", ReturnType<typeof vi.fn>> => {
   let generation = 0;
   return {
     connectionId: "connection-1",
@@ -108,15 +127,16 @@ const fakeSession = (): TAcmAccountSession & { renew: ReturnType<typeof vi.fn> }
     createClient: (region) => ({ client: new ACMClient({ region }), generation }),
     renew: vi.fn(async () => {
       generation += 1;
-    })
+    }),
+    areCredentialsRejected: vi.fn(async () => false)
   };
 };
 
 const reasonOf = ({ completeness }: TAcmPairSnapshot) => (completeness.kind === "complete" ? "" : completeness.reason);
 
-const read = (fake: TFakeAcm, region: AWSRegion = REGION, session = fakeSession()) => {
+const read = (fake: TFakeAcm, region: AWSRegion = REGION, session = fakeSession(), stopAt = LATER) => {
   stubAcm(fake);
-  return readAcmPair(session, region);
+  return readAcmPair(session, region, stopAt);
 };
 
 const connection = (method = AwsConnectionMethod.AccessKey, stsEndpoint?: string) =>
@@ -285,21 +305,107 @@ describe("openAcmAccountSession", () => {
     expect(assumedIn).toEqual([AWSRegion.US_EAST_1, AWSRegion.US_GOV_WEST_1, AWSRegion.US_GOV_WEST_1]);
   });
 
-  test("bounds every AssumeRole, at lookup and renewal, with a request timeout", async () => {
-    vi.spyOn(STSClient.prototype, "send").mockResolvedValue({
-      Credentials: { AccessKeyId: "ASIA", SecretAccessKey: "s", SessionToken: "t" },
-      Account: ACCOUNT
-    } as never);
-    const getConfig = vi.spyOn(AwsClient.prototype, "getConfig");
+  describe("against an AWS endpoint that stops answering", () => {
+    let stopServer = () => {};
+    // Answers AssumeRole when told to, and every other request with silence, or with headers and a body that never ends.
+    const startServer = async (bodyStalls: boolean, answersAssumeRole: boolean) => {
+      const server = createServer((request, response) => {
+        const chunks: Buffer[] = [];
+        request.on("data", (chunk: Buffer) => chunks.push(chunk));
+        request.on("end", () => {
+          if (answersAssumeRole && Buffer.concat(chunks).toString().includes("Action=AssumeRole")) {
+            response.end(
+              "<AssumeRoleResponse><AssumeRoleResult><Credentials><AccessKeyId>ASIA</AccessKeyId><SecretAccessKey>s</SecretAccessKey><SessionToken>t</SessionToken></Credentials></AssumeRoleResult></AssumeRoleResponse>"
+            );
+          } else if (bodyStalls) {
+            response.writeHead(200, { "content-length": "1000" });
+            response.write("<");
+          }
+        });
+      });
+      const { promise, resolve } = Promise.withResolvers<void>();
+      server.listen(0, "127.0.0.1", resolve);
+      await promise;
+      vi.stubEnv("AWS_ENDPOINT_URL", `http://127.0.0.1:${(server.address() as AddressInfo).port}`);
+      stopServer = () => {
+        server.closeAllConnections();
+        server.close();
+      };
+    };
 
-    const session = await openSession([AWSRegion.US_EAST_1], AwsConnectionMethod.AssumeRole);
-    await session.renew(0);
+    beforeEach(() => {
+      vi.stubEnv("AWS_ACCESS_KEY_ID", "AKIA");
+      vi.stubEnv("AWS_SECRET_ACCESS_KEY", "secret");
+      vi.stubEnv("AWS_MAX_ATTEMPTS", "1");
+    });
+    afterEach(() => {
+      stopServer();
+      vi.unstubAllEnvs();
+    });
 
-    expect(getConfig).toHaveBeenCalledTimes(2);
-    getConfig.mock.calls.forEach((call) =>
-      expect(call[1]?.stsRequestHandler).toMatchObject({ requestTimeout: expect.any(Number) as number })
+    const failures = [
+      ["never answers", false],
+      ["stalls inside the body", true]
+    ] as const;
+
+    test.each(failures)("AssumeRole ends when AWS %s", async (_failure, bodyStalls) => {
+      await startServer(bodyStalls, false);
+
+      await expect(openSession([REGION], AwsConnectionMethod.AssumeRole)).rejects.toThrow(
+        /could not reach AWS STS in any of the job's regions \((TimeoutError|ETIMEDOUT)\)/
+      );
+    });
+
+    test.each(failures)("GetCallerIdentity ends when AWS %s", async (_failure, bodyStalls) => {
+      await startServer(bodyStalls, true);
+
+      await expect(openSession([REGION], AwsConnectionMethod.AssumeRole)).rejects.toThrow(
+        /could not reach AWS STS in any of the job's regions \((TimeoutError|ETIMEDOUT)\)/
+      );
+    });
+
+    test.each(failures)(
+      "an ACM call ends when AWS %s",
+      async (_failure, bodyStalls) => {
+        const lookup = vi.spyOn(STSClient.prototype, "send").mockResolvedValue({ Account: ACCOUNT } as never);
+        const session = await openSession([REGION]);
+        lookup.mockRestore();
+        await startServer(bodyStalls, false);
+
+        const snapshot = await readAcmPair(session, REGION, LATER);
+
+        expect(snapshot.completeness.kind).toBe("failed");
+        expect(reasonOf(snapshot)).toMatch(
+          /could not reach AWS Certificate Manager in this region \((TimeoutError|ETIMEDOUT)\)/
+        );
+      },
+      20_000
     );
   });
+
+  test.each([
+    ["AWS no longer accepts the key", awsError("InvalidClientTokenId"), true],
+    ["STS is unavailable", awsError("ServiceUnavailable", { $fault: "server" }), false],
+    ["the key still works", undefined, false]
+  ])(
+    "asks STS where the account was found whether the credentials are rejected: %s",
+    async (_case, error, rejected) => {
+      const regions: string[] = [];
+      let opened = false;
+      vi.spyOn(STSClient.prototype, "send").mockImplementation(async function send(this: STSClient) {
+        const region = await this.config.region();
+        if (!opened && region === AWSRegion.US_EAST_1) throw awsError("InvalidClientTokenId");
+        if (opened) regions.push(region);
+        if (opened && error) throw error;
+        return { Account: ACCOUNT };
+      } as never);
+      const session = await openSession([AWSRegion.US_EAST_1, AWSRegion.EU_WEST_1]);
+      opened = true;
+
+      expect(await session.areCredentialsRejected()).toBe(rejected);
+      expect(regions).toEqual([AWSRegion.EU_WEST_1]);
+    }
+  );
 
   test("tries the next job region when STS throttles in the first", async () => {
     const send = vi
@@ -403,14 +509,15 @@ describe("openAcmAccountSession", () => {
   };
 
   test("renews first in the region whose account lookup answered", async () => {
-    const calls = stsByRegion((command, region, call) =>
-      region === AWSRegion.US_EAST_1 && (command === "GetCallerIdentity" || call > 1) ? unavailable() : undefined
+    const calls = stsByRegion((command, region) =>
+      region === AWSRegion.US_EAST_1 && command === "GetCallerIdentity" ? unavailable() : undefined
     );
 
     const session = await openSession([AWSRegion.US_EAST_1, AWSRegion.EU_WEST_1], AwsConnectionMethod.AssumeRole);
+    calls.length = 0;
     await session.renew(0);
 
-    expect(calls.at(-1)).toBe(`AssumeRole@${AWSRegion.EU_WEST_1}`);
+    expect(calls).toEqual([`AssumeRole@${AWSRegion.EU_WEST_1}`]);
   });
 
   test("renews in the job's other regions, in order, when STS is down where the lookup answered", async () => {
@@ -588,14 +695,14 @@ describe("readAcmPair listing", () => {
     expect(acmCommands.filter((command) => command === "ListCertificates")).toHaveLength(MAX_ACM_LISTING_PAGES);
   });
 
-  test("stops past 5,000 certificates, logs a warning and marks the region partial", async () => {
+  test("stops past 20,000 certificates, logs a warning and marks the region partial", async () => {
     const arns = Array.from({ length: MAX_ACM_CERTIFICATES_PER_PAIR + 1 }, (_, i) => certArn(`c${i}`));
     const snapshot = await read({ primary: [{ arns }] });
 
     expect(snapshot.certificates).toHaveLength(MAX_ACM_CERTIFICATES_PER_PAIR);
     expect(snapshot.completeness.kind).toBe("partial");
-    expect(reasonOf(snapshot)).toMatch(/more than 5,000/);
-    expect(logger.warn).toHaveBeenCalledWith(expect.stringMatching(/stopped listing at 5000/));
+    expect(reasonOf(snapshot)).toMatch(/more than 20,000/);
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringMatching(/stopped listing at 20000/));
   });
 
   test("keeps what it read but marks the region partial when the Amazon N2 listing fails", async () => {
@@ -607,6 +714,70 @@ describe("readAcmPair listing", () => {
     expect(snapshot.certificates).toHaveLength(1);
     expect(snapshot.completeness.kind).toBe("partial");
     expect(reasonOf(snapshot)).toMatch(/Amazon N2/);
+  });
+
+  test.each(["ValidationException", "InvalidArgsException"])(
+    "a region that refuses the Amazon N2 filter with %s has no Amazon N2 certificates, so it is complete",
+    async (name) => {
+      const region = AWSRegion.US_GOV_WEST_1;
+      const snapshot = await read({ primary: [{ arns: [certArn("a", { region })] }], n2: awsError(name) }, region);
+
+      expect(snapshot.certificates).toHaveLength(1);
+      expect(snapshot.completeness).toEqual({ kind: "complete" });
+    }
+  );
+
+  test.each(["AccessDeniedException", "ThrottlingException"])(
+    "an Amazon N2 listing refused with %s leaves the region partial",
+    async (name) => {
+      const region = AWSRegion.US_GOV_WEST_1;
+      const snapshot = await read({ primary: [{ arns: [certArn("a", { region })] }], n2: awsError(name) }, region);
+
+      expect(snapshot.completeness.kind).toBe("partial");
+      expect(reasonOf(snapshot)).toMatch(/Amazon N2 certificates could not be listed, so Infisical removed nothing/);
+    }
+  );
+
+  test("an Amazon N2 listing that breaks off after its first page leaves the region partial", async () => {
+    const snapshot = await read({
+      primary: [{ arns: [certArn("a")] }],
+      n2: [{ arns: [certArn("n2")], NextToken: "t1" }, awsError("ValidationException")]
+    });
+
+    expect(snapshot.certificates).toHaveLength(2);
+    expect(snapshot.completeness.kind).toBe("partial");
+  });
+
+  test("an input error on the main listing is never read as an empty region", async () => {
+    const snapshot = await read({ primary: awsError("ValidationException") });
+
+    expect(snapshot.completeness.kind).toBe("failed");
+  });
+
+  test("starts no region once the scan's time is up, and calls AWS for nothing", async () => {
+    const snapshot = await read({ primary: [{ arns: [certArn("a")] }] }, REGION, fakeSession(), new Date(0));
+
+    expect(snapshot.completeness).toEqual({ kind: "failed", reason: ACM_SCAN_TIME_LIMIT_REACHED });
+    expect(acmCommands).toEqual([]);
+  });
+
+  test("stops describing once the scan's time is up, keeps what it read and removes nothing", async () => {
+    const stopAt = new Date(LATER);
+    const snapshot = await read(
+      {
+        primary: [{ arns: Array.from({ length: 30 }, (_, i) => certArn(`c${i}`)) }],
+        describe: () => {
+          stopAt.setTime(0);
+          return { Status: "ISSUED" };
+        }
+      },
+      REGION,
+      fakeSession(),
+      stopAt
+    );
+
+    expect(snapshot.completeness).toEqual({ kind: "partial", reason: ACM_SCAN_TIME_LIMIT_REACHED });
+    expect(acmCommands.filter((command) => command === "DescribeCertificate").length).toBeLessThan(30);
   });
 
   test("drops a certificate deleted between the listing and its description, and stays complete", async () => {
@@ -639,6 +810,36 @@ describe("readAcmPair errors", () => {
     expect(snapshot.completeness).toEqual({ kind: "failed", reason: ACM_REGION_NOT_ENABLED });
     expect(ACM_REGION_NOT_ENABLED).toMatch(/not enabled for this account/);
   });
+
+  test.each(["UnrecognizedClientException", "InvalidClientTokenId"])(
+    "a region that answers %s first is only called not enabled while STS still accepts the credentials",
+    async (name) => {
+      const session = fakeSession();
+      session.areCredentialsRejected.mockResolvedValue(true);
+
+      const snapshot = await read({ primary: awsError(name) }, REGION, session);
+
+      expect(snapshot.completeness).toEqual({ kind: "failed", reason: ACM_CREDENTIALS_REJECTED });
+      expect(ACM_CREDENTIALS_REJECTED).toMatch(/rejected the connection's credentials/);
+    }
+  );
+
+  const many = Array.from({ length: 30 }, (_, i) => certArn(`c${i}`));
+  test.each<[string, TFakeAcm]>([
+    ["a later page", { primary: [{ arns: many, NextToken: "t1" }, awsError("UnrecognizedClientException")] }],
+    ["the Amazon N2 listing", { primary: [{ arns: many }], n2: awsError("UnrecognizedClientException") }],
+    ["a description", { primary: [{ arns: many }], describe: () => awsError("UnrecognizedClientException") }],
+    ["a download", { primary: [{ arns: many }], get: () => awsError("InvalidClientTokenId") }]
+  ])(
+    "a key rejected on %s, after the region answered, ends the read as rejected credentials, not a region that is off",
+    async (_step, fake) => {
+      const snapshot = await read(fake);
+
+      expect(snapshot.completeness).toEqual({ kind: "partial", reason: ACM_CREDENTIALS_REJECTED });
+      expect(JSON.stringify(snapshot)).not.toContain("not enabled");
+      expect(acmCommands.filter((command) => command !== "ListCertificates").length).toBeLessThan(15);
+    }
+  );
 
   test("AccessDenied on the listing fails the region, names the actions to grant, and never quotes AWS's text", async () => {
     const snapshot = await read({ primary: awsError("AccessDeniedException") });
@@ -750,6 +951,27 @@ describe("readAcmPair errors", () => {
     expect(snapshot.certificates).toHaveLength(1);
   });
 
+  test("renews as many times as a large region outlasts its session", async () => {
+    const session = fakeSession();
+    let calls = 0;
+    const arns = Array.from({ length: 40 }, (_, i) => certArn(`c${i}`));
+    const snapshot = await read(
+      {
+        primary: [{ arns }],
+        describe: () => {
+          calls += 1;
+          return calls % 10 === 0 ? awsError("ExpiredTokenException") : { Status: "ISSUED" };
+        }
+      },
+      REGION,
+      session
+    );
+
+    expect(session.renew.mock.calls.length).toBeGreaterThanOrEqual(4);
+    expect(snapshot.completeness).toEqual({ kind: "complete" });
+    expect(snapshot.certificates).toHaveLength(40);
+  });
+
   test("a renewal that STS throttles says STS is temporarily unavailable", async () => {
     const session = fakeSession();
     session.renew.mockRejectedValue(awsError("ThrottlingException"));
@@ -840,18 +1062,27 @@ describe("readAcmPair early stop", () => {
     expect(count("DescribeCertificate")).toBeLessThan(50);
   });
 
-  test("certificates described by calls in flight when the stop fires keep their rows but get no body", async () => {
-    let calls = 0;
-    const snapshot = await read({
-      primary: [{ arns }],
-      describe: () => {
-        calls += 1;
-        return calls <= 10 ? outage() : { Status: "ISSUED" };
+  test("a certificate described by a call in flight when the stop fires keeps its row but gets no body", async () => {
+    const slow = Promise.withResolvers<void>();
+    stubAcm({ primary: [{ arns }], describe: outage });
+    const send = vi.spyOn(ACMClient.prototype, "send");
+    const answer = send.getMockImplementation()! as (command: unknown) => Promise<unknown>;
+    send.mockImplementation((async (command: unknown) => {
+      if (!(command instanceof DescribeCertificateCommand) || command.input.CertificateArn !== arns[0]) {
+        return answer(command);
       }
+      await slow.promise;
+      return { Certificate: { CertificateArn: arns[0], Status: "ISSUED", InUseBy: [] } };
+    }) as never);
+    vi.mocked(logger.warn).mockImplementation((message: unknown) => {
+      if (typeof message === "string" && message.includes("stopped reading")) slow.resolve();
     });
 
+    const snapshot = await readAcmPair(fakeSession(), REGION, LATER);
+
     expect(snapshot.completeness.kind).toBe("partial");
-    snapshot.certificates.forEach((certificate) => expect(certificate.pem).toBeNull());
+    expect(snapshot.certificates).toHaveLength(1);
+    expect(snapshot.certificates[0]).toMatchObject({ arn: arns[0], pem: null });
     expect(count("GetCertificate")).toBe(0);
   });
 
@@ -1037,8 +1268,8 @@ describe("readAcmPair certificates", () => {
   });
 });
 
-// A scan that skips a region can still complete, and a completed scan holds off manual scans for 24 hours, so no note
-// may ask the user to try again.
+// A scan that skips a region can still complete, and the next scan reads the region again by itself, so no note may ask the
+// user to try again.
 describe("notes on a skipped region or connection", () => {
   const regionNotes = [
     awsError("ExpiredTokenException"),

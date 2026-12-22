@@ -22,6 +22,7 @@ import {
 } from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { CustomAWSHasher } from "@app/lib/aws/hashing";
+import { AWS_BACKGROUND_REQUEST_TIMEOUTS } from "@app/lib/aws/request-timeouts";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { delay } from "@app/lib/delay";
 import { BadRequestError } from "@app/lib/errors";
@@ -35,11 +36,13 @@ import {
 } from "@app/services/certificate-authority/certificate-authority-errors";
 import { CrlReason } from "@app/services/certificate/certificate-types";
 
-export const MAX_ACM_CERTIFICATES_PER_PAIR = 5000;
+// A region's certificates stay in memory until they are written, about 4 KB each with their parsed bodies, and up to 24
+// regions are held at once. ACM describes 10 a second, so a full region takes over half an hour.
+export const MAX_ACM_CERTIFICATES_PER_PAIR = 20_000;
 const ACM_PAGE_SIZE = 1000;
 // ACM may return fewer than MaxItems per page, so this leaves room for short pages while still ending a listing whose
 // next-page tokens never run out.
-export const MAX_ACM_LISTING_PAGES = 100;
+export const MAX_ACM_LISTING_PAGES = 400;
 const ACM_CERTIFICATE_CONCURRENCY = 5;
 // Each call already ran the SDK's retries, so this many failing in a row means ACM itself is down in the region. Without
 // a stop, an outage keeps the read (and the connection's scan slot) busy for hours.
@@ -75,24 +78,26 @@ const ACM_FIPS_REGIONS: string[] = [
   AWSRegion.US_WEST_1,
   AWSRegion.US_WEST_2,
   AWSRegion.CA_CENTRAL_1,
+  AWSRegion.CA_WEST_1,
   AWSRegion.US_GOV_WEST_1,
   AWSRegion.US_GOV_EAST_1
 ];
 
-const ACM_REQUEST_HANDLER = { connectionTimeout: 10_000, requestTimeout: 30_000 };
-// The SDK's default handler has no request timeout, so an STS endpoint that never answers would hang the scan while
-// it keeps renewing its connection slot.
-const STS_OPTIONS = { stsRequestHandler: ACM_REQUEST_HANDLER };
+const STS_OPTIONS = { stsRequestHandler: AWS_BACKGROUND_REQUEST_TIMEOUTS };
 const ACM_ACTIONS = "acm:ListCertificates, acm:DescribeCertificate and acm:GetCertificate";
 
 export const ACM_REGION_NOT_ENABLED =
   "AWS rejected the connection's credentials in this region, so the region is likely not enabled for this account. Enable it in the account's AWS settings, or remove it from the job.";
+export const ACM_CREDENTIALS_REJECTED =
+  "AWS rejected the connection's credentials during the scan, so Infisical stopped reading this region and removed nothing. Check whether the connection's access key was rotated or deactivated, and update the connection. The next scan reads this region again.";
 export const ACM_NO_FIPS_ENDPOINT =
   "There is no ACM FIPS endpoint in this region, so a FIPS instance of Infisical can't read AWS Certificate Manager there.";
 export const ACM_JOB_REGIONS_NOT_ENABLED =
   "AWS rejected the connection's credentials in each of the job's regions, so those regions are likely not enabled for this account. Enable them in the account's AWS settings, or remove them from the job.";
 export const ACM_JOB_HAS_NO_FIPS_REGION =
-  "None of the job's regions has an ACM FIPS endpoint, so a FIPS instance of Infisical can't read AWS Certificate Manager in any of them. ACM has FIPS endpoints in us-east-1, us-east-2, us-west-1, us-west-2, ca-central-1 and the GovCloud regions.";
+  "None of the job's regions has an ACM FIPS endpoint, so a FIPS instance of Infisical can't read AWS Certificate Manager in any of them. ACM has FIPS endpoints in us-east-1, us-east-2, us-west-1, us-west-2, ca-central-1, ca-west-1 and the GovCloud regions.";
+export const ACM_SCAN_TIME_LIMIT_REACHED =
+  "The scan reached its time limit before Infisical read this whole region, so it removed nothing here. Split the job's connections or regions across several discovery jobs.";
 export const STS_SESSION_REJECTED =
   "AWS STS rejected the AWS connection's session when Infisical looked up its account";
 export const STS_ENDPOINT_UNRESOLVED =
@@ -102,7 +107,11 @@ export const STS_UNRESOLVED_IN_EVERY_REGION =
 export const STS_UNEXPECTED_ERROR =
   "Infisical hit an unexpected error while looking up the AWS connection's account. The next scan reads the connection's regions again. Contact support if it keeps failing.";
 
-const REGION_NOT_ENABLED_ERRORS = ["UnrecognizedClientException", "OptInRequired", "InvalidClientTokenId"];
+// AWS answers these both for a key it no longer accepts and for a good key in a region the account hasn't enabled.
+const CREDENTIALS_REJECTED_ERRORS = ["UnrecognizedClientException", "InvalidClientTokenId"];
+const REGION_NOT_ENABLED_ERRORS = [...CREDENTIALS_REJECTED_ERRORS, "OptInRequired"];
+// ListCertificates' two errors about its input.
+const INPUT_REFUSED_ERRORS = ["ValidationException", "InvalidArgsException"];
 const ACCESS_DENIED_ERRORS = ["AccessDeniedException", "AccessDenied", "UnauthorizedOperation"];
 // GetCertificate errors about the certificate's state. DescribeCertificate had just accepted the same ARN, so
 // ValidationException isn't about the input.
@@ -162,6 +171,8 @@ export type TAcmAccountSession = {
   createClient: (region: AWSRegion) => TAcmSessionClient;
   // Assumes the connection's role again unless a newer session than `generation` already exists.
   renew: (generation: number) => Promise<void>;
+  // Asks STS, in the region that named the account, whether AWS still accepts the credentials.
+  areCredentialsRejected: () => Promise<boolean>;
 };
 
 export type TAcmReader = {
@@ -189,6 +200,7 @@ const errorCode = (error: unknown) => stringField(error, "code");
 // Anything else is Infisical's own (a TypeError), and its name stays in the log.
 const isAwsCallError = (error: unknown) =>
   error instanceof Error && ("$metadata" in error || isAwsNetworkError(error) || errorCode(error) === "ENOTFOUND");
+const isCredentialsRejectedError = (error: unknown) => CREDENTIALS_REJECTED_ERRORS.includes(errorName(error));
 const isExpiredTokenError = (error: unknown) => EXPIRED_TOKEN_ERRORS.includes(errorName(error));
 const isUnresolvedHost = (error: unknown) => errorCode(error) === "ENOTFOUND";
 const networkLabel = (error: unknown) => errorCode(error) ?? errorName(error);
@@ -329,11 +341,12 @@ export const openAcmAccountSession = async ({
   }
   if (!accountId || !credentials || !accountRegion) throw accountLookupError(failures);
 
+  const workingRegion = accountRegion;
   let current = { credentials, generation: 0 };
   let renewal: Promise<void> | undefined;
   // The region whose STS answered goes first: an earlier job region may refuse the role (a GovCloud connection). Only
   // an outage moves on to the other regions; a refusal there would be the same refusal.
-  const renewalRegions = [accountRegion, ...lookupRegions.filter((region) => region !== accountRegion)];
+  const renewalRegions = [workingRegion, ...lookupRegions.filter((region) => region !== workingRegion)];
   // A region whose STS answered says more than one Infisical could not reach, which says more than an unresolved host.
   const renewalErrorRank = (error: unknown) => {
     if (isUnresolvedHost(error)) return 0;
@@ -375,7 +388,7 @@ export const openAcmAccountSession = async ({
         useFipsEndpoint: crypto.isFipsModeEnabled(),
         retryMode: "adaptive",
         maxAttempts: 6,
-        requestHandler: ACM_REQUEST_HANDLER
+        requestHandler: AWS_BACKGROUND_REQUEST_TIMEOUTS
       }),
       generation: current.generation
     }),
@@ -389,6 +402,18 @@ export const openAcmAccountSession = async ({
           renewal = undefined;
         });
       await renewal;
+    },
+    areCredentialsRejected: async () => {
+      try {
+        await awsClient.getCallerAccountId(workingRegion, current.credentials);
+        return false;
+      } catch (error) {
+        logger.warn(
+          error,
+          `AWS ACM discovery credentials check failed [connectionId=${connection.id}] [region=${workingRegion}] [error=${errorName(error)}]`
+        );
+        return isCredentialsRejectedError(error);
+      }
     }
   };
 };
@@ -410,7 +435,7 @@ class AcmSessionExpiredError extends Error {
     readonly expiredError: unknown,
     readonly renewError?: unknown
   ) {
-    super("The AWS session expired twice in one region");
+    super("The AWS session expired and could not be replaced");
     this.name = "AcmSessionExpiredError";
   }
 }
@@ -426,8 +451,9 @@ const sessionExpiredReason = (error: AcmSessionExpiredError, action: string, reg
   return mapAcmError(error.expiredError, action, region);
 };
 
-// Renews the connection's session once per region on an expired token; requests already in flight on the old session
-// retry on the renewed one. An expiry on the renewed session ends the read.
+// Renews the connection's session whenever its token expires, because a large region takes several 15-minute sessions;
+// requests already in flight on the old session retry on the renewed one. A request refused as expired again on the
+// session renewed for it ends the read.
 const createPairClient = (session: TAcmAccountSession, region: AWSRegion) => {
   let current = session.createClient(region);
   const clients = [current.client];
@@ -450,6 +476,7 @@ const createPairClient = (session: TAcmAccountSession, region: AWSRegion) => {
   };
 
   const send = async <T>(operation: keyof typeof pace, call: (client: ACMClient) => Promise<T>): Promise<T> => {
+    let retriedAfterExpiry = false;
     for (;;) {
       // eslint-disable-next-line no-await-in-loop
       await pace[operation]();
@@ -459,9 +486,10 @@ const createPairClient = (session: TAcmAccountSession, region: AWSRegion) => {
         return await call(used.client);
       } catch (error) {
         if (!isExpiredTokenError(error)) throw error;
+        if (retriedAfterExpiry) throw new AcmSessionExpiredError(error);
+        retriedAfterExpiry = true;
         if (used === current) {
-          if (!renewal) renewal = { from: used, done: renewFrom(used, error) };
-          else if (renewal.from !== used) throw new AcmSessionExpiredError(error);
+          if (renewal?.from !== used) renewal = { from: used, done: renewFrom(used, error) };
           // eslint-disable-next-line no-await-in-loop
           await renewal.done;
         }
@@ -504,8 +532,13 @@ const groupByReason = (reasons: string[]) => {
   return [...counts.entries()];
 };
 
-// Reads one region of one account. Never throws: every problem becomes the snapshot's completeness or a note.
-export const readAcmPair = async (session: TAcmAccountSession, region: AWSRegion): Promise<TAcmPairSnapshot> => {
+// Reads one region of one account. Never throws: every problem becomes the snapshot's completeness or a note. Starts no
+// new request once `stopAt` passes.
+export const readAcmPair = async (
+  session: TAcmAccountSession,
+  region: AWSRegion,
+  stopAt: Date
+): Promise<TAcmPairSnapshot> => {
   const base = { accountId: session.accountId, region, connectionId: session.connectionId };
   const logContext = `[connectionId=${session.connectionId}] [accountId=${session.accountId}] [region=${region}]`;
   const failed = (reason: string): TAcmPairSnapshot => ({
@@ -514,30 +547,39 @@ export const readAcmPair = async (session: TAcmAccountSession, region: AWSRegion
     completeness: { kind: "failed", reason },
     notes: []
   });
+  // Once ACM answered here the region is on, so a refusal of the credentials is about the credentials.
+  let regionAnswered = false;
+  const areCredentialsLost = (error: unknown) => regionAnswered && isCredentialsRejectedError(error);
   const toReason = (error: unknown, action: string) => {
     logger.warn(error, `AWS ACM discovery ${action} failed ${logContext} [error=${errorName(error)}]`);
+    if (areCredentialsLost(error)) return ACM_CREDENTIALS_REJECTED;
     return error instanceof AcmSessionExpiredError
       ? sessionExpiredReason(error, action, region)
       : mapAcmError(error, action, region);
   };
 
   if (crypto.isFipsModeEnabled() && !ACM_FIPS_REGIONS.includes(region)) return failed(ACM_NO_FIPS_ENDPOINT);
+  if (new Date() >= stopAt) return failed(ACM_SCAN_TIME_LIMIT_REACHED);
 
   const acm = createPairClient(session, region);
   try {
     const arns = new Set<string>();
     const partialReasons: string[] = [];
     const notes: string[] = [];
+    // Set once, by whichever comes first; no new describe or get starts after it, and calls in flight finish.
+    let stopReason: string | undefined;
+    let pages = 0;
 
     const listAll = async (filters: ListCertificatesCommandInput): Promise<TListingStop | undefined> => {
       const seenTokens = new Set<string>();
       let nextToken: string | undefined;
-      let pages = 0;
+      pages = 0;
       do {
         if (pages >= MAX_ACM_LISTING_PAGES) return "page-limit";
-        pages += 1;
         // eslint-disable-next-line no-await-in-loop
         const page = await acm.list({ ...filters, MaxItems: ACM_PAGE_SIZE, NextToken: nextToken });
+        pages += 1;
+        regionAnswered = true;
         for (const { CertificateArn: arn } of page.CertificateSummaryList ?? []) {
           if (arn && !arns.has(arn)) {
             if (arns.size >= MAX_ACM_CERTIFICATES_PER_PAIR) return "capped";
@@ -571,9 +613,13 @@ export const readAcmPair = async (session: TAcmAccountSession, region: AWSRegion
         listingStopped = true;
       }
     } catch (error) {
+      if (!regionAnswered && isCredentialsRejectedError(error) && (await session.areCredentialsRejected())) {
+        return failed(ACM_CREDENTIALS_REJECTED);
+      }
       const reason = toReason(error, "acm:ListCertificates");
       if (arns.size === 0) return failed(reason);
-      partialReasons.push(`The certificates could not all be listed, so Infisical removed nothing. ${reason}`);
+      if (areCredentialsLost(error)) stopReason = reason;
+      else partialReasons.push(`The certificates could not all be listed, so Infisical removed nothing. ${reason}`);
       listingStopped = true;
     }
     if (!listingStopped) {
@@ -581,9 +627,14 @@ export const readAcmPair = async (session: TAcmAccountSession, region: AWSRegion
         const stop = await listAll(ACM_N2_LISTING_FILTERS);
         if (stop) partialReasons.push(describeStop(stop));
       } catch (error) {
-        partialReasons.push(
-          `Amazon N2 certificates could not be listed, so Infisical removed nothing. ${toReason(error, "acm:ListCertificates (Amazon N2)")}`
-        );
+        const reason = toReason(error, "acm:ListCertificates (Amazon N2)");
+        // ACM just accepted the same request without the Amazon N2 root types, so refusing the first page's input means
+        // the region doesn't know those types and holds no such certificate.
+        const isN2Unsupported = pages === 0 && INPUT_REFUSED_ERRORS.includes(errorName(error));
+        if (areCredentialsLost(error)) stopReason = reason;
+        else if (!isN2Unsupported) {
+          partialReasons.push(`Amazon N2 certificates could not be listed, so Infisical removed nothing. ${reason}`);
+        }
       }
     }
 
@@ -603,8 +654,6 @@ export const readAcmPair = async (session: TAcmAccountSession, region: AWSRegion
 
     const describeFailures: string[] = [];
     const downloadFailures: string[] = [];
-    // Set once, by whichever comes first; no new describe or get starts after it, and calls in flight finish.
-    let stopReason: string | undefined;
     // Kept per operation: a successful describe says nothing about GetCertificate, which can fail on its own. A reply
     // missing what was asked for counts too, or a region of malformed replies would still call ACM for every
     // certificate.
@@ -617,7 +666,7 @@ export const readAcmPair = async (session: TAcmAccountSession, region: AWSRegion
     };
     const recordFailure = (error: unknown, operation: "describe" | "get") => {
       const reason = toReason(error, operation === "describe" ? "acm:DescribeCertificate" : "acm:GetCertificate");
-      if (error instanceof AcmSessionExpiredError) {
+      if (error instanceof AcmSessionExpiredError || areCredentialsLost(error)) {
         stopReason ??= reason;
         return reason;
       }
@@ -634,6 +683,7 @@ export const readAcmPair = async (session: TAcmAccountSession, region: AWSRegion
     };
 
     const describe = async (arn: string): Promise<TDescribeOutcome> => {
+      if (new Date() >= stopAt) stopReason ??= ACM_SCAN_TIME_LIMIT_REACHED;
       if (stopReason) return { kind: "stopped" };
       try {
         const detail = (await acm.describe(arn)).Certificate;
@@ -670,8 +720,18 @@ export const readAcmPair = async (session: TAcmAccountSession, region: AWSRegion
           return { kind: "gone" };
         }
         const reason = recordFailure(error, "describe");
-        return error instanceof AcmSessionExpiredError ? { kind: "stopped" } : { kind: "unreadable", reason };
+        return error instanceof AcmSessionExpiredError || areCredentialsLost(error)
+          ? { kind: "stopped" }
+          : { kind: "unreadable", reason };
       }
+    };
+
+    // Most certificates of a region share a few chains, and each reply carries its own copy.
+    const chainPems = new Map<string, string>();
+    const sharedChainPem = (chainPem: string) => {
+      const known = chainPems.get(chainPem);
+      if (known === undefined) chainPems.set(chainPem, chainPem);
+      return known ?? chainPem;
     };
 
     const limit = pLimit(ACM_CERTIFICATE_CONCURRENCY);
@@ -696,7 +756,7 @@ export const readAcmPair = async (session: TAcmAccountSession, region: AWSRegion
           try {
             const body = await acm.get(arn);
             certificate.pem = body.Certificate ?? null;
-            certificate.chainPem = body.CertificateChain ?? null;
+            certificate.chainPem = body.CertificateChain ? sharedChainPem(body.CertificateChain) : null;
             if (certificate.pem) {
               consecutiveFailures.get = 0;
             } else if (certificate.revocation) {
