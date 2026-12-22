@@ -114,6 +114,10 @@ export const scanQueuedAt = ({ lastScanQueuedAt, updatedAt }: Omit<TScanState, "
 export const isScanInFlight = (job: TScanState) =>
   IN_FLIGHT_SCAN_STATUSES.includes(job.lastScanStatus ?? "") && scanQueuedAt(job) > lostScanCutoff();
 
+// The run writing a scan's outcome. Before startScanRun gives it an ID, a run is known by the claim it was queued with:
+// null for a scheduled run, which holds none, and undefined for one queued by a release that didn't send its claim.
+export type TScanRunRef = { scanHistoryId: string } | { claimedAt: Date | null | undefined };
+
 export const startScanRun = async (discoveryId: string, startedAt: Date, deps: TScanRunDeps): Promise<string> => {
   const history = await deps.pkiDiscoveryConfigDAL.transaction(async (tx) => {
     const created = await deps.pkiDiscoveryScanHistoryDAL.create(
@@ -155,15 +159,15 @@ export const discardScanRunIfDeleted = async (
 
 const recordOutcomeOnJob = async (
   discoveryId: string,
-  scanHistoryId: string | undefined,
+  run: TScanRunRef,
   outcome: Parameters<TPkiDiscoveryConfigDALFactory["recordScanOutcome"]>[2],
   deps: TScanRunDeps,
   tx: Knex
 ) => {
-  const recorded = await deps.pkiDiscoveryConfigDAL.recordScanOutcome(discoveryId, scanHistoryId, outcome, tx);
+  const recorded = await deps.pkiDiscoveryConfigDAL.recordScanOutcome(discoveryId, run, outcome, tx);
   if (recorded) return;
   logger.warn(
-    { discoveryId, scanHistoryId, status: outcome.lastScanStatus },
+    { discoveryId, ...run, status: outcome.lastScanStatus },
     "Discovery scan outcome not shown on its job: a newer scan was claimed or started, or the job was deleted"
   );
 };
@@ -212,7 +216,7 @@ export const finishScanRun = async (
     );
     await recordOutcomeOnJob(
       discoveryId,
-      scanHistoryId,
+      { scanHistoryId },
       {
         lastScanStatus: status,
         // Only a completed scan starts the manual scan cooldown and the scheduler's interval, so a failed job is
@@ -226,24 +230,19 @@ export const finishScanRun = async (
   });
 };
 
-export const failScanRun = async (
-  discoveryId: string,
-  scanHistoryId: string | undefined,
-  error: unknown,
-  deps: TScanRunDeps
-) => {
+export const failScanRun = async (discoveryId: string, run: TScanRunRef, error: unknown, deps: TScanRunDeps) => {
   const message = truncateString(error instanceof Error ? error.message : "Unknown error", DB_VARCHAR_LIMIT);
   await deps.pkiDiscoveryConfigDAL.transaction(async (tx) => {
-    if (scanHistoryId) {
+    if ("scanHistoryId" in run) {
       await deps.pkiDiscoveryScanHistoryDAL.updateById(
-        scanHistoryId,
+        run.scanHistoryId,
         { status: PkiDiscoveryScanStatus.Failed, completedAt: new Date(), errorMessage: message },
         tx
       );
     }
     await recordOutcomeOnJob(
       discoveryId,
-      scanHistoryId,
+      run,
       { lastScanStatus: PkiDiscoveryScanStatus.Failed, lastScanMessage: message },
       deps,
       tx

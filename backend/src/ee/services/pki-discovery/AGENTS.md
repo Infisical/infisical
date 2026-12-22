@@ -41,6 +41,9 @@ Invariants for `pki-discovery-*` and `pki-installation-*` that the code doesn't 
 - A job's scan state belongs to the run named in `lastScanJobId`, because a scan taken for lost can still be alive beside
   the run that replaced it. Write a scan's outcome to the job only through `recordScanOutcome`, never `updateById`: the
   older run then ends only its own history row.
+- A claim is known by the `lastScanQueuedAt` that `claimScanSlot` returns. It travels in the queued job as `claimedAt` and
+  back to `releaseScanClaim`, so a run or release touches only its own Pending job. A scheduled run holds no claim and
+  sends `null`; leaving `claimedAt` out means an earlier release queued the job, which may fail any claim.
 - Host scans take a per-connection slot (`connectionAccessService.tryClaimJobSlot`), shared with PKI syncs.
 - Nothing raw reaches users: gateway, transport and file errors map to product messages; raw text is logged.
 - Installation identity is `hostIdentifier` (connection host, plus `:port` unless it is the protocol default: 22 for SSH, 5985 or 5986 for WinRM over HTTP or HTTPS) + real path + gateway or

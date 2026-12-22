@@ -896,7 +896,7 @@ describe("executeHostScan reads the job and its project where the scan was claim
     await expect(scan).rejects.toThrow();
     expect(recordScanOutcome).toHaveBeenLastCalledWith(
       "discovery-1",
-      undefined,
+      { claimedAt: undefined },
       expect.objectContaining({
         lastScanStatus: PkiDiscoveryScanStatus.Failed,
         lastScanMessage: "The scan did not run because this discovery job is scheduled for deletion."

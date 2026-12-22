@@ -117,11 +117,16 @@ describe("pki discovery manual scan slot (postgres)", { timeout: 60_000 }, () =>
     return (row as { id: string }).id;
   };
 
-  test("releasing a claim restores the earlier status only while the job is still pending", async () => {
+  test("releasing a claim restores the earlier status only while the job is still pending on that claim", async () => {
     const tx = await testDb.transaction();
     try {
-      const pending = await seedJob(tx, "release-pending", PkiDiscoveryScanStatus.Pending);
-      const running = await seedJob(tx, "release-running", PkiDiscoveryScanStatus.Running);
+      const claimedAt = hoursAgo(1);
+      const claim = { lastScanQueuedAt: claimedAt };
+      const pending = await seedJob(tx, "release-pending", PkiDiscoveryScanStatus.Pending, claim);
+      const running = await seedJob(tx, "release-running", PkiDiscoveryScanStatus.Running, claim);
+      const claimedLater = await seedJob(tx, "release-claimed-later", PkiDiscoveryScanStatus.Pending, {
+        lastScanQueuedAt: new Date(claimedAt.getTime() + 1)
+      });
 
       const previous = {
         lastScanStatus: PkiDiscoveryScanStatus.Failed,
@@ -129,14 +134,16 @@ describe("pki discovery manual scan slot (postgres)", { timeout: 60_000 }, () =>
         updatedAt: new Date()
       };
 
-      await dal.releaseScanClaim(pending, previous, tx);
-      await dal.releaseScanClaim(running, previous, tx);
+      await dal.releaseScanClaim(pending, claimedAt, previous, tx);
+      await dal.releaseScanClaim(running, claimedAt, previous, tx);
+      await dal.releaseScanClaim(claimedLater, claimedAt, previous, tx);
 
       expect(await dal.findById(pending, tx)).toMatchObject({
         lastScanStatus: previous.lastScanStatus,
         lastScanQueuedAt: previous.lastScanQueuedAt
       });
       expect((await dal.findById(running, tx))?.lastScanStatus).toBe(PkiDiscoveryScanStatus.Running);
+      expect((await dal.findById(claimedLater, tx))?.lastScanStatus).toBe(PkiDiscoveryScanStatus.Pending);
     } finally {
       await tx.rollback();
     }

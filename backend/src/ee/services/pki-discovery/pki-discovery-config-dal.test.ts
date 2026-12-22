@@ -53,7 +53,7 @@ describe("claimScanSlot", () => {
   test("claims inside one transaction that holds the project's claim lock before the update", async () => {
     const { calls, dal } = setup();
 
-    await expect(dal.claimScanSlot("job-1", "project-1")).resolves.toEqual({ id: "job-1" });
+    await expect(dal.claimScanSlot("job-1", "project-1")).resolves.toBeInstanceOf(Date);
 
     const lock = lockOf(calls);
     const update = calls.findIndex(({ op }) => op === "update");
@@ -89,7 +89,7 @@ describe("releaseScanClaim", () => {
   ])("gives a lost scan back its age: %s", async (_case, lastScanQueuedAt, restored) => {
     const { calls, dal } = setup();
 
-    await dal.releaseScanClaim("job-1", { lastScanStatus: "running", lastScanQueuedAt, updatedAt: written });
+    await dal.releaseScanClaim("job-1", queued, { lastScanStatus: "running", lastScanQueuedAt, updatedAt: written });
 
     expect(calls.find(({ op }) => op === "update")?.args).toEqual([
       { lastScanStatus: "running", lastScanQueuedAt: restored }

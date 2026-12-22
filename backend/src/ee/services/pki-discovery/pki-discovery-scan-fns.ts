@@ -120,7 +120,11 @@ export const findOrCreateNetworkInstallation = async (
   }
 };
 
-export const executeScan = async (discoveryId: string, deps: TExecuteScanDeps): Promise<void> => {
+export const executeScan = async (
+  discoveryId: string,
+  deps: TExecuteScanDeps,
+  claimedAt?: Date | null
+): Promise<void> => {
   const {
     pkiDiscoveryConfigDAL,
     projectDAL,
@@ -504,7 +508,7 @@ export const executeScan = async (discoveryId: string, deps: TExecuteScanDeps): 
       `PKI discovery scan failed after ${durationSec}s`
     );
 
-    await failScanRun(discoveryId, scanHistoryId, error, deps);
+    await failScanRun(discoveryId, scanHistoryId ? { scanHistoryId } : { claimedAt }, error, deps);
     throw error;
   }
 };

@@ -129,7 +129,7 @@ describe("a queued scan", () => {
 
     expect(recordScanOutcome).toHaveBeenCalledWith(
       "job-1",
-      undefined,
+      { claimedAt: undefined },
       expect.objectContaining({ lastScanStatus: PkiDiscoveryScanStatus.Failed }),
       "tx"
     );

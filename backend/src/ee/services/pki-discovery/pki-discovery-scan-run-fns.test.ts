@@ -6,8 +6,10 @@ import UntypedSqliteClient from "knex/lib/dialects/better-sqlite3";
 
 import { TDbClient } from "@app/db";
 import { TableName, TPkiDiscoveryConfigs, TPkiDiscoveryConfigsInsert, TPkiDiscoveryScanHistory } from "@app/db/schemas";
+import { QueueJobs, QueueName } from "@app/queue/queue-service";
 
 import { pkiDiscoveryConfigDALFactory } from "./pki-discovery-config-dal";
+import { pkiDiscoveryQueueFactory } from "./pki-discovery-queue";
 import { pkiDiscoveryScanHistoryDALFactory } from "./pki-discovery-scan-history-dal";
 import {
   discardScanRunIfDeleted,
@@ -18,7 +20,8 @@ import {
   startScanRun,
   summarizeScannedTargets
 } from "./pki-discovery-scan-run-fns";
-import { PkiDiscoveryScanStatus } from "./pki-discovery-types";
+import { pkiDiscoveryServiceFactory } from "./pki-discovery-service";
+import { PkiDiscoveryScanStatus, PkiDiscoveryType, TTriggerPkiDiscoveryScanDTO } from "./pki-discovery-types";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 
@@ -99,7 +102,7 @@ describe("finishScanRun", () => {
 
     expect(completed.deps.pkiDiscoveryConfigDAL.recordScanOutcome).toHaveBeenCalledWith(
       "discovery-1",
-      "scan-1",
+      { scanHistoryId: "scan-1" },
       expect.objectContaining({ lastScanStatus: PkiDiscoveryScanStatus.Completed, lastScannedAt: run.completedAt }),
       "tx"
     );
@@ -214,7 +217,8 @@ describe("the job's scan state belongs to the run named in lastScanJobId", () =>
     const db = knex({ client: SqliteClient, connection: { filename: ":memory:" }, useNullAsDefault: true });
     connections.push(db);
     await db.raw(`CREATE TABLE ${TableName.PkiDiscoveryConfig} (
-      "id" TEXT PRIMARY KEY, "projectId" TEXT, "lastScanStatus" TEXT, "lastScanJobId" TEXT, "lastScanMessage" TEXT,
+      "id" TEXT PRIMARY KEY, "projectId" TEXT, "name" TEXT, "discoveryType" TEXT, "targetConfig" TEXT,
+      "isActive" INTEGER DEFAULT 1, "lastScanStatus" TEXT, "lastScanJobId" TEXT, "lastScanMessage" TEXT,
       "lastScannedAt" INTEGER, "lastScanQueuedAt" INTEGER, "updatedAt" INTEGER)`);
     await db.raw(`CREATE TABLE ${TableName.PkiDiscoveryScanHistory} (
       "id" TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))), "discoveryConfigId" TEXT, "startedAt" INTEGER,
@@ -268,7 +272,7 @@ describe("the job's scan state belongs to the run named in lastScanJobId", () =>
       ends: "fails",
       status: Failed,
       end: (scanHistoryId: string, { scanDeps }: TDatabase) =>
-        failScanRun("job-1", scanHistoryId, new Error("Access denied."), scanDeps),
+        failScanRun("job-1", { scanHistoryId }, new Error("Access denied."), scanDeps),
       written: { lastScanStatus: Failed, lastScanMessage: "Access denied.", lastScannedAt: null }
     }
   ])("a run that $ends", ({ status, end, written }) => {
@@ -304,7 +308,7 @@ describe("the job's scan state belongs to the run named in lastScanJobId", () =>
       const world = await database();
       await world.seed("job-1");
       const older = await startScanRun("job-1", hoursAgo(21), world.scanDeps);
-      expect(await world.dal.claimScanSlot("job-1", "project-1")).toMatchObject({ lastScanStatus: Pending });
+      expect(await world.dal.claimScanSlot("job-1", "project-1")).toBeInstanceOf(Date);
       const before = await world.job();
 
       await end(older, world);
@@ -318,8 +322,8 @@ describe("the job's scan state belongs to the run named in lastScanJobId", () =>
       await world.seed("job-1");
       const own = await startScanRun("job-1", hoursAgo(21), world.scanDeps);
       const beforeClaim = await world.job();
-      await world.dal.claimScanSlot("job-1", "project-1");
-      await world.dal.releaseScanClaim("job-1", beforeClaim as TPkiDiscoveryConfigs);
+      const claimedAt = await world.dal.claimScanSlot("job-1", "project-1");
+      await world.dal.releaseScanClaim("job-1", claimedAt as Date, beforeClaim as TPkiDiscoveryConfigs);
 
       await end(own, world);
 
@@ -364,15 +368,15 @@ describe("the job's scan state belongs to the run named in lastScanJobId", () =>
   });
 
   describe("a run that died before it started", () => {
-    const die = ({ scanDeps }: TDatabase) =>
-      failScanRun("job-1", undefined, new Error("KMS is unavailable."), scanDeps);
+    const die = ({ scanDeps }: TDatabase, claimedAt: Date | null = null) =>
+      failScanRun("job-1", { claimedAt }, new Error("KMS is unavailable."), scanDeps);
 
     test("fails the job its own claim left Pending", async () => {
       const world = await database();
       await world.seed("job-1");
-      await world.dal.claimScanSlot("job-1", "project-1");
+      const claimedAt = await world.dal.claimScanSlot("job-1", "project-1");
 
-      await die(world);
+      await die(world, claimedAt);
 
       expect(await world.job()).toMatchObject({ lastScanStatus: Failed, lastScanMessage: "KMS is unavailable." });
     });
@@ -384,6 +388,7 @@ describe("the job's scan state belongs to the run named in lastScanJobId", () =>
         "left Running by a lost scan",
         { lastScanStatus: Running, lastScanJobId: "scan-1", lastScanQueuedAt: hoursAgo(21) }
       ],
+      ["left Pending by a lost claim", { lastScanStatus: Pending, lastScanQueuedAt: hoursAgo(21) }],
       ["left Running by a scan the previous release lost", { lastScanStatus: Running, updatedAt: hoursAgo(21) }]
     ])("fails a scheduled job that was %s, which has no claim", async (_case, state) => {
       const world = await database();
@@ -419,8 +424,8 @@ describe("the job's scan state belongs to the run named in lastScanJobId", () =>
       const world = await database();
       await world.seed("job-1");
       const beforeClaim = (await world.job()) as TPkiDiscoveryConfigs;
-      await world.dal.claimScanSlot("job-1", "project-1");
-      return { ...world, release: () => world.dal.releaseScanClaim("job-1", beforeClaim) };
+      const claimedAt = await world.dal.claimScanSlot("job-1", "project-1");
+      return { ...world, release: () => world.dal.releaseScanClaim("job-1", claimedAt as Date, beforeClaim) };
     };
 
     test("leaves a run that started since alone", async () => {
@@ -432,18 +437,142 @@ describe("the job's scan state belongs to the run named in lastScanJobId", () =>
 
       expect(await job()).toEqual(before);
     });
-
-    test("leaves a later claim alone once a run started and ended in between", async () => {
-      const { dal, scanDeps, job, release } = await claimed();
-      const started = await startScanRun("job-1", hoursAgo(0), scanDeps);
-      await failScanRun("job-1", started, new Error("Access denied."), scanDeps);
-      await dal.claimScanSlot("job-1", "project-1");
-      const before = await job();
-
-      await release();
-
-      expect(before).toMatchObject({ lastScanStatus: Pending });
-      expect(await job()).toEqual(before);
-    });
   });
+
+  describe.each([PkiDiscoveryType.Network, PkiDiscoveryType.LinuxServer])(
+    "a %s run queued with a claim only fails its own",
+    (discoveryType) => {
+      type TQueuedJob = { name: QueueJobs; data?: unknown };
+
+      beforeEach(() => {
+        vi.useFakeTimers({ toFake: ["Date"] });
+      });
+      afterEach(() => {
+        vi.useRealTimers();
+      });
+
+      // Run scan, the scheduler and the worker over one job, with every run dying before it starts.
+      const queued = async () => {
+        const world = await database();
+        await world.seed("job-1", { name: "scan", discoveryType });
+        const waiting: TQueuedJob[] = [];
+        let addResult: Promise<void> = Promise.resolve();
+        const start = vi.fn<(name: QueueName, handler: (job: TQueuedJob) => Promise<void>) => void>();
+        const { startPkiDiscoveryScanQueue, queuePkiDiscoveryScan } = pkiDiscoveryQueueFactory({
+          ...world.scanDeps,
+          pkiDiscoveryConfigDAL: { ...world.dal, findDueForScan: async () => [await world.job()] },
+          projectDAL: { findById: async () => ({ orgId: "org-1" }) },
+          kmsDataKeyService: {
+            getProjectCertificateKmsKeyId: async () => {
+              throw new Error("KMS is unavailable.");
+            }
+          },
+          queueService: {
+            start,
+            queue: async (_queue: QueueName, name: QueueJobs, data: unknown) => {
+              // Redis holds the payload as JSON.
+              waiting.push({ name, data: JSON.parse(JSON.stringify(data)) as unknown });
+              await addResult;
+            }
+          },
+          cronJob: { register: vi.fn() }
+        } as unknown as Parameters<typeof pkiDiscoveryQueueFactory>[0]);
+        startPkiDiscoveryScanQueue();
+        const [, work] = start.mock.calls.find(([name]) => name === QueueName.PkiDiscoveryScan) ?? [];
+        const service = pkiDiscoveryServiceFactory({
+          pkiDiscoveryConfigDAL: world.dal,
+          projectPermissionService: { getProjectPermission: async () => ({ assert: vi.fn() }) },
+          queuePkiDiscoveryScan
+        } as unknown as Parameters<typeof pkiDiscoveryServiceFactory>[0]);
+        const actor = { org: { id: "org-1" } } as unknown as TTriggerPkiDiscoveryScanDTO["actor"];
+        const lastQueued = () => waiting[waiting.length - 1];
+        return {
+          ...world,
+          lastQueued,
+          addsSettleWith: (result: Promise<void>) => {
+            addResult = result;
+          },
+          click: async () => {
+            vi.setSystemTime(Date.now() + 1000);
+            await service.triggerScan({ discoveryId: "job-1", actor });
+            return lastQueued();
+          },
+          schedule: async () => {
+            await work?.({ name: QueueJobs.PkiDiscoveryScheduledScan });
+            return lastQueued();
+          },
+          die: async (job: TQueuedJob) => {
+            await expect(work?.(job)).rejects.toThrow();
+          }
+        };
+      };
+
+      test("a scheduled run that dies first leaves the manual scan's claim, which its own run then fails", async () => {
+        const { schedule, click, die, job } = await queued();
+        const scheduled = await schedule();
+        const manual = await click();
+        const claimed = await job();
+        expect(claimed).toMatchObject({ lastScanStatus: Pending });
+
+        await die(scheduled);
+        expect(await job()).toEqual(claimed);
+
+        await die(manual);
+        expect(await job()).toMatchObject({ lastScanStatus: Failed });
+      });
+
+      test("a manual run that dies first fails its claim, and the scheduled run still records its own failure", async () => {
+        const { dal, schedule, click, die, job } = await queued();
+        const scheduled = await schedule();
+        await die(await click());
+        expect(await job()).toMatchObject({ lastScanStatus: Failed });
+        await dal.updateById("job-1", { lastScanMessage: null });
+
+        await die(scheduled);
+
+        expect(await job()).toMatchObject({ lastScanStatus: Failed, lastScanMessage: expect.any(String) as string });
+      });
+
+      test("a late release of the first manual claim leaves the second one", async () => {
+        const { click, die, job, addsSettleWith, lastQueued } = await queued();
+        const { promise, reject } = Promise.withResolvers<void>();
+        addsSettleWith(promise);
+        const firstClick = click();
+        await vi.waitFor(() => expect(lastQueued()).toBeDefined());
+        await die(lastQueued());
+        addsSettleWith(Promise.resolve());
+        await click();
+        const claimed = await job();
+        expect(claimed).toMatchObject({ lastScanStatus: Pending });
+
+        reject(new Error("Redis connection lost"));
+        await expect(firstClick).rejects.toThrow("Redis connection lost");
+
+        expect(await job()).toEqual(claimed);
+      });
+
+      test("a retry of a queued run fails its own claim again, but not a later one", async () => {
+        const { click, die, job } = await queued();
+        const first = await click();
+        await die(first);
+        await die(first);
+        expect(await job()).toMatchObject({ lastScanStatus: Failed });
+        await click();
+        const claimed = await job();
+
+        await die(first);
+
+        expect(await job()).toEqual(claimed);
+      });
+
+      test("a run the previous release queued carries no claim and still fails the Pending job", async () => {
+        const { click, die, job } = await queued();
+        await click();
+
+        await die({ name: QueueJobs.PkiDiscoveryRunScan, data: { discoveryId: "job-1" } });
+
+        expect(await job()).toMatchObject({ lastScanStatus: Failed });
+      });
+    }
+  );
 });

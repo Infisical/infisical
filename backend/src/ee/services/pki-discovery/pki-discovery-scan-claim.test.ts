@@ -37,8 +37,9 @@ const world = (initial: {
   const queuedAt = (job: { lastScanQueuedAt: Date | null; updatedAt: Date }) => job.lastScanQueuedAt ?? job.updatedAt;
   const claim = () => {
     if (row.lastScanStatus && IN_FLIGHT.includes(row.lastScanStatus) && queuedAt(row) > hoursAgo(20)) return null;
-    write({ lastScanStatus: PkiDiscoveryScanStatus.Pending, lastScanQueuedAt: new Date() });
-    return { ...row };
+    const claimedAt = new Date();
+    write({ lastScanStatus: PkiDiscoveryScanStatus.Pending, lastScanQueuedAt: claimedAt });
+    return claimedAt;
   };
   const addToQueue = async (name: QueueName, job: QueueJobs, data: { discoveryId: string }) => {
     if (failNextAdd) {
@@ -53,8 +54,8 @@ const world = (initial: {
     primaryNode: vi.fn(() => "primary"),
     findDueForScan: vi.fn(async () => [{ ...row }]),
     claimScanSlot: vi.fn(async () => claim()),
-    releaseScanClaim: vi.fn(async (_id: string, previous: typeof row) => {
-      if (row.lastScanStatus === PkiDiscoveryScanStatus.Pending)
+    releaseScanClaim: vi.fn(async (_id: string, claimedAt: Date, previous: typeof row) => {
+      if (row.lastScanStatus === PkiDiscoveryScanStatus.Pending && row.lastScanQueuedAt === claimedAt)
         write({ lastScanStatus: previous.lastScanStatus, lastScanQueuedAt: queuedAt(previous) });
     })
   };
@@ -173,7 +174,7 @@ describe("scan claims shared by Run scan and the scheduler", () => {
       const r = byId(id);
       if (!idle(r)) return null;
       r.lastScanStatus = PkiDiscoveryScanStatus.Pending;
-      return { ...r };
+      return new Date();
     };
     const queued: string[] = [];
     const dal = {

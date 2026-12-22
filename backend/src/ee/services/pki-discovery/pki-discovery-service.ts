@@ -122,7 +122,7 @@ type TPkiDiscoveryServiceFactoryDep = {
     "resolveAttachableGatewayFromPool" | "assertIndividualGatewayAllowed"
   >;
   connectionAccessService: Pick<TConnectionAccessService, "connectForProject" | "findByIds">;
-  queuePkiDiscoveryScan: (discoveryId: string) => Promise<void>;
+  queuePkiDiscoveryScan: (discoveryId: string, claimedAt: Date) => Promise<void>;
 };
 
 export type TPkiDiscoveryServiceFactory = ReturnType<typeof pkiDiscoveryServiceFactory>;
@@ -681,8 +681,8 @@ export const pkiDiscoveryServiceFactory = ({
     const scanInProgress = "A scan is already in progress for this discovery job.";
     if (isScanInFlight(discovery)) throw new BadRequestError({ message: scanInProgress });
 
-    const claimed = await pkiDiscoveryConfigDAL.claimScanSlot(discoveryId, discovery.projectId);
-    if (!claimed) {
+    const claimedAt = await pkiDiscoveryConfigDAL.claimScanSlot(discoveryId, discovery.projectId);
+    if (!claimedAt) {
       const current = await pkiDiscoveryConfigDAL.findById(discoveryId, pkiDiscoveryConfigDAL.primaryNode());
       if (current && isScanInFlight(current)) throw new BadRequestError({ message: scanInProgress });
       throw new BadRequestError({
@@ -691,9 +691,9 @@ export const pkiDiscoveryServiceFactory = ({
     }
 
     try {
-      await queuePkiDiscoveryScan(discoveryId);
+      await queuePkiDiscoveryScan(discoveryId, claimedAt);
     } catch (error) {
-      await pkiDiscoveryConfigDAL.releaseScanClaim(discoveryId, discovery);
+      await pkiDiscoveryConfigDAL.releaseScanClaim(discoveryId, claimedAt, discovery);
       throw error;
     }
 

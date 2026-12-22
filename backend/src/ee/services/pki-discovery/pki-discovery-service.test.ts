@@ -69,7 +69,7 @@ const setup = (
       transaction: vi.fn(async (run: (tx: unknown) => Promise<unknown>) => run("tx")),
       updateById,
       primaryNode: vi.fn(() => "primary"),
-      claimScanSlot: vi.fn(async () => job),
+      claimScanSlot: vi.fn(async () => new Date()),
       findInFlightScanIds: vi.fn(async () => [])
     },
     projectPermissionService: {
@@ -422,9 +422,7 @@ describe("triggerScan", () => {
           return row(primaryReads === 1 ? primary : afterLostClaim);
         }),
         primaryNode: vi.fn(() => PRIMARY),
-        claimScanSlot: vi.fn(async () =>
-          claimed ? row({ ...primary, lastScanStatus: PkiDiscoveryScanStatus.Pending }) : null
-        )
+        claimScanSlot: vi.fn(async () => (claimed ? new Date() : null))
       },
       projectPermissionService: {
         getProjectPermission: vi.fn(async () => ({ assert: vi.fn() }))

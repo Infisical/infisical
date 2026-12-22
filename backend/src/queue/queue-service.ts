@@ -290,6 +290,10 @@ export type TQueueOptions = BaseQueueOptions &
       }
   );
 
+// claimedAt is the claim a manual scan was queued with, or null for a scheduled scan, which holds none. A job queued by a
+// release that didn't send it has neither.
+export type TPkiDiscoveryRunScanPayload = { discoveryId: string; claimedAt?: string | null };
+
 export type TQueueJobTypes = {
   [QueueName.SecretReminder]: {
     payload: {
@@ -592,7 +596,7 @@ export type TQueueJobTypes = {
   [QueueName.PkiDiscoveryScan]:
     | {
         name: QueueJobs.PkiDiscoveryRunScan;
-        payload: { discoveryId: string };
+        payload: TPkiDiscoveryRunScanPayload;
       }
     | {
         name: QueueJobs.PkiDiscoveryScheduledScan;

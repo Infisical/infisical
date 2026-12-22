@@ -7,7 +7,13 @@ import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn";
 import { ormify } from "@app/lib/knex";
 
-import { IN_FLIGHT_SCAN_STATUSES, lostScanCutoff, scanQueuedAt, TScanState } from "./pki-discovery-scan-run-fns";
+import {
+  IN_FLIGHT_SCAN_STATUSES,
+  lostScanCutoff,
+  scanQueuedAt,
+  TScanRunRef,
+  TScanState
+} from "./pki-discovery-scan-run-fns";
 import { PkiDiscoveryScanStatus } from "./pki-discovery-types";
 
 const SCAN_QUEUED_AT = `COALESCE("lastScanQueuedAt", "updatedAt")`;
@@ -143,12 +149,15 @@ export const pkiDiscoveryConfigDALFactory = (db: TDbClient) => {
     }
   };
 
-  const claimScanSlot = async (discoveryId: string, projectId: string, tx?: Knex) => {
+  // Returns the lastScanQueuedAt it wrote, which tells this claim from any other of the job, or null when refused. Take it
+  // from here, never from a database default: Postgres keeps microseconds that a Date drops, and the two would not match.
+  const claimScanSlot = async (discoveryId: string, projectId: string, tx?: Knex): Promise<Date | null> => {
     // The NOT EXISTS check on the other jobs can't see a claim another transaction hasn't committed, so claims in a
     // project take its lock first; the update below then starts after any earlier claim committed and sees it.
     const claim = async (trx: Knex) => {
       await trx.raw("SELECT pg_advisory_xact_lock(?)", [PgSqlLock.PkiDiscoveryScanClaim(projectId)]);
       const cutoff = lostScanCutoff();
+      const claimedAt = new Date();
       const result = await trx(TableName.PkiDiscoveryConfig)
         .where({ id: discoveryId })
         .where((qb) => {
@@ -165,10 +174,10 @@ export const pkiDiscoveryConfigDALFactory = (db: TDbClient) => {
             .whereRaw(`${SCAN_QUEUED_AT} > ?`, [cutoff])
             .whereNot({ id: discoveryId })
         )
-        .update({ lastScanStatus: PkiDiscoveryScanStatus.Pending, lastScanQueuedAt: new Date() })
-        .returning("*");
+        .update({ lastScanStatus: PkiDiscoveryScanStatus.Pending, lastScanQueuedAt: claimedAt })
+        .returning("id");
 
-      return result[0] ?? null;
+      return result.length > 0 ? claimedAt : null;
     };
 
     try {
@@ -179,20 +188,11 @@ export const pkiDiscoveryConfigDALFactory = (db: TDbClient) => {
   };
 
   // Undoes a claim whose scan never reached the queue, so the job isn't left Pending with nothing to run it. The age goes
-  // back with the status, or a lost scan would count as in flight again. A run that started since changed lastScanJobId,
-  // so a Pending job is then a later claim, not this one.
-  const releaseScanClaim = async (
-    discoveryId: string,
-    previous: TScanState & Pick<TPkiDiscoveryConfigs, "lastScanJobId">,
-    tx?: Knex
-  ) => {
+  // back with the status, or a lost scan would count as in flight again.
+  const releaseScanClaim = async (discoveryId: string, claimedAt: Date, previous: TScanState, tx?: Knex) => {
     try {
       await (tx || db)(TableName.PkiDiscoveryConfig)
-        .where({
-          id: discoveryId,
-          lastScanStatus: PkiDiscoveryScanStatus.Pending,
-          lastScanJobId: previous.lastScanJobId ?? null
-        })
+        .where({ id: discoveryId, lastScanStatus: PkiDiscoveryScanStatus.Pending, lastScanQueuedAt: claimedAt })
         .update({ lastScanStatus: previous.lastScanStatus ?? null, lastScanQueuedAt: scanQueuedAt(previous) });
     } catch (error) {
       throw new DatabaseError({ error, name: "Release PKI discovery scan claim" });
@@ -201,10 +201,11 @@ export const pkiDiscoveryConfigDALFactory = (db: TDbClient) => {
 
   // The only write of a scan's outcome to its job. Two runs of one job can overlap, so a run writes only while the job
   // names it in lastScanJobId, and not once the job is claimed again, when it still names the run before the claim. A run
-  // that died before it started has no ID: it writes unless another run is in flight. Returns whether it wrote.
+  // that died before it started has no ID: it writes when no scan is in flight, or over its own claim. One that doesn't
+  // know its claim, from an earlier release, writes over any claim, or its own would stay Pending. Returns whether it wrote.
   const recordScanOutcome = async (
     discoveryId: string,
-    scanHistoryId: string | undefined,
+    run: TScanRunRef,
     outcome: Pick<TPkiDiscoveryConfigsUpdate, "lastScanStatus" | "lastScanMessage" | "lastScannedAt">,
     tx?: Knex
   ) => {
@@ -212,16 +213,22 @@ export const pkiDiscoveryConfigDALFactory = (db: TDbClient) => {
       const updatedCount = await (tx || db)(TableName.PkiDiscoveryConfig)
         .where({ id: discoveryId })
         .where((qb) => {
-          if (scanHistoryId) {
+          if ("scanHistoryId" in run) {
             void qb
-              .where({ lastScanJobId: scanHistoryId })
+              .where({ lastScanJobId: run.scanHistoryId })
               .whereNot({ lastScanStatus: PkiDiscoveryScanStatus.Pending });
             return;
           }
           void qb
             .whereNull("lastScanStatus")
-            .orWhereNot("lastScanStatus", PkiDiscoveryScanStatus.Running)
+            .orWhereNotIn(
+              "lastScanStatus",
+              run.claimedAt === undefined ? [PkiDiscoveryScanStatus.Running] : IN_FLIGHT_SCAN_STATUSES
+            )
             .orWhereRaw(`${SCAN_QUEUED_AT} <= ?`, [lostScanCutoff()]);
+          if (run.claimedAt) {
+            void qb.orWhere({ lastScanStatus: PkiDiscoveryScanStatus.Pending, lastScanQueuedAt: run.claimedAt });
+          }
         })
         .update(outcome);
       return updatedCount > 0;

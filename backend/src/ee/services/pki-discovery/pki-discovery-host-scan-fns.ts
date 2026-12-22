@@ -893,7 +893,8 @@ const scanLinuxConnection = async (
 export const executeHostScan = async <TConfig extends THostScanTargetConfig>(
   discoveryId: string,
   definition: THostScanDefinition<TConfig>,
-  deps: THostScanDeps
+  deps: THostScanDeps,
+  claimedAt?: Date | null
 ): Promise<void> => {
   const { pkiDiscoveryConfigDAL } = deps;
   const startedAt = new Date();
@@ -1007,7 +1008,7 @@ export const executeHostScan = async <TConfig extends THostScanTargetConfig>(
       error,
       `${definition.label} discovery scan failed [discoveryId=${discoveryId}]`
     );
-    await failScanRun(discoveryId, scanHistoryId, new Error(message), deps);
+    await failScanRun(discoveryId, scanHistoryId ? { scanHistoryId } : { claimedAt }, new Error(message), deps);
     throw error;
   }
 };
