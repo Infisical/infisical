@@ -14,6 +14,7 @@ import type { Identity } from "@app/hooks/api/identities/types";
 import { useDebounce } from "@app/hooks/useDebounce";
 
 import { saved } from "../../access/toast";
+import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
 import { ConfirmDialog, pagination, usePageReset, usePaging } from "./shared";
 
@@ -22,11 +23,12 @@ export const IdentitiesTab = () => {
   const [search, setSearch] = useState("");
   const [debouncedSearch] = useDebounce(search, 500);
   const paging = usePaging("ResourceOverviewIdentitiesTable", 10);
-  const { data, isPending, error } = admin.useIdentities({
+  const { data, isPending, error, isPlaceholderData } = admin.useIdentities({
     limit: paging.perPage,
     offset: paging.offset,
     searchTerm: debouncedSearch
   });
+  const searchPending = useSearchPending(debouncedSearch, isPlaceholderData);
   const identities = data?.identities ?? [];
   const totalCount = data?.totalCount ?? 0;
   usePageReset(paging, totalCount);
@@ -71,6 +73,12 @@ export const IdentitiesTab = () => {
             placeholder="Search machine identities by name..."
             slashShortcut
             value={search}
+            pending={searchPending.search}
+            onClear={() => {
+              setSearch("");
+              paging.setPage(1);
+            }}
+            clearLabel="Clear search"
             onChange={(event) => {
               setSearch(event.target.value);
               paging.setPage(1);
@@ -83,6 +91,7 @@ export const IdentitiesTab = () => {
         rows={identities}
         columns={columns}
         loading={isPending}
+        refreshing={searchPending.results}
         loadingRows={10}
         getRowId={(identity) => identity.id}
         rowLabel={(identity) => identity.name}

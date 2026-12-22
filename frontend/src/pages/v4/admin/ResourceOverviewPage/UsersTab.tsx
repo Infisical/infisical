@@ -20,6 +20,7 @@ import type { User } from "@app/hooks/api/users/types";
 import { useDebounce } from "@app/hooks/useDebounce";
 
 import { saved } from "../../access/toast";
+import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import { useUpgradeGate } from "../../license";
@@ -40,12 +41,13 @@ export const UsersTab = () => {
   const [filters, setFilters] = useState<FilterBarFilter[]>([]);
   const adminsOnly = filters.some((filter) => filter.values.includes(ADMINS_ONLY));
   const paging = usePaging("ResourceOverviewUsersTable", 20);
-  const { data, isPending, error } = admin.useUsers({
+  const { data, isPending, error, isPlaceholderData } = admin.useUsers({
     limit: paging.perPage,
     offset: paging.offset,
     searchTerm: debouncedSearch,
     adminsOnly
   });
+  const searchPending = useSearchPending(debouncedSearch, isPlaceholderData);
   const users = data?.users ?? [];
   const totalCount = data?.totalCount ?? 0;
   usePageReset(paging, totalCount);
@@ -147,6 +149,12 @@ export const UsersTab = () => {
             placeholder="Search users..."
             slashShortcut
             value={search}
+            pending={searchPending.search}
+            onClear={() => {
+              setSearch("");
+              paging.setPage(1);
+            }}
+            clearLabel="Clear search"
             onChange={(event) => {
               setSearch(event.target.value);
               paging.setPage(1);
@@ -159,6 +167,7 @@ export const UsersTab = () => {
         rows={users}
         columns={columns}
         loading={isPending}
+        refreshing={searchPending.results}
         loadingRows={10}
         getRowId={(user) => user.id}
         rowLabel={usernameOf}

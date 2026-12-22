@@ -21,7 +21,11 @@ export const PamMyAccountsPage = () => {
   const pam = useV4Adapter("pam");
   const filters = useAccountFilters();
   const overlays = useAccountOverlays();
-  const { data: accounts = [], isPending } = pam.useAccounts({
+  const {
+    data: accounts = [],
+    isPending,
+    isPlaceholderData
+  } = pam.useAccounts({
     filterByAction: PamResourcePermissionActions.LaunchSessions,
     search: filters.search,
     accountType: filters.accountType
@@ -40,6 +44,7 @@ export const PamMyAccountsPage = () => {
           label="My accounts"
           accounts={accounts}
           loading={isPending}
+          placeholder={isPlaceholderData}
           filters={filters}
           showFolder
           overlays={overlays}

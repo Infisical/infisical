@@ -39,6 +39,7 @@ import { formatDateTime } from "../../access/roles";
 import { failed, saved } from "../../access/toast";
 import { AccessRestricted, ListToolbar, orgPermission, RESTRICTED } from "../../access/ui";
 import { usePageSize } from "../../components/use-page-size";
+import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
 
 const PAGE_SIZES = [10, 20, 50, 100];
@@ -130,12 +131,13 @@ const McpConnections = ({ organization }: { organization: Organization }) => {
   const debounced = useDebounced(search.trim());
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = usePageSize("mcpConnectionsTable", 10);
-  const { data, isPending, error, refetch } = adapter.useMcpConnections({
+  const { data, isPending, error, refetch, isPlaceholderData } = adapter.useMcpConnections({
     orgId: organization.id,
     offset: (page - 1) * perPage,
     limit: perPage,
     search: debounced || undefined
   });
+  const searchPending = useSearchPending(debounced, isPlaceholderData);
   const revoke = adapter.useRevokeMcpConnection();
   const [revoking, setRevoking] = useState<TMcpConnection>();
   const [confirming, setConfirming] = useState(false);
@@ -189,6 +191,7 @@ const McpConnections = ({ organization }: { organization: Organization }) => {
         rows={rows}
         columns={connectionColumns}
         loading={isPending}
+        refreshing={searchPending.results}
         stackBelow={640}
         getRowId={(row) => row.id}
         rowLabel={(row) => `${row.clientName}, ${memberName(row.user)}`}
@@ -244,6 +247,7 @@ const McpConnections = ({ organization }: { organization: Organization }) => {
           total > 0 || searching ? (
             <ListToolbar
               search={search}
+              pending={searchPending.search}
               onSearch={(value) => {
                 setSearch(value);
                 setPage(1);

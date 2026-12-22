@@ -191,6 +191,7 @@ export const ServicesTable = ({
   services,
   canManage,
   loading,
+  refreshing,
   sort,
   onSortChange,
   empty,
@@ -205,6 +206,7 @@ export const ServicesTable = ({
   services: readonly TListedService[];
   canManage: boolean;
   loading: boolean;
+  refreshing?: boolean;
   sort: { columnId: string; direction: "asc" | "desc" };
   onSortChange: (sort: { columnId: string; direction: "asc" | "desc" }) => void;
   empty: ReactNode;
@@ -295,6 +297,7 @@ export const ServicesTable = ({
         rows={services}
         columns={columns}
         loading={loading}
+        refreshing={refreshing}
         getRowId={(service) => service.id}
         rowLabel={(service) => service.name}
         rowActions={rowActions}
