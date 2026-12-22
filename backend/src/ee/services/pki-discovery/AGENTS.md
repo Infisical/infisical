@@ -26,13 +26,16 @@ Invariants for `pki-discovery-*` and `pki-installation-*` that the code doesn't 
   `runsOn: { kind: "gateway" }` scans through `resolveScanConnection` and `runGatewayScan`; a `runsOn: { kind: "backend" }`
   type (ACM) calls the cloud API itself, and the service never checks gateways for it and refuses a job gateway.
 - `countTargets` counts a run's targets: each entry of a connection's `scannedTargets`, or one for a connection without
-  them. `targetsScannedCount` is the total, `targetsFailedCount` the ones that couldn't be read. A scan is Failed only when
+  them. `targetsScannedCount` is the total, `targetsFailedCount` the ones not read completely: marked `failed` or
+  `partial`, or a connection with a `failure` or `isReadInPart`. Something is read in part when it was denied, failed or was
+  cut off by a limit, so a later scan could do better. A certificate no scan can add (withheld by AWS, a duplicate serial
+  number, deleted from the inventory, unparsable) doesn't count, or the wait below would never start. A scan is Failed only when
   every connection returns a `failure`. A type returns one when it
   read nothing of the connection, or when it dropped what it read because the job changed during the scan, and puts
   partial problems in `issues` or `placedIssues`. ACM drops per region: a region read while the job changed is recorded
   in `scannedTargets` as `ignored`, never `complete`, and the connection fails when none of its regions was saved and at
-  least one was ignored. Never complete a scan that saved nothing because the job changed: a completed scan with no failed
-  target refuses manual scans for 24 hours. A type whose
+  least one was ignored. Never complete a scan that saved nothing because the job changed: a completed scan that read every
+  target completely refuses manual scans for 24 hours. A type whose
   problems happen per place (ACM's regions) returns them as `placedIssues`, which `buildHostScanMessage` merges into
   one line per reason across places and connections; `issues` lines are shown as they are.
 - A worker that dies leaves its job Pending or Running, so never decide on `lastScanStatus` alone. A scan is in flight only
@@ -45,13 +48,17 @@ Invariants for `pki-discovery-*` and `pki-installation-*` that the code doesn't 
   that can throw inside its `try`, and let an executor throw a `BadRequestError` a user can read rather than record a
   failure itself. It makes the run's ID before the run starts, so `failScanRun` finds a run whose start committed but whose
   reply was lost.
-- Run scan may take over the job's own Pending claim once no queue job is left to run it (`$findAbandonedClaim`,
-  `abandonedClaimAt`). That lookup rebuilds the queue job's ID from the claim, so `queuePkiDiscoveryScan` must keep naming
-  it with `claimedScanJobId`.
+- `$findScansInFlight` is the one answer to which scans of a project are in flight, for scan-state, the job responses and
+  Run scan. It leaves out an abandoned claim: a Pending job nothing has written to for a minute, with no queue job left to
+  run it. `claimScanSlot` takes those as proof and checks them again under its lock. Any doubt (the queue can't be read, or
+  the claim never had a time) counts as in flight.
+- `hasQueuedScan` finds a scan's queue job by its ID, so every such ID must keep starting with `scanJobIdPrefix`. The
+  previous release ends it with the time it added the job and claims without writing `lastScanQueuedAt`, so neither the
+  exact ID nor that column shows its claims; the ID prefix and `updatedAt` do.
 - When a job last scanned comes from its history (`findScanTimes`, `findDueForScan`), never from the job's `lastScannedAt`
   column: the previous release writes a failed scan's time there. The column is still written for a rollback.
 - `manualScanWait` is the only owner of the 24-hour wait between manual scans, for Run scan and for
-  `manualScanAvailableInSeconds`. Only a completed scan with no failed target starts it. The scheduler uses the last
+  `manualScanAvailableInSeconds`. Only a completed scan with `targetsFailedCount` 0 starts it. The scheduler uses the last
   completed scan, whatever it missed.
 - Everything a create, update or delete response needs is loaded before the write (`$loadJobContext`), and
   `$toJobResponse` is synchronous, so a saved request is never reported as failed.
