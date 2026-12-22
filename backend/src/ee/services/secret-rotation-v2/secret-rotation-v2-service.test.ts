@@ -768,7 +768,9 @@ describe("moving a rotation to another folder", () => {
     overwriteDestination: false
   };
 
-  const createMoveService = ({ destinationSecrets = [] }: { destinationSecrets?: { key: string; tags: [] }[] } = {}) => {
+  const createMoveService = ({
+    destinationSecrets = []
+  }: { destinationSecrets?: { key: string; tags: [] }[] } = {}) => {
     const { deps } = createService({ storedStatus: SecretRotationStatus.Success });
     const moveTx = { name: "move-transaction" };
     const moveDeps = {
