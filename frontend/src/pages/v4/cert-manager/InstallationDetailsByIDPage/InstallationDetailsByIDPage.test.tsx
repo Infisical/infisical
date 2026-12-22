@@ -152,3 +152,11 @@ it("shows the type of an installation outside AWS, which is never unattached", (
   expect(host.textContent).toContain("TypeTLS endpoint");
   expect(host.textContent).not.toContain("Unattached");
 });
+
+it.each([undefined, "unknown"])("shows no service for an AWS resource saved with %s", (service) => {
+  show(PkiInstallationLocationType.Cloud, {
+    kind: PkiCloudLocationKind.AwsResource,
+    awsService: service
+  });
+  expect(host.textContent).toContain("TypeAWS resourceService-ARN");
+});

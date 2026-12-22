@@ -84,8 +84,13 @@ const AWS_SERVICE_LABELS: Record<string, string> = {
   amplify: "Amplify"
 };
 
+// What a scan saves when it can't read the service from the resource's ARN.
+const UNREADABLE_AWS_SERVICE = "unknown";
+
 export const awsServiceLabel = (service?: string) =>
-  service ? (AWS_SERVICE_LABELS[service] ?? service) : undefined;
+  service && service !== UNREADABLE_AWS_SERVICE
+    ? (AWS_SERVICE_LABELS[service] ?? service)
+    : undefined;
 
 const AWS_RESOURCE_TYPE_LABELS: Record<string, string> = {
   elasticloadbalancing: "Load Balancer",
@@ -276,6 +281,16 @@ export const DiscoveryTypeLabel = ({
     </NameLine>
   );
 
+/** Two labels can read the same, so each key also counts which occurrence it is. */
+export const keyedLabels = (labels: readonly string[]) => {
+  const seen = new Map<string, number>();
+  return labels.map((label) => {
+    const occurrence = (seen.get(label) ?? 0) + 1;
+    seen.set(label, occurrence);
+    return { label, key: `${label}#${occurrence}` };
+  });
+};
+
 export const BadgeList = ({
   items,
   total = items.length,
@@ -295,9 +310,9 @@ export const BadgeList = ({
   const unnamedCount = total - items.length;
   return (
     <Inline gap={4} align="center" wrap={wrap}>
-      {items.slice(0, max).map((item) => (
-        <Badge key={item} tone="soft" mono={mono} title={item} collapse={!wrap}>
-          {item}
+      {keyedLabels(items.slice(0, max)).map(({ label, key }) => (
+        <Badge key={key} tone="soft" mono={mono} title={label} collapse={!wrap}>
+          {label}
         </Badge>
       ))}
       {hiddenCount > 0 && (

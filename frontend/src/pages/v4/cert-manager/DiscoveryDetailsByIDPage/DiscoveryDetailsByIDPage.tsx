@@ -54,6 +54,7 @@ import {
   installationCertificateColumn,
   installationName,
   installationTypeColumn,
+  keyedLabels,
   parsePorts,
   ScanStatusBadge,
   timestamp,
@@ -180,16 +181,12 @@ const ScannedTargetsCount = ({ scan }: { scan: TPkiDiscoveryScan }) => {
   const hidden =
     (scan.scannedTargetsCount ?? targets.length) -
     Math.min(targets.length, MAX_LISTED_REGION_PAIRS);
-  const seen = new Map<string, number>();
-  const lines = targets
-    .slice(0, MAX_LISTED_REGION_PAIRS)
-    .sort((a, b) => a.connectionName.localeCompare(b.connectionName))
-    .map((target) => {
-      const label = scannedTargetLabel(target);
-      const occurrence = (seen.get(label) ?? 0) + 1;
-      seen.set(label, occurrence);
-      return { label, key: `${label}#${occurrence}` };
-    });
+  const lines = keyedLabels(
+    targets
+      .slice(0, MAX_LISTED_REGION_PAIRS)
+      .sort((a, b) => a.connectionName.localeCompare(b.connectionName))
+      .map(scannedTargetLabel)
+  );
   return (
     <Tooltip
       content={

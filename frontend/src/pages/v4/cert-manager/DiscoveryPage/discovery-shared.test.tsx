@@ -80,6 +80,7 @@ describe("the type of an installation", () => {
     ["API Gateway", awsResource("apigateway")],
     ["workspaces-web", awsResource("workspaces-web")],
     ["AWS resource", awsResource()],
+    ["AWS resource", awsResource("unknown")],
     ["TLS endpoint", installation(PkiInstallationLocationType.Network)],
     ["File", installation(PkiInstallationLocationType.Filesystem)],
     ["Keystore", installation(PkiInstallationLocationType.Keystore)],
@@ -106,6 +107,15 @@ describe("the Unattached badge", () => {
     render(<UnattachedBadge installation={row} />);
     expect(host.textContent).toBe("");
   });
+});
+
+it("keeps badges with the same text apart, such as two deleted connections", () => {
+  const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const items = ["Deleted connection", "Deleted connection"];
+  render(<BadgeList items={items} max={3} />);
+  expect(host.textContent).toBe(items.join(""));
+  expect(consoleError).not.toHaveBeenCalled();
+  consoleError.mockRestore();
 });
 
 describe("a badge list that got only some of its items", () => {
