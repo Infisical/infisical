@@ -292,20 +292,28 @@ export function CopySecretsTree({
   const previewSecrets =
     showChangesFilter && previewFilter === "changes" ? changedSecrets : scopedSecrets;
   const query = search.trim().toLocaleLowerCase();
-  const filteredSecrets = query
-    ? previewSecrets.filter(
-        ({ name, path }) =>
-          name.toLocaleLowerCase().includes(query) || path.toLocaleLowerCase().includes(query)
-      )
-    : previewSecrets;
-  const scopedFolders = folders.filter(
-    ({ path }) => getRelativeCopyPath(path, sourcePath) !== null
+  const filteredSecrets = useMemo(
+    () =>
+      query
+        ? previewSecrets.filter(
+            ({ name, path }) =>
+              name.toLocaleLowerCase().includes(query) || path.toLocaleLowerCase().includes(query)
+          )
+        : previewSecrets,
+    [previewSecrets, query]
   );
-  const previewFolders = scopedFolders.filter(
-    (folder) => !showChangesFilter || previewFilter === "all" || folder.previewStatus
+  const scopedFolders = useMemo(
+    () => folders.filter(({ path }) => getRelativeCopyPath(path, sourcePath) !== null),
+    [folders, sourcePath]
   );
-  const filteredFolders = previewFolders.filter(
-    ({ path }) => !query || path.toLocaleLowerCase().includes(query)
+  const filteredFolders = useMemo(
+    () =>
+      scopedFolders.filter(
+        (folder) =>
+          (!showChangesFilter || previewFilter === "all" || folder.previewStatus) &&
+          (!query || folder.path.toLocaleLowerCase().includes(query))
+      ),
+    [scopedFolders, showChangesFilter, previewFilter, query]
   );
   const { items, folderIds } = useMemo(() => {
     const counts = new Map<string, number>();
