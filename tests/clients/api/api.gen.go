@@ -259,6 +259,8 @@ const (
 
 // Defines values for TriggerAdminCronJobParamsJobName.
 const (
+	TriggerAdminCronJobParamsJobNameAgentVaultManagedMcpUsageReport               TriggerAdminCronJobParamsJobName = "agent-vault-managed-mcp-usage-report"
+	TriggerAdminCronJobParamsJobNameAgentVaultSessionLogSweep                     TriggerAdminCronJobParamsJobName = "agent-vault-session-log-sweep"
 	TriggerAdminCronJobParamsJobNameAppConnectionCredentialRotationQueueRotations TriggerAdminCronJobParamsJobName = "app-connection-credential-rotation-queue-rotations"
 	TriggerAdminCronJobParamsJobNameAuditLogStreamOutboxCleanup                   TriggerAdminCronJobParamsJobName = "audit-log-stream-outbox-cleanup"
 	TriggerAdminCronJobParamsJobNameAuditLogStreamOutboxStaleClaimSweeper         TriggerAdminCronJobParamsJobName = "audit-log-stream-outbox-stale-claim-sweeper"

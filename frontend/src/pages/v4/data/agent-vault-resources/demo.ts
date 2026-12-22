@@ -1,12 +1,15 @@
+import { useRouterState } from "@tanstack/react-router";
 import { AxiosError } from "axios";
 
 import { SIGN_IN_FIELDS } from "@app/components/agent-vault/oauthVariableForm";
+import { isManagedMcpGateway } from "@app/helpers/agentVaultMcpGateways";
 import { findVariableReferences } from "@app/helpers/agentVaultVariables";
 import {
   AGENT_VAULT_NATIVE_DEFAULT_PORTS,
   AgentVaultCredentialType,
   AgentVaultGrantTargetType,
   AgentVaultHttpMethod,
+  AgentVaultMcpGatewayHosting,
   AgentVaultMcpTransport,
   AgentVaultMemberType,
   AgentVaultOauthAuthorizationStatus,
@@ -35,6 +38,7 @@ import type {
   TAgentVaultProjectService,
   TAgentVaultMcpGateway,
   TAgentVaultProxy,
+  TAgentVaultSelfHostedMcpGateway,
   TAgentVaultService,
   TAgentVaultServiceHookInput,
   TAgentVaultSkill,
@@ -45,6 +49,7 @@ import type {
   TCreateAgentVaultHookDTO,
   TCreateAgentVaultServiceDTO,
   TCreateAgentVaultVariableDTO,
+  TListAgentVaultMcpGatewaysDTO,
   TUpdateAgentVaultHookDTO,
   TUpdateAgentVaultServiceDTO,
   TUpdateAgentVaultVariableDTO
@@ -57,6 +62,7 @@ import {
   demoGrantKey,
   demoProject,
   seedDemoProject,
+  withDemoManagedMcpGateway,
   type TDemoBundle,
   type TDemoHook,
   type TDemoProject,
@@ -949,10 +955,14 @@ const supportProxies: TAgentVaultProxy[] = [
   }
 ];
 
-const seedMcpGateways: TAgentVaultMcpGateway[] = [
+const seedMcpGateways: TAgentVaultSelfHostedMcpGateway[] = [
   {
     id: uuid("d3", 1),
     projectId: "agent-platform",
+    hosting: AgentVaultMcpGatewayHosting.SelfHosted,
+    enabled: true,
+    isAvailable: true,
+    unavailableReason: null,
     name: "mcp-prod",
     description: "MCP access for Claude and ChatGPT",
     publicUrl: "https://mcp.acme.com",
@@ -966,6 +976,10 @@ const seedMcpGateways: TAgentVaultMcpGateway[] = [
   {
     id: uuid("d3", 2),
     projectId: "agent-platform",
+    hosting: AgentVaultMcpGatewayHosting.SelfHosted,
+    enabled: true,
+    isAvailable: true,
+    unavailableReason: null,
     name: "mcp-eu",
     description: null,
     publicUrl: "https://mcp-eu.acme.com",
@@ -1118,6 +1132,26 @@ const assertMcpGatewayUrlFree = (
       `'${publicUrl}' is already used by an MCP gateway in project '${takenIn}'. Each MCP gateway needs its own public URL.`
     );
 };
+
+// Like the server, Infisical runs the managed MCP gateway, so it has no token to rotate and can't be revoked or deleted.
+const selfHostedMcpGateway = (state: State, mcpGatewayId: string, action: string) => {
+  const mcpGateway =
+    state.mcpGateways.find((seed) => seed.id === mcpGatewayId) ?? notFound("MCP gateway");
+  if (isManagedMcpGateway(mcpGateway))
+    throw refused(
+      400,
+      action === "given a token"
+        ? "The managed MCP gateway can't be given a token. Infisical runs it, so it has no token to rotate."
+        : `The managed MCP gateway can't be ${action}. Disable it instead if apps shouldn't use it.`
+    );
+  return mcpGateway;
+};
+
+const useIsManagedMcpGatewayOff = () =>
+  useRouterState({
+    select: (state) =>
+      (state.location.search as { managedMcpGateway?: unknown }).managedMcpGateway === "off"
+  });
 
 const matches = (search: string | undefined, ...texts: (string | null | undefined)[]) => {
   const term = search?.trim().toLowerCase();
@@ -1683,6 +1717,26 @@ export const demoAuthorization = (id: string, scopes = DEMO_OAUTH_SCOPES) => {
   demoAuthorizations.set(id, created);
   return created;
 };
+
+// The managed MCP gateway leads the list whatever the sort, as on the server.
+const listDemoMcpGateways = query(
+  "mcpGateways",
+  (state, projectId: string, params: TListAgentVaultMcpGatewaysDTO, isManagedOff: boolean) => {
+    const rows = withDemoManagedMcpGateway(state, projectId, isManagedOff).filter((mcpGateway) =>
+      matches(params.search, mcpGateway.name, mcpGateway.description ?? null)
+    );
+    const sorted = sortBy(
+      rows.filter((mcpGateway) => !isManagedMcpGateway(mcpGateway)),
+      (a, b) =>
+        params.orderBy === "createdAt"
+          ? (a.createdAt ?? "").localeCompare(b.createdAt ?? "")
+          : a.name.localeCompare(b.name),
+      params.orderDirection
+    );
+    const listed = [...rows.filter(isManagedMcpGateway), ...sorted];
+    return { mcpGateways: page(listed, params.limit, params.offset), totalCount: listed.length };
+  }
+);
 
 export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
   useAccessBundles: query("accessBundles", (state, _projectId: string, params = {}) => {
@@ -2601,20 +2655,8 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
     };
   }),
 
-  useMcpGateways: query("mcpGateways", (state, _projectId: string, params = {}) => {
-    const rows = state.mcpGateways.filter((mcpGateway) =>
-      matches(params.search, mcpGateway.name, mcpGateway.description ?? null)
-    );
-    const sorted = sortBy(
-      rows,
-      (a, b) =>
-        params.orderBy === "createdAt"
-          ? (a.createdAt ?? "").localeCompare(b.createdAt ?? "")
-          : a.name.localeCompare(b.name),
-      params.orderDirection
-    );
-    return { mcpGateways: page(sorted, params.limit, params.offset), totalCount: rows.length };
-  }),
+  useMcpGateways: (projectId, params = {}) =>
+    listDemoMcpGateways(projectId, params, useIsManagedMcpGatewayOff()),
   useCreateMcpGateway: mutation(
     (
       dto: { name: string; description?: string; publicUrl: string; pollInterval?: number },
@@ -2624,9 +2666,13 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
       assertMcpGatewayNameFree(state, dto.name);
       assertMcpGatewayUrlFree(state, projectId, dto.publicUrl);
       const now = new Date().toISOString();
-      const mcpGateway: TAgentVaultMcpGateway = {
+      const mcpGateway: TAgentVaultSelfHostedMcpGateway = {
         id: nextId(state, "d3"),
         projectId,
+        hosting: AgentVaultMcpGatewayHosting.SelfHosted,
+        enabled: true,
+        isAvailable: true,
+        unavailableReason: null,
         name: dto.name,
         description: dto.description ?? null,
         publicUrl: dto.publicUrl,
@@ -2646,45 +2692,83 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
       };
     }
   ),
-  useUpdateMcpGateway: mutation(
-    (
-      {
-        mcpGatewayId,
-        ...dto
-      }: {
-        mcpGatewayId: string;
-        name?: string;
-        description?: string | null;
-        publicUrl?: string;
-        pollInterval?: number;
-      },
-      state,
-      projectId
-    ) => {
-      const mcpGateway =
-        state.mcpGateways.find((seed) => seed.id === mcpGatewayId) ?? notFound("MCP gateway");
-      if (dto.name !== undefined && dto.name !== mcpGateway.name)
-        assertMcpGatewayNameFree(state, dto.name);
-      if (dto.publicUrl !== undefined && dto.publicUrl !== mcpGateway.publicUrl)
-        assertMcpGatewayUrlFree(state, projectId, dto.publicUrl, mcpGatewayId);
-      const merged = {
-        ...mcpGateway,
-        ...Object.fromEntries(Object.entries(dto).filter(([, value]) => value !== undefined)),
-        updatedAt: new Date().toISOString()
-      };
-      const updated = { ...merged, mcpUrl: `${merged.publicUrl}/mcp` };
-      return {
-        state: {
-          ...state,
-          mcpGateways: state.mcpGateways.map((seed) => (seed.id === mcpGatewayId ? updated : seed))
+  useUpdateMcpGateway: (demoProjectId) => {
+    const isManagedOff = useIsManagedMcpGatewayOff();
+    return mutation(
+      (
+        {
+          mcpGatewayId,
+          ...dto
+        }: {
+          mcpGatewayId: string;
+          name?: string;
+          description?: string | null;
+          publicUrl?: string;
+          pollInterval?: number;
+          enabled?: boolean;
         },
-        result: updated
-      };
-    }
-  ),
+        state,
+        projectId
+      ): { state: typeof state; result: TAgentVaultMcpGateway } => {
+        const mcpGateways = withDemoManagedMcpGateway(state, projectId, isManagedOff);
+        const mcpGateway =
+          mcpGateways.find((seed) => seed.id === mcpGatewayId) ?? notFound("MCP gateway");
+        const now = new Date().toISOString();
+        if (isManagedMcpGateway(mcpGateway)) {
+          if (
+            dto.name !== undefined ||
+            dto.publicUrl !== undefined ||
+            dto.pollInterval !== undefined
+          )
+            throw refused(
+              400,
+              "The managed MCP gateway's name, URL and poll interval are set by Infisical and can't be changed."
+            );
+          const enabled = dto.enabled ?? mcpGateway.enabled;
+          const updatedManaged: TAgentVaultMcpGateway = {
+            ...mcpGateway,
+            enabled,
+            isHealthy: enabled && mcpGateway.isAvailable,
+            ...(dto.description !== undefined && { description: dto.description }),
+            updatedAt: now
+          };
+          return {
+            state: {
+              ...state,
+              mcpGateways: mcpGateways.map((seed) =>
+                seed.id === mcpGatewayId ? updatedManaged : seed
+              )
+            },
+            result: updatedManaged
+          };
+        }
+        if (dto.enabled !== undefined)
+          throw refused(
+            400,
+            "Only the managed MCP gateway can be disabled. Revoke this MCP gateway's access to stop it instead."
+          );
+        if (dto.name !== undefined && dto.name !== mcpGateway.name)
+          assertMcpGatewayNameFree(state, dto.name);
+        if (dto.publicUrl !== undefined && dto.publicUrl !== mcpGateway.publicUrl)
+          assertMcpGatewayUrlFree(state, projectId, dto.publicUrl, mcpGatewayId);
+        const merged = {
+          ...mcpGateway,
+          ...Object.fromEntries(Object.entries(dto).filter(([, value]) => value !== undefined)),
+          updatedAt: now
+        };
+        const updated: TAgentVaultMcpGateway = { ...merged, mcpUrl: `${merged.publicUrl}/mcp` };
+        return {
+          state: {
+            ...state,
+            mcpGateways: mcpGateways.map((seed) => (seed.id === mcpGatewayId ? updated : seed))
+          },
+          result: updated
+        };
+      }
+    )(demoProjectId);
+  },
   useDeleteMcpGateway: mutation((mcpGatewayId: string, state) => {
-    const mcpGateway =
-      state.mcpGateways.find((seed) => seed.id === mcpGatewayId) ?? notFound("MCP gateway");
+    const mcpGateway = selfHostedMcpGateway(state, mcpGatewayId, "deleted");
     return {
       state: {
         ...state,
@@ -2694,8 +2778,7 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
     };
   }),
   useRotateMcpGatewayToken: mutation((mcpGatewayId: string, state) => {
-    const mcpGateway =
-      state.mcpGateways.find((seed) => seed.id === mcpGatewayId) ?? notFound("MCP gateway");
+    const mcpGateway = selfHostedMcpGateway(state, mcpGatewayId, "given a token");
     // Rotating ends the old token's connection, as the server clears the heartbeat.
     const rotated = { ...mcpGateway, heartbeat: null, isHealthy: false };
     return {
@@ -2710,8 +2793,7 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
     };
   }),
   useRevokeMcpGatewayAccess: mutation((mcpGatewayId: string, state) => {
-    const mcpGateway =
-      state.mcpGateways.find((seed) => seed.id === mcpGatewayId) ?? notFound("MCP gateway");
+    const mcpGateway = selfHostedMcpGateway(state, mcpGatewayId, "revoked");
     const revoked = { ...mcpGateway, heartbeat: null, isHealthy: false };
     return {
       state: {

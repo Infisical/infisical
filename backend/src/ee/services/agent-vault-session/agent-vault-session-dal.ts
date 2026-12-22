@@ -537,13 +537,14 @@ export const agentVaultSessionDALFactory = (db: TDbClient) => {
     }
   };
 
-  // Same guards and same reasoning as revokeActiveByMcpGatewayId: only the rows, and only sessions still live.
+  // Same guards and same reasoning as revokeActiveByMcpGatewayId: only the rows, and only sessions still live. Returns
+  // the revoked sessions' ids, which the managed MCP gateway is told about once the transaction commits.
   const revokeActiveByOauthClientIds = async (
     { projectId, oauthClientIds }: { projectId: string; oauthClientIds: string[] },
     revokedAt: Date,
     tx: Knex
-  ) => {
-    if (!oauthClientIds.length) return 0;
+  ): Promise<string[]> => {
+    if (!oauthClientIds.length) return [];
     try {
       const rows = (await tx(TableName.AgentVaultSession)
         .where({ projectId, source: AgentVaultSessionSource.App })
@@ -552,7 +553,7 @@ export const agentVaultSessionDALFactory = (db: TDbClient) => {
         .whereNotNull("userId")
         .whereNotNull("oauthTokenSessionId")
         .update({ revokedAt }, ["id"])) as { id: string }[];
-      return rows.length;
+      return rows.map((row) => row.id);
     } catch (error) {
       throw new DatabaseError({ error, name: "Revoke apps' agent vault sessions" });
     }

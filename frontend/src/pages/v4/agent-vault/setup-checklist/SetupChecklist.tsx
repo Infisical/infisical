@@ -31,13 +31,16 @@ type Step = {
 const proxyStepDescription = ({
   hasProxy,
   hasMcpGateway,
+  isManagedMcpGatewayOff,
   hasConnectedProxyOrMcpGateway
 }: Pick<
   TAgentVaultSetupProgress,
-  "hasProxy" | "hasMcpGateway" | "hasConnectedProxyOrMcpGateway"
+  "hasProxy" | "hasMcpGateway" | "isManagedMcpGatewayOff" | "hasConnectedProxyOrMcpGateway"
 >) => {
   if (!hasConnectedProxyOrMcpGateway && hasProxy)
     return "Waiting for your proxy to connect. Start it with its proxy token where agent traffic leaves your network.";
+  if (!hasConnectedProxyOrMcpGateway && isManagedMcpGatewayOff)
+    return "Turn on the managed MCP gateway for apps like Claude and ChatGPT, or use a proxy for agents.";
   if (!hasConnectedProxyOrMcpGateway && hasMcpGateway)
     return "Waiting for your MCP gateway to connect. Start it with its MCP gateway token.";
   return "Use a proxy for agents, or an MCP gateway for apps like Claude and ChatGPT.";
@@ -46,6 +49,7 @@ const proxyStepDescription = ({
 const setupSteps = ({
   hasProxy,
   hasMcpGateway,
+  isManagedMcpGatewayOff,
   hasConnectedProxyOrMcpGateway,
   newestBundle,
   hasService,
@@ -54,7 +58,12 @@ const setupSteps = ({
   {
     step: AgentVaultSetupStep.Proxy,
     title: "Set up a proxy or MCP gateway",
-    description: proxyStepDescription({ hasProxy, hasMcpGateway, hasConnectedProxyOrMcpGateway }),
+    description: proxyStepDescription({
+      hasProxy,
+      hasMcpGateway,
+      isManagedMcpGatewayOff,
+      hasConnectedProxyOrMcpGateway
+    }),
     isComplete: hasConnectedProxyOrMcpGateway
   },
   {

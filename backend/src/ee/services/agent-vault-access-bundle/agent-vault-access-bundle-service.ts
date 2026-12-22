@@ -132,6 +132,10 @@ import {
 import { ownerOrNullOf } from "../agent-vault/agent-vault-owner-fns";
 import { heldReachOf, serviceIdsReachedThrough, TAgentVaultServiceReach } from "../agent-vault/agent-vault-permission";
 import {
+  findTooComplexAddedPattern,
+  parseStoredResponseMasking
+} from "../agent-vault/agent-vault-response-masking-schemas";
+import {
   assertCredentialTypeSupported,
   assertServiceFieldsSupported,
   buildServiceConfig,
@@ -1792,6 +1796,14 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     const requestedHostPattern = sentFields.hostPattern ?? undefined;
     const { allowedMethods, allowedPathPrefixes, allowedTools, customHeaders, substitutions, responseMasking } =
       sentFields;
+    if (responseMasking) {
+      const stored = parseStoredResponseMasking(service.responseMasking);
+      const tooComplex = findTooComplexAddedPattern(
+        responseMasking.patterns,
+        stored && stored !== "invalid" ? stored.patterns : []
+      );
+      if (tooComplex) throw new BadRequestError({ message: tooComplex });
+    }
     const serverUrl = sentFields.serverUrl ?? undefined;
     const transport = sentFields.transport ?? undefined;
     const host = sentFields.host ?? undefined;

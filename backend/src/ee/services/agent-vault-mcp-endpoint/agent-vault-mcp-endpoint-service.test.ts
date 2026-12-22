@@ -23,7 +23,10 @@ const proxyIn = (orgId: string, overrides: Record<string, unknown> = {}) => ({
   projectId: `project-${orgId}`,
   projectName: "Payments",
   orgId,
+  rootOrgId: orgId,
   publicUrl: PUBLIC_URL,
+  hosting: "self-hosted",
+  enabled: true,
   ...overrides
 });
 
@@ -128,7 +131,7 @@ describe("authorization request", () => {
     expect(result).toMatchObject({
       organization: { id: ORG_A, name: "Acme" },
       project: { name: "Payments" },
-      mcpGateway: { name: "prod-proxy", publicUrl: PUBLIC_URL },
+      mcpGateway: { name: "prod-proxy", publicUrl: PUBLIC_URL, mcpUrl: `${PUBLIC_URL}/mcp` },
       app: { name: "Claude", host: "claude.ai", key: "claude" }
     });
   });

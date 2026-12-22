@@ -215,6 +215,9 @@ export const mockKeyStore = (): TKeyStoreFactory => {
     releaseSortedSetSlot: async (key, member) => {
       delete sortedSetStore[key]?.[member];
     },
+    evalScript: async () => {
+      throw new Error("evalScript is not supported by the e2e key store mock");
+    },
     pgIncrementBy: async () => {
       return 1;
     },
