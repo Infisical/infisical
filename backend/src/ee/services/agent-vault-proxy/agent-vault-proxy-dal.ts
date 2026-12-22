@@ -176,7 +176,8 @@ export const agentVaultProxyDALFactory = (db: TDbClient) => {
 
   // Creates an Agent Vault project's managed MCP gateway when it has none, and says whether it did. A project created,
   // or a managed row deleted, by a pod of the previous version during a rolling deploy has none, and the migration's
-  // backfill never runs again. The common case is one replica read; the insert is the backfill's, for one project.
+  // backfill never runs again. The common case is one replica read; the insert is the backfill's, for one project. Any
+  // conflict is a request at the same moment creating it first (the managed index or the name's can be hit first).
   const ensureManagedMcpGateway = async ({ projectId, name }: { projectId: string; name: string }) => {
     try {
       const existing = await db
@@ -188,7 +189,7 @@ export const agentVaultProxyDALFactory = (db: TDbClient) => {
         `INSERT INTO ?? ("projectId", "name", "type", "hosting", "enabled", "tokenVersion", "pollInterval")
          SELECT "id", ?, ?, ?, true, 0, 60 FROM ??
          WHERE "id" = ? AND "type" = ? AND "softDeletedAt" IS NULL AND "deleteAfter" IS NULL
-         ON CONFLICT ("projectId") WHERE "hosting" = 'managed' DO NOTHING
+         ON CONFLICT DO NOTHING
          RETURNING "id"`,
         [
           TableName.AgentVaultProxy,

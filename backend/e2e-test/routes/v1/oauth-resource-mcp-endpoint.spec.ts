@@ -136,6 +136,34 @@ describe("An app's sign-in to an Agent Vault MCP gateway", async () => {
     expect(rows).toHaveLength(1);
   });
 
+  test("requests at the same moment on a project that lost its managed MCP gateway all succeed, and it comes back once", async () => {
+    const inject = agentVaultRequester(jwtAuthToken, () => projectId);
+    const managedResource = `http://localhost:8080/api/agent-vault/projects/${projectId}/mcp`;
+    const signInLookup = () =>
+      testServer.inject({
+        method: "GET",
+        url: `/api/v1/agent-vault/mcp/authorization-requests?${new URLSearchParams({
+          client_id: client.clientId,
+          redirect_uri: REDIRECT_URI,
+          resource: managedResource
+        }).toString()}`,
+        headers: { authorization: `Bearer ${jwtAuthToken}` }
+      });
+
+    for (let round = 0; round < 25; round += 1) {
+      // eslint-disable-next-line no-await-in-loop
+      await testDb(TableName.AgentVaultProxy).where({ projectId, hosting: "managed" }).delete();
+      // eslint-disable-next-line no-await-in-loop
+      const answers = await Promise.all([
+        ...Array.from({ length: 12 }, () => inject("GET", "/api/v1/agent-vault/mcp-gateways")),
+        ...Array.from({ length: 12 }, signInLookup)
+      ]);
+      answers.forEach((answer) => expect(answer.statusCode, answer.payload).toBe(200));
+      // eslint-disable-next-line no-await-in-loop
+      expect(await testDb(TableName.AgentVaultProxy).where({ projectId, hosting: "managed" })).toHaveLength(1);
+    }
+  });
+
   test("the proxy routes never reach an MCP gateway", async () => {
     const inject = agentVaultRequester(jwtAuthToken, () => projectId);
     const listed = await inject("GET", "/api/v1/agent-vault/proxies");

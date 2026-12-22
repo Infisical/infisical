@@ -95,11 +95,21 @@ const memberNotConnected = (svc: TResolvedService) =>
 const callTags = (call: TMcpCallContext) =>
   `[orgId=${call.gateway.orgId}] [projectId=${call.gateway.projectId}] [mcpGatewayId=${call.gateway.id}]`;
 
-type TListOutcome = "ok" | "failed" | "login-missing" | "reconnect" | "admin-broken" | "session-ended" | "refused";
+type TListOutcome =
+  | "ok"
+  | "failed"
+  | "busy"
+  | "login-missing"
+  | "reconnect"
+  | "admin-broken"
+  | "session-ended"
+  | "refused";
 
 // What one upstream exchange says about the service, apart from a usable reply.
 const classifyExchange = (x: TMcpExchange, svc: TResolvedService): { outcome: TListOutcome; message?: string } => {
   if (x.code === EXCHANGE_CODE.sessionInvalid) return { outcome: "session-ended" };
+  // This pod had no room to ask the server, which says nothing about the server.
+  if (x.code === EXCHANGE_CODE.busy) return { outcome: "busy" };
   if (x.code === EXCHANGE_CODE.freeLimitReached || x.code === EXCHANGE_CODE.blockedInInfisical) {
     return { outcome: "refused", message: x.body };
   }
@@ -370,6 +380,7 @@ export const serveToolsList = async (
     const listings = await listAll(deps, req, usable);
     const tools: string[] = [];
     let degraded = false;
+    let skippedBusy = false;
     let bytes = 0;
     for (const listing of listings) {
       if (listing.outcome === "session-ended") {
@@ -400,6 +411,9 @@ export const serveToolsList = async (
         }
       } else if (listing.outcome === "failed") {
         degraded = true;
+      } else if (listing.outcome === "busy") {
+        degraded = true;
+        skippedBusy = true;
       } else if (listing.outcome === "reconnect") {
         // Only the server's answer says the member has to reconnect, so the app is told to ask again soon.
         degraded = true;
@@ -408,6 +422,13 @@ export const serveToolsList = async (
           `agentVaultManagedMcp: an MCP service's credential needs an admin, so its tools are left out [serviceId=${listing.svc.id}] ${callTags(call)}`
         );
       }
+    }
+    // An empty list would read as a session with no tools to an app that can't see the list is incomplete.
+    if (skippedBusy && tools.length === 0) {
+      req.log.status = 503;
+      req.log.refusal = "busy";
+      res.busy();
+      return;
     }
     if (tools.length > TOOLS_WARN_ABOVE) {
       logger.warn(

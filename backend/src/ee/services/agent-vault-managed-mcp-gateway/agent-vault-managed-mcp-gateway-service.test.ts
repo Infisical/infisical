@@ -1153,6 +1153,22 @@ describe("a server's tool listing", () => {
     expect(result.ttlMs).toBe(0);
   });
 
+  test("is answered busy, not as an empty list, when no server could be asked for want of a slot", async () => {
+    const limits = MCP_LIMITS as { orgPodCallSlots: number };
+    const share = limits.orgPodCallSlots;
+    limits.orgPodCallSlots = 0;
+    try {
+      const { send } = setup();
+      upstream.handler = (_request, sent) => jsonReply(sent.id, `{"tools":[{"name":"search"}]}`);
+      const res = await send(modernList);
+      expect(res.status).toBe(503);
+      expect(res.json.error?.message).toBe("The MCP gateway is busy. Try again in a moment.");
+      expect(upstream.requests).toHaveLength(0);
+    } finally {
+      limits.orgPodCallSlots = share;
+    }
+  }, 10_000);
+
   test("past its page cap is marked incomplete, so the app asks again soon", async () => {
     const { send } = setup();
     let page = 0;

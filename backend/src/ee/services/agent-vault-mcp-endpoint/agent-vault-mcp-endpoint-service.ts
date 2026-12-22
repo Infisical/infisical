@@ -210,13 +210,9 @@ export const agentVaultMcpEndpointServiceFactory = ({
   const $findManagedMcpGateway = async (projectId: string) => {
     const found = await agentVaultProxyDAL.findLiveManagedMcpGatewayByProjectId({ projectId });
     if (found) return found;
-    const created = await agentVaultProxyDAL.ensureManagedMcpGateway({
-      projectId,
-      name: AGENT_VAULT_MANAGED_MCP_GATEWAY_NAME
-    });
-    return created
-      ? agentVaultProxyDAL.findLiveManagedMcpGatewayByProjectId({ projectId, onPrimary: true })
-      : undefined;
+    await agentVaultProxyDAL.ensureManagedMcpGateway({ projectId, name: AGENT_VAULT_MANAGED_MCP_GATEWAY_NAME });
+    // From the primary whoever created it, since another request at the same moment may have, and no replica has it yet.
+    return agentVaultProxyDAL.findLiveManagedMcpGatewayByProjectId({ projectId, onPrimary: true });
   };
 
   const $findMcpGateway = async ({
