@@ -4,7 +4,7 @@ description: "Let apps and agents such as Claude, ChatGPT, and Claude Code use y
 ---
 
 <Info>
-  To connect an app to an MCP gateway, follow the guide for your app, such as [the Claude app](/documentation/platform/agent-vault/guides/claude) or [Claude Code](/documentation/platform/agent-vault/guides/claude-code), or the steps for [any MCP client](/documentation/platform/agent-vault/guides/apps).
+  To connect an app to an MCP gateway, follow the guide for your app, such as [the Claude app](/documentation/platform/agent-vault/guides/claude) or [Claude Code](/documentation/platform/agent-vault/guides/claude-code).
 </Info>
 
 An MCP gateway is one MCP server URL that apps such as Claude, ChatGPT, VS Code, and Codex connect to. Each member signs in to Infisical from the app, and the app can then call the tools of every [MCP service](/documentation/platform/agent-vault/mcp-servers) the member has in the project. The MCP gateway attaches each service's credential, so the app never holds it.
@@ -23,7 +23,7 @@ Every Agent Vault project has a [managed MCP gateway](#managed-mcp-gateway) that
 
 On the **MCP Gateways** page, the managed MCP gateway is the **Managed by Infisical** row. Its MCP URL works as soon as the project exists. On Infisical Cloud, the MCP URL looks like `https://app.infisical.com/api/agent-vault/projects/<project-id>/mcp`. If you self-host Infisical, the MCP URL starts with your instance's `SITE_URL`.
 
-Members copy the MCP URL by selecting **Connect an App** on the **Services** page, where the dialog picks the managed MCP gateway unless they pick another. To add it to an app, follow the guide for the app, such as [the Claude app](/documentation/platform/agent-vault/guides/claude) or [Claude Code](/documentation/platform/agent-vault/guides/claude-code), or the steps for [any MCP client](/documentation/platform/agent-vault/guides/apps).
+Members copy the MCP URL by selecting **Connect an App** on the **Services** page, where the dialog picks the managed MCP gateway unless they pick another. To add it to an app, follow the guide for the app, such as [the Claude app](/documentation/platform/agent-vault/guides/claude) or [Claude Code](/documentation/platform/agent-vault/guides/claude-code).
 
 The managed MCP gateway connects to MCP servers from Infisical's own network:
 
@@ -180,7 +180,7 @@ The response names the MCP URL and your Infisical instance:
 ```
 
 <Check>
-  Members of the project can now copy the MCP URL by selecting **Connect an App** on the **Services** page, picking the MCP gateway, and [connecting their apps](/documentation/platform/agent-vault/guides/apps).
+  Members of the project can now copy the MCP URL by selecting **Connect an App** on the **Services** page, and picking the MCP gateway. To add it to an app, they follow the guide for the app, such as [Claude Code](/documentation/platform/agent-vault/guides/claude-code).
 </Check>
 
 ### Settings
@@ -317,4 +317,4 @@ Admins also see each app connection as a session on the **Sessions** page.
   </Accordion>
 </AccordionGroup>
 
-If a member can't connect an app, the [app troubleshooting steps](/documentation/platform/agent-vault/guides/apps#troubleshooting) list each message the member can see and how to fix it.
+If a member can't connect an app, the troubleshooting section of the app's guide, such as [the Claude app](/documentation/platform/agent-vault/guides/claude#troubleshooting), lists each message the member can see and how to fix it.

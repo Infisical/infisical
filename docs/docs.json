@@ -6112,6 +6112,10 @@
   },
   "redirects": [
     {
+      "source": "/documentation/platform/agent-vault/guides/apps",
+      "destination": "/documentation/platform/agent-vault/mcp-gateways"
+    },
+    {
       "source": "/documentation/platform/agent-vault/moving-off-variables",
       "destination": "/documentation/platform/agent-vault/variables"
     },

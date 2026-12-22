@@ -42,8 +42,6 @@ export const AgentVaultGuides = ({ children }) => {
   };
 
   const LABELS = { VM: "Virtual machine" };
-  // The guide for any MCP client names no agent, so naming its example apps as agents would add them to the agent filter.
-  const CARD_LOGOS = { "/documentation/platform/agent-vault/guides/apps": ["Claude", "ChatGPT"] };
 
   const [guides, setGuides] = useState(null);
   const [docsBase, setDocsBase] = useState("");
@@ -195,7 +193,7 @@ export const AgentVaultGuides = ({ children }) => {
   const slug = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 
   const card = (guide) => {
-    const names = CARD_LOGOS[guide.href] ?? [...(guide.agents.length === 1 ? guide.agents : []), ...guide.compute];
+    const names = [...(guide.agents.length === 1 ? guide.agents : []), ...guide.compute];
     const icon = names.some((name) => LOGOS[name] || name === "VM") ? (
       <span className="ifx-avg__card-icons">{names.map((name) => <span key={name}>{chipIcon(name)}</span>)}</span>
     ) : (
