@@ -755,6 +755,68 @@ describe("ExternalKmsService.update for Azure Key Vault", () => {
     expect(ctx.fake.azureUnwrapChecks).toEqual([first, second]);
   });
 
+  test("should refuse another vault when a project started to use the key while that vault was checked", async () => {
+    // Setup
+    const ctx = setup();
+    const { created } = await createAzureKey(ctx);
+    await switchProjectTo(ctx, created.id);
+    const bytes = await ctx.storedBytes(created.id);
+    ctx.fake.onCall = async () => {
+      ctx.fake.onCall = undefined;
+      await switchProjectTo(ctx, created.id);
+    };
+
+    // Action
+    const result = ctx.service.update(created.id, {
+      provider: {
+        type: KmsProviders.Azure,
+        inputs: { vaultBaseUrl: "https://restored-vault.vault.azure.net", credential: azureCredential() }
+      }
+    });
+
+    // Assert
+    await expect(result).rejects.toThrow(
+      new StateConflictError({
+        message:
+          "A project started to use this external KMS while Infisical checked the new vault, so the vault was left unchanged. Try again."
+      })
+    );
+    expect(await ctx.storedBytes(created.id)).toEqual(bytes);
+  });
+
+  test.each<[string, (ctx: ReturnType<typeof setup>, kmsId: string) => Promise<unknown>]>([
+    ["switch a project to the key", (ctx, kmsId) => switchProjectTo(ctx, kmsId)],
+    [
+      "store the first data key of a project on the key",
+      (ctx, kmsId) => {
+        const projectId = crypto.randomUUID();
+        ctx.core.memory.platformRows.addProject(projectId, ctx.orgId, { kmsSecretManagerKeyId: kmsId });
+        return ctx.core.kmsDataKeyService.createCipherPairWithDataKey({ type: KmsDataKey.SecretManager, projectId });
+      }
+    ]
+  ])("should refuse to %s when its inputs were replaced while the data key was wrapped", async (_name, write) => {
+    // Setup
+    const ctx = setup();
+    const { created } = await createAzureKey(ctx);
+    ctx.fake.onCall = async () => {
+      ctx.fake.onCall = undefined;
+      await ctx.service.update(created.id, {
+        provider: { type: KmsProviders.Azure, inputs: { credential: azureCredential("rotated-secret") } }
+      });
+    };
+
+    // Action
+    const result = write(ctx, created.id);
+
+    // Assert
+    await expect(result).rejects.toThrow(
+      new StateConflictError({
+        message: `The external KMS with ID '${created.id}' was changed while this request was running. Retry the request.`
+      })
+    );
+    expect(await ctx.core.memory.stores.projectKeyStore.findWrappedDataKeys(created.id)).toEqual([]);
+  });
+
   test("should refuse a change that can no longer open the data key a project holds", async () => {
     // Setup
     const ctx = setup();
