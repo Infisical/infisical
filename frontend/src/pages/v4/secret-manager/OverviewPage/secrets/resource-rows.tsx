@@ -16,7 +16,8 @@ import {
   TableCell,
   TableHead,
   TableHeader,
-  TableRow
+  TableRow,
+  TableRowActions
 } from "@infisical/cipher/ui/table";
 import { StatusText } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
@@ -1060,7 +1061,43 @@ export type ImportSource = {
   ownKeys: (entry: Of<"import">) => Set<string>;
 };
 
-function ImportEnvCell({ entry, source }: { entry?: Of<"import">; source: ImportSource }) {
+type ImportRequests = NonNullable<RowContext["importRequests"]>[string];
+
+function ImportRequestsLink({
+  requests,
+  importPath
+}: {
+  requests: ImportRequests;
+  importPath: string;
+}) {
+  const label = `${requests.count} change request${requests.count === 1 ? "" : "s"} pending approval`;
+  return (
+    <Tooltip content={label}>
+      <Button
+        variant="ghost"
+        size="icon-row"
+        icon="inbox"
+        iconOnly
+        asChild
+        className={styles.importRequests}
+      >
+        <a href={requests.href} onClick={stopRowClick}>
+          {`${label} for secret import ${importPath}`}
+        </a>
+      </Button>
+    </Tooltip>
+  );
+}
+
+function ImportEnvCell({
+  entry,
+  source,
+  requests
+}: {
+  entry?: Of<"import">;
+  source: ImportSource;
+  requests?: ImportRequests;
+}) {
   if (!entry) return <StatusCell status="missing" />;
   const status = ((): FlagStatus | { count?: number; reason?: string; synced?: FlagStatus } => {
     if (source.missing(entry))
@@ -1112,12 +1149,21 @@ function ImportEnvCell({ entry, source }: { entry?: Of<"import">; source: Import
           : `${secretCount(count)} from ${sourceLabelOf(entry)}.${total !== undefined && total > count ? ` ${total - count} overridden in this folder.` : ""}`
     };
   })();
+  const content =
+    "label" in status ? (
+      <FlagText status={status} />
+    ) : (
+      <CountText count={status.count} reason={status.reason} status={status.synced} />
+    );
   return (
     <TableCell className={styles.importCell}>
-      {"label" in status ? (
-        <FlagText status={status} />
+      {requests && !entry.revoked ? (
+        <div className={styles.importStatusLine}>
+          {content}
+          <ImportRequestsLink requests={requests} importPath={entry.source.path} />
+        </div>
       ) : (
-        <CountText count={status.count} reason={status.reason} status={status.synced} />
+        content
       )}
     </TableCell>
   );
@@ -1393,15 +1439,26 @@ export function ImportRow({
             </div>
           </TableCell>
           {!ctx.single &&
-            ctx.columns.map((environment) => (
-              <ImportEnvCell
-                key={environment.value}
-                entry={entryAt(environment.value)}
-                source={source}
-              />
-            ))}
+            ctx.columns.map((environment) => {
+              const entry = entryAt(environment.value);
+              return (
+                <ImportEnvCell
+                  key={environment.value}
+                  entry={entry}
+                  source={source}
+                  requests={entry && ctx.importRequests?.[entry.id]}
+                />
+              );
+            })}
           <TableActionsCell slots={ctx.narrow ? 1 : ROW_ACTION_SLOTS} onClick={stopRowClick}>
-            {ctx.single && <RowActions lazy {...rowActions} />}
+            {ctx.single && (
+              <TableRowActions>
+                {requests && (
+                  <ImportRequestsLink requests={requests} importPath={first.source.path} />
+                )}
+                <RowActions lazy {...rowActions} />
+              </TableRowActions>
+            )}
           </TableActionsCell>
         </TableRow>
       </RowContextMenu>

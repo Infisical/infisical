@@ -1054,36 +1054,38 @@ const OverviewPageContent = () => {
   const openRequests =
     adapter.useApprovalRequests({
       projectId,
-      environment: activeEnvironment,
+      environment: single ? activeEnvironment : undefined,
       status: "open",
       limit: 100
     }).data?.approvals ?? [];
   const replicationFolderPrefix = `/${ReservedFolders.SecretReplication}`;
   const importRequests: Record<string, { count: number; href: string }> = {};
-  if (single)
-    openRequests.forEach((request) => {
-      const folderStart = request.secretPath.lastIndexOf(replicationFolderPrefix);
-      if (!request.isReplicated || folderStart < 0) return;
-      const importId = request.secretPath.slice(folderStart + replicationFolderPrefix.length);
-      importRequests[importId] = {
-        count: (importRequests[importId]?.count ?? 0) + 1,
-        href: orgHref(
-          orgId,
-          `/projects/secret-management/${projectId}/approval?${new URLSearchParams({
-            selectedTab: TabSection.SecretApprovalRequests,
-            environment: request.environment,
-            ...(path === "/" ? {} : { search: path })
-          })}`
-        )
-      };
-    });
+  openRequests.forEach((request) => {
+    const folderStart = request.secretPath.lastIndexOf(replicationFolderPrefix);
+    if (!request.isReplicated || folderStart < 0) return;
+    const importId = request.secretPath.slice(folderStart + replicationFolderPrefix.length);
+    importRequests[importId] = {
+      count: (importRequests[importId]?.count ?? 0) + 1,
+      href: orgHref(
+        orgId,
+        `/projects/secret-management/${projectId}/approval?${new URLSearchParams({
+          selectedTab: TabSection.SecretApprovalRequests,
+          environment: request.environment,
+          ...(path === "/" ? {} : { search: path })
+        })}`
+      )
+    };
+  });
   const inReview = [
     ...new Set(
       adapter
         .useApprovalRequestDetailsList(
           single
             ? openRequests
-                .filter((request) => request.secretPath === path)
+                .filter(
+                  (request) =>
+                    request.environment === activeEnvironment && request.secretPath === path
+                )
                 .map((request) => request.id)
             : []
         )
