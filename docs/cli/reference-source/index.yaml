@@ -45,3 +45,6 @@ movedAnchors:
   pam-agentic: pam-access
   pam-agentic-access: pam-access
   kmip: kms-kmip
+  kmip-systemd: kms-kmip
+  kmip-systemd-install: kms-kmip-install
+  kmip-systemd-uninstall: kms-kmip-uninstall
