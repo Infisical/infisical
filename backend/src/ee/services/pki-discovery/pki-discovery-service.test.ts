@@ -723,8 +723,7 @@ describe("the job list and job page while the replica is behind the primary", ()
     const jobsAt = (node?: unknown) => at(node).jobs ?? [];
     const findJob = async (id: string, node?: unknown) => jobsAt(node).find((row) => row.id === id);
     const findInFlightScans = vi.fn(async (_projectId: string, node: unknown) =>
-      jobsAt(node)
-        .filter(({ lastScanStatus }) => lastScanStatus === Pending || lastScanStatus === Running)
+      jobsAt(node).filter(({ lastScanStatus }) => lastScanStatus === Pending || lastScanStatus === Running)
     );
     const service = pkiDiscoveryServiceFactory({
       pkiDiscoveryConfigDAL: {

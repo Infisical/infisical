@@ -804,7 +804,9 @@ describe("the job's scan state belongs to the run named in lastScanJobId", () =>
 
     type TWorld = Awaited<ReturnType<typeof queued>>;
     const scanState = (w: TWorld) =>
-      w.service.getScanState({ projectId: "project-1", actor: w.actor } as Parameters<typeof w.service.getScanState>[0]);
+      w.service.getScanState({ projectId: "project-1", actor: w.actor } as Parameters<
+        typeof w.service.getScanState
+      >[0]);
     // What origin/main's claimScanSlot and queuePkiDiscoveryScan write: the status alone, and a job ID with the time the
     // job was added.
     const previousReleaseClaims = (w: TWorld) =>
