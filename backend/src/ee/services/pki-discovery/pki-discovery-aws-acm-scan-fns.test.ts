@@ -778,7 +778,7 @@ describe("connections to one account in one run", () => {
     const first = await scanAs(CONNECTION_ID, "prod-aws", reader);
     const second = await scanAs(SECOND_CONNECTION_ID, "prod-aws-2", reader);
 
-    expect(messageOf(first)).toContain("another certificate in the inventory has the same serial number");
+    expect(messageOf(first)).toContain("Infisical already has another certificate with the same serial number");
     expect(readsBy(reader)).toEqual([`${CONNECTION_ID}:us-east-1`]);
     expect(second.scannedTargets?.[0]).toMatchObject({ status: "complete", readBy: "prod-aws" });
   });
@@ -911,7 +911,7 @@ describe("writing a region", () => {
 
     const [duplicate, notSaved, ...others] = outcome.placedIssues?.map(({ reason }) => reason) ?? [];
     expect(duplicate).toBe(
-      "Infisical couldn't add api.acme.com (7c1e3a5f), because another certificate in the inventory has the same serial number."
+      "Infisical couldn't add api.acme.com (7c1e3a5f), because Infisical already has another certificate with the same serial number."
     );
     expect(notSaved).toBe("Infisical read 1 certificate, but it could not be saved. The next scan reads it again.");
     expect(others).toEqual([]);
@@ -920,7 +920,7 @@ describe("writing a region", () => {
   test.each([
     [
       "duplicateSerial",
-      "Infisical couldn't add these certificates, because another certificate in the inventory has the same serial number as each of them: shop.example.com (0), shop.example.com (1), 2, shop.example.com (3), shop.example.com (4) and 2 more."
+      "Infisical couldn't add these certificates, because Infisical already has another certificate with the same serial number as each of them: shop.example.com (0), shop.example.com (1), 2, shop.example.com (3), shop.example.com (4) and 2 more."
     ],
     [
       "deletedFromInventory",

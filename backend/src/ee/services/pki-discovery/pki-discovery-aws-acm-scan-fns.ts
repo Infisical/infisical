@@ -408,8 +408,8 @@ const IMPORT_FAILURE_ISSUES: Record<TImportFailureKind, (certificates: string[])
   ),
   // The serial number can be held in another organization or project, so the note is the same wherever it is.
   duplicateSerial: namedIssue(
-    "Infisical couldn't add {certificate}, because another certificate in the inventory has the same serial number.",
-    "Infisical couldn't add these certificates, because another certificate in the inventory has the same serial number as each of them"
+    "Infisical couldn't add {certificate}, because Infisical already has another certificate with the same serial number.",
+    "Infisical couldn't add these certificates, because Infisical already has another certificate with the same serial number as each of them"
   ),
   deletedFromInventory: namedIssue(
     "Infisical didn't add {certificate}, because it was deleted from the inventory.",

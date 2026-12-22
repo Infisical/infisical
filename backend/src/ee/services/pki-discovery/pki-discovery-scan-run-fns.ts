@@ -101,9 +101,8 @@ type TScanRunDeps = {
 
 export const IN_FLIGHT_SCAN_STATUSES: string[] = [PkiDiscoveryScanStatus.Pending, PkiDiscoveryScanStatus.Running];
 
-// The largest job of any type is an ACM one: 100 connections in 29 regions, 24 regions at once, each reading 5,000
-// certificates at ACM's 10 requests a second, takes about 18 hours. Under a day, so the daily pass picks up a scan the
-// pass before it started and lost.
+// An ACM scan, the longest of any type, stops reading after 16 hours (ACM_READ_TIME_LIMIT_MS) and then only writes what
+// it read. Under a day, so the daily pass picks up a scan the pass before it started and lost.
 const LONGEST_SCAN_MS = 20 * 60 * 60 * 1000;
 
 // A Pending or Running scan queued at or before this is lost: its worker died before writing a result. If it is alive after

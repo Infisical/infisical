@@ -42,6 +42,8 @@ Invariants for `pki-discovery-*` and `pki-installation-*` that the code doesn't 
   while it was also queued under 20 hours ago: use `isScanInFlight` for a row in hand, and `IN_FLIGHT_SCAN_STATUSES`,
   `SCAN_QUEUED_AT` and `lostScanCutoff` in SQL. Only a claim, its release and `startScanRun` write `lastScanQueuedAt`.
   Never time a scan by `updatedAt`: every write moves it, even a gateway's deletion clearing `gatewayId`.
+- An ACM scan starts no new reads after 16 hours (`ACM_READ_TIME_LIMIT_MS`), which leaves it time to write before the
+  20-hour limit (`LONGEST_SCAN_MS`) calls it lost. Change one only with the other.
 - Never return a job or a run with its raw status: pass a job through `$toJobResponse` and a run through `settleScanRun`,
   which report a lost scan as `failed`, or the two disagree about one scan.
 - `runDiscoveryScan` (`pki-discovery-queue.ts`) owns a queued scan from its claim to its recorded outcome. Put anything new
@@ -127,7 +129,8 @@ Invariants for `pki-discovery-*` and `pki-installation-*` that the code doesn't 
   - An ARN is a place, not a certificate: a renewal or reimport puts another certificate under it. When a read returned an
     entry's body, only that body's fingerprint may link it: if the import refused the body (`duplicateSerial`, `notSaved`,
     `deletedFromInventory`), the entry links nothing in this run, not even through another connection that was denied the
-    body. Only an entry whose body no read returned falls back to the identity AWS describes. Never carry a certificate ID
+    body. A refusal is remembered by serial number and validity dates, so a matching entry anywhere in the run links
+    nothing either. Only an entry whose body no read returned falls back to the identity AWS describes. Never carry a certificate ID
     from one read to another by ARN, and never match on the installation's links.
   - That fallback (`findCertificatesByIdentity`) runs in batches against the project's live certificates, whichever way they
     got there (a discovered one first); anything but exactly one match is no match. Linking needs the serial number and both

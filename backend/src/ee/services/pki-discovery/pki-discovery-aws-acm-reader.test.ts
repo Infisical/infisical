@@ -334,6 +334,8 @@ describe("openAcmAccountSession", () => {
     };
 
     beforeEach(() => {
+      // The SDK prefers a developer's own profile over the keys below, and signs in to it with no timeout.
+      vi.stubEnv("AWS_PROFILE", undefined);
       vi.stubEnv("AWS_ACCESS_KEY_ID", "AKIA");
       vi.stubEnv("AWS_SECRET_ACCESS_KEY", "secret");
       vi.stubEnv("AWS_MAX_ATTEMPTS", "1");

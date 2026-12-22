@@ -1154,7 +1154,7 @@ describe("a certificate revoked in ACM", () => {
         expectNothingLinked(upserts());
         expect(run.certificateIds.size).toBe(0);
         expect(message).toBe(
-          "AWS Certificate Manager in us-east-1 (prod-aws): Infisical couldn't add shop.example.com (a), because another certificate in the inventory has the same serial number."
+          "AWS Certificate Manager in us-east-1 (prod-aws): Infisical couldn't add shop.example.com (a), because Infisical already has another certificate with the same serial number."
         );
       }
     );
