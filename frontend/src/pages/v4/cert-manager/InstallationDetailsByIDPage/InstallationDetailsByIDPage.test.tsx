@@ -4,25 +4,41 @@ import { createRoot, type Root } from "react-dom/client";
 import { AxiosError, AxiosHeaders } from "axios";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import {
+  PkiCloudLocationKind,
+  PkiInstallationLocationType,
+  type TPkiInstallation
+} from "@app/hooks/api/pkiDiscovery/types";
+
 import { InstallationDetailsByIDPage } from "./InstallationDetailsByIDPage";
 
-const query = vi.hoisted(() => ({ error: null as unknown, refetch: vi.fn() }));
+const query = vi.hoisted(() => ({
+  data: undefined as unknown,
+  error: null as unknown,
+  refetch: vi.fn()
+}));
 
 vi.mock("../../data/adapters", () => ({
   useV4Adapter: () => ({
     useInstallation: () => ({
-      data: undefined,
+      data: query.data,
       isPending: false,
       isFetching: false,
       error: query.error,
       refetch: query.refetch
-    })
+    }),
+    useDeleteInstallation: () => ({ mutateAsync: vi.fn() })
   })
 }));
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   useParams: () => ({ orgId: "org-1", installationId: "installation-1" })
+}));
+
+vi.mock("../../links", async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  useGo: () => ({ link: (href: string) => ({ href }) })
 }));
 
 vi.mock("../components/certificate", async (importOriginal) => ({
@@ -67,9 +83,14 @@ beforeEach(() => {
       disconnect = vi.fn();
     }
   );
+  Object.defineProperty(document, "fonts", {
+    configurable: true,
+    value: { ready: Promise.resolve(), addEventListener: vi.fn(), removeEventListener: vi.fn() }
+  });
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
+  query.data = undefined;
   query.error = null;
   query.refetch = vi.fn();
 });
@@ -98,4 +119,36 @@ it("says the installation is not found when the server hides or lacks it", () =>
   React.act(() => root.render(<InstallationDetailsByIDPage />));
   expect(host.textContent).toContain("Installation not found");
   expect(host.textContent).not.toContain("Couldn't load this installation");
+});
+
+const show = (
+  locationType: PkiInstallationLocationType,
+  locationDetails: TPkiInstallation["locationDetails"]
+) => {
+  query.data = {
+    id: "installation-1",
+    name: "api",
+    locationType,
+    locationDetails,
+    certificates: [],
+    lastSeenAt: "2026-12-18T11:43:00.000Z",
+    createdAt: "2026-12-04T10:52:00.000Z"
+  };
+  React.act(() => root.render(<InstallationDetailsByIDPage />));
+};
+
+it("shows an ACM certificate's type beside its service, and that nothing uses it", () => {
+  show(PkiInstallationLocationType.Cloud, {
+    kind: PkiCloudLocationKind.AwsAcmCertificate,
+    awsService: "acm",
+    inUse: false
+  });
+  expect(host.querySelector("header")?.textContent).toContain("Unattached");
+  expect(host.textContent).toContain("TypeACM storeServiceAWS Certificate Manager");
+});
+
+it("shows the type of an installation outside AWS, which is never unattached", () => {
+  show(PkiInstallationLocationType.Network, { fqdn: "api.acme.com", port: 443 });
+  expect(host.textContent).toContain("TypeTLS endpoint");
+  expect(host.textContent).not.toContain("Unattached");
 });

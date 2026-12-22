@@ -6,6 +6,10 @@ import { AxiosError, AxiosHeaders } from "axios";
 import { afterEach, beforeEach, expect, it, type Mock, vi } from "vitest";
 
 import type { TCertificate } from "@app/hooks/api/certificates/types";
+import {
+  PkiCloudLocationKind,
+  PkiInstallationLocationType
+} from "@app/hooks/api/pkiDiscovery/types";
 
 import {
   CertificateChain,
@@ -13,15 +17,15 @@ import {
   CertificateInstallations
 } from "./CertificateDetailsByIDPage";
 
-type MockQuery = { error: unknown; refetch: Mock };
+type MockQuery = { data?: unknown; error: unknown; refetch: Mock };
 
 const queries = vi.hoisted(() => ({
   installations: { error: null, refetch: vi.fn() } as MockQuery,
   certificate: { error: null, refetch: vi.fn() } as MockQuery
 }));
 
-const failedQuery = ({ error, refetch }: MockQuery) => ({
-  data: undefined,
+const settledQuery = ({ data, error, refetch }: MockQuery) => ({
+  data,
   isPending: false,
   isFetching: false,
   error,
@@ -30,8 +34,8 @@ const failedQuery = ({ error, refetch }: MockQuery) => ({
 
 vi.mock("../../data/adapters", () => ({
   useV4Adapter: () => ({
-    useInstallations: () => failedQuery(queries.installations),
-    useCertificate: () => failedQuery(queries.certificate)
+    useInstallations: () => settledQuery(queries.installations),
+    useCertificate: () => settledQuery(queries.certificate)
   })
 }));
 
@@ -109,6 +113,33 @@ it("shows a failed installations load with its message and retries it", () => {
   expect(host.textContent).not.toContain("Not found on any host yet");
   clickTryAgain();
   expect(queries.installations.refetch).toHaveBeenCalledTimes(1);
+});
+
+it("lists each installation's type, and marks an ACM certificate nothing uses", () => {
+  const lastSeenAt = "2026-12-18T11:43:00.000Z";
+  const arn = "arn:aws:acm:us-east-1:123456789012:certificate/7c1e3a5f";
+  queries.installations.data = {
+    installations: [
+      {
+        id: "acm",
+        name: "us-east-1:acm/api.acme.com (7c1e3a5f)",
+        locationType: PkiInstallationLocationType.Cloud,
+        locationDetails: { kind: PkiCloudLocationKind.AwsAcmCertificate, arn, inUse: false },
+        lastSeenAt
+      },
+      {
+        id: "tls",
+        name: "lb-prod-1",
+        locationType: PkiInstallationLocationType.Network,
+        locationDetails: { ipAddress: "10.0.4.12", port: 443, gatewayName: "prod-us-east" },
+        lastSeenAt
+      }
+    ]
+  };
+  render(<CertificateInstallations orgId="org-1" projectId="project-1" certificateId="cert-1" />);
+  expect(host.textContent).toContain(`ACM store, ${arn}`);
+  expect(host.textContent).toContain("TLS endpoint, 10.0.4.12:443, prod-us-east");
+  expect(host.textContent?.match(/Unattached/g)).toHaveLength(1);
 });
 
 it("shows a failed certificate load with its message and retries it", () => {

@@ -72,6 +72,11 @@ export enum PkiInstallationLocationType {
   Cloud = "cloud"
 }
 
+export enum PkiCloudLocationKind {
+  AwsAcmCertificate = "aws-acm-certificate",
+  AwsResource = "aws-resource"
+}
+
 export enum PkiInstallationType {
   Server = "server",
   LoadBalancer = "load_balancer",
@@ -141,9 +146,6 @@ export type TPkiInstallation = {
     port?: number;
     hostIdentifier?: string;
     filePath?: string;
-    keyStoreName?: string;
-    cloudProvider?: string;
-    cloudResource?: string;
     gatewayName?: string;
     hostname?: string;
     format?: PkiCertificateFileFormat;
@@ -155,6 +157,9 @@ export type TPkiInstallation = {
     clusterName?: string;
     namespace?: string;
     secretName?: string;
+    kind?: PkiCloudLocationKind;
+    /** Whether any AWS resource uses the certificate. Only an ACM certificate's own row has it. */
+    inUse?: boolean;
     accountId?: string;
     region?: string;
     arn?: string;
@@ -175,6 +180,8 @@ export type TPkiInstallation = {
   updatedAt: string;
   certificates?: TPkiInstallationCert[];
   certificatesCount?: number;
+  /** On list responses: at most 10, certificatesCount is the total. Pods of the previous release send only primaryCertName. */
+  certificateNames?: string[];
   primaryCertName?: string | null;
   discoveryName?: string | null;
 };

@@ -15,6 +15,7 @@ import { Icon } from "@infisical/cipher/ui/icon";
 import { DetailLayout, Stack } from "@infisical/cipher/ui/layout";
 import { DataList } from "@infisical/cipher/ui/list";
 import { Loader } from "@infisical/cipher/ui/loader";
+import { NameLine } from "@infisical/cipher/ui/name-line";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { RowLink } from "@infisical/cipher/ui/row-link";
@@ -50,10 +51,13 @@ import {
   DeleteDiscoveryDialog,
   DiscoveryStatusBadge,
   DiscoveryTypeLabel,
+  installationCertificateColumn,
   installationName,
+  installationTypeColumn,
   parsePorts,
   ScanStatusBadge,
   timestamp,
+  UnattachedBadge,
   useDiscoveryAccess
 } from "../DiscoveryPage/discovery-shared";
 import { DiscoveryJobSheet } from "../DiscoveryPage/job-sheet";
@@ -371,12 +375,12 @@ export const ScanRuns = ({
 
 export const FoundInstallations = ({
   orgId,
-  discoveryId,
+  discovery,
   projectId,
   scanPollMs
 }: {
   orgId: string;
-  discoveryId: string;
+  discovery: TPkiDiscovery;
   projectId: string;
   scanPollMs: number | false;
 }) => {
@@ -387,7 +391,7 @@ export const FoundInstallations = ({
     10
   );
   const installations = useV4Adapter("pkiDiscovery").useInstallations(
-    { projectId, discoveryId, offset: (page - 1) * pageSize, limit: pageSize },
+    { projectId, discoveryId: discovery.id, offset: (page - 1) * pageSize, limit: pageSize },
     { refetchInterval: scanPollMs }
   );
   const rows = installations.data?.installations ?? [];
@@ -399,33 +403,37 @@ export const FoundInstallations = ({
       header: "Name",
       primary: true,
       grow: true,
-      minWidth: 200,
+      minWidth: 152,
       text: (installation) => installationName(installation),
       render: (installation) => (
-        <RowLink
-          link={go.link(orgHref(orgId, `/cert-manager/discovery/installations/${installation.id}`))}
-        >
-          {installationName(installation)}
-        </RowLink>
+        <NameLine badges={<UnattachedBadge installation={installation} />}>
+          <RowLink
+            link={go.link(
+              orgHref(orgId, `/cert-manager/discovery/installations/${installation.id}`)
+            )}
+          >
+            {installationName(installation)}
+          </RowLink>
+        </NameLine>
       )
     },
-    {
-      id: "certificate",
-      header: "Certificate",
-      width: 200,
-      text: (installation) => installation.primaryCertName ?? "",
-      render: (installation) => installation.primaryCertName
-    },
-    {
-      id: "gateway",
-      header: "Gateway",
-      width: 140,
-      render: (installation) => installation.locationDetails.gatewayName
-    },
+    installationTypeColumn,
+    installationCertificateColumn,
+    ...(discovery.discoveryType === PkiDiscoveryType.AwsAcm
+      ? []
+      : [
+          {
+            id: "gateway",
+            header: "Gateway",
+            width: 104,
+            text: (installation) => installation.locationDetails.gatewayName ?? "",
+            render: (installation) => installation.locationDetails.gatewayName
+          } satisfies DataTableColumn<TPkiInstallation>
+        ]),
     {
       id: "seen",
       header: "Last seen",
-      width: 160,
+      width: 152,
       render: (installation) => timestamp(installation.lastSeenAt)
     }
   ];
@@ -577,7 +585,7 @@ const DiscoveryDetail = ({
         <ScanRuns discovery={discovery} projectId={projectId} scanPollMs={scanPollMs} />
         <FoundInstallations
           orgId={orgId}
-          discoveryId={discovery.id}
+          discovery={discovery}
           projectId={projectId}
           scanPollMs={scanPollMs}
         />

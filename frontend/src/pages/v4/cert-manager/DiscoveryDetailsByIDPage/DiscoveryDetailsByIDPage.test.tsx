@@ -5,7 +5,12 @@ import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { AxiosError, AxiosHeaders } from "axios";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { PkiDiscoveryType, type TPkiDiscovery } from "@app/hooks/api/pkiDiscovery/types";
+import {
+  PkiCloudLocationKind,
+  PkiDiscoveryType,
+  PkiInstallationLocationType,
+  type TPkiDiscovery
+} from "@app/hooks/api/pkiDiscovery/types";
 
 import { DiscoveryDetailsByIDPage, FoundInstallations, ScanRuns } from "./DiscoveryDetailsByIDPage";
 
@@ -14,6 +19,7 @@ const queries = vi.hoisted(() => ({
   installations: { error: null as unknown, refetch: vi.fn() },
   discovery: { data: undefined as unknown, error: null as unknown },
   total: undefined as number | undefined,
+  rows: [] as unknown[],
   offsets: [] as number[]
 }));
 
@@ -24,7 +30,8 @@ const tableQuery = (
 ) => {
   queries.offsets.push(offset);
   return {
-    data: queries.total === undefined ? undefined : { [rows]: [], totalCount: queries.total },
+    data:
+      queries.total === undefined ? undefined : { [rows]: queries.rows, totalCount: queries.total },
     isPending: false,
     isFetching: false,
     error,
@@ -119,6 +126,7 @@ beforeEach(() => {
   queries.installations = { error: null, refetch: vi.fn() };
   queries.discovery = { data: undefined, error: null };
   queries.total = undefined;
+  queries.rows = [];
   queries.offsets = [];
   vi.stubGlobal("matchMedia", () => ({
     matches: false,
@@ -163,7 +171,7 @@ it("shows a failed installations load with its message and retries it", () => {
   render(
     <FoundInstallations
       orgId="org-1"
-      discoveryId="discovery-1"
+      discovery={discovery}
       projectId="project-1"
       scanPollMs={false}
     />
@@ -175,12 +183,61 @@ it("shows a failed installations load with its message and retries it", () => {
   expect(queries.installations.refetch).toHaveBeenCalledTimes(1);
 });
 
+describe("the installations a job found", () => {
+  const headers = () => [...host.querySelectorAll("thead th")].map((head) => head.textContent);
+  const show = (discoveryType: PkiDiscoveryType, row: object) => {
+    queries.total = 1;
+    queries.rows = [
+      {
+        id: "installation-1",
+        name: "us-east-1:acm/api.acme.com (7c1e3a5f)",
+        lastSeenAt: "2026-12-18T11:43:00.000Z",
+        ...row
+      }
+    ];
+    render(
+      <FoundInstallations
+        orgId="org-1"
+        discovery={{ ...discovery, discoveryType }}
+        projectId="project-1"
+        scanPollMs={false}
+      />
+    );
+  };
+
+  it("shows an ACM certificate's type, that nothing uses it, and every certificate count", () => {
+    show(PkiDiscoveryType.AwsAcm, {
+      locationType: PkiInstallationLocationType.Cloud,
+      locationDetails: { kind: PkiCloudLocationKind.AwsAcmCertificate, inUse: false },
+      certificateNames: ["api.acme.com", "admin.acme.com"],
+      certificatesCount: 2
+    });
+    expect(headers()).toEqual(["Name", "Type", "Certificate", "Last seen"]);
+    const cells = [...host.querySelectorAll("tbody tr:first-child > *")].map(
+      (item) => item.textContent
+    );
+    expect(cells[0]).toContain("Unattached");
+    expect(cells[1]).toBe("ACM store");
+    expect(cells[2]).toBe("api.acme.com+1");
+  });
+
+  it("keeps the gateway for jobs that scan through one", () => {
+    show(PkiDiscoveryType.Network, {
+      locationType: PkiInstallationLocationType.Network,
+      locationDetails: { gatewayName: "prod-us-east" }
+    });
+    expect(headers()).toEqual(["Name", "Type", "Certificate", "Gateway", "Last seen"]);
+    expect(host.textContent).toContain("TLS endpoint");
+    expect(host.textContent).toContain("prod-us-east");
+  });
+});
+
 const tables = {
   "scan runs": () => <ScanRuns discovery={discovery} projectId="project-1" scanPollMs={false} />,
   "found installations": () => (
     <FoundInstallations
       orgId="org-1"
-      discoveryId="discovery-1"
+      discovery={discovery}
       projectId="project-1"
       scanPollMs={false}
     />

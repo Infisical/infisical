@@ -4,6 +4,7 @@ import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import { isPkiDiscoveryScanInFlight } from "@app/hooks/api/pkiDiscovery/polling";
 import {
   PkiCertificateFileFormat,
+  PkiCloudLocationKind,
   PkiDiscoveryScannedTargetStatus,
   PkiDiscoveryScanStatus,
   PkiDiscoveryType,
@@ -232,8 +233,8 @@ const discoveries = createFixtureStore<TPkiDiscovery[]>([
     {
       description: "ACM certificates in the production and staging accounts",
       lastScanMessage: ACM_SCAN_NOTE,
-      certificatesFound: 2,
-      installationsFound: 3,
+      certificatesFound: 3,
+      installationsFound: 4,
       lastScannedAt: hoursAgo(2)
     }
   ),
@@ -303,12 +304,12 @@ const scans = createFixtureStore<TPkiDiscoveryScan[]>([
     installationsRemovedCount: 1
   },
   {
-    ...scan("5b0e2c41-f1", AWS_ACM, 2, PkiDiscoveryScanStatus.Completed, [9, 2, 3], ACM_SCAN_NOTE),
+    ...scan("5b0e2c41-f1", AWS_ACM, 2, PkiDiscoveryScanStatus.Completed, [9, 3, 4], ACM_SCAN_NOTE),
     scannedTargets: acmScannedTargets,
     scannedTargetsCount: acmScannedTargets.length
   },
   {
-    ...scan("5b0e2c41-f2", AWS_ACM, 2 + 168, PkiDiscoveryScanStatus.Completed, [6, 3, 5]),
+    ...scan("5b0e2c41-f2", AWS_ACM, 2 + 168, PkiDiscoveryScanStatus.Completed, [6, 4, 6]),
     installationsRemovedCount: 2
   },
   scan("5b0e2c41-c1", WINDOWS, 0.1, PkiDiscoveryScanStatus.Running, [0, 0, 0]),
@@ -350,6 +351,7 @@ const installation = (
   extra: Partial<TPkiInstallation> = {}
 ): TPkiInstallation => {
   const certificates = extra.certificates ?? [];
+  const certificateNames = certificates.map(({ commonName }) => commonName ?? "").slice(0, 10);
   return {
     id,
     projectId,
@@ -363,7 +365,8 @@ const installation = (
     createdAt: hoursAgo(24 * 30),
     updatedAt: hoursAgo(6),
     certificatesCount: certificates.length,
-    primaryCertName: certificates[0]?.commonName ?? null,
+    certificateNames,
+    primaryCertName: certificateNames[0] ?? null,
     discoveryName: null,
     ...extra,
     certificates
@@ -380,9 +383,11 @@ const WILDCARD_SECRET = "bda8ea48-02ec-4881-b516-6d8ec2c532ff";
 const ACM_ALB = "5d7f9b1e-3a6c-4e82-9f0b-2c4e6a8d0f53";
 const ACM_API_CERT = "e2a4c6f8-0b3d-4597-a1c3-5e7f9b2d4a68";
 const ACM_PAYMENTS_CERT = "4c6e8a0b-2d5f-4719-b3e5-7a9c1e3f5b80";
+const ACM_STAGING_CERT = "8a0c2e4f-6b1d-4835-97e9-d1f3a5b7c204";
 const ALB_ARN = `arn:aws:elasticloadbalancing:us-east-1:${AWS_PROD_ACCOUNT}:loadbalancer/app/prod-edge/50dc6c495c0c9188`;
 const API_CERT_ARN = `arn:aws:acm:us-east-1:${AWS_PROD_ACCOUNT}:certificate/7c1e3a5f-9b2d-4e60-8a4c-6f1d3b5e7a92`;
 const PAYMENTS_CERT_ARN = `arn:aws:acm:us-east-1:${AWS_PROD_ACCOUNT}:certificate/2f4a6c8e-0b1d-4395-a7c9-e1b3d5f7a906`;
+const STAGING_CERT_ARN = `arn:aws:acm:us-east-1:${AWS_PROD_ACCOUNT}:certificate/b3d5f7a9-1c2e-4d60-8b4f-0a6c8e1d3f52`;
 
 const installationDiscoveries: Record<string, string[]> = {
   [LB]: [EDGE],
@@ -394,27 +399,29 @@ const installationDiscoveries: Record<string, string[]> = {
   [WILDCARD_SECRET]: [KUBERNETES],
   [ACM_ALB]: [AWS_ACM],
   [ACM_API_CERT]: [AWS_ACM],
-  [ACM_PAYMENTS_CERT]: [AWS_ACM]
+  [ACM_PAYMENTS_CERT]: [AWS_ACM],
+  [ACM_STAGING_CERT]: [AWS_ACM]
 };
 
 const acmInstallation = (
   id: string,
+  name: string,
   arn: string,
-  awsService: string,
-  type: PkiInstallationType,
-  certificates: TPkiInstallationCert[]
+  location: Pick<TPkiInstallation["locationDetails"], "kind" | "awsService" | "inUse">,
+  certificates: TPkiInstallationCert[],
+  type = PkiInstallationType.Unknown
 ) =>
   installation(
     id,
     PkiInstallationLocationType.Cloud,
     {
-      cloudProvider: "aws",
+      ...location,
       accountId: AWS_PROD_ACCOUNT,
       region: "us-east-1",
-      arn,
-      awsService
+      arn
     },
     {
+      name,
       type,
       discoveryName: "aws-acm-accounts",
       lastSeenAt: hoursAgo(2),
@@ -573,34 +580,68 @@ const installations = createFixtureStore<TPkiInstallation[]>([
       ]
     }
   ),
-  acmInstallation(ACM_ALB, ALB_ARN, "elasticloadbalancing", PkiInstallationType.LoadBalancer, [
-    cert(ACM_ALB, "0f6b2d84-1e9a-4c37-b5d2-8a3e7c1f9d06", "api.acme.dev", "4FA19C2B7E11D0E2", 84),
-    cert(
-      ACM_ALB,
-      "6c1e8a3f-4b2d-4f90-8e75-d03a9b6c2e41",
-      "payments.acme.dev",
-      "610BE4935AC7284D",
-      13
-    )
-  ]),
-  acmInstallation(ACM_API_CERT, API_CERT_ARN, "acm", PkiInstallationType.Unknown, [
-    cert(
-      ACM_API_CERT,
-      "0f6b2d84-1e9a-4c37-b5d2-8a3e7c1f9d06",
-      "api.acme.dev",
-      "4FA19C2B7E11D0E2",
-      84
-    )
-  ]),
-  acmInstallation(ACM_PAYMENTS_CERT, PAYMENTS_CERT_ARN, "acm", PkiInstallationType.Unknown, [
-    cert(
-      ACM_PAYMENTS_CERT,
-      "6c1e8a3f-4b2d-4f90-8e75-d03a9b6c2e41",
-      "payments.acme.dev",
-      "610BE4935AC7284D",
-      13
-    )
-  ])
+  acmInstallation(
+    ACM_ALB,
+    `us-east-1:app/prod-edge (${AWS_PROD_ACCOUNT})`,
+    ALB_ARN,
+    { kind: PkiCloudLocationKind.AwsResource, awsService: "elasticloadbalancing" },
+    [
+      cert(ACM_ALB, "0f6b2d84-1e9a-4c37-b5d2-8a3e7c1f9d06", "api.acme.dev", "4FA19C2B7E11D0E2", 84),
+      cert(
+        ACM_ALB,
+        "6c1e8a3f-4b2d-4f90-8e75-d03a9b6c2e41",
+        "payments.acme.dev",
+        "610BE4935AC7284D",
+        13
+      )
+    ],
+    PkiInstallationType.LoadBalancer
+  ),
+  acmInstallation(
+    ACM_API_CERT,
+    "us-east-1:acm/api.acme.dev (7c1e3a5f)",
+    API_CERT_ARN,
+    { kind: PkiCloudLocationKind.AwsAcmCertificate, awsService: "acm", inUse: true },
+    [
+      cert(
+        ACM_API_CERT,
+        "0f6b2d84-1e9a-4c37-b5d2-8a3e7c1f9d06",
+        "api.acme.dev",
+        "4FA19C2B7E11D0E2",
+        84
+      )
+    ]
+  ),
+  acmInstallation(
+    ACM_PAYMENTS_CERT,
+    "us-east-1:acm/payments.acme.dev (2f4a6c8e)",
+    PAYMENTS_CERT_ARN,
+    { kind: PkiCloudLocationKind.AwsAcmCertificate, awsService: "acm", inUse: true },
+    [
+      cert(
+        ACM_PAYMENTS_CERT,
+        "6c1e8a3f-4b2d-4f90-8e75-d03a9b6c2e41",
+        "payments.acme.dev",
+        "610BE4935AC7284D",
+        13
+      )
+    ]
+  ),
+  acmInstallation(
+    ACM_STAGING_CERT,
+    "us-east-1:acm/staging.acme.dev (b3d5f7a9)",
+    STAGING_CERT_ARN,
+    { kind: PkiCloudLocationKind.AwsAcmCertificate, awsService: "acm", inUse: false },
+    [
+      cert(
+        ACM_STAGING_CERT,
+        "e0a6c3b9-8f14-4d72-b6e5-2c9a7d0f4b83",
+        "staging.acme.dev",
+        "C37B550EA219D8F4",
+        -7
+      )
+    ]
+  )
 ]);
 
 const page = <T>(rows: T[], offset = 0, limit = 25) => rows.slice(offset, offset + limit);

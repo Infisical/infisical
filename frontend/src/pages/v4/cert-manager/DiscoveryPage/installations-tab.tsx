@@ -4,7 +4,8 @@ import { DropdownMenuItem, DropdownMenuSeparator } from "@infisical/cipher/ui/dr
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
-import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { Stack } from "@infisical/cipher/ui/layout";
+import { NameLine } from "@infisical/cipher/ui/name-line";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { RowLink } from "@infisical/cipher/ui/row-link";
@@ -23,14 +24,17 @@ import {
   DeleteInstallationDialog,
   DiscoveryTypeIcon,
   EditInstallationDialog,
+  installationCertificateColumn,
   installationDiscoveryType,
   installationName,
+  installationTypeColumn,
   KeystorePasswordDialog,
   KeystoreStatusBadge,
   passwordActionLabel,
   RESCAN_POLL_INTERVAL_MS,
   RESCAN_POLL_TIMEOUT_MS,
   timestamp,
+  UnattachedBadge,
   useDiscoveryAccess
 } from "./discovery-shared";
 import { useClampedPage } from "./use-clamped-page";
@@ -89,30 +93,32 @@ export const InstallationsTab = ({ orgId, projectId }: { orgId: string; projectI
       minWidth: 240,
       text: (installation) => installationName(installation),
       render: (installation) => (
-        <Inline gap={8} align="center" wrap={false}>
-          <DiscoveryTypeIcon type={installationDiscoveryType(installation)} />
+        <NameLine
+          media={<DiscoveryTypeIcon type={installationDiscoveryType(installation)} />}
+          badges={
+            <>
+              <KeystoreStatusBadge installation={installation} />
+              <UnattachedBadge installation={installation} />
+            </>
+          }
+        >
           <RowLink link={go.link(href(installation))}>{installationName(installation)}</RowLink>
-          <KeystoreStatusBadge installation={installation} />
-        </Inline>
+        </NameLine>
       )
     },
-    {
-      id: "certificate",
-      header: "Certificate",
-      width: 220,
-      text: (installation) => installation.primaryCertName ?? "",
-      render: (installation) => installation.primaryCertName
-    },
+    installationTypeColumn,
+    { ...installationCertificateColumn, width: 192 },
     {
       id: "gateway",
       header: "Gateway",
-      width: 160,
+      width: 120,
+      text: (installation) => installation.locationDetails.gatewayName ?? "",
       render: (installation) => installation.locationDetails.gatewayName
     },
     {
       id: "certs",
       header: "Certs",
-      width: 80,
+      width: 64,
       align: "end",
       render: (installation) =>
         installation.certificatesCount ?? installation.certificates?.length ?? 0
@@ -120,7 +126,7 @@ export const InstallationsTab = ({ orgId, projectId }: { orgId: string; projectI
     {
       id: "seen",
       header: "Last seen",
-      width: 160,
+      width: 152,
       render: (installation) => timestamp(installation.lastSeenAt)
     }
   ];

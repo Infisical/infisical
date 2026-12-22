@@ -2,12 +2,19 @@
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import {
+  PkiCloudLocationKind,
+  PkiInstallationLocationType,
+  type TPkiInstallation
+} from "@app/hooks/api/pkiDiscovery/types";
 
 import { InstallationsTab } from "./installations-tab";
 
 const state = vi.hoisted(() => ({
   total: undefined as number | undefined,
+  rows: [] as unknown[],
   offsets: [] as number[]
 }));
 
@@ -17,7 +24,9 @@ vi.mock("../../data/adapters", () => ({
       state.offsets.push(offset);
       return {
         data:
-          state.total === undefined ? undefined : { installations: [], totalCount: state.total },
+          state.total === undefined
+            ? undefined
+            : { installations: state.rows, totalCount: state.total },
         isPending: false,
         isFetching: false,
         error: state.total === undefined ? new Error("Network Error") : null,
@@ -67,6 +76,7 @@ beforeEach(() => {
   document.body.append(host);
   root = createRoot(host);
   state.offsets = [];
+  state.rows = [];
 });
 afterEach(() => {
   React.act(() => root.unmount());
@@ -103,4 +113,98 @@ it("stays on the page when it fails to load", () => {
   openPageTwo();
   renderWithTotal(undefined);
   expect(state.offsets.at(-1)).toBe(25);
+});
+
+const awsRow = (extra: Partial<TPkiInstallation>) =>
+  ({
+    id: "installation-1",
+    name: "us-east-1:app/api-alb (798924783693)",
+    locationType: PkiInstallationLocationType.Cloud,
+    locationDetails: {
+      kind: PkiCloudLocationKind.AwsResource,
+      awsService: "elasticloadbalancing"
+    },
+    lastSeenAt: "2026-12-18T11:43:00.000Z",
+    ...extra
+  }) as TPkiInstallation;
+
+const showRow = (extra: Partial<TPkiInstallation>) => {
+  state.rows = [awsRow(extra)];
+  renderWithTotal(1);
+};
+const cell = (header: string) => {
+  const index = [...host.querySelectorAll("thead th")].findIndex((head) =>
+    head.textContent?.startsWith(header)
+  );
+  expect(index, `Missing the ${header} column`).toBeGreaterThan(-1);
+  return host.querySelectorAll<HTMLElement>("tbody tr:first-child > *")[index];
+};
+
+it("shows what each installation is", () => {
+  showRow({});
+  expect(cell("Type").textContent).toBe("Load Balancer");
+  expect(cell("Name").textContent).not.toContain("Unattached");
+});
+
+it("marks an ACM certificate nothing uses beside its name", () => {
+  showRow({
+    locationDetails: { kind: PkiCloudLocationKind.AwsAcmCertificate, inUse: false }
+  });
+  expect(cell("Type").textContent).toBe("ACM store");
+  expect(cell("Name").textContent).toContain("Unattached");
+});
+
+describe("the certificates of an installation", () => {
+  const names = (count: number) =>
+    Array.from({ length: count }, (_, index) => `app-${index + 1}.acme.com`);
+
+  it.each([
+    { certificates: "one", certificateNames: names(1), count: 1, shown: "app-1.acme.com" },
+    {
+      certificates: "two",
+      certificateNames: names(2),
+      count: 2,
+      shown: "app-1.acme.com+1",
+      hover: "app-1.acme.com, app-2.acme.com"
+    },
+    {
+      certificates: "two with the same name",
+      certificateNames: ["api.acme.com", "api.acme.com"],
+      count: 2,
+      shown: "api.acme.com+1",
+      hover: "api.acme.com, api.acme.com"
+    },
+    {
+      certificates: "twelve, of which the server names ten",
+      certificateNames: names(10),
+      count: 12,
+      shown: "app-1.acme.com+11",
+      hover: `${names(10).join(", ")}, and 2 more`
+    }
+  ])("reads right for $certificates", async ({ certificateNames, count, shown, hover }) => {
+    showRow({ certificateNames, certificatesCount: count });
+    expect(cell("Certificate").textContent).toBe(shown);
+    if (!hover) return;
+    const chip = [...cell("Certificate").querySelectorAll<HTMLElement>("[data-slot=badge]")].at(
+      -1
+    )!;
+    // jsdom has no layout: without this attribute the row's link covers the chip and takes the hover.
+    expect(chip.hasAttribute("data-row-interactive")).toBe(true);
+    React.act(() => {
+      chip.dispatchEvent(new MouseEvent("pointermove", { bubbles: true }));
+    });
+    await vi.waitFor(() =>
+      expect(document.querySelector('[role="tooltip"]')?.textContent).toBe(hover)
+    );
+  });
+
+  it("is as empty as any other empty cell when there are none", () => {
+    showRow({ certificateNames: [], certificatesCount: 0 });
+    expect(cell("Certificate").textContent).toBe(cell("Gateway").textContent);
+  });
+
+  it("still names the first one when the server is a release behind", () => {
+    showRow({ primaryCertName: "api.acme.com", certificatesCount: 2 });
+    expect(cell("Certificate").textContent).toBe("api.acme.com+1");
+  });
 });

@@ -844,7 +844,8 @@ const JobSheet = ({
         {
           title: "Regions",
           aside: stepAside(
-            "Every issued, expired or inactive ACM certificate is imported, up to 5,000 per region, with the load balancers, CloudFront distributions and other resources that use it. A FIPS instance skips regions where ACM has no FIPS endpoint.",
+            "Every issued, expired, inactive or revoked ACM certificate is imported, up to 5,000 per region, with the load balancers, CloudFront distributions and other resources that use it. A FIPS instance skips regions where ACM has no FIPS endpoint.",
+            "Certificates revoked in ACM show as Revoked. Certificates issued by Infisical keep Infisical's own status.",
             "A region a connection can't read is skipped and listed in the scan. After a complete read of a region, installations no longer in AWS are removed. Their certificates stay in your inventory."
           ),
           validate: check("regions"),

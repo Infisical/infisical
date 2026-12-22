@@ -13,6 +13,7 @@ import {
 } from "@infisical/cipher/ui/alert-dialog";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
+import type { DataTableColumn } from "@infisical/cipher/ui/data-table";
 import {
   Dialog,
   DialogContent,
@@ -38,6 +39,7 @@ import {
 import { PKI_DISCOVERY_TYPE_MAP } from "@app/helpers/pkiDiscovery";
 import {
   PkiCertificateFileFormat,
+  PkiCloudLocationKind,
   PkiDiscoveryScanStatus,
   PkiDiscoveryType,
   PkiInstallationLocationType,
@@ -84,6 +86,29 @@ const AWS_SERVICE_LABELS: Record<string, string> = {
 
 export const awsServiceLabel = (service?: string) =>
   service ? (AWS_SERVICE_LABELS[service] ?? service) : undefined;
+
+const AWS_RESOURCE_TYPE_LABELS: Record<string, string> = {
+  elasticloadbalancing: "Load Balancer",
+  cloudfront: "CDN"
+};
+
+const LOCATION_TYPE_LABELS: Record<
+  Exclude<PkiInstallationLocationType, PkiInstallationLocationType.Cloud>,
+  string
+> = {
+  [PkiInstallationLocationType.Network]: "TLS endpoint",
+  [PkiInstallationLocationType.Filesystem]: "File",
+  [PkiInstallationLocationType.Keystore]: "Keystore",
+  [PkiInstallationLocationType.OsStore]: "Windows certificate store",
+  [PkiInstallationLocationType.KubernetesSecret]: "Kubernetes secret"
+};
+
+export const installationTypeLabel = ({ locationType, locationDetails }: TPkiInstallation) => {
+  if (locationType !== PkiInstallationLocationType.Cloud) return LOCATION_TYPE_LABELS[locationType];
+  const { kind, awsService = "" } = locationDetails;
+  if (kind === PkiCloudLocationKind.AwsAcmCertificate) return "ACM store";
+  return AWS_RESOURCE_TYPE_LABELS[awsService] ?? awsServiceLabel(awsService) ?? "AWS resource";
+};
 
 export const installationDiscoveryType = (installation: TPkiInstallation) => {
   if (isCloudInstallation(installation)) return PkiDiscoveryType.AwsAcm;
@@ -214,6 +239,19 @@ export const KeystoreStatusBadge = ({ installation }: { installation: TPkiInstal
   }
 };
 
+export const UnattachedBadge = ({
+  installation,
+  size
+}: {
+  installation: TPkiInstallation;
+  size?: "control-sm";
+}) =>
+  installation.locationDetails.inUse === false ? (
+    <Badge tone="warn" size={size} reason="No AWS resource uses this certificate.">
+      Unattached
+    </Badge>
+  ) : null;
+
 export const DiscoveryTypeIcon = ({ type }: { type: PkiDiscoveryType }) => {
   const { name, image } = PKI_DISCOVERY_TYPE_MAP[type];
   return image ? <ProviderIcon icon={image} alt={name} size="sm" /> : <Icon name="globe" />;
@@ -240,17 +278,21 @@ export const DiscoveryTypeLabel = ({
 
 export const BadgeList = ({
   items,
+  total = items.length,
   max = 2,
   mono,
   wrap = false
 }: {
   items: readonly string[];
+  /** How many there are when items holds only the first of them. */
+  total?: number;
   max?: number;
   mono?: boolean;
   wrap?: boolean;
 }) => {
   if (!items.length) return <span>-</span>;
-  const hiddenCount = items.length - max;
+  const hiddenCount = total - Math.min(items.length, max);
+  const unnamedCount = total - items.length;
   return (
     <Inline gap={4} align="center" wrap={wrap}>
       {items.slice(0, max).map((item) => (
@@ -259,12 +301,37 @@ export const BadgeList = ({
         </Badge>
       ))}
       {hiddenCount > 0 && (
-        <Tooltip content={items.join(", ")}>
+        <Tooltip
+          content={[...items, ...(unnamedCount > 0 ? [`and ${unnamedCount} more`] : [])].join(", ")}
+        >
           <Badge tone="outline" data-row-interactive>{`+${hiddenCount}`}</Badge>
         </Tooltip>
       )}
     </Inline>
   );
+};
+
+export const installationTypeColumn: DataTableColumn<TPkiInstallation> = {
+  id: "type",
+  header: "Type",
+  width: 136,
+  text: installationTypeLabel
+};
+
+const certificateNamesOf = ({ certificateNames, primaryCertName }: TPkiInstallation) =>
+  certificateNames ?? (primaryCertName ? [primaryCertName] : []);
+
+export const installationCertificateColumn: DataTableColumn<TPkiInstallation> = {
+  id: "certificate",
+  header: "Certificate",
+  width: 160,
+  text: (installation) => certificateNamesOf(installation)[0] ?? "",
+  render: (installation) => {
+    const names = certificateNamesOf(installation);
+    return names.length ? (
+      <BadgeList items={names} total={installation.certificatesCount} max={1} />
+    ) : null;
+  }
 };
 
 export const DeleteDiscoveryDialog = ({

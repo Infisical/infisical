@@ -80,7 +80,9 @@ import { RenewCertificateSheet } from "../components/certificate-requests/renew-
 import {
   DiscoveryTypeIcon,
   endpointOf as discoveryEndpointOf,
-  isCloudInstallation
+  installationTypeLabel,
+  isCloudInstallation,
+  UnattachedBadge
 } from "../DiscoveryPage/discovery-shared";
 import { CertificateMetadataCard } from "./certificate-metadata";
 import { CertificateSyncsDialog } from "./certificate-syncs";
@@ -233,7 +235,12 @@ export const CertificateInstallations = ({
             )
           }
           title={host.name ?? endpointOf(host)}
-          description={[endpointOf(host), host.locationDetails.gatewayName]
+          badge={<UnattachedBadge installation={host} />}
+          description={[
+            installationTypeLabel(host),
+            host.locationDetails.arn ?? endpointOf(host),
+            host.locationDetails.gatewayName
+          ]
             .filter(Boolean)
             .join(", ")}
           meta={`Seen ${formatDistanceToNow(new Date(host.lastSeenAt), { addSuffix: true })}`}

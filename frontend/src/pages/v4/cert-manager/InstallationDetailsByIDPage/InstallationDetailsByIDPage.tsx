@@ -48,6 +48,7 @@ import {
   canSetKeystorePassword,
   DeleteInstallationDialog,
   installationName,
+  installationTypeLabel,
   isCloudInstallation,
   isHostFileInstallation,
   isKubernetesSecretInstallation,
@@ -59,6 +60,7 @@ import {
   RESCAN_POLL_TIMEOUT_MS,
   storePath,
   timestamp,
+  UnattachedBadge,
   useDiscoveryAccess
 } from "../DiscoveryPage/discovery-shared";
 
@@ -77,19 +79,24 @@ const detailItems = (installation: TPkiInstallation) => {
   const isStore = isStoreInstallation(installation);
   const isKubernetesSecret = isKubernetesSecretInstallation(installation);
   const isCloud = isCloudInstallation(installation);
-  const items: (readonly [string, React.ReactNode])[] = [["Name", installation.name || dash]];
+  const items: (readonly [string, React.ReactNode])[] = [
+    ["Name", installation.name || dash],
+    [
+      "Type",
+      <Badge key="type" tone="soft">
+        {installationTypeLabel(installation)}
+      </Badge>
+    ]
+  ];
   if (isCloud)
     items.push(
+      ["Service", awsServiceLabel(locationDetails.awsService) ?? dash],
+      ["ARN", locationDetails.arn ? <code key="arn">{locationDetails.arn}</code> : dash],
       [
         "Account",
         locationDetails.accountId ? <code key="account">{locationDetails.accountId}</code> : dash
       ],
-      [
-        "Region",
-        locationDetails.region ? <code key="region">{locationDetails.region}</code> : dash
-      ],
-      ["Service", awsServiceLabel(locationDetails.awsService) ?? dash],
-      ["ARN", locationDetails.arn ? <code key="arn">{locationDetails.arn}</code> : dash]
+      ["Region", locationDetails.region ? <code key="region">{locationDetails.region}</code> : dash]
     );
   if (isKubernetesSecret)
     items.push(
@@ -243,6 +250,7 @@ const InstallationDetail = ({
       <PageHeader
         breadcrumb={[{ label: "Installations", link: go.link(listHref) }]}
         title={installationName(installation)}
+        badges={<UnattachedBadge installation={installation} size="control-sm" />}
         actions={
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
