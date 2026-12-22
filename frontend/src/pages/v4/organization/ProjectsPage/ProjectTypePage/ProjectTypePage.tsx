@@ -955,7 +955,7 @@ const TemplateField = ({
     {},
     { enabled: canRead && licensed && isSecretManager }
   );
-  // Only Secrets Management has project templates; other products keep their legacy ones.
+  // Templates v2 are Secrets Management only; other products create projects from v1 templates.
   const { data: legacyTemplates = [] } = productSettings.useProjectTemplates({
     enabled: canRead && licensed && !isSecretManager
   });

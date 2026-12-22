@@ -10,6 +10,7 @@ import {
   useGetOrganizationGroups
 } from "@app/hooks/api/organization/queries";
 import {
+  useCreateProjectTemplate,
   useDeleteProjectTemplate,
   useListProjectTemplates,
   useUpdateProjectTemplate
@@ -31,6 +32,7 @@ import type { ProductSettingsAdapter } from "./contract";
 export const productSettingsLive: ProductSettingsAdapter = {
   useSubscription: (orgId) => useGetOrgSubscription({ orgID: orgId }),
   useProjectTemplates: useListProjectTemplates,
+  useCreateProjectTemplate,
   useUpdateProjectTemplate,
   useDeleteProjectTemplate,
   useProjectTemplatesV2: useListProjectTemplatesV2,
