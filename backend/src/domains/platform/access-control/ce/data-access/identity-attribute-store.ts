@@ -26,8 +26,11 @@ export class IdentityAttributeStore implements TIdentityAttributeStore {
         .where({ orgId, [ownerColumn(actor)]: actor.id })
         .delete();
       if (!attributes.length) return [];
-      const inserted = (await knex(TableName.IdentityMetadata)
-        .insert(attributes.map(({ key, value }) => ({ orgId, key, value, [ownerColumn(actor)]: actor.id })))
+      const inserted = (await knex
+        .batchInsert(
+          TableName.IdentityMetadata,
+          attributes.map(({ key, value }) => ({ orgId, key, value, [ownerColumn(actor)]: actor.id }))
+        )
         .returning(["id", "key", "value"])) as TActorAttribute[];
       return inserted.map(({ id, key, value }) => ({ id, key, value }));
     } catch (error) {
