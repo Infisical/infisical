@@ -211,6 +211,7 @@ const tagAttributes = (tag: string) => {
     const char = tag[index];
     if (depth === 0 && (char === '"' || char === "'")) {
       const end = tag.indexOf(char, index + 1);
+      if (end < 0) break;
       if (word.endsWith("=")) values.set(word.slice(0, -1), tag.slice(index + 1, end));
       word = "";
       index = end;
