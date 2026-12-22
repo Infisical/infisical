@@ -542,6 +542,20 @@ function SearchFilters({
 }
 
 const hitMedia = (hit: Hit) => <ResourceKindIcon kind={hit.kind} />;
+const hitMatch = (hit: Hit) =>
+  hit.match && (
+    <Tooltip content={hit.match.detail}>
+      <Badge
+        tone="outline"
+        size="sm"
+        tabIndex={0}
+        data-row-interactive
+        aria-label={hit.match.detail}
+      >
+        {hit.match.label}
+      </Badge>
+    </Tooltip>
+  );
 
 function ResultsTable({
   orgId,
@@ -637,20 +651,7 @@ function ResultsTable({
           </RowLink>
         </span>
       ),
-      badges: (hit) =>
-        hit.match && (
-          <Tooltip content={hit.match.detail}>
-            <Badge
-              tone="outline"
-              size="sm"
-              tabIndex={0}
-              data-row-interactive
-              aria-label={hit.match.detail}
-            >
-              {hit.match.label}
-            </Badge>
-          </Tooltip>
-        )
+      badges: hitMatch
     },
     {
       id: "location",
