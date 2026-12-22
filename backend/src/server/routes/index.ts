@@ -2987,6 +2987,7 @@ export const registerRoutes = async (
     keyStore,
     resourceMetadataDAL,
     secretQueueService,
+    reminderService,
     queueService,
     telemetryService,
     secretValidationRuleService,

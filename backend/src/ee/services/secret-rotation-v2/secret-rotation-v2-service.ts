@@ -7,7 +7,6 @@ import { StateConflictError } from "@app/domains/lib/errors";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
 import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
-import { EventModificationType } from "@app/domains/platform/events/ce/module";
 import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -79,7 +78,7 @@ import { snowflakeUserKeyPairRotationFactory } from "@app/ee/services/secret-rot
 import { KeyStorePrefixes, PgSqlLock, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
-import { BadRequestError, DatabaseError, InternalServerError, NotFoundError } from "@app/lib/errors";
+import { BadRequestError, ConflictError, DatabaseError, InternalServerError, NotFoundError } from "@app/lib/errors";
 import { isBadRequestError } from "@app/lib/errors/guards";
 import { takeRowScanWindow } from "@app/lib/fn";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
@@ -92,11 +91,10 @@ import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
 import { TFolderCommitServiceFactory } from "@app/services/folder-commit/folder-commit-service";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 import { TProjectBotServiceFactory } from "@app/services/project-bot/project-bot-service";
+import { TReminderServiceFactory } from "@app/services/reminder/reminder-types";
 import { TResourceMetadataDALFactory } from "@app/services/resource-metadata/resource-metadata-dal";
 import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-folder-dal";
-import { previousSecretLocation } from "@app/services/secret-folder/secret-folder-events";
 import { TSecretTagDALFactory } from "@app/services/secret-tag/secret-tag-dal";
-import { emitSecretsModified } from "@app/services/secret-v2-bridge/secret-events";
 import {
   assertFolderSizeWithinLimit,
   assertRewrittenSecretsWithinSizeLimits,
@@ -190,11 +188,12 @@ export type TSecretRotationV2ServiceFactoryDep = {
     | "updateSecretReferenceEnvAndPath"
     | "invalidateSecretCacheByProjectId"
   >;
-  secretVersionV2BridgeDAL: Pick<TSecretVersionV2DALFactory, "insertMany" | "findLatestVersionMany" | "update">;
+  secretVersionV2BridgeDAL: Pick<TSecretVersionV2DALFactory, "insertMany" | "findLatestVersionMany">;
   secretVersionTagV2BridgeDAL: Pick<TSecretVersionV2TagDALFactory, "insertMany">;
   resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "insertMany" | "delete">;
   secretTagDAL: Pick<TSecretTagDALFactory, "saveTagsToSecretV2" | "deleteTagsToSecretV2" | "find">;
   secretQueueService: Pick<TSecretQueueFactory, "syncSecrets" | "removeSecretReminder">;
+  reminderService: Pick<TReminderServiceFactory, "moveReminders">;
   queueService: Pick<TQueueServiceFactory, "queue">;
   folderCommitService: Pick<TFolderCommitServiceFactory, "createCommit">;
   eventEmitter: TEventEmitter;
@@ -278,6 +277,7 @@ export const secretRotationV2ServiceFactory = ({
   kmsDataKeyService,
   auditLogService,
   secretQueueService,
+  reminderService,
   keyStore,
   instanceConfigService,
   queueService,
@@ -1201,10 +1201,27 @@ export const secretRotationV2ServiceFactory = ({
     const referenceSyncs: Parameters<TSecretQueueFactory["syncSecrets"]>[0][] = [];
 
     const updatedRotation = await secretRotationV2DAL.transaction(async (tx) => {
-      const conflictingRotation = await secretRotationV2DAL.findOne({
-        name: secretRotation.name,
-        folderId: destinationFolder.id
-      });
+      const currentRotation = await secretRotationV2DAL.findByIdForUpdate(rotationId, tx);
+      if (!currentRotation)
+        throw new NotFoundError({
+          message: `Could not find ${SECRET_ROTATION_NAME_MAP[type]} Rotation with ID "${rotationId}"`
+        });
+      if (
+        currentRotation.folderId !== sourceFolderId ||
+        currentRotation.name !== secretRotation.name ||
+        !isEqual(currentRotation.secretsMapping, secretsMapping)
+      )
+        throw new ConflictError({
+          message: `Secret Rotation "${secretRotation.name}" changed while it was being moved. Reload it and try again.`
+        });
+
+      const conflictingRotation = await secretRotationV2DAL.findOne(
+        {
+          name: secretRotation.name,
+          folderId: destinationFolder.id
+        },
+        tx
+      );
 
       if (conflictingRotation)
         throw new BadRequestError({
@@ -1213,7 +1230,8 @@ export const secretRotationV2ServiceFactory = ({
 
       const conflictingDestinationSecrets = await $findConflictingSecrets({
         secretKeys: mappedKeys,
-        folderId: destinationFolder.id
+        folderId: destinationFolder.id,
+        tx
       });
 
       if (conflictingDestinationSecrets.length && !overwriteDestination) {
@@ -1247,23 +1265,20 @@ export const secretRotationV2ServiceFactory = ({
           });
         });
 
-        const overwrittenSecrets = await secretV2BridgeDAL.deleteMany(
-          conflictingDestinationSecrets.map((s) => ({ key: s.key, type: SecretType.Shared })),
-          destinationFolder.id,
-          actor.principal.id,
-          tx
-        );
-        await emitSecretsModified(
+        await fnSecretBulkDelete({
           eventEmitter,
-          {
-            projectId,
-            environment: destinationEnvironment,
-            secretPath: destinationFolder.path,
-            modificationType: EventModificationType.Deleted
-          },
-          overwrittenSecrets,
+          eventScope: { projectId, environment: destinationEnvironment, secretPath: destinationFolder.path },
+          secretDAL: secretV2BridgeDAL,
+          secretQueueService,
+          inputSecrets: conflictingDestinationSecrets.map(({ key }) => ({ secretKey: key, type: SecretType.Shared })),
+          projectId,
+          folderId: destinationFolder.id,
+          actorId: actor.principal.id,
+          actorType: actor.principal.type,
+          folderCommitService,
+          secretVersionDAL: secretVersionV2BridgeDAL,
           tx
-        );
+        });
       }
 
       const sourceSecrets = await secretV2BridgeDAL.find(
@@ -1278,40 +1293,77 @@ export const secretRotationV2ServiceFactory = ({
       );
 
       if (sourceSecrets.length) {
-        await tx(TableName.SecretV2)
-          .whereIn(
-            "id",
-            sourceSecrets.map((s) => s.id)
-          )
-          .update({ folderId: destinationFolder.id });
-
-        await secretVersionV2BridgeDAL.update(
-          {
-            $in: {
-              secretId: sourceSecrets.map((s) => s.id)
-            }
-          },
-          { folderId: destinationFolder.id },
-          tx
-        );
-
-        await emitSecretsModified(
+        const movedSecrets = await fnSecretBulkInsert({
           eventEmitter,
-          {
-            projectId,
-            environment: destinationEnvironment,
-            secretPath: destinationFolder.path,
-            modificationType: EventModificationType.Updated,
-            previous: previousSecretLocation(
-              { environment: environment.slug, secretPath: folder.path },
-              { environment: destinationEnvironment, secretPath: destinationFolder.path }
-            )
+          eventScope: { projectId, environment: destinationEnvironment, secretPath: destinationFolder.path },
+          folderId: destinationFolder.id,
+          orgId: actor.org.id,
+          tx,
+          inputSecrets: await Promise.all(
+            sourceSecrets.map(async (secret) => ({
+              type: secret.type,
+              key: secret.key,
+              encryptedValue: secret.encryptedValue,
+              encryptedComment: secret.encryptedComment,
+              skipMultilineEncoding: secret.skipMultilineEncoding,
+              tagIds: secret.tags.map((tag) => tag.id),
+              secretMetadata: secret.secretMetadata.map(({ key, value, encryptedValue }) => ({
+                key,
+                value,
+                encryptedValue
+              })),
+              references: [],
+              blindIndexes: secret.encryptedValue
+                ? await blindIndexer.generateBlindIndexes(
+                    secretManagerDecryptor({ cipherTextBlob: secret.encryptedValue })
+                  )
+                : null
+            }))
+          ),
+          secretDAL: secretV2BridgeDAL,
+          secretVersionDAL: secretVersionV2BridgeDAL,
+          secretVersionTagDAL: secretVersionTagV2BridgeDAL,
+          secretTagDAL,
+          folderCommitService,
+          resourceMetadataDAL,
+          actor: {
+            type: actor.principal.type,
+            actorId: actor.principal.id
           },
-          sourceSecrets,
+          providerGeneratedValues: true
+        });
+
+        await secretRotationV2DAL.deleteSecretMappings({ rotationId }, tx);
+        await secretRotationV2DAL.insertSecretMappings(
+          movedSecrets.map((secret) => ({ secretId: secret.id, rotationId })),
           tx
         );
 
-        for await (const secret of sourceSecrets) {
+        const sourceSecretIdByKey = new Map(sourceSecrets.map((secret) => [secret.key, secret.id]));
+        await reminderService.moveReminders(
+          movedSecrets.flatMap((secret) => {
+            const fromSecretId = sourceSecretIdByKey.get(secret.key);
+            return fromSecretId ? [{ fromSecretId, toSecretId: secret.id }] : [];
+          }),
+          tx
+        );
+
+        await fnSecretBulkDelete({
+          eventEmitter,
+          eventScope: { projectId, environment: environment.slug, secretPath: folder.path },
+          secretDAL: secretV2BridgeDAL,
+          secretQueueService,
+          inputSecrets: sourceSecrets.map(({ key }) => ({ secretKey: key, type: SecretType.Shared })),
+          projectId,
+          folderId: sourceFolderId,
+          actorId: actor.principal.id,
+          actorType: actor.principal.type,
+          folderCommitService,
+          secretVersionDAL: secretVersionV2BridgeDAL,
+          tx
+        });
+
+        for await (const secret of movedSecrets) {
           await fnUpdateMovedSecretReferences({
             orgId: actor.org.id,
             projectId,

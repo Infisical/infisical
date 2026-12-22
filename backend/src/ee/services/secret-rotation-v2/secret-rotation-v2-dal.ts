@@ -403,6 +403,15 @@ export const secretRotationV2DALFactory = (
     }
   };
 
+  const findByIdForUpdate = async (id: string, tx: Knex) => {
+    try {
+      const secretRotation = await tx(TableName.SecretRotationV2).where({ id }).forUpdate().first();
+      return secretRotation;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find by ID for update - Secret Rotation V2" });
+    }
+  };
+
   const create = async (data: Parameters<(typeof secretRotationV2Orm)["create"]>[0], tx?: Knex) => {
     const rotation = await secretRotationV2Orm.create(data, tx);
 
@@ -710,10 +719,12 @@ export const secretRotationV2DALFactory = (
     existsByFolderIds,
     create,
     findById,
+    findByIdForUpdate,
     updateById,
     deleteById,
     findOne,
     insertSecretMappings: secretRotationV2SecretMappingOrm.insertMany,
+    deleteSecretMappings: secretRotationV2SecretMappingOrm.delete,
     findWithMappedSecrets,
     findWithMappedSecretsCount,
     findByProjectAndDateRange,
