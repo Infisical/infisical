@@ -109,9 +109,12 @@ export const ProjectIdentitiesTab = () => {
   const searchPending = useSearchPending(debouncedSearch, isPlaceholderData);
   const rows = data?.identityMemberships ?? [];
   const totalCount = data?.totalCount ?? 0;
-  const restrictedCount = isPending
+  const loadedRestricted = isPending
     ? 0
     : Math.max(Math.min(perPage, totalCount - (page - 1) * perPage) - rows.length, 0);
+  const [restrictedCount, setRestrictedCount] = useState(loadedRestricted);
+  if (!isPlaceholderData && restrictedCount !== loadedRestricted)
+    setRestrictedCount(loadedRestricted);
   const tableRows: IdentityRow[] = [
     ...rows,
     ...Array.from({ length: restrictedCount }, (_, index) => ({
