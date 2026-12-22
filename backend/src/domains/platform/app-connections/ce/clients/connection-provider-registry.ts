@@ -6,9 +6,7 @@ import {
   TGatewayReadService
 } from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TUniversalAuthService } from "@app/domains/platform/machine-identities/ce/module";
-import { TGitHubAppDALFactory } from "@app/services/github-app/github-app-dal";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 
 import { ChefClient, chefConnectionOption } from "../../ee/clients/chef/client";
@@ -135,7 +133,12 @@ import {
   TAppConnectionsDependents,
   TAppConnectionsLegacyPorts,
   TConnectionProviderRegistry,
-  TGatewayServices
+  TGatewayServices,
+  TConvertedGitHubAppManifest,
+  TGitHubAppCredentialsSource,
+  TGitHubAppManifestConversion,
+  TGitHubAppRegistrationInput,
+  TResolvedGitHubAppCredentials
 } from "../services/dependencies";
 import { OnePassClient, onePassConnectionOption } from "./1password/client";
 import { ADCS_KERBEROS_GATEWAY_POOL_FILTER, AdcsClient, adcsConnectionOption } from "./adcs/client";
@@ -176,7 +179,12 @@ import { FlyioClient, flyioConnectionOption } from "./flyio/client";
 import { GcpClient, gcpConnectionFederatedCredential, gcpConnectionOption } from "./gcp/client";
 import { GitHubIacClient, gitHubIacConnectionOption } from "./github-iac/client";
 import { GitHubRadarClient, gitHubRadarConnectionOption } from "./github-radar/client";
-import { GitHubClient, gitHubConnectionOption } from "./github/client";
+import {
+  assertPlatformGitHubHostAllowed,
+  buildGitHubAppRegistration,
+  GitHubClient,
+  gitHubConnectionOption
+} from "./github/client";
 import { GitLabClient, gitLabConnectionOption } from "./gitlab/client";
 import { GoDaddyClient, goDaddyConnectionOption } from "./godaddy/client";
 import { HasuraCloudClient, hasuraCloudConnectionOption } from "./hasura-cloud/client";
@@ -407,8 +415,7 @@ const validateAppConnectionCredentials = async (
   gatewayReadService: Pick<TGatewayServices["gatewayReadService"], "getGatewayById">,
   deps: {
     universalAuthService: Pick<TUniversalAuthService, "clientIdExists">;
-    gitHubAppDAL: Pick<TGitHubAppDALFactory, "findOne">;
-    kmsDataKeyService: TKmsDataKeyService;
+    gitHubAppCredentials: TGitHubAppCredentialsSource;
     instanceConfigService: TInstanceConfigService;
     oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
   }
@@ -425,8 +432,7 @@ const validateAppConnectionCredentials = async (
       }).validateCredentials()) as TAppConnectionCredentialsValidator,
     [AppConnectionProvider.GitHub]: ((config: TAppConnectionConfig, gw) =>
       GitHubClient.validateCredentials(config as TGitHubConnectionConfig, gw, {
-        gitHubAppDAL: deps.gitHubAppDAL,
-        kmsDataKeyService: deps.kmsDataKeyService,
+        gitHubAppCredentials: deps.gitHubAppCredentials,
         instanceConfigService: deps.instanceConfigService
       })) as TAppConnectionCredentialsValidator,
     [AppConnectionProvider.GitHubRadar]: ((config: TAppConnectionConfig) =>
@@ -791,9 +797,9 @@ const getAppConnectionGatewayPoolFilter = (
 
 type TConnectionProviderRegistryDeps = {
   instanceConfigService: TInstanceConfigService;
-  kmsDataKeyService: TKmsDataKeyService;
+  gitHubAppCredentials: TGitHubAppCredentialsSource;
   universalAuthService: Pick<TUniversalAuthService, "clientIdExists">;
-  gateway: Pick<TGatewayServices, "gatewayConnectionService" | "gatewayReadService">;
+  gateway: Pick<TGatewayServices, "gatewayConnectionService" | "gatewayReadService" | "gatewayRoutingService">;
   legacyPorts: { get(): TAppConnectionsLegacyPorts };
   dependents: { get(): TAppConnectionsDependents };
 };
@@ -818,8 +824,7 @@ export class ConnectionProviderRegistry implements TConnectionProviderRegistry {
       this.deps.gateway.gatewayReadService,
       {
         universalAuthService: this.deps.universalAuthService,
-        gitHubAppDAL: ports.gitHubAppDAL,
-        kmsDataKeyService: this.deps.kmsDataKeyService,
+        gitHubAppCredentials: this.deps.gitHubAppCredentials,
         instanceConfigService: this.deps.instanceConfigService,
         oidcIssuerService: ports.oidcIssuerService
       }
@@ -843,5 +848,27 @@ export class ConnectionProviderRegistry implements TConnectionProviderRegistry {
   // eslint-disable-next-line class-methods-use-this
   withFederatedCredential(connection: TAppConnection) {
     return addAppConnectionFederatedCredential(connection);
+  }
+
+  // eslint-disable-next-line class-methods-use-this
+  assertGitHubHostAllowed(host?: string | null) {
+    assertPlatformGitHubHostAllowed(host);
+  }
+
+  // eslint-disable-next-line class-methods-use-this
+  buildGitHubAppRegistration(input: TGitHubAppRegistrationInput) {
+    return buildGitHubAppRegistration(input);
+  }
+
+  convertGitHubAppManifest(input: TGitHubAppManifestConversion): Promise<TConvertedGitHubAppManifest> {
+    return GitHubClient.convertGitHubAppManifest(input, {
+      gatewayConnectionService: this.deps.gateway.gatewayConnectionService,
+      gatewayRoutingService: this.deps.gateway.gatewayRoutingService
+    });
+  }
+
+  // eslint-disable-next-line class-methods-use-this
+  uninstallGitHubAppInstallations(credentials: TResolvedGitHubAppCredentials, gitHubAppId: string) {
+    return GitHubClient.uninstallGitHubAppInstallations(credentials, gitHubAppId);
   }
 }

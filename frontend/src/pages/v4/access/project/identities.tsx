@@ -30,7 +30,9 @@ import { ProjectIdentityOrderBy } from "@app/hooks/api/projects/types";
 
 import { ProviderLabel } from "../../components/provider-label";
 import { usePageSize } from "../../components/use-page-size";
+import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
+import { DisabledIdentityBadge } from "../identity-disable";
 import { accessLinks } from "../links";
 import { useGo } from "../navigation";
 import { useProjectPermission } from "../permissions";
@@ -84,24 +86,35 @@ export const ProjectIdentitiesTab = () => {
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = usePageSize("projectIdentityTable", 20);
   const {
+    isPlaceholderData,
     data,
     isPending,
     error: identitiesError
-  } = access.useProjectIdentities({
-    projectId,
-    projectType: scope.projectType,
-    offset: (page - 1) * perPage,
-    limit: perPage,
-    orderBy: ProjectIdentityOrderBy.Name,
-    orderDirection: sort.direction === "asc" ? OrderByDirection.ASC : OrderByDirection.DESC,
-    search: debouncedSearch,
-    roles: roleFilter
-  });
+  } = access.useProjectIdentities(
+    {
+      projectId,
+      projectType: scope.projectType,
+      offset: (page - 1) * perPage,
+      limit: perPage,
+      orderBy: ProjectIdentityOrderBy.Name,
+      orderDirection: sort.direction === "asc" ? OrderByDirection.ASC : OrderByDirection.DESC,
+      search: debouncedSearch,
+      roles: roleFilter
+    },
+    {
+      placeholderData: (previous, previousQuery) =>
+        previousQuery?.queryKey[0].projectId === projectId ? previous : undefined
+    }
+  );
+  const searchPending = useSearchPending(debouncedSearch, isPlaceholderData);
   const rows = data?.identityMemberships ?? [];
   const totalCount = data?.totalCount ?? 0;
-  const restrictedCount = isPending
+  const loadedRestricted = isPending
     ? 0
     : Math.max(Math.min(perPage, totalCount - (page - 1) * perPage) - rows.length, 0);
+  const [restrictedCount, setRestrictedCount] = useState(loadedRestricted);
+  if (!isPlaceholderData && restrictedCount !== loadedRestricted)
+    setRestrictedCount(loadedRestricted);
   const tableRows: IdentityRow[] = [
     ...rows,
     ...Array.from({ length: restrictedCount }, (_, index) => ({
@@ -148,9 +161,10 @@ export const ProjectIdentitiesTab = () => {
         return (
           <RowLink link={go.link(accessLinks.projectIdentity(scope, row.identity.id))}>
             {row.identity.name}
-            {lockout && (
+            {(row.identity.isDisabled || lockout) && (
               <span className={accessStyles.linkBadges}>
-                <LockedBadge label={lockout} />
+                {row.identity.isDisabled && <DisabledIdentityBadge />}
+                {lockout && <LockedBadge label={lockout} />}
               </span>
             )}
           </RowLink>
@@ -270,6 +284,12 @@ export const ProjectIdentitiesTab = () => {
             placeholder={`Search ${accessLabel(scope.projectType, "machine identities").toLowerCase()} by name...`}
             slashShortcut
             value={search}
+            pending={searchPending.search}
+            onClear={() => {
+              setSearch("");
+              setPage(1);
+            }}
+            clearLabel="Clear search"
             onChange={(event) => {
               setSearch(event.target.value);
               setPage(1);
@@ -296,6 +316,7 @@ export const ProjectIdentitiesTab = () => {
         rowLabel={(row) => (isRestricted(row) ? "Restricted machine identity" : row.identity.name)}
         getRowRestricted={(row) => (isRestricted(row) ? "Restricted machine identity" : undefined)}
         loading={isPending}
+        refreshing={searchPending.results}
         loadingRows={10}
         sort={sort}
         onSortChange={(next) => {

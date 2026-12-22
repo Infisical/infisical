@@ -15,6 +15,7 @@ import { useDebounce } from "@app/hooks/useDebounce";
 
 import { RESTRICTED } from "../../access/ui";
 import { usePageSize } from "../../components/use-page-size";
+import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref, useGo } from "../../links";
 import {
@@ -53,7 +54,9 @@ export const InstallationsTab = ({ orgId, projectId }: { orgId: string; projectI
     return () => clearTimeout(timeout);
   }, [pendingRescan]);
 
-  const { data, isPending, error } = useV4Adapter("pkiDiscovery").useInstallations(
+  const { data, isPending, error, isPlaceholderData } = useV4Adapter(
+    "pkiDiscovery"
+  ).useInstallations(
     {
       projectId,
       offset: (page - 1) * pageSize,
@@ -62,6 +65,7 @@ export const InstallationsTab = ({ orgId, projectId }: { orgId: string; projectI
     },
     { refetchInterval: pendingRescan ? RESCAN_POLL_INTERVAL_MS : false }
   );
+  const searchPending = useSearchPending(debouncedSearch, isPlaceholderData);
   const rows = data?.installations ?? [];
   const total = data?.totalCount ?? 0;
 
@@ -149,6 +153,12 @@ export const InstallationsTab = ({ orgId, projectId }: { orgId: string; projectI
         aria-label="Search installations"
         placeholder="Search by name, host, IP, domain or path"
         value={search}
+        pending={searchPending.search}
+        onClear={() => {
+          setSearch("");
+          setPage(1);
+        }}
+        clearLabel="Clear search"
         onChange={(event) => {
           setSearch(event.target.value);
           setPage(1);
@@ -159,6 +169,7 @@ export const InstallationsTab = ({ orgId, projectId }: { orgId: string; projectI
         rows={rows}
         columns={columns}
         loading={isPending && !error}
+        refreshing={searchPending.results}
         getRowId={(installation) => installation.id}
         rowLabel={(installation) => installationName(installation)}
         empty={empty}

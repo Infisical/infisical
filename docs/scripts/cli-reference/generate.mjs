@@ -142,7 +142,6 @@ const renderHumanPage = ({ index, commands }) => {
     "---",
     'title: "CLI reference"',
     'description: "Every Infisical CLI command, with its flags and examples."',
-    'mode: "frame"',
     "---",
     "",
     GENERATED_NOTICE,

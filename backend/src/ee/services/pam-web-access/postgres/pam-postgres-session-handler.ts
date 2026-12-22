@@ -3,13 +3,21 @@ import {
   type TDataExplorerDialectConfig
 } from "../pam-data-explorer-session-handler";
 import { createPostgresConnectionController } from "./pam-postgres-connection-controller";
-import { fetchSchemasOneShot, fetchTablesOneShot, verifyReachabilityOneShot } from "./pam-postgres-metadata";
+import {
+  fetchColumnsForTablesOneShot,
+  fetchSchemasOneShot,
+  fetchTableListOneShot,
+  fetchTablesOneShot,
+  verifyReachabilityOneShot
+} from "./pam-postgres-metadata";
 
 const postgresDialect: TDataExplorerDialectConfig = {
   dialectName: "Postgres",
   createController: createPostgresConnectionController,
   fetchSchemas: fetchSchemasOneShot,
   fetchTables: fetchTablesOneShot,
+  fetchTableList: fetchTableListOneShot,
+  fetchColumnsForTables: fetchColumnsForTablesOneShot,
   verifyReachability: verifyReachabilityOneShot,
   extractErrorFields: (err: unknown) => {
     const pgErr = err as { message?: string; detail?: string; hint?: string };

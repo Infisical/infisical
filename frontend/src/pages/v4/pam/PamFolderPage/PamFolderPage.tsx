@@ -31,7 +31,11 @@ export const PamFolderPage = () => {
 
   const { data: folders = [], isPending: isLoadingFolders } = pam.useFolders();
   const folder = folders.find(({ id }) => id === folderId);
-  const { data: accounts = [], isPending: isLoadingAccounts } = pam.useAccounts({
+  const {
+    data: accounts = [],
+    isPending: isLoadingAccounts,
+    isPlaceholderData
+  } = pam.useAccounts({
     folderId,
     search: filters.search,
     accountType: filters.accountType
@@ -110,6 +114,7 @@ export const PamFolderPage = () => {
           label="Folder accounts"
           accounts={accounts}
           loading={isLoadingFolders || isLoadingAccounts}
+          placeholder={isPlaceholderData}
           filters={filters}
           overlays={overlays}
           emptyTitle="No accounts in this folder"

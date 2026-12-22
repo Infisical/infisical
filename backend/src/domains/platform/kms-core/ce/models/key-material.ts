@@ -2,6 +2,7 @@ import { RuleViolationError } from "@app/domains/lib/errors";
 import { symmetricCipherService, SymmetricKeyAlgorithm } from "@app/lib/crypto/cipher";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { HmacAlgorithm, hmacService } from "@app/lib/crypto/hmac";
+import { KemAlgorithm, KemPrivateKeyInvalidError, kemService, KemWrappedKeyInvalidError } from "@app/lib/crypto/kem";
 import { detectPqcVariantFromDer } from "@app/lib/crypto/pqc/pqc-crypto";
 import {
   AsymmetricKeyAlgorithm,
@@ -11,15 +12,17 @@ import {
   signingService
 } from "@app/lib/crypto/sign";
 
+import { KmsWrappedKeyInvalidError } from "./kms-wrapped-key-invalid-error";
 import { LiveRootKeys } from "./live-root-keys";
 
 export enum KmsKeyUsage {
   ENCRYPT_DECRYPT = "encrypt-decrypt",
   SIGN_VERIFY = "sign-verify",
-  GENERATE_VERIFY_MAC = "generate-verify-mac"
+  GENERATE_VERIFY_MAC = "generate-verify-mac",
+  ENCAPSULATE_DECAPSULATE = "encapsulate-decapsulate"
 }
 
-export type TKmsKeyAlgorithmName = SymmetricKeyAlgorithm | AsymmetricKeyAlgorithm | HmacAlgorithm;
+export type TKmsKeyAlgorithmName = SymmetricKeyAlgorithm | AsymmetricKeyAlgorithm | HmacAlgorithm | KemAlgorithm;
 
 const MIN_HMAC_IMPORT_KEY_BYTE_LENGTH = 16;
 const MAX_HMAC_IMPORT_KEY_BYTE_LENGTH = 1024;
@@ -48,9 +51,17 @@ export class KeyMaterial {
   ) {}
 
   // `forceType` also refuses a key whose usage isn't the operation the caller needs.
-  static assertAlgorithmFits(usage: KmsKeyUsage, algorithm: TKmsKeyAlgorithmName, forceType?: KmsKeyUsage) {
-    if (forceType && usage !== forceType) {
-      throw new RuleViolationError({ message: `Unsupported key type, expected ${forceType} but got ${usage}` });
+  static assertAlgorithmFits(
+    usage: KmsKeyUsage,
+    algorithm: TKmsKeyAlgorithmName,
+    forceType?: KmsKeyUsage | readonly KmsKeyUsage[]
+  ) {
+    if (forceType) {
+      const allowed = Array.isArray(forceType) ? forceType : [forceType];
+      if (!allowed.includes(usage)) {
+        const expected = allowed.join(" or ");
+        throw new RuleViolationError({ message: `Unsupported key type, expected ${expected} but got ${usage}` });
+      }
     }
 
     if (usage === KmsKeyUsage.ENCRYPT_DECRYPT) {
@@ -75,6 +86,15 @@ export class KeyMaterial {
       if (!Object.values(HmacAlgorithm).includes(algorithm as HmacAlgorithm)) {
         throw new RuleViolationError({
           message: `Unsupported HMAC algorithm for generate/verify MAC key: ${algorithm as string}`
+        });
+      }
+      return;
+    }
+
+    if (usage === KmsKeyUsage.ENCAPSULATE_DECAPSULATE) {
+      if (!Object.values(KemAlgorithm).includes(algorithm as KemAlgorithm)) {
+        throw new RuleViolationError({
+          message: `Unsupported KEM algorithm for encapsulate/decapsulate key: ${algorithm as string}`
         });
       }
       return;
@@ -129,6 +149,13 @@ export class KeyMaterial {
       return new KeyMaterial(hmacService(algorithm as HmacAlgorithm).generateKeyMaterial(), usage, algorithm);
     }
 
+    if (usage === KmsKeyUsage.ENCAPSULATE_DECAPSULATE) {
+      const { generatePrivateKey, getPublicKeyFromPrivateKey } = kemService(algorithm as KemAlgorithm);
+      const bytes = await generatePrivateKey();
+      await getPublicKeyFromPrivateKey(bytes);
+      return new KeyMaterial(bytes, usage, algorithm);
+    }
+
     throw new RuleViolationError({
       message: `Invalid KMS key type. No key material was created for key usage '${usage as string}' using algorithm '${algorithm as string}'`
     });
@@ -177,6 +204,17 @@ export class KeyMaterial {
       }
     }
 
+    if (usage === KmsKeyUsage.ENCAPSULATE_DECAPSULATE) {
+      try {
+        await kemService(algorithm as KemAlgorithm).validatePrivateKey(bytes);
+      } catch (err) {
+        if (err instanceof KemPrivateKeyInvalidError) {
+          throw new RuleViolationError({ message: err.message });
+        }
+        throw err;
+      }
+    }
+
     return new KeyMaterial(bytes, usage, algorithm);
   }
 
@@ -221,7 +259,10 @@ export class KeyMaterial {
   }
 
   publicKey(): Promise<Buffer> {
-    this.assertUsage(KmsKeyUsage.SIGN_VERIFY);
+    this.assertUsage([KmsKeyUsage.SIGN_VERIFY, KmsKeyUsage.ENCAPSULATE_DECAPSULATE]);
+    if (this.usage === KmsKeyUsage.ENCAPSULATE_DECAPSULATE) {
+      return kemService(this.algorithm as KemAlgorithm).getPublicKeyFromPrivateKey(this.bytes);
+    }
     return signingService(this.algorithm as AsymmetricKeyAlgorithm).getPublicKeyFromPrivateKey(this.bytes);
   }
 
@@ -252,7 +293,38 @@ export class KeyMaterial {
     return hmacService(this.algorithm as HmacAlgorithm).verifyMac(data, mac, this.bytes);
   }
 
-  private assertUsage(expected: KmsKeyUsage) {
+  async encapsulate(): Promise<{ ciphertext: Buffer<ArrayBuffer>; sharedSecret: Buffer<ArrayBuffer> }> {
+    this.assertUsage(KmsKeyUsage.ENCAPSULATE_DECAPSULATE);
+    const service = kemService(this.algorithm as KemAlgorithm);
+    const publicKey = await service.getPublicKeyFromPrivateKey(this.bytes);
+    return service.encapsulate(publicKey);
+  }
+
+  decapsulate(ciphertext: Buffer): Promise<Buffer<ArrayBuffer>> {
+    this.assertUsage(KmsKeyUsage.ENCAPSULATE_DECAPSULATE);
+    return kemService(this.algorithm as KemAlgorithm).decapsulate(this.bytes, ciphertext);
+  }
+
+  async wrapKey(plaintext: Buffer): Promise<Buffer<ArrayBuffer>> {
+    this.assertUsage(KmsKeyUsage.ENCAPSULATE_DECAPSULATE);
+    const service = kemService(this.algorithm as KemAlgorithm);
+    const publicKey = await service.getPublicKeyFromPrivateKey(this.bytes);
+    return service.wrapKey(publicKey, plaintext);
+  }
+
+  async unwrapKey(wrappedKey: Buffer): Promise<Buffer<ArrayBuffer>> {
+    this.assertUsage(KmsKeyUsage.ENCAPSULATE_DECAPSULATE);
+    try {
+      return await kemService(this.algorithm as KemAlgorithm).unwrapKey(this.bytes, wrappedKey);
+    } catch (err) {
+      if (err instanceof KemWrappedKeyInvalidError) {
+        throw new KmsWrappedKeyInvalidError(err);
+      }
+      throw err;
+    }
+  }
+
+  private assertUsage(expected: KmsKeyUsage | readonly KmsKeyUsage[]) {
     KeyMaterial.assertAlgorithmFits(this.usage, this.algorithm, expected);
   }
 }

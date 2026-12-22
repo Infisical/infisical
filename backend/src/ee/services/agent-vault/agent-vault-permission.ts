@@ -78,7 +78,8 @@ export const agentVaultUserPrincipal = (
 
 // For checking another actor's access (session owner, user an identity acts for, member a delegation covers).
 // Carries the requester's delegated OAuth scopes but never its assumed privilege, and no auth method (the session
-// row stores none).
+// row stores none). A caller that already read the machine identity passes it as `identity` (null when there is none)
+// to save the read here.
 export const agentVaultActorContext = async (
   {
     actorContextService,
@@ -89,7 +90,17 @@ export const agentVaultActorContext = async (
     userDAL: Pick<TUserDALFactory, "findById">;
     machineIdentityService: Pick<TIdentityService, "findById">;
   },
-  { actor, orgId, requester }: { actor: TAgentVaultGrantActor; orgId: string; requester?: TActorContext }
+  {
+    actor,
+    orgId,
+    requester,
+    identity: loadedIdentity
+  }: {
+    actor: TAgentVaultGrantActor;
+    orgId: string;
+    requester?: TActorContext;
+    identity?: { name: string } | null;
+  }
 ): Promise<TActorContext> => {
   const oauth = delegatedOauthOf(requester?.principal);
   if (actor.type === ActorType.USER) {
@@ -99,7 +110,7 @@ export const agentVaultActorContext = async (
       orgId
     });
   }
-  const identity = await machineIdentityService.findById(actor.id);
+  const identity = loadedIdentity === undefined ? await machineIdentityService.findById(actor.id) : loadedIdentity;
   return actorContextService.forPrincipal({
     principal: { type: ActorType.IDENTITY, id: actor.id, name: identity?.name ?? "", isInstanceAdmin: false, oauth },
     orgId

@@ -4,6 +4,8 @@ sidebarTitle: "Events subscriptions"
 description: "Subscribe to events in Infisical for real-time updates"
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 <Note>
    Event Subscriptions is a paid feature that is available under the Enterprise license.
    Please contact [sales@infisical.com](mailto:sales@infisical.com).
@@ -107,7 +109,7 @@ To subscribe to events, make a request to the events endpoint with your project 
 
 The endpoint responds with `Content-Type: text/event-stream` to initiate an SSE connection. In the cURL example below, we use the `-N` flag to keep the connection open to receive incoming events from Infisical.
 
-```bash
+```bash inline
 curl -X POST -N --location \
   'https://app.infisical.com/api/v1/events/subscribe/project-events' \
   --header 'Content-Type: application/json' \
@@ -153,7 +155,7 @@ curl -X POST -N --location \
 <Accordion title="Secret Changes">
   - Event triggered on a secret change
 
-```json
+```json inline
 {
     "projectType": "secret-manager",
     "data": {
@@ -178,7 +180,7 @@ curl -X POST -N --location \
   - Event triggered on a secret change in an import 
 
 
-```json
+```json inline
 {
     "projectType": "secret-manager",
     "data": {

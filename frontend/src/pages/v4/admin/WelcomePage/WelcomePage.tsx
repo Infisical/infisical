@@ -6,7 +6,7 @@ import { AuthPage } from "../../auth/components/AuthPage";
 import { orgHref, useGo, v4Path } from "../../links";
 
 export const WelcomePage = () => {
-  const { organizationId } = useRouteContext({ from: "/v4/admin" });
+  const { organizationId } = useRouteContext({ from: "/admin" });
   const go = useGo();
   return (
     <AuthPage

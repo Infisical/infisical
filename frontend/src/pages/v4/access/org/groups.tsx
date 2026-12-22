@@ -36,6 +36,7 @@ import type { TGroupOrgMembership } from "@app/hooks/api/groups/types";
 
 import { copyText } from "../../clipboard";
 import { usePageSize } from "../../components/use-page-size";
+import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import { accessLinks } from "../links";
@@ -190,7 +191,7 @@ export const OrgGroupsTab = () => {
   const [dialog, setDialog] = useState<{ group?: GroupDraft }>();
   const [deleting, setDeleting] = useState<TGroupOrgMembership>();
   const debouncedSearch = useDebounced(search.trim());
-  const { data, isPending } = access.useOrgGroups({
+  const { data, isPending, isPlaceholderData } = access.useOrgGroups({
     organizationId: orgId,
     offset: (page - 1) * perPage,
     limit: perPage,
@@ -199,6 +200,7 @@ export const OrgGroupsTab = () => {
     orderBy: sort.columnId,
     orderDirection: sort.direction
   });
+  const searchPending = useSearchPending(debouncedSearch, isPlaceholderData);
   const groups = data?.groups ?? [];
   const totalCount = data?.totalCount ?? 0;
   const openDetail = (group: TGroupOrgMembership) => go(accessLinks.orgGroup(orgId, group.id));
@@ -299,6 +301,12 @@ export const OrgGroupsTab = () => {
             placeholder={`Search ${orgWord} groups...`}
             slashShortcut
             value={search}
+            pending={searchPending.search}
+            onClear={() => {
+              setSearch("");
+              setPage(1);
+            }}
+            clearLabel="Clear search"
             onChange={(event) => {
               setSearch(event.target.value);
               setPage(1);
@@ -324,6 +332,7 @@ export const OrgGroupsTab = () => {
         getRowId={(group) => group.id}
         rowLabel={(group) => group.name}
         loading={isPending}
+        refreshing={searchPending.results}
         loadingRows={10}
         sort={sort}
         onSortChange={(next) => {

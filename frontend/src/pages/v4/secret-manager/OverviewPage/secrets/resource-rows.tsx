@@ -1,5 +1,6 @@
 import { memo, type ReactNode } from "react";
 import { Badge, type BadgeTone } from "@infisical/cipher/ui/badge";
+import { Button } from "@infisical/cipher/ui/button";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@infisical/cipher/ui/dropdown-menu";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { RowLink } from "@infisical/cipher/ui/row-link";
@@ -28,6 +29,7 @@ import {
   FolderInputIcon,
   GitBranchIcon,
   HandshakeIcon,
+  ImportIcon,
   ListIcon,
   LockIcon,
   RefreshCwIcon,
@@ -715,13 +717,48 @@ function KindRowView({
   );
 }
 
+function MissingFolderCell({
+  environment,
+  block,
+  onOpen
+}: {
+  environment: { value: string; label: string };
+  block?: string;
+  onOpen: () => void;
+}) {
+  const label = `Create folder in ${environment.label}`;
+  const trigger = (
+    <Button
+      variant="ghost"
+      size="icon-xs"
+      iconOnly
+      icon="plus"
+      className={styles.cellCreate}
+      disabledReason={block}
+      onClick={(event) => {
+        stopRowClick(event);
+        onOpen();
+      }}
+    >
+      {label}
+    </Button>
+  );
+  return (
+    <StatusCell
+      status="missing"
+      markAction={block ? trigger : <Tooltip content={label}>{trigger}</Tooltip>}
+    />
+  );
+}
+
 function FolderRowView({
   rowKey,
   entries,
   ctx,
   secretPath,
   onEdit,
-  onDelete
+  onDelete,
+  onCreateIn
 }: {
   rowKey: string;
   entries: Of<"folder">[];
@@ -729,6 +766,7 @@ function FolderRowView({
   secretPath: string;
   onEdit: (folder: Of<"folder">) => void;
   onDelete: (folder: Of<"folder">) => void;
+  onCreateIn?: (folder: Of<"folder">, environment: string) => void;
 }) {
   const overviewAnalytics = useOverviewAnalytics();
   const first = entries[0];
@@ -880,9 +918,25 @@ function FolderRowView({
           </div>
         </TableCell>
         {!ctx.single &&
-          ctx.columns.map((environment) => (
-            <StatusCell key={environment.value} status={presenceOf(entries, environment.value)} />
-          ))}
+          ctx.columns.map((environment) => {
+            const status = presenceOf(entries, environment.value);
+            return status === "missing" && onCreateIn ? (
+              <MissingFolderCell
+                key={environment.value}
+                environment={environment}
+                block={gate(
+                  ctx,
+                  ProjectPermissionSub.SecretFolders,
+                  ProjectPermissionActions.Create,
+                  { environment: environment.value, secretPath: first.path },
+                  "create folders here"
+                )}
+                onOpen={() => onCreateIn(first, environment.value)}
+              />
+            ) : (
+              <StatusCell key={environment.value} status={status} />
+            );
+          })}
         <TableActionsCell slots={ctx.narrow ? 1 : ROW_ACTION_SLOTS} onClick={stopRowClick}>
           <RowActions lazy folded={ctx.narrow} {...rowActions} />
         </TableActionsCell>
@@ -981,7 +1035,7 @@ function CountText({
     <StatusText
       size="sm"
       tone={status?.tone}
-      icon={status?.icon}
+      icon={status?.icon ?? ImportIcon}
       className={styles.importCount}
       loading={count === undefined}
       reason={reason}
@@ -1069,6 +1123,11 @@ function ImportEnvCell({ entry, source }: { entry?: Of<"import">; source: Import
 }
 
 const IMPORT_OVERRIDE_LABEL = "Overridden";
+
+function SourceKeyCell({ destinations }: { destinations: string[] }) {
+  if (!destinations.length) return <StatusCell status="missing" />;
+  return <StatusCell status="source" label={`Source for ${destinations.join(", ")}`} />;
+}
 
 function ImportedKeyCell({
   entry,
@@ -1275,6 +1334,8 @@ export function ImportRow({
           )
         ]
       : [];
+  const sourceColumn =
+    !crossProject && first.source.path === first.path ? first.source.environment : undefined;
   const multiEmpty = readable.length
     ? EMPTY_IMPORT_MESSAGES[source.state(readable[0])]
     : "Access to this source was revoked, so its secrets are not shown.";
@@ -1388,14 +1449,23 @@ export function ImportRow({
             <TableCell pin="start" pinOffset="var(--cipher-size-row)" className={styles.nameCell}>
               <div className={styles.truncate}>{name}</div>
             </TableCell>
-            {ctx.columns.map((environment) => (
-              <ImportedKeyCell
-                key={environment.value}
-                entry={entryAt(environment.value)}
-                name={name}
-                source={source}
-              />
-            ))}
+            {ctx.columns.map((environment) =>
+              sourceColumn === environment.value && !entryAt(environment.value) ? (
+                <SourceKeyCell
+                  key={environment.value}
+                  destinations={readable
+                    .filter((entry) => source.secrets(entry).some((secret) => secret.name === name))
+                    .map((entry) => environmentLabel(entry.environment))}
+                />
+              ) : (
+                <ImportedKeyCell
+                  key={environment.value}
+                  entry={entryAt(environment.value)}
+                  name={name}
+                  source={source}
+                />
+              )
+            )}
             <TableActionsCell slots={ctx.narrow ? 1 : ROW_ACTION_SLOTS} />
           </TableRow>
         ))}

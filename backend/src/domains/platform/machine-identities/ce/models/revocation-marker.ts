@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 
+import { IDENTITY_DISABLED_MESSAGE } from "./identity";
+
 export type TRevocationMarkerRecord = {
   // The JWT jti for a per-token marker, the identity id for an identity-wide one, a random id for a scoped one.
   id: string;
@@ -21,8 +23,12 @@ export enum RevocationDenyReason {
   ClientSecret = "client-secret",
   AuthMethod = "auth-method",
   OrgMembership = "org-membership",
-  OrgMembershipInactive = "org-membership-inactive"
+  OrgMembershipInactive = "org-membership-inactive",
+  IdentityDisabled = "identity-disabled"
 }
+
+// The scope of the marker a disabled identity holds. Never an auth method name, a client secret id or an org id.
+export const IDENTITY_DISABLED_SCOPE = "identity-disabled";
 
 export type TRevocationDenyMessagePrefix = "Failed to authorize" | "Cannot renew";
 
@@ -41,7 +47,8 @@ const DENY_MESSAGE_SUFFIX: Record<RevocationDenyReason, string> = {
   [RevocationDenyReason.ClientSecret]: "client secret has been revoked",
   [RevocationDenyReason.AuthMethod]: "auth method has been revoked",
   [RevocationDenyReason.OrgMembership]: "Identity is not a member of the organization",
-  [RevocationDenyReason.OrgMembershipInactive]: "Identity organization membership is inactive"
+  [RevocationDenyReason.OrgMembershipInactive]: "Identity organization membership is inactive",
+  [RevocationDenyReason.IdentityDisabled]: IDENTITY_DISABLED_MESSAGE
 };
 
 // A row that refuses identity access tokens until it expires. Every marker outlives the tokens it can block, so a
@@ -97,6 +104,15 @@ export class RevocationMarker {
     );
   }
 
+  // Refuses every token of the identity, whenever it was issued, until enabling the identity removes the marker. A
+  // disabled identity is issued no tokens, so the usual expiry still outlives every token the marker has to block.
+  static forDisabledIdentity(
+    { identityId, maxTokenAgeSeconds }: { identityId: string; maxTokenAgeSeconds: number },
+    now = new Date()
+  ) {
+    return RevocationMarker.forScope({ identityId, scope: IDENTITY_DISABLED_SCOPE, maxTokenAgeSeconds }, now);
+  }
+
   static restore(record: TRevocationMarkerRecord): RevocationMarker {
     return new RevocationMarker(
       record.id,
@@ -122,6 +138,12 @@ export class RevocationMarker {
   // trusted only while the identity's revocation version holds.
   static isMembershipReason(reason: RevocationDenyReason): boolean {
     return reason === RevocationDenyReason.OrgMembership || reason === RevocationDenyReason.OrgMembershipInactive;
+  }
+
+  // Denies that end without a new token being issued: restoring the membership or enabling the identity lets the same
+  // token work again, so their cached verdicts are trusted only while the identity's revocation version holds.
+  static isReversibleReason(reason: RevocationDenyReason): boolean {
+    return RevocationMarker.isMembershipReason(reason) || reason === RevocationDenyReason.IdentityDisabled;
   }
 
   static denyMessage(reason: RevocationDenyReason, prefix: TRevocationDenyMessagePrefix): string {
@@ -159,6 +181,8 @@ export class RevocationMarker {
       if (this.markerId === identityId && issuedBeforeRevocation) return RevocationDenyReason.Identity;
       return null;
     }
+    // Not compared with the issue time: a login racing the disable can sign its token just after the marker.
+    if (this.markerScope === IDENTITY_DISABLED_SCOPE) return RevocationDenyReason.IdentityDisabled;
     if (!issuedBeforeRevocation) return null;
     if (clientSecretId && this.markerScope === clientSecretId) return RevocationDenyReason.ClientSecret;
     if (authMethod && this.markerScope === authMethod) return RevocationDenyReason.AuthMethod;

@@ -38,6 +38,7 @@ import { ProviderIcon } from "@app/pages/v4/components/provider-icon";
 
 import { failed, saved } from "../../access/toast";
 import { usePageSize } from "../../components/use-page-size";
+import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref, useGo, v4Path } from "../../links";
 import { formatDuration, isMachineSession } from "./session-format";
@@ -202,12 +203,13 @@ export const PamSessionsPage = () => {
     | PamSessionStatus
     | undefined;
 
-  const { data, isPending } = pam.useSessions(projectId, {
+  const { data, isPending, isPlaceholderData } = pam.useSessions(projectId, {
     offset: (page - 1) * perPage,
     limit: perPage,
     search: debouncedSearch.trim() || undefined,
     status
   });
+  const searchPending = useSearchPending(debouncedSearch, isPlaceholderData);
   const sessions = data?.sessions ?? [];
   const totalCount = data?.totalCount ?? 0;
   const now = Date.now();
@@ -313,6 +315,12 @@ export const PamSessionsPage = () => {
               placeholder="Search by account, user, or folder..."
               slashShortcut
               value={search}
+              pending={searchPending.search}
+              onClear={() => {
+                setSearch("");
+                setPage(1);
+              }}
+              clearLabel="Clear search"
               onChange={(event) => {
                 setSearch(event.target.value);
                 setPage(1);
@@ -325,6 +333,7 @@ export const PamSessionsPage = () => {
           rows={sessions}
           columns={columns}
           loading={isPending}
+          refreshing={searchPending.results}
           getRowId={(row) => row.id}
           rowLabel={(row) => `${row.actorName} on ${row.accountName}`}
           rowActions={{

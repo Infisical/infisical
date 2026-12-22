@@ -17,38 +17,29 @@ import {
   serviceConnectionOf
 } from "@app/components/agent-vault/serviceConnection";
 import { PageTitle } from "@app/components/PageTitle";
-import {
-  canManageAgentVaultGrants,
-  canManageAgentVaultServices
-} from "@app/helpers/agentVaultPermissions";
+import { canManageAgentVaultServices } from "@app/helpers/agentVaultPermissions";
 import { allResourcesSearch } from "@app/helpers/agentVaultResourceView";
-import {
-  AgentVaultCredentialType,
-  AgentVaultGrantTargetType
-} from "@app/hooks/api/agentVault/enums";
-import type { TAgentVaultService } from "@app/hooks/api/agentVault/types";
 import { useAgentVaultCreateIntent } from "@app/hooks/useAgentVaultCreateIntent";
 import { useDebounce } from "@app/hooks/useDebounce";
 
 import { useProjectPermission } from "../../access/permissions";
-import { toast } from "../../access/toast";
+import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import {
   CreateSessionButton,
-  CreateSessionSheet
+  CreateSessionSheet,
+  useCanStartSession
 } from "../AgentVaultSessionsPage/create-session-sheet";
 import { AgentVaultIntro } from "../intro";
 import { AgentVaultDocs } from "../resources/agent-vault-utils";
 import { ConnectAppButton, useAgentVaultMcpEndpoints } from "../resources/connect-app-button";
-import { ManageAccessSheet, type TManageAccessTarget } from "../resources/manage-access-sheet";
-import { MyServicesTable } from "../resources/my-services-table";
+import { MyServicesTable, useConnectService } from "../resources/my-services-table";
 import { PersonalValuesDialog } from "../resources/personal-values-dialog";
-import { usePersonalOAuthSignIn } from "../resources/service-oauth";
-import { ServiceSheet } from "../resources/service-sheet";
 
 const route = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/services");
-// The most the list endpoint returns at once. Each group loads up to this many, and a search finds the rest.
+// The most the list endpoint returns at once. Connected and not connected services each load up to this many, and a
+// search finds the rest.
 const GROUP_LIMIT = 100;
 const CONNECTED = "connected";
 const NOT_CONNECTED = "not-connected";
@@ -70,30 +61,16 @@ export const MyServices = ({ orgId, projectId }: { orgId: string; projectId: str
   const { requiresSetup } = useSearch({ from: route });
   const { permission } = useProjectPermission(projectId);
   const canManageServices = canManageAgentVaultServices(permission);
-  const canManageGrants = canManageAgentVaultGrants(permission);
   // The status filter, kept in requiresSetup so links that open the page on what needs setup still land filtered.
   const statusFilter = requiresSetup;
   const [search, setSearch] = useState("");
   const [debouncedSearch] = useDebounce(search);
-  const [sheet, setSheet] = useState<{ service?: TAgentVaultService }>();
-  const [settingUp, setSettingUp] = useState<TAgentVaultService>();
-  const oauthSignIn = usePersonalOAuthSignIn(projectId, {
-    onFailed: (message, service) =>
-      toast({
-        tone: "bad",
-        title: `Couldn't connect your account for ${service.name}`,
-        description: message
-      })
-  });
-  // A member's own OAuth sign-in needs nothing typed, so it skips the dialog and opens the provider's window.
-  const connect = (service: TAgentVaultService) => {
-    if (service.credential.type === AgentVaultCredentialType.OAuth) oauthSignIn.signIn(service);
-    else setSettingUp(service);
-  };
-  const [managing, setManaging] = useState<TManageAccessTarget>();
+  const { connect, signIn, settingUp, setSettingUp } = useConnectService(projectId);
   const [isStartingSession, setIsStartingSession] = useState(false);
+  const canStartSession = useCanStartSession(orgId, projectId);
+  // In My Services a create link starts a session, as All Services' adds a service.
+  useAgentVaultCreateIntent(() => setIsStartingSession(true), canStartSession);
   const mcpEndpoints = useAgentVaultMcpEndpoints(projectId);
-  useAgentVaultCreateIntent(() => setSheet({}), canManageServices);
 
   const setStatusFilter = (next: boolean | undefined) =>
     navigate({
@@ -112,6 +89,10 @@ export const MyServices = ({ orgId, projectId }: { orgId: string; projectId: str
   } as const;
   const ready = resources.useServices(projectId, { ...listParams, requiresSetup: false });
   const pending = resources.useServices(projectId, { ...listParams, requiresSetup: true });
+  const searchPending = useSearchPending(
+    debouncedSearch,
+    ready.isPlaceholderData || pending.isPlaceholderData
+  );
   // Unfiltered, so a search doesn't change which action the page leads with.
   const { data: requiringSetup } = resources.useServices(projectId, {
     requiresSetup: true,
@@ -128,24 +109,23 @@ export const MyServices = ({ orgId, projectId }: { orgId: string; projectId: str
   const connectedRows = readyRows.filter(
     (service) => serviceConnectionOf(service) !== ServiceConnection.Unavailable
   );
-  const notConnectedRows = [...(pending.data?.services ?? []), ...unavailable].sort(
-    compareServiceNames
-  );
+  const notConnectedRows = [...(pending.data?.services ?? []), ...unavailable];
   const readyCount = ready.data?.totalCount ?? 0;
   const pendingCount = pending.data?.totalCount ?? 0;
   const totalCount = readyCount + pendingCount;
   // Unavailable services are found only among the loaded rows, so past the cap the split is a guess.
   const isReadyTruncated = readyRows.length < readyCount;
-  const counts = isReadyTruncated
-    ? undefined
-    : {
-        connected: readyCount - unavailable.length,
-        notConnected: pendingCount + unavailable.length
-      };
+  const connectedCount = isReadyTruncated ? undefined : readyCount - unavailable.length;
   const isTruncated = isReadyTruncated || (pending.data?.services.length ?? 0) < pendingCount;
 
-  // Either group missing would make the other look like the whole list.
+  // Either list missing would make the other look like every service.
   const loadError = (ready.error && !ready.data) || (pending.error && !pending.data);
+  const services = loadError
+    ? []
+    : [
+        ...(statusFilter === true ? [] : connectedRows),
+        ...(statusFilter === false ? [] : notConnectedRows)
+      ].sort(compareServiceNames);
   const isLoading = ready.isPending || pending.isPending;
   const isFiltered = Boolean(debouncedSearch.trim()) || statusFilter !== undefined;
 
@@ -216,7 +196,7 @@ export const MyServices = ({ orgId, projectId }: { orgId: string; projectId: str
       <Stack gap={24}>
         <PageHeader
           title="Services"
-          description="The services your agents can use, and whose credential each one signs in with."
+          description="The services your agents can use."
           badges={<DocumentationLink href={AgentVaultDocs.services} subject="services" />}
           actions={
             <>
@@ -254,67 +234,38 @@ export const MyServices = ({ orgId, projectId }: { orgId: string; projectId: str
                 slashShortcut
                 maxLength={255}
                 value={search}
+                pending={searchPending.search}
+                onClear={() => setSearch("")}
+                clearLabel="Clear search"
                 onChange={(event) => setSearch(event.target.value)}
               />
             }
             actions={
               !isLoading &&
               !loadError &&
-              counts &&
+              connectedCount !== undefined &&
               totalCount > 0 &&
               statusFilter === undefined && (
-                <SmallText muted>{`${counts.connected} of ${totalCount} connected`}</SmallText>
+                <SmallText muted>{`${connectedCount} of ${totalCount} connected`}</SmallText>
               )
             }
           />
           <MyServicesTable
-            connected={{
-              rows: loadError || statusFilter === true ? [] : connectedRows,
-              count: counts?.connected
-            }}
-            notConnected={{
-              rows: loadError || statusFilter === false ? [] : notConnectedRows,
-              count: counts?.notConnected
-            }}
-            grouped={statusFilter === undefined}
+            services={services}
             canManage={canManageServices}
             marksAppAvailability={mcpEndpoints.endpoints.length > 0}
             loading={isLoading}
+            refreshing={searchPending.results}
             empty={empty}
             persistentStatus={
-              isTruncated
-                ? `Showing the first ${GROUP_LIMIT} services in each group. Search to find the rest.`
-                : undefined
+              isTruncated ? "Not every service is shown. Search to find the rest." : undefined
             }
-            onEdit={(service) => setSheet({ service })}
-            signIn={{
-              waitingServiceId: oauthSignIn.waitingServiceId,
-              savingServiceId: oauthSignIn.savingServiceId,
-              onCancel: oauthSignIn.cancel
-            }}
+            signIn={signIn}
             onConnect={connect}
             onManageConnection={setSettingUp}
-            onManageAccess={
-              canManageGrants
-                ? (service) =>
-                    setManaging({
-                      type: AgentVaultGrantTargetType.Service,
-                      id: service.id,
-                      name: service.name
-                    })
-                : undefined
-            }
           />
         </Stack>
       </Stack>
-      {canManageServices && sheet && (
-        <ServiceSheet
-          key={sheet.service?.id ?? "new"}
-          projectId={projectId}
-          service={sheet.service}
-          onOpenChange={(open) => !open && setSheet(undefined)}
-        />
-      )}
       <PersonalValuesDialog
         projectId={projectId}
         service={
@@ -323,11 +274,6 @@ export const MyServices = ({ orgId, projectId }: { orgId: string; projectId: str
             settingUp)
         }
         onOpenChange={(open) => !open && setSettingUp(undefined)}
-      />
-      <ManageAccessSheet
-        projectId={projectId}
-        target={managing}
-        onOpenChange={(open) => !open && setManaging(undefined)}
       />
       <CreateSessionSheet
         orgId={orgId}

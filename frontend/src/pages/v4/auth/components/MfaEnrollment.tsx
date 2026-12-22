@@ -2,7 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@infisical/cipher/ui/button";
 import { Stack } from "@infisical/cipher/ui/layout";
 
-import { MFA_METHOD_ICONS, MFA_METHOD_LABELS } from "@app/components/mfa/setup/types";
+import {
+  MFA_METHOD_ICONS,
+  MFA_METHOD_LABELS,
+  TMfaEnrollResult
+} from "@app/components/mfa/setup/types";
 import SecurityClient from "@app/components/utilities/SecurityClient";
 import { MfaMethod } from "@app/hooks/api/auth/types";
 import { getMfaTempToken } from "@app/hooks/api/reactQuery";
@@ -14,7 +18,7 @@ import styles from "../auth.module.css";
 
 type Props = {
   methods: MfaMethod[];
-  onComplete: () => void | Promise<void>;
+  onComplete: (result: TMfaEnrollResult) => void | Promise<void>;
   onUseRecoveryCode?: () => void;
 };
 
@@ -30,9 +34,9 @@ export const MfaEnrollment = ({ methods, onComplete, onUseRecoveryCode }: Props)
     SecurityClient.setMfaToken("");
   }, []);
 
-  const handleVerified = async () => {
+  const handleVerified = async (result: TMfaEnrollResult) => {
     SecurityClient.setMfaToken(getMfaTempToken());
-    await onComplete();
+    await onComplete(result);
   };
 
   let description = "Set up one of the methods your organization allows to sign in.";

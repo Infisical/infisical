@@ -15,6 +15,7 @@ const toRecord = (row: TIdentities & TVersionedRow) => ({
   orgId: row.orgId,
   projectId: row.projectId ?? null,
   hasDeleteProtection: row.hasDeleteProtection,
+  isDisabled: row.isDisabled,
   authMethod: row.authMethod ?? null,
   createdAt: row.createdAt,
   updatedAt: row.updatedAt,
@@ -80,7 +81,7 @@ export class IdentityStore implements TIdentityStore {
   }
 
   async update(identity: Identity): Promise<void> {
-    const { id, name, hasDeleteProtection, version } = identity.toJSON();
+    const { id, name, hasDeleteProtection, isDisabled, version } = identity.toJSON();
     if (version === null) throw unreadSaveError("Identity");
     let updated = 0;
     let exists = false;
@@ -89,7 +90,7 @@ export class IdentityStore implements TIdentityStore {
       updated = await db(TableName.Identity)
         .where({ id })
         .whereRaw("?? = ?", [VERSION_COLUMN, version])
-        .update({ name, hasDeleteProtection });
+        .update({ name, hasDeleteProtection, isDisabled });
       if (!updated) exists = Boolean(await db(TableName.Identity).where({ id }).first("id"));
     } catch (error) {
       throw new DatabaseError({ error, name: "UpdateIdentity" });

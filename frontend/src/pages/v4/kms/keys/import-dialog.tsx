@@ -27,6 +27,7 @@ import slugify from "@sindresorhus/slugify";
 import {
   AsymmetricKeyAlgorithm,
   HmacAlgorithm,
+  KemAlgorithm,
   KmsKeyUsage,
   SymmetricKeyAlgorithm,
   type TCmekBulkImportKeyEntry
@@ -77,6 +78,12 @@ const EXAMPLE = JSON.stringify(
       keyType: KmsKeyUsage.GENERATE_VERIFY_MAC,
       algorithm: HmacAlgorithm.HMAC_SHA_256,
       keyMaterial: "<base64>"
+    },
+    {
+      name: "data-key-kem",
+      keyType: KmsKeyUsage.ENCAPSULATE_DECAPSULATE,
+      algorithm: KemAlgorithm.ML_KEM_768,
+      privateKey: "<base64-pkcs8-der>"
     }
   ],
   null,
@@ -97,7 +104,7 @@ const validateEntry = (entry: unknown): string | undefined => {
   if (slugify(e.name, { lowercase: true }) !== e.name)
     return '"name" can only contain lowercase letters, numbers, and hyphens';
   if (!(Object.values(KmsKeyUsage) as unknown[]).includes(e.keyType))
-    return '"keyType" must be "encrypt-decrypt", "sign-verify" or "generate-verify-mac"';
+    return '"keyType" must be "encrypt-decrypt", "sign-verify", "generate-verify-mac", or "encapsulate-decapsulate"';
   if (!e.algorithm || typeof e.algorithm !== "string") return '"algorithm" is required';
   if (e.isExportable !== undefined && typeof e.isExportable !== "boolean")
     return '"isExportable" must be a boolean';
@@ -107,11 +114,15 @@ const validateEntry = (entry: unknown): string | undefined => {
   const allowed: Record<KmsKeyUsage, string[]> = {
     [KmsKeyUsage.ENCRYPT_DECRYPT]: Object.values(SymmetricKeyAlgorithm),
     [KmsKeyUsage.SIGN_VERIFY]: Object.values(AsymmetricKeyAlgorithm),
-    [KmsKeyUsage.GENERATE_VERIFY_MAC]: Object.values(HmacAlgorithm)
+    [KmsKeyUsage.GENERATE_VERIFY_MAC]: Object.values(HmacAlgorithm),
+    [KmsKeyUsage.ENCAPSULATE_DECAPSULATE]: Object.values(KemAlgorithm)
   };
   if (!allowed[keyType].includes(e.algorithm))
     return `"algorithm" must be one of ${allowed[keyType].join(", ")} for ${keyType} keys`;
-  const field = keyType === KmsKeyUsage.SIGN_VERIFY ? "privateKey" : "keyMaterial";
+  const field =
+    keyType === KmsKeyUsage.SIGN_VERIFY || keyType === KmsKeyUsage.ENCAPSULATE_DECAPSULATE
+      ? "privateKey"
+      : "keyMaterial";
   const materialError = validateMaterial(e[field], field, keyType);
   if (materialError) return materialError;
   const length = base64ByteLength(e[field] as string);
@@ -131,7 +142,8 @@ const validateEntry = (entry: unknown): string | undefined => {
 const countLabel: Record<KmsKeyUsage, string> = {
   [KmsKeyUsage.ENCRYPT_DECRYPT]: "encrypt and decrypt",
   [KmsKeyUsage.SIGN_VERIFY]: "sign and verify",
-  [KmsKeyUsage.GENERATE_VERIFY_MAC]: "MAC"
+  [KmsKeyUsage.GENERATE_VERIFY_MAC]: "MAC",
+  [KmsKeyUsage.ENCAPSULATE_DECAPSULATE]: "encapsulate and decapsulate"
 };
 
 const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
@@ -309,7 +321,8 @@ export const ImportKeysDialog = ({
           keyUsage: entry.keyType,
           algorithm: entry.algorithm as TCmekBulkImportKeyEntry["algorithm"],
           keyMaterial:
-            entry.keyType === KmsKeyUsage.SIGN_VERIFY
+            entry.keyType === KmsKeyUsage.SIGN_VERIFY ||
+            entry.keyType === KmsKeyUsage.ENCAPSULATE_DECAPSULATE
               ? (entry.privateKey ?? "")
               : (entry.keyMaterial ?? ""),
           isExportable: entry.isExportable,

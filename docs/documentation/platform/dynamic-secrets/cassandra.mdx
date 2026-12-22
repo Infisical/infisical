@@ -5,6 +5,7 @@ description: "Learn how to dynamically generate Cassandra database user credenti
 ---
 
 import DynamicSecretUsernameTemplateParamField from "/snippets/documentation/platform/dynamic-secrets/dynamic-secret-username-template-field.mdx";
+import { Tip } from "/snippets/Tip.jsx";
 
 The Infisical Cassandra dynamic secret allows you to generate Cassandra database credentials on demand based on configured role.
 
@@ -20,7 +21,7 @@ Ensure the user possesses privileges for creating, dropping, and granting permis
 <Tip>
 In your Cassandra configuration file `cassandra.yaml`, make sure you have the following settings:
 
-```yaml
+```yaml inline
 authenticator: PasswordAuthenticator
 authorizer: CassandraAuthorizer
 ```

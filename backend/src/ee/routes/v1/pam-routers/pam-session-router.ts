@@ -3,6 +3,7 @@ import z from "zod";
 
 import { PamSessionsSchema } from "@app/db/schemas";
 import { ReadFrom } from "@app/domains/lib/data-access";
+import { OrgAiAccess } from "@app/domains/platform/ai/ce/module";
 import { TokenType, type UserAccountsModule } from "@app/domains/platform/user-accounts/ce/module";
 import { EventType, UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
 import { hostPattern } from "@app/ee/services/pam-account/pam-account-schemas";
@@ -347,7 +348,12 @@ export const registerPamWebAccessRouter = async (
           gatewayServerCertificateChain: z
             .string()
             .optional()
-            .describe("Server certificate chain for the gateway connection")
+            .describe("Server certificate chain for the gateway connection"),
+          sessionDurationMs: z
+            .number()
+            .describe(
+              "How long the session lasts, in milliseconds. It can be shorter than the requested duration: the account's max session duration and the time left on an access grant cap it."
+            )
         })
       }
     },
@@ -422,7 +428,8 @@ export const registerPamWebAccessRouter = async (
         relayServerCertificateChain: result.relayServerCertificateChain,
         gatewayClientCertificate: result.gatewayClientCertificate,
         gatewayClientPrivateKey: result.gatewayClientPrivateKey,
-        gatewayServerCertificateChain: result.gatewayServerCertificateChain
+        gatewayServerCertificateChain: result.gatewayServerCertificateChain,
+        sessionDurationMs: result.sessionDurationMs
       };
     }
   });
@@ -572,6 +579,8 @@ export const registerPamWebAccessRouter = async (
             maxSessionDurationMs: z.number().optional(),
             selectedHost: z.string().nullable().optional(),
             grantId: z.string().uuid().nullable().optional(),
+            aiAccess: z.nativeEnum(OrgAiAccess).optional(),
+            aiConnectionId: z.string().uuid().optional(),
             auditLogInfo: z.object({
               ipAddress: z.string().optional(),
               userAgent: z.string().optional(),
@@ -617,6 +626,8 @@ export const registerPamWebAccessRouter = async (
           maxSessionDurationMs: payload.maxSessionDurationMs,
           selectedHost: payload.selectedHost,
           grantId: payload.grantId,
+          aiAccess: payload.aiAccess,
+          aiConnectionId: payload.aiConnectionId,
           preAuthMessages,
           preAuthHandler
         });

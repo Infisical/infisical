@@ -1,7 +1,9 @@
 import { OrganizationActionScope } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
+import { ResourceLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermissionActions,
   OrgPermissionSsoActions,
@@ -67,6 +69,7 @@ export class OauthClientService implements TOauthClientService {
     private readonly organizationsService: TOrganizationsService,
     private readonly subjectTokenVerifier: Pick<TSubjectTokenVerifier, "findSubjectTokenVerificationBlocker">,
     private readonly sessionService: TSessionService,
+    private readonly licenseService: Pick<TLicenseService, "getResourceLimits">,
     private readonly config: TOauthClientServiceConfig
   ) {}
 
@@ -81,6 +84,17 @@ export class OauthClientService implements TOauthClientService {
     const { clientSecret, clientSecretHash, clientSecretPrefix } = await this.generateSecret();
     const client = OauthClient.register({ ...input, orgId: actor.org.id, clientSecretHash, clientSecretPrefix });
     if (client.usesTokenExchange) await this.assertOrgCanVerifySubjectTokens(actor.org.id);
+
+    const limits = await this.licenseService.getResourceLimits(actor.org.id);
+    if (limits.max(ResourceLimit.OauthClientsPerOrg) !== null) {
+      const used = await this.oauthClientStore.countInOrgTree(actor.org.rootOrgId, { readFrom: ReadFrom.Primary });
+      limits.assertWithin({
+        limit: ResourceLimit.OauthClientsPerOrg,
+        used,
+        describe: (max) =>
+          `Your organization and its sub-organizations already have the maximum of ${max} OAuth applications. Delete OAuth applications you no longer use before creating another.`
+      });
+    }
 
     return { client: await this.oauthClientStore.insert(client), clientSecret };
   }

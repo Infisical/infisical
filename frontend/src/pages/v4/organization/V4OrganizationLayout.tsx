@@ -4,6 +4,7 @@ import { Outlet, useMatches, useParams, useRouteContext } from "@tanstack/react-
 
 import { analytics } from "@app/lib/analytics";
 
+import { V4AppearanceUser } from "../data/session/appearance-user";
 import { V4SessionContext } from "../data/session/contract";
 import { useDemoSession } from "../data/session/demo";
 import { LiveSessionProvider } from "../data/session/live";
@@ -17,7 +18,7 @@ declare module "@tanstack/react-router" {
 }
 
 const SessionProvider = ({ children }: { children: ReactNode }) => {
-  const context = useRouteContext({ from: "/v4/organizations/$orgId" });
+  const context = useRouteContext({ from: "/organizations/$orgId" });
   const demoSession = useDemoSession();
   if (context.v4Mode === "demo") {
     return <V4SessionContext value={demoSession}>{children}</V4SessionContext>;
@@ -28,8 +29,8 @@ const SessionProvider = ({ children }: { children: ReactNode }) => {
 };
 
 export const V4OrganizationLayout = () => {
-  const { v4Mode } = useRouteContext({ from: "/v4/organizations/$orgId" });
-  const { orgId } = useParams({ from: "/v4/organizations/$orgId" });
+  const { v4Mode } = useRouteContext({ from: "/organizations/$orgId" });
+  const { orgId } = useParams({ from: "/organizations/$orgId" });
   const fullScreen = useMatches({ select: (matches) => matches.at(-1)?.staticData.fullScreen });
   useLayoutEffect(() => {
     if (v4Mode !== "live") return undefined;
@@ -38,6 +39,7 @@ export const V4OrganizationLayout = () => {
   }, [v4Mode]);
   return (
     <SessionProvider>
+      <V4AppearanceUser />
       {v4Mode === "live" && <SecretScanningOpenedTracker orgId={orgId} />}
       {fullScreen ? (
         <>

@@ -76,13 +76,13 @@ These commands start the proxy with its SOCKS5 port on port `1080`. With `--sock
   <Tab title="systemd">
     Save the proxy token in `/etc/infisical/agent-vault-proxy.env`:
 
-    ```bash
+    ```bash inline
     INFISICAL_AGENT_VAULT_PROXY_TOKEN=<proxy-token>
     ```
 
     Run `sudo chmod 600 /etc/infisical/agent-vault-proxy.env` so that only root can read the file. Then save this unit as `/etc/systemd/system/agent-vault-proxy.service`:
 
-    ```ini
+    ```ini inline
     [Unit]
     Description=Infisical Agent Vault proxy
     After=network-online.target
@@ -100,7 +100,7 @@ These commands start the proxy with its SOCKS5 port on port `1080`. With `--sock
     `--listen-host 127.0.0.1` keeps the HTTP port local to the machine. Run `sudo systemctl enable --now agent-vault-proxy` to start the proxy now and every time the machine boots.
   </Tab>
   <Tab title="Docker">
-    ```bash
+    ```bash inline
     docker run -d --name agent-vault-proxy --restart unless-stopped \
       -p 1080:1080 \
       -v agent-vault-proxy:/etc/infisical/agent-vault \
@@ -588,7 +588,7 @@ The proxy token is only on the proxy's machine. If you think someone took contro
   <Accordion title="The proxy's systemd service fails to start">
     If `sudo systemctl status agent-vault-proxy` shows `status=203/EXEC`, systemd couldn't find the Infisical CLI. Run `which infisical` to find your CLI's path. In `/etc/systemd/system/agent-vault-proxy.service`, replace `infisical` at the start of the `ExecStart=` line with that path, then reload and restart the proxy:
 
-    ```bash
+    ```bash inline
     sudo systemctl daemon-reload
     sudo systemctl restart agent-vault-proxy
     ```
@@ -639,11 +639,11 @@ The proxy token is only on the proxy's machine. If you think someone took contro
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="SOCKS5" icon="server" href="/documentation/platform/agent-vault/socks5">
     Learn more about the proxy's SOCKS5 port and its settings.
   </Card>
   <Card title="Session logs" icon="list" href="/documentation/platform/agent-vault/session-logs">
     Record every request an agent makes during a session.
   </Card>
-</CardGroup>
+</Columns>

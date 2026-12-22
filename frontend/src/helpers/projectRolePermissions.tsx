@@ -152,6 +152,8 @@ const CmekPolicyActionSchema = z.object({
   [ProjectPermissionCmekActions.Verify]: z.boolean().optional(),
   [ProjectPermissionCmekActions.GenerateMac]: z.boolean().optional(),
   [ProjectPermissionCmekActions.VerifyMac]: z.boolean().optional(),
+  [ProjectPermissionCmekActions.Encapsulate]: z.boolean().optional(),
+  [ProjectPermissionCmekActions.Decapsulate]: z.boolean().optional(),
   [ProjectPermissionCmekActions.Rotate]: z.boolean().optional(),
   [ProjectPermissionCmekActions.ExportPrivateKey]: z.boolean().optional(),
   [ProjectPermissionCmekActions.PublishPublicKey]: z.boolean().optional()
@@ -1804,6 +1806,8 @@ export const rolePermission2Form = (permissions: TProjectPermission[] = []) => {
       const canVerify = action.includes(ProjectPermissionCmekActions.Verify);
       const canGenerateMac = action.includes(ProjectPermissionCmekActions.GenerateMac);
       const canVerifyMac = action.includes(ProjectPermissionCmekActions.VerifyMac);
+      const canEncapsulate = action.includes(ProjectPermissionCmekActions.Encapsulate);
+      const canDecapsulate = action.includes(ProjectPermissionCmekActions.Decapsulate);
       const canRotate = action.includes(ProjectPermissionCmekActions.Rotate);
       const canExportPrivateKey = action.includes(ProjectPermissionCmekActions.ExportPrivateKey);
       const canPublishPublicKey = action.includes(ProjectPermissionCmekActions.PublishPublicKey);
@@ -1821,6 +1825,8 @@ export const rolePermission2Form = (permissions: TProjectPermission[] = []) => {
       if (canVerify) formVal[subject]![0][ProjectPermissionCmekActions.Verify] = true;
       if (canGenerateMac) formVal[subject]![0][ProjectPermissionCmekActions.GenerateMac] = true;
       if (canVerifyMac) formVal[subject]![0][ProjectPermissionCmekActions.VerifyMac] = true;
+      if (canEncapsulate) formVal[subject]![0][ProjectPermissionCmekActions.Encapsulate] = true;
+      if (canDecapsulate) formVal[subject]![0][ProjectPermissionCmekActions.Decapsulate] = true;
       if (canRotate) formVal[subject]![0][ProjectPermissionCmekActions.Rotate] = true;
       if (canExportPrivateKey)
         formVal[subject]![0][ProjectPermissionCmekActions.ExportPrivateKey] = true;
@@ -2342,6 +2348,16 @@ export const PROJECT_PERMISSION_OBJECT: TProjectPermissionObject = {
         label: "Verify MAC",
         value: ProjectPermissionCmekActions.VerifyMac,
         description: "Verify MACs using KMS keys"
+      },
+      {
+        label: "Encapsulate",
+        value: ProjectPermissionCmekActions.Encapsulate,
+        description: "Encapsulate shared secrets and wrap data keys using ML-KEM keys"
+      },
+      {
+        label: "Decapsulate",
+        value: ProjectPermissionCmekActions.Decapsulate,
+        description: "Decapsulate shared secrets and unwrap data keys using ML-KEM keys"
       },
       {
         label: "Rotate",

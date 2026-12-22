@@ -17,6 +17,16 @@ const SCOPE_CATALOG: Record<OauthScope, { description: string; mcpOnly: boolean 
   [OauthScope.SecretsRead]: {
     description: "Read secrets, folders, imports, insights, and audit logs, and list dynamic secrets",
     mcpOnly: false
+  },
+  [OauthScope.CertificateManagerRead]: {
+    description:
+      "See certificates and their chains, certificate requests, certificate authorities, certificate profiles, certificate policies, certificate syncs and applications, without private keys",
+    mcpOnly: true
+  },
+  [OauthScope.CertificateManagerWrite]: {
+    description:
+      "Read certificate private keys; request, renew, revoke and delete certificates; create and delete certificate authorities, certificate profiles, certificate policies and certificate syncs; and create, change and delete applications",
+    mcpOnly: true
   }
 };
 
@@ -68,6 +78,15 @@ export class OauthScopeRequest {
         message: `The ${mcpOnlyScopes.join(", ")} scope(s) can only be granted to clients of the Infisical MCP server.`
       });
     }
+
+    if (
+      this.recognized.includes(OauthScope.CertificateManagerWrite) &&
+      !this.recognized.includes(OauthScope.CertificateManagerRead)
+    ) {
+      throw new RuleViolationError({
+        message: `The ${OauthScope.CertificateManagerWrite} scope can only be granted with ${OauthScope.CertificateManagerRead}. Request both for Certificate Manager Full Access.`
+      });
+    }
   }
 
   // Separate from assertGrantable because only consent decides the token's scopes: the authorize redirect looks at the
@@ -75,7 +94,7 @@ export class OauthScopeRequest {
   assertGrantsMcpAccess(): void {
     if (!this.recognized.length) {
       throw new RuleViolationError({
-        message: `The Infisical MCP server needs at least one scope. Request ${OauthScope.SecretsDescribe}, ${OauthScope.SecretsRead} or ${OauthScope.SecretsWrite}.`
+        message: `The Infisical MCP server needs at least one scope. Request ${OauthScope.SecretsDescribe}, ${OauthScope.SecretsRead} or ${OauthScope.SecretsWrite} for Secrets Management, or ${OauthScope.CertificateManagerRead}, alone or with ${OauthScope.CertificateManagerWrite}, for Certificate Manager.`
       });
     }
   }

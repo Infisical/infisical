@@ -4,6 +4,8 @@ sidebarTitle: "GitLab"
 description: "Learn how to authenticate GitLab pipelines with Infisical using OpenID Connect (OIDC)."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 **OIDC Auth** is a platform-agnostic JWT-based authentication method that can be used to authenticate from any platform or environment using an identity provider with OpenID Connect.
 
 ## Diagram
@@ -112,7 +114,7 @@ In the following steps, we explore how to create and use identities to access th
 
         The following job fetches secrets from Infisical with the Infisical CLI:
 
-        ```yaml
+        ```yaml inline
         build-job:
           image: node:22
           id_tokens:
@@ -125,7 +127,7 @@ In the following steps, we explore how to create and use identities to access th
             - infisical secrets-manager run --projectId=<project-id> --env=dev -- npm run build
         ```
 
-        Replace `<machine-identity-id>` with the identity's ID (on the identity's page, select **Options** > **Copy Machine Identity ID**) and `<project-id>` with the ID of the project you added the identity to.
+        Replace `<machine-identity-id>` with the identity's ID (on the identity's page, select **Options** > **Copy Machine ID**) and `<project-id>` with the ID of the project you added the identity to.
 
         - `id_tokens` makes GitLab put an ID token in the `INFISICAL_ID_TOKEN` variable, with `aud` set to a value in the identity's **Audiences** field
         - `--silent --plain` makes `infisical login` print only the access token, which the job stores in `INFISICAL_TOKEN`

@@ -24,7 +24,7 @@ Some clients need a reload or a new session before a new MCP server or skill app
 
 The Infisical documentation MCP server is available at the following URL:
 
-```
+```text inline
 https://infisical.com/docs/mcp
 ```
 
@@ -58,13 +58,13 @@ Authentication isn't required. Once an AI tool is connected to the server, it ca
   <Tab title="Claude Code">
     Run the following command to add the documentation MCP server to Claude Code:
 
-    ```bash
+    ```bash inline
     claude mcp add --transport http infisical-docs https://infisical.com/docs/mcp
     ```
 
     Verify the connection:
 
-    ```bash
+    ```bash inline
     claude mcp list
     ```
 
@@ -74,14 +74,14 @@ Authentication isn't required. Once an AI tool is connected to the server, it ca
   <Tab title="Cursor">
     <Steps>
       <Step title="Open MCP settings">
-        1. Use <kbd>Command</kbd> + <kbd>Shift</kbd> + <kbd>P</kbd> (<kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>P</kbd> on Windows) to open the command palette.
+        1. Use <kbd>Command+Shift+P</kbd> (<kbd>Ctrl+Shift+P</kbd> on Windows) to open the command palette.
         2. Search for **Open MCP settings**.
         3. Select **Add custom MCP**. This opens the `mcp.json` file.
       </Step>
       <Step title="Configure the documentation MCP server">
         In `mcp.json`, add the following configuration:
 
-        ```json
+        ```json inline
         {
           "mcpServers": {
             "infisical-docs": {
@@ -102,7 +102,7 @@ Authentication isn't required. Once an AI tool is connected to the server, it ca
   <Tab title="VS Code">
     Create a `.vscode/mcp.json` file in your workspace and add the following configuration:
 
-    ```json
+    ```json inline
     {
       "servers": {
         "infisical-docs": {
@@ -149,7 +149,7 @@ Every documentation page includes a menu in the upper-right corner that provides
 
 The Infisical skill tells an AI tool which tools to set up, which documentation page to read for each kind of request, and how to handle your secrets. Install it with a single command:
 
-```bash
+```bash inline
 npx skills add https://infisical.com/docs
 ```
 

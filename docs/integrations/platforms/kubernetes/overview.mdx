@@ -182,7 +182,7 @@ For metrics about each InfisicalStaticSecret resource, such as its sync status, 
 
 <Steps>
   <Step title="Install Prometheus Operator">
-    ```bash
+    ```bash inline
     helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
     helm repo update
     
@@ -193,7 +193,7 @@ For metrics about each InfisicalStaticSecret resource, such as its sync status, 
   </Step>
 
   <Step title="Install Operator with Metrics Enabled">
-    ```bash
+    ```bash inline
     helm repo add infisical-helm-charts 'https://dl.cloudsmith.io/public/infisical/helm-charts/helm/charts/'
     
     helm install infisical-secrets-operator infisical-helm-charts/secrets-operator \
@@ -202,7 +202,7 @@ For metrics about each InfisicalStaticSecret resource, such as its sync status, 
   </Step>
 
   <Step title="Verify ServiceMonitor">
-    ```bash
+    ```bash inline
     kubectl get servicemonitor
     ```
     
@@ -210,7 +210,7 @@ For metrics about each InfisicalStaticSecret resource, such as its sync status, 
   </Step>
 
   <Step title="Access Prometheus">
-    ```bash
+    ```bash inline
     kubectl port-forward -n monitoring svc/prometheus-kube-prometheus-prometheus 9090:9090
     ```
     
@@ -220,7 +220,7 @@ For metrics about each InfisicalStaticSecret resource, such as its sync status, 
 
 ### Example queries
 
-```promql
+```promql inline
 # Total reconciliations
 controller_runtime_reconcile_total
 
@@ -240,7 +240,7 @@ to point to a CA certificate stored in a Kubernetes secret resource.
   <Tab title="v1beta1 (Recommended)">
     In v1beta1, TLS is configured on the [InfisicalConnection](/integrations/platforms/kubernetes/infisical-connection-crd) resource:
 
-    ```yaml
+    ```yaml inline
     apiVersion: secrets.infisical.com/v1beta1
     kind: InfisicalConnection
     metadata:
@@ -259,7 +259,7 @@ to point to a CA certificate stored in a Kubernetes secret resource.
   <Tab title="v1alpha1">
     In v1alpha1, TLS is configured inline on each CRD:
 
-    ```yaml
+    ```yaml inline
     spec:
       hostAPI: https://app.infisical.com/api
       tls:
@@ -322,6 +322,6 @@ The v1beta1 API introduces a cleaner separation of concerns. Instead of defining
 The managed secret created by the operator won't be deleted when the operator is uninstalled.
 
 Uninstall Infisical Helm repository 
-```bash
+```bash inline
   helm uninstall <release name>
 ```

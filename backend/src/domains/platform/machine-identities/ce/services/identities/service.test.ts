@@ -8,6 +8,7 @@ import { OrgPermissionIdentityActions, OrgPermissionSubjects } from "@app/domain
 import { identityPrincipal, userPrincipal } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
 
 import { IDENTITY_AUTHENTICATION_RESOURCE_TYPE } from "../../models/identity-events";
+import { IDENTITY_DISABLED_SCOPE } from "../../models/revocation-marker";
 import { buildActor, buildIdentityServices, ORG_ID } from "../../testing/identity-services-fixture";
 
 vi.mock("@app/lib/logger", () => ({
@@ -443,6 +444,19 @@ describe("IdentityService v2 org identities", () => {
     ).rejects.toThrow(UNSAFE_NAME_REFUSAL);
   });
 
+  test("create can start an identity disabled", async () => {
+    const services = buildIdentityServices();
+
+    const created = await services.identityService.createOrgIdentity({
+      actor: buildActor(),
+      name: "paused",
+      hasDeleteProtection: false,
+      isDisabled: true
+    });
+
+    expect((await services.identityStore.findById(created.id))?.isDisabled).toBe(true);
+  });
+
   test("the delete is bounded by the identity's org roles on the legacy system only", async () => {
     const deleter = [
       {
@@ -562,5 +576,97 @@ describe("IdentityService.within", () => {
     ).rejects.toThrow("project create failed");
 
     expect(await services.identityStore.findById(createdId)).toBeNull();
+  });
+});
+
+describe("IdentityService.setOrgIdentityDisabled", () => {
+  test("disables an owned identity with a marker that refuses its tokens, and enables it again", async () => {
+    const services = buildIdentityServices();
+    const identity = await services.seedIdentity();
+
+    const disabled = await services.identityService.setOrgIdentityDisabled({
+      actor: buildActor(),
+      identityId: identity.id,
+      isDisabled: true
+    });
+    const markersWhileDisabled = services.revocationsFor(identity.id);
+    const enabled = await services.identityService.setOrgIdentityDisabled({
+      actor: buildActor(),
+      identityId: identity.id,
+      isDisabled: false
+    });
+
+    expect([disabled.isDisabled, enabled.isDisabled]).toEqual([true, false]);
+    expect(markersWhileDisabled).toMatchObject([{ scope: IDENTITY_DISABLED_SCOPE }]);
+    expect(services.revocationsFor(identity.id)).toEqual([]);
+    expect(services.bumpRevocationVersion.mock.calls).toEqual([[identity.id], [identity.id]]);
+  });
+
+  test("setting the state an identity already has changes nothing and rechecks no token", async () => {
+    const services = buildIdentityServices();
+    const identity = await services.seedIdentity({ isDisabled: true });
+
+    const updated = await services.identityService.setOrgIdentityDisabled({
+      actor: buildActor(),
+      identityId: identity.id,
+      isDisabled: true
+    });
+
+    expect(updated.isDisabled).toBe(true);
+    expect(services.bumpRevocationVersion).not.toHaveBeenCalled();
+  });
+
+  test("a parent org's identity is disabled only from the org that owns it", async () => {
+    const services = buildIdentityServices();
+    const identity = await services.seedIdentity({ orgId: PARENT_ORG_ID });
+
+    await expect(
+      services.identityService.setOrgIdentityDisabled({
+        actor: buildActor(),
+        identityId: identity.id,
+        isDisabled: true
+      })
+    ).rejects.toThrow(
+      "Machine identity 'ci-bot' belongs to another organization. Only the organization that owns it can disable or enable it."
+    );
+
+    expect((await services.identityStore.findById(identity.id))?.isDisabled).toBe(false);
+    expect(services.bumpRevocationVersion).not.toHaveBeenCalled();
+  });
+
+  test("an identity can't disable itself, even an instance admin, but can disable another identity", async () => {
+    const services = buildIdentityServices();
+    const self = await services.seedIdentity();
+    const other = await services.seedIdentity({ name: "other-bot" });
+    const actor = () => buildActor({ principal: identityPrincipal({ id: self.id, isInstanceAdmin: true }) });
+
+    await expect(
+      services.identityService.setOrgIdentityDisabled({ actor: actor(), identityId: self.id, isDisabled: true })
+    ).rejects.toThrow("A machine identity can't disable itself. Ask an admin or another identity to disable it.");
+    expect((await services.identityStore.findById(self.id))?.isDisabled).toBe(false);
+    expect(services.revocationsFor(self.id)).toEqual([]);
+
+    await expect(
+      services.identityService.setOrgIdentityDisabled({ actor: actor(), identityId: other.id, isDisabled: true })
+    ).resolves.toMatchObject({ isDisabled: true });
+  });
+
+  test("disabling is bounded by the identity's org roles on the legacy system only", async () => {
+    const legacy = buildIdentityServices({ actorRules: IDENTITY_EDITOR });
+    const admin = await legacy.seedIdentity({ orgRole: OrgMembershipRole.Admin });
+    await expect(
+      legacy.identityService.setOrgIdentityDisabled({ actor: legacyActor(), identityId: admin.id, isDisabled: true })
+    ).rejects.toMatchObject({ name: PERMISSION_BOUNDARY_ERROR_NAME });
+    expect((await legacy.identityStore.findById(admin.id))?.isDisabled).toBe(false);
+
+    const current = buildIdentityServices({ actorRules: IDENTITY_EDITOR });
+    const otherAdmin = await current.seedIdentity({ orgRole: OrgMembershipRole.Admin });
+    await expect(
+      current.identityService.setOrgIdentityDisabled({
+        actor: buildActor(),
+        identityId: otherAdmin.id,
+        isDisabled: true
+      })
+    ).resolves.toMatchObject({ isDisabled: true });
   });
 });

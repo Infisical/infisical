@@ -57,13 +57,13 @@ People can open a remote desktop in the browser or connect through the CLI. To l
 
 If the account has more than one allowed host, select the **Host** to connect to when you launch the session. In the CLI, pass the host with `--target`:
 
-```bash
+```bash inline
 infisical pam access <folder>/<account> --target <host>
 ```
 
 The CLI starts a local proxy and prints its port. Point your RDP client at `localhost` on that port, for example:
 
-```bash
+```bash inline
 xfreerdp /v:localhost:<port>
 ```
 

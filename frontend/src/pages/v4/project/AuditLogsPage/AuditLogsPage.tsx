@@ -112,7 +112,7 @@ const InfraAuditLogsBody = () => {
 };
 
 const CertManagerAuditLogsBody = () => {
-  const { orgId } = useParams({ from: "/v4/organizations/$orgId" });
+  const { orgId } = useParams({ from: "/organizations/$orgId" });
   const { projectId, isPending } = useCertManagerProjectId(orgId);
   if (isPending) return <PageLoader label="Loading audit logs" />;
   if (!projectId) return <CertManagerNotSetUp orgId={orgId} />;
@@ -120,7 +120,7 @@ const CertManagerAuditLogsBody = () => {
 };
 
 const PamAuditLogsBody = () => {
-  const { orgId } = useParams({ from: "/v4/organizations/$orgId" });
+  const { orgId } = useParams({ from: "/organizations/$orgId" });
   const { data: projectId, isPending } = useV4Adapter("auditLogs").usePamProjectId(orgId);
   if (isPending || !projectId) return <PageLoader label="Loading audit logs" />;
   return <ProjectAuditLogs projectId={projectId} projectType={ProjectType.PAM} settingsTab />;

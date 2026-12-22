@@ -52,10 +52,12 @@ import { ProjectAccessControlTabs } from "@app/types/project";
 
 import { ProviderLabel } from "../../components/provider-label";
 import { usePageSize } from "../../components/use-page-size";
+import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import { orgHref } from "../../links";
 import { projectBase } from "../../shell/navigation";
+import { DisabledIdentityBadge } from "../identity-disable";
 import { accessLinks } from "../links";
 import { useGo } from "../navigation";
 import { useOrgId, useOrgPermission } from "../permissions";
@@ -262,7 +264,7 @@ export const OrgIdentitiesTab = () => {
   const searchPayload = debouncedSearch
     ? { $or: [{ name: { $contains: debouncedSearch } }, { role: { $contains: debouncedSearch } }] }
     : {};
-  const { data, isPending } = access.useSearchOrgIdentities({
+  const { data, isPending, isPlaceholderData } = access.useSearchOrgIdentities({
     orgId,
     offset: (page - 1) * perPage,
     limit: perPage,
@@ -271,6 +273,7 @@ export const OrgIdentitiesTab = () => {
     scope: TAB_TO_SCOPE[scope],
     search: searchPayload
   });
+  const searchPending = useSearchPending(debouncedSearch, isPlaceholderData);
   const { data: counts } = access.useCountOrgIdentities({
     orgId,
     scope: TAB_TO_SCOPE.all,
@@ -321,9 +324,12 @@ export const OrgIdentitiesTab = () => {
             )}
           >
             {row.identity.name}
-            {locked.length > 0 && (
+            {(row.identity.isDisabled || locked.length > 0) && (
               <span className={styles.linkBadges}>
-                <LockBadge label={`Locked out: ${locked.map(authMethodName).join(", ")}`} />
+                {row.identity.isDisabled && <DisabledIdentityBadge />}
+                {locked.length > 0 && (
+                  <LockBadge label={`Locked out: ${locked.map(authMethodName).join(", ")}`} />
+                )}
               </span>
             )}
           </RowLink>
@@ -470,6 +476,12 @@ export const OrgIdentitiesTab = () => {
               aria-label="Search machine identities by name or role"
               slashShortcut
               value={search}
+              pending={searchPending.search}
+              onClear={() => {
+                setSearch("");
+                setPage(1);
+              }}
+              clearLabel="Clear search"
               onChange={(event) => {
                 setSearch(event.target.value);
                 setPage(1);
@@ -511,6 +523,7 @@ export const OrgIdentitiesTab = () => {
           getRowId={(row) => row.id}
           rowLabel={(row) => row.identity.name}
           loading={isPending}
+          refreshing={searchPending.results}
           loadingRows={perPage}
           sort={sort}
           onSortChange={(next) => {

@@ -127,8 +127,9 @@ Copy AWS Auth (a plain verifier) or Universal Auth (credentials and a lockout). 
 Narrow `within(tx)` types, DB only: no network, no KMS. See `../../AGENTS.md` ("Machine Identities joins legacy
 transactions").
 
-- `accessTokenService.within(tx)`: the identity-wide, org-membership and auth-method revocation markers, which must
-  commit with the membership, identity or certificate write so a removed identity's token never works after commit,
+- `accessTokenService.within(tx)`: the identity-wide, org-membership, auth-method and disabled-identity revocation
+  markers, which must commit with the membership, identity or certificate write so a removed or disabled identity's
+  token never works after commit,
   and `issuePersisted` for Token Auth and the instance-admin bootstrap. `issuePersisted` writes no uses counter, so a
   rolled-back token leaves nothing in Redis; the first use of a usage-limited token seeds its counter from the JWT
   with SET NX and then decrements it, so concurrent first uses each take one use.
@@ -144,6 +145,7 @@ product must keep; Alerting's `alertLifecycleService.within(tx).deleteAlertsForD
 v1 create's seat limit, `organizationsService.within(tx).lockAndCountBillableOrgActors`. The delete writes the
 identity-wide revocation marker in the same transaction (`accessTokenService.within(tx).insertIdentityRevocation`)
 and bumps the revocation version after it commits.
+
 - EE `authTemplateLinks.within(tx).assertUnchangedForLink`: the template lock that keeps the template-then-auth-row
   order.
 

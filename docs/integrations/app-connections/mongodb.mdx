@@ -4,6 +4,8 @@ sidebarTitle: "MongoDB"
 description: "Learn how to configure a MongoDB Connection for Infisical."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 Infisical supports the use of Username & Password authentication to connect with MongoDB databases.
 
 ## Configure a MongoDB user for Infisical
@@ -12,7 +14,7 @@ Infisical supports the use of Username & Password authentication to connect with
     <Step title="Create a MongoDB user">
         Infisical recommends creating a designated user in your MongoDB database for your connection.
 
-        ```bash
+        ```bash inline
         use [TARGET-DATABASE]
         db.createUser({
           user: "infisical_manager",
@@ -33,7 +35,7 @@ Infisical supports the use of Username & Password authentication to connect with
             <Tab title="Secret Rotation">
                 For Secret Rotations, your Infisical user will require the ability to create, update, and delete users in the target database:
 
-                ```bash
+                ```bash inline
                 use [TARGET-DATABASE]
                 db.grantRolesToUser("infisical_manager", [
                   { role: "userAdmin", db: "[TARGET-DATABASE]" }

@@ -34,7 +34,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger
 } from "@infisical/cipher/ui/dropdown-menu";
-import { EmptyState } from "@infisical/cipher/ui/empty";
+import { EmptyScope, EmptyState } from "@infisical/cipher/ui/empty";
 import { FloatingActionBar } from "@infisical/cipher/ui/floating-action-bar";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
@@ -106,6 +106,7 @@ import { useProjectPermission } from "../../access/permissions";
 import { dismissToast, errorMessage, toast, warned } from "../../access/toast";
 import { copyText } from "../../clipboard";
 import { usePageSize } from "../../components/use-page-size";
+import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
 import type { ScopeState } from "../../data/secrets/contract";
 import { v4Path } from "../../links";
@@ -162,6 +163,7 @@ import {
 } from "./secrets/external-import/external-import";
 import { ExternalImportOverlay } from "./secrets/external-import/external-import-overlay";
 import { addFlows, type ApplyFeedback, type FlowFeedback, type NewResource } from "./secrets/flows";
+import { CreateFolderInDialog } from "./secrets/flows/create-folder-in-dialog";
 import { childPath, environmentLabel } from "./secrets/flows/shared";
 import {
   type ImportSecretsRequest,
@@ -235,6 +237,7 @@ import {
 import styles from "./secrets/overview.module.css";
 
 type Of<K extends ResourceKind> = Extract<Resource, { kind: K }>;
+
 type Editable = Of<"secret" | "folder">;
 type SortField = "name" | "updatedAt" | "createdAt";
 type Sort = { field: SortField; direction: "asc" | "desc"; environment?: string };
@@ -315,6 +318,8 @@ const parseList = (value?: string) =>
     .filter(Boolean);
 const ALL_ENVIRONMENTS: string[] = [];
 const errorText = (error: unknown) => errorMessage(error) || "Please try again.";
+const secretsCopied = (count: number) =>
+  `${count} ${count === 1 ? "secret" : "secrets"} copied to clipboard`;
 const fieldErrorText = (error: unknown) =>
   isAxiosError(error) && error.response?.status === 400 ? errorMessage(error) : undefined;
 
@@ -413,9 +418,11 @@ const OverviewPageContent = () => {
   const [rowAction, setRowAction] = useState<RowAction>();
   const [importRequest, setImportRequest] = useState<ImportSecretsRequest>();
   const [copyInvocation, setCopyInvocation] = useState<CopySecretsInvocation>();
+  const [creatingIn, setCreatingIn] = useState<{ folder: Of<"folder">; environment: string }>();
   const [tagging, setTagging] = useState<Secret[]>();
   const [moving, setMoving] = useState<Resource[]>();
   const [commitEnvironment, setCommitEnvironment] = useState<{ value: string; label: string }>();
+  const [commitSearch, setCommitSearch] = useState("");
   const [syncEnvironment, setSyncEnvironment] = useState<string>();
   const [proxyMovedOpen, setProxyMovedOpen] = useState(false);
   const [addingEnvironment, setAddingEnvironment] = useState(false);
@@ -451,8 +458,11 @@ const OverviewPageContent = () => {
     next.kind === "folder" && next.action === "access"
       ? planGates.guard("folderAccess", () => setRowAction(next))
       : setRowAction(next);
-  const viewCommits = (environment: { value: string; label: string }) =>
-    planGates.guard("commits", () => setCommitEnvironment(environment));
+  const viewCommits = (environment: { value: string; label: string }, key = "") =>
+    planGates.guard("commits", () => {
+      setCommitSearch(key);
+      setCommitEnvironment(environment);
+    });
   const [storedEnvironmentIds, setStoredEnvironmentIds] = useLocalStorageState(
     `v4-overview-environments-${projectId}`,
     ALL_ENVIRONMENTS,
@@ -527,14 +537,18 @@ const OverviewPageContent = () => {
   const setPage = (next: number) => setPaging({ scope: pageScope, page: next });
   const include = (kind: ResourceKind) =>
     (!tags.length || kind === "secret") && (!types.length || types.includes(kind));
+  const overviewScope = {
+    projectId,
+    environments: visibleEnvironments.map((environment) => environment.value),
+    secretPath: path,
+    orderBy: sort.field as DashboardSecretsOrderBy,
+    orderDirection: sort.direction === "asc" ? OrderByDirection.ASC : OrderByDirection.DESC,
+    sortEnvironment: sort.environment,
+    limit: perPage
+  };
   const overview = adapter.useOverview(
     {
-      projectId,
-      environments: visibleEnvironments.map((environment) => environment.value),
-      secretPath: path,
-      orderBy: sort.field as DashboardSecretsOrderBy,
-      orderDirection: sort.direction === "asc" ? OrderByDirection.ASC : OrderByDirection.DESC,
-      sortEnvironment: sort.environment,
+      ...overviewScope,
       includeFolders: include("folder"),
       includeDynamicSecrets: include("dynamic"),
       includeSecrets: include("secret"),
@@ -544,13 +558,39 @@ const OverviewPageContent = () => {
       includeProxiedServices: include("proxy"),
       search: debounced,
       tags: Object.fromEntries(tags.map((tag) => [tag, true])),
-      limit: perPage,
       offset: (page - 1) * perPage
     },
     {
       refetchInterval: (cached) =>
         cached.state.data?.imports?.some((entry) => entry.isReplicationRunning) ? 5000 : false
     }
+  );
+  const appliedFilters = { search: debounced.trim(), types, tags };
+  const [settledFilters, setSettledFilters] = useState(appliedFilters);
+  if (
+    !overview.isPending &&
+    !overview.isPlaceholderData &&
+    JSON.stringify(settledFilters) !== JSON.stringify(appliedFilters)
+  )
+    setSettledFilters(appliedFilters);
+  const isFiltered = Boolean(
+    settledFilters.search || settledFilters.types.length || settledFilters.tags.length
+  );
+  const unfilteredOverview = adapter.useOverview(
+    {
+      ...overviewScope,
+      includeFolders: true,
+      includeDynamicSecrets: true,
+      includeSecrets: true,
+      includeImports: true,
+      includeSecretRotations: true,
+      includeHoneyTokens: true,
+      includeProxiedServices: true,
+      search: "",
+      tags: {},
+      offset: 0
+    },
+    { enabled: isFiltered }
   );
   const valueStore = useSecretValues(projectId);
   const [breadthHolders, setBreadthHolders] = useState(0);
@@ -561,13 +601,17 @@ const OverviewPageContent = () => {
   const wide = Boolean(
     importRequest ||
     copyInvocation ||
+    creatingIn ||
     moving ||
     flowOpen ||
     rowAction ||
     syncEnvironment !== undefined ||
     breadthHolders > 0
   );
+  const overviewHasEveryRow =
+    page === 1 && overview.data !== undefined && overview.data.totalCount <= perPage;
   const overviewHolds = (scope: { environment: string; path: string }) =>
+    overviewHasEveryRow &&
     include("secret") &&
     !debounced &&
     !tags.length &&
@@ -604,10 +648,22 @@ const OverviewPageContent = () => {
         .filter((scope) => !overviewHolds(scope))
     : [];
   const breadth = useScopeSecrets(projectId, breadthScopes, folderScopes);
+  const importsOffPage =
+    include("secret") &&
+    (!include("import") ||
+      (overview.data?.totalImportCount ?? 0) >
+        new Set(
+          (overview.data?.imports ?? []).map((entry) => `${entry.importPath}:${entry.importEnv.id}`)
+        ).size);
   const importGroups = adapter.useImportedSecrets({
     projectId,
     path,
-    environments: [...new Set(visibleImports.map((entry) => entry.environment ?? ""))]
+    environments: [
+      ...new Set([
+        ...visibleImports.map((entry) => entry.environment ?? ""),
+        ...(importsOffPage ? visibleEnvironments.map((environment) => environment.value) : [])
+      ])
+    ]
   });
   const runningReplications = (overview.data?.imports ?? [])
     .filter((entry) => entry.isReplicationRunning)
@@ -977,9 +1033,14 @@ const OverviewPageContent = () => {
   else if (missingFolder) writeBlock = "This folder doesn't exist";
   else if (failed) writeBlock = "Secrets failed to load";
   useEffect(() => {
+    if (!query.trim()) {
+      setDebounced(query);
+      return undefined;
+    }
     const timer = window.setTimeout(() => setDebounced(query), 300);
     return () => window.clearTimeout(timer);
   }, [query]);
+  const pendingResults = useSearchPending(debounced, overview.isPlaceholderData);
 
   const updateSearch = (patch: Partial<typeof search>) =>
     routerNavigate({
@@ -1073,12 +1134,13 @@ const OverviewPageContent = () => {
   });
   const matches = [...groups.entries()].filter(
     ([, entries]) =>
-      entries[0].name.toLowerCase().includes(query.trim().toLowerCase()) &&
-      (!types.length || types.includes(entries[0].kind)) &&
-      (!tags.length ||
+      entries[0].name.toLowerCase().includes(settledFilters.search.toLowerCase()) &&
+      (!settledFilters.types.length || settledFilters.types.includes(entries[0].kind)) &&
+      (!settledFilters.tags.length ||
         (entries[0].kind === "secret" &&
           entries.some(
-            (entry) => entry.kind === "secret" && tags.some((tag) => entry.tags.includes(tag))
+            (entry) =>
+              entry.kind === "secret" && settledFilters.tags.some((tag) => entry.tags.includes(tag))
           )))
   );
   const sortValue = (entries: Resource[]) => {
@@ -1110,7 +1172,7 @@ const OverviewPageContent = () => {
   const pinned =
     page === 1 ? quickAdded.flatMap((key) => sorted.filter(([entry]) => entry === key)) : [];
   const ordered = [...pinned, ...sorted.filter((row) => !pinned.includes(row))];
-  const unmatchedImports = query.trim()
+  const unmatchedImports = settledFilters.search
     ? [...groups.values()].filter((entries) => entries[0].kind === "import").length -
       matches.filter(([, entries]) => entries[0].kind === "import").length
     : 0;
@@ -1170,7 +1232,11 @@ const OverviewPageContent = () => {
     revealed.current = signature;
     root.current?.querySelector("tbody tr[data-recent]")?.scrollIntoView({ block: "nearest" });
   }, [recent, isRecentShown]);
-  const isFiltered = Boolean(query.trim() || types.length || tags.length);
+  const unfilteredKnown = !unfilteredOverview.isPending && !unfilteredOverview.isPlaceholderData;
+  const folderEmpty = isFiltered
+    ? unfilteredKnown && unfilteredOverview.data?.totalCount === 0 && !pendingHere.length
+    : totalCount === 0;
+  const resolvingEmpty = isFiltered && totalCount === 0 && !unfilteredKnown;
   const tagOptions = tagList.map((tag) => tag.slug).sort();
   const selectableOnPage = windowRows.flatMap(([, entries]) =>
     selectableKinds.includes(entries[0].kind) ? entries.map(selectionKey) : []
@@ -1697,18 +1763,42 @@ const OverviewPageContent = () => {
   };
   const sourceState = (entry: Of<"import">): ScopeState =>
     importGroups[entry.environment]?.status ?? "loading";
-  const importedFrom = (environment: string, key: string) =>
-    resources
-      .filter(
+  const importedSources = Object.fromEntries(
+    Object.entries(importGroups).map(([environment, imported]) => {
+      const entries = resources.filter(
         (resource): resource is Of<"import"> =>
           resource.kind === "import" &&
-          !resource.revoked &&
           resource.project === project &&
           resource.path === path &&
           resource.environment === environment
+      );
+      const sources: Record<string, string> = Object.create(null);
+      imported.groups.forEach((group) => {
+        const entry = entries.find((candidate) => importGroupOf(candidate) === group);
+        if (entry?.revoked) return;
+        let label = "Imported into environment";
+        if (entry)
+          label =
+            entry.source.project === projectId
+              ? `Imported from ${environmentLabel(entry.source.environment)} ${entry.source.path}`
+              : `Imported from ${entry.sourceProjectName ?? "another project"} ${entry.source.environment} ${entry.source.path}`;
+        group.secrets.forEach((secret) => {
+          const known = sources[secret.key];
+          sources[secret.key] =
+            known === undefined || known === label ? label : "Imported from multiple sources";
+        });
+      });
+      return [environment, sources];
+    })
+  );
+  const importedFrom = (environment: string, key: string): string | undefined =>
+    importedSources[environment]?.[key];
+  const importedIn = (key: string) =>
+    Object.fromEntries(
+      Object.entries(importedSources).flatMap(([environment, sources]) =>
+        sources[key] ? [[environment, sources[key]]] : []
       )
-      .find((entry) => importGroupOf(entry)?.secrets.some((secret) => secret.key === key))?.source
-      .environment;
+    );
   const importSource: ImportSource = {
     secrets: sourceSecrets,
     state: sourceState,
@@ -1875,9 +1965,7 @@ const OverviewPageContent = () => {
             return resource;
           }),
         {
-          title: single
-            ? `Folder "${name}" updated`
-            : "Successfully renamed folder across environments"
+          title: single ? `Folder "${name}" updated` : "Folder renamed across environments"
         },
         options
       )
@@ -2013,7 +2101,7 @@ const OverviewPageContent = () => {
     const target = projectQuery.data?.environments.find((entry) => entry.slug === environment);
     if (!target) return;
     deleteEnvironmentMutation.mutateAsync({ projectId, id: target.id }).then(
-      () => toast({ tone: "ok", title: "Successfully removed environment" }),
+      () => toast({ tone: "ok", title: "Environment removed" }),
       (error: unknown) =>
         !wasErrorReported(error) &&
         toast({
@@ -2034,10 +2122,7 @@ const OverviewPageContent = () => {
   };
   const deleteFolder = (folder: Of<"folder">) => {
     setDeletingFolder(undefined);
-    remove(
-      folderTargets(folder),
-      single ? `Folder "${folder.name}" deleted` : "Successfully deleted folder"
-    );
+    remove(folderTargets(folder), single ? `Folder "${folder.name}" deleted` : "Folder deleted");
   };
   const loadedValue = (values: Record<string, unknown>, secret: Secret) => {
     const value =
@@ -2080,11 +2165,12 @@ const OverviewPageContent = () => {
         });
         return;
       }
-      const exported = countBucket(getSecretEnvFileEntryCount(secrets, imports));
+      const exportedCount = getSecretEnvFileEntryCount(secrets, imports);
+      const exported = countBucket(exportedCount);
       if (action === "clipboard") {
         if (await copyText(file)) {
           finish("clipboard-written", { countBucket: exported });
-          toast({ tone: "ok", title: "Secrets copied to clipboard. They are ready to paste" });
+          toast({ tone: "ok", title: secretsCopied(exportedCount) });
         } else finish("failed");
         return;
       }
@@ -2205,12 +2291,39 @@ const OverviewPageContent = () => {
         (environments) => environments.length > 0,
         () => false
       ),
+    onSearchCommits: (environment, key) => {
+      const option = projectEnvironments.find((entry) => entry.value === environment);
+      if (option) viewCommits(option, key);
+    },
     onCreateIn: (environment, key) =>
       openFlow("secret", { environments: [environment], name: key }, "row"),
     onDeleteTargets: (secrets, mode) => {
       setDeleting(secrets);
       setDeleteMode(mode);
     },
+    onAddValue: (environment, key, value, onFieldError) =>
+      insert(
+        [
+          {
+            kind: "secret",
+            project,
+            environment,
+            path,
+            name: key,
+            value: { status: "present", value },
+            version: 1,
+            comment: "",
+            tags: [],
+            metadata: []
+          }
+        ],
+        {
+          title: `Created ${key} in ${
+            projectEnvironments.find((option) => option.value === environment)?.label ?? environment
+          }`
+        },
+        onFieldError
+      ),
     onCopySecret: (secret) =>
       setCopyInvocation({
         origin: "row",
@@ -2315,9 +2428,12 @@ const OverviewPageContent = () => {
         });
         return ok;
       });
-    },
-    importedFrom
+    }
   });
+  const onCreateFolderIn = useCallback(
+    (folder: Of<"folder">, environment: string) => setCreatingIn({ folder, environment }),
+    []
+  );
   const handlers: SecretRowHandlers = {
     ...secretEvents,
     copySecretBlock: pendingHere.length ? "Discard pending changes first" : undefined,
@@ -2422,7 +2538,7 @@ const OverviewPageContent = () => {
       })
       .join("\n");
     if (await copyText(text, "Failed to copy selected secrets to clipboard")) {
-      toast({ tone: "ok", title: "Selected secrets copied to clipboard" });
+      toast({ tone: "ok", title: secretsCopied(selectedSecrets.length) });
     }
   };
   const clearFilters = () => {
@@ -2480,18 +2596,19 @@ const OverviewPageContent = () => {
     />
   );
   const emptyState = (() => {
-    if (query.trim())
+    if (!folderEmpty && settledFilters.search)
       return (
         <EmptyState
           icon="search"
           title="No matches in this folder"
+          description="Clear filters or search all folders"
           actions={
             <>
-              <Button variant="outline" onClick={clearFilters}>
+              <Button variant="ghost" onClick={clearFilters}>
                 Clear search
               </Button>
               <Button
-                variant="outline"
+                icon="globe"
                 onClick={() => {
                   overviewAnalytics.interaction({ action: "search-all-folders", source: "search" });
                   setSearchAllOpen(true);
@@ -2503,55 +2620,53 @@ const OverviewPageContent = () => {
           }
         />
       );
-    if (isFiltered) return <NoResultsState size="default" filters onClear={clearFilters} />;
+    if (!folderEmpty) return <NoResultsState size="default" filters onClear={clearFilters} />;
     if (createBlock) return <EmptyState icon="key" title="This table is empty" />;
     return (
-      <div className={styles.dropPad}>
-        <EmptyState
-          icon="upload"
-          title="This table is empty"
-          description="Drag and drop a secrets file here"
-          actions={
-            <>
-              {gate(
-                writeBlock,
-                <Button
-                  variant="outline"
-                  icon="upload"
-                  disabledReason={writeBlock}
-                  onClick={() => {
-                    overviewAnalytics.interaction({
-                      action: "import-entry",
-                      source: "empty-state",
-                      resourceType: "mixed"
-                    });
-                    setImportRequest({ step: "upload" });
-                  }}
-                >
-                  Upload secrets
-                </Button>
-              )}
-              {gate(
-                writeBlock,
-                <Button
-                  icon="plus"
-                  disabledReason={writeBlock}
-                  onClick={() => {
-                    overviewAnalytics.interaction({
-                      action: "create-entry",
-                      source: "empty-state",
-                      resourceType: "secret"
-                    });
-                    openFlow("secret");
-                  }}
-                >
-                  Add a new secret
-                </Button>
-              )}
-            </>
-          }
-        />
-      </div>
+      <EmptyState
+        icon="upload"
+        title="This table is empty"
+        description="Drag and drop a secrets file here"
+        actions={
+          <>
+            {gate(
+              writeBlock,
+              <Button
+                variant="outline"
+                icon="upload"
+                disabledReason={writeBlock}
+                onClick={() => {
+                  overviewAnalytics.interaction({
+                    action: "import-entry",
+                    source: "empty-state",
+                    resourceType: "mixed"
+                  });
+                  setImportRequest({ step: "upload" });
+                }}
+              >
+                Upload secrets
+              </Button>
+            )}
+            {gate(
+              writeBlock,
+              <Button
+                icon="plus"
+                disabledReason={writeBlock}
+                onClick={() => {
+                  overviewAnalytics.interaction({
+                    action: "create-entry",
+                    source: "empty-state",
+                    resourceType: "secret"
+                  });
+                  openFlow("secret");
+                }}
+              >
+                New secret
+              </Button>
+            )}
+          </>
+        }
+      />
     );
   })();
   const unavailableState = (() => {
@@ -2904,6 +3019,7 @@ const OverviewPageContent = () => {
                   <div className={styles.search}>
                     <ResourceSearchInput
                       value={query}
+                      pending={pendingResults.search && !unavailable}
                       disabled={unavailable}
                       onChange={(value) => {
                         if (Boolean(value.trim()) !== Boolean(query.trim()))
@@ -3112,6 +3228,7 @@ const OverviewPageContent = () => {
                     {unavailableState ?? (
                       <Table
                         raised
+                        refreshing={pendingResults.results}
                         className={styles.table}
                         data-mode={single ? "single" : "multi"}
                         containerRef={measureTable}
@@ -3208,7 +3325,7 @@ const OverviewPageContent = () => {
                           </TableRow>
                         </TableHeader>
                         <TableBody>
-                          {loading &&
+                          {(loading || resolvingEmpty) &&
                             Array.from({ length: 8 }, (_, index) => (
                               <TableRow key={`skeleton-${index + 1}`}>
                                 <TableCell pin="start" selection divider={false}>
@@ -3225,14 +3342,12 @@ const OverviewPageContent = () => {
                                 </TableCell>
                               </TableRow>
                             ))}
-                          {!loading && totalCount === 0 && (
+                          {!loading && !resolvingEmpty && totalCount === 0 && (
                             <TableRow>
-                              <TableCell
-                                colSpan={colSpan}
-                                className={styles.emptyCell}
-                                data-dropzone={!isFiltered || undefined}
-                              >
-                                {emptyState}
+                              <TableCell colSpan={colSpan} className={styles.emptyCell}>
+                                <div className={styles.emptyPad}>
+                                  <EmptyScope fill>{emptyState}</EmptyScope>
+                                </div>
                               </TableCell>
                             </TableRow>
                           )}
@@ -3365,6 +3480,7 @@ const OverviewPageContent = () => {
                                     secretPath={childPath(path, first.name)}
                                     onEdit={setEditingFolder}
                                     onDelete={setDeletingFolder}
+                                    onCreateIn={onCreateFolderIn}
                                   />
                                 );
                               if (first.kind === "secret")
@@ -3376,6 +3492,7 @@ const OverviewPageContent = () => {
                                     ctx={ctx}
                                     revealAll={single ? revealAll : showValues}
                                     handlers={handlers}
+                                    importedIn={importedIn(first.name)}
                                   />
                                 );
                               return (
@@ -3678,6 +3795,7 @@ const OverviewPageContent = () => {
                 <ImportSecretsSheet
                   {...host}
                   request={importRequest}
+                  scopeState={(scope) => (overviewHolds(scope) ? "loaded" : breadth.state(scope))}
                   onClose={() => setImportRequest(undefined)}
                   onComplete={(targets) => {
                     if (
@@ -3688,6 +3806,23 @@ const OverviewPageContent = () => {
                     setEnvironmentIds([...new Set([...environmentIds, ...targets])]);
                   }}
                 />
+                {creatingIn && (
+                  <CreateFolderInDialog
+                    folder={creatingIn.folder}
+                    environment={
+                      projectEnvironments.find(
+                        (option) => option.value === creatingIn.environment
+                      ) ?? { value: creatingIn.environment, label: creatingIn.environment }
+                    }
+                    environments={projectEnvironments}
+                    resources={resources}
+                    scopeState={breadth.state}
+                    onClose={() => setCreatingIn(undefined)}
+                    onCreate={insert}
+                    onApply={setResources}
+                    onError={(title, description) => toast({ title, description, tone: "bad" })}
+                  />
+                )}
                 <CopySecretsSheet
                   {...host}
                   invocation={copyInvocation}
@@ -3711,6 +3846,7 @@ const OverviewPageContent = () => {
                 <CommitHistorySheet
                   {...host}
                   environment={commitEnvironment}
+                  initialSearch={commitSearch}
                   onClose={() => setCommitEnvironment(undefined)}
                 />
               </>

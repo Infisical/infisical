@@ -58,6 +58,7 @@ import { OrgAccessControlTabSections } from "@app/types/org";
 
 import { copyText } from "../../clipboard";
 import { usePageSize } from "../../components/use-page-size";
+import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
 import { TruncatedValue } from "../../networking/truncated-value";
 import { useOrgPageScope } from "../../shell/page-scope";
@@ -326,7 +327,7 @@ const GroupMembersSection = ({
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<TGroupMember>();
   const debouncedSearch = useDebounced(search.trim());
-  const { data, isPending } = access.useGroupMembers({
+  const { data, isPending, isPlaceholderData } = access.useGroupMembers({
     id: group.id,
     groupSlug: group.slug,
     offset: (page - 1) * perPage,
@@ -336,6 +337,7 @@ const GroupMembersSection = ({
     orderDirection: sort.direction === "asc" ? OrderByDirection.ASC : OrderByDirection.DESC,
     memberTypeFilter: kinds.length ? kinds : undefined
   });
+  const searchPending = useSearchPending(debouncedSearch, isPlaceholderData);
   const members = data?.members ?? [];
   const totalCount = data?.totalCount ?? 0;
   const filtered = Boolean(debouncedSearch || kinds.length);
@@ -400,6 +402,7 @@ const GroupMembersSection = ({
           <Inline gap={8} wrap={false}>
             <ListToolbar
               search={search}
+              pending={searchPending.search}
               onSearch={(value) => {
                 setSearch(value);
                 setPage(1);
@@ -434,6 +437,7 @@ const GroupMembersSection = ({
           getRowId={(member) => `${member.type}:${member.id}`}
           rowLabel={memberName}
           loading={isPending}
+          refreshing={searchPending.results}
           sort={sort}
           onSortChange={(next) => {
             setSort(next);
@@ -481,7 +485,7 @@ const GroupMembersSection = ({
 
 export const OrgGroupDetail = () => {
   const scope = useOrgPageScope();
-  const { groupId } = useParams({ from: "/v4/organizations/$orgId/groups/$groupId" });
+  const { groupId } = useParams({ from: "/organizations/$orgId/groups/$groupId" });
   const access = useV4Adapter("access");
   const orgId = useOrgId();
   const go = useGo();
