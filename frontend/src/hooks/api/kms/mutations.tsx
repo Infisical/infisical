@@ -16,8 +16,7 @@ export const useAddExternalKms = (orgId: string) => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ name, description, configuration }: AddExternalKmsType) => {
-      const providerPath = configuration.type === ExternalKmsProvider.Aws ? "aws" : "gcp";
-      const { data } = await apiRequest.post(`/api/v1/external-kms/${providerPath}`, {
+      const { data } = await apiRequest.post(`/api/v1/external-kms/${configuration.type}`, {
         name,
         description,
         configuration: configuration.inputs

@@ -2,15 +2,15 @@
 
 The root key, internal KMS keys, org and project keys (the KMS key and data key each gets on first use, and the
 project certificate key), root key rotation, and, through the enterprise edition, HSM root key wrapping and external
-KMS keys (AWS, GCP). Depends on no other domain. Every product that encrypts calls it; CMEK and KMIP are the KMS
-product built on it.
+KMS keys (AWS, GCP, Azure Key Vault). Depends on no other domain. Every product that encrypts calls it; CMEK and KMIP
+are the KMS product built on it.
 
 | Layer             | Holds                                                                                                                                                                                                                                                                                                                                                                                |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `ce/models/`      | `KmsKey` (`kms_keys` + `internal_kms` + `external_kms`), `KeyMaterial`, `RootKey`, `RootKeyConfig`, `RootKeyRing`, `KekHistoryEntry`, `OrganizationKey`, `ProjectKey`, `DataKey`, `EncryptedDataKey`, and the frozen formats (`KmsCiphertext`, `WrappedKeyPayload`, `ProjectKeyBackup`, `InstanceEncryptionKey`)                                                                     |
 | `ce/data-access/` | One store per entity, `kms-core-locks.ts` (the frozen lock ids), `kms-core-stores.ts` (`buildKmsCoreStoreAccess`), `project-data-key-cache.ts` (Redis)                                                                                                                                                                                                                               |
 | `ce/services/`    | `root-key/` (`KmsRootKeyService`, `RootKeyLoader`, `RootKeyWrappings`: the software or HSM wrapping per strategy), `kms-key/` (`KmsKeyService`), `data-key/` (`KmsDataKeyService`), `helpers/key-cipher.ts` (`KeyCipher`: internal or external key dispatch, one per store binding), `dependencies.ts` (store, cache and enterprise port types)                                      |
-| `ee/`             | `models/` (`AwsProviderInputs`, `ExternalKmsProviderInputsVersion`), `clients/hsm/` (PKCS#11 client, `HsmRootKeyWrapper`), `clients/external-kms/` (AWS, GCP), `services/external-key-cipher/` (`ExternalKeyCipherService`), `KmsCoreEeModule` handing both to CE as `TKmsCoreHooks`; `services/external-kms/` (`ExternalKmsService`, key management) built by `ExternalKmsEeModule` |
+| `ee/`             | `models/` (`AwsProviderInputs`, `ExternalKmsProviderInputsVersion`, `AzureWrappedKey`), `clients/hsm/` (PKCS#11 client, `HsmRootKeyWrapper`), `clients/external-kms/` (AWS, GCP, Azure Key Vault, and `providers.ts`, which builds the set), `services/external-key-cipher/` (`ExternalKeyCipherService`), `KmsCoreEeModule` handing both to CE as `TKmsCoreHooks`; `services/external-kms/` (`ExternalKmsService`, key management) built by `ExternalKmsEeModule` |
 
 `KmsCoreModule.create` loads the root key (from the env key or the HSM, bootstrapping it on a new instance) before any
 service exists and passes the same `RootKey` to each, so a service never runs without it. The module exposes
@@ -70,6 +70,12 @@ name. The `kms` prefix keeps a deps list readable next to DALs and other service
   `[iv16][CBC-PAD ct][HMAC32]`. `ce/testing/fixtures/kms-wire-format.json` holds what the previous service wrote;
   `models/wire-format.test.ts`, `services/wire-format.test.ts` and `services/wire-format.integration-test.ts` must keep
   decrypting it.
+- **The Azure wrapped-key format is frozen** (`AzureWrappedKey` in `ee/models/azure-wrapped-key.ts`): `[0x01][N][N
+  ASCII bytes of key version][ciphertext]`, where `0x01` means RSA-OAEP-256 through Key Vault's `wrapkey` and the
+  header names the key version that wrapped the blob. Every project on an Azure key holds one, so a new algorithm
+  takes a new format byte and `0x01` never changes meaning. Never read the vault or the key name from the blob: the
+  bytes can come from a caller (a project key backup), so they may only choose among the versions of the configured
+  key.
 - **The env key has two formats, told apart by `isBase64EncryptionKey` (`lib/crypto/encryption-key-format.ts`)**:
   a padded base64 256-bit value (44 chars, what rotation issues and the docs tell users to generate) or a legacy
   32-byte UTF-8 `ENCRYPTION_KEY`, still accepted for existing instances. `relabelEncryptionKeyEnv` moves a base64
@@ -92,10 +98,10 @@ name. The `kms` prefix keeps a deps list readable next to DALs and other service
 - **External KMS lives in `ee/`** but its rows are part of the `KmsKey` entity, owned by `KmsKeyStore`. It is two
   pieces built at different times, and nothing else in CE knows about external key management:
   - `ExternalKeyCipherService` (the `TExternalKmsHook`: assertInputsAllowed, encrypt, decrypt) is built with
-    `KmsCoreEeModule` _before_ KMS Core, which calls it whenever a data key sits behind AWS or GCP. It cannot hold KMS
-    Core, so CE hands it the org data-key cipher on every call. `KeyCipher` awaits `assertInputsAllowed` before it
-    returns an encryptor or decryptor, never inside one: it reads the database, and a closure built on a caller's
-    transaction may run after that commits.
+    `KmsCoreEeModule` _before_ KMS Core, which calls it whenever a data key sits behind AWS, GCP or Azure. It cannot
+    hold KMS Core, so CE hands it the org data-key cipher on every call. `KeyCipher` awaits `assertInputsAllowed`
+    before it returns an encryptor or decryptor, never inside one: it reads the database, and a closure built on a
+    caller's transaction may run after that commits.
   - `ExternalKmsService` (`TExternalKmsService`: create, update, delete, read, list, GCP key listing) is built by
     `ExternalKmsEeModule` in `domains.ts` _after_ KMS Core, from `kmsDataKeyService`. KMS Core never calls it; the
     type lives in CE only so legacy code can import it from `ce/module`.
@@ -114,6 +120,42 @@ name. The `kms` prefix keeps a deps list readable next to DALs and other service
   given (a migration's own transaction, so KMS Core's transactions nest as savepoints), only the root key is loaded,
   and there is no cache. It returns the module; take the services from it.
 
+## External KMS providers
+
+- **An Azure key's name never changes, and its vault changes only with proof.** A wrapped project key names only the
+  key version, so `validateAzureUpdate` (`ee/services/external-kms/service.ts`) refuses another `keyName` and takes a
+  new `vaultBaseUrl` only together with the credential. Prove a configuration change by unwrapping a data key a
+  project already holds (`projectKeyStore.findWrappedDataKeys`, then `validateUnwrap`), and fall back to
+  `validateConnection` only when no project uses the key. Prove another vault on every project's data key
+  (`validateUnwrap` opens one per key version): a vault restored from a backup lacks the versions made after it.
+  That proof covers only the project keys read before it, so the save reads them again under the key's row lock and
+  refuses if a project holds another, and every write of a data key an external key wrapped calls
+  `assertWrappedUnderStoredInputs` (`ce/services/data-key/service.ts`) first, which takes the same lock and refuses
+  if the provider inputs were replaced since the wrap. Never prove it with a wrap instead: an expired key version
+  still unwraps but no longer wraps, and replacing an expired client secret must not wait for a key rotation.
+- **Who answered decides the error.** A provider that answered and refused is a `RuleViolationError` while the caller
+  is configuring the key, and at use time a `StateConflictError` named `ExternalKmsRefused`
+  (`EXTERNAL_KMS_REFUSED_ERROR_NAME`), because the reader's request is valid and succeeds unchanged once an admin
+  fixes the key. A provider that did not answer is an `ExternalSystemError`, or a `DependencyTimeoutError` when it ran
+  out of time. `toAzureKmsDomainError` (`ee/clients/external-kms/azure-kms-errors.ts`) is the reference, and
+  `providerError` passes any `DomainError` through unchanged, so never wrap one again.
+- **Never attach the HTTP error as `cause`, and never log it**: it carries the bearer token and the client secret.
+  Build a scrubbed `Error` and log safe fields only, as `AzureKmsClient` does.
+- **A use-time message names the KMS id and nothing the admin configured** (vault, key name, tenant, client id, the
+  provider's own text): any project reader sees it. A message for the admin saving the configuration may name them.
+- **Build the provider set once per process.** `createDomains` (`domains.ts`) calls `defaultExternalKmsProviders` once
+  and hands the same set to `KmsCoreEeModule` and `ExternalKmsEeModule`, because the Azure token cache
+  (`AzureAccessTokenCache`) lives in it: a sign-in refusal held for the use path must be cleared by the credential
+  check that just succeeded. Migrations and scripts get `standaloneExternalKmsProviders` through
+  `startStandaloneKmsCore` (see Declared exceptions).
+- **`ExternalKmsAzureSchema` is also the stored format** (`src/ee/services/external-kms/providers/model.ts`): the
+  saved inputs are parsed with it again on every use, so never tighten it in a way that rejects a row already stored,
+  or every project on that key stops opening.
+- **A future Azure credential type where Infisical holds or signs the identity** (a federated credential, a managed
+  identity) must bind its subject to the organization and be checked in `assertInputsAllowed`, like the AWS external
+  ID, or one organization could aim Infisical's own identity at another's vault. A client secret needs no such check,
+  since the customer issued it.
+
 ## Declared exceptions
 
 - The key columns on `organizations` (`kmsDefaultKeyId`, `kmsEncryptedDataKey`) and `projects`
@@ -126,6 +168,12 @@ name. The `kms` prefix keeps a deps list readable next to DALs and other service
 - `OrganizationKeyStore.isOrganization` and `ProjectKeyStore.findOrgIdIncludingPendingDeletion` read `organizations`
   and `projects` for the external ID check. The hook gets the call's own stores as `TInfisicalIdLookup`, so a joined
   call reads its caller's transaction.
+- `standaloneExternalKmsProviders` calls an Azure vault with plain `request`, the one exception to "fetch a URL a user
+  configured through `safeRequest`" (`backend/AGENTS.md`). `safeRequest` reads the env config, which a migration run
+  from the knex CLI never loads, and a data migration that could not open Azure-keyed projects would skip them and
+  still be recorded as applied. It is safe only because `AzureKmsClient` sends nothing to a host other than
+  `https://<name>.vault.azure.net`, so keep that check in the client. Never use the standalone set in the server: it
+  skips the private-address check that `EXTERNAL_KMS_ALLOW_INTERNAL_IP` controls.
 
 ## Tests
 
@@ -135,4 +183,5 @@ name. The `kms` prefix keeps a deps list readable next to DALs and other service
 - Each store has a contract suite (`testing/*-store-contract.ts`) run against the in-memory and the Postgres store.
 - Consumers use `FakeKmsCore`: the real services over in-memory stores, creating orgs and projects the first time a
   test names them, with `within()` ignoring the transaction it is handed.
-- `ee/testing/FakeExternalKmsProviders` stands in for AWS and GCP.
+- `ee/testing/FakeExternalKmsProviders` stands in for AWS, GCP and Azure. `azureClients` records what each Azure
+  client was built with, and `azureUnwrapChecks` the wrapped project keys an update was proven on.
