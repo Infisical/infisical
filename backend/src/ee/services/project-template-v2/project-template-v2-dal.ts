@@ -1,12 +1,20 @@
 import { Knex } from "knex";
 
 import { TDbClient } from "@app/db";
-import { AccessScope, ProjectType, TableName, TProjectTemplatesV2, TProjectTemplatesV2Update } from "@app/db/schemas";
+import {
+  AccessScope,
+  ProjectType,
+  TableName,
+  TProjectTemplatesV2,
+  TProjectTemplatesV2Update,
+  TProjectTemplateV2ProjectLinksUpdate
+} from "@app/db/schemas";
 import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn/string";
 import { ormify } from "@app/lib/knex";
 
-import { ProjectTemplateV2ResourceType } from "./project-template-v2-types";
+import { TProjectTemplateV2ApplyMember, TProjectTemplateV2ApplyState } from "./project-template-v2-apply-fns";
+import { ProjectTemplateV2LinkStatus, ProjectTemplateV2ResourceType } from "./project-template-v2-types";
 
 export type TProjectTemplateV2DALFactory = ReturnType<typeof projectTemplateV2DALFactory>;
 
@@ -243,11 +251,23 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
         .select(
           db.ref("templateId").withSchema(TableName.ProjectTemplateV2ProjectLink),
           db.ref("appliedRevision").withSchema(TableName.ProjectTemplateV2ProjectLink),
-          db.ref("updatedAt").withSchema(TableName.ProjectTemplateV2ProjectLink).as("appliedAt"),
+          db.raw(`coalesce(??, ??) as "appliedAt"`, [
+            `${TableName.ProjectTemplateV2ProjectLink}.appliedAt`,
+            `${TableName.ProjectTemplateV2ProjectLink}.createdAt`
+          ]),
+          db.ref("status").withSchema(TableName.ProjectTemplateV2ProjectLink),
+          db.ref("lastError").withSchema(TableName.ProjectTemplateV2ProjectLink),
           db.ref("name").withSchema(TableName.ProjectTemplateV2).as("templateName")
         )
         .first()) as
-        | { templateId: string; appliedRevision: number | null; appliedAt: Date; templateName: string }
+        | {
+            templateId: string;
+            appliedRevision: number | null;
+            appliedAt: Date;
+            status: ProjectTemplateV2LinkStatus;
+            lastError: string | null;
+            templateName: string;
+          }
         | undefined;
     } catch (error) {
       throw new DatabaseError({ error, name: "Find project template v2 link" });
@@ -392,7 +412,347 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
     }
   };
 
+  // Linked projects not pending deletion, oldest link first.
+  const findLinkedProjects = async (templateId: string, tx?: Knex) => {
+    try {
+      return (await (tx || db.primaryNode())(TableName.ProjectTemplateV2ProjectLink)
+        .join(TableName.Project, `${TableName.Project}.id`, `${TableName.ProjectTemplateV2ProjectLink}.projectId`)
+        .where(`${TableName.ProjectTemplateV2ProjectLink}.templateId`, templateId)
+        .whereNull(`${TableName.Project}.softDeletedAt`)
+        .orderBy(`${TableName.ProjectTemplateV2ProjectLink}.createdAt`, "asc")
+        .select(
+          db.ref("projectId").withSchema(TableName.ProjectTemplateV2ProjectLink),
+          db.ref("name").withSchema(TableName.Project).as("projectName"),
+          db.ref("orgId").withSchema(TableName.Project)
+        )) as { projectId: string; projectName: string; orgId: string }[];
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find projects linked to project template v2" });
+    }
+  };
+
+  // The next page of linked project ids after afterProjectId, by id, so pages hold steady while links change.
+  const findLinkedProjectIdsAfter = async (
+    { templateId, afterProjectId, limit }: { templateId: string; afterProjectId: string | null; limit: number },
+    tx: Knex
+  ) => {
+    try {
+      const rows = (await tx(TableName.ProjectTemplateV2ProjectLink)
+        .join(TableName.Project, `${TableName.Project}.id`, `${TableName.ProjectTemplateV2ProjectLink}.projectId`)
+        .where(`${TableName.ProjectTemplateV2ProjectLink}.templateId`, templateId)
+        .whereNull(`${TableName.Project}.softDeletedAt`)
+        .modify((qb) => {
+          if (afterProjectId) void qb.where(`${TableName.ProjectTemplateV2ProjectLink}.projectId`, ">", afterProjectId);
+        })
+        .orderBy(`${TableName.ProjectTemplateV2ProjectLink}.projectId`, "asc")
+        .limit(limit)
+        .select(db.ref("projectId").withSchema(TableName.ProjectTemplateV2ProjectLink))) as { projectId: string }[];
+      return rows.map((row) => row.projectId);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find project ids linked to project template v2" });
+    }
+  };
+
+  // A page of the linked projects with their latest apply's outcome, by project name.
+  const findLinkedProjectsPage = async ({
+    templateId,
+    offset,
+    limit
+  }: {
+    templateId: string;
+    offset: number;
+    limit: number;
+  }) => {
+    try {
+      const query = () =>
+        db
+          .replicaNode()(TableName.ProjectTemplateV2ProjectLink)
+          .join(TableName.Project, `${TableName.Project}.id`, `${TableName.ProjectTemplateV2ProjectLink}.projectId`)
+          .where(`${TableName.ProjectTemplateV2ProjectLink}.templateId`, templateId)
+          .whereNull(`${TableName.Project}.softDeletedAt`);
+      const rows = (await query()
+        .orderBy(`${TableName.Project}.name`, "asc")
+        .orderBy(`${TableName.ProjectTemplateV2ProjectLink}.projectId`, "asc")
+        .offset(offset)
+        .limit(limit)
+        .select(
+          db.ref("projectId").withSchema(TableName.ProjectTemplateV2ProjectLink),
+          db.ref("name").withSchema(TableName.Project).as("projectName"),
+          db.ref("status").withSchema(TableName.ProjectTemplateV2ProjectLink),
+          db.ref("appliedRevision").withSchema(TableName.ProjectTemplateV2ProjectLink),
+          db.raw(`coalesce(??, ??) as "appliedAt"`, [
+            `${TableName.ProjectTemplateV2ProjectLink}.appliedAt`,
+            `${TableName.ProjectTemplateV2ProjectLink}.createdAt`
+          ]),
+          db.ref("lastError").withSchema(TableName.ProjectTemplateV2ProjectLink)
+        )) as {
+        projectId: string;
+        projectName: string;
+        status: ProjectTemplateV2LinkStatus;
+        appliedRevision: number | null;
+        appliedAt: Date;
+        lastError: string | null;
+      }[];
+      const count = (await query().count("*", { as: "count" }).first()) as { count?: string | number } | undefined;
+      return { projects: rows, totalCount: Number(count?.count ?? 0) };
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find page of projects linked to project template v2" });
+    }
+  };
+
+  // Locked until the transaction ends, so two applies to one project run one after the other.
+  const lockProjectLink = async (projectId: string, tx: Knex) => {
+    try {
+      return (await tx(TableName.ProjectTemplateV2ProjectLink).where({ projectId }).forUpdate().first()) as
+        | { projectId: string; templateId: string }
+        | undefined;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Lock project template v2 project link" });
+    }
+  };
+
+  // Shares the row a project deletion updates, so the two can't run at once. Undefined for a deleted project.
+  const lockLiveProject = async (projectId: string, tx: Knex) => {
+    try {
+      return (await tx(TableName.Project)
+        .where({ id: projectId })
+        .whereNull("softDeletedAt")
+        .forShare()
+        .select("id")
+        .first()) as { id: string } | undefined;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Lock live project for project template v2 apply" });
+    }
+  };
+
+  const updateProjectLinks = async (
+    { templateId, projectIds }: { templateId: string; projectIds: string[] },
+    data: Omit<TProjectTemplateV2ProjectLinksUpdate, "projectId" | "templateId">,
+    tx?: Knex
+  ) => {
+    if (!projectIds.length) return;
+    try {
+      await (tx || db)(TableName.ProjectTemplateV2ProjectLink)
+        .where({ templateId })
+        .whereIn("projectId", projectIds)
+        .update(data);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Update project template v2 project links" });
+    }
+  };
+
+  // Writes the project's outcome only while the run that started at startedAt is the one that last queued it, so an
+  // older run's event can't replace a newer run's result.
+  const updateProjectLinkForRun = async (
+    { templateId, projectId, startedAt }: { templateId: string; projectId: string; startedAt: Date },
+    data: Omit<TProjectTemplateV2ProjectLinksUpdate, "projectId" | "templateId">
+  ) => {
+    try {
+      await db(TableName.ProjectTemplateV2ProjectLink)
+        .where({ templateId, projectId, queuedRunStartedAt: startedAt })
+        .update(data);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Update project template v2 project link for apply run" });
+    }
+  };
+
+  const countLinkedProjects = async (templateId: string, tx: Knex) => {
+    try {
+      const row = (await tx(TableName.ProjectTemplateV2ProjectLink)
+        .join(TableName.Project, `${TableName.Project}.id`, `${TableName.ProjectTemplateV2ProjectLink}.projectId`)
+        .where(`${TableName.ProjectTemplateV2ProjectLink}.templateId`, templateId)
+        .whereNull(`${TableName.Project}.softDeletedAt`)
+        .count("*", { as: "count" })
+        .first()) as { count: string | number } | undefined;
+      return Number(row?.count ?? 0);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Count projects linked to project template v2" });
+    }
+  };
+
+  // The links a run hasn't queued yet, after afterProjectId by id, while that run is still the template's latest.
+  const updateUnqueuedLinksForRun = async (
+    { templateId, startedAt, afterProjectId }: { templateId: string; startedAt: Date; afterProjectId: string | null },
+    data: Omit<TProjectTemplateV2ProjectLinksUpdate, "projectId" | "templateId">
+  ) => {
+    try {
+      await db(TableName.ProjectTemplateV2ProjectLink)
+        .where({ templateId })
+        .modify((qb) => {
+          if (afterProjectId) void qb.where("projectId", ">", afterProjectId);
+        })
+        .whereExists(db(TableName.ProjectTemplateV2).select("id").where({ id: templateId, lastAppliedAt: startedAt }))
+        .update(data);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Update unqueued project template v2 project links" });
+    }
+  };
+
+  const insertResourceLinks = async (
+    links: {
+      templateId: string;
+      projectId: string;
+      resourceType: string;
+      resourceId: string;
+      templateItemId: string;
+    }[],
+    tx: Knex
+  ) => {
+    if (!links.length) return;
+    try {
+      await tx(TableName.ProjectTemplateV2ResourceLink).insert(links);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Insert project template v2 resource links" });
+    }
+  };
+
+  const deleteResourceLinks = async (projectId: string, ids: string[], tx: Knex) => {
+    if (!ids.length) return;
+    try {
+      await tx(TableName.ProjectTemplateV2ResourceLink).where({ projectId }).whereIn("id", ids).delete();
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Delete project template v2 resource links" });
+    }
+  };
+
+  // What applying a template compares against, for each project: its links, environments, custom roles, memberships
+  // and its own machine identities.
+  const findApplyStates = async (projectIds: string[], tx?: Knex) => {
+    try {
+      const conn = tx || db.primaryNode();
+      const [links, environments, roles, memberships, identities] = await Promise.all([
+        conn(TableName.ProjectTemplateV2ResourceLink)
+          .whereIn("projectId", projectIds)
+          .select("id", "projectId", "resourceType", "resourceId", "templateItemId"),
+        conn(TableName.Environment)
+          .whereIn("projectId", projectIds)
+          .select("id", "projectId", "name", "slug", "position", "deleteAfter"),
+        conn(TableName.Role).whereIn("projectId", projectIds).select("id", "projectId", "name", "slug", "permissions"),
+        conn(TableName.Membership)
+          .leftJoin(TableName.Users, `${TableName.Users}.id`, `${TableName.Membership}.actorUserId`)
+          .leftJoin(TableName.Groups, `${TableName.Groups}.id`, `${TableName.Membership}.actorGroupId`)
+          .leftJoin(TableName.Identity, `${TableName.Identity}.id`, `${TableName.Membership}.actorIdentityId`)
+          .where(`${TableName.Membership}.scope`, AccessScope.Project)
+          .whereIn(`${TableName.Membership}.scopeProjectId`, projectIds)
+          .select(
+            db.ref("id").withSchema(TableName.Membership),
+            db.ref("scopeProjectId").withSchema(TableName.Membership).as("projectId"),
+            db.ref("actorUserId").withSchema(TableName.Membership),
+            db.ref("actorGroupId").withSchema(TableName.Membership),
+            db.ref("actorIdentityId").withSchema(TableName.Membership),
+            db.ref("username").withSchema(TableName.Users),
+            db.ref("name").withSchema(TableName.Groups).as("groupName"),
+            db.ref("name").withSchema(TableName.Identity).as("identityName"),
+            db.ref("projectId").withSchema(TableName.Identity).as("identityProjectId")
+          ),
+        conn(TableName.Identity).whereIn("projectId", projectIds).select("id", "projectId", "name")
+      ]);
+      const membershipRoles = (await conn(TableName.MembershipRole)
+        .join(TableName.Membership, `${TableName.Membership}.id`, `${TableName.MembershipRole}.membershipId`)
+        .leftJoin(TableName.Role, `${TableName.Role}.id`, `${TableName.MembershipRole}.customRoleId`)
+        .where(`${TableName.Membership}.scope`, AccessScope.Project)
+        .whereIn(`${TableName.Membership}.scopeProjectId`, projectIds)
+        .select(
+          db.ref("membershipId").withSchema(TableName.MembershipRole),
+          db.ref("role").withSchema(TableName.MembershipRole),
+          db.ref("isTemporary").withSchema(TableName.MembershipRole),
+          db.ref("slug").withSchema(TableName.Role).as("customRoleSlug")
+        )) as { membershipId: string; role: string; isTemporary: boolean; customRoleSlug: string | null }[];
+
+      const rolesByMembershipId = new Map<string, { slug: string; isTemporary: boolean }[]>();
+      membershipRoles.forEach((row) =>
+        rolesByMembershipId.set(row.membershipId, [
+          ...(rolesByMembershipId.get(row.membershipId) ?? []),
+          { slug: row.customRoleSlug ?? row.role, isTemporary: row.isTemporary }
+        ])
+      );
+      const membershipRows = memberships as {
+        id: string;
+        projectId: string;
+        actorUserId: string | null;
+        actorGroupId: string | null;
+        actorIdentityId: string | null;
+        username: string | null;
+        groupName: string | null;
+        identityName: string | null;
+        identityProjectId: string | null;
+      }[];
+
+      const sectionOf = (row: (typeof membershipRows)[number]): TProjectTemplateV2ApplyMember["section"] => {
+        if (row.actorUserId) return "users";
+        if (row.actorGroupId) return "groups";
+        return "identities";
+      };
+
+      return new Map(
+        projectIds.map((projectId): [string, TProjectTemplateV2ApplyState] => {
+          const inProject = <T extends { projectId: string }>(rows: T[]) =>
+            rows.filter((row) => row.projectId === projectId);
+          const projectMemberships = inProject(membershipRows);
+          return [
+            projectId,
+            {
+              links: inProject(
+                links as {
+                  id: string;
+                  projectId: string;
+                  resourceType: string;
+                  resourceId: string;
+                  templateItemId: string;
+                }[]
+              ),
+              environments: inProject(
+                environments as {
+                  id: string;
+                  projectId: string;
+                  name: string;
+                  slug: string;
+                  position: number;
+                  deleteAfter: Date | null;
+                }[]
+              ).map(({ deleteAfter, ...env }) => ({ ...env, isPendingDeletion: Boolean(deleteAfter) })),
+              roles: inProject(
+                roles as { id: string; projectId: string; name: string; slug: string; permissions: unknown }[]
+              ),
+              memberships: projectMemberships
+                .filter((membership) => !membership.identityProjectId)
+                .map((membership) => ({
+                  id: membership.id,
+                  section: sectionOf(membership),
+                  actorId: (membership.actorUserId ?? membership.actorGroupId ?? membership.actorIdentityId) as string,
+                  name: membership.username ?? membership.groupName ?? membership.identityName,
+                  roles: rolesByMembershipId.get(membership.id) ?? []
+                })),
+              identities: inProject(identities as { id: string; projectId: string; name: string }[]).map((identity) => {
+                const membership = projectMemberships.find((row) => row.actorIdentityId === identity.id);
+                return {
+                  id: identity.id,
+                  name: identity.name,
+                  membershipId: membership?.id ?? null,
+                  roles: membership ? (rolesByMembershipId.get(membership.id) ?? []) : []
+                };
+              })
+            }
+          ];
+        })
+      );
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find project template v2 apply states" });
+    }
+  };
+
   return {
+    findLinkedProjects,
+    findLinkedProjectIdsAfter,
+    findLinkedProjectsPage,
+    lockProjectLink,
+    lockLiveProject,
+    updateProjectLinks,
+    updateProjectLinkForRun,
+    updateUnqueuedLinksForRun,
+    countLinkedProjects,
+    insertResourceLinks,
+    deleteResourceLinks,
+    findApplyStates,
     lockById,
     findManagedGroupIds,
     lockGroupsLinkedToOrg,

@@ -13,12 +13,16 @@ import type {
   TUpdateProjectTemplateDTO
 } from "@app/hooks/api/projectTemplates";
 import type {
+  TApplyProjectTemplateV2DTO,
   TCreateProjectTemplateV2DTO,
   TDeleteProjectTemplateV2DTO,
   TListProjectTemplatesV2DTO,
   TListProjectTemplatesV2Response,
   TProjectTemplateLink,
   TProjectTemplateV2,
+  TProjectTemplateV2ApplyPreview,
+  TProjectTemplateV2ApplyRun,
+  TProjectTemplateV2LinkedProject,
   TUpdateProjectTemplateV2DTO
 } from "@app/hooks/api/projectTemplatesV2";
 import type { SubscriptionPlan } from "@app/hooks/api/subscriptions/types";
@@ -65,6 +69,19 @@ export type ProductSettingsAdapter = {
   useCreateProjectTemplateV2: V4Mutation<TCreateProjectTemplateV2DTO, TProjectTemplateV2>;
   useUpdateProjectTemplateV2: V4Mutation<TUpdateProjectTemplateV2DTO, TProjectTemplateV2>;
   useDeleteProjectTemplateV2: V4Mutation<TDeleteProjectTemplateV2DTO, TProjectTemplateV2>;
+  useProjectTemplateV2Projects: (
+    templateId: string,
+    options?: {
+      enabled?: boolean;
+      isApplying?: (project: TProjectTemplateV2LinkedProject) => boolean;
+    }
+  ) => V4QueryResult<TProjectTemplateV2LinkedProject[]>;
+  useProjectTemplateV2ApplyPreview: (
+    templateId: string,
+    revision: number,
+    options?: { enabled?: boolean }
+  ) => V4QueryResult<TProjectTemplateV2ApplyPreview>;
+  useApplyProjectTemplateV2: V4Mutation<TApplyProjectTemplateV2DTO, TProjectTemplateV2ApplyRun>;
   useProjectTemplateLink: (
     projectId: string,
     options?: { enabled?: boolean }

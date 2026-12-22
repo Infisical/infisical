@@ -1,3 +1,4 @@
+import { ProjectMembershipRole } from "@app/db/schemas";
 import { crypto } from "@app/lib/crypto/cryptography";
 
 import { AddUserToWsDTO } from "./project-types";
@@ -47,4 +48,20 @@ export const createProjectKey = ({ publicKey, privateKey, plainProjectKey }: TCr
     .encrypt(randomBytes, publicKey, privateKey);
 
   return { key: encryptedProjectKey, iv: encryptedProjectKeyIv };
+};
+
+// A custom slug the project doesn't have is skipped. With nothing left the member gets no-access: a membership needs a
+// role, and that grants what a roleless one did.
+export const toProjectMembershipRoles = (slugs: string[], roleIdsBySlug: Map<string, string>) => {
+  const isBuiltIn = (slug: string) => Object.values(ProjectMembershipRole).includes(slug as ProjectMembershipRole);
+  const assignable = slugs.filter((slug) => isBuiltIn(slug) || roleIdsBySlug.has(slug));
+  return {
+    roles: (assignable.length ? assignable : [ProjectMembershipRole.NoAccess]).map((role) => ({
+      role,
+      isTemporary: false
+    })),
+    customRoleIds: new Map(
+      assignable.filter((slug) => !isBuiltIn(slug)).map((slug) => [slug, roleIdsBySlug.get(slug) as string])
+    )
+  };
 };

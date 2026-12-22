@@ -577,6 +577,102 @@ describe("IdentityService.within", () => {
 
     expect(await services.identityStore.findById(createdId)).toBeNull();
   });
+
+  test("createProjectIdentity adds the identity to the org with no access and to the project with its roles", async () => {
+    const services = buildIdentityServices();
+
+    const created = await services.transactionRunner.run(async ({ tx }) =>
+      services.identityService.within(tx).createProjectIdentity({
+        orgId: ORG_ID,
+        projectId: "p-1",
+        projectType: "secret-manager",
+        name: "template-bot",
+        roles: [{ role: "viewer", isTemporary: false }],
+        customRoleIds: new Map(),
+        plan: await services.licenseService.getPlan(ORG_ID)
+      })
+    );
+
+    expect((await services.identityStore.findById(created.id))?.toJSON()).toMatchObject({ projectId: "p-1" });
+    const orgMembership = await services.membershipService.getMember(
+      { scope: AccessScope.Organization, orgId: ORG_ID },
+      Actor.identity(created.id)
+    );
+    expect(orgMembership?.activeRoles().map((role) => role.role)).toEqual([OrgMembershipRole.NoAccess]);
+    const projectMembership = await services.membershipService.getMember(
+      { scope: AccessScope.Project, orgId: ORG_ID, projectId: "p-1" },
+      Actor.identity(created.id)
+    );
+    expect(projectMembership?.boundedRoleSlugs()).toEqual(["viewer"]);
+  });
+
+  test("createProjectIdentity rolls back with the caller's transaction", async () => {
+    const services = buildIdentityServices();
+    let createdId = "";
+
+    await expect(
+      services.transactionRunner.run(async ({ tx }) => {
+        createdId = (
+          await services.identityService.within(tx).createProjectIdentity({
+            orgId: ORG_ID,
+            projectId: "p-1",
+            projectType: "secret-manager",
+            name: "template-bot",
+            roles: [{ role: "viewer", isTemporary: false }],
+            customRoleIds: new Map(),
+            plan: await services.licenseService.getPlan(ORG_ID)
+          })
+        ).id;
+        throw new Error("project create failed");
+      })
+    ).rejects.toThrow("project create failed");
+
+    expect(await services.identityStore.findById(createdId)).toBeNull();
+  });
+
+  test("createProjectIdentity skips the identity limit in a project type that doesn't count toward seats", async () => {
+    const services = buildIdentityServices();
+    services.licenseService.setPlan(ORG_ID, { identityLimit: 1 });
+    services.organizationsService.countBillableOrgActors = async () => ({ users: 0, identities: 1 });
+    const plan = await services.licenseService.getPlan(ORG_ID);
+
+    const created = await services.transactionRunner.run(async ({ tx }) =>
+      services.identityService.within(tx).createProjectIdentity({
+        orgId: ORG_ID,
+        projectId: "p-1",
+        projectType: "secret-scanning",
+        name: "template-bot",
+        roles: [{ role: "viewer", isTemporary: false }],
+        customRoleIds: new Map(),
+        plan
+      })
+    );
+
+    expect(await services.identityStore.findById(created.id)).not.toBeNull();
+  });
+
+  test("createProjectIdentity is refused past the identity limit, and writes nothing", async () => {
+    const services = buildIdentityServices();
+    services.licenseService.setPlan(ORG_ID, { identityLimit: 1 });
+    services.organizationsService.countBillableOrgActors = async () => ({ users: 0, identities: 1 });
+    const plan = await services.licenseService.getPlan(ORG_ID);
+
+    await expect(
+      services.transactionRunner.run(async ({ tx }) =>
+        services.identityService.within(tx).createProjectIdentity({
+          orgId: ORG_ID,
+          projectId: "p-1",
+          projectType: "secret-manager",
+          name: "template-bot",
+          roles: [{ role: "viewer", isTemporary: false }],
+          customRoleIds: new Map(),
+          plan
+        })
+      )
+    ).rejects.toThrow("identity limit reached");
+
+    expect(services.identityStore.snapshot()).toEqual(buildIdentityServices().identityStore.snapshot());
+  });
 });
 
 describe("IdentityService.setOrgIdentityDisabled", () => {

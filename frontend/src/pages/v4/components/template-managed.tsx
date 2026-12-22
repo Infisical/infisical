@@ -6,7 +6,7 @@ import { Link } from "@infisical/cipher/ui/link";
 import { RowActions } from "@infisical/cipher/ui/table";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 
-import { OrgPermissionActions, OrgPermissionSubjects } from "@app/context";
+import { OrgPermissionProjectTemplateActions, OrgPermissionSubjects } from "@app/context";
 import type { TProjectTemplateLink } from "@app/hooks/api/projectTemplatesV2";
 import { timeAgo } from "@app/lib/fn/date";
 
@@ -105,7 +105,7 @@ export const TemplateManagedBanner = ({ link }: { link: TProjectTemplateLink | n
   const { permission } = useOrgPermission();
   if (!link) return null;
   const canReadTemplates = permission.can(
-    OrgPermissionActions.Read,
+    OrgPermissionProjectTemplateActions.Read,
     OrgPermissionSubjects.ProjectTemplates
   );
   return (

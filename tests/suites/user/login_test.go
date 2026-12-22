@@ -107,7 +107,7 @@ func TestSelectOrganization(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		alice := tn.NewUser(t)
-		deactivate(t, tn, alice.Email)
+		fixture.DeactivateOrgMember(t, tn, alice.Email)
 		s := loggedIn(t, tn, alice.Email)
 
 		// Action
@@ -204,14 +204,4 @@ func invite(t *testing.T, tn *harness.Tenant, email string) {
 	})
 	require.NoError(t, err)
 	require.Equalf(t, http.StatusOK, res.StatusCode(), "inviting %s: %s", email, apierr.Body(res.Body))
-}
-
-func deactivate(t *testing.T, tn *harness.Tenant, email string) {
-	t.Helper()
-	m := fixture.MembershipOf(t, tn, email)
-	require.NotNil(t, m)
-	res, err := tn.Admin.API.UpdateOrgMembershipWithResponse(t.Context(), tn.OrgID.String(), m.ID.String(),
-		api.UpdateOrgMembershipJSONRequestBody{IsActive: new(false)})
-	require.NoError(t, err)
-	require.Equalf(t, http.StatusOK, res.StatusCode(), "deactivating %s: %s", email, apierr.Body(res.Body))
 }

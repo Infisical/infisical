@@ -5,7 +5,7 @@ import { Navigate, useParams } from "@tanstack/react-router";
 
 import { PageTitle } from "@app/components/PageTitle";
 import {
-  OrgPermissionActions,
+  OrgPermissionProjectTemplateActions,
   OrgPermissionSubjects
 } from "@app/context/OrgPermissionContext/types";
 import { urlSlugToProjectType } from "@app/helpers/project";
@@ -30,7 +30,10 @@ export const ProductSettingsPage = () => {
       <PageTitle title="Product Settings" />
       <Stack gap={24}>
         <PageHeader title="Product settings" />
-        {permission.can(OrgPermissionActions.Read, OrgPermissionSubjects.ProjectTemplates) ? (
+        {permission.can(
+          OrgPermissionProjectTemplateActions.Read,
+          OrgPermissionSubjects.ProjectTemplates
+        ) ? (
           <ProjectTemplatesV1Section
             projectType={projectType}
             templateHref={(templateId) =>
@@ -40,7 +43,10 @@ export const ProductSettingsPage = () => {
         ) : (
           <AccessRestricted
             missing={[
-              orgPermission(OrgPermissionActions.Read, OrgPermissionSubjects.ProjectTemplates)
+              orgPermission(
+                OrgPermissionProjectTemplateActions.Read,
+                OrgPermissionSubjects.ProjectTemplates
+              )
             ]}
           />
         )}

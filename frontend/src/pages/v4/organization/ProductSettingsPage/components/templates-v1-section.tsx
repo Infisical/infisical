@@ -22,7 +22,7 @@ import { Tooltip } from "@infisical/cipher/ui/tooltip";
 
 import { ProjectTemplatesUpgradeIntent } from "@app/components/license/UpgradeGate/capability-upgrade-intents";
 import {
-  OrgPermissionActions,
+  OrgPermissionProjectTemplateActions,
   OrgPermissionSubjects
 } from "@app/context/OrgPermissionContext/types";
 import type { ProjectType } from "@app/hooks/api/projects/types";
@@ -76,11 +76,11 @@ export const ProjectTemplatesV1Section = ({
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<TProjectTemplate>();
   const canCreate = permission.can(
-    OrgPermissionActions.Create,
+    OrgPermissionProjectTemplateActions.Create,
     OrgPermissionSubjects.ProjectTemplates
   );
   const canDelete = permission.can(
-    OrgPermissionActions.Delete,
+    OrgPermissionProjectTemplateActions.Delete,
     OrgPermissionSubjects.ProjectTemplates
   );
   const ofType = templates.filter((template) => template.type === projectType);

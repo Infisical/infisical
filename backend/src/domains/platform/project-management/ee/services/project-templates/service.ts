@@ -5,7 +5,7 @@ import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { Plan, PlanFeature, PlanLimit, ResourceLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
-  OrgPermissionActions,
+  OrgPermissionProjectTemplateActions,
   OrgPermissionSubjects,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
@@ -75,7 +75,10 @@ export class ProjectTemplateService implements TProjectTemplateService {
 
   async listTemplates({ actor, type }: { actor: TActorContext; type?: ProjectType }) {
     const permission = await this.orgPermissionService.getOrgPermission({ actor });
-    permission.assert({ action: OrgPermissionActions.Read, subject: OrgPermissionSubjects.ProjectTemplates });
+    permission.assert({
+      action: OrgPermissionProjectTemplateActions.Read,
+      subject: OrgPermissionSubjects.ProjectTemplates
+    });
 
     const templates = await this.projectTemplateStore.listByOrg({ orgId: actor.org.id, type });
     const views = await Promise.all(
@@ -104,7 +107,10 @@ export class ProjectTemplateService implements TProjectTemplateService {
   async createTemplate({ actor, template: input }: { actor: TActorContext; template: TCreateProjectTemplateInput }) {
     const plan = await this.assertPlan(actor, planRefusal("create"));
     const permission = await this.orgPermissionService.getOrgPermission({ actor });
-    permission.assert({ action: OrgPermissionActions.Create, subject: OrgPermissionSubjects.ProjectTemplates });
+    permission.assert({
+      action: OrgPermissionProjectTemplateActions.Create,
+      subject: OrgPermissionSubjects.ProjectTemplates
+    });
 
     const { roles, environments, users, groups, identities, projectManagedIdentities, type } = input;
     ProjectTemplate.assertValidContent({ type, roles, environments, action: "create" }, environmentLimitOf(plan));
@@ -152,7 +158,10 @@ export class ProjectTemplateService implements TProjectTemplateService {
     const template = await this.projectTemplateStore.findById(templateId, { readFrom: ReadFrom.Primary });
     if (!template) throw new EntityNotFoundError({ message: `Could not find project template with ID ${templateId}` });
     const permission = await this.orgPermissionService.getOrgPermission({ actor, orgId: template.orgId });
-    permission.assert({ action: OrgPermissionActions.Edit, subject: OrgPermissionSubjects.ProjectTemplates });
+    permission.assert({
+      action: OrgPermissionProjectTemplateActions.Edit,
+      subject: OrgPermissionSubjects.ProjectTemplates
+    });
 
     const { name, description, roles, environments, users, groups, identities, projectManagedIdentities } = changes;
     ProjectTemplate.assertValidContent(
@@ -191,7 +200,10 @@ export class ProjectTemplateService implements TProjectTemplateService {
     const template = await this.projectTemplateStore.findById(templateId);
     if (!template) throw new EntityNotFoundError({ message: `Could not find project template with ID ${templateId}` });
     const permission = await this.orgPermissionService.getOrgPermission({ actor, orgId: template.orgId });
-    permission.assert({ action: OrgPermissionActions.Delete, subject: OrgPermissionSubjects.ProjectTemplates });
+    permission.assert({
+      action: OrgPermissionProjectTemplateActions.Delete,
+      subject: OrgPermissionSubjects.ProjectTemplates
+    });
 
     const members = await this.projectTemplateStore.findMembers(templateId);
     const deleted = await this.projectTemplateStore.deleteById(templateId);
@@ -207,7 +219,10 @@ export class ProjectTemplateService implements TProjectTemplateService {
 
   private async readForProject(actor: TActorContext, template: ProjectTemplate): Promise<TProjectTemplateForProject> {
     const permission = await this.orgPermissionService.getOrgPermission({ actor, orgId: template.orgId });
-    permission.assert({ action: OrgPermissionActions.Read, subject: OrgPermissionSubjects.ProjectTemplates });
+    permission.assert({
+      action: OrgPermissionProjectTemplateActions.Read,
+      subject: OrgPermissionSubjects.ProjectTemplates
+    });
     const view = template.toView(await this.projectTemplateStore.findMembers(template.id));
     return { ...view, packedRoles: template.packedRoles };
   }

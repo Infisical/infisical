@@ -195,6 +195,11 @@ import { pkiScepServiceFactory } from "@app/ee/services/pki-scep/pki-scep-servic
 import { scepTransactionDALFactory } from "@app/ee/services/pki-scep/pki-scep-transaction-dal";
 import { projectEventsServiceFactory } from "@app/ee/services/project-events/project-events-service";
 import { projectEventsSSEServiceFactory } from "@app/ee/services/project-events/project-events-sse-service";
+import {
+  projectTemplateApplyBatchConsumerFactory,
+  projectTemplateApplyConsumerFactory
+} from "@app/ee/services/project-template-v2/project-template-v2-apply-consumer";
+import { projectTemplateV2ApplyServiceFactory } from "@app/ee/services/project-template-v2/project-template-v2-apply-service";
 import { projectTemplateV2DALFactory } from "@app/ee/services/project-template-v2/project-template-v2-dal";
 import { projectTemplateV2ManagedResourcesFactory } from "@app/ee/services/project-template-v2/project-template-v2-managed-resources";
 import { projectTemplateV2ServiceFactory } from "@app/ee/services/project-template-v2/project-template-v2-service";
@@ -2115,6 +2120,23 @@ export const registerRoutes = async (
     machineIdentityService: domains.machineIdentities.identityService,
     projectPermissionService
   });
+  const projectTemplateV2ApplyService = projectTemplateV2ApplyServiceFactory({
+    projectTemplateV2DAL,
+    projectTemplateV2Service,
+    licenseService,
+    orgPermissionService,
+    orgDAL,
+    membershipService: domains.accessControl.membershipService,
+    machineIdentityService: domains.machineIdentities.identityService,
+    projectEnvDAL,
+    folderDAL,
+    secretsPermissionService,
+    auditLogService,
+    usageMeteringService,
+    eventEmitter
+  });
+  domains.events.registerConsumer(projectTemplateApplyConsumerFactory({ projectTemplateV2ApplyService }));
+  domains.events.registerConsumer(projectTemplateApplyBatchConsumerFactory({ projectTemplateV2ApplyService }));
 
   const projectService = projectServiceFactory({
     orgPermissionService,
@@ -4637,6 +4659,7 @@ export const registerRoutes = async (
     honeyTokenConfig: honeyTokenConfigService,
     honeyToken: honeyTokenService,
     projectTemplateV2: projectTemplateV2Service,
+    projectTemplateV2Apply: projectTemplateV2ApplyService,
     proxiedService: proxiedServiceService,
     agentProxyCa: agentProxyCaService,
     folderCommit: folderCommitService,

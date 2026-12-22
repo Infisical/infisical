@@ -128,12 +128,22 @@ export type TDeleteProjectTemplateV2DTO = {
   templateId: string;
 };
 
+export enum ProjectTemplateV2LinkStatus {
+  Applied = "applied",
+  Pending = "pending",
+  Failed = "failed",
+  // The template was saved again before the apply reached the project.
+  Skipped = "skipped"
+}
+
 // What a project's template manages is read-only in the project; null when the project isn't linked to a template.
 export type TProjectTemplateLink = {
   templateId: string;
   templateName: string;
   appliedRevision: number | null;
   appliedAt: string;
+  status: ProjectTemplateV2LinkStatus;
+  lastError: string | null;
   environmentIds: string[];
   roleIds: string[];
   // Includes the memberships of the machine identities the template created.
@@ -142,3 +152,48 @@ export type TProjectTemplateLink = {
   // Groups whose project membership the template manages, for lists that don't carry the membership's own ID.
   groupIds: string[];
 };
+
+export type TProjectTemplateV2LinkedProject = {
+  projectId: string;
+  projectName: string;
+  status: ProjectTemplateV2LinkStatus;
+  appliedRevision: number | null;
+  appliedAt: string;
+  lastError: string | null;
+};
+
+export type TProjectTemplateV2ApplySection =
+  | "environments"
+  | "roles"
+  | "users"
+  | "groups"
+  | "identities";
+
+export type TProjectTemplateV2ApplyOperation = {
+  // manage: the project's own item is taken over by the template. unlink: removed from the template, the project
+  // keeps it.
+  action: "create" | "update" | "manage" | "unlink";
+  section: TProjectTemplateV2ApplySection;
+  name: string;
+};
+
+export type TProjectTemplateV2ApplyPreview = {
+  templateId: string;
+  revision: number;
+  // error is why the template can't be applied to that project; it's left as it is.
+  projects: {
+    projectId: string;
+    projectName: string;
+    error: string | null;
+    operations: TProjectTemplateV2ApplyOperation[];
+  }[];
+};
+
+export type TProjectTemplateV2ApplyRun = {
+  templateId: string;
+  revision: number;
+  projectCount: number;
+  startedAt: string;
+};
+
+export type TApplyProjectTemplateV2DTO = { templateId: string; revision: number };

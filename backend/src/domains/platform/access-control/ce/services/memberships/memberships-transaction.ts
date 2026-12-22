@@ -12,10 +12,12 @@ import {
   TPrincipalScope,
   TProjectResourceActors
 } from "../dependencies";
+import { RoleService, TUpdateRoleInput } from "../roles/service";
 import {
   addMembers,
   assertParentAccess,
   changeMembership,
+  lockAndFindActorsWithActiveOrgAccess,
   lockAndFindActorsWithOrgAccess,
   removeMembers,
   revokeProjectAccessInOrgs,
@@ -48,6 +50,8 @@ export type TMembershipsTransaction = {
   addMembers(input: TAddMembersInput): Promise<TAddMembersResult>;
   // For a scope created in the same transaction (a new project's template roles).
   createRoles(roles: Role[]): Promise<Role[]>;
+  // As roleService.updateRole, for a caller that changes roles and memberships together.
+  updateRole(input: TUpdateRoleInput): Promise<Role>;
   changeMembership(input: TChangeMembershipInput): Promise<TChangeMembershipResult>;
   removeMembers(input: TRemoveMembersInput): Promise<TRemoveMembersResult>;
   revokeProjectAccessInOrgs(input: TRevokeProjectAccessInput): Promise<TRemoveMembersResult>;
@@ -64,6 +68,10 @@ export type TMembershipsTransaction = {
   }): Promise<TActorAttribute[]>;
   deleteAttributes(input: { orgId: string; actor: TPrincipalActor }): Promise<void>;
   lockAndFindActorsWithOrgAccess(
+    input: TOrgAccessCheckInput
+  ): Promise<{ userIds: Set<string>; identityIds: Set<string> }>;
+  // Same locks, active org access only: who a project add would accept.
+  lockAndFindActorsWithActiveOrgAccess(
     input: TOrgAccessCheckInput
   ): Promise<{ userIds: Set<string>; identityIds: Set<string> }>;
   // For a scope being deleted. No event: the scope's own event covers it.
@@ -118,6 +126,12 @@ export class MembershipsTransaction implements TMembershipsTransaction {
       }
       return created;
     });
+  }
+
+  updateRole(input: TUpdateRoleInput) {
+    return this.transactionRunner.run(({ stores }) =>
+      new RoleService(stores.grantStore, stores.roleStore).updateRole(input)
+    );
   }
 
   changeMembership(input: TChangeMembershipInput) {
@@ -179,5 +193,9 @@ export class MembershipsTransaction implements TMembershipsTransaction {
 
   lockAndFindActorsWithOrgAccess(input: TOrgAccessCheckInput) {
     return this.transactionRunner.run(({ stores }) => lockAndFindActorsWithOrgAccess(stores, input));
+  }
+
+  lockAndFindActorsWithActiveOrgAccess(input: TOrgAccessCheckInput) {
+    return this.transactionRunner.run(({ stores }) => lockAndFindActorsWithActiveOrgAccess(stores, input));
   }
 }

@@ -337,6 +337,15 @@ export interface DeleteProjectTemplateEvent {
   };
 }
 
+export interface ApplyProjectTemplateEvent {
+  type: EventType.APPLY_PROJECT_TEMPLATE;
+  metadata: {
+    templateId: string;
+    templateName: string;
+    revision: number;
+  };
+}
+
 export interface GetProjectPitCommitsEvent {
   type: EventType.GET_PROJECT_PIT_COMMITS;
   metadata: {
@@ -803,6 +812,7 @@ export type TProjectAuditLogEvent =
   | CreateProjectTemplateEvent
   | UpdateProjectTemplateEvent
   | DeleteProjectTemplateEvent
+  | ApplyProjectTemplateEvent
   | GetProjectPitCommitsEvent
   | GetProjectPitCommitAuthorsEvent
   | GetProjectPitCommitChangesEvent

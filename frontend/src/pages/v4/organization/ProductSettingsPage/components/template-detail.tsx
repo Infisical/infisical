@@ -19,7 +19,7 @@ import { useSearch } from "@tanstack/react-router";
 
 import { PageTitle } from "@app/components/PageTitle";
 import {
-  OrgPermissionActions,
+  OrgPermissionProjectTemplateActions,
   OrgPermissionSubjects
 } from "@app/context/OrgPermissionContext/types";
 import { isCustomProjectRole } from "@app/helpers/roles";
@@ -270,7 +270,10 @@ export const TemplateDetail = ({
   const { data: subscription, isPending: subscriptionPending } =
     productSettings.useSubscription(useOrgId());
   const inPlan = Boolean(subscription?.projectTemplates);
-  const canRead = permission.can(OrgPermissionActions.Read, OrgPermissionSubjects.ProjectTemplates);
+  const canRead = permission.can(
+    OrgPermissionProjectTemplateActions.Read,
+    OrgPermissionSubjects.ProjectTemplates
+  );
   const { data: templates, isPending } = productSettings.useProjectTemplates({
     enabled: canRead && inPlan
   });
@@ -285,9 +288,12 @@ export const TemplateDetail = ({
       }))
     };
   }, [templates, templateId, projectType]);
-  const canEdit = permission.can(OrgPermissionActions.Edit, OrgPermissionSubjects.ProjectTemplates);
+  const canEdit = permission.can(
+    OrgPermissionProjectTemplateActions.Edit,
+    OrgPermissionSubjects.ProjectTemplates
+  );
   const canDelete = permission.can(
-    OrgPermissionActions.Delete,
+    OrgPermissionProjectTemplateActions.Delete,
     OrgPermissionSubjects.ProjectTemplates
   );
 
@@ -297,7 +303,12 @@ export const TemplateDetail = ({
   else if (!canRead)
     body = (
       <AccessRestricted
-        missing={[orgPermission(OrgPermissionActions.Read, OrgPermissionSubjects.ProjectTemplates)]}
+        missing={[
+          orgPermission(
+            OrgPermissionProjectTemplateActions.Read,
+            OrgPermissionSubjects.ProjectTemplates
+          )
+        ]}
       />
     );
   else if (!inPlan)

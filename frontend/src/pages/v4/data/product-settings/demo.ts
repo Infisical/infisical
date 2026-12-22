@@ -9,6 +9,7 @@ import {
 } from "@app/hooks/api/honeyToken";
 import { ProjectType } from "@app/hooks/api/projects/types";
 import { InfisicalProjectTemplate, type TProjectTemplate } from "@app/hooks/api/projectTemplates";
+import { ProjectTemplateV2LinkStatus } from "@app/hooks/api/projectTemplatesV2";
 import type {
   TProjectTemplateLink,
   TProjectTemplateV2,
@@ -402,8 +403,10 @@ const DEMO_LINKED_TEMPLATE_ID = "template-v2-production-services";
 // group, an org identity and the ledger-exporter identity the template created are read-only there.
 const demoProjectLink: Omit<TProjectTemplateLink, "templateName"> = {
   templateId: DEMO_LINKED_TEMPLATE_ID,
-  appliedRevision: 1,
-  appliedAt: at(30),
+  appliedRevision: 4,
+  appliedAt: at(2),
+  status: ProjectTemplateV2LinkStatus.Applied,
+  lastError: null,
   environmentIds: ["payments-api-dev", "payments-api-prod"],
   roleIds: ["p-deploy-reviewer"],
   membershipIds: ["pm-priya", "pg-platform", "pi-k8s", "pi-ledger"],
@@ -711,6 +714,67 @@ export const productSettingsDemo: ProductSettingsAdapter = {
     if (!current) throw refused(400, "Project template not found.");
     templatesV2.update((list) => list.filter((item) => item.id !== templateId));
     return viewOf(current);
+  }),
+  useProjectTemplateV2Projects: (templateId) => {
+    const linked = templatesV2.use().find((item) => item.id === templateId);
+    if (templateId !== DEMO_LINKED_TEMPLATE_ID || !linked) return ok([]);
+    return ok([
+      {
+        projectId: DEMO_LINKED_PROJECT_ID,
+        projectName: "Payments API",
+        status: ProjectTemplateV2LinkStatus.Applied,
+        appliedRevision: linked.lastAppliedRevision,
+        appliedAt: linked.lastAppliedAt ?? at(30),
+        lastError: null
+      }
+    ]);
+  },
+  useProjectTemplateV2ApplyPreview: (templateId, revision) => {
+    const found = templatesV2.use().find((item) => item.id === templateId);
+    const isBehind = Boolean(found) && found?.lastAppliedRevision !== found?.revision;
+    return ok({
+      templateId,
+      revision,
+      projects:
+        templateId === DEMO_LINKED_TEMPLATE_ID
+          ? [
+              {
+                projectId: DEMO_LINKED_PROJECT_ID,
+                projectName: "Payments API",
+                error: null,
+                operations: isBehind
+                  ? (found?.environments.items ?? []).map((item) => ({
+                      action: "update" as const,
+                      section: "environments" as const,
+                      name: item.name
+                    }))
+                  : []
+              }
+            ]
+          : []
+    });
+  },
+  useApplyProjectTemplateV2: fixtureMutation(({ templateId, revision }) => {
+    const current = templatesV2.get().find((item) => item.id === templateId);
+    if (!current) throw refused(400, "Project template not found.");
+    if (current.revision !== revision)
+      throw refused(
+        409,
+        `Project template "${current.name}" was changed after you loaded it. Reload it and review the changes, then apply it again.`
+      );
+    templatesV2.update((list) =>
+      list.map((item) =>
+        item.id === templateId
+          ? { ...item, lastAppliedRevision: revision, lastAppliedAt: at(0) }
+          : item
+      )
+    );
+    return {
+      templateId,
+      revision,
+      projectCount: templateId === DEMO_LINKED_TEMPLATE_ID ? 1 : 0,
+      startedAt: at(0)
+    };
   }),
   useHoneyTokenConfig: () => ok(honeyToken.use()),
   useUpsertHoneyTokenConfig: fixtureMutation(({ connectionId, config }) => {

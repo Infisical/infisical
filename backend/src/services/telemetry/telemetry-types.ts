@@ -1824,7 +1824,8 @@ export type TProjectTemplateAppliedEvent = {
   event: PostHogEventTypes.ProjectTemplateApplied;
   properties: {
     templateId: string;
-    projectId: string;
+    // The linked projects the template is being applied to.
+    projectCount: number;
   };
 };
 

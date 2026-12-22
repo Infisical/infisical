@@ -197,6 +197,11 @@ type templateV2 struct {
 				ID string `json:"id"`
 			} `json:"items"`
 		} `json:"users"`
+		Groups struct {
+			Items []struct {
+				ID string `json:"id"`
+			} `json:"items"`
+		} `json:"groups"`
 	} `json:"accessControl"`
 }
 
@@ -274,12 +279,15 @@ func linkedProjectFromV2(t *testing.T, actor *harness.Principal, templateID open
 }
 
 type templateLink struct {
-	TemplateName   string
-	EnvironmentIDs []string
-	RoleIDs        []string
-	MembershipIDs  []string
-	IdentityIDs    []string
-	GroupIDs       []string
+	TemplateName    string
+	Status          string
+	LastError       *string
+	AppliedRevision int
+	EnvironmentIDs  []string
+	RoleIDs         []string
+	MembershipIDs   []string
+	IdentityIDs     []string
+	GroupIDs        []string
 }
 
 func getTemplateLink(t *testing.T, actor *harness.Principal, projectID string) *templateLink {
@@ -299,13 +307,23 @@ func getTemplateLink(t *testing.T, actor *harness.Principal, projectID string) *
 		return out
 	}
 	return &templateLink{
-		TemplateName:   link.TemplateName,
-		EnvironmentIDs: ids(link.EnvironmentIds),
-		RoleIDs:        ids(link.RoleIds),
-		MembershipIDs:  ids(link.MembershipIds),
-		IdentityIDs:    ids(link.IdentityIds),
-		GroupIDs:       ids(link.GroupIds),
+		TemplateName:    link.TemplateName,
+		Status:          string(link.Status),
+		LastError:       link.LastError,
+		AppliedRevision: int(derefOr(link.AppliedRevision, 0)),
+		EnvironmentIDs:  ids(link.EnvironmentIds),
+		RoleIDs:         ids(link.RoleIds),
+		MembershipIDs:   ids(link.MembershipIds),
+		IdentityIDs:     ids(link.IdentityIds),
+		GroupIDs:        ids(link.GroupIds),
 	}
+}
+
+func derefOr[T any](v *T, fallback T) T {
+	if v == nil {
+		return fallback
+	}
+	return *v
 }
 
 func managedRefusal(noun, templateName string) string {

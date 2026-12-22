@@ -345,6 +345,7 @@ output-options:
     - addGroupToProject
     - addMachineIdentityToGroup
     - addTrustedIp
+    - applyProjectTemplateV2
     - assumeProjectPrivileges
     - bulkDeleteOrgMemberships
     - checkAWSIAMUserSecretRotationCredentials
@@ -491,6 +492,7 @@ output-options:
     - listProjectRoles
     - listProjectServiceTokens
     - listProjectTemplates
+    - listProjectTemplateV2Projects
     - listProjectTemplatesV2
     - listProjects
     - listReceivedProjectFolderGrants
@@ -507,6 +509,7 @@ output-options:
     - listWebhooks
     - movePostgreSQLCredentialsRotation
     - moveSecretFolder
+    - previewProjectTemplateV2Apply
     - redactSecretVersionValue
     - removeAwsParameterStoreSecretSyncSecrets
     - removeAwsSecretsManagerSecretSyncSecrets

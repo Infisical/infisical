@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { ProjectTemplateV2LinkStatus } from "@app/ee/services/project-template-v2/project-template-v2-types";
 import { ApiDocsTags, ProjectTemplatesV2 } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit } from "@app/server/config/rateLimiter";
@@ -31,6 +32,8 @@ export const registerProjectTemplateLinkRouter = async (server: FastifyZodProvid
               templateName: z.string().describe(LINK.templateName),
               appliedRevision: z.number().nullable().describe(LINK.appliedRevision),
               appliedAt: z.date().describe(LINK.appliedAt),
+              status: z.nativeEnum(ProjectTemplateV2LinkStatus).describe(LINK.status),
+              lastError: z.string().nullable().describe(LINK.lastError),
               environmentIds: z.string().uuid().array().describe(LINK.environmentIds),
               roleIds: z.string().uuid().array().describe(LINK.roleIds),
               membershipIds: z.string().uuid().array().describe(LINK.membershipIds),

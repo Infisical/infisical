@@ -6,6 +6,7 @@ import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions"
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import {
   Meter,
+  Plan,
   PlanFeature,
   PlanLimit,
   SeatUsage,
@@ -13,6 +14,7 @@ import {
   TUsageMeteringService
 } from "@app/domains/platform/license/ce/module";
 import {
+  isSeatCountedProjectType,
   OrgPermissionIdentityActions,
   OrgPermissionSubjects,
   TOrganizationsService,
@@ -93,7 +95,7 @@ export class IdentityService implements TIdentityService {
     return this.deps.identityStore.searchByName(input);
   }
 
-  // Joins the caller's transaction. Only the identity row: the caller writes its memberships.
+  // Joins the caller's transaction. createIdentity writes only the identity row: the caller writes its memberships.
   within(tx: TTransaction): TIdentityTransaction {
     const runner = this.deps.transactionRunner.within(tx);
     return {
@@ -104,6 +106,29 @@ export class IdentityService implements TIdentityService {
           await stores.identityStore.insert(identity);
           return identity;
         }),
+      renameIdentity: async ({ identityId, name }) =>
+        runner.run(async ({ stores }) => {
+          const identity = await stores.identityStore.findById(identityId);
+          if (!identity) throw new EntityNotFoundError({ message: `Identity with ID '${identityId}' not found` });
+          identity.rename(name);
+          await stores.identityStore.update(identity);
+          return identity;
+        }),
+      createProjectIdentity: async ({ orgId, projectId, projectType, name, roles, customRoleIds, plan }) => {
+        const identity = Identity.create({ name, orgId, projectId });
+        await this.deps.lifecycle.create(
+          {
+            identity,
+            orgRoles: IdentityLifecycle.noAccessOrgRole(),
+            project: { projectId, roles, customRoleIds },
+            beforeCreate: isSeatCountedProjectType(projectType)
+              ? this.assertSeatAvailableUnderLock(orgId, plan)
+              : undefined
+          },
+          tx
+        );
+        return identity;
+      },
       attachTokenAuth: async ({ identity, policy, tokenName, orgId, rootOrgId, parentOrgId }) =>
         runner.run(async ({ stores }) => {
           await stores.tokenAuthStore.insert(TokenAuth.create({ identityId: identity.id, policy }));
@@ -166,7 +191,6 @@ export class IdentityService implements TIdentityService {
     }
 
     const identity = Identity.create({ name, orgId, hasDeleteProtection, isDisabled });
-    const seatCountScope = this.deps.licenseService.getSeatCountScope(orgId);
     const written = await this.deps.lifecycle.create({
       identity,
       orgRoles: {
@@ -174,18 +198,7 @@ export class IdentityService implements TIdentityService {
         customRoleIds: customRole ? new Map([[role, customRole.id]]) : new Map()
       },
       metadata,
-      // Counted under the seat lock in the create's transaction, so concurrent creates can't pass the limit together.
-      beforeCreate: async (tx) => {
-        if (!plan.isLimited(PlanLimit.Identities)) return;
-        const counts = await this.deps.organizationsService.within(tx).lockAndCountBillableOrgActors(seatCountScope);
-        if (!counts)
-          throw new EntityNotFoundError({
-            message: `Organization with ID '${orgId}' not found`
-          });
-        if (plan.exceeds(PlanLimit.Identities, SeatUsage.fromBillableActors(counts).identitiesUsed)) {
-          throw new RuleViolationError({ message: IDENTITY_LIMIT_REACHED });
-        }
-      }
+      beforeCreate: this.assertSeatAvailableUnderLock(orgId, plan)
     });
     await this.deps.usageMeteringService.syncSeats(orgId);
     this.deps.usageMeteringService.emit(orgId, Meter.Identities);
@@ -549,6 +562,18 @@ export class IdentityService implements TIdentityService {
   }
 
   // The identity's membership in the actor's org, after the actor's org permission allows action on identities.
+  // Counted under the seat lock in the create's transaction, so concurrent creates can't pass the limit together.
+  private assertSeatAvailableUnderLock(orgId: string, plan: Plan) {
+    return async (tx: TTransaction) => {
+      if (!plan.isLimited(PlanLimit.Identities)) return;
+      const seatCountScope = this.deps.licenseService.getSeatCountScope(orgId);
+      const counts = await this.deps.organizationsService.within(tx).lockAndCountBillableOrgActors(seatCountScope);
+      if (!counts) throw new EntityNotFoundError({ message: `Organization with ID '${orgId}' not found` });
+      if (plan.exceeds(PlanLimit.Identities, SeatUsage.fromBillableActors(counts).identitiesUsed))
+        throw new RuleViolationError({ message: IDENTITY_LIMIT_REACHED });
+    };
+  }
+
   private async requireOrgMembership(actor: TActorContext, identityId: string, action: OrgPermissionIdentityActions) {
     const membership = await this.deps.membershipService.findEffectiveOrgMembership({
       actor: Actor.identity(identityId),

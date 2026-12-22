@@ -10,7 +10,7 @@ import { ReadFrom } from "@app/domains/lib/data-access";
 import { PlanFeature, PlanLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import {
-  OrgPermissionActions,
+  OrgPermissionProjectTemplateActions,
   OrgPermissionSubjects,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
@@ -328,7 +328,10 @@ export const projectTemplateV2ServiceFactory = ({
 
   const listTemplates = async ({ actor, offset, limit, search }: TListProjectTemplatesV2DTO) => {
     const permission = await orgPermissionService.getOrgPermission({ actor });
-    permission.assert({ action: OrgPermissionActions.Read, subject: OrgPermissionSubjects.ProjectTemplates });
+    permission.assert({
+      action: OrgPermissionProjectTemplateActions.Read,
+      subject: OrgPermissionSubjects.ProjectTemplates
+    });
 
     // The built-in default goes first, when the search matches its name.
     const isDefaultSearched = !search || InfisicalProjectTemplate.Default.includes(search.toLowerCase());
@@ -353,14 +356,20 @@ export const projectTemplateV2ServiceFactory = ({
   const getTemplateById = async ({ actor, templateId }: TGetProjectTemplateV2DTO) => {
     if (templateId === DEFAULT_TEMPLATE_ID) {
       const permission = await orgPermissionService.getOrgPermission({ actor });
-      permission.assert({ action: OrgPermissionActions.Read, subject: OrgPermissionSubjects.ProjectTemplates });
+      permission.assert({
+        action: OrgPermissionProjectTemplateActions.Read,
+        subject: OrgPermissionSubjects.ProjectTemplates
+      });
       return defaultTemplateView(actor.org.id);
     }
 
     const template = await $getOrgTemplate(actor, templateId);
 
     const permission = await orgPermissionService.getOrgPermission({ actor });
-    permission.assert({ action: OrgPermissionActions.Read, subject: OrgPermissionSubjects.ProjectTemplates });
+    permission.assert({
+      action: OrgPermissionProjectTemplateActions.Read,
+      subject: OrgPermissionSubjects.ProjectTemplates
+    });
 
     return $toView(template);
   };
@@ -369,7 +378,10 @@ export const projectTemplateV2ServiceFactory = ({
     const plan = await $getPlanAllowingTemplates(actor, "create");
 
     const permission = await orgPermissionService.getOrgPermission({ actor });
-    permission.assert({ action: OrgPermissionActions.Create, subject: OrgPermissionSubjects.ProjectTemplates });
+    permission.assert({
+      action: OrgPermissionProjectTemplateActions.Create,
+      subject: OrgPermissionSubjects.ProjectTemplates
+    });
 
     const definition = await $resolveTemplate({ orgId: actor.org.id, template });
     $assertEnvironmentLimit(plan, "create", definition);
@@ -416,7 +428,10 @@ export const projectTemplateV2ServiceFactory = ({
     const existing = await $getOrgTemplate(actor, templateId);
 
     const permission = await orgPermissionService.getOrgPermission({ actor });
-    permission.assert({ action: OrgPermissionActions.Edit, subject: OrgPermissionSubjects.ProjectTemplates });
+    permission.assert({
+      action: OrgPermissionProjectTemplateActions.Edit,
+      subject: OrgPermissionSubjects.ProjectTemplates
+    });
 
     const conflictError = new ConflictError({
       message: `Project template "${existing.name}" was changed by someone else after you loaded it. Reload it to get the latest version, then make your changes again.`
@@ -454,7 +469,10 @@ export const projectTemplateV2ServiceFactory = ({
     const template = await $getOrgTemplate(actor, templateId);
 
     const permission = await orgPermissionService.getOrgPermission({ actor });
-    permission.assert({ action: OrgPermissionActions.Delete, subject: OrgPermissionSubjects.ProjectTemplates });
+    permission.assert({
+      action: OrgPermissionProjectTemplateActions.Delete,
+      subject: OrgPermissionSubjects.ProjectTemplates
+    });
 
     const view = await $toView(template);
     await projectTemplateV2DAL.deleteById(template.id);
@@ -472,7 +490,10 @@ export const projectTemplateV2ServiceFactory = ({
       });
     await $getPlanAllowingTemplates(actor, "use");
     const permission = await orgPermissionService.getOrgPermission({ actor });
-    permission.assert({ action: OrgPermissionActions.Read, subject: OrgPermissionSubjects.ProjectTemplates });
+    permission.assert({
+      action: OrgPermissionProjectTemplateActions.Read,
+      subject: OrgPermissionSubjects.ProjectTemplates
+    });
     const template = await $getOrgTemplate(actor, templateId);
 
     const definition = template.definition as TProjectTemplateV2Definition;

@@ -2,7 +2,6 @@ import { Knex } from "knex";
 
 import {
   AccessScope,
-  OrgMembershipRole,
   ProjectMembershipRole,
   ProjectType,
   ResourceType,
@@ -111,6 +110,7 @@ import { SmtpTemplates, TSmtpService } from "../smtp/smtp-service";
 import { TUserDALFactory } from "../user/user-dal";
 import { TProjectAccessRequestDALFactory } from "./project-access-request-dal";
 import { TProjectDALFactory } from "./project-dal";
+import { toProjectMembershipRoles } from "./project-fns";
 import { TProjectQueueFactory } from "./project-queue";
 import {
   TCreateProjectDTO,
@@ -585,40 +585,15 @@ export const projectServiceFactory = ({
           const roleSlugToId = new Map(projectRoles.map((r) => [r.slug, r.id]));
 
           for await (const templateIdentity of projectManagedIdentities) {
-            const newIdentity = await machineIdentityService.within(sealKnexTransaction(tx)).createIdentity({
-              name: templateIdentity.name,
+            const identity = await machineIdentityService.within(sealKnexTransaction(tx)).createProjectIdentity({
               orgId: project.orgId,
-              projectId: project.id
+              projectId: project.id,
+              projectType: project.type,
+              name: templateIdentity.name,
+              ...toProjectMembershipRoles(templateIdentity.roles, roleSlugToId),
+              plan
             });
-            if (templateIdentity.id) createdIdentityIdsByItemId.set(templateIdentity.id, newIdentity.id);
-
-            const memberships = membershipService.within(sealKnexTransaction(tx));
-            const identityActor = Actor.identity(newIdentity.id);
-            await memberships.addMembers({
-              scope: { scope: AccessScope.Organization, orgId: project.orgId },
-              actors: [identityActor],
-              roles: [{ role: OrgMembershipRole.NoAccess, isTemporary: false }],
-              customRoleIds: new Map()
-            });
-
-            const isBuiltIn = (slug: string) =>
-              Object.values(ProjectMembershipRole).includes(slug as ProjectMembershipRole);
-            // A custom slug the project no longer has is skipped, as it always has been. With nothing left the
-            // identity joins with no-access: a membership needs a role, and that grants what a roleless one did.
-            const assignableRoles = templateIdentity.roles.filter((slug) => isBuiltIn(slug) || roleSlugToId.has(slug));
-            await memberships.addMembers({
-              scope: { scope: AccessScope.Project, orgId: project.orgId, projectId: project.id },
-              actors: [identityActor],
-              roles: (assignableRoles.length ? assignableRoles : [ProjectMembershipRole.NoAccess]).map((role) => ({
-                role,
-                isTemporary: false
-              })),
-              customRoleIds: new Map(
-                assignableRoles
-                  .filter((slug) => !isBuiltIn(slug))
-                  .map((slug) => [slug, roleSlugToId.get(slug) as string])
-              )
-            });
+            if (templateIdentity.id) createdIdentityIdsByItemId.set(templateIdentity.id, identity.id);
           }
         }
         if (templateV2) {

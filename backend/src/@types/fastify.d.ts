@@ -83,6 +83,7 @@ import { TPkiInstallationServiceFactory } from "@app/ee/services/pki-discovery/p
 import { TPkiScepServiceFactory } from "@app/ee/services/pki-scep/pki-scep-service";
 import { TProjectEventsService } from "@app/ee/services/project-events/project-events-service";
 import { TProjectEventsSSEService } from "@app/ee/services/project-events/project-events-sse-service";
+import { TProjectTemplateV2ApplyServiceFactory } from "@app/ee/services/project-template-v2/project-template-v2-apply-service";
 import { TProjectTemplateV2ServiceFactory } from "@app/ee/services/project-template-v2/project-template-v2-service";
 import { TProxiedServiceServiceFactory } from "@app/ee/services/proxied-service/proxied-service-service";
 import { TScimUserChangeServiceFactory } from "@app/ee/services/scim/scim-types";
@@ -431,6 +432,7 @@ declare module "fastify" {
     honeyTokenConfig: THoneyTokenConfigServiceFactory;
     honeyToken: THoneyTokenServiceFactory;
     projectTemplateV2: TProjectTemplateV2ServiceFactory;
+    projectTemplateV2Apply: TProjectTemplateV2ApplyServiceFactory;
     proxiedService: TProxiedServiceServiceFactory;
     agentProxyCa: TAgentProxyCaServiceFactory;
     folderCommit: TFolderCommitServiceFactory;

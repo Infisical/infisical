@@ -152,9 +152,9 @@ export type TMembershipService = {
   markInvited(membershipIds: string[]): Promise<void>;
   // Of these users, those who can be granted something in the org now: an active direct membership, or none and an
   // active group holding one.
-  findUsersWithActiveOrgAccess(orgId: string, userIds: string[]): Promise<Set<string>>;
+  findUsersWithActiveOrgAccess(orgId: string, userIds: string[], options?: TReadOptions): Promise<Set<string>>;
   // Of these identities, those that can be granted something in the org now, by the same rule.
-  findIdentitiesWithActiveOrgAccess(orgId: string, identityIds: string[]): Promise<Set<string>>;
+  findIdentitiesWithActiveOrgAccess(orgId: string, identityIds: string[], options?: TReadOptions): Promise<Set<string>>;
   // Every identity that can be granted something in the org now, by the same rule.
   listIdentitiesWithActiveOrgAccess(orgId: string, options?: TReadOptions): Promise<Set<string>>;
   // Identities with a row of their own in the scope, active or not and whatever its roles; groups don't count. With
@@ -340,14 +340,20 @@ export class MembershipService implements TMembershipService {
     await this.membershipStore.markInvited({ membershipIds, at: new Date() });
   }
 
-  async findUsersWithActiveOrgAccess(orgId: string, userIds: string[]): Promise<Set<string>> {
+  async findUsersWithActiveOrgAccess(orgId: string, userIds: string[], options?: TReadOptions): Promise<Set<string>> {
     if (!userIds.length) return new Set();
-    return (await this.membershipStore.findActorsWithActiveOrgAccess({ orgId, userIds, identityIds: [] })).userIds;
+    return (await this.membershipStore.findActorsWithActiveOrgAccess({ orgId, userIds, identityIds: [] }, options))
+      .userIds;
   }
 
-  async findIdentitiesWithActiveOrgAccess(orgId: string, identityIds: string[]): Promise<Set<string>> {
+  async findIdentitiesWithActiveOrgAccess(
+    orgId: string,
+    identityIds: string[],
+    options?: TReadOptions
+  ): Promise<Set<string>> {
     if (!identityIds.length) return new Set();
-    return (await this.membershipStore.findActorsWithActiveOrgAccess({ orgId, userIds: [], identityIds })).identityIds;
+    return (await this.membershipStore.findActorsWithActiveOrgAccess({ orgId, userIds: [], identityIds }, options))
+      .identityIds;
   }
 
   listIdentitiesWithActiveOrgAccess(orgId: string, options?: TReadOptions): Promise<Set<string>> {
