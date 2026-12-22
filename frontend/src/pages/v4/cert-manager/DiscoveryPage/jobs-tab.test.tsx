@@ -4,6 +4,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { PkiDiscoveryType } from "@app/hooks/api/pkiDiscovery/types";
+
 import { JobsTab } from "./jobs-tab";
 
 const state = vi.hoisted(() => ({
@@ -147,6 +149,49 @@ describe.each(entryPoints)("Add job in the $name", ({ index }) => {
     clickAddJob(index);
     expect(state.openUpgradeGate).not.toHaveBeenCalled();
     expect(host.textContent).toContain("Create job sheet");
+  });
+});
+
+describe("the +N chip in a job row", () => {
+  const connections = ["aws-prod", "aws-staging"];
+  const regions = ["us-east-1", "eu-west-1", "ap-south-1"];
+
+  it.each([
+    { column: "Target", chipLabel: "+1", items: connections },
+    { column: "Scope", chipLabel: "+2", items: regions }
+  ])("shows every $column item on hover", async ({ chipLabel, items }) => {
+    state.jobs = {
+      data: {
+        discoveries: [
+          {
+            id: "job-1",
+            name: "ACM job",
+            discoveryType: PkiDiscoveryType.AwsAcm,
+            isActive: true,
+            targetConfig: { regions },
+            connections: connections.map((name) => ({ id: name, name }))
+          }
+        ],
+        totalCount: 1
+      },
+      error: null
+    };
+    renderWithPlan({ data: { pkiDiscovery: true }, isPending: false, error: null });
+
+    const chip = [...host.querySelectorAll<HTMLElement>('[data-slot="badge"]')].find(
+      (badge) => badge.textContent === chipLabel
+    );
+    expect(chip, `Missing the ${chipLabel} chip`).toBeDefined();
+    expect(chip!.closest("tr")?.querySelector('a[data-slot="row-link"]')).not.toBeNull();
+    // jsdom has no layout: without this attribute the row's link covers the chip and takes the hover.
+    expect(chip!.hasAttribute("data-row-interactive")).toBe(true);
+
+    React.act(() => {
+      chip!.dispatchEvent(new MouseEvent("pointermove", { bubbles: true }));
+    });
+    await vi.waitFor(() =>
+      expect(document.querySelector('[role="tooltip"]')?.textContent).toBe(items.join(", "))
+    );
   });
 });
 

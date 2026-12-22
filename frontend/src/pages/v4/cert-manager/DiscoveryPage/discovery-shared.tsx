@@ -250,7 +250,7 @@ export const BadgeList = ({
   wrap?: boolean;
 }) => {
   if (!items.length) return <span>-</span>;
-  const overflow = items.slice(max);
+  const hiddenCount = items.length - max;
   return (
     <Inline gap={4} align="center" wrap={wrap}>
       {items.slice(0, max).map((item) => (
@@ -258,9 +258,9 @@ export const BadgeList = ({
           {item}
         </Badge>
       ))}
-      {overflow.length > 0 && (
-        <Tooltip content={overflow.join(", ")}>
-          <Badge tone="outline">{`+${overflow.length}`}</Badge>
+      {hiddenCount > 0 && (
+        <Tooltip content={items.join(", ")}>
+          <Badge tone="outline" data-row-interactive>{`+${hiddenCount}`}</Badge>
         </Tooltip>
       )}
     </Inline>
