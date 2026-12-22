@@ -43,7 +43,9 @@ You can scan a job without waiting for its schedule by selecting **Run scan** on
 After a job completes a scan, either manual or scheduled, you can't run a manual scan of it for 24 hours. These scans don't start the wait:
 
 - A scan that failed
-- A scan that completed but couldn't read one or more of its AWS regions or connections
+- A scan that completed but couldn't read all of its AWS regions or connections completely, such as when it was denied access to a folder, certificate store, or namespace
+
+If the scan read everything but couldn't add a certificate, such as one that was deleted from your inventory, the wait still starts.
 
 A wait that an earlier scan started still applies. For example, if a job completes a scan at 14:00 and its next scan fails at 02:00, you can run a manual scan from 14:00.
 

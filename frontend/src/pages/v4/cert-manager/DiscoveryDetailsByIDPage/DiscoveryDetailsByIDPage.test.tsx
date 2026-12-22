@@ -215,7 +215,7 @@ describe("a scan run", () => {
     return document.querySelector("[role=tooltip]")!.textContent;
   };
 
-  it("counts only the regions that could be read, out of all of them", () => {
+  it("counts only the regions that were read completely, out of all of them", () => {
     expect(showRun({ targetsFailedCount: 1 })[2].textContent).toBe("2 of 3");
     expect(showRun({ targetsFailedCount: 3 })[2].textContent).toBe("0 of 3");
     expect(showRun({ targetsFailedCount: 0 })[2].textContent).toBe("3");

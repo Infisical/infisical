@@ -146,7 +146,7 @@ Include `us-east-1` to find the certificates your CloudFront distributions serve
 
 ### Regions in scan runs
 
-On the job's page, the **Regions scanned** column in **Scan runs** shows how many regions each scan covered, adding up the regions of every connection. If the scan couldn't read some of them, the column shows how many it read, such as `2 of 3`. Hover over the count to see up to 20 connection and region lines, such as `prod-readonly (123456789012): us-east-1`, grouped by connection and followed by `and N more` for the rest. If the scan covered more than 20 regions, the list picks failed and partial regions before complete ones. A line can end in one of these statuses:
+On the job's page, the **Regions scanned** column in **Scan runs** shows how many regions each scan covered, adding up the regions of every connection. If the scan couldn't read some of them completely, the column shows how many it did, such as `2 of 3`. Hover over the count to see up to 20 connection and region lines, such as `prod-readonly (123456789012): us-east-1`, grouped by connection and followed by `and N more` for the rest. If the scan covered more than 20 regions, the list picks failed and partial regions before complete ones. A line can end in one of these statuses:
 
 - `(failed)`: the scan couldn't read that region
 - `(partial)`: the scan read only part of that region

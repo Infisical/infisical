@@ -224,9 +224,9 @@ export type TPkiDiscoveryScan = {
   startedAt: string;
   completedAt: string | null;
   status: PkiDiscoveryScanStatus;
-  /** Every target of the scan, including the ones that couldn't be read. */
+  /** Every target of the scan, including the ones that couldn't be read completely. */
   targetsScannedCount: number;
-  /** AWS regions or host connections that couldn't be read. Pods of the previous release don't send it. */
+  /** AWS regions or host connections that couldn't be read completely. Pods of the previous release don't send it. */
   targetsFailedCount?: number;
   certificatesFoundCount: number;
   installationsFoundCount: number;

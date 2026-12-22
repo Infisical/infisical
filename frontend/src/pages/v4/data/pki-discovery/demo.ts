@@ -309,8 +309,10 @@ const scans = createFixtureStore<TPkiDiscoveryScan[]>([
   {
     ...scan("5b0e2c41-f1", AWS_ACM, 2, PkiDiscoveryScanStatus.Completed, [9, 3, 4], ACM_SCAN_NOTE),
     scannedTargets: acmScannedTargets,
-    targetsFailedCount: acmScannedTargets.filter(
-      ({ status }) => status === PkiDiscoveryScannedTargetStatus.Failed
+    targetsFailedCount: acmScannedTargets.filter(({ status }) =>
+      [PkiDiscoveryScannedTargetStatus.Failed, PkiDiscoveryScannedTargetStatus.Partial].includes(
+        status
+      )
     ).length
   },
   {
