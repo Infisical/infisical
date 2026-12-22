@@ -23,7 +23,7 @@ Every Agent Vault project has a [managed MCP gateway](#managed-mcp-gateway) that
 
 On the **MCP Gateways** page, the managed MCP gateway is the **Managed by Infisical** row. Its MCP URL works as soon as the project exists. On Infisical Cloud, the MCP URL looks like `https://app.infisical.com/api/agent-vault/projects/<project-id>/mcp`. If you self-host Infisical, the MCP URL starts with your instance's `SITE_URL`.
 
-Members copy the MCP URL by selecting **Connect an App** on the **Services** page, where the dialog picks the managed MCP gateway unless they pick another. To add it to an app, follow the guide for the app, such as [the Claude app](/documentation/platform/agent-vault/guides/claude) or [Claude Code](/documentation/platform/agent-vault/guides/claude-code).
+Members copy the MCP URL by selecting **Connect an app** on the **Connected apps** page, where the dialog picks the managed MCP gateway unless they pick another. To add it to an app, follow the guide for the app, such as [the Claude app](/documentation/platform/agent-vault/guides/claude) or [Claude Code](/documentation/platform/agent-vault/guides/claude-code).
 
 The managed MCP gateway connects to MCP servers from Infisical's own network:
 
@@ -49,7 +49,7 @@ If members should connect apps only through your own MCP gateway, an admin of th
 While the managed MCP gateway is off:
 
 - Apps that members already connected stay connected, but each request from those apps fails with "The MCP gateway for this project is turned off. Ask a project admin to turn it on." (Claude shows "The connector's server returned an error." instead)
-- Members can't connect new apps through it, and **Connect an App** shows no MCP URL for it
+- Members can't connect new apps through it, and **Connect an app** shows no MCP URL for it
 
 To turn it back on, select **Enable** on the same menu. If the managed MCP gateway was off for less than your organization's [**Session Length**](/documentation/platform/agent-vault/sessions#app-sessions), connected apps work again without members connecting them again. If it was off for longer, members sign in from the app again.
 
@@ -100,7 +100,7 @@ Run your own MCP gateway with the Infisical CLI if:
   </Step>
 </Steps>
 
-Members add `<public URL>/mcp`, such as `https://mcp.acme.com/mcp`, to their apps. This is the MCP URL. Once the MCP gateway has connected to Infisical, members can copy the MCP URL by selecting **Connect an App** on the **Services** page and picking the MCP gateway.
+Members add `<public URL>/mcp`, such as `https://mcp.acme.com/mcp`, to their apps. This is the MCP URL. Once the MCP gateway has connected to Infisical, members can copy the MCP URL by selecting **Connect an app** on the **Connected apps** page and picking the MCP gateway.
 
 ### Start the MCP gateway
 
@@ -178,7 +178,7 @@ The response names the MCP URL and your Infisical instance:
 ```
 
 <Check>
-  Members of the project can now copy the MCP URL by selecting **Connect an App** on the **Services** page, and picking the MCP gateway. To add it to an app, they follow the guide for the app, such as [Claude Code](/documentation/platform/agent-vault/guides/claude-code).
+  Members of the project can now copy the MCP URL by selecting **Connect an app** on the **Connected apps** page, and picking the MCP gateway. To add it to an app, they follow the guide for the app, such as [Claude Code](/documentation/platform/agent-vault/guides/claude-code).
 </Check>
 
 ### Settings
