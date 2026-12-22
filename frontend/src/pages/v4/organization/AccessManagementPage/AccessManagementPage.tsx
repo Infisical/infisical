@@ -23,6 +23,7 @@ import { useOrgPermission } from "../../access/permissions";
 import { AccessRestricted, orgPermission } from "../../access/ui";
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
+import { IdentityUsage } from "./identity-usage";
 import { LegacyPrivilegeBanner } from "./upgrade-privilege-system";
 
 const tabs = [
@@ -102,6 +103,8 @@ const AccessManagementPageContent = () => {
           }
         />
         {organization && !organization.shouldUseNewPrivilegeSystem && <LegacyPrivilegeBanner />}
+        {(active.value === OrgAccessControlTabSections.Member ||
+          active.value === OrgAccessControlTabSections.Identities) && <IdentityUsage />}
         {allowed.length && readable[active.value] ? (
           <active.Body />
         ) : (
