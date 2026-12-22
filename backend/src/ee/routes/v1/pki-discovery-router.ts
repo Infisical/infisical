@@ -27,12 +27,17 @@ import { pkiDescriptionSchema } from "@app/services/certificate-common/certifica
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 // lastScanQueuedAt only decides scanInFlight.
-const DiscoveryJobSchema = PkiDiscoveryConfigsSchema.omit({ lastScanQueuedAt: true });
+const DiscoveryJobSchema = PkiDiscoveryConfigsSchema.omit({ lastScanQueuedAt: true }).extend({
+  lastScannedAt: PkiDiscoveryConfigsSchema.shape.lastScannedAt.describe(
+    "When the job's newest completed scan finished, or null when none has completed. A failed scan doesn't change it."
+  )
+});
 
 const DiscoveryJobStateFields = {
   connections: z
     .array(z.object({ id: z.string().uuid(), name: z.string(), app: z.nativeEnum(AppConnectionProvider) }))
-    .optional(),
+    .optional()
+    .describe("The connections the job scans. Left out of a create or update response when you can't read the job."),
   editVersion: z
     .string()
     .describe(
@@ -43,10 +48,16 @@ const DiscoveryJobStateFields = {
     .describe(
       "True while this job's own scan is pending or running. A manual scan of it is refused until it finishes."
     ),
-  projectScanInFlight: z
+  otherScanInFlight: z
     .boolean()
     .describe(
-      "True while another discovery job in the project has a scan pending or running. A manual scan of this job is refused until that scan finishes."
+      "True while a different discovery job has a scan pending or running. A manual scan of this job is refused until that scan finishes."
+    ),
+  manualScanAvailableInSeconds: z
+    .number()
+    .nullable()
+    .describe(
+      "How many seconds until a manual scan of this job is allowed, or null when there is no wait. Only a completed scan that read every region or connection starts the 24-hour wait."
     )
 };
 
@@ -56,12 +67,18 @@ const ScanHistoryResponseSchema = PkiDiscoveryScanHistorySchema.extend({
     .nullable()
     .optional()
     .describe(
-      `Up to ${MAX_SCANNED_TARGETS_IN_RESPONSE} of the account and region pairs an AWS Certificate Manager scan covered, failed and partial ones first. Null for other scan types.`
+      `Up to ${MAX_SCANNED_TARGETS_IN_RESPONSE} of the account and region pairs an AWS Certificate Manager scan covered, failed and partial ones first. targetsScannedCount is the total. Null for other scan types.`
     ),
-  scannedTargetsCount: z
+  targetsScannedCount: z
     .number()
-    .nullable()
-    .describe("How many account and region pairs the scan covered in total. Null for other scan types.")
+    .describe(
+      "How many targets the scan covered in total, including the ones that couldn't be read: account and region pairs for AWS Certificate Manager, connections for Linux Server, Windows Server and Kubernetes, and host and port pairs for Network."
+    ),
+  targetsFailedCount: z
+    .number()
+    .describe(
+      "How many of the scanned targets couldn't be read. Always 0 for Network scans, where most addresses serve no certificate."
+    )
 });
 
 export const registerPkiDiscoveryRouter = async (server: FastifyZodProvider) => {
@@ -235,6 +252,44 @@ export const registerPkiDiscoveryRouter = async (server: FastifyZodProvider) => 
 
       return { discoveries, totalCount };
     }
+  });
+
+  // Deliberately unaudited: open pages poll it to learn when to read the audited routes again.
+  server.route({
+    method: "GET",
+    url: "/scan-state",
+    config: {
+      rateLimit: readLimit
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
+    schema: {
+      hide: false,
+      tags: [ApiDocsTags.PkiDiscovery],
+      operationId: "getPkiDiscoveryScanState",
+      description: "Get which PKI discovery configurations have a scan in progress",
+      querystring: z.object({
+        projectId: z.string().optional().describe(openApiHidden())
+      }),
+      response: {
+        200: z.object({
+          inFlightDiscoveryIds: z
+            .string()
+            .uuid()
+            .array()
+            .describe("The discovery jobs whose scan is pending or running."),
+          runningDiscoveryIds: z
+            .string()
+            .uuid()
+            .array()
+            .describe("The discovery jobs from inFlightDiscoveryIds whose scan has started running.")
+        })
+      }
+    },
+    handler: async (req) =>
+      server.services.pkiDiscovery.getScanState({
+        projectId: req.internalCertManagerProjectId,
+        actor: req.actor
+      })
   });
 
   server.route({

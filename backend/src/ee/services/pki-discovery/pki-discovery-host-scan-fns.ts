@@ -4,6 +4,7 @@ import net from "net";
 import pLimit from "p-limit";
 import { z } from "zod";
 
+import { TPkiDiscoveryConfigs } from "@app/db/schemas";
 import { DomainError } from "@app/domains/lib/errors";
 import {
   TConnectionAccessService,
@@ -41,7 +42,12 @@ import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-serv
 import { TPkiCertificateInstallationCertDALFactory } from "./pki-certificate-installation-cert-dal";
 import { TPkiCertificateInstallationDALFactory } from "./pki-certificate-installation-dal";
 import { TPkiDiscoveryConfigDALFactory } from "./pki-discovery-config-dal";
-import { computeCertFingerprint, computeLocationFingerprint, parseCertificateDer } from "./pki-discovery-fns";
+import {
+  computeCertFingerprint,
+  computeLocationFingerprint,
+  listItems,
+  parseCertificateDer
+} from "./pki-discovery-fns";
 import {
   buildHostInstallationName,
   CertificateScanResponseSchema,
@@ -59,9 +65,9 @@ import { processDiscoveredCertificate, TCertificateSaveOutcome, TKmsEncryptor } 
 import { TPkiDiscoveryScanHistoryDALFactory } from "./pki-discovery-scan-history-dal";
 import {
   discardScanRunIfDeleted,
-  failScanRun,
   finishScanRun,
   sendScanCompletedTelemetry,
+  PkiDiscoveryScannedTargetStatus,
   startScanRun,
   TPkiDiscoveryScannedTarget
 } from "./pki-discovery-scan-run-fns";
@@ -748,23 +754,17 @@ export type THostScanRun<TConfig> = {
 // place and target it happened in, so a reason repeated across many regions and connections stays one sentence.
 export type THostScanPlacedIssue = { target: string; subject: string; place: string; reason: string };
 
-// targetCount is how many targets the connection stands for in targetsScannedCount (1 when left out). scannedTargets
-// lists them, for scan types whose history shows what each run covered.
+// scannedTargets lists the targets the connection stands for, for scan types whose history shows what each run covered. A
+// connection without them is one target.
 export type THostScanOutcome = {
   issues: string[];
   placedIssues?: THostScanPlacedIssue[];
   failure?: { label: string; message: string };
-  targetCount?: number;
   scannedTargets?: TPkiDiscoveryScannedTarget[];
 };
 
 const MAX_LISTED_IN_ISSUE = 10;
 const MAX_PLACE_GROUPS_IN_ISSUE = 5;
-
-const listCapped = (items: string[]) =>
-  items.length > MAX_LISTED_IN_ISSUE
-    ? `${items.slice(0, MAX_LISTED_IN_ISSUE).join(", ")} and ${items.length - MAX_LISTED_IN_ISSUE} more`
-    : items.join(", ");
 
 // One line per reason. Targets share a group only when the reason happened in exactly the same places for each of
 // them, so a line never claims a place a target was fine in.
@@ -793,7 +793,10 @@ const mergePlacedIssues = (issues: THostScanPlacedIssue[]): string[] => {
     const all = [...groups.values()];
     const shown = all
       .slice(0, MAX_PLACE_GROUPS_IN_ISSUE)
-      .map(({ places, targets }) => `in ${listCapped(places)} (${listCapped(targets)})`);
+      .map(
+        ({ places, targets }) =>
+          `in ${listItems(places, MAX_LISTED_IN_ISSUE)} (${listItems(targets, MAX_LISTED_IN_ISSUE)})`
+      );
     const hiddenTargets = all
       .slice(MAX_PLACE_GROUPS_IN_ISSUE)
       .reduce((total, { targets }) => total + targets.length, 0);
@@ -807,7 +810,9 @@ export const buildHostScanMessage = (outcomes: THostScanOutcome[]): string | nul
   outcomes.forEach(({ failure }) => {
     if (failure) hostFailures.set(failure.message, [...(hostFailures.get(failure.message) ?? []), failure.label]);
   });
-  const failureIssues = [...hostFailures.entries()].map(([message, labels]) => `${listCapped(labels)}: ${message}`);
+  const failureIssues = [...hostFailures.entries()].map(
+    ([message, labels]) => `${listItems(labels, MAX_LISTED_IN_ISSUE)}: ${message}`
+  );
   const allIssues = [
     ...new Set([
       ...failureIssues,
@@ -823,6 +828,14 @@ export const collectScannedTargets = (outcomes: THostScanOutcome[]): TPkiDiscove
   outcomes.some(({ scannedTargets }) => scannedTargets)
     ? outcomes.flatMap(({ scannedTargets }) => scannedTargets ?? [])
     : null;
+
+export const countTargets = (outcomes: THostScanOutcome[]) => ({
+  targetsScannedCount: outcomes.reduce((total, { scannedTargets }) => total + (scannedTargets?.length ?? 1), 0),
+  targetsFailedCount: outcomes.reduce((total, { scannedTargets, failure }) => {
+    if (!scannedTargets) return total + (failure ? 1 : 0);
+    return total + scannedTargets.filter(({ status }) => status === PkiDiscoveryScannedTargetStatus.Failed).length;
+  }, 0)
+});
 
 type THostScanTargetConfig = { connectionIds: string[]; importStandaloneCaCertificates?: boolean };
 
@@ -890,127 +903,112 @@ const scanLinuxConnection = async (
   }
 };
 
+// Throws when the scan can't finish. runDiscoveryScan calls it and records the failure.
 export const executeHostScan = async <TConfig extends THostScanTargetConfig>(
-  discoveryId: string,
+  discoveryConfig: TPkiDiscoveryConfigs,
   definition: THostScanDefinition<TConfig>,
   deps: THostScanDeps,
-  claimedAt?: Date | null
+  scanHistoryId: string
 ): Promise<void> => {
-  const { pkiDiscoveryConfigDAL } = deps;
+  const discoveryId = discoveryConfig.id;
   const startedAt = new Date();
-  let scanHistoryId: string | undefined;
-
-  try {
-    const primary = pkiDiscoveryConfigDAL.primaryNode();
-    const discoveryConfig = await pkiDiscoveryConfigDAL.findById(discoveryId, primary);
-    if (!discoveryConfig) {
-      throw new Error(`Discovery config not found: ${discoveryId}`);
-    }
-    const project = await deps.projectDAL.findById(discoveryConfig.projectId, primary);
-    // findById leaves out a project scheduled for deletion.
-    if (!project) {
-      throw new BadRequestError({
-        message: "The scan did not run because this discovery job is scheduled for deletion."
-      });
-    }
-    const targetConfig = discoveryConfig.targetConfig as TConfig;
-
-    logger.info(
-      `${definition.label} discovery scan starting [discoveryId=${discoveryId}] [projectId=${discoveryConfig.projectId}]`
-    );
-
-    const certificateKmsKeyId = await deps.kmsDataKeyService.getProjectCertificateKmsKeyId(discoveryConfig.projectId);
-    const kmsEncryptor = await deps.kmsKeyService.encryptWithKmsKey({ kmsId: certificateKmsKeyId });
-
-    scanHistoryId = await startScanRun(discoveryId, startedAt, deps);
-
-    const hostLimit = pLimit(definition.hostConcurrency ?? HOST_CONCURRENCY);
-    const run: THostScanRun<TConfig> = {
-      discoveryId,
-      discoveryName: discoveryConfig.name,
-      projectId: discoveryConfig.projectId,
-      orgId: project.orgId,
-      targetConfig,
-      ctx: {
-        projectId: discoveryConfig.projectId,
-        discoveryId,
-        scanTime: startedAt,
-        importStandaloneCaCertificates: targetConfig.importStandaloneCaCertificates ?? false,
-        kmsEncryptor,
-        importsByFingerprint: new Map(),
-        importsByLeaf: new WeakMap()
-      },
-      writeLimit: pLimit(definition.writeConcurrency ?? 1),
-      certificateIds: new Set(),
-      installationIds: new Set(),
-      removedInstallationIds: new Set()
-    };
-
-    const connectionsById = new Map(
-      (await deps.connectionAccessService.findByIds(targetConfig.connectionIds)).map((connection) => [
-        connection.id,
-        connection
-      ])
-    );
-
-    const outcomes = await Promise.all(
-      targetConfig.connectionIds.map((connectionId) => {
-        // Jobs saved before the schemas lower-cased connection IDs can hold upper-case ones; Postgres returns lower case.
-        const connection = connectionsById.get(connectionId.toLowerCase());
-        return hostLimit(() =>
-          definition.scanConnection(connection, connection?.name ?? "Deleted connection", run, deps)
-        );
-      })
-    );
-
-    const placedIssues = (await definition.settleRun?.(run, deps)) ?? [];
-
-    if (await discardScanRunIfDeleted(discoveryId, scanHistoryId, deps)) return;
-
-    const completedAt = new Date();
-    const failedHosts = outcomes.filter(({ failure }) => failure).length;
-    const allHostsFailed = failedHosts > 0 && failedHosts === targetConfig.connectionIds.length;
-    const finalStatus = allHostsFailed ? PkiDiscoveryScanStatus.Failed : PkiDiscoveryScanStatus.Completed;
-    const errorMessage = buildHostScanMessage([...outcomes, { issues: [], placedIssues }]);
-
-    await finishScanRun(
-      {
-        discoveryId,
-        scanHistoryId,
-        status: finalStatus,
-        completedAt,
-        targetsScannedCount: outcomes.reduce((total, { targetCount }) => total + (targetCount ?? 1), 0),
-        certificatesFoundCount: run.certificateIds.size,
-        installationsFoundCount: run.installationIds.size,
-        installationsRemovedCount: run.removedInstallationIds.size,
-        errorMessage,
-        scannedTargets: collectScannedTargets(outcomes)
-      },
-      deps
-    );
-
-    await sendScanCompletedTelemetry(deps.telemetryService, {
-      discoveryId,
-      discoveryType: definition.discoveryType,
-      projectId: run.projectId,
-      orgId: run.orgId,
-      status: finalStatus,
-      certificatesFound: run.certificateIds.size,
-      installationsFound: run.installationIds.size,
-      durationMs: completedAt.getTime() - startedAt.getTime()
+  const project = await deps.projectDAL.findById(discoveryConfig.projectId, deps.pkiDiscoveryConfigDAL.primaryNode());
+  // findById leaves out a project scheduled for deletion.
+  if (!project) {
+    throw new BadRequestError({
+      message: "The scan did not run because this discovery job is scheduled for deletion."
     });
-
-    logger.info(
-      `${definition.label} discovery scan finished [discoveryId=${discoveryId}] [status=${finalStatus}] [certificates=${run.certificateIds.size}] [installations=${run.installationIds.size}] [removed=${run.removedInstallationIds.size}]`
-    );
-  } catch (error) {
-    const message = toHostScanErrorMessage(
-      error,
-      `${definition.label} discovery scan failed [discoveryId=${discoveryId}]`
-    );
-    await failScanRun(discoveryId, scanHistoryId ? { scanHistoryId } : { claimedAt }, new Error(message), deps);
-    throw error;
   }
+  const targetConfig = discoveryConfig.targetConfig as TConfig;
+
+  logger.info(
+    `${definition.label} discovery scan starting [discoveryId=${discoveryId}] [projectId=${discoveryConfig.projectId}]`
+  );
+
+  const certificateKmsKeyId = await deps.kmsDataKeyService.getProjectCertificateKmsKeyId(discoveryConfig.projectId);
+  const kmsEncryptor = await deps.kmsKeyService.encryptWithKmsKey({ kmsId: certificateKmsKeyId });
+
+  await startScanRun(discoveryId, scanHistoryId, startedAt, deps);
+
+  const hostLimit = pLimit(definition.hostConcurrency ?? HOST_CONCURRENCY);
+  const run: THostScanRun<TConfig> = {
+    discoveryId,
+    discoveryName: discoveryConfig.name,
+    projectId: discoveryConfig.projectId,
+    orgId: project.orgId,
+    targetConfig,
+    ctx: {
+      projectId: discoveryConfig.projectId,
+      discoveryId,
+      scanTime: startedAt,
+      importStandaloneCaCertificates: targetConfig.importStandaloneCaCertificates ?? false,
+      kmsEncryptor,
+      importsByFingerprint: new Map(),
+      importsByLeaf: new WeakMap()
+    },
+    writeLimit: pLimit(definition.writeConcurrency ?? 1),
+    certificateIds: new Set(),
+    installationIds: new Set(),
+    removedInstallationIds: new Set()
+  };
+
+  const connectionsById = new Map(
+    (await deps.connectionAccessService.findByIds(targetConfig.connectionIds)).map((connection) => [
+      connection.id,
+      connection
+    ])
+  );
+
+  const outcomes = await Promise.all(
+    targetConfig.connectionIds.map((connectionId) => {
+      // Jobs saved before the schemas lower-cased connection IDs can hold upper-case ones; Postgres returns lower case.
+      const connection = connectionsById.get(connectionId.toLowerCase());
+      return hostLimit(() =>
+        definition.scanConnection(connection, connection?.name ?? "Deleted connection", run, deps)
+      );
+    })
+  );
+
+  const placedIssues = (await definition.settleRun?.(run, deps)) ?? [];
+
+  if (await discardScanRunIfDeleted(discoveryId, scanHistoryId, deps)) return;
+
+  const completedAt = new Date();
+  const failedHosts = outcomes.filter(({ failure }) => failure).length;
+  const allHostsFailed = failedHosts > 0 && failedHosts === targetConfig.connectionIds.length;
+  const finalStatus = allHostsFailed ? PkiDiscoveryScanStatus.Failed : PkiDiscoveryScanStatus.Completed;
+  const errorMessage = buildHostScanMessage([...outcomes, { issues: [], placedIssues }]);
+
+  await finishScanRun(
+    {
+      discoveryId,
+      scanHistoryId,
+      status: finalStatus,
+      completedAt,
+      ...countTargets(outcomes),
+      certificatesFoundCount: run.certificateIds.size,
+      installationsFoundCount: run.installationIds.size,
+      installationsRemovedCount: run.removedInstallationIds.size,
+      errorMessage,
+      scannedTargets: collectScannedTargets(outcomes)
+    },
+    deps
+  );
+
+  await sendScanCompletedTelemetry(deps.telemetryService, {
+    discoveryId,
+    discoveryType: definition.discoveryType,
+    projectId: run.projectId,
+    orgId: run.orgId,
+    status: finalStatus,
+    certificatesFound: run.certificateIds.size,
+    installationsFound: run.installationIds.size,
+    durationMs: completedAt.getTime() - startedAt.getTime()
+  });
+
+  logger.info(
+    `${definition.label} discovery scan finished [discoveryId=${discoveryId}] [status=${finalStatus}] [certificates=${run.certificateIds.size}] [installations=${run.installationIds.size}] [removed=${run.removedInstallationIds.size}]`
+  );
 };
 
 export type TRemovedInstallation = { id: string; name?: string | null };

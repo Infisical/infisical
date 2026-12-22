@@ -1,8 +1,9 @@
 import { Knex } from "knex";
 import { z } from "zod";
 
-import { TPkiDiscoveryConfigs } from "@app/db/schemas";
+import { TPkiDiscoveryConfigs, TPkiDiscoveryScanHistory } from "@app/db/schemas";
 import { logger } from "@app/lib/logger";
+import { retryWithBackoff } from "@app/lib/retry";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
@@ -12,6 +13,9 @@ import { PkiDiscoveryScanStatus, PkiDiscoveryType } from "./pki-discovery-types"
 
 export const DB_SHORT_VARCHAR_LIMIT = 255;
 export const DB_VARCHAR_LIMIT = 4096;
+// 0.5 to 8 seconds apart, about 15 in all: long enough for a dropped connection or a database failover.
+const FAIL_SCAN_RETRIES = 5;
+const FAIL_SCAN_RETRY_BASE_MS = 500;
 
 export enum PkiDiscoveryScannedTargetStatus {
   Complete = "complete",
@@ -56,12 +60,12 @@ const SCANNED_TARGET_STATUS_ORDER: Record<PkiDiscoveryScannedTargetStatus, numbe
 };
 
 // A job can cover 100 connections in every region, and the scan list is polled while a scan runs, so a response
-// carries only the targets worth showing (failed and partial first) and the total for the rest.
+// carries only the targets worth showing (failed and partial first). targetsScannedCount is the total.
 export const summarizeScannedTargets = <T extends { scannedTargets?: TPkiDiscoveryScannedTarget[] | null }>(
   scan: T
-): T & { scannedTargetsCount: number | null } => {
+): T => {
   const targets = scan.scannedTargets;
-  if (!targets) return { ...scan, scannedTargets: null, scannedTargetsCount: null };
+  if (!targets) return { ...scan, scannedTargets: null };
   const shown = targets
     .map((target, index) => ({ target, index }))
     .sort(
@@ -70,7 +74,7 @@ export const summarizeScannedTargets = <T extends { scannedTargets?: TPkiDiscove
     )
     .slice(0, MAX_SCANNED_TARGETS_IN_RESPONSE)
     .map(({ target }) => target);
-  return { ...scan, scannedTargets: shown, scannedTargetsCount: targets.length };
+  return { ...scan, scannedTargets: shown };
 };
 
 export const truncateString = (value: string | null | undefined, maxLength: number): string | null => {
@@ -87,9 +91,12 @@ export const truncateString = (value: string | null | undefined, maxLength: numb
 type TScanRunDeps = {
   pkiDiscoveryConfigDAL: Pick<
     TPkiDiscoveryConfigDALFactory,
-    "transaction" | "updateById" | "recordScanOutcome" | "findById" | "primaryNode"
+    "transaction" | "updateById" | "recordScanOutcome" | "findById" | "findByIdForUpdate" | "primaryNode"
   >;
-  pkiDiscoveryScanHistoryDAL: Pick<TPkiDiscoveryScanHistoryDALFactory, "create" | "updateById" | "deleteById">;
+  pkiDiscoveryScanHistoryDAL: Pick<
+    TPkiDiscoveryScanHistoryDALFactory,
+    "create" | "findById" | "updateById" | "deleteById"
+  >;
 };
 
 export const IN_FLIGHT_SCAN_STATUSES: string[] = [PkiDiscoveryScanStatus.Pending, PkiDiscoveryScanStatus.Running];
@@ -114,31 +121,76 @@ export const scanQueuedAt = ({ lastScanQueuedAt, updatedAt }: Omit<TScanState, "
 export const isScanInFlight = (job: TScanState) =>
   IN_FLIGHT_SCAN_STATUSES.includes(job.lastScanStatus ?? "") && scanQueuedAt(job) > lostScanCutoff();
 
-// The run writing a scan's outcome. Before startScanRun gives it an ID, a run is known by the claim it was queued with:
+const LOST_SCAN_MESSAGE = "The last scan stopped before it finished";
+
+// How every response reports a scan that is saved as Pending or Running but isn't in flight any more.
+const settleScan = <T>(scan: { status: string | null | undefined; message: T }, inFlight: boolean) =>
+  IN_FLIGHT_SCAN_STATUSES.includes(scan.status ?? "") && !inFlight
+    ? { status: PkiDiscoveryScanStatus.Failed, message: LOST_SCAN_MESSAGE }
+    : scan;
+
+export const settleJobScan = <T extends TScanState & Pick<TPkiDiscoveryConfigs, "lastScanMessage">>(
+  job: T,
+  inFlight: boolean
+) => {
+  const { status, message } = settleScan({ status: job.lastScanStatus, message: job.lastScanMessage }, inFlight);
+  return { ...job, lastScanStatus: status, lastScanMessage: message };
+};
+
+// The run its job names has the job's age, so the two never disagree about whether the scan was lost.
+export const settleScanRun = <T extends Pick<TPkiDiscoveryScanHistory, "id" | "status" | "startedAt" | "errorMessage">>(
+  run: T,
+  job: TScanState & Pick<TPkiDiscoveryConfigs, "lastScanJobId">
+) => {
+  const isJobsRun = job.lastScanStatus === PkiDiscoveryScanStatus.Running && job.lastScanJobId === run.id;
+  const inFlight = isJobsRun ? isScanInFlight(job) : run.startedAt > lostScanCutoff();
+  const { status, message } = settleScan({ status: run.status, message: run.errorMessage }, inFlight);
+  return { ...run, status: status ?? run.status, errorMessage: message };
+};
+
+export const MANUAL_SCAN_WAIT_HOURS = 24;
+
+// The one owner of the wait between manual scans. lastFullScanAt comes from findScanTimes: a failed scan, or one that
+// couldn't read a region or connection, starts no wait and doesn't end one an earlier full scan started.
+export const manualScanWait = (lastFullScanAt: Date | null) => {
+  if (!lastFullScanAt) return null;
+  const availableAt = new Date(lastFullScanAt.getTime() + MANUAL_SCAN_WAIT_HOURS * 60 * 60 * 1000);
+  const availableInSeconds = Math.ceil((availableAt.getTime() - Date.now()) / 1000);
+  return availableInSeconds > 0 ? { availableAt, availableInSeconds } : null;
+};
+
+// A run that began before this completed too long ago to make a manual scan wait, so findScanTimes needn't read it.
+export const oldestRunStartingManualWait = () =>
+  new Date(Date.now() - MANUAL_SCAN_WAIT_HOURS * 60 * 60 * 1000 - 2 * LONGEST_SCAN_MS);
+
+// The run writing a scan's outcome. Before startScanRun saves it, a run is known by the claim it was queued with:
 // null for a scheduled run, which holds none, and undefined for one queued by a release that didn't send its claim.
 export type TScanRunRef = { scanHistoryId: string } | { claimedAt: Date | null | undefined };
 
-export const startScanRun = async (discoveryId: string, startedAt: Date, deps: TScanRunDeps): Promise<string> => {
-  const history = await deps.pkiDiscoveryConfigDAL.transaction(async (tx) => {
-    const created = await deps.pkiDiscoveryScanHistoryDAL.create(
-      {
-        discoveryConfigId: discoveryId,
-        startedAt,
-        status: PkiDiscoveryScanStatus.Running,
-        targetsScannedCount: 0,
-        certificatesFoundCount: 0,
-        installationsFoundCount: 0
-      },
-      tx
-    );
+// The caller makes the ID, so it can still find the run when this commits but its reply is lost.
+export const startScanRun = async (
+  discoveryId: string,
+  scanHistoryId: string,
+  startedAt: Date,
+  deps: TScanRunDeps
+): Promise<void> => {
+  const run = {
+    id: scanHistoryId,
+    discoveryConfigId: discoveryId,
+    startedAt,
+    status: PkiDiscoveryScanStatus.Running,
+    targetsScannedCount: 0,
+    certificatesFoundCount: 0,
+    installationsFoundCount: 0
+  };
+  await deps.pkiDiscoveryConfigDAL.transaction(async (tx) => {
+    await deps.pkiDiscoveryScanHistoryDAL.create(run, tx);
     await deps.pkiDiscoveryConfigDAL.updateById(
       discoveryId,
-      { lastScanStatus: PkiDiscoveryScanStatus.Running, lastScanJobId: created.id, lastScanQueuedAt: startedAt },
+      { lastScanStatus: PkiDiscoveryScanStatus.Running, lastScanJobId: scanHistoryId, lastScanQueuedAt: startedAt },
       tx
     );
-    return created;
   });
-  return history.id;
 };
 
 export const discardScanRunIfDeleted = async (
@@ -181,6 +233,7 @@ export const finishScanRun = async (
     status,
     completedAt,
     targetsScannedCount,
+    targetsFailedCount = 0,
     certificatesFoundCount,
     installationsFoundCount,
     installationsRemovedCount = 0,
@@ -192,6 +245,7 @@ export const finishScanRun = async (
     status: PkiDiscoveryScanStatus;
     completedAt: Date;
     targetsScannedCount: number;
+    targetsFailedCount?: number;
     certificatesFoundCount: number;
     installationsFoundCount: number;
     installationsRemovedCount?: number;
@@ -207,6 +261,7 @@ export const finishScanRun = async (
         status,
         completedAt,
         targetsScannedCount,
+        targetsFailedCount,
         certificatesFoundCount,
         installationsFoundCount,
         installationsRemovedCount,
@@ -221,8 +276,8 @@ export const finishScanRun = async (
       { scanHistoryId },
       {
         lastScanStatus: status,
-        // Only a completed scan starts the manual scan cooldown and the scheduler's interval, so a failed job is
-        // retried on the next scheduled pass and can be rerun by hand at once.
+        // Read only by the previous release, during a rolling deploy or after a rollback. This one takes the time from
+        // the scan history (findScanTimes, findDueForScan).
         ...(status === PkiDiscoveryScanStatus.Completed && { lastScannedAt: completedAt }),
         lastScanMessage: truncateString(errorMessage, DB_VARCHAR_LIMIT)
       },
@@ -232,24 +287,41 @@ export const finishScanRun = async (
   });
 };
 
-export const failScanRun = async (discoveryId: string, run: TScanRunRef, error: unknown, deps: TScanRunDeps) => {
-  const message = truncateString(error instanceof Error ? error.message : "Unknown error", DB_VARCHAR_LIMIT);
-  await deps.pkiDiscoveryConfigDAL.transaction(async (tx) => {
-    if ("scanHistoryId" in run) {
-      await deps.pkiDiscoveryScanHistoryDAL.updateById(
-        run.scanHistoryId,
-        { status: PkiDiscoveryScanStatus.Failed, completedAt: new Date(), errorMessage: message },
-        tx
-      );
-    }
-    await recordOutcomeOnJob(
-      discoveryId,
-      run,
-      { lastScanStatus: PkiDiscoveryScanStatus.Failed, lastScanMessage: message },
-      deps,
-      tx
-    );
-  });
+// Ends a run that threw, whether or not it got as far as startScanRun. Retried, because the outage that broke the run often
+// breaks this write too, and a job left Pending or Running refuses scans.
+export const failScanRun = (
+  discoveryId: string,
+  { scanHistoryId, claimedAt }: { scanHistoryId: string; claimedAt: Date | null | undefined },
+  message: string,
+  deps: TScanRunDeps
+) => {
+  const errorMessage = truncateString(message, DB_VARCHAR_LIMIT);
+  return retryWithBackoff(
+    () =>
+      deps.pkiDiscoveryConfigDAL.transaction(async (tx) => {
+        // Waits for a startScanRun whose reply was lost but whose commit is still under way, so the read below sees it.
+        await deps.pkiDiscoveryConfigDAL.findByIdForUpdate(discoveryId, tx);
+        const started = await deps.pkiDiscoveryScanHistoryDAL.findById(scanHistoryId, tx);
+        // finishScanRun, or an earlier attempt of this one, committed before its reply was lost.
+        if (started && started.status !== PkiDiscoveryScanStatus.Running) return;
+        if (started) {
+          await deps.pkiDiscoveryScanHistoryDAL.updateById(
+            scanHistoryId,
+            { status: PkiDiscoveryScanStatus.Failed, completedAt: new Date(), errorMessage },
+            tx
+          );
+        }
+        await recordOutcomeOnJob(
+          discoveryId,
+          started ? { scanHistoryId } : { claimedAt },
+          { lastScanStatus: PkiDiscoveryScanStatus.Failed, lastScanMessage: errorMessage },
+          deps,
+          tx
+        );
+      }),
+    FAIL_SCAN_RETRIES,
+    FAIL_SCAN_RETRY_BASE_MS
+  );
 };
 
 export const sendScanCompletedTelemetry = async (

@@ -1,7 +1,7 @@
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
 
-import { executeScan, findOrCreateNetworkInstallation, processDiscoveredCertificate } from "./pki-discovery-scan-fns";
+import { findOrCreateNetworkInstallation, processDiscoveredCertificate } from "./pki-discovery-scan-fns";
 
 vi.mock("@app/lib/logger", () => ({ logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 
@@ -199,32 +199,33 @@ describe("processDiscoveredCertificate", () => {
   });
 });
 
-describe("executeScan reads the job where the scan was claimed", () => {
-  const PRIMARY = "primary";
-  const job = (gatewayId: string) => ({ id: "job-1", name: "network", projectId: "project-1", gatewayId });
+describe("a discovered certificate that someone deleted from the inventory", () => {
+  const certResult = { fingerprint: "ab".repeat(32), serialNumber: "0a1b2c", pemChain: [] } as unknown as Parameters<
+    typeof processDiscoveredCertificate
+  >[0];
+  const deleted = { id: "cert-1", source: "discovered", deletedAt: new Date("2026-11-01T00:00:00Z") };
+  const save = (certificateDAL: object) =>
+    processDiscoveredCertificate(certResult, "project-1", {
+      certificateDAL: { primaryNode: vi.fn(), ...certificateDAL },
+      certificateBodyDAL: {},
+      kmsEncryptor: vi.fn()
+    } as unknown as Parameters<typeof processDiscoveredCertificate>[2]);
 
-  test.each([
-    ["the replica hasn't received the job yet", undefined],
-    ["the replica still holds the job as it was before an edit", job("gateway-old")]
-  ])("when %s", async (_case, onReplica) => {
-    const stopHere = new Error("stop after the job is read");
-    const resolveEffectiveGatewayId = vi.fn().mockRejectedValue(stopHere);
-    const deps = {
-      pkiDiscoveryConfigDAL: {
-        findById: vi.fn(async (_id: string, tx?: unknown) => (tx === PRIMARY ? job("gateway-new") : onReplica)),
-        primaryNode: vi.fn(() => PRIMARY),
-        transaction: vi.fn(async (run: (tx: unknown) => Promise<unknown>) => run("tx")),
-        updateById: vi.fn(),
-        recordScanOutcome: vi.fn()
-      },
-      pkiDiscoveryScanHistoryDAL: { create: vi.fn().mockResolvedValue({ id: "history-1" }), updateById: vi.fn() },
-      kmsDataKeyService: { getProjectCertificateKmsKeyId: vi.fn().mockResolvedValue("kms-1") },
-      kmsKeyService: { encryptWithKmsKey: vi.fn().mockResolvedValue(vi.fn()) },
-      gatewayRoutingService: { resolveEffectiveGatewayId }
-    } as unknown as Parameters<typeof executeScan>[1];
+  it("is neither imported nor added again", async () => {
+    const transaction = vi.fn();
 
-    await expect(executeScan("job-1", deps)).rejects.toThrow(stopHere);
+    await expect(save({ findOneLiveFirst: async () => deleted, transaction })).resolves.toEqual({
+      kind: "deletedFromInventory"
+    });
+    expect(transaction).not.toHaveBeenCalled();
+  });
 
-    expect(resolveEffectiveGatewayId).toHaveBeenCalledWith(expect.objectContaining({ gatewayId: "gateway-new" }));
+  it("is reported the same when it was added and deleted while this scan tried to add it", async () => {
+    const findOneLiveFirst = vi.fn().mockResolvedValueOnce(undefined).mockResolvedValueOnce(deleted);
+    const transaction = vi
+      .fn()
+      .mockRejectedValue(new DatabaseError({ name: "Create", error: { code: DatabaseErrorCode.UniqueViolation } }));
+
+    await expect(save({ findOneLiveFirst, transaction })).resolves.toEqual({ kind: "deletedFromInventory" });
   });
 });

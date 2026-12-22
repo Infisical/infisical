@@ -220,6 +220,10 @@ export type TListPkiDiscoveriesDTO = {
   search?: string;
 } & TActorInput;
 
+export type TGetPkiDiscoveryScanStateDTO = {
+  projectId: string;
+} & TActorInput;
+
 export type TTriggerPkiDiscoveryScanDTO = {
   discoveryId: string;
 } & TActorInput;

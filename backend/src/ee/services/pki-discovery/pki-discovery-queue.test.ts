@@ -88,9 +88,10 @@ describe("a queued scan", () => {
         findById: vi.fn(async (_id: string, tx?: unknown) => (tx === PRIMARY ? onPrimary : undefined)),
         primaryNode: vi.fn(() => PRIMARY),
         transaction: vi.fn(async (run: (tx: unknown) => Promise<unknown>) => run("tx")),
+        findByIdForUpdate: vi.fn(async () => onPrimary),
         recordScanOutcome
       },
-      pkiDiscoveryScanHistoryDAL: { updateById: vi.fn() },
+      pkiDiscoveryScanHistoryDAL: { findById: vi.fn(async () => undefined), updateById: vi.fn() },
       queueService: { start, queue: vi.fn() },
       cronJob: { register: vi.fn() }
     } as unknown as Parameters<typeof pkiDiscoveryQueueFactory>[0]).startPkiDiscoveryScanQueue();

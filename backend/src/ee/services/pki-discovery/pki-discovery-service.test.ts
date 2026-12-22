@@ -3,6 +3,7 @@ import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/erro
 import { AWSRegion } from "@app/domains/platform/app-connections/ce/module";
 import { ConflictError } from "@app/lib/errors";
 
+import { DiscoveryTargetConfigInputSchema } from "./pki-discovery-schemas";
 import { pkiDiscoveryServiceFactory } from "./pki-discovery-service";
 import {
   PkiDiscoveryScanStatus,
@@ -29,13 +30,15 @@ const setup = (
       }),
     lastScannedAt = null,
     deletedBeforeSave = false,
-    canEdit = true
+    canEdit = true,
+    canRead = true
   }: {
     refusedConnectionId?: string;
     refusal?: () => Error;
     lastScannedAt?: Date | null;
     deletedBeforeSave?: boolean;
     canEdit?: boolean;
+    canRead?: boolean;
   } = {}
 ) => {
   const connectForProject = vi.fn(async (_app: unknown, { connectionId }: { connectionId: string }) => {
@@ -70,13 +73,17 @@ const setup = (
       updateById,
       primaryNode: vi.fn(() => "primary"),
       claimScanSlot: vi.fn(async () => new Date()),
-      findInFlightScanIds: vi.fn(async () => [])
+      findInFlightScans: vi.fn(async () => []),
+      findScanTimes: vi.fn(
+        async () => new Map([["job-1", { lastCompletedAt: lastScannedAt, lastFullScanAt: lastScannedAt }]])
+      )
     },
     projectPermissionService: {
       getProjectPermission: vi.fn(async () => ({
         assert: ({ action }: { action: string }) => {
           if (action === "edit" && !canEdit) throw new PermissionDeniedError({ message: "You can't edit this job." });
-        }
+        },
+        can: ({ action }: { action: string }) => action !== "read" || canRead
       }))
     },
     gatewayReadService: { findGatewayById: vi.fn(async () => null) },
@@ -225,7 +232,7 @@ describe("updateDiscovery re-checks Connect on connections the job already uses"
     });
 
     await expect(update(kubernetes(["default", "ingress-nginx"]))).rejects.toThrow(
-      "Adding a namespace needs permission to use every connection on the job. You can't use the Kubernetes connection 'prod-readonly'."
+      "Scanning more namespaces needs permission to use every connection on the job. You can't use the Kubernetes connection 'prod-readonly'."
     );
   });
 
@@ -388,7 +395,7 @@ describe("triggerScan", () => {
   const PRIMARY = "primary";
   const IN_PROGRESS = "A scan is already in progress for this discovery job.";
   const OTHER_JOB_RUNNING =
-    "Another scan is already running in this project. Only one concurrent scan per project is allowed.";
+    "Another discovery job is running or waiting to start a scan. Wait for it to finish, then try again.";
 
   const scanOf = ({
     primary,
@@ -422,7 +429,11 @@ describe("triggerScan", () => {
           return row(primaryReads === 1 ? primary : afterLostClaim);
         }),
         primaryNode: vi.fn(() => PRIMARY),
-        claimScanSlot: vi.fn(async () => (claimed ? new Date() : null))
+        claimScanSlot: vi.fn(async () => (claimed ? new Date() : null)),
+        findScanTimes: vi.fn(async (_ids: string[], tx: unknown) => {
+          const lastScannedAt = row(tx === PRIMARY ? primary : replica).lastScannedAt ?? null;
+          return new Map([["job-1", { lastCompletedAt: lastScannedAt, lastFullScanAt: lastScannedAt }]]);
+        })
       },
       projectPermissionService: {
         getProjectPermission: vi.fn(async () => ({ assert: vi.fn() }))
@@ -492,7 +503,7 @@ describe("triggerScan", () => {
     expect(queuePkiDiscoveryScan).not.toHaveBeenCalled();
   });
 
-  test("names the project limit when another job in the project holds the slot", async () => {
+  test("says another job is scanning when one holds the slot", async () => {
     const { run, queuePkiDiscoveryScan } = scanOf({ primary: {}, claimed: false });
 
     await expect(run()).rejects.toThrow(OTHER_JOB_RUNNING);
@@ -511,7 +522,7 @@ describe("a job saved before connection IDs were lower-cased", () => {
 
     const discovery = await service.getDiscovery({ discoveryId: "job-1", actor } as TGetPkiDiscoveryDTO);
 
-    expect(discovery.connections.map(({ id }) => id)).toEqual([CONNECTION_A]);
+    expect(discovery.connections?.map(({ id }) => id)).toEqual([CONNECTION_A]);
   });
 
   test("an edit that sends the saved target unchanged needs no Connect", async () => {
@@ -555,13 +566,14 @@ describe("a save from an edit sheet that loaded an older version of the job", ()
         findByIdWithInstallationCounts: vi.fn(async () => replica),
         findByProjectId: vi.fn(async () => [replica]),
         countByProjectId: vi.fn(async () => 1),
-        findInFlightScanIds: vi.fn(async () => []),
+        findInFlightScans: vi.fn(async () => []),
+        findScanTimes: vi.fn(async () => new Map()),
         findByIdForUpdate: vi.fn(async () => locked),
         transaction: vi.fn(async (run: (tx: unknown) => Promise<unknown>) => run("tx")),
         updateById,
         primaryNode: vi.fn(() => "primary")
       },
-      projectPermissionService: { getProjectPermission: vi.fn(async () => ({ assert: vi.fn() })) },
+      projectPermissionService: { getProjectPermission: vi.fn(async () => ({ assert: vi.fn(), can: () => true })) },
       connectionAccessService: {
         connectForProject: vi.fn(async (_app: unknown, { connectionId }: { connectionId: string }) => ({
           id: connectionId,
@@ -695,17 +707,18 @@ describe("the job list and job page while the replica is behind the primary", ()
     updatedAt: new Date(),
     ...fields
   });
-  type TNode = { jobs?: ReturnType<typeof job>[]; connections?: string[]; runs?: string[] };
+  type TRun = { id: string; status: string; startedAt: Date };
+  type TNode = { jobs?: ReturnType<typeof job>[]; connections?: string[]; runs?: TRun[] };
 
   // A read with no handle goes to the replica; the primary handle and a transaction read the primary.
   const databases = (primary: TNode, replica: TNode, listed: (id: string) => boolean = () => true) => {
     const at = (node?: unknown) => (node ? primary : replica);
     const jobsAt = (node?: unknown) => at(node).jobs ?? [];
     const findJob = async (id: string, node?: unknown) => jobsAt(node).find((row) => row.id === id);
-    const findInFlightScanIds = vi.fn(async (_projectId: string, node: unknown) =>
+    const findInFlightScans = vi.fn(async (_projectId: string, node: unknown) =>
       jobsAt(node)
         .filter(({ lastScanStatus }) => lastScanStatus === Pending || lastScanStatus === Running)
-        .map(({ id }) => id)
+        .map(({ id, lastScanStatus }) => ({ id, lastScanStatus }))
     );
     const service = pkiDiscoveryServiceFactory({
       pkiDiscoveryConfigDAL: {
@@ -738,7 +751,13 @@ describe("the job list and job page while the replica is behind the primary", ()
           );
         },
         transaction: async (run: (tx: unknown) => Promise<unknown>) => run("tx"),
-        findInFlightScanIds,
+        findInFlightScans,
+        findScanTimes: async (ids: string[], tx: unknown) =>
+          new Map(
+            jobsAt(tx)
+              .filter(({ id }) => ids.includes(id))
+              .map(({ id, lastScannedAt }) => [id, { lastCompletedAt: lastScannedAt, lastFullScanAt: lastScannedAt }])
+          ),
         primaryNode: () => "primary"
       },
       pkiDiscoveryScanHistoryDAL: {
@@ -747,17 +766,18 @@ describe("the job list and job page while the replica is behind the primary", ()
         findLatestByDiscoveryId: async (_id: string, tx?: unknown) => at(tx).runs?.[0]
       },
       licenseService: { getPlan: async () => ({ has: () => true }) },
-      projectPermissionService: { getProjectPermission: async () => ({ assert: () => {} }) },
+      projectPermissionService: { getProjectPermission: async () => ({ assert: () => {}, can: () => true }) },
       connectionAccessService: {
         connectForProject: async (_app: unknown, { connectionId }: { connectionId: string }) => ({ id: connectionId }),
         findByIds: async (ids: string[], _filter: unknown, options?: TReadOptions) =>
           (at(options?.readFrom === ReadFrom.Primary).connections ?? [])
             .filter((id) => ids.includes(id))
             .map((id) => ({ id, name: `name-${id}`, app: "aws", orgId: "org-1" }))
-      }
+      },
+      hasQueuedScan: async () => true
     } as unknown as Parameters<typeof pkiDiscoveryServiceFactory>[0]);
     return {
-      findInFlightScanIds,
+      findInFlightScans,
       list: (limit?: number) =>
         service.listDiscoveries({ projectId: "project-1", limit, actor } as Parameters<
           typeof service.listDiscoveries
@@ -806,7 +826,7 @@ describe("the job list and job page while the replica is behind the primary", ()
       lastScanMessage,
       lastScannedAt,
       scanInFlight: lastScanStatus === Running,
-      projectScanInFlight: false
+      otherScanInFlight: false
     };
 
     expect((await list()).discoveries).toEqual([expect.objectContaining(expected)]);
@@ -841,7 +861,7 @@ describe("the job list and job page while the replica is behind the primary", ()
       const lastScanQueuedAt = new Date(Date.now() - hours * 60 * 60 * 1000);
       const { save, get } = databases({ jobs: [job("job-1", { lastScanStatus, lastScanQueuedAt })] }, {});
 
-      const expected = { lastScanStatus, lastScanQueuedAt, scanInFlight };
+      const expected = { lastScanStatus: scanInFlight ? lastScanStatus : Failed, lastScanQueuedAt, scanInFlight };
       expect(await save({ description: "mine" })).toMatchObject(expected);
       expect(await get("job-1")).toMatchObject(expected);
     }
@@ -883,7 +903,7 @@ describe("the job list and job page while the replica is behind the primary", ()
     expect(created).toMatchObject({
       connections: [connection(CONNECTION_A)],
       scanInFlight: false,
-      projectScanInFlight: true
+      otherScanInFlight: true
     });
     expect(await get(created.id)).toMatchObject({
       editVersion: created.editVersion,
@@ -918,24 +938,27 @@ describe("the job list and job page while the replica is behind the primary", ()
   });
 
   test("a finished scan's run is in the history the page refetches once", async () => {
+    const finishedRun = (id: string) => ({ id, status: Completed as string, startedAt: new Date() });
     const { runs, latestRun } = databases(
-      { jobs: [job("job-1", completed)], runs: ["finished", "earlier"] },
-      { jobs: [job("job-1", completed)], runs: ["running"] }
+      { jobs: [job("job-1", completed)], runs: [finishedRun("finished"), finishedRun("earlier")] },
+      { jobs: [job("job-1", completed)], runs: [{ ...finishedRun("running"), status: Running }] }
     );
 
-    expect(await runs("job-1")).toEqual({ scans: ["finished", "earlier"], totalCount: 2 });
-    expect(await latestRun("job-1")).toBe("finished");
+    const history = await runs("job-1");
+    expect(history.scans.map(({ id }) => id)).toEqual(["finished", "earlier"]);
+    expect(history.totalCount).toBe(2);
+    expect(await latestRun("job-1")).toMatchObject({ id: "finished", status: Completed });
   });
 
   test("a scan flags the project on every other job, also when its own job isn't on the page", async () => {
     const jobs = [job("job-1"), job("job-2", { lastScanStatus: Running })];
     const flags = async (listed?: (id: string) => boolean) =>
       (await databases({ jobs }, { jobs: [] }, listed).list()).discoveries.map(
-        ({ id, scanInFlight, projectScanInFlight }) => ({ id, scanInFlight, projectScanInFlight })
+        ({ id, scanInFlight, otherScanInFlight }) => ({ id, scanInFlight, otherScanInFlight })
       );
-    const other = { id: "job-1", scanInFlight: false, projectScanInFlight: true };
+    const other = { id: "job-1", scanInFlight: false, otherScanInFlight: true };
 
-    expect(await flags()).toEqual([other, { id: "job-2", scanInFlight: true, projectScanInFlight: false }]);
+    expect(await flags()).toEqual([other, { id: "job-2", scanInFlight: true, otherScanInFlight: false }]);
     expect(await flags((id) => id === "job-1")).toEqual([other]);
   });
 
@@ -945,9 +968,9 @@ describe("the job list and job page while the replica is behind the primary", ()
 
     await full.list();
 
-    expect(full.findInFlightScanIds).toHaveBeenCalledTimes(1);
+    expect(full.findInFlightScans).toHaveBeenCalledTimes(1);
     expect(await empty.list()).toEqual({ discoveries: [], totalCount: 0 });
-    expect(empty.findInFlightScanIds).not.toHaveBeenCalled();
+    expect(empty.findInFlightScans).not.toHaveBeenCalled();
   });
 });
 
@@ -1017,3 +1040,215 @@ describe("the 403 details for a connection an editor can't use", () => {
 vi.mock("@app/services/cert-manager-instance/cert-manager-resource-limit-fns", () => ({
   assertCertManagerOrgResourceLimit: vi.fn(async () => {})
 }));
+
+describe("a save when another read fails", () => {
+  const target = (...connectionIds: string[]) =>
+    ({ connectionIds, regions: [AWSRegion.US_EAST_1] }) as TPkiDiscoveryTargetConfig;
+  const saved = {
+    id: "job-1",
+    projectId: "project-1",
+    name: "acm",
+    discoveryType: PkiDiscoveryType.AwsAcm,
+    targetConfig: target(CONNECTION_A),
+    isAutoScanEnabled: false,
+    isActive: true,
+    lastScanStatus: null,
+    updatedAt: new Date()
+  };
+  const OTHER_READS = ["connectionNames", "scansInFlight", "scanTimes"] as const;
+
+  // Every read a response needs fails when named in `broken`, or once the write has committed when that is set.
+  const world = ({
+    broken,
+    breaksAfterWrite = false,
+    locked = saved
+  }: { broken?: (typeof OTHER_READS)[number]; breaksAfterWrite?: boolean; locked?: typeof saved } = {}) => {
+    let written = false;
+    const read =
+      <T>(name: (typeof OTHER_READS)[number], value: T) =>
+      async () => {
+        if (name === broken || (breaksAfterWrite && written)) throw new Error(`${name} failed`);
+        return value;
+      };
+    const write = vi.fn(async (row: unknown) => {
+      written = true;
+      return row;
+    });
+    const service = pkiDiscoveryServiceFactory({
+      pkiDiscoveryConfigDAL: {
+        findById: async () => saved,
+        findByIdForUpdate: async () => locked,
+        findInFlightScanIds: read("scansInFlight", []),
+        findInFlightScans: read("scansInFlight", []),
+        findScanTimes: read("scanTimes", new Map()),
+        create: (row: object) => write({ ...saved, ...row }),
+        updateById: (_id: string, edit: object) =>
+          write({ ...locked, ...Object.fromEntries(Object.entries(edit).filter(([, value]) => value !== undefined)) }),
+        transaction: async (run: (tx: unknown) => Promise<unknown>) => run("tx"),
+        primaryNode: () => "primary"
+      },
+      licenseService: { getPlan: async () => ({ has: () => true }) },
+      projectPermissionService: { getProjectPermission: async () => ({ assert: () => {}, can: () => true }) },
+      connectionAccessService: {
+        connectForProject: async (_app: unknown, { connectionId }: { connectionId: string }) => ({ id: connectionId }),
+        findByIds: async (ids: string[]) =>
+          read(
+            "connectionNames",
+            ids.map((id) => ({ id, name: `name-${id}`, app: "aws" }))
+          )()
+      }
+    } as unknown as Parameters<typeof pkiDiscoveryServiceFactory>[0]);
+    const saves = {
+      create: () =>
+        service.createDiscovery({
+          projectId: "project-1",
+          name: "acm",
+          discoveryType: PkiDiscoveryType.AwsAcm,
+          targetConfig: target(CONNECTION_A),
+          actor
+        } as Parameters<typeof service.createDiscovery>[0]),
+      update: () =>
+        service.updateDiscovery({ discoveryId: "job-1", description: "mine", actor } as TUpdatePkiDiscoveryDTO)
+    };
+    return { saves, write };
+  };
+
+  test.each((["create", "update"] as const).flatMap((save) => OTHER_READS.map((read) => [save, read] as const)))(
+    "%s saves nothing when %s can't be read, so the request can be sent again",
+    async (save, broken) => {
+      const { saves, write } = world({ broken });
+
+      await expect(saves[save]()).rejects.toThrow(`${broken} failed`);
+      expect(write).not.toHaveBeenCalled();
+    }
+  );
+
+  test.each(["create", "update"] as const)(
+    "%s that was saved is reported as saved whatever fails after",
+    async (save) => {
+      const { saves, write } = world({ breaksAfterWrite: true });
+
+      await expect(saves[save]()).resolves.toMatchObject({
+        connections: [{ id: CONNECTION_A, name: `name-${CONNECTION_A}`, app: "aws" }]
+      });
+      expect(write).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  test("an update without a target is refused when someone else swapped the job's connections meanwhile", async () => {
+    const { saves, write } = world({ locked: { ...saved, targetConfig: target(CONNECTION_B) } });
+
+    const attempt = saves.update();
+
+    await expect(attempt).rejects.toThrow(ConflictError);
+    await expect(attempt).rejects.toThrow(
+      "The discovery job changed while your edit was being saved. Reload the job and try again."
+    );
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  test("an update without a target is saved when someone else only removed a connection", async () => {
+    const both = { ...saved, targetConfig: target(CONNECTION_A) };
+    const { saves } = world({ locked: { ...both, targetConfig: { ...target(), connectionIds: [] } as never } });
+
+    await expect(saves.update()).resolves.toMatchObject({ connections: [] });
+  });
+});
+
+describe("the wait before another manual scan", () => {
+  const acm = { connectionIds: [CONNECTION_A], regions: [AWSRegion.US_EAST_1] } as TPkiDiscoveryTargetConfig;
+  const hoursAgo = (hours: number) => new Date(Date.now() - hours * 60 * 60 * 1000);
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-21T10:00:00Z"));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test.each([
+    ["an hour after a full scan", 1, 23 * 60 * 60],
+    ["a second before it ends", 24 - 1 / 3600, 1],
+    ["when it ends", 24, null],
+    ["for a job no scan has read in full", null, null]
+  ])("is the same in the job's response and for Run scan %s", async (_case, hours, seconds) => {
+    const { service } = setup(PkiDiscoveryType.AwsAcm, acm, undefined, {
+      lastScannedAt: hours === null ? null : hoursAgo(hours)
+    });
+
+    const { manualScanAvailableInSeconds } = await service.getDiscovery({
+      discoveryId: "job-1",
+      actor
+    } as TGetPkiDiscoveryDTO);
+    const run = service.triggerScan({ discoveryId: "job-1", actor } as TTriggerPkiDiscoveryScanDTO);
+
+    expect(manualScanAvailableInSeconds).toBe(seconds);
+    if (seconds === null) await expect(run).resolves.toMatchObject({ message: "Scan queued successfully" });
+    else await expect(run).rejects.toThrow("This job completed a scan less than 24 hours ago.");
+  });
+});
+
+describe("an editor who can't read the job", () => {
+  const acm = (regions: AWSRegion[]) => ({ connectionIds: [CONNECTION_B], regions }) as TPkiDiscoveryTargetConfig;
+
+  test("saves it and gets a response without its connections", async () => {
+    const { update } = setup(PkiDiscoveryType.AwsAcm, acm([AWSRegion.US_EAST_1]), undefined, { canRead: false });
+
+    expect(await update(acm([AWSRegion.US_EAST_1]))).not.toHaveProperty("connections");
+  });
+
+  test("is refused by the connection's ID, not its name, when a region is added", async () => {
+    const { update } = setup(PkiDiscoveryType.AwsAcm, acm([AWSRegion.US_EAST_1]), undefined, {
+      canRead: false,
+      refusedConnectionId: CONNECTION_B
+    });
+
+    await expect(update(acm([AWSRegion.US_EAST_1, AWSRegion.EU_WEST_1]))).rejects.toThrow(
+      `Adding a region needs permission to use every connection on the job. You can't use the AWS connection with ID ${CONNECTION_B}.`
+    );
+  });
+});
+
+describe("a target the API refuses", () => {
+  const regions = Object.values(AWSRegion);
+  const connections = (count: number) =>
+    Array.from({ length: count }, (_, index) => `6f9619ff-8b86-4d01-b42d-${String(index).padStart(12, "0")}`);
+
+  test.each([
+    ["no region", { regions: [] }, "targetConfig.regions: Select at least one region"],
+    [
+      "a duplicate region",
+      { regions: [AWSRegion.US_EAST_1, AWSRegion.US_EAST_1, AWSRegion.EU_WEST_1, AWSRegion.EU_WEST_1] },
+      "targetConfig.regions: Each region can be listed once"
+    ],
+    [
+      "unknown regions",
+      { regions: ["mars-north-1", AWSRegion.US_EAST_1, "venus-south-2"] },
+      "targetConfig.regions: Infisical can't scan these regions: mars-north-1, venus-south-2"
+    ],
+    [
+      "more regions than exist",
+      { regions: [...regions, "mars-north-1"] },
+      `targetConfig.regions: Select at most ${regions.length} regions`
+    ],
+    [
+      "101 connections",
+      { connectionIds: connections(101) },
+      "targetConfig.connectionIds: Select at most 100 AWS connections"
+    ]
+  ])("%s gets one sentence", async (_case, wrong, message) => {
+    const target = { connectionIds: [CONNECTION_A], regions: [AWSRegion.US_EAST_1], ...wrong };
+    const { update } = setup(PkiDiscoveryType.AwsAcm, {
+      connectionIds: [CONNECTION_A],
+      regions: [AWSRegion.US_EAST_1]
+    } as TPkiDiscoveryTargetConfig);
+
+    // The router's schema answers with an array of issues, so it has to let these through to the service.
+    const routed = DiscoveryTargetConfigInputSchema.safeParse(target);
+    expect(routed.success).toBe(true);
+    await expect(update(routed.data as TPkiDiscoveryTargetConfig)).rejects.toThrow(
+      expect.objectContaining({ message })
+    );
+  });
+});

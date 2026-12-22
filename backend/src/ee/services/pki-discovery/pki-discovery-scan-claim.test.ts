@@ -53,6 +53,7 @@ const world = (initial: {
     findById: vi.fn(async () => ({ ...row })),
     primaryNode: vi.fn(() => "primary"),
     findDueForScan: vi.fn(async () => [{ ...row }]),
+    findScanTimes: vi.fn(async () => new Map()),
     claimScanSlot: vi.fn(async () => claim()),
     releaseScanClaim: vi.fn(async (_id: string, claimedAt: Date, previous: typeof row) => {
       if (row.lastScanStatus === PkiDiscoveryScanStatus.Pending && row.lastScanQueuedAt === claimedAt)
@@ -184,7 +185,8 @@ describe("scan claims shared by Run scan and the scheduler", () => {
       claimScanSlot: vi.fn(async (id: string, projectId: string) =>
         rows.some((o) => o.id !== id && o.projectId === projectId && !idle(o)) ? null : claimOwn(id)
       ),
-      releaseScanClaim: vi.fn()
+      releaseScanClaim: vi.fn(),
+      findScanTimes: vi.fn(async () => new Map())
     };
     const add = async (_name: QueueName, jobName: QueueJobs, data: { discoveryId: string }) => {
       if (jobName === QueueJobs.PkiDiscoveryRunScan) queued.push(data.discoveryId);

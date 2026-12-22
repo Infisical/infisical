@@ -4191,6 +4191,7 @@ export const registerRoutes = async (
     licenseService,
     connectionAccessService,
     queuePkiDiscoveryScan: pkiDiscoveryQueue.queuePkiDiscoveryScan,
+    hasQueuedScan: pkiDiscoveryQueue.hasQueuedScan,
     gatewayReadService,
     gatewayAttachService
   });

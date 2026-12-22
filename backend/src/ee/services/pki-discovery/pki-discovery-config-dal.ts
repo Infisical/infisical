@@ -10,6 +10,7 @@ import { ormify } from "@app/lib/knex";
 import {
   IN_FLIGHT_SCAN_STATUSES,
   lostScanCutoff,
+  oldestRunStartingManualWait,
   scanQueuedAt,
   TScanRunRef,
   TScanState
@@ -17,6 +18,9 @@ import {
 import { PkiDiscoveryScanStatus } from "./pki-discovery-types";
 
 const SCAN_QUEUED_AT = `COALESCE("lastScanQueuedAt", "updatedAt")`;
+
+// When a job's scans last completed. lastFullScanAt is only set by a scan that could still make a manual scan wait.
+export type TScanTimes = { lastCompletedAt: Date | null; lastFullScanAt: Date | null };
 
 export type TPkiDiscoveryConfigDALFactory = ReturnType<typeof pkiDiscoveryConfigDALFactory>;
 
@@ -93,18 +97,49 @@ export const pkiDiscoveryConfigDALFactory = (db: TDbClient) => {
     }
   };
 
+  const completedRunsOfJob = (knex: Knex) =>
+    knex(TableName.PkiDiscoveryScanHistory)
+      .where(
+        `${TableName.PkiDiscoveryScanHistory}.discoveryConfigId`,
+        knex.ref(`${TableName.PkiDiscoveryConfig}.id`) as unknown as string
+      )
+      .where(`${TableName.PkiDiscoveryScanHistory}.status`, PkiDiscoveryScanStatus.Completed);
+
+  // Read from the history rather than the job's lastScannedAt: the previous release writes a failed scan's time there. Newest
+  // by createdAt, which the (discoveryConfigId, createdAt) index serves, so it reads only the runs since that one.
+  const newestCompletedAt = (knex: Knex) =>
+    completedRunsOfJob(knex).select("completedAt").orderBy("createdAt", "desc").limit(1);
+
+  const findScanTimes = async (discoveryIds: string[], tx: Knex): Promise<Map<string, TScanTimes>> => {
+    if (discoveryIds.length === 0) return new Map();
+    try {
+      const rows: (TScanTimes & { id: string })[] = await tx(TableName.PkiDiscoveryConfig)
+        .whereIn(`${TableName.PkiDiscoveryConfig}.id`, discoveryIds)
+        .select(`${TableName.PkiDiscoveryConfig}.id`)
+        .select(newestCompletedAt(tx).as("lastCompletedAt"))
+        .select(
+          completedRunsOfJob(tx)
+            .where("targetsFailedCount", 0)
+            .where(`${TableName.PkiDiscoveryScanHistory}.createdAt`, ">", oldestRunStartingManualWait())
+            .max("completedAt")
+            .as("lastFullScanAt")
+        );
+      return new Map(rows.map(({ id, lastCompletedAt, lastFullScanAt }) => [id, { lastCompletedAt, lastFullScanAt }]));
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find PKI discovery scan times" });
+    }
+  };
+
   const findDueForScan = async (tx?: Knex) => {
     try {
-      const docs = await (tx || db.replicaNode())(TableName.PkiDiscoveryConfig)
+      const knex = tx || db.replicaNode();
+      const docs = await knex(TableName.PkiDiscoveryConfig)
         .where({ isActive: true, isAutoScanEnabled: true })
         .whereNotNull("scanIntervalDays")
-        .andWhere((qb) => {
-          void qb
-            .whereNull("lastScannedAt")
-            .orWhereRaw(
-              `("lastScannedAt" AT TIME ZONE 'UTC')::date + "scanIntervalDays" <= (NOW() AT TIME ZONE 'UTC')::date`
-            );
-        });
+        .whereRaw(
+          `COALESCE(((?) AT TIME ZONE 'UTC')::date + "scanIntervalDays" <= (NOW() AT TIME ZONE 'UTC')::date, true)`,
+          [newestCompletedAt(knex)]
+        );
 
       return docs as TPkiDiscoveryConfigs[];
     } catch (error) {
@@ -136,14 +171,14 @@ export const pkiDiscoveryConfigDALFactory = (db: TDbClient) => {
 
   // The jobs whose scan makes claimScanSlot refuse another one in the project. `primary` is required because a replica
   // that is behind would miss a claim.
-  const findInFlightScanIds = async (projectId: string, primary: Knex) => {
+  const findInFlightScans = async (projectId: string, primary: Knex) => {
     try {
       const rows = await primary(TableName.PkiDiscoveryConfig)
         .where({ projectId })
         .whereIn("lastScanStatus", IN_FLIGHT_SCAN_STATUSES)
         .whereRaw(`${SCAN_QUEUED_AT} > ?`, [lostScanCutoff()])
-        .select<{ id: string }[]>("id");
-      return rows.map(({ id }) => id);
+        .select<{ id: string; lastScanStatus: string }[]>("id", "lastScanStatus");
+      return rows;
     } catch (error) {
       throw new DatabaseError({ error, name: "Find PKI discovery scans in flight" });
     }
@@ -151,7 +186,14 @@ export const pkiDiscoveryConfigDALFactory = (db: TDbClient) => {
 
   // Returns the lastScanQueuedAt it wrote, which tells this claim from any other of the job, or null when refused. Take it
   // from here, never from a database default: Postgres keeps microseconds that a Date drops, and the two would not match.
-  const claimScanSlot = async (discoveryId: string, projectId: string, tx?: Knex): Promise<Date | null> => {
+  //
+  // abandonedClaimAt is this job's own Pending claim whose queue job is gone. It may be claimed over only while it is still
+  // the job's claim, so of two takeovers the second finds the first one's claim and is refused.
+  const claimScanSlot = async (
+    discoveryId: string,
+    projectId: string,
+    { abandonedClaimAt, tx }: { abandonedClaimAt?: Date | null; tx?: Knex } = {}
+  ): Promise<Date | null> => {
     // The NOT EXISTS check on the other jobs can't see a claim another transaction hasn't committed, so claims in a
     // project take its lock first; the update below then starts after any earlier claim committed and sees it.
     const claim = async (trx: Knex) => {
@@ -165,6 +207,9 @@ export const pkiDiscoveryConfigDALFactory = (db: TDbClient) => {
             .whereNull("lastScanStatus")
             .orWhereNotIn("lastScanStatus", IN_FLIGHT_SCAN_STATUSES)
             .orWhereRaw(`${SCAN_QUEUED_AT} <= ?`, [cutoff]);
+          if (abandonedClaimAt) {
+            void qb.orWhere({ lastScanStatus: PkiDiscoveryScanStatus.Pending, lastScanQueuedAt: abandonedClaimAt });
+          }
         })
         .whereNotExists(
           trx(TableName.PkiDiscoveryConfig)
@@ -324,7 +369,8 @@ export const pkiDiscoveryConfigDALFactory = (db: TDbClient) => {
     findDueForScan,
     findByIdWithInstallationCounts,
     findByName,
-    findInFlightScanIds,
+    findInFlightScans,
+    findScanTimes,
     claimScanSlot,
     releaseScanClaim,
     recordScanOutcome,

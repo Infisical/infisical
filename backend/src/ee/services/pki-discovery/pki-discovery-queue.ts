@@ -8,6 +8,8 @@ import { TInstanceConfigService } from "@app/domains/platform/instance-config-co
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
+import { crypto } from "@app/lib/crypto/cryptography";
+import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { QueueJobs, QueueName, TPkiDiscoveryRunScanPayload, TQueueServiceFactory } from "@app/queue/queue-service";
 import { TCertificateBodyDALFactory } from "@app/services/certificate/certificate-body-dal";
@@ -18,7 +20,7 @@ import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-serv
 import { TPkiCertificateInstallationCertDALFactory } from "./pki-certificate-installation-cert-dal";
 import { TPkiCertificateInstallationDALFactory } from "./pki-certificate-installation-dal";
 import { TPkiDiscoveryConfigDALFactory } from "./pki-discovery-config-dal";
-import { executeHostScan } from "./pki-discovery-host-scan-fns";
+import { executeHostScan, toHostScanErrorMessage } from "./pki-discovery-host-scan-fns";
 import { getHostScanDefinition, isHostDiscoveryType } from "./pki-discovery-host-types";
 import { TPkiDiscoveryInstallationDALFactory } from "./pki-discovery-installation-dal";
 import { rescanInstallation } from "./pki-discovery-rescan-fns";
@@ -55,6 +57,57 @@ type TPkiDiscoveryQueueFactoryDep = {
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
 } & TRevocationAnnouncementDeps;
+
+type TRunDiscoveryScanDeps = Parameters<typeof executeScan>[1] & Parameters<typeof executeHostScan>[2];
+
+// Owns a queued scan from its claim to its recorded outcome. Everything that can throw runs inside this try, so no exit
+// leaves the job Pending or Running, and the one catch decides what the user reads.
+export const runDiscoveryScan = async (
+  { discoveryId, claimedAt }: { discoveryId: string; claimedAt: Date | null | undefined },
+  deps: TRunDiscoveryScanDeps
+) => {
+  const scanHistoryId = crypto.nativeCrypto.randomUUID();
+  try {
+    // The scan was claimed on the primary, and a replica behind it may not have the job yet.
+    const discoveryConfig = await deps.pkiDiscoveryConfigDAL.findById(
+      discoveryId,
+      deps.pkiDiscoveryConfigDAL.primaryNode()
+    );
+    if (!discoveryConfig) {
+      logger.warn(
+        { discoveryId },
+        `Discovery config was deleted before its scan started, skipping scan [discoveryId=${discoveryId}]`
+      );
+      return;
+    }
+
+    const discoveryType = (discoveryConfig.discoveryType as PkiDiscoveryType) || PkiDiscoveryType.Network;
+    if (discoveryType === PkiDiscoveryType.Network) {
+      await executeScan(discoveryConfig, deps, scanHistoryId);
+    } else if (isHostDiscoveryType(discoveryType)) {
+      await executeHostScan(discoveryConfig, getHostScanDefinition(discoveryType), deps, scanHistoryId);
+    } else {
+      // During a rolling deploy, a worker of this release can pick up a job type added in a later one.
+      throw new BadRequestError({ message: `Unsupported discovery type: ${discoveryType as string}` });
+    }
+  } catch (error) {
+    const message = toHostScanErrorMessage(
+      error,
+      `PKI discovery scan failed [discoveryId=${discoveryId}] [scanHistoryId=${scanHistoryId}]`
+    );
+    await failScanRun(discoveryId, { scanHistoryId, claimedAt }, message, deps).catch((recordError: unknown) =>
+      logger.error(
+        recordError,
+        `Failed to record a failed PKI discovery scan [discoveryId=${discoveryId}] [scanHistoryId=${scanHistoryId}]`
+      )
+    );
+    throw error;
+  }
+};
+
+// The claim names its queue job, so hasQueuedScan can tell a claim nothing will run.
+const claimedScanJobId = (discoveryId: string, claimedAt: Date) =>
+  `pki-discovery-scan-${discoveryId}-${claimedAt.getTime()}`;
 
 const SCAN_WORKER_CONCURRENCY = 3;
 const RESCAN_WORKER_CONCURRENCY = 3;
@@ -112,35 +165,11 @@ export const pkiDiscoveryQueueFactory = ({
       async (job) => {
         try {
           if (job.name === QueueJobs.PkiDiscoveryRunScan) {
-            const { discoveryId, claimedAt: sentClaim } = job.data as TPkiDiscoveryRunScanPayload;
-            const claimedAt = typeof sentClaim === "string" ? new Date(sentClaim) : sentClaim;
-
-            // The scan was claimed on the primary, and a replica behind it may not have the job yet.
-            const discoveryConfig = await pkiDiscoveryConfigDAL.findById(
-              discoveryId,
-              pkiDiscoveryConfigDAL.primaryNode()
+            const { discoveryId, claimedAt } = job.data as TPkiDiscoveryRunScanPayload;
+            await runDiscoveryScan(
+              { discoveryId, claimedAt: typeof claimedAt === "string" ? new Date(claimedAt) : claimedAt },
+              scanDeps
             );
-            if (!discoveryConfig) {
-              logger.warn(
-                { discoveryId },
-                `Discovery config was deleted before its scan started, skipping scan [discoveryId=${discoveryId}]`
-              );
-              return;
-            }
-
-            const discoveryType = (discoveryConfig.discoveryType as PkiDiscoveryType) || PkiDiscoveryType.Network;
-
-            if (discoveryType === PkiDiscoveryType.Network) {
-              await executeScan(discoveryId, scanDeps, claimedAt);
-            } else if (isHostDiscoveryType(discoveryType)) {
-              await executeHostScan(discoveryId, getHostScanDefinition(discoveryType), scanDeps, claimedAt);
-            } else {
-              // During a rolling deploy, a worker of this release can pick up a job type added in a later one. Without a
-              // failed status the job would stay Pending and block the project's manual scans.
-              const error = new Error(`Unsupported discovery type: ${discoveryType as string}`);
-              await failScanRun(discoveryId, { claimedAt }, error, scanDeps);
-              throw error;
-            }
           } else if (job.name === QueueJobs.PkiDiscoveryScheduledScan) {
             const dueConfigs = await pkiDiscoveryConfigDAL.findDueForScan(pkiDiscoveryConfigDAL.primaryNode());
 
@@ -202,13 +231,12 @@ export const pkiDiscoveryQueueFactory = ({
   };
 
   const queuePkiDiscoveryScan = async (discoveryId: string, claimedAt: Date) => {
-    const jobId = `pki-discovery-scan-${discoveryId}-${Date.now()}`;
     await queueService.queue(
       QueueName.PkiDiscoveryScan,
       QueueJobs.PkiDiscoveryRunScan,
       { discoveryId, claimedAt: claimedAt.toISOString() },
       {
-        jobId,
+        jobId: claimedScanJobId(discoveryId, claimedAt),
         attempts: 1,
         removeOnComplete: true,
         removeOnFail: true
@@ -216,9 +244,13 @@ export const pkiDiscoveryQueueFactory = ({
     );
   };
 
+  const hasQueuedScan = async (discoveryId: string, claimedAt: Date) =>
+    Boolean(await queueService.getJob(QueueName.PkiDiscoveryScan, claimedScanJobId(discoveryId, claimedAt)));
+
   return {
     startPkiDiscoveryScanQueue,
     queuePkiDiscoveryScan,
+    hasQueuedScan,
     queueInstallationRescan
   };
 };

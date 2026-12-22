@@ -66,7 +66,7 @@ describe("claimScanSlot", () => {
     const { calls, dal } = setup();
     const callerTx = fakeKnex("caller", calls, { id: "job-1" });
 
-    await dal.claimScanSlot("job-1", "project-1", callerTx);
+    await dal.claimScanSlot("job-1", "project-1", { tx: callerTx });
 
     expect(lockOf(calls)).toBeGreaterThanOrEqual(0);
     expect(calls.every(({ handle }) => handle === "caller")).toBe(true);
