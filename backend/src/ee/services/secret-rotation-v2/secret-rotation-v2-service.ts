@@ -179,6 +179,7 @@ export type TSecretRotationV2ServiceFactoryDep = {
     | "bulkUpdate"
     | "insertMany"
     | "deleteMany"
+    | "lockSharedSecretsByKeys"
     | "upsertSecretReferences"
     | "sumSecretBytesInFolder"
     | "find"
@@ -323,6 +324,21 @@ export const secretRotationV2ServiceFactory = ({
         tx
       )
     ).length > 0;
+
+  const $withRotationLock = async <T>(rotationId: string, run: () => Promise<T>) => {
+    let lock: Awaited<ReturnType<typeof keyStore.acquireLock>>;
+    try {
+      lock = await keyStore.acquireLock([KeyStorePrefixes.SecretRotationLock(rotationId)], 60 * 1000);
+    } catch (e) {
+      throw new SecretRotationInProgressError();
+    }
+
+    try {
+      return await run();
+    } finally {
+      await lock.release();
+    }
+  };
 
   const $queueSendSecretRotationStatusNotification = async (secretRotation: TSecretRotationV2Raw) => {
     const { name, type, projectId, id } = secretRotation;
@@ -1200,206 +1216,209 @@ export const secretRotationV2ServiceFactory = ({
 
     const referenceSyncs: Parameters<TSecretQueueFactory["syncSecrets"]>[0][] = [];
 
-    const updatedRotation = await secretRotationV2DAL.transaction(async (tx) => {
-      const currentRotation = await secretRotationV2DAL.findByIdForUpdate(rotationId, tx);
-      if (!currentRotation)
-        throw new NotFoundError({
-          message: `Could not find ${SECRET_ROTATION_NAME_MAP[type]} Rotation with ID "${rotationId}"`
-        });
-      if (
-        currentRotation.folderId !== sourceFolderId ||
-        currentRotation.name !== secretRotation.name ||
-        !isEqual(currentRotation.secretsMapping, secretsMapping)
-      )
-        throw new ConflictError({
-          message: `Secret Rotation "${secretRotation.name}" changed while it was being moved. Reload it and try again.`
-        });
-
-      const conflictingRotation = await secretRotationV2DAL.findOne(
-        {
-          name: secretRotation.name,
-          folderId: destinationFolder.id
-        },
-        tx
-      );
-
-      if (conflictingRotation)
-        throw new BadRequestError({
-          message: `A Secret Rotation with the name "${secretRotation.name}" already exists at the secret path "${destinationSecretPath}"`
-        });
-
-      const conflictingDestinationSecrets = await $findConflictingSecrets({
-        secretKeys: mappedKeys,
-        folderId: destinationFolder.id,
-        tx
-      });
-
-      if (conflictingDestinationSecrets.length && !overwriteDestination) {
-        throw new BadRequestError({
-          message: `The following secrets already exist at the destination path "${destinationSecretPath}": ${conflictingDestinationSecrets
-            .map(({ key }) => key)
-            .join(", ")}. Set "overwriteDestination" to true to replace them.`
-        });
-      }
-
-      // Unlike issuing credentials, a move changes nothing at the provider, so it is held to the destination's size cap.
-      // Measured across the whole move, so an overwrite that leaves the folder smaller is not refused halfway.
-      const finishDestinationSizeCheck = await startDeferredFolderSizeCheck(
-        () => secretV2BridgeDAL.sumSecretBytesInFolder(destinationFolder.id, tx),
-        { environment: destinationEnvironment, secretPath: destinationSecretPath }
-      );
-      const referenceRewrites = new Map<string, TRewrittenSecret>();
-
-      if (conflictingDestinationSecrets.length && overwriteDestination) {
-        // Require secret-level delete permission.
-        conflictingDestinationSecrets.forEach((conflictingSecret) => {
-          permission.assert({
-            action: ProjectPermissionSecretActions.Delete,
-            subject: ProjectPermissionSub.Secrets,
-            fields: {
-              environment: destinationEnvironment,
-              secretPath: destinationSecretPath,
-              secretName: conflictingSecret.key,
-              secretTags: conflictingSecret.tags?.map((el) => el.slug)
-            }
+    const updatedRotation = await $withRotationLock(rotationId, () =>
+      secretRotationV2DAL.transaction(async (tx) => {
+        await secretV2BridgeDAL.lockSharedSecretsByKeys({ folderId: sourceFolderId, keys: mappedKeys }, tx);
+        const currentRotation = await secretRotationV2DAL.findByIdForUpdate(rotationId, tx);
+        if (!currentRotation)
+          throw new NotFoundError({
+            message: `Could not find ${SECRET_ROTATION_NAME_MAP[type]} Rotation with ID "${rotationId}"`
           });
-        });
+        if (
+          currentRotation.folderId !== sourceFolderId ||
+          currentRotation.name !== secretRotation.name ||
+          !isEqual(currentRotation.secretsMapping, secretsMapping)
+        )
+          throw new ConflictError({
+            message: `Secret Rotation "${secretRotation.name}" changed while it was being moved. Reload it and try again.`
+          });
 
-        await fnSecretBulkDelete({
-          eventEmitter,
-          eventScope: { projectId, environment: destinationEnvironment, secretPath: destinationFolder.path },
-          secretDAL: secretV2BridgeDAL,
-          secretQueueService,
-          inputSecrets: conflictingDestinationSecrets.map(({ key }) => ({ secretKey: key, type: SecretType.Shared })),
-          projectId,
-          folderId: destinationFolder.id,
-          actorId: actor.principal.id,
-          actorType: actor.principal.type,
-          folderCommitService,
-          secretVersionDAL: secretVersionV2BridgeDAL,
-          tx
-        });
-      }
-
-      const sourceSecrets = await secretV2BridgeDAL.find(
-        {
-          $in: {
-            [`${TableName.SecretV2}.key` as "key"]: mappedKeys
+        const conflictingRotation = await secretRotationV2DAL.findOne(
+          {
+            name: secretRotation.name,
+            folderId: destinationFolder.id
           },
-          [`${TableName.SecretV2}.folderId` as "folderId"]: sourceFolderId,
-          [`${TableName.SecretV2}.type` as "type"]: SecretType.Shared
-        },
-        { tx }
-      );
-
-      if (sourceSecrets.length) {
-        const movedSecrets = await fnSecretBulkInsert({
-          eventEmitter,
-          eventScope: { projectId, environment: destinationEnvironment, secretPath: destinationFolder.path },
-          folderId: destinationFolder.id,
-          orgId: actor.org.id,
-          tx,
-          inputSecrets: await Promise.all(
-            sourceSecrets.map(async (secret) => ({
-              type: secret.type,
-              key: secret.key,
-              encryptedValue: secret.encryptedValue,
-              encryptedComment: secret.encryptedComment,
-              skipMultilineEncoding: secret.skipMultilineEncoding,
-              tagIds: secret.tags.map((tag) => tag.id),
-              secretMetadata: secret.secretMetadata.map(({ key, value, encryptedValue }) => ({
-                key,
-                value,
-                encryptedValue
-              })),
-              references: [],
-              blindIndexes: secret.encryptedValue
-                ? await blindIndexer.generateBlindIndexes(
-                    secretManagerDecryptor({ cipherTextBlob: secret.encryptedValue })
-                  )
-                : null
-            }))
-          ),
-          secretDAL: secretV2BridgeDAL,
-          secretVersionDAL: secretVersionV2BridgeDAL,
-          secretVersionTagDAL: secretVersionTagV2BridgeDAL,
-          secretTagDAL,
-          folderCommitService,
-          resourceMetadataDAL,
-          actor: {
-            type: actor.principal.type,
-            actorId: actor.principal.id
-          },
-          providerGeneratedValues: true
-        });
-
-        await secretRotationV2DAL.deleteSecretMappings({ rotationId }, tx);
-        await secretRotationV2DAL.insertSecretMappings(
-          movedSecrets.map((secret) => ({ secretId: secret.id, rotationId })),
           tx
         );
 
-        const sourceSecretIdByKey = new Map(sourceSecrets.map((secret) => [secret.key, secret.id]));
-        await reminderService.moveReminders(
-          movedSecrets.flatMap((secret) => {
-            const fromSecretId = sourceSecretIdByKey.get(secret.key);
-            return fromSecretId ? [{ fromSecretId, toSecretId: secret.id }] : [];
-          }),
-          tx
-        );
+        if (conflictingRotation)
+          throw new BadRequestError({
+            message: `A Secret Rotation with the name "${secretRotation.name}" already exists at the secret path "${destinationSecretPath}"`
+          });
 
-        await fnSecretBulkDelete({
-          eventEmitter,
-          eventScope: { projectId, environment: environment.slug, secretPath: folder.path },
-          secretDAL: secretV2BridgeDAL,
-          secretQueueService,
-          inputSecrets: sourceSecrets.map(({ key }) => ({ secretKey: key, type: SecretType.Shared })),
-          projectId,
-          folderId: sourceFolderId,
-          actorId: actor.principal.id,
-          actorType: actor.principal.type,
-          folderCommitService,
-          secretVersionDAL: secretVersionV2BridgeDAL,
+        const conflictingDestinationSecrets = await $findConflictingSecrets({
+          secretKeys: mappedKeys,
+          folderId: destinationFolder.id,
           tx
         });
 
-        for await (const secret of movedSecrets) {
-          await fnUpdateMovedSecretReferences({
-            orgId: actor.org.id,
-            projectId,
-            sourceEnvironment: environment.slug,
-            sourceSecretPath: folder.path,
-            sourceFolderId,
-            destinationEnvironment,
-            destinationSecretPath,
-            destinationFolderId: destinationFolder.id,
-            secretKey: secret.key,
-            secretId: secret.id,
-            secretDAL: secretV2BridgeDAL,
-            secretVersionDAL: secretVersionV2BridgeDAL,
-            folderCommitService,
-            folderDAL,
-            secretQueueService,
-            eventEmitter,
-            encryptor: ({ plainText }) => secretManagerEncryptor({ plainText }),
-            decryptor: ({ cipherTextBlob }) => secretManagerDecryptor({ cipherTextBlob }),
-            blindIndexer,
-            tx,
-            collectRewrites: referenceRewrites,
-            deferredSyncs: referenceSyncs
+        if (conflictingDestinationSecrets.length && !overwriteDestination) {
+          throw new BadRequestError({
+            message: `The following secrets already exist at the destination path "${destinationSecretPath}": ${conflictingDestinationSecrets
+              .map(({ key }) => key)
+              .join(", ")}. Set "overwriteDestination" to true to replace them.`
           });
         }
-      }
 
-      await assertRewrittenSecretsWithinSizeLimits({
-        rewrites: referenceRewrites.values(),
-        deferredFolderIds: [destinationFolder.id],
-        sumSecretBytesInFolder: (rewrittenFolderId) => secretV2BridgeDAL.sumSecretBytesInFolder(rewrittenFolderId, tx)
-      });
-      await finishDestinationSizeCheck();
+        // Unlike issuing credentials, a move changes nothing at the provider, so it is held to the destination's size cap.
+        // Measured across the whole move, so an overwrite that leaves the folder smaller is not refused halfway.
+        const finishDestinationSizeCheck = await startDeferredFolderSizeCheck(
+          () => secretV2BridgeDAL.sumSecretBytesInFolder(destinationFolder.id, tx),
+          { environment: destinationEnvironment, secretPath: destinationSecretPath }
+        );
+        const referenceRewrites = new Map<string, TRewrittenSecret>();
 
-      return secretRotationV2DAL.updateById(rotationId, { folderId: destinationFolder.id }, tx);
-    });
+        if (conflictingDestinationSecrets.length && overwriteDestination) {
+          // Require secret-level delete permission.
+          conflictingDestinationSecrets.forEach((conflictingSecret) => {
+            permission.assert({
+              action: ProjectPermissionSecretActions.Delete,
+              subject: ProjectPermissionSub.Secrets,
+              fields: {
+                environment: destinationEnvironment,
+                secretPath: destinationSecretPath,
+                secretName: conflictingSecret.key,
+                secretTags: conflictingSecret.tags?.map((el) => el.slug)
+              }
+            });
+          });
+
+          await fnSecretBulkDelete({
+            eventEmitter,
+            eventScope: { projectId, environment: destinationEnvironment, secretPath: destinationFolder.path },
+            secretDAL: secretV2BridgeDAL,
+            secretQueueService,
+            inputSecrets: conflictingDestinationSecrets.map(({ key }) => ({ secretKey: key, type: SecretType.Shared })),
+            projectId,
+            folderId: destinationFolder.id,
+            actorId: actor.principal.id,
+            actorType: actor.principal.type,
+            folderCommitService,
+            secretVersionDAL: secretVersionV2BridgeDAL,
+            tx
+          });
+        }
+
+        const sourceSecrets = await secretV2BridgeDAL.find(
+          {
+            $in: {
+              [`${TableName.SecretV2}.key` as "key"]: mappedKeys
+            },
+            [`${TableName.SecretV2}.folderId` as "folderId"]: sourceFolderId,
+            [`${TableName.SecretV2}.type` as "type"]: SecretType.Shared
+          },
+          { tx }
+        );
+
+        if (sourceSecrets.length) {
+          const movedSecrets = await fnSecretBulkInsert({
+            eventEmitter,
+            eventScope: { projectId, environment: destinationEnvironment, secretPath: destinationFolder.path },
+            folderId: destinationFolder.id,
+            orgId: actor.org.id,
+            tx,
+            inputSecrets: await Promise.all(
+              sourceSecrets.map(async (secret) => ({
+                type: secret.type,
+                key: secret.key,
+                encryptedValue: secret.encryptedValue,
+                encryptedComment: secret.encryptedComment,
+                skipMultilineEncoding: secret.skipMultilineEncoding,
+                tagIds: secret.tags.map((tag) => tag.id),
+                secretMetadata: secret.secretMetadata.map(({ key, value, encryptedValue }) => ({
+                  key,
+                  value,
+                  encryptedValue
+                })),
+                references: [],
+                blindIndexes: secret.encryptedValue
+                  ? await blindIndexer.generateBlindIndexes(
+                      secretManagerDecryptor({ cipherTextBlob: secret.encryptedValue })
+                    )
+                  : null
+              }))
+            ),
+            secretDAL: secretV2BridgeDAL,
+            secretVersionDAL: secretVersionV2BridgeDAL,
+            secretVersionTagDAL: secretVersionTagV2BridgeDAL,
+            secretTagDAL,
+            folderCommitService,
+            resourceMetadataDAL,
+            actor: {
+              type: actor.principal.type,
+              actorId: actor.principal.id
+            },
+            providerGeneratedValues: true
+          });
+
+          await secretRotationV2DAL.deleteSecretMappings({ rotationId }, tx);
+          await secretRotationV2DAL.insertSecretMappings(
+            movedSecrets.map((secret) => ({ secretId: secret.id, rotationId })),
+            tx
+          );
+
+          const sourceSecretIdByKey = new Map(sourceSecrets.map((secret) => [secret.key, secret.id]));
+          await reminderService.moveReminders(
+            movedSecrets.flatMap((secret) => {
+              const fromSecretId = sourceSecretIdByKey.get(secret.key);
+              return fromSecretId ? [{ fromSecretId, toSecretId: secret.id }] : [];
+            }),
+            tx
+          );
+
+          await fnSecretBulkDelete({
+            eventEmitter,
+            eventScope: { projectId, environment: environment.slug, secretPath: folder.path },
+            secretDAL: secretV2BridgeDAL,
+            secretQueueService,
+            inputSecrets: sourceSecrets.map(({ key }) => ({ secretKey: key, type: SecretType.Shared })),
+            projectId,
+            folderId: sourceFolderId,
+            actorId: actor.principal.id,
+            actorType: actor.principal.type,
+            folderCommitService,
+            secretVersionDAL: secretVersionV2BridgeDAL,
+            tx
+          });
+
+          for await (const secret of movedSecrets) {
+            await fnUpdateMovedSecretReferences({
+              orgId: actor.org.id,
+              projectId,
+              sourceEnvironment: environment.slug,
+              sourceSecretPath: folder.path,
+              sourceFolderId,
+              destinationEnvironment,
+              destinationSecretPath,
+              destinationFolderId: destinationFolder.id,
+              secretKey: secret.key,
+              secretId: secret.id,
+              secretDAL: secretV2BridgeDAL,
+              secretVersionDAL: secretVersionV2BridgeDAL,
+              folderCommitService,
+              folderDAL,
+              secretQueueService,
+              eventEmitter,
+              encryptor: ({ plainText }) => secretManagerEncryptor({ plainText }),
+              decryptor: ({ cipherTextBlob }) => secretManagerDecryptor({ cipherTextBlob }),
+              blindIndexer,
+              tx,
+              collectRewrites: referenceRewrites,
+              deferredSyncs: referenceSyncs
+            });
+          }
+        }
+
+        await assertRewrittenSecretsWithinSizeLimits({
+          rewrites: referenceRewrites.values(),
+          deferredFolderIds: [destinationFolder.id],
+          sumSecretBytesInFolder: (rewrittenFolderId) => secretV2BridgeDAL.sumSecretBytesInFolder(rewrittenFolderId, tx)
+        });
+        await finishDestinationSizeCheck();
+
+        return secretRotationV2DAL.updateById(rotationId, { folderId: destinationFolder.id }, tx);
+      })
+    );
 
     await secretV2BridgeDAL.invalidateSecretCacheByProjectId(projectId);
 
@@ -2171,186 +2190,203 @@ export const secretRotationV2ServiceFactory = ({
           "Failed to reconcile secret rotation due to plan restriction. Upgrade plan to reconcile secret rotations."
       });
 
-    const secretRotation = await secretRotationV2DAL.findById(rotationId);
+    const requestedRotation = await secretRotationV2DAL.findById(rotationId);
 
-    if (!secretRotation)
+    if (!requestedRotation)
       throw new NotFoundError({
         message: `Could not find Secret Rotation with ID "${rotationId}"`
       });
 
     if (
-      secretRotation.type !== SecretRotation.UnixLinuxLocalAccount &&
-      secretRotation.type !== SecretRotation.WindowsLocalAccount &&
-      secretRotation.type !== SecretRotation.HpIloLocalAccount
+      requestedRotation.type !== SecretRotation.UnixLinuxLocalAccount &&
+      requestedRotation.type !== SecretRotation.WindowsLocalAccount &&
+      requestedRotation.type !== SecretRotation.HpIloLocalAccount
     )
       throw new BadRequestError({
         message: `Reconcile operation is only supported for Unix/Linux Local Account, Windows Local Account, and HP iLO Local Account rotations`
       });
 
-    const { projectId, environment, folder, connection, encryptedGeneratedCredentials, parameters, folderId } =
-      secretRotation;
-
-    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
+    const { permission } = await secretsPermissionService.getSecretsPermission({
+      actor,
+      projectId: requestedRotation.projectId
+    });
 
     permission.assert({
       action: ProjectPermissionSecretRotationActions.RotateSecrets,
-      ...getSecretRotationSubject(secretRotation)
+      ...getSecretRotationSubject(requestedRotation)
     });
 
-    const localAccountParams = parameters as TLocalAccountRotation["parameters"];
+    return $withRotationLock(rotationId, async () => {
+      const secretRotation = await secretRotationV2DAL.findById(rotationId);
 
-    let loginAsTargetMethod;
-    let loginAsRootMethod;
+      if (!secretRotation)
+        throw new NotFoundError({
+          message: `Could not find Secret Rotation with ID "${rotationId}"`
+        });
 
-    if (type === SecretRotation.UnixLinuxLocalAccount) {
-      loginAsTargetMethod = UnixLinuxLocalAccountRotationMethod.LoginAsTarget;
-      loginAsRootMethod = UnixLinuxLocalAccountRotationMethod.LoginAsRoot;
-    } else if (type === SecretRotation.WindowsLocalAccount) {
-      loginAsTargetMethod = WindowsLocalAccountRotationMethod.LoginAsTarget;
-      loginAsRootMethod = WindowsLocalAccountRotationMethod.LoginAsRoot;
-    } else {
-      loginAsTargetMethod = HpIloRotationMethod.LoginAsTarget;
-      loginAsRootMethod = HpIloRotationMethod.LoginAsRoot;
-    }
-
-    // Only allow reconcile for login-as-target mode
-    if (localAccountParams.rotationMethod !== loginAsTargetMethod) {
-      throw new BadRequestError({
-        message: `Reconcile operation is only supported for login-as-target mode Unix/Linux Local Account, Windows Local Account, and HP iLO Local Account rotations`
+      permission.assert({
+        action: ProjectPermissionSecretRotationActions.RotateSecrets,
+        ...getSecretRotationSubject(secretRotation)
       });
-    }
 
-    // Get current generated credentials
-    const generatedCredentials = await decryptSecretRotationCredentials({
-      projectId,
-      encryptedGeneratedCredentials,
-      kmsDataKeyService
-    });
+      const { projectId, environment, folder, connection, encryptedGeneratedCredentials, parameters, folderId } =
+        secretRotation;
 
-    const activeCredentials = generatedCredentials[
-      secretRotation.activeIndex
-    ] as TLocalAccountRotationGeneratedCredentials[number];
-    const appConnection = await connectionAccessService.revealStored(connection);
+      const localAccountParams = parameters as TLocalAccountRotation["parameters"];
 
-    const passwordValidationContext = await $resolvePasswordValidationContext({
-      projectId,
-      envId: environment.id,
-      secretPath: folder.path,
-      type
-    });
+      let loginAsTargetMethod;
+      let loginAsRootMethod;
 
-    // Use the rotation factory to perform a rotation using the app connection credentials
-    const rotationFactory = SECRET_ROTATION_FACTORY_MAP[type](
-      {
-        ...secretRotation,
-        // Override rotation method to login-as-root so it uses the app connection credentials
-        parameters: {
-          ...localAccountParams,
-          rotationMethod: loginAsRootMethod
-        },
-        connection: appConnection
-      } as TSecretRotationV2WithConnection,
-      connectionAccessService,
-      gatewayConnectionService,
-      gatewayRoutingService,
-      keyStore,
-      instanceConfigService,
-      passwordValidationContext,
-      oidcIssuerService
-    );
+      if (type === SecretRotation.UnixLinuxLocalAccount) {
+        loginAsTargetMethod = UnixLinuxLocalAccountRotationMethod.LoginAsTarget;
+        loginAsRootMethod = UnixLinuxLocalAccountRotationMethod.LoginAsRoot;
+      } else if (type === SecretRotation.WindowsLocalAccount) {
+        loginAsTargetMethod = WindowsLocalAccountRotationMethod.LoginAsTarget;
+        loginAsRootMethod = WindowsLocalAccountRotationMethod.LoginAsRoot;
+      } else {
+        loginAsTargetMethod = HpIloRotationMethod.LoginAsTarget;
+        loginAsRootMethod = HpIloRotationMethod.LoginAsRoot;
+      }
 
-    // Issue new credentials using login-as-root mode (app connection credentials)
-    const updatedRotation = await rotationFactory.issueCredentials(
-      async (newCredentials) => {
-        const localAccountCredentials = newCredentials as TLocalAccountRotationGeneratedCredentials[number];
-        const updatedCredentials = [...generatedCredentials];
-        updatedCredentials[secretRotation.activeIndex] = localAccountCredentials;
-
-        const encryptedUpdatedCredentials = await encryptSecretRotationCredentials({
-          projectId,
-          generatedCredentials: updatedCredentials as TSecretRotationV2GeneratedCredentials,
-          kmsDataKeyService
+      // Only allow reconcile for login-as-target mode
+      if (localAccountParams.rotationMethod !== loginAsTargetMethod) {
+        throw new BadRequestError({
+          message: `Reconcile operation is only supported for login-as-target mode Unix/Linux Local Account, Windows Local Account, and HP iLO Local Account rotations`
         });
+      }
 
-        // Resolved before the transaction opens, so a slow external KMS does not hold a connection
-        // while it answers.
-        const { secretManager: projectCipher, blindIndexer } = await prepareSecretWriteCiphers({
-          kmsDataKeyService,
-          projectId,
-          orgId: actor.org.id
-        });
-        const { encryptor } = projectCipher;
+      // Get current generated credentials
+      const generatedCredentials = await decryptSecretRotationCredentials({
+        projectId,
+        encryptedGeneratedCredentials,
+        kmsDataKeyService
+      });
 
-        let isRecovery = false;
-        const reconciled = await secretRotationV2DAL.transaction(async (tx) => {
-          // Update the password secret with the new value
-          const secretsMapping = secretRotation.secretsMapping as TLocalAccountRotation["secretsMapping"];
-          const passwordBuffer = Buffer.from(localAccountCredentials.password);
+      const activeCredentials = generatedCredentials[
+        secretRotation.activeIndex
+      ] as TLocalAccountRotationGeneratedCredentials[number];
+      const appConnection = await connectionAccessService.revealStored(connection);
 
-          await fnSecretBulkUpdate({
-            eventEmitter,
-            eventScope: { projectId, environment: environment.slug, secretPath: folder.path },
-            folderId,
-            orgId: connection.orgId,
-            tx,
-            inputSecrets: [
-              {
-                filter: {
-                  key: secretsMapping.password,
-                  folderId,
-                  type: SecretType.Shared
-                },
-                data: {
-                  encryptedValue: encryptor({
-                    plainText: passwordBuffer
-                  }).cipherTextBlob,
-                  blindIndexes: await blindIndexer.generateBlindIndexes(passwordBuffer),
-                  references: []
-                }
-              }
-            ],
-            secretDAL: secretV2BridgeDAL,
-            secretVersionDAL: secretVersionV2BridgeDAL,
-            secretVersionTagDAL: secretVersionTagV2BridgeDAL,
-            folderCommitService,
-            actor: { type: ActorType.PLATFORM },
-            secretTagDAL,
-            resourceMetadataDAL,
-            providerGeneratedValues: true
+      const passwordValidationContext = await $resolvePasswordValidationContext({
+        projectId,
+        envId: environment.id,
+        secretPath: folder.path,
+        type
+      });
+
+      // Use the rotation factory to perform a rotation using the app connection credentials
+      const rotationFactory = SECRET_ROTATION_FACTORY_MAP[type](
+        {
+          ...secretRotation,
+          // Override rotation method to login-as-root so it uses the app connection credentials
+          parameters: {
+            ...localAccountParams,
+            rotationMethod: loginAsRootMethod
+          },
+          connection: appConnection
+        } as TSecretRotationV2WithConnection,
+        connectionAccessService,
+        gatewayConnectionService,
+        gatewayRoutingService,
+        keyStore,
+        instanceConfigService,
+        passwordValidationContext,
+        oidcIssuerService
+      );
+
+      // Issue new credentials using login-as-root mode (app connection credentials)
+      const updatedRotation = await rotationFactory.issueCredentials(
+        async (newCredentials) => {
+          const localAccountCredentials = newCredentials as TLocalAccountRotationGeneratedCredentials[number];
+          const updatedCredentials = [...generatedCredentials];
+          updatedCredentials[secretRotation.activeIndex] = localAccountCredentials;
+
+          const encryptedUpdatedCredentials = await encryptSecretRotationCredentials({
+            projectId,
+            generatedCredentials: updatedCredentials as TSecretRotationV2GeneratedCredentials,
+            kmsDataKeyService
           });
 
-          isRecovery = await $markRotationSucceeded(rotationId, tx);
-          return secretRotationV2DAL.updateById(
-            rotationId,
-            {
-              encryptedGeneratedCredentials: encryptedUpdatedCredentials,
-              lastRotatedAt: new Date(),
-              rotationStatus: SecretRotationStatus.Success
-            },
-            tx
-          );
-        });
-        if (isRecovery) recordSecretRotationStatusChangeMetric({ type, newStatus: "healthy" });
-        return reconciled;
-      },
-      { password: activeCredentials.password }
-    );
+          // Resolved before the transaction opens, so a slow external KMS does not hold a connection
+          // while it answers.
+          const { secretManager: projectCipher, blindIndexer } = await prepareSecretWriteCiphers({
+            kmsDataKeyService,
+            projectId,
+            orgId: actor.org.id
+          });
+          const { encryptor } = projectCipher;
 
-    await secretV2BridgeDAL.invalidateSecretCacheByProjectId(projectId);
-    await secretQueueService.syncSecrets({
-      orgId: connection.orgId,
-      secretPath: folder.path,
-      projectId,
-      environmentSlug: environment.slug,
-      environmentName: environment.name,
-      excludeReplication: true
+          let isRecovery = false;
+          const reconciled = await secretRotationV2DAL.transaction(async (tx) => {
+            // Update the password secret with the new value
+            const secretsMapping = secretRotation.secretsMapping as TLocalAccountRotation["secretsMapping"];
+            const passwordBuffer = Buffer.from(localAccountCredentials.password);
+
+            await fnSecretBulkUpdate({
+              eventEmitter,
+              eventScope: { projectId, environment: environment.slug, secretPath: folder.path },
+              folderId,
+              orgId: connection.orgId,
+              tx,
+              inputSecrets: [
+                {
+                  filter: {
+                    key: secretsMapping.password,
+                    folderId,
+                    type: SecretType.Shared
+                  },
+                  data: {
+                    encryptedValue: encryptor({
+                      plainText: passwordBuffer
+                    }).cipherTextBlob,
+                    blindIndexes: await blindIndexer.generateBlindIndexes(passwordBuffer),
+                    references: []
+                  }
+                }
+              ],
+              secretDAL: secretV2BridgeDAL,
+              secretVersionDAL: secretVersionV2BridgeDAL,
+              secretVersionTagDAL: secretVersionTagV2BridgeDAL,
+              folderCommitService,
+              actor: { type: ActorType.PLATFORM },
+              secretTagDAL,
+              resourceMetadataDAL,
+              providerGeneratedValues: true
+            });
+
+            isRecovery = await $markRotationSucceeded(rotationId, tx);
+            return secretRotationV2DAL.updateById(
+              rotationId,
+              {
+                encryptedGeneratedCredentials: encryptedUpdatedCredentials,
+                lastRotatedAt: new Date(),
+                rotationStatus: SecretRotationStatus.Success
+              },
+              tx
+            );
+          });
+          if (isRecovery) recordSecretRotationStatusChangeMetric({ type, newStatus: "healthy" });
+          return reconciled;
+        },
+        { password: activeCredentials.password }
+      );
+
+      await secretV2BridgeDAL.invalidateSecretCacheByProjectId(projectId);
+      await secretQueueService.syncSecrets({
+        orgId: connection.orgId,
+        secretPath: folder.path,
+        projectId,
+        environmentSlug: environment.slug,
+        environmentName: environment.name,
+        excludeReplication: true
+      });
+
+      return {
+        message: `${type === SecretRotation.UnixLinuxLocalAccount ? "Unix/Linux Local Account" : "Windows Local Account"} rotation credentials reconciled successfully`,
+        reconciled: true,
+        secretRotation: await expandSecretRotation(updatedRotation, kmsDataKeyService)
+      };
     });
-
-    return {
-      message: `${type === SecretRotation.UnixLinuxLocalAccount ? "Unix/Linux Local Account" : "Windows Local Account"} rotation credentials reconciled successfully`,
-      reconciled: true,
-      secretRotation: await expandSecretRotation(updatedRotation, kmsDataKeyService)
-    };
   };
 
   // Deleting a rotation reaps its alerts inline. This covers rotations removed by cascade (folder,

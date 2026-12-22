@@ -338,6 +338,21 @@ export const secretV2BridgeDALFactory = ({ db, keyStore }: TSecretV2DalArg) => {
     }
   };
 
+  const lockSharedSecretsByKeys = async ({ folderId, keys }: { folderId: string; keys: string[] }, tx: Knex) => {
+    if (!keys.length) return [];
+    try {
+      const lockedSecrets = await tx(TableName.SecretV2)
+        .where({ folderId, type: SecretType.Shared })
+        .whereIn("key", keys)
+        .orderBy("id")
+        .forUpdate()
+        .select("id");
+      return lockedSecrets;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "lock shared secrets by keys" });
+    }
+  };
+
   const deleteMany = async (
     data: Array<{ key: string; type: SecretType }>,
     folderId: string,
@@ -2014,6 +2029,7 @@ export const secretV2BridgeDALFactory = ({ db, keyStore }: TSecretV2DalArg) => {
     bulkUpdate,
     bulkUpdateById,
     deleteMany,
+    lockSharedSecretsByKeys,
     bulkUpdateNoVersionIncrement,
     getSecretTags,
     findOneWithTags,

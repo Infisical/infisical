@@ -202,6 +202,7 @@ const createService = ({
     service: secretRotationV2ServiceFactory(deps as never),
     stored,
     deps,
+    release,
     alertLifecycleService,
     existingRotationIds
   };
@@ -314,8 +315,8 @@ describe("rotateGeneratedCredentials metrics", () => {
   });
 });
 
-// Rotation and reconcile can run at once on the same rotation (reconcile does not take the rotation lock), so both must
-// lock the secrets before the rotation row or they can deadlock each other.
+// An update or a delete of a rotation takes no rotation lock and writes the secrets before the rotation row, so every
+// other writer locks in that order too or they can deadlock each other.
 describe("row lock order", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -419,6 +420,52 @@ describe("reconcile", () => {
     );
 
     expect(statusChangeCalls()).toEqual([]);
+  });
+
+  test("refuses while the rotation lock is held, before it changes the account's password", async () => {
+    const { service, deps } = createService({
+      storedStatus: SecretRotationStatus.Failed,
+      type: SecretRotation.UnixLinuxLocalAccount,
+      lockFails: true
+    });
+
+    await expect(
+      service.reconcileLocalAccountRotation(
+        { rotationId: "rotation-1", type: SecretRotation.UnixLinuxLocalAccount },
+        actor as never
+      )
+    ).rejects.toBeInstanceOf(SecretRotationInProgressError);
+
+    expect(deps.keyStore.acquireLock).toHaveBeenCalledWith(["secret-rotation-v2-mutex-rotation-1"], 60 * 1000);
+    expect(fnSecretBulkUpdate).not.toHaveBeenCalled();
+    expect(deps.secretRotationV2DAL.updateById).not.toHaveBeenCalled();
+  });
+
+  test("works from the rotation as it is once it holds the lock, then releases the lock", async () => {
+    const { service, deps, release } = createService({
+      storedStatus: SecretRotationStatus.Failed,
+      type: SecretRotation.UnixLinuxLocalAccount
+    });
+    const loaded = rotation(SecretRotationStatus.Failed, SecretRotation.UnixLinuxLocalAccount);
+    deps.secretRotationV2DAL.findById
+      .mockResolvedValueOnce(loaded)
+      .mockResolvedValueOnce({ ...loaded, folderId: "folder-moved", folder: { id: "folder-moved", path: "/moved" } });
+
+    await service.reconcileLocalAccountRotation(
+      { rotationId: "rotation-1", type: SecretRotation.UnixLinuxLocalAccount },
+      actor as never
+    );
+
+    expect(deps.keyStore.acquireLock.mock.invocationCallOrder[0]).toBeLessThan(
+      deps.secretRotationV2DAL.findById.mock.invocationCallOrder[1]
+    );
+    expect(fnSecretBulkUpdate).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        folderId: "folder-moved",
+        eventScope: { projectId: "project-1", environment: "dev", secretPath: "/moved" }
+      })
+    );
+    expect(release).toHaveBeenCalledOnce();
   });
 });
 
@@ -769,9 +816,10 @@ describe("moving a rotation to another folder", () => {
   };
 
   const createMoveService = ({
-    destinationSecrets = []
-  }: { destinationSecrets?: { key: string; tags: [] }[] } = {}) => {
-    const { deps } = createService({ storedStatus: SecretRotationStatus.Success });
+    destinationSecrets = [],
+    lockFails = false
+  }: { destinationSecrets?: { key: string; tags: [] }[]; lockFails?: boolean } = {}) => {
+    const { deps, release } = createService({ storedStatus: SecretRotationStatus.Success, lockFails });
     const moveTx = { name: "move-transaction" };
     const moveDeps = {
       ...deps,
@@ -792,6 +840,7 @@ describe("moving a rotation to another folder", () => {
       folderDAL: { findBySecretPath: vi.fn(async () => destinationFolder) },
       secretV2BridgeDAL: {
         ...deps.secretV2BridgeDAL,
+        lockSharedSecretsByKeys: vi.fn(async () => []),
         find: vi.fn(async (filter: Record<string, unknown>) =>
           filter["secrets_v2.folderId"] === destinationFolder.id ? destinationSecrets : sourceSecrets
         )
@@ -800,7 +849,7 @@ describe("moving a rotation to another folder", () => {
     };
     vi.mocked(fnSecretBulkInsert).mockImplementation((async ({ inputSecrets }: { inputSecrets: { key: string }[] }) =>
       inputSecrets.map(({ key }) => ({ id: `moved-${key}`, key }))) as never);
-    return { service: secretRotationV2ServiceFactory(moveDeps as never), deps: moveDeps, moveTx };
+    return { service: secretRotationV2ServiceFactory(moveDeps as never), deps: moveDeps, moveTx, release };
   };
 
   beforeEach(() => {
@@ -887,7 +936,7 @@ describe("moving a rotation to another folder", () => {
     ]);
   });
 
-  test("locks the rotation row before it reads the destination", async () => {
+  test("locks the source secrets, then the rotation row, before it reads either folder", async () => {
     // Setup
     const { service, deps, moveTx } = createMoveService();
 
@@ -895,11 +944,49 @@ describe("moving a rotation to another folder", () => {
     await service.moveSecretRotation(moveInput, actor as never);
 
     // Assert
-    expect(deps.secretRotationV2DAL.findByIdForUpdate).toHaveBeenCalledExactlyOnceWith("rotation-1", moveTx);
-    expect(deps.secretRotationV2DAL.findByIdForUpdate.mock.invocationCallOrder[0]).toBeLessThan(
-      deps.secretRotationV2DAL.findOne.mock.invocationCallOrder[0]
+    expect(deps.secretV2BridgeDAL.lockSharedSecretsByKeys).toHaveBeenCalledExactlyOnceWith(
+      { folderId: "folder-1", keys: ["APP_USER", "APP_PASS"] },
+      moveTx
     );
-    expect(deps.secretRotationV2DAL.findOne).toHaveBeenCalledWith({ name: "rotation", folderId: "folder-2" }, moveTx);
+    expect(deps.secretRotationV2DAL.findByIdForUpdate).toHaveBeenCalledExactlyOnceWith("rotation-1", moveTx);
+    const [secretsLock] = deps.secretV2BridgeDAL.lockSharedSecretsByKeys.mock.invocationCallOrder;
+    const [rotationRowLock] = deps.secretRotationV2DAL.findByIdForUpdate.mock.invocationCallOrder;
+    expect(secretsLock).toBeLessThan(rotationRowLock);
+    expect(rotationRowLock).toBeLessThan(deps.secretRotationV2DAL.findOne.mock.invocationCallOrder[0]);
+    expect(rotationRowLock).toBeLessThan(deps.secretV2BridgeDAL.find.mock.invocationCallOrder[0]);
+  });
+
+  test("holds the rotation lock from before the transaction opens until it ends", async () => {
+    // Setup
+    const { service, deps, release } = createMoveService();
+
+    // Action
+    await service.moveSecretRotation(moveInput, actor as never);
+
+    // Assert
+    expect(deps.keyStore.acquireLock).toHaveBeenCalledExactlyOnceWith(
+      ["secret-rotation-v2-mutex-rotation-1"],
+      60 * 1000
+    );
+    const [lockTaken] = deps.keyStore.acquireLock.mock.invocationCallOrder;
+    const [transactionOpened] = deps.secretRotationV2DAL.transaction.mock.invocationCallOrder;
+    const [rotationRowWritten] = deps.secretRotationV2DAL.updateById.mock.invocationCallOrder;
+    const [lockReleased] = release.mock.invocationCallOrder;
+    expect(lockTaken).toBeLessThan(transactionOpened);
+    expect(rotationRowWritten).toBeLessThan(lockReleased);
+  });
+
+  test("refuses, and opens no transaction, while a rotation or a reconcile holds the rotation lock", async () => {
+    // Setup
+    const { service, deps } = createMoveService({ lockFails: true });
+
+    // Action
+    const move = service.moveSecretRotation(moveInput, actor as never);
+
+    // Assert
+    await expect(move).rejects.toBeInstanceOf(SecretRotationInProgressError);
+    expect(deps.secretRotationV2DAL.transaction).not.toHaveBeenCalled();
+    expect(fnSecretBulkInsert).not.toHaveBeenCalled();
   });
 
   test.each([
