@@ -1,5 +1,0 @@
-category: known-issue
-impactLevel: low
-title: Approver emails can be missed or doubled during the upgrade
-description: While pods of the previous version still run, approvers of a secret access or change request created then can get its email twice or not at all, because only the new version sends it through the policy's alerts.
-action: No action required. Approvers still get an in-app notification for every request, and once every pod runs the new version each approver gets one email.

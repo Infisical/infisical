@@ -1,5 +1,0 @@
-category: breaking
-impactLevel: low
-title: A user can register at most 20 passkeys
-description: Registering a 21st passkey is now refused with a 400. Users who already have more keep them and can still sign in with them.
-action: No action required. A user at the limit removes a passkey they no longer use before registering another.
