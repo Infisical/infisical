@@ -6,9 +6,11 @@ import { RuleViolationError, ExternalSystemError, EntityNotFoundError } from "@a
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 import {
   ExternalKmsAwsSchema,
+  ExternalKmsAzureSchema,
   ExternalKmsGcpSchema,
   KmsProviders,
   TExternalKmsAwsSchema,
+  TExternalKmsAzureSchema,
   TExternalKmsGcpSchema,
   TExternalKmsInputSchema,
   TExternalKmsInputUpdateSchema
@@ -169,8 +171,21 @@ export class ExternalKmsService implements TExternalKmsService {
           return provider.inputs;
         });
       }
-      default:
-        throw new RuleViolationError({ message: "external kms provided is invalid" });
+      case KmsProviders.Azure: {
+        // What is stored is what was checked: the parsed inputs, vault URL normalized.
+        const inputs = ExternalKmsAzureSchema.parse(provider.inputs);
+        const client = await this.providers.azure({ inputs });
+        return ExternalKmsService.withClient(client, "Azure", "Failed to validate Azure connection", async () => {
+          await client.validateConnection();
+          return inputs;
+        });
+      }
+      default: {
+        const unhandled: never = provider;
+        throw new RuleViolationError({
+          message: `external kms provided is invalid: ${String((unhandled as { type?: unknown }).type)}`
+        });
+      }
     }
   }
 
@@ -180,6 +195,14 @@ export class ExternalKmsService implements TExternalKmsService {
     current: TProviderInput
   ): Promise<{ inputs: TProviderInput; version: number; awsInputs: AwsProviderInputs | null }> {
     const currentVersion = ExternalKmsService.inputsVersionOf(key);
+    // Before anything is parsed: each arm reads the stored inputs with its own provider's schema, and inputs of one
+    // provider must never be saved on a key of another.
+    const storedProvider = key.externalRef()?.provider;
+    if (provider.type !== storedProvider) {
+      throw new RuleViolationError({
+        message: `KMS provider mismatch. Expected ${provider.type}, got ${String(storedProvider)}`
+      });
+    }
     switch (provider.type) {
       case KmsProviders.Aws: {
         const stored = AwsProviderInputs.restore({
@@ -204,9 +227,56 @@ export class ExternalKmsService implements TExternalKmsService {
           return { inputs, version: currentVersion, awsInputs: null };
         });
       }
-      default:
-        throw new RuleViolationError({ message: "external kms provided is invalid" });
+      case KmsProviders.Azure:
+        return this.validateAzureUpdate(provider.inputs, key, current, currentVersion);
+      default: {
+        const unhandled: never = provider;
+        throw new RuleViolationError({
+          message: `external kms provided is invalid: ${String((unhandled as { type?: unknown }).type)}`
+        });
+      }
     }
+  }
+
+  // An Azure key's wrapped project keys name only the key version that wrapped them, so the key name can never
+  // change, and a vault can only change to one that holds the same key (restored there from a backup).
+  private async validateAzureUpdate(
+    changes: Partial<TExternalKmsAzureSchema> | undefined,
+    key: KmsKey,
+    current: TProviderInput,
+    currentVersion: number
+  ): Promise<{ inputs: TProviderInput; version: number; awsInputs: null }> {
+    const stored = ExternalKmsAzureSchema.parse(current);
+    const unchanged = { inputs: stored, version: currentVersion, awsInputs: null };
+    // A rename or a new description: Azure being down or a credential having expired must not block it.
+    if (!changes || Object.values(changes).every((value) => value === undefined)) return unchanged;
+
+    const merged = ExternalKmsAzureSchema.parse({ ...stored, ...changes });
+    if (merged.keyName.toLowerCase() !== stored.keyName.toLowerCase()) {
+      throw new RuleViolationError({
+        message: `The key of an Azure Key Vault KMS can't be changed, because projects are encrypted with key '${stored.keyName}'. To use another key, add a new external KMS and switch each project to it.`
+      });
+    }
+    const inputs = { ...merged, keyName: stored.keyName };
+    if (inputs.vaultBaseUrl !== stored.vaultBaseUrl && !changes.credential) {
+      throw new RuleViolationError({
+        message:
+          "To change the vault of an Azure Key Vault KMS, send the credential, client secret included, in the same request."
+      });
+    }
+
+    // What has to keep working is opening the keys projects already hold. Proven on one of them when there is one,
+    // even if the key's current version has expired and can no longer wrap: replacing an expired client secret must
+    // not wait for a key rotation. With no project on the key yet, a wrap and unwrap decides, as on create.
+    const wrappedProjectKey = await this.stores.projectKeyStore.findWrappedDataKey(key.id, {
+      readFrom: ReadFrom.Primary
+    });
+    const client = await this.providers.azure({ inputs });
+    return ExternalKmsService.withClient(client, "Azure", "Failed to validate Azure connection", async () => {
+      if (wrappedProjectKey) await client.validateUnwrap(wrappedProjectKey);
+      else await client.validateConnection();
+      return { inputs, version: currentVersion, awsInputs: null };
+    });
   }
 
   // Words a provider failure for the user and always releases the client.

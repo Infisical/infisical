@@ -1,0 +1,371 @@
+---
+title: "Use Azure Key Vault for Infisical encryption"
+sidebarTitle: "Azure Key Vault"
+description: "Protect your Infisical project keys with an RSA key in your own Azure Key Vault"
+---
+
+Each Infisical project encrypts its secrets with its own project key. With an [external key management system (KMS)](/documentation/platform/kms-configuration/overview), a key in your cloud account protects that project key, so Infisical can read the project's secrets only while your cloud account lets it use the key.
+
+When the external KMS is Azure Key Vault:
+
+- An RSA key in your vault wraps (encrypts) and unwraps (decrypts) each project key
+- Infisical signs in to Azure as a Microsoft Entra ID app registration, with a client secret
+- The vault has to be in the Azure public cloud, and other [limitations](#limitations) apply
+
+## Prerequisites
+
+- External KMS on your Infisical plan: the Enterprise plan on [Infisical Cloud](https://infisical.com/pricing), or a [license](/self-hosting/ee) if you self-host Infisical
+- The [Admin role](/documentation/platform/access-controls/role-based-access-controls) in your Infisical organization, or a custom role that can create an external KMS
+- The [Admin role](/documentation/platform/access-controls/role-based-access-controls#project-level-access-controls) on each existing project you switch to the KMS, or a custom project role that can edit the project and its KMS settings
+- An [Azure Key Vault](https://learn.microsoft.com/en-us/azure/key-vault/general/overview) in the Azure public cloud with [soft delete and purge protection](https://learn.microsoft.com/en-us/azure/key-vault/general/soft-delete-overview) enabled (purge protection is off by default, and a purged key can't be recovered)
+
+## Step 1: Create an app registration and a client secret
+
+<Steps>
+  <Step>
+    In the [Microsoft Entra admin center](https://entra.microsoft.com), go to **Entra ID** > **App registrations** and select **New registration**.
+  </Step>
+  <Step>
+    Enter a **Name**, select the single tenant option under **Supported account types**, and select **Register**.
+  </Step>
+  <Step>
+    On the app's **Overview** page, copy the **Application (client) ID**. You'll enter it in Infisical together with your [tenant ID](https://learn.microsoft.com/en-us/entra/fundamentals/how-to-find-tenant).
+  </Step>
+  <Step>
+    Select **Certificates & secrets** > **Client secrets** > **New client secret**, choose an expiration, and select **Add**.
+  </Step>
+  <Step>
+    Copy the secret's **Value**, not its **Secret ID**, before you leave the page. Azure doesn't show the value again.
+  </Step>
+  <Step>
+    Write down the secret's expiration date. After that date, Infisical can't read any project that uses the KMS until you [rotate the client secret](#rotate-the-client-secret).
+  </Step>
+</Steps>
+
+## Step 2: Create the key
+
+In your vault, create a key or choose an existing one. Infisical accepts a [key](https://learn.microsoft.com/en-us/azure/key-vault/keys/about-keys) that meets these requirements:
+
+- Its type is RSA or RSA-HSM (an RSA-HSM key needs a Premium vault)
+- Its size is 2048 bits or more (a 4096-bit key has a much lower [request limit](#performance))
+- Its permitted operations include wrap key and unwrap key
+
+Write down the key's name. You can't change the key name in Infisical after you add the KMS.
+
+## Step 3: Grant the app access to the key
+
+Follow the tab for your vault's permission model.
+
+<Tabs>
+  <Tab title="Azure role-based access control">
+    <Steps>
+      <Step>
+        In the Azure portal, open the vault and select **Access control (IAM)**. To limit the role to one key, open that key and use its **Access control (IAM)** tab instead.
+      </Step>
+      <Step>
+        Select **Add** > **Add role assignment**, select the **Key Vault Crypto Service Encryption User** role, and assign it to the app registration from step 1.
+      </Step>
+    </Steps>
+
+    Azure can take several minutes to apply a new role assignment. Until then, Infisical can't use the key.
+  </Tab>
+  <Tab title="Vault access policy">
+    <Steps>
+      <Step>
+        In the Azure portal, open the vault and select **Access policies** > **Create**.
+      </Step>
+      <Step>
+        Under **Key permissions**, select **Wrap Key** and **Unwrap Key**, and optionally **Get**, which Infisical only uses to give clearer error messages.
+      </Step>
+      <Step>
+        Under **Principal**, select the app registration from step 1, then select **Create**.
+      </Step>
+    </Steps>
+  </Tab>
+</Tabs>
+
+## Step 4: Add the KMS in Infisical
+
+<Steps>
+  <Step>
+    In your Infisical organization, go to **Settings** > **Encryption** and select **Add KMS**.
+  </Step>
+  <Step>
+    Select **Azure Key Vault**.
+  </Step>
+  <Step>
+    Fill in the fields:
+
+    <ParamField path="Alias" type="string" required>
+      The name that identifies this KMS in your organization and in each project's encryption settings.
+    </ParamField>
+
+    <ParamField path="Description" type="string">
+      A short description of the KMS.
+    </ParamField>
+
+    <ParamField path="Tenant ID" type="string" required>
+      The ID of the Microsoft Entra ID tenant that holds the app registration.
+    </ParamField>
+
+    <ParamField path="Client ID" type="string" required>
+      The application (client) ID of the app registration.
+    </ParamField>
+
+    <ParamField path="Client secret" type="string" required>
+      The client secret's value, not its secret ID.
+    </ParamField>
+
+    <ParamField path="Vault base URL" type="string" required>
+      The URL of the vault that holds the key, such as `https://<your-vault-name>.vault.azure.net`. Enter the vault's URL only, not the key's identifier.
+    </ParamField>
+
+    <ParamField path="Key name" type="string" required>
+      The name of the key from step 2.
+    </ParamField>
+  </Step>
+  <Step>
+    Select **Add KMS**. Infisical signs in to Azure, then wraps and unwraps a test value with the key, and adds the KMS only if both work. If Infisical shows an error instead, find the message under [Troubleshooting](#troubleshooting).
+  </Step>
+</Steps>
+
+## Step 5: Assign the KMS to a project
+
+To use the KMS for a new project, [select it when you create the project](/documentation/platform/kms-configuration/overview#configuration). To switch an existing project:
+
+<Steps>
+  <Step>
+    Open the project and go to **Settings** > **Encryption**.
+  </Step>
+  <Step>
+    Under **Key management**, select the alias of your KMS in **Key management system**.
+  </Step>
+  <Step>
+    Select **Save**. Infisical wraps the project key with the current version of your Azure key.
+  </Step>
+  <Step>
+    On the **KMS backup** card that now appears, create a [KMS backup](#project-kms-backup), which is the only way to recover the project if the Azure key is lost.
+  </Step>
+</Steps>
+
+## Rotation
+
+### Rotate the key
+
+Rotating the key in Azure adds a new version of the key. Infisical uses the versions as follows:
+
+- Infisical wraps a project key with the key's current version (it wraps when you create a project on the KMS or switch a project to it)
+- Infisical unwraps a project key with the version that wrapped it, so each existing project keeps using its earlier version
+
+For that reason, keep every earlier version of the key enabled and don't delete the key. The state of a version decides which projects still work:
+
+| Version state | Creating a project on the KMS or switching a project to it | Projects already wrapped with that version |
+| --- | --- | --- |
+| Current version expired | Fails until you create a new version | Keep working |
+| Current version not active yet (its activation date is in the future) | Fails until the activation date passes or you create a new version | Keep working |
+| Version disabled | Fails if it's the current version | Can't be read until you enable the version |
+
+To move one project to the key's current version:
+
+<Steps>
+  <Step>
+    Open the project and go to **Settings** > **Encryption**.
+  </Step>
+  <Step>
+    In **Key management system**, select **Default Infisical KMS**, then select **Save**.
+  </Step>
+  <Step>
+    Select your Azure Key Vault KMS again, then select **Save**.
+  </Step>
+</Steps>
+
+Infisical doesn't show which key version a project uses. Disable an earlier version only if your [vault's logs](https://learn.microsoft.com/en-us/azure/key-vault/general/logging) show no unwrap operations for it, and enable it again if a project stops working.
+
+Infisical also unwraps one project's key when you update the KMS credentials, so a disabled version that a project still depends on, even a project nobody reads, can make **Update credentials** fail until you enable that version.
+
+### Rotate the client secret
+
+<Warning>
+  When the client secret expires or is deleted, Infisical can't read any project that uses the KMS until you update the credentials. Infisical can't see the expiration date, so set a reminder to rotate the secret before then.
+</Warning>
+
+To rotate the client secret without downtime:
+
+<Steps>
+  <Step>
+    In the Microsoft Entra admin center, add a new client secret to the app registration and copy its **Value**. Keep the old secret for now.
+  </Step>
+  <Step>
+    In your Infisical organization, go to **Settings** > **Encryption**, open the menu next to the KMS, and select **Edit credentials**.
+  </Step>
+  <Step>
+    Enter the new value in **Client secret**. **Tenant ID** and **Client ID** are already filled in.
+  </Step>
+  <Step>
+    Select **Update credentials**. Infisical saves the change only if it can sign in to Azure with the new secret and still use the key.
+  </Step>
+  <Step>
+    In the Microsoft Entra admin center, delete the old client secret.
+  </Step>
+</Steps>
+
+## Network access
+
+### Vault firewall
+
+If your vault's firewall only allows selected networks, allow the addresses that Infisical connects from. For Infisical Cloud, those are the [Infisical IP addresses](/documentation/setup/networking). If you self-host Infisical, allow the outbound addresses of your instance.
+
+The firewall's option to let trusted Microsoft services bypass it doesn't cover Infisical.
+
+### Private endpoints
+
+Infisical Cloud can't reach a vault that has public network access disabled, because that vault only accepts connections through a private endpoint.
+
+If you self-host Infisical, your instance can use the vault's private endpoint when both of these are true:
+
+- From the instance's network, the vault's hostname resolves to the private endpoint's address
+- [`EXTERNAL_KMS_ALLOW_INTERNAL_IP`](/self-hosting/configuration/envars#param-external-kms-allow-internal-ip) is set to `true` on the instance
+
+## Access revocation
+
+Infisical asks Key Vault to unwrap a project key every time it needs the key, and it keeps no unwrapped copy. To stop Infisical from reading the projects that use the KMS, do one of the following in Azure:
+
+- Disable every version of the key (Infisical's next read of each project fails)
+- Remove the app's role assignment or access policy (reads fail once Azure applies the change, which can take several minutes)
+- Delete the client secret (reads can keep working for up to an hour, because Infisical reuses each Azure sign-in for that long)
+
+A [KMS backup](#project-kms-backup) created earlier still works after you revoke access. Anyone who has the file and can edit the project's KMS settings can move the project to the Infisical KMS.
+
+## Recovery
+
+Use the recovery path that matches what happened to the key:
+
+- If the key or the vault was deleted and not purged, recover it in Azure within the vault's retention period, and assign the app's role again after you recover a vault
+- If you restored the key from an Azure backup into another vault, [point the KMS at that vault](#move-the-kms-to-another-vault)
+- If the key is gone for good, load the project's [KMS backup](#project-kms-backup)
+
+### Move the KMS to another vault
+
+An [Azure key backup](https://learn.microsoft.com/en-us/azure/key-vault/general/backup) restores a key with the same name and the same versions, into a vault in the same subscription and geography. Because the name and versions match, the same KMS keeps working after you change its vault. You can only change the vault through the API, in a request that sends the new `vaultBaseUrl` together with the full credential:
+
+```bash
+curl -X PATCH https://app.infisical.com/api/v1/external-kms/azure/<your-kms-id> \
+  -H "Authorization: Bearer <your-access-token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "configuration": {
+      "credential": {
+        "type": "client-secret",
+        "data": {
+          "tenantId": "<your-tenant-id>",
+          "clientId": "<your-client-id>",
+          "clientSecret": "<your-client-secret>"
+        }
+      },
+      "vaultBaseUrl": "https://<your-new-vault-name>.vault.azure.net"
+    }
+  }'
+```
+
+- `<your-kms-id>` is the value in the **ID** column on the **Encryption** page of your organization's settings
+- `<your-access-token>` is an [access token](/api-reference/overview/authentication) for a user or machine identity that can edit the organization's external KMS
+- If you self-host Infisical, replace `https://app.infisical.com` with the address of your instance
+
+Before Infisical saves the change, it unwraps the project key of a project that uses the KMS. If the new vault holds a different key with the same name, Infisical refuses the change.
+
+### Project KMS backup
+
+A KMS backup moves a project to the default Infisical KMS when your Azure key is unavailable. Create one for each project while the key still works, because Infisical needs the key to create the backup.
+
+<Warning>
+  A backup file still works after you [revoke Infisical's access](#access-revocation) in Azure. Store backup files securely, and limit who can edit a project's KMS settings.
+</Warning>
+
+To create a backup:
+
+<Steps>
+  <Step>
+    Open the project and go to **Settings** > **Encryption**.
+  </Step>
+  <Step>
+    On the **KMS backup** card, select **Create backup**, then select **Generate**. Infisical downloads a file whose name ends in `.infisical.txt`.
+  </Step>
+</Steps>
+
+To load a backup:
+
+<Steps>
+  <Step>
+    Open the project and go to **Settings** > **Encryption**.
+  </Step>
+  <Step>
+    On the **KMS backup** card, select **Load backup**.
+  </Step>
+  <Step>
+    Select **Choose file**, pick the backup file, and select **Continue**. The project now uses the default Infisical KMS.
+  </Step>
+</Steps>
+
+## Performance
+
+Infisical asks Key Vault to unwrap the project key about once for every request that reads or writes a project's secrets. Key Vault [limits the operations](https://learn.microsoft.com/en-us/azure/key-vault/general/service-limits) that one vault accepts in 10 seconds. The limit covers every key in the vault and every application that uses it, and it's lower for larger keys and for HSM-backed keys.
+
+To stay under the limit:
+
+- Use a vault that only Infisical uses
+- Use an RSA 2048 or RSA 3072 key, because RSA 4096 has the lowest limit
+
+## Limitations
+
+- The vault has to be in the Azure public cloud (Azure Government and Azure China aren't supported)
+- Managed HSM isn't supported (for an HSM-backed key, use an RSA-HSM key in a Premium vault)
+- Infisical signs in with a client secret only, not with a certificate, a federated credential, or a managed identity
+- You can't change the key name of a KMS (to use another key, add a new KMS and switch each project to it)
+
+## Troubleshooting
+
+### Errors when you save the KMS
+
+Infisical shows one of these messages when you add the KMS or update its credentials. In the table, `...` stands for text that varies, such as the ID of your app or tenant, the name of your vault or key, or a key version. A message can end with Azure's own error text, which for a sign-in error starts with a code such as `AADSTS7000222`.
+
+| Message | Fix |
+| --- | --- |
+| `The client secret of Azure app ... has expired` (`AADSTS7000222`) | [Rotate the client secret](#rotate-the-client-secret) |
+| `Microsoft Entra ID rejected the client secret` (`AADSTS7000215`) | Enter the client secret's value, not its secret ID |
+| `Azure app ... was not found in tenant` (`AADSTS700016`) | Check **Client ID** and **Tenant ID** |
+| `Microsoft Entra ID tenant ... was not found` (`AADSTS90002`) | Check **Tenant ID**, and that the tenant is in the Azure public cloud |
+| `Microsoft Entra ID refused to sign in Azure app` | The message includes an `AADSTS` code: look that code up in Microsoft's [authentication error codes](https://learn.microsoft.com/en-us/entra/identity-platform/reference-error-codes) |
+| `Azure Key Vault ... rejected the access token` | Use an app registration from the tenant that the vault belongs to and enter that tenant's ID in **Tenant ID** |
+| `Azure Key Vault ... was not found. Check the vault name` | Check the vault's name in **Vault base URL** |
+| `Azure app ... is not allowed to wrap` or `to unwrap` | [Grant the app access to the key](#step-3-grant-the-app-access-to-the-key), or wait several minutes if you just did |
+| `Azure Key Vault ... refused to wrap` or `to unwrap` | Check that the key version is enabled and hasn't expired, that the key permits wrap key and unwrap key, that the vault's firewall allows Infisical, and that the app has access to the key |
+| `Azure Key Vault ... has no key` or `has no version ... of key` | Check **Key name** and **Vault base URL**, and that the key wasn't deleted. If the message names a version, the vault doesn't hold the key that wrapped your projects: use the [recovery path](#recovery) that matches what happened to that key |
+| `Key ... is not an RSA key` | Use an RSA or RSA-HSM key |
+| `Key ... belongs to a certificate` | [Create a separate key](#step-2-create-the-key) for Infisical, because Azure replaces a certificate's key when the certificate renews |
+| `Key ... does not permit the wrapKey and unwrapKey operations` | In Azure, add wrap key and unwrap key to the key's permitted operations |
+| `The current version of key ... is disabled` | Enable the key's current version in Azure or create a new version of the key |
+| `Version ... of key ... is disabled` | Enable that version in Azure, because a project that uses the KMS [was wrapped with that version](#rotate-the-key) |
+| `The current version of key ... expired` | Create a new version of the key in Azure, then try again |
+| `The current version of key ... is not active yet` | In Azure, set the activation date of the key's current version to now or earlier, or create a new version of the key |
+| `Azure Key Vault ... could not unwrap with version ... that version did not wrap this data` | The vault probably holds a different key with the same name, not the key that wrapped your projects: use the [recovery path](#recovery) that matches what happened to the original key |
+| `The firewall of Azure Key Vault ... blocked Infisical` | Allow Infisical's addresses in the [vault firewall](#vault-firewall) |
+| `Public network access is disabled on Azure Key Vault` | Enable public network access on the vault, or meet the requirements for [private endpoints](#private-endpoints) |
+| `Azure Key Vault ... resolves to a private address` | Meet the requirements for [private endpoints](#private-endpoints) |
+
+### Errors when you read or write secrets
+
+If Azure refuses to wrap or unwrap a project key, requests that read or write the project's secrets fail with a `409` response whose `error` is `ExternalKmsRefused`:
+
+```json
+{
+  "reqId": "<request-id>",
+  "statusCode": 409,
+  "message": "Azure Key Vault could not unwrap this project's encryption key: the Azure app Infisical signs in as is not allowed to use the key. An organization admin must check the external KMS with ID '<your-kms-id>' under Organization Settings > Encryption. (Azure error <azure-error-code>, key version <key-version>, request ID <azure-request-id>)",
+  "error": "ExternalKmsRefused"
+}
+```
+
+- The request is valid, so the same request succeeds once an organization admin fixes the KMS
+- The message gives the cause and the ID of the KMS, but never the vault, the key, or the app
+- An organization admin finds the KMS by that ID under **Settings** > **Encryption**, and the fix under [errors when you save the KMS](#errors-when-you-save-the-kms)
+- If Azure doesn't answer or throttles the vault, the response is `500` or `504` instead, and you can send the request again

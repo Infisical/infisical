@@ -14516,6 +14516,26 @@ const (
 	CreateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1TypeAssumeRole CreateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type = "assume-role"
 )
 
+// Defines values for CreateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType.
+const (
+	CreateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialTypeClientSecret CreateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType = "client-secret"
+)
+
+// Defines values for DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type.
+const (
+	DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0TypeAccessKey DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type = "access-key"
+)
+
+// Defines values for DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type.
+const (
+	DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1TypeAssumeRole DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type = "assume-role"
+)
+
+// Defines values for DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType.
+const (
+	DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialTypeClientSecret DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType = "client-secret"
+)
+
 // Defines values for GetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type.
 const (
 	GetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0TypeAccessKey GetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type = "access-key"
@@ -14524,6 +14544,11 @@ const (
 // Defines values for GetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type.
 const (
 	GetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1TypeAssumeRole GetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type = "assume-role"
+)
+
+// Defines values for GetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType.
+const (
+	GetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialTypeClientSecret GetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType = "client-secret"
 )
 
 // Defines values for UpdateAwsExternalKmsJSONBodyConfigurationCredential0Type.
@@ -14544,6 +14569,96 @@ const (
 // Defines values for UpdateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type.
 const (
 	UpdateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1TypeAssumeRole UpdateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type = "assume-role"
+)
+
+// Defines values for UpdateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType.
+const (
+	UpdateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialTypeClientSecret UpdateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType = "client-secret"
+)
+
+// Defines values for CreateAzureExternalKmsJSONBodyConfigurationCredentialType.
+const (
+	CreateAzureExternalKmsJSONBodyConfigurationCredentialTypeClientSecret CreateAzureExternalKmsJSONBodyConfigurationCredentialType = "client-secret"
+)
+
+// Defines values for CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type.
+const (
+	CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0TypeAccessKey CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type = "access-key"
+)
+
+// Defines values for CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type.
+const (
+	CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1TypeAssumeRole CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type = "assume-role"
+)
+
+// Defines values for CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType.
+const (
+	CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialTypeClientSecret CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType = "client-secret"
+)
+
+// Defines values for DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type.
+const (
+	DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0TypeAccessKey DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type = "access-key"
+)
+
+// Defines values for DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type.
+const (
+	DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1TypeAssumeRole DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type = "assume-role"
+)
+
+// Defines values for DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType.
+const (
+	DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialTypeClientSecret DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType = "client-secret"
+)
+
+// Defines values for GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type.
+const (
+	GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0TypeAccessKey GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type = "access-key"
+)
+
+// Defines values for GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type.
+const (
+	GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1TypeAssumeRole GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type = "assume-role"
+)
+
+// Defines values for GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType.
+const (
+	GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialTypeClientSecret GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType = "client-secret"
+)
+
+// Defines values for UpdateAzureExternalKmsJSONBodyConfigurationCredentialType.
+const (
+	UpdateAzureExternalKmsJSONBodyConfigurationCredentialTypeClientSecret UpdateAzureExternalKmsJSONBodyConfigurationCredentialType = "client-secret"
+)
+
+// Defines values for UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type.
+const (
+	UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0TypeAccessKey UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type = "access-key"
+)
+
+// Defines values for UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type.
+const (
+	UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1TypeAssumeRole UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type = "assume-role"
+)
+
+// Defines values for UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType.
+const (
+	UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialTypeClientSecret UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType = "client-secret"
+)
+
+// Defines values for GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential0Type.
+const (
+	GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential0TypeAccessKey GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential0Type = "access-key"
+)
+
+// Defines values for GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential1Type.
+const (
+	GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential1TypeAssumeRole GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential1Type = "assume-role"
+)
+
+// Defines values for GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput2CredentialType.
+const (
+	GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput2CredentialTypeClientSecret GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput2CredentialType = "client-secret"
 )
 
 // Defines values for ListGroupMachineIdentitiesParamsFilter.
@@ -19258,6 +19373,16 @@ const (
 // Defines values for CreateProjectMachineIdentityJSONBodyRoles1TemporaryMode.
 const (
 	CreateProjectMachineIdentityJSONBodyRoles1TemporaryModeRelative CreateProjectMachineIdentityJSONBodyRoles1TemporaryMode = "relative"
+)
+
+// Defines values for UpdateProjectKmsKeyJSONBodyKms0Type.
+const (
+	UpdateProjectKmsKeyJSONBodyKms0TypeInternal UpdateProjectKmsKeyJSONBodyKms0Type = "internal"
+)
+
+// Defines values for UpdateProjectKmsKeyJSONBodyKms1Type.
+const (
+	UpdateProjectKmsKeyJSONBodyKms1TypeExternal UpdateProjectKmsKeyJSONBodyKms1Type = "external"
 )
 
 // Defines values for CreateProjectGroupMembershipJSONBodyRoles0IsTemporary.
@@ -52103,8 +52228,96 @@ type CreateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration1 struct {
 	KeyName string `json:"keyName"`
 }
 
+// CreateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2 defines parameters for CreateAwsExternalKms.
+type CreateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2 struct {
+	Credential struct {
+		Data struct {
+			ClientId string `json:"clientId"`
+			TenantId string `json:"tenantId"`
+		} `json:"data"`
+		Type CreateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType `json:"type"`
+	} `json:"credential"`
+	KeyName      string `json:"keyName"`
+	VaultBaseUrl string `json:"vaultBaseUrl"`
+}
+
+// CreateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType defines parameters for CreateAwsExternalKms.
+type CreateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType string
+
 // CreateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration defines parameters for CreateAwsExternalKms.
 type CreateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration struct {
+	union json.RawMessage
+}
+
+// DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0 defines parameters for DeleteAwsExternalKms.
+type DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0 struct {
+	// AwsRegion AWS region to connect
+	AwsRegion  string                                                                         `json:"awsRegion"`
+	Credential DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential `json:"credential"`
+
+	// KmsKeyId A pre existing AWS KMS key id to be used for encryption. If not provided a kms key will be generated.
+	KmsKeyId *string `json:"kmsKeyId,omitempty"`
+}
+
+// DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 defines parameters for DeleteAwsExternalKms.
+type DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 struct {
+	Data struct {
+		// AccessKey AWS user account access key
+		AccessKey string `json:"accessKey"`
+	} `json:"data"`
+	Type DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type `json:"type"`
+}
+
+// DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type defines parameters for DeleteAwsExternalKms.
+type DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type string
+
+// DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 defines parameters for DeleteAwsExternalKms.
+type DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 struct {
+	Data struct {
+		// AssumeRoleArn AWS user role to be assumed by infisical
+		AssumeRoleArn string `json:"assumeRoleArn"`
+
+		// ExternalId External ID sent when assuming the role. Must be your organization ID, which is also the default. An external KMS saved with another value keeps it until its credential changes, unless the value is another organization's ID or one of its project IDs.
+		ExternalId *string `json:"externalId,omitempty"`
+	} `json:"data"`
+	Type DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type `json:"type"`
+}
+
+// DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type defines parameters for DeleteAwsExternalKms.
+type DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type string
+
+// DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential defines parameters for DeleteAwsExternalKms.
+type DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential struct {
+	union json.RawMessage
+}
+
+// DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration1 defines parameters for DeleteAwsExternalKms.
+type DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration1 struct {
+	// GcpRegion GCP region where the KMS key is located
+	GcpRegion string `json:"gcpRegion"`
+
+	// KeyName GCP key name
+	KeyName string `json:"keyName"`
+}
+
+// DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2 defines parameters for DeleteAwsExternalKms.
+type DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2 struct {
+	Credential struct {
+		Data struct {
+			ClientId string `json:"clientId"`
+			TenantId string `json:"tenantId"`
+		} `json:"data"`
+		Type DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType `json:"type"`
+	} `json:"credential"`
+	KeyName      string `json:"keyName"`
+	VaultBaseUrl string `json:"vaultBaseUrl"`
+}
+
+// DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType defines parameters for DeleteAwsExternalKms.
+type DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType string
+
+// DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration defines parameters for DeleteAwsExternalKms.
+type DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration struct {
 	union json.RawMessage
 }
 
@@ -52158,6 +52371,22 @@ type GetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration1 struct {
 	// KeyName GCP key name
 	KeyName string `json:"keyName"`
 }
+
+// GetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2 defines parameters for GetAwsExternalKms.
+type GetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2 struct {
+	Credential struct {
+		Data struct {
+			ClientId string `json:"clientId"`
+			TenantId string `json:"tenantId"`
+		} `json:"data"`
+		Type GetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType `json:"type"`
+	} `json:"credential"`
+	KeyName      string `json:"keyName"`
+	VaultBaseUrl string `json:"vaultBaseUrl"`
+}
+
+// GetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType defines parameters for GetAwsExternalKms.
+type GetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType string
 
 // GetAwsExternalKms200JSONResponseBody_ExternalKms_Configuration defines parameters for GetAwsExternalKms.
 type GetAwsExternalKms200JSONResponseBody_ExternalKms_Configuration struct {
@@ -52266,8 +52495,446 @@ type UpdateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration1 struct {
 	KeyName string `json:"keyName"`
 }
 
+// UpdateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2 defines parameters for UpdateAwsExternalKms.
+type UpdateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2 struct {
+	Credential struct {
+		Data struct {
+			ClientId string `json:"clientId"`
+			TenantId string `json:"tenantId"`
+		} `json:"data"`
+		Type UpdateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType `json:"type"`
+	} `json:"credential"`
+	KeyName      string `json:"keyName"`
+	VaultBaseUrl string `json:"vaultBaseUrl"`
+}
+
+// UpdateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType defines parameters for UpdateAwsExternalKms.
+type UpdateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType string
+
 // UpdateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration defines parameters for UpdateAwsExternalKms.
 type UpdateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration struct {
+	union json.RawMessage
+}
+
+// CreateAzureExternalKmsJSONBody defines parameters for CreateAzureExternalKms.
+type CreateAzureExternalKmsJSONBody struct {
+	Configuration struct {
+		// Credential Credential Infisical signs in to Microsoft Entra ID with. To change any part of it, send the whole credential, client secret included.
+		Credential struct {
+			Data struct {
+				// ClientId Application (client) ID of the app registration Infisical signs in as
+				ClientId openapi_types.UUID `json:"clientId"`
+
+				// ClientSecret Value of a client secret of the app registration, not its secret ID
+				ClientSecret string `json:"clientSecret"`
+
+				// TenantId Directory (tenant) ID of the Microsoft Entra ID tenant that holds the app registration
+				TenantId openapi_types.UUID `json:"tenantId"`
+			} `json:"data"`
+			Type CreateAzureExternalKmsJSONBodyConfigurationCredentialType `json:"type"`
+		} `json:"credential"`
+
+		// KeyName Name of an RSA key in the vault, used to wrap and unwrap project keys. Cannot be changed after creation.
+		KeyName string `json:"keyName"`
+
+		// VaultBaseUrl URL of the Azure Key Vault that holds the key, for example https://my-vault.vault.azure.net. Changing it requires sending the credential in the same request.
+		VaultBaseUrl string `json:"vaultBaseUrl"`
+	} `json:"configuration"`
+	Description *string `json:"description,omitempty"`
+	Name        string  `json:"name"`
+}
+
+// CreateAzureExternalKmsJSONBodyConfigurationCredentialType defines parameters for CreateAzureExternalKms.
+type CreateAzureExternalKmsJSONBodyConfigurationCredentialType string
+
+// CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0 defines parameters for CreateAzureExternalKms.
+type CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0 struct {
+	// AwsRegion AWS region to connect
+	AwsRegion  string                                                                           `json:"awsRegion"`
+	Credential CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential `json:"credential"`
+
+	// KmsKeyId A pre existing AWS KMS key id to be used for encryption. If not provided a kms key will be generated.
+	KmsKeyId *string `json:"kmsKeyId,omitempty"`
+}
+
+// CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 defines parameters for CreateAzureExternalKms.
+type CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 struct {
+	Data struct {
+		// AccessKey AWS user account access key
+		AccessKey string `json:"accessKey"`
+	} `json:"data"`
+	Type CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type `json:"type"`
+}
+
+// CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type defines parameters for CreateAzureExternalKms.
+type CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type string
+
+// CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 defines parameters for CreateAzureExternalKms.
+type CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 struct {
+	Data struct {
+		// AssumeRoleArn AWS user role to be assumed by infisical
+		AssumeRoleArn string `json:"assumeRoleArn"`
+
+		// ExternalId External ID sent when assuming the role. Must be your organization ID, which is also the default. An external KMS saved with another value keeps it until its credential changes, unless the value is another organization's ID or one of its project IDs.
+		ExternalId *string `json:"externalId,omitempty"`
+	} `json:"data"`
+	Type CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type `json:"type"`
+}
+
+// CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type defines parameters for CreateAzureExternalKms.
+type CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type string
+
+// CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential defines parameters for CreateAzureExternalKms.
+type CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential struct {
+	union json.RawMessage
+}
+
+// CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1 defines parameters for CreateAzureExternalKms.
+type CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1 struct {
+	// GcpRegion GCP region where the KMS key is located
+	GcpRegion string `json:"gcpRegion"`
+
+	// KeyName GCP key name
+	KeyName string `json:"keyName"`
+}
+
+// CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2 defines parameters for CreateAzureExternalKms.
+type CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2 struct {
+	Credential struct {
+		Data struct {
+			ClientId string `json:"clientId"`
+			TenantId string `json:"tenantId"`
+		} `json:"data"`
+		Type CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType `json:"type"`
+	} `json:"credential"`
+	KeyName      string `json:"keyName"`
+	VaultBaseUrl string `json:"vaultBaseUrl"`
+}
+
+// CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType defines parameters for CreateAzureExternalKms.
+type CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType string
+
+// CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration defines parameters for CreateAzureExternalKms.
+type CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration struct {
+	union json.RawMessage
+}
+
+// DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0 defines parameters for DeleteAzureExternalKms.
+type DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0 struct {
+	// AwsRegion AWS region to connect
+	AwsRegion  string                                                                           `json:"awsRegion"`
+	Credential DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential `json:"credential"`
+
+	// KmsKeyId A pre existing AWS KMS key id to be used for encryption. If not provided a kms key will be generated.
+	KmsKeyId *string `json:"kmsKeyId,omitempty"`
+}
+
+// DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 defines parameters for DeleteAzureExternalKms.
+type DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 struct {
+	Data struct {
+		// AccessKey AWS user account access key
+		AccessKey string `json:"accessKey"`
+	} `json:"data"`
+	Type DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type `json:"type"`
+}
+
+// DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type defines parameters for DeleteAzureExternalKms.
+type DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type string
+
+// DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 defines parameters for DeleteAzureExternalKms.
+type DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 struct {
+	Data struct {
+		// AssumeRoleArn AWS user role to be assumed by infisical
+		AssumeRoleArn string `json:"assumeRoleArn"`
+
+		// ExternalId External ID sent when assuming the role. Must be your organization ID, which is also the default. An external KMS saved with another value keeps it until its credential changes, unless the value is another organization's ID or one of its project IDs.
+		ExternalId *string `json:"externalId,omitempty"`
+	} `json:"data"`
+	Type DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type `json:"type"`
+}
+
+// DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type defines parameters for DeleteAzureExternalKms.
+type DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type string
+
+// DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential defines parameters for DeleteAzureExternalKms.
+type DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential struct {
+	union json.RawMessage
+}
+
+// DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1 defines parameters for DeleteAzureExternalKms.
+type DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1 struct {
+	// GcpRegion GCP region where the KMS key is located
+	GcpRegion string `json:"gcpRegion"`
+
+	// KeyName GCP key name
+	KeyName string `json:"keyName"`
+}
+
+// DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2 defines parameters for DeleteAzureExternalKms.
+type DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2 struct {
+	Credential struct {
+		Data struct {
+			ClientId string `json:"clientId"`
+			TenantId string `json:"tenantId"`
+		} `json:"data"`
+		Type DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType `json:"type"`
+	} `json:"credential"`
+	KeyName      string `json:"keyName"`
+	VaultBaseUrl string `json:"vaultBaseUrl"`
+}
+
+// DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType defines parameters for DeleteAzureExternalKms.
+type DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType string
+
+// DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration defines parameters for DeleteAzureExternalKms.
+type DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration struct {
+	union json.RawMessage
+}
+
+// GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0 defines parameters for GetAzureExternalKms.
+type GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0 struct {
+	// AwsRegion AWS region to connect
+	AwsRegion  string                                                                        `json:"awsRegion"`
+	Credential GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential `json:"credential"`
+
+	// KmsKeyId A pre existing AWS KMS key id to be used for encryption. If not provided a kms key will be generated.
+	KmsKeyId *string `json:"kmsKeyId,omitempty"`
+}
+
+// GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 defines parameters for GetAzureExternalKms.
+type GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 struct {
+	Data struct {
+		// AccessKey AWS user account access key
+		AccessKey string `json:"accessKey"`
+	} `json:"data"`
+	Type GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type `json:"type"`
+}
+
+// GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type defines parameters for GetAzureExternalKms.
+type GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type string
+
+// GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 defines parameters for GetAzureExternalKms.
+type GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 struct {
+	Data struct {
+		// AssumeRoleArn AWS user role to be assumed by infisical
+		AssumeRoleArn string `json:"assumeRoleArn"`
+
+		// ExternalId External ID sent when assuming the role. Must be your organization ID, which is also the default. An external KMS saved with another value keeps it until its credential changes, unless the value is another organization's ID or one of its project IDs.
+		ExternalId *string `json:"externalId,omitempty"`
+	} `json:"data"`
+	Type GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type `json:"type"`
+}
+
+// GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type defines parameters for GetAzureExternalKms.
+type GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type string
+
+// GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential defines parameters for GetAzureExternalKms.
+type GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential struct {
+	union json.RawMessage
+}
+
+// GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1 defines parameters for GetAzureExternalKms.
+type GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1 struct {
+	// GcpRegion GCP region where the KMS key is located
+	GcpRegion string `json:"gcpRegion"`
+
+	// KeyName GCP key name
+	KeyName string `json:"keyName"`
+}
+
+// GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2 defines parameters for GetAzureExternalKms.
+type GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2 struct {
+	Credential struct {
+		Data struct {
+			ClientId string `json:"clientId"`
+			TenantId string `json:"tenantId"`
+		} `json:"data"`
+		Type GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType `json:"type"`
+	} `json:"credential"`
+	KeyName      string `json:"keyName"`
+	VaultBaseUrl string `json:"vaultBaseUrl"`
+}
+
+// GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType defines parameters for GetAzureExternalKms.
+type GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType string
+
+// GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration defines parameters for GetAzureExternalKms.
+type GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration struct {
+	union json.RawMessage
+}
+
+// UpdateAzureExternalKmsJSONBody defines parameters for UpdateAzureExternalKms.
+type UpdateAzureExternalKmsJSONBody struct {
+	Configuration *struct {
+		// Credential Credential Infisical signs in to Microsoft Entra ID with. To change any part of it, send the whole credential, client secret included.
+		Credential *struct {
+			Data struct {
+				// ClientId Application (client) ID of the app registration Infisical signs in as
+				ClientId openapi_types.UUID `json:"clientId"`
+
+				// ClientSecret Value of a client secret of the app registration, not its secret ID
+				ClientSecret string `json:"clientSecret"`
+
+				// TenantId Directory (tenant) ID of the Microsoft Entra ID tenant that holds the app registration
+				TenantId openapi_types.UUID `json:"tenantId"`
+			} `json:"data"`
+			Type UpdateAzureExternalKmsJSONBodyConfigurationCredentialType `json:"type"`
+		} `json:"credential,omitempty"`
+
+		// KeyName Name of an RSA key in the vault, used to wrap and unwrap project keys. Cannot be changed after creation.
+		KeyName *string `json:"keyName,omitempty"`
+
+		// VaultBaseUrl URL of the Azure Key Vault that holds the key, for example https://my-vault.vault.azure.net. Changing it requires sending the credential in the same request.
+		VaultBaseUrl *string `json:"vaultBaseUrl,omitempty"`
+	} `json:"configuration,omitempty"`
+	Description *string `json:"description,omitempty"`
+	Name        *string `json:"name,omitempty"`
+}
+
+// UpdateAzureExternalKmsJSONBodyConfigurationCredentialType defines parameters for UpdateAzureExternalKms.
+type UpdateAzureExternalKmsJSONBodyConfigurationCredentialType string
+
+// UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0 defines parameters for UpdateAzureExternalKms.
+type UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0 struct {
+	// AwsRegion AWS region to connect
+	AwsRegion  string                                                                           `json:"awsRegion"`
+	Credential UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential `json:"credential"`
+
+	// KmsKeyId A pre existing AWS KMS key id to be used for encryption. If not provided a kms key will be generated.
+	KmsKeyId *string `json:"kmsKeyId,omitempty"`
+}
+
+// UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 defines parameters for UpdateAzureExternalKms.
+type UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 struct {
+	Data struct {
+		// AccessKey AWS user account access key
+		AccessKey string `json:"accessKey"`
+	} `json:"data"`
+	Type UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type `json:"type"`
+}
+
+// UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type defines parameters for UpdateAzureExternalKms.
+type UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type string
+
+// UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 defines parameters for UpdateAzureExternalKms.
+type UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 struct {
+	Data struct {
+		// AssumeRoleArn AWS user role to be assumed by infisical
+		AssumeRoleArn string `json:"assumeRoleArn"`
+
+		// ExternalId External ID sent when assuming the role. Must be your organization ID, which is also the default. An external KMS saved with another value keeps it until its credential changes, unless the value is another organization's ID or one of its project IDs.
+		ExternalId *string `json:"externalId,omitempty"`
+	} `json:"data"`
+	Type UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type `json:"type"`
+}
+
+// UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type defines parameters for UpdateAzureExternalKms.
+type UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type string
+
+// UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential defines parameters for UpdateAzureExternalKms.
+type UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential struct {
+	union json.RawMessage
+}
+
+// UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1 defines parameters for UpdateAzureExternalKms.
+type UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1 struct {
+	// GcpRegion GCP region where the KMS key is located
+	GcpRegion string `json:"gcpRegion"`
+
+	// KeyName GCP key name
+	KeyName string `json:"keyName"`
+}
+
+// UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2 defines parameters for UpdateAzureExternalKms.
+type UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2 struct {
+	Credential struct {
+		Data struct {
+			ClientId string `json:"clientId"`
+			TenantId string `json:"tenantId"`
+		} `json:"data"`
+		Type UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType `json:"type"`
+	} `json:"credential"`
+	KeyName      string `json:"keyName"`
+	VaultBaseUrl string `json:"vaultBaseUrl"`
+}
+
+// UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType defines parameters for UpdateAzureExternalKms.
+type UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType string
+
+// UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration defines parameters for UpdateAzureExternalKms.
+type UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration struct {
+	union json.RawMessage
+}
+
+// GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0 defines parameters for GetExternalKmsById.
+type GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0 struct {
+	// AwsRegion AWS region to connect
+	AwsRegion  string                                                                                `json:"awsRegion"`
+	Credential GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput_0_Credential `json:"credential"`
+
+	// KmsKeyId A pre existing AWS KMS key id to be used for encryption. If not provided a kms key will be generated.
+	KmsKeyId *string `json:"kmsKeyId,omitempty"`
+}
+
+// GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential0 defines parameters for GetExternalKmsById.
+type GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential0 struct {
+	Data struct {
+		// AccessKey AWS user account access key
+		AccessKey string `json:"accessKey"`
+	} `json:"data"`
+	Type GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential0Type `json:"type"`
+}
+
+// GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential0Type defines parameters for GetExternalKmsById.
+type GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential0Type string
+
+// GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential1 defines parameters for GetExternalKmsById.
+type GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential1 struct {
+	Data struct {
+		// AssumeRoleArn AWS user role to be assumed by infisical
+		AssumeRoleArn string `json:"assumeRoleArn"`
+
+		// ExternalId External ID sent when assuming the role. Must be your organization ID, which is also the default. An external KMS saved with another value keeps it until its credential changes, unless the value is another organization's ID or one of its project IDs.
+		ExternalId *string `json:"externalId,omitempty"`
+	} `json:"data"`
+	Type GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential1Type `json:"type"`
+}
+
+// GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential1Type defines parameters for GetExternalKmsById.
+type GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential1Type string
+
+// GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput_0_Credential defines parameters for GetExternalKmsById.
+type GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput_0_Credential struct {
+	union json.RawMessage
+}
+
+// GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput1 defines parameters for GetExternalKmsById.
+type GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput1 struct {
+	// GcpRegion GCP region where the KMS key is located
+	GcpRegion string `json:"gcpRegion"`
+
+	// KeyName GCP key name
+	KeyName string `json:"keyName"`
+}
+
+// GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput2 defines parameters for GetExternalKmsById.
+type GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput2 struct {
+	Credential struct {
+		Data struct {
+			ClientId string `json:"clientId"`
+			TenantId string `json:"tenantId"`
+		} `json:"data"`
+		Type GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput2CredentialType `json:"type"`
+	} `json:"credential"`
+	KeyName      string `json:"keyName"`
+	VaultBaseUrl string `json:"vaultBaseUrl"`
+}
+
+// GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput2CredentialType defines parameters for GetExternalKmsById.
+type GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput2CredentialType string
+
+// GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput defines parameters for GetExternalKmsById.
+type GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput struct {
 	union json.RawMessage
 }
 
@@ -61166,6 +61833,33 @@ type CreateProjectMachineIdentityJSONBody_Roles_Item struct {
 	union json.RawMessage
 }
 
+// UpdateProjectKmsKeyJSONBody defines parameters for UpdateProjectKmsKey.
+type UpdateProjectKmsKeyJSONBody struct {
+	Kms UpdateProjectKmsKeyJSONBody_Kms `json:"kms"`
+}
+
+// UpdateProjectKmsKeyJSONBodyKms0 defines parameters for UpdateProjectKmsKey.
+type UpdateProjectKmsKeyJSONBodyKms0 struct {
+	Type UpdateProjectKmsKeyJSONBodyKms0Type `json:"type"`
+}
+
+// UpdateProjectKmsKeyJSONBodyKms0Type defines parameters for UpdateProjectKmsKey.
+type UpdateProjectKmsKeyJSONBodyKms0Type string
+
+// UpdateProjectKmsKeyJSONBodyKms1 defines parameters for UpdateProjectKmsKey.
+type UpdateProjectKmsKeyJSONBodyKms1 struct {
+	KmsId string                              `json:"kmsId"`
+	Type  UpdateProjectKmsKeyJSONBodyKms1Type `json:"type"`
+}
+
+// UpdateProjectKmsKeyJSONBodyKms1Type defines parameters for UpdateProjectKmsKey.
+type UpdateProjectKmsKeyJSONBodyKms1Type string
+
+// UpdateProjectKmsKeyJSONBody_Kms defines parameters for UpdateProjectKmsKey.
+type UpdateProjectKmsKeyJSONBody_Kms struct {
+	union json.RawMessage
+}
+
 // RemoveProjectMembersJSONBody defines parameters for RemoveProjectMembers.
 type RemoveProjectMembersJSONBody struct {
 	// Emails A list of organization member emails to remove from the project.
@@ -68772,6 +69466,12 @@ type CreateAwsExternalKmsJSONRequestBody CreateAwsExternalKmsJSONBody
 // UpdateAwsExternalKmsJSONRequestBody defines body for UpdateAwsExternalKms for application/json ContentType.
 type UpdateAwsExternalKmsJSONRequestBody UpdateAwsExternalKmsJSONBody
 
+// CreateAzureExternalKmsJSONRequestBody defines body for CreateAzureExternalKms for application/json ContentType.
+type CreateAzureExternalKmsJSONRequestBody CreateAzureExternalKmsJSONBody
+
+// UpdateAzureExternalKmsJSONRequestBody defines body for UpdateAzureExternalKms for application/json ContentType.
+type UpdateAzureExternalKmsJSONRequestBody UpdateAzureExternalKmsJSONBody
+
 // CreateGatewayPoolJSONRequestBody defines body for CreateGatewayPool for application/json ContentType.
 type CreateGatewayPoolJSONRequestBody CreateGatewayPoolJSONBody
 
@@ -69273,6 +69973,9 @@ type AddGroupToProjectJSONRequestBody AddGroupToProjectJSONBody
 
 // CreateProjectMachineIdentityJSONRequestBody defines body for CreateProjectMachineIdentity for application/json ContentType.
 type CreateProjectMachineIdentityJSONRequestBody CreateProjectMachineIdentityJSONBody
+
+// UpdateProjectKmsKeyJSONRequestBody defines body for UpdateProjectKmsKey for application/json ContentType.
+type UpdateProjectKmsKeyJSONRequestBody UpdateProjectKmsKeyJSONBody
 
 // RemoveProjectMembersJSONRequestBody defines body for RemoveProjectMembers for application/json ContentType.
 type RemoveProjectMembersJSONRequestBody RemoveProjectMembersJSONBody
@@ -95301,12 +96004,188 @@ func (t *CreateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) Merg
 	return err
 }
 
+// AsCreateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2 returns the union data inside the CreateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration as a CreateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2
+func (t CreateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) AsCreateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2() (CreateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2, error) {
+	var body CreateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2 overwrites any union data inside the CreateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration as the provided CreateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2
+func (t *CreateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) FromCreateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2(v CreateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2 performs a merge with any union data inside the CreateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration, using the provided CreateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2
+func (t *CreateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) MergeCreateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2(v CreateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t CreateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
 }
 
 func (t *CreateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 returns the union data inside the DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential as a DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0
+func (t DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) AsDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0() (DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0, error) {
+	var body DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 overwrites any union data inside the DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential as the provided DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0
+func (t *DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) FromDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0(v DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 performs a merge with any union data inside the DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential, using the provided DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0
+func (t *DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) MergeDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0(v DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 returns the union data inside the DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential as a DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1
+func (t DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) AsDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1() (DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1, error) {
+	var body DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 overwrites any union data inside the DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential as the provided DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1
+func (t *DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) FromDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1(v DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 performs a merge with any union data inside the DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential, using the provided DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1
+func (t *DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) MergeDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1(v DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0 returns the union data inside the DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration as a DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0
+func (t DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) AsDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0() (DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0, error) {
+	var body DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0 overwrites any union data inside the DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration as the provided DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0
+func (t *DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) FromDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0(v DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0 performs a merge with any union data inside the DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration, using the provided DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0
+func (t *DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) MergeDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0(v DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration1 returns the union data inside the DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration as a DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration1
+func (t DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) AsDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration1() (DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration1, error) {
+	var body DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration1 overwrites any union data inside the DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration as the provided DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration1
+func (t *DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) FromDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration1(v DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration1 performs a merge with any union data inside the DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration, using the provided DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration1
+func (t *DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) MergeDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration1(v DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2 returns the union data inside the DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration as a DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2
+func (t DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) AsDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2() (DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2, error) {
+	var body DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2 overwrites any union data inside the DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration as the provided DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2
+func (t *DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) FromDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2(v DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2 performs a merge with any union data inside the DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration, using the provided DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2
+func (t *DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) MergeDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2(v DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
@@ -95415,6 +96294,32 @@ func (t *GetAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) FromGet
 
 // MergeGetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration1 performs a merge with any union data inside the GetAwsExternalKms200JSONResponseBody_ExternalKms_Configuration, using the provided GetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration1
 func (t *GetAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) MergeGetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration1(v GetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2 returns the union data inside the GetAwsExternalKms200JSONResponseBody_ExternalKms_Configuration as a GetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2
+func (t GetAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) AsGetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2() (GetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2, error) {
+	var body GetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2 overwrites any union data inside the GetAwsExternalKms200JSONResponseBody_ExternalKms_Configuration as the provided GetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2
+func (t *GetAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) FromGetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2(v GetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2 performs a merge with any union data inside the GetAwsExternalKms200JSONResponseBody_ExternalKms_Configuration, using the provided GetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2
+func (t *GetAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) MergeGetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2(v GetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -95611,12 +96516,788 @@ func (t *UpdateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) Merg
 	return err
 }
 
+// AsUpdateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2 returns the union data inside the UpdateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration as a UpdateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2
+func (t UpdateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) AsUpdateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2() (UpdateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2, error) {
+	var body UpdateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2 overwrites any union data inside the UpdateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration as the provided UpdateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2
+func (t *UpdateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) FromUpdateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2(v UpdateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2 performs a merge with any union data inside the UpdateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration, using the provided UpdateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2
+func (t *UpdateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) MergeUpdateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2(v UpdateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t UpdateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
 }
 
 func (t *UpdateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 returns the union data inside the CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential as a CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0
+func (t CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) AsCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0() (CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0, error) {
+	var body CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 overwrites any union data inside the CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential as the provided CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0
+func (t *CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) FromCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0(v CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 performs a merge with any union data inside the CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential, using the provided CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0
+func (t *CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) MergeCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0(v CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 returns the union data inside the CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential as a CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1
+func (t CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) AsCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1() (CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1, error) {
+	var body CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 overwrites any union data inside the CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential as the provided CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1
+func (t *CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) FromCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1(v CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 performs a merge with any union data inside the CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential, using the provided CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1
+func (t *CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) MergeCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1(v CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0 returns the union data inside the CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration as a CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0
+func (t CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) AsCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0() (CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0, error) {
+	var body CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0 overwrites any union data inside the CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration as the provided CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0
+func (t *CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) FromCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0(v CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0 performs a merge with any union data inside the CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration, using the provided CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0
+func (t *CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) MergeCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0(v CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1 returns the union data inside the CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration as a CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1
+func (t CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) AsCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1() (CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1, error) {
+	var body CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1 overwrites any union data inside the CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration as the provided CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1
+func (t *CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) FromCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1(v CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1 performs a merge with any union data inside the CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration, using the provided CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1
+func (t *CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) MergeCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1(v CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2 returns the union data inside the CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration as a CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2
+func (t CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) AsCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2() (CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2, error) {
+	var body CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2 overwrites any union data inside the CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration as the provided CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2
+func (t *CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) FromCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2(v CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2 performs a merge with any union data inside the CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration, using the provided CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2
+func (t *CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) MergeCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2(v CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 returns the union data inside the DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential as a DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0
+func (t DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) AsDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0() (DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0, error) {
+	var body DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 overwrites any union data inside the DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential as the provided DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0
+func (t *DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) FromDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0(v DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 performs a merge with any union data inside the DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential, using the provided DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0
+func (t *DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) MergeDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0(v DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 returns the union data inside the DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential as a DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1
+func (t DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) AsDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1() (DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1, error) {
+	var body DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 overwrites any union data inside the DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential as the provided DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1
+func (t *DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) FromDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1(v DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 performs a merge with any union data inside the DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential, using the provided DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1
+func (t *DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) MergeDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1(v DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0 returns the union data inside the DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration as a DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0
+func (t DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) AsDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0() (DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0, error) {
+	var body DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0 overwrites any union data inside the DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration as the provided DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0
+func (t *DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) FromDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0(v DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0 performs a merge with any union data inside the DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration, using the provided DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0
+func (t *DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) MergeDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0(v DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1 returns the union data inside the DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration as a DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1
+func (t DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) AsDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1() (DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1, error) {
+	var body DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1 overwrites any union data inside the DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration as the provided DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1
+func (t *DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) FromDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1(v DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1 performs a merge with any union data inside the DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration, using the provided DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1
+func (t *DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) MergeDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1(v DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2 returns the union data inside the DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration as a DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2
+func (t DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) AsDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2() (DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2, error) {
+	var body DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2 overwrites any union data inside the DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration as the provided DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2
+func (t *DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) FromDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2(v DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2 performs a merge with any union data inside the DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration, using the provided DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2
+func (t *DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) MergeDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2(v DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 returns the union data inside the GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential as a GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0
+func (t GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) AsGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0() (GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0, error) {
+	var body GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 overwrites any union data inside the GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential as the provided GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0
+func (t *GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) FromGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0(v GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 performs a merge with any union data inside the GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential, using the provided GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0
+func (t *GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) MergeGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0(v GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 returns the union data inside the GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential as a GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1
+func (t GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) AsGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1() (GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1, error) {
+	var body GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 overwrites any union data inside the GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential as the provided GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1
+func (t *GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) FromGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1(v GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 performs a merge with any union data inside the GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential, using the provided GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1
+func (t *GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) MergeGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1(v GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0 returns the union data inside the GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration as a GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0
+func (t GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) AsGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0() (GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0, error) {
+	var body GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0 overwrites any union data inside the GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration as the provided GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0
+func (t *GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) FromGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0(v GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0 performs a merge with any union data inside the GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration, using the provided GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0
+func (t *GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) MergeGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0(v GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1 returns the union data inside the GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration as a GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1
+func (t GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) AsGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1() (GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1, error) {
+	var body GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1 overwrites any union data inside the GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration as the provided GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1
+func (t *GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) FromGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1(v GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1 performs a merge with any union data inside the GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration, using the provided GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1
+func (t *GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) MergeGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1(v GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2 returns the union data inside the GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration as a GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2
+func (t GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) AsGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2() (GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2, error) {
+	var body GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2 overwrites any union data inside the GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration as the provided GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2
+func (t *GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) FromGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2(v GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2 performs a merge with any union data inside the GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration, using the provided GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2
+func (t *GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) MergeGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2(v GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 returns the union data inside the UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential as a UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0
+func (t UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) AsUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0() (UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0, error) {
+	var body UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 overwrites any union data inside the UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential as the provided UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0
+func (t *UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) FromUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0(v UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 performs a merge with any union data inside the UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential, using the provided UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0
+func (t *UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) MergeUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0(v UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 returns the union data inside the UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential as a UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1
+func (t UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) AsUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1() (UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1, error) {
+	var body UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 overwrites any union data inside the UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential as the provided UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1
+func (t *UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) FromUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1(v UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 performs a merge with any union data inside the UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential, using the provided UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1
+func (t *UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) MergeUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1(v UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0 returns the union data inside the UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration as a UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0
+func (t UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) AsUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0() (UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0, error) {
+	var body UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0 overwrites any union data inside the UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration as the provided UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0
+func (t *UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) FromUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0(v UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0 performs a merge with any union data inside the UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration, using the provided UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0
+func (t *UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) MergeUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0(v UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1 returns the union data inside the UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration as a UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1
+func (t UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) AsUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1() (UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1, error) {
+	var body UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1 overwrites any union data inside the UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration as the provided UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1
+func (t *UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) FromUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1(v UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1 performs a merge with any union data inside the UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration, using the provided UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1
+func (t *UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) MergeUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1(v UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2 returns the union data inside the UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration as a UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2
+func (t UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) AsUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2() (UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2, error) {
+	var body UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2 overwrites any union data inside the UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration as the provided UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2
+func (t *UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) FromUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2(v UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2 performs a merge with any union data inside the UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration, using the provided UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2
+func (t *UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) MergeUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2(v UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential0 returns the union data inside the GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput_0_Credential as a GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential0
+func (t GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput_0_Credential) AsGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential0() (GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential0, error) {
+	var body GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential0 overwrites any union data inside the GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput_0_Credential as the provided GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential0
+func (t *GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput_0_Credential) FromGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential0(v GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential0 performs a merge with any union data inside the GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput_0_Credential, using the provided GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential0
+func (t *GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput_0_Credential) MergeGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential0(v GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential1 returns the union data inside the GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput_0_Credential as a GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential1
+func (t GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput_0_Credential) AsGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential1() (GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential1, error) {
+	var body GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential1 overwrites any union data inside the GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput_0_Credential as the provided GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential1
+func (t *GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput_0_Credential) FromGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential1(v GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential1 performs a merge with any union data inside the GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput_0_Credential, using the provided GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential1
+func (t *GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput_0_Credential) MergeGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential1(v GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput_0_Credential) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput_0_Credential) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0 returns the union data inside the GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput as a GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0
+func (t GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput) AsGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0() (GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0, error) {
+	var body GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0 overwrites any union data inside the GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput as the provided GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0
+func (t *GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput) FromGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0(v GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0 performs a merge with any union data inside the GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput, using the provided GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0
+func (t *GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput) MergeGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0(v GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput1 returns the union data inside the GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput as a GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput1
+func (t GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput) AsGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput1() (GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput1, error) {
+	var body GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput1 overwrites any union data inside the GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput as the provided GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput1
+func (t *GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput) FromGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput1(v GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput1 performs a merge with any union data inside the GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput, using the provided GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput1
+func (t *GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput) MergeGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput1(v GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput2 returns the union data inside the GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput as a GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput2
+func (t GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput) AsGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput2() (GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput2, error) {
+	var body GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput2
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput2 overwrites any union data inside the GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput as the provided GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput2
+func (t *GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput) FromGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput2(v GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput2) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput2 performs a merge with any union data inside the GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput, using the provided GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput2
+func (t *GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput) MergeGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput2(v GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput2) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
@@ -103107,6 +104788,68 @@ func (t CreateProjectMachineIdentityJSONBody_Roles_Item) MarshalJSON() ([]byte, 
 }
 
 func (t *CreateProjectMachineIdentityJSONBody_Roles_Item) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsUpdateProjectKmsKeyJSONBodyKms0 returns the union data inside the UpdateProjectKmsKeyJSONBody_Kms as a UpdateProjectKmsKeyJSONBodyKms0
+func (t UpdateProjectKmsKeyJSONBody_Kms) AsUpdateProjectKmsKeyJSONBodyKms0() (UpdateProjectKmsKeyJSONBodyKms0, error) {
+	var body UpdateProjectKmsKeyJSONBodyKms0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateProjectKmsKeyJSONBodyKms0 overwrites any union data inside the UpdateProjectKmsKeyJSONBody_Kms as the provided UpdateProjectKmsKeyJSONBodyKms0
+func (t *UpdateProjectKmsKeyJSONBody_Kms) FromUpdateProjectKmsKeyJSONBodyKms0(v UpdateProjectKmsKeyJSONBodyKms0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateProjectKmsKeyJSONBodyKms0 performs a merge with any union data inside the UpdateProjectKmsKeyJSONBody_Kms, using the provided UpdateProjectKmsKeyJSONBodyKms0
+func (t *UpdateProjectKmsKeyJSONBody_Kms) MergeUpdateProjectKmsKeyJSONBodyKms0(v UpdateProjectKmsKeyJSONBodyKms0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsUpdateProjectKmsKeyJSONBodyKms1 returns the union data inside the UpdateProjectKmsKeyJSONBody_Kms as a UpdateProjectKmsKeyJSONBodyKms1
+func (t UpdateProjectKmsKeyJSONBody_Kms) AsUpdateProjectKmsKeyJSONBodyKms1() (UpdateProjectKmsKeyJSONBodyKms1, error) {
+	var body UpdateProjectKmsKeyJSONBodyKms1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateProjectKmsKeyJSONBodyKms1 overwrites any union data inside the UpdateProjectKmsKeyJSONBody_Kms as the provided UpdateProjectKmsKeyJSONBodyKms1
+func (t *UpdateProjectKmsKeyJSONBody_Kms) FromUpdateProjectKmsKeyJSONBodyKms1(v UpdateProjectKmsKeyJSONBodyKms1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateProjectKmsKeyJSONBodyKms1 performs a merge with any union data inside the UpdateProjectKmsKeyJSONBody_Kms, using the provided UpdateProjectKmsKeyJSONBodyKms1
+func (t *UpdateProjectKmsKeyJSONBody_Kms) MergeUpdateProjectKmsKeyJSONBodyKms1(v UpdateProjectKmsKeyJSONBodyKms1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t UpdateProjectKmsKeyJSONBody_Kms) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *UpdateProjectKmsKeyJSONBody_Kms) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
@@ -128925,6 +130668,46 @@ func (c *ClientWithResponses) CreateAwsExternalKmsWithBodyWithResponse(ctx conte
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
+// DeleteAwsExternalKmsResponse is the answer to DeleteAwsExternalKms.
+type DeleteAwsExternalKmsResponse struct {
+	Response
+	JSON200 *struct {
+		CreatedAt   time.Time `json:"createdAt"`
+		Description *string   `json:"description,omitempty"`
+		ExternalKms struct {
+			Configuration   DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration `json:"configuration"`
+			CredentialsHash *string                                                           `json:"credentialsHash,omitempty"`
+
+			// HasLegacyExternalId Whether the AWS assume-role external ID was saved before external IDs had to be the organization ID, and is not the organization ID. It keeps working until the credential is changed.
+			HasLegacyExternalId *bool              `json:"hasLegacyExternalId,omitempty"`
+			Id                  openapi_types.UUID `json:"id"`
+			Provider            string             `json:"provider"`
+			Status              *string            `json:"status,omitempty"`
+			StatusDetails       *string            `json:"statusDetails,omitempty"`
+		} `json:"externalKms"`
+		HasDeleteProtection  *bool              `json:"hasDeleteProtection,omitempty"`
+		Id                   openapi_types.UUID `json:"id"`
+		IsDisabled           *bool              `json:"isDisabled,omitempty"`
+		IsExportable         *bool              `json:"isExportable,omitempty"`
+		IsPublicKeyPublished *bool              `json:"isPublicKeyPublished,omitempty"`
+		IsReserved           *bool              `json:"isReserved,omitempty"`
+		KeyUsage             *string            `json:"keyUsage,omitempty"`
+		KmipMetadata         interface{}        `json:"kmipMetadata,omitempty"`
+		Name                 string             `json:"name"`
+		OrgId                openapi_types.UUID `json:"orgId"`
+		ProjectId            *string            `json:"projectId,omitempty"`
+		UpdatedAt            time.Time          `json:"updatedAt"`
+	}
+}
+
+// DeleteAwsExternalKmsWithResponse calls DELETE /api/v1/external-kms/aws/{id}.
+func (c *ClientWithResponses) DeleteAwsExternalKmsWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*DeleteAwsExternalKmsResponse, error) {
+	req := c.newRequest(http.MethodDelete, "/api/v1/external-kms/aws/{id}")
+	req.pathParam("id", id)
+	res := new(DeleteAwsExternalKmsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
 // GetAwsExternalKmsResponse is the answer to GetAwsExternalKms.
 type GetAwsExternalKmsResponse struct {
 	Response
@@ -129008,6 +130791,215 @@ func (c *ClientWithResponses) UpdateAwsExternalKmsWithBodyWithResponse(ctx conte
 	req.pathParam("id", id)
 	req.setBody(contentType, body)
 	res := new(UpdateAwsExternalKmsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// CreateAzureExternalKmsResponse is the answer to CreateAzureExternalKms.
+type CreateAzureExternalKmsResponse struct {
+	Response
+	JSON200 *struct {
+		CreatedAt   time.Time `json:"createdAt"`
+		Description *string   `json:"description,omitempty"`
+		ExternalKms struct {
+			Configuration   CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration `json:"configuration"`
+			CredentialsHash *string                                                             `json:"credentialsHash,omitempty"`
+
+			// HasLegacyExternalId Whether the AWS assume-role external ID was saved before external IDs had to be the organization ID, and is not the organization ID. It keeps working until the credential is changed.
+			HasLegacyExternalId *bool              `json:"hasLegacyExternalId,omitempty"`
+			Id                  openapi_types.UUID `json:"id"`
+			Provider            string             `json:"provider"`
+			Status              *string            `json:"status,omitempty"`
+			StatusDetails       *string            `json:"statusDetails,omitempty"`
+		} `json:"externalKms"`
+		HasDeleteProtection  *bool              `json:"hasDeleteProtection,omitempty"`
+		Id                   openapi_types.UUID `json:"id"`
+		IsDisabled           *bool              `json:"isDisabled,omitempty"`
+		IsExportable         *bool              `json:"isExportable,omitempty"`
+		IsPublicKeyPublished *bool              `json:"isPublicKeyPublished,omitempty"`
+		IsReserved           *bool              `json:"isReserved,omitempty"`
+		KeyUsage             *string            `json:"keyUsage,omitempty"`
+		KmipMetadata         interface{}        `json:"kmipMetadata,omitempty"`
+		Name                 string             `json:"name"`
+		OrgId                openapi_types.UUID `json:"orgId"`
+		ProjectId            *string            `json:"projectId,omitempty"`
+		UpdatedAt            time.Time          `json:"updatedAt"`
+	}
+}
+
+// CreateAzureExternalKmsWithResponse calls POST /api/v1/external-kms/azure with a typed body.
+func (c *ClientWithResponses) CreateAzureExternalKmsWithResponse(ctx context.Context, body CreateAzureExternalKmsJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAzureExternalKmsResponse, error) {
+	return c.CreateAzureExternalKmsWithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
+}
+
+// CreateAzureExternalKmsWithBodyWithResponse calls POST /api/v1/external-kms/azure.
+func (c *ClientWithResponses) CreateAzureExternalKmsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAzureExternalKmsResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/external-kms/azure")
+	req.setBody(contentType, body)
+	res := new(CreateAzureExternalKmsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// DeleteAzureExternalKmsResponse is the answer to DeleteAzureExternalKms.
+type DeleteAzureExternalKmsResponse struct {
+	Response
+	JSON200 *struct {
+		CreatedAt   time.Time `json:"createdAt"`
+		Description *string   `json:"description,omitempty"`
+		ExternalKms struct {
+			Configuration   DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration `json:"configuration"`
+			CredentialsHash *string                                                             `json:"credentialsHash,omitempty"`
+
+			// HasLegacyExternalId Whether the AWS assume-role external ID was saved before external IDs had to be the organization ID, and is not the organization ID. It keeps working until the credential is changed.
+			HasLegacyExternalId *bool              `json:"hasLegacyExternalId,omitempty"`
+			Id                  openapi_types.UUID `json:"id"`
+			Provider            string             `json:"provider"`
+			Status              *string            `json:"status,omitempty"`
+			StatusDetails       *string            `json:"statusDetails,omitempty"`
+		} `json:"externalKms"`
+		HasDeleteProtection  *bool              `json:"hasDeleteProtection,omitempty"`
+		Id                   openapi_types.UUID `json:"id"`
+		IsDisabled           *bool              `json:"isDisabled,omitempty"`
+		IsExportable         *bool              `json:"isExportable,omitempty"`
+		IsPublicKeyPublished *bool              `json:"isPublicKeyPublished,omitempty"`
+		IsReserved           *bool              `json:"isReserved,omitempty"`
+		KeyUsage             *string            `json:"keyUsage,omitempty"`
+		KmipMetadata         interface{}        `json:"kmipMetadata,omitempty"`
+		Name                 string             `json:"name"`
+		OrgId                openapi_types.UUID `json:"orgId"`
+		ProjectId            *string            `json:"projectId,omitempty"`
+		UpdatedAt            time.Time          `json:"updatedAt"`
+	}
+}
+
+// DeleteAzureExternalKmsWithResponse calls DELETE /api/v1/external-kms/azure/{id}.
+func (c *ClientWithResponses) DeleteAzureExternalKmsWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*DeleteAzureExternalKmsResponse, error) {
+	req := c.newRequest(http.MethodDelete, "/api/v1/external-kms/azure/{id}")
+	req.pathParam("id", id)
+	res := new(DeleteAzureExternalKmsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetAzureExternalKmsResponse is the answer to GetAzureExternalKms.
+type GetAzureExternalKmsResponse struct {
+	Response
+	JSON200 *struct {
+		CreatedAt   time.Time `json:"createdAt"`
+		Description *string   `json:"description,omitempty"`
+		ExternalKms struct {
+			Configuration   GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration `json:"configuration"`
+			CredentialsHash *string                                                          `json:"credentialsHash,omitempty"`
+
+			// HasLegacyExternalId Whether the AWS assume-role external ID was saved before external IDs had to be the organization ID, and is not the organization ID. It keeps working until the credential is changed.
+			HasLegacyExternalId *bool              `json:"hasLegacyExternalId,omitempty"`
+			Id                  openapi_types.UUID `json:"id"`
+			Provider            string             `json:"provider"`
+			Status              *string            `json:"status,omitempty"`
+			StatusDetails       *string            `json:"statusDetails,omitempty"`
+		} `json:"externalKms"`
+		HasDeleteProtection  *bool              `json:"hasDeleteProtection,omitempty"`
+		Id                   openapi_types.UUID `json:"id"`
+		IsDisabled           *bool              `json:"isDisabled,omitempty"`
+		IsExportable         *bool              `json:"isExportable,omitempty"`
+		IsPublicKeyPublished *bool              `json:"isPublicKeyPublished,omitempty"`
+		IsReserved           *bool              `json:"isReserved,omitempty"`
+		KeyUsage             *string            `json:"keyUsage,omitempty"`
+		KmipMetadata         interface{}        `json:"kmipMetadata,omitempty"`
+		Name                 string             `json:"name"`
+		OrgId                openapi_types.UUID `json:"orgId"`
+		ProjectId            *string            `json:"projectId,omitempty"`
+		UpdatedAt            time.Time          `json:"updatedAt"`
+	}
+}
+
+// GetAzureExternalKmsWithResponse calls GET /api/v1/external-kms/azure/{id}.
+func (c *ClientWithResponses) GetAzureExternalKmsWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetAzureExternalKmsResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/external-kms/azure/{id}")
+	req.pathParam("id", id)
+	res := new(GetAzureExternalKmsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// UpdateAzureExternalKmsResponse is the answer to UpdateAzureExternalKms.
+type UpdateAzureExternalKmsResponse struct {
+	Response
+	JSON200 *struct {
+		CreatedAt   time.Time `json:"createdAt"`
+		Description *string   `json:"description,omitempty"`
+		ExternalKms struct {
+			Configuration   UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration `json:"configuration"`
+			CredentialsHash *string                                                             `json:"credentialsHash,omitempty"`
+
+			// HasLegacyExternalId Whether the AWS assume-role external ID was saved before external IDs had to be the organization ID, and is not the organization ID. It keeps working until the credential is changed.
+			HasLegacyExternalId *bool              `json:"hasLegacyExternalId,omitempty"`
+			Id                  openapi_types.UUID `json:"id"`
+			Provider            string             `json:"provider"`
+			Status              *string            `json:"status,omitempty"`
+			StatusDetails       *string            `json:"statusDetails,omitempty"`
+		} `json:"externalKms"`
+		HasDeleteProtection  *bool              `json:"hasDeleteProtection,omitempty"`
+		Id                   openapi_types.UUID `json:"id"`
+		IsDisabled           *bool              `json:"isDisabled,omitempty"`
+		IsExportable         *bool              `json:"isExportable,omitempty"`
+		IsPublicKeyPublished *bool              `json:"isPublicKeyPublished,omitempty"`
+		IsReserved           *bool              `json:"isReserved,omitempty"`
+		KeyUsage             *string            `json:"keyUsage,omitempty"`
+		KmipMetadata         interface{}        `json:"kmipMetadata,omitempty"`
+		Name                 string             `json:"name"`
+		OrgId                openapi_types.UUID `json:"orgId"`
+		ProjectId            *string            `json:"projectId,omitempty"`
+		UpdatedAt            time.Time          `json:"updatedAt"`
+	}
+}
+
+// UpdateAzureExternalKmsWithResponse calls PATCH /api/v1/external-kms/azure/{id} with a typed body.
+func (c *ClientWithResponses) UpdateAzureExternalKmsWithResponse(ctx context.Context, id string, body UpdateAzureExternalKmsJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateAzureExternalKmsResponse, error) {
+	return c.UpdateAzureExternalKmsWithBodyWithResponse(ctx, id, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UpdateAzureExternalKmsWithBodyWithResponse calls PATCH /api/v1/external-kms/azure/{id}.
+func (c *ClientWithResponses) UpdateAzureExternalKmsWithBodyWithResponse(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateAzureExternalKmsResponse, error) {
+	req := c.newRequest(http.MethodPatch, "/api/v1/external-kms/azure/{id}")
+	req.pathParam("id", id)
+	req.setBody(contentType, body)
+	res := new(UpdateAzureExternalKmsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetExternalKmsByIdResponse is the answer to GetExternalKmsById.
+type GetExternalKmsByIdResponse struct {
+	Response
+	JSON200 *struct {
+		ExternalKms struct {
+			CreatedAt   time.Time `json:"createdAt"`
+			Description *string   `json:"description,omitempty"`
+			External    struct {
+				Id            openapi_types.UUID                                                       `json:"id"`
+				Provider      string                                                                   `json:"provider"`
+				ProviderInput GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput `json:"providerInput"`
+				Status        *string                                                                  `json:"status,omitempty"`
+				StatusDetails *string                                                                  `json:"statusDetails,omitempty"`
+			} `json:"external"`
+			HasDeleteProtection  *bool              `json:"hasDeleteProtection,omitempty"`
+			Id                   openapi_types.UUID `json:"id"`
+			IsDisabled           *bool              `json:"isDisabled,omitempty"`
+			IsExportable         *bool              `json:"isExportable,omitempty"`
+			IsPublicKeyPublished *bool              `json:"isPublicKeyPublished,omitempty"`
+			IsReserved           *bool              `json:"isReserved,omitempty"`
+			KeyUsage             *string            `json:"keyUsage,omitempty"`
+			KmipMetadata         interface{}        `json:"kmipMetadata,omitempty"`
+			Name                 string             `json:"name"`
+			OrgId                openapi_types.UUID `json:"orgId"`
+			ProjectId            *string            `json:"projectId,omitempty"`
+			UpdatedAt            time.Time          `json:"updatedAt"`
+		} `json:"externalKms"`
+	}
+}
+
+// GetExternalKmsByIdWithResponse calls GET /api/v1/external-kms/{id}.
+func (c *ClientWithResponses) GetExternalKmsByIdWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetExternalKmsByIdResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/external-kms/{id}")
+	req.pathParam("id", id)
+	res := new(GetExternalKmsByIdResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
@@ -142727,6 +144719,52 @@ func (c *ClientWithResponses) GetProjectMachineIdentityByIdWithResponse(ctx cont
 	req.pathParam("projectId", projectId)
 	req.pathParam("identityId", identityId)
 	res := new(GetProjectMachineIdentityByIdResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetProjectKmsKeyResponse is the answer to GetProjectKmsKey.
+type GetProjectKmsKeyResponse struct {
+	Response
+	JSON200 *struct {
+		SecretManagerKmsKey struct {
+			Id         string `json:"id"`
+			IsExternal bool   `json:"isExternal"`
+			Name       string `json:"name"`
+		} `json:"secretManagerKmsKey"`
+	}
+}
+
+// GetProjectKmsKeyWithResponse calls GET /api/v1/projects/{projectId}/kms.
+func (c *ClientWithResponses) GetProjectKmsKeyWithResponse(ctx context.Context, projectId string, reqEditors ...RequestEditorFn) (*GetProjectKmsKeyResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/projects/{projectId}/kms")
+	req.pathParam("projectId", projectId)
+	res := new(GetProjectKmsKeyResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// UpdateProjectKmsKeyResponse is the answer to UpdateProjectKmsKey.
+type UpdateProjectKmsKeyResponse struct {
+	Response
+	JSON200 *struct {
+		SecretManagerKmsKey struct {
+			Id         string `json:"id"`
+			IsExternal bool   `json:"isExternal"`
+			Name       string `json:"name"`
+		} `json:"secretManagerKmsKey"`
+	}
+}
+
+// UpdateProjectKmsKeyWithResponse calls PATCH /api/v1/projects/{projectId}/kms with a typed body.
+func (c *ClientWithResponses) UpdateProjectKmsKeyWithResponse(ctx context.Context, projectId string, body UpdateProjectKmsKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateProjectKmsKeyResponse, error) {
+	return c.UpdateProjectKmsKeyWithBodyWithResponse(ctx, projectId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UpdateProjectKmsKeyWithBodyWithResponse calls PATCH /api/v1/projects/{projectId}/kms.
+func (c *ClientWithResponses) UpdateProjectKmsKeyWithBodyWithResponse(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateProjectKmsKeyResponse, error) {
+	req := c.newRequest(http.MethodPatch, "/api/v1/projects/{projectId}/kms")
+	req.pathParam("projectId", projectId)
+	req.setBody(contentType, body)
+	res := new(UpdateProjectKmsKeyResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 

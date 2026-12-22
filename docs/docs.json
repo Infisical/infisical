@@ -1017,7 +1017,8 @@
                       "documentation/platform/kms-configuration/overview",
                       "documentation/platform/kms-configuration/aws-kms",
                       "documentation/platform/kms-configuration/aws-hsm",
-                      "documentation/platform/kms-configuration/gcp-kms"
+                      "documentation/platform/kms-configuration/gcp-kms",
+                      "documentation/platform/kms-configuration/azure-key-vault"
                     ]
                   }
                 ]

@@ -121,6 +121,26 @@ const externalKms = createFixtureStore<StoredKms[]>([
       gcpRegion: "europe-west1",
       keyName: "projects/acme-demo/locations/europe-west1/keyRings/infisical/cryptoKeys/org-data"
     }
+  },
+  {
+    id: "c4d7e9f1-2b3a-4c5d-8e6f-7a8b9c0d1e24",
+    name: "payments-azure-key-vault",
+    description: "Wraps project keys for the payments team",
+    isDisabled: false,
+    createdAt: at(9),
+    updatedAt: at(9),
+    externalKms: { provider: ExternalKmsProvider.Azure, status: "Active", statusDetails: "" },
+    configuration: {
+      credential: {
+        type: "client-secret",
+        data: {
+          tenantId: "7f1c2a40-5b6d-4e8f-9a01-2b3c4d5e6f70",
+          clientId: "0a9b8c7d-6e5f-4a3b-8c2d-1e0f9a8b7c6d"
+        }
+      },
+      vaultBaseUrl: "https://acme-payments.vault.azure.net",
+      keyName: "infisical-kms"
+    }
   }
 ]);
 
