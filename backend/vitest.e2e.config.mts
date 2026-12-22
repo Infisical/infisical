@@ -105,7 +105,7 @@ export default defineConfig({
         replacement: path.resolve(__dirname, "./e2e-test/fakes/object-storage-default-fns")
       },
       // Pass-through wrappers that hand a spec the real job, to run on demand. Only
-      // server/routes/index.ts imports either specifier.
+      // server/routes/index.ts imports these specifiers.
       {
         find: /^@app\/services\/reminder\/reminder-queue$/,
         replacement: path.resolve(__dirname, "./e2e-test/fakes/reminder-queue")
@@ -113,6 +113,10 @@ export default defineConfig({
       {
         find: /^@app\/services\/certificate-v3\/certificate-v3-queue$/,
         replacement: path.resolve(__dirname, "./e2e-test/fakes/certificate-v3-queue")
+      },
+      {
+        find: /^@app\/services\/legacy-project-migration\/legacy-project-migration-queue$/,
+        replacement: path.resolve(__dirname, "./e2e-test/fakes/legacy-project-migration-queue")
       },
       // Records the secret events so specs can read them, and lets a spec deliver pending events on demand. Only
       // domains.ts imports this specifier.

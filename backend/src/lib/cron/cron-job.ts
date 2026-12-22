@@ -39,6 +39,7 @@ export const CronJobName = {
   DigiCertOrderPolling: "digicert-order-polling",
   ProjectEnvHardDelete: "project-env-hard-delete",
   ProjectHardDelete: "project-hard-delete",
+  LegacyProjectMigration: "legacy-project-migration",
   DigiCertRevocationSync: "digicert-revocation-sync",
   ScepIntuneRevocationSync: "scep-intune-revocation-sync",
   GoDaddyOrderPolling: "godaddy-order-polling",

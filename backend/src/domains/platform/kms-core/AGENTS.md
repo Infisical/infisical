@@ -112,7 +112,9 @@ name. The `kms` prefix keeps a deps list readable next to DALs and other service
   takes the key as read and refuses with `StateConflictError` if the stored inputs or version changed since.
 - **Migrations and scripts** use `startStandaloneKmsCore` from `domains.ts`: every query runs on the connection it is
   given (a migration's own transaction, so KMS Core's transactions nest as savepoints), only the root key is loaded,
-  and there is no cache. It returns the module; take the services from it.
+  and there is no cache. It returns the module; take the services from it. A script that decrypts legacy-tier rows
+  (project bots, server-held private keys) against a current database passes `withRotationState: true`, or those
+  rows decrypt with the env key instead of the stored snapshot and fail after an env key rotation.
 
 ## Declared exceptions
 
