@@ -158,6 +158,7 @@ export const ProjectTemplatesSection = ({
       if (isLegacy(template)) await deleteLegacyTemplate.mutateAsync({ templateId: template.id });
       else await deleteTemplate.mutateAsync({ templateId: template.id });
       saved(`Project template "${template.name}" deleted`);
+      setDeleting(undefined);
     } catch (error) {
       failed("Failed to delete project template", error);
     }
@@ -234,7 +235,6 @@ export const ProjectTemplatesSection = ({
           title="Create project template"
           completeLabel="Create template"
           initial={{ name: "", description: "" }}
-          descriptionMaxLength={255}
           onOpenChange={setCreating}
           onSubmit={async ({ name, description }) => {
             try {
@@ -255,7 +255,11 @@ export const ProjectTemplatesSection = ({
       )}
       {deleting && (
         <AlertDialog open onOpenChange={(open) => !open && setDeleting(undefined)}>
-          <AlertDialogContent tone="danger" confirmText="delete">
+          <AlertDialogContent
+            tone="danger"
+            confirmText="delete"
+            pending={deleteTemplate.isPending || deleteLegacyTemplate.isPending}
+          >
             <AlertDialogHeader>
               <AlertDialogTitle>{`Delete "${deleting.name}"?`}</AlertDialogTitle>
               <AlertDialogDescription>
@@ -268,9 +272,10 @@ export const ProjectTemplatesSection = ({
               <AlertDialogCancel>Cancel</AlertDialogCancel>
               <AlertDialogAction
                 variant="destructive"
-                onClick={() => {
+                loading={deleteTemplate.isPending || deleteLegacyTemplate.isPending}
+                onClick={(event) => {
+                  event.preventDefault();
                   remove(deleting);
-                  setDeleting(undefined);
                 }}
               >
                 Delete template

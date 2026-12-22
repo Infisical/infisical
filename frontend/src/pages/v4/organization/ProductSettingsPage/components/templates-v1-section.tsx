@@ -153,6 +153,7 @@ export const ProjectTemplatesV1Section = ({
     try {
       await deleteTemplate.mutateAsync({ templateId: template.id });
       saved(`Project template "${template.name}" deleted`);
+      setDeleting(undefined);
     } catch (error) {
       failed("Failed to delete project template", error);
     }
@@ -242,7 +243,6 @@ export const ProjectTemplatesV1Section = ({
           title="Create project template"
           completeLabel="Create template"
           initial={{ name: "", description: "" }}
-          descriptionMaxLength={500}
           onOpenChange={setCreating}
           onSubmit={async ({ name, description }) => {
             try {
@@ -265,7 +265,7 @@ export const ProjectTemplatesV1Section = ({
       {/* Mounted only while deleting, so its typed confirmation starts empty each time. */}
       {deleting && (
         <AlertDialog open onOpenChange={(open) => !open && setDeleting(undefined)}>
-          <AlertDialogContent tone="danger" confirmText="delete">
+          <AlertDialogContent tone="danger" confirmText="delete" pending={deleteTemplate.isPending}>
             <AlertDialogHeader>
               <AlertDialogTitle>{`Delete "${deleting.name}"?`}</AlertDialogTitle>
               <AlertDialogDescription>
@@ -276,9 +276,10 @@ export const ProjectTemplatesV1Section = ({
               <AlertDialogCancel>Cancel</AlertDialogCancel>
               <AlertDialogAction
                 variant="destructive"
-                onClick={() => {
+                loading={deleteTemplate.isPending}
+                onClick={(event) => {
+                  event.preventDefault();
                   remove(deleting);
-                  setDeleting(undefined);
                 }}
               >
                 Delete template

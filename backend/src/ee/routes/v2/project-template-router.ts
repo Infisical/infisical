@@ -181,7 +181,7 @@ const ProjectTemplateV2SummarySchema = ProjectTemplateV2Schema.pick({
 
 // The definition spreads every access control section, so a new section reaches the audit log without another change.
 const toAuditTemplate = ({ id, name, description, revision, environments, accessControl }: TProjectTemplateV2View) => ({
-  id,
+  templateId: id,
   name,
   description,
   revision,

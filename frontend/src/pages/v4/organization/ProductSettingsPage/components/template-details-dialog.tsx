@@ -16,20 +16,20 @@ import { useV4Adapter } from "../../../data/adapters";
 
 type TemplateDetails = { name: string; description: string };
 
+// Both template versions store at most 255 characters.
+const DESCRIPTION_MAX_LENGTH = 255;
+
 // The name and description form for both template versions; each caller decides what saving does.
 export const TemplateDetailsDialog = ({
   title,
   completeLabel,
   initial,
-  descriptionMaxLength,
   onSubmit,
   onOpenChange
 }: {
   title: string;
   completeLabel: string;
   initial: TemplateDetails;
-  // Legacy templates allow 500 characters, v2 templates 255.
-  descriptionMaxLength: number;
   onSubmit: (details: TemplateDetails) => Promise<MultiStepResult>;
   onOpenChange: (open: boolean) => void;
 }) => {
@@ -43,7 +43,10 @@ export const TemplateDetailsDialog = ({
     name: slugSchema({ min: 1, max: 64, field: "Name" }),
     description: z
       .string()
-      .max(descriptionMaxLength, `Description must be ${descriptionMaxLength} characters or fewer`)
+      .max(
+        DESCRIPTION_MAX_LENGTH,
+        `Description must be ${DESCRIPTION_MAX_LENGTH} characters or fewer`
+      )
   });
 
   return (
@@ -128,7 +131,6 @@ export const LegacyTemplateDetailsDialog = ({
       title="Edit template details"
       completeLabel="Save"
       initial={{ name: template.name, description: template.description ?? "" }}
-      descriptionMaxLength={500}
       onOpenChange={onOpenChange}
       onSubmit={async ({ name, description }) => {
         try {

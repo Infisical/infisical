@@ -758,7 +758,7 @@ export type TAuditLogProjectTemplate = {
 // The template as saved. The definition holds its environments, roles and members, each member with its id and the
 // name it had at the time, since the user, group or identity can later be renamed or deleted.
 export type TAuditLogProjectTemplateV2 = {
-  id: string;
+  templateId: string;
   name: string;
   description: string | null;
   revision: number;
