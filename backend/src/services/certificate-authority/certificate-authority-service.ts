@@ -1627,13 +1627,18 @@ export const certificateAuthorityServiceFactory = ({
   const getCaById = async ({
     caId,
     actor,
-    isInternal
+    isInternal,
+    isPrimaryRead
   }: {
     caId: string;
     actor: TActorContext;
     isInternal?: boolean;
+    isPrimaryRead?: boolean;
   }) => {
-    const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId);
+    const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(
+      caId,
+      isPrimaryRead ? certificateAuthorityDAL.primaryNode() : undefined
+    );
     if (!ca) {
       throw new NotFoundError({ message: "CA not found" });
     }

@@ -7,8 +7,8 @@ modules that shared frontend code still imports. Pages are built on Cipher
 [app conventions](frontend/AGENTS.md#app-srcpagesv4) for new UI.
 
 **Source of truth for tokens and themes:** [`frontend/src/index.css`](frontend/src/index.css) (`@theme` blocks and theme overrides).
-**Canonical semantic reference:** [`Badge.stories.tsx`](frontend/src/components/v3/generic/Badge/Badge.stories.tsx).
-**Component usage reference:** Start with the sibling story in [`v3/generic`](frontend/src/components/v3/generic) or [`v3/platform`](frontend/src/components/v3/platform) when one exists, then check source and consumers. Some exports, including `CopyButton`, `DataGrid`, and `Sidebar`, have no sibling story; the [generic](frontend/src/components/v3/generic/index.ts) and [platform](frontend/src/components/v3/platform/index.ts) barrels are the complete export catalogs.
+**Canonical semantic reference:** [`Badge.tsx`](frontend/src/components/v3/generic/Badge/Badge.tsx).
+**Component usage reference:** Start with the component source in [`v3/generic`](frontend/src/components/v3/generic) or [`v3/platform`](frontend/src/components/v3/platform), then check representative consumers. The [generic](frontend/src/components/v3/generic/index.ts) and [platform](frontend/src/components/v3/platform/index.ts) barrels are the complete export catalogs.
 
 ---
 
@@ -182,28 +182,13 @@ The components below live in [`frontend/src/components/v3/`](frontend/src/compon
 and serve the shared modules that still import them; new UI uses Cipher. A
 deprecated API carries an `@deprecated` tag that names its replacement.
 
-For exact tokens, classes, and supported variants, read component source and
-the story when present; stories may not enumerate every implemented variant.
-
-### Reading the stories
-
-Where present, stories may use these conventions:
-
-- **`Variant: X`** stories — one per prop-driven variant (e.g. `Variant: Outline`).
-- **`Example: X`** stories — composition recipes (e.g. `Example: With Header`,
-  `Example: Inside Card / Sheet / Dialog`).
-- Story descriptions or component-level metadata may explain when to use a composition.
-
-Use the closest example as a starting point, not a mandatory composition.
-Some stories use other names or omit descriptions; check component props,
-exports, and representative consumers when guidance is absent.
-
-Run Storybook with `cd frontend && npm run storybook` (port 6006) to preview.
+For exact tokens, classes, and supported variants, read the component source
+and its representative consumers.
 
 ### Component inventory
 
 Use these tables to find the component for a given intent. For props,
-variants, sizes, and class lists, open the source and any available story.
+variants, sizes, and class lists, open the source.
 The [generic](frontend/src/components/v3/generic/index.ts) and
 [platform](frontend/src/components/v3/platform/index.ts) barrels also expose
 specialized primitives not listed here (for example `CodeBlock`, `CopyButton`,
@@ -241,7 +226,7 @@ specialized primitives not listed here (for example `CodeBlock`, `CopyButton`,
 | Component                                                                       | Reach for this when…                                                                                                         |
 | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | [`Card`](frontend/src/components/v3/generic/Card/Card.tsx)                      | Default section container — tables, filters, forms, empty states all live in a Card.                                         |
-| [`Sheet`](frontend/src/components/v3/generic/Sheet/Sheet.tsx)                   | Panel for larger forms or workspaces; right is the usual side. Choose `size="form"`, `"wide"`, or `"workspace"` by content, using the [size examples](frontend/src/components/v3/generic/Sheet/Sheet.stories.tsx); other sides serve specific flows. |
+| [`Sheet`](frontend/src/components/v3/generic/Sheet/Sheet.tsx)                   | Panel for larger forms or workspaces; right is the usual side. Choose `size="form"`, `"wide"`, or `"workspace"` by content; other sides serve specific flows. |
 | [`Dialog`](frontend/src/components/v3/generic/Dialog/Dialog.tsx)                | Centered modal — **use for small create/edit forms** (1–2 fields, single confirmation prompt) and short interactive prompts. |
 | [`AlertDialog`](frontend/src/components/v3/generic/AlertDialog/AlertDialog.tsx) | Confirm an action (destructive included). Replaces `confirm()`.                                                              |
 | [`Popover`](frontend/src/components/v3/generic/Popover/Popover.tsx)             | Anchored floating panel — filters, pickers, contextual UI.                                                                   |
@@ -308,7 +293,7 @@ host component; don't override unless necessary.
 
 - **Page container** — `max-w-8xl` (88rem) centered, `bg-page`.
 - **Page header** — `PageHeader` with scope/product icon + underlined `h1` + description. Import it from `@app/components/v3` and set `scope` to `org`, `namespace`, `instance`, or the applicable `ProjectType`. See [`PageHeader.tsx`](frontend/src/components/v3/platform/PageHeader/PageHeader.tsx).
-- **Header boundary** — `PageHeader` owns the normal 40px bottom margin (`mb-10`). Do not repeat that margin at ordinary callers or add a parent row gap between the header and body. Keep independent card/section spacing in the body layout. Use `className` for genuine compact/responsive cases, such as `mb-6 md:mb-10` for Overview; see the header's spacing stories.
+- **Header boundary** — `PageHeader` owns the normal 40px bottom margin (`mb-10`). Do not repeat that margin at ordinary callers or add a parent row gap between the header and body. Keep independent card/section spacing in the body layout. Use `className` for genuine compact/responsive cases, such as `mb-6 md:mb-10` for Overview.
 - **Section** — one `Card` per logical section. Title + optional `DocumentationLinkBadge` in `CardHeader`; primary action in `CardAction` (top-right).
 - **Tables inside Cards** — filters and search sit in the `CardHeader` above the table; pagination sits in the `CardFooter` or bottom of `CardContent`. **Empty state** — when the table has no rows (and isn't loading), hide the `Table` entirely and render `Empty` in its place; never leave a column header floating above a blank body. Add `className="border"` to `Empty` whenever it's nested in a `Card`, `Sheet`, or `Dialog` so the dashed frame is visible against the parent surface (the component ships dashed-but-borderless on purpose for page-level use).
 - **Forms inside Sheets/Dialog** — create / edit flows open in a Sheet or Dialog, never inline, never as a full-page route. **Pick by form size:** small forms (1–2 fields, e.g. "Add domain", "Rename") go in a centered `Dialog`; large or multi-step forms (multiple fields, scrollable detail, file uploads, wizard steps) go in a right-side `Sheet`. When in doubt, default to Dialog — Sheet is for cases where Dialog feels cramped.
@@ -423,8 +408,7 @@ Pasteable prompt fragments for AI coding agents changing the remaining
 **Before generating UI for any component:**
 
 1. Find the export in the `components/v3` generic or platform barrel and read its source.
-2. If a sibling story exists, consult its examples and use-when guidance.
-3. Pick a supported variant by intent and current scope/product, not color preference.
+2. Pick a supported variant by intent and current scope/product, not color preference.
 
 **Adding a section to an existing page:**
 
@@ -476,18 +460,16 @@ Pasteable prompt fragments for AI coding agents changing the remaining
 
 **Refer to:**
 
-- [`Badge.stories.tsx`](frontend/src/components/v3/generic/Badge/Badge.stories.tsx) — canonical semantic reference for variant choice.
+- [`Badge.tsx`](frontend/src/components/v3/generic/Badge/Badge.tsx) — canonical semantic reference for variant choice.
 - §8 above for any user-visible copy.
 
 ## Appendix: Iteration Guide
 
-1. **Run Storybook**: `cd frontend && npm run storybook` (port 6006). Open
-   Badge, Button, Card, Table, Sheet first.
-2. **Tokens live in `index.css`**: `@theme` blocks and theme overrides. Never
+1. **Tokens live in `index.css`**: `@theme` blocks and theme overrides. Never
    introduce a hex that is not here.
-3. **Adding a variant**: extend the `cva()` block in the component and add
-   a story when appropriate. Match the existing variant family rather than
-   imposing a tint recipe on neutral, outline, or product variants.
-4. **Follow deprecations.** Don't reach for an API marked `@deprecated`; use
+2. **Adding a variant**: extend the `cva()` block in the component. Match the
+   existing variant family rather than imposing a tint recipe on neutral,
+   outline, or product variants.
+3. **Follow deprecations.** Don't reach for an API marked `@deprecated`; use
    the replacement it names.
-5. **Before merging**: `make reviewable-ui` (lint + type-check).
+4. **Before merging**: `make reviewable-ui` (lint + type-check).
