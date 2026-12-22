@@ -2,22 +2,14 @@ import { TConnectionAccessService } from "@app/domains/platform/app-connections/
 import {
   TGatewayConnectionService,
   TGatewayReadService,
-  TGatewayRoutingService,
+  TGatewayRoutingService
 } from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
-import {
-  TKmsDataKeyService,
-  TKmsKeyService,
-} from "@app/domains/platform/kms-core/ce/module";
+import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
 import { logger } from "@app/lib/logger";
-import {
-  QueueJobs,
-  QueueName,
-  TPkiDiscoveryRunScanPayload,
-  TQueueServiceFactory,
-} from "@app/queue/queue-service";
+import { QueueJobs, QueueName, TPkiDiscoveryRunScanPayload, TQueueServiceFactory } from "@app/queue/queue-service";
 import { TCertificateBodyDALFactory } from "@app/services/certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
@@ -27,10 +19,7 @@ import { TPkiCertificateInstallationCertDALFactory } from "./pki-certificate-ins
 import { TPkiCertificateInstallationDALFactory } from "./pki-certificate-installation-dal";
 import { TPkiDiscoveryConfigDALFactory } from "./pki-discovery-config-dal";
 import { executeHostScan } from "./pki-discovery-host-scan-fns";
-import {
-  getHostScanDefinition,
-  isHostDiscoveryType,
-} from "./pki-discovery-host-types";
+import { getHostScanDefinition, isHostDiscoveryType } from "./pki-discovery-host-types";
 import { TPkiDiscoveryInstallationDALFactory } from "./pki-discovery-installation-dal";
 import { rescanInstallation } from "./pki-discovery-rescan-fns";
 import { TRevocationAnnouncementDeps } from "./pki-discovery-revocation-fns";
@@ -52,12 +41,7 @@ type TPkiDiscoveryQueueFactoryDep = {
   kmsKeyService: TKmsKeyService;
   connectionAccessService: Pick<
     TConnectionAccessService,
-    | "findById"
-    | "findByIds"
-    | "reveal"
-    | "tryClaimJobSlot"
-    | "releaseJobSlot"
-    | "renewJobSlot"
+    "findById" | "findByIds" | "reveal" | "tryClaimJobSlot" | "releaseJobSlot" | "renewJobSlot"
   >;
   instanceConfigService: TInstanceConfigService;
   queueService: TQueueServiceFactory;
@@ -67,10 +51,7 @@ type TPkiDiscoveryQueueFactoryDep = {
     "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
   >;
   gatewayReadService: Pick<TGatewayReadService, "findGatewayById">;
-  gatewayRoutingService: Pick<
-    TGatewayRoutingService,
-    "resolveEffectiveGatewayId" | "selectGatewayFromPool"
-  >;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId" | "selectGatewayFromPool">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
 } & TRevocationAnnouncementDeps;
@@ -78,9 +59,7 @@ type TPkiDiscoveryQueueFactoryDep = {
 const SCAN_WORKER_CONCURRENCY = 3;
 const RESCAN_WORKER_CONCURRENCY = 3;
 
-export type TPkiDiscoveryQueueFactory = ReturnType<
-  typeof pkiDiscoveryQueueFactory
->;
+export type TPkiDiscoveryQueueFactory = ReturnType<typeof pkiDiscoveryQueueFactory>;
 
 export const pkiDiscoveryQueueFactory = ({
   pkiDiscoveryConfigDAL,
@@ -103,7 +82,7 @@ export const pkiDiscoveryQueueFactory = ({
   telemetryService,
   auditLogService,
   certificateAlertEventEmitter,
-  pkiAlertV2Queue,
+  pkiAlertV2Queue
 }: TPkiDiscoveryQueueFactoryDep) => {
   const scanDeps = {
     connectionAccessService,
@@ -124,7 +103,7 @@ export const pkiDiscoveryQueueFactory = ({
     telemetryService,
     auditLogService,
     certificateAlertEventEmitter,
-    pkiAlertV2Queue,
+    pkiAlertV2Queue
   };
 
   const startPkiDiscoveryScanQueue = () => {
@@ -133,72 +112,54 @@ export const pkiDiscoveryQueueFactory = ({
       async (job) => {
         try {
           if (job.name === QueueJobs.PkiDiscoveryRunScan) {
-            const { discoveryId, claimedAt: sentClaim } =
-              job.data as TPkiDiscoveryRunScanPayload;
-            const claimedAt =
-              typeof sentClaim === "string" ? new Date(sentClaim) : sentClaim;
+            const { discoveryId, claimedAt: sentClaim } = job.data as TPkiDiscoveryRunScanPayload;
+            const claimedAt = typeof sentClaim === "string" ? new Date(sentClaim) : sentClaim;
 
             // The scan was claimed on the primary, and a replica behind it may not have the job yet.
             const discoveryConfig = await pkiDiscoveryConfigDAL.findById(
               discoveryId,
-              pkiDiscoveryConfigDAL.primaryNode(),
+              pkiDiscoveryConfigDAL.primaryNode()
             );
             if (!discoveryConfig) {
               logger.warn(
                 { discoveryId },
-                `Discovery config was deleted before its scan started, skipping scan [discoveryId=${discoveryId}]`,
+                `Discovery config was deleted before its scan started, skipping scan [discoveryId=${discoveryId}]`
               );
               return;
             }
 
-            const discoveryType =
-              (discoveryConfig.discoveryType as PkiDiscoveryType) ||
-              PkiDiscoveryType.Network;
+            const discoveryType = (discoveryConfig.discoveryType as PkiDiscoveryType) || PkiDiscoveryType.Network;
 
             if (discoveryType === PkiDiscoveryType.Network) {
               await executeScan(discoveryId, scanDeps, claimedAt);
             } else if (isHostDiscoveryType(discoveryType)) {
-              await executeHostScan(
-                discoveryId,
-                getHostScanDefinition(discoveryType),
-                scanDeps,
-                claimedAt,
-              );
+              await executeHostScan(discoveryId, getHostScanDefinition(discoveryType), scanDeps, claimedAt);
             } else {
               // During a rolling deploy, a worker of this release can pick up a job type added in a later one. Without a
               // failed status the job would stay Pending and block the project's manual scans.
-              const error = new Error(
-                `Unsupported discovery type: ${discoveryType as string}`,
-              );
+              const error = new Error(`Unsupported discovery type: ${discoveryType as string}`);
               await failScanRun(discoveryId, { claimedAt }, error, scanDeps);
               throw error;
             }
           } else if (job.name === QueueJobs.PkiDiscoveryScheduledScan) {
-            const dueConfigs = await pkiDiscoveryConfigDAL.findDueForScan(
-              pkiDiscoveryConfigDAL.primaryNode(),
-            );
+            const dueConfigs = await pkiDiscoveryConfigDAL.findDueForScan(pkiDiscoveryConfigDAL.primaryNode());
 
-            for (const config of dueConfigs.filter(
-              (dueConfig) => !isScanInFlight(dueConfig),
-            )) {
+            for (const config of dueConfigs.filter((dueConfig) => !isScanInFlight(dueConfig))) {
               // eslint-disable-next-line no-await-in-loop
               await queueService.queue(
                 QueueName.PkiDiscoveryScan,
                 QueueJobs.PkiDiscoveryRunScan,
                 { discoveryId: config.id, claimedAt: null },
-                { jobId: `pki-discovery-scan-${config.id}` },
+                { jobId: `pki-discovery-scan-${config.id}` }
               );
             }
           }
         } catch (error) {
-          logger.error(
-            { error, jobName: job.name, jobId: job.id },
-            "PKI discovery queue job failed",
-          );
+          logger.error({ error, jobName: job.name, jobId: job.id }, "PKI discovery queue job failed");
           throw error;
         }
       },
-      { concurrency: SCAN_WORKER_CONCURRENCY },
+      { concurrency: SCAN_WORKER_CONCURRENCY }
     );
 
     queueService.start(
@@ -207,14 +168,11 @@ export const pkiDiscoveryQueueFactory = ({
         try {
           await rescanInstallation(job.data.installationId, scanDeps);
         } catch (error) {
-          logger.error(
-            { error, jobName: job.name, jobId: job.id },
-            "PKI installation rescan job failed",
-          );
+          logger.error({ error, jobName: job.name, jobId: job.id }, "PKI installation rescan job failed");
           throw error;
         }
       },
-      { concurrency: RESCAN_WORKER_CONCURRENCY },
+      { concurrency: RESCAN_WORKER_CONCURRENCY }
     );
 
     cronJob.register({
@@ -222,15 +180,10 @@ export const pkiDiscoveryQueueFactory = ({
       pattern: "0 2 * * *",
       runHashTtlS: 3 * 24 * 60 * 60,
       handler: async () => {
-        await queueService.queue(
-          QueueName.PkiDiscoveryScan,
-          QueueJobs.PkiDiscoveryScheduledScan,
-          undefined as never,
-          {
-            jobId: CronJobName.PkiDiscoveryScheduledScan,
-          },
-        );
-      },
+        await queueService.queue(QueueName.PkiDiscoveryScan, QueueJobs.PkiDiscoveryScheduledScan, undefined as never, {
+          jobId: CronJobName.PkiDiscoveryScheduledScan
+        });
+      }
     });
   };
 
@@ -243,15 +196,12 @@ export const pkiDiscoveryQueueFactory = ({
         jobId: `pki-installation-rescan-${installationId}-${Date.now()}`,
         attempts: 1,
         removeOnComplete: true,
-        removeOnFail: true,
-      },
+        removeOnFail: true
+      }
     );
   };
 
-  const queuePkiDiscoveryScan = async (
-    discoveryId: string,
-    claimedAt: Date,
-  ) => {
+  const queuePkiDiscoveryScan = async (discoveryId: string, claimedAt: Date) => {
     const jobId = `pki-discovery-scan-${discoveryId}-${Date.now()}`;
     await queueService.queue(
       QueueName.PkiDiscoveryScan,
@@ -261,14 +211,14 @@ export const pkiDiscoveryQueueFactory = ({
         jobId,
         attempts: 1,
         removeOnComplete: true,
-        removeOnFail: true,
-      },
+        removeOnFail: true
+      }
     );
   };
 
   return {
     startPkiDiscoveryScanQueue,
     queuePkiDiscoveryScan,
-    queueInstallationRescan,
+    queueInstallationRescan
   };
 };
