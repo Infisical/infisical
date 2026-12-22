@@ -56,6 +56,7 @@ const deployBot = () =>
     orgId: "org-1",
     projectId: null,
     hasDeleteProtection: false,
+    isDisabled: false,
     authMethod: null,
     createdAt: new Date(),
     updatedAt: new Date(),

@@ -4,6 +4,7 @@ import { ResourceMembershipRole, ResourceType } from "@app/db/schemas";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { Grant, TPermissionRule } from "@app/domains/platform/access-control/ce/module";
 import { TResourceRoles } from "@app/domains/platform/projects/ce/module";
+import { OauthScope } from "@app/lib/auth/oauth-scopes";
 
 export enum PkiResourcePermissionSub {
   CertificateAuthority = "certificate-authority",
@@ -79,8 +80,18 @@ export class PkiResourceRoles implements TResourceRoles<PkiResourcePermissionSet
 
   private readonly memberRules: TPkiResourceRule[];
 
+  readonly oauthScopeRules: NonNullable<TResourceRoles<PkiResourcePermissionSet>["oauthScopeRules"]>;
+
   constructor(readonly resourceType: TPkiManagedResourceType) {
     const subject = PKI_RESOURCE_PERMISSION_SUB[resourceType];
+    // Edit also covers signing an intermediate and using a CA or policy in a new profile, which the MCP tools do. No
+    // tool changes an existing item, and these tokens are refused outside the MCP endpoint.
+    this.oauthScopeRules = {
+      [OauthScope.CertificateManagerRead]: [{ subject, actions: [PkiResourcePermissionActions.Read] }],
+      [OauthScope.CertificateManagerWrite]: [
+        { subject, actions: [PkiResourcePermissionActions.Edit, PkiResourcePermissionActions.Delete] }
+      ]
+    };
     this.builtInRoles = new Map<string, TPkiResourceRule[]>([
       [ResourceMembershipRole.Operator, buildOperatorRules(subject)],
       [ResourceMembershipRole.Admin, buildAdminRules(resourceType)]

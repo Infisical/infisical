@@ -18,6 +18,7 @@ import {
   userPrincipal
 } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
 import { buildProjects } from "@app/domains/platform/projects/ce/testing/build-projects";
+import { OauthScope } from "@app/lib/auth/oauth-scopes";
 
 import {
   PKI_RESOURCE_PERMISSION_SUB,
@@ -184,6 +185,89 @@ describe("PkiResourcePermissionService", () => {
       canManageAccess: false,
       isProjectAdmin: false
     });
+  });
+
+  describe("MCP connections", () => {
+    const { Read, Edit, Delete, ManageAccess, ManageDeleteProtection } = PkiResourcePermissionActions;
+    const read = [OauthScope.CertificateManagerRead];
+    const readWrite = [OauthScope.CertificateManagerRead, OauthScope.CertificateManagerWrite];
+    const cases: {
+      holder: string;
+      productRole: ProjectMembershipRole;
+      role?: TPkiResourceRole;
+      scopes: OauthScope[];
+      allowed: PkiResourcePermissionActions[];
+    }[] = [
+      { holder: "Member with no role", productRole: ProjectMembershipRole.Member, scopes: read, allowed: [Read] },
+      { holder: "Member with no role", productRole: ProjectMembershipRole.Member, scopes: readWrite, allowed: [Read] },
+      {
+        holder: "Operator",
+        productRole: ProjectMembershipRole.Member,
+        role: ResourceMembershipRole.Operator,
+        scopes: readWrite,
+        allowed: [Read, Edit]
+      },
+      {
+        holder: "Admin",
+        productRole: ProjectMembershipRole.Member,
+        role: ResourceMembershipRole.Admin,
+        scopes: read,
+        allowed: [Read]
+      },
+      {
+        holder: "Admin",
+        productRole: ProjectMembershipRole.Member,
+        role: ResourceMembershipRole.Admin,
+        scopes: readWrite,
+        allowed: [Read, Edit, Delete]
+      },
+      {
+        holder: "Product Admin with no role",
+        productRole: ProjectMembershipRole.Admin,
+        scopes: readWrite,
+        allowed: [Read]
+      },
+      {
+        holder: "Admin",
+        productRole: ProjectMembershipRole.Admin,
+        role: ResourceMembershipRole.Admin,
+        scopes: [OauthScope.SecretsRead],
+        allowed: []
+      }
+    ];
+    const types: TPkiManagedResourceType[] = [
+      ResourceType.CertificateAuthority,
+      ResourceType.CertificatePolicy,
+      ResourceType.CertificateProfile
+    ];
+
+    test.each(types.flatMap((resourceType) => cases.map((entry) => ({ resourceType, ...entry }))))(
+      "$holder ($productRole) of a $resourceType keeps $allowed with $scopes",
+      async ({ resourceType, productRole, role, scopes, allowed }) => {
+        const { service, orgId, projectId, userId, addOrgRole, addProjectRole, addResourceGrant } = arrange();
+        const resourceId = randomUUID();
+        await addOrgRole({ userId });
+        await addProjectRole({ userId }, productRole);
+        if (role) await addResourceGrant({ actor: { userId }, resourceType, resourceId, role });
+
+        const permission = await service.getResourcePermission({
+          actor: actorContext({
+            principal: userPrincipal({ id: userId, oauth: { clientId: "mcp-client", scopes } }),
+            org: actorOrg({ id: orgId })
+          }),
+          projectId,
+          resourceType,
+          resourceId
+        });
+
+        const subject = PKI_RESOURCE_PERMISSION_SUB[resourceType];
+        expect(
+          [Read, Edit, Delete, ManageAccess, ManageDeleteProtection].filter((action) =>
+            permission.can({ action, subject })
+          )
+        ).toEqual(allowed);
+      }
+    );
   });
 
   test("reads an upper-case resource ID as the same resource", async () => {

@@ -766,9 +766,11 @@ export function CommitHistorySheet({
   scope,
   onToast,
   environment: environmentProp,
+  initialSearch = "",
   rollbackBlock
 }: Pick<OverlayHostProps, "onClose" | "scope" | "onToast"> & {
   environment?: { value: string; label: string };
+  initialSearch?: string;
   rollbackBlock?: string;
 }) {
   const adapter = useV4Adapter("secrets");
@@ -791,7 +793,7 @@ export function CommitHistorySheet({
     if (open) {
       setShown(environmentProp);
       setView({ name: "history" });
-      setSearch("");
+      setSearch(initialSearch);
       setAuthor(undefined);
       setCollapsed({});
       setFullState({});

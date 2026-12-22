@@ -588,5 +588,11 @@ export enum EventType {
   AGENT_VAULT_SESSION_LOG_SETTINGS_UPDATE = "agent-vault-session-log-settings-update",
   AGENT_VAULT_ALLOWED_APPS_UPDATE = "agent-vault-allowed-apps-update",
   PERMISSION_DENIED = "permission-denied",
-  UPDATE_AUDIT_LOG_SETTINGS = "update-audit-log-settings"
+  UPDATE_AUDIT_LOG_SETTINGS = "update-audit-log-settings",
+  EXPORT_AUDIT_LOGS = "export-audit-logs"
+}
+
+export enum AuditLogExportFormat {
+  Json = "json",
+  Csv = "csv"
 }

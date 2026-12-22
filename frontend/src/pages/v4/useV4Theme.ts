@@ -85,7 +85,11 @@ const useUrlOverride = () =>
 
 const useIsLiveOrg = () => {
   const { orgId } = useParams({ strict: false }) as { orgId?: string };
-  return Boolean(orgId) && orgId !== V4_DEMO_ORG_ID;
+  const isLiveRoute = useRouterState({
+    select: (state) =>
+      state.matches.some((match) => (match.context as { v4Mode?: string }).v4Mode === "live")
+  });
+  return (Boolean(orgId) && orgId !== V4_DEMO_ORG_ID) || isLiveRoute;
 };
 
 const useClearThemeOverride = () => {

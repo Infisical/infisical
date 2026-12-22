@@ -130,7 +130,6 @@ import { TDelegatedApprovalServiceFactory } from "@app/services/delegated-approv
 import { TExternalMigrationServiceFactory } from "@app/services/external-migration/external-migration-service";
 import { TFolderCommitServiceFactory } from "@app/services/folder-commit/folder-commit-service";
 import { TFolderPermissionServiceFactory } from "@app/services/folder-permission/folder-permission-service";
-import { TGitHubAppServiceFactory } from "@app/services/github-app/github-app-service";
 import { TGroupProjectServiceFactory } from "@app/services/group-project/group-project-service";
 import { THsmConnectorServiceFactory } from "@app/services/hsm-connector/hsm-connector-service";
 import { TIntegrationAuthServiceFactory } from "@app/services/integration-auth/integration-auth-service";
@@ -430,7 +429,6 @@ declare module "fastify" {
     secretReadActivity: TSecretReadActivityServiceFactory;
     auditReport: TAuditReportServiceFactory;
     gatewayRead: Pick<TGatewayReadService, "findGatewayForToken" | "findRelayForToken">;
-    gitHubApp: TGitHubAppServiceFactory;
     honeyTokenConfig: THoneyTokenConfigServiceFactory;
     honeyToken: THoneyTokenServiceFactory;
     proxiedService: TProxiedServiceServiceFactory;

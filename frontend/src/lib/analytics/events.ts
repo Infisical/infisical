@@ -332,7 +332,7 @@ export type V4SwitchedProperties = {
 };
 
 export type ThemePreferenceChangedProperties = {
-  source: "command-menu" | "navbar-toggle" | "profile-menu";
+  source: "command-menu" | "navbar-toggle" | "personal-settings" | "profile-menu";
   theme: "dark" | "light" | "system";
   resolvedTheme: "dark" | "light";
 };

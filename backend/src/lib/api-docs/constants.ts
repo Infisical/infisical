@@ -115,6 +115,8 @@ export const IDENTITIES = {
     organizationId: "The organization ID to which the identity belongs.",
     role: "The role of the identity. Possible values are 'no-access', 'member', and 'admin'.",
     hasDeleteProtection: "Prevents deletion of the identity when enabled.",
+    isDisabled:
+      "Whether to create the machine identity disabled. A disabled identity cannot log in with any auth method.",
     metadata: "An optional array of key-value pairs to attach to the identity."
   },
   UPDATE: {
@@ -123,6 +125,12 @@ export const IDENTITIES = {
     role: "The new role of the identity.",
     hasDeleteProtection: "Prevents deletion of the identity when enabled.",
     metadata: "An optional array of key-value pairs to attach to the identity."
+  },
+  UPDATE_STATUS: {
+    identityId: "The ID of the machine identity to disable or enable.",
+    projectId: "The ID of the project that owns the machine identity.",
+    isDisabled:
+      "Whether the machine identity is disabled. A disabled identity cannot log in with any auth method, and its existing access tokens are refused until it is enabled again."
   },
   DELETE: {
     identityId: "The ID of the machine identity to delete."
@@ -1800,6 +1808,15 @@ export const AUDIT_LOGS = {
     count: `How many audit logs match the filters. This is at most ${AUDIT_LOG_MATCH_COUNT_CAP_LABEL}.`,
     truncated: `Whether more than ${AUDIT_LOG_MATCH_COUNT_CAP_LABEL} audit logs match. When true, count is ${AUDIT_LOG_MATCH_COUNT_CAP_LABEL} and the exact total is higher.`
   },
+  FILE_EXPORT: {
+    format: "The file format for downloaded audit logs.",
+    eventMetadata:
+      "Filter by event metadata key=value pairs (comma-separated). Keys may only contain letters, numbers, and underscores.",
+    countHeader: "Number of audit log events included in the downloaded file.",
+    truncatedHeader: `Whether more than ${AUDIT_LOG_MATCH_COUNT_CAP_LABEL} events matched and the file was truncated to the newest ${AUDIT_LOG_MATCH_COUNT_CAP_LABEL}.`,
+    jsonFile: `JSON array of matching audit log entries, capped at ${AUDIT_LOG_MATCH_COUNT_CAP_LABEL} newest events.`,
+    csvFile: `CSV file of matching audit log entries with headers, capped at ${AUDIT_LOG_MATCH_COUNT_CAP_LABEL} newest events.`
+  },
   GENERATE_FILTER: {
     prompt: "The question about the audit logs, in plain English.",
     projectId:
@@ -2625,14 +2642,14 @@ export const CERTIFICATES = {
     deletedByActorName:
       "The name of the user or machine identity that deleted this certificate, as it was when they deleted it. For a certificate deleted before names were recorded, their current name, or null if they no longer exist.",
     deletedVia:
-      "How the deletion reached Infisical: the client that sent the request ('ui', 'api', 'terraform', 'cli', 'sdk', 'kubernetes-operator'), 'approval-request' when a deletion approval request was approved, or 'expired-certificate-cleanup'. The client is read from the request's User-Agent header. Null for certificates deleted before this was recorded.",
+      "How the deletion reached Infisical: the client that sent the request ('ui', 'api', 'terraform', 'cli', 'sdk', 'kubernetes-operator', 'mcp'), 'approval-request' when a deletion approval request was approved, or 'expired-certificate-cleanup'. The client is read from the request's User-Agent header, except 'mcp', which marks a change made through the MCP server. Null for certificates deleted before this was recorded.",
     revokedByActorType:
       "Who revoked this certificate: 'user' or 'identity', or 'platform' when Infisical revoked it on behalf of another system (see revokedVia). Null when the certificate isn't revoked or was revoked before this was recorded.",
     revokedByActorId: "The ID of the user or machine identity that revoked this certificate.",
     revokedByActorName:
       "The name of the user or machine identity that revoked this certificate, as it was when they revoked it.",
     revokedVia:
-      "How the revocation reached Infisical: the client that sent the request ('ui', 'api', 'terraform', 'cli', 'sdk', 'kubernetes-operator'), 'approval-request' when a revocation approval request was approved, 'microsoft-intune' for a revocation Intune asked for, 'certificate-authority' when the certificate authority had revoked it outside Infisical, or 'code-signing-cleanup' for a certificate issued for a code signing signer that never took it. The client is read from the request's User-Agent header. Null when the certificate isn't revoked or was revoked before this was recorded.",
+      "How the revocation reached Infisical: the client that sent the request ('ui', 'api', 'terraform', 'cli', 'sdk', 'kubernetes-operator', 'mcp'), 'approval-request' when a revocation approval request was approved, 'microsoft-intune' for a revocation Intune asked for, 'certificate-authority' when the certificate authority had revoked it outside Infisical, or 'code-signing-cleanup' for a certificate issued for a code signing signer that never took it. The client is read from the request's User-Agent header, except 'mcp', which marks a change made through the MCP server. Null when the certificate isn't revoked or was revoked before this was recorded.",
     renewedAt:
       "When the certificate that renewed this one was issued, or null if this certificate hasn't been renewed. See renewedByCertificateId for that certificate.",
     renewedByActorType:
@@ -2641,7 +2658,7 @@ export const CERTIFICATES = {
     renewedByActorName:
       "The name of the user or machine identity that renewed this certificate, as it was when they renewed it.",
     renewedVia:
-      "How the renewal reached Infisical: the client that sent the request ('ui', 'api', 'terraform', 'cli', 'sdk', 'kubernetes-operator'), 'approval-request' when a renewal approval request was approved, 'auto-renewal', or the enrollment protocol whose client renewed it ('est', 'scep', 'microsoft-autoenrollment'). Null when this certificate hasn't been renewed or was renewed before this was recorded."
+      "How the renewal reached Infisical: the client that sent the request ('ui', 'api', 'terraform', 'cli', 'sdk', 'kubernetes-operator', 'mcp'), 'approval-request' when a renewal approval request was approved, 'auto-renewal', or the enrollment protocol whose client renewed it ('est', 'scep', 'microsoft-autoenrollment'). Null when this certificate hasn't been renewed or was renewed before this was recorded."
   },
   GET_REQUEST: {
     applicationId:

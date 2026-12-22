@@ -9,7 +9,7 @@ import {
 
 import { buildAi } from "../../testing/build-ai";
 import { AI_JUDGE_DECISION_TOOL } from "./ai-judge";
-import { TAiRequestContext } from "./service";
+import { OrgAiAccess, TAiRequestContext } from "./service";
 
 vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() }
@@ -279,6 +279,107 @@ describe("AiService.generateStructuredOutput", () => {
     // Assert
     await expect(result).rejects.toBeInstanceOf(RuleViolationError);
     await expect(result).rejects.toThrow("The AI model request failed: Anthropic is down");
+  });
+});
+
+describe("AiService.getOrgAiAccess", () => {
+  test("should allow an actor with Connect and name the connection it checked", async () => {
+    // Setup
+    const { aiService, actor, connection, configure } = await arrange();
+    await configure();
+
+    // Action
+    const result = await aiService.getOrgAiAccess(actor);
+
+    // Assert
+    expect(result).toEqual({ access: OrgAiAccess.Allowed, connectionId: connection.id });
+  });
+
+  test("should report no access for an actor without Connect", async () => {
+    // Setup
+    const { aiService, actor, connection, configure } = await arrange({ canConnect: false });
+    await configure();
+
+    // Action
+    const result = await aiService.getOrgAiAccess(actor);
+
+    // Assert
+    expect(result).toEqual({ access: OrgAiAccess.NoAccess, connectionId: connection.id });
+  });
+
+  test("should report no model when the org has none", async () => {
+    // Setup
+    const { aiService, actor } = await arrange();
+
+    // Action
+    const result = await aiService.getOrgAiAccess(actor);
+
+    // Assert
+    expect(result).toEqual({ access: OrgAiAccess.NoModel });
+  });
+});
+
+describe("AiService.generateStructuredOutputForOrg", () => {
+  test("should return the model's answer through the checked connection", async () => {
+    // Setup
+    const { aiService, actor, aiModelClient, connection, configure } = await arrange({ canConnect: false });
+    await configure();
+    aiModelClient.respond(reply([{ type: "tool_use", id: "a", name: "set_color", input: { color: "red" } }]));
+
+    // Action
+    const result = await aiService.generateStructuredOutputForOrg({
+      orgId: actor.org.id,
+      connectionId: connection.id,
+      system: "system",
+      prompt: "prompt",
+      tool: structuredTool
+    });
+
+    // Assert
+    expect(result).toEqual({ color: "red" });
+    expect(aiModelClient.messages[0]).toMatchObject({ connectionId: connection.id });
+  });
+
+  test("should refuse when the org's connection is not the one checked for the caller", async () => {
+    // Setup
+    const { aiService, actor, aiModelClient, configure } = await arrange();
+    await configure();
+
+    // Action
+    const result = aiService.generateStructuredOutputForOrg({
+      orgId: actor.org.id,
+      connectionId: OTHER_ORG_ID,
+      system: "system",
+      prompt: "prompt",
+      tool: structuredTool
+    });
+
+    // Assert
+    await expect(result).rejects.toBeInstanceOf(RuleViolationError);
+    await expect(result).rejects.toThrow("Your organization's AI model changed. Start a new session to use AI.");
+    expect(aiModelClient.messages).toEqual([]);
+  });
+
+  test("should report a stopped request when the caller aborts", async () => {
+    // Setup
+    const { aiService, actor, aiModelClient, connection, configure } = await arrange();
+    await configure();
+    const controller = new AbortController();
+    controller.abort();
+    aiModelClient.respond(new Error("aborted"));
+
+    // Action
+    const result = aiService.generateStructuredOutputForOrg({
+      orgId: actor.org.id,
+      connectionId: connection.id,
+      system: "system",
+      prompt: "prompt",
+      tool: structuredTool,
+      signal: controller.signal
+    });
+
+    // Assert
+    await expect(result).rejects.toThrow("The request to the AI model was stopped.");
   });
 });
 

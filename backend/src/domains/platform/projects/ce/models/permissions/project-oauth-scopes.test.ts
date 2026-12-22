@@ -6,9 +6,15 @@ import { OauthScope } from "@app/lib/auth/oauth-scopes";
 import { narrowToProjectOauthScopes } from "./project-oauth-scopes";
 import {
   ProjectPermissionActions,
+  ProjectPermissionAppConnectionActions,
   ProjectPermissionAuditLogsActions,
+  ProjectPermissionCertificateActions,
+  ProjectPermissionCertificateAuthorityActions,
+  ProjectPermissionCertificatePolicyActions,
+  ProjectPermissionCertificateProfileActions,
   ProjectPermissionDynamicSecretActions,
   ProjectPermissionInsightsActions,
+  ProjectPermissionPkiSyncActions,
   ProjectPermissionSecretActions,
   ProjectPermissionSub
 } from "./project-permission-set";
@@ -296,6 +302,57 @@ describe("narrowToProjectOauthScopes", () => {
       ProjectPermissionDynamicSecretActions.DeleteRootCredential,
       ProjectPermissionDynamicSecretActions.Lease
     ]);
+  });
+
+  test("should let certificate-manager:read read certificates without private keys or changing any", () => {
+    // Action
+    const ability = createMongoAbility(
+      narrow([{ action: "manage", subject: "all" }], [OauthScope.CertificateManagerRead])
+    );
+
+    // Assert
+    expect(ability.can(ProjectPermissionCertificateActions.Read, ProjectPermissionSub.Certificates)).toBe(true);
+    expect(ability.can(ProjectPermissionCertificateActions.ReadPrivateKey, ProjectPermissionSub.Certificates)).toBe(
+      false
+    );
+    expect(ability.can(ProjectPermissionCertificateActions.Edit, ProjectPermissionSub.Certificates)).toBe(false);
+    expect(ability.can(ProjectPermissionCertificateActions.Delete, ProjectPermissionSub.Certificates)).toBe(false);
+    expect(
+      ability.can(ProjectPermissionCertificateProfileActions.IssueCert, ProjectPermissionSub.CertificateProfiles)
+    ).toBe(false);
+    expect(
+      ability.can(ProjectPermissionCertificateAuthorityActions.Create, ProjectPermissionSub.CertificateAuthorities)
+    ).toBe(false);
+  });
+
+  test("should let certificate-manager:write read private keys, issue, change, revoke, delete and set up", () => {
+    // Action
+    const ability = createMongoAbility(
+      narrow([{ action: "manage", subject: "all" }], [OauthScope.CertificateManagerWrite])
+    );
+
+    // Assert
+    expect(
+      ability.can(ProjectPermissionCertificateProfileActions.IssueCert, ProjectPermissionSub.CertificateProfiles)
+    ).toBe(true);
+    expect(ability.can(ProjectPermissionCertificateActions.Delete, ProjectPermissionSub.Certificates)).toBe(true);
+    expect(
+      ability.can(ProjectPermissionCertificateAuthorityActions.Create, ProjectPermissionSub.CertificateAuthorities)
+    ).toBe(true);
+    expect(ability.can(ProjectPermissionAppConnectionActions.Connect, ProjectPermissionSub.AppConnections)).toBe(true);
+    expect(
+      ability.can(ProjectPermissionCertificateAuthorityActions.Delete, ProjectPermissionSub.CertificateAuthorities)
+    ).toBe(true);
+    expect(ability.can(ProjectPermissionCertificateActions.ReadPrivateKey, ProjectPermissionSub.Certificates)).toBe(
+      true
+    );
+    expect(
+      ability.can(ProjectPermissionCertificateProfileActions.Delete, ProjectPermissionSub.CertificateProfiles)
+    ).toBe(true);
+    expect(
+      ability.can(ProjectPermissionCertificatePolicyActions.Delete, ProjectPermissionSub.CertificatePolicies)
+    ).toBe(true);
+    expect(ability.can(ProjectPermissionPkiSyncActions.Delete, ProjectPermissionSub.PkiSyncs)).toBe(true);
   });
 
   test("should deny everything for an empty scope list", () => {

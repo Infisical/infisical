@@ -50,8 +50,8 @@ export class ProjectResourcePermissionService implements TProjectResourcePermiss
   ): Promise<ProjectResourcePermission<TSet>> {
     const { principal } = actor;
     const holder = Actor.fromPrincipal(principal);
-    // No OAuth scope covers resource memberships, so delegated tokens get nothing here.
-    if (delegatedOauthScopesOf(principal)) return ProjectResourcePermission.none<TSet>();
+    const oauthScopes = delegatedOauthScopesOf(principal);
+    if (oauthScopes && !roles.oauthScopeRules) return ProjectResourcePermission.none<TSet>();
 
     const access = await this.projectPermissionService.findProjectAccess({ actor, projectId, type });
     // Non-members can still hold a role on a resource, but they must be in the org.
@@ -79,9 +79,11 @@ export class ProjectResourcePermissionService implements TProjectResourcePermiss
     );
     const project = hasActiveProjectRole ? (access?.project ?? null) : null;
     if (grants.hasMembership)
-      return ProjectResourcePermission.fromGrants<TSet>({ grants, roles, isProjectAdmin, project });
-    if (isProjectAdmin && project) return ProjectResourcePermission.implicitAdmin<TSet>({ roles, project });
-    if (project && roles.projectMemberRules) return ProjectResourcePermission.implicitMember<TSet>({ roles, project });
+      return ProjectResourcePermission.fromGrants<TSet>({ grants, roles, isProjectAdmin, project, oauthScopes });
+    if (isProjectAdmin && project)
+      return ProjectResourcePermission.implicitAdmin<TSet>({ roles, project, oauthScopes });
+    if (project && roles.projectMemberRules)
+      return ProjectResourcePermission.implicitMember<TSet>({ roles, project, oauthScopes });
     const last = resources[resources.length - 1];
     throw new PermissionDeniedError({
       message: notMemberMessage ?? `You are not a member of this ${last?.resourceType ?? "resource"}.`

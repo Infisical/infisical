@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { TCertificates } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { AWSRegion } from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { AuditLogInfo, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
@@ -191,6 +192,7 @@ export type TSignIntermediateDTO = {
       notBefore?: string;
       notAfter: string;
       maxPathLength: number;
+      readFrom?: ReadFrom;
       actor?: undefined;
     }
   | ({
@@ -214,6 +216,7 @@ export type TImportCertToCaDTO = {
       certificateChain: string;
       parentCaId?: string | undefined;
       crlRegenerationTrigger?: CaCrlRegenerationTrigger;
+      readFrom?: ReadFrom;
       actor?: undefined;
     }
   | ({
@@ -367,7 +370,7 @@ export type TGetCaSignerDTO = {
   kmsKeyService: TKmsKeyService;
   caKeySourceService: Pick<TCaKeySourceServiceFactory, "buildSigner">;
   signatureAlgorithm?: RsaHashedImportParams | EcKeyImportParams;
-  prefetched?: { kmsKeyId?: string };
+  prefetched?: TGetCaCredentialsDTO["prefetched"];
 };
 
 export type TGetCaCertChainsDTO = {
@@ -384,6 +387,7 @@ export type TGetCaCertChainDTO = {
   certificateAuthorityCertDAL: Pick<TCertificateAuthorityCertDALFactory, "findById">;
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
+  tx?: Knex;
 };
 
 export type TGetActiveCaCertificateDTO = {

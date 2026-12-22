@@ -35,23 +35,34 @@ export class ConnectionPermissions {
   ) {}
 
   /** Pass `orgPermission` when the caller already loaded the connection's org permission. */
-  async assert(
+  assert(
     action: TConnectionAction,
     connection: { id: string; orgId: string; projectId: string | null },
     actor: TActorContext,
     orgPermission?: OrgPermission
   ) {
-    if (connection.projectId) {
+    return this.assertInScope(action, connection, actor, orgPermission, connection.id);
+  }
+
+  /** Same check, but on connections in general in a scope instead of one connection. */
+  async assertInScope(
+    action: TConnectionAction,
+    scope: { orgId: string; projectId: string | null },
+    actor: TActorContext,
+    orgPermission?: OrgPermission,
+    connectionId?: string
+  ) {
+    if (scope.projectId) {
       const permission = await this.projectPermissionService.getProjectPermission({
         actor,
-        projectId: connection.projectId
+        projectId: scope.projectId
       });
-      permission.assert(projectConnectionCheck(action, connection.id));
+      permission.assert(projectConnectionCheck(action, connectionId));
       return;
     }
 
     const permission =
-      orgPermission ?? (await this.orgPermissionService.getOrgPermission({ actor, orgId: connection.orgId }));
-    permission.assert(orgConnectionCheck(action, connection.id));
+      orgPermission ?? (await this.orgPermissionService.getOrgPermission({ actor, orgId: scope.orgId }));
+    permission.assert(orgConnectionCheck(action, connectionId));
   }
 }

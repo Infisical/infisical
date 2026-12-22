@@ -27,6 +27,17 @@ describe("UntrustedData", () => {
     );
   });
 
+  test("should return the whole escaped JSON without truncating it", () => {
+    // Setup
+    const text = `<${"x".repeat(UntrustedData.MAX_TOOL_RESULT_LENGTH)}`;
+
+    // Action
+    const json = UntrustedData.of(text).toJson();
+
+    // Assert
+    expect(json).toBe(JSON.stringify(text).replace("<", "\\u003c"));
+  });
+
   test("should keep a tool result that fits and truncate one that doesn't", () => {
     // Setup
     const short = UntrustedData.of("ok");

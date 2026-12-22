@@ -55,6 +55,7 @@ const restoreIdentity = (orgId: string, projectId: string | null = null) =>
     orgId,
     projectId,
     hasDeleteProtection: false,
+    isDisabled: false,
     authMethod: null,
     createdAt: new Date(),
     updatedAt: new Date(),
