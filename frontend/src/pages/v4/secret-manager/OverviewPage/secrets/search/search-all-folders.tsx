@@ -70,7 +70,7 @@ type Hit = {
   metadata: Metadata[];
   tags: string[];
   valueHidden: boolean;
-  matched?: string;
+  match?: { label: string; detail: string };
 };
 type Results = { hits: Hit[]; total: number; limitNote?: string };
 
@@ -132,14 +132,24 @@ const secretHit = (
   secret: TDashboardProjectSecretsQuickSearch["secrets"][string][number],
   needle: string
 ): Hit => {
-  const tagMatch = secret.tags?.find((tag) => includesText(tag.slug, needle));
-  const metadataMatch = secret.secretMetadata?.some(
+  const tagMatches = (secret.tags ?? []).filter((tag) => includesText(tag.slug, needle));
+  const metadataMatches = (secret.secretMetadata ?? []).filter(
     (entry) => includesText(entry.key, needle) || includesText(entry.value ?? "", needle)
   );
-  let matched: string | undefined;
+  let match: Hit["match"];
   if (!includesText(secret.key, needle)) {
-    if (tagMatch) matched = `Matched tag ${tagMatch.slug}`;
-    else if (metadataMatch) matched = "Matched metadata";
+    if (tagMatches.length)
+      match = {
+        label: "Tag",
+        detail: `Matched tag ${tagMatches.map((tag) => tag.slug).join(", ")}`
+      };
+    else if (metadataMatches.length)
+      match = {
+        label: "Metadata",
+        detail: `Matched metadata ${metadataMatches
+          .map((entry) => `${entry.key}: ${entry.value || "empty"}`)
+          .join(", ")}`
+      };
   }
   return {
     id: `secret:${secret.id}`,
@@ -153,7 +163,7 @@ const secretHit = (
     })),
     tags: (secret.tags ?? []).map((tag) => tag.slug),
     valueHidden: secret.secretValueHidden,
-    matched
+    match
   };
 };
 
@@ -627,7 +637,20 @@ function ResultsTable({
           </RowLink>
         </span>
       ),
-      secondary: hits.some((hit) => hit.matched) ? (hit) => hit.matched : undefined
+      badges: (hit) =>
+        hit.match && (
+          <Tooltip content={hit.match.detail}>
+            <Badge
+              tone="outline"
+              size="sm"
+              tabIndex={0}
+              data-row-interactive
+              aria-label={hit.match.detail}
+            >
+              {hit.match.label}
+            </Badge>
+          </Tooltip>
+        )
     },
     {
       id: "location",
