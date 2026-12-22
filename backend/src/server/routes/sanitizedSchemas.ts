@@ -17,7 +17,7 @@ import {
   UsersSchema
 } from "@app/db/schemas";
 import { ProjectPermissionActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
-import { AwsHoneyTokenRowConfigSchema } from "@app/ee/services/honey-token/honey-token-types";
+import { HoneyTokenRowConfigSchema } from "@app/ee/services/honey-token/honey-token-types";
 import {
   SanitizedProxiedServiceBaseSchema,
   SanitizedProxiedServiceCredentialSchema
@@ -217,7 +217,8 @@ export const ProjectSpecificPrivilegePermissionSchema = z.object({
     .nativeEnum(ProjectPermissionActions)
     .describe("Describe what action an entity can take. Possible actions: create, edit, delete, and read")
     .array()
-    .min(1),
+    .min(1)
+    .max(500),
   subject: z
     .enum([ProjectPermissionSub.Secrets])
     .describe("The entity this permission pertains to. Possible options: secrets, environments"),
@@ -306,7 +307,8 @@ export const SanitizedHoneyTokenSchema = HoneyTokensSchema.pick({
   createdAt: true,
   updatedAt: true
 }).extend({
-  config: AwsHoneyTokenRowConfigSchema,
+  config: HoneyTokenRowConfigSchema,
+  lastCheckError: z.string().nullable().optional(),
   folderId: z.string().uuid(),
   environment: z.object({
     id: z.string(),
@@ -353,7 +355,8 @@ export const SanitizedProjectSchema = ProjectsSchema.pick({
   secretDetectionIgnoreValues: true,
   enforceEncryptedSecretManagerSecretMetadata: true,
   secretBlindIndexEnabled: true,
-  isLegacyAdditionalPrivilegesEnabled: true
+  isLegacyAdditionalPrivilegesEnabled: true,
+  defaultMembershipRole: true
 });
 
 export const SanitizedTagSchema = SecretTagsSchema.pick({

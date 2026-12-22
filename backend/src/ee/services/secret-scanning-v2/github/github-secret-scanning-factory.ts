@@ -1,6 +1,7 @@
 import { join } from "path";
 import { ProbotOctokit } from "probot";
 
+import { GitHubRadarClient, TGitHubRadarConnection } from "@app/domains/platform/app-connections/ce/module";
 import {
   SecretScanningDataSource,
   SecretScanningScanTrigger
@@ -15,6 +16,7 @@ import {
   TSecretScanningFactoryGetRealtimeScanReport,
   TSecretScanningFactoryGetDiffScanResourcePayload,
   TSecretScanningFactoryGetFullScanPath,
+  TSecretScanningFactoryGetResourceName,
   TSecretScanningFactoryGetScanReport,
   TSecretScanningFactoryInitialize,
   TSecretScanningFactoryListRawResources,
@@ -26,7 +28,6 @@ import {
 } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-types";
 import { BadRequestError } from "@app/lib/errors";
 import { BasicRepositoryRegex } from "@app/lib/regex";
-import { listGitHubRadarRepositories, TGitHubRadarConnection } from "@app/services/app-connection/github-radar";
 
 import {
   createPullRequestScanReport,
@@ -90,12 +91,39 @@ export const GitHubSecretScanningFactory = ({ instanceConfigService }: TSecretSc
   const listRawResources: TSecretScanningFactoryListRawResources<TGitHubDataSourceWithConnection> = async (
     dataSource
   ) => {
-    const repos = await listGitHubRadarRepositories(dataSource.connection, instanceConfigService);
+    const repos = await new GitHubRadarClient(dataSource.connection, instanceConfigService).listRepositories();
 
     return repos.map(({ id, full_name }) => ({
       name: full_name,
       externalId: id.toString()
     }));
+  };
+
+  const getResourceName: TSecretScanningFactoryGetResourceName<TGitHubDataSourceWithConnection> = async (
+    { connection },
+    externalId
+  ) => {
+    const { installationId } = connection.credentials;
+    const client = await getGitHubRadarInstallationOctokit(installationId, instanceConfigService);
+
+    try {
+      // GitHub serves a repository by its ID on this route, which its REST reference doesn't list.
+      const response = await client.request("GET /repositories/{repository_id}", { repository_id: externalId });
+      const repository = response.data as { full_name: string; name: string; owner: { login: string } };
+
+      // An installation token reads every public repository, so check this one is still in the installation.
+      // The client signs this route with the app's key, and GitHub returns 404 when no installation holds the repository.
+      const { data: installation } = await client.request("GET /repos/{owner}/{repo}/installation", {
+        owner: repository.owner.login,
+        repo: repository.name
+      });
+      if (String(installation.id) !== String(installationId)) return undefined;
+
+      return repository.full_name;
+    } catch (error) {
+      if ((error as { status?: number }).status === 404) return undefined;
+      throw error;
+    }
   };
 
   const getFullScanPath: TSecretScanningFactoryGetFullScanPath<TGitHubDataSourceWithConnection> = async ({
@@ -224,6 +252,7 @@ export const GitHubSecretScanningFactory = ({ instanceConfigService }: TSecretSc
     initialize,
     postInitialization,
     listRawResources,
+    getResourceName,
     getFullScanPath,
     getDiffScanResourcePayload,
     getDiffScanFindingsPayload,

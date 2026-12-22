@@ -19,6 +19,7 @@ output-options:
   user-templates:
     client.tmpl: clients/api/templates/client.tmpl
     client-with-responses.tmpl: clients/api/templates/client-with-responses.tmpl
+    request-bodies.tmpl: clients/api/templates/request-bodies.tmpl
   # Valid() on every enum type; nothing in the suite calls it.
   skip-enum-validate: true
   # Only what the suite calls. Add an id here when a test reaches for a new endpoint.
@@ -212,6 +213,10 @@ output-options:
     - createInternalCertificateAuthorityV1
     - getCertificateAuthorityQuotaV1
     - importCertificate
+    - createAgentVaultProxy
+    - agentVaultProxyHeartbeat
+    - revokeAgentVaultProxyAccess
+    - rotateAgentVaultProxyToken
     - listBillableOrganizations
     - getBillingUsageBreakdown
     - getBillingOverview
@@ -384,8 +389,10 @@ output-options:
     - deleteOrgMembership
     - deleteOrganizationGroupMembership
     - deleteOrganizationIdentityMembership
+    - deleteOrganizationMachineIdentity
     - deletePostgreSQLCredentialsRotation
     - deleteProject
+    - deleteProjectMachineIdentity
     - deleteProjectIdentityMembership
     - deleteProjectMembership
     - deleteProjectRole
@@ -395,9 +402,11 @@ output-options:
     - deleteSecretReminder
     - deleteSecretTag
     - deleteSharedSecret
+    - deleteTokenAuth
     - deleteTrustedIp
     - deleteUserFolderAccess
     - deleteWebhook
+    - enableEmailAuthForUser
     - enableOrgWideSecretValueTracking
     - enableProjectSecretBlindIndex
     - getAWSIAMUserSecretRotation
@@ -466,6 +475,7 @@ output-options:
     - listHoneyTokenEvents
     - listIdentityFolderAccess
     - listOrgIdentityMemberships
+    - countOrganizationAuditLogs
     - listOrganizationAuditLogs
     - listOrganizationProjects
     - listPostgreSQLCredentialsRotations
@@ -541,6 +551,7 @@ output-options:
     - updateSecretFoldersBatch
     - updateSecretImport
     - updateSecretTag
+    - updateTokenAuth
     - updateTrustedIp
     - updateUserFolderAccess
     - updateUserProjectAdditionalPrivilege
@@ -560,6 +571,56 @@ output-options:
     - patchScimUser
     - deleteScimUser
     - listScimGroups
+    - claimIacJob
+    - heartbeatIacJob
+    - getIacJobSource
+    - listIacJobVariables
+    - uploadIacJobPlan
+    - downloadIacJobPlan
+    - reportIacJobResult
+    - getIacJobState
+    - lockIacJobState
+    - unlockIacJobState
+    - appendIacJobLogs
+    - writeIacJobState
+    - receiveIacGitHubWebhook
+    - createGitHubIacAppConnection
+    - listGitHubIacRepositories
+    - listGitHubIacBranches
+    - getIacSettings
+    - updateIacSettings
+    - listIacStacks
+    - createIacStack
+    - getIacStack
+    - updateIacStack
+    - deleteIacStack
+    - lockIacState
+    - unlockIacState
+    - listIacVariables
+    - createIacVariable
+    - updateIacVariable
+    - deleteIacVariable
+    - listIacStackVariables
+    - createIacStackVariable
+    - updateIacStackVariable
+    - deleteIacStackVariable
+    - listIacRuns
+    - createIacRun
+    - getIacRun
+    - confirmIacRun
+    - discardIacRun
+    - cancelIacRun
+    - retryIacRun
+    - getIacRunLogs
+    - getIacRunPlan
+    - getIacState
+    - listIacStateVersions
+    - getIacStateVersion
+    - downloadIacStateVersion
+    - importIacState
+    - getIacVcsConnection
+    - saveIacVcsConnection
+    - deleteIacVcsConnection
     - getScimGroup
     - createScimGroup
     - replaceScimGroup
@@ -747,8 +808,23 @@ output-options:
     - getGithubOrgSyncConfig
     - listWorkflowIntegrations
     - getSlackInstallUrl
+    - getSlackReinstallUrl
+    - handleSlackOAuthCallback
+    - listSlackIntegrations
+    - getSlackIntegration
+    - updateSlackIntegration
+    - deleteSlackIntegration
+    - listSlackIntegrationChannels
+    - getSlackIntegrationAlertCount
     - listMicrosoftTeamsIntegrations
     - getMicrosoftTeamsClientId
+    - completeMicrosoftTeamsIntegration
+    - checkMicrosoftTeamsInstallationStatus
+    - listMicrosoftTeamsIntegrationTeams
+    - getProjectWorkflowIntegrationConfig
+    - updateProjectWorkflowIntegration
+    - deleteProjectWorkflowIntegration
+    - testAlertChannel
     - createAzureKeyVaultAppConnection
     - updateAzureKeyVaultAppConnection
     - createGcpAppConnection
@@ -990,6 +1066,11 @@ output-options:
     - updateAwsPcaCertificateAuthorityV1
     - getAwsAcmPublicCaCertificateAuthorityV1
     - updateAwsAcmPublicCaCertificateAuthorityV1
+    - createGcpCasCertificateAuthorityV1
+    - listGcpCasCertificateAuthoritiesV1
+    - getGcpCasCertificateAuthorityV1
+    - updateGcpCasCertificateAuthorityV1
+    - deleteGcpCasCertificateAuthorityV1
     - getAzureAdcsTemplates
     - createCaSigningConfig
     - installCaCertificateVenafi
@@ -1104,10 +1185,13 @@ output-options:
     - createProjectRoleV1
     - createUserProjectAdditionalPrivilege
     - updateOrganizationGroupMembership
+    - updateOrganizationIdentityMembership
     - updateProjectRoleV1
     - deleteProjectRoleV1
     - getIdentityProjectAdditionalPrivilege
     - getOrganizationGroupMembership
+    - getOrganizationIdentityMembershipById
+    - listOrganizationIdentityMemberships
     - getProjectRoleByIdV1
     - getProjectRoleBySlugV1
     - listAccessibleOrganizationsWithSubOrgs

@@ -1,24 +1,33 @@
 import { z } from "zod";
 
-import { ProjectType, SecretType, TSecretApprovalRequests } from "@app/db/schemas";
 import {
-  EventType,
-  filterableSecretEvents,
-  SecretApprovalEvent,
-  UserAgentType
-} from "@app/ee/services/audit-log/audit-log-types";
+  ProjectType,
+  SecretType,
+  TDynamicSecretLeases,
+  TDynamicSecrets,
+  TSecretApprovalRequests
+} from "@app/db/schemas";
+import { EventType, filterableSecretEvents, SecretApprovalEvent } from "@app/ee/services/audit-log/audit-log-types";
+import { DynamicSecretLeaseStatus } from "@app/ee/services/dynamic-secret-lease/dynamic-secret-lease-types";
+import { DynamicSecretUsernameTemplateSchema } from "@app/ee/services/dynamic-secret/dynamic-secret-fns";
+import { DynamicSecretStatus, TUpdateDynamicSecretDTO } from "@app/ee/services/dynamic-secret/dynamic-secret-types";
+import { DynamicSecretProviders, DynamicSecretProviderSchema } from "@app/ee/services/dynamic-secret/providers/models";
 import { STALE_SECRET_THRESHOLD_DAYS } from "@app/ee/services/insights/insights-fns";
+import { SECRET_READ_ACTIVITY_WINDOW_DAYS } from "@app/ee/services/secret-read-activity/secret-read-activity-fns";
 import { KeyStorePrefixes, KeyStoreTtls } from "@app/keystore/keystore";
 import { AUDIT_LOGS, ENVIRONMENTS, FOLDERS, PROJECTS, RAW_SECRETS, SECRET_IMPORTS } from "@app/lib/api-docs";
+import { ActorType } from "@app/lib/auth/actor-types";
+import { OauthScope } from "@app/lib/auth/oauth-scopes";
 import { AUDIT_LOG_SENSITIVE_VALUE } from "@app/lib/config/const";
 import { BadRequestError, ForbiddenRequestError } from "@app/lib/errors";
 import { canonicalizeSecretPath, getLastMidnightDateISO, prefixWithSlash, removeTrailingSlash } from "@app/lib/fn";
+import { ms } from "@app/lib/ms";
 import { isValidFolderName } from "@app/lib/validator";
 import { BaseSecretNameSchema, GenericResourceNameSchema, SecretNameSchema, slugSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { countReturnedSecrets, secretImportSearchSlot } from "@app/server/plugins/secrets-org-budget";
-import { OauthScope } from "@app/services/oauth-client/oauth-scope";
 import { SOFT_DELETE_GRACE_DAYS } from "@app/services/project-env/project-env-queue";
+import { ResourceMetadataNonEncryptionSchema } from "@app/services/resource-metadata/resource-metadata-schema";
 import {
   PersonalOverridesBehavior,
   SecretImportReferencesBehavior,
@@ -29,7 +38,12 @@ import { PostHogEventTypes, TSecretModifiedEvent } from "@app/services/telemetry
 import { ProjectIdSchema, TMcpToolContext } from "../mcp-tool-fns";
 
 // Lookups accept what the REST routes accept, so secrets and environments named before today's rules stay reachable.
-const EnvironmentSlugSchema = z.string().trim().min(1).max(255).describe("The environment slug, from list-projects.");
+const EnvironmentSlugSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(255)
+  .describe("The environment slug, from secrets-management.list-projects.");
 // BaseSecretNameSchema already bounds a key to its 500-character column.
 const SecretLookupNameSchema = BaseSecretNameSchema;
 const NewSecretNameSchema = SecretLookupNameSchema.pipe(SecretNameSchema);
@@ -38,8 +52,7 @@ const PathSchema = z
   .trim()
   .max(1024)
   .default("/")
-  .transform(prefixWithSlash)
-  .transform(removeTrailingSlash)
+  .transform(canonicalizeSecretPath)
   .describe(
     "The folder path. / is the root folder, which every environment has, and every other folder, such as /app/database, sits under it."
   );
@@ -65,6 +78,50 @@ const SecretLocationSchema = z.object({
   secretPath: PathSchema
 });
 
+const DynamicSecretNameSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(255)
+  .toLowerCase()
+  .describe("The dynamic secret's name, from secrets-management.list-dynamic-secrets.");
+const NewDynamicSecretNameSchema = slugSchema({ max: 64, field: "Name" });
+const DynamicSecretLeaseIdSchema = z
+  .string()
+  .trim()
+  .uuid()
+  .describe(
+    "The lease ID, from secrets-management.create-dynamic-secret-lease or secrets-management.list-dynamic-secret-leases."
+  );
+// The bounds the REST routes put on every dynamic secret and lease TTL. ms() returns undefined for a string it can't
+// read, which fails both comparisons, but throws on an empty one, so the length checks have to pass first.
+const TtlSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(32)
+  .pipe(
+    z.string().refine((ttl) => ms(ttl) >= ms("1m") && ms(ttl) <= ms("10y"), {
+      message: "Use a duration from 1m to 10y, such as 30m, 12h or 7d."
+    })
+  );
+// The REST routes take any number of entries, but limiting them there would refuse requests they accept today.
+const DynamicSecretMetadataSchema = ResourceMetadataNonEncryptionSchema.max(50, {
+  message: "A dynamic secret can have at most 50 metadata entries."
+});
+// Each provider takes different inputs. Typing them all here would add every provider's fields to every client's tool
+// list, so the type and inputs are checked against the provider's own schema instead.
+const DynamicSecretProviderInputSchema = z
+  .object({
+    type: z.nativeEnum(DynamicSecretProviders).describe("The kind of dynamic secret, such as sql-database or aws-iam."),
+    inputs: z
+      .record(z.unknown())
+      .describe(
+        "The provider's settings, such as a database's host, port and admin credentials. They are the provider's inputs in https://infisical.com/docs/api-reference/endpoints/dynamic-secrets/create, and a missing or invalid field is named in the error. To reach a private database through a gateway or gateway pool, set gatewayId or gatewayPoolId; ask the user for the ID."
+      )
+  })
+  .pipe(DynamicSecretProviderSchema);
+
 type TEnvironment = { id: string; name: string; slug: string; position: number };
 
 type TSecretImport = {
@@ -85,6 +142,54 @@ const $toSecretImportOutput = ({ id, importEnv, importPath, position, isReplicat
   position,
   isReplication: Boolean(isReplication)
 });
+
+// statusDetails is left out: when deletion fails it holds the provider's raw error text, which can carry connection
+// details, and secrets-management.list-dynamic-secrets is open to Describe Only connections. Only the list has metadata to return: the
+// create and update services don't load it.
+const $toDynamicSecretOutput = ({
+  id,
+  name,
+  type,
+  defaultTTL,
+  maxTTL,
+  usernameTemplate,
+  metadata,
+  status,
+  createdAt,
+  updatedAt
+}: Pick<
+  TDynamicSecrets,
+  "id" | "name" | "type" | "defaultTTL" | "maxTTL" | "usernameTemplate" | "status" | "createdAt" | "updatedAt"
+> & { metadata?: { key: string; value: string }[] }) => ({
+  id,
+  name,
+  provider: type,
+  defaultTTL,
+  maxTTL,
+  usernameTemplate,
+  metadata: metadata?.map(({ key, value }) => ({ key, value })),
+  status,
+  createdAt,
+  updatedAt
+});
+
+const $toDynamicSecretLeaseOutput = ({
+  id,
+  externalEntityId,
+  expireAt,
+  status,
+  statusDetails,
+  createdAt
+}: Pick<TDynamicSecretLeases, "id" | "externalEntityId" | "expireAt" | "status" | "statusDetails" | "createdAt">) => ({
+  id,
+  externalEntityId,
+  expireAt,
+  status,
+  statusDetails,
+  createdAt
+});
+
+const $leaseTtlForEvent = (expireAt: Date) => `${Math.round((new Date(expireAt).getTime() - Date.now()) / 1000)}s`;
 
 type TRawSecret = {
   id: string;
@@ -133,7 +238,7 @@ export const registerSecretManagerTools = ({
     version
   });
 
-  // The services behind list-projects and list-folders check membership but no ability, so the scopes never narrow
+  // The services behind secrets-management.list-projects and secrets-management.list-folders check membership but no ability, so the scopes never narrow
   // them. Without this a write-only connection could list what it was not allowed to see.
   const $assertCanSeeProjectContents = () => {
     if (!canReadSecretValues && !scopes.includes(OauthScope.SecretsDescribe)) {
@@ -154,7 +259,18 @@ export const registerSecretManagerTools = ({
     }
   };
 
-  // The product analytics event the tool's REST route sends, with MCP as the channel.
+  // The services look a dynamic secret up before checking the caller's permission, so without this a connection
+  // without Full Access could tell an existing name from a missing one by the error it gets back.
+  const $assertCanManageDynamicSecrets = () => {
+    if (!scopes.includes(OauthScope.SecretsWrite)) {
+      throw new ForbiddenRequestError({
+        message:
+          "This connection wasn't granted access to manage dynamic secrets and their leases. Reconnect and choose Full Access."
+      });
+    }
+  };
+
+  // The product analytics event the tool's REST route sends.
   const $sendSecretsEvent = (
     event: TSecretModifiedEvent["event"],
     { projectId, environmentSlug, secretPath }: z.output<typeof SecretLocationSchema>,
@@ -169,7 +285,6 @@ export const registerSecretManagerTools = ({
         projectId,
         environment: environmentSlug,
         secretPath,
-        channel: UserAgentType.REMOTE_MCP,
         ...auditLogInfo,
         actorType: req.actor.type
       }
@@ -236,8 +351,15 @@ export const registerSecretManagerTools = ({
     return environment.id;
   };
 
+  // The dynamic secret services look the project up again by this slug, so the tools record the project ID they return:
+  // if the slug moves to another project in between, the event names the project that was changed.
+  const $getProjectSlug = async (projectId: string) => {
+    const project = await server.services.projectManagement.getProject({ ...actor, filter: { projectId } });
+    return project.slug;
+  };
+
   registerTool(
-    "list-projects",
+    "secrets-management.list-projects",
     {
       description: "List the Secrets Management projects you can access, with their environments.",
       inputSchema: z.object({}),
@@ -262,7 +384,7 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
-    "create-project",
+    "secrets-management.create-project",
     {
       description: "Create a Secrets Management project with the default environments.",
       inputSchema: z.object({
@@ -308,7 +430,7 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
-    "create-environment",
+    "secrets-management.create-environment",
     {
       description: "Create an environment in a project.",
       inputSchema: z.object({
@@ -316,7 +438,7 @@ export const registerSecretManagerTools = ({
         name: EnvironmentNameSchema.describe(ENVIRONMENTS.CREATE.name),
         slug: NewEnvironmentSlugSchema.describe(ENVIRONMENTS.CREATE.slug),
         position: PositionSchema.optional().describe(
-          `${ENVIRONMENTS.CREATE.position} list-projects lists each project's environments in position order.`
+          `${ENVIRONMENTS.CREATE.position} secrets-management.list-projects lists each project's environments in position order.`
         )
       }),
       annotations: { readOnlyHint: false, destructiveHint: false }
@@ -351,17 +473,19 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
-    "update-environment",
+    "secrets-management.update-environment",
     {
       description:
         "Rename an environment, change its slug, or change its position. Anything that refers to the old slug, such as secret references and CLI commands, stops working.",
       inputSchema: z.object({
         projectId: ProjectIdSchema,
-        environmentSlug: EnvironmentSlugSchema.describe("The slug of the environment to update, from list-projects."),
+        environmentSlug: EnvironmentSlugSchema.describe(
+          "The slug of the environment to update, from secrets-management.list-projects."
+        ),
         name: EnvironmentNameSchema.optional().describe(ENVIRONMENTS.UPDATE.name),
         newEnvironmentSlug: NewEnvironmentSlugSchema.optional().describe(ENVIRONMENTS.UPDATE.slug),
         position: PositionSchema.optional().describe(
-          `${ENVIRONMENTS.UPDATE.position} list-projects lists each project's environments in position order.`
+          `${ENVIRONMENTS.UPDATE.position} secrets-management.list-projects lists each project's environments in position order.`
         )
       }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
@@ -404,12 +528,14 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
-    "delete-environment",
+    "secrets-management.delete-environment",
     {
       description: `Delete an environment with every folder and secret in it. It can be restored from the project's settings within ${SOFT_DELETE_GRACE_DAYS} days.`,
       inputSchema: z.object({
         projectId: ProjectIdSchema,
-        environmentSlug: EnvironmentSlugSchema.describe("The slug of the environment to delete, from list-projects.")
+        environmentSlug: EnvironmentSlugSchema.describe(
+          "The slug of the environment to delete, from secrets-management.list-projects."
+        )
       }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
     },
@@ -441,7 +567,7 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
-    "list-folders",
+    "secrets-management.list-folders",
     {
       description: "List the folders in a folder.",
       inputSchema: SecretLocationSchema.extend({
@@ -474,7 +600,7 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
-    "create-folder",
+    "secrets-management.create-folder",
     {
       description: "Create a folder.",
       inputSchema: SecretLocationSchema.extend({
@@ -527,7 +653,7 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
-    "list-secrets",
+    "secrets-management.list-secrets",
     {
       description: canReadSecretValues
         ? "List the secrets in a folder, with their values where you have permission to read them."
@@ -624,7 +750,7 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
-    "get-secret",
+    "secrets-management.get-secret",
     {
       description: canReadSecretValues
         ? "Get a secret by name, with its value if you have permission to read it."
@@ -694,7 +820,7 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
-    "create-secret",
+    "secrets-management.create-secret",
     {
       description: "Create a secret.",
       inputSchema: SecretLocationSchema.extend({
@@ -729,7 +855,7 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
-    "update-secret",
+    "secrets-management.update-secret",
     {
       description: "Modify an existing secret's key, value, or comment.",
       inputSchema: SecretLocationSchema.extend({
@@ -767,7 +893,7 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
-    "delete-secret",
+    "secrets-management.delete-secret",
     {
       description: "Delete a secret from one environment and folder.",
       inputSchema: SecretLocationSchema.extend({
@@ -815,7 +941,7 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
-    "list-secret-imports",
+    "secrets-management.list-secret-imports",
     {
       description:
         "List the secret imports in a folder. Each one brings the secrets of another folder, its source, into this folder.",
@@ -852,7 +978,7 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
-    "create-secret-import",
+    "secrets-management.create-secret-import",
     {
       description: "Import the secrets of another folder, the source, into a folder.",
       inputSchema: SecretLocationSchema.extend({
@@ -918,13 +1044,13 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
-    "update-secret-import",
+    "secrets-management.update-secret-import",
     {
       description: "Change a secret import's source, or its position among the folder's imports.",
       inputSchema: SecretLocationSchema.extend({
         secretPath: PathSchema.describe("The folder the secret import is in."),
         secretImportId: SecretImportIdSchema.describe(
-          "The ID of the secret import to update, from list-secret-imports."
+          "The ID of the secret import to update, from secrets-management.list-secret-imports."
         ),
         sourceEnvironmentSlug: EnvironmentSlugSchema.optional().describe(SECRET_IMPORTS.UPDATE.import.environment),
         sourceSecretPath: SourcePathSchema.optional().describe(SECRET_IMPORTS.UPDATE.import.path),
@@ -977,13 +1103,13 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
-    "delete-secret-import",
+    "secrets-management.delete-secret-import",
     {
       description: "Delete a secret import. The source folder and its secrets are not changed.",
       inputSchema: SecretLocationSchema.extend({
         secretPath: PathSchema.describe("The folder the secret import is in."),
         secretImportId: SecretImportIdSchema.describe(
-          "The ID of the secret import to delete, from list-secret-imports."
+          "The ID of the secret import to delete, from secrets-management.list-secret-imports."
         )
       }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
@@ -1024,10 +1150,511 @@ export const registerSecretManagerTools = ({
     }
   );
 
-  // The insights service refuses an organization whose plan lacks Secret Access Insights, saying so, so the tool needs
-  // no plan check of its own.
   registerTool(
-    "list-stale-secrets",
+    "secrets-management.list-dynamic-secrets",
+    {
+      description:
+        "List the dynamic secrets in a folder, with their provider and lease TTLs. A dynamic secret creates a new short-lived credential, such as a database user, each time a lease is created from it.",
+      inputSchema: SecretLocationSchema,
+      annotations: { readOnlyHint: true }
+    },
+    async ({ projectId, environmentSlug, secretPath }) => {
+      const { dynamicSecrets } = await server.services.dynamicSecret.listDynamicSecretsByEnv({
+        ...actor,
+        projectId,
+        environmentSlug,
+        path: secretPath
+      });
+
+      await server.services.auditLog.createAuditLog({
+        ...auditLogInfo,
+        projectId,
+        event: {
+          type: EventType.LIST_DYNAMIC_SECRETS,
+          metadata: { environment: environmentSlug, secretPath, projectId }
+        }
+      });
+
+      return dynamicSecrets.map((dynamicSecret) => $toDynamicSecretOutput(dynamicSecret));
+    }
+  );
+
+  registerTool(
+    "secrets-management.create-dynamic-secret",
+    {
+      description:
+        "Create a dynamic secret. Infisical stores the provider's admin credentials and uses them to create a new credential for each lease. Needs a plan that includes dynamic secrets.",
+      inputSchema: SecretLocationSchema.extend({
+        secretPath: PathSchema.describe("The folder to create the dynamic secret in."),
+        dynamicSecretName: NewDynamicSecretNameSchema.describe("The dynamic secret's name, such as postgres-readonly."),
+        provider: DynamicSecretProviderInputSchema.describe("The provider and its settings."),
+        defaultTTL: TtlSchema.describe("How long a lease lasts when it's created without a TTL, such as 1h."),
+        maxTTL: TtlSchema.optional().describe(
+          "The longest a lease can last from when it's created, renewals included, such as 24h. Without it, there's no limit."
+        ),
+        metadata: DynamicSecretMetadataSchema.optional().describe(
+          'Metadata as key and value pairs, such as [{"key": "team", "value": "platform"}]. A role can allow creating, changing or leasing only the dynamic secrets that have certain metadata.'
+        ),
+        usernameTemplate: DynamicSecretUsernameTemplateSchema.optional().describe(
+          "How each lease's username is built, such as {{randomUsername}} or {{identity.name}}-{{random 5}}. It can use randomUsername, unixTimestamp, identity.name, dynamicSecret.name, dynamicSecret.type and random N, and the helpers truncate, replace, uppercase and lowercase. Without it, usernames are random. Providers that don't create users ignore it."
+        )
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false }
+    },
+    async ({
+      projectId: requestedProjectId,
+      environmentSlug,
+      secretPath,
+      dynamicSecretName,
+      provider,
+      defaultTTL,
+      maxTTL,
+      metadata,
+      usernameTemplate
+    }) => {
+      $assertCanManageDynamicSecrets();
+      const { projectId, ...dynamicSecret } = await server.services.dynamicSecret.create({
+        ...actor,
+        projectSlug: await $getProjectSlug(requestedProjectId),
+        environmentSlug,
+        path: secretPath,
+        name: dynamicSecretName,
+        provider,
+        defaultTTL,
+        maxTTL,
+        metadata,
+        usernameTemplate
+      });
+
+      await server.services.auditLog.createAuditLog({
+        ...auditLogInfo,
+        projectId,
+        event: {
+          type: EventType.CREATE_DYNAMIC_SECRET,
+          metadata: {
+            dynamicSecretName: dynamicSecret.name,
+            dynamicSecretType: dynamicSecret.type,
+            dynamicSecretId: dynamicSecret.id,
+            defaultTTL: dynamicSecret.defaultTTL,
+            maxTTL: dynamicSecret.maxTTL,
+            gatewayV2Id: dynamicSecret.gatewayV2Id,
+            usernameTemplate: dynamicSecret.usernameTemplate,
+            environment: environmentSlug,
+            secretPath,
+            projectId
+          }
+        }
+      });
+
+      await sendEvent({
+        event: PostHogEventTypes.DynamicSecretCreated,
+        distinctId: getTelemetryDistinctId(req),
+        organizationId: req.actor.orgId,
+        properties: {
+          provider: dynamicSecret.type,
+          projectId,
+          environment: environmentSlug,
+          secretPath,
+          defaultTTL: `${ms(dynamicSecret.defaultTTL) / 1000}s`,
+          maxTTL: dynamicSecret.maxTTL ? `${ms(dynamicSecret.maxTTL) / 1000}s` : null,
+          hasGateway: Boolean(dynamicSecret.gatewayV2Id)
+        }
+      });
+
+      return $toDynamicSecretOutput(dynamicSecret);
+    }
+  );
+
+  registerTool(
+    "secrets-management.update-dynamic-secret",
+    {
+      description:
+        "Change a dynamic secret's name, TTLs, metadata, username template or provider settings. Only what you pass changes. Needs a plan that includes dynamic secrets.",
+      inputSchema: SecretLocationSchema.extend({
+        dynamicSecretName: DynamicSecretNameSchema,
+        newDynamicSecretName: NewDynamicSecretNameSchema.optional().describe("A new name for the dynamic secret."),
+        defaultTTL: TtlSchema.optional().describe(
+          "How long a lease lasts when it's created without a TTL, such as 1h."
+        ),
+        maxTTL: TtlSchema.nullable()
+          .optional()
+          .describe(
+            "The longest a lease can last from when it's created, renewals included, such as 24h. null removes the limit."
+          ),
+        metadata: DynamicSecretMetadataSchema.optional().describe(
+          'Replaces all of the dynamic secret\'s metadata, such as [{"key": "team", "value": "platform"}]. [] removes it. secrets-management.list-dynamic-secrets shows the current metadata.'
+        ),
+        usernameTemplate: DynamicSecretUsernameTemplateSchema.nullable()
+          .optional()
+          .describe(
+            "A new username template for leases created from now on, written as in secrets-management.create-dynamic-secret. null removes it, so usernames are random."
+          ),
+        inputs: z
+          .record(z.unknown())
+          .optional()
+          .describe(
+            'The provider settings to change, such as {"host": "db.internal"}. Settings you leave out keep their stored values, so the admin password doesn\'t need to be sent again.'
+          )
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
+    },
+    async ({
+      projectId: requestedProjectId,
+      environmentSlug,
+      secretPath,
+      dynamicSecretName,
+      newDynamicSecretName,
+      defaultTTL,
+      maxTTL,
+      metadata,
+      usernameTemplate,
+      inputs
+    }) => {
+      $assertCanManageDynamicSecrets();
+      const { dynamicSecret, updatedFields, projectId } = await server.services.dynamicSecret.updateByName({
+        ...actor,
+        projectSlug: await $getProjectSlug(requestedProjectId),
+        environmentSlug,
+        path: secretPath,
+        name: dynamicSecretName,
+        newName: newDynamicSecretName,
+        defaultTTL,
+        maxTTL,
+        metadata,
+        usernameTemplate,
+        // Partial: the service lays these over the stored inputs and checks the result with the provider's schema.
+        inputs: inputs as TUpdateDynamicSecretDTO["inputs"]
+      });
+
+      await server.services.auditLog.createAuditLog({
+        ...auditLogInfo,
+        projectId,
+        event: {
+          type: EventType.UPDATE_DYNAMIC_SECRET,
+          metadata: {
+            dynamicSecretName: dynamicSecret.name,
+            dynamicSecretType: dynamicSecret.type,
+            dynamicSecretId: dynamicSecret.id,
+            environment: environmentSlug,
+            secretPath,
+            projectId,
+            updatedFields
+          }
+        }
+      });
+
+      await sendEvent({
+        event: PostHogEventTypes.DynamicSecretUpdated,
+        distinctId: getTelemetryDistinctId(req),
+        organizationId: req.actor.orgId,
+        properties: { provider: dynamicSecret.type, projectId, environment: environmentSlug, secretPath }
+      });
+
+      return $toDynamicSecretOutput(dynamicSecret);
+    }
+  );
+
+  registerTool(
+    "secrets-management.delete-dynamic-secret",
+    {
+      description: `Delete a dynamic secret. Its leases are revoked first, so anything using their credentials loses access. While that runs in the background, the dynamic secret shows the status ${DynamicSecretStatus.Deleting}.`,
+      inputSchema: SecretLocationSchema.extend({
+        dynamicSecretName: DynamicSecretNameSchema,
+        isForced: z
+          .boolean()
+          .default(false)
+          .describe(
+            "Delete it without revoking its leases at the provider, for when the provider was changed outside Infisical. The users its leases created stay at the provider."
+          )
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
+    },
+    async ({ projectId: requestedProjectId, environmentSlug, secretPath, dynamicSecretName, isForced }) => {
+      $assertCanManageDynamicSecrets();
+      const { projectId, ...dynamicSecret } = await server.services.dynamicSecret.deleteByName({
+        ...actor,
+        projectSlug: await $getProjectSlug(requestedProjectId),
+        environmentSlug,
+        path: secretPath,
+        name: dynamicSecretName,
+        isForced
+      });
+
+      await server.services.auditLog.createAuditLog({
+        ...auditLogInfo,
+        projectId,
+        event: {
+          type: EventType.DELETE_DYNAMIC_SECRET,
+          metadata: {
+            dynamicSecretName: dynamicSecret.name,
+            dynamicSecretType: dynamicSecret.type,
+            dynamicSecretId: dynamicSecret.id,
+            environment: environmentSlug,
+            secretPath,
+            projectId
+          }
+        }
+      });
+
+      await sendEvent({
+        event: PostHogEventTypes.DynamicSecretDeleted,
+        distinctId: getTelemetryDistinctId(req),
+        organizationId: req.actor.orgId,
+        properties: { provider: dynamicSecret.type, projectId, environment: environmentSlug, secretPath, isForced }
+      });
+
+      return $toDynamicSecretOutput(dynamicSecret);
+    }
+  );
+
+  registerTool(
+    "secrets-management.create-dynamic-secret-lease",
+    {
+      description:
+        "Create a lease: a new short-lived credential, such as a database user and password, from a dynamic secret. The credential is returned only this once. It's revoked when the lease expires. Needs a plan that includes dynamic secrets.",
+      inputSchema: SecretLocationSchema.extend({
+        dynamicSecretName: DynamicSecretNameSchema,
+        ttl: TtlSchema.optional().describe(
+          "How long the lease lasts, such as 1h. Without it, the dynamic secret's default TTL applies."
+        ),
+        config: z
+          .object({
+            namespace: z
+              .string()
+              .trim()
+              .min(1)
+              .max(253)
+              .optional()
+              .describe(
+                "Kubernetes only: the namespace to create the lease in. Without it, the dynamic secret's first namespace is used."
+              ),
+            principals: z
+              .array(z.string().trim().min(1).max(255))
+              .min(1)
+              .max(50)
+              .optional()
+              .describe("SSH only, and required there: the principals the certificate is valid for.")
+          })
+          .optional()
+          .describe("Settings that only some providers take.")
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false }
+    },
+    async ({ projectId: requestedProjectId, environmentSlug, secretPath, dynamicSecretName, ttl, config }) => {
+      $assertCanManageDynamicSecrets();
+      const { lease, data, dynamicSecret, projectId } = await server.services.dynamicSecretLease.create({
+        ...actor,
+        projectSlug: await $getProjectSlug(requestedProjectId),
+        environmentSlug,
+        path: secretPath,
+        name: dynamicSecretName,
+        ttl,
+        config
+      });
+
+      await server.services.auditLog.createAuditLog({
+        ...auditLogInfo,
+        projectId,
+        event: {
+          type: EventType.CREATE_DYNAMIC_SECRET_LEASE,
+          metadata: {
+            dynamicSecretName: dynamicSecret.name,
+            dynamicSecretType: dynamicSecret.type,
+            dynamicSecretId: dynamicSecret.id,
+            projectId,
+            environment: environmentSlug,
+            secretPath,
+            leaseId: lease.id,
+            leaseExternalEntityId: lease.externalEntityId,
+            leaseExpireAt: lease.expireAt
+          }
+        }
+      });
+
+      await sendEvent({
+        event: PostHogEventTypes.DynamicSecretLeaseCreated,
+        distinctId: getTelemetryDistinctId(req),
+        organizationId: req.actor.orgId,
+        properties: {
+          provider: dynamicSecret.type,
+          projectId,
+          environment: environmentSlug,
+          secretPath,
+          dynamicSecretId: dynamicSecret.id,
+          ttl: $leaseTtlForEvent(lease.expireAt)
+        }
+      });
+
+      return { lease: $toDynamicSecretLeaseOutput(lease), credentials: data };
+    }
+  );
+
+  registerTool(
+    "secrets-management.list-dynamic-secret-leases",
+    {
+      description: "List a dynamic secret's leases, with when each expires. Their credentials aren't returned.",
+      inputSchema: SecretLocationSchema.extend({ dynamicSecretName: DynamicSecretNameSchema }),
+      annotations: { readOnlyHint: true }
+    },
+    async ({ projectId: requestedProjectId, environmentSlug, secretPath, dynamicSecretName }) => {
+      $assertCanManageDynamicSecrets();
+      const { leases, dynamicSecret, projectId } = await server.services.dynamicSecretLease.listLeases({
+        ...actor,
+        projectSlug: await $getProjectSlug(requestedProjectId),
+        environmentSlug,
+        path: secretPath,
+        name: dynamicSecretName
+      });
+
+      await server.services.auditLog.createAuditLog({
+        ...auditLogInfo,
+        projectId,
+        event: {
+          type: EventType.LIST_DYNAMIC_SECRET_LEASES,
+          metadata: {
+            dynamicSecretName: dynamicSecret.name,
+            dynamicSecretType: dynamicSecret.type,
+            dynamicSecretId: dynamicSecret.id,
+            environment: environmentSlug,
+            secretPath,
+            projectId,
+            leaseCount: leases.length
+          }
+        }
+      });
+
+      return leases.map((lease) => $toDynamicSecretLeaseOutput(lease));
+    }
+  );
+
+  registerTool(
+    "secrets-management.renew-dynamic-secret-lease",
+    {
+      description:
+        "Extend a lease by adding time to its current expiry. The new expiry can't go past the dynamic secret's max TTL, counted from when the lease was created. Needs a plan that includes dynamic secrets.",
+      inputSchema: SecretLocationSchema.extend({
+        leaseId: DynamicSecretLeaseIdSchema,
+        ttl: TtlSchema.optional().describe(
+          "How much time to add, such as 1h. Without it, the dynamic secret's default TTL is added."
+        )
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false }
+    },
+    async ({ projectId: requestedProjectId, environmentSlug, secretPath, leaseId, ttl }) => {
+      $assertCanManageDynamicSecrets();
+      const { lease, dynamicSecret, projectId } = await server.services.dynamicSecretLease.renewLease({
+        ...actor,
+        projectSlug: await $getProjectSlug(requestedProjectId),
+        environmentSlug,
+        path: secretPath,
+        leaseId,
+        ttl
+      });
+
+      await server.services.auditLog.createAuditLog({
+        ...auditLogInfo,
+        projectId,
+        event: {
+          type: EventType.RENEW_DYNAMIC_SECRET_LEASE,
+          metadata: {
+            dynamicSecretName: dynamicSecret.name,
+            dynamicSecretType: dynamicSecret.type,
+            dynamicSecretId: dynamicSecret.id,
+            leaseId: lease.id,
+            leaseExternalEntityId: lease.externalEntityId,
+            newLeaseExpireAt: lease.expireAt,
+            environment: environmentSlug,
+            secretPath,
+            projectId
+          }
+        }
+      });
+
+      await sendEvent({
+        event: PostHogEventTypes.DynamicSecretLeaseRenewed,
+        distinctId: getTelemetryDistinctId(req),
+        organizationId: req.actor.orgId,
+        properties: {
+          provider: dynamicSecret.type,
+          projectId,
+          environment: environmentSlug,
+          secretPath,
+          dynamicSecretId: dynamicSecret.id,
+          ttl: $leaseTtlForEvent(lease.expireAt)
+        }
+      });
+
+      return $toDynamicSecretLeaseOutput(lease);
+    }
+  );
+
+  registerTool(
+    "secrets-management.revoke-dynamic-secret-lease",
+    {
+      description: `Revoke a lease: the provider deletes its credential, so anything using it loses access. If the provider fails to delete it, the lease stays with the status ${DynamicSecretLeaseStatus.FailedDeletion} and the reason in statusDetails.`,
+      inputSchema: SecretLocationSchema.extend({
+        leaseId: DynamicSecretLeaseIdSchema,
+        isForced: z
+          .boolean()
+          .default(false)
+          .describe(
+            "Remove the lease even if revoking it at the provider fails, for when its credential was already removed there by hand."
+          )
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
+    },
+    async ({ projectId: requestedProjectId, environmentSlug, secretPath, leaseId, isForced }) => {
+      $assertCanManageDynamicSecrets();
+      const { lease, dynamicSecret, projectId } = await server.services.dynamicSecretLease.revokeLease({
+        ...actor,
+        projectSlug: await $getProjectSlug(requestedProjectId),
+        environmentSlug,
+        path: secretPath,
+        leaseId,
+        isForced
+      });
+
+      await server.services.auditLog.createAuditLog({
+        ...auditLogInfo,
+        projectId,
+        event: {
+          type: EventType.DELETE_DYNAMIC_SECRET_LEASE,
+          metadata: {
+            dynamicSecretName: dynamicSecret.name,
+            dynamicSecretType: dynamicSecret.type,
+            dynamicSecretId: dynamicSecret.id,
+            leaseId: lease.id,
+            leaseExternalEntityId: lease.externalEntityId,
+            leaseStatus: lease.status,
+            environment: environmentSlug,
+            secretPath,
+            projectId,
+            isForced
+          }
+        }
+      });
+
+      await sendEvent({
+        event: PostHogEventTypes.DynamicSecretLeaseRevoked,
+        distinctId: getTelemetryDistinctId(req),
+        organizationId: req.actor.orgId,
+        properties: {
+          provider: dynamicSecret.type,
+          projectId,
+          environment: environmentSlug,
+          secretPath,
+          dynamicSecretId: dynamicSecret.id
+        }
+      });
+
+      return $toDynamicSecretLeaseOutput(lease);
+    }
+  );
+
+  // The insights service refuses an organization whose plan lacks Secret Access Insights, saying so, so these tools need
+  // no plan check of their own.
+  registerTool(
+    "secrets-management.list-stale-secrets",
     {
       description: `List the secrets in a project that haven't changed in ${STALE_SECRET_THRESHOLD_DAYS} days, oldest first, so they can be rotated or removed. The list can be up to ${KeyStoreTtls.InsightsCacheInSeconds / 60} minutes old, so a secret changed in that time may still appear with its old change date; that doesn't mean the change failed. Needs a plan that includes Secret Access Insights.`,
       inputSchema: z.object({
@@ -1062,7 +1689,7 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
-    "list-audit-logs",
+    "secrets-management.list-audit-logs",
     {
       description:
         "List a Secrets Management project's audit logs, newest first: who did what, when, and from where. Covers the start of yesterday (UTC) until now unless you pass dates. Every call adds a View Audit Logs entry, so to read further pages pass the endDate this call returns, or newer entries shift the pages. Needs a plan that includes audit logs.",
@@ -1152,7 +1779,7 @@ export const registerSecretManagerTools = ({
       });
       if (project.type !== ProjectType.SecretManager) {
         throw new BadRequestError({
-          message: `Project ${projectId} isn't a Secrets Management project. list-audit-logs only reads the audit logs of Secrets Management projects, which list-projects returns.`
+          message: `Project ${projectId} isn't a Secrets Management project. secrets-management.list-audit-logs only reads the audit logs of Secrets Management projects, which secrets-management.list-projects returns.`
         });
       }
 
@@ -1212,6 +1839,222 @@ export const registerSecretManagerTools = ({
           userAgentType
         }))
       };
+    }
+  );
+
+  registerTool(
+    "secrets-management.list-rotations-and-reminders",
+    {
+      description:
+        "List what needs attention in a project: secret rotations and reminders due in the next 7 days or overdue, and rotations that failed. Needs a plan that includes Secret Access Insights.",
+      inputSchema: z.object({ projectId: ProjectIdSchema }),
+      annotations: { readOnlyHint: true }
+    },
+    async ({ projectId }) => {
+      const { upcomingRotations, failedRotations, upcomingReminders, overdueReminders } =
+        await server.services.insights.getSummary({ projectId }, req.actor);
+
+      await server.services.auditLog.createAuditLog({
+        ...auditLogInfo,
+        projectId,
+        event: { type: EventType.VIEW_INSIGHTS_SECRETS_MANAGEMENT_SUMMARY, metadata: { projectId } }
+      });
+
+      return { upcomingRotations, failedRotations, upcomingReminders, overdueReminders };
+    }
+  );
+
+  registerTool(
+    "secrets-management.get-secrets-calendar",
+    {
+      description:
+        "List the secret rotations and reminders a project has scheduled in one calendar month. Needs a plan that includes Secret Access Insights.",
+      inputSchema: z.object({
+        projectId: ProjectIdSchema,
+        month: z.number().int().min(1).max(12).describe("The month, from 1 for January to 12 for December."),
+        year: z.number().int().min(2000).max(2100).describe("The four-digit year.")
+      }),
+      annotations: { readOnlyHint: true }
+    },
+    async ({ projectId, month, year }) => {
+      const calendar = await server.services.insights.getCalendar({ projectId, month, year }, req.actor);
+
+      await server.services.auditLog.createAuditLog({
+        ...auditLogInfo,
+        projectId,
+        event: { type: EventType.VIEW_INSIGHTS_SECRETS_MANAGEMENT_CALENDAR, metadata: { projectId, month, year } }
+      });
+
+      return calendar;
+    }
+  );
+
+  registerTool(
+    "secrets-management.get-secret-access-volume",
+    {
+      description:
+        "Get how many times a project's secrets were read on each of the last 7 days, and by which users and machine identities. Needs a plan that includes Secret Access Insights.",
+      inputSchema: z.object({ projectId: ProjectIdSchema }),
+      annotations: { readOnlyHint: true }
+    },
+    async ({ projectId }) => {
+      const accessVolume = await server.services.insights.getAccessVolume({ projectId }, req.actor);
+
+      await server.services.auditLog.createAuditLog({
+        ...auditLogInfo,
+        projectId,
+        event: { type: EventType.VIEW_INSIGHTS_SECRETS_MANAGEMENT_ACCESS_VOLUME, metadata: { projectId } }
+      });
+
+      return accessVolume;
+    }
+  );
+
+  registerTool(
+    "secrets-management.get-auth-method-usage",
+    {
+      description:
+        "Get how many times each authentication method was used to read a project's secrets. Needs a plan that includes Secret Access Insights.",
+      inputSchema: z.object({
+        projectId: ProjectIdSchema,
+        days: z.number().int().min(1).max(90).default(30).describe("How many days back to count.")
+      }),
+      annotations: { readOnlyHint: true }
+    },
+    async ({ projectId, days }) => {
+      const authMethods = await server.services.insights.getAuthMethodDistribution({ projectId, days }, req.actor);
+
+      await server.services.auditLog.createAuditLog({
+        ...auditLogInfo,
+        projectId,
+        event: { type: EventType.VIEW_INSIGHTS_AUTH_METHODS, metadata: { projectId, days } }
+      });
+
+      return authMethods;
+    }
+  );
+
+  registerTool(
+    "secrets-management.list-duplicate-secrets",
+    {
+      description:
+        "List the groups of secrets in a project that hold the same value, so the copies can be replaced with one shared secret. Returns no groups while secretBlindIndexEnabled is false. Needs a plan that includes Secret Access Insights.",
+      inputSchema: z.object({ projectId: ProjectIdSchema }),
+      annotations: { readOnlyHint: true }
+    },
+    async ({ projectId }) => {
+      const { result } = await server.services.insights.getSecretsDuplication({ projectId }, req.actor);
+
+      await server.services.auditLog.createAuditLog({
+        ...auditLogInfo,
+        projectId,
+        event: { type: EventType.VIEW_INSIGHTS_SECRETS_DUPLICATION, metadata: { projectId } }
+      });
+
+      return result;
+    }
+  );
+
+  registerTool(
+    "secrets-management.list-unused-access",
+    {
+      description: `List the users and machine identities in a project that can read secrets they haven't read in the last ${SECRET_READ_ACTIVITY_WINDOW_DAYS} days, those with the most such secrets first, so their access can be reduced. Project admins are left out. The list is recomputed at most once every ${KeyStoreTtls.InsightsUnusedAccessCacheInSeconds / 3600} hours and is empty until unusedAccessFrom. Needs a plan that includes Secret Access Insights.`,
+      inputSchema: z.object({
+        projectId: ProjectIdSchema,
+        offset: z.number().int().min(0).max(10_000).default(0).describe("How many users and identities to skip."),
+        limit: z.number().int().min(1).max(100).default(20).describe("How many users and identities to return."),
+        search: z.string().trim().max(255).optional().describe("Only return users and identities whose name matches.")
+      }),
+      annotations: { readOnlyHint: true }
+    },
+    async ({ projectId, offset, limit, search }) => {
+      const { result } = await server.services.secretReadActivity.listUnusedAccess(
+        { projectId, offset, limit, search },
+        req.actor
+      );
+
+      await server.services.auditLog.createAuditLog({
+        ...auditLogInfo,
+        projectId,
+        event: { type: EventType.VIEW_INSIGHTS_SECRETS_MANAGEMENT_UNUSED_ACCESS, metadata: { projectId } }
+      });
+
+      return result;
+    }
+  );
+
+  registerTool(
+    "secrets-management.list-unused-access-secrets",
+    {
+      description: `List the secrets one user or machine identity can read but hasn't read in the last ${SECRET_READ_ACTIVITY_WINDOW_DAYS} days. Returns at most 200 secrets, and only those you can see. Needs a plan that includes Secret Access Insights.`,
+      inputSchema: z.object({
+        projectId: ProjectIdSchema,
+        actorType: z
+          .enum([ActorType.USER, ActorType.IDENTITY])
+          .describe(
+            "Whether the ID belongs to a user or a machine identity, from secrets-management.list-unused-access."
+          ),
+        actorId: z
+          .string()
+          .uuid()
+          .describe("The user or machine identity ID, from secrets-management.list-unused-access.")
+      }),
+      annotations: { readOnlyHint: true }
+    },
+    async ({ projectId, actorType, actorId }) => {
+      const { result } = await server.services.secretReadActivity.getUnusedAccessActor(
+        { projectId, actorType, actorId },
+        req.actor
+      );
+
+      await server.services.auditLog.createAuditLog({
+        ...auditLogInfo,
+        projectId,
+        event: {
+          type: EventType.VIEW_INSIGHTS_SECRETS_MANAGEMENT_UNUSED_ACCESS,
+          metadata: { projectId, principalType: actorType, principalId: actorId, principalName: result.actor.name }
+        }
+      });
+
+      return result;
+    }
+  );
+
+  registerTool(
+    "secrets-management.get-secret-read-activity",
+    {
+      description:
+        "List the users and machine identities that can read a secret's value, with when each last read it and whether that counts as unused access. Needs a plan that includes Secret Access Insights.",
+      inputSchema: SecretLocationSchema.extend({
+        secretName: SecretLookupNameSchema.describe(RAW_SECRETS.GET.secretName)
+      }),
+      annotations: { readOnlyHint: true }
+    },
+    async ({ projectId, environmentSlug, secretPath, secretName }) =>
+      server.services.secretReadActivity.getSecretReadActivity(
+        { projectId, environment: environmentSlug, secretPath, secretName },
+        req.actor
+      )
+  );
+
+  registerTool(
+    "secrets-management.get-project-counts",
+    {
+      description:
+        "Count the secrets, folders, dynamic secrets, secret rotations and honey tokens in a project. Needs a plan that includes Secret Access Insights.",
+      inputSchema: z.object({ projectId: ProjectIdSchema }),
+      annotations: { readOnlyHint: true }
+    },
+    async ({ projectId }) => {
+      const counts = await server.services.insights.getCounts({ projectId }, req.actor);
+
+      await server.services.auditLog.createAuditLog({
+        ...auditLogInfo,
+        projectId,
+        event: { type: EventType.VIEW_INSIGHTS_SECRETS_MANAGEMENT_COUNTS, metadata: { projectId } }
+      });
+
+      return counts;
     }
   );
 };

@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@app/config/request";
 import { ApiErrorTypes } from "@app/hooks/api/types";
 
+import { alertKeys } from "../alerts/queries";
 import { certificateProfileKeys } from "../certificateProfiles/queries";
 import { projectKeys } from "../projects";
 import { CaRenewalStatus, CaType } from "./enums";
@@ -10,8 +11,6 @@ import { caKeys } from "./queries";
 import {
   TCaCrossSignedCertificate,
   TCreateCertificateAuthorityDTO,
-  TCreateCertificateDTO,
-  TCreateCertificateResponse,
   TCreateCertificateV3DTO,
   TCreateCertificateV3Response,
   TDeleteCaCrossSignedCertificateDTO,
@@ -112,6 +111,8 @@ export const useDeleteCa = () => {
       queryClient.invalidateQueries({
         queryKey: caKeys.getCaQuota()
       });
+      // Deleting a CA can delete CA alerts, so the alert list may be stale.
+      queryClient.invalidateQueries({ queryKey: alertKeys.all });
     }
   });
 };
@@ -193,25 +194,6 @@ export const useDeleteCaCrossSignedCert = () => {
     },
     onSuccess: (_, { caId }) => {
       queryClient.invalidateQueries({ queryKey: caKeys.getCaCrossSignedCert(caId) });
-    }
-  });
-};
-
-// TODO: DEPRECATE
-export const useCreateCertificate = () => {
-  const queryClient = useQueryClient();
-  return useMutation<TCreateCertificateResponse, object, TCreateCertificateDTO>({
-    mutationFn: async (body) => {
-      const { data } = await apiRequest.post<TCreateCertificateResponse>(
-        "/api/v1/pki/certificates/issue-certificate",
-        body
-      );
-      return data;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({
-        queryKey: projectKeys.allProjectCertificates()
-      });
     }
   });
 };

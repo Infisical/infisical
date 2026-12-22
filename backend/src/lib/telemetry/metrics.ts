@@ -718,6 +718,69 @@ export const recordSecretReadSizeMetric = (params: {
   secretReadEstimateErrorHistogram.record(Math.max(0, params.secretCount - params.estimate), attributes);
 };
 
+const MIB = 1024 * 1024;
+const SECRET_READ_BYTES_BUCKET_BOUNDARIES = [
+  16 * 1024,
+  128 * 1024,
+  MIB,
+  4 * MIB,
+  8 * MIB,
+  16 * MIB,
+  32 * MIB,
+  64 * MIB,
+  128 * MIB,
+  256 * MIB,
+  512 * MIB
+];
+
+export const secretReadBytesHistogram = infisicalCoreMeter.createHistogram("infisical.secret.read.bytes", {
+  description:
+    "Size of the secrets a request to list secrets returned, serialized and before compression, recorded once per request.",
+  unit: "By",
+  advice: { explicitBucketBoundaries: SECRET_READ_BYTES_BUCKET_BOUNDARIES }
+});
+
+export const secretReadLargeResponseCounter = infisicalCoreMeter.createCounter(
+  "infisical.secret.read.large_response.count",
+  {
+    description: "Requests to list secrets whose response was larger than SECRET_READ_LARGE_RESPONSE_BYTES.",
+    unit: "{request}"
+  }
+);
+
+export const recordSecretReadBytesMetric = (params: {
+  bytes: number;
+  cacheResult: SecretCacheAccessResult;
+  isLarge: boolean;
+}) => {
+  if (!isTelemetryEnabled()) return;
+  const attributes = { "cache.result": params.cacheResult };
+  secretReadBytesHistogram.record(params.bytes, attributes);
+  if (params.isLarge) secretReadLargeResponseCounter.add(1, attributes);
+};
+
+export enum SecretSizeLimit {
+  Value = "value",
+  Folder = "folder"
+}
+
+export const secretSizeLimitExceededCounter = infisicalCoreMeter.createCounter(
+  "infisical.secret.size_limit.exceeded.count",
+  {
+    description:
+      "Secret writes a size limit refused, or would have refused while SECRET_SIZE_LIMIT_MODE only observes, by limit and outcome.",
+    unit: "{write}"
+  }
+);
+
+export const recordSecretSizeLimitExceededMetric = (params: {
+  limit: SecretSizeLimit;
+  outcome: SecretRateLimitOutcome;
+}) => {
+  if (!isTelemetryEnabled()) return;
+  secretSizeLimitExceededCounter.add(1, { "size_limit.name": params.limit, outcome: params.outcome });
+};
+
 // -- Authentication latency (InfisicalCore meter) ---------------------------------------------------
 export const authAttemptDurationHistogram = infisicalCoreMeter.createHistogram("infisical.auth.attempt.duration", {
   description:
@@ -739,6 +802,26 @@ export const recordAuthAttemptMetric = (params: {
   };
   if (params.error !== undefined) attributes["error.type"] = classifyError(params.error);
   authAttemptDurationHistogram.record((performance.now() - params.startTime) / 1000, attributes);
+};
+
+// A user sign-in attempt. The counter carries who signed in and from where, so the caller decides whether it is
+// recorded; the duration histogram checks the telemetry setting itself.
+export const recordUserSignInAttempt = ({
+  countAttempt,
+  attributes,
+  ...attempt
+}: Parameters<typeof recordAuthAttemptMetric>[0] & {
+  countAttempt: boolean | undefined;
+  attributes: Record<string, string | undefined>;
+}) => {
+  if (countAttempt) {
+    authAttemptCounter.add(1, {
+      ...attributes,
+      "infisical.auth.method": attempt.method,
+      "infisical.auth.result": attempt.result
+    });
+  }
+  recordAuthAttemptMetric(attempt);
 };
 
 // Machine identity access token renewals. Distinct from the auth.attempt series (initial login).
@@ -1135,7 +1218,8 @@ export const recordEventOutboxRejectedMetric = (params: { eventType: string; rea
 
 export enum ProductAnalyticsDropReason {
   Retention = "retention",
-  Unparseable = "unparseable"
+  Unparseable = "unparseable",
+  Rejected = "rejected"
 }
 
 export const productAnalyticsPublishedCounter = infisicalCoreMeter.createCounter(

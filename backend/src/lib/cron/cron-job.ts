@@ -10,6 +10,7 @@ import { ExecutionError, Redlock, ResourceLockedError } from "@app/lib/red-lock"
 
 export const CronJobName = {
   HealthAlert: "health-alert",
+  IacLeaseExpiry: "iac-lease-expiry",
   KmsRootKeyCleanup: "kms-root-key-cleanup",
   DailyReminders: "daily-reminders",
   DailyResourceCleanup: "daily-resource-cleanup",
@@ -33,12 +34,15 @@ export const CronJobName = {
   TelemetryInstanceStats: "telemetry-instance-stats",
   TelemetryAggregatedEvents: "telemetry-aggregated-events",
   TelemetryPkiOrgUsage: "telemetry-pki-org-usage",
+  TelemetryPamOrgUsage: "telemetry-pam-org-usage",
+  TelemetryGatewayOrgUsage: "telemetry-gateway-org-usage",
   DigiCertOrderPolling: "digicert-order-polling",
   ProjectEnvHardDelete: "project-env-hard-delete",
   ProjectHardDelete: "project-hard-delete",
   DigiCertRevocationSync: "digicert-revocation-sync",
   ScepIntuneRevocationSync: "scep-intune-revocation-sync",
   GoDaddyOrderPolling: "godaddy-order-polling",
+  ZeroSslOrderPolling: "zerossl-order-polling",
   CaCrlRotation: "ca-crl-rotation",
   SignerDailyAutoRenewal: "signer-daily-auto-renewal",
   SignerIssuancePolling: "signer-issuance-polling",
@@ -47,6 +51,7 @@ export const CronJobName = {
   AuditLogStreamOutboxCleanup: "audit-log-stream-outbox-cleanup",
   LicenseUsageFlush: "license-usage-flush",
   OrgAccessReconcileSweep: "org-access-reconcile-sweep",
+  GroupExitCleanupSweep: "group-exit-cleanup-sweep",
   PamCredentialRotationQueueRotations: "pam-credential-rotation-queue-rotations",
   PamHeartbeatQueueChecks: "pam-heartbeat-queue-checks",
   MonthlyNativeIntegrationDeprecationNotice: "monthly-native-integration-deprecation-notice",
@@ -55,7 +60,9 @@ export const CronJobName = {
   SecretScanningStuckScanReaper: "secret-scanning-stuck-scan-reaper",
   InstanceUpdateCheck: "instance-update-check",
   SecretReadActivityFlush: "secret-read-activity-flush",
-  SecretReadActivityPrune: "secret-read-activity-prune"
+  SecretReadActivityPrune: "secret-read-activity-prune",
+  HoneyTokenOpenAIPoll: "honey-token-openai-poll",
+  CertificateRequestPartitionMaintenance: "certificate-request-partition-maintenance"
 } as const;
 
 const JITTER_INTERVAL_FRACTION = 0.25; // keep below ~0.48 so 30s retry fits before next 1-min fire

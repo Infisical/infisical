@@ -4,6 +4,9 @@ import { join } from "path";
 
 import { ProjectType, TSecretScanningDataSourcesInsert } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import { AlertPrincipalType, TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
+import { TConnectionAccessService, TAppConnection } from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -66,13 +69,8 @@ import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, ConflictError, DatabaseError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
+import { isBadRequestError } from "@app/lib/errors/guards";
 import { logger } from "@app/lib/logger";
-import { TAlertServiceFactory } from "@app/services/alert/alert-service";
-import { AlertPrincipalType } from "@app/services/alert/alert-types";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { decryptAppConnection } from "@app/services/app-connection/app-connection-fns";
-import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
-import { TAppConnection } from "@app/services/app-connection/app-connection-types";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 
 import { bitbucketSecretScanningService } from "./bitbucket/bitbucket-secret-scanning-service";
@@ -91,8 +89,10 @@ import { TSecretScanningV2QueueServiceFactory } from "./secret-scanning-v2-queue
 
 export type TSecretScanningV2ServiceFactoryDep = {
   secretScanningV2DAL: TSecretScanningV2DALFactory;
-  appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "updateById">;
+  connectionAccessService: Pick<
+    TConnectionAccessService,
+    "connectForProject" | "findById" | "reveal" | "saveRefreshedCredentials" | "revealStored"
+  >;
   projectPermissionService: TProjectPermissionService;
   licenseService: TLicenseService;
   secretScanningV2Queue: Pick<
@@ -103,10 +103,7 @@ export type TSecretScanningV2ServiceFactoryDep = {
   instanceConfigService: TInstanceConfigService;
   keyStore: Pick<TKeyStoreFactory, "acquireLock">;
   projectDAL: Pick<TProjectDALFactory, "findById">;
-  alertService: Pick<
-    TAlertServiceFactory,
-    "prepareDefaultAlert" | "prepareAlertForNewResource" | "applyPreparedAlert" | "deleteAlertsForDeletedResource"
-  >;
+  alertLifecycleService: Pick<TAlertLifecycleService, "prepareDefaultAlert" | "prepareAlertForNewResource" | "within">;
 };
 
 export type TSecretScanningV2ServiceFactory = ReturnType<typeof secretScanningV2ServiceFactory>;
@@ -116,15 +113,14 @@ const DATA_SOURCE_LOCK_TTL_MS = 60 * 1000;
 export const secretScanningV2ServiceFactory = ({
   secretScanningV2DAL,
   projectPermissionService,
-  appConnectionService,
+  connectionAccessService,
   licenseService,
   secretScanningV2Queue,
-  appConnectionDAL,
   kmsDataKeyService,
   instanceConfigService,
   keyStore,
   projectDAL,
-  alertService
+  alertLifecycleService
 }: TSecretScanningV2ServiceFactoryDep) => {
   // A data source's webhook lives both with the provider and in its stored credentials, so changes that can touch it
   // run one at a time; two at once would each act on the same credentials and undo each other's webhook.
@@ -293,8 +289,7 @@ export const secretScanningV2ServiceFactory = ({
     resourceNames: string[]
   ) => {
     const factory = SECRET_SCANNING_FACTORY_MAP[dataSource.type]({
-      appConnectionDAL,
-      kmsDataKeyService,
+      connectionAccessService,
       instanceConfigService
     });
     if (!factory.updateWebhook || !isDataSourceWebhookRequired(dataSource)) return undefined;
@@ -388,7 +383,7 @@ export const secretScanningV2ServiceFactory = ({
     let connection: TAppConnection | null = null;
     if (payload.connectionId) {
       // validates permission to connect and app is valid for data source
-      connection = await appConnectionService.validateAppConnectionUsageById(
+      connection = await connectionAccessService.connectForProject(
         SECRET_SCANNING_DATA_SOURCE_CONNECTION_MAP[payload.type],
         { connectionId: payload.connectionId, projectId: payload.projectId },
         actor
@@ -403,8 +398,7 @@ export const secretScanningV2ServiceFactory = ({
     }
 
     const factory = SECRET_SCANNING_FACTORY_MAP[payload.type]({
-      appConnectionDAL,
-      kmsDataKeyService,
+      connectionAccessService,
       instanceConfigService
     });
 
@@ -415,7 +409,7 @@ export const secretScanningV2ServiceFactory = ({
     const preparedAlerts = await Promise.all(
       alerts
         ? alerts.map(({ eventType, channels }) =>
-            alertService.prepareAlertForNewResource({
+            alertLifecycleService.prepareAlertForNewResource({
               resourceType: SECRET_SCANNING_RESOURCE_TYPE,
               resourceId: dataSourceId,
               projectId: payload.projectId,
@@ -426,14 +420,14 @@ export const secretScanningV2ServiceFactory = ({
             })
           )
         : SECRET_SCANNING_DEFAULT_ALERTS.map(({ eventType, name }) =>
-            alertService.prepareDefaultAlert({
+            alertLifecycleService.prepareDefaultAlert({
               orgId: project.orgId,
               projectId: payload.projectId,
               resourceType: SECRET_SCANNING_RESOURCE_TYPE,
               resourceId: dataSourceId,
               eventType,
               name,
-              recipients: [{ principalType: AlertPrincipalType.PROJECT_ADMINS, principalId: payload.projectId }]
+              recipients: [{ principalType: AlertPrincipalType.ProjectAdmins, principalId: payload.projectId }]
             })
           )
     );
@@ -475,7 +469,7 @@ export const secretScanningV2ServiceFactory = ({
 
               for (const alert of preparedAlerts) {
                 // eslint-disable-next-line no-await-in-loop -- one shared tx connection; writes must be serial
-                await alertService.applyPreparedAlert(alert, tx);
+                await alertLifecycleService.within(sealKnexTransaction(tx)).applyPreparedAlert(alert);
               }
 
               await factory.postInitialization({
@@ -567,7 +561,7 @@ export const secretScanningV2ServiceFactory = ({
     let connection: TAppConnection | null = null;
     if (dataSource.connectionId) {
       // validates permission to connect and app is valid for data source
-      connection = await appConnectionService.validateAppConnectionUsageById(
+      connection = await connectionAccessService.connectForProject(
         SECRET_SCANNING_DATA_SOURCE_CONNECTION_MAP[dataSource.type],
         { connectionId: dataSource.connectionId, projectId: dataSource.projectId },
         actor
@@ -575,8 +569,7 @@ export const secretScanningV2ServiceFactory = ({
     }
 
     const factory = SECRET_SCANNING_FACTORY_MAP[dataSource.type]({
-      appConnectionDAL,
-      kmsDataKeyService,
+      connectionAccessService,
       instanceConfigService
     });
 
@@ -708,14 +701,13 @@ export const secretScanningV2ServiceFactory = ({
       });
 
     const factory = SECRET_SCANNING_FACTORY_MAP[type]({
-      appConnectionDAL,
-      kmsDataKeyService,
+      connectionAccessService,
       instanceConfigService
     });
 
     let connection: TAppConnection | null = null;
     if (dataSource.connection) {
-      connection = await decryptAppConnection(dataSource.connection, kmsDataKeyService);
+      connection = await connectionAccessService.revealStored(dataSource.connection);
     }
 
     let credentials: TSecretScanningDataSourceCredentials | undefined;
@@ -747,10 +739,9 @@ export const secretScanningV2ServiceFactory = ({
     // Alerts point at their data source without a foreign key, so nothing cascades to them.
     await secretScanningV2DAL.dataSources.transaction(async (tx) => {
       await secretScanningV2DAL.findings.detachResources({ projectId: dataSource.projectId, dataSourceId }, tx);
-      await alertService.deleteAlertsForDeletedResource(
-        { resourceType: SECRET_SCANNING_RESOURCE_TYPE, resourceId: dataSourceId },
-        tx
-      );
+      await alertLifecycleService
+        .within(sealKnexTransaction(tx))
+        .deleteAlertsForDeletedResource({ resourceType: SECRET_SCANNING_RESOURCE_TYPE, resourceId: dataSourceId });
       await secretScanningV2DAL.dataSources.deleteById(dataSourceId, tx);
     });
 
@@ -792,8 +783,11 @@ export const secretScanningV2ServiceFactory = ({
         message: `Secret Scanning Data Source with ID "${dataSourceId}" is not configured for ${SECRET_SCANNING_DATA_SOURCE_NAME_MAP[type]}`
       });
 
-    let connection: TAppConnection | null = null;
-    if (dataSource.connection) connection = await decryptAppConnection(dataSource.connection, kmsDataKeyService);
+    // The scans would be queued and then each fail in the worker, which can't reach the provider either.
+    if (dataSource.isDisconnected)
+      throw new BadRequestError({
+        message: `Data Source "${dataSource.name}" is disconnected from ${SECRET_SCANNING_DATA_SOURCE_NAME_MAP[type]}, so it can't be scanned. Delete it and connect ${SECRET_SCANNING_DATA_SOURCE_NAME_MAP[type]} again.`
+      });
 
     let resourceExternalId: string | undefined;
 
@@ -807,17 +801,11 @@ export const secretScanningV2ServiceFactory = ({
       resourceExternalId = resource.externalId;
     }
 
-    await secretScanningV2Queue.queueDataSourceFullScan(
-      {
-        ...dataSource,
-        connection
-      } as TSecretScanningDataSourceWithConnection,
-      {
-        trigger: SecretScanningScanTrigger.Manual,
-        resourceExternalId,
-        triggeredByUserId: actor.principal.type === ActorType.USER ? actor.principal.id : undefined
-      }
-    );
+    await secretScanningV2Queue.queueDataSourceFullScan(dataSource, {
+      trigger: SecretScanningScanTrigger.Manual,
+      resourceExternalId,
+      triggeredByUserId: actor.principal.type === ActorType.USER ? actor.principal.id : undefined
+    });
 
     return dataSource as TSecretScanningDataSource;
   };
@@ -885,7 +873,7 @@ export const secretScanningV2ServiceFactory = ({
 
     let connection: TAppConnection | null = null;
     if (dataSource.connectionId) {
-      connection = await appConnectionService.validateAppConnectionUsageById(
+      connection = await connectionAccessService.connectForProject(
         SECRET_SCANNING_DATA_SOURCE_CONNECTION_MAP[dataSource.type],
         { connectionId: dataSource.connectionId, projectId: dataSource.projectId },
         actor
@@ -894,8 +882,7 @@ export const secretScanningV2ServiceFactory = ({
 
     const dataSourceWithConnection = { ...dataSource, connection } as TSecretScanningDataSourceWithConnection;
     const factory = SECRET_SCANNING_FACTORY_MAP[dataSource.type]({
-      appConnectionDAL,
-      kmsDataKeyService,
+      connectionAccessService,
       instanceConfigService
     });
     const { noun } = AUTO_SYNC_DESCRIPTION_HELPER[dataSource.type];
@@ -904,7 +891,7 @@ export const secretScanningV2ServiceFactory = ({
     try {
       availableResources = await factory.listRawResources(dataSourceWithConnection);
     } catch (error) {
-      if (error instanceof BadRequestError) throw error;
+      if (isBadRequestError(error)) throw error;
 
       logger.error(
         error,
@@ -1030,7 +1017,7 @@ export const secretScanningV2ServiceFactory = ({
     // A disconnected data source can't reach the provider, so its hook is left behind rather than blocking removal.
     let webhook: Awaited<ReturnType<typeof prepareResourceWebhooks>>;
     if (dataSource.connection && !dataSource.isDisconnected) {
-      const connection = await decryptAppConnection(dataSource.connection, kmsDataKeyService);
+      const connection = await connectionAccessService.revealStored(dataSource.connection);
       const remainingResources = await secretScanningV2DAL.resources.find({ dataSourceId });
 
       webhook = await prepareResourceWebhooks(
@@ -1155,7 +1142,7 @@ export const secretScanningV2ServiceFactory = ({
     // connection access as adding them.
     let connection: TAppConnection | null = null;
     if (dataSource.connectionId) {
-      connection = await appConnectionService.validateAppConnectionUsageById(
+      connection = await connectionAccessService.connectForProject(
         SECRET_SCANNING_DATA_SOURCE_CONNECTION_MAP[dataSource.type],
         { connectionId: dataSource.connectionId, projectId: dataSource.projectId },
         actor
@@ -1163,8 +1150,7 @@ export const secretScanningV2ServiceFactory = ({
     }
 
     const factory = SECRET_SCANNING_FACTORY_MAP[dataSource.type]({
-      appConnectionDAL,
-      kmsDataKeyService,
+      connectionAccessService,
       instanceConfigService
     });
 
@@ -1175,7 +1161,7 @@ export const secretScanningV2ServiceFactory = ({
         connection
       } as TSecretScanningDataSourceWithConnection);
     } catch (error) {
-      if (error instanceof BadRequestError) throw error;
+      if (isBadRequestError(error)) throw error;
 
       logger.error(
         error,

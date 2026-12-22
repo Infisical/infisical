@@ -40,3 +40,10 @@ export const UpdateAzureAdCsCertificateAuthoritySchema = GenericUpdateCertificat
     CertificateAuthorities.UPDATE_CONFIGURATION(CaType.AZURE_AD_CS)
   )
 });
+
+export const AzureAdCsCertificateRequestMetadataSchema = z.object({
+  azureAdCs: z.object({
+    requestId: z.string().optional(),
+    waitStartedAt: z.string().datetime()
+  })
+});

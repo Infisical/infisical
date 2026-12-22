@@ -8,6 +8,10 @@ Machine identities can have metadata set manually, just like users. In addition,
 
 #### Setting metadata on machine identities
 
+<Warning>
+  Anyone with **Edit Identities** can change a machine identity's metadata, including users with the built-in organization **Member** role. If a policy grants access based on metadata, these users can change the access that the policy gives a machine identity. To prevent this, base the policy on [login attributes](#accessing-attributes-from-machine-identity-login) such as OIDC claims, or give these users a [custom role](/documentation/platform/access-controls/role-based-access-controls#creating-custom-roles) without **Edit Identities**.
+</Warning>
+
 <Tabs>
   <Tab title="Manually Configure Metadata">
     <Steps>
@@ -39,7 +43,7 @@ For methods like OIDC, these come as claims in the token and can be made availab
 
     For example, if your OIDC provider returns:
 
-    ```json
+    ```json inline
     {
       "sub": "machine456",
       "name": "Service A",
@@ -57,7 +61,7 @@ For methods like OIDC, these come as claims in the token and can be made availab
 
     Once configured, these attributes become available in your policies using the following format:
 
-    ```
+    ```text inline
     {{ identity.auth.oidc.claims.<permission claim name> }}
     ```
 
@@ -67,7 +71,7 @@ For methods like OIDC, these come as claims in the token and can be made availab
   <Tab title="Kubernetes Login Attributes">
 		For identities authenticated using Kubernetes, the service account's namespace and name are available in their policy and can be accessed as follows:
 
-    ```
+    ```text inline
     {{ identity.auth.kubernetes.namespace }}
     {{ identity.auth.kubernetes.name }}
     ```
@@ -78,7 +82,7 @@ For methods like OIDC, these come as claims in the token and can be made availab
   <Tab title="AWS Attributes">
     For identities authenticated using AWS Auth, several attributes can be accessed. On top of the 3 base attributes, there's 4 derived from the ARN. The example below includes comments showing how each derived attribute looks like based on this ARN: `arn:aws:iam::123456789012:user/example-user`
 
-    ```
+    ```text inline
     {{ identity.auth.aws.accountId }}
     {{ identity.auth.aws.arn }}
     {{ identity.auth.aws.userId }}
@@ -94,7 +98,7 @@ For methods like OIDC, these come as claims in the token and can be made availab
 
   </Tab>
   <Tab title="Other Authentication Method Attributes">
-    At the moment we only support OIDC claims, Kubernetes attributes, and AWS attributes. Payloads on other authentication methods are not yet accessible.
+    At the moment we only support OIDC claims, Kubernetes attributes, and AWS attributes. Payloads on other authentication methods aren't yet accessible.
   </Tab>
 </Tabs>
 
@@ -110,13 +114,13 @@ Removes a prefix from the beginning of a string. If the string doesn't start wit
 
 Given `identity.auth.kubernetes.namespace` = `production-us-east`:
 
-```handlebars
+```handlebars inline
 {{stripPrefix identity.auth.kubernetes.namespace 'production-'}} -> us-east
 ```
 
 Given `identity.auth.aws.arn` = `arn:aws:iam::123456789012:user/example-user`:
 
-```handlebars
+```handlebars inline
 {{stripPrefix identity.auth.aws.arn 'arn:aws:iam::123456789012:'}}
 -> user/example-user
 ```
@@ -134,26 +138,26 @@ wildcards trims nothing.
 
 Given `identity.auth.kubernetes.namespace` = `myapp-pr-42`:
 
-```handlebars
+```handlebars inline
 {{trimSuffix identity.auth.kubernetes.namespace '-pr-*'}} -> myapp
 ```
 
 Given `identity.auth.kubernetes.namespace` = `myapp` (nothing matches the pattern):
 
-```handlebars
+```handlebars inline
 {{trimSuffix identity.auth.kubernetes.namespace '-pr-*'}} -> myapp
 ```
 
 Given `identity.auth.kubernetes.namespace` = `myapp-pr-1`, where `-*` matches both `-pr-1`
 and `-1`, the shorter suffix is removed:
 
-```handlebars
+```handlebars inline
 {{trimSuffix identity.auth.kubernetes.namespace '-*'}} -> myapp-pr
 ```
 
 You can combine this with a secret path condition so both the base namespace and its pull request
 namespaces read from one path:
 
-```handlebars
+```handlebars inline
 /{{trimSuffix identity.auth.kubernetes.namespace '-pr-*'}}/**
 ```

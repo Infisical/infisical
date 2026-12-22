@@ -18,6 +18,7 @@ import { INFISICAL_SECRET_VALUE_HIDDEN_MASK } from "@app/services/secret/secret-
 import { SecretOperations } from "@app/services/secret/secret-types";
 import { ChangeRequestWebhookAction } from "@app/services/webhook/webhook-types";
 
+import { SecretChangeRequestEvent } from "./secret-change-request-events";
 import { secretChangeRequestServiceFactory } from "./secret-change-request-service";
 import { ApprovalStatus, RequestState } from "./secret-change-request-types";
 
@@ -33,6 +34,12 @@ const notifySecretApprovalBypass = vi.fn().mockResolvedValue(undefined);
 const BLIND_INDEXER = { generateBlindIndexes: vi.fn() };
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
+const sizeLimitConfig = vi.hoisted(() => ({
+  isCloud: false,
+  SECRET_SIZE_LIMIT_MODE: "off" as "off" | "observe" | "enforce",
+  SECRET_VALUE_MAX_BYTES: 100
+}));
+vi.mock("@app/lib/config/env", () => ({ getConfig: () => sizeLimitConfig }));
 vi.mock("./secret-change-request-commit-fns", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./secret-change-request-commit-fns")>()),
   secretApprovalRequestCommitFnsFactory: () => ({ buildSecretApprovalCommits, validateSecrets: vi.fn() })
@@ -699,6 +706,64 @@ describe("secretChangeRequest reviewApproval", () => {
     });
   });
 
+  test("emits approved only for the review that meets the last required approval, and rejected for a rejection", async () => {
+    const pending = buildService();
+    await review(pending.service);
+
+    const completing = buildService();
+    const approvedStep = {
+      ...REQUEST_STEP,
+      approvals: [
+        {
+          id: "approval-1",
+          stepId: "step-1",
+          approverUserId: "approver-1",
+          decision: ApprovalRequestApprovalDecision.Approved
+        }
+      ]
+    };
+    completing.deps.approvalRequestDAL.findStepsByRequestId
+      .mockResolvedValueOnce([REQUEST_STEP])
+      .mockResolvedValueOnce([REQUEST_STEP])
+      .mockResolvedValueOnce([approvedStep]);
+    await review(completing.service);
+
+    const rejecting = buildService();
+    await review(rejecting.service, { status: ApprovalStatus.REJECTED });
+
+    expect(pending.deps.eventEmitter.emit).not.toHaveBeenCalled();
+    expect(completing.deps.eventEmitter.emit.mock.calls).toMatchObject([
+      [
+        [{ type: SecretChangeRequestEvent.Approved, data: { resourceId: "policy-1", targetIds: ["request-1"] } }],
+        OWN_TX
+      ]
+    ]);
+    expect(rejecting.deps.eventEmitter.emit.mock.calls).toMatchObject([
+      [[{ type: SecretChangeRequestEvent.Rejected }], OWN_TX]
+    ]);
+  });
+
+  test("emits rejected again only when the reviewer's previous decision was not a rejection", async () => {
+    const reRejecting = buildService();
+    reRejecting.deps.approvalRequestApprovalsDAL.findOne.mockResolvedValue({
+      id: "approval-9",
+      decision: ApprovalRequestApprovalDecision.Rejected
+    });
+    await review(reRejecting.service, { status: ApprovalStatus.REJECTED, comment: "fix the typo first" });
+
+    const changingMind = buildService();
+    changingMind.deps.approvalRequestApprovalsDAL.findOne.mockResolvedValue({
+      id: "approval-9",
+      decision: ApprovalRequestApprovalDecision.Approved
+    });
+    await review(changingMind.service, { status: ApprovalStatus.REJECTED });
+
+    expect(reRejecting.deps.eventEmitter.emit).not.toHaveBeenCalled();
+    expect(changingMind.deps.eventEmitter.emit.mock.calls).toMatchObject([
+      [[{ type: SecretChangeRequestEvent.Rejected }], OWN_TX]
+    ]);
+  });
+
   test("lets a project admin, the committer and a group member review", async () => {
     const { service, deps, hasRole } = buildService();
 
@@ -874,7 +939,8 @@ describe("secretChangeRequest mergeSecretApprovalRequest", () => {
       actor: ActorType.USER,
       actorId: "approver-1",
       folder: MERGED_FOLDER,
-      secrets: APPLIED_SECRETS
+      secrets: APPLIED_SECRETS,
+      referenceSyncs: []
     });
     expect(queueChangeRequestWebhook).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -970,8 +1036,7 @@ describe("secretChangeRequest mergeSecretApprovalRequest", () => {
       environmentName: "Development",
       secretPath: "/app",
       actorId: "user-1",
-      approverUserIds: ["approver-1"],
-      bypassReason: "incident response"
+      approverUserIds: ["approver-1"]
     });
     expect(result).toMatchObject({ isMergedViaBypass: true, approval: { bypassReason: "incident response" } });
   });
@@ -2440,6 +2505,65 @@ describe("secretChangeRequest createSecretApprovalRequestV2Bridge", () => {
     });
     await expect(create(service, CALLER_TX)).rejects.toThrow("has no approval step configured");
     expect(deps.approvalRequestDAL.create).not.toHaveBeenCalled();
+  });
+
+  test("refuses a value over the size limit when the request is opened, not only at merge, and never a delete", async () => {
+    Object.assign(sizeLimitConfig, { isCloud: true, SECRET_SIZE_LIMIT_MODE: "enforce" });
+    try {
+      const { service, deps } = buildService();
+      const oversized = Buffer.alloc(31 + 101);
+      await expect(
+        service.createSecretApprovalRequestV2Bridge(
+          {
+            ...CREATE_DTO,
+            isReplicated: false,
+            commits: [{ op: SecretOperations.Create, key: "BIG", encryptedValue: oversized }]
+          } as unknown as Parameters<
+            ReturnType<typeof buildService>["service"]["createSecretApprovalRequestV2Bridge"]
+          >[0],
+          CALLER_TX
+        )
+      ).rejects.toThrow("The value of secret 'BIG'");
+      expect(deps.approvalRequestDAL.create).not.toHaveBeenCalled();
+
+      await expect(
+        service.createSecretApprovalRequestV2Bridge(
+          {
+            ...CREATE_DTO,
+            isReplicated: false,
+            commits: [
+              { op: SecretOperations.Delete, key: "BIG", encryptedValue: oversized, secretId: "s", secretVersion: "v" }
+            ]
+          } as unknown as Parameters<
+            ReturnType<typeof buildService>["service"]["createSecretApprovalRequestV2Bridge"]
+          >[0],
+          CALLER_TX
+        )
+      ).resolves.toMatchObject({ id: "request-1" });
+    } finally {
+      Object.assign(sizeLimitConfig, { isCloud: false, SECRET_SIZE_LIMIT_MODE: "off" });
+    }
+  });
+
+  test("opens a replicated request whatever its values' size, since they copy secrets already checked", async () => {
+    Object.assign(sizeLimitConfig, { isCloud: true, SECRET_SIZE_LIMIT_MODE: "enforce" });
+    try {
+      const { service } = buildService();
+      await expect(
+        service.createSecretApprovalRequestV2Bridge(
+          {
+            ...CREATE_DTO,
+            isReplicated: true,
+            commits: [{ op: SecretOperations.Create, key: "BIG", encryptedValue: Buffer.alloc(31 + 101) }]
+          } as unknown as Parameters<
+            ReturnType<typeof buildService>["service"]["createSecretApprovalRequestV2Bridge"]
+          >[0],
+          CALLER_TX
+        )
+      ).resolves.toMatchObject({ id: "request-1" });
+    } finally {
+      Object.assign(sizeLimitConfig, { isCloud: false, SECRET_SIZE_LIMIT_MODE: "off" });
+    }
   });
 });
 

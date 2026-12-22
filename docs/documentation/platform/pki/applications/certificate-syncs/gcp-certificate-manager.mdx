@@ -15,7 +15,7 @@ Upload certificates managed in Infisical to GCP Certificate Manager as self-mana
 - A [GCP Connection](/integrations/app-connections/gcp)
 - These APIs enabled on the GCP project that will hold your certificates:
 
-  ```bash
+  ```bash inline
   gcloud services enable \
       certificatemanager.googleapis.com \
       cloudresourcemanager.googleapis.com \
@@ -159,7 +159,7 @@ Only `{{commonName}}` and `{{applicationName}}` can push a name over the limit, 
 
 For example, with the schema `{{commonName}}-{{certificateId}}` and the common name `checkout-service-eu-west-1.payments.internal.example.com`:
 
-```
+```text inline
 compiled  checkout-service-eu-west-1-payments-internal-example-com-550e8400e29b41d4a716446655440000
 in GCP    checkout-service-eu-west-1-payments-internal-example-c-3e574b24
 ```
@@ -266,13 +266,13 @@ Use the [Sync Certificates](/api-reference/endpoints/pki/syncs/gcp-certificate-m
   </Accordion>
 
   <Accordion title="How many certificates can one sync push?">
-    GCP allows 1,000 self-managed certificates per project for global certificates, and 100 per region for regional certificates. A sync using certificate map binding is limited to four certificates, which is the GCP limit for one certificate map entry, and every one of them has to cover the bound hostname.
+    GCP allows 1,000 self-managed certificates per project for global certificates, and 100 per region for regional certificates. A sync using certificate map binding is limited to four certificates, which is the GCP limit for one certificate map entry, and every one of them has to cover the bound hostname. Certificates the sync keeps on the map entry because their renewals couldn't be synced count toward the four, and when the total would be higher the sync fails and leaves the map entry unchanged. If the sync detects this before uploading, it uploads nothing.
   </Accordion>
 </AccordionGroup>
 
 ## What's next?
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="AWS Certificate Manager" icon="aws" iconType="brands" href="/documentation/platform/pki/applications/certificate-syncs/aws-certificate-manager">
     Import certificates into ACM for use with AWS services.
   </Card>
@@ -285,4 +285,4 @@ Use the [Sync Certificates](/api-reference/endpoints/pki/syncs/gcp-certificate-m
   <Card title="Other Sync Destinations" icon="refresh-cw" href="/documentation/platform/pki/applications/certificate-syncs/overview">
     View all supported sync destinations.
   </Card>
-</CardGroup>
+</Columns>

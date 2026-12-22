@@ -79,6 +79,12 @@ To add a frontend event:
 3. Capture it through the scope-specific analytics method.
 4. Update the PostHog insight or dashboard that consumes it.
 
+Super properties also go through `@app/lib/analytics`, never a direct PostHog
+call. The app registers `ui_version: "v4"` with `analytics.registerUiVersion`
+while a live-mode page is mounted and unregisters it on the way out, so events
+stay comparable with history from the previous UI without new event names. Its
+demo mode, which runs on fixtures with no login, registers and captures nothing.
+
 Legacy frontend telemetry still uses `Telemetry` directly. Migrate it through
 the shared API rather than copying that pattern into new code. Preserve
 existing identity and feature-flag behavior during migration.
@@ -112,8 +118,21 @@ when they cancel, and it exists for churn analysis. It is capped at 500
 characters, trimmed, and omitted when empty. Never use it as a breakdown, and
 never put secrets, credentials, tokens, secret values, or other sensitive data
 in it from code. The field shows a hint that tells users not to enter secrets or
-credentials. Do not add free text to any other event without its own documented
-exception here.
+credentials.
+
+The second exception is the feedback card's `survey sent` event, which
+records a response to the PostHog survey whose id lives in
+`frontend/src/lib/analytics/feedback.ts`, so the feedback lands in PostHog
+Surveys. The user writes it and chooses to send it, so it carries the free text
+(trimmed, capped at 2,000 characters), the submitter's name and email, and the
+organization's name and plan, for the internal Slack channel PostHog forwards it
+to. Its page is the matched route ID, and the PostHog client drops every page
+URL property from this event, so no resource name reaches it. The field tells
+users not to include secrets. Never use its text or identity fields as a
+breakdown.
+
+Do not add free text to any other event without its own documented exception
+here.
 
 Every paywall has a required, lowercase dot-separated `paywallKey` owned by
 its call site. Keep the key stable when copy or plan names change; use modal

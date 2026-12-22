@@ -17,6 +17,7 @@ import {
   BaseCreateApprovalRequestSchema,
   BaseUpdateApprovalPolicySchema
 } from "../approval-policy-schemas";
+import { PkiApprovalPolicyStepsSchema } from "../pki-approvers/certificate-action-policy-schemas";
 
 export const CertRequestPolicyOperationSchema = z.nativeEnum(CertRequestPolicyOperation);
 
@@ -124,6 +125,7 @@ export const CertRequestPolicySchema = BaseApprovalPolicySchema.extend({
 
 export const CreateCertRequestPolicySchema = BaseCreateApprovalPolicySchema.extend({
   conditions: CertRequestPolicyConditionsSchema,
+  steps: PkiApprovalPolicyStepsSchema,
   constraints: CertRequestPolicyConstraintsSchema.optional()
     .default({})
     .transform((val) => val ?? {})
@@ -131,6 +133,7 @@ export const CreateCertRequestPolicySchema = BaseCreateApprovalPolicySchema.exte
 
 export const UpdateCertRequestPolicySchema = BaseUpdateApprovalPolicySchema.extend({
   conditions: CertRequestPolicyConditionsSchema.optional(),
+  steps: PkiApprovalPolicyStepsSchema.optional(),
   // Clients that predate the setting send `{}`: keep the stored value instead of clearing it.
   constraints: CertRequestPolicyConstraintsSchema.extend({
     operation: CertRequestPolicyOperationSchema.optional().describe(APPROVAL_POLICY_CERT_REQUEST.updateOperation)

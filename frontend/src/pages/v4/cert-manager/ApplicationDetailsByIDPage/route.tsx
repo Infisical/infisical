@@ -1,0 +1,18 @@
+import { createFileRoute, lazyRouteComponent } from "@tanstack/react-router";
+import { zodValidator } from "@tanstack/zod-adapter";
+import { z } from "zod";
+
+import { ApplicationDetailsByIDPage } from "./ApplicationDetailsByIDPage";
+
+const SearchSchema = z.object({
+  selectedTab: z.enum(["certificates", "requests", "syncs", "members", "settings"]).optional(),
+  search: z.string().optional()
+});
+
+export const Route = createFileRoute(
+  "/organizations/$orgId/cert-manager/applications/$applicationName/"
+)({
+  component: ApplicationDetailsByIDPage,
+  validateSearch: zodValidator(SearchSchema),
+  errorComponent: lazyRouteComponent(() => import("../../V4ErrorPage"), "V4ErrorPage")
+});

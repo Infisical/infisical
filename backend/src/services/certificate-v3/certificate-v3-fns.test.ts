@@ -16,7 +16,8 @@ import {
   applyProfileDefaults,
   describeExternalCaValidityRetry,
   getCommonNameCopySubjectAltNames,
-  resolveEffectiveTtl
+  resolveEffectiveTtl,
+  validateExternalCaIssuanceInputs
 } from "./certificate-v3-fns";
 
 const BARE_CSR = `-----BEGIN CERTIFICATE REQUEST-----
@@ -197,7 +198,11 @@ describe("describeExternalCaValidityRetry", () => {
   it.each([
     [CaType.DIGICERT, undefined, "Remove them and pass ttl."],
     [CaType.DIGICERT, 30, "Remove them and pass ttl, or leave ttl out to use the profile's default TTL."],
-    [CaType.AZURE_AD_CS, undefined, "Remove them and pass ttl."],
+    [
+      CaType.AZURE_AD_CS,
+      undefined,
+      "Remove them to let the certificate template set the validity, or replace them with ttl if the Azure ADCS CA has custom validity periods turned on."
+    ],
     [
       CaType.AWS_ACM_PUBLIC_CA,
       30,
@@ -209,10 +214,11 @@ describe("describeExternalCaValidityRetry", () => {
       'Remove them and pass ttl "198d", or leave ttl out to use the profile\'s default TTL. AWS Certificate Manager issues every certificate for 198 days.'
     ],
     [
-      CaType.ADCS,
-      undefined,
-      "Remove them and pass ttl. Microsoft ADCS takes the validity from its certificate template, so it doesn't apply the ttl."
+      CaType.AZURE_AD_CS,
+      30,
+      "Remove them to use the profile's default TTL, or replace them with ttl. The Azure ADCS CA applies either only if it has custom validity periods turned on, and otherwise takes the validity from its certificate template."
     ],
+    [CaType.ADCS, undefined, "Remove them. Microsoft ADCS takes the validity from its certificate template."],
     [CaType.ADCS, 30, "Remove them. Microsoft ADCS takes the validity from its certificate template."]
   ])("advises a %s profile with default TTL %s days to: %s", (caType, defaultDays, expected) => {
     expect(retry(caType, defaultDays)).toBe(expected);
@@ -517,5 +523,63 @@ describe("getCommonNameCopySubjectAltNames", () => {
     });
 
     expect(copies).toBeNull();
+  });
+});
+
+describe("validateExternalCaIssuanceInputs", () => {
+  beforeAll(() => {
+    x509.cryptoProvider.set(globalThis.crypto);
+  });
+
+  const makeCsr = async (cn: string) => {
+    const keys = await globalThis.crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+      "sign",
+      "verify"
+    ]);
+    const csr = await x509.Pkcs10CertificateRequestGenerator.create({
+      name: [{ CN: [cn] }],
+      keys,
+      signingAlgorithm: { name: "ECDSA", hash: "SHA-256" }
+    });
+    return csr.toString("pem");
+  };
+
+  it("validates ZeroSSL CSR contents and rejects comma-injected CNs and missing TTL", async () => {
+    const validCsr = await makeCsr("app.example.com");
+    expect(() =>
+      validateExternalCaIssuanceInputs(CaType.ZEROSSL, {
+        csr: validCsr,
+        ttl: "90d"
+      })
+    ).not.toThrow();
+
+    expect(() =>
+      validateExternalCaIssuanceInputs(CaType.ZEROSSL, {
+        csr: validCsr,
+        ttl: ""
+      })
+    ).toThrow(/90d or 200d/);
+
+    const injectedCsr = await makeCsr("evil.net,a.example.com");
+    expect(() =>
+      validateExternalCaIssuanceInputs(CaType.ZEROSSL, {
+        csr: injectedCsr,
+        ttl: "90d"
+      })
+    ).toThrow(/valid DNS hostnames/i);
+  });
+
+  it("validates GCP CAS SANs through EXTERNAL_CA_ISSUANCE_INPUT_VALIDATORS", () => {
+    expect(() =>
+      validateExternalCaIssuanceInputs(CaType.GCP_CAS, {
+        altNames: [{ type: CertSubjectAlternativeNameType.DNS_NAME, value: "app.example.com" }]
+      })
+    ).not.toThrow();
+
+    expect(() =>
+      validateExternalCaIssuanceInputs(CaType.GCP_CAS, {
+        altNames: [{ type: CertSubjectAlternativeNameType.UPN, value: "user@example.com" }]
+      })
+    ).toThrow(/UPN/i);
   });
 });

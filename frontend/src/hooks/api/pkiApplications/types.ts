@@ -58,6 +58,7 @@ export type TPkiApplicationListItem = TPkiApplication & {
   profileCount: number;
   memberCount: number;
   certificateCount: number;
+  isMember: boolean;
 };
 
 export type TPkiApplicationProfile = {
@@ -174,6 +175,7 @@ export type TPkiApplicationEnrollmentState = {
   microsoftAutoenrollmentOtherProfiles: TMicrosoftAutoenrollmentOtherProfile[];
   caType: CaType;
   microsoftAutoenrollmentUnsupportedReason: string | null;
+  scepUnsupportedReason: string | null;
   estConfigured: boolean;
   acmeConfigured: boolean;
   scepConfigured: boolean;
@@ -243,6 +245,7 @@ export type TListPkiApplicationsParams = {
   orderBy?: PkiApplicationOrderBy;
   orderDirection?: OrderByDirection;
   applicationIds?: string[];
+  isMember?: boolean;
 };
 
 export type TListPkiApplicationsResponse = {

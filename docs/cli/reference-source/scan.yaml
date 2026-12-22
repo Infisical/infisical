@@ -1,0 +1,164 @@
+commands:
+  - id: scan
+    command: scan
+    usage: "[flags]"
+    body: |-
+      Scan a Git repository's history, a directory, or standard input for leaked secrets. The scan runs locally and doesn't need an Infisical login.
+
+      By default, the CLI reads `git log -p` for every commit on every branch of the repository at `--source`. Pass `--log-opts` to choose the commits, `--no-git` to scan the files in their current state, or `--pipe` to scan standard input.
+
+      To change the rules or skip known findings, see [Scan code locally with the CLI](/documentation/platform/secret-scanning/scan-locally).
+
+      The command exits with `--exit-code` when it finds leaks, and with `1` when the scan fails.
+    flags:
+      - name: --baseline-path
+        short: -b
+        value: <string>
+        type: string
+        description: A JSON report from an earlier `infisical scan` run. Findings already in it aren't reported again. If the file can't be loaded, the scan logs an error and continues without it.
+      - name: --confidence
+        value: <string>
+        type: string
+        default: medium
+        description: "The lowest confidence a finding needs to be reported: `low`, `medium`, or `high`. Findings from rules that don't set a confidence are always reported."
+      - name: --config
+        short: -c
+        value: <string>
+        type: string
+        description: The scan config file to use. Without it, the CLI uses `.infisical-scan.toml` in the `--source` directory, then the built-in rules. Can also be set with `INFISICAL_SCAN_CONFIG`.
+      - name: --exit-code
+        value: <int>
+        type: int
+        default: "1"
+        description: The exit code to use when the scan finds leaks. Pass `0` to exit successfully anyway.
+      - name: --follow-symlinks
+        type: bool
+        description: Scan the files that symbolic links point to. Applies only with `--no-git`.
+      - name: --log-opts
+        value: <string>
+        type: string
+        description: Options to pass to `git log -p` to choose the commits to scan, such as `--all commitA..commitB`. They replace the default `--full-history --all`. Has no effect with `--no-git` or `--pipe`.
+      - name: --max-target-megabytes
+        value: <int>
+        type: int
+        default: "0"
+        description: Skip files larger than this many megabytes. `0` means no limit. Applies only with `--no-git`.
+      - name: --no-color
+        type: bool
+        description: Turn off color in verbose output.
+      - name: --no-git
+        type: bool
+        description: Scan the files in `--source` as a plain directory instead of reading Git history.
+      - name: --pipe
+        type: bool
+        description: Scan standard input instead of `--source`, as in `cat app.log | infisical scan --pipe`. Has no effect with `--no-git`.
+      - name: --platform
+        value: <string>
+        type: string
+        description: "The source code platform to link findings to: `github`, `gitlab`, `azuredevops`, `bitbucket`, or `gitea`, or `none` for no links. Without it, the CLI detects the platform from the repository's remote URL. Applies only to Git history scans."
+      - name: --redact
+        type: bool
+        description: Replace secrets with `REDACTED` in verbose output. Reports written with `--report-path` still contain the secrets.
+      - name: --report-format
+        short: -f
+        value: <string>
+        type: string
+        default: json
+        description: "The report's format: `json`, `csv`, `sarif`, or `junit`."
+      - name: --report-path
+        short: -r
+        value: <string>
+        type: string
+        description: The file to write a report of the findings to. Without it, no report is written.
+      - name: --source
+        short: -s
+        value: <string>
+        type: string
+        default: .
+        description: The repository, directory, or file to scan.
+      - name: --verbose
+        short: -v
+        type: bool
+        description: "Print each finding: the file, where in the file, and the secret."
+    examples:
+      - title: Scan a repository's history
+        code: infisical scan --verbose
+      - title: Scan a range of commits
+        code: infisical scan --log-opts="--all commitA..commitB"
+      - title: Scan a directory without Git
+        code: infisical scan --no-git --source=./config
+      - title: Write a report, ignoring known findings
+        code: infisical scan --baseline-path=baseline.json --report-path=findings.json
+  - id: scan-git-changes
+    command: scan git-changes
+    usage: "[flags]"
+    body: |-
+      Scan the uncommitted changes in a Git repository for leaked secrets, by reading `git diff`. Without `--staged`, the scan covers changes you haven't staged yet. With it, the scan covers what the next commit will contain, which makes it suited to a pre-commit hook. [infisical scan install](/cli/reference#scan-install) sets one up.
+
+      The scan uses the same config and `.infisicalignore` file as [infisical scan](/cli/reference#scan), and exits with `--exit-code` when it finds leaks.
+    flags:
+      - name: --confidence
+        value: <string>
+        type: string
+        default: medium
+        description: "The lowest confidence a finding needs to be reported: `low`, `medium`, or `high`. Findings from rules that don't set a confidence are always reported."
+      - name: --staged
+        type: bool
+        description: Scan the changes staged with `git add` instead of the unstaged changes.
+    inheritedFlags:
+      - name: --config
+        short: -c
+        value: <string>
+        type: string
+        description: The scan config file to use. Without it, the CLI uses `.infisical-scan.toml` in the `--source` directory, then the built-in rules. Can also be set with `INFISICAL_SCAN_CONFIG`.
+      - name: --exit-code
+        value: <int>
+        type: int
+        default: "1"
+        description: The exit code to use when the scan finds leaks. Pass `0` to exit successfully anyway.
+      - name: --no-color
+        type: bool
+        description: Turn off color in verbose output.
+      - name: --redact
+        type: bool
+        description: Replace secrets with `REDACTED` in verbose output. Reports written with `--report-path` still contain the secrets.
+      - name: --report-format
+        short: -f
+        value: <string>
+        type: string
+        default: json
+        description: "The report's format: `json`, `csv`, `sarif`, or `junit`."
+      - name: --report-path
+        short: -r
+        value: <string>
+        type: string
+        description: The file to write a report of the findings to. Without it, no report is written.
+      - name: --source
+        short: -s
+        value: <string>
+        type: string
+        default: .
+        description: The Git repository to scan.
+      - name: --verbose
+        short: -v
+        type: bool
+        description: "Print each finding: the file, where in the file, and the secret."
+    examples:
+      - title: Scan unstaged changes
+        code: infisical scan git-changes --verbose
+      - title: Scan staged changes before a commit
+        code: infisical scan git-changes --staged --verbose
+  - id: scan-install
+    command: scan install
+    usage: "[flags]"
+    body: |-
+      Install a Git pre-commit hook in the current repository with `--pre-commit-hook`. Without that flag, the command does nothing.
+
+      The hook runs `infisical scan git-changes -v --staged` before each commit and blocks the commit when it finds secrets. The CLI writes it to `.git/hooks/pre-commit`, or adds it to the end of that file if one exists. To turn the hook off in a repository, run `git config hooks.infisical-scan false`.
+    flags:
+      - name: --pre-commit-hook
+        type: bool
+        description: Install a Git pre-commit hook that scans staged changes before each commit.
+    examples:
+      - title: Install the pre-commit hook
+        code: infisical scan install --pre-commit-hook

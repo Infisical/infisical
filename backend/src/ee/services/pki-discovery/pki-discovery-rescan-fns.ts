@@ -55,7 +55,7 @@ export const rescanInstallation = async (installationId: string, deps: THostScan
       (discoveryConfig?.targetConfig as TLinuxServerTargetConfig | undefined) ??
       buildFallbackTargetConfig(details.connectionId);
 
-    const connection = await deps.appConnectionDAL.findById(details.connectionId);
+    const connection = await deps.connectionAccessService.findById(details.connectionId);
     const host = await resolveHost(connection, project.orgId, deps);
     const currentFingerprint = computeLocationFingerprint(
       installation.locationType as PkiInstallationLocationType,

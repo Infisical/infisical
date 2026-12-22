@@ -70,6 +70,7 @@ export type TAuditLogSecretScanningScanType = "historical" | "realtime";
 export type TAuditLogAppConnection =
   | "github"
   | "github-radar"
+  | "github-iac"
   | "aws"
   | "databricks"
   | "gcp"
@@ -142,6 +143,7 @@ export type TAuditLogAppConnection =
   | "datadog"
   | "f5-big-ip"
   | "godaddy"
+  | "zerossl"
   | "convex"
   | "rundeck"
   | "portainer"
@@ -171,7 +173,8 @@ export type TAuditLogAppConnection =
   | "jenkins"
   | "coolify"
   | "buildkite"
-  | "rfc2136";
+  | "rfc2136"
+  | "kubernetes";
 
 export type TAuditLogCaCrlRegenerationTrigger =
   | "manual"
@@ -206,9 +209,12 @@ export type TAuditLogCertExtendedKeyUsage =
   | "timeStamping"
   | "ocspSigning"
   | "smartCardLogon"
+  | "kdcAuth"
   | "anyExtendedKeyUsage";
 
 export type TAuditLogCertificateRevocationSource = "microsoft-intune" | "same-certificate";
+
+export type TAuditLogKemAlgorithm = "ML_KEM_512" | "ML_KEM_768" | "ML_KEM_1024";
 
 export type TAuditLogCertKeyAlgorithm =
   | "RSA_2048"
@@ -231,7 +237,13 @@ export type TAuditLogCertKeyAlgorithm =
   | "SLH-DSA-SHAKE-192f"
   | "SLH-DSA-SHAKE-192s"
   | "SLH-DSA-SHAKE-256f"
-  | "SLH-DSA-SHAKE-256s";
+  | "SLH-DSA-SHAKE-256s"
+  | "MLDSA87-ECDSA-P384-SHA512"
+  | "MLDSA65-ECDSA-P256-SHA512"
+  | "MLDSA44-ECDSA-P256-SHA256"
+  | "MLDSA65-RSA3072-PSS-SHA512"
+  | "MLDSA65-Ed25519-SHA512"
+  | "MLDSA44-Ed25519-SHA512";
 
 export type TAuditLogCertKeyUsage =
   | "digitalSignature"
@@ -354,7 +366,7 @@ export type TAuditLogApprovalStatus = "pending" | "approved" | "rejected";
 
 export type TAuditLogSettableAuthMethod = "aws" | "gcp" | "kubernetes" | "token";
 
-export type TAuditLogHoneyTokenType = "aws";
+export type TAuditLogHoneyTokenType = "aws" | "openai";
 
 export type TAuditLogHoneyTokenManagedBy = "instance" | "organization";
 

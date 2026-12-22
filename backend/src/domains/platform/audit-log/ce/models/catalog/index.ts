@@ -2,6 +2,7 @@ import type { TAgentVaultAuditLogEvent } from "./agent-vault";
 import type { TAppConnectionAuditLogEvent } from "./app-connection";
 import type { TApprovalsAuditLogEvent } from "./approvals";
 import type { TGatewayAuditLogEvent } from "./gateway";
+import type { TIacAuditLogEvent } from "./iac";
 import type { TIdentityAuditLogEvent } from "./identity";
 import type { TIdentityAuthAuditLogEvent } from "./identity-auth";
 import type { TKmsAuditLogEvent } from "./kms";
@@ -23,6 +24,7 @@ export type { TAuditLogApprovalRequestSubject } from "./approvals";
 export type { TAuditLogAllowedField } from "./identity-auth";
 export type { TAuditLogCollapseSummary } from "./misc";
 export type {
+  TAuditLogExportFormat,
   TAuditLogIdpMfaSignal,
   TAuditLogLdapConfigFields,
   TAuditLogSamlConfigFields,
@@ -62,6 +64,7 @@ export type TAuditLogEvent =
   | TAppConnectionAuditLogEvent
   | TApprovalsAuditLogEvent
   | TGatewayAuditLogEvent
+  | TIacAuditLogEvent
   | TIdentityAuditLogEvent
   | TIdentityAuthAuditLogEvent
   | TKmsAuditLogEvent

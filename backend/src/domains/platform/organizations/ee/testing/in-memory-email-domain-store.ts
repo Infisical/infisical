@@ -6,6 +6,11 @@ export class InMemoryEmailDomainStore implements TEmailDomainStore {
 
   readonly authEnforcedOrgs = new Set<string>();
 
+  readonly scimEnabledOrgs = new Set<string>();
+
+  // The orgs `listOrgManagementFlags` knows about; a test adds the ones it uses.
+  readonly orgs = new Set<string>();
+
   private all() {
     return [...this.rows.values()].map((row) => EmailDomain.restore(structuredClone(row)));
   }
@@ -30,8 +35,35 @@ export class InMemoryEmailDomainStore implements TEmailDomainStore {
     return this.all().filter((domain) => domain.orgId === orgId && domain.status === EmailDomainStatus.Verified).length;
   }
 
+  private readonly rootOrgOf = new Map<string, string>();
+
+  // An org never placed is its own root.
+  placeOrg(orgId: string, rootOrgId: string): void {
+    this.rootOrgOf.set(orgId, rootOrgId);
+  }
+
+  async countInOrgTree(rootOrgId: string) {
+    return this.all().filter((domain) => (this.rootOrgOf.get(domain.orgId) ?? domain.orgId) === rootOrgId).length;
+  }
+
   async isOrgAuthEnforced(orgId: string) {
     return this.authEnforcedOrgs.has(orgId);
+  }
+
+  async listOrgManagementFlags(orgIds: string[]) {
+    return orgIds
+      .filter((id) => this.orgs.has(id))
+      .map((id) => ({
+        id,
+        scimEnabled: this.scimEnabledOrgs.has(id),
+        authEnforced: this.authEnforcedOrgs.has(id)
+      }));
+  }
+
+  async isDomainVerifiedByAny({ domain, orgIds }: { domain: string; orgIds: string[] }) {
+    return this.all().some(
+      (row) => row.domain === domain && row.status === EmailDomainStatus.Verified && orgIds.includes(row.orgId)
+    );
   }
 
   async insert(domain: EmailDomain) {

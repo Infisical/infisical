@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TSnowflakeConnection } from "@app/services/app-connection/snowflake";
+import { TSnowflakeConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import { CreateSnowflakeSyncSchema, SnowflakeSyncListItemSchema, SnowflakeSyncSchema } from "./snowflake-sync-schemas";
 

@@ -1,10 +1,10 @@
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
+import { TAppConnection } from "@app/domains/platform/app-connections/ce/module";
 import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
 import { NotFoundError } from "@app/lib/errors";
 import { chunkArray } from "@app/lib/fn/array";
 import { logger } from "@app/lib/logger";
-import { TAlertServiceFactory } from "@app/services/alert/alert-service";
-import { decryptAppConnection } from "@app/services/app-connection/app-connection-fns";
-import { TAppConnection } from "@app/services/app-connection/app-connection-types";
 
 import { THoneyTokenConfigDALFactory } from "../honey-token-config/honey-token-config-dal";
 import { THoneyTokenDALFactory } from "./honey-token-dal";
@@ -12,7 +12,7 @@ import { HoneyTokenManagedBy, HoneyTokenStatus, HoneyTokenType } from "./honey-t
 import { HONEY_TOKEN_RESOURCE_TYPE } from "./honey-token-events";
 import { getHoneyTokenServiceHooksByType, HONEY_TOKEN_PROVIDER_MAP } from "./honey-token-provider-fns";
 import { THoneyTokenCredentialTarget, THoneyTokenProviderHooksDep } from "./honey-token-service-types";
-import { getHoneyTokenManagedBy } from "./honey-token-types";
+import { getHoneyTokenConfig } from "./honey-token-types";
 
 // Managed tokens all live in one shared AWS account, so an org deletion must not burst its IAM rate limit.
 const REVOKE_BATCH_SIZE = 5;
@@ -23,7 +23,7 @@ type THoneyTokenCleanupServiceFactoryDep = {
     "findUnrevokedByProjectIdForCleanup" | "findUnrevokedByOrgTreeForCleanup" | "update" | "transaction"
   >;
   honeyTokenConfigDAL: Pick<THoneyTokenConfigDALFactory, "findOne">;
-  alertService: Pick<TAlertServiceFactory, "deleteAlertsForDeletedResources">;
+  alertLifecycleService: Pick<TAlertLifecycleService, "within">;
 } & THoneyTokenProviderHooksDep;
 
 export type THoneyTokenCleanupRow = Awaited<ReturnType<THoneyTokenDALFactory["findFolderlessForCleanup"]>>[number];
@@ -38,34 +38,37 @@ export const honeyTokenCleanupServiceFactory = ({
   honeyTokenConfigDAL,
   kmsDataKeyService,
   instanceConfigService,
-  appConnectionDAL,
-  alertService
+  connectionAccessService,
+  alertLifecycleService,
+  queueService
 }: THoneyTokenCleanupServiceFactoryDep) => {
   const providerHooksByType = getHoneyTokenServiceHooksByType({
+    queueService,
     kmsDataKeyService,
     instanceConfigService,
-    appConnectionDAL,
+    connectionAccessService,
     honeyTokenDAL,
     honeyTokenConfigDAL
   });
 
-  const $fetchConnection = async (orgId: string, type: HoneyTokenType) => {
-    const config = await honeyTokenConfigDAL.findOne({ orgId, type });
-    const rawConnection = config?.connectionId ? await appConnectionDAL.findById(config.connectionId) : null;
-    return rawConnection ? decryptAppConnection(rawConnection, kmsDataKeyService) : null;
+  const $fetchConnection = async (orgId: string, type: HoneyTokenType, connectionId?: string) => {
+    const resolvedConnectionId = connectionId ?? (await honeyTokenConfigDAL.findOne({ orgId, type }))?.connectionId;
+    return resolvedConnectionId ? connectionAccessService.reveal(resolvedConnectionId) : null;
   };
 
-  // Resolves each org's honey token connection once, however many of its tokens are revoked. The credentials
-  // are encrypted with the project's KMS key, so every caller must run while the project is still live.
+  // Resolves each connection once, however many tokens are revoked through it. A token that recorded the
+  // connection it was created with is revoked through that one, since the org's current connection may reach
+  // another account. The credentials are encrypted with the project's KMS key, so every caller must run while the
+  // project is still live.
   const $createRevoker = () => {
-    const connectionByOrgAndType = new Map<string, Promise<TAppConnection | null>>();
+    const connectionByKey = new Map<string, Promise<TAppConnection | null>>();
 
-    const findConnection = (orgId: string, type: HoneyTokenType) => {
-      const key = `${orgId}:${type}`;
-      let connection = connectionByOrgAndType.get(key);
+    const findConnection = (orgId: string, type: HoneyTokenType, connectionId?: string) => {
+      const key = connectionId ?? `${orgId}:${type}`;
+      let connection = connectionByKey.get(key);
       if (!connection) {
-        connection = $fetchConnection(orgId, type);
-        connectionByOrgAndType.set(key, connection);
+        connection = $fetchConnection(orgId, type, connectionId);
+        connectionByKey.set(key, connection);
       }
       return connection;
     };
@@ -76,9 +79,10 @@ export const honeyTokenCleanupServiceFactory = ({
       }
       const type = honeyToken.type as HoneyTokenType;
 
+      const config = getHoneyTokenConfig(honeyToken);
       let target: THoneyTokenCredentialTarget = { managedBy: HoneyTokenManagedBy.Instance };
-      if (getHoneyTokenManagedBy(honeyToken) === HoneyTokenManagedBy.Organization) {
-        const appConnection = await findConnection(honeyToken.orgId, type);
+      if (config.managedBy === HoneyTokenManagedBy.Organization) {
+        const appConnection = await findConnection(honeyToken.orgId, type, config.connectionId);
         if (!appConnection) {
           throw new NotFoundError({ message: "Organization has no honey token connection" });
         }
@@ -93,7 +97,7 @@ export const honeyTokenCleanupServiceFactory = ({
         decryptor({ cipherTextBlob: honeyToken.encryptedCredentials }).toString()
       ) as Record<string, string>;
 
-      await providerHooksByType[type].revokeCredentials({ target, credentials });
+      await providerHooksByType[type].revokeCredentials({ target, credentials, config });
     };
   };
 
@@ -126,10 +130,9 @@ export const honeyTokenCleanupServiceFactory = ({
           { status: HoneyTokenStatus.Revoked, revokedAt: new Date() },
           tx
         );
-        await alertService.deleteAlertsForDeletedResources(
-          { resourceType: HONEY_TOKEN_RESOURCE_TYPE, resourceIds: revokedIds },
-          tx
-        );
+        await alertLifecycleService
+          .within(sealKnexTransaction(tx))
+          .deleteAlertsForDeletedResources({ resourceType: HONEY_TOKEN_RESOURCE_TYPE, resourceIds: revokedIds });
       });
     }
   };

@@ -3,16 +3,18 @@ import https from "node:https";
 import axios, { AxiosInstance, isAxiosError } from "axios";
 import { v4 as uuidv4 } from "uuid";
 
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { convertVaultValueToString, JsonValue } from "@app/domains/platform/app-connections/ce/module";
+import {
+  GatewayProxyProtocol,
+  getMissingGatewayMessage,
+  TGatewayConnectionService
+} from "@app/domains/platform/gateway/ce/module";
+import { DEFAULT_MAX_RESPONSE_BYTES, isResponseTooLargeError, withReadableLimitError } from "@app/lib/config/request";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
-import { getMissingGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { logger } from "@app/lib/logger";
 import { getTlsServerNameOptions } from "@app/lib/tls";
 import { blockLocalAndPrivateIpAddresses, isValidFolderName } from "@app/lib/validator";
 
-import { convertVaultValueToString, JsonValue } from "../../app-connection/hc-vault";
 import { InfisicalImportData, KvVersion, VaultMappingType } from "../external-migration-types";
 
 type VaultData = {
@@ -22,7 +24,9 @@ type VaultData = {
   secretData: Record<string, string>;
 };
 
-const vaultFactory = (gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">) => {
+const vaultFactory = (
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
+) => {
   const $gatewayProxyWrapper = async <T>(
     inputs: {
       gatewayId: string;
@@ -34,7 +38,7 @@ const vaultFactory = (gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatf
   ): Promise<T> => {
     const { gatewayId, targetProtocol, targetHostname, targetPort } = inputs;
 
-    const gatewayV2Details = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+    const gatewayV2Details = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
       gatewayId,
       targetHost: targetHostname,
       targetPort
@@ -48,7 +52,7 @@ const vaultFactory = (gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatf
     const isHttps = targetProtocol === "https";
     const httpsAgent = isHttps ? new https.Agent(getTlsServerNameOptions(targetHostname)) : undefined;
 
-    return withGatewayV2Proxy(
+    return gatewayConnectionService.withProxy(
       async (port) => gatewayCallback(`${targetProtocol}://localhost`, port, httpsAgent, targetHostname),
       {
         protocol: GatewayProxyProtocol.Tcp,
@@ -231,7 +235,17 @@ const vaultFactory = (gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatf
           ...(hostHeader ? { Host: hostHeader } : {})
         },
         maxRedirects: 0,
+        maxContentLength: DEFAULT_MAX_RESPONSE_BYTES,
         httpsAgent
+      });
+
+      request.interceptors.response.use(undefined, (err: unknown) => {
+        if (isResponseTooLargeError(err)) {
+          throw new BadRequestError({
+            message: `Failed to import from Vault: ${(withReadableLimitError(err) as Error).message}`
+          });
+        }
+        throw err;
       });
 
       // Get all mounts in this namespace
@@ -550,9 +564,9 @@ export const importVaultDataFn = async (
     orgId: string;
   },
   {
-    gatewayV2Service
+    gatewayConnectionService
   }: {
-    gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
+    gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
   }
 ) => {
   await blockLocalAndPrivateIpAddresses(vaultUrl, Boolean(gatewayId));
@@ -582,7 +596,7 @@ export const importVaultDataFn = async (
     `[importVaultDataFn]: Running ${orgId in vaultMigrationTransformMappings ? "custom" : "default"} transform`
   );
 
-  const vaultApi = vaultFactory(gatewayV2Service);
+  const vaultApi = vaultFactory(gatewayConnectionService);
 
   const vaultData = await vaultApi.collectVaultData({
     accessToken: vaultAccessToken,

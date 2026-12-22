@@ -88,7 +88,10 @@ export type TServerConfig = {
   invalidatingCache: boolean;
   envOverrides?: Record<string, string>;
   isPublicSecretSharingDisabled?: boolean;
+  v4RolloutPercentage?: number;
   isClickhouseAuditLogEnabled?: boolean;
+  // Only sent to signed-in callers. Infrastructure Management is internal and hidden unless set.
+  isInfraManagementEnabled?: boolean;
   isInstanceSetupTokenRequired?: boolean;
   // The most secrets one batch request may include, null when the instance sets no limit
   maxSecretsPerBatchRequest?: number | null;

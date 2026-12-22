@@ -21,6 +21,7 @@ const UNCOUNTED_WORKSPACE_TYPES = [
   ProjectType.SecretScanning,
   ProjectType.PAM,
   ProjectType.AgentVault,
+  ProjectType.IacManagement,
   // Removed products, rows kept (see migration 20260729150000) but they shouldn't use workspace quota.
   "ssh",
   "ai"
@@ -75,6 +76,23 @@ export class ProjectStore implements TProjectStore {
       return toCount(row?.count);
     } catch (error) {
       throw new DatabaseError({ error, name: "Count workspaces" });
+    }
+  }
+
+  async findNewestIdOfType(
+    { orgId, type }: { orgId: string; type: ProjectType },
+    options?: TReadOptions
+  ): Promise<string | null> {
+    try {
+      const row = (await this.connection
+        .reader(options)(TableName.Project)
+        .where({ orgId, type })
+        .orderBy("createdAt", "desc")
+        .select("id")
+        .first()) as { id: string } | undefined;
+      return row?.id ?? null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find newest project of type" });
     }
   }
 

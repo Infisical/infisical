@@ -18,6 +18,7 @@ version `tests/go.mod` already uses.
 | `overlay.yaml` | Fixes applied to the spec before generation (see below) |
 | `templates/client-with-responses.tmpl` | Per operation: the response type and the methods that return it |
 | `templates/client.tmpl` | Emits nothing; replaces oapi-codegen's raw client |
+| `templates/request-bodies.tmpl` | Declares each request body as an alias of its `…JSONBody` type |
 | `runtime.go` | Hand-written. The client type, request assembly, sending, decoding, the shared `Response` |
 | `api.gen.go` | Generated. Never edit it by hand |
 
@@ -98,10 +99,10 @@ Every response type satisfies `api.Responder`: `res.Base()` returns the embedded
 
 ## Unions
 
-- **Union request bodies.** oapi-codegen declares the body as a defined type, which does
-  not inherit `MarshalJSON`, so it serialises as `{}`. Build the union, `json.Marshal` it,
-  and post with `...WithBodyWithResponse`. A union field inside an ordinary struct is
-  fine.
+- **Union request bodies.** Build the body with its `From…N()` method and pass it to the
+  typed `...WithResponse` call. `templates/request-bodies.tmpl` declares every request body
+  as an alias of its `…JSONBody` type, so a union body keeps its `MarshalJSON`; oapi-codegen's
+  own template declares a new type instead, which would send `{}`.
 - **Union responses.** A response that can take more than one shape is generated as a
   union with one `As…N()` method per branch. Those methods only `json.Unmarshal`, so
   every one of them succeeds whichever branch the server sent, and the wrong one hands

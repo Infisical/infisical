@@ -1,3 +1,5 @@
+import { AsnConvert } from "@peculiar/asn1-schema";
+import { CertificatePolicies, PolicyInformation } from "@peculiar/asn1-x509";
 import * as x509 from "@peculiar/x509";
 import * as asn1js from "asn1js";
 import RE2 from "re2";
@@ -10,8 +12,10 @@ import { matchesNormalizedPattern, quotePolicyValues } from "../certificate-poli
 import {
   CERT_EXTENSION_OID_PATTERN_SOURCE,
   CertExtensionCriticality,
+  certificateExtensionOidSchema,
   CUSTOM_EXTENSION_PRESET_OIDS,
   ISSUER_GENERATED_CERT_EXTENSION_OID_LABELS,
+  MAX_CERT_EXTENSION_OID_LENGTH,
   MAX_CUSTOM_EXTENSION_VALUE_BYTES,
   MAX_CUSTOM_EXTENSIONS_PER_AWS_PCA_PROFILE,
   RESERVED_CERT_EXTENSION_OID_MESSAGES,
@@ -165,6 +169,51 @@ const describeTlsFeature = (der: Buffer): string | null => {
   return features.map((entry) => (entry as asn1js.Integer).valueBlock.valueDec).join(",");
 };
 
+// Microsoft Application Policies use the Certificate Policies syntax, with one OID and no qualifiers per entry.
+const APPLICATION_POLICIES_PATTERN = new RE2(
+  `^${CERT_EXTENSION_OID_PATTERN_SOURCE}(,${CERT_EXTENSION_OID_PATTERN_SOURCE})*$`
+);
+const MAX_APPLICATION_POLICIES = 20;
+// asn1js encodes numbers from 2^49 up as an empty OID, so cap them at 32 bits, as node-forge does.
+const MAX_APPLICATION_POLICY_OID_NUMBER = 4294967295;
+
+const validateApplicationPolicies = (value: string): string | null => {
+  if (!APPLICATION_POLICIES_PATTERN.test(value)) {
+    return "Value must be a comma-separated list of object identifiers with no spaces, for example 1.3.6.1.5.5.7.3.1,1.3.6.1.5.5.7.3.2";
+  }
+
+  const oids = value.split(",");
+  if (oids.length > MAX_APPLICATION_POLICIES) {
+    return `Application policies can list at most ${MAX_APPLICATION_POLICIES} object identifiers`;
+  }
+
+  if (oids.some((oid) => !certificateExtensionOidSchema.safeParse(oid).success)) {
+    return `Each object identifier must be at most ${MAX_CERT_EXTENSION_OID_LENGTH} characters, and its second number must be 39 or lower when it starts with 0 or 1`;
+  }
+
+  if (oids.some((oid) => oid.split(".").some((part) => Number(part) > MAX_APPLICATION_POLICY_OID_NUMBER))) {
+    return `Each number in an object identifier must be ${MAX_APPLICATION_POLICY_OID_NUMBER} or lower`;
+  }
+
+  const duplicate = oids.find((oid, index) => oids.indexOf(oid) !== index);
+  if (duplicate) return `Object identifier ${duplicate} is listed more than once`;
+
+  return null;
+};
+
+const encodeApplicationPolicies = (value: string): Buffer =>
+  Buffer.from(
+    AsnConvert.serialize(
+      new CertificatePolicies(value.split(",").map((policyIdentifier) => new PolicyInformation({ policyIdentifier })))
+    )
+  );
+
+const describeApplicationPolicies = (der: Buffer): string | null => {
+  const policies = AsnConvert.parse(der, CertificatePolicies);
+  if (!policies.length || policies.some((policy) => policy.policyQualifiers)) return null;
+  return policies.map((policy) => policy.policyIdentifier).join(",");
+};
+
 export const CUSTOM_EXTENSION_PRESETS_BY_OID: Record<string, TCustomExtensionPreset> = {
   [CUSTOM_EXTENSION_PRESET_OIDS.TLS_FEATURE]: {
     critical: false,
@@ -217,6 +266,12 @@ export const CUSTOM_EXTENSION_PRESETS_BY_OID: Record<string, TCustomExtensionPre
       );
     },
     describe: describeTemplateInformation
+  },
+  [CUSTOM_EXTENSION_PRESET_OIDS.MS_APPLICATION_POLICIES]: {
+    critical: false,
+    validateInput: validateApplicationPolicies,
+    encode: encodeApplicationPolicies,
+    describe: describeApplicationPolicies
   }
 };
 
@@ -242,6 +297,12 @@ export const validateCustomExtensionValue = (oid: string, value: string): string
     return `Value cannot exceed ${MAX_CUSTOM_EXTENSION_VALUE_BYTES} bytes`;
   }
   return null;
+};
+
+export const findPresetCriticalityError = ({ oid, critical }: TProfileCustomExtension): string | null => {
+  const preset = getCustomExtensionPreset(oid);
+  if (!preset || critical === undefined || critical === preset.critical) return null;
+  return `Custom extension '${oid}' is always emitted as ${preset.critical ? "critical" : "non-critical"}, so its criticality cannot be set.`;
 };
 
 export const encodeCustomExtensionValue = (oid: string, value: string): string => {
@@ -421,19 +482,19 @@ const resolveCriticality = ({
   oid,
   rule,
   declaration,
-  requested
+  requested,
+  hasValue
 }: {
   oid: string;
   rule: TCustomExtensionRule;
   declaration: TProfileCustomExtension;
   requested?: TRequestCustomExtension;
+  hasValue: boolean;
 }): { critical: boolean; errors: string[] } => {
   const preset = getCustomExtensionPreset(oid);
 
-  const fixed = (critical: boolean, reason: string) => {
-    const contested = [declaration.critical, requested?.critical].some(
-      (asked) => asked !== undefined && asked !== critical
-    );
+  const fixed = (critical: boolean, reason: string, asked = [declaration.critical, requested?.critical]) => {
+    const contested = asked.some((value) => value !== undefined && value !== critical);
     return {
       critical,
       errors: contested ? [`Custom extension '${oid}' ${reason}, so its criticality cannot be set.`] : []
@@ -441,7 +502,22 @@ const resolveCriticality = ({
   };
 
   if (preset) {
-    return fixed(preset.critical, `is always emitted as ${preset.critical ? "critical" : "non-critical"}`);
+    const presetCriticality = preset.critical ? "critical" : "non-critical";
+    const reason = `is always emitted as ${presetCriticality}`;
+    // Profiles and rules saved before this OID became a preset can still carry the opposite criticality.
+    // They only matter when the extension is emitted; a request that sets it is refused either way.
+    if (!hasValue) {
+      return fixed(preset.critical, reason, [requested?.critical]);
+    }
+    if (rule.critical && (rule.critical === CertExtensionCriticality.CRITICAL) !== preset.critical) {
+      return {
+        critical: preset.critical,
+        errors: [
+          `Custom extension '${oid}' is always emitted as ${presetCriticality}, but this policy's rule for it sets a different criticality. Save the policy again without a criticality on that rule.`
+        ]
+      };
+    }
+    return fixed(preset.critical, reason);
   }
 
   if (rule.critical) {
@@ -459,11 +535,55 @@ const resolveCriticality = ({
   };
 };
 
+// Order means nothing in an Application policies list, so each OID is checked on its own, the way
+// extended key usage rules check each usage.
+// Rules saved before Application policies became a preset matched the whole value, so an entry can still hold
+// several OIDs. It would never match a single OID, and a denied one would stop blocking anything.
+const findMultiOidEntriesError = (oid: string, rule: TCustomExtensionRule) => {
+  const multiOidEntries = [...(rule.denied ?? []), ...(rule.required ?? []), ...(rule.allowed ?? [])].filter(
+    (pattern) => pattern.includes(",")
+  );
+  return multiOidEntries.length
+    ? `This policy's rule for custom extension '${oid}' lists ${quotePolicyValues(multiOidEntries)}, but each entry must be a single OID. Edit the policy so each entry is one OID, then save it.`
+    : null;
+};
+
+const findApplicationPoliciesRuleError = (oid: string, displayValue: string, rule: TCustomExtensionRule) => {
+  const listed = displayValue.split(",");
+  const denied = rule.denied ?? [];
+  const required = rule.required ?? [];
+  const accepted = [...required, ...(rule.allowed ?? [])];
+
+  const multiOidEntriesError = findMultiOidEntriesError(oid, rule);
+  if (multiOidEntriesError) return multiOidEntriesError;
+
+  const deniedOids = listed.filter((item) => matchesAnyPattern(item, denied));
+  if (deniedOids.length) {
+    return `Custom extension '${oid}' lists ${quotePolicyValues(deniedOids)}, which this policy denies. Denied values: ${quotePolicyValues(denied)}`;
+  }
+
+  const missing = required.filter((pattern) => !listed.some((item) => matchesNormalizedPattern(item, pattern)));
+  if (missing.length) {
+    return `Custom extension '${oid}' does not list ${quotePolicyValues(missing)}, which this policy requires.`;
+  }
+
+  const notAllowed = accepted.length ? listed.filter((item) => !matchesAnyPattern(item, accepted)) : [];
+  if (notAllowed.length) {
+    return `Custom extension '${oid}' lists ${quotePolicyValues(notAllowed)}, which this policy does not allow. Allowed values: ${quotePolicyValues(accepted)}`;
+  }
+
+  return null;
+};
+
 export const findCustomExtensionRuleValueError = (
   oid: string,
   displayValue: string,
   rule: TCustomExtensionRule
 ): string | null => {
+  if (oid === CUSTOM_EXTENSION_PRESET_OIDS.MS_APPLICATION_POLICIES) {
+    return findApplicationPoliciesRuleError(oid, displayValue, rule);
+  }
+
   const denied = rule.denied ?? [];
   const required = rule.required ?? [];
   const allowed = rule.allowed ?? [];
@@ -582,14 +702,20 @@ export const resolveCustomExtensions = ({
     }
 
     const requested = requestedByOid.get(oid);
-    const criticality = resolveCriticality({ oid, rule, declaration, requested });
+    const displayValue = requested?.value ?? declaration.value;
+    const criticality = resolveCriticality({
+      oid,
+      rule,
+      declaration,
+      requested,
+      hasValue: displayValue !== undefined
+    });
     errors.push(...criticality.errors);
     if (criticality.errors.length) {
       // eslint-disable-next-line no-continue
       continue;
     }
 
-    const displayValue = requested?.value ?? declaration.value;
     if (displayValue === undefined) {
       // eslint-disable-next-line no-continue
       continue;
@@ -630,9 +756,15 @@ export const resolveCustomExtensions = ({
         continue;
       }
       if (!resolvedOids.has(rule.oid)) {
-        errors.push(
-          `This policy requires custom extension '${rule.oid}' matching one of: ${quotePolicyValues(rule.required)}. Supply it on the request, or set it as a default on the certificate profile.`
-        );
+        const isApplicationPolicies = rule.oid === CUSTOM_EXTENSION_PRESET_OIDS.MS_APPLICATION_POLICIES;
+        const multiOidEntriesError = isApplicationPolicies ? findMultiOidEntriesError(rule.oid, rule) : null;
+        const requirement = isApplicationPolicies
+          ? `listing ${quotePolicyValues(rule.required)}`
+          : `matching one of: ${quotePolicyValues(rule.required)}`;
+        const message =
+          multiOidEntriesError ??
+          `This policy requires custom extension '${rule.oid}' ${requirement}. Supply it on the request.`;
+        if (!errors.includes(message)) errors.push(message);
       }
     }
   }

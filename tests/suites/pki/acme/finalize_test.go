@@ -2,6 +2,7 @@ package acme_test
 
 import (
 	"crypto"
+	"crypto/x509"
 	"net"
 	"net/http"
 	"testing"
@@ -9,6 +10,7 @@ import (
 	"github.com/Infisical/infisical/tests/clients/api"
 	"github.com/Infisical/infisical/tests/fixture/pki"
 	"github.com/Infisical/infisical/tests/harness"
+	"github.com/Infisical/infisical/tests/internal/spec"
 	"github.com/stretchr/testify/require"
 )
 
@@ -34,6 +36,26 @@ func TestAcmeOrder_Finalize(t *testing.T) {
 		// Assert
 		require.Empty(t, cert.Subject.CommonName)
 		require.Equal(t, []string{name}, cert.DNSNames)
+	})
+
+	t.Run("should sign a CSR on an ECDSA key with RSA-SHA256 when the CA's key is RSA", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		c := newAcmeProfile(t, tn).registered(t)
+		site := newSite(t, tn)
+		name := site.Name("www")
+		o := c.NewOrder(t, name)
+		passHTTP01(t, c, site, o.Authorizations)
+		waitOrder(t, c, o.URL, "ready")
+
+		// Action
+		cert := issue(t, c, o, buildCSR(t, csrSpec{keyType: "ECDSA-P256", hash: crypto.SHA256, commonName: name, dnsNames: []string{name}}))
+
+		// Assert
+		require.Equal(t, x509.ECDSA, cert.PublicKeyAlgorithm)
+		require.Equal(t, x509.SHA256WithRSA, cert.SignatureAlgorithm)
 	})
 
 	t.Run("should refuse and leave the order ready when the CSR names differ from the order", func(t *testing.T) {
@@ -81,5 +103,34 @@ func TestAcmeOrder_Finalize(t *testing.T) {
 		}
 		require.Equal(t, []string{ip}, got)
 		require.Empty(t, cert.DNSNames)
+	})
+	t.Run("should refuse and invalidate the order when the CSR repeats CN with a wildcard the policy does not allow", func(t *testing.T) {
+		t.Parallel()
+		spec.Why(t, `The order is matched against the CSR's last CN only, so the wildcard CN before it
+			reaches the certificate unless the policy checks every CN.`)
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := pki.CertManager(t, tn)
+		policy := pki.AllowAll(t)
+		policy.AllowWildcardCertificates = new(false)
+		c := newAcmeProfileFrom(t, tn, proj, pki.NewInternalCA(t, proj), pki.NewPolicy(t, proj, policy),
+			api.SetPkiApplicationAcmeEnrollmentJSONRequestBody{}).registered(t)
+		site := newSite(t, tn)
+		name := site.Name("www")
+		o := c.NewOrder(t, name)
+		passHTTP01(t, c, site, o.Authorizations)
+		waitOrder(t, c, o.URL, "ready")
+		csr := buildCSR(t, csrSpec{keyType: "RSA-2048", hash: crypto.SHA256, dnsNames: []string{name},
+			subjectNames: pki.CommonNames("*.evil.test", name)})
+
+		// Action
+		res := c.Finalize(t, o.Finalize, csr)
+
+		// Assert
+		requireProblem(t, res, http.StatusBadRequest, "badCSR", "Invalid CSR: Certificate request does not meet the certificate policy: This policy does not allow wildcard certificates, so the request's common name '*.evil.test' cannot contain *.")
+		got := c.Order(t, o.URL)
+		require.Equal(t, "invalid", got.Status)
+		require.Empty(t, got.Certificate)
 	})
 }

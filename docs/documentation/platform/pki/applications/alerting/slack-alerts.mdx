@@ -56,7 +56,7 @@ A Slack channel on a certificate [alert](/documentation/platform/pki/application
       <Step>
         List your organization's workflow integrations, and copy the `id` of the Slack integration to post through:
 
-        ```bash
+        ```bash inline
         curl --url https://app.infisical.com/api/v1/workflow-integrations \
           --header 'Authorization: Bearer <access-token>'
         ```
@@ -64,7 +64,7 @@ A Slack channel on a certificate [alert](/documentation/platform/pki/application
       <Step>
         List that integration's Slack channels, and copy the `id` and `name` of each channel to post to:
 
-        ```bash
+        ```bash inline
         curl --url https://app.infisical.com/api/v1/workflow-integrations/slack/<slack-integration-id>/channels \
           --header 'Authorization: Bearer <access-token>'
         ```
@@ -76,7 +76,7 @@ A Slack channel on a certificate [alert](/documentation/platform/pki/application
 
     <AlertApiFields />
 
-    ```bash
+    ```bash inline
     curl --request POST \
       --url https://app.infisical.com/api/v1/alerts \
       --header 'Authorization: Bearer <access-token>' \
@@ -216,7 +216,7 @@ When you delete a Slack integration in Infisical, the confirmation dialog shows 
 
 ## Message format
 
-Each Slack message includes the alert's summary, its description if it has one, up to two certificates, and a **View in Infisical** button. For an application alert, the button opens the application. For an organization-wide alert, it opens the **Inventory** page, or the **Signers** page for a signer certificate expiration alert. In every alert except signer certificate expiration, select a certificate's name to open that certificate in Infisical.
+Each Slack message includes the alert's summary, its description if it has one, up to two certificates, and a **View in Infisical** button. For an application alert, the button opens the application. For an organization-wide alert, it opens the **Inventory** page. A signer certificate expiration alert opens the **Signers** page instead, and a CA certificate expiration alert opens the **Certificate Authorities** page. Select a certificate's name to open that certificate in Infisical. In a CA certificate expiration alert, the names are CAs, and selecting one opens that CA. Signer certificate expiration alerts don't link names.
 
 The message color shows the alert's severity:
 

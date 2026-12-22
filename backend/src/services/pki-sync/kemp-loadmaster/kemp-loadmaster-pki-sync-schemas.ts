@@ -1,13 +1,14 @@
 import RE2 from "re2";
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { openApiHidden } from "@app/server/lib/schemas";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { pkiDescriptionSchema } from "@app/services/certificate-common/certificate-constants";
 import { PkiSync } from "@app/services/pki-sync/pki-sync-enums";
 import {
   BasePkiSyncOptionsSchema,
   buildDestinationCertificateNameSchema,
+  PkiSyncCertificateIdsSchema,
   PkiSyncFiltersField,
   PkiSyncSchema,
   UpdatePkiSyncFiltersField
@@ -72,7 +73,7 @@ export const CreateKempLoadMasterPkiSyncSchema = z.object({
   connectionId: z.string(),
   projectId: z.string().trim().min(1).optional().describe(openApiHidden()),
   applicationId: z.string().uuid().optional(),
-  certificateIds: z.array(z.string().uuid()).optional(),
+  certificateIds: PkiSyncCertificateIdsSchema.optional(),
   filters: PkiSyncFiltersField
 });
 
@@ -89,7 +90,7 @@ export const UpdateKempLoadMasterPkiSyncSchema = z.object({
 
 export const KempLoadMasterPkiSyncListItemSchema = z.object({
   name: z.literal("Kemp LoadMaster"),
-  connection: z.literal(AppConnection.KempLoadMaster),
+  connection: z.literal(AppConnectionProvider.KempLoadMaster),
   destination: z.literal(PkiSync.KempLoadMaster),
   canImportCertificates: z.literal(false),
   canRemoveCertificates: z.literal(true)

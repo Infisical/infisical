@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { SecretRotation } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-enums";
 import {
   BaseCreateSecretRotationSchema,
@@ -11,7 +12,6 @@ import {
   SqlCredentialsRotationSecretsMappingSchema,
   SqlCredentialsRotationTemplateSchema
 } from "@app/ee/services/secret-rotation-v2/shared/sql-credentials";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 export const OracleDBCredentialsRotationSchema = BaseSecretRotationSchema(SecretRotation.OracleDBCredentials).extend({
   type: z.literal(SecretRotation.OracleDBCredentials),
@@ -35,7 +35,7 @@ export const UpdateOracleDBCredentialsRotationSchema = BaseUpdateSecretRotationS
 
 export const OracleDBCredentialsRotationListItemSchema = z.object({
   name: z.literal("OracleDB Credentials"),
-  connection: z.literal(AppConnection.OracleDB),
+  connection: z.literal(AppConnectionProvider.OracleDB),
   type: z.literal(SecretRotation.OracleDBCredentials),
   template: SqlCredentialsRotationTemplateSchema
 });

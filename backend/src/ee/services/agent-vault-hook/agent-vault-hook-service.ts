@@ -8,6 +8,7 @@ import { PgSqlLock } from "@app/keystore/keystore";
 import { ConflictError, NotFoundError } from "@app/lib/errors";
 
 import { isUniqueViolation } from "../agent-vault/agent-vault-db-error-fns";
+import { TAgentVaultServiceReach } from "../agent-vault/agent-vault-permission";
 import { TAgentVaultHookDALFactory, TAgentVaultHookRow } from "./agent-vault-hook-dal";
 import { assertAgentVaultHooksOnPlan } from "./agent-vault-hook-fns";
 import {
@@ -68,21 +69,22 @@ export const agentVaultHookServiceFactory = ({
 
   // A caller who can read hooks but not every bundle sees only the services they reach, as with a variable's services.
   const $authorizeRead = async (scoped: TAgentVaultHookScoped) => {
-    const { permission, accessBundleIds } = await accessBundlePermissionService.getAccessBundlePermission({
-      actor: scoped.ctx,
-      projectId: scoped.projectId
-    });
+    const { permission, accessBundleIds, grantedServiceIds } =
+      await accessBundlePermissionService.getAccessBundlePermission({
+        actor: scoped.ctx,
+        projectId: scoped.projectId
+      });
     permission.assert({
       action: ProjectPermissionAgentVaultHookActions.Read,
       subject: ProjectPermissionSub.AgentVaultHooks
     });
-    return accessBundleIds;
+    return { accessBundleIds, grantedServiceIds };
   };
 
-  const $toHooks = async (rows: TAgentVaultHookRow[], accessBundleIds: string[] | null, tx?: Knex) => {
+  const $toHooks = async (rows: TAgentVaultHookRow[], reach: TAgentVaultServiceReach, tx?: Knex) => {
     const usedBy = await agentVaultHookDAL.findUsedBy(
       rows.map((row) => row.id),
-      accessBundleIds,
+      reach,
       tx
     );
     return rows.map((row) => toAgentVaultHook(row, usedBy.get(row.id) ?? []));
@@ -92,21 +94,21 @@ export const agentVaultHookServiceFactory = ({
   const duplicateName = (name: string) => new ConflictError({ message: `A hook named '${name}' already exists.` });
 
   const listHooks = async ({ search, limit, offset, ...scoped }: TListHooksDTO) => {
-    const accessBundleIds = await $authorizeRead(scoped);
+    const reach = await $authorizeRead(scoped);
     const { hooks, totalCount } = await agentVaultHookDAL.findForList({
       projectId: scoped.projectId,
       search,
       limit,
       offset
     });
-    return { hooks: await $toHooks(hooks, accessBundleIds), totalCount };
+    return { hooks: await $toHooks(hooks, reach), totalCount };
   };
 
   const getHook = async ({ hookId, ...scoped }: THookByIdDTO) => {
-    const accessBundleIds = await $authorizeRead(scoped);
+    const reach = await $authorizeRead(scoped);
     const hook = await agentVaultHookDAL.findByIdInProject({ id: hookId, projectId: scoped.projectId });
     if (!hook) throw hookNotFound(hookId);
-    const [view] = await $toHooks([hook], accessBundleIds);
+    const [view] = await $toHooks([hook], reach);
     return { hook: view };
   };
 
@@ -137,7 +139,7 @@ export const agentVaultHookServiceFactory = ({
   // Changes reach every session whose services use the hook on the proxy's next resolve.
   const updateHook = async ({ hookId, name, description, url, secret, ...scoped }: TUpdateHookDTO) => {
     await $authorize(scoped, ProjectPermissionAgentVaultHookActions.Edit);
-    const accessBundleIds = await $authorizeRead(scoped);
+    const reach = await $authorizeRead(scoped);
 
     const current = await agentVaultHookDAL.findByIdInProject({ id: hookId, projectId: scoped.projectId });
     if (!current) throw hookNotFound(hookId);
@@ -172,7 +174,7 @@ export const agentVaultHookServiceFactory = ({
           },
           tx
         );
-        return $toHooks([updated], accessBundleIds, tx);
+        return $toHooks([updated], reach, tx);
       });
     } catch (error) {
       if (isUniqueViolation(error) && name !== undefined) throw duplicateName(name);

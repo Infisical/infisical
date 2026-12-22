@@ -25,7 +25,7 @@ Endpoints that support ordering accept two additional parameters:
 
 A paginated response contains a `totalCount` field with the total number of matching items across all pages, and an array of items for the current page. The array is nested under a field named after the resource (for example, `identities`, `groups`, or `certificates`):
 
-```json
+```json inline
 {
   "identities": [
     { "id": "...", "name": "..." }
@@ -40,7 +40,7 @@ To read every page, start at `offset = 0` and increase `offset` by `limit` on ea
 
 The following request reads machine identities in an organization, 50 at a time, sorted by name:
 
-```bash
+```bash inline
 curl -X POST https://app.infisical.com/api/v2/identities/search \
   -H "Authorization: Bearer <your-access-token>" \
   -H "Content-Type: application/json" \

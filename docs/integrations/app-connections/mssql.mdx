@@ -4,6 +4,8 @@ sidebarTitle: "Microsoft SQL Server"
 description: "Learn how to configure a Microsoft SQL Server Connection for Infisical."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 Infisical supports connecting to Microsoft SQL Server using database principals.
 
 ## Configure a Microsoft SQL Server principal for Infisical
@@ -11,7 +13,7 @@ Infisical supports connecting to Microsoft SQL Server using database principals.
 <Steps>
     <Step title="Create a Principal">
         Infisical recommends creating a designated server login and database user in your Microsoft SQL Server database for your connection.
-        ```SQL
+        ```SQL inline
         -- Create login at the server level
         CREATE LOGIN [infisical_app] WITH PASSWORD = 'my-password';
 
@@ -38,7 +40,7 @@ Infisical supports connecting to Microsoft SQL Server using database principals.
         <Tabs>
             <Tab title="Secret Rotation">
                 For Secret Rotations, your Infisical user will require the ability to alter other logins' passwords:
-                ```SQL
+                ```SQL inline
                 GRANT ALTER ANY LOGIN TO infisical_login;
                 ```
             </Tab>

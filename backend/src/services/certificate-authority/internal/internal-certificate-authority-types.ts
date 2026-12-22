@@ -1,14 +1,16 @@
+import * as x509 from "@peculiar/x509";
 import { Knex } from "knex";
 import { z } from "zod";
 
 import { TCertificates } from "@app/db/schemas";
+import { ReadFrom } from "@app/domains/lib/data-access";
+import { AWSRegion } from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { AuditLogInfo, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TCertificateAuthorityCrlDALFactory } from "@app/ee/services/certificate-authority-crl/certificate-authority-crl-dal";
 import { TCertificateAuthorityCrossSignedCertDALFactory } from "@app/ee/services/certificate-authority-cross-signed-cert/certificate-authority-cross-signed-cert-dal";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { TActorInput } from "@app/lib/types";
-import { AWSRegion } from "@app/services/app-connection/app-connection-enums";
 import { TResolvedCustomExtension } from "@app/services/certificate-common/certificate-extension-fns";
 import { TAltNameEntry } from "@app/services/certificate-v3/certificate-v3-types";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
@@ -188,6 +190,7 @@ export type TSignIntermediateDTO = {
       notBefore?: string;
       notAfter: string;
       maxPathLength: number;
+      readFrom?: ReadFrom;
       actor?: undefined;
     }
   | ({
@@ -211,6 +214,7 @@ export type TImportCertToCaDTO = {
       certificateChain: string;
       parentCaId?: string | undefined;
       crlRegenerationTrigger?: CaCrlRegenerationTrigger;
+      readFrom?: ReadFrom;
       actor?: undefined;
     }
   | ({
@@ -255,6 +259,7 @@ type TIssueCertFromCaBaseDTO = {
   customExtensions?: TResolvedCustomExtension[];
   // Runs inside the transaction that writes the certificate rows; throwing rolls the certificate back.
   onPersisted?: (cert: TCertificates, tx: Knex) => Promise<void>;
+  enforceCertificateQuota?: boolean;
 };
 
 export type TIssueCertFromCaDTO =
@@ -288,8 +293,9 @@ export type TSignCertFromCaDTO =
       profileId?: string;
       basicConstraints?: TBasicConstraints;
       pathLength?: number | null;
-      subjectOverride?: string;
+      subjectOverride?: x509.Name;
       customExtensions?: TResolvedCustomExtension[];
+      hideCaName?: boolean;
       /**
        * Runs inside the same transaction that writes the certificate rows, after they are created
        * but before it commits. Use this to record caller-side bookkeeping (profile linkage,
@@ -319,10 +325,11 @@ export type TSignCertFromCaDTO =
       profileId?: string;
       basicConstraints?: TBasicConstraints;
       pathLength?: number | null;
-      subjectOverride?: string;
+      subjectOverride?: x509.Name;
       customExtensions?: TResolvedCustomExtension[];
       /** See the `onPersisted` note on the internal variant above. */
       onPersisted?: (cert: TCertificates, tx: Knex) => Promise<void>;
+      enforceCertificateQuota?: boolean;
     } & TActorInput);
 
 export type TGetCaCertificateTemplatesDTO = {
@@ -361,7 +368,7 @@ export type TGetCaSignerDTO = {
   kmsKeyService: TKmsKeyService;
   caKeySourceService: Pick<TCaKeySourceServiceFactory, "buildSigner">;
   signatureAlgorithm?: RsaHashedImportParams | EcKeyImportParams;
-  prefetched?: { kmsKeyId?: string };
+  prefetched?: TGetCaCredentialsDTO["prefetched"];
 };
 
 export type TGetCaCertChainsDTO = {
@@ -378,6 +385,7 @@ export type TGetCaCertChainDTO = {
   certificateAuthorityCertDAL: Pick<TCertificateAuthorityCertDALFactory, "findById">;
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
+  tx?: Knex;
 };
 
 export type TGetActiveCaCertificateDTO = {

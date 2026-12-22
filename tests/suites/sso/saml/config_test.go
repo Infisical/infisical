@@ -298,6 +298,48 @@ func TestSAMLConfig_Update(t *testing.T) {
 		require.Equalf(t, http.StatusOK, res.StatusCode(), "%s", apierr.Body(res.Body))
 		require.False(t, authEnforced(t, s.Tenant))
 	})
+
+	t.Run("should reject turning on group sync when the stored provider is not Google", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		s := setup(t, sso.Okta)
+
+		// Action
+		res, err := s.Tenant.Admin.API.UpdateSamlConfigWithResponse(t.Context(), api.UpdateSamlConfigJSONRequestBody{
+			EnableGroupSync: new(true),
+		})
+
+		// Assert
+		require.NoError(t, err)
+		require.Equal(t, http.StatusBadRequest, res.StatusCode())
+		require.Contains(t, string(res.Body), "Group sync is not supported for this SAML provider.")
+		require.False(t, readConfig(t, s.Tenant.Admin).EnableGroupSync)
+	})
+
+	t.Run("should turn off group sync when the provider changes away from Google", func(t *testing.T) {
+		t.Parallel()
+		spec.Why(t, "Group sync left on under another provider removes users from every group at login, and its toggle is hidden there.")
+
+		// Setup
+		s := setup(t, sso.Google)
+		enabled, err := s.Tenant.Admin.API.UpdateSamlConfigWithResponse(t.Context(), api.UpdateSamlConfigJSONRequestBody{
+			EnableGroupSync: new(true),
+		})
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusOK, enabled.StatusCode(), "%s", apierr.Body(enabled.Body))
+		require.True(t, readConfig(t, s.Tenant.Admin).EnableGroupSync)
+
+		// Action
+		res, err := s.Tenant.Admin.API.UpdateSamlConfigWithResponse(t.Context(), api.UpdateSamlConfigJSONRequestBody{
+			AuthProvider: new(api.UpdateSamlConfigJSONBodyAuthProvider(sso.Okta)),
+		})
+
+		// Assert
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusOK, res.StatusCode(), "%s", apierr.Body(res.Body))
+		require.False(t, readConfig(t, s.Tenant.Admin).EnableGroupSync)
+	})
 }
 
 func TestSAMLConfig_Delete(t *testing.T) {
@@ -677,6 +719,7 @@ func requireSpValues(t *testing.T, configID, acsURL, spEntityID string) {
 type storedConfig struct {
 	EntryPoint, Issuer, Cert string
 	IsActive                 bool
+	EnableGroupSync          bool
 }
 
 func readConfig(t *testing.T, actor *harness.Principal) storedConfig {
@@ -685,10 +728,11 @@ func readConfig(t *testing.T, actor *harness.Principal) storedConfig {
 	require.NoError(t, err)
 	require.Equalf(t, http.StatusOK, res.StatusCode(), "reading SAML config: %s", apierr.Body(res.Body))
 	return storedConfig{
-		EntryPoint: res.JSON200.EntryPoint,
-		Issuer:     res.JSON200.Issuer,
-		Cert:       res.JSON200.Cert,
-		IsActive:   res.JSON200.IsActive,
+		EntryPoint:      res.JSON200.EntryPoint,
+		Issuer:          res.JSON200.Issuer,
+		Cert:            res.JSON200.Cert,
+		IsActive:        res.JSON200.IsActive,
+		EnableGroupSync: res.JSON200.EnableGroupSync != nil && *res.JSON200.EnableGroupSync,
 	}
 }
 
