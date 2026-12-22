@@ -104,14 +104,23 @@ export const STS_UNEXPECTED_ERROR =
 
 const REGION_NOT_ENABLED_ERRORS = ["UnrecognizedClientException", "OptInRequired", "InvalidClientTokenId"];
 const ACCESS_DENIED_ERRORS = ["AccessDeniedException", "AccessDenied", "UnauthorizedOperation"];
+// GetCertificate errors about the certificate's state. DescribeCertificate had just accepted the same ARN, so
+// ValidationException isn't about the input.
+const BODY_WITHHELD_ERRORS = ["RequestInProgressException", "InvalidStateException", "ValidationException"];
 const EXPIRED_TOKEN_ERRORS = ["ExpiredTokenException", "ExpiredToken"];
 // STS errors that can be particular to the region asked, so the lookup tries the job's next region.
 const REGION_SPECIFIC_STS_ERRORS = [...REGION_NOT_ENABLED_ERRORS, "RegionDisabledException"];
 // Only these say the region itself is off. InvalidClientTokenId in every region means the access key is wrong.
 const REGION_DISABLED_STS_ERRORS = ["RegionDisabledException", "OptInRequired"];
 
-// Any field AWS leaves out is null, except the reason, which is then Unspecified.
-export type TAcmRevocation = { revokedAt: Date | null; reason: CrlReason; serialNumber: string | null };
+export type TAcmRevocation = {
+  revokedAt: Date | null;
+  reason: CrlReason;
+  // Finds the certificate in the inventory when its body isn't available. Null unless AWS gives all three.
+  identity: { serialNumber: string; notBefore: Date; notAfter: Date } | null;
+  // ACM answered GetCertificate without the body because the certificate is revoked, so no later scan will get it.
+  bodyWithheld: boolean;
+};
 
 export type TAcmCertificate = {
   arn: string;
@@ -645,7 +654,11 @@ export const readAcmPair = async (session: TAcmAccountSession, region: AWSRegion
               ? {
                   revokedAt: detail.RevokedAt ?? null,
                   reason: toCrlReason(detail.RevocationReason),
-                  serialNumber: detail.Serial ?? null
+                  identity:
+                    detail.Serial && detail.NotBefore && detail.NotAfter
+                      ? { serialNumber: detail.Serial, notBefore: detail.NotBefore, notAfter: detail.NotAfter }
+                      : null,
+                  bodyWithheld: false
                 }
               : null
         };
@@ -683,19 +696,22 @@ export const readAcmPair = async (session: TAcmAccountSession, region: AWSRegion
             certificate.chainPem = body.CertificateChain ?? null;
             if (certificate.pem) {
               consecutiveFailures.get = 0;
+            } else if (certificate.revocation) {
+              certificate.revocation.bodyWithheld = true;
             } else {
               downloadFailures.push("AWS Certificate Manager returned no certificate body.");
-              // AWS doesn't promise a revoked certificate's body, so a missing one says nothing about an outage.
-              if (!certificate.revocation) {
-                countFailure(
-                  "get",
-                  () =>
-                    `AWS Certificate Manager's GetCertificate returned no certificate body for ${ACM_CONSECUTIVE_FAILURE_LIMIT} certificates in a row, so Infisical stopped reading its certificates and removed nothing.`
-                );
-              }
+              countFailure(
+                "get",
+                () =>
+                  `AWS Certificate Manager's GetCertificate returned no certificate body for ${ACM_CONSECUTIVE_FAILURE_LIMIT} certificates in a row, so Infisical stopped reading its certificates and removed nothing.`
+              );
             }
           } catch (error) {
-            downloadFailures.push(recordFailure(error, "get"));
+            if (certificate.revocation && BODY_WITHHELD_ERRORS.includes(errorName(error))) {
+              certificate.revocation.bodyWithheld = true;
+            } else {
+              downloadFailures.push(recordFailure(error, "get"));
+            }
           }
           return certificate;
         })

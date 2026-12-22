@@ -454,7 +454,7 @@ describe("AWS Certificate Manager discovery writes (postgres)", { timeout: 60_00
 
     pairRead = {
       certificates: [
-        acmCert(arnA, PEM_A, [], { revokedAt, reason: CrlReason.SUPERSEDED, serialNumber: null }),
+        acmCert(arnA, PEM_A, [], { revokedAt, reason: CrlReason.SUPERSEDED, identity: null, bodyWithheld: false }),
         acmCert(arnB, PEM_B)
       ]
     };

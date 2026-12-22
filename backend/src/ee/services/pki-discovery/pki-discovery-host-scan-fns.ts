@@ -54,7 +54,7 @@ import {
   TCertificateScanResponse
 } from "./pki-discovery-host-fns";
 import { TPkiDiscoveryInstallationDALFactory } from "./pki-discovery-installation-dal";
-import { TRevocationAnnouncementDeps } from "./pki-discovery-revocation-fns";
+import { TCertificateRevocation, TRevocationAnnouncementDeps } from "./pki-discovery-revocation-fns";
 import { processDiscoveredCertificate, TCertificateSaveOutcome, TKmsEncryptor } from "./pki-discovery-scan-fns";
 import { TPkiDiscoveryScanHistoryDALFactory } from "./pki-discovery-scan-history-dal";
 import {
@@ -486,7 +486,9 @@ export const importCertificateChain = async (
   chain: Buffer[],
   discoveryMetadata: Record<string, string | undefined>,
   ctx: TWriteContext,
-  deps: THostScanDeps
+  deps: THostScanDeps,
+  // Only for a certificate this call inserts; one already in the inventory is left as it is.
+  revocation?: TCertificateRevocation
 ): Promise<TCertificateImportOutcome> => {
   const [leaf] = chain;
   const known = ctx.importsByLeaf?.get(leaf);
@@ -516,10 +518,14 @@ export const importCertificateChain = async (
       discoveredAt: ctx.scanTime.toISOString(),
       issuerCommonName: parsed.issuerCommonName,
       issuerOrganization: parsed.issuerOrganization
-    }
+    },
+    revocation
   );
   if (outcome.kind === "notSaved") return outcome;
-  return settle(outcome);
+  // Two writes of this scan can meet over one new certificate. The one that inserted it keeps the entry, whichever
+  // settles first, so the scan still knows it inserted the certificate.
+  const inserted = outcome.kind === "imported" && outcome.insertedStatus !== null;
+  return settle(inserted ? outcome : (ctx.importsByFingerprint.get(fingerprint) ?? outcome));
 };
 
 export const importCertificateChains = async (
@@ -837,6 +843,9 @@ export type THostScanDefinition<TConfig extends THostScanTargetConfig = THostSca
     run: THostScanRun<TConfig>,
     deps: THostScanDeps
   ) => Promise<THostScanOutcome>;
+  // Runs once after every connection, for what only the whole run can decide, and returns the notes to add. Must not
+  // throw: the connections' results are already saved.
+  settleRun?: (run: THostScanRun<TConfig>, deps: THostScanDeps) => Promise<THostScanPlacedIssue[]>;
 };
 
 const scanLinuxConnection = async (
@@ -953,13 +962,15 @@ export const executeHostScan = async <TConfig extends THostScanTargetConfig>(
       })
     );
 
+    const placedIssues = (await definition.settleRun?.(run, deps)) ?? [];
+
     if (await discardScanRunIfDeleted(discoveryId, scanHistoryId, deps)) return;
 
     const completedAt = new Date();
     const failedHosts = outcomes.filter(({ failure }) => failure).length;
     const allHostsFailed = failedHosts > 0 && failedHosts === targetConfig.connectionIds.length;
     const finalStatus = allHostsFailed ? PkiDiscoveryScanStatus.Failed : PkiDiscoveryScanStatus.Completed;
-    const errorMessage = buildHostScanMessage(outcomes);
+    const errorMessage = buildHostScanMessage([...outcomes, { issues: [], placedIssues }]);
 
     await finishScanRun(
       {

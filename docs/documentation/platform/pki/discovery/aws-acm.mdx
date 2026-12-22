@@ -54,13 +54,16 @@ If Infisical issued a certificate, or someone imported it into Infisical, the sc
 
 ### Revoked certificates
 
-AWS might not return a certificate that was revoked before the first scan read it. The scan then can't add the certificate to your inventory, and notes that it couldn't download it. A certificate that Infisical already discovered is marked Revoked either way.
-
 A revoked certificate shows the revocation date and reason from ACM. If a certificate is revoked in ACM after a scan adds it to your inventory, the next scan that reads it changes its status to Revoked:
 
 - Infisical sends your [revocation alerts](/documentation/platform/pki/applications/alerting/overview) for the certificate (it sends none if the certificate was already revoked when a scan first found it)
 - The certificate's installations stay until the certificate or the AWS resource is [gone from AWS](#removed-installations)
 - A later scan never changes the status from Revoked back to Active
+
+AWS might not return a revoked certificate to the scan. What happens then depends on your inventory:
+
+- If any discovery job already added the certificate to your inventory, the scan marks it Revoked
+- If the certificate isn't in your inventory, the scan can't add it, and every scan notes this until you delete the certificate from ACM
 
 ### Certificate limit
 

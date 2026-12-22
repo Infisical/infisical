@@ -31,6 +31,7 @@ import {
   scanEndpoint
 } from "./pki-discovery-fns";
 import { TPkiDiscoveryInstallationDALFactory } from "./pki-discovery-installation-dal";
+import { revokedCertificateFields, TCertificateRevocation } from "./pki-discovery-revocation-fns";
 import { TPkiDiscoveryScanHistoryDALFactory } from "./pki-discovery-scan-history-dal";
 import {
   DB_SHORT_VARCHAR_LIMIT,
@@ -634,8 +635,12 @@ const refreshDiscoveredAlgorithms = async (
 const LIVE_SERIAL_UNIQUE_INDEX = "certificates_serialnumber_live_unique";
 
 export type TCertificateSaveOutcome =
-  // `isNew` when this scan inserted it, rather than found it in the inventory.
-  | { kind: "imported"; certificateId: string; isNew: boolean }
+  // insertedStatus is the status this scan inserted it with, or null when it was already in the inventory.
+  | {
+      kind: "imported";
+      certificateId: string;
+      insertedStatus: CertStatus.ACTIVE | CertStatus.REVOKED | null;
+    }
   // Another live certificate, possibly in another organization, holds its serial number; retrying won't change that.
   | { kind: "duplicateSerial" }
   // KMS or the database refused it; another attempt may succeed.
@@ -651,7 +656,8 @@ export const processDiscoveredCertificate = async (
   certResult: TScanCertificateResult,
   projectId: string,
   deps: TProcessDiscoveredCertDeps,
-  discoveryMetadata?: Record<string, unknown>
+  discoveryMetadata?: Record<string, unknown>,
+  revocation?: TCertificateRevocation
 ): Promise<TCertificateSaveOutcome> => {
   const { certificateDAL, certificateBodyDAL, kmsEncryptor } = deps;
 
@@ -665,7 +671,7 @@ export const processDiscoveredCertificate = async (
       if (existingCert.source === CertificateSource.Discovered && !existingCert.deletedAt) {
         await refreshDiscoveredAlgorithms(existingCert, certResult, certificateDAL);
       }
-      return { kind: "imported", certificateId: existingCert.id, isNew: false };
+      return { kind: "imported", certificateId: existingCert.id, insertedStatus: null };
     }
 
     const friendlyName =
@@ -679,7 +685,7 @@ export const processDiscoveredCertificate = async (
     // issuance is refused until it upgrades or cleans up.
     const certData: Omit<TCertificatesInsert, "quotaKey"> = {
       projectId,
-      status: CertStatus.ACTIVE,
+      ...(revocation ? revokedCertificateFields(revocation) : { status: CertStatus.ACTIVE }),
       serialNumber: truncateString(serialNumber, DB_SHORT_VARCHAR_LIMIT) || "unknown",
       friendlyName,
       commonName: truncateString(certResult.commonName, DB_SHORT_VARCHAR_LIMIT) || "Unknown",
@@ -738,7 +744,11 @@ export const processDiscoveredCertificate = async (
       return cert;
     });
 
-    return { kind: "imported", certificateId: newCert.id, isNew: true };
+    return {
+      kind: "imported",
+      certificateId: newCert.id,
+      insertedStatus: revocation ? CertStatus.REVOKED : CertStatus.ACTIVE
+    };
   } catch (error) {
     // A unique violation is either a concurrent scan inserting the same certificate, which the lookup finds, or the
     // global serial number index, which it doesn't.
@@ -753,7 +763,7 @@ export const processDiscoveredCertificate = async (
         });
       if (existingCert) {
         logger.debug({ fingerprint: certResult.fingerprint }, "Certificate already exists (concurrent insert)");
-        return { kind: "imported", certificateId: existingCert.id, isNew: false };
+        return { kind: "imported", certificateId: existingCert.id, insertedStatus: null };
       }
       // Without the lookup a concurrent insert of this same certificate can't be ruled out, so only a confirmed miss
       // settles it.

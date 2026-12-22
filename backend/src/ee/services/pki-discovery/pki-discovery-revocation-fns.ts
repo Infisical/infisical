@@ -21,11 +21,24 @@ export type TRevocationAnnouncementDeps = {
   pkiAlertV2Queue: Pick<TPkiAlertV2QueueServiceFactory, "queueCertificateEvent">;
 };
 
-// Returns the certificate only when this call revoked it, so of several scans that read the same revocation, one
-// announces it. Not routed through signerService.revokeWithCertificate, because no signer can hold a discovered
-// certificate: a signer needs a stored private key or a certificate its own CA issued, and discovery saves neither.
+export type TCertificateRevocation = { revokedAt: Date; reason: CrlReason };
+
+export const revokedCertificateFields = ({ revokedAt, reason }: TCertificateRevocation) => ({
+  status: CertStatus.REVOKED,
+  revokedAt,
+  revocationReason: revocationReasonToCrlCode(reason),
+  revokedByActorType: ActorType.PLATFORM,
+  revokedVia: CertificateChangeVia.CertificateAuthority
+});
+
+// Revokes a certificate that was already in the inventory; one ACM revoked before it was imported is inserted as
+// Revoked instead. Returns the certificate only when this call revoked it, so of several scans that read the same
+// revocation, one announces it. Not routed through signerService.revokeWithCertificate, because no signer can hold a
+// discovered certificate: a signer needs a stored private key or a certificate its own CA issued, and discovery saves
+// neither.
 export const revokeDiscoveredCertificate = async (
-  { certificateId, revokedAt, reason }: { certificateId: string; revokedAt: Date; reason: CrlReason },
+  certificateId: string,
+  revocation: TCertificateRevocation,
   { certificateDAL }: { certificateDAL: Pick<TCertificateDALFactory, "update"> }
 ): Promise<TCertificates | undefined> => {
   const [revoked] = await certificateDAL.update(
@@ -35,13 +48,7 @@ export const revokeDiscoveredCertificate = async (
       deletedAt: null,
       $notEqual: { status: CertStatus.REVOKED }
     },
-    {
-      status: CertStatus.REVOKED,
-      revokedAt,
-      revocationReason: revocationReasonToCrlCode(reason),
-      revokedByActorType: ActorType.PLATFORM,
-      revokedVia: CertificateChangeVia.CertificateAuthority
-    }
+    revokedCertificateFields(revocation)
   );
   return revoked;
 };

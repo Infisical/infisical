@@ -352,32 +352,6 @@ export const pkiCertificateInstallationDALFactory = (db: TDbClient) => {
     }
   };
 
-  const findLinkedCertificates = async (projectId: string, locationFingerprint: string, tx?: Knex) => {
-    try {
-      return await (tx || db.replicaNode())(TableName.PkiCertificateInstallation)
-        .join(
-          TableName.PkiCertificateInstallationCert,
-          `${TableName.PkiCertificateInstallation}.id`,
-          `${TableName.PkiCertificateInstallationCert}.installationId`
-        )
-        .join(
-          TableName.Certificate,
-          `${TableName.PkiCertificateInstallationCert}.certificateId`,
-          `${TableName.Certificate}.id`
-        )
-        .where({
-          [`${TableName.PkiCertificateInstallation}.projectId` as "projectId"]: projectId,
-          [`${TableName.PkiCertificateInstallation}.locationFingerprint` as "locationFingerprint"]: locationFingerprint
-        })
-        .select<{ id: string; serialNumber: string }[]>(
-          `${TableName.Certificate}.id`,
-          `${TableName.Certificate}.serialNumber`
-        );
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Find certificates linked to a PKI installation by fingerprint" });
-    }
-  };
-
   // Skips the row when a scan saw it after seenAt, checked against the row at update time, so a scan that finishes
   // late cannot overwrite a newer scan's read. Returns undefined when it skipped the row.
   const updateUnlessSeenAfter = async (
@@ -449,7 +423,6 @@ export const pkiCertificateInstallationDALFactory = (db: TDbClient) => {
     primaryNode,
     findKubernetesSecretsByCluster,
     findAwsAcmInstallations,
-    findLinkedCertificates,
     updateUnlessSeenAfter,
     deleteByIds,
     findKeystoreCredentialsByHost,

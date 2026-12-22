@@ -669,6 +669,7 @@ func TestPkiDiscoveryAwsAcm_Revocation(t *testing.T) {
 
 			// Assert
 			require.Equal(t, "completed", got.JSON200.Status, scanMessage(got))
+			require.Empty(t, scanMessage(got))
 			requireRevoked(t, tn, linked[0].ID, revokedAt, keyCompromise)
 			require.Equal(t, 0, count(got.JSON200.InstallationsRemovedCount))
 			require.Equal(t, installation, pki.ACMInstallations(t, tn.Admin, proj, acct.AccountID)[arns[0]].ID)
@@ -680,6 +681,50 @@ func TestPkiDiscoveryAwsAcm_Revocation(t *testing.T) {
 			require.Equal(t, "platform", events[0].ActorType)
 		})
 	}
+
+	t.Run("should mark a certificate revoked when ACM withholds the revoked entry and another region still returns it", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := pki.CertManager(t, tn)
+		acct := newACMAccount(t, tn)
+		held := acct.seed(t, "eu-west-1", aws.ACMCertificate{DomainName: targetName()})
+		revokedAt := time.Now().UTC().AddDate(0, 0, -3).Truncate(time.Second)
+		acct.seed(t, aws.Region, aws.ACMCertificate{
+			Certificate: acct.cp.CertificatesIn(t, "eu-west-1")[held[0]].Certificate,
+			Status:      "REVOKED", RevokedAt: &revokedAt, RevocationReason: "KEY_COMPROMISE", WithholdBody: true,
+		})
+
+		// Action
+		got := scanned(t, tn, newACMDiscovery(t, tn, proj, []string{aws.Region, "eu-west-1"}, acct))
+
+		// Assert
+		require.Equal(t, "completed", got.JSON200.Status, scanMessage(got))
+		require.Empty(t, scanMessage(got))
+		linked := certificatesAt(t, tn, pki.ACMInstallations(t, tn.Admin, proj, acct.AccountID)[held[0]].ID)
+		require.Len(t, linked, 1)
+		requireRevoked(t, tn, linked[0].ID, revokedAt, keyCompromise)
+	})
+
+	t.Run("should say to delete a revoked certificate that ACM withholds and Infisical never discovered", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := pki.CertManager(t, tn)
+		acct := newACMAccount(t, tn)
+		acct.seed(t, aws.Region, aws.ACMCertificate{DomainName: targetName(), Status: "REVOKED", WithholdBody: true})
+
+		// Action
+		got := rescan(t, tn, proj, acct)
+
+		// Assert
+		require.Equal(t, "completed", got.JSON200.Status, scanMessage(got))
+		require.Equal(t, "AWS Certificate Manager in "+aws.Region+" ("+acct.Name+"): 1 certificate is revoked and AWS Certificate Manager no longer returns it, so Infisical couldn't add it. Delete it from AWS Certificate Manager to stop this message.", scanMessage(got))
+		require.Equal(t, 0, count(got.JSON200.CertificatesFoundCount))
+		require.Empty(t, pki.ACMInstallations(t, tn.Admin, proj, acct.AccountID))
+	})
 
 	t.Run("should keep Infisical's status when a certificate Infisical issued is revoked in ACM", func(t *testing.T) {
 		t.Parallel()

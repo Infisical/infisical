@@ -3,6 +3,8 @@ import * as x509 from "@peculiar/x509";
 import { AppConnectionProvider, AWSRegion } from "@app/domains/platform/app-connections/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ActorType } from "@app/lib/auth/actor-types";
+import { DatabaseErrorCode } from "@app/lib/error-codes";
+import { DatabaseError } from "@app/lib/errors";
 import { CertificateChangeVia } from "@app/services/certificate-common/certificate-change-attribution";
 import { CertificateApplicationAlertEvent } from "@app/services/certificate/certificate-alert-events";
 import { resolveCertificateStatus, revocationReasonToCrlCode } from "@app/services/certificate/certificate-fns";
@@ -10,9 +12,15 @@ import { CertStatus, CrlReason } from "@app/services/certificate/certificate-typ
 import { PkiAlertEventType } from "@app/services/pki-alert-v2/pki-alert-v2-types";
 
 import { TAcmCertificate, TAcmPairSnapshot, TAcmRevocation } from "./pki-discovery-aws-acm-reader";
-import { computeAwsAcmFingerprint, scanAwsAcmConnection } from "./pki-discovery-aws-acm-scan-fns";
+import { AWS_ACM_SCAN, scanAwsAcmConnection } from "./pki-discovery-aws-acm-scan-fns";
 import { computeCertFingerprint } from "./pki-discovery-fns";
-import { buildHostScanMessage, TAppConnectionRow, THostScanDeps, THostScanRun } from "./pki-discovery-host-scan-fns";
+import {
+  buildHostScanMessage,
+  TAppConnectionRow,
+  THostScanDeps,
+  THostScanOutcome,
+  THostScanRun
+} from "./pki-discovery-host-scan-fns";
 import { CertificateSource, TAwsAcmTargetConfig } from "./pki-discovery-types";
 
 const upsertInstallationWithLinks = vi.hoisted(() => vi.fn());
@@ -29,9 +37,12 @@ vi.mock("@app/lib/logger", () => ({ logger: { error: vi.fn(), info: vi.fn(), war
 
 const ACCOUNT = "111122223333";
 const CONNECTION_ID = "5d1e3f0a-2b4c-4d6e-8f10-2a3b4c5d6e7f";
+const SECOND_CONNECTION_ID = "6e2f4a1b-3c5d-4e7f-9a21-3b4c5d6e7f80";
 const REGION = AWSRegion.US_EAST_1;
 const SCAN_TIME = new Date("2026-12-18T00:00:00Z");
 const REVOKED_AT = new Date("2026-12-01T10:00:00Z");
+const NOT_BEFORE = new Date("2025-01-01");
+const NOT_AFTER = new Date("2099-01-01");
 const ALB = `arn:aws:elasticloadbalancing:us-east-1:${ACCOUNT}:loadbalancer/app/web/50dc6c495c0c9188`;
 
 const certArn = (id: string, region: AWSRegion = REGION) => `arn:aws:acm:${region}:${ACCOUNT}:certificate/${id}`;
@@ -62,7 +73,8 @@ const fingerprintOf = (pem: string) => computeCertFingerprint(Buffer.from(new x5
 const revocation = (overrides: Partial<TAcmRevocation> = {}): TAcmRevocation => ({
   revokedAt: REVOKED_AT,
   reason: CrlReason.KEY_COMPROMISE,
-  serialNumber: "0a:1b:2c",
+  identity: { serialNumber: "0a:1b:2c", notBefore: NOT_BEFORE, notAfter: NOT_AFTER },
+  bodyWithheld: false,
   ...overrides
 });
 
@@ -76,6 +88,9 @@ const cert = (id: string, overrides: Partial<TAcmCertificate> = {}): TAcmCertifi
   ...overrides
 });
 
+const withheld = (id: string, { arn = certArn(id), ...overrides }: Partial<TAcmRevocation> & { arn?: string } = {}) =>
+  cert(id, { arn, pem: null, revocation: revocation({ bodyWithheld: true, ...overrides }) });
+
 type TCertificateRow = {
   id: string;
   projectId: string;
@@ -84,6 +99,7 @@ type TCertificateRow = {
   fingerprintSha256: string;
   source: string | null;
   status: string;
+  notBefore: Date;
   notAfter: Date;
   deletedAt: Date | null;
   applicationId: string | null;
@@ -101,27 +117,35 @@ const storedCertificate = (overrides: Partial<TCertificateRow> = {}): TCertifica
   fingerprintSha256: fingerprintOf(PEM),
   source: CertificateSource.Discovered,
   status: CertStatus.ACTIVE,
-  notAfter: new Date("2099-01-01"),
+  notBefore: NOT_BEFORE,
+  notAfter: NOT_AFTER,
   deletedAt: null,
   applicationId: "application-1",
   ...overrides
 });
 
-type TFilter = Record<string, unknown> & { $notEqual?: Record<string, unknown> };
+type TFilter = Record<string, unknown> & { $notEqual?: Record<string, unknown>; $in?: Record<string, unknown[]> };
+
+const comparable = (value: unknown) => (value instanceof Date ? value.getTime() : (value ?? null));
 
 // Answers finds and conditional updates from the rows themselves, so a test sees what the scan's own condition lets through.
 const certificateStore = (rows: TCertificateRow[]) => {
-  const matching = ({ $notEqual = {}, ...filter }: TFilter) =>
+  const matching = ({ $notEqual = {}, $in = {}, ...filter }: TFilter) =>
     rows.filter(
       (row) =>
-        Object.entries(filter).every(([key, value]) => (Reflect.get(row, key) ?? null) === value) &&
+        Object.entries(filter).every(([key, value]) => comparable(Reflect.get(row, key)) === comparable(value)) &&
+        Object.entries($in).every(([key, values]) => values.includes(Reflect.get(row, key))) &&
         Object.entries($notEqual).every(([key, value]) => Reflect.get(row, key) !== value)
     );
   let created = 0;
   return {
     primaryNode: vi.fn(() => "primary"),
+    find: vi.fn(async (...[filter]: [TFilter, { tx?: unknown }?]) => matching(filter)),
     findOneLiveFirst: vi.fn(async (filter: TFilter) => matching(filter)[0]),
     create: vi.fn(async (data: Omit<TCertificateRow, "id" | "deletedAt" | "applicationId">) => {
+      if (rows.some(({ serialNumber, deletedAt }) => serialNumber === data.serialNumber && !deletedAt)) {
+        throw new DatabaseError({ name: "Create", error: { code: DatabaseErrorCode.UniqueViolation } });
+      }
       created += 1;
       const row = { deletedAt: null, applicationId: null, ...data, id: `cert-new-${created}` };
       rows.push(row);
@@ -137,20 +161,17 @@ const certificateStore = (rows: TCertificateRow[]) => {
 
 const setup = ({
   stored = [],
-  linked = [],
   regions = [REGION],
   job = { isActive: true, targetConfig: { connectionIds: [CONNECTION_ID], regions } },
   existing = []
 }: {
   stored?: TCertificateRow[];
-  linked?: { id: string; serialNumber: string }[];
   regions?: AWSRegion[];
   job?: { isActive: boolean; targetConfig: TAwsAcmTargetConfig };
   existing?: { id: string; arn: string }[];
 } = {}) => {
   const rows = stored.map((row) => ({ ...row }));
   const certificateDAL = certificateStore(rows);
-  const findLinkedCertificates = vi.fn().mockResolvedValue(linked);
   const deleteByIds = vi.fn(
     async (
       _projectId: string,
@@ -163,14 +184,14 @@ const setup = ({
     }
   );
   const createAuditLog = vi.fn();
+  const findJob = vi.fn(async (): Promise<typeof job | undefined> => job);
   const notify = vi.fn();
   const queueCertificateEvent = vi.fn();
   const deps = {
-    pkiDiscoveryConfigDAL: { findById: vi.fn().mockResolvedValue(job) },
+    pkiDiscoveryConfigDAL: { findById: findJob },
     pkiCertificateInstallationDAL: {
       primaryNode: vi.fn(() => "primary"),
       findAwsAcmInstallations: vi.fn().mockResolvedValue(existing),
-      findLinkedCertificates,
       deleteByIds
     },
     certificateDAL,
@@ -208,27 +229,36 @@ const setup = ({
       removedInstallationIds: new Set<string>()
     }) as unknown as THostScanRun<TAwsAcmTargetConfig>;
 
-  const scan = async (
-    certificates: TAcmCertificate[] | Partial<Record<AWSRegion, TAcmCertificate[]>>,
-    { run = startRun(), connectionId = CONNECTION_ID, notes = [] as string[] } = {}
-  ) => {
+  type TReads = TAcmCertificate[] | Partial<Record<AWSRegion, TAcmCertificate[]>>;
+  // Runs the connections in order as one run, then settles the run as executeHostScan does.
+  const scanRun = async (reads: [string, TReads][], run = startRun()) => {
     acmReader.openAcmAccountSession.mockImplementation(async ({ connection }: { connection: { id: string } }) => ({
       connectionId: connection.id,
       accountId: ACCOUNT
     }));
-    acmReader.readAcmPair.mockImplementation(
-      async (session: { connectionId: string }, region: AWSRegion): Promise<TAcmPairSnapshot> => ({
-        accountId: ACCOUNT,
-        region,
-        connectionId: session.connectionId,
-        certificates: Array.isArray(certificates) ? certificates : (certificates[region] ?? []),
-        completeness: { kind: "complete" },
-        notes
-      })
-    );
-    const connection = { id: connectionId, orgId: "org-1", app: AppConnectionProvider.AWS, name: "prod-aws" };
-    const outcome = await scanAwsAcmConnection(connection as unknown as TAppConnectionRow, "prod-aws", run, deps);
-    return { outcome, run, message: buildHostScanMessage([outcome]) };
+    const outcomes: THostScanOutcome[] = [];
+    for (const [connectionId, certificates] of reads) {
+      acmReader.readAcmPair.mockImplementation(
+        async (session: { connectionId: string }, region: AWSRegion): Promise<TAcmPairSnapshot> => ({
+          accountId: ACCOUNT,
+          region,
+          connectionId: session.connectionId,
+          certificates: Array.isArray(certificates) ? certificates : (certificates[region] ?? []),
+          completeness: { kind: "complete" },
+          notes: []
+        })
+      );
+      const name = connectionId === CONNECTION_ID ? "prod-aws" : "audit-aws";
+      const connection = { id: connectionId, orgId: "org-1", app: AppConnectionProvider.AWS, name };
+      // eslint-disable-next-line no-await-in-loop
+      outcomes.push(await scanAwsAcmConnection(connection as unknown as TAppConnectionRow, name, run, deps));
+    }
+    const placedIssues = (await AWS_ACM_SCAN.settleRun?.(run, deps)) ?? [];
+    return { outcomes, run, message: buildHostScanMessage([...outcomes, { issues: [], placedIssues }]) };
+  };
+  const scan = async (certificates: TReads, { run = startRun() } = {}) => {
+    const { outcomes, message } = await scanRun([[CONNECTION_ID, certificates]], run);
+    return { outcome: outcomes[0], run, message };
   };
 
   const announced = () => ({
@@ -251,10 +281,11 @@ const setup = ({
   return {
     rows,
     certificateDAL,
-    findLinkedCertificates,
+    findJob,
     createAuditLog,
     queueCertificateEvent,
     scan,
+    scanRun,
     announced,
     upserts
   };
@@ -400,6 +431,23 @@ describe("a certificate revoked in ACM", () => {
       expect(announced()).toEqual(SILENT);
     });
 
+    test.each(orders)("in two regions and new to the inventory alerts nobody, %s", async (_order, revoked) => {
+      const regions = [AWSRegion.US_EAST_1, AWSRegion.EU_WEST_1];
+      const { scan, rows, announced } = setup({ regions });
+
+      await scan(
+        Object.fromEntries(
+          regions.map((region, i) => [
+            region,
+            [cert("a", { arn: certArn("a", region), revocation: revoked[i] ? revocation() : null })]
+          ])
+        )
+      );
+
+      expect(rows).toEqual([expect.objectContaining({ status: CertStatus.REVOKED })]);
+      expect(announced()).toEqual(SILENT);
+    });
+
     test.each(orders)("in two regions is Revoked, %s", async (_order, revoked) => {
       const regions = [AWSRegion.US_EAST_1, AWSRegion.EU_WEST_1];
       const { scan, rows, announced } = setup({ stored: [storedCertificate()], regions });
@@ -456,63 +504,190 @@ describe("a certificate revoked in ACM", () => {
     expect(second.message).toBeNull();
   });
 
-  test("inserted by this scan alerts nobody even when a later read of the scan is the one that saves the revocation", async () => {
+  test("new to the inventory is saved as Revoked in the write that creates it, so no failure leaves it Active to alert later", async () => {
     const { scan, rows, certificateDAL, announced } = setup();
-    certificateDAL.update.mockRejectedValueOnce(new Error("db blip"));
+    certificateDAL.update.mockRejectedValue(new Error("db blip"));
     const certificates = [cert("a", { revocation: revocation() })];
 
-    const { run } = await scan(certificates);
-    await scan(certificates, { run });
+    const { message } = await scan(certificates);
+    await scan(certificates);
 
-    expect(rows[0].status).toBe(CertStatus.REVOKED);
+    expect(certificateDAL.create).toHaveBeenCalledWith(expect.objectContaining({ status: CertStatus.REVOKED }), "tx");
+    expect(rows).toEqual([expect.objectContaining({ status: CertStatus.REVOKED, revokedAt: REVOKED_AT })]);
+    expect(message).toBeNull();
+    expect(announced()).toEqual(SILENT);
+  });
+
+  test("new to the inventory is not created when its save fails, and the next scan creates it as Revoked, silently", async () => {
+    const { scan, rows, certificateDAL, announced } = setup();
+    certificateDAL.transaction.mockRejectedValueOnce(new Error("db blip"));
+    const certificates = [cert("a", { revocation: revocation() })];
+
+    const first = await scan(certificates);
+    expect(rows).toEqual([]);
+    expect(first.message).toContain("could not be saved. The next scan reads it again.");
+
+    await scan(certificates);
+    expect(rows).toEqual([expect.objectContaining({ status: CertStatus.REVOKED })]);
     expect(announced()).toEqual(SILENT);
   });
 
   describe("whose body ACM no longer returns", () => {
-    const withheld = (overrides: Partial<TAcmRevocation> = {}) =>
-      cert("a", { pem: null, revocation: revocation(overrides) });
+    const NOTE =
+      "1 certificate is revoked and AWS Certificate Manager no longer returns it, so Infisical couldn't add it. Delete it from AWS Certificate Manager to stop this message.";
 
-    test("is not imported, but the certificate its installation already links is marked and the row refreshed", async () => {
-      const { scan, rows, findLinkedCertificates, announced, upserts } = setup({
-        stored: [storedCertificate()],
-        linked: [{ id: "cert-stored", serialNumber: "0A1B2C" }]
-      });
+    test("is noted once with what to do on every scan when Infisical never discovered it, and the region stays complete", async () => {
+      const { scan, rows, upserts } = setup({ existing: [{ id: "stale-row", arn: certArn("gone") }] });
 
-      const { message, run } = await scan([withheld()], { notes: ["1 certificate could not be downloaded."] });
+      const first = await scan([withheld("a")]);
+      const second = await scan([withheld("a")]);
 
-      expect(findLinkedCertificates).toHaveBeenCalledWith(
-        "project-1",
-        computeAwsAcmFingerprint(ACCOUNT, REGION, certArn("a")),
-        "primary"
-      );
-      expect(rows).toHaveLength(1);
-      expect(rows[0]).toMatchObject({ status: CertStatus.REVOKED, revokedAt: REVOKED_AT });
-      expect(announced().audits).toHaveLength(1);
-      expect(upserts()).toEqual([expect.objectContaining({ certificateIds: [], refreshOnly: true })]);
-      expect(run.certificateIds.size).toBe(0);
-      expect(message).toContain("could not be downloaded");
+      const message = `AWS Certificate Manager in us-east-1 (prod-aws): ${NOTE}`;
+      expect(first.message).toBe(message);
+      expect(second.message).toBe(message);
+      expect(first.outcome.scannedTargets?.[0].status).toBe("complete");
+      expect([...first.run.removedInstallationIds]).toEqual(["stale-row"]);
+      expect(rows).toEqual([]);
+      expect(upserts()[0]).toMatchObject({ certificateIds: [], refreshOnly: true });
     });
 
-    // An ACM entry keeps its ARN when it is renewed, so its row can still link the certificate it held before.
-    test.each([
-      ["the entry was renewed since the link was made", { serialNumber: "0a:1b:2d" }],
-      ["AWS gives no serial number", { serialNumber: null }]
-    ])("leaves the linked certificate alone when %s", async (_case, overrides) => {
-      const before = storedCertificate();
-      const { scan, rows } = setup({ stored: [before], linked: [{ id: "cert-stored", serialNumber: "0A1B2C" }] });
+    test("is counted with the others in the region", async () => {
+      const { message } = await setup().scan([withheld("a"), withheld("b")]);
 
-      await scan([withheld(overrides)]);
+      expect(message).toBe(
+        "AWS Certificate Manager in us-east-1 (prod-aws): 2 certificates are revoked and AWS Certificate Manager no longer returns them, so Infisical couldn't add them. Delete them from AWS Certificate Manager to stop this message."
+      );
+    });
+
+    test("is marked, audited and not noted when any scan already discovered it, with or without an installation in ACM", async () => {
+      const { scan, rows, certificateDAL, announced } = setup({ stored: [storedCertificate()] });
+
+      const { message, run } = await scan([withheld("a")]);
+
+      expect(rows).toEqual([expect.objectContaining({ status: CertStatus.REVOKED, revokedAt: REVOKED_AT })]);
+      expect(announced().audits).toHaveLength(1);
+      expect(announced().alerts).toHaveLength(1);
+      expect(message).toBeNull();
+      expect(run.certificateIds.size).toBe(0);
+      expect(certificateDAL.find.mock.calls[0][1]).toEqual({ tx: "primary" });
+    });
+
+    test.each(["0a:1b:2c", "0A:1B:2C", "00:0a:1b:2c", "a:1b:2c"])("matches serial number %s", async (serialNumber) => {
+      const { scan, rows } = setup({ stored: [storedCertificate()] });
+
+      await scan([withheld("a", { identity: { serialNumber, notBefore: NOT_BEFORE, notAfter: NOT_AFTER } })]);
+
+      expect(rows[0].status).toBe(CertStatus.REVOKED);
+    });
+
+    test.each([
+      ["already Revoked", { status: CertStatus.REVOKED, revokedAt: new Date("2026-01-01") }],
+      ["issued by Infisical", { source: CertificateSource.Issued }],
+      ["imported into Infisical", { source: CertificateSource.Imported }]
+    ])("is neither changed nor noted when the inventory holds it as %s", async (_state, overrides) => {
+      const before = storedCertificate(overrides);
+      const { scan, rows, announced } = setup({ stored: [before] });
+
+      const { message } = await scan([withheld("a")]);
 
       expect(rows).toEqual([before]);
+      expect(announced()).toEqual(SILENT);
+      expect(message).toBeNull();
     });
 
-    test("is noted and read again when the linked certificate can't be looked up", async () => {
-      const { scan, findLinkedCertificates } = setup();
-      findLinkedCertificates.mockRejectedValueOnce(new Error("db blip"));
+    const identity = { serialNumber: "0a:1b:2c", notBefore: NOT_BEFORE, notAfter: NOT_AFTER };
+    test.each<[string, Partial<TCertificateRow>[], TAcmRevocation["identity"]]>([
+      ["another serial number", [{}], { ...identity, serialNumber: "0a:1b:2d" }],
+      ["another start of validity", [{}], { ...identity, notBefore: new Date("2025-01-02") }],
+      ["another end of validity", [{}], { ...identity, notAfter: new Date("2098-01-01") }],
+      ["no identity from AWS", [{}], null],
+      ["another project", [{ projectId: "project-2" }], identity],
+      ["a deleted record", [{ deletedAt: new Date("2026-11-01") }], identity],
+      ["two records", [{}, { id: "cert-other", serialNumber: "0a1b2c" }], identity]
+    ])("marks nothing and is noted when the only match is on %s", async (_case, overrides, awsIdentity) => {
+      const stored = overrides.map((override) => storedCertificate(override));
+      const { scan, rows } = setup({ stored });
 
-      const { message } = await scan([withheld()]);
+      const { message } = await scan([withheld("a", { identity: awsIdentity })]);
 
-      expect(message).toContain("could not save that 1 certificate was revoked in AWS");
+      expect(rows).toEqual(stored);
+      expect(message).toContain(NOTE);
+    });
+
+    test("is still marked, without a second note, when the body is missing for another reason", async () => {
+      const { scan, rows } = setup({ stored: [storedCertificate()] });
+
+      const known = await scan([withheld("a", { bodyWithheld: false })]);
+      const unknown = await setup().scan([withheld("a", { bodyWithheld: false })]);
+
+      expect(rows[0].status).toBe(CertStatus.REVOKED);
+      expect(known.message).toBeNull();
+      expect(unknown.message).toBeNull();
+    });
+
+    describe("while another entry in the same run still returns it", () => {
+      const EU = AWSRegion.EU_WEST_1;
+      const reads: [string, () => [string, TAcmCertificate[] | Partial<Record<AWSRegion, TAcmCertificate[]>>][]][] = [
+        ["earlier in the region", () => [[CONNECTION_ID, { [REGION]: [cert("b"), withheld("a")] }]]],
+        ["later in the region", () => [[CONNECTION_ID, { [REGION]: [withheld("a"), cert("b")] }]]],
+        [
+          "in a later region",
+          () => [[CONNECTION_ID, { [REGION]: [withheld("a")], [EU]: [cert("b", { arn: certArn("b", EU) })] }]]
+        ],
+        [
+          "in an earlier region",
+          () => [[CONNECTION_ID, { [REGION]: [cert("b")], [EU]: [withheld("a", { arn: certArn("a", EU) })] }]]
+        ]
+      ];
+
+      test.each(reads)(
+        "%s is Revoked in that run, silently because the run added it, and not noted",
+        async (_order, read) => {
+          const { scanRun, rows, announced } = setup({ regions: [REGION, EU] });
+
+          const { message } = await scanRun(read());
+
+          expect(rows).toEqual([expect.objectContaining({ status: CertStatus.REVOKED })]);
+          expect(announced()).toEqual(SILENT);
+          expect(message).toBeNull();
+        }
+      );
+    });
+
+    test("does not make a second connection to the account read the region again", async () => {
+      const { scanRun } = setup();
+
+      const { outcomes, message } = await scanRun([
+        [CONNECTION_ID, [withheld("a")]],
+        [SECOND_CONNECTION_ID, [withheld("a")]]
+      ]);
+
+      expect(acmReader.readAcmPair).toHaveBeenCalledTimes(1);
+      expect(outcomes[1].scannedTargets?.[0]).toMatchObject({ status: "complete", readBy: "prod-aws" });
+      expect(message).toBe(`AWS Certificate Manager in us-east-1 (prod-aws): ${NOTE}`);
+    });
+
+    test("is noted as unsaved when it can't be looked up, and does not fail the scan", async () => {
+      const { scan, rows, certificateDAL } = setup({ stored: [storedCertificate()] });
+      certificateDAL.find.mockRejectedValueOnce(new Error("db blip"));
+
+      const { message } = await scan([withheld("a")]);
+
+      expect(message).toBe(
+        "AWS Certificate Manager in us-east-1 (prod-aws): Infisical could not save that 1 certificate was revoked in AWS. The next scan reads it again."
+      );
+      expect(rows[0].status).toBe(CertStatus.ACTIVE);
+    });
+
+    test("is left alone when the job stopped scanning the region before the run ended", async () => {
+      const before = storedCertificate();
+      const { scan, rows, findJob } = setup({ stored: [before] });
+      findJob.mockImplementationOnce(findJob.getMockImplementation()!).mockResolvedValue(undefined);
+
+      const { message } = await scan([withheld("a")]);
+
+      expect(rows).toEqual([before]);
+      expect(message).toBeNull();
     });
   });
 

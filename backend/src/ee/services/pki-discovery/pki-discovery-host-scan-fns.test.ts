@@ -373,7 +373,7 @@ test("writeHostFile names a new installation after the hostname and links its ce
     importStandaloneCaCertificates: false,
     kmsEncryptor: vi.fn(),
     importsByFingerprint: new Map([
-      [computeCertFingerprint(der), { kind: "imported" as const, certificateId: "cert-1", isNew: false }]
+      [computeCertFingerprint(der), { kind: "imported" as const, certificateId: "cert-1", insertedStatus: null }]
     ])
   } as unknown as Parameters<typeof writeHostFile>[2];
 
@@ -563,7 +563,7 @@ test("importCertificateChain tries a certificate again after a save that failed,
   await expect(importCertificateChain([Buffer.from(der)], {}, ctx, deps)).resolves.toEqual({
     kind: "imported",
     certificateId: "cert-1",
-    isNew: true
+    insertedStatus: "active"
   });
   await expect(importCertificateChains([[der], [Buffer.from(der)]], {}, ctx, deps)).resolves.toEqual([
     "cert-1",
@@ -685,14 +685,16 @@ test("importCertificateChain answers a repeated leaf buffer from the scan's cach
     importStandaloneCaCertificates: false,
     kmsEncryptor: vi.fn(),
     importsByFingerprint: new Map(),
-    importsByLeaf: new WeakMap([[pooledLeaf, { kind: "imported" as const, certificateId: "cert-1", isNew: false }]])
+    importsByLeaf: new WeakMap([
+      [pooledLeaf, { kind: "imported" as const, certificateId: "cert-1", insertedStatus: null }]
+    ])
   };
   vi.mocked(parseCertificateDer).mockClear();
 
   await expect(importCertificateChain([pooledLeaf], {}, ctx, {} as THostScanDeps)).resolves.toEqual({
     kind: "imported",
     certificateId: "cert-1",
-    isNew: false
+    insertedStatus: null
   });
   await expect(importCertificateChain([unparsableLeaf], {}, ctx, {} as THostScanDeps)).resolves.toEqual({
     kind: "unreadable"

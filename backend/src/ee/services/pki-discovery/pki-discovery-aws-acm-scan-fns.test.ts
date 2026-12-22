@@ -4,6 +4,7 @@ import type { Mock } from "vitest";
 
 import { AppConnectionProvider, AWSRegion } from "@app/domains/platform/app-connections/ce/module";
 import { BadRequestError } from "@app/lib/errors";
+import { CrlReason } from "@app/services/certificate/certificate-types";
 
 import {
   TAcmAccountSession,
@@ -241,7 +242,7 @@ beforeEach(() => {
   let next = 0;
   hostScan.importCertificateChain.mockImplementation(async () => {
     next += 1;
-    return { kind: "imported", certificateId: `certificate-${next}`, isNew: true };
+    return { kind: "imported", certificateId: `certificate-${next}`, insertedStatus: "active" };
   });
   hostScan.upsertInstallationWithLinks.mockImplementation(
     async ({ fingerprint }: { fingerprint: string }) => `installation-${fingerprint.slice(0, 8)}`
@@ -875,7 +876,7 @@ describe("writing a region", () => {
 
   test("an SNI group where one certificate failed to import only adds links", async () => {
     hostScan.importCertificateChain
-      .mockResolvedValueOnce({ kind: "imported", certificateId: "certificate-a", isNew: true })
+      .mockResolvedValueOnce({ kind: "imported", certificateId: "certificate-a", insertedStatus: "active" })
       .mockResolvedValueOnce({ kind: "unreadable" });
     const { scan } = setup();
 
@@ -933,7 +934,8 @@ describe("writing a region", () => {
       [expect.any(Buffer)],
       { awsAccountId: ACCOUNT, awsRegion: "us-east-1", acmCertificateArn: certArn("e") },
       expect.anything(),
-      expect.anything()
+      expect.anything(),
+      undefined
     );
   });
 
@@ -1380,6 +1382,25 @@ describe("executeHostScan over a whole job", () => {
       lastScanStatus: PkiDiscoveryScanStatus.Completed,
       lastScannedAt: expect.any(Date) as Date,
       lastScanMessage: expect.stringContaining(`${CONNECTION_ID}: The job changed`) as string
+    });
+  });
+
+  test("a revoked certificate no region of the run returns is noted once every connection is written", async () => {
+    const { deps } = runDeps([CONNECTION_ID], [AWSRegion.US_EAST_1]);
+    installReader(
+      fakeReader({
+        [AWSRegion.US_EAST_1]: snapshot([
+          cert("a", {
+            pem: null,
+            revocation: { revokedAt: null, reason: CrlReason.UNSPECIFIED, identity: null, bodyWithheld: true }
+          })
+        ])
+      })
+    );
+
+    expect(await finishedRun(deps)).toMatchObject({
+      lastScanStatus: PkiDiscoveryScanStatus.Completed,
+      lastScanMessage: expect.stringContaining("Delete it from AWS Certificate Manager to stop this message.") as string
     });
   });
 

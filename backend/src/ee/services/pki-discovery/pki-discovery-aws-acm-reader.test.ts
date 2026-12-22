@@ -880,14 +880,30 @@ describe("readAcmPair early stop", () => {
     expect(count("GetCertificate")).toBeLessThan(30);
   });
 
-  test("revoked certificates without a body never stop the read, since AWS doesn't promise one", async () => {
-    const snapshot = await read({ primary: [{ arns }], describe: () => ({ Status: "REVOKED" }), get: () => ({}) });
+  test.each([
+    ["returns no body for them", () => ({})],
+    ["refuses them for their state", () => awsError("RequestInProgressException")]
+  ])("revoked certificates never stop the read or count as failed downloads when ACM %s", async (_case, get) => {
+    const snapshot = await read({ primary: [{ arns }], describe: () => ({ Status: "REVOKED" }), get });
 
     expect(snapshot.completeness).toEqual({ kind: "complete" });
     expect(snapshot.certificates).toHaveLength(30);
-    expect(snapshot.notes).toEqual([
-      "30 certificates could not be downloaded, so they were not imported. AWS Certificate Manager returned no certificate body."
-    ]);
+    expect(snapshot.certificates.every(({ pem, revocation }) => pem === null && revocation?.bodyWithheld)).toBe(true);
+    expect(snapshot.notes).toEqual([]);
+  });
+
+  test.each([
+    ["AccessDeniedException", /is not allowed to call acm:GetCertificate/],
+    ["ThrottlingException", /AWS limited requests/]
+  ])("a revoked certificate whose download fails with %s keeps that message", async (name, message) => {
+    const snapshot = await read({
+      primary: [{ arns: [certArn("a")] }],
+      describe: () => ({ Status: "REVOKED" }),
+      get: () => awsError(name)
+    });
+
+    expect(snapshot.notes).toEqual([expect.stringMatching(message)]);
+    expect(snapshot.certificates[0].revocation?.bodyWithheld).toBe(false);
   });
 
   test("AccessDenied on every description is not an outage and never stops the read", async () => {
@@ -938,19 +954,32 @@ describe("readAcmPair certificates", () => {
     expect(snapshot.completeness).toEqual({ kind: "complete" });
   });
 
-  test("carries the date and serial number AWS gives for a revoked certificate", async () => {
+  test("carries the date AWS gives for a revoked certificate, and its identity only when AWS gives all of it", async () => {
     const revokedAt = new Date("2026-12-01T10:00:00Z");
+    const [notBefore, notAfter] = [new Date("2026-01-01T00:00:00Z"), new Date("2027-01-01T00:00:00Z")];
     const snapshot = await read({
       primary: [{ arns: [certArn("a"), certArn("bare")] }],
       describe: (arn) =>
         arn.endsWith("bare")
-          ? { Status: "REVOKED" }
-          : { Status: "REVOKED", RevokedAt: revokedAt, RevocationReason: "KEY_COMPROMISE", Serial: "0a:1b:2c" }
+          ? { Status: "REVOKED", Serial: "0a:1b:2c", NotBefore: notBefore }
+          : {
+              Status: "REVOKED",
+              RevokedAt: revokedAt,
+              RevocationReason: "KEY_COMPROMISE",
+              Serial: "0a:1b:2c",
+              NotBefore: notBefore,
+              NotAfter: notAfter
+            }
     });
 
     expect(snapshot.certificates.map(({ revocation }) => revocation)).toEqual([
-      { revokedAt, reason: CrlReason.KEY_COMPROMISE, serialNumber: "0a:1b:2c" },
-      { revokedAt: null, reason: CrlReason.UNSPECIFIED, serialNumber: null }
+      {
+        revokedAt,
+        reason: CrlReason.KEY_COMPROMISE,
+        identity: { serialNumber: "0a:1b:2c", notBefore, notAfter },
+        bodyWithheld: false
+      },
+      { revokedAt: null, reason: CrlReason.UNSPECIFIED, identity: null, bodyWithheld: false }
     ]);
   });
 

@@ -78,17 +78,25 @@ Invariants for `pki-discovery-*` and `pki-installation-*` that the code doesn't 
   resource's. Names are `<region>:acm/<domain> (<start of the certificate ID>)` for certificates and
   `<region>:<resource> (<account>)` for resources, at most 64 characters with the suffix kept whole, and never affect
   identity.
-- Discovery sets a certificate `active` when it inserts it; expiry comes from `notAfter` at read time. The one status
-  change it makes is to `revoked`, for a certificate ACM reports as REVOKED, and only through
-  `revokeDiscoveredCertificate` (`pki-discovery-revocation-fns.ts`): one conditional update that skips a certificate
-  that isn't `source = discovered`, is deleted or is already revoked. Never write a status anywhere else, and never
-  un-revoke, whatever ACM says later.
-  - Announce (audit event and revocation alerts) only when that update changed the row and the scan didn't insert the
-    certificate (`isNew`), or a first scan of an account alerts once per old revocation.
+- Discovery inserts a certificate as `active`, or as `revoked` when the ACM entry it came from is REVOKED; expiry comes
+  from `notAfter` at read time. The one status change it makes to a certificate already in the inventory is to `revoked`,
+  through `revokeDiscoveredCertificate` (`pki-discovery-revocation-fns.ts`): one conditional update that skips a
+  certificate that isn't `source = discovered`, is deleted or is already revoked. Never write a status anywhere else,
+  and never un-revoke, whatever ACM says later.
+  - Insert an already revoked certificate as Revoked in one write. Inserted as Active and revoked after, a failure in
+    between leaves it to the next scan, which announces an old revocation.
+  - Announce (audit event and revocation alerts) only when the update changed the row and the run didn't insert the
+    certificate (`insertedStatus` in `importsByFingerprint`), or a first scan of an account alerts once per old
+    revocation. The run can insert one as Active when another ACM entry holds it unrevoked.
   - Apply the revocation after every import outcome, cached ones included: another ACM entry, region or account can
     hold the same certificate unrevoked.
-  - AWS doesn't promise the body of a revoked certificate. Without one, the certificate its ACM row already links is
-    revoked, but only when its serial number is the one AWS gives, because an ACM entry keeps its ARN across renewals.
+  - AWS doesn't promise the body of a revoked certificate. An entry read without one is settled in `settleRun`, after
+    every connection is written, because any other entry of the run can still import the certificate. It is matched by
+    serial number and both validity dates against the live discovered certificates of the project, whichever scan found
+    them; anything but exactly one match marks nothing. Never match on the installation's links: an ACM entry keeps its
+    ARN across renewals, and a certificate a Linux or network scan found has no link to the entry.
+  - Only an entry ACM withholds for its revoked state gets the note to delete it from ACM. A denied, throttled or failed
+    download keeps its own message.
 - Connection IDs in every target schema are lower-cased on parse, because Postgres returns them lower case and the scan
   and `acmPairStillScanned` compare them as strings. Jobs saved before that can still hold upper-case IDs, so read a
   saved job's IDs through its schema or `hostConnectionIds` (`pki-discovery-service.ts`), never off `targetConfig`.
