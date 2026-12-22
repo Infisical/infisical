@@ -9,6 +9,7 @@ import type {
   RootKeyEncryptionStrategy,
   TAdminCreateEmailDomainDTO,
   TCreatedEncryptionKeyRotation,
+  TCreatedInternalRootKeyRotation,
   TCreateOrganizationDTO,
   TDeleteExpiringEncryptionKeyDTO,
   TDeleteStagedEncryptionKeyDTO,
@@ -16,8 +17,11 @@ import type {
   TEncryptionRootKey,
   TGetEnvOverrides,
   TGetServerRootKmsEncryptionDetails,
+  TInternalRootKeyGeneration,
+  TInternalRootKeyReencryptionProgress,
   TInvalidateCacheDTO,
   TResendOrgInviteDTO,
+  TRetireInternalRootKeyDTO,
   TServerConfig,
   TUpdateEncryptionKeyNameDTO,
   TUpdateServerConfigDTO,
@@ -89,6 +93,12 @@ export type AdminAdapter = {
   >;
   useDeleteStagedEncryptionKey: V4Mutation<TDeleteStagedEncryptionKeyDTO, unknown>;
   useDeleteExpiringEncryptionKey: V4Mutation<TDeleteExpiringEncryptionKeyDTO, unknown>;
+
+  useInternalRootKeyGenerations: () => V4QueryResult<TInternalRootKeyGeneration[]>;
+  useInternalRootKeyReencryptionProgress: () => V4QueryResult<TInternalRootKeyReencryptionProgress>;
+  useCreateInternalRootKeyRotation: V4Mutation<void, TCreatedInternalRootKeyRotation>;
+  useStartInternalRootKeyReencryption: V4Mutation<void, TInternalRootKeyReencryptionProgress>;
+  useRetireInternalRootKey: V4Mutation<TRetireInternalRootKeyDTO, TInternalRootKeyGeneration>;
 
   useIntegrationsConfig: () => V4QueryResult<AdminIntegrationsConfig>;
 

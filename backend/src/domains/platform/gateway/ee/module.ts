@@ -8,7 +8,7 @@ import { TMembershipService } from "@app/domains/platform/access-control/ce/modu
 import type { TResourceAlertProvider } from "@app/domains/platform/alerting/ce/module";
 import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 import { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
-import { TKmsDataKeyService, TKmsRootKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TKmsDataKeyService, TKmsRootKeyService, TRootKeyReencryptor } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TOrganizationsService, TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import {
@@ -36,6 +36,7 @@ import { GatewayLoadCache } from "./data-access/gateway-load-cache";
 import { PostgresGatewayLocks } from "./data-access/gateway-locks";
 import { GatewayPoolStore } from "./data-access/gateway-pool-store";
 import { GatewayStore } from "./data-access/gateway-store";
+import { instanceRelayCaRootKeyValueTable } from "./data-access/instance-relay-ca-root-key-values";
 import { InstanceRelayCaStore } from "./data-access/instance-relay-ca-store";
 import { OrgGatewayCaStore } from "./data-access/org-gateway-ca-store";
 import { OrgRelayCaStore } from "./data-access/org-relay-ca-store";
@@ -102,6 +103,9 @@ export class GatewayEeModule {
   // Registered on Alerting by domains.ts, for the `networking.gateway.offline` event gatewayHealthService emits.
   readonly alertProvider: TResourceAlertProvider;
 
+  // Registered on KMS Core by domains.ts, so root key rotation re-encrypts the instance relay CAs.
+  readonly rootKeyReencryptors: TRootKeyReencryptor[];
+
   private readonly usageRegistry = new GatewayUsageRegistry();
 
   private readonly loadCache: TGatewayLoadCache;
@@ -110,6 +114,7 @@ export class GatewayEeModule {
 
   constructor(private readonly deps: TGatewayEeDeps) {
     const connection = poolStoreConnection(deps.db);
+    this.rootKeyReencryptors = [instanceRelayCaRootKeyValueTable(connection)];
     const gatewayStore = new GatewayStore(connection);
     const gatewayPoolStore = new GatewayPoolStore(connection);
     const orgGatewayCaStore = new OrgGatewayCaStore(connection);

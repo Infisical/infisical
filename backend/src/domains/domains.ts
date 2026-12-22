@@ -562,6 +562,11 @@ export const createDomains = async (deps: TDomainDeps) => {
     emailDomainService: organizationsEe.emailDomainService
   });
   alerting.registerProvider(gatewayEe.alertProvider);
+  [
+    ...instanceConfigCore.rootKeyReencryptors,
+    ...userAccounts.rootKeyReencryptors,
+    ...gatewayEe.rootKeyReencryptors
+  ].forEach((reencryptor) => kmsCore.registerRootKeyReencryptor(reencryptor));
   const machineIdentities = new MachineIdentitiesModule({
     db: deps.db,
     keyStore: deps.keyStore,

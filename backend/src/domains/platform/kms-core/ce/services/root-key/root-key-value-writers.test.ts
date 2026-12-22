@@ -5,12 +5,13 @@ import { TableName } from "@app/db/schemas";
 import { TStoreConnection } from "@app/domains/lib/data-access";
 
 import { kmsCoreRootKeyValueTables } from "../../data-access/root-key-value-table";
+import { ROOT_KEY_VALUE_TABLES } from "./root-key-reencryptors";
 
 const SRC = path.resolve(__dirname, "../../../../../..");
 
-// Every file that encrypts with the root key, and the tables where what it encrypts is stored. A new call needs an
-// entry here and a registered re-encryptor for each of its tables: otherwise a rotation finishes and retires the old
-// root key while that table still holds values only it opens.
+// Every file that encrypts with the root key, and the tables where what it encrypts is stored. A new table needs an
+// entry in ROOT_KEY_VALUE_TABLES and a re-encryptor registered by its owner: otherwise a rotation finishes and retires
+// the old root key while that table still holds values only it opens.
 const ROOT_KEY_WRITERS: Record<string, string[]> = {
   "domains/platform/kms-core/ce/models/key-material.ts": [TableName.InternalKms, TableName.InternalKmsKeyVersion],
   "domains/platform/kms-core/ce/models/internal-key-material.ts": [TableName.InternalKmsKeyVersion],
@@ -32,17 +33,6 @@ const ROOT_KEY_WRITERS: Record<string, string[]> = {
 const PASS_THROUGH = [
   "domains/platform/kms-core/ce/services/root-key/service.ts",
   "domains/platform/kms-core/ce/services/root-key-reencryption/service.ts"
-];
-
-// Tables whose owners register no re-encryptor yet, so a rotation can't finish until they do. A new table never goes
-// here: register its re-encryptor instead.
-const AWAITING_REENCRYPTOR: string[] = [
-  TableName.SuperAdmin,
-  TableName.TotpConfig,
-  TableName.UserMfaRecoveryCode,
-  TableName.InstanceRelayConfig,
-  TableName.SecretSharing,
-  TableName.SmtpOAuthRefreshToken
 ];
 
 // A call through an alias or a wrapper isn't seen.
@@ -82,29 +72,30 @@ describe("Values encrypted with the root key", () => {
     ).toEqual(listed);
   });
 
-  test("should be in tables that each have a re-encryptor", () => {
-    // Setup
-    const written = [...new Set(Object.values(ROOT_KEY_WRITERS).flat())].sort();
-    const registered = registeredTables();
-
+  test("should be only in the tables KMS Core requires a re-encryptor for", () => {
     // Action
-    const uncovered = written.filter((table) => !registered.includes(table) && !AWAITING_REENCRYPTOR.includes(table));
+    const written = [...new Set(Object.values(ROOT_KEY_WRITERS).flat())].sort();
 
     // Assert
-    expect(uncovered, "Register a root key re-encryptor for every table a root key value is stored in").toEqual([]);
     expect(
-      AWAITING_REENCRYPTOR.filter((table) => registered.includes(table) || !written.includes(table)),
-      "Remove a table from AWAITING_REENCRYPTOR once it has a re-encryptor or no longer stores root key values"
-    ).toEqual([]);
+      written,
+      "List every table a root key value is stored in in ROOT_KEY_VALUE_TABLES, which KMS Core checks at boot has a registered re-encryptor"
+    ).toEqual([...ROOT_KEY_VALUE_TABLES].sort());
   });
 
-  test("should have one re-encryptor per KMS Core table", () => {
+  test("should have KMS Core's own re-encryptor for its tables and the two it re-encrypts for services", () => {
     // Action
     const registered = registeredTables();
 
     // Assert
     expect(registered.sort()).toEqual(
-      [TableName.InternalKms, TableName.InternalKmsKeyVersion, TableName.KmsLegacyEncryptionKey].sort()
+      [
+        TableName.InternalKms,
+        TableName.InternalKmsKeyVersion,
+        TableName.KmsLegacyEncryptionKey,
+        TableName.SecretSharing,
+        TableName.SmtpOAuthRefreshToken
+      ].sort()
     );
   });
 });

@@ -1,8 +1,15 @@
-import { ExternalSystemError, RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
+import {
+  EntityNotFoundError,
+  ExternalSystemError,
+  RuleViolationError,
+  StateConflictError
+} from "@app/domains/lib/errors";
 import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-key-store";
 
 import { RootKeyReencryptionStore } from "../../data-access/root-key-reencryption-store";
 import { LiveRootKeys } from "../../models/live-root-keys";
+import { InternalRootKeyStatus } from "../../models/root-key-config";
+import { RootKeyRing } from "../../models/root-key-ring";
 import { InMemoryRootKeyValueTable } from "../../testing/in-memory-root-key-value-table";
 import {
   bootRootKeyService,
@@ -12,7 +19,12 @@ import {
 } from "../../testing/root-key-fixture";
 import { TRootKeyReencryptionQueue, TRootKeyValueRow } from "../dependencies";
 import { RootKeyReencryptors } from "../root-key/root-key-reencryptors";
-import { ROOT_KEY_REENCRYPTION_BATCH_SIZE, RootKeyReencryptionService, RootKeyReencryptionTick } from "./service";
+import {
+  ROOT_KEY_REENCRYPTION_BATCH_SIZE,
+  RootKeyReencryptionProgressStatus,
+  RootKeyReencryptionService,
+  RootKeyReencryptionTick
+} from "./service";
 
 vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }
@@ -81,8 +93,9 @@ const afterRotation = async ({ rotate = true }: { rotate?: boolean } = {}) => {
   };
   const queue = recordingQueue();
   const reencryptionServiceOn = (keys: LiveRootKeys) =>
-    new RootKeyReencryptionService(reencryptors, keys, memory.stores, store, queue, now);
+    new RootKeyReencryptionService(memory.transactionRunner, reencryptors, keys, memory.stores, store, queue, now);
   return {
+    memory,
     table,
     rootKeys,
     beforeRotation,
@@ -373,6 +386,20 @@ describe("RootKeyReencryptionService.tick", () => {
     expect((await reencryptionService.find())?.toJSON().tables[0].rowsChecked).toBe(0);
   });
 
+  test("should record why it stopped when an instance on the retiring root key picks up the run", async () => {
+    // Setup
+    const { reencryptionService, reencryptionServiceOn, beforeRotation } = await afterRotation();
+    await reencryptionService.start();
+
+    // Action
+    await reencryptionServiceOn(beforeRotation).tick();
+
+    // Assert
+    expect((await reencryptionService.find())?.lastError).toBe(
+      "An instance that still encrypts with root key version 1 picked up re-encryption, so it stopped. Restart every instance so they all encrypt with root key version 2, then start re-encryption again."
+    );
+  });
+
   test("should do nothing while another instance holds the run", async () => {
     // Setup
     const { reencryptionService, store, table, rootKeys } = await afterRotation();
@@ -447,5 +474,136 @@ describe("RootKeyReencryptionService.runUntilComplete", () => {
     // Assert
     await expect(result).rejects.toThrow("Root key re-encryption stopped before the run was complete");
     expect(onWriteKey(table, rootKeys)).toBe(0);
+  });
+});
+
+describe("RootKeyReencryptionService.getProgress", () => {
+  test("should report nothing to do when no root key is retiring", async () => {
+    // Setup
+    const { reencryptionService } = await afterRotation({ rotate: false });
+
+    // Action
+    const progress = await reencryptionService.getProgress();
+
+    // Assert
+    expect(progress).toEqual({
+      status: RootKeyReencryptionProgressStatus.Idle,
+      fromVersion: null,
+      toVersion: null,
+      progress: 0,
+      startedAt: null,
+      completedAt: null,
+      lastError: null
+    });
+  });
+
+  test("should report a retiring key whose re-encryption no admin has started", async () => {
+    // Setup
+    const { reencryptionService } = await afterRotation();
+
+    // Action
+    const progress = await reencryptionService.getProgress();
+
+    // Assert
+    expect(progress).toMatchObject({
+      status: RootKeyReencryptionProgressStatus.NotStarted,
+      fromVersion: 1,
+      toVersion: 2,
+      progress: 0
+    });
+  });
+
+  test("should report how far a run is, then that it is complete", async () => {
+    // Setup
+    const { reencryptionService, clock } = await afterRotation();
+    await reencryptionService.start();
+    clock.step = 30_000;
+    await reencryptionService.tick();
+
+    // Action
+    const running = await reencryptionService.getProgress();
+    await reencryptionService.runUntilComplete();
+    const complete = await reencryptionService.getProgress();
+
+    // Assert
+    expect(running).toMatchObject({
+      status: RootKeyReencryptionProgressStatus.InProgress,
+      progress: Math.floor((ROOT_KEY_REENCRYPTION_BATCH_SIZE / ROWS) * 100),
+      startedAt: new Date(START),
+      completedAt: null
+    });
+    expect(complete).toMatchObject({ status: RootKeyReencryptionProgressStatus.Complete, progress: 100 });
+  });
+});
+
+describe("RootKeyReencryptionService.retireRootKey", () => {
+  const statusOf = async (memory: Awaited<ReturnType<typeof afterRotation>>["memory"], version: number) =>
+    RootKeyRing.of(await memory.stores.rootKeyConfigStore.findAll())
+      .generations()
+      .find((generation) => generation.version === version);
+
+  test("should retire the previous root key once re-encryption is complete", async () => {
+    // Setup
+    const { reencryptionService, memory } = await afterRotation();
+    await reencryptionService.start();
+    await reencryptionService.runUntilComplete();
+
+    // Action
+    const retired = await reencryptionService.retireRootKey(1);
+
+    // Assert
+    expect(retired).toMatchObject({ version: 1, status: InternalRootKeyStatus.Retired });
+    expect(retired.retiredAt).toBeInstanceOf(Date);
+    expect((await statusOf(memory, 1))?.status).toBe(InternalRootKeyStatus.Retired);
+    expect((await statusOf(memory, 2))?.status).toBe(InternalRootKeyStatus.Active);
+    expect((await reencryptionService.getProgress()).status).toBe(RootKeyReencryptionProgressStatus.Idle);
+  });
+
+  test("should refuse while re-encryption has not started or is still running", async () => {
+    // Setup
+    const { reencryptionService, memory, clock } = await afterRotation();
+
+    // Action
+    const beforeStart = reencryptionService.retireRootKey(1);
+    await expect(beforeStart).rejects.toThrow(RuleViolationError);
+    await reencryptionService.start();
+    clock.step = 30_000;
+    await reencryptionService.tick();
+    const whileRunning = reencryptionService.retireRootKey(1);
+
+    // Assert
+    await expect(whileRunning).rejects.toThrow(
+      "Values encrypted with root key version 1 may still be stored. Start re-encryption and wait until it is complete, then retire the key."
+    );
+    expect((await statusOf(memory, 1))?.status).toBe(InternalRootKeyStatus.Retiring);
+  });
+
+  test("should refuse a key that is not retiring, and one that does not exist", async () => {
+    // Setup
+    const { reencryptionService } = await afterRotation();
+    await reencryptionService.start();
+    await reencryptionService.runUntilComplete();
+
+    // Action
+    const active = reencryptionService.retireRootKey(2);
+    const missing = reencryptionService.retireRootKey(9);
+
+    // Assert
+    await expect(active).rejects.toThrow("Root key version 2 is not retiring, so it cannot be retired.");
+    await expect(missing).rejects.toThrow(EntityNotFoundError);
+  });
+
+  test("should refuse a second retirement of the same key", async () => {
+    // Setup
+    const { reencryptionService } = await afterRotation();
+    await reencryptionService.start();
+    await reencryptionService.runUntilComplete();
+    await reencryptionService.retireRootKey(1);
+
+    // Action
+    const again = reencryptionService.retireRootKey(1);
+
+    // Assert
+    await expect(again).rejects.toThrow("Root key version 1 is not retiring");
   });
 });

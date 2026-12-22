@@ -626,3 +626,55 @@ describe("RootKeyRing root key rotation", () => {
     expect(ring.writeVersion()).toBe(2);
   });
 });
+
+describe("RootKeyRing.retireRootKey", () => {
+  test("should retire every copy of the retiring key and stamp when", () => {
+    // Setup
+    const ring = RootKeyRing.of([
+      copy(1, InternalRootKeyStatus.Retiring, KekState.Active),
+      copy(1, InternalRootKeyStatus.Retiring, KekState.Active),
+      copy(2, InternalRootKeyStatus.Active, KekState.Active)
+    ]);
+
+    // Action
+    const retired = ring.retireRootKey(1, NOW);
+
+    // Assert
+    expect(retired?.map((config) => [config.internalRootKeyStatus, config.retiredAt])).toEqual([
+      [InternalRootKeyStatus.Retired, NOW],
+      [InternalRootKeyStatus.Retired, NOW]
+    ]);
+    expect(ring.liveVersions()).toEqual([2]);
+  });
+
+  test("should retire nothing when the key is not retiring", () => {
+    // Setup
+    const ring = RootKeyRing.of([copy(2, InternalRootKeyStatus.Active, KekState.Active)]);
+
+    // Action and Assert
+    expect(ring.retireRootKey(2, NOW)).toBeNull();
+    expect(ring.retireRootKey(1, NOW)).toBeNull();
+  });
+});
+
+describe("RootKeyRing.generations", () => {
+  test("should list each root key once, newest first, with its status and dates", () => {
+    // Setup
+    const ring = RootKeyRing.of([
+      copy(1, InternalRootKeyStatus.Retired, KekState.Active, { retiredAt: daysAgo(1) }),
+      copy(2, InternalRootKeyStatus.Active, KekState.Active, { internalRootKeyActivatedAt: daysAgo(10) }),
+      copy(2, InternalRootKeyStatus.Active, KekState.Staged, { internalRootKeyActivatedAt: daysAgo(10) }),
+      copy(3, InternalRootKeyStatus.Staged, KekState.Active)
+    ]);
+
+    // Action
+    const generations = ring.generations();
+
+    // Assert
+    expect(generations).toEqual([
+      { version: 3, status: InternalRootKeyStatus.Staged, activatedAt: null, retiredAt: null },
+      { version: 2, status: InternalRootKeyStatus.Active, activatedAt: daysAgo(10), retiredAt: null },
+      { version: 1, status: InternalRootKeyStatus.Retired, activatedAt: null, retiredAt: daysAgo(1) }
+    ]);
+  });
+});

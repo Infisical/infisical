@@ -363,3 +363,60 @@ describe("Admin V1 Router", () => {
     });
   });
 });
+
+describe("Admin V1 internal root key routes", () => {
+  const request = (method: "GET" | "POST", url: string) =>
+    testServer.inject({ method, url, headers: { authorization: `Bearer ${jwtAuthToken}` } });
+
+  test("lists the root key the instance encrypts with", async () => {
+    const res = await request("GET", "/api/v1/admin/encryption/internal-root-key");
+
+    expect(res.statusCode).toBe(200);
+    const { generations } = JSON.parse(res.payload) as { generations: { version: number; status: string }[] };
+    expect(generations.filter((generation) => generation.status === "active")).toHaveLength(1);
+  });
+
+  test("reports no re-encryption to do while no root key is retiring", async () => {
+    const res = await request("GET", "/api/v1/admin/encryption/internal-root-key/rotations/progress");
+
+    expect(res.statusCode).toBe(200);
+    expect(JSON.parse(res.payload)).toEqual({
+      reencryption: {
+        status: "idle",
+        fromVersion: null,
+        toVersion: null,
+        progress: 0,
+        startedAt: null,
+        completedAt: null,
+        lastError: null
+      }
+    });
+  });
+
+  test("refuses to start re-encryption while no root key is retiring", async () => {
+    const res = await request("POST", "/api/v1/admin/encryption/internal-root-key/rotations/reencryption");
+
+    expect(res.statusCode).toBe(400);
+    expect((JSON.parse(res.payload) as { message: string }).message).toBe(
+      "No root key is retiring, so there is nothing to re-encrypt. Rotate the root key first."
+    );
+  });
+
+  test("refuses to retire the active root key, and a version that does not exist", async () => {
+    const generations = JSON.parse((await request("GET", "/api/v1/admin/encryption/internal-root-key")).payload) as {
+      generations: { version: number; status: string }[];
+    };
+    const activeVersion = generations.generations.find((generation) => generation.status === "active")?.version;
+
+    const active = await request(
+      "POST",
+      `/api/v1/admin/encryption/internal-root-key/generations/${activeVersion}/retire`
+    );
+    const missing = await request("POST", "/api/v1/admin/encryption/internal-root-key/generations/999999/retire");
+    const malformed = await request("POST", "/api/v1/admin/encryption/internal-root-key/generations/abc/retire");
+
+    expect(active.statusCode).toBe(400);
+    expect(missing.statusCode).toBe(404);
+    expect(malformed.statusCode).toBe(422);
+  });
+});

@@ -14,11 +14,15 @@ import {
   TAdminCreateEmailDomainDTO,
   TCreateAdminUserDTO,
   TCreatedEncryptionKeyRotation,
+  TCreatedInternalRootKeyRotation,
   TCreateOrganizationDTO,
   TDeleteExpiringEncryptionKeyDTO,
   TDeleteStagedEncryptionKeyDTO,
+  TInternalRootKeyGeneration,
+  TInternalRootKeyReencryptionProgress,
   TInvalidateCacheDTO,
   TResendOrgInviteDTO,
+  TRetireInternalRootKeyDTO,
   TServerConfig,
   TUpdateEncryptionKeyNameDTO,
   TUpdateServerConfigDTO,
@@ -261,6 +265,69 @@ export const useDeleteExpiringEncryptionKey = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: adminQueryKeys.getEncryptionRootKey() });
       queryClient.invalidateQueries({ queryKey: ["server-encryption-key-rotations"] });
+    }
+  });
+};
+
+export const useCreateInternalRootKeyRotation = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      const { data } = await apiRequest.post<{ rotation: TCreatedInternalRootKeyRotation }>(
+        "/api/v1/admin/encryption/internal-root-key/rotations"
+      );
+
+      return data.rotation;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: adminQueryKeys.getInternalRootKeyGenerations() });
+      queryClient.invalidateQueries({
+        queryKey: adminQueryKeys.getInternalRootKeyReencryptionProgress()
+      });
+    }
+  });
+};
+
+export const useStartInternalRootKeyReencryption = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      const { data } = await apiRequest.post<{
+        reencryption: TInternalRootKeyReencryptionProgress;
+      }>("/api/v1/admin/encryption/internal-root-key/rotations/reencryption");
+
+      return data.reencryption;
+    },
+    onSuccess: (reencryption) => {
+      queryClient.setQueryData(
+        adminQueryKeys.getInternalRootKeyReencryptionProgress(),
+        reencryption
+      );
+    },
+    // A refusal (already complete, or no key retiring) means the cached progress is stale too.
+    onSettled: () => {
+      queryClient.invalidateQueries({
+        queryKey: adminQueryKeys.getInternalRootKeyReencryptionProgress()
+      });
+    }
+  });
+};
+
+export const useRetireInternalRootKey = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ version }: TRetireInternalRootKeyDTO) => {
+      const { data } = await apiRequest.post<{ generation: TInternalRootKeyGeneration }>(
+        `/api/v1/admin/encryption/internal-root-key/generations/${version}/retire`
+      );
+
+      return data.generation;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: adminQueryKeys.getInternalRootKeyGenerations() });
+      queryClient.invalidateQueries({
+        queryKey: adminQueryKeys.getInternalRootKeyReencryptionProgress()
+      });
     }
   });
 };

@@ -85,4 +85,31 @@ describe("KMS Core root key value tables on Postgres", () => {
       }
     })
   );
+
+  describeRootKeyReencryptorContract(TableName.SecretSharing, async (): Promise<TRootKeyReencryptorFixture> => ({
+    reencryptor: tableFor(TableName.SecretSharing),
+    ...rowsOf(TableName.SecretSharing, "encryptedSecret"),
+    insertRow: async (value) => {
+      const id = randomUUID();
+      await h
+        .db(TableName.SecretSharing)
+        .insert({ id, encryptedSecret: value, expiresAt: new Date(Date.now() + 60 * 60_000) } as never);
+      return id;
+    }
+  }));
+
+  describeRootKeyReencryptorContract(
+    TableName.SmtpOAuthRefreshToken,
+    async (): Promise<TRootKeyReencryptorFixture> => ({
+      reencryptor: tableFor(TableName.SmtpOAuthRefreshToken),
+      ...rowsOf(TableName.SmtpOAuthRefreshToken, "encryptedRefreshToken"),
+      insertRow: async (value) => {
+        const id = randomUUID();
+        await h
+          .db(TableName.SmtpOAuthRefreshToken)
+          .insert({ id, seedFingerprint: randomUUID(), encryptedRefreshToken: value } as never);
+        return id;
+      }
+    })
+  );
 });

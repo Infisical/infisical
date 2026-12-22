@@ -425,6 +425,16 @@ export class RootKeyConfig {
     this.rootKeyStatus = InternalRootKeyStatus.Retiring;
   }
 
+  // The end of a root key rotation: every value moved to the write key, so this key decrypts nothing any more. The row
+  // stays as history, and pods drop the key on their next restart.
+  retireRootKey(now: Date): void {
+    if (this.rootKeyStatus !== InternalRootKeyStatus.Retiring) {
+      throw new RuleViolationError({ message: "Only a retiring root key can be retired." });
+    }
+    this.rootKeyStatus = InternalRootKeyStatus.Retired;
+    this.retiredOn = now;
+  }
+
   toJSON(): TRootKeyConfigRecord {
     return {
       id: this.id,

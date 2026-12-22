@@ -126,3 +126,61 @@ describe("RootKeyReencryption", () => {
     expect(restored.toJSON()).toEqual(reencryption.toJSON());
   });
 });
+
+describe("RootKeyReencryption.percentComplete", () => {
+  test("should count the rows walked in the first pass against the rows counted at the start", () => {
+    // Setup
+    const reencryption = RootKeyReencryption.start({
+      fromVersion: 1,
+      toVersion: 2,
+      tables: [
+        { table: "internal_kms", rowsAtStart: 100 },
+        { table: "totp_configs", rowsAtStart: 100 }
+      ],
+      now
+    });
+
+    // Action
+    reencryption.recordBatch("internal_kms", batch({ rowsChecked: 50 }));
+
+    // Assert
+    expect(reencryption.percentComplete).toBe(25);
+  });
+
+  test("should count a table on a confirming pass as walked, and stay below 100 until the run is complete", () => {
+    // Setup
+    const reencryption = RootKeyReencryption.start({
+      fromVersion: 1,
+      toVersion: 2,
+      tables: [{ table: "internal_kms", rowsAtStart: 10 }],
+      now
+    });
+    reencryption.recordBatch("internal_kms", batch({ rowsChecked: 10, rowsOnOldKey: 10 }));
+    reencryption.finishPass("internal_kms", now);
+
+    // Action
+    const confirming = reencryption.percentComplete;
+    reencryption.recordBatch("internal_kms", batch({ rowsChecked: 10 }));
+    reencryption.finishPass("internal_kms", later);
+
+    // Assert
+    expect(confirming).toBe(99);
+    expect(reencryption.percentComplete).toBe(100);
+  });
+
+  test("should not pass 99 when rows were added during the run", () => {
+    // Setup
+    const reencryption = RootKeyReencryption.start({
+      fromVersion: 1,
+      toVersion: 2,
+      tables: [{ table: "internal_kms", rowsAtStart: 2 }],
+      now
+    });
+
+    // Action
+    reencryption.recordBatch("internal_kms", batch({ rowsChecked: 5 }));
+
+    // Assert
+    expect(reencryption.percentComplete).toBe(99);
+  });
+});

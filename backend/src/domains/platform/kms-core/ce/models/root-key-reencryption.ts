@@ -95,6 +95,31 @@ export class RootKeyReencryption {
     return this.record.status === RootKeyReencryptionStatus.Complete;
   }
 
+  get startedAt(): Date {
+    return new Date(this.record.startedAt);
+  }
+
+  get completedAt(): Date | null {
+    return this.record.completedAt ? new Date(this.record.completedAt) : null;
+  }
+
+  get lastError(): string | null {
+    return this.record.lastError;
+  }
+
+  // Approximate, for an admin watching the run: rows change while it runs. A table on a later pass is only being
+  // confirmed, so it counts as walked, and the run reads 100 only once it is complete.
+  get percentComplete(): number {
+    if (this.isComplete) return 100;
+    const total = this.record.tables.reduce((sum, table) => sum + table.rowsAtStart, 0);
+    if (total === 0) return 99;
+    const walked = this.record.tables.reduce((sum, table) => {
+      if (table.completedAt || table.passNumber > 1) return sum + table.rowsAtStart;
+      return sum + Math.min(table.rowsChecked, table.rowsAtStart);
+    }, 0);
+    return Math.min(99, Math.floor((walked / total) * 100));
+  }
+
   isFor(fromVersion: number, toVersion: number): boolean {
     return this.record.fromVersion === fromVersion && this.record.toVersion === toVersion;
   }

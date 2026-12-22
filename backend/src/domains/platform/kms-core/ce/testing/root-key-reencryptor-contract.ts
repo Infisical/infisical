@@ -69,7 +69,9 @@ export const describeRootKeyReencryptorContract = (name: string, setup: () => Pr
       const row = (await walk(reencryptor, 50)).find((candidate) => candidate.id === id);
 
       // Assert
-      expect(row?.values).toEqual({ [column]: stored });
+      expect(row?.values[column]).toEqual(stored);
+      // An empty column is left out, never passed on as null: the job reads every value it gets.
+      expect(Object.values(row?.values ?? {}).every((entry) => Buffer.isBuffer(entry))).toBe(true);
     });
 
     test("should save the new value while the row still holds the one read", async () => {

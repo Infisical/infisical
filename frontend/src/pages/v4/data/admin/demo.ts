@@ -10,6 +10,8 @@ import {
   type TEncryptionKeyRotation,
   type TEncryptionRootKey,
   type TGetEnvOverrides,
+  type TInternalRootKeyGeneration,
+  type TInternalRootKeyReencryptionProgress,
   type TServerConfig
 } from "@app/hooks/api/admin/types";
 import { IdentityAuthMethod } from "@app/hooks/api/identities/enums";
@@ -402,6 +404,83 @@ const rotations = createFixtureStore<TEncryptionKeyRotation[]>([
   }
 ]);
 
+const internalRootKeyGenerations = createFixtureStore<TInternalRootKeyGeneration[]>([
+  { version: 2, status: "active", activatedAt: "2026-06-01T09:00:00Z", retiredAt: null },
+  { version: 1, status: "retired", activatedAt: null, retiredAt: "2026-06-08T09:00:00Z" }
+]);
+
+const IDLE_REENCRYPTION: TInternalRootKeyReencryptionProgress = {
+  status: "idle",
+  fromVersion: null,
+  toVersion: null,
+  progress: 0,
+  startedAt: null,
+  completedAt: null,
+  lastError: null
+};
+
+const internalRootKeyProgress =
+  createFixtureStore<TInternalRootKeyReencryptionProgress>(IDLE_REENCRYPTION);
+
+// The demo has no instances to restart, so a staged key takes effect on a timer.
+const DEMO_RESTART_MS = 6000;
+const DEMO_REENCRYPTION_TICK_MS = 1000;
+const DEMO_REENCRYPTION_STEP = 9;
+// The first run stops here once so the error and continue states can be seen.
+const DEMO_REENCRYPTION_STOP_AT = 45;
+let demoReencryptionStopped = false;
+let demoReencryptionTimer: number | undefined;
+
+const promoteStagedInternalRootKey = () => {
+  const generations = internalRootKeyGenerations.get();
+  const staged = generations.find((generation) => generation.status === "staged");
+  const active = generations.find((generation) => generation.status === "active");
+  if (!staged) return;
+  internalRootKeyGenerations.update((current) =>
+    current.map((generation) => {
+      if (generation.version === staged.version)
+        return { ...generation, status: "active", activatedAt: new Date().toISOString() };
+      if (generation.version === active?.version) return { ...generation, status: "retiring" };
+      return generation;
+    })
+  );
+  internalRootKeyProgress.update(() => ({
+    ...IDLE_REENCRYPTION,
+    status: "not_started",
+    fromVersion: active?.version ?? null,
+    toVersion: staged.version
+  }));
+};
+
+const runDemoReencryption = () => {
+  window.clearInterval(demoReencryptionTimer);
+  demoReencryptionTimer = window.setInterval(() => {
+    const current = internalRootKeyProgress.get();
+    const next = Math.min(100, current.progress + DEMO_REENCRYPTION_STEP);
+    if (!demoReencryptionStopped && next >= DEMO_REENCRYPTION_STOP_AT) {
+      demoReencryptionStopped = true;
+      window.clearInterval(demoReencryptionTimer);
+      internalRootKeyProgress.update((progress) => ({
+        ...progress,
+        progress: DEMO_REENCRYPTION_STOP_AT,
+        lastError: `An instance that still encrypts with root key version ${progress.fromVersion} picked up re-encryption, so it stopped. Restart every instance so they all encrypt with root key version ${progress.toVersion}, then start re-encryption again.`
+      }));
+      return;
+    }
+    if (next >= 100) {
+      window.clearInterval(demoReencryptionTimer);
+      internalRootKeyProgress.update((progress) => ({
+        ...progress,
+        status: "complete",
+        progress: 100,
+        completedAt: new Date().toISOString()
+      }));
+      return;
+    }
+    internalRootKeyProgress.update((progress) => ({ ...progress, progress: next }));
+  }, DEMO_REENCRYPTION_TICK_MS);
+};
+
 const integrations = createFixtureStore<AdminIntegrationsConfig>({
   slack: {
     clientId: "1234567890.0987654321",
@@ -694,6 +773,42 @@ export const adminDemo: AdminAdapter = {
     );
     rootKey.update((current) => ({ ...current, expiring: null }));
     return {};
+  }),
+
+  useInternalRootKeyGenerations: () => ok(internalRootKeyGenerations.use()),
+  useInternalRootKeyReencryptionProgress: () => ok(internalRootKeyProgress.use()),
+  useCreateInternalRootKeyRotation: fixtureMutation(() => {
+    const version =
+      Math.max(...internalRootKeyGenerations.get().map((generation) => generation.version)) + 1;
+    const createdAt = new Date().toISOString();
+    internalRootKeyGenerations.update((current) => [
+      { version, status: "staged", activatedAt: null, retiredAt: null },
+      ...current
+    ]);
+    window.setTimeout(promoteStagedInternalRootKey, DEMO_RESTART_MS);
+    return { version, createdAt };
+  }),
+  useStartInternalRootKeyReencryption: fixtureMutation(() => {
+    internalRootKeyProgress.update((current) => ({
+      ...current,
+      status: "in_progress",
+      startedAt: current.startedAt ?? new Date().toISOString(),
+      lastError: null
+    }));
+    runDemoReencryption();
+    return internalRootKeyProgress.get();
+  }),
+  useRetireInternalRootKey: fixtureMutation(({ version }) => {
+    const retiredAt = new Date().toISOString();
+    internalRootKeyGenerations.update((current) =>
+      current.map((generation) =>
+        generation.version === version
+          ? { ...generation, status: "retired", retiredAt }
+          : generation
+      )
+    );
+    internalRootKeyProgress.update(() => IDLE_REENCRYPTION);
+    return internalRootKeyGenerations.get().find((generation) => generation.version === version)!;
   }),
 
   useIntegrationsConfig: () => ok(integrations.use()),

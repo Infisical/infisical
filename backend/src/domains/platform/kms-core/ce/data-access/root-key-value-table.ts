@@ -29,11 +29,14 @@ export const assertReencryptedColumns = (
 
 // A table whose root key values sit in fixed columns of rows with a uuid `id`. Walks it by `id`: unique and never
 // rewritten, and a row added during the walk is written with the active root key, so it doesn't matter where it lands.
+// A table whose rows are cached with their ciphertext passes `afterSave` to drop the cached copy: readers would
+// otherwise keep getting values the retiring root key wrote.
 export class RootKeyValueTable implements TRootKeyReencryptor {
   constructor(
     private readonly connection: TStoreConnection,
     readonly table: TableName,
-    private readonly columns: readonly string[]
+    private readonly columns: readonly string[],
+    private readonly afterSave?: () => Promise<void>
   ) {}
 
   async findAfter(cursor: string | null, limit: number): Promise<TRootKeyValueRow[]> {
@@ -60,16 +63,18 @@ export class RootKeyValueTable implements TRootKeyReencryptor {
 
   async saveIfUnchanged(id: string, current: TRootKeyValues, next: TRootKeyValues): Promise<boolean> {
     assertReencryptedColumns(this.table, this.columns, current, next);
+    let saved: boolean;
     try {
       const query = this.connection.writer()(this.table).where({ id });
       Object.entries(current).forEach(([column, value]) => {
         void query.where(column, value);
       });
-      const updated = await query.update(next as never);
-      return updated > 0;
+      saved = (await query.update(next as never)) > 0;
     } catch (error) {
       throw new DatabaseError({ error, name: `Save re-encrypted ${this.table} row` });
     }
+    if (saved) await this.afterSave?.();
+    return saved;
   }
 
   async count(): Promise<number> {
@@ -84,10 +89,13 @@ export class RootKeyValueTable implements TRootKeyReencryptor {
   }
 }
 
-// KMS Core's own tables. Key material is wrapped by the root key in internal_kms; a rotation copies the material it
-// replaces into internal_kms_key_version as it was.
+// KMS Core's own tables, then two it re-encrypts for services that are not domains yet. For those two it writes only
+// the encrypted column, as it does for the key columns on organizations and projects; their owners register their
+// own once they become domains.
 export const kmsCoreRootKeyValueTables = (connection: TStoreConnection): RootKeyValueTable[] => [
   new RootKeyValueTable(connection, TableName.InternalKms, ["encryptedKey"]),
   new RootKeyValueTable(connection, TableName.InternalKmsKeyVersion, ["encryptedKey"]),
-  new RootKeyValueTable(connection, TableName.KmsLegacyEncryptionKey, ["encryptedKeySnapshot"])
+  new RootKeyValueTable(connection, TableName.KmsLegacyEncryptionKey, ["encryptedKeySnapshot"]),
+  new RootKeyValueTable(connection, TableName.SecretSharing, ["encryptedSecret"]),
+  new RootKeyValueTable(connection, TableName.SmtpOAuthRefreshToken, ["encryptedRefreshToken"])
 ];

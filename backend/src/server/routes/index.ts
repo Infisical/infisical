@@ -4498,6 +4498,7 @@ export const registerRoutes = async (
     cronJob,
     kmsDataKeyService,
     kmsRootKeyService,
+    rootKeyReencryptionService: domains.kmsCore.rootKeyReencryptionService,
     offlineUsageReport: offlineUsageReportService,
     orgProductStats: orgProductStatsService,
     project: projectService,

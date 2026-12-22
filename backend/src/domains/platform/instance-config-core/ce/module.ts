@@ -4,10 +4,11 @@ import { TDbClient } from "@app/db";
 import { poolStoreConnection, singleStoreConnection } from "@app/domains/lib/data-access";
 import type { TDomainKeyStore } from "@app/domains/lib/key-store";
 import { TransactionRunner, TTransactionRunner } from "@app/domains/lib/transactions";
-import type { TKmsRootKeyService } from "@app/domains/platform/kms-core/ce/module";
+import type { TKmsRootKeyService, TRootKeyReencryptor } from "@app/domains/platform/kms-core/ce/module";
 import { crypto } from "@app/lib/crypto/cryptography";
 
 import { InstanceConfigCache } from "./data-access/instance-config-cache";
+import { superAdminRootKeyValueTable } from "./data-access/instance-config-root-key-values";
 import { InstanceConfigStore } from "./data-access/instance-config-store";
 import { ResolvedEnvCache } from "./data-access/resolved-env-cache";
 import { EnvOverrides, TProcessEnv } from "./models/env-overrides";
@@ -57,7 +58,11 @@ const buildInstanceConfigStoreAccess = (db: TDbClient): TInstanceConfigStoreAcce
 export class InstanceConfigCoreModule {
   readonly name = "instance-config-core";
 
-  private constructor(readonly instanceConfigService: TInstanceConfigService) {}
+  private constructor(
+    readonly instanceConfigService: TInstanceConfigService,
+    // Registered on KMS Core by domains.ts, so root key rotation re-encrypts the super_admin row.
+    readonly rootKeyReencryptors: TRootKeyReencryptor[]
+  ) {}
 
   // Creates the row on a new instance and drops the shared copy a previous deploy left, before any service exists.
   static async create(deps: TInstanceConfigCoreDeps): Promise<InstanceConfigCoreModule> {
@@ -78,7 +83,8 @@ export class InstanceConfigCoreModule {
         new ResolvedEnvCache(),
         deps.kmsRootKeyService,
         deps.processEnv
-      )
+      ),
+      "db" in deps ? [superAdminRootKeyValueTable(poolStoreConnection(deps.db), instanceConfigCache)] : []
     );
   }
 

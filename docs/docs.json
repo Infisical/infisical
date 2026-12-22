@@ -1436,6 +1436,7 @@
                     ]
                   },
                   "self-hosting/guides/rotating-the-encryption-key",
+                  "self-hosting/guides/rotating-the-internal-root-key",
                   "self-hosting/guides/mongo-to-postgres",
                   {
                     "group": "Monitoring",

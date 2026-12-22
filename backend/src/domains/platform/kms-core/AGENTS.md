@@ -117,9 +117,16 @@ same name. The `kms` prefix keeps a deps list readable next to DALs and other se
   `KmsCoreModule.start`). The owning domain implements it; KMS Core opens and reseals the values, so the root key never
   leaves the domain. `findAfter` walks the table in an order that never changes (`RootKeyValueTable` uses `id`), and
   `saveIfUnchanged` is one conditional `UPDATE`, so a request that wrote the row first wins and nothing stays locked.
-  `root-key-value-writers.test.ts` maps every file that encrypts with the root key to its tables and fails when a
-  table has no re-encryptor; empty `AWAITING_REENCRYPTOR` rather than add to it. Run each re-encryptor through
-  `describeRootKeyReencryptorContract` on Postgres. A root key value copied into a new row is resealed with
+  Owning domains build theirs from `RootKeyValueTable` (exported by `ce/module.ts`), expose them as
+  `rootKeyReencryptors`, and `domains.ts` registers them. A table cached with its ciphertext drops the cached copy
+  after a save (`RootKeyValueTable`'s `afterSave`, as `superAdminRootKeyValueTable` does). `ROOT_KEY_VALUE_TABLES`
+  lists every table, and `start` refuses to boot when one has no re-encryptor, since a run that skips a table lets an
+  admin retire a key it still needs.
+  `root-key-value-writers.test.ts` maps every file that encrypts with the root key to its tables and fails when the
+  tables it finds differ from that list. Run each re-encryptor through `describeRootKeyReencryptorContract` on
+  Postgres. Declared exceptions: KMS Core re-encrypts `secret_sharing` and `smtp_oauth_refresh_tokens` itself, writing
+  only the encrypted column, because their services are not domains yet; when one becomes a domain, it registers its
+  own and KMS Core drops it from `kmsCoreRootKeyValueTables`. A root key value copied into a new row is resealed with
   `LiveRootKeys.reseal`, never copied as it is (`InternalKeyMaterial.archive`): the new row's id can land where the walk
   has already passed, and the copy would keep the old root key alive.
 - **Re-encryption runs only after an admin starts it** (`RootKeyReencryptionService.start`), which is refused unless a root
@@ -133,6 +140,12 @@ same name. The `kms` prefix keeps a deps list readable next to DALs and other se
   whose write key is not the run's `toVersion` touch a row: it would reseal values back to the retiring key. A table
   is complete only after a pass that found nothing on an older key; a value no root key opens is logged and left, and
   does not hold the run back.
+- **Retiring a root key needs the run for that key to be complete** (`RootKeyReencryptionService.retireRootKey`); the
+  complete run is the only evidence that nothing stored still needs it, so never add a way to retire that skips it. A
+  tick that stops records why in `lastError`, in words the admin can act on, because the progress route
+  (`getProgress`) is the only place the Server Console learns a run has stopped. `getProgress` reports only the run for
+  the current retiring and active versions, and `percentComplete` stays below 100 until the run is complete, since
+  the row counts are taken at the start and requests change them while it runs.
 
 ## Formats
 

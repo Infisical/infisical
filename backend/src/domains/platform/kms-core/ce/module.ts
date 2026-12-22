@@ -23,9 +23,9 @@ import {
   RootKeyReencryptionQueues
 } from "./services/helpers/root-key-reencryption-queue";
 import { KmsKeyService, TKmsKeyService } from "./services/kms-key/service";
-import { RootKeyReencryptionService } from "./services/root-key-reencryption/service";
+import { RootKeyReencryptionService, TRootKeyReencryptionService } from "./services/root-key-reencryption/service";
 import { RootKeyLoader } from "./services/root-key/root-key-loader";
-import { RootKeyReencryptors } from "./services/root-key/root-key-reencryptors";
+import { ROOT_KEY_VALUE_TABLES, RootKeyReencryptors } from "./services/root-key/root-key-reencryptors";
 import { RootKeyReloader } from "./services/root-key/root-key-reloader";
 import { RootKeyWrappings } from "./services/root-key/root-key-wrappings";
 import { KmsRootKeyService, TKmsCoreEnv, TKmsRootKeyService } from "./services/root-key/service";
@@ -49,11 +49,19 @@ export type {
   TRootKeyValueRow,
   TRootKeyValues
 } from "./services/dependencies";
+export { RootKeyValueTable } from "./data-access/root-key-value-table";
 export { ReadFrom } from "@app/domains/lib/data-access";
 export type { TReadOptions } from "@app/domains/lib/data-access";
 export { KmsKeyOrderBy } from "./services/kms-key/service";
 export type { TKmsKeyService } from "./services/kms-key/service";
 export type { TKmsRootKeyService } from "./services/root-key/service";
+export { InternalRootKeyStatus } from "./models/root-key-config";
+export type { TRootKeyGeneration } from "./models/root-key-ring";
+export { RootKeyReencryptionProgressStatus } from "./services/root-key-reencryption/service";
+export type {
+  TRootKeyReencryptionProgress,
+  TRootKeyReencryptionService
+} from "./services/root-key-reencryption/service";
 
 type TKmsCoreStoreAccess = {
   transactionRunner: TTransactionRunner<TKmsCoreStores>;
@@ -140,6 +148,7 @@ export class KmsCoreModule {
       deps.keyStore && deps.queueService
         ? {
             service: new RootKeyReencryptionService(
+              transactionRunner,
               rootKeyReencryptors,
               rootKeys,
               stores,
@@ -158,6 +167,14 @@ export class KmsCoreModule {
     );
   }
 
+  // Missing only where nothing runs queue jobs (migrations, tests), which never serve the admin routes.
+  get rootKeyReencryptionService(): TRootKeyReencryptionService {
+    if (!this.rootKeyReencryption) {
+      throw new Error("Root key re-encryption needs Redis and a queue, and this KMS Core was built without them");
+    }
+    return this.rootKeyReencryption.service;
+  }
+
   // Every domain that stores values encrypted with the root key registers before start(), which seals the list.
   registerRootKeyReencryptor(reencryptor: TRootKeyReencryptor): void {
     this.rootKeyReencryptors.register(reencryptor);
@@ -173,6 +190,8 @@ export class KmsCoreModule {
     });
     const reencryption = this.rootKeyReencryption;
     if (reencryption) {
+      // Fails the boot rather than a rotation: a run that skips a table would let the admin retire a key it still needs.
+      this.rootKeyReencryptors.assertCovers(ROOT_KEY_VALUE_TABLES);
       reencryption.queueService.start(
         RootKeyReencryptionQueues.queue,
         async () => {

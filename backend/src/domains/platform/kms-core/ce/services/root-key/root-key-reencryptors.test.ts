@@ -37,4 +37,16 @@ describe("RootKeyReencryptors", () => {
     );
     expect(reencryptors.tables()).toEqual([]);
   });
+
+  test("should name every required table that has no re-encryptor", () => {
+    // Setup
+    const reencryptors = new RootKeyReencryptors();
+    reencryptors.register(new InMemoryRootKeyValueTable("a_table", ["value"]));
+
+    // Action and Assert
+    expect(() => reencryptors.assertCovers(["a_table", "b_table", "c_table"])).toThrow(
+      "No root key re-encryptor is registered for b_table, c_table"
+    );
+    expect(() => reencryptors.assertCovers(["a_table"])).not.toThrow();
+  });
 });

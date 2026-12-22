@@ -7,7 +7,7 @@ import { logger } from "@app/lib/logger";
 import { InstanceEncryptionKey } from "../../models/instance-encryption-key";
 import { LiveRootKeys } from "../../models/live-root-keys";
 import { RootKeyConfig, RootKeyEncryptionStrategy } from "../../models/root-key-config";
-import { RootKeyRing } from "../../models/root-key-ring";
+import { RootKeyRing, TRootKeyGeneration } from "../../models/root-key-ring";
 import { TKmsCoreStores } from "../dependencies";
 import { removeRootKeyConfig } from "./root-key-helpers";
 import { RootKeyReloader } from "./root-key-reloader";
@@ -84,6 +84,7 @@ export type TKmsRootKeyService = {
   }>;
   createRotation(input: { replaceStaged?: boolean; name?: string | null }): Promise<TCreatedRotation>;
   createRootKeyRotation(): Promise<TCreatedRootKeyRotation>;
+  listRootKeyGenerations(): Promise<TRootKeyGeneration[]>;
   updateKeyName(input: { label: string; name: string | null }): Promise<TUpdatedRotation>;
   deleteStagedKey(input: { label: string }): Promise<void>;
   deleteExpiringKey(input: { label: string; force?: boolean }): Promise<void>;
@@ -295,6 +296,10 @@ export class KmsRootKeyService implements TKmsRootKeyService {
       `Root key rotation started [version=${row.internalRootKeyVersion}] [rootConfigId=${row.id}] [strategy=${String(strategy)}]`
     );
     return { version: row.internalRootKeyVersion, createdAt: row.createdAt };
+  }
+
+  async listRootKeyGenerations(): Promise<TRootKeyGeneration[]> {
+    return (await this.readRing()).generations();
   }
 
   async updateKeyName({ label, name }: { label: string; name: string | null }): Promise<TUpdatedRotation> {

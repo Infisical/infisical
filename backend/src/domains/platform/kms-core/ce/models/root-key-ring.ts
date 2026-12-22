@@ -28,6 +28,14 @@ const KEK_RETAINED =
 const STAGED_KEY_MISSING_ACTIVE_COPY =
   "The staged encryption key wraps a root key that has no active copy, so it cannot be promoted. Discard it and stage a new one.";
 
+export type TRootKeyGeneration = {
+  version: number;
+  status: InternalRootKeyStatus;
+  // Null for root key 1 on an instance that predates root key rotation: nothing recorded when it was generated.
+  activatedAt: Date | null;
+  retiredAt: Date | null;
+};
+
 // Every KEK copy of every root key. A KEK rotation stages one copy per root key a pod loads, and its promotion swaps
 // each one's active copy, so one KEK rotation is several rows sharing a label. At most one rotation is staged and one
 // promotion's copies are retained at a time.
@@ -202,6 +210,32 @@ export class RootKeyRing {
     retiring.forEach((config) => config.startRetiring());
     activated.forEach((config) => config.activateRootKey(now));
     return { activated, retiring };
+  }
+
+  // Null when `version` is no longer retiring (another admin retired it first). Every copy of it is retired.
+  retireRootKey(version: number, now: Date): RootKeyConfig[] | null {
+    const retiring = this.configs.filter(
+      (config) =>
+        config.internalRootKeyVersion === version && config.internalRootKeyStatus === InternalRootKeyStatus.Retiring
+    );
+    if (!retiring.length) return null;
+    retiring.forEach((config) => config.retireRootKey(now));
+    return retiring;
+  }
+
+  // One entry per root key, newest first. Every copy of a key carries the same status and dates.
+  generations(): TRootKeyGeneration[] {
+    const byVersion = new Map<number, TRootKeyGeneration>();
+    this.configs.forEach((config) => {
+      if (byVersion.has(config.internalRootKeyVersion)) return;
+      byVersion.set(config.internalRootKeyVersion, {
+        version: config.internalRootKeyVersion,
+        status: config.internalRootKeyStatus,
+        activatedAt: config.internalRootKeyActivatedAt,
+        retiredAt: config.retiredAt
+      });
+    });
+    return [...byVersion.values()].sort((a, b) => b.version - a.version);
   }
 
   // The new root key is wrapped only under the KEK of the active copy, so a pod booting on any other KEK (a staged
