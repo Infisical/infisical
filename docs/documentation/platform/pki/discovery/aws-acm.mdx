@@ -38,15 +38,27 @@ Each connection's IAM role or user needs this policy:
 
 ## Certificates the scan finds
 
-The scan imports every ACM certificate in the regions you pick that's issued, expired, or inactive. This includes certificates of every key type, certificates that ACM issued, imported certificates, and certificates from ACME and Amazon N2.
+The scan imports every ACM certificate in the regions you pick that's issued, expired, inactive, or revoked. This includes certificates of every key type, certificates that ACM issued, imported certificates, and certificates from ACME and Amazon N2.
 
-The scan skips certificates that are pending validation, failed, or timed out, because they have no certificate yet. It also skips [revoked certificates](#revoked-certificates).
+The scan skips certificates that are pending validation, failed, or timed out, because they have no certificate yet.
 
-Infisical shows each certificate as Active or Expired based on its expiry date. It doesn't show ACM's own status, so an inactive ACM certificate that hasn't expired shows as Active.
+### Certificate status
+
+Infisical shows each certificate that the scan adds to your inventory with one of these statuses:
+
+- **Revoked**: the certificate is revoked in ACM, even if it has expired as well
+- **Expired**: the certificate's expiry date has passed
+- **Active**: every other certificate, including an inactive ACM certificate that hasn't expired
+
+If Infisical issued a certificate, or someone imported it into Infisical, the scan only links the certificate to its installations. The certificate keeps the status it has in Infisical, even if it's revoked in ACM.
 
 ### Revoked certificates
 
-The scan doesn't import revoked certificates. If a certificate you already imported is revoked in ACM later, the next [complete scan](#removed-installations) removes its installations. The certificate stays in your inventory.
+A revoked certificate shows the revocation date and reason from ACM. If a certificate is revoked in ACM after a scan adds it to your inventory, the next scan that reads it changes its status to Revoked:
+
+- Infisical sends your [revocation alerts](/documentation/platform/pki/applications/alerting/overview) for the certificate (it sends none if the certificate was already revoked when a scan first found it)
+- The certificate's installations stay until the certificate or the AWS resource is [gone from AWS](#removed-installations)
+- A later scan never changes the status from Revoked back to Active
 
 ### Certificate limit
 
@@ -54,12 +66,36 @@ A scan reads at most 5,000 certificates in one region of one account. If a regio
 
 ## Installations
 
-Each scan creates two kinds of [installations](/documentation/platform/pki/discovery/overview#installations):
+A certificate gets one [installation](/documentation/platform/pki/discovery/overview#installations) for its entry in ACM, plus one for each AWS resource that uses it. For example, if a load balancer and a CloudFront distribution both use the certificate for `api.acme.com`, the certificate has three installations:
 
-- One for each ACM certificate, which represents the certificate as stored in ACM
-- One for each AWS resource that uses a certificate, such as an Application Load Balancer or a CloudFront distribution
+| Name | Type | Location |
+| --- | --- | --- |
+| `us-east-1:acm/api.acme.com (7c1e3a5f)` | ACM store | The certificate's entry in ACM |
+| `us-east-1:app/api-alb (798924783693)` | Load Balancer | The load balancer `api-alb` |
+| `cloudfront/E2QWRUHEXAMPLE (798924783693)` | CDN | The CloudFront distribution `E2QWRUHEXAMPLE` |
 
-If a resource serves several certificates, such as a load balancer with several certificates on one listener, the resource has one installation linked to all of them.
+For any other AWS resource, **Type** shows the AWS service, such as API Gateway.
+
+### Installation names
+
+Infisical names each installation after its location in AWS:
+
+- **ACM certificate:** the region, the certificate's domain, and the first 8 characters of its ACM certificate ID, which tell apart certificates for the same domain
+- **AWS resource:** the region, the resource's name or ID in AWS, and the AWS account ID (CloudFront distributions have no region)
+
+To rename an installation, open its menu on the **Installations** tab, select **Edit installation**, enter a **Name**, and select **Save**. With the API, call the [Update](/api-reference/endpoints/pki-installations/update) endpoint for installations with `name`. Later scans keep your name.
+
+### Unattached certificates
+
+An **Unattached** badge next to an ACM certificate's installation means that no AWS resource uses the certificate.
+
+AWS doesn't report uses outside AWS, such as an exported certificate on your own server. Before you delete an unattached certificate from ACM, check that nothing outside AWS uses it.
+
+### Resources with several certificates
+
+If a resource serves several certificates, such as a load balancer with several certificates on one listener, the resource has one installation linked to all of them. The **Certificate** column shows the name of one certificate and the number of others, such as `api.acme.com +2`. Hover over the number to see the certificate names.
+
+### AWS accounts and connections
 
 The installation details show the AWS account, region, service, and ARN. Infisical identifies an installation by its account, region, and ARN, not by the connection. If two connections reach the same account, they update the same installations.
 

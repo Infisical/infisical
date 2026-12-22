@@ -681,7 +681,38 @@ func TestAWSFake_CertificateDiscovery(t *testing.T) {
 		require.Equal(t, "ValidationException", out["__type"])
 	})
 
-	t.Run("should report InUseBy and return bodies for ISSUED, EXPIRED and INACTIVE unless withheld", func(t *testing.T) {
+	t.Run("should list, describe and download a REVOKED certificate with its revocation", func(t *testing.T) {
+		// Setup
+		a := r.account(t)
+		cp := a.cp(t)
+		revokedAt := time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)
+		cp.Seed(t, aws.SeedACMCertificatesIn(region,
+			aws.ACMCertificate{DomainName: "dated.test", Status: "REVOKED", RevokedAt: &revokedAt, RevocationReason: "KEY_COMPROMISE"},
+			aws.ACMCertificate{DomainName: "undated.test", Status: "REVOKED"},
+		))
+		certs := cp.CertificatesIn(t, region)
+		dated, undated := arnFor(t, certs, "dated.test"), arnFor(t, certs, "undated.test")
+
+		// Action
+		listed := a.listAll(t, region, map[string]any{"CertificateStatuses": []string{"REVOKED"}})
+		_, datedOut := a.acmIn(t, region, "DescribeCertificate", map[string]any{"CertificateArn": dated})
+		_, undatedOut := a.acmIn(t, region, "DescribeCertificate", map[string]any{"CertificateArn": undated})
+		status, body := a.acmIn(t, region, "GetCertificate", map[string]any{"CertificateArn": dated})
+
+		// Assert
+		require.ElementsMatch(t, []string{dated, undated}, listed)
+		detail := datedOut["Certificate"].(map[string]any)
+		require.Equal(t, "REVOKED", detail["Status"])
+		require.InDelta(t, revokedAt.Unix(), detail["RevokedAt"], 0)
+		require.Equal(t, "KEY_COMPROMISE", detail["RevocationReason"])
+		detail = undatedOut["Certificate"].(map[string]any)
+		require.InDelta(t, time.Now().Unix(), detail["RevokedAt"], 60, "a seed without a date was revoked just now")
+		require.Equal(t, "UNSPECIFIED", detail["RevocationReason"])
+		require.Equal(t, http.StatusOK, status, body)
+		require.Equal(t, certs[dated].Certificate, body["Certificate"])
+	})
+
+	t.Run("should report InUseBy and return the body of every certificate ACM has issued unless withheld", func(t *testing.T) {
 		// Setup
 		a := r.account(t)
 		cp := a.cp(t)
@@ -691,15 +722,16 @@ func TestAWSFake_CertificateDiscovery(t *testing.T) {
 			aws.ACMCertificate{DomainName: "served.test", InUseBy: []string{alb, cdn}},
 			aws.ACMCertificate{DomainName: "expired.test", Status: "EXPIRED"},
 			aws.ACMCertificate{DomainName: "inactive.test", Status: "INACTIVE"},
-			aws.ACMCertificate{DomainName: "withheld.test", Status: "INACTIVE", WithholdBody: true},
 			aws.ACMCertificate{DomainName: "revoked.test", Status: "REVOKED"},
+			aws.ACMCertificate{DomainName: "withheld.test", Status: "REVOKED", WithholdBody: true},
+			aws.ACMCertificate{DomainName: "pending.test", Status: "PENDING_VALIDATION"},
 		))
 		certs := cp.CertificatesIn(t, region)
 
 		// Action
 		_, described := a.acmIn(t, region, "DescribeCertificate", map[string]any{"CertificateArn": arnFor(t, certs, "served.test")})
 		bodies := map[string]int{}
-		for _, d := range []string{"served.test", "expired.test", "inactive.test", "withheld.test", "revoked.test"} {
+		for _, d := range []string{"served.test", "expired.test", "inactive.test", "revoked.test", "withheld.test", "pending.test"} {
 			status, out := a.acmIn(t, region, "GetCertificate", map[string]any{"CertificateArn": arnFor(t, certs, d)})
 			if status == http.StatusOK {
 				require.Equal(t, certs[arnFor(t, certs, d)].Certificate, out["Certificate"])
@@ -709,7 +741,7 @@ func TestAWSFake_CertificateDiscovery(t *testing.T) {
 
 		// Assert
 		require.ElementsMatch(t, []any{alb, cdn}, described["Certificate"].(map[string]any)["InUseBy"])
-		require.Equal(t, map[string]int{"served.test": 200, "expired.test": 200, "inactive.test": 200, "withheld.test": 400, "revoked.test": 400}, bodies)
+		require.Equal(t, map[string]int{"served.test": 200, "expired.test": 200, "inactive.test": 200, "revoked.test": 200, "withheld.test": 400, "pending.test": 400}, bodies)
 	})
 
 	t.Run("should refuse every call in a region the account has not enabled, and only there", func(t *testing.T) {

@@ -105,9 +105,11 @@ type ACMCertificate struct {
 	// asked for them, and then lists only them.
 	RootHierarchyType string `json:"rootHierarchyType,omitempty"`
 	// WithholdBody makes GetCertificate refuse the certificate, which it otherwise
-	// returns while ISSUED, EXPIRED or INACTIVE. AWS returned the body of an ISSUED
-	// certificate whose export is disabled; whether it does for EXPIRED and INACTIVE
-	// is not known, so a test can model either.
+	// returns while ISSUED, EXPIRED, INACTIVE or REVOKED. AWS documents a refusal only
+	// for a certificate not issued yet
+	// (https://docs.aws.amazon.com/acm/latest/APIReference/API_GetCertificate.html), but
+	// does not promise a body for EXPIRED, INACTIVE and REVOKED, so a test can model
+	// either.
 	WithholdBody bool `json:"withholdBody,omitempty"`
 }
 
@@ -242,7 +244,8 @@ func (m *CertificateManager) admit(c call, r *http.Request) (time.Duration, *api
 // ARNs listed as removed, as an operator would in the console. A seed without a body
 // gets a self-signed one for its domain and SANs, on its key algorithm, valid between its
 // notBefore and notAfter (an EXPIRED one defaults to having expired yesterday), and one
-// without an ARN gets one in this region and account. It also sets the validity of the
+// without an ARN gets one in this region and account. A REVOKED one defaults to having
+// been revoked just now for an UNSPECIFIED reason. It also sets the validity of the
 // next requested certificate, holds or releases validation, sets or clears (with 0)
 // per-action rate limits and latency, and sets or clears (with 0) the listing page cap.
 func (m *CertificateManager) Seed(raw []byte) error {
@@ -328,6 +331,15 @@ func (m *CertificateManager) Seed(raw []byte) error {
 		}
 		if c.Type == "" {
 			c.Type = "IMPORTED"
+		}
+		if c.Status == "REVOKED" {
+			if c.RevokedAt == nil {
+				at := now()
+				c.RevokedAt = &at
+			}
+			if c.RevocationReason == "" {
+				c.RevocationReason = "UNSPECIFIED"
+			}
 		}
 		describeParsed(c, parsed)
 		m.Certificates[c.ARN] = c
@@ -645,7 +657,7 @@ func (m *CertificateManager) getCertificate(c call) (any, *apiError) {
 	if aErr != nil {
 		return nil, aErr
 	}
-	if cert.WithholdBody || !slices.Contains([]string{"ISSUED", "EXPIRED", "INACTIVE"}, cert.Status) {
+	if cert.WithholdBody || !slices.Contains([]string{"ISSUED", "EXPIRED", "INACTIVE", "REVOKED"}, cert.Status) {
 		return nil, errf(http.StatusBadRequest, "RequestInProgressException", "Certificate %s is still in process", cert.ARN)
 	}
 	out := map[string]any{"Certificate": cert.Certificate}

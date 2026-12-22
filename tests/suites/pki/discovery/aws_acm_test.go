@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Infisical/infisical/tests/clients/api"
 	"github.com/Infisical/infisical/tests/fakes/aws"
 	"github.com/Infisical/infisical/tests/fakes/license"
 	"github.com/Infisical/infisical/tests/fixture"
@@ -345,6 +344,88 @@ func TestPkiDiscoveryAwsAcm_Scan(t *testing.T) {
 		require.ElementsMatch(t, stored, served)
 	})
 
+	t.Run("should name every certificate a load balancer serves, including two that share a name", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := pki.CertManager(t, tn)
+		acct := newACMAccount(t, tn)
+		alb := acct.loadBalancerARN(aws.Region)
+		shared, other := "a-"+targetName(), "b-"+targetName()
+		arns := acct.seed(t, aws.Region,
+			aws.ACMCertificate{DomainName: shared, InUseBy: []string{alb}},
+			aws.ACMCertificate{DomainName: shared, InUseBy: []string{alb}},
+			aws.ACMCertificate{DomainName: other, InUseBy: []string{alb}},
+		)
+
+		// Action
+		got := rescan(t, tn, proj, acct)
+
+		// Assert
+		require.Equal(t, "completed", got.JSON200.Status, scanMessage(got))
+		rows := listedInstallations(t, tn, proj)
+		require.ElementsMatch(t, []string{shared, shared, other}, rows[alb].CertificateNames)
+		require.Equal(t, 3, rows[alb].CertificatesCount)
+		require.Equal(t, rows[alb].CertificateNames[0], rows[alb].PrimaryCertName)
+		require.Equal(t, []string{other}, rows[arns[2]].CertificateNames)
+	})
+
+	t.Run("should say whether an AWS resource uses a certificate, on the certificate's own installation only", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := pki.CertManager(t, tn)
+		acct := newACMAccount(t, tn)
+		alb := acct.loadBalancerARN(aws.Region)
+		arns := acct.seed(t, aws.Region,
+			aws.ACMCertificate{DomainName: targetName(), InUseBy: []string{alb}},
+			aws.ACMCertificate{DomainName: targetName()},
+		)
+
+		// Action
+		got := rescan(t, tn, proj, acct)
+
+		// Assert
+		require.Equal(t, "completed", got.JSON200.Status, scanMessage(got))
+		rows := listedInstallations(t, tn, proj)
+		require.Len(t, rows, 3)
+		require.Equal(t, new(true), rows[arns[0]].LocationDetails.InUse)
+		require.Equal(t, new(false), rows[arns[1]].LocationDetails.InUse)
+		require.Nil(t, rows[alb].LocationDetails.InUse)
+	})
+
+	t.Run("should name a certificate by its domain and a load balancer by its AWS name", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := pki.CertManager(t, tn)
+		acct := newACMAccount(t, tn)
+		domain := targetName()
+		alb := "arn:aws:elasticloadbalancing:us-east-1:" + acct.AccountID + ":loadbalancer/app/api-alb/50dc6c495c0c9188"
+		acct.seed(t, "us-east-1", aws.ACMCertificate{
+			ARN:        "arn:aws:acm:us-east-1:" + acct.AccountID + ":certificate/7c1e3a5f-1234-4234-8234-123456789012",
+			DomainName: domain,
+			InUseBy:    []string{alb},
+		})
+
+		// Action
+		got := rescan(t, tn, proj, acct)
+
+		// Assert
+		require.Equal(t, "completed", got.JSON200.Status, scanMessage(got))
+		var names []string
+		for _, row := range listedInstallations(t, tn, proj) {
+			names = append(names, row.Name)
+		}
+		require.ElementsMatch(t, []string{
+			"us-east-1:acm/" + domain + " (7c1e3a5f)",
+			"us-east-1:app/api-alb (" + acct.AccountID + ")",
+		}, names)
+	})
+
 	t.Run("should read and write each region once when two connections reach one account", func(t *testing.T) {
 		t.Parallel()
 		spec.Why(t, `One read of a region holding one certificate is four ACM requests: the plain listing,
@@ -526,19 +607,119 @@ connections' keys reach the same account, so a second read of the region would s
 	})
 }
 
+func TestPkiDiscoveryAwsAcm_Revocation(t *testing.T) {
+	t.Parallel()
+	h := harness.From(t)
+
+	// keyCompromise is the CRL reason code for KEY_COMPROMISE (RFC 5280, section 5.3.1).
+	const keyCompromise = 1
+
+	t.Run("should import a certificate revoked in ACM as revoked, with AWS's date and reason", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := pki.CertManager(t, tn)
+		acct := newACMAccount(t, tn)
+		revokedAt := time.Now().UTC().AddDate(0, 0, -3).Truncate(time.Second)
+		arns := acct.seed(t, aws.Region, aws.ACMCertificate{
+			DomainName: targetName(), Status: "REVOKED", RevokedAt: &revokedAt, RevocationReason: "KEY_COMPROMISE",
+			NotBefore: revokedAt.AddDate(0, 0, -7),
+		})
+
+		// Action
+		got := rescan(t, tn, proj, acct)
+
+		// Assert
+		require.Equal(t, "completed", got.JSON200.Status, scanMessage(got))
+		require.Empty(t, scanMessage(got))
+		require.Equal(t, 1, count(got.JSON200.CertificatesFoundCount))
+		rows := pki.ACMInstallations(t, tn.Admin, proj, acct.AccountID)
+		require.Contains(t, rows, arns[0])
+		linked := certificatesAt(t, tn, rows[arns[0]].ID)
+		require.Len(t, linked, 1)
+		requireRevoked(t, tn, linked[0].ID, revokedAt, keyCompromise)
+	})
+
+	for name, withheld := range map[string]bool{
+		"should mark a certificate revoked, audit it, and keep its installation when ACM revokes it between two scans": false,
+		"should mark a certificate revoked when ACM revokes it and no longer returns its body":                         true,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			tn := h.NewTenant(t)
+			proj := pki.CertManager(t, tn)
+			acct := newACMAccount(t, tn)
+			arns := acct.seed(t, aws.Region, aws.ACMCertificate{DomainName: targetName()})
+			rescan(t, tn, proj, acct)
+			installation := pki.ACMInstallations(t, tn.Admin, proj, acct.AccountID)[arns[0]].ID
+			linked := certificatesAt(t, tn, installation)
+			require.Len(t, linked, 1)
+			require.Equal(t, "active", pki.ReadCertificate(t, tn.Admin, linked[0].ID).JSON200.Certificate.Status)
+			revokedAt := time.Now().UTC().Truncate(time.Second)
+			acct.cp.Seed(t, aws.SeedACMCertificatesIn(aws.Region, aws.ACMCertificate{
+				ARN: arns[0], Certificate: acct.cp.CertificatesIn(t, aws.Region)[arns[0]].Certificate,
+				Status: "REVOKED", RevokedAt: &revokedAt, RevocationReason: "KEY_COMPROMISE", WithholdBody: withheld,
+			}))
+
+			// Action
+			got := rescan(t, tn, proj, acct)
+
+			// Assert
+			require.Equal(t, "completed", got.JSON200.Status, scanMessage(got))
+			requireRevoked(t, tn, linked[0].ID, revokedAt, keyCompromise)
+			require.Equal(t, 0, count(got.JSON200.InstallationsRemovedCount))
+			require.Equal(t, installation, pki.ACMInstallations(t, tn.Admin, proj, acct.AccountID)[arns[0]].ID)
+			require.Equal(t, linked, certificatesAt(t, tn, installation))
+			events := fixture.WaitForAuditEvents(t, tn, "revoke-cert", 1, func(e fixture.AuditEvent) bool {
+				return e.Metadata["certId"] == linked[0].ID.String()
+			})
+			require.Len(t, events, 1)
+			require.Equal(t, "platform", events[0].ActorType)
+		})
+	}
+
+	t.Run("should keep Infisical's status when a certificate Infisical issued is revoked in ACM", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		g := pki.NewGraph(t, tn)
+		issued := g.Issue(t, pki.ServerCertificate(targetName()))
+		acct := newACMAccount(t, tn)
+		arns := acct.seed(t, aws.Region, aws.ACMCertificate{Certificate: issued.Certificate, Status: "REVOKED"})
+
+		// Action
+		got := rescan(t, tn, g.Project, acct)
+
+		// Assert
+		require.Equal(t, "completed", got.JSON200.Status, scanMessage(got))
+		row := pki.ACMInstallations(t, tn.Admin, g.Project, acct.AccountID)[arns[0]]
+		linked := certificatesAt(t, tn, row.ID)
+		require.Len(t, linked, 1)
+		require.Equal(t, issued.ID, linked[0].ID)
+		require.Equal(t, "active", pki.ReadCertificate(t, tn.Admin, issued.ID).JSON200.Certificate.Status)
+	})
+}
+
+// requireRevoked requires the inventory to show the certificate revoked at the time and
+// for the CRL reason code given.
+func requireRevoked(t *testing.T, tn *harness.Tenant, certID uuid.UUID, at time.Time, reason float32) {
+	t.Helper()
+	got := pki.ReadCertificate(t, tn.Admin, certID).JSON200.Certificate
+	require.Equal(t, "revoked", got.Status)
+	require.NotNil(t, got.RevokedAt)
+	require.WithinDuration(t, at, *got.RevokedAt, 0)
+	require.Equal(t, &reason, got.RevocationReason)
+}
+
 func TestPkiDiscoveryAwsAcm_Removal(t *testing.T) {
 	t.Parallel()
 	h := harness.From(t)
 
-	// rescan reads the same connection and region again with a new job, since a job's
-	// manual scans are one a day; ACM rows belong to the project, keyed by account,
-	// region and ARN, so every job that reads the region sees the same rows.
-	rescan := func(t *testing.T, tn *harness.Tenant, proj *pki.Project, acct *acmAccount) *api.GetPkiDiscoveryLatestScanResponse {
-		t.Helper()
-		return scanned(t, tn, newACMDiscovery(t, tn, proj, []string{aws.Region}, acct))
-	}
-
-	t.Run("should remove a deleted ALB's installation, audit and count it, and keep its certificate", func(t *testing.T) {
+	t.Run("should remove a deleted ALB's installation, audit and count it, and keep its certificate, now unattached", func(t *testing.T) {
 		t.Parallel()
 
 		// Setup
@@ -563,6 +744,7 @@ func TestPkiDiscoveryAwsAcm_Removal(t *testing.T) {
 		after := pki.ACMInstallations(t, tn.Admin, proj, acct.AccountID)
 		require.NotContains(t, after, alb)
 		require.Contains(t, after, arns[0])
+		require.Equal(t, new(false), listedInstallations(t, tn, proj)[arns[0]].LocationDetails.InUse)
 		require.True(t, certificateExists(t, tn, certID))
 		removed := before[alb].ID.String()
 		events := fixture.WaitForAuditEvents(t, tn, "delete-pki-installation", 1, func(e fixture.AuditEvent) bool {
@@ -657,11 +839,6 @@ func stsError(kind, code, message string) string {
 func TestPkiDiscoveryAwsAcm_Faults(t *testing.T) {
 	t.Parallel()
 	h := harness.From(t)
-
-	rescan := func(t *testing.T, tn *harness.Tenant, proj *pki.Project, acct *acmAccount) *api.GetPkiDiscoveryLatestScanResponse {
-		t.Helper()
-		return scanned(t, tn, newACMDiscovery(t, tn, proj, []string{aws.Region}, acct))
-	}
 
 	t.Run("should import every certificate when ACM throttles below Infisical's own pace", func(t *testing.T) {
 		t.Parallel()

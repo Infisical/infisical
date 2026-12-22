@@ -143,6 +143,44 @@ func newACMDiscovery(t *testing.T, tn *harness.Tenant, proj *pki.Project, region
 	return pki.NewACMDiscovery(t, tn.Admin, proj, regions, ids...)
 }
 
+// rescan reads the account's home region again with a new job, since a job's manual
+// scans are one a day; ACM rows belong to the project, keyed by account, region and ARN,
+// so every job that reads the region sees the same rows.
+func rescan(t *testing.T, tn *harness.Tenant, proj *pki.Project, acct *acmAccount) *api.GetPkiDiscoveryLatestScanResponse {
+	t.Helper()
+	return scanned(t, tn, newACMDiscovery(t, tn, proj, []string{aws.Region}, acct))
+}
+
+// listedInstallation is what the installation list says about one AWS installation.
+type listedInstallation struct {
+	Name              string   `json:"name"`
+	PrimaryCertName   string   `json:"primaryCertName"`
+	CertificateNames  []string `json:"certificateNames"`
+	CertificatesCount int      `json:"certificatesCount"`
+	LocationDetails   struct {
+		ARN string `json:"arn"`
+		// InUse is nil when the row does not say.
+		InUse *bool `json:"inUse"`
+	} `json:"locationDetails"`
+}
+
+// listedInstallations is the first page of the project's installation list, by ARN.
+func listedInstallations(t *testing.T, tn *harness.Tenant, proj *pki.Project) map[string]listedInstallation {
+	t.Helper()
+	res, err := tn.Admin.API.ListPkiInstallationsWithResponse(t.Context(), &api.ListPkiInstallationsParams{ProjectId: new(proj.ID.String())})
+	require.NoError(t, err)
+	require.Equalf(t, http.StatusOK, res.StatusCode(), "listing installations: %s", apierr.Body(res.Body))
+	var got struct {
+		Installations []listedInstallation `json:"installations"`
+	}
+	require.NoError(t, json.Unmarshal(res.Body, &got))
+	out := make(map[string]listedInstallation, len(got.Installations))
+	for _, i := range got.Installations {
+		out[i.LocationDetails.ARN] = i
+	}
+	return out
+}
+
 // discoveryCount is how many discovery jobs the project holds.
 func discoveryCount(t *testing.T, tn *harness.Tenant, proj *pki.Project) int {
 	t.Helper()
