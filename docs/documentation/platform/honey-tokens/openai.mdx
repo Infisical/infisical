@@ -43,6 +43,8 @@ OpenAI doesn't let you delete a project, only archive it. If you archive a honey
   </Step>
   <Step>
     Select **Add new** > **Add honey token**, then select **OpenAI**.
+
+    ![Select OpenAI](/images/platform/honey-tokens/openai-select-provider.png)
   </Step>
   <Step>
     In the **Configuration** step, choose the **Environment** to plant the honey token in, then select your organization's **OpenAI connection**.
@@ -54,18 +56,26 @@ OpenAI doesn't let you delete a project, only archive it. If you archive a honey
     - To create a project, select **Create a new project** in the **OpenAI project** list and enter a name in **New OpenAI project**
 
     If no honey token uses the connection yet, Infisical shows only **New OpenAI project**.
+
+    ![Configuration step](/images/platform/honey-tokens/openai-configuration.png)
   </Step>
   <Step>
     In the **Mapping** step, enter the name of the secret that holds the decoy key, such as `OPENAI_API_KEY`.
+
+    ![Mapping step](/images/platform/honey-tokens/openai-mapping.png)
   </Step>
   <Step>
     In the **Details** step, enter a **Name** for the honey token, unique within the folder, and an optional **Description**.
+
+    ![Details step](/images/platform/honey-tokens/openai-details.png)
   </Step>
   <Step>
     In the **Alerts** step, choose the [recipients and channels](/documentation/platform/honey-tokens/overview#get-alerted-when-a-honey-token-is-triggered) that Infisical notifies when someone uses the key.
   </Step>
   <Step>
     Select **Create honey token**.
+
+    ![Alerts step](/images/platform/honey-tokens/openai-alerts.png)
   </Step>
 </Steps>
 
@@ -76,6 +86,8 @@ Infisical then:
 3. Stores the key as a secret in the selected environment and path
 
 The honey token is now **Active**.
+
+![OpenAI honey token and its decoy secret](/images/platform/honey-tokens/openai-created.png)
 
 ## Detecting use
 

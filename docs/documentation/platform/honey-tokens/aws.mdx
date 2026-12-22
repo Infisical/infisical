@@ -26,28 +26,40 @@ Infisical creates each decoy key as an IAM user in one of two AWS accounts:
   </Step>
   <Step>
     Select **Add new** > **Add honey token**, then select **AWS**.
+
+    ![Select AWS](/images/platform/honey-tokens/aws-select-provider.png)
   </Step>
   <Step>
     In the **Configuration** step, choose the **Environment** to plant the honey token in, then choose the **AWS account** that holds the decoy key: **Infisical managed** or **Self hosted**. If you self-host Infisical, only **Self hosted** is available.
+
+    ![Configuration step](/images/platform/honey-tokens/aws-configuration.png)
   </Step>
   <Step>
     In the **Mapping** step, enter the names of the secrets that hold the decoy key:
 
     - **Access Key ID**: the secret for the access key ID, such as `AWS_ACCESS_KEY_ID`
     - **Secret Access Key**: the secret for the secret access key, such as `AWS_SECRET_ACCESS_KEY`
+
+    ![Mapping step](/images/platform/honey-tokens/aws-mapping.png)
   </Step>
   <Step>
     In the **Details** step, enter a **Name** for the honey token, unique within the folder, and an optional **Description**.
+
+    ![Details step](/images/platform/honey-tokens/aws-details.png)
   </Step>
   <Step>
     In the **Alerts** step, choose the [recipients and channels](/documentation/platform/honey-tokens/overview#get-alerted-when-a-honey-token-is-triggered) that Infisical notifies when someone uses the key.
   </Step>
   <Step>
     Select **Create honey token**.
+
+    ![Alerts step](/images/platform/honey-tokens/aws-alerts.png)
   </Step>
 </Steps>
 
 Infisical creates the IAM user and its access key in the selected AWS account and stores the key as secrets in the selected environment and path. The honey token is now **Active**.
+
+![AWS honey token and its decoy secrets](/images/platform/honey-tokens/aws-created.png)
 
 ## Detecting use
 
