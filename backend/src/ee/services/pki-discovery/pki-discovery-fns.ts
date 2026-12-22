@@ -28,6 +28,9 @@ import {
   TScanTarget
 } from "./pki-discovery-types";
 
+export const listItems = (items: string[], max: number) =>
+  items.length > max ? `${items.slice(0, max).join(", ")} and ${items.length - max} more` : items.join(", ");
+
 const PUBLIC_DNS_RESOLVERS = [
   { name: "Google", servers: ["8.8.8.8", "8.8.4.4"] },
   { name: "Cloudflare", servers: ["1.1.1.1", "1.0.0.1"] },

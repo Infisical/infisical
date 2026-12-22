@@ -6,7 +6,7 @@ import { AppConnectionProvider, TWinRMCredentials } from "@app/domains/platform/
 import { GatewayProxyProtocol, WinRmRpcEndpoint, WinRmRpcFailure } from "@app/domains/platform/gateway/ce/module";
 import { BadRequestError } from "@app/lib/errors";
 
-import { computeLocationFingerprint } from "./pki-discovery-fns";
+import { computeLocationFingerprint, listItems } from "./pki-discovery-fns";
 import { buildHostInstallationName, normalizeHostIdentifier } from "./pki-discovery-host-fns";
 import {
   HostScanCapability,
@@ -277,13 +277,8 @@ export const summarizeWindowsScanIssues = (
       (importStandaloneCa || !(CA_ONLY_WINDOWS_STORES as readonly string[]).includes(cert.store))
   );
   if (unreadable.length > 0) {
-    const listed = unreadable
-      .slice(0, MAX_LISTED_UNREADABLE)
-      .map((cert) => `${STORE_NAMES[cert.store] ?? cert.store} (${cert.thumbprint})`);
-    const more = unreadable.length - listed.length;
-    issues.push(
-      `${hostIdentifier}: These certificates could not be read: ${listed.join(", ")}${more > 0 ? ` and ${more} more` : ""}`
-    );
+    const names = unreadable.map((cert) => `${STORE_NAMES[cert.store] ?? cert.store} (${cert.thumbprint})`);
+    issues.push(`${hostIdentifier}: These certificates could not be read: ${listItems(names, MAX_LISTED_UNREADABLE)}`);
   }
   const unreadableIssuers = response.unreadableIssuerStores ?? [];
   if (unreadableIssuers.length > 0) {

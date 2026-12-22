@@ -21,7 +21,7 @@ import {
 import { logger } from "@app/lib/logger";
 import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 
-import { computeLocationFingerprint } from "./pki-discovery-fns";
+import { computeLocationFingerprint, listItems } from "./pki-discovery-fns";
 import {
   HostScanCapability,
   importCertificateChains,
@@ -452,12 +452,6 @@ export const isWithinRequestedNamespaces = (response: TKubernetesCertificateScan
   return scopesMatch && secretsMatch;
 };
 
-const listItems = (items: string[]) => {
-  const listed = items.slice(0, MAX_LISTED_ITEMS).join(", ");
-  const more = items.length - MAX_LISTED_ITEMS;
-  return more > 0 ? `${listed} and ${more} more` : listed;
-};
-
 const SCAN_LIMIT = MAX_KUBERNETES_SCAN_SECRETS.toLocaleString("en-US");
 
 // Messages come without the cluster's name, so a caller can use one as the cluster's failure or prefix it.
@@ -472,14 +466,16 @@ export const summarizeKubernetesScanIssues = (response: TKubernetesCertificateSc
       "The service account can't list secrets across the cluster. Grant it list on secrets in every namespace, or list the namespaces it can read on the job."
     );
   } else if (forbidden.length > 0) {
-    issues.push(`The service account can't list secrets in these namespaces: ${listItems(forbidden)}`);
+    issues.push(
+      `The service account can't list secrets in these namespaces: ${listItems(forbidden, MAX_LISTED_ITEMS)}`
+    );
   }
 
   const failed = scopesWith(KubernetesScanScopeStatus.Failed);
   if (failed.includes(ALL_NAMESPACES)) {
     issues.push("The cluster's secrets could not be listed");
   } else if (failed.length > 0) {
-    issues.push(`The secrets in these namespaces could not be listed: ${listItems(failed)}`);
+    issues.push(`The secrets in these namespaces could not be listed: ${listItems(failed, MAX_LISTED_ITEMS)}`);
   }
 
   const unreadable = (response.secrets ?? [])
@@ -489,7 +485,7 @@ export const summarizeKubernetesScanIssues = (response: TKubernetesCertificateSc
     )
     .map((secret) => kubernetesSecretPath(secret.namespace, secret.name));
   if (unreadable.length > 0) {
-    issues.push(`The certificate in these secrets could not be read: ${listItems(unreadable)}`);
+    issues.push(`The certificate in these secrets could not be read: ${listItems(unreadable, MAX_LISTED_ITEMS)}`);
   }
 
   if (response.truncatedReason === HostScanTruncationReason.MaxFiles) {
@@ -508,7 +504,7 @@ export const summarizeKubernetesScanIssues = (response: TKubernetesCertificateSc
       issues.push("The listing of the cluster's secrets failed partway, so some secrets were not checked");
     } else if (partial.length > 0) {
       issues.push(
-        `The listing of the secrets in these namespaces failed partway, so some secrets were not checked: ${listItems(partial)}`
+        `The listing of the secrets in these namespaces failed partway, so some secrets were not checked: ${listItems(partial, MAX_LISTED_ITEMS)}`
       );
     } else {
       issues.push("The scan stopped early, so some secrets were not checked");
@@ -646,7 +642,7 @@ export const KUBERNETES_SCAN: THostScanDefinition<TKubernetesTargetConfig> = {
   schema: KubernetesTargetConfigSchema,
   hostConcurrency: KUBERNETES_CLUSTER_CONCURRENCY,
   widening: {
-    edit: "Adding a namespace",
+    edit: "Scanning more namespaces",
     widens: (previous, next) => widensKubernetesNamespaces(previous.namespaces, next.namespaces)
   },
   scanConnection: scanKubernetesConnection
