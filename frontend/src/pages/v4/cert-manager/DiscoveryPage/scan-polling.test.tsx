@@ -101,7 +101,6 @@ const responseFor = ({ id, status }: ServerJob) => {
     lastScannedAt: server.lastScannedAt,
     scanInFlight: inFlight().some((job) => job.id === id),
     otherScanInFlight: others,
-    projectScanInFlight: others,
     manualScanAvailableInSeconds: server.waitInSeconds
   };
 };
@@ -220,6 +219,31 @@ const jobReads = () => {
   const { scanState: _, ...reads } = server.reads;
   return reads;
 };
+
+it.each(["jobs list", "job page"] as const)(
+  "an open %s keeps showing a scan while polls fail, and catches up once one works",
+  async (page) => {
+    await open(page, { id: "job-1", status: Running });
+    expect(host.textContent).toContain("Running");
+    const before = jobReads();
+
+    server.jobs = [{ id: "job-1", status: Completed }];
+    let failedPolls = 0;
+    vi.mocked(apiRequest.get).mockImplementation(async (url: string) => {
+      if (!url.endsWith("/scan-state")) return { data: answer(url) };
+      failedPolls += 1;
+      throw new Error("Network Error");
+    });
+    await pass(MINUTE_MS);
+    expect(failedPolls).toBeGreaterThan(1);
+    expect(host.textContent).toContain("Running");
+    expect(jobReads()).toEqual(before);
+
+    vi.mocked(apiRequest.get).mockImplementation(async (url: string) => ({ data: answer(url) }));
+    await pass(MINUTE_MS);
+    expect(host.textContent).not.toContain("Running");
+  }
+);
 
 describe.each(["jobs list", "job page"] as const)("reads made by an open %s", (page) => {
   it.each([

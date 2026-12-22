@@ -32,6 +32,7 @@ const isOutdated = (discovery: TPkiDiscovery, state: TPkiDiscoveryScanState) => 
  */
 export const useWatchPkiDiscoveryScans = (projectId: string, shown: TPkiDiscovery[]) => {
   const queryClient = useQueryClient();
+  // query-error-handled: a failed poll leaves the shown jobs as they were, and the next poll tries again.
   const { data: state, dataUpdatedAt } = useQuery({
     queryKey: pkiDiscoveryKeys.scanState(projectId),
     queryFn: async () => {

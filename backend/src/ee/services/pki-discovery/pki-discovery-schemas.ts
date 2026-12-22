@@ -185,7 +185,9 @@ export const selectsCaStoresWithoutImport = (config: {
 
 // The type-specific schema re-validates on the service; this only keeps the router's shared fields neutral. A refusal here
 // is a 422 whose message is an array of issues, so the rules people run into (how many connections, which regions) are
-// left to the service, which answers with one sentence.
+// left to the service, which answers with one sentence. The ceiling here only stops a list nobody would send by mistake.
+const MAX_INPUT_TARGETS = 1000;
+
 export const DiscoveryTargetConfigInputSchema = NetworkTargetConfigSchema.partial()
   .merge(LinuxServerTargetConfigSchema.partial())
   .merge(WindowsServerTargetConfigSchema.partial())
@@ -195,6 +197,7 @@ export const DiscoveryTargetConfigInputSchema = NetworkTargetConfigSchema.partia
     // Merged into the generated OpenAPI schema, which keeps the list of regions in the API reference.
     regions: z
       .array(z.string().max(64))
+      .max(MAX_INPUT_TARGETS)
       .optional()
       .describe(
         JSON.stringify({
@@ -205,6 +208,7 @@ export const DiscoveryTargetConfigInputSchema = NetworkTargetConfigSchema.partia
     connectionIds: z
       .array(z.string().uuid().toLowerCase())
       .min(1, "Select at least one connection")
+      .max(MAX_INPUT_TARGETS)
       .optional()
       .describe(
         "SSH connections for Linux Server jobs or Windows (WinRM) connections for Windows Server jobs, one per server. Kubernetes connections for Kubernetes jobs, one per cluster. AWS connections for AWS Certificate Manager jobs."
