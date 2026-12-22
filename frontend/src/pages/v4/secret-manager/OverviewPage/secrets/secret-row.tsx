@@ -561,7 +561,7 @@ export function Annotations({
         <Tooltip key={mark.overlay} content={mark.hint}>
           <Button
             variant="ghost"
-            size="icon-xs"
+            size="icon-row"
             iconOnly
             data-annotation={mark.overlay}
             onClick={(event) => {
@@ -569,7 +569,7 @@ export function Annotations({
               onOpen(mark.overlay, event.currentTarget);
             }}
           >
-            <Icon icon={mark.icon} size="var(--cipher-size-icon-caption)" />
+            <Icon icon={mark.icon} />
             <span className="sr-only">{`${mark.label} for ${secret.name}`}</span>
           </Button>
         </Tooltip>
@@ -623,7 +623,7 @@ export function AnnotateMenu({
             <Button
               ref={trigger}
               variant="ghost"
-              size="icon-xs"
+              size="icon-row"
               iconOnly
               tabIndex={-1}
               onClick={(event) => event.stopPropagation()}
@@ -2374,7 +2374,7 @@ function SecretRowView({
               />
               <span className={styles.expandTrail}>
                 <ExpandToggle
-                  size="icon-xs"
+                  size="icon-row"
                   expanded={expanded}
                   label={name}
                   onToggle={() => setExpanded(!expanded)}
@@ -2487,14 +2487,14 @@ function SecretRowView({
                           {secret?.managedBy && (
                             <ResourceKindIcon
                               kind="rotation"
-                              size="var(--cipher-size-icon-caption)"
+                              size="var(--cipher-size-icon)"
                               label="Rotated secret"
                             />
                           )}
                           {secret?.honeyToken && (
                             <ResourceKindIcon
                               kind="honey"
-                              size="var(--cipher-size-icon-caption)"
+                              size="var(--cipher-size-icon)"
                               label="Honey token secret"
                             />
                           )}
