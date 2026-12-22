@@ -183,6 +183,40 @@ describe("handleGatewayWebAccessSession", () => {
     await result.cleanup();
   });
 
+  test("relays a result without parsing it", async () => {
+    const gateway = await startFakeGateway();
+    const { ctx, socket } = buildContext(gateway.port);
+    const session = handleGatewayWebAccessSession(ctx, { accountType: "postgres" });
+    await gateway.connected;
+    gateway.send({ type: "ready", data: "", prompt: "" });
+    const result = await session;
+
+    const parse = vi.spyOn(JSON, "parse");
+    const big = "x".repeat(5 * 1024 * 1024);
+    gateway.send({ type: "query-result", id: crypto.randomUUID(), rows: [{ big }] });
+    await waitFor(() => socket.sent.length === 2);
+    const parsedTheResult = parse.mock.calls.some(([text]) => typeof text === "string" && text.length > big.length);
+    parse.mockRestore();
+    expect(parsedTheResult).toBe(false);
+    expect(socket.sent[1].length).toBeGreaterThan(big.length);
+    await result.cleanup();
+  });
+
+  test("reads a frame whose type isn't written first", async () => {
+    const gateway = await startFakeGateway();
+    const { ctx, socket, sessionEnds, onCleanup } = buildContext(gateway.port);
+    const session = handleGatewayWebAccessSession(ctx, { accountType: "postgres" });
+    await gateway.connected;
+    gateway.sendRaw(encodeFrame('{"data":"","prompt":"","type":"ready"}'));
+    await session;
+
+    gateway.sendRaw(encodeFrame('{"reason":"Goodbye","type":"session_end"}'));
+    gateway.close();
+    await waitFor(() => socket.closed);
+    expect(sessionEnds).toEqual([]);
+    expect(onCleanup).toHaveBeenCalled();
+  });
+
   test("a gateway that stops reading the browser's messages ends the session", async () => {
     const gateway = await startFakeGateway();
     const { ctx, socket, sessionEnds, onCleanup } = buildContext(gateway.port);

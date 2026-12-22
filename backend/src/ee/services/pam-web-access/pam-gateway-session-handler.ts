@@ -87,6 +87,17 @@ export const createFrameDecoder = (maxFrameBytes: number) => {
 
 type TFrameMessage = Record<string, unknown>;
 
+const METADATA_ANSWER_TYPES = new Set<unknown>([
+  "table-list",
+  "columns-for-tables",
+  DataExplorerServerMessageType.Error
+]);
+
+// The gateway writes `type` first, so it is read from a frame's first bytes rather than by parsing a result
+// that can be 64 MB. Undefined means the frame is laid out some other way and has to be parsed.
+const FRAME_TYPE_PATTERN = /^\{"type":"([^"\\]{1,48})"/;
+const peekFrameType = (frame: Buffer) => FRAME_TYPE_PATTERN.exec(frame.toString("latin1", 0, 64))?.[1];
+
 const parseJsonObject = (text: string): TFrameMessage | null => {
   try {
     const parsed = JSON.parse(text) as unknown;
@@ -299,9 +310,16 @@ export const handleGatewayWebAccessSession = async (
       }
       for (const frame of frames) {
         const text = frame.toString("utf8");
-        const message = parseJsonObject(text);
+        const peekedType = peekFrameType(frame);
+        // Only what the relay acts on is parsed: the small frames before the session is ready, and answers
+        // while the platform waits for one
+        const message =
+          peekedType === undefined || !ready || (metadataRequests.size > 0 && METADATA_ANSWER_TYPES.has(peekedType))
+            ? parseJsonObject(text)
+            : null;
+        const type = message ? message.type : peekedType;
         if (takeMetadataAnswer(message)) continue;
-        if (!ready && message?.type === TerminalServerMessageType.Ready) {
+        if (!ready && message && type === TerminalServerMessageType.Ready) {
           ready = true;
           settled = true;
           clearTimeout(readyTimer);
@@ -316,8 +334,8 @@ export const handleGatewayWebAccessSession = async (
           );
           resolve({ cleanup: async () => teardown() });
         } else {
-          if (message?.type === TerminalServerMessageType.SessionEnd) endedByGateway = true;
-          if (!ready && message?.type === TerminalServerMessageType.Output && typeof message.data === "string") {
+          if (type === TerminalServerMessageType.SessionEnd) endedByGateway = true;
+          if (!ready && type === TerminalServerMessageType.Output && typeof message?.data === "string") {
             setupFailure = message.data.trim() || setupFailure;
           }
           forwardToBrowser(text);
