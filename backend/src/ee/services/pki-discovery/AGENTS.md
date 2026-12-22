@@ -25,19 +25,38 @@ Invariants for `pki-discovery-*` and `pki-installation-*` that the code doesn't 
   `pki-discovery-host-types.ts`, the one registry the service validates and the queue dispatches from. A type with
   `runsOn: { kind: "gateway" }` scans through `resolveScanConnection` and `runGatewayScan`; a `runsOn: { kind: "backend" }`
   type (ACM) calls the cloud API itself, and the service never checks gateways for it and refuses a job gateway.
-- `targetsScannedCount` is the sum of each connection's `THostScanOutcome.targetCount` (1 when unset); ACM counts
-  connections x regions. A scan is Failed only when every connection returns a `failure`. A type returns one when it
+- `countTargets` counts a run's targets: each entry of a connection's `scannedTargets`, or one for a connection without
+  them. `targetsScannedCount` is the total, `targetsFailedCount` the ones that couldn't be read. A scan is Failed only when
+  every connection returns a `failure`. A type returns one when it
   read nothing of the connection, or when it dropped what it read because the job changed during the scan, and puts
   partial problems in `issues` or `placedIssues`. ACM drops per region: a region read while the job changed is recorded
   in `scannedTargets` as `ignored`, never `complete`, and the connection fails when none of its regions was saved and at
-  least one was ignored. Never complete a scan that saved nothing because the job changed: a completed scan sets
-  `lastScannedAt`, which refuses manual scans for 24 hours. A type whose
+  least one was ignored. Never complete a scan that saved nothing because the job changed: a completed scan with no failed
+  target refuses manual scans for 24 hours. A type whose
   problems happen per place (ACM's regions) returns them as `placedIssues`, which `buildHostScanMessage` merges into
   one line per reason across places and connections; `issues` lines are shown as they are.
 - A worker that dies leaves its job Pending or Running, so never decide on `lastScanStatus` alone. A scan is in flight only
   while it was also queued under 20 hours ago: use `isScanInFlight` for a row in hand, and `IN_FLIGHT_SCAN_STATUSES`,
   `SCAN_QUEUED_AT` and `lostScanCutoff` in SQL. Only a claim, its release and `startScanRun` write `lastScanQueuedAt`.
   Never time a scan by `updatedAt`: every write moves it, even a gateway's deletion clearing `gatewayId`.
+- Never return a job or a run with its raw status: pass a job through `$toJobResponse` and a run through `settleScanRun`,
+  which report a lost scan as `failed`, or the two disagree about one scan.
+- `runDiscoveryScan` (`pki-discovery-queue.ts`) owns a queued scan from its claim to its recorded outcome. Put anything new
+  that can throw inside its `try`, and let an executor throw a `BadRequestError` a user can read rather than record a
+  failure itself. It makes the run's ID before the run starts, so `failScanRun` finds a run whose start committed but whose
+  reply was lost.
+- Run scan may take over the job's own Pending claim once no queue job is left to run it (`$findAbandonedClaim`,
+  `abandonedClaimAt`). That lookup rebuilds the queue job's ID from the claim, so `queuePkiDiscoveryScan` must keep naming
+  it with `claimedScanJobId`.
+- When a job last scanned comes from its history (`findScanTimes`, `findDueForScan`), never from the job's `lastScannedAt`
+  column: the previous release writes a failed scan's time there. The column is still written for a rollback.
+- `manualScanWait` is the only owner of the 24-hour wait between manual scans, for Run scan and for
+  `manualScanAvailableInSeconds`. Only a completed scan with no failed target starts it. The scheduler uses the last
+  completed scan, whatever it missed.
+- Everything a create, update or delete response needs is loaded before the write (`$loadJobContext`), and
+  `$toJobResponse` is synchronous, so a saved request is never reported as failed.
+- `GET /scan-state` writes no audit event, because pages poll it. Never poll an audited discovery route: refetch it when
+  scan-state changes.
 - A job's scan state belongs to the run named in `lastScanJobId`, because a scan taken for lost can still be alive beside
   the run that replaced it. Write a scan's outcome to the job only through `recordScanOutcome`, never `updateById`: the
   older run then ends only its own history row.
@@ -84,6 +103,8 @@ Invariants for `pki-discovery-*` and `pki-installation-*` that the code doesn't 
   resource's. Names are `<region>:acm/<domain> (<start of the certificate ID>)` for certificates and
   `<region>:<resource> (<account>)` for resources, at most 64 characters with the suffix kept whole, and never affect
   identity.
+- A certificate someone deleted from the inventory is never added again and doesn't count as found: the import returns
+  `deletedFromInventory`. Certificate Cleanup deletes too, so adding it back would repeat on every scan.
 - Discovery inserts a certificate as `active`, or as `revoked` when the ACM entry it came from is REVOKED; expiry comes
   from `notAfter` at read time. The one status change it makes to a certificate already in the inventory is to `revoked`,
   through `revokeDiscoveredCertificate` (`pki-discovery-revocation-fns.ts`): one conditional update that skips a
@@ -96,13 +117,16 @@ Invariants for `pki-discovery-*` and `pki-installation-*` that the code doesn't 
     revocation. The run can insert one as Active when another ACM entry holds it unrevoked.
   - Apply the revocation after every import outcome, cached ones included: another ACM entry, region or account can
     hold the same certificate unrevoked.
-  - An ARN is a place, not a certificate: a renewal or reimport puts another certificate under it. An entry holds the
-    certificate its own read imported, otherwise the known one with the identity AWS describes (`TAcmCertificate.identity`:
-    serial number and both validity dates), otherwise it is unknown and links nothing. Never carry a certificate ID from
-    one read to another by ARN, and never match on the installation's links.
-  - The identity is matched by `findCertificatesByIdentity`, in batches, against the project's live certificates, whichever
-    way they got there (a discovered one first); anything but exactly one match is no match. It covers an entry that isn't
-    revoked but couldn't be downloaded too, which is linked and never changes status.
+  - An ARN is a place, not a certificate: a renewal or reimport puts another certificate under it. When a read returned an
+    entry's body, only that body's fingerprint may link it: if the import refused the body (`duplicateSerial`, `notSaved`,
+    `deletedFromInventory`), the entry links nothing in this run, not even through another connection that was denied the
+    body. Only an entry whose body no read returned falls back to the identity AWS describes. Never carry a certificate ID
+    from one read to another by ARN, and never match on the installation's links.
+  - That fallback (`findCertificatesByIdentity`) runs in batches against the project's live certificates, whichever way they
+    got there (a discovered one first); anything but exactly one match is no match. Linking needs the serial number and both
+    validity dates to match. Revoking needs the domain to match too, because a serial number and dates can be shared by two
+    certificates and discovery never un-revokes. An entry that isn't revoked but couldn't be downloaded is linked and
+    never changes status.
   - An installation is written once, when every certificate ID it needs is final: `savePairInstallations` leaves the ones
     that link an entry read without its certificate (its own row and its `InUseBy` resources) to `settleRun`, which runs
     after every connection is written, because any other entry of the run can still import the certificate. Both write
