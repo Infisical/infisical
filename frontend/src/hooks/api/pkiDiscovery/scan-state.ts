@@ -50,7 +50,10 @@ export const useWatchPkiDiscoveryScans = (projectId: string, shown: TPkiDiscover
   });
 
   const latestShown = useRef(shown);
-  latestShown.current = shown;
+  // Declared before the effect that reads it, so a poll is always compared with the jobs on screen.
+  useEffect(() => {
+    latestShown.current = shown;
+  }, [shown]);
   const lastSignature = useRef<string>(undefined);
   const refetches = useRef(0);
 
