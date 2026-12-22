@@ -115,7 +115,12 @@ const goIncompatibleSyntax = (pattern: string): string | null => {
   return null;
 };
 
-const patternError = (pattern: string) => {
+const tooComplexMessage = (pattern: string) =>
+  `"${pattern}" is too complex. Replace counted repeats such as {1,40} with +.`;
+
+// `capComplexity` is off only for an update's schema, which can't tell a pattern being added from one the service
+// already has: the service checks the added ones there (findTooComplexAddedPattern).
+const patternError = (pattern: string, { capComplexity }: { capComplexity: boolean }) => {
   if (!pattern) return "A pattern can't be empty.";
   if (pattern.length > AGENT_VAULT_MAX_MASKING_PATTERN_LENGTH)
     return `"${pattern.slice(0, 40)}…" is longer than ${AGENT_VAULT_MAX_MASKING_PATTERN_LENGTH} characters.`;
@@ -130,8 +135,7 @@ const patternError = (pattern: string) => {
   }
   const incompatible = goIncompatibleSyntax(pattern);
   if (incompatible) return incompatible;
-  if (isMaskingPatternTooComplex(pattern))
-    return `"${pattern}" is too complex. Replace counted repeats such as {1,40} with +.`;
+  if (capComplexity && isMaskingPatternTooComplex(pattern)) return tooComplexMessage(pattern);
   // Almost always a slip for +. The proxy skips empty matches, so the + form masks the same text.
   if (compiled.test(""))
     return `"${pattern}" also matches empty text. Make it match at least one character, such as with + instead of *.`;
@@ -140,13 +144,14 @@ const patternError = (pattern: string) => {
 
 // Trimmed like every other list in a service, since a stray space would never match and can't be seen afterwards. A
 // space a pattern means to match can be written [ ].
-const patternSchema = z
-  .string()
-  .trim()
-  .superRefine((pattern, ctx) => {
-    const message = patternError(pattern);
-    if (message) ctx.addIssue({ code: z.ZodIssueCode.custom, message });
-  });
+const patternSchema = (options: { capComplexity: boolean }) =>
+  z
+    .string()
+    .trim()
+    .superRefine((pattern, ctx) => {
+      const message = patternError(pattern, options);
+      if (message) ctx.addIssue({ code: z.ZodIssueCode.custom, message });
+    });
 
 const jsonKeySchema = z
   .string()
@@ -182,35 +187,50 @@ const requiredPart = (part: string) => ({
 // NULL masks nothing. `.nullable()` without `.optional()`, so a PATCH omitting the field leaves the column alone and
 // an explicit null clears it. A rule set that names nothing is refused rather than stored, so a stored rule set
 // always masks something.
-export const agentVaultResponseMaskingSchema = z
-  .object({
-    presets: z
-      .array(z.nativeEnum(AgentVaultResponseMaskingPreset), requiredPart("presets"))
-      .max(Object.keys(AgentVaultResponseMaskingPreset).length)
-      .transform((presets) => [...new Set(presets)])
-      .describe(AGENT_VAULT.SERVICE.responseMaskingPresets),
-    patterns: z
-      .array(patternSchema, requiredPart("patterns"))
-      .max(
-        AGENT_VAULT_MAX_MASKING_PATTERNS,
-        `A service can mask at most ${AGENT_VAULT_MAX_MASKING_PATTERNS} custom patterns.`
-      )
-      .superRefine(refineNoDuplicates)
-      .describe(AGENT_VAULT.SERVICE.responseMaskingPatterns),
-    jsonKeys: z
-      .array(jsonKeySchema, requiredPart("jsonKeys"))
-      .max(
-        AGENT_VAULT_MAX_MASKING_JSON_KEYS,
-        `A service can mask at most ${AGENT_VAULT_MAX_MASKING_JSON_KEYS} JSON keys.`
-      )
-      .superRefine(refineNoCaseDuplicates)
-      .describe(AGENT_VAULT.SERVICE.responseMaskingJsonKeys)
-  })
-  .refine(
-    (masking) => masking.presets.length + masking.patterns.length + masking.jsonKeys.length > 0,
-    "Pick at least one preset, pattern or JSON key, or send null to mask nothing."
-  )
-  .nullable();
+const responseMaskingSchema = (options: { capComplexity: boolean }) =>
+  z
+    .object({
+      presets: z
+        .array(z.nativeEnum(AgentVaultResponseMaskingPreset), requiredPart("presets"))
+        .max(Object.keys(AgentVaultResponseMaskingPreset).length)
+        .transform((presets) => [...new Set(presets)])
+        .describe(AGENT_VAULT.SERVICE.responseMaskingPresets),
+      patterns: z
+        .array(patternSchema(options), requiredPart("patterns"))
+        .max(
+          AGENT_VAULT_MAX_MASKING_PATTERNS,
+          `A service can mask at most ${AGENT_VAULT_MAX_MASKING_PATTERNS} custom patterns.`
+        )
+        .superRefine(refineNoDuplicates)
+        .describe(AGENT_VAULT.SERVICE.responseMaskingPatterns),
+      jsonKeys: z
+        .array(jsonKeySchema, requiredPart("jsonKeys"))
+        .max(
+          AGENT_VAULT_MAX_MASKING_JSON_KEYS,
+          `A service can mask at most ${AGENT_VAULT_MAX_MASKING_JSON_KEYS} JSON keys.`
+        )
+        .superRefine(refineNoCaseDuplicates)
+        .describe(AGENT_VAULT.SERVICE.responseMaskingJsonKeys)
+    })
+    .refine(
+      (masking) => masking.presets.length + masking.patterns.length + masking.jsonKeys.length > 0,
+      "Pick at least one preset, pattern or JSON key, or send null to mask nothing."
+    )
+    .nullable();
+
+export const agentVaultResponseMaskingSchema = responseMaskingSchema({ capComplexity: true });
+
+// A service's stored patterns come back with every save, and one saved before the complexity cap must not block the
+// rest of the edit, so an update is checked against the stored patterns instead.
+export const agentVaultResponseMaskingUpdateSchema = responseMaskingSchema({ capComplexity: false });
+
+// The message for the first pattern an update adds that is over the cap, or null. A pattern the service already has is
+// let through: the managed MCP gateway refuses to mask with it anyway, and refusing the save would block every edit.
+export const findTooComplexAddedPattern = (sent: string[], stored: string[]) => {
+  const kept = new Set(stored);
+  const added = sent.find((pattern) => !kept.has(pattern) && isMaskingPatternTooComplex(pattern));
+  return added === undefined ? null : tooComplexMessage(added);
+};
 
 export type TAgentVaultResponseMasking = {
   presets: AgentVaultResponseMaskingPreset[];

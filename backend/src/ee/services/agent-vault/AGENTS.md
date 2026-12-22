@@ -983,7 +983,10 @@ nothing is refused rather than stored. Rules live in `agent-vault-response-maski
   a Luhn checksum, so the proxy finds them itself when `cardNumbers` is set. Patterns are validated with `re2` and then
   refused if they use syntax node-re2 rewrites but Go doesn't accept (`goIncompatibleSyntax`), so a pattern that saves
   also compiles in the proxy; one that doesn't makes the proxy refuse the service. They must also compile under the
-  512 KiB RE2 cap (`patternError`), which the managed MCP gateway relies on (see Managed MCP gateway).
+  512 KiB RE2 cap, which the managed MCP gateway relies on (see Managed MCP gateway). The cap is checked on patterns
+  being added, never on ones a service already has: a create's schema checks every pattern (`patternError`), and an
+  update's schema skips it so `updateService` can check only the added ones (`findTooComplexAddedPattern`). The form
+  resends every stored pattern on each save, so refusing a stored one would block every edit to that service.
 - **An update replaces the whole rule set**, so `presets`, `patterns` and `jsonKeys` are each required in
   `responseMasking`: a part left out would otherwise clear what it masked.
 - The rules are not secret and the audit log records them whole.

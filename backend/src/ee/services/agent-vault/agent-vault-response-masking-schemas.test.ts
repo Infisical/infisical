@@ -8,6 +8,8 @@ import {
   AgentVaultResponseMaskingPreset,
   agentVaultResolvedResponseMaskingSchema,
   agentVaultResponseMaskingSchema,
+  agentVaultResponseMaskingUpdateSchema,
+  findTooComplexAddedPattern,
   withResolvedResponseMasking
 } from "./agent-vault-response-masking-schemas";
 
@@ -74,6 +76,24 @@ describe("agent vault response masking schema", () => {
     expect(parsed.success ? [] : parsed.error.issues.map((issue) => issue.message)).toEqual([
       expect.stringContaining(message)
     ]);
+  });
+
+  it("lets an update send a pattern over the complexity cap, which the service checks against the stored ones", () => {
+    const heavy = "\\pL{1,200}\\d";
+    expect(agentVaultResponseMaskingSchema.safeParse(rules({ patterns: [heavy] })).success).toBe(false);
+    expect(agentVaultResponseMaskingUpdateSchema.safeParse(rules({ patterns: [heavy] })).success).toBe(true);
+    // Every other check still runs on an update.
+    expect(agentVaultResponseMaskingUpdateSchema.safeParse(rules({ patterns: ["a*"] })).success).toBe(false);
+  });
+
+  it("refuses only a pattern over the cap that the service doesn't already have", () => {
+    const stored = "\\pL{1,200}\\d";
+    const added = "(?:\\pL{1,32}){1,8}\\d";
+    expect(findTooComplexAddedPattern([stored, "sk-[a-z0-9]+"], [stored])).toBeNull();
+    expect(findTooComplexAddedPattern([stored, added], [stored])).toBe(
+      `"${added}" is too complex. Replace counted repeats such as {1,40} with +.`
+    );
+    expect(findTooComplexAddedPattern([stored], [])).toContain("is too complex");
   });
 
   it.each([
