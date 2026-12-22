@@ -474,7 +474,7 @@ const TemplateV2Editor = ({
               ...(projects.length
                 ? [
                     {
-                      label: "Save and apply…",
+                      label: "Save and Apply…",
                       icon: "sync" as const,
                       disabledReason: canEdit && canApply ? undefined : RESTRICTED,
                       onClick: async () => {

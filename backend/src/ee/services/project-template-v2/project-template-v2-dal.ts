@@ -471,6 +471,7 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
           .whereNull(`${TableName.Project}.softDeletedAt`);
       const rows = (await query()
         .orderBy(`${TableName.Project}.name`, "asc")
+        .orderBy(`${TableName.ProjectTemplateV2ProjectLink}.projectId`, "asc")
         .offset(offset)
         .limit(limit)
         .select(

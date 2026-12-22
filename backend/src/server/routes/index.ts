@@ -2130,6 +2130,7 @@ export const registerRoutes = async (
     folderDAL,
     secretsPermissionService,
     auditLogService,
+    usageMeteringService,
     eventEmitter
   });
   domains.events.registerConsumer(projectTemplateApplyConsumerFactory({ projectTemplateV2ApplyService }));

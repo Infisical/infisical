@@ -34,14 +34,14 @@ const SECTION_LABELS: Record<TProjectTemplateV2ApplySection, string> = {
   roles: "Roles",
   users: "Users",
   groups: "Groups",
-  identities: "Machine identities"
+  identities: "Machine Identities"
 };
 
 const ACTION_LABELS: Record<TProjectTemplateV2ApplyOperation["action"], string> = {
   create: "Added",
   update: "Updated",
-  manage: "Taken over from the project",
-  unlink: "No longer managed, projects keep it"
+  manage: "Taken Over from Project",
+  unlink: "Unmanaged, Kept in Projects"
 };
 
 // How long after a run starts a project it hasn't reached yet still counts as applying.
@@ -77,7 +77,7 @@ const projectStatus = (
   if (project.status === ProjectTemplateV2LinkStatus.Skipped)
     return { label: "Skipped", tone: "warn", detail: SKIPPED_DETAIL };
   if (project.appliedRevision !== revision) return { label: "Behind", tone: "warn" };
-  return { label: "Up to date", tone: "ok" };
+  return { label: "Up to Date", tone: "ok" };
 };
 
 export const isTemplateV2Behind = (
@@ -131,7 +131,7 @@ export const TemplateV2ApplyAlerts = ({
         <Alert
           tone="bad"
           title={`The last apply didn't reach ${plural(unreached.length, "project")}`}
-          actions={reviewButton("Review and retry")}
+          actions={reviewButton("Review and Retry")}
         >
           <Stack gap={4}>
             <span>Those projects were left as they were. Fix the cause, then apply again.</span>
@@ -148,7 +148,7 @@ export const TemplateV2ApplyAlerts = ({
         <Alert
           tone="info"
           title="Saved changes not applied yet"
-          actions={reviewButton("Review and apply")}
+          actions={reviewButton("Review and Apply")}
         >
           Linked projects keep their current setup, still read-only, until you apply. Applying
           always reaches every linked project.
@@ -203,7 +203,7 @@ export const TemplateV2LinkedProjectsCard = ({
     },
     {
       id: "applied",
-      header: "Last applied",
+      header: "Last Applied",
       width: 140,
       text: (project) => formatDate(project.appliedAt)
     }
@@ -212,7 +212,7 @@ export const TemplateV2LinkedProjectsCard = ({
   return (
     <SettingsCard
       flush
-      title="Linked projects"
+      title="Linked Projects"
       description={
         template.lastAppliedAt
           ? `Projects created from this template. Last applied ${formatDate(template.lastAppliedAt)}.`
@@ -221,7 +221,7 @@ export const TemplateV2LinkedProjectsCard = ({
     >
       {loading || projects.length > 0 ? (
         <DataTable
-          label="Linked projects"
+          label="Linked Projects"
           rows={projects}
           columns={columns}
           loading={loading}
@@ -299,7 +299,7 @@ export const TemplateV2ReviewApply = ({
     <Stack gap={24}>
       <PageHeader
         breadcrumb={[{ label: template.name, link: go.link(backHref) }]}
-        title="Review and apply"
+        title="Review and Apply"
         description="Every linked project gets the saved changes. Each project applies fully or not at all, on its own."
       />
       {blocked.map((project) => (

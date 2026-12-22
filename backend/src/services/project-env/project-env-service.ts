@@ -91,7 +91,9 @@ export const projectEnvServiceFactory = ({
       // so actor.org.id === project.orgId, so no separate project lookup is needed.
       const plan = await licenseService.getPlan(actor.org.id);
       const env = await projectEnvDAL.transaction(async (tx) => {
-        // Counted on the primary: the lock serializes creates, but a replica can still miss the one that just committed.
+        // Counted after locking the environment rows, which a template apply locks too, so the two can't both take the
+        // last slot. Counted on the primary: a replica can still miss the create that just committed.
+        const lastPos = await projectEnvDAL.findLastEnvPosition(projectId, tx);
         const envs = await projectEnvDAL.find({ projectId }, { tx });
         if (plan.exceeds(PlanLimit.Environments, envs.length)) {
           throw new BadRequestError({
@@ -115,7 +117,6 @@ export const projectEnvServiceFactory = ({
           return doc;
         }
         // If no position is specified, add to the end
-        const lastPos = await projectEnvDAL.findLastEnvPosition(projectId, tx);
         const doc = await projectEnvDAL.create({ slug, name, projectId, position: lastPos + 1 }, tx);
         await folderDAL.create({ name: "root", parentId: null, envId: doc.id, version: 1 }, tx);
 

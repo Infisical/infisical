@@ -3,10 +3,18 @@ import { z } from "zod";
 
 import { AccessScope, ProjectType } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { Actor, Role, TMembershipService } from "@app/domains/platform/access-control/ce/module";
-import { Plan, PlanFeature, PlanLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
+import {
+  Meter,
+  Plan,
+  PlanFeature,
+  PlanLimit,
+  TLicenseService,
+  TUsageMeteringService
+} from "@app/domains/platform/license/ce/module";
 import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import {
   OrgPermissionProjectTemplateActions,
@@ -104,6 +112,7 @@ type TProjectTemplateV2ApplyServiceFactoryDep = {
   folderDAL: Pick<TSecretFolderDALFactory, "create">;
   secretsPermissionService: Pick<TSecretsPermissionService, "within">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
+  usageMeteringService: Pick<TUsageMeteringService, "emit" | "emitAll" | "syncSeats">;
   eventEmitter: TEventEmitter;
 };
 
@@ -131,6 +140,7 @@ export const projectTemplateV2ApplyServiceFactory = ({
   folderDAL,
   secretsPermissionService,
   auditLogService,
+  usageMeteringService,
   eventEmitter
 }: TProjectTemplateV2ApplyServiceFactoryDep) => {
   // Reads the template the way the editor shows it, so the preview names members as the editor does.
@@ -169,15 +179,18 @@ export const projectTemplateV2ApplyServiceFactory = ({
         message: `Project template "${view.name}" was changed after you loaded it. Reload it and review the changes, then apply it again.`
       });
 
-    // Skipped the way the apply skips them: a member without active org access isn't added.
+    // Skipped the way the apply skips them: a member without active org access isn't added. Read from the primary, as
+    // the apply does, so a member added or re-enabled just now isn't left out of the preview.
     const [activeUserIds, activeIdentityIds] = await Promise.all([
       membershipService.findUsersWithActiveOrgAccess(
         view.orgId,
-        view.accessControl.users.items.map((user) => user.userId)
+        view.accessControl.users.items.map((user) => user.userId),
+        { readFrom: ReadFrom.Primary }
       ),
       membershipService.findIdentitiesWithActiveOrgAccess(
         view.orgId,
-        view.accessControl.identities.items.flatMap((identity) => identity.identityId ?? [])
+        view.accessControl.identities.items.flatMap((identity) => identity.identityId ?? []),
+        { readFrom: ReadFrom.Primary }
       )
     ]);
     const names = new Map<string, string | null>([
@@ -599,12 +612,26 @@ export const projectTemplateV2ApplyServiceFactory = ({
         },
         tx
       );
-      return { status: ProjectTemplateV2LinkStatus.Applied, templateName: stored.name };
+      const creates = (resourceType: ProjectTemplateV2ResourceType) =>
+        plan.operations.some(
+          (op) => op.resourceType === resourceType && op.action === ProjectTemplateV2ApplyAction.Create
+        );
+      return {
+        status: ProjectTemplateV2LinkStatus.Applied,
+        templateName: stored.name,
+        createdIdentities: creates(ProjectTemplateV2ResourceType.Identity),
+        addedMembers: creates(ProjectTemplateV2ResourceType.Membership)
+      };
     });
 
     // Unlinked, relinked or the template deleted since the run started: nothing to report.
     if (!outcome) return { status: ProjectTemplateV2LinkStatus.Skipped };
     if (outcome.status === ProjectTemplateV2LinkStatus.Applied && outcome.templateName) {
+      // Project memberships and identities are metered, the way creating them anywhere else reports them.
+      if (outcome.createdIdentities) {
+        await usageMeteringService.syncSeats(orgId);
+        usageMeteringService.emitAll(orgId);
+      } else if (outcome.addedMembers) usageMeteringService.emit(orgId, Meter.SecretIdentities);
       await auditLogService.createAuditLog({
         ...auditLogInfo,
         orgId,
