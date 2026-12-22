@@ -140,18 +140,30 @@ const cell = (header: string) => {
   return host.querySelectorAll<HTMLElement>("tbody tr:first-child > *")[index];
 };
 
+// Measured in Chromium at a 1440px viewport, where the table gets 1120px, 40 of it for the row menu.
+const nameColumnAt1440 = () =>
+  1080 -
+  [...host.querySelectorAll<HTMLElement>("thead th")]
+    .slice(1)
+    .reduce((sum, head) => sum + parseFloat(head.style.width || "0"), 0);
+
+it("leaves the name room to show an ACM certificate whole on a 1440px screen", () => {
+  showRow({});
+  // us-east-1:acm/pki666-test.example.com (bb09c29e), with its icon, link chevron and cell padding.
+  expect(nameColumnAt1440()).toBeGreaterThanOrEqual(405);
+});
+
 it("shows what each installation is", () => {
   showRow({});
   expect(cell("Type").textContent).toBe("Load Balancer");
-  expect(cell("Name").textContent).not.toContain("Unattached");
 });
 
-it("marks an ACM certificate nothing uses beside its name", () => {
+it("marks an ACM certificate nothing uses beside its type, so its name keeps its room", () => {
   showRow({
     locationDetails: { kind: PkiCloudLocationKind.AwsAcmCertificate, inUse: false }
   });
-  expect(cell("Type").textContent).toBe("ACM store");
-  expect(cell("Name").textContent).toContain("Unattached");
+  expect(cell("Type").textContent).toMatch(/^ACM storeUnattached/);
+  expect(cell("Name").textContent).toBe("us-east-1:app/api-alb (798924783693)");
 });
 
 describe("the certificates of an installation", () => {

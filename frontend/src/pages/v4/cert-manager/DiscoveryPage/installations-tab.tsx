@@ -4,8 +4,7 @@ import { DropdownMenuItem, DropdownMenuSeparator } from "@infisical/cipher/ui/dr
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
-import { Stack } from "@infisical/cipher/ui/layout";
-import { NameLine } from "@infisical/cipher/ui/name-line";
+import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { RowLink } from "@infisical/cipher/ui/row-link";
@@ -34,7 +33,6 @@ import {
   RESCAN_POLL_INTERVAL_MS,
   RESCAN_POLL_TIMEOUT_MS,
   timestamp,
-  UnattachedBadge,
   useDiscoveryAccess
 } from "./discovery-shared";
 import { useClampedPage } from "./use-clamped-page";
@@ -93,21 +91,15 @@ export const InstallationsTab = ({ orgId, projectId }: { orgId: string; projectI
       minWidth: 240,
       text: (installation) => installationName(installation),
       render: (installation) => (
-        <NameLine
-          media={<DiscoveryTypeIcon type={installationDiscoveryType(installation)} />}
-          badges={
-            <>
-              <KeystoreStatusBadge installation={installation} />
-              <UnattachedBadge installation={installation} />
-            </>
-          }
-        >
+        <Inline gap={8} align="center" wrap={false}>
+          <DiscoveryTypeIcon type={installationDiscoveryType(installation)} />
           <RowLink link={go.link(href(installation))}>{installationName(installation)}</RowLink>
-        </NameLine>
+          <KeystoreStatusBadge installation={installation} />
+        </Inline>
       )
     },
     installationTypeColumn,
-    { ...installationCertificateColumn, width: 192 },
+    { ...installationCertificateColumn, width: 152 },
     {
       id: "gateway",
       header: "Gateway",
@@ -126,7 +118,7 @@ export const InstallationsTab = ({ orgId, projectId }: { orgId: string; projectI
     {
       id: "seen",
       header: "Last seen",
-      width: 152,
+      width: 148,
       render: (installation) => timestamp(installation.lastSeenAt)
     }
   ];

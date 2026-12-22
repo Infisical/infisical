@@ -183,6 +183,13 @@ it("shows a failed installations load with its message and retries it", () => {
   expect(queries.installations.refetch).toHaveBeenCalledTimes(1);
 });
 
+// Measured in Chromium at a 1440px viewport, where the table gets 710px.
+const nameColumnAt1440 = () =>
+  710 -
+  [...host.querySelectorAll<HTMLElement>("thead th")]
+    .slice(1)
+    .reduce((sum, head) => sum + parseFloat(head.style.width || "0"), 0);
+
 describe("the installations a job found", () => {
   const headers = () => [...host.querySelectorAll("thead th")].map((head) => head.textContent);
   const show = (discoveryType: PkiDiscoveryType, row: object) => {
@@ -213,12 +220,33 @@ describe("the installations a job found", () => {
       certificatesCount: 2
     });
     expect(headers()).toEqual(["Name", "Type", "Certificate", "Last seen"]);
+    // us-east-1:acm/sheen.com (223435da), with its link chevron and cell padding.
+    expect(nameColumnAt1440()).toBeGreaterThanOrEqual(291);
     const cells = [...host.querySelectorAll("tbody tr:first-child > *")].map(
       (item) => item.textContent
     );
-    expect(cells[0]).toContain("Unattached");
-    expect(cells[1]).toBe("ACM store");
+    expect(cells[0]).toBe("us-east-1:acm/api.acme.com (7c1e3a5f)");
+    expect(cells[1]).toMatch(/^ACM storeUnattached/);
     expect(cells[2]).toBe("api.acme.com+1");
+  });
+
+  it("shows the day an installation was last seen, and the time on hover", async () => {
+    show(PkiDiscoveryType.AwsAcm, {
+      locationType: PkiInstallationLocationType.Cloud,
+      locationDetails: { kind: PkiCloudLocationKind.AwsAcmCertificate },
+      lastSeenAt: "2026-12-18T11:43:00"
+    });
+    const day = [...host.querySelectorAll("tbody span")].find(
+      (item) => item.textContent === "Dec 18, 2026"
+    )!;
+    // jsdom has no layout: without this attribute the row's link covers the day and takes the hover.
+    expect(day.hasAttribute("data-row-interactive")).toBe(true);
+    React.act(() => {
+      day.dispatchEvent(new MouseEvent("pointermove", { bubbles: true }));
+    });
+    await vi.waitFor(() =>
+      expect(document.querySelector('[role="tooltip"]')?.textContent).toBe("Dec 18, 2026 11:43")
+    );
   });
 
   it("keeps the gateway for jobs that scan through one", () => {

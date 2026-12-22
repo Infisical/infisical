@@ -61,6 +61,8 @@ const MAX_PASSWORD_LENGTH = 1024;
 
 export const timestamp = (value: string) => format(new Date(value), "MMM d, yyyy HH:mm");
 
+export const calendarDate = (value: string) => format(new Date(value), "MMM d, yyyy");
+
 export const isHostFileInstallation = (installation: TPkiInstallation) =>
   installation.locationType === PkiInstallationLocationType.Filesystem ||
   installation.locationType === PkiInstallationLocationType.Keystore;
@@ -249,7 +251,7 @@ export const UnattachedBadge = ({
   size
 }: {
   installation: TPkiInstallation;
-  size?: "control-sm";
+  size?: "sm" | "control-sm";
 }) =>
   installation.locationDetails.inUse === false ? (
     <Badge tone="warn" size={size} reason="No AWS resource uses this certificate.">
@@ -329,8 +331,9 @@ export const BadgeList = ({
 export const installationTypeColumn: DataTableColumn<TPkiInstallation> = {
   id: "type",
   header: "Type",
-  width: 136,
-  text: installationTypeLabel
+  width: 180,
+  text: installationTypeLabel,
+  badges: (installation) => <UnattachedBadge installation={installation} size="sm" />
 };
 
 const certificateNamesOf = ({ certificateNames, primaryCertName }: TPkiInstallation) =>
@@ -339,7 +342,7 @@ const certificateNamesOf = ({ certificateNames, primaryCertName }: TPkiInstallat
 export const installationCertificateColumn: DataTableColumn<TPkiInstallation> = {
   id: "certificate",
   header: "Certificate",
-  width: 160,
+  width: 128,
   text: (installation) => certificateNamesOf(installation)[0] ?? "",
   render: (installation) => {
     const names = certificateNamesOf(installation);

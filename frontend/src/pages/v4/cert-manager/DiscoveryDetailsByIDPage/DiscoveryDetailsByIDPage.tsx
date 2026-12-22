@@ -15,7 +15,6 @@ import { Icon } from "@infisical/cipher/ui/icon";
 import { DetailLayout, Stack } from "@infisical/cipher/ui/layout";
 import { DataList } from "@infisical/cipher/ui/list";
 import { Loader } from "@infisical/cipher/ui/loader";
-import { NameLine } from "@infisical/cipher/ui/name-line";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { RowLink } from "@infisical/cipher/ui/row-link";
@@ -48,6 +47,7 @@ import { orgHref, useGo, v4Path } from "../../links";
 import { useCertManagerProjectId } from "../components/certificate";
 import {
   BadgeList,
+  calendarDate,
   DeleteDiscoveryDialog,
   DiscoveryStatusBadge,
   DiscoveryTypeLabel,
@@ -58,7 +58,6 @@ import {
   parsePorts,
   ScanStatusBadge,
   timestamp,
-  UnattachedBadge,
   useDiscoveryAccess
 } from "../DiscoveryPage/discovery-shared";
 import { DiscoveryJobSheet } from "../DiscoveryPage/job-sheet";
@@ -400,18 +399,14 @@ export const FoundInstallations = ({
       header: "Name",
       primary: true,
       grow: true,
-      minWidth: 152,
+      minWidth: 184,
       text: (installation) => installationName(installation),
       render: (installation) => (
-        <NameLine badges={<UnattachedBadge installation={installation} />}>
-          <RowLink
-            link={go.link(
-              orgHref(orgId, `/cert-manager/discovery/installations/${installation.id}`)
-            )}
-          >
-            {installationName(installation)}
-          </RowLink>
-        </NameLine>
+        <RowLink
+          link={go.link(orgHref(orgId, `/cert-manager/discovery/installations/${installation.id}`))}
+        >
+          {installationName(installation)}
+        </RowLink>
       )
     },
     installationTypeColumn,
@@ -430,8 +425,12 @@ export const FoundInstallations = ({
     {
       id: "seen",
       header: "Last seen",
-      width: 152,
-      render: (installation) => timestamp(installation.lastSeenAt)
+      width: 110,
+      render: (installation) => (
+        <Tooltip content={timestamp(installation.lastSeenAt)}>
+          <span data-row-interactive>{calendarDate(installation.lastSeenAt)}</span>
+        </Tooltip>
+      )
     }
   ];
   return (
