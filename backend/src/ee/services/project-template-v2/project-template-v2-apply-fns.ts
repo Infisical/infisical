@@ -117,17 +117,24 @@ const holdsExactly = (assigned: TAssignedRole[], roles: string[]) =>
 
 const RESOURCE_NOUN = { environments: "environment", roles: "role" };
 
+// The plan's caps on what one project holds, null for no cap.
+export type TProjectTemplateV2ApplyLimits = {
+  environments: number | null;
+  customRoles: number | null;
+  groups: number | null;
+};
+
 // What applying the template changes in one project. Reads nothing: the caller loads the project's state, so the
 // preview and the apply plan the same way. A template item is matched to the project's resource through its link,
 // then by slug or member for one the project already has on its own.
 export const planProjectTemplateV2Apply = ({
   template,
   project,
-  maxEnvironments
+  limits
 }: {
   template: TProjectTemplateV2ApplyTemplate;
   project: TProjectTemplateV2ApplyState;
-  maxEnvironments: number | null;
+  limits: TProjectTemplateV2ApplyLimits;
 }): TProjectTemplateV2ApplyPlan => {
   const operations: TProjectTemplateV2ApplyOperation[] = [];
   const problems: string[] = [];
@@ -247,14 +254,21 @@ export const planProjectTemplateV2Apply = ({
     }
   }
 
-  const activeEnvironments = project.environments.filter((env) => !env.isPendingDeletion).length;
-  const createdEnvironments = operations.filter(
-    (op) => op.section === "environments" && op.action === ProjectTemplateV2ApplyAction.Create
-  ).length;
-  if (maxEnvironments !== null && createdEnvironments && activeEnvironments + createdEnvironments > maxEnvironments)
-    problems.push(
-      `The project would have ${activeEnvironments + createdEnvironments} environments, more than the ${maxEnvironments} your plan allows.`
-    );
+  // Only what the apply adds counts against a cap, so a project already over one after a downgrade still takes an
+  // apply that adds nothing.
+  const assertWithinLimit = (noun: string, current: number, created: number, max: number | null) => {
+    if (max !== null && created && current + created > max)
+      problems.push(`The project would have ${current + created} ${noun}, more than the ${max} your plan allows.`);
+  };
+  const createdIn = (section: TProjectTemplateV2ApplySection) =>
+    operations.filter((op) => op.section === section && op.action === ProjectTemplateV2ApplyAction.Create).length;
+  assertWithinLimit(
+    "environments",
+    project.environments.filter((env) => !env.isPendingDeletion).length,
+    createdIn("environments"),
+    limits.environments
+  );
+  assertWithinLimit("custom roles", project.roles.length, createdIn("roles"), limits.customRoles);
 
   template.members.forEach((member) => {
     if (!member.reachable) return;
@@ -284,6 +298,13 @@ export const planProjectTemplateV2Apply = ({
       member.name
     );
   });
+
+  assertWithinLimit(
+    "groups",
+    project.memberships.filter((membership) => membership.section === "groups").length,
+    createdIn("groups"),
+    limits.groups
+  );
 
   template.createdIdentities.forEach((item) => {
     const link = linkByItemId.get(item.id);

@@ -197,6 +197,11 @@ type templateV2 struct {
 				ID string `json:"id"`
 			} `json:"items"`
 		} `json:"users"`
+		Groups struct {
+			Items []struct {
+				ID string `json:"id"`
+			} `json:"items"`
+		} `json:"groups"`
 	} `json:"accessControl"`
 }
 

@@ -81,6 +81,15 @@ func waitForRun(t *testing.T, tn *harness.Tenant, projectID string, revision int
 	return link
 }
 
+// roleBody is a role item for a template save; id keeps an existing item, "" adds a new one.
+func roleBody(r role, id string) map[string]any {
+	body := map[string]any{"name": r.Name, "slug": r.Slug, "permissions": r.Permissions}
+	if id != "" {
+		body["id"] = id
+	}
+	return body
+}
+
 func environmentPosition(t *testing.T, actor *harness.Principal, projectID, slug string) int {
 	t.Helper()
 	res, err := actor.API.GetEnvironmentBySlugWithResponse(t.Context(), projectID, slug)
@@ -376,6 +385,73 @@ func TestProjectTemplateV2_Apply(t *testing.T) {
 		require.Equal(t, 1, link.AppliedRevision)
 		require.Empty(t, link.IdentityIDs)
 		require.Empty(t, identityNamesInProject(t, tn, projectID))
+	})
+
+	t.Run("should report a project the plan's custom role limit stops and add no role there", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		reader := readSecretsRole("reader")
+		tpl := newTemplateV2(t, tn, templateV2Body(nil, map[string]any{"roles": section(roleBody(reader, ""))}))
+		projectID := linkedProjectFromV2(t, tn.Admin, tpl.ID)
+		tn.SetPlan(t, license.Enterprise().With(license.PlatformProjectRolesPerProjectLimit, 1))
+		revision := saveTemplateV2(t, tn, tpl, templateV2Body(nil, map[string]any{
+			"roles": section(roleBody(reader, tpl.AccessControl.Roles.Items[0].ID), roleBody(readSecretsRole("writer"), "")),
+		}))
+		reason := "The project would have 2 custom roles, more than the 1 your plan allows."
+
+		// Action
+		_, previewErr := previewApply(t, tn, tpl.ID, revision, projectID)
+		link := applyAndWait(t, tn, tpl.ID, revision, projectID)
+
+		// Assert
+		require.Equal(t, reason, derefOr(previewErr, ""))
+		require.Equal(t, "failed", link.Status)
+		require.Equal(t, reason, derefOr(link.LastError, ""))
+		require.Equal(t, 1, link.AppliedRevision)
+		require.Len(t, link.RoleIDs, 1)
+		roles, err := tn.Admin.API.ListProjectRolesWithResponse(t.Context(), projectID)
+		require.NoError(t, err)
+		require.NotNil(t, roles.JSON200)
+		slugs := []string{}
+		for _, r := range roles.JSON200.Roles {
+			slugs = append(slugs, r.Slug)
+		}
+		require.Contains(t, slugs, "reader")
+		require.NotContains(t, slugs, "writer")
+	})
+
+	t.Run("should report a project the plan's group limit stops and add no group there", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		platform := fixture.NewGroup(t, tn)
+		ops := fixture.NewGroup(t, tn)
+		tpl := newTemplateV2(t, tn, templateV2Body(nil, map[string]any{
+			"groups": section(map[string]any{"slug": platform.Slug, "roles": []string{"viewer"}}),
+		}))
+		projectID := linkedProjectFromV2(t, tn.Admin, tpl.ID)
+		tn.SetPlan(t, license.Enterprise().With(license.PlatformGroupMembershipsPerProjectLimit, 1))
+		revision := saveTemplateV2(t, tn, tpl, templateV2Body(nil, map[string]any{
+			"groups": section(
+				map[string]any{"id": tpl.AccessControl.Groups.Items[0].ID, "slug": platform.Slug, "roles": []string{"viewer"}},
+				map[string]any{"slug": ops.Slug, "roles": []string{"viewer"}},
+			),
+		}))
+		reason := "The project would have 2 groups, more than the 1 your plan allows."
+
+		// Action
+		_, previewErr := previewApply(t, tn, tpl.ID, revision, projectID)
+		link := applyAndWait(t, tn, tpl.ID, revision, projectID)
+
+		// Assert
+		require.Equal(t, reason, derefOr(previewErr, ""))
+		require.Equal(t, "failed", link.Status)
+		require.Equal(t, reason, derefOr(link.LastError, ""))
+		require.Equal(t, 1, link.AppliedRevision)
+		require.Equal(t, []string{platform.ID.String()}, link.GroupIDs)
 	})
 
 	t.Run("should apply to every linked project and audit each one as the user who applied", func(t *testing.T) {

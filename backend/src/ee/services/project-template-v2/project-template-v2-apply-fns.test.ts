@@ -2,6 +2,7 @@ import { packRules } from "@casl/ability/extra";
 
 import {
   planProjectTemplateV2Apply,
+  TProjectTemplateV2ApplyLimits,
   toProjectTemplateV2ApplyTemplate,
   TProjectTemplateV2ApplyState,
   TProjectTemplateV2ApplyTemplate
@@ -12,6 +13,7 @@ const ENV_ITEM = "00000000-0000-4000-8000-000000000001";
 const ROLE_ITEM = "00000000-0000-4000-8000-000000000002";
 const USER_ITEM = "00000000-0000-4000-8000-000000000003";
 const IDENTITY_ITEM = "00000000-0000-4000-8000-000000000004";
+const GROUP_ITEM = "00000000-0000-4000-8000-000000000005";
 
 const PERMISSIONS = [{ subject: "secrets", action: ["read"] }];
 
@@ -84,11 +86,13 @@ const appliedProject = (): TProjectTemplateV2ApplyState => ({
   ]
 });
 
+const NO_LIMITS: TProjectTemplateV2ApplyLimits = { environments: null, customRoles: null, groups: null };
+
 const plan = (
   project: TProjectTemplateV2ApplyState,
   overrides: Partial<TProjectTemplateV2ApplyTemplate> = {},
-  maxEnvironments: number | null = null
-) => planProjectTemplateV2Apply({ template: template(overrides), project, maxEnvironments });
+  limits: Partial<TProjectTemplateV2ApplyLimits> = {}
+) => planProjectTemplateV2Apply({ template: template(overrides), project, limits: { ...NO_LIMITS, ...limits } });
 
 const summary = (result: ReturnType<typeof plan>) => {
   if (!result.ok) throw new Error(result.reason);
@@ -285,11 +289,47 @@ describe("planProjectTemplateV2Apply", () => {
   test("refuses to go past the plan's environment limit", () => {
     const project = emptyProject();
     project.environments = [{ id: "own-env", name: "Staging", slug: "staging", position: 2, isPendingDeletion: false }];
-    expect(plan(project, {}, 1)).toEqual({
+    expect(plan(project, {}, { environments: 1 })).toEqual({
       ok: false,
       reason: "The project would have 2 environments, more than the 1 your plan allows."
     });
-    expect(plan(project, {}, 2).ok).toBe(true);
+    expect(plan(project, {}, { environments: 2 }).ok).toBe(true);
+  });
+
+  test("refuses to go past the plan's custom role limit", () => {
+    const project = emptyProject();
+    project.roles = [{ id: "own-role", name: "Auditor", slug: "auditor", permissions: [] }];
+    expect(plan(project, {}, { customRoles: 1 })).toEqual({
+      ok: false,
+      reason: "The project would have 2 custom roles, more than the 1 your plan allows."
+    });
+    expect(plan(project, {}, { customRoles: 2 }).ok).toBe(true);
+  });
+
+  test("refuses to go past the plan's group limit", () => {
+    const project = emptyProject();
+    project.memberships = [{ id: "own-group", section: "groups", actorId: "group-2", name: "Ops", roles: [] }];
+    const members = [
+      {
+        id: GROUP_ITEM,
+        section: "groups" as const,
+        actorId: "group-1",
+        name: "Platform",
+        roles: ["viewer"],
+        reachable: true
+      }
+    ];
+    expect(plan(project, { members }, { groups: 1 })).toEqual({
+      ok: false,
+      reason: "The project would have 2 groups, more than the 1 your plan allows."
+    });
+    expect(plan(project, { members }, { groups: 2 }).ok).toBe(true);
+  });
+
+  test("lets a project already over a cap take an apply that adds nothing to it", () => {
+    const project = appliedProject();
+    project.roles.push({ id: "own-role", name: "Auditor", slug: "auditor", permissions: [] });
+    expect(plan(project, {}, { customRoles: 1 }).ok).toBe(true);
   });
 });
 

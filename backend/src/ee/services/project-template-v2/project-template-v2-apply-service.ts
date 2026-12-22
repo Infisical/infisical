@@ -18,6 +18,7 @@ import { AuditLogInfo, EventType, TAuditLogServiceFactory } from "@app/ee/servic
 import { BadRequestError, ConflictError, NotFoundError } from "@app/lib/errors";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
+import { ResourceLimit, resourceLimitsForPlan } from "@app/lib/resource-limits";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TProjectEnvDALFactory } from "@app/services/project-env/project-env-dal";
 import { toProjectMembershipRoles } from "@app/services/project/project-fns";
@@ -27,6 +28,7 @@ import {
   planProjectTemplateV2Apply,
   ProjectTemplateV2ApplyAction,
   toProjectTemplateV2ApplyTemplate,
+  TProjectTemplateV2ApplyLimits,
   TProjectTemplateV2ApplyMember,
   TProjectTemplateV2ApplyOperation,
   TProjectTemplateV2ApplyState,
@@ -106,6 +108,16 @@ type TProjectTemplateV2ApplyServiceFactoryDep = {
 };
 
 export type TProjectTemplateV2ApplyServiceFactory = ReturnType<typeof projectTemplateV2ApplyServiceFactory>;
+
+// The per-project caps project creation enforces too. The resource caps apply on Infisical Cloud only.
+const applyLimitsOf = (plan: Plan): TProjectTemplateV2ApplyLimits => {
+  const resourceLimits = resourceLimitsForPlan(plan);
+  return {
+    environments: plan.limit(PlanLimit.Environments),
+    customRoles: resourceLimits.max(ResourceLimit.ProjectRolesPerProject),
+    groups: resourceLimits.max(ResourceLimit.GroupMembershipsPerProject)
+  };
+};
 
 export const projectTemplateV2ApplyServiceFactory = ({
   projectTemplateV2DAL,
@@ -195,11 +207,11 @@ export const projectTemplateV2ApplyServiceFactory = ({
         nameOf: (itemId) => names.get(itemId)
       }
     );
-    return { view, template, maxEnvironments: plan.limit(PlanLimit.Environments) };
+    return { view, template, limits: applyLimitsOf(plan) };
   };
 
   const previewApply = async (dto: { actor: TActorContext; templateId: string; revision: number }) => {
-    const { view, template, maxEnvironments } = await $getTemplateToApply({ ...dto, isApplying: false });
+    const { view, template, limits } = await $getTemplateToApply({ ...dto, isApplying: false });
     const projects = await projectTemplateV2DAL.findLinkedProjects(view.id);
     const states = await projectTemplateV2DAL.findApplyStates(projects.map((project) => project.projectId));
 
@@ -210,7 +222,7 @@ export const projectTemplateV2ApplyServiceFactory = ({
         const plan = planProjectTemplateV2Apply({
           template,
           project: states.get(projectId) as NonNullable<ReturnType<typeof states.get>>,
-          maxEnvironments
+          limits
         });
         return plan.ok
           ? { projectId, projectName, error: null, operations: plan.operations }
@@ -514,7 +526,7 @@ export const projectTemplateV2ApplyServiceFactory = ({
     const org = await orgDAL.findById(orgId);
     if (!org) return { status: ProjectTemplateV2LinkStatus.Skipped };
     const orgPlan = await licenseService.getPlan(orgId);
-    const maxEnvironments = orgPlan.limit(PlanLimit.Environments);
+    const limits = applyLimitsOf(orgPlan);
 
     const outcome = await projectTemplateV2DAL.transaction(async (tx) => {
       const link = await projectTemplateV2DAL.lockProjectLink(projectId, tx);
@@ -552,7 +564,7 @@ export const projectTemplateV2ApplyServiceFactory = ({
       const plan = planProjectTemplateV2Apply({
         template,
         project: state as NonNullable<typeof state>,
-        maxEnvironments
+        limits
       });
       if (!plan.ok) return { status: ProjectTemplateV2LinkStatus.Failed, error: plan.reason };
 
