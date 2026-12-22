@@ -152,18 +152,22 @@ const YourAgents = ({
 }: {
   orgId: string;
   projectId: string;
-  /** What the page already loaded, shown until this has its own rows. */
+  /** What Home already loaded, shown on page 1 until this has its own rows. */
   firstPage?: TAgentVaultSessionList;
 }) => {
   const [page, setPage] = useState(1);
   const offset = (page - 1) * AGENT_ROWS;
-  const { data = firstPage } = useV4Adapter("agentVault").useSessions(orgId, projectId, {
+  const agentVault = useV4Adapter("agentVault");
+  const refreshSessions = agentVault.useRefreshSessions(orgId, projectId);
+  const { data: ownPage, error } = agentVault.useSessions(orgId, projectId, {
     scope: AgentVaultSessionScope.Mine,
     statuses: [AgentVaultSessionStatus.Active],
     limit: AGENT_ROWS,
     offset
   });
-  const totalCount = data?.totalCount ?? 0;
+  const data = ownPage ?? (page === 1 ? firstPage : undefined);
+  // Outlives a page that fails, so the way back to the others stays.
+  const totalCount = (data ?? firstPage)?.totalCount ?? 0;
   useResetPageHelper({ totalCount, offset, setPage });
   return (
     <List
@@ -185,14 +189,29 @@ const YourAgents = ({
         )
       }
       empty={
-        <EmptyState
-          ghost={false}
-          size="sm"
-          media="bare"
-          icon="cable"
-          title="None of the connected agents are yours"
-          description="Connect one to use these services from Claude, ChatGPT or another app."
-        />
+        error && !data ? (
+          <EmptyState
+            ghost={false}
+            size="sm"
+            media="bare"
+            icon="alert"
+            title="Couldn't load these agents"
+            actions={
+              <Button variant="outline" size="sm" onClick={() => refreshSessions()}>
+                Try again
+              </Button>
+            }
+          />
+        ) : (
+          <EmptyState
+            ghost={false}
+            size="sm"
+            media="bare"
+            icon="cable"
+            title="None of the connected agents are yours"
+            description="Connect one to use these services from Claude, ChatGPT or another app."
+          />
+        )
       }
     >
       {data?.sessions.slice(0, AGENT_ROWS).map((session) => (
