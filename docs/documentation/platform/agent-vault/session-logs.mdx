@@ -41,7 +41,7 @@ You can view a session's logs if you created the session or you're an admin of i
     <Step>
       Parse the decrypted bytes as JSON. Each chunk holds an array of records, and `decision` holds the [outcome](#log-contents) in lowercase. Requests for the session's services and skills have their own values, `discovery` and `skills`. Infisical shows both values as **Passthrough**:
 
-      ```json
+      ```json inline
       {
         "ts": "2026-09-16T10:31:04.221Z",
         "seq": 8412,
@@ -59,7 +59,7 @@ You can view a session's logs if you created the session or you're an admin of i
 
       If a request matched an MCP service, its record has `serviceType` set to `mcp`. If the request was a JSON `POST`, the record also has an `mcp` object with the [calls](#mcp-tool-calls) in the request:
 
-      ```json
+      ```json inline
       {
         "serviceType": "mcp",
         "mcp": {
@@ -76,7 +76,7 @@ You can view a session's logs if you created the session or you're an admin of i
 
       If a request to one of the [LLM APIs the proxy counts](#llm-usage) succeeded, the record has an `llm` object with the token counts the provider reported:
 
-      ```json
+      ```json inline
       {
         "llm": {
           "provider": "anthropic",
@@ -104,7 +104,7 @@ You can view a session's logs if you created the session or you're an admin of i
 
       If a record is for a database or SSH service, `method` is `POSTGRES`, `MYSQL`, `COCKROACHDB`, `CLICKHOUSE`, `REDIS`, or `SSH`, `path` is empty, `status` is `0`, and the record has a `native` object with what the connection did:
 
-      ```json
+      ```json inline
       {
         "method": "POSTGRES",
         "host": "analytics-db.internal",

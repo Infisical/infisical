@@ -1,13 +1,23 @@
 import { ResourceMembershipRole, ResourceType } from "@app/db/schemas";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { Grant, TPermissionRule } from "@app/domains/platform/access-control/ce/module";
-import { TResourceRoles } from "@app/domains/platform/projects/ce/module";
+import {
+  ProjectPermissionCertificateProfileActions,
+  ProjectPermissionSub,
+  TResourceRoles
+} from "@app/domains/platform/projects/ce/module";
+import { OauthScope } from "@app/lib/auth/oauth-scopes";
 
 import {
   applicationAdminPermissions,
   applicationAuditorPermissions,
+  ApplicationCertificatePermissionActions,
+  ApplicationEnrollmentPermissionActions,
   applicationOperatorPermissions,
+  ApplicationPermissionActions,
   ApplicationPermissionSet,
+  ApplicationPermissionSub,
+  ApplicationPkiSyncPermissionActions,
   projectAdminApplicationFallbackPermissions
 } from "./permissions/application-roles";
 
@@ -23,6 +33,47 @@ export class ApplicationRoles implements TResourceRoles<ApplicationPermissionSet
   ]);
 
   private readonly adminRules = projectAdminApplicationFallbackPermissions;
+
+  readonly oauthScopeRules = {
+    [OauthScope.CertificateManagerRead]: [
+      { subject: ApplicationPermissionSub.Application, actions: [ApplicationPermissionActions.Read] },
+      { subject: ApplicationPermissionSub.Certificates, actions: [ApplicationCertificatePermissionActions.Read] },
+      { subject: ApplicationPermissionSub.PkiSyncs, actions: [ApplicationPkiSyncPermissionActions.Read] }
+    ],
+    [OauthScope.CertificateManagerWrite]: [
+      {
+        subject: ApplicationPermissionSub.Application,
+        actions: [ApplicationPermissionActions.Edit, ApplicationPermissionActions.Delete]
+      },
+      {
+        subject: ApplicationPermissionSub.ApplicationEnrollment,
+        actions: [ApplicationEnrollmentPermissionActions.Edit]
+      },
+      {
+        subject: ApplicationPermissionSub.Certificates,
+        actions: [
+          ApplicationCertificatePermissionActions.Create,
+          ApplicationCertificatePermissionActions.Edit,
+          ApplicationCertificatePermissionActions.Delete,
+          ApplicationCertificatePermissionActions.RequestRevocation,
+          ApplicationCertificatePermissionActions.RequestDeletion,
+          ApplicationCertificatePermissionActions.ReadPrivateKey
+        ]
+      },
+      {
+        subject: ProjectPermissionSub.CertificateProfiles,
+        actions: [ProjectPermissionCertificateProfileActions.IssueCert]
+      },
+      {
+        subject: ApplicationPermissionSub.PkiSyncs,
+        actions: [
+          ApplicationPkiSyncPermissionActions.Create,
+          ApplicationPkiSyncPermissionActions.Delete,
+          ApplicationPkiSyncPermissionActions.SetTargetHost
+        ]
+      }
+    ]
+  };
 
   rulesFor(grant: Grant): TApplicationRule[] {
     if (grant.isCustom()) {

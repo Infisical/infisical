@@ -271,7 +271,7 @@ export const assertCrossSignedCertsAllowSubCa = async ({
   );
   if (!limitedCrossSignedCerts.length) return;
 
-  const attachedCaSubCaDepth = await certificateAuthorityDAL.findMaxSubCaDepth(attachedCaId, tx);
+  const attachedCaSubCaDepth = attachedCaId ? await certificateAuthorityDAL.findMaxSubCaDepth(attachedCaId, tx) : 0;
   const blockingCrossSignedCert = limitedCrossSignedCerts.find(
     (crossSignedCert) => crossSignedCert.depth + 1 + attachedCaSubCaDepth > (crossSignedCert.maxPathLength as number)
   );

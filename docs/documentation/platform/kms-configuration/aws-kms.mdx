@@ -33,7 +33,7 @@ Before you begin, you'll first need to choose a method of authentication with AW
 
       For the US region, the role's trust policy looks like this:
 
-      ```json
+      ```json inline
       {
         "Version": "2012-10-17",
         "Statement": [
@@ -56,7 +56,7 @@ Before you begin, you'll first need to choose a method of authentication with AW
     <Step title="Add Required Permissions for the IAM Role">
       Use the following custom policy to grant the minimum permissions required by Infisical to integrate with AWS KMS
 
-      ```json
+      ```json inline
       {
         "Version": "2012-10-17",
         "Statement": [
@@ -79,7 +79,7 @@ Before you begin, you'll first need to choose a method of authentication with AW
   </Tab>
   <Tab title="Method 2: Access Key">
       Navigate to your IAM user and add a policy to grant the following permissions:
-      ```json
+      ```json inline
       {
         "Version": "2012-10-17",
         "Statement": [

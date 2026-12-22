@@ -76,11 +76,13 @@ const filterName = ({ label, selected }: { label: string; selected: readonly str
 export const ListToolbar = ({
   search,
   onSearch,
+  pending,
   placeholder,
   filter
 }: {
   search: string;
   onSearch: (value: string) => void;
+  pending?: boolean;
   placeholder: string;
   filter?: {
     label: string;
@@ -100,6 +102,7 @@ export const ListToolbar = ({
         placeholder={placeholder}
         value={search}
         onValueChange={onSearch}
+        pending={pending}
       />
       {filter && (
         <DropdownMenu open={filter.open} onOpenChange={filter.onOpenChange}>

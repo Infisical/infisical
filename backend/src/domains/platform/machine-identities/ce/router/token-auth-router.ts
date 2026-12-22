@@ -55,9 +55,10 @@ export const registerTokenAuthRouter = async (
         .object({
           accessTokenTrustedIps: z
             .object({
-              ipAddress: z.string().trim()
+              ipAddress: z.string().trim().max(64)
             })
             .array()
+            .max(1000)
             .min(1)
             .default([{ ipAddress: "0.0.0.0/0" }, { ipAddress: "::/0" }])
             .describe(TOKEN_AUTH.ATTACH.accessTokenTrustedIps),
@@ -143,9 +144,10 @@ export const registerTokenAuthRouter = async (
         .object({
           accessTokenTrustedIps: z
             .object({
-              ipAddress: z.string().trim()
+              ipAddress: z.string().trim().max(64)
             })
             .array()
+            .max(1000)
             .min(1)
             .optional()
             .describe(TOKEN_AUTH.UPDATE.accessTokenTrustedIps),
@@ -322,7 +324,7 @@ export const registerTokenAuthRouter = async (
         identityId: z.string().describe(TOKEN_AUTH.CREATE_TOKEN.identityId)
       }),
       body: z.object({
-        name: z.string().optional().describe(TOKEN_AUTH.CREATE_TOKEN.name),
+        name: z.string().max(255).optional().describe(TOKEN_AUTH.CREATE_TOKEN.name),
         organizationSlug: slugSchema().optional().describe(TOKEN_AUTH.CREATE_TOKEN.organizationSlug)
       }),
       response: {
@@ -538,7 +540,7 @@ export const registerTokenAuthRouter = async (
         tokenId: z.string().describe(TOKEN_AUTH.UPDATE_TOKEN.tokenId)
       }),
       body: z.object({
-        name: z.string().optional().describe(TOKEN_AUTH.UPDATE_TOKEN.name)
+        name: z.string().max(255).optional().describe(TOKEN_AUTH.UPDATE_TOKEN.name)
       }),
       response: {
         200: z.object({

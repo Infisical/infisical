@@ -161,6 +161,22 @@ describe("OAuth delegated token scope enforcement", async () => {
     expect(res.statusCode).toBe(200);
   });
 
+  // An issued certificate or a read private key keeps authenticating after the OAuth application is revoked, so these
+  // routes stay first-party. Certificate Manager's MCP tools reach the same services only through a consented MCP token.
+  test.each([
+    { name: "requesting a certificate", method: "POST" as const, url: "/api/v1/cert-manager/certificates", body: { profileId: "00000000-0000-4000-8000-000000000000", attributes: { commonName: "oauth.example.com", ttl: "1d" } } },
+    { name: "renewing a certificate", method: "POST" as const, url: "/api/v1/cert-manager/certificates/00000000-0000-4000-8000-000000000000/renew", body: {} },
+    { name: "reading a certificate's private key", method: "GET" as const, url: "/api/v1/cert-manager/certificates/00000000-0000-4000-8000-000000000000/private-key", body: undefined }
+  ])("a fully delegated token is refused for $name", async ({ method, url, body }) => {
+    const res = await testServer.inject({
+      method,
+      url,
+      headers: { authorization: `Bearer ${signDelegatedToken({ delegation: OauthDelegationMode.Full })}` },
+      ...(body && { body })
+    });
+    expect(res.statusCode, res.payload).toBe(403);
+  });
+
   const validate = async (token: string) =>
     testServer.inject({
       method: "GET",

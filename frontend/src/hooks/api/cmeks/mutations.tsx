@@ -8,18 +8,26 @@ import {
   TCmekBulkExportPrivateKeysResponse,
   TCmekBulkImportKeysDTO,
   TCmekBulkImportKeysResponse,
+  TCmekDecapsulate,
+  TCmekDecapsulateResponse,
   TCmekDecrypt,
   TCmekDecryptResponse,
+  TCmekEncapsulate,
+  TCmekEncapsulateResponse,
   TCmekEncrypt,
   TCmekEncryptResponse,
   TCmekGenerateMac,
   TCmekGenerateMacResponse,
   TCmekSign,
   TCmekSignResponse,
+  TCmekUnwrapKey,
+  TCmekUnwrapKeyResponse,
   TCmekVerify,
   TCmekVerifyMac,
   TCmekVerifyMacResponse,
   TCmekVerifyResponse,
+  TCmekWrapKey,
+  TCmekWrapKeyResponse,
   TCreateCmek,
   TDeleteCmek,
   TRotateCmek,
@@ -184,6 +192,59 @@ export const useCmekVerifyMac = () => {
       );
 
       return res.data;
+    }
+  });
+};
+
+export const useCmekEncapsulate = () => {
+  return useMutation({
+    mutationFn: async ({ keyId }: TCmekEncapsulate) => {
+      const { data } = await apiRequest.post<TCmekEncapsulateResponse>(
+        `/api/v1/kms/keys/${keyId}/encapsulate`
+      );
+
+      return data;
+    }
+  });
+};
+
+export const useCmekDecapsulate = () => {
+  return useMutation({
+    mutationFn: async ({ keyId, ciphertext }: TCmekDecapsulate) => {
+      const { data } = await apiRequest.post<TCmekDecapsulateResponse>(
+        `/api/v1/kms/keys/${keyId}/decapsulate`,
+        { ciphertext }
+      );
+
+      return data;
+    }
+  });
+};
+
+export const useCmekWrapKey = () => {
+  return useMutation({
+    mutationFn: async ({ keyId, plaintext, isBase64Encoded }: TCmekWrapKey) => {
+      const { data } = await apiRequest.post<TCmekWrapKeyResponse>(
+        `/api/v1/kms/keys/${keyId}/wrap-key`,
+        {
+          plaintext: isBase64Encoded ? plaintext : encodeBase64(Buffer.from(plaintext))
+        }
+      );
+
+      return data;
+    }
+  });
+};
+
+export const useCmekUnwrapKey = () => {
+  return useMutation({
+    mutationFn: async ({ keyId, wrappedKey }: TCmekUnwrapKey) => {
+      const { data } = await apiRequest.post<TCmekUnwrapKeyResponse>(
+        `/api/v1/kms/keys/${keyId}/unwrap-key`,
+        { wrappedKey }
+      );
+
+      return data;
     }
   });
 };

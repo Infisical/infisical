@@ -62,6 +62,32 @@ export class ClientSecretStore implements TClientSecretStore {
     }
   }
 
+  async countLive({ universalAuthId }: { universalAuthId: string }, options?: TReadOptions): Promise<number> {
+    try {
+      const db = this.connection.reader(options);
+      const T = TableName.IdentityUaClientSecret;
+      const row = (await db(T)
+        .where({ identityUAId: universalAuthId, isClientSecretRevoked: false })
+        .whereNot((qb) => {
+          void qb
+            .where("clientSecretNumUsesLimit", ">", 0)
+            .andWhere("clientSecretNumUses", ">=", db.ref("clientSecretNumUsesLimit").withSchema(T));
+        })
+        .whereNot((qb) => {
+          void qb
+            .where("clientSecretTTL", ">", 0)
+            .andWhereRaw(`"${T}"."createdAt" + make_interval(secs => LEAST("${T}"."clientSecretTTL", ?)) < NOW()`, [
+              MAX_CLIENT_SECRET_TTL_SECONDS
+            ]);
+        })
+        .count("id as count")
+        .first()) as { count?: string | number } | undefined;
+      return Number(row?.count ?? 0);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "CountLiveIdentityUaClientSecrets" });
+    }
+  }
+
   async update(clientSecret: ClientSecret): Promise<ClientSecret | null> {
     const { id, isClientSecretRevoked } = clientSecret.toJSON();
     try {

@@ -53,7 +53,7 @@ my $client = Infisical::SDK->new( site_url => '<your-instance-url>' );
 
 Log in with the client ID and client secret of the machine identity's [Universal Auth](/documentation/platform/identities/universal-auth) method. After the client logs in, it sends the access token it got with every request.
 
-```perl
+```perl inline
 $client->auth->universal_auth->login(
     client_id     => '<client-id>',
     client_secret => '<client-secret>',
@@ -79,7 +79,7 @@ $client->auth->universal_auth->login(
 <ResponseField name="client" type="Infisical::SDK">
   The client, so you can create the client and log in with one statement:
 
-  ```perl
+  ```perl inline
   my $client = Infisical::SDK->new->auth->universal_auth->login;
   ```
 </ResponseField>

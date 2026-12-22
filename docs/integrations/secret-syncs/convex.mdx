@@ -8,6 +8,7 @@ description: "Learn how to configure a Convex sync for Infisical."
 import CreatePersonalAccessToken from "/snippets/app-connections/convex/create-personal-access-token.mdx";
 import ConnectionFormFields from "/snippets/app-connections/convex/form-fields.mdx";
 import SyncDeletionAgentNote from "/snippets/integrations/secret-syncs/deletion-agent-note.mdx";
+import { Tip } from "/snippets/Tip.jsx";
 
 <SyncDeletionAgentNote />
 
@@ -134,11 +135,11 @@ Infisical authenticates to Convex with a personal access token that can list dep
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
     <Card title="Convex" icon="plug" href="/integrations/app-connections/convex">
         Create a Convex connection at the organization level to share it across projects.
     </Card>
     <Card title="Overview" icon="refresh-cw" href="/integrations/secret-syncs/overview">
         See every destination you can sync secrets to.
     </Card>
-</CardGroup>
+</Columns>

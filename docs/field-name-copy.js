@@ -1,5 +1,5 @@
 (() => {
-  const fieldSelector = '[data-component-part="field-name"]';
+  const fieldSelector = '[data-component-item="field-name"]';
   const resetTimers = new WeakMap();
 
   document.addEventListener(

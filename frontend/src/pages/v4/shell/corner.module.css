@@ -4,6 +4,7 @@
   gap: var(--cipher-space-8);
   padding: var(--cipher-space-6) var(--cipher-space-8) var(--cipher-space-12);
   border: var(--cipher-size-control-border) solid var(--cipher-line-soft);
+  border-radius: var(--cipher-radius-surface);
   background: var(--cipher-surface);
   font-family: var(--cipher-type-small-font-family);
   font-size: var(--cipher-type-small-font-size);

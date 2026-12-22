@@ -3,7 +3,13 @@ import mysql from "mysql2/promise";
 import { logger } from "@app/lib/logger";
 
 import { type OneShotOptions } from "../pam-data-explorer-session-handler";
-import { getSchemasQuery, getTablesQuery } from "./pam-mysql-data-explorer-metadata";
+import { type TSchemaColumn, type TTableRef } from "../pam-data-explorer-ws-types";
+import {
+  getColumnsForTablesQuery,
+  getSchemasQuery,
+  getTableListQuery,
+  getTablesQuery
+} from "./pam-mysql-data-explorer-metadata";
 
 const buildConnection = async ({ relayPort, username, database }: OneShotOptions): Promise<mysql.Connection> => {
   const conn = await mysql.createConnection({
@@ -48,6 +54,24 @@ export const fetchTablesOneShot = (
     const query = getTablesQuery(schema);
     const [rows] = await conn.execute<mysql.RowDataPacket[]>(query.sql, query.values);
     return rows as { name: string; tableType: string }[];
+  });
+
+export const fetchTableListOneShot = (opts: OneShotOptions, schema: string, limit: number): Promise<TTableRef[]> =>
+  withConnection(opts, async (conn) => {
+    const query = getTableListQuery(schema, limit);
+    const [rows] = await conn.execute<mysql.RowDataPacket[]>(query.sql, query.values);
+    return rows as TTableRef[];
+  });
+
+export const fetchColumnsForTablesOneShot = (
+  opts: OneShotOptions,
+  tables: TTableRef[],
+  limit: number
+): Promise<TSchemaColumn[]> =>
+  withConnection(opts, async (conn) => {
+    const query = getColumnsForTablesQuery(tables, limit);
+    const [rows] = await conn.execute<mysql.RowDataPacket[]>(query.sql, query.values);
+    return rows as TSchemaColumn[];
   });
 
 export const verifyReachabilityOneShot = (opts: OneShotOptions): Promise<void> =>

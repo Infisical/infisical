@@ -4,6 +4,8 @@ sidebarTitle: "Kubernetes"
 description: "Learn how to dynamically generate Kubernetes service account tokens."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 The Infisical Kubernetes dynamic secret allows you to generate short-lived service account tokens on demand.
 
 ## Overview
@@ -96,7 +98,7 @@ This feature is ideal for scenarios where you need to:
               namespace: default
             ```
 
-            ```bash
+            ```bash inline
             kubectl apply -f infisical-service-account.yaml
             ```
 
@@ -129,7 +131,7 @@ This feature is ideal for scenarios where you need to:
                 namespace: default
             ```
 
-            ```bash
+            ```bash inline
             kubectl apply -f rbac.yaml
             ```
 
@@ -144,7 +146,7 @@ This feature is ideal for scenarios where you need to:
                 kubernetes.io/service-account.name: "infisical-token-requester"
             ```
 
-            ```bash
+            ```bash inline
             kubectl apply -f service-account-token.yaml
             kubectl patch serviceaccount infisical-token-requester -p '{"secrets": [{"name": "infisical-token-requester-token"}]}' -n default
             kubectl get secret infisical-token-requester-token -n default -o=jsonpath='{.data.token}' | base64 --decode
@@ -199,7 +201,7 @@ This feature is ideal for scenarios where you need to:
                 namespace: infisical
             ```
 
-            ```bash
+            ```bash inline
             kubectl apply -f rbac.yaml
             ```
           </Accordion>
@@ -265,7 +267,7 @@ This feature is ideal for scenarios where you need to:
                 kubernetes.io/service-account.name: "infisical-token-requester"
             ```
 
-            ```bash
+            ```bash inline
             kubectl apply -f service-account.yaml
             ```
 
@@ -319,7 +321,7 @@ This feature is ideal for scenarios where you need to:
                 namespace: default
             ```
 
-            ```bash
+            ```bash inline
             kubectl apply -f rbac.yaml
             ```
           </Accordion>
@@ -393,7 +395,7 @@ This feature is ideal for scenarios where you need to:
                 namespace: infisical
             ```
 
-            ```bash
+            ```bash inline
             kubectl apply -f rbac.yaml
             ```
           </Accordion>

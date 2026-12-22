@@ -63,8 +63,8 @@ export const registerExternalKmsRouter = async (server: FastifyZodProvider) => {
     schema: {
       operationId: "createExternalKms",
       body: z.object({
-        name: z.string().min(1).trim().toLowerCase(),
-        description: z.string().trim().optional(),
+        name: z.string().min(1).trim().max(32).toLowerCase(),
+        description: z.string().trim().max(255).optional(),
         provider: ExternalKmsInputSchema
       }),
       response: {
@@ -112,8 +112,8 @@ export const registerExternalKmsRouter = async (server: FastifyZodProvider) => {
         id: z.string().trim().min(1)
       }),
       body: z.object({
-        name: z.string().min(1).trim().toLowerCase().optional(),
-        description: z.string().trim().optional(),
+        name: z.string().min(1).trim().max(32).toLowerCase().optional(),
+        description: z.string().trim().max(255).optional(),
         provider: ExternalKmsInputUpdateSchema
       }),
       response: {

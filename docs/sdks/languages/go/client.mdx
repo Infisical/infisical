@@ -95,7 +95,7 @@ If a method's identity ID or other argument is an empty string, the SDK reads it
 
 ### Universal Auth
 
-```go
+```go inline
 _, err := client.Auth().UniversalAuthLogin("<client-id>", "<client-secret>")
 ```
 
@@ -113,7 +113,7 @@ _, err := client.Auth().UniversalAuthLogin("<client-id>", "<client-secret>")
 
 If your application runs on AWS, it can log in through [AWS Auth](/documentation/platform/identities/aws-auth) with the AWS credentials it already has:
 
-```go
+```go inline
 _, err := client.Auth().AwsIamAuthLogin("<machine-identity-id>")
 ```
 
@@ -132,13 +132,13 @@ The SDK gets the details it needs from the AWS environment:
 
 If your application runs on Azure, it can log in through [Azure Auth](/documentation/platform/identities/azure-auth) with the managed identity of its virtual machine or service:
 
-```go
+```go inline
 _, err := client.Auth().AzureAuthLogin("<machine-identity-id>", "")
 ```
 
 To use a user-assigned managed identity, pass its client ID first:
 
-```go
+```go inline
 _, err := client.Auth().WithAzureClientID("<managed-identity-client-id>").AzureAuthLogin("<machine-identity-id>", "")
 ```
 
@@ -158,13 +158,13 @@ _, err := client.Auth().WithAzureClientID("<managed-identity-client-id>").AzureA
 
 If your application runs on Google Cloud, it can log in through [GCP Auth](/documentation/platform/identities/gcp-auth) with an ID token from the GCP metadata server:
 
-```go
+```go inline
 _, err := client.Auth().GcpIdTokenAuthLogin("<machine-identity-id>")
 ```
 
 To get the ID token some other way, pass a function that returns it:
 
-```go
+```go inline
 _, err := client.Auth().GcpIdTokenAuthLogin(
 	"<machine-identity-id>",
 	infisical.WithGcpIdTokenFunc(func(ctx context.Context, audience string) (string, error) {
@@ -187,7 +187,7 @@ _, err := client.Auth().GcpIdTokenAuthLogin(
 
 To log in through [GCP Auth](/documentation/platform/identities/gcp-auth) with a service account key file:
 
-```go
+```go inline
 _, err := client.Auth().GcpIamAuthLogin("<machine-identity-id>", "<service-account-key-file-path>")
 ```
 
@@ -205,7 +205,7 @@ _, err := client.Auth().GcpIamAuthLogin("<machine-identity-id>", "<service-accou
 
 If your application runs in a Kubernetes pod, it can log in through [Kubernetes Auth](/documentation/platform/identities/kubernetes-auth) with the pod's service account token:
 
-```go
+```go inline
 _, err := client.Auth().KubernetesAuthLogin("<machine-identity-id>", "")
 ```
 
@@ -221,7 +221,7 @@ _, err := client.Auth().KubernetesAuthLogin("<machine-identity-id>", "")
 
 If your code already holds the service account token, pass the token itself:
 
-```go
+```go inline
 _, err := client.Auth().KubernetesRawServiceAccountTokenLogin("<machine-identity-id>", "<service-account-token>")
 ```
 
@@ -229,7 +229,7 @@ _, err := client.Auth().KubernetesRawServiceAccountTokenLogin("<machine-identity
 
 If your identity provider issues OIDC tokens to your application, such as Okta or Auth0, the application can log in through [OIDC Auth](/documentation/platform/identities/oidc-auth/general):
 
-```go
+```go inline
 _, err := client.Auth().OidcAuthLogin("<machine-identity-id>", "<oidc-token>")
 ```
 
@@ -247,7 +247,7 @@ _, err := client.Auth().OidcAuthLogin("<machine-identity-id>", "<oidc-token>")
 
 To log in through [JWT Auth](/documentation/platform/identities/jwt-auth) with a JWT that your own issuer signed:
 
-```go
+```go inline
 _, err := client.Auth().JwtAuthLogin("<machine-identity-id>", "<jwt>")
 ```
 
@@ -265,7 +265,7 @@ _, err := client.Auth().JwtAuthLogin("<machine-identity-id>", "<jwt>")
 
 To log in with an LDAP username and password through [LDAP Auth](/documentation/platform/identities/ldap-auth/general):
 
-```go
+```go inline
 _, err := client.Auth().LdapAuthLogin("<machine-identity-id>", "<ldap-username>", os.Getenv("LDAP_PASSWORD"))
 ```
 
@@ -287,7 +287,7 @@ _, err := client.Auth().LdapAuthLogin("<machine-identity-id>", "<ldap-username>"
 
 If your application runs on Oracle Cloud Infrastructure, it can log in through [OCI Auth](/documentation/platform/identities/oci-auth) with an OCI API key:
 
-```go
+```go inline
 _, err := client.Auth().OciAuthLogin(infisical.OciAuthLoginOptions{
 	IdentityID:  "<machine-identity-id>",
 	UserID:      "<user-ocid>",
@@ -330,7 +330,7 @@ _, err := client.Auth().OciAuthLogin(infisical.OciAuthLoginOptions{
 
 If your application gets an access token some other way, such as from the [Infisical Agent](/integrations/platforms/infisical-agent), give the token to the client:
 
-```go
+```go inline
 client.Auth().SetAccessToken("<access-token>")
 ```
 
@@ -346,7 +346,7 @@ To read the token that the client uses, call `client.Auth().GetAccessToken()`.
 
 If the machine identity belongs to the root organization, it can log in to one of its [sub-organizations](/documentation/platform/sub-organizations) that it has access to. Pass the sub-organization's slug before you call a `Login` method:
 
-```go
+```go inline
 _, err := client.Auth().WithOrganizationSlug("<sub-organization-slug>").UniversalAuthLogin("<client-id>", "<client-secret>")
 ```
 
@@ -358,7 +358,7 @@ After a `Login` method succeeds, the client keeps its access token valid on its 
 
 The renewal runs in the background until the context you passed to `NewInfisicalClient` is canceled. If your application creates clients often, cancel each client's context when you're done with it:
 
-```go
+```go inline
 ctx, cancel := context.WithCancel(context.Background())
 defer cancel()
 

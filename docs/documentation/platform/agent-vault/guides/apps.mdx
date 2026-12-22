@@ -56,7 +56,7 @@ At the end of each app's steps, the app opens Infisical in your browser, where y
   <Tab title="Claude Code">
     Add the server with the MCP URL you copied, then run `/mcp` in Claude Code, select `agent-vault`, and sign in:
 
-    ```bash
+    ```bash inline
     claude mcp add --transport http agent-vault <mcp-url>
     ```
 
@@ -83,7 +83,7 @@ At the end of each app's steps, the app opens Infisical in your browser, where y
   <Tab title="VS Code">
     Run **MCP: Add Server** from the Command Palette, select **HTTP**, and paste the MCP URL. Or add the server to `.vscode/mcp.json`:
 
-    ```json
+    ```json inline
     {
       "servers": {
         "agent-vault": { "type": "http", "url": "<mcp-url>" }
@@ -96,7 +96,7 @@ At the end of each app's steps, the app opens Infisical in your browser, where y
   <Tab title="Codex">
     Add the server with the MCP URL you copied, then sign in:
 
-    ```bash
+    ```bash inline
     codex mcp add agent-vault --url <mcp-url>
     codex mcp login agent-vault
     ```
@@ -153,7 +153,7 @@ Ask the app to use one of the services, such as listing your Linear issues. Each
   <Step>
     Select **Create**, then run one of the start commands from the dialog on the machine that will serve the public URL. For example:
 
-    ```bash
+    ```bash inline
     INFISICAL_AGENT_VAULT_MCP_GATEWAY_TOKEN=<mcp-gateway-token> \
     infisical agent-vault mcp-gateway \
       --domain <your-instance-url> \
@@ -197,13 +197,13 @@ Apps connect to the public URL from their vendor's servers, such as Anthropic's 
 
 To check that the public URL reaches the MCP gateway, request its sign-in details:
 
-```bash
+```bash inline
 curl https://mcp.acme.com/.well-known/oauth-protected-resource/mcp
 ```
 
 The response names the MCP URL and your Infisical instance:
 
-```json
+```json inline
 {
   "authorization_servers": ["https://app.infisical.com/api/v1/agent-vault/mcp/oauth"],
   "bearer_methods_supported": ["header"],
@@ -267,11 +267,11 @@ The response names the MCP URL and your Infisical instance:
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="MCP gateways" icon="plug" href="/documentation/platform/agent-vault/mcp-gateways">
     Turn the managed MCP gateway off, run your own, and check the services that apps can use.
   </Card>
   <Card title="Session logs" icon="scroll-text" href="/documentation/platform/agent-vault/session-logs">
     Review every tool call an app made.
   </Card>
-</CardGroup>
+</Columns>

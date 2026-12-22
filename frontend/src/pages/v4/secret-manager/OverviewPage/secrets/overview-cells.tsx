@@ -55,6 +55,7 @@ export type RowContext = {
   onAction: (action: RowAction) => void;
   pending?: Record<string, PendingType>;
   inReview?: string[];
+  importRequests?: Record<string, { count: number; href: string }>;
   renamedFrom?: Record<string, string>;
   selectionDisabled?: boolean;
   onSavePending?: (id: string) => void;

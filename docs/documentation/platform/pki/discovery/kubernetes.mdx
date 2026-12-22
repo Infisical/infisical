@@ -54,7 +54,7 @@ The service account that the connection authenticates as needs two permissions:
         namespace: <service-account-namespace>
     ```
 
-    ```bash
+    ```bash inline
     kubectl apply -f infisical-certificate-discovery.yaml
     ```
   </Tab>
@@ -111,7 +111,7 @@ The service account that the connection authenticates as needs two permissions:
         namespace: <service-account-namespace>
     ```
 
-    ```bash
+    ```bash inline
     kubectl apply -f infisical-certificate-discovery.yaml
     ```
   </Tab>
@@ -218,11 +218,11 @@ Infisical records each removal in the Certificate Manager [audit logs](/document
 
 ## What's next?
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Discovery overview" icon="radar" href="/documentation/platform/pki/discovery/overview">
     Learn how installations and certificate matching work.
   </Card>
   <Card title="Kubernetes connection" icon="plug" href="/integrations/app-connections/kubernetes">
     Connect Infisical to a cluster with a gateway or a service account token.
   </Card>
-</CardGroup>
+</Columns>

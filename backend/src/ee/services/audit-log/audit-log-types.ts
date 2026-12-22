@@ -1,3 +1,5 @@
+import type { Readable } from "node:stream";
+
 import {
   AuditLogActor,
   EventType,
@@ -36,6 +38,7 @@ import { TActorInput } from "@app/lib/types";
 
 import type { TAuditLogMatchCount } from "./audit-log-count-fns";
 import type { AuditLogEventClass } from "./audit-log-event-classes";
+import type { AuditLogExportFormat } from "./audit-log-export-fns";
 
 export type TAuditLogReadFilter = {
   userAgentType?: UserAgentType;
@@ -63,6 +66,47 @@ export type TListProjectAuditLogDTO = {
 export type TCountProjectAuditLogDTO = {
   filter: TAuditLogReadFilter;
 } & TActorInput;
+
+export type TAuditLogRow = {
+  id: string;
+  orgId?: string | null;
+  projectId?: string | null;
+  projectName?: string | null;
+  ipAddress?: string | null;
+  userAgent?: string | null;
+  userAgentType?: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+  expiresAt?: Date | null;
+  event: {
+    type: string;
+    class: AuditLogEventClass;
+    metadata: unknown;
+  };
+  actor: {
+    type: string;
+    metadata: unknown;
+  };
+};
+
+export type TExportProjectAuditLogDTO = {
+  filter: TAuditLogReadFilter;
+  format: AuditLogExportFormat;
+  signal?: AbortSignal;
+} & TActorInput;
+
+export type TAuditLogBatchCursor = {
+  createdAt: string;
+  id: string;
+};
+
+export type TAuditLogExportResult = {
+  stream: Readable;
+  contentType: string;
+  filename: string;
+  exportedCount: number;
+  truncated: boolean;
+};
 
 export type TCreateAuditLogDTO = {
   event: Event;
@@ -129,29 +173,8 @@ export type TAuditLogServiceFactory = {
   createCollapsedAuditLog: (data: TCreateCollapsedAuditLogDTO) => Promise<void>;
   recordPermissionDenied: (data: TRecordPermissionDeniedDTO) => Promise<void>;
   countAuditLogs: (arg: TCountProjectAuditLogDTO) => Promise<TAuditLogMatchCount>;
-  listAuditLogs: (arg: TListProjectAuditLogDTO) => Promise<
-    {
-      event: {
-        type: string;
-        class: AuditLogEventClass;
-        metadata: unknown;
-      };
-      actor: {
-        type: string;
-        metadata: unknown;
-      };
-      id: string;
-      createdAt: Date;
-      updatedAt: Date;
-      orgId?: string | null | undefined;
-      userAgent?: string | null | undefined;
-      expiresAt?: Date | null | undefined;
-      ipAddress?: string | null | undefined;
-      userAgentType?: string | null | undefined;
-      projectId?: string | null | undefined;
-      projectName?: string | null | undefined;
-    }[]
-  >;
+  exportAuditLogs: (arg: TExportProjectAuditLogDTO) => Promise<TAuditLogExportResult>;
+  listAuditLogs: (arg: TListProjectAuditLogDTO) => Promise<TAuditLogRow[]>;
   getAuditLogPostgresStorageStatus: (arg: TActorInput) => Promise<{
     clickHouseConfigured: boolean;
     auditLogGenerationDisabled: boolean;

@@ -8,6 +8,7 @@ import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import type { TPamAccountListItem, TPamAccountTypeMetadata } from "@app/hooks/api/pam";
 import { useDebounce } from "@app/hooks/useDebounce";
 
+import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
 import { AccessState, AccountMenu, AccountName, type useAccountOverlays } from "./account-rows";
 
@@ -35,6 +36,7 @@ export const AccountList = ({
   label,
   accounts,
   loading,
+  placeholder,
   filters,
   showFolder = false,
   overlays,
@@ -45,6 +47,7 @@ export const AccountList = ({
   label: string;
   accounts: TPamAccountListItem[];
   loading: boolean;
+  placeholder?: boolean;
   filters: ReturnType<typeof useAccountFilters>;
   showFolder?: boolean;
   overlays: ReturnType<typeof useAccountOverlays>;
@@ -52,6 +55,7 @@ export const AccountList = ({
   emptyDescription?: string;
   emptyAction?: ReactNode;
 }) => {
+  const searchPending = useSearchPending(filters.search ?? "", placeholder);
   const { data: accountTypes = [] } = useV4Adapter("pam").useAccountTypes();
   const typeMap = useMemo(
     () => new Map<string, TPamAccountTypeMetadata>(accountTypes.map((meta) => [meta.type, meta])),
@@ -106,6 +110,9 @@ export const AccountList = ({
             placeholder="Search accounts..."
             slashShortcut
             value={filters.searchInput}
+            pending={searchPending.search}
+            onClear={() => filters.setSearchInput("")}
+            clearLabel="Clear search"
             onChange={(event) => filters.setSearchInput(event.target.value)}
           />
         }
@@ -115,6 +122,7 @@ export const AccountList = ({
         rows={accounts}
         columns={columns}
         loading={loading}
+        refreshing={searchPending.results}
         loadingRows={5}
         getRowId={(account) => account.id}
         rowLabel={(account) => account.name}

@@ -5,6 +5,7 @@ import {
   TAgentVaultReach
 } from "@app/domains/agent-vault/agent-vault/ce/module";
 import { BlockScope, TBlocklistService } from "@app/domains/domains";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -1049,6 +1050,19 @@ export const agentVaultProxyServiceFactory = ({
       });
     }
 
+    // A session is not an access token, so the token check never sees it. Read from the primary, as that check does,
+    // so a disable stops the identity's sessions at once; enabling it lets them resolve again. The actor context
+    // below reuses this read.
+    const ownerIdentity =
+      actor.type === ActorType.IDENTITY
+        ? ((await machineIdentityService.findById(actor.id, { readFrom: ReadFrom.Primary })) ?? null)
+        : undefined;
+    if (ownerIdentity?.isDisabled) {
+      throw new UnauthorizedError({
+        message: "The machine identity this session belongs to is disabled. Ask an admin to enable it."
+      });
+    }
+
     // The role is re-derived here, never trusted from mint, and it has to be a live role: a time-limited one
     // leaves its row behind when it lapses. No sign-in method here (the session row stores none), so the org's
     // sign-in policy isn't applied.
@@ -1058,7 +1072,7 @@ export const agentVaultProxyServiceFactory = ({
     try {
       const actorCtx = await agentVaultActorContext(
         { actorContextService, userDAL, machineIdentityService },
-        { actor, orgId }
+        { actor, orgId, identity: ownerIdentity }
       );
       const { permission, accessBundleIds, grantedServiceIds, grantedSkillIds } =
         await accessBundlePermissionService.getAccessBundlePermission({

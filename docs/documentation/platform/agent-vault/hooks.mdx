@@ -65,7 +65,7 @@ In Infisical, you create a hook while you add or edit the service it should chec
   <Tab title="Through the API">
     Call the [Create hook](/api-reference/endpoints/agent-vault-hooks/create) endpoint with your Agent Vault [project ID](/documentation/platform/agent-vault/projects#find-the-project-id):
 
-    ```bash
+    ```bash inline
     curl -X POST https://app.infisical.com/api/v1/agent-vault/hooks \
       -H "Authorization: Bearer <access-token>" \
       -H "Content-Type: application/json" \
@@ -85,7 +85,7 @@ In Infisical, you create a hook while you add or edit the service it should chec
 
 The proxy signs every request to your server with the hook's signing secret, so your server can check that the request came from your proxy. The secret must be 32 to 512 characters long. It can use letters, numbers, and symbols, but no spaces. To generate a secret:
 
-```bash
+```bash inline
 openssl rand -hex 32
 ```
 
@@ -148,7 +148,7 @@ You pick a service's hook on the service itself. Each proxy applies the change a
   <Tab title="Through the API">
     Send the hook's name and any narrowing in `hook` when you call the [Create service](/api-reference/endpoints/agent-vault-services/create) or [Update service](/api-reference/endpoints/agent-vault-services/update) endpoint:
 
-    ```bash
+    ```bash inline
     curl -X PATCH https://app.infisical.com/api/v1/agent-vault/services/<service-id> \
       -H "Authorization: Bearer <access-token>" \
       -H "Content-Type: application/json" \
@@ -174,7 +174,7 @@ Without narrowing, the proxy asks the hook about every request to the service. T
 
 An [inline service](/documentation/platform/agent-vault/inline-services) can use a saved hook too. Name the hook in the inline service's `hook` field, with the same narrowing as a service in the project:
 
-```json
+```json inline
 {
   "type": "http",
   "name": "stripe",
@@ -269,7 +269,7 @@ func main() {
 
 Each request has these headers:
 
-```text
+```text inline
 Content-Type: application/json
 User-Agent: infisical-agent-vault-proxy/<version>
 webhook-id: <unique ID of this check>
@@ -559,7 +559,7 @@ Here's a reference for each of the body's fields:
 
 Answer with a `2xx` status and a JSON body, for both decisions:
 
-```json
+```json inline
 { "decision": "deny", "message": "Refunds need approval from the on-call engineer.", "reason": "refund over the limit" }
 ```
 
@@ -638,7 +638,7 @@ The proxy delivers the message differently for each service type:
 
 For an HTTP denial, the response looks like the proxy's other [refusals](/documentation/platform/agent-vault/proxies#responses-from-the-proxy):
 
-```text
+```text inline
 HTTP/1.1 403 Forbidden
 Content-Type: application/json
 X-Agent-Vault-Decision: blocked

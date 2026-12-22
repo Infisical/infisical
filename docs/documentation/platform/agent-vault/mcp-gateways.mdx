@@ -116,7 +116,7 @@ Members add `<public URL>/mcp`, such as `https://mcp.acme.com/mcp`, to their app
 
 Start the MCP gateway with [`infisical agent-vault mcp-gateway`](/cli/reference#agent-vault-mcp-gateway) and its token:
 
-```bash
+```bash inline
 INFISICAL_AGENT_VAULT_MCP_GATEWAY_TOKEN=<mcp-gateway-token> \
 infisical agent-vault mcp-gateway \
   --domain <your-instance-url> \
@@ -186,7 +186,7 @@ You can choose which apps can connect only in the new UI. To switch, go to **Per
   <Tab title="API">
     Call the [Update allowed apps](/api-reference/endpoints/agent-vault-settings/update-allowed-apps) endpoint with only the apps you want to change. Name each app by its key: `claude`, `claude-code`, `chatgpt`, `codex`, or `vscode`. Set `allowOtherApps` to turn **Other apps** on or off.
 
-    ```bash
+    ```bash inline
     curl -X PATCH "https://app.infisical.com/api/v1/agent-vault/settings/allowed-apps?projectId=<project-id>" \
       -H "Authorization: Bearer <access-token>" \
       -H "Content-Type: application/json" \

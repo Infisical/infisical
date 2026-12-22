@@ -32,24 +32,26 @@ const identityMembershipRoleSchema = z.object({
 const rolesBodySchema = (
   docs: Record<"role" | "isTemporary" | "temporaryMode" | "temporaryRange" | "temporaryAccessStartTime", string>
 ) =>
-  z.array(
-    z.union([
-      z.object({
-        role: z.string().describe(docs.role),
-        isTemporary: z.literal(false).default(false).describe(docs.isTemporary)
-      }),
-      z.object({
-        role: z.string().describe(docs.role),
-        isTemporary: z.literal(true).describe(docs.isTemporary),
-        temporaryMode: z.nativeEnum(TemporaryPermissionMode).describe(docs.temporaryMode),
-        temporaryRange: z
-          .string()
-          .refine((val) => ms(val) > 0, "Temporary range must be a positive number")
-          .describe(docs.temporaryRange),
-        temporaryAccessStartTime: z.string().datetime().describe(docs.temporaryAccessStartTime)
-      })
-    ])
-  );
+  z
+    .array(
+      z.union([
+        z.object({
+          role: z.string().max(255).describe(docs.role),
+          isTemporary: z.literal(false).default(false).describe(docs.isTemporary)
+        }),
+        z.object({
+          role: z.string().max(255).describe(docs.role),
+          isTemporary: z.literal(true).describe(docs.isTemporary),
+          temporaryMode: z.nativeEnum(TemporaryPermissionMode).describe(docs.temporaryMode),
+          temporaryRange: z
+            .string()
+            .refine((val) => ms(val) > 0, "Temporary range must be a positive number")
+            .describe(docs.temporaryRange),
+          temporaryAccessStartTime: z.string().datetime().describe(docs.temporaryAccessStartTime)
+        })
+      ])
+    )
+    .max(50);
 
 // Mounted at /api/v1/projects/:projectId/memberships. Removal (DELETE) stays in the legacy router, which runs its
 // cleanup across domains; so do the permission audit and folder access routes.
@@ -241,7 +243,8 @@ export const registerProjectIdentityMembershipRouter = async (
                 name: true,
                 id: true,
                 orgId: true,
-                projectId: true
+                projectId: true,
+                isDisabled: true
               }).extend({
                 authMethods: z.array(z.string()),
                 activeLockoutAuthMethods: z.array(z.string())
@@ -301,7 +304,8 @@ export const registerProjectIdentityMembershipRouter = async (
               id: true,
               orgId: true,
               projectId: true,
-              hasDeleteProtection: true
+              hasDeleteProtection: true,
+              isDisabled: true
             }).extend({
               hasDeleteProtection: z
                 .boolean()
