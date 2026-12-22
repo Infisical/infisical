@@ -77,6 +77,10 @@ If you revoke a certificate in AWS Private CA, ACM still reports it as issued. T
 
 A scan reads at most 20,000 certificates in one region of one account. If a region holds more, the scan imports the first 20,000, notes that it stopped, and removes no installations in that region.
 
+### Time limit
+
+A scan stops reading from ACM 16 hours after it starts. It notes each region it didn't finish and removes no installations there. If a job reaches the limit, split its connections or regions across several jobs.
+
 ## Installations
 
 A certificate gets one [installation](/documentation/platform/pki/discovery/overview#installations) for its entry in ACM, plus one for each AWS resource that uses it. For example, if a load balancer and a CloudFront distribution both use the certificate for `api.acme.com`, the certificate has three installations:
@@ -160,6 +164,8 @@ If the scan can't read a region of an account, it skips that region and continue
 - The connection doesn't have the [IAM permissions](#iam-permissions) in that region
 - AWS limited requests, and the region still couldn't be read after several retries
 - Infisical couldn't reach ACM in that region
+- AWS rejected the connection's credentials during the scan, such as when someone rotated its access key (update the connection with the new key)
+- The scan reached its [time limit](#time-limit) before it got to that region
 
 If several regions or connections are skipped for the same reason, the scan lists that reason once, followed by the regions and connections it applies to.
 
