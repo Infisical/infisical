@@ -245,7 +245,7 @@ function CopyCellButton({
       <Tooltip content={tooltip}>
         <Button
           variant="ghost"
-          size="icon-xs"
+          size="icon-row"
           iconOnly
           tabIndex={-1}
           onMouseDown={(event) => event.preventDefault()}
