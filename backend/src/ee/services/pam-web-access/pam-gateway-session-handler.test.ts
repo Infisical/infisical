@@ -1,7 +1,10 @@
+import crypto from "node:crypto";
 import { EventEmitter } from "node:events";
 import net, { AddressInfo } from "node:net";
 
 import { afterEach, describe, expect, test, vi } from "vitest";
+
+import { OrgAiAccess, type TAiLookupTool } from "@app/domains/platform/ai/ce/module";
 
 import {
   createFrameDecoder,
@@ -301,5 +304,274 @@ describe("handleGatewayWebAccessSession", () => {
     gateway.sendRaw(header);
     await waitFor(() => socket.closed);
     expect(sessionEnds).toEqual([SessionEndReason.ConnectionLost]);
+  });
+});
+
+describe("handleGatewayWebAccessSession writing SQL with the AI model", () => {
+  type TMessage = Record<string, unknown>;
+  type TGenerateArgs = { prompt: string; lookups?: TAiLookupTool[]; signal: AbortSignal };
+
+  // The gateway refuses a request whose id isn't a UUID
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+  const parse = (raw: string) => JSON.parse(raw) as TMessage;
+
+  const gatewayRequests = (gateway: TFakeGateway, type: string) =>
+    gateway
+      .received()
+      .map(parse)
+      .filter((message) => message.type === type);
+
+  const waitForGatewayRequest = async (gateway: TFakeGateway, type: string, count = 1) => {
+    await waitFor(() => gatewayRequests(gateway, type).length >= count);
+    return gatewayRequests(gateway, type)[count - 1];
+  };
+
+  const promptContext = (args: TGenerateArgs) => {
+    const start = args.prompt.indexOf("<request>\n") + "<request>\n".length;
+    return JSON.parse(args.prompt.slice(start, args.prompt.lastIndexOf("</request>"))) as {
+      dialect: string;
+      tables: string[];
+      tablesWithoutColumns: string[];
+    };
+  };
+
+  const generateRequest = (overrides: TMessage = {}) => ({
+    type: "generate-sql",
+    id: crypto.randomUUID(),
+    mode: "generate",
+    prompt: "the email of every user",
+    schema: "public",
+    table: "users",
+    editorText: "",
+    ...overrides
+  });
+
+  const startAiSession = async ({
+    generate = async () => ({ sql: "SELECT 1" }),
+    ...overrides
+  }: Partial<TSessionContext> & { generate?: (args: TGenerateArgs) => Promise<TMessage> } = {}) => {
+    const gateway = await startFakeGateway();
+    const generateStructuredOutput = vi.fn(generate);
+    const built = buildContext(gateway.port, {
+      earlyMessages: [],
+      getAiAccess: vi.fn().mockResolvedValue(OrgAiAccess.Allowed),
+      reserveAiGeneration: vi.fn().mockResolvedValue(null),
+      generateStructuredOutput: generateStructuredOutput as unknown as TSessionContext["generateStructuredOutput"],
+      ...overrides
+    });
+    const session = handleGatewayWebAccessSession(built.ctx, { accountType: "postgres", dialectName: "Postgres" });
+    await gateway.connected;
+    gateway.send({ type: "ready", data: "Connected to orders-db as app\n\n", prompt: "" });
+    const result = await session;
+    const fromBrowser = (message: TMessage) =>
+      built.socket.emit("message", Buffer.from(JSON.stringify(message)), false);
+    const toBrowser = () => built.socket.sent.map(parse);
+    return { gateway, result, generateStructuredOutput, fromBrowser, toBrowser, ...built };
+  };
+
+  test("tells the browser the organization's AI model can write SQL", async () => {
+    const { toBrowser, result } = await startAiSession();
+    expect(toBrowser()[0]).toEqual({
+      type: "ready",
+      data: "Connected to orders-db as app\n\n",
+      prompt: "",
+      aiQueryAssist: true,
+      aiQueryAssistAccess: OrgAiAccess.Allowed
+    });
+    await result.cleanup();
+  });
+
+  test.each([
+    ["has no model", vi.fn().mockResolvedValue(OrgAiAccess.NoModel), OrgAiAccess.NoModel],
+    ["denies the user", vi.fn().mockResolvedValue(OrgAiAccess.NoAccess), OrgAiAccess.NoAccess],
+    ["can't be read", vi.fn().mockRejectedValue(new Error("database down")), OrgAiAccess.NoModel]
+  ])("refuses to write SQL when the organization's AI model %s", async (_, getAiAccess, access) => {
+    const { gateway, toBrowser, fromBrowser, generateStructuredOutput, result } = await startAiSession({
+      getAiAccess
+    });
+    expect(toBrowser()[0]).toMatchObject({ type: "ready", aiQueryAssist: false, aiQueryAssistAccess: access });
+
+    const request = generateRequest();
+    fromBrowser(request);
+    await waitFor(() => toBrowser().length === 2);
+    expect(toBrowser()[1]).toEqual({ type: "error", id: request.id, error: "AI isn't available in this session." });
+    expect(generateStructuredOutput).not.toHaveBeenCalled();
+
+    // The tunnel keeps order, so anything relayed before this would have arrived first
+    const schemas = { type: "get-schemas", id: crypto.randomUUID() };
+    fromBrowser(schemas);
+    await waitFor(() => gatewayRequests(gateway, "get-schemas").length === 1);
+    expect(gateway.received().slice(1).map(parse)).toEqual([schemas]);
+    await result.cleanup();
+  });
+
+  test("a session that isn't a data explorer never reads the AI model", async () => {
+    const gateway = await startFakeGateway();
+    const { ctx, socket } = buildContext(gateway.port);
+    const session = handleGatewayWebAccessSession(ctx, { accountType: "ssh" });
+    await gateway.connected;
+    gateway.send({ type: "ready", data: "Connected\r\n", prompt: "" });
+    const result = await session;
+    expect(JSON.parse(socket.sent[0])).toEqual({ type: "ready", data: "Connected\r\n", prompt: "" });
+    expect(ctx.getAiAccess).not.toHaveBeenCalled();
+    await result.cleanup();
+  });
+
+  test("writes SQL from the tables and columns the gateway reads, none of which reach the browser", async () => {
+    const { gateway, toBrowser, fromBrowser, generateStructuredOutput, result } = await startAiSession({
+      generate: async (args) => {
+        const lookup = await args.lookups![0].run({ tables: ["events"] }, args.signal);
+        return { sql: `SELECT email FROM public.users -- ${lookup}` };
+      }
+    });
+
+    const request = generateRequest();
+    fromBrowser(request);
+
+    const tableList = await waitForGatewayRequest(gateway, "get-table-list");
+    expect(tableList).toEqual({
+      type: "get-table-list",
+      id: expect.stringMatching(UUID) as string,
+      schema: "public",
+      limit: 10_000
+    });
+    gateway.send({
+      type: "table-list",
+      id: tableList.id,
+      data: [
+        { schemaName: "audit", tableName: "events" },
+        { schemaName: "public", tableName: "orders" },
+        { schemaName: "public", tableName: "users" }
+      ]
+    });
+
+    const columns = await waitForGatewayRequest(gateway, "get-columns-for-tables");
+    expect(columns).toEqual({
+      type: "get-columns-for-tables",
+      id: expect.stringMatching(UUID) as string,
+      tables: [
+        { schemaName: "public", tableName: "users" },
+        { schemaName: "public", tableName: "orders" },
+        { schemaName: "audit", tableName: "events" }
+      ],
+      limit: 5000
+    });
+    gateway.send({
+      type: "columns-for-tables",
+      id: columns.id,
+      data: [
+        { schemaName: "public", tableName: "orders", name: "id", type: "int4" },
+        { schemaName: "public", tableName: "users", name: "id", type: "int4" },
+        { schemaName: "public", tableName: "users", name: "email", type: "text" }
+      ]
+    });
+
+    const lookup = await waitForGatewayRequest(gateway, "get-columns-for-tables", 2);
+    expect(lookup.tables).toEqual([{ schemaName: "audit", tableName: "events" }]);
+    gateway.send({
+      type: "columns-for-tables",
+      id: lookup.id,
+      data: [{ schemaName: "audit", tableName: "events", name: "at", type: "timestamptz" }]
+    });
+
+    await waitFor(() => toBrowser().length === 2);
+    expect(toBrowser()[1]).toEqual({
+      type: "generated-sql",
+      id: request.id,
+      sql: expect.stringContaining("SELECT email FROM public.users") as string
+    });
+    expect(toBrowser()[1].sql).toContain("audit.events(at timestamptz)");
+
+    const context = promptContext(generateStructuredOutput.mock.calls[0][0]);
+    expect(context.dialect).toBe("Postgres");
+    expect(context.tables).toEqual(["public.users(id int4, email text)", "public.orders(id int4)"]);
+    expect(context.tablesWithoutColumns).toEqual(["audit.events"]);
+
+    expect(gatewayRequests(gateway, "generate-sql")).toEqual([]);
+    expect(new Set(toBrowser().map((message) => message.type))).toEqual(new Set(["ready", "generated-sql"]));
+    await result.cleanup();
+  });
+
+  test("tables the gateway can't read leave the model without them, and the gateway's error stays here", async () => {
+    const { gateway, toBrowser, fromBrowser, generateStructuredOutput, result } = await startAiSession();
+
+    const request = generateRequest();
+    fromBrowser(request);
+    const tableList = await waitForGatewayRequest(gateway, "get-table-list");
+    gateway.send({ type: "error", id: tableList.id, error: "permission denied for schema public" });
+
+    await waitFor(() => toBrowser().length === 2);
+    expect(toBrowser()[1]).toEqual({ type: "generated-sql", id: request.id, sql: "SELECT 1" });
+    const context = promptContext(generateStructuredOutput.mock.calls[0][0]);
+    expect(context.tables).toEqual([]);
+    expect(context.tablesWithoutColumns).toEqual([]);
+    await result.cleanup();
+  });
+
+  test("the browser can't send the gateway the platform's requests, but gets the gateway's answers to its own", async () => {
+    const { gateway, toBrowser, fromBrowser, result } = await startAiSession();
+
+    fromBrowser({ type: "get-table-list", id: crypto.randomUUID(), schema: "public", limit: 10 });
+    fromBrowser({
+      type: "get-columns-for-tables",
+      id: crypto.randomUUID(),
+      tables: [{ schemaName: "public", tableName: "users" }],
+      limit: 10
+    });
+    const tables = { type: "get-tables", id: crypto.randomUUID(), schema: "public" };
+    fromBrowser(tables);
+    await waitFor(() => gateway.received().length === 2);
+    expect(parse(gateway.received()[1])).toEqual(tables);
+
+    gateway.send({ type: "error", id: tables.id, error: "permission denied for schema public" });
+    await waitFor(() => toBrowser().length === 2);
+    expect(toBrowser()[1]).toEqual({ type: "error", id: tables.id, error: "permission denied for schema public" });
+    await result.cleanup();
+  });
+
+  test("writes one query at a time, and stops one the browser cancels", async () => {
+    const { toBrowser, fromBrowser, generateStructuredOutput, result } = await startAiSession({
+      generate: (args) =>
+        new Promise((_, reject) => {
+          args.signal.addEventListener("abort", () => reject(new Error("aborted")));
+        })
+    });
+
+    const first = generateRequest({ schema: undefined });
+    fromBrowser(first);
+    await waitFor(() => generateStructuredOutput.mock.calls.length === 1);
+
+    const second = generateRequest({ schema: undefined });
+    fromBrowser(second);
+    await waitFor(() => toBrowser().length === 2);
+    expect(toBrowser()[1]).toEqual({
+      type: "error",
+      id: second.id,
+      error: "Wait for the current AI request to finish, or stop it."
+    });
+
+    fromBrowser({ type: "cancel-generate-sql", id: first.id });
+    expect(generateStructuredOutput.mock.calls[0][0].signal.aborted).toBe(true);
+
+    fromBrowser(generateRequest({ schema: undefined }));
+    await waitFor(() => generateStructuredOutput.mock.calls.length === 2);
+    expect(toBrowser()).toHaveLength(2);
+    await result.cleanup();
+    expect(generateStructuredOutput.mock.calls[1][0].signal.aborted).toBe(true);
+  });
+
+  test("ending the session stops the query being written and what it waits for from the gateway", async () => {
+    const { gateway, toBrowser, fromBrowser, generateStructuredOutput, result } = await startAiSession();
+
+    fromBrowser(generateRequest());
+    await waitForGatewayRequest(gateway, "get-table-list");
+    await result.cleanup();
+    await new Promise((resolve) => {
+      setTimeout(resolve, 50);
+    });
+
+    expect(generateStructuredOutput).not.toHaveBeenCalled();
+    expect(toBrowser()).toHaveLength(1);
   });
 });

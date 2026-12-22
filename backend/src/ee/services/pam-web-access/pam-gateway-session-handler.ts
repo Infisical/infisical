@@ -1,7 +1,19 @@
+import crypto from "node:crypto";
 import net from "node:net";
 
+import { z } from "zod";
+
+import { OrgAiAccess } from "@app/domains/platform/ai/ce/module";
 import { logger } from "@app/lib/logger";
 
+import { createSqlGenerator } from "./pam-data-explorer-sql-generation";
+import {
+  DataExplorerClientMessageSchema,
+  DataExplorerClientMessageType,
+  DataExplorerServerMessageType,
+  type TSchemaColumn,
+  type TTableRef
+} from "./pam-data-explorer-ws-types";
 import { rawBufferToString, resolveEndReason } from "./pam-web-access-fns";
 import { TerminalServerMessageType, TSessionContext, TSessionHandlerResult } from "./pam-web-access-types";
 
@@ -15,6 +27,24 @@ const WS_HIGH_WATER_MARK = 1024 * 1024;
 // Far more browser input than the gateway can owe while it is reading, so past it the gateway has stopped
 const MAX_PENDING_GATEWAY_BYTES = 8 * 1024 * 1024;
 const FRAME_HEADER_BYTES = 4;
+const GATEWAY_METADATA_TIMEOUT_MS = 60_000;
+
+// The platform writes SQL with the organization's AI model itself and reads the tables and columns it needs from
+// the gateway with these. They are not the browser's to send, so the relay drops them.
+enum GatewayMetadataRequestType {
+  GetTableList = "get-table-list",
+  GetColumnsForTables = "get-columns-for-tables"
+}
+
+const TableListAnswerSchema = z.object({
+  type: z.literal("table-list"),
+  data: z.array(z.object({ schemaName: z.string(), tableName: z.string() }))
+});
+
+const ColumnsForTablesAnswerSchema = z.object({
+  type: z.literal("columns-for-tables"),
+  data: z.array(z.object({ schemaName: z.string(), tableName: z.string(), name: z.string(), type: z.string() }))
+});
 
 export const encodeFrame = (payload: string): Buffer => {
   const body = Buffer.from(payload, "utf8");
@@ -55,13 +85,24 @@ export const createFrameDecoder = (maxFrameBytes: number) => {
   };
 };
 
-const parseFrame = (frame: Buffer): { type?: unknown; data?: unknown } | null => {
+type TFrameMessage = Record<string, unknown>;
+
+const parseJsonObject = (text: string): TFrameMessage | null => {
   try {
-    const parsed = JSON.parse(frame.toString("utf8")) as unknown;
-    return parsed && typeof parsed === "object" ? (parsed as { type?: unknown; data?: unknown }) : null;
+    const parsed = JSON.parse(text) as unknown;
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as TFrameMessage) : null;
   } catch {
     return null;
   }
+};
+
+const readMetadataAnswer = <T>(answer: TFrameMessage, schema: z.ZodType<{ data: T }>): T => {
+  if (answer.type === DataExplorerServerMessageType.Error) {
+    throw new Error(typeof answer.error === "string" ? answer.error : "The gateway couldn't read the database");
+  }
+  const parsed = schema.safeParse(answer);
+  if (!parsed.success) throw new Error(`The gateway sent an unexpected "${String(answer.type)}" answer`);
+  return parsed.data.data;
 };
 
 /**
@@ -71,28 +112,33 @@ const parseFrame = (frame: Buffer): { type?: unknown; data?: unknown } | null =>
  *
  * The first frame tells the gateway which account this is. The session is ready once the gateway says so; if
  * it closes the tunnel first, its last output line is why.
+ *
+ * A data explorer session (`dialectName` set) writes SQL with the organization's AI model here, as when the
+ * platform runs the session: the relay answers the browser's AI requests itself and reads the tables and columns
+ * the model needs from the gateway.
  */
 export const handleGatewayWebAccessSession = async (
   ctx: TSessionContext,
-  { accountType }: { accountType: string }
+  { accountType, dialectName }: { accountType: string; dialectName?: string }
 ): Promise<TSessionHandlerResult> => {
   const { socket, relayPort, resourceName, sessionId, sendSessionEnd, isNearSessionExpiry, onCleanup } = ctx;
+
+  const aiQueryAssistAccess = dialectName
+    ? await ctx.getAiAccess().catch((err) => {
+        logger.warn(err, `Failed to read the org AI model [sessionId=${sessionId}]`);
+        return OrgAiAccess.NoModel;
+      })
+    : null;
 
   const tunnel = new net.Socket();
   let closedHere = false;
   let ready = false;
   let endedByGateway = false;
 
-  const teardown = () => {
-    if (closedHere) return;
-    closedHere = true;
-    tunnel.destroy();
-  };
-
-  const forwardToBrowser = (frame: Buffer) => {
+  const forwardToBrowser = (message: string) => {
     if (socket.readyState !== socket.OPEN) return;
     if (socket.bufferedAmount > WS_HIGH_WATER_MARK) tunnel.pause();
-    socket.send(frame.toString("utf8"), (err) => {
+    socket.send(message, (err) => {
       if (err) {
         logger.debug(err, `Failed to relay a gateway message to the browser [sessionId=${sessionId}]`);
         return;
@@ -111,6 +157,110 @@ export const handleGatewayWebAccessSession = async (
       // Not teardown(): the session is lost, and the close handler tells the browser so
       tunnel.destroy();
     }
+  };
+
+  // What the platform asked the gateway, by id. An entry is null once nothing waits for its answer, which is
+  // still the platform's and is dropped rather than relayed.
+  const metadataRequests = new Map<
+    string,
+    {
+      resolve: (answer: TFrameMessage) => void;
+      reject: (err: Error) => void;
+      timer: ReturnType<typeof setTimeout>;
+    } | null
+  >();
+
+  const requestMetadata = (request: TFrameMessage) =>
+    new Promise<TFrameMessage>((resolve, reject) => {
+      if (closedHere) {
+        reject(new Error("The session has ended"));
+        return;
+      }
+      const id = crypto.randomUUID();
+      const timer = setTimeout(() => {
+        metadataRequests.set(id, null);
+        reject(new Error("The gateway didn't answer in time"));
+      }, GATEWAY_METADATA_TIMEOUT_MS);
+      metadataRequests.set(id, { resolve, reject, timer });
+      forwardToGateway(JSON.stringify({ ...request, id }));
+    });
+
+  const sqlGenerator =
+    dialectName && aiQueryAssistAccess
+      ? createSqlGenerator({
+          dialectName,
+          sessionId,
+          isAvailable: aiQueryAssistAccess === OrgAiAccess.Allowed,
+          fetchTableList: async (schema, limit): Promise<TTableRef[]> =>
+            readMetadataAnswer(
+              await requestMetadata({ type: GatewayMetadataRequestType.GetTableList, schema, limit }),
+              TableListAnswerSchema
+            ),
+          fetchColumnsForTables: async (tables, limit): Promise<TSchemaColumn[]> =>
+            readMetadataAnswer(
+              await requestMetadata({ type: GatewayMetadataRequestType.GetColumnsForTables, tables, limit }),
+              ColumnsForTablesAnswerSchema
+            ),
+          reserveAiGeneration: ctx.reserveAiGeneration,
+          generateStructuredOutput: ctx.generateStructuredOutput,
+          sendResponse: (msg) => forwardToBrowser(JSON.stringify(msg))
+        })
+      : null;
+
+  const stopAi = () => {
+    sqlGenerator?.abortAll();
+    for (const request of metadataRequests.values()) {
+      if (request) {
+        clearTimeout(request.timer);
+        request.reject(new Error("The session has ended"));
+      }
+    }
+    metadataRequests.clear();
+  };
+
+  const teardown = () => {
+    stopAi();
+    if (closedHere) return;
+    closedHere = true;
+    tunnel.destroy();
+  };
+
+  // Answers for the platform's own requests, which the browser never sees
+  const takeMetadataAnswer = (message: TFrameMessage | null) => {
+    const id = message?.id;
+    if (!message || typeof id !== "string" || !metadataRequests.has(id)) return false;
+    const request = metadataRequests.get(id);
+    metadataRequests.delete(id);
+    if (request) {
+      clearTimeout(request.timer);
+      request.resolve(message);
+    }
+    return true;
+  };
+
+  const handleBrowserMessage = (text: string) => {
+    if (sqlGenerator) {
+      const message = parseJsonObject(text);
+      if (
+        message?.type === DataExplorerClientMessageType.GenerateSql ||
+        message?.type === DataExplorerClientMessageType.CancelGenerateSql
+      ) {
+        const request = DataExplorerClientMessageSchema.safeParse(message);
+        if (request.success && request.data.type === DataExplorerClientMessageType.GenerateSql) {
+          sqlGenerator.generate(request.data);
+        } else if (request.success && request.data.type === DataExplorerClientMessageType.CancelGenerateSql) {
+          sqlGenerator.cancel(request.data.id);
+        }
+        return;
+      }
+      if (
+        message?.type === GatewayMetadataRequestType.GetTableList ||
+        message?.type === GatewayMetadataRequestType.GetColumnsForTables
+      ) {
+        return;
+      }
+    }
+    forwardToGateway(text);
   };
 
   return new Promise<TSessionHandlerResult>((resolve, reject) => {
@@ -148,19 +298,29 @@ export const handleGatewayWebAccessSession = async (
         return;
       }
       for (const frame of frames) {
-        const message = parseFrame(frame);
+        const text = frame.toString("utf8");
+        const message = parseJsonObject(text);
+        if (takeMetadataAnswer(message)) continue;
         if (!ready && message?.type === TerminalServerMessageType.Ready) {
           ready = true;
           settled = true;
           clearTimeout(readyTimer);
-          forwardToBrowser(frame);
+          forwardToBrowser(
+            aiQueryAssistAccess
+              ? JSON.stringify({
+                  ...message,
+                  aiQueryAssist: aiQueryAssistAccess === OrgAiAccess.Allowed,
+                  aiQueryAssistAccess
+                })
+              : text
+          );
           resolve({ cleanup: async () => teardown() });
         } else {
           if (message?.type === TerminalServerMessageType.SessionEnd) endedByGateway = true;
           if (!ready && message?.type === TerminalServerMessageType.Output && typeof message.data === "string") {
             setupFailure = message.data.trim() || setupFailure;
           }
-          forwardToBrowser(frame);
+          forwardToBrowser(text);
         }
       }
     });
@@ -171,10 +331,10 @@ export const handleGatewayWebAccessSession = async (
       forwardToGateway(JSON.stringify({ resourceName, accountType }));
       // What the browser sent while the session was being set up, in order, before anything newer
       for (const msg of ctx.earlyMessages) {
-        if (!msg.isBinary) forwardToGateway(msg.data.toString("utf8"));
+        if (!msg.isBinary) handleBrowserMessage(msg.data.toString("utf8"));
       }
       socket.on("message", (raw: Buffer | ArrayBuffer | Buffer[], isBinary: boolean) => {
-        if (!isBinary) forwardToGateway(rawBufferToString(raw));
+        if (!isBinary) handleBrowserMessage(rawBufferToString(raw));
       });
     });
 
@@ -183,6 +343,7 @@ export const handleGatewayWebAccessSession = async (
     });
 
     tunnel.on("close", () => {
+      stopAi();
       const platformClosedIt = closedHere;
       closedHere = true;
       if (!ready) {

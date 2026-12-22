@@ -18,34 +18,41 @@ export type TWebAccessHandler = (
 type TSessionHandlerEntry = {
   gatewayAccountType: PamAccountType;
   handler: TWebAccessHandler;
-  hasAiQueryAssist?: boolean;
   // A gateway advertising `pamWebAccess` runs the session itself, so `handler` only serves older gateways
   runsOnGateway?: boolean;
-};
+} & (
+  | { hasAiQueryAssist?: false }
+  // The AI model writes SQL for this dialect, so the name must match the one `handler` gives it
+  | { hasAiQueryAssist: true; dialectName: string }
+);
 
 export const SESSION_HANDLERS: Partial<Record<PamAccountType, TSessionHandlerEntry>> = {
   [PamAccountType.Postgres]: {
     gatewayAccountType: PamAccountType.Postgres,
     handler: handlePostgresSession,
     hasAiQueryAssist: true,
+    dialectName: "Postgres",
     runsOnGateway: true
   },
   [PamAccountType.CockroachDB]: {
     gatewayAccountType: PamAccountType.Postgres,
     handler: handleCockroachdbSession,
     hasAiQueryAssist: true,
+    dialectName: "CockroachDB",
     runsOnGateway: true
   },
   [PamAccountType.MySQL]: {
     gatewayAccountType: PamAccountType.MySQL,
     handler: handleMysqlSession,
     hasAiQueryAssist: true,
+    dialectName: "MySQL",
     runsOnGateway: true
   },
   [PamAccountType.MsSQL]: {
     gatewayAccountType: PamAccountType.MsSQL,
     handler: handleMssqlSession,
     hasAiQueryAssist: true,
+    dialectName: "MSSQL",
     runsOnGateway: true
   },
   [PamAccountType.Redis]: {
@@ -57,12 +64,14 @@ export const SESSION_HANDLERS: Partial<Record<PamAccountType, TSessionHandlerEnt
     gatewayAccountType: PamAccountType.Snowflake,
     handler: handleSnowflakeSession,
     hasAiQueryAssist: true,
+    dialectName: "Snowflake",
     runsOnGateway: true
   },
   [PamAccountType.ClickHouse]: {
     gatewayAccountType: PamAccountType.ClickHouse,
     handler: handleClickhouseSession,
     hasAiQueryAssist: true,
+    dialectName: "ClickHouse",
     runsOnGateway: true
   },
   [PamAccountType.SSH]: {

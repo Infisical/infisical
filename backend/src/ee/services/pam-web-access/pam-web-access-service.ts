@@ -828,7 +828,10 @@ export const pamWebAccessServiceFactory = ({
 
       try {
         handlerResult = attempt.result.runsOnGateway
-          ? await handleGatewayWebAccessSession(ctx, { accountType: account.accountType })
+          ? await handleGatewayWebAccessSession(ctx, {
+              accountType: account.accountType,
+              dialectName: handlerEntry.hasAiQueryAssist ? handlerEntry.dialectName : undefined
+            })
           : await handlerEntry.handler(ctx, {
               connectionDetails: rawConnectionDetails,
               credentials: await decrypt(projectId, account.encryptedCredentials)
