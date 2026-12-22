@@ -604,6 +604,7 @@ export const pamSlackRequestServiceFactory = ({
 
     const rendered: TPamSlackCard = {
       cardId: card.id,
+      orgId: card.orgId,
       state: cardState,
       accountName: account?.name ?? "Unknown account",
       folderName: account?.folderName ?? null,
@@ -707,6 +708,7 @@ export const pamSlackRequestServiceFactory = ({
     const cardId = crypto.randomUUID();
     const card: TPamSlackCard = {
       cardId,
+      orgId: state.orgId,
       state: PamSlackCardState.Pending,
       accountName: result.accountName,
       folderName: result.folderName ?? null,
@@ -900,11 +902,11 @@ export const pamSlackRequestServiceFactory = ({
     return card;
   };
 
-  const $cancel = async (cardId: string, slackUserId: string) => {
+  const $cancel = async (cardId: string, slackUserId: string, teamId?: string) => {
     const card = await $loadCard(cardId, slackUserId);
     if (!card) return;
     const state = { orgId: card.orgId, integrationId: card.workflowIntegrationId, slackUserId };
-    const blocker = await $integrationBlocker(state);
+    const blocker = await $integrationBlocker(state, teamId);
     if (blocker) {
       await $tellUser(state, slackUserId, blocker);
       return;
@@ -942,11 +944,11 @@ export const pamSlackRequestServiceFactory = ({
     await syncCards(card.orgId, [card.approvalRequestId]);
   };
 
-  const $requestAgain = async (cardId: string, slackUserId: string, triggerId: string) => {
+  const $requestAgain = async (cardId: string, slackUserId: string, triggerId: string, teamId?: string) => {
     const card = await $loadCard(cardId, slackUserId);
     if (!card) return;
     const state = { orgId: card.orgId, integrationId: card.workflowIntegrationId, slackUserId };
-    const blocker = await $integrationBlocker(state);
+    const blocker = await $integrationBlocker(state, teamId);
     if (blocker) {
       await $tellUser(
         state,
@@ -1016,11 +1018,11 @@ export const pamSlackRequestServiceFactory = ({
       return;
     }
     if (action.action_id === PamSlackAction.Cancel && action.value) {
-      await $cancel(action.value, payload.user.id);
+      await $cancel(action.value, payload.user.id, payload.team?.id);
       return;
     }
     if (action.action_id === PamSlackAction.RequestAgain && action.value) {
-      await $requestAgain(action.value, payload.user.id, payload.trigger_id);
+      await $requestAgain(action.value, payload.user.id, payload.trigger_id, payload.team?.id);
     }
   };
 

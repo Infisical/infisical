@@ -88,10 +88,10 @@ const escapeWithin = (text: string, max: number) => {
 export const accountPath = (account: { folderName: string | null; name: string }) =>
   account.folderName ? `${account.folderName}/${account.name}` : account.name;
 
-const cliCommand = (path: string, requireReason: boolean) => {
+const cliCommand = (path: string, orgId: string, requireReason: boolean) => {
   const clean = path.replaceAll("`", "").replaceAll('"', "");
   const reason = requireReason ? ' --reason "<reason>"' : "";
-  return `\`infisical pam access ${clean.includes(" ") ? `"${clean}"` : clean}${reason}\``;
+  return `\`infisical pam access ${clean.includes(" ") ? `"${clean}"` : clean} --org ${orgId}${reason}\``;
 };
 
 export const durationOptions = (maxSeconds: number | null) => {
@@ -225,7 +225,7 @@ export const accountDetailsModal = ({
     return { ...baseModal(state), close: plain("Close"), blocks };
   };
 
-  const command = cliCommand(escapeSlack(accountPath(account)), account.requireReason);
+  const command = cliCommand(escapeSlack(accountPath(account)), state.orgId, account.requireReason);
   const connectNote = (text: string) =>
     !account.requireDevicePosture && links.connect
       ? note(text, linkButton("Connect", links.connect, "primary"))
@@ -303,6 +303,7 @@ export enum PamSlackCardState {
 
 export type TPamSlackCard = {
   cardId: string;
+  orgId: string;
   state: PamSlackCardState;
   accountName: string;
   folderName: string | null;
@@ -335,17 +336,11 @@ const CARD_TITLE: Record<PamSlackCardState, string> = {
   [PamSlackCardState.Expired]: "Access request expired"
 };
 
-const CARD_EMOJI: Partial<Record<PamSlackCardState, string>> = {
-  [PamSlackCardState.Pending]: ":hourglass_flowing_sand: ",
-  [PamSlackCardState.Approved]: ":white_check_mark: ",
-  [PamSlackCardState.Denied]: ":no_entry: "
-};
-
 export const requestCard = (card: TPamSlackCard): TSlackMessage => {
   const path = accountPath({ folderName: card.folderName, name: card.accountName });
   const fields = [markdown(`*Account*\n${escapeSlack(path)}`), markdown(`*Duration*\n${card.duration}`)];
   const blocks: unknown[] = [
-    { type: "section", text: markdown(`${CARD_EMOJI[card.state] ?? ""}*${CARD_TITLE[card.state]}*`) },
+    { type: "section", text: markdown(`*${CARD_TITLE[card.state]}*`) },
     { type: "section", fields }
   ];
   if (card.reason) blocks.push({ type: "section", text: markdown(`*Reason*\n${escapeSlack(card.reason)}`) });
@@ -379,7 +374,7 @@ export const requestCard = (card: TPamSlackCard): TSlackMessage => {
     }
     blocks.push({
       type: "context",
-      elements: [markdown(`From a terminal: ${cliCommand(escapeSlack(path), Boolean(card.requireReason))}`)]
+      elements: [markdown(`From a terminal: ${cliCommand(escapeSlack(path), card.orgId, Boolean(card.requireReason))}`)]
     });
   } else if (card.state === PamSlackCardState.Denied) {
     blocks.push(

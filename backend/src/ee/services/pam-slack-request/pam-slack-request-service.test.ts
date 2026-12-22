@@ -51,13 +51,13 @@ const suggestion = (slackUserId = SLACK_USER) =>
     view: { id: "V1", callback_id: PAM_SLACK_REQUEST_CALLBACK_ID, private_metadata: JSON.stringify(state) }
   });
 
-const cancelClick = (slackUserId: string) =>
+const cardClick = (actionId: PamSlackAction, slackUserId = SLACK_USER, teamId = TEAM_ID) =>
   form({
     type: "block_actions",
     user: { id: slackUserId },
-    team: { id: TEAM_ID },
+    team: { id: teamId },
     trigger_id: "trigger",
-    actions: [{ action_id: PamSlackAction.Cancel, value: CARD_ID }]
+    actions: [{ action_id: actionId, value: CARD_ID }]
   });
 
 const build = ({
@@ -391,7 +391,7 @@ describe("pamSlackRequestService", () => {
 
   test("another Slack user can't cancel the card", async () => {
     const { service, deps } = build();
-    await service.interactionHandler.handle(cancelClick("U2"));
+    await service.interactionHandler.handle(cardClick(PamSlackAction.Cancel, "U2"));
     expect(deps.approvalPolicyService.cancelRequest).not.toHaveBeenCalled();
   });
 
@@ -457,8 +457,28 @@ describe("pamSlackRequestService", () => {
 
   test("a card's Cancel does nothing once slash commands are turned off", async () => {
     const { service, deps } = build({ integrationEnabled: false });
-    await service.interactionHandler.handle(cancelClick(SLACK_USER));
+    await service.interactionHandler.handle(cardClick(PamSlackAction.Cancel));
     expect(deps.approvalPolicyService.cancelRequest).not.toHaveBeenCalled();
+  });
+
+  test("a card's Cancel works from the connected workspace", async () => {
+    const { service, deps } = build();
+    await service.interactionHandler.handle(cardClick(PamSlackAction.Cancel));
+    expect(deps.approvalPolicyService.cancelRequest).toHaveBeenCalledTimes(1);
+  });
+
+  test("a card from a replaced workspace can't cancel or request again", async () => {
+    const { service, deps } = build();
+    await service.interactionHandler.handle(cardClick(PamSlackAction.Cancel, SLACK_USER, "T-old"));
+    await service.interactionHandler.handle(cardClick(PamSlackAction.RequestAgain, SLACK_USER, "T-old"));
+    expect(deps.approvalPolicyService.cancelRequest).not.toHaveBeenCalled();
+    expect(deps.chatDeliveryService.openSlackModal).not.toHaveBeenCalled();
+  });
+
+  test("the card's CLI command targets the request's organization", async () => {
+    const { service, deps } = build();
+    await service.syncCards(ORG_ID, [REQUEST_ID]);
+    expect(JSON.stringify(deps.chatDeliveryService.update.mock.lastCall)).toContain(`--org ${ORG_ID}`);
   });
 
   test("sends no thread reply once the status was already claimed", async () => {

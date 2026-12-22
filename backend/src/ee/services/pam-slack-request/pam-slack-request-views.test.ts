@@ -34,6 +34,7 @@ const account = (overrides: Partial<TPamSlackAccountChoice> = {}): TPamSlackAcco
 
 const card = (overrides: Partial<TPamSlackCard> = {}): TPamSlackCard => ({
   cardId: "card",
+  orgId: "org",
   state: PamSlackCardState.Pending,
   accountName: "prod-db",
   folderName: "databases",
@@ -136,7 +137,7 @@ describe("accountDetailsModal", () => {
   });
 
   test.each([
-    ["a device check", account({ requireDevicePosture: true }), "infisical pam access databases/prod-db"],
+    ["a device check", account({ requireDevicePosture: true }), "infisical pam access databases/prod-db --org org"],
     ["no approval", account({ requiresApproval: false }), "doesn't need approval"],
     ["an active grant", account({ accessStatus: "granted" }), "You already have access"],
     ["a pending request", account({ pendingRequestId: "req" }), "pending request"],
@@ -180,7 +181,7 @@ describe("accountDetailsModal", () => {
     });
     const text = blockText(view);
     expect(text).toContain("You already have access");
-    expect(text).toContain("infisical pam access databases/prod-db");
+    expect(text).toContain("infisical pam access databases/prod-db --org org");
     expect(text).not.toContain("https://app/connect");
   });
 
@@ -191,7 +192,7 @@ describe("accountDetailsModal", () => {
       links: { ...links, connect: null },
       approvers: null
     });
-    expect(blockText(view)).toContain("infisical pam access databases/prod-db");
+    expect(blockText(view)).toContain("infisical pam access databases/prod-db --org org");
   });
 
   test("keeps the modal state in private_metadata", () => {
@@ -215,7 +216,7 @@ describe("requestCard", () => {
     const message = requestCard(card({ state: PamSlackCardState.Approved, decidedBy: "Alice" }));
     const text = JSON.stringify(message.blocks);
     expect(text).toContain("Approved by Alice.");
-    expect(text).toContain("infisical pam access databases/prod-db");
+    expect(text).toContain("infisical pam access databases/prod-db --org org");
     expect(actionIds(message)).not.toContain(PamSlackAction.Cancel);
   });
 
@@ -232,6 +233,11 @@ describe("requestCard", () => {
     expect(actionIds(message)).toEqual([PamSlackAction.RequestAgain]);
   });
 
+  test.each(Object.values(PamSlackCardState))("a %s card has no emoji", (cardState) => {
+    const [title] = requestCard(card({ state: cardState })).blocks as { text: { text: string } }[];
+    expect(title.text.text.startsWith("*Access request")).toBe(true);
+  });
+
   test("a cancelled card has no buttons", () => {
     expect(actionIds(requestCard(card({ state: PamSlackCardState.Cancelled })))).toEqual([]);
   });
@@ -243,7 +249,7 @@ describe("requestCard", () => {
   test("an approved card for a CLI-only account has no browser button", () => {
     const message = requestCard(card({ state: PamSlackCardState.Approved, links: { ...links, connect: null } }));
     expect(actionIds(message)).toEqual([]);
-    expect(JSON.stringify(message.blocks)).toContain("infisical pam access databases/prod-db");
+    expect(JSON.stringify(message.blocks)).toContain("infisical pam access databases/prod-db --org org");
   });
 
   test("a break-glass approval says so", () => {
@@ -267,14 +273,16 @@ describe("requestCard", () => {
 
   test("the CLI command asks for a reason when the account requires one", () => {
     const message = requestCard(card({ state: PamSlackCardState.Approved, requireReason: true }));
-    expect(JSON.stringify(message.blocks)).toContain('infisical pam access databases/prod-db --reason \\"<reason>\\"');
+    expect(JSON.stringify(message.blocks)).toContain(
+      'infisical pam access databases/prod-db --org org --reason \\"<reason>\\"'
+    );
   });
 
   test("quotes account paths with spaces in the CLI command", () => {
     const message = requestCard(
       card({ state: PamSlackCardState.Approved, folderName: "Team A", accountName: "prod db" })
     );
-    expect(JSON.stringify(message.blocks)).toContain('infisical pam access \\"Team A/prod db\\"');
+    expect(JSON.stringify(message.blocks)).toContain('infisical pam access \\"Team A/prod db\\" --org org');
   });
 
   test("escapes the reason", () => {
