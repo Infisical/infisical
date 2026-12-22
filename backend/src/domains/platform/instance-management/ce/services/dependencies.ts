@@ -1,11 +1,10 @@
 import { TEmailDomains } from "@app/db/schemas";
 
-// The running flag and the cached keys an invalidation clears.
+// The flag that says an invalidation is running.
 export type TCacheInvalidationCache = {
   markRunning(): Promise<void>;
   clearRunning(): Promise<void>;
   isRunning(): Promise<boolean>;
-  clearSecrets(): Promise<void>;
 };
 
 export type TInstanceEmailDomainQuery = { offset: number; limit: number; searchTerm?: string };

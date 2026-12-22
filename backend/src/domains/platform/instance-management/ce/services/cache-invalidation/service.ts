@@ -1,4 +1,5 @@
 import type { TDomainQueue } from "@app/domains/lib/jobs";
+import { TSecretsCacheService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { logger } from "@app/lib/logger";
 
 import { CacheInvalidation, CacheType } from "../../models/cache-invalidation";
@@ -17,7 +18,8 @@ export type TCacheInvalidationService = {
 export class CacheInvalidationService implements TCacheInvalidationService {
   constructor(
     private readonly queueService: TDomainQueue,
-    private readonly cacheInvalidationCache: TCacheInvalidationCache
+    private readonly cacheInvalidationCache: TCacheInvalidationCache,
+    private readonly secretsCacheService: TSecretsCacheService
   ) {}
 
   async startInvalidation(type: CacheType): Promise<void> {
@@ -38,7 +40,7 @@ export class CacheInvalidationService implements TCacheInvalidationService {
     try {
       const invalidation = CacheInvalidation.create(type);
       await this.cacheInvalidationCache.markRunning();
-      if (invalidation.clearsSecrets()) await this.cacheInvalidationCache.clearSecrets();
+      if (invalidation.clearsSecrets()) await this.secretsCacheService.clearAll();
     } catch (error) {
       logger.error(error, "Failed to invalidate cache");
     } finally {

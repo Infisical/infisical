@@ -31,8 +31,9 @@ another domain needs goes to the owner, not here.
 - **Identities (`instanceIdentityService`), cache (`cacheInvalidationService`):** thin use cases over Machine
   Identities and the keystore. Which identities are instance admins comes from
   `instanceConfigService.findInstanceAdminIdentityIds`, never from reading `adminIdentityIds`, which compares ids
-  without case. The cache pattern is built from
-  `SECRET_MANAGER_CACHE_PREFIX`, never a copied literal. `InstanceManagementModule.start()` registers the cache worker;
+  without case. The cached secrets are cleared by their owner (`secretsCacheService.clearAll` in the Secrets domain);
+  a new cache type calls its owner the same way, and no key pattern of another domain is written here.
+  `InstanceManagementModule.start()` registers the cache worker;
   call it once, from `server/routes/index.ts`.
 - **Email domains (`router/email-domain-router.ts`):** no service. The rules (root orgs only, an SSO method on the
   instance's plan) live in Organizations EE's `...AsInstanceAdmin` methods; add a new one there.

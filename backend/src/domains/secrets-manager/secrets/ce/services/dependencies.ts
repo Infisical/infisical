@@ -56,6 +56,11 @@ export type TEnvironmentStore = {
   findDeleted(projectId: string, options?: TReadOptions): Promise<TDeletedEnvironment[]>;
 };
 
+// The cached secret reads of every project.
+export type TSecretsReadCache = {
+  clear(): Promise<void>;
+};
+
 export type TFolderGrantCache = {
   // Includes inactive grants. Served from cache while the fingerprint is unchanged.
   getOrLoad(input: {

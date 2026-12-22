@@ -17,6 +17,7 @@ import {
   TUserService
 } from "@app/domains/platform/user-accounts/ce/module";
 import { TMicrosoftTeamsIntegrationService } from "@app/domains/platform/workflow-integrations/ce/module";
+import { TSecretsCacheService } from "@app/domains/secrets-manager/secrets/ce/module";
 
 import { CacheInvalidationCache } from "./data-access/cache-invalidation-cache";
 import { SetupToken } from "./models/setup-token";
@@ -65,6 +66,7 @@ export type TInstanceManagementDeps = {
   sessionIssuanceService: TSessionIssuanceService;
   orgUserMembershipService: TOrgUserMembershipService;
   usageMeteringService: TUsageMeteringService;
+  secretsCacheService: TSecretsCacheService;
   // setupToken is INSTANCE_SETUP_TOKEN: unset leaves setup open to whoever reaches the instance first.
   config: { isCloud: boolean; isDevelopmentMode: boolean; siteUrl?: string; setupToken?: string };
 };
@@ -93,7 +95,8 @@ export class InstanceManagementModule {
     this.instanceIdentityService = new InstanceIdentityService(deps.identityService, deps.instanceConfigService);
     this.cacheInvalidationService = new CacheInvalidationService(
       deps.queueService,
-      new CacheInvalidationCache(deps.keyStore)
+      new CacheInvalidationCache(deps.keyStore),
+      deps.secretsCacheService
     );
     this.instanceSetupService = new InstanceSetupService(
       deps.instanceConfigService,

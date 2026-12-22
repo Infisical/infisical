@@ -1,6 +1,7 @@
 import type { TDomainQueue } from "@app/domains/lib/jobs";
 import { FakeQueue } from "@app/domains/lib/jobs/testing/fake-queue";
 import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-key-store";
+import { FakeSecretsCacheService } from "@app/domains/secrets-manager/secrets/ce/testing/fake-secrets-cache-service";
 
 import { CacheInvalidationCache } from "../../data-access/cache-invalidation-cache";
 import { CacheType } from "../../models/cache-invalidation";
@@ -14,8 +15,13 @@ vi.mock("@app/lib/logger", () => ({
 const arrange = () => {
   const keyStore = new InMemoryKeyStore();
   const queue = new FakeQueue();
-  const service = new CacheInvalidationService(queue as unknown as TDomainQueue, new CacheInvalidationCache(keyStore));
-  return { keyStore, queue, service };
+  const secretsCache = new FakeSecretsCacheService();
+  const service = new CacheInvalidationService(
+    queue as unknown as TDomainQueue,
+    new CacheInvalidationCache(keyStore),
+    secretsCache
+  );
+  return { keyStore, queue, secretsCache, service };
 };
 
 describe("CacheInvalidationService.startInvalidation", () => {
@@ -52,29 +58,24 @@ describe("CacheInvalidationService.startInvalidation", () => {
 
 describe("CacheInvalidationService.invalidate", () => {
   test.each([[CacheType.ALL], [CacheType.SECRETS]])(
-    "should delete only the Secrets Manager cache keys for type %s and leave no running flag",
+    "should have Secrets Manager clear its cache once for type %s and leave no running flag",
     async (type) => {
       // Setup
-      const { service, keyStore } = arrange();
-      await keyStore.setItemWithExpiry("secret-manager:project-1:secrets", 60, "cached");
-      await keyStore.setItemWithExpiry("identity-lockout:1", 60, "kept");
+      const { service, secretsCache } = arrange();
 
       // Action
       await service.invalidate(type);
 
       // Assert
-      expect(await keyStore.getItem("secret-manager:project-1:secrets")).toBeNull();
-      expect(await keyStore.getItem("identity-lockout:1")).toBe("kept");
+      expect(secretsCache.clears).toBe(1);
       expect(await service.isRunning()).toBe(false);
     }
   );
 
-  test("should clear the running flag and not throw when deleting the keys fails", async () => {
+  test("should clear the running flag and not throw when clearing the cache fails", async () => {
     // Setup
-    const { service, keyStore } = arrange();
-    keyStore.deleteItems = async () => {
-      throw new Error("redis is down");
-    };
+    const { service, secretsCache } = arrange();
+    secretsCache.failure = new Error("redis is down");
 
     // Action
     await service.invalidate(CacheType.ALL);

@@ -807,6 +807,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     sessionIssuanceService: userAccounts.sessionIssuanceService,
     orgUserMembershipService: organizations.orgUserMembershipService,
     usageMeteringService: license.usageMeteringService,
+    secretsCacheService: secrets.secretsCacheService,
     config: {
       isCloud: deps.envConfig.isCloud,
       isDevelopmentMode: deps.envConfig.isDevelopmentMode,
