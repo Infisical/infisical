@@ -10,6 +10,7 @@ import {
   TPermissionRule,
   TRuleLike
 } from "@app/domains/platform/access-control/ce/module";
+import { OauthScope } from "@app/lib/auth/oauth-scopes";
 
 import { Project } from "./project";
 
@@ -21,10 +22,22 @@ export type TResourceRoles<TSet extends AbilityTuple> = {
   rulesFor(grant: Grant): TPermissionRule<TSet>[];
   // What a project admin gets on a resource with no role, and on top of its roles when it has some.
   projectAdminRules(): TPermissionRule<TSet>[];
+  readonly oauthScopeRules?: Partial<Record<OauthScope, { subject: string; actions: string[] }[]>>;
 };
 
 // TS can't resolve a CASL raw rule over a generic ability set, so cast to the plain rule type.
 const asRules = <T extends AbilityTuple>(rules: TPermissionRule<T>[]) => rules as TRuleLike[];
+
+const narrowToOauthScopes = <T extends AbilityTuple>(
+  rules: RuleSet<TRuleLike>,
+  roles: TResourceRoles<T>,
+  oauthScopes?: string[]
+) =>
+  oauthScopes
+    ? rules.narrowTo(
+        RuleSet.allowlistOf(oauthScopes.flatMap((scope) => roles.oauthScopeRules?.[scope as OauthScope] ?? []))
+      )
+    : rules;
 
 export class ProjectResourcePermission<TSet extends AbilityTuple> extends Permission<TSet> {
   private constructor(
@@ -45,27 +58,37 @@ export class ProjectResourcePermission<TSet extends AbilityTuple> extends Permis
     grants,
     roles,
     isProjectAdmin,
-    project = null
+    project = null,
+    oauthScopes
   }: {
     grants: ActorGrants;
     roles: TResourceRoles<T>;
     isProjectAdmin: boolean;
     project?: Project | null;
+    oauthScopes?: string[];
   }): ProjectResourcePermission<T> {
     const held = RuleSet.merge(grants.active().map((grant) => asRules(roles.rulesFor(grant))));
     const rules = isProjectAdmin ? held.then(RuleSet.of(asRules(roles.projectAdminRules()))) : held;
-    return new ProjectResourcePermission<T>(rules, grants, false, isProjectAdmin, project);
+    return new ProjectResourcePermission<T>(
+      narrowToOauthScopes(rules, roles, oauthScopes),
+      grants,
+      false,
+      isProjectAdmin,
+      project
+    );
   }
 
   static implicitAdmin<T extends AbilityTuple>({
     roles,
-    project = null
+    project = null,
+    oauthScopes
   }: {
     roles: TResourceRoles<T>;
     project?: Project | null;
+    oauthScopes?: string[];
   }): ProjectResourcePermission<T> {
     return new ProjectResourcePermission<T>(
-      RuleSet.of(asRules(roles.projectAdminRules())),
+      narrowToOauthScopes(RuleSet.of(asRules(roles.projectAdminRules())), roles, oauthScopes),
       ActorGrants.empty(),
       true,
       true,
@@ -73,7 +96,7 @@ export class ProjectResourcePermission<TSet extends AbilityTuple> extends Permis
     );
   }
 
-  // Delegated OAuth tokens get this, since no scope covers resource memberships.
+  // Delegated OAuth tokens get this for a product whose roles have no OAuth scope rules.
   static none<T extends AbilityTuple>(): ProjectResourcePermission<T> {
     return new ProjectResourcePermission<T>(RuleSet.empty(), ActorGrants.empty(), false, false);
   }

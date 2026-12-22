@@ -24,7 +24,7 @@ const SETTINGS = {
 const PLAN_REFUSAL =
   "Failed to add IP access range to access token due to plan restriction. Upgrade plan to add IP access range.";
 
-const build = async ({ attached = false }: { attached?: boolean } = {}) => {
+const build = async ({ attached = false, isDisabled = false }: { attached?: boolean; isDisabled?: boolean } = {}) => {
   const admin = new FakeAuthMethodAdminService();
   const loginService = new FakeIdentityLoginService(admin.stores.identityStore, admin.accessTokenService);
   const licenseService = new FakeLicenseService();
@@ -38,7 +38,7 @@ const build = async ({ attached = false }: { attached?: boolean } = {}) => {
     config: { maxMachineIdentityTokenAgeSeconds: 7_776_000 }
   });
 
-  const identity = Identity.create({ name: "token-identity", orgId: ORG_ID });
+  const identity = Identity.create({ name: "token-identity", orgId: ORG_ID, isDisabled });
   await admin.stores.identityStore.insert(identity);
   loginService.seedOrg({ id: ORG_ID, name: "org", slug: "org", rootOrgId: null, parentOrgId: null });
   if (attached) {
@@ -233,6 +233,23 @@ describe("TokenAuthService.createToken", () => {
       "Machine identity 'token-identity' already has the maximum of 1 tokens. Revoke tokens you no longer use before creating another."
     );
     expect(admin.accessTokenService.issued).toHaveLength(0);
+  });
+
+  test("should refuse a disabled identity with a 400 the admin can act on, and issue nothing", async () => {
+    // Setup
+    const { service, admin, loginService, identity } = await build({ attached: true, isDisabled: true });
+
+    // Action
+    const result = service.createToken({ actor: buildActor(), identityId: identity.id, name: "deploy" });
+
+    // Assert
+    await expect(result).rejects.toMatchObject({
+      name: "RuleViolationError",
+      message: "Machine identity 'token-identity' is disabled. Enable it before creating a token."
+    });
+    expect(admin.accessTokenService.issued).toHaveLength(0);
+    expect(admin.emitted).toHaveLength(0);
+    expect(loginService.recordedLogins).toHaveLength(0);
   });
 
   test("should refuse an identity without Token Auth and issue nothing", async () => {

@@ -25,6 +25,7 @@ export const secretsCommitsLive: SecretsCommitsAdapter = {
         total: query.data.total
       },
       isPending: query.isPending,
+      isPlaceholderData: query.isPlaceholderData,
       error: query.error,
       fetchNextPage: query.fetchNextPage,
       hasNextPage: query.hasNextPage

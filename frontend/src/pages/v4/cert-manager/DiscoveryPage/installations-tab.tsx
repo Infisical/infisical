@@ -16,6 +16,7 @@ import { useDebounce } from "@app/hooks/useDebounce";
 import { RESTRICTED } from "../../access/ui";
 import { listState } from "../../components/load-failed";
 import { usePageSize } from "../../components/use-page-size";
+import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref, useGo } from "../../links";
 import {
@@ -66,6 +67,7 @@ export const InstallationsTab = ({ orgId, projectId }: { orgId: string; projectI
     },
     { refetchInterval: pendingRescan ? RESCAN_POLL_INTERVAL_MS : false }
   );
+  const searchPending = useSearchPending(debouncedSearch, installations.isPlaceholderData);
   const rows = installations.data?.installations ?? [];
   const total = installations.data?.totalCount ?? 0;
   useClampedPage({ page, setPage, pageSize, total: installations.data?.totalCount });
@@ -141,6 +143,12 @@ export const InstallationsTab = ({ orgId, projectId }: { orgId: string; projectI
         aria-label="Search installations"
         placeholder="Search by name, host, IP, path, ARN, account or region"
         value={search}
+        pending={searchPending.search}
+        onClear={() => {
+          setSearch("");
+          setPage(1);
+        }}
+        clearLabel="Clear search"
         onChange={(event) => {
           setSearch(event.target.value);
           setPage(1);
@@ -151,6 +159,7 @@ export const InstallationsTab = ({ orgId, projectId }: { orgId: string; projectI
         rows={rows}
         columns={columns}
         {...listState(installations, { failedTitle: "Couldn't load installations", empty })}
+        refreshing={searchPending.results}
         getRowId={(installation) => installation.id}
         rowLabel={(installation) => installationName(installation)}
         persistentStatus={

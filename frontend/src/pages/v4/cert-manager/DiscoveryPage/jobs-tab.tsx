@@ -24,6 +24,7 @@ import { failed } from "../../access/toast";
 import { RESTRICTED } from "../../access/ui";
 import { listState } from "../../components/load-failed";
 import { usePageSize } from "../../components/use-page-size";
+import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
 import { useUpgradeGate } from "../../license";
 import { orgHref, useGo } from "../../links";
@@ -86,6 +87,7 @@ export const JobsTab = ({ orgId, projectId }: { orgId: string; projectId: string
     limit: pageSize,
     search: debouncedSearch || undefined
   });
+  const searchPending = useSearchPending(debouncedSearch, discoveries.isPlaceholderData);
   const rows = discoveries.data?.discoveries ?? [];
   const total = discoveries.data?.totalCount ?? 0;
   useClampedPage({ page, setPage, pageSize, total: discoveries.data?.totalCount });
@@ -189,6 +191,12 @@ export const JobsTab = ({ orgId, projectId }: { orgId: string; projectId: string
           aria-label="Search discovery jobs"
           placeholder="Search by name or description"
           value={search}
+          pending={searchPending.search}
+          onClear={() => {
+            setSearch("");
+            setPage(1);
+          }}
+          clearLabel="Clear search"
           onChange={(event) => {
             setSearch(event.target.value);
             setPage(1);
@@ -203,6 +211,7 @@ export const JobsTab = ({ orgId, projectId }: { orgId: string; projectId: string
         rows={rows}
         columns={columns}
         {...listState(discoveries, { failedTitle: "Couldn't load discovery jobs", empty })}
+        refreshing={searchPending.results}
         getRowId={(discovery) => discovery.id}
         rowLabel={(discovery) => discovery.name}
         isRowMuted={(discovery) => !discovery.isActive}

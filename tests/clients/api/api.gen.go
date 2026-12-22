@@ -11318,6 +11318,7 @@ const (
 	GetCertificate200JSONResponseBodyCertificateDeletedViaEst                       GetCertificate200JSONResponseBodyCertificateDeletedVia = "est"
 	GetCertificate200JSONResponseBodyCertificateDeletedViaExpiredCertificateCleanup GetCertificate200JSONResponseBodyCertificateDeletedVia = "expired-certificate-cleanup"
 	GetCertificate200JSONResponseBodyCertificateDeletedViaKubernetesOperator        GetCertificate200JSONResponseBodyCertificateDeletedVia = "kubernetes-operator"
+	GetCertificate200JSONResponseBodyCertificateDeletedViaMcp                       GetCertificate200JSONResponseBodyCertificateDeletedVia = "mcp"
 	GetCertificate200JSONResponseBodyCertificateDeletedViaMicrosoftAutoenrollment   GetCertificate200JSONResponseBodyCertificateDeletedVia = "microsoft-autoenrollment"
 	GetCertificate200JSONResponseBodyCertificateDeletedViaMicrosoftIntune           GetCertificate200JSONResponseBodyCertificateDeletedVia = "microsoft-intune"
 	GetCertificate200JSONResponseBodyCertificateDeletedViaScep                      GetCertificate200JSONResponseBodyCertificateDeletedVia = "scep"
@@ -11430,6 +11431,7 @@ const (
 	GetCertificate200JSONResponseBodyCertificateRenewedViaEst                       GetCertificate200JSONResponseBodyCertificateRenewedVia = "est"
 	GetCertificate200JSONResponseBodyCertificateRenewedViaExpiredCertificateCleanup GetCertificate200JSONResponseBodyCertificateRenewedVia = "expired-certificate-cleanup"
 	GetCertificate200JSONResponseBodyCertificateRenewedViaKubernetesOperator        GetCertificate200JSONResponseBodyCertificateRenewedVia = "kubernetes-operator"
+	GetCertificate200JSONResponseBodyCertificateRenewedViaMcp                       GetCertificate200JSONResponseBodyCertificateRenewedVia = "mcp"
 	GetCertificate200JSONResponseBodyCertificateRenewedViaMicrosoftAutoenrollment   GetCertificate200JSONResponseBodyCertificateRenewedVia = "microsoft-autoenrollment"
 	GetCertificate200JSONResponseBodyCertificateRenewedViaMicrosoftIntune           GetCertificate200JSONResponseBodyCertificateRenewedVia = "microsoft-intune"
 	GetCertificate200JSONResponseBodyCertificateRenewedViaScep                      GetCertificate200JSONResponseBodyCertificateRenewedVia = "scep"
@@ -11469,6 +11471,7 @@ const (
 	GetCertificate200JSONResponseBodyCertificateRevokedViaEst                       GetCertificate200JSONResponseBodyCertificateRevokedVia = "est"
 	GetCertificate200JSONResponseBodyCertificateRevokedViaExpiredCertificateCleanup GetCertificate200JSONResponseBodyCertificateRevokedVia = "expired-certificate-cleanup"
 	GetCertificate200JSONResponseBodyCertificateRevokedViaKubernetesOperator        GetCertificate200JSONResponseBodyCertificateRevokedVia = "kubernetes-operator"
+	GetCertificate200JSONResponseBodyCertificateRevokedViaMcp                       GetCertificate200JSONResponseBodyCertificateRevokedVia = "mcp"
 	GetCertificate200JSONResponseBodyCertificateRevokedViaMicrosoftAutoenrollment   GetCertificate200JSONResponseBodyCertificateRevokedVia = "microsoft-autoenrollment"
 	GetCertificate200JSONResponseBodyCertificateRevokedViaMicrosoftIntune           GetCertificate200JSONResponseBodyCertificateRevokedVia = "microsoft-intune"
 	GetCertificate200JSONResponseBodyCertificateRevokedViaScep                      GetCertificate200JSONResponseBodyCertificateRevokedVia = "scep"
@@ -53475,7 +53478,10 @@ type ReceiveIacGitHubWebhookJSONBody = interface{}
 type CreateMachineIdentityJSONBody struct {
 	// HasDeleteProtection Prevents deletion of the identity when enabled.
 	HasDeleteProtection *bool `json:"hasDeleteProtection,omitempty"`
-	Metadata            *[]struct {
+
+	// IsDisabled Whether to create the machine identity disabled. A disabled identity cannot log in with any auth method.
+	IsDisabled *bool `json:"isDisabled,omitempty"`
+	Metadata   *[]struct {
 		Key   string `json:"key"`
 		Value string `json:"value"`
 	} `json:"metadata,omitempty"`
@@ -61440,6 +61446,9 @@ type AddGroupToProjectJSONBody_Roles_Item struct {
 type CreateProjectMachineIdentityJSONBody struct {
 	// HasDeleteProtection Prevents deletion of the identity when enabled.
 	HasDeleteProtection *bool `json:"hasDeleteProtection,omitempty"`
+
+	// IsDisabled Whether to create the machine identity disabled. A disabled identity cannot log in with any auth method.
+	IsDisabled *bool `json:"isDisabled,omitempty"`
 
 	// Metadata An optional array of key-value pairs to attach to the identity.
 	Metadata *[]struct {
@@ -118537,10 +118546,11 @@ type ListCertManagerIdentitiesResponse struct {
 			CreatedAt time.Time `json:"createdAt"`
 			Id        string    `json:"id"`
 			Identity  struct {
-				Id        openapi_types.UUID `json:"id"`
-				Name      string             `json:"name"`
-				OrgId     openapi_types.UUID `json:"orgId"`
-				ProjectId *string            `json:"projectId,omitempty"`
+				Id         openapi_types.UUID `json:"id"`
+				IsDisabled *bool              `json:"isDisabled,omitempty"`
+				Name       string             `json:"name"`
+				OrgId      openapi_types.UUID `json:"orgId"`
+				ProjectId  *string            `json:"projectId,omitempty"`
 			} `json:"identity"`
 			IdentityId string `json:"identityId"`
 			Roles      []struct {
@@ -118606,6 +118616,7 @@ type GetCertManagerIdentityResponse struct {
 				AuthMethods         []string           `json:"authMethods"`
 				HasDeleteProtection *bool              `json:"hasDeleteProtection,omitempty"`
 				Id                  openapi_types.UUID `json:"id"`
+				IsDisabled          *bool              `json:"isDisabled,omitempty"`
 				Metadata            *[]struct {
 					Id    string `json:"id"`
 					Key   string `json:"key"`
@@ -123840,7 +123851,7 @@ type GetCertificateResponse struct {
 			// DeletedByActorType Who deleted this certificate: 'user' or 'identity', or 'platform' when Infisical's expired certificate cleanup deleted it.
 			DeletedByActorType *GetCertificate200JSONResponseBodyCertificateDeletedByActorType `json:"deletedByActorType,omitempty"`
 
-			// DeletedVia How the deletion reached Infisical: the client that sent the request ('ui', 'api', 'terraform', 'cli', 'sdk', 'kubernetes-operator'), 'approval-request' when a deletion approval request was approved, or 'expired-certificate-cleanup'. The client is read from the request's User-Agent header. Null for certificates deleted before this was recorded.
+			// DeletedVia How the deletion reached Infisical: the client that sent the request ('ui', 'api', 'terraform', 'cli', 'sdk', 'kubernetes-operator', 'mcp'), 'approval-request' when a deletion approval request was approved, or 'expired-certificate-cleanup'. The client is read from the request's User-Agent header, except 'mcp', which marks a change made through the MCP server. Null for certificates deleted before this was recorded.
 			DeletedVia        *GetCertificate200JSONResponseBodyCertificateDeletedVia `json:"deletedVia,omitempty"`
 			DiscoveryMetadata interface{}                                             `json:"discoveryMetadata,omitempty"`
 
@@ -123904,7 +123915,7 @@ type GetCertificateResponse struct {
 			RenewedByCertificateId   *openapi_types.UUID                                             `json:"renewedByCertificateId,omitempty"`
 			RenewedFromCertificateId *openapi_types.UUID                                             `json:"renewedFromCertificateId,omitempty"`
 
-			// RenewedVia How the renewal reached Infisical: the client that sent the request ('ui', 'api', 'terraform', 'cli', 'sdk', 'kubernetes-operator'), 'approval-request' when a renewal approval request was approved, 'auto-renewal', or the enrollment protocol whose client renewed it ('est', 'scep', 'microsoft-autoenrollment'). Null when this certificate hasn't been renewed or was renewed before this was recorded.
+			// RenewedVia How the renewal reached Infisical: the client that sent the request ('ui', 'api', 'terraform', 'cli', 'sdk', 'kubernetes-operator', 'mcp'), 'approval-request' when a renewal approval request was approved, 'auto-renewal', or the enrollment protocol whose client renewed it ('est', 'scep', 'microsoft-autoenrollment'). Null when this certificate hasn't been renewed or was renewed before this was recorded.
 			RenewedVia       *GetCertificate200JSONResponseBodyCertificateRenewedVia `json:"renewedVia,omitempty"`
 			RevocationReason *float32                                                `json:"revocationReason,omitempty"`
 			RevokedAt        *time.Time                                              `json:"revokedAt,omitempty"`
@@ -123918,7 +123929,7 @@ type GetCertificateResponse struct {
 			// RevokedByActorType Who revoked this certificate: 'user' or 'identity', or 'platform' when Infisical revoked it on behalf of another system (see revokedVia). Null when the certificate isn't revoked or was revoked before this was recorded.
 			RevokedByActorType *GetCertificate200JSONResponseBodyCertificateRevokedByActorType `json:"revokedByActorType,omitempty"`
 
-			// RevokedVia How the revocation reached Infisical: the client that sent the request ('ui', 'api', 'terraform', 'cli', 'sdk', 'kubernetes-operator'), 'approval-request' when a revocation approval request was approved, 'microsoft-intune' for a revocation Intune asked for, 'certificate-authority' when the certificate authority had revoked it outside Infisical, or 'code-signing-cleanup' for a certificate issued for a code signing signer that never took it. The client is read from the request's User-Agent header. Null when the certificate isn't revoked or was revoked before this was recorded.
+			// RevokedVia How the revocation reached Infisical: the client that sent the request ('ui', 'api', 'terraform', 'cli', 'sdk', 'kubernetes-operator', 'mcp'), 'approval-request' when a revocation approval request was approved, 'microsoft-intune' for a revocation Intune asked for, 'certificate-authority' when the certificate authority had revoked it outside Infisical, or 'code-signing-cleanup' for a certificate issued for a code signing signer that never took it. The client is read from the request's User-Agent header, except 'mcp', which marks a change made through the MCP server. Null when the certificate isn't revoked or was revoked before this was recorded.
 			RevokedVia         *GetCertificate200JSONResponseBodyCertificateRevokedVia `json:"revokedVia,omitempty"`
 			SerialNumber       string                                                  `json:"serialNumber"`
 			SignatureAlgorithm *string                                                 `json:"signatureAlgorithm,omitempty"`
@@ -132667,6 +132678,7 @@ type CreateMachineIdentityResponse struct {
 			CreatedAt           time.Time          `json:"createdAt"`
 			HasDeleteProtection *bool              `json:"hasDeleteProtection,omitempty"`
 			Id                  openapi_types.UUID `json:"id"`
+			IsDisabled          *bool              `json:"isDisabled,omitempty"`
 			Metadata            []struct {
 				Id    string `json:"id"`
 				Key   string `json:"key"`
@@ -132723,6 +132735,7 @@ type DeleteMachineIdentityResponse struct {
 			CreatedAt           time.Time          `json:"createdAt"`
 			HasDeleteProtection *bool              `json:"hasDeleteProtection,omitempty"`
 			Id                  openapi_types.UUID `json:"id"`
+			IsDisabled          *bool              `json:"isDisabled,omitempty"`
 			Name                string             `json:"name"`
 			OrgId               openapi_types.UUID `json:"orgId"`
 			ProjectId           *string            `json:"projectId,omitempty"`
@@ -132758,6 +132771,7 @@ type GetMachineIdentityByIdResponse struct {
 				AuthMethods              []string           `json:"authMethods"`
 				HasDeleteProtection      *bool              `json:"hasDeleteProtection,omitempty"`
 				Id                       openapi_types.UUID `json:"id"`
+				IsDisabled               *bool              `json:"isDisabled,omitempty"`
 				Name                     string             `json:"name"`
 				OrgId                    openapi_types.UUID `json:"orgId"`
 			} `json:"identity"`
@@ -132794,6 +132808,7 @@ type UpdateMachineIdentityResponse struct {
 			CreatedAt           time.Time          `json:"createdAt"`
 			HasDeleteProtection *bool              `json:"hasDeleteProtection,omitempty"`
 			Id                  openapi_types.UUID `json:"id"`
+			IsDisabled          *bool              `json:"isDisabled,omitempty"`
 			Metadata            []struct {
 				Id    string `json:"id"`
 				Key   string `json:"key"`
@@ -134819,6 +134834,7 @@ type DeleteOrganizationMachineIdentityResponse struct {
 			CreatedAt           time.Time          `json:"createdAt"`
 			HasDeleteProtection *bool              `json:"hasDeleteProtection,omitempty"`
 			Id                  openapi_types.UUID `json:"id"`
+			IsDisabled          *bool              `json:"isDisabled,omitempty"`
 			Metadata            *[]struct {
 				Key   string `json:"key"`
 				Value string `json:"value"`
@@ -136849,6 +136865,9 @@ type PamAccountAccessResponse struct {
 
 		// RelayServerCertificateChain Server certificate chain for the relay connection
 		RelayServerCertificateChain *string `json:"relayServerCertificateChain,omitempty"`
+
+		// SessionDurationMs How long the session lasts, in milliseconds. It can be shorter than the requested duration: the account's max session duration and the time left on an access grant cap it.
+		SessionDurationMs float32 `json:"sessionDurationMs"`
 
 		// SessionId The ID of the created session
 		SessionId string `json:"sessionId"`
@@ -143010,6 +143029,7 @@ type CreateProjectMachineIdentityResponse struct {
 			CreatedAt                time.Time          `json:"createdAt"`
 			HasDeleteProtection      *bool              `json:"hasDeleteProtection,omitempty"`
 			Id                       openapi_types.UUID `json:"id"`
+			IsDisabled               *bool              `json:"isDisabled,omitempty"`
 			Metadata                 *[]struct {
 				Id    string `json:"id"`
 				Key   string `json:"key"`
@@ -143047,6 +143067,7 @@ type DeleteProjectMachineIdentityResponse struct {
 			CreatedAt                time.Time          `json:"createdAt"`
 			HasDeleteProtection      *bool              `json:"hasDeleteProtection,omitempty"`
 			Id                       openapi_types.UUID `json:"id"`
+			IsDisabled               *bool              `json:"isDisabled,omitempty"`
 			Metadata                 *[]struct {
 				Id    string `json:"id"`
 				Key   string `json:"key"`
@@ -143079,6 +143100,7 @@ type GetProjectMachineIdentityByIdResponse struct {
 			CreatedAt                time.Time          `json:"createdAt"`
 			HasDeleteProtection      *bool              `json:"hasDeleteProtection,omitempty"`
 			Id                       openapi_types.UUID `json:"id"`
+			IsDisabled               *bool              `json:"isDisabled,omitempty"`
 			Metadata                 *[]struct {
 				Id    string `json:"id"`
 				Key   string `json:"key"`
@@ -143347,6 +143369,7 @@ type ListProjectIdentityMembershipsResponse struct {
 				ActiveLockoutAuthMethods []string           `json:"activeLockoutAuthMethods"`
 				AuthMethods              []string           `json:"authMethods"`
 				Id                       openapi_types.UUID `json:"id"`
+				IsDisabled               *bool              `json:"isDisabled,omitempty"`
 				Name                     string             `json:"name"`
 				OrgId                    openapi_types.UUID `json:"orgId"`
 				ProjectId                *string            `json:"projectId,omitempty"`

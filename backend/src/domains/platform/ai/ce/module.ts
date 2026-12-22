@@ -10,6 +10,7 @@ export type { TOrgAiConfigRecord } from "./models/org-ai-config";
 export { UntrustedData } from "./models/untrusted-data";
 export { registerOrgAiConfigRouter } from "./router/org-ai-config-router";
 export type { TOrgAiConfigRouterDeps } from "./router/types";
+export { OrgAiAccess } from "./services/ai/service";
 export type {
   TAiJudgeResult,
   TAiJudgeToolCall,
@@ -20,6 +21,8 @@ export type {
   TAiToolResult
 } from "./services/ai/service";
 export { failedAiJudgeResult } from "./services/ai/ai-judge";
+export { defineAiLookup } from "./services/ai/structured-output";
+export type { TAiLookupTool } from "./services/ai/structured-output";
 export type { TOrgAiConfigService } from "./services/org-ai-config/service";
 
 export type TAiDeps = {

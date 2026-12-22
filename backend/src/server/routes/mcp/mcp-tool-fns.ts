@@ -5,6 +5,7 @@ import { z, ZodError } from "zod";
 import { zodToJsonSchema } from "zod-to-json-schema";
 
 import { OrganizationActionScope } from "@app/db/schemas";
+import type { TActorAuditConfig } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import type { TMcpAccessService } from "@app/domains/platform/oauth-server/ce/module";
 import type { TSessionService } from "@app/domains/platform/user-accounts/ce/module";
@@ -19,6 +20,7 @@ import {
   ServerBusyError,
   UnauthorizedError
 } from "@app/lib/errors";
+import { causeOf } from "@app/lib/errors/guards";
 import { logger } from "@app/lib/logger";
 import { isScopeNarrowedRequest } from "@app/lib/request-context/oauth-delegation";
 import { toHttpError } from "@app/server/lib/domain-errors";
@@ -78,6 +80,9 @@ const $getToolErrorMessage = (error: unknown, toolName: string, actorId: string)
   return "Something went wrong while running this tool. Try again, and contact support if it keeps happening.";
 };
 
+const $getToolDenial = (error: unknown) =>
+  getPermissionDenialDetails(error) ?? (error instanceof ForbiddenRequestError ? { errorName: error.name } : undefined);
+
 // What every product's tools get: the caller, the scopes they were granted, and the helpers that keep each tool
 // audited, narrowed by its scopes and safe to report errors from.
 export const createMcpToolContext = (
@@ -87,7 +92,21 @@ export const createMcpToolContext = (
   scopes: string[],
   { mcpAccessService, sessionService }: TMcpToolServices
 ) => {
-  const actor = { actor: req.actor };
+  const { audit } = req.actor;
+  const mcpAudit: TActorAuditConfig = {
+    org: () => audit.org(),
+    project: (projectId) => audit.project(projectId),
+    eventClasses: (projectId) => audit.eventClasses(projectId),
+    origin: () => ({ ...audit.origin(), userAgentType: UserAgentType.REMOTE_MCP })
+  };
+  const mcpActor = Object.defineProperties(
+    {},
+    {
+      ...Object.getOwnPropertyDescriptors(req.actor),
+      audit: { value: mcpAudit, enumerable: true }
+    }
+  ) as typeof req.actor;
+  const actor = { actor: mcpActor };
   const auditLogInfo = { ...req.auditLogInfo, userAgentType: UserAgentType.REMOTE_MCP };
 
   // Analytics must never turn a tool call that already succeeded into an error.
@@ -114,7 +133,8 @@ export const createMcpToolContext = (
   const registerTool = <T extends z.ZodTypeAny>(
     name: string,
     config: { description: string; inputSchema: T; annotations: ToolAnnotations },
-    run: (args: z.output<T>) => Promise<unknown>
+    run: (args: z.output<T>) => Promise<unknown>,
+    options: { resolveDenialProjectId?: () => Promise<string | null> } = {}
   ) => {
     mcpServer.registerTool(name, { ...config, inputSchema: $toToolInput(config.inputSchema) }, async (args) => {
       const toToolError = (error: unknown) => ({
@@ -151,16 +171,24 @@ export const createMcpToolContext = (
         // The error never reaches the route's onError hook, which records denials for REST routes. Unlike that hook,
         // a ForbiddenRequestError counts: in a tool it is always a refusal of what the user asked for, such as
         // secrets-management.create-project without the org permission or a tool the connection's scopes don't cover.
-        const denial =
-          getPermissionDenialDetails(error) ??
-          (error instanceof ForbiddenRequestError ? { errorName: error.name } : undefined);
+        const denial = $getToolDenial(error) ?? $getToolDenial(causeOf(error));
         if (denial) {
-          void server.services.auditLog.recordPermissionDenied({
-            ...auditLogInfo,
-            orgId: req.actor.orgId,
-            projectId: (args as { projectId?: string }).projectId,
-            metadata: { ...denial, route: `MCP tool ${name}`, method: req.method }
-          });
+          void (async () => {
+            let { projectId } = args as { projectId?: string };
+            if (!projectId && options.resolveDenialProjectId) {
+              try {
+                projectId = (await options.resolveDenialProjectId()) ?? undefined;
+              } catch {
+                projectId = undefined;
+              }
+            }
+            await server.services.auditLog.recordPermissionDenied({
+              ...auditLogInfo,
+              orgId: req.actor.orgId,
+              projectId,
+              metadata: { ...denial, route: `MCP tool ${name}`, method: req.method }
+            });
+          })();
         }
 
         return toToolError(error);

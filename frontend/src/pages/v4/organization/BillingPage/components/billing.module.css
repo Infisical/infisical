@@ -205,6 +205,7 @@
   min-width: 0;
   padding: var(--cipher-space-8) var(--cipher-space-12);
   border: var(--cipher-size-control-border) solid var(--cipher-line-soft);
+  border-radius: var(--cipher-radius-surface);
   background: var(--cipher-surface);
   text-align: start;
 }

@@ -32,6 +32,7 @@ import { useDebounce } from "@app/hooks/useDebounce";
 import { useProjectPermission } from "../../../access/permissions";
 import { failed, toast } from "../../../access/toast";
 import { usePageSize } from "../../../components/use-page-size";
+import { useSearchPending } from "../../../components/use-search-pending";
 import { useV4Adapter } from "../../../data/adapters";
 import { useV4Session } from "../../../data/session/contract";
 import { useGo } from "../../../links";
@@ -115,11 +116,12 @@ export const ChangeRequests = ({
     orderBy: sort ? sortable[sort.columnId] : undefined,
     orderDirection: sort?.direction === "asc" ? OrderByDirection.ASC : OrderByDirection.DESC
   };
-  const { data, isPending, error } = secrets.useApprovalRequests({
+  const { data, isPending, error, isPlaceholderData } = secrets.useApprovalRequests({
     ...listFilters,
     limit: pageSize,
     offset: (page - 1) * pageSize
   });
+  const searchPending = useSearchPending(debouncedSearch, isPlaceholderData);
   const fetchApprovals = secrets.useFetchApprovalRequests();
   const selectionVersion = useRef(0);
   const { data: count } = secrets.useApprovalRequestCount({ projectId });
@@ -400,6 +402,12 @@ export const ChangeRequests = ({
             placeholder="Search by author, environment, path or secret"
             slashShortcut
             value={search}
+            pending={searchPending.search}
+            onClear={() => {
+              setSearch("");
+              refilter();
+            }}
+            clearLabel="Clear search"
             onChange={(event) => {
               setSearch(event.target.value);
               refilter();
@@ -428,6 +436,7 @@ export const ChangeRequests = ({
         rows={requests}
         columns={columns}
         loading={isPending && !error}
+        refreshing={searchPending.results}
         getRowId={(row) => row.id}
         rowLabel={(row) => `Change request #${row.slug}`}
         sort={sort}

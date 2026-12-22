@@ -1,4 +1,9 @@
-export type V4QueryResult<TData> = { data: TData | undefined; isPending: boolean; error: unknown };
+export type V4QueryResult<TData> = {
+  data: TData | undefined;
+  isPending: boolean;
+  error: unknown;
+  isPlaceholderData?: boolean;
+};
 
 /** A query a page can retry after a failed load, or reload to get the latest saved version. */
 export type V4RefetchableQuery<TData> = V4QueryResult<TData> & {
