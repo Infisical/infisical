@@ -867,6 +867,20 @@ export const secretImportVersionServiceFactory = ({
     }
   };
 
+  // This avoids a deadlock. Deleting or restoring an environment locks its row, and secret writes lock that row and the
+  // cache version row in either order, so the cache is only invalidated once the environment's transaction commits.
+  const $invalidateSecretCacheAfterCommit = (projectId: string, tx: Knex) =>
+    runAfterCommit(tx, async () => {
+      try {
+        await secretV2BridgeDAL.invalidateSecretCacheByProjectId(projectId);
+      } catch (error) {
+        logger.error(
+          error,
+          `Failed to invalidate the secret cache after an environment was deleted or restored [projectId=${projectId}]`
+        );
+      }
+    });
+
   const softDeletePinsOfEnvironment = async (
     { projectId, orgId, envId, actor, actorId }: TSoftDeletePinsOfEnvironmentDTO,
     tx: Knex
@@ -906,7 +920,8 @@ export const secretImportVersionServiceFactory = ({
       )
     );
 
-    await secretV2BridgeDAL.invalidateSecretCacheByProjectId(projectId, tx);
+    // after commit, to avoid a deadlock with secret writes
+    await $invalidateSecretCacheAfterCommit(projectId, tx);
     const folderIds = currentImports.flatMap(({ id, folderId }) => (softDeletedImportIds.has(id) ? [folderId] : []));
     await runAfterCommit(tx, () => $syncDestinationFolders({ projectId, orgId, actor, actorId, folderIds }));
   };
@@ -926,7 +941,8 @@ export const secretImportVersionServiceFactory = ({
       )
     );
 
-    await secretV2BridgeDAL.invalidateSecretCacheByProjectId(projectId, tx);
+    // after commit, to avoid a deadlock with secret writes
+    await $invalidateSecretCacheAfterCommit(projectId, tx);
     const restoredImports = readingImports.filter(({ id }) => restoredImportIds.has(id));
     const sourcePaths = unique(readingImports.map(({ importPath }) => importPath));
     await runAfterCommit(tx, async () => {
@@ -966,7 +982,8 @@ export const secretImportVersionServiceFactory = ({
       await secretChangeRequestService.closeImportPinChangeRequests({ secretImportId: id, closedByUserId }, tx);
     }
 
-    await secretV2BridgeDAL.invalidateSecretCacheByProjectId(projectId, tx);
+    // after commit, to avoid a deadlock with secret writes
+    await $invalidateSecretCacheAfterCommit(projectId, tx);
 
     if (actor === ActorType.PLATFORM) return;
     const folderIds = readingImports.map(({ folderId }) => folderId);

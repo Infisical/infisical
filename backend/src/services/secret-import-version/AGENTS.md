@@ -40,6 +40,10 @@ folder.
     `findByIdForKeyShare` on it and answer not found when it is pending deletion; a soft delete takes
     `lockByProjectId` once it holds its folders. A folder lock taken while holding the environment must be a
     try-lock, or it deadlocks with a create that holds the folder and waits for the environment.
+  - **Deleting or restoring an environment invalidates the secret cache after commit**
+    (`$invalidateSecretCacheAfterCommit`), never with its `tx`. A secret create or update locks the environment row
+    before the cache version row, and a secret delete locks them the other way around, so an environment transaction
+    that takes both can deadlock with one of them in any order.
   - Whoever rewrites an import's whole set of pins takes the exclusive lock, or a repoint and a reconcile interleave
     and leave pins from the old source. `FOR NO KEY UPDATE` is enough for that and lets secrets be inserted into the
     destination folder meanwhile.
@@ -179,6 +183,9 @@ folder.
   folder the worker opens the request of a held import (every pin becomes a `delete` line) and removes the pins of any
   other import under the folder lock, once it has checked there that the import still reads the path and the path
   still has no folder.
+- **The worker checks under the lock that the import still reads the job's path before it looks at the policy.**
+  `holdImportPinsForApproval` reads the import's current source, so after a repoint it would open the new source's
+  request as the job's actor, who can open that request and read its secret names and comments.
 - **Deleting or repointing an import closes its open requests** (`closeImportPinChangeRequests`) in the same
   transaction, before the row goes. `secret_change_requests.secretImportId` has no foreign key, so merged and closed
   requests stay listed after their import is deleted; code that reads one must handle the import being gone.

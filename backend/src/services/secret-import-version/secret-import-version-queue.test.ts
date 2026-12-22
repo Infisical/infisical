@@ -430,10 +430,29 @@ describe("destinations covered by a secret change policy", () => {
     expect(secretQueueService.syncSecrets).toHaveBeenCalledWith(expect.objectContaining({ environmentSlug: "prod" }));
   });
 
+  test("opens no request for a held import that was repointed to another source while the job waited", async () => {
+    // Setup
+    const { run, secretImportVersionService } = createQueue({
+      current: [{ ...stagingImport, importPath: "/other" }],
+      heldImportIds: ["import-staging"],
+      latestVersions
+    });
+
+    // Action
+    await run();
+
+    // Assert
+    expect(secretImportVersionService.holdImportPinsForApproval).not.toHaveBeenCalled();
+  });
+
   test("still opens the request of a held import whose source folder was renamed or deleted", async () => {
     // Setup
     const { run, secretImportDAL, secretImportVersionDAL, secretImportVersionService, secretQueueService } =
-      createQueue({ imports: [stagingImport], heldImportIds: ["import-staging"], hasSourceFolder: false });
+      createQueue({
+        imports: [{ ...stagingImport, importPath: "/removed" }],
+        heldImportIds: ["import-staging"],
+        hasSourceFolder: false
+      });
 
     // Action
     await run({ secretPath: "/removed" });

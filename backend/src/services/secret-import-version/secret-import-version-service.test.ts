@@ -1765,6 +1765,7 @@ describe("the pins of an environment that is deleted or restored", () => {
     // Action
     await service.softDeletePinsOfEnvironment({ ...environmentRequest, envId: ENV_ID }, tx);
     const syncedBeforeCommit = secretQueueService.syncSecrets.mock.calls.length;
+    const invalidatedBeforeCommit = secretV2BridgeDAL.invalidateSecretCacheByProjectId.mock.calls.length;
     commit();
     await vi.waitFor(() => expect(secretQueueService.syncSecrets).toHaveBeenCalled());
 
@@ -1784,14 +1785,16 @@ describe("the pins of an environment that is deleted or restored", () => {
       }),
       tx
     );
-    expect(secretV2BridgeDAL.invalidateSecretCacheByProjectId).toHaveBeenCalledExactlyOnceWith(PROJECT_ID, tx);
+    expect(invalidatedBeforeCommit).toBe(0);
+    expect(secretV2BridgeDAL.invalidateSecretCacheByProjectId).toHaveBeenCalledExactlyOnceWith(PROJECT_ID);
     expect(syncedBeforeCommit).toBe(0);
     expect(syncedPaths(secretQueueService)).toEqual(["staging"]);
   });
 
   test("a restore brings the deleted pins back and leaves the open requests to the reconcile job", async () => {
     // Setup
-    const { service, folderDAL, secretImportVersionDAL, secretQueueService } = createEnvironmentPinService();
+    const { service, folderDAL, secretImportVersionDAL, secretQueueService, secretV2BridgeDAL } =
+      createEnvironmentPinService();
     const { tx, commit } = controlledTx();
 
     // Action
@@ -1800,6 +1803,7 @@ describe("the pins of an environment that is deleted or restored", () => {
       tx
     );
     const queuedBeforeCommit = secretQueueService.reconcileSecretImportPins.mock.calls.length;
+    const invalidatedBeforeCommit = secretV2BridgeDAL.invalidateSecretCacheByProjectId.mock.calls.length;
     commit();
     await vi.waitFor(() => expect(secretQueueService.reconcileSecretImportPins).toHaveBeenCalledTimes(2));
 
@@ -1810,6 +1814,8 @@ describe("the pins of an environment that is deleted or restored", () => {
       tx
     );
     expect(queuedBeforeCommit).toBe(0);
+    expect(invalidatedBeforeCommit).toBe(0);
+    expect(secretV2BridgeDAL.invalidateSecretCacheByProjectId).toHaveBeenCalledExactlyOnceWith(PROJECT_ID);
     expect(syncedPaths(secretQueueService)).toEqual(["staging"]);
     expect(secretQueueService.reconcileSecretImportPins.mock.calls.map(([job]) => job as unknown)).toEqual([
       { ...environmentRequest, secretPath: "/", environmentSlug: "prod", environmentName: "Production" },
@@ -1854,6 +1860,7 @@ describe("the pins of an environment that is deleted or restored", () => {
       tx
     );
     const syncedBeforeCommit = secretQueueService.syncSecrets.mock.calls.length;
+    const invalidatedBeforeCommit = secretV2BridgeDAL.invalidateSecretCacheByProjectId.mock.calls.length;
     commit();
     await vi.waitFor(() => expect(secretQueueService.syncSecrets).toHaveBeenCalledTimes(2));
 
@@ -1870,7 +1877,8 @@ describe("the pins of an environment that is deleted or restored", () => {
     expect(folderDAL.lockFoldersForUpdate.mock.invocationCallOrder[0]).toBeLessThan(
       secretChangeRequestService.closeImportPinChangeRequests.mock.invocationCallOrder[0]
     );
-    expect(secretV2BridgeDAL.invalidateSecretCacheByProjectId).toHaveBeenCalledExactlyOnceWith(PROJECT_ID, tx);
+    expect(invalidatedBeforeCommit).toBe(0);
+    expect(secretV2BridgeDAL.invalidateSecretCacheByProjectId).toHaveBeenCalledExactlyOnceWith(PROJECT_ID);
     expect(syncedBeforeCommit).toBe(0);
     expect(syncedPaths(secretQueueService)).toEqual(["staging", "dev"]);
   });

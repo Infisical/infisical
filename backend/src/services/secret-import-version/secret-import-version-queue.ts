@@ -134,6 +134,12 @@ export const secretImportVersionQueueFactory = ({
         await folderDAL.lockFoldersForNoKeyUpdate([secretImport.folderId], tx);
         const [destinationFolder] = await folderDAL.findSecretPathByFolderIds(projectId, [secretImport.folderId], tx);
         if (!destinationFolder) return null;
+        // This check comes before the policy branch, which opens a request for the import's current source as this
+        // job's actor. After a repoint, that request would show them secret names from a source they may not read.
+        const current = await secretImportDAL.findOne({ id: secretImport.id, folderId: destinationFolder.id }, tx);
+        if (!current?.isPinned || current.importEnv !== sourceEnvId || current.importPath !== sourcePath) {
+          return null;
+        }
         const heldImports = await secretImportVersionService.findImportsHeldByChangePolicy(
           [secretImport],
           { projectId, actor },
@@ -145,10 +151,6 @@ export const secretImportVersionQueueFactory = ({
             { ...heldImport, secretImportId: secretImport.id, projectId, actor, actorId, actorOrgId: orgId },
             tx
           );
-          return null;
-        }
-        const current = await secretImportDAL.findOne({ id: secretImport.id, folderId: destinationFolder.id }, tx);
-        if (!current?.isPinned || current.importEnv !== sourceEnvId || current.importPath !== sourcePath) {
           return null;
         }
         const currentSourceFolder = await folderDAL.findBySecretPath(projectId, environmentSlug, secretPath, tx);
