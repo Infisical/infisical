@@ -16,6 +16,7 @@ roles and permission.
   application it holds no role on, and on top of the roles it holds; anyone else with no role is refused.
   `ApplicationRoles.oauthScopeRules` says what an MCP connection keeps of those rules per `certificate-manager:*` scope; an
   action a new MCP tool needs on an application goes there too, or the tool is refused for every OAuth token.
+  `PkiResourceRoles.oauthScopeRules` does the same for certificate authorities, policies and profiles.
 - Signers are Code Signing's (`../code-signing/AGENTS.md`), even though they live in Certificate Manager projects.
 
 ## Resource caps

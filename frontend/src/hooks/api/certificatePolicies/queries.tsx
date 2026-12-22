@@ -9,7 +9,9 @@ import {
 } from "./types";
 
 export const certificatePolicyKeys = {
-  listPolicies: (el: { limit?: number; offset?: number } = {}) => ["list-certificate-policies", el],
+  listPolicies: (
+    el: { limit?: number; offset?: number; editableOnly?: boolean; search?: string } = {}
+  ) => ["list-certificate-policies", el],
   getPolicyById: (id: string, applicationId?: string) =>
     applicationId
       ? (["certificate-policy", id, { applicationId }] as const)
@@ -18,10 +20,12 @@ export const certificatePolicyKeys = {
 
 export const useListCertificatePolicies = ({
   limit = 20,
-  offset = 0
+  offset = 0,
+  editableOnly,
+  search
 }: TListCertificatePoliciesDTO = {}) => {
   return useQuery({
-    queryKey: certificatePolicyKeys.listPolicies({ limit, offset }),
+    queryKey: certificatePolicyKeys.listPolicies({ limit, offset, editableOnly, search }),
     queryFn: async () => {
       const { data } = await apiRequest.get<{
         certificatePolicies: TCertificatePolicy[];
@@ -29,7 +33,9 @@ export const useListCertificatePolicies = ({
       }>("/api/v1/cert-manager/certificate-policies", {
         params: {
           limit,
-          offset
+          offset,
+          ...(editableOnly ? { editableOnly: "true" } : {}),
+          ...(search ? { search } : {})
         }
       });
       return data;
