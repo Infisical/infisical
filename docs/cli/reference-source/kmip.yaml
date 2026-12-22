@@ -1,0 +1,126 @@
+commands:
+  - id: kmip
+    command: kmip
+    body: "Deprecated: use [`infisical kms kmip`](/cli/reference#kms-kmip) instead. `infisical kmip` keeps working, so servers and systemd services set up with it don't need to be reinstalled, and CLI releases without the `kms` commands have only `infisical kmip`. It runs a [KMIP](/documentation/platform/kms/kmip) server, which lets clients that use the Key Management Interoperability Protocol (KMIP) use Infisical as their key manager. Run it in the foreground with [`infisical kmip start`](/cli/reference#kmip-start), or as a systemd service with [`infisical kmip systemd install`](/cli/reference#kmip-systemd-install)."
+  - id: kmip-start
+    command: kmip start
+    usage: <server-name> [flags]
+    body: Start a KMIP server in the foreground. It authenticates to Infisical either by enrolling with `--enroll-method`, or as a machine identity with `--identity-client-id` and `--identity-client-secret`.
+    args:
+      - name: server-name
+        usage: <server-name>
+        required: true
+        description: The KMIP server's name. Can also be passed with `--server-name` or `INFISICAL_KMIP_SERVER_NAME`.
+    flags:
+      - name: --certificate-ttl
+        value: <string>
+        type: string
+        description: How long the server's certificate is valid. Defaults to `1y`. Can also be set with `INFISICAL_KMIP_CERTIFICATE_TTL`.
+      - name: --domain
+        value: <string>
+        type: string
+        description: The Infisical instance to connect to.
+      - name: --enroll-method
+        value: <string>
+        type: string
+        description: "How the server authenticates on its own: `token` for a one-time enrollment token, or `aws`. When set, the machine identity flags are ignored."
+      - name: --hostnames-or-ips
+        value: <string>
+        type: string
+        description: The hostnames or IP addresses clients use to reach the server, separated by commas. They go into its certificate. Can also be set with `INFISICAL_KMIP_HOSTNAMES_OR_IPS`.
+      - name: --identity-auth-method
+        value: <string>
+        type: string
+        default: universal-auth
+        description: How to log in as a machine identity when you don't use `--enroll-method`.
+      - name: --identity-client-id
+        value: <string>
+        type: string
+        description: The machine identity's client ID. Can also be set with `INFISICAL_UNIVERSAL_AUTH_CLIENT_ID`.
+      - name: --identity-client-secret
+        value: <string>
+        type: string
+        description: The machine identity's client secret. Can also be set with `INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET`.
+      - name: --kmip-server-id
+        value: <string>
+        type: string
+        description: The KMIP server's ID from Infisical, for `--enroll-method=aws`.
+      - name: --listen-address
+        value: <string>
+        type: string
+        description: The address to listen on. Defaults to `localhost:5696`. Can also be set with `INFISICAL_KMIP_LISTEN_ADDRESS`.
+      - name: --server-name
+        value: <string>
+        type: string
+        description: The server's name, if you don't pass it as an argument.
+      - name: --token
+        value: <string>
+        type: string
+        description: The one-time enrollment token, for `--enroll-method=token`.
+    examples:
+      - title: Enroll and start a KMIP server
+        code: infisical kmip start kmip-prod --enroll-method=token --token=<enrollment-token> --domain=https://app.infisical.com
+      - title: Start as a machine identity
+        code: infisical kmip start kmip-prod --identity-client-id=<client-id> --identity-client-secret=<client-secret> --hostnames-or-ips=kmip.example.com --domain=https://app.infisical.com
+  - id: kmip-systemd
+    command: kmip systemd
+    body: Install or remove a systemd service that runs a KMIP server. Both commands run only on Linux, as root.
+  - id: kmip-systemd-install
+    command: kmip systemd install
+    usage: <server-name> [flags]
+    body: Install and enable a systemd service that runs the KMIP server. Run the command as root on Linux. The service starts at the next boot; start it now with `sudo systemctl start infisical-kmip`.
+    args:
+      - name: server-name
+        usage: <server-name>
+        required: true
+        description: The KMIP server's name. Can also be passed with `--server-name`.
+    flags:
+      - name: --certificate-ttl
+        value: <string>
+        type: string
+        description: How long the server's certificate is valid.
+      - name: --domain
+        value: <string>
+        type: string
+        description: The Infisical instance to connect to.
+      - name: --enroll-method
+        value: <string>
+        type: string
+        description: "How the server authenticates on its own: `token` or `aws`. When set, the machine identity flags are ignored."
+      - name: --hostnames-or-ips
+        value: <string>
+        type: string
+        description: The hostnames or IP addresses clients use to reach the server, separated by commas.
+      - name: --identity-client-id
+        value: <string>
+        type: string
+        description: The machine identity's client ID, when you don't use `--enroll-method`.
+      - name: --identity-client-secret
+        value: <string>
+        type: string
+        description: The machine identity's client secret, when you don't use `--enroll-method`.
+      - name: --kmip-server-id
+        value: <string>
+        type: string
+        description: The KMIP server's ID from Infisical, for `--enroll-method=aws`.
+      - name: --listen-address
+        value: <string>
+        type: string
+        description: The address to listen on.
+      - name: --server-name
+        value: <string>
+        type: string
+        description: The server's name, if you don't pass it as an argument.
+      - name: --token
+        value: <string>
+        type: string
+        description: The one-time enrollment token, for `--enroll-method=token`.
+    examples:
+      - title: Install a KMIP server service
+        code: sudo infisical kmip systemd install kmip-prod --enroll-method=token --token=<enrollment-token> --domain=https://app.infisical.com
+  - id: kmip-systemd-uninstall
+    command: kmip systemd uninstall
+    body: Stop and remove the KMIP server's systemd service. Run the command as root on Linux.
+    examples:
+      - title: Remove the KMIP server service
+        code: sudo infisical kmip systemd uninstall

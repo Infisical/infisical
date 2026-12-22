@@ -571,7 +571,7 @@ commands:
         code: infisical kms keys verify-mac webhooks --mac "$MAC" --file payload.json --project-id 6f1c2a3e-8d4b-4f7a-9c2e-1b3d5f7a9c2e
   - id: kms-kmip
     command: kms kmip
-    body: Run a [KMIP](/documentation/platform/kms/kmip) server, which lets clients that use the Key Management Interoperability Protocol (KMIP) use Infisical as their key manager. Run it in the foreground with [`infisical kms kmip start`](/cli/reference#kms-kmip-start), or as a systemd service with [`infisical kms kmip install`](/cli/reference#kms-kmip-install). The commands also run as `infisical kmip`, without `kms`, with install and uninstall under `systemd` and the domain read from `.infisical.yaml`, so systemd services installed by earlier versions keep working. CLI releases without the `kms` commands have only `infisical kmip`.
+    body: Run a [KMIP](/documentation/platform/kms/kmip) server, which lets clients that use the Key Management Interoperability Protocol (KMIP) use Infisical as their key manager. Run it in the foreground with [`infisical kms kmip start`](/cli/reference#kms-kmip-start), or as a systemd service with [`infisical kms kmip install`](/cli/reference#kms-kmip-install). The commands also run as [`infisical kmip`](/cli/reference#kmip), without `kms`, with install and uninstall under `systemd` and the domain read from `.infisical.yaml`, so systemd services installed by earlier versions keep working. CLI releases without the `kms` commands have only `infisical kmip`.
   - id: kms-kmip-start
     command: kms kmip start
     usage: <server-name> [flags]
@@ -629,9 +629,9 @@ commands:
         description: The one-time enrollment token, for `--enroll-method=token`.
     examples:
       - title: Enroll and start a KMIP server
-        code: infisical kms kmip start kmip-prod --enroll-method=token --token=<enrollment-token>
+        code: infisical kms kmip start kmip-prod --enroll-method=token --token=<enrollment-token> --domain=https://app.infisical.com
       - title: Start as a machine identity
-        code: infisical kms kmip start kmip-prod --identity-client-id=<client-id> --identity-client-secret=<client-secret> --hostnames-or-ips=kmip.example.com
+        code: infisical kms kmip start kmip-prod --identity-client-id=<client-id> --identity-client-secret=<client-secret> --hostnames-or-ips=kmip.example.com --domain=https://app.infisical.com
   - id: kms-kmip-install
     command: kms kmip install
     usage: <server-name> [flags]
