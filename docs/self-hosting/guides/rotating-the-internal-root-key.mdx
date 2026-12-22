@@ -24,8 +24,9 @@ Until you remove the previous key, every instance can read values encrypted with
 
 ## Prerequisites
 
-- Server admin access
-- A way to restart every Infisical instance, such as a rolling restart of your deployment
+- [Server admin](/documentation/platform/admin-panel/server-admin) access
+- A way to restart every Infisical instance, such as a rolling restart of your
+  [deployment](/self-hosting/overview)
 - No [encryption key rotation](/self-hosting/guides/rotating-the-encryption-key) in progress: no generated
   `ENCRYPTION_KEY` waiting to be deployed, and no previous `ENCRYPTION_KEY` still listed under **Root Encryption Keys**
 
@@ -104,6 +105,20 @@ After the first instance restarts with the new root key, don't roll back to a ve
 so requests that need those values fail.
 
 Restoring a database backup works at any point. A backup includes the root keys that its values need.
+
+<Warning>
+  If you restore a backup that was taken while a previous root key was still **Retiring**, delete the saved
+  re-encryption progress from Redis before you use the **Encryption** page again:
+
+  ```bash
+  redis-cli DEL kms-root-key-reencryption
+  ```
+
+  Infisical keeps this progress in Redis, so restoring the database doesn't roll it back. If Redis still reports
+  re-encryption as complete, the Server Console lets you remove the previous root key while the restored values still
+  need it, and those values can't be recovered. After you delete the progress, start re-encryption again and wait for
+  it to complete before you remove the previous key.
+</Warning>
 
 <AccordionGroup>
   <Accordion title="Does a rotation re-encrypt my secrets?">

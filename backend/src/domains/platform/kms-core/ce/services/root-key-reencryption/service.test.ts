@@ -162,6 +162,25 @@ describe("RootKeyReencryptionService.start", () => {
       "Failed to queue root key re-encryption. Start re-encryption again to continue."
     );
     expect((await reencryptionService.find())?.isRunning).toBe(true);
+    expect((await reencryptionService.getProgress()).lastError).toBe(
+      "Failed to queue root key re-encryption. Start re-encryption again to continue."
+    );
+  });
+
+  test("should clear the queueing error once the run is started again and a batch succeeds", async () => {
+    // Setup
+    const { reencryptionService, queue } = await afterRotation();
+    queue.failing = true;
+    await reencryptionService.start().catch(() => undefined);
+    queue.failing = false;
+
+    // Action
+    await reencryptionService.start();
+    await reencryptionService.tick();
+
+    // Assert
+    expect(queue.enqueued).toEqual([{ fromVersion: 1, toVersion: 2 }]);
+    expect((await reencryptionService.getProgress()).lastError).toBeNull();
   });
 
   test("should refuse when no root key is retiring", async () => {

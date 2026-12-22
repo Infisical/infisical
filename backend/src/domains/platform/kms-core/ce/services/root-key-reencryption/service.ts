@@ -263,11 +263,25 @@ export class RootKeyReencryptionService {
     try {
       await this.queue.enqueue({ fromVersion: reencryption.fromVersion, toVersion: reencryption.toVersion });
     } catch (error) {
-      throw new ExternalSystemError({
-        message: "Failed to queue root key re-encryption. Start re-encryption again to continue.",
-        cause: error
-      });
+      const message = "Failed to queue root key re-encryption. Start re-encryption again to continue.";
+      await this.recordQueueFailure(message);
+      throw new ExternalSystemError({ message, cause: error });
     }
+  }
+
+  // Without this the saved run reads as in progress with nothing wrong, and the Server Console offers no way to
+  // start it again.
+  private async recordQueueFailure(message: string): Promise<void> {
+    await this.store
+      .whileHoldingRunLock(async () => {
+        const reencryption = await this.store.find();
+        if (!reencryption?.isRunning) return;
+        reencryption.recordError(message);
+        await this.saveError(reencryption);
+      })
+      .catch((error: unknown) => {
+        logger.error(error, "KMS: failed to record that root key re-encryption could not be queued");
+      });
   }
 
   // Runs under the lock, and reads the run again: the pod that held the lock before saved a newer position.
