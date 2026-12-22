@@ -216,6 +216,26 @@ func TestAdminOrganizations_RemoveMember(t *testing.T) {
 		require.Nil(t, fixture.MembershipOf(t, tn, member.Email))
 	})
 
+	t.Run("should remove a machine identity's membership from the org", func(t *testing.T) {
+		// Setup
+		tn := h.NewTenant(t)
+		identity := tn.NewMachineIdentity(t, harness.OrgRole("member"))
+		m, err := tn.Admin.API.GetOrganizationIdentityMembershipByIdWithResponse(t.Context(), identity.ID)
+		require.NoError(t, err)
+		requireStatus(t, http.StatusOK, m.StatusCode(), m.Body)
+
+		// Action
+		res, err := rootUser(t, h).API.DeleteAdminOrganizationMembershipWithResponse(t.Context(), tn.OrgID.String(), m.JSON200.IdentityMembership.Id)
+
+		// Assert
+		require.NoError(t, err)
+		requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
+		require.Equal(t, "member", res.JSON200.OrganizationMembership.Role)
+		after, err := tn.Admin.API.GetOrganizationIdentityMembershipByIdWithResponse(t.Context(), identity.ID)
+		require.NoError(t, err)
+		requireStatus(t, http.StatusNotFound, after.StatusCode(), after.Body)
+	})
+
 	t.Run("should refuse a user instance admin removing their own membership and keep it", func(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)

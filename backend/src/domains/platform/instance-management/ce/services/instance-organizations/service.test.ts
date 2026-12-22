@@ -86,6 +86,7 @@ const arrange = ({ isCloud = false, isDevelopmentMode = false } = {}) => {
   };
   return {
     ...accounts,
+    organizations,
     accessControl,
     licenseService,
     usageMeteringService,
@@ -253,6 +254,32 @@ describe("InstanceOrganizationService.authorizeMemberRemoval", () => {
     // Assert
     expect(asUser).toEqual({ role: OrgMembershipRole.Admin });
     expect(asIdentity).toEqual({ role: OrgMembershipRole.Admin });
+  });
+
+  test("should return the role of a machine identity's membership", async () => {
+    // Setup
+    const { service, org, organizations, accessControl } = arrange();
+    const identity = Actor.identity(randomUUID());
+    await organizations.orgUserMembershipService!.within(tx).addMember({
+      orgId: org.id,
+      actor: identity,
+      roles: [{ role: OrgMembershipRole.Member, isTemporary: false }],
+      customRoleIds: new Map()
+    });
+    const membership = await accessControl.membershipService.getMember(
+      { scope: AccessScope.Organization, orgId: org.id },
+      identity
+    );
+
+    // Action
+    const result = service.authorizeMemberRemoval({
+      organizationId: org.id,
+      membershipId: membership!.id,
+      removedByUserId: randomUUID()
+    });
+
+    // Assert
+    await expect(result).resolves.toEqual({ role: OrgMembershipRole.Member });
   });
 
   test("should accept the org id in uppercase", async () => {

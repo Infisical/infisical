@@ -197,11 +197,7 @@ export class InstanceOrganizationService implements TInstanceOrganizationService
   }): Promise<{ role: string }> {
     const found = await this.membershipService.getMemberById(membershipId);
     const membership =
-      found?.scope === AccessScope.Organization &&
-      found.orgId === organizationId.toLowerCase() &&
-      found.actor.type === ActorType.USER
-        ? found
-        : null;
+      found?.scope === AccessScope.Organization && found.orgId === organizationId.toLowerCase() ? found : null;
     // A user and a machine identity get different not-found messages for a missing membership. Both are API contract.
     if (removedByUserId) {
       if (!membership) {
