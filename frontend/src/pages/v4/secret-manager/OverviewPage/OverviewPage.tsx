@@ -3795,6 +3795,7 @@ const OverviewPageContent = () => {
                 <ImportSecretsSheet
                   {...host}
                   request={importRequest}
+                  scopeState={(scope) => (overviewHolds(scope) ? "loaded" : breadth.state(scope))}
                   onClose={() => setImportRequest(undefined)}
                   onComplete={(targets) => {
                     if (
