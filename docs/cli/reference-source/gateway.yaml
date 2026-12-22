@@ -25,7 +25,7 @@ commands:
   - id: gateway-doctor
     command: gateway doctor
     usage: "[name] [flags]"
-    body: Check the host's connection to Infisical and to the gateway's relay, one hop at a time, and print a suggested fix for each failed check. Run it on the gateway's host, or inside its container. If a gateway is running, doctor also prints the gateway's own view of each connection, whether Infisical could connect back to it, and how long its certificates are valid. If you name a gateway that isn't running, or one it can't read without `sudo`, it warns. It needs no token and works when the gateway can't reach Infisical. It exits with status 1 if a check fails.
+    body: Check the host's connection to Infisical and to the gateway's relay, one hop at a time, and print a suggested fix for each failed check. Run it on the gateway's host, or inside its container. If a gateway is running, doctor also prints the gateway's own view of each connection, whether Infisical could connect back to it, and how long its certificates are valid. The Gateway process check warns if doctor can't find the gateway you named, or can't read the running gateway's status without `sudo`. It needs no token and works when the gateway can't reach Infisical. It exits with status 1 if a check fails.
     args:
       - name: name
         usage: "[name]"
