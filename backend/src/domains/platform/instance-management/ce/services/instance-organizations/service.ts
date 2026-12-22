@@ -1,10 +1,15 @@
 import { AccessScope, OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { SmtpTemplates, TDomainMailer } from "@app/domains/lib/mail";
-import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
-import { Actor, TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import { TTransaction } from "@app/domains/lib/transactions";
+import { Actor, TMembershipRecord, TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { Meter, PlanLimit, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
-import { TOrganizationsService, TOrgUserMembershipService } from "@app/domains/platform/organizations/ce/module";
+import {
+  InviteSeats,
+  TOrganizationsService,
+  TOrgUserMembershipService
+} from "@app/domains/platform/organizations/ce/module";
 import {
   TInviteeAccountService,
   TokenType,
@@ -14,7 +19,6 @@ import {
 } from "@app/domains/platform/user-accounts/ce/module";
 
 import { AdminOrganizationInvite } from "../../models/admin-organization-invite";
-import { TInstanceManagementStores } from "../dependencies";
 
 export type TInstanceOrganizationConfig = { isCloud: boolean; isDevelopmentMode: boolean; siteUrl?: string };
 
@@ -43,13 +47,10 @@ export type TInstanceOrganizationTransaction = {
   inviteAdmins(input: { organizationId: string; invite: AdminOrganizationInvite }): Promise<User[]>;
 };
 
-type TAddedMember = Awaited<ReturnType<ReturnType<TOrgUserMembershipService["within"]>["addMember"]>>;
-
-export type TJoinedOrganization = Omit<TAddedMember, "roles"> & { role: string; orgId: string };
+export type TJoinedOrganization = Omit<TMembershipRecord, "roles"> & { role: string; orgId: string };
 
 export class InstanceOrganizationService implements TInstanceOrganizationService {
   constructor(
-    private readonly transactionRunner: TTransactionRunner<TInstanceManagementStores>,
     private readonly organizationsService: TOrganizationsService,
     private readonly orgUserMembershipService: TOrgUserMembershipService,
     private readonly membershipService: TMembershipService,
@@ -70,13 +71,7 @@ export class InstanceOrganizationService implements TInstanceOrganizationService
 
     const plan = this.licenseService.getInstanceEntitlements().plan();
     if (plan.isLimited(PlanLimit.Identities)) {
-      const { identitiesUsed } = await this.licenseService.getSeatUsage(null);
-      if (plan.exceeds(PlanLimit.Identities, identitiesUsed)) {
-        throw new RuleViolationError({
-          name: "InviteUser",
-          message: "Failed to invite member due to member limit reached. Upgrade plan to invite more members."
-        });
-      }
+      InviteSeats.assertNotFull(plan, (await this.licenseService.getSeatUsage(null)).identitiesUsed);
     }
     return invite;
   }
@@ -165,23 +160,24 @@ export class InstanceOrganizationService implements TInstanceOrganizationService
     const org = await this.organizationsService.findAnyOrganization(orgId);
     if (!org) throw new EntityNotFoundError({ message: `Could not organization with ID "${orgId}"` });
 
-    const existing = await this.membershipService.getMember(
-      { scope: AccessScope.Organization, orgId: org.id },
-      Actor.user(admin.id)
-    );
-    if (existing) {
+    // Organizations checks for an existing membership and adds the new one in one transaction of its own.
+    const { addedUserIds } = await this.orgUserMembershipService.addUserMember({
+      orgId: org.id,
+      users: [{ userId: admin.id }],
+      status: OrgMembershipStatus.Accepted,
+      addition: { orgId: org.id, roles: adminRole, customRoleIds: new Map() }
+    });
+    if (!addedUserIds.length) {
       throw new RuleViolationError({ message: `You are already a part of the organization with ID ${orgId}` });
     }
 
-    const { roles: _roles, ...membership } = await this.transactionRunner.run(({ tx }) =>
-      this.orgUserMembershipService.within(tx).addMember({
-        orgId: org.id,
-        actor: Actor.user(admin.id),
-        roles: adminRole,
-        customRoleIds: new Map(),
-        status: OrgMembershipStatus.Accepted
-      })
+    const joined = await this.membershipService.getMember(
+      { scope: AccessScope.Organization, orgId: org.id },
+      Actor.user(admin.id),
+      { readFrom: ReadFrom.Primary }
     );
+    if (!joined) throw new EntityNotFoundError({ message: "Organization membership not found" });
+    const { roles: _roles, ...membership } = joined.toJSON();
     return { ...membership, role: OrgMembershipRole.Admin, orgId: org.id };
   }
 }

@@ -374,8 +374,10 @@ export const createDomains = async (deps: TDomainDeps) => {
   const organizationsEe = new OrganizationsEeModule({
     db: deps.db,
     orgPermissionService: organizations.orgPermissionService,
+    organizationsService,
     licenseService: license.licenseService,
-    membershipService: accessControl.membershipService
+    membershipService: accessControl.membershipService,
+    config: { isCloud: deps.envConfig.isCloud }
   });
   const userAccounts = new UserAccountsModule({
     db: deps.db,
@@ -786,7 +788,6 @@ export const createDomains = async (deps: TDomainDeps) => {
 
   // The instance admin plane, built after everything it orchestrates. Nothing depends on it.
   const instanceManagement = new InstanceManagementModule({
-    db: deps.db,
     mailer: deps.mailer,
     kmsRootKeyService: kmsCore.kmsRootKeyService,
     membershipService: accessControl.membershipService,

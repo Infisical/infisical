@@ -1,5 +1,4 @@
 import { TEmailDomains } from "@app/db/schemas";
-import { TStoreLocks } from "@app/domains/lib/transactions";
 
 // The running flag and the cached keys an invalidation clears.
 export type TCacheInvalidationCache = {
@@ -23,6 +22,3 @@ export type TInstanceEmailDomains = {
   assignEmailDomainAsInstanceAdmin(input: { orgId: string; domain: string }): Promise<TEmailDomains>;
   deleteEmailDomainAsInstanceAdmin(emailDomainId: string): Promise<TEmailDomains>;
 };
-
-// The domain stores nothing of its own: its transactions only carry the writes of the domains it orchestrates.
-export type TInstanceManagementStores = { locks: TStoreLocks };

@@ -3,7 +3,6 @@ import { randomUUID } from "node:crypto";
 import { AccessScope, OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { SmtpTemplates } from "@app/domains/lib/mail";
-import { InMemoryTransactionRunner } from "@app/domains/lib/transactions/testing/in-memory-transaction-runner";
 import { Actor } from "@app/domains/platform/access-control/ce/module";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
 import { Meter, SeatUsage } from "@app/domains/platform/license/ce/module";
@@ -16,7 +15,6 @@ import { buildUserAccounts } from "@app/domains/platform/user-accounts/ce/testin
 import { crypto } from "@app/lib/crypto/cryptography";
 
 import { AdminOrganizationInvite } from "../../models/admin-organization-invite";
-import { TInstanceManagementStores } from "../dependencies";
 import { InstanceOrganizationService } from "./service";
 
 vi.mock("@app/lib/logger", () => ({
@@ -48,10 +46,6 @@ const arrange = ({ isCloud = false, isDevelopmentMode = false } = {}) => {
   });
   const usageMeteringService = new FakeUsageMeteringService();
   const service = new InstanceOrganizationService(
-    new InMemoryTransactionRunner<TInstanceManagementStores>(
-      { snapshot: () => null, restore: () => undefined },
-      (locks) => ({ locks })
-    ),
     organizations.organizationsService!,
     organizations.orgUserMembershipService!,
     accessControl.membershipService,

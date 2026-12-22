@@ -1,5 +1,5 @@
 import { PermissionDeniedError } from "@app/domains/lib/errors";
-import { ActorType } from "@app/lib/auth/actor-types";
+import { InstanceAdminAccess } from "@app/domains/platform/instance-config-core/ce/module";
 import { delegatedOauthScopesOf, TPrincipal } from "@app/lib/auth/principal";
 
 // Who may read billing beyond their own org. A self-hosted license covers every org on the instance, so its instance
@@ -13,10 +13,11 @@ export class BillingAccess {
   ) {}
 
   static of(principal: TPrincipal, isCloud: boolean): BillingAccess {
-    const isInstanceAdmin =
-      (principal.type === ActorType.USER && principal.isSuperAdmin) ||
-      (principal.type === ActorType.IDENTITY && principal.isInstanceAdmin);
-    return new BillingAccess(isInstanceAdmin, delegatedOauthScopesOf(principal) !== undefined, isCloud);
+    return new BillingAccess(
+      InstanceAdminAccess.of(principal).isHeld,
+      delegatedOauthScopesOf(principal) !== undefined,
+      isCloud
+    );
   }
 
   canReadAcrossOrgs(): boolean {

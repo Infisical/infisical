@@ -25,16 +25,20 @@ another domain needs goes to the owner, not here.
   them out, and after saving Teams credentials it asks Workflow Integrations to rebuild the Teams bot. The response
   schema (`router/instance-config-schema.ts`) is the allowlist of what the console may see.
 - **Identities (`instanceIdentityService`), email domains (`instanceEmailDomainService`), cache
-  (`cacheInvalidationService`):** thin use cases over Machine Identities, Organizations EE and the keystore. Email
-  domain writes check the instance's plan (`Plan.hasSso()`), not an org's. `InstanceManagementModule.start()` registers
-  the cache worker; call it once, from `server/routes/index.ts`.
+  (`cacheInvalidationService`):** thin use cases over Machine Identities, Organizations EE and the keystore. The email
+  domain rules (root orgs only, an SSO method on the instance's plan) live in Organizations EE's `...AsInstanceAdmin`
+  methods; add a new one there, not in `instanceEmailDomainService`. The cache pattern is built from
+  `SECRET_MANAGER_CACHE_PREFIX`, never a copied literal. `InstanceManagementModule.start()` registers the cache worker;
+  call it once, from `server/routes/index.ts`.
 - **Setup (`instanceSetupService`):** the setup page (`POST /admin/signup`) and `POST /admin/bootstrap` are one flow
   described by an `InstanceSetupPlan` (`forConsole` / `forBootstrap`): the plan says what differs (setup token, breach
   check, admin identity, session). The service exposes the steps (`prepare`, `within(tx).createFirstAdmin`,
   `within(tx).complete`, `finish`); the transaction belongs to the legacy orchestrator because creating the first
   organization is still legacy code. Never branch on which route called: add the difference to the plan.
-- **Organizations (`instanceOrganizationService`):** `joinOrganization` runs here end to end. Creating an organization
-  is split like setup: `authorizeCreate` (cloud refusal, `AdminOrganizationInvite`, the instance's seat cap),
+- **Organizations (`instanceOrganizationService`):** `joinOrganization` runs here end to end and opens no transaction:
+  `orgUserMembershipService.addUserMember` checks for an existing membership and adds the new one in Organizations'
+  own, so this domain takes no `db`. Creating an organization is split like setup: `authorizeCreate` (cloud refusal,
+  `AdminOrganizationInvite`, the instance's seat cap through Organizations' `InviteSeats.assertNotFull`),
   `within(tx).inviteAdmins`, and `finishCreate` after the commit (seat sync, mails).
 - **Encryption strategy (`instanceEncryptionService`):** the plan check and the "configured and not already in use"
   rule in front of KMS Core's `kmsRootKeyService.updateEncryptionStrategy`.

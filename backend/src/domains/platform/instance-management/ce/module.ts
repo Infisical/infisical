@@ -1,8 +1,6 @@
-import { TDbClient } from "@app/db";
 import type { TDomainQueue } from "@app/domains/lib/jobs";
 import { TDomainKeyStore } from "@app/domains/lib/key-store";
 import { TDomainMailer } from "@app/domains/lib/mail";
-import { TransactionRunner } from "@app/domains/lib/transactions";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsRootKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -23,7 +21,7 @@ import { TMicrosoftTeamsIntegrationService } from "@app/domains/platform/workflo
 import { CacheInvalidationCache } from "./data-access/cache-invalidation-cache";
 import { SetupToken } from "./models/setup-token";
 import { CacheInvalidationService, TCacheInvalidationService } from "./services/cache-invalidation/service";
-import { TInstanceEmailDomains, TInstanceManagementStores } from "./services/dependencies";
+import { TInstanceEmailDomains } from "./services/dependencies";
 import { CacheInvalidationQueue } from "./services/helpers/cache-invalidation-queue";
 import { InstanceEmailDomainService, TInstanceEmailDomainService } from "./services/instance-email-domains/service";
 import { InstanceEncryptionService, TInstanceEncryptionService } from "./services/instance-encryption/service";
@@ -51,7 +49,6 @@ export type { TInstanceSettingsService } from "./services/instance-settings/serv
 export type { TInstanceAdminIdentity, TInstanceSetupService } from "./services/instance-setup/service";
 
 export type TInstanceManagementDeps = {
-  db: TDbClient;
   mailer: TDomainMailer;
   kmsRootKeyService: TKmsRootKeyService;
   membershipService: TMembershipService;
@@ -100,12 +97,7 @@ export class InstanceManagementModule {
       deps.microsoftTeamsIntegrationService
     );
     this.instanceIdentityService = new InstanceIdentityService(deps.identityService, deps.instanceConfigService);
-    this.instanceEmailDomainService = new InstanceEmailDomainService(
-      deps.instanceEmailDomains,
-      deps.organizationsService,
-      deps.licenseService,
-      deps.config.isCloud
-    );
+    this.instanceEmailDomainService = new InstanceEmailDomainService(deps.instanceEmailDomains);
     this.cacheInvalidationService = new CacheInvalidationService(
       deps.queueService,
       new CacheInvalidationCache(deps.keyStore)
@@ -123,7 +115,6 @@ export class InstanceManagementModule {
       deps.config.isCloud
     );
     this.instanceOrganizationService = new InstanceOrganizationService(
-      new TransactionRunner<TInstanceManagementStores>(deps.db, (_trx, locks) => ({ locks })),
       deps.organizationsService,
       deps.orgUserMembershipService,
       deps.membershipService,
