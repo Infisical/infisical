@@ -261,7 +261,8 @@
                     "root": "documentation/platform/honey-tokens/overview",
                     "pages": [
                       "documentation/platform/honey-tokens/usage",
-                      "documentation/platform/honey-tokens/own-aws-account"
+                      "documentation/platform/honey-tokens/own-aws-account",
+                      "documentation/platform/honey-tokens/openai"
                     ]
                   }
                 ]
