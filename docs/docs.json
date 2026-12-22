@@ -6992,6 +6992,38 @@
     {
       "source": "/documentation/platform/pam/product-reference/web-access/windows-rdp",
       "destination": "/documentation/platform/pam/accounts/connect"
+    },
+    {
+      "source": "/integrations/platforms/kubernetes/csi-provider",
+      "destination": "/integrations/platforms/kubernetes-csi"
+    },
+    {
+      "source": "/integrations/platforms/kubernetes/infisical-static-secret",
+      "destination": "/integrations/platforms/kubernetes/infisical-static-secret-crd"
+    },
+    {
+      "source": "/integrations/kubernetes/operator/overview",
+      "destination": "/integrations/platforms/kubernetes/overview"
+    },
+    {
+      "source": "/integrations/platforms/github-actions",
+      "destination": "/integrations/cicd/githubactions"
+    },
+    {
+      "source": "/api-reference/endpoints/project-identities/list-identity-memberships",
+      "destination": "/api-reference/endpoints/project-identities-membership/list-identity-memberships"
+    },
+    {
+      "source": "/documentation/platform/pam/getting-started/resources",
+      "destination": "/documentation/platform/pam/accounts/overview"
+    },
+    {
+      "source": "/internals/components",
+      "destination": "/internals/architecture/components"
+    },
+    {
+      "source": "/documentation/platform/secret-imports",
+      "destination": "/documentation/platform/secret-reference"
     }
   ]
 }
