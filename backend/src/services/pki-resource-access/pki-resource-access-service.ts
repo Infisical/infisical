@@ -156,7 +156,7 @@ enum ProductAccess {
   NotInProduct = "not-in-product"
 }
 
-type TJudgedAdmins = { canAct: string[]; cannotAct: string[] };
+type TJudgedAdmins = NonNullable<TRetainRole["judgedHolders"]>;
 
 const buildRetainAdmin = (scope: TPkiResourceScope, judgedAdmins: TJudgedAdmins): TRetainRole => ({
   role: ResourceMembershipRole.Admin,
