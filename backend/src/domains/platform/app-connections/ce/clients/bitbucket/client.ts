@@ -2,6 +2,7 @@ import { AxiosError } from "axios";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { request } from "@app/lib/config/request";
+import { logger } from "@app/lib/logger";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
@@ -19,11 +20,6 @@ const BITBUCKET_PAGE_SIZE = 100;
 
 interface BitbucketWorkspaceMembership {
   workspace: { slug: string };
-}
-
-interface BitbucketWorkspacesResponse {
-  values: BitbucketWorkspaceMembership[];
-  next?: string;
 }
 
 interface BitbucketPaginatedResponse<T> {
@@ -76,9 +72,11 @@ export class BitbucketClient {
     }
 
     try {
-      const { data } = await request.get<BitbucketWorkspacesResponse>(baseUrl.toString(), { headers: this.headers });
+      // Workspaces are returned as memberships; follow the pagination so owners of
+      // more than one page of workspaces are not silently truncated at 100.
+      const memberships = await this.paginate<BitbucketWorkspaceMembership>(baseUrl.toString());
 
-      return data.values.map((membership) => ({ slug: membership.workspace.slug }));
+      return memberships.map((membership) => ({ slug: membership.workspace.slug }));
     } catch (error) {
       return ensureBitbucketRateLimitNotExceeded(error);
     }
@@ -95,10 +93,7 @@ export class BitbucketClient {
         baseUrl.searchParams.set("q", `name ~ "${search.replace(/"/g, "")}"`);
       }
 
-      const { data } = await request.get<BitbucketPaginatedResponse<TBitbucketRepo>>(baseUrl.toString(), {
-        headers: this.headers
-      });
-      return data.values;
+      return await this.paginate<TBitbucketRepo>(baseUrl.toString());
     } catch (error) {
       return ensureBitbucketRateLimitNotExceeded(error);
     }
@@ -139,6 +134,8 @@ export class BitbucketClient {
     } catch (error) {
       ensureBitbucketRateLimitNotExceeded(error);
     }
+
+    if (nextUrl) logger.warn(`Bitbucket listing truncated after ${BITBUCKET_MAX_PAGES} pages`);
 
     return allItems;
   }
