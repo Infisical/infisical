@@ -157,6 +157,13 @@ describe("sendUpstream", () => {
     }))
   };
   const refreshCredential = vi.fn();
+  const rejectedTokens = new Set<string>();
+  const rejectedRefreshMemo = {
+    has: vi.fn(async (serviceId: string, tokenHash: string) => rejectedTokens.has(`${serviceId}:${tokenHash}`)),
+    remember: vi.fn(async (serviceId: string, tokenHash: string) => {
+      rejectedTokens.add(`${serviceId}:${tokenHash}`);
+    })
+  };
 
   const ctx = () =>
     ({
@@ -169,6 +176,8 @@ describe("sendUpstream", () => {
         rateWindows: { destination },
         callSlots: { runInPodSlot: async <T>(_org: string, work: () => Promise<T>) => ({ value: await work() }) },
         maskingBudget: budget,
+        dns: { resolverFor: () => async () => [] },
+        rejectedRefreshMemo,
         maskPool,
         authCache: { put: vi.fn() },
         sessionLogs: { record: vi.fn() },
@@ -203,6 +212,7 @@ describe("sendUpstream", () => {
     maskPool.mask.mockClear();
     maskPool.hasRoom.mockReset().mockReturnValue(true);
     refreshCredential.mockReset();
+    rejectedTokens.clear();
   });
 
   test("masks the reply in the pool for the gateway's root org and charges what the pool says", async () => {
@@ -302,5 +312,30 @@ describe("sendUpstream", () => {
     expect(refreshCredential).toHaveBeenCalledWith(
       expect.objectContaining({ rejectedTokenHash: hashManagedMcpToken("tok") })
     );
+  });
+
+  test("a server that rejects the refreshed token too is not refreshed for again on the next call", async () => {
+    const rejected = () => Object.assign(upstreamReply("", "application/json", 401), { headers: {} });
+    vi.mocked(openSafeHttpsStream).mockImplementation(async () => rejected() as unknown as http.IncomingMessage);
+    const oauth = (value: string) => ({
+      type: "bearer",
+      headerName: "Authorization",
+      headerPrefix: "Bearer",
+      value,
+      source: "oauth"
+    });
+    let rotations = 0;
+    refreshCredential.mockImplementation(async () => {
+      rotations += 1;
+      return { credential: oauth(`tok-${rotations}`), status: "connected" };
+    });
+    const service = svc({ credential: oauth("tok-0") } as unknown as Partial<TResolvedService>);
+    for (let i = 0; i < 5; i += 1) {
+      // eslint-disable-next-line no-await-in-loop
+      const x = await sendUpstream(ctx(), service, call, { limit: LIMIT });
+      expect(x.status).toBe(502);
+    }
+    expect(refreshCredential).toHaveBeenCalledTimes(1);
+    expect(rejectedRefreshMemo.remember).toHaveBeenCalledWith(service.id, hashManagedMcpToken("tok-1"));
   });
 });

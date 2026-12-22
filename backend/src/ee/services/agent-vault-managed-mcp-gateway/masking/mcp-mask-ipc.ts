@@ -15,4 +15,5 @@ export type TMcpMaskJobMessage = {
 // Child to parent.
 export type TMcpMaskChildMessage =
   | { type: "ready" }
-  | { type: "result"; jobId: number; outcome: TMcpMaskOutcome; elapsedMs: number };
+  // `replace` asks for a new child after this reply: this one holds more memory than it may keep.
+  | { type: "result"; jobId: number; outcome: TMcpMaskOutcome; elapsedMs: number; replace?: boolean };

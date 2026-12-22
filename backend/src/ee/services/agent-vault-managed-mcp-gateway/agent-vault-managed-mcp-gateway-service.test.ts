@@ -797,6 +797,26 @@ describe("tenant fairness limits", () => {
     expect(JSON.stringify(limited.json.result)).toContain("Too many requests to this MCP gateway");
   });
 
+  test("a sign-in with its listings all running gets busy for one more, with or without the rate limiter", async () => {
+    for (const enforceTenantLimits of [true, false]) {
+      const { send, keyStore } = setup({ enforceTenantLimits });
+      upstream.handler = (_request, sent) => jsonReply(sent.id, `{"tools":[]}`);
+      for (let i = 0; i < 4; i += 1) {
+        // eslint-disable-next-line no-await-in-loop
+        await keyStore.claimSortedSetSlot(`agent-vault-mcp-listings:sign-in:${SESSION_ID}`, `held-${i}`, 4);
+      }
+      // eslint-disable-next-line no-await-in-loop
+      const refused = await send({ body: listMessage });
+      expect(refused.status).toBe(503);
+      expect(refused.json.error?.message).toBe("The MCP gateway is busy. Try again in a moment.");
+
+      // eslint-disable-next-line no-await-in-loop
+      await keyStore.releaseSortedSetSlot(`agent-vault-mcp-listings:sign-in:${SESSION_ID}`, "held-0");
+      // eslint-disable-next-line no-await-in-loop
+      expect((await send({ body: listMessage })).status).toBe(200);
+    }
+  });
+
   test("the masking budget has room and charges nothing without the rate limiter", async () => {
     const keyStore = createKeyStore();
     keyStore.items.set(mcpMaskingBudgetKey(ORG_ID), "999999999");
@@ -809,6 +829,116 @@ describe("tenant fairness limits", () => {
     expect(await on.hasRoom(ORG_ID, true)).toBe(false);
     on.charge(ORG_ID, 5_000);
     expect(keyStore.incrementByWithFixedExpiry).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a reply the app doesn't read", () => {
+  // Stays unsent after it is written, as a reply does while the app isn't reading its connection.
+  class UnreadResponse extends FakeResponse {
+    end(chunk?: string) {
+      if (chunk) this.chunks.push(chunk);
+      return this;
+    }
+  }
+  const SIGN_IN_KEY = `agent-vault-mcp-calls:sign-in:${SESSION_ID}`;
+  const LISTING_KEY = `agent-vault-mcp-listings:sign-in:${SESSION_ID}`;
+  const heldAfter = async (keyStore: ReturnType<typeof setup>["keyStore"], key: string) => {
+    await new Promise((resolve) => {
+      setImmediate(resolve);
+    });
+    // One more claim than the cap minus what is held fails, so this counts the slots still held.
+    return (await keyStore.claimSortedSetSlot(key, "probe", 1)) ? 0 : 1;
+  };
+
+  test("keeps its tool call's slot until the app takes it or disconnects", async () => {
+    const { send, keyStore } = setup();
+    upstream.handler = (_request, sent) => jsonReply(sent.id, `{"content":[]}`);
+    const res = new UnreadResponse();
+    await send({
+      res,
+      body: { jsonrpc: "2.0", id: "call-1", method: "tools/call", params: { name: "linear__search", arguments: {} } }
+    });
+    expect(res.json.result).toEqual({ content: [] });
+    expect(await heldAfter(keyStore, SIGN_IN_KEY)).toBe(1);
+
+    res.emit("close");
+    expect(await heldAfter(keyStore, SIGN_IN_KEY)).toBe(0);
+  });
+
+  test("keeps its listing's slot the same way", async () => {
+    const { send, keyStore } = setup();
+    upstream.handler = (_request, sent) => jsonReply(sent.id, `{"tools":[]}`);
+    const res = new UnreadResponse();
+    await send({ res, body: listMessage });
+    expect(await heldAfter(keyStore, LISTING_KEY)).toBe(1);
+
+    res.writableFinished = true;
+    res.emit("finish");
+    expect(await heldAfter(keyStore, LISTING_KEY)).toBe(0);
+  });
+});
+
+describe("sign-in checks in flight", () => {
+  const OTHER_PROJECT_ID = "44444444-4444-4444-8444-444444444444";
+  const OTHER_ORG_ID = "55555555-5555-4555-8555-555555555555";
+  const ping = { jsonrpc: "2.0", id: 1, method: "ping" };
+
+  const twoOrgs = (enforceTenantLimits: boolean) => {
+    const slowTokens = Array.from({ length: 4 }, (_, i) => appToken(PROJECT_ID, { sub: `slow-${i}` }));
+    const release: (() => void)[] = [];
+    const resolve = vi.fn(async ({ accessToken }: { accessToken: string }) => {
+      const slow = slowTokens.indexOf(accessToken);
+      if (slow >= 0) {
+        await new Promise<void>((done) => {
+          release.push(done);
+        });
+      }
+      return {
+        resolved: { ...resolvedSession(), sessionId: slow >= 0 ? `slow-${slow}` : "other-org-session" },
+        signIn: signInFor(slow >= 0 ? ORG_ID : OTHER_ORG_ID)
+      };
+    });
+    const ctx = setup({
+      resolve,
+      enforceTenantLimits,
+      rows: {
+        [PROJECT_ID]: gateway,
+        [OTHER_PROJECT_ID]: {
+          ...gateway,
+          id: "77777777-7777-4777-8777-777777777777",
+          projectId: OTHER_PROJECT_ID,
+          orgId: OTHER_ORG_ID,
+          rootOrgId: OTHER_ORG_ID
+        }
+      }
+    });
+    const stuck = slowTokens.map((token) => ctx.send({ body: ping, token }));
+    return { ...ctx, stuck, release, resolve };
+  };
+
+  test("one org's checks waiting on its OAuth provider leave room for another org's", async () => {
+    const { send, stuck, release, resolve } = twoOrgs(true);
+    const other = await send({
+      id: OTHER_PROJECT_ID,
+      body: ping,
+      token: appToken(OTHER_PROJECT_ID, { organizationId: OTHER_ORG_ID })
+    });
+    expect(other.status).toBe(200);
+    // The slow org runs one check at a time; the rest wait behind it, not in front of anyone else.
+    expect(resolve).toHaveBeenCalledTimes(2);
+    for (let i = 0; i < 4; i += 1) {
+      // eslint-disable-next-line no-await-in-loop
+      await vi.waitFor(() => expect(release.length).toBeGreaterThan(i));
+      release[i]();
+    }
+    expect((await Promise.all(stuck)).every((res) => res.status === 200)).toBe(true);
+  });
+
+  test("an instance with one org lets it use every slot", async () => {
+    const { stuck, release, resolve } = twoOrgs(false);
+    await vi.waitFor(() => expect(resolve).toHaveBeenCalledTimes(4));
+    release.forEach((done) => done());
+    expect((await Promise.all(stuck)).every((res) => res.status === 200)).toBe(true);
   });
 });
 

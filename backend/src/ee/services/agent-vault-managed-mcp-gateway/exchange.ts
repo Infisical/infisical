@@ -44,7 +44,8 @@ import {
   TMcpMaskResult
 } from "./masking";
 import { recordManagedMcpCallsInFlight } from "./metrics";
-import { MCP_LIMITS, mcpDnsResolverFor, TMcpCallSlots, TMcpMaskingBudget, TMcpRateWindows } from "./protection";
+import { MCP_LIMITS, TMcpCallSlots, TMcpDnsResolver, TMcpMaskingBudget, TMcpRateWindows } from "./protection";
+import { TMcpRejectedRefreshMemo } from "./rejected-refresh-memo";
 import { TManagedSessionLogBuffer, TManagedSessionLogRow } from "./session-logs";
 import { POLICY_TEXT } from "./texts";
 
@@ -183,6 +184,8 @@ export type TMcpCallDeps = {
   rateWindows: TMcpRateWindows;
   callSlots: Pick<TMcpCallSlots, "runInPodSlot">;
   maskingBudget: TMcpMaskingBudget;
+  dns: TMcpDnsResolver;
+  rejectedRefreshMemo: TMcpRejectedRefreshMemo;
   maskPool: Pick<TMcpMaskPool, "mask" | "hasRoom">;
   authCache: Pick<TManagedMcpAuthCache, "put">;
   sessionLogs: Pick<TManagedSessionLogBuffer, "record">;
@@ -494,7 +497,7 @@ export const sendUpstream = async (
   }
   const request: TOutboundRequest = { url, headers, body: outboundBody(msg) };
 
-  const resolve = mcpDnsResolverFor(rootOrgId);
+  const resolve = ctx.deps.dns.resolverFor(rootOrgId);
   if (svc.hook) {
     let hookHost = "";
     try {
@@ -631,6 +634,7 @@ export const sendUpstream = async (
     }
     if (res.statusCode !== 401 || sent.type !== AgentVaultCredentialType.Bearer) return { res };
     res.destroy();
+    if (await ctx.deps.rejectedRefreshMemo.has(svc.id, hashManagedMcpToken(sent.value))) return unavailable();
 
     let refreshed: Awaited<ReturnType<TMcpCallDeps["agentVaultProxyService"]["refreshCredential"]>>;
     try {
@@ -678,6 +682,7 @@ export const sendUpstream = async (
     if (retry.statusCode === 401) {
       retry.destroy();
       logger.warn(`agentVaultManagedMcp: the MCP server rejected the refreshed OAuth token too ${logIds}`);
+      await ctx.deps.rejectedRefreshMemo.remember(svc.id, hashManagedMcpToken(fresh.value));
       return unavailable();
     }
     const challenge = insufficientScopeChallenge(retry.statusCode ?? 0, wwwAuthenticateOf(retry));

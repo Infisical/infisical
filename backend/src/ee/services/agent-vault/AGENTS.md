@@ -770,7 +770,12 @@ changes no stored value; a value in any other shape is ignored, never guessed at
   element and depth caps, timeouts, per-pod and per-sign-in call slots, the masking time limit and match cap, the
   session log's global and per-sign-in caps and the auth cache size limits protect the pod and stay on. Classify a new
   limit as one or the other before adding it. Per-pod call slots also give one org at most `orgPodCallSlots` of a pod
-  where tenants share pods. The org window is charged only after the token is accepted, so junk tokens can't spend an
+  where tenants share pods, and the same switch gives one org one of a pod's sign-in checks (`orgResolveConcurrency`)
+  and its call share of DNS lookups. A tool call's or listing's slots are released when its reply has left for the app
+  or the connection closed (`McpResponse.whenSent`), never when it was written: an app that stops reading would
+  otherwise start call after call while its replies pile up on the pod. Keep that when adding a reply path, and write
+  large replies only after `hasRoomFor`. One sign-in's listings stop at `signInListingSlots` and share
+  `signInListingUpstreamSlots` upstream requests on a pod, on every instance. The org window is charged only after the token is accepted, so junk tokens can't spend an
   org's requests. A token Infisical didn't sign for the URL's resource is refused in memory before the gateway row is
   read, because the URL is public and the route skips the global limiter. Only a token that then fails the database
   check counts against its IP (`unauthenticatedRequestsPerIpPerMinute`): apps sign in from addresses their vendor shares
@@ -793,7 +798,10 @@ changes no stored value; a value in any other shape is ignored, never guessed at
   have 2 vCPU. The child's import graph is `re2` plus relative files (`isMaskingPatternTooComplex` lives in
   `agent-vault-masking-complexity.ts` for that reason); don't import the logger, config or anything under `@app/lib`
   into it. A reply that hits the time limit is withheld, the child is killed and respawned, and a crash or a pool that
-  can't start withholds too: fail closed, never send the reply unmasked. `exchange.ts` only validates rules in
+  can't start withholds too: fail closed, never send the reply unmasked. A compiled rule set holds native RE2 memory
+  that `--max-old-space-size` doesn't count and that eviction doesn't free until a collection (`re2` takes `maxMem`
+  only on `RE2.Set`), so the child keeps few (`childMaxCachedMaskers`) and asks to be replaced once its RSS passes
+  `childMaxRssMb`, between replies. Don't raise the cache without measuring the child's RSS on Linux; macOS hides it. `exchange.ts` only validates rules in
   process (`maskerFor`), and `scanJsonElements` runs before any job is sent. Four safeguards remain, because the kill
   bounds one reply, not an org's total:
   1. Every pattern compiles under a 512 KiB RE2 `maxMem` (`isMaskingPatternTooComplex`), checked at save and again in

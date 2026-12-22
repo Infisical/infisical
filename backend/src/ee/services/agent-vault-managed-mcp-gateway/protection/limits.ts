@@ -14,6 +14,10 @@ export const MCP_LIMITS = {
   orgPodCallSlots: 16,
   podCallSlotWaitMs: 1_000,
   signInCallSlots: 16,
+  // Listings at once per sign-in across pods, and the upstream requests they may have in flight on this pod, so one
+  // app's listings can't take the pod's slots from everyone's tool calls (the CLI's 4 and 8).
+  signInListingSlots: 4,
+  signInListingUpstreamSlots: 8,
   orgCallSlots: 64,
   callSlotExpirySeconds: 60,
   callSlotRenewMs: 20_000,
@@ -37,6 +41,12 @@ export const MCP_LIMITS = {
   signInBodyReads: 64,
   bodyReadWaitMs: 1_000,
 
+  // Replies written on this pod that apps haven't taken off their connections yet. A call's slots are held until its
+  // reply is sent, so this only fills when many orgs' apps stop reading at once. A reply still unsent after the write
+  // timeout loses its connection.
+  podUnsentReplyBytes: 256 * 1024 * 1024,
+  replyWriteTimeoutMs: 5 * 60 * 1000,
+
   callTimeoutMs: 5 * 60 * 1000,
   connectTimeoutMs: 5_000,
   requestBodyTimeoutMs: 30_000,
@@ -53,6 +63,8 @@ export const MCP_LIMITS = {
 
   // Resolves on a cache miss, per pod, so a burst of new tokens can't take the database pool.
   resolveConcurrency: 4,
+  // An org's share of them where tenants share pods, so one org's slow OAuth provider can't hold every check.
+  orgResolveConcurrency: 1,
   resolveWaitMs: 5_000,
 
   authCacheTtlSeconds: 60,
@@ -61,11 +73,12 @@ export const MCP_LIMITS = {
   authCacheGlobalBytesPerMinute: 64 * 1024 * 1024,
 
   dnsTimeoutMs: 1_000,
-  dnsLookupsPerOrg: 2,
+  dnsIpv6GraceMs: 100,
   dnsWaitMs: 1_000,
   reservedIpsMaxAgeMs: 30_000,
 
   versionMemoTtlSeconds: 24 * 60 * 60,
+  rejectedRefreshMemoSeconds: 5,
 
   maxProgressBytes: 64 * 1024,
   // Progress written to an app that it hasn't read yet. Past this, new notes are dropped rather than held in memory.

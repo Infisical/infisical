@@ -262,7 +262,10 @@ const listAll = async (deps: TAggregatorDeps, req: TMcpRequest, services: TResol
         out[i] = failedListing(req.call!, services[i], "[errorClass=no listing slot in time]");
       } else {
         // eslint-disable-next-line no-await-in-loop
-        out[i] = await listService(deps, req, services[i], overall, budget);
+        const listed = await deps.callSlots.runInListingShare(req.call!.auth.resolved.sessionId, () =>
+          listService(deps, req, services[i], overall, budget)
+        );
+        out[i] = listed?.value ?? failedListing(req.call!, services[i], "[errorClass=no listing slot in time]");
       }
     }
   };
@@ -330,8 +333,8 @@ export const serveToolsList = async (
     res.error(429, req.msg.id, -32603, MCP_TEXT.rateLimited, { "retry-after": "60" });
     return;
   }
-  const slot = await deps.callSlots.claimListing(call.gateway.rootOrgId);
-  if (slot === "org-full") {
+  const slot = await deps.callSlots.claimListing(call.gateway.rootOrgId, call.auth.resolved.sessionId);
+  if (slot === "org-full" || slot === "sign-in-full") {
     req.log.status = 503;
     req.log.refusal = "busy";
     res.busy();
@@ -390,10 +393,17 @@ export const serveToolsList = async (
       req.era === MCP_ERA_MODERN
         ? `,"resultType":"complete","ttlMs":${degraded ? 0 : HEALTHY_TTL_MS},"cacheScope":"private"`
         : "";
+    const body = jsonRpcResultBody(req.msg.id, `{"tools":[${tools.join(",")}]${modern}}`);
+    if (!res.hasRoomFor(body)) {
+      req.log.status = 503;
+      req.log.refusal = "busy";
+      res.busy();
+      return;
+    }
     req.log.decision = DECISION.brokered;
-    res.json(200, jsonRpcResultBody(req.msg.id, `{"tools":[${tools.join(",")}]${modern}}`));
+    res.json(200, body);
   } finally {
-    slot.release();
+    void res.whenSent().then(() => slot.release());
   }
 };
 
@@ -573,15 +583,22 @@ const callTool = async (
       else writeSessionEnded(req, res, metadataUrl);
       return;
     }
-    if (reply === "busy") {
+    const answerBusy = () => {
       req.log.refusal = "busy";
       if (res.isStreaming) res.json(200, jsonRpcResultBody(req.msg.id, toolErrorResult(MCP_TEXT.busy)));
       else res.busy();
+    };
+    if (reply === "busy") {
+      answerBusy();
       return;
     }
     if (reply === "rate-limited") {
       req.log.refusal = "rate-limited";
       res.json(200, jsonRpcResultBody(req.msg.id, toolErrorResult(MCP_TEXT.rateLimited)));
+      return;
+    }
+    if (!res.hasRoomFor(reply.body)) {
+      answerBusy();
       return;
     }
     res.json(200, reply.body);
@@ -661,6 +678,6 @@ export const serveToolsCall = async (
   try {
     await callTool(deps, req, res, svc, tool, rawArguments, metadataUrl);
   } finally {
-    slots.release();
+    void res.whenSent().then(() => slots.release());
   }
 };

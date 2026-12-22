@@ -10,7 +10,8 @@ type TSlotKeyStore = Pick<TKeyStoreFactory, "claimSortedSetSlot" | "releaseSorte
 
 export const mcpSlotKeys = {
   org: (rootOrgId: string) => `agent-vault-mcp-calls:org:${rootOrgId}`,
-  signIn: (sessionId: string) => `agent-vault-mcp-calls:sign-in:${sessionId}`
+  signIn: (sessionId: string) => `agent-vault-mcp-calls:sign-in:${sessionId}`,
+  signInListing: (sessionId: string) => `agent-vault-mcp-listings:sign-in:${sessionId}`
 };
 
 export type TClaimedSlots = { release: () => void };
@@ -34,6 +35,22 @@ export const mcpCallSlotsFactory = (keyStore: TSlotKeyStore, { enforce }: { enfo
   // Null when no slot freed up in time, which the caller answers as busy.
   const runInPodSlot = async <T>(rootOrgId: string, work: () => Promise<T>): Promise<{ value: T } | null> => {
     const admission = await podSlots.tryRun(rootOrgId, work);
+    return admission.admitted ? { value: admission.value } : null;
+  };
+
+  // The services one sign-in's listings ask at once on this pod. A listing waits here for as long as it may run, so more
+  // listings at once from one app finish later rather than come back without tools.
+  const listingShare = createKeyedConcurrencyLimiter({
+    globalLimit: 1_024,
+    perKeyLimit: MCP_LIMITS.signInListingUpstreamSlots,
+    maxWaitMs: MCP_LIMITS.listOverallMs,
+    maxQueueDepth: 256,
+    maxTrackedKeys: 10_000,
+    maxTotalInFlight: 2_048
+  });
+  // Null when the sign-in's other listings held every slot for the whole wait.
+  const runInListingShare = async <T>(sessionId: string, work: () => Promise<T>): Promise<{ value: T } | null> => {
+    const admission = await listingShare.tryRun(sessionId, work);
     return admission.admitted ? { value: admission.value } : null;
   };
 
@@ -107,9 +124,23 @@ export const mcpCallSlotsFactory = (keyStore: TSlotKeyStore, { enforce }: { enfo
         }
       };
     },
-    claimListing: async (rootOrgId: string) => {
+    runInListingShare,
+    claimListing: async (rootOrgId: string, sessionId: string) => {
       const org = await claimOrg(rootOrgId);
-      return org === "full" ? ("org-full" as const) : org;
+      if (org === "full") return "org-full" as const;
+      const signIn = await claim([
+        { key: mcpSlotKeys.signInListing(sessionId), limit: MCP_LIMITS.signInListingSlots }
+      ]);
+      if (signIn === "full") {
+        org.release();
+        return "sign-in-full" as const;
+      }
+      return {
+        release: () => {
+          signIn.release();
+          org.release();
+        }
+      };
     }
   };
 };

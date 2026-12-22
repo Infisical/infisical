@@ -32,7 +32,8 @@ process.on("message", (job: TMcpMaskJobMessage) => {
   } catch {
     outcome = { withheld: true, reason: MCP_MASKING_WITHHELD_REASONS.failed };
   }
-  send({ type: "result", jobId: job.jobId, outcome, elapsedMs: performance.now() - started });
+  const replace = process.memoryUsage.rss() > MCP_MASK_POOL_LIMITS.childMaxRssMb * 1024 * 1024;
+  send({ type: "result", jobId: job.jobId, outcome, elapsedMs: performance.now() - started, replace });
 });
 
 // The API process is gone, so there is nobody left to answer.

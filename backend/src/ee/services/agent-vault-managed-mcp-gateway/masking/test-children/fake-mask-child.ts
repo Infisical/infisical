@@ -21,6 +21,14 @@ process.on("message", (job: TJob) => {
   } else if (command === "stale") {
     answer(job.jobId - 1, "an answer to another job");
     answer(job.jobId, "the right answer");
+  } else if (command === "over-memory") {
+    process.send?.({
+      type: "result",
+      jobId: job.jobId,
+      outcome: { masked: false, body: String(process.pid) },
+      elapsedMs: 1,
+      replace: true
+    });
   } else if (command === "wait") {
     setTimeout(() => answer(job.jobId, job.data), Number(argument));
   } else {

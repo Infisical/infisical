@@ -5,8 +5,8 @@ import { z } from "zod";
 
 import { AGENT_VAULT_MANAGED_MCP_PATH_PREFIX } from "../agent-vault-mcp-endpoint/agent-vault-mcp-endpoint-fns";
 
-// The request body stream, unread until the request has been authenticated, kept beside the request rather than as its
-// body so nothing else in the server tries to read or log it.
+// The request body stream, unread until the request has been authenticated. Kept beside the request for the handler,
+// and also left as its body: an instance that forwards writes to its primary pipes request.body there.
 const bodies = new WeakMap<FastifyRequest, Readable>();
 
 // The managed MCP gateway: the CLI's MCP gateway served by the API itself, at a URL derived from SITE_URL and the
@@ -16,7 +16,7 @@ export const registerAgentVaultManagedMcpRouter = async (server: FastifyZodProvi
   server.removeAllContentTypeParsers();
   server.addContentTypeParser("*", (req, payload, done) => {
     bodies.set(req, payload as Readable);
-    done(null, undefined);
+    done(null, payload);
   });
 
   server.route({

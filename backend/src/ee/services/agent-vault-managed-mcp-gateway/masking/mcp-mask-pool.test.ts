@@ -196,6 +196,15 @@ describe("the masking child's start", () => {
 });
 
 describe("the masking pool", () => {
+  it("replaces a child that says it holds too much memory, after the reply it just masked", async () => {
+    const pool = poolOf({ childPath: FAKE_CHILD });
+    const firstPid = Number(bodyOf((await ask(pool, "over-memory")).outcome));
+    const nextPid = Number(bodyOf((await ask(pool, "pid")).outcome));
+    expect(nextPid).not.toBe(firstPid);
+    expect(Number(bodyOf((await ask(pool, "pid")).outcome))).toBe(nextPid);
+    await vi.waitFor(() => expect(isAlive(firstPid)).toBe(false));
+  }, 20_000);
+
   it("kills a child that doesn't answer in time, withholds the reply and charges five times the limit", async () => {
     const pool = poolOf({ childPath: FAKE_CHILD, limits: { jobBaseMs: 300, maxJobMs: 300 } });
     const firstPid = Number(bodyOf((await ask(pool, "pid")).outcome));

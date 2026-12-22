@@ -4,7 +4,7 @@ import { isTelemetryEnabled, resolveCoreMeter } from "@app/lib/telemetry/metrics
 export const MCP_MASK_METRIC_OUTCOMES = ["unchanged", "masked", "withheld", "too-slow", "busy", "failed"] as const;
 export type TMcpMaskMetricOutcome = (typeof MCP_MASK_METRIC_OUTCOMES)[number];
 
-export const MCP_MASK_CHILD_RESTART_REASONS = ["too-slow", "crashed", "failed-start"] as const;
+export const MCP_MASK_CHILD_RESTART_REASONS = ["too-slow", "crashed", "failed-start", "over-memory"] as const;
 export type TMcpMaskChildRestartReason = (typeof MCP_MASK_CHILD_RESTART_REASONS)[number];
 
 type TMeter = ReturnType<typeof resolveCoreMeter>;

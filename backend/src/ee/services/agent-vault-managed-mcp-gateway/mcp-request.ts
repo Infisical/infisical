@@ -30,6 +30,9 @@ export type TMcpRequest = {
   log: TMcpRequestLog;
 };
 
+// Reply bytes written on this pod that haven't left for their apps yet.
+let unsentReplyBytes = 0;
+
 // The reply to one request, written straight to the socket: every reply is the gateway's own, and a tool call's may
 // turn into an event stream part way.
 export class McpResponse {
@@ -37,7 +40,38 @@ export class McpResponse {
 
   private ended = false;
 
+  private sent: Promise<void> | null = null;
+
   constructor(private readonly raw: http.ServerResponse) {}
+
+  // Whether this pod can hold another reply of this size for an app that is slow to read it.
+  hasRoomFor(body: string) {
+    return unsentReplyBytes + body.length <= MCP_LIMITS.podUnsentReplyBytes;
+  }
+
+  // Settles once the reply has left for the app or its connection has closed, which is when the call's slots are freed:
+  // an app that doesn't read its replies would otherwise start call after call while they pile up here.
+  whenSent() {
+    return this.sent ?? Promise.resolve();
+  }
+
+  private trackUnsent(bytes: number) {
+    if (this.raw.writableFinished || this.raw.destroyed) return;
+    unsentReplyBytes += bytes;
+    this.sent = new Promise<void>((resolve) => {
+      let settled = false;
+      const timer = setTimeout(() => this.raw.destroy(), MCP_LIMITS.replyWriteTimeoutMs);
+      const settle = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        unsentReplyBytes -= bytes;
+        resolve();
+      };
+      this.raw.once("finish", settle);
+      this.raw.once("close", settle);
+    });
+  }
 
   // Bytes written to the app that it hasn't taken off the connection yet.
   get backlogBytes() {
@@ -57,6 +91,7 @@ export class McpResponse {
     this.ended = true;
     if (this.streaming) {
       this.raw.end(sseMessageEvent(body));
+      this.trackUnsent(body.length);
       return;
     }
     this.raw.writeHead(status, {
@@ -66,6 +101,7 @@ export class McpResponse {
       ...headers
     });
     this.raw.end(body);
+    this.trackUnsent(body.length);
   }
 
   empty(status: number) {

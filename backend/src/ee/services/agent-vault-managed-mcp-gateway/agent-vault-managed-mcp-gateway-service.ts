@@ -8,7 +8,7 @@ import { AuthModeJwtTokenPayload } from "@app/domains/platform/user-accounts/ce/
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { AuthTokenType } from "@app/lib/auth/actor-types";
 import { OauthProductResource } from "@app/lib/auth/oauth";
-import { createConcurrencyLimiter, createKeyedConcurrencyLimiter } from "@app/lib/concurrency/concurrency-limiter";
+import { createKeyedConcurrencyLimiter } from "@app/lib/concurrency/concurrency-limiter";
 import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { ForbiddenRequestError, NotFoundError, UnauthorizedError } from "@app/lib/errors";
@@ -48,7 +48,14 @@ import {
 import { mcpMaskPoolFactory } from "./masking";
 import { McpResponse, TMcpRequest, TMcpRequestLog } from "./mcp-request";
 import { recordManagedMcpRequest, TManagedMcpRefusalReason } from "./metrics";
-import { MCP_LIMITS, mcpCallSlotsFactory, mcpMaskingBudgetFactory, mcpRateWindowsFactory } from "./protection";
+import {
+  MCP_LIMITS,
+  mcpCallSlotsFactory,
+  mcpDnsResolverFactory,
+  mcpMaskingBudgetFactory,
+  mcpRateWindowsFactory
+} from "./protection";
+import { mcpRejectedRefreshMemoFactory } from "./rejected-refresh-memo";
 import { TManagedSessionLogBuffer } from "./session-logs";
 import { MCP_TEXT } from "./texts";
 import { TManagedMcpUsage } from "./usage";
@@ -160,6 +167,8 @@ export const agentVaultManagedMcpGatewayServiceFactory = ({
     rateWindows,
     callSlots,
     maskingBudget,
+    dns: mcpDnsResolverFactory({ enforce: enforceTenantLimits }),
+    rejectedRefreshMemo: mcpRejectedRefreshMemoFactory(keyStore),
     maskPool,
     authCache,
     sessionLogs: managedMcpSessionLogBuffer,
@@ -171,10 +180,13 @@ export const agentVaultManagedMcpGatewayServiceFactory = ({
   // a burst of new tokens can't take the database pool from the rest of the API. Keyed by the gateway too: a token
   // sent to two gateways at once is checked for each, never answered for one with what it resolved to at the other.
   const resolves = new Map<string, Promise<TResolveOutcome>>();
-  const resolveLimiter = createConcurrencyLimiter({
-    limit: MCP_LIMITS.resolveConcurrency,
+  const resolveLimiter = createKeyedConcurrencyLimiter({
+    globalLimit: MCP_LIMITS.resolveConcurrency,
+    perKeyLimit: enforceTenantLimits ? MCP_LIMITS.orgResolveConcurrency : MCP_LIMITS.resolveConcurrency,
     maxWaitMs: MCP_LIMITS.resolveWaitMs,
-    maxQueueDepth: 256
+    maxQueueDepth: 256,
+    maxTrackedKeys: 10_000,
+    maxTotalInFlight: 1_024
   });
 
   const bodyReads = createKeyedConcurrencyLimiter({
@@ -208,7 +220,7 @@ export const agentVaultManagedMcpGatewayServiceFactory = ({
   };
 
   const $resolve = async (gateway: TAgentVaultLiveMcpGateway, token: string): Promise<TResolveOutcome> => {
-    const admission = await resolveLimiter.tryRun(async (): Promise<TResolveOutcome> => {
+    const admission = await resolveLimiter.tryRun(gateway.rootOrgId, async (): Promise<TResolveOutcome> => {
       try {
         const { resolved, signIn } = await agentVaultProxyService.resolveManagedMcpSession({
           managedMcpGateway: gateway,

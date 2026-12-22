@@ -45,6 +45,10 @@ export const MCP_MASK_POOL_LIMITS = {
   failedStartWindowMs: 60_000,
   unavailableMs: 30_000,
   childMaxOldSpaceMb: 256,
-  childMaxCachedMaskers: 64,
+  // A compiled rule set holds native RE2 memory the heap limit above doesn't count, tens of MiB once its patterns have
+  // run over a large reply, and dropping one frees nothing until the next collection. So few are kept, and a child past
+  // this much memory is replaced after the reply it just masked.
+  childMaxCachedMaskers: 8,
+  childMaxRssMb: 768,
   stderrTailBytes: 2_048
 } as const;

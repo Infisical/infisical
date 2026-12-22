@@ -253,6 +253,16 @@ export const mcpMaskPoolFactory = (
       else if (message.outcome.masked) metric = "masked";
       settle(job, { outcome: message.outcome, chargedMs: elapsedMs }, metric);
     }
+    if (message.replace === true) {
+      // Between replies, so none is lost; the next one goes to a new child started now.
+      // eslint-disable-next-line no-param-reassign
+      child.gone = true;
+      current = null;
+      kill(child);
+      recordMcpMaskChildRestart("over-memory");
+      logger.info("agentVaultManagedMcp: the masking process passed its memory limit and was replaced");
+      if (!closed && !isUnavailable()) current = startChild();
+    }
     pump();
   };
 
