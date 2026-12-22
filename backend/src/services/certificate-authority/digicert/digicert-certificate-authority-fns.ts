@@ -63,6 +63,7 @@ import {
   isCaRequestNeverSent
 } from "../certificate-authority-errors";
 import { createDistinguishedName, getOrderCommonName } from "../certificate-authority-fns";
+import type { TGrantCaCreatorAccess } from "../certificate-authority-types";
 import { TDnsZoneLookupDeps } from "../dns-providers/dns-txt-records";
 import { externalCaDnsZoneFns } from "../dns-providers/external-ca-dns-zones";
 import { TExternalCertificateAuthorityDALFactory } from "../external-certificate-authority-dal";
@@ -268,6 +269,7 @@ export const DigiCertCertificateAuthorityFns = ({
     projectId,
     configuration,
     actor,
+    grantCreatorAccess,
     status,
     hasDeleteProtection
   }: {
@@ -277,6 +279,7 @@ export const DigiCertCertificateAuthorityFns = ({
     projectId: string;
     configuration: TCreateDigiCertCertificateAuthorityDTO["configuration"];
     actor: TActorContext;
+    grantCreatorAccess: TGrantCaCreatorAccess;
   }) => {
     const { appConnectionId, organizationId, productNameId, purpose, verifiedContact, dnsZones } = configuration;
 
@@ -342,6 +345,8 @@ export const DigiCertCertificateAuthorityFns = ({
           },
           tx
         );
+
+        await grantCreatorAccess(ca.id, tx);
 
         return await certificateAuthorityDAL.findByIdWithAssociatedCa(ca.id, tx);
       } catch (error) {

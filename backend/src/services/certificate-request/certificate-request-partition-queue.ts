@@ -149,10 +149,15 @@ export const certificateRequestPartitionQueueFactory = ({
     const error = createError ?? dropError;
     if (error) throw error;
     const deferred = createDeferred + dropDeferred;
-    if (deferred > 0) {
+    if (createDeferred > 0 || (dropDeferred > 0 && dropped === 0)) {
       throw new ServerBusyError({
         message: `Deferred ${deferred} partition changes because tables they lock were in use. Try again in a minute`
       });
+    }
+    if (dropDeferred > 0) {
+      logger.warn(
+        `cron[${CronJobName.CertificateRequestPartitionMaintenance}]: Deferred ${dropDeferred} partition drops because tables they lock were in use`
+      );
     }
   };
 

@@ -85,6 +85,8 @@ file and the `ARG` defaults together.
 
 Both `backend/` and `frontend/` enforce a minimum release age of 7 days for npm packages (configured via `.npmrc` in each directory). This means `npm install` will only resolve package versions published at least 7 days ago, as a supply-chain security measure.
 
+GitHub Actions also enforce a minimum age requirement. Pin every `uses:` in `.github/workflows/` and `.github/actions/` to a full commit SHA whose release or tag is at least 14 days old, followed by a comment naming that exact tag (`# v4.3.1`, not `# v4`, a branch, or a date), and never to a branch. 
+
 The backend installs with the npm bundled in Node 26 (11.x), which skips dependency install scripts unless `allowScripts` in `backend/package.json` approves them. The install still succeeds when a script is skipped, so a native addon that was not approved fails only when it is first `require`d. When adding or bumping a dependency with an install script, run `npm install-scripts ls` and approve or deny what it lists (`npm install-scripts approve <pkg>`).
 
 ## Cross-Cutting Patterns
@@ -111,7 +113,7 @@ Read [`ANALYTICS.md`](ANALYTICS.md) before adding or changing product analytics.
 
 ### Design System & Voice
 
-The v3 visual system (colors, typography, components, layout) and product voice/content tone are documented in [`DESIGN.md`](DESIGN.md). Read it before producing new UI or user-visible copy.
+UI is built on Cipher (`@infisical/cipher`) and follows the app conventions in [`frontend/AGENTS.md`](frontend/AGENTS.md#app-srcpagesv4). Product voice and content tone are documented in [`DESIGN.md`](DESIGN.md); read it before writing user-visible copy.
 
 ### Documentation
 
@@ -158,8 +160,11 @@ until one succeeds and enforces nothing until then). The check is `blocklistServ
 `server/plugins/auth/inject-actor-context.ts`, so a route that skips the auth plugin (`/api/v3/auth/*`, token refresh,
 identity login) is not covered: a blocked user can still sign in, but every call after that is refused. Match blocks
 there, not in services. The exceptions are code that acts for a user whose own request never reaches the plugin, which
-repeats the match with that user and their org: Slack approval buttons (`approvalSlackInteractionService`) and app tokens
-at an Agent Vault MCP gateway (`verifyResourceAccessToken`, where the plugin only sees the gateway). A route a member of a blocked org needs to leave it (load the
+repeats the match with that user and their org: Slack approval buttons (`approvalSlackInteractionService`), app tokens
+at a self-hosted Agent Vault MCP gateway (`verifyResourceAccessToken`, where the plugin only sees the gateway), and the
+managed MCP gateway's route `POST /api/agent-vault/projects/:projectId/mcp`, which skips the auth plugin and matches on
+every auth-cache hit (`authenticate` in `agent-vault-managed-mcp-gateway-service.ts`, since the cache doesn't change when
+the list does) and in `$authorizeMcpSession` on a miss. A route a member of a blocked org needs to leave it (load the
 account, list orgs, switch, log out) sets `skipOrgBlocklistCheck`, which skips only the org match.
 
 ### Service Factory + Manual DI (Backend)
@@ -260,7 +265,8 @@ PAM); any other caller gets `autoApproval` with only `approvedAt` (empty `rules`
 and the submit response gets only `autoApprovedAt`. An approval sets
 `autoApprovedAt` and leaves the request `open`: `mergeSecretApprovalRequest` then needs no reviews, but a user still
 merges it. A rejecting review clears `autoApprovedAt` in `reviewApproval`, and a request with any rejection can't be
-auto-approved (`$findAutoApprovalBlocker`), so a rejection is never overridden by a rule. Because these requests never reach
+auto-approved (`$findAutoApprovalBlocker`), so a rejection is never overridden by a rule. Nor can a request whose approvers
+already met every step, so a request is approved only once. Because these requests never reach
 `approved`, their reuse check is `hasAutoApprovedRequestLinkingRecord`, and both it and PAM's claim records through
 `claimUnusedAutoApprovalRecords` (`approval-request-fns.ts`).
 
@@ -452,11 +458,11 @@ Run `make lint-docs-branch` after any change under `docs/` (or `make lint-docs` 
 
 ## UI Development
 
-When building v3 frontend UI, follow [DESIGN.md](DESIGN.md) for the v3 design system: colors, typography, components, and voice. v4 pages under `frontend/src/pages/v4/` use Cipher instead (see [v4 app](frontend/AGENTS.md#v4-app-srcpagesv4)).
+Build frontend UI with Cipher, following the [app conventions](frontend/AGENTS.md#app-srcpagesv4), and write its copy to the voice in [DESIGN.md](DESIGN.md).
 
 Before deprecating or removing a shared frontend component, follow the component lifecycle rules in [`frontend/AGENTS.md`](frontend/AGENTS.md).
 
-Pickers for entities a user may need to create first (app connections, gateways, and similar) must offer an inline "Create new X" row, gated on the create permission, so the user never has to leave the flow. On v3 pages, build them with the v3 `Combobox` and its `creation` prop, which renders that row. For app connections, use `creation.mode = "dialog"` and have `renderForm` render `AppConnectionForm` with the app preset, selecting the new connection and calling `complete` in its `onComplete`, and route `onDismiss` and the form's cancel through `useDiscardChangesGuard` (see `components/app-connections/useConnectionCreation.tsx`). A federated connection (`isFederatedAppConnection`) is the exception: keep the dialog open on it with `isNewConnection`, and select it and call `complete` only after it verifies. The provider can trust it only once it exists, its setup values are shown there, and selecting it earlier starts lookups (such as GCP project discovery) that fail and are not refetched.
+Pickers for entities a user may need to create first (app connections, gateways, and similar) must offer an inline "Create new X" row, gated on the create permission, so the user never has to leave the flow. For app connections, use `useConnectionCreateAction` (project scope) or `useOrgConnectionCreateAction` (`frontend/src/pages/v4/components/connection-create-action.tsx`): it adds a Create connection footer action to the `Combobox`, gated on the create permission, opens `AddConnectionSheet`, and hands the new connection to `onCreated` so the picker can select it.
 
 ## Issue and PR Guidelines
 

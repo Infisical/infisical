@@ -278,6 +278,7 @@
   justify-content: center;
   width: 28px;
   height: 28px;
+  border-radius: var(--cipher-radius-control);
   background: var(--cipher-tint);
   color: var(--cipher-muted);
 }

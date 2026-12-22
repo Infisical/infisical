@@ -124,7 +124,7 @@ const ConnectedApps = ({ orgId, projectId }: { orgId: string; projectId: string 
           <AlertDialogHeader>
             <AlertDialogTitle>{`Revoke ${app} for ${member}?`}</AlertDialogTitle>
             <AlertDialogDescription>
-              {`${app} stops working for ${member} at the MCP gateway's next poll. They can connect it again.`}
+              {`${app} loses access for ${member}. They can connect it again.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

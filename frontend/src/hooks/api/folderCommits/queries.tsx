@@ -1,4 +1,5 @@
 import {
+  InfiniteData,
   keepPreviousData,
   useInfiniteQuery,
   useMutation,
@@ -306,16 +307,28 @@ export const useGetFolderCommitHistory = ({
   author?: CommitAuthorFilter;
   isPaused?: boolean;
 }) => {
+  const queryKey = [
+    commitKeys.history({ projectId, environment, directory }),
+    limit,
+    search,
+    sort,
+    author?.actorId,
+    author?.actorType
+  ];
+  const withoutSearch = (key: readonly unknown[]) =>
+    JSON.stringify([...key.slice(0, 2), ...key.slice(3)]);
   return useInfiniteQuery({
     initialPageParam: 0,
-    queryKey: [
-      commitKeys.history({ projectId, environment, directory }),
-      limit,
-      search,
-      sort,
-      author?.actorId,
-      author?.actorType
-    ],
+    placeholderData: (
+      previous:
+        | InfiniteData<Awaited<ReturnType<typeof fetchFolderCommitHistory>>, number>
+        | undefined,
+      previousQuery?: { queryKey: readonly unknown[] }
+    ) =>
+      previousQuery && withoutSearch(previousQuery.queryKey) === withoutSearch(queryKey)
+        ? previous
+        : undefined,
+    queryKey,
     queryFn: ({ pageParam }) =>
       fetchFolderCommitHistory(
         projectId,

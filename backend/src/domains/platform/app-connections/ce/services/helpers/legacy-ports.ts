@@ -19,9 +19,8 @@ export class LegacyPorts {
   }
 
   /** For code built before registration: each call reads the registered port. */
-  deferred(): Pick<TAppConnectionsLegacyPorts, "gitHubAppDAL" | "oidcIssuerService"> {
+  deferred(): Pick<TAppConnectionsLegacyPorts, "oidcIssuerService"> {
     return {
-      gitHubAppDAL: { findOne: (filter, tx) => this.get().gitHubAppDAL.findOne(filter, tx) },
       oidcIssuerService: { signToken: (dto) => this.get().oidcIssuerService.signToken(dto) }
     };
   }

@@ -76,11 +76,13 @@ const filterName = ({ label, selected }: { label: string; selected: readonly str
 export const ListToolbar = ({
   search,
   onSearch,
+  pending,
   placeholder,
   filter
 }: {
   search: string;
   onSearch: (value: string) => void;
+  pending?: boolean;
   placeholder: string;
   filter?: {
     label: string;
@@ -94,12 +96,13 @@ export const ListToolbar = ({
 }) => {
   const selected = new Set(filter?.selected);
   return (
-    <div className={styles.toolbar}>
+    <Inline gap={8} wrap={false}>
       <HeaderSearch
         label={placeholder}
         placeholder={placeholder}
         value={search}
         onValueChange={onSearch}
+        pending={pending}
       />
       {filter && (
         <DropdownMenu open={filter.open} onOpenChange={filter.onOpenChange}>
@@ -145,7 +148,7 @@ export const ListToolbar = ({
           </DropdownMenuContent>
         </DropdownMenu>
       )}
-    </div>
+    </Inline>
   );
 };
 
@@ -235,7 +238,7 @@ export const RoleBadges = ({
   if (!wrap) return <BadgeGroup className={styles.roleGroup}>{roles.map(badge)}</BadgeGroup>;
   const overflow = roles.slice(max);
   return (
-    <span className={styles.roles}>
+    <Inline gap={4}>
       {roles.slice(0, max).map(badge)}
       {overflow.length > 0 && (
         <Tooltip
@@ -246,7 +249,7 @@ export const RoleBadges = ({
           <Badge tone="outline">{`+${overflow.length}`}</Badge>
         </Tooltip>
       )}
-    </span>
+    </Inline>
   );
 };
 

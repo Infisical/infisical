@@ -13,6 +13,7 @@ import { orgTreeIds, selectAllTableCols } from "@app/lib/knex";
 
 import { AppConnection } from "../models/app-connection";
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { GitHubConnectionMethod } from "../models/providers/github/github-connection-enums";
 import {
   TAppConnectionListing,
   TAppConnectionStore,
@@ -261,6 +262,41 @@ export class AppConnectionStore implements TAppConnectionStore {
       return toCount(result?.count);
     } catch (error) {
       throw new DatabaseError({ error, name: "AppConnection: countByGateway" });
+    }
+  }
+
+  async countConnectionsPerGitHubApp(orgId: string, options?: TReadOptions): Promise<Map<string | null, number>> {
+    try {
+      const knex = this.connection.reader(options);
+      const linkedRows = (await knex(TableName.GitHubAppConnection)
+        .join(
+          TableName.AppConnection,
+          `${TableName.GitHubAppConnection}.appConnectionId`,
+          `${TableName.AppConnection}.id`
+        )
+        .where(`${TableName.AppConnection}.orgId`, orgId)
+        .groupBy(`${TableName.GitHubAppConnection}.githubAppId`)
+        .select(`${TableName.GitHubAppConnection}.githubAppId`)
+        .count(`${TableName.GitHubAppConnection}.id`)) as { githubAppId: string; count: string | number }[];
+
+      const unlinked = await knex(TableName.AppConnection)
+        .where(`${TableName.AppConnection}.orgId`, orgId)
+        .andWhere(`${TableName.AppConnection}.app`, AppConnectionProvider.GitHub)
+        .andWhere(`${TableName.AppConnection}.method`, GitHubConnectionMethod.App)
+        .whereNotExists((qb) => {
+          void qb
+            .select("id")
+            .from(TableName.GitHubAppConnection)
+            .whereRaw(`"${TableName.GitHubAppConnection}"."appConnectionId" = "${TableName.AppConnection}"."id"`);
+        })
+        .count("id")
+        .first();
+
+      const counts = new Map<string | null, number>(linkedRows.map((row) => [row.githubAppId, toCount(row.count)]));
+      counts.set(null, toCount(unlinked?.count));
+      return counts;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "AppConnection: countConnectionsPerGitHubApp" });
     }
   }
 

@@ -30,8 +30,6 @@ The managed MCP gateway connects to MCP servers from Infisical's own network:
 - On Infisical Cloud, it reaches only MCP servers on the internet, and its requests come from [Infisical's IP addresses](/documentation/setup/networking)
 - If you self-host Infisical, it reaches MCP servers on private addresses only if [`ALLOW_INTERNAL_IP_CONNECTIONS`](/self-hosting/configuration/envars#param-allow-internal-ip-connections) is `true`
 
-Tool calls and their results pass through Infisical, which reads them to attach each service's credential and apply the service's settings. To keep them out of Infisical, [run your own MCP gateway](#run-your-own-mcp-gateway).
-
 ### Turn the managed MCP gateway off
 
 If members should connect apps only through your own MCP gateway, an admin of the project can turn the managed MCP gateway off.
@@ -55,9 +53,9 @@ While the managed MCP gateway is off:
 
 To turn it back on, select **Enable** on the same menu. If the managed MCP gateway was off for less than your organization's [**Session Length**](/documentation/platform/agent-vault/sessions#app-sessions), connected apps work again without members connecting them again. If it was off for longer, members sign in from the app again.
 
-To remove an app's access for good, [revoke its session](/documentation/platform/agent-vault/revoke-a-session#app-sessions).
+To remove an app's access for good, [disconnect the app](/documentation/platform/agent-vault/revoke-a-session#app-sessions).
 
-If you self-host Infisical, you can turn the managed MCP gateway off in every project on your instance by setting `AGENT_VAULT_MANAGED_MCP_GATEWAY_ENABLED` to `false`.
+If you self-host Infisical, you can turn the managed MCP gateway off in every project on your instance by setting [`AGENT_VAULT_MANAGED_MCP_GATEWAY_ENABLED`](/self-hosting/configuration/envars#param-agent-vault-managed-mcp-gateway-enabled) to `false`.
 
 ### Limits
 
@@ -66,7 +64,7 @@ The managed MCP gateway limits each tool call:
 - **Reply size:** A tool's reply can be up to 2 MB
 - **Time:** A tool call can run for up to 5 minutes
 
-If a call goes over either limit, the app gets an error such as "Couldn't reach the linear MCP server. Try again in a moment." The MCP server may still have run the tool, so check before you repeat a call that changes something.
+If a call goes over either limit, the app gets an error such as "Couldn't reach the linear MCP server. Try again in a moment." The MCP server may still have run the tool. Check before you repeat a call that changes something.
 
 If the MCP gateway gets too many calls at once, the app gets one of these messages:
 
@@ -196,8 +194,7 @@ These changes affect apps that members already connected through the MCP gateway
 
 - **Changing the public URL:** disconnects the apps, and members connect them again with the new MCP URL
 - **Revoking access:** apps stop working until you [rotate the token](#rotate-the-token) and restart the MCP gateway with it, and then work again without members allowing them again
-- **Deleting the MCP gateway:** disconnects the apps connected through it, and members connect them again through another MCP gateway
-- **[Turning off an app](#choose-which-apps-can-connect):** disconnects that app for every member of the project, and members can't connect it again until an admin turns it back on
+- **Deleting the MCP gateway:** disconnects the apps, and members connect them again through another MCP gateway
 
 #### Rotate the token
 
@@ -243,7 +240,7 @@ You can choose which apps can connect only in the new UI. To switch, go to **Per
 
 When you turn an app off:
 
-- Connections of that app stop working at the MCP gateway's next [poll](#settings)
+- Connections of that app stop working: right away through the managed MCP gateway, and within one [poll interval](#settings) through your own MCP gateway
 - Members who try to connect the app see that the project doesn't allow the app
 
 <Note>

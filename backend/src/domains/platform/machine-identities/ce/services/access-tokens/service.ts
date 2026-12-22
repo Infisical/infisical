@@ -11,6 +11,7 @@ import { recordTokenRenewalMetric } from "@app/lib/telemetry/metrics";
 import { AccessTokenClaims, TCoreTokenClaims, TIdentityAccessTokenJwtPayload } from "../../models/access-token-claims";
 import { AccessTokenPolicy } from "../../models/access-token-policy";
 import {
+  IDENTITY_DISABLED_SCOPE,
   RevocationDenyReason,
   RevocationMarker,
   TRevocationCheckedToken,
@@ -410,7 +411,9 @@ export class AccessTokenService implements TAccessTokenService {
 
   // A cached allow holds only while the identity's revocation version still matches, so one bump on revoke makes every
   // allow stale without storing the markers. A cached deny from a marker stands for its whole TTL, since a marker
-  // outlives every token it blocks. Membership denies can be undone, so they are stamped and versioned like allows.
+  // outlives every token it blocks. Membership and disabled-identity denies can be undone, so they are stamped and
+  // versioned like allows. A disabled identity is found through its marker, in the same read as the others, so the
+  // check never loads the identity.
   // Redis failures fall back to Postgres and skip the cache write.
   private async assertNotRevoked(token: TRevocationCheckedToken, prefix: TRevocationDenyMessagePrefix): Promise<void> {
     const { identityId } = token;
@@ -427,7 +430,7 @@ export class AccessTokenService implements TAccessTokenService {
 
     const holdsForVersion = typeof cached?.v === "number" && cachedVersion !== null && cached.v === cachedVersion;
     if (cacheAvailable && cached) {
-      if (cached.deny && (!RevocationMarker.isMembershipReason(cached.deny) || holdsForVersion)) {
+      if (cached.deny && (!RevocationMarker.isReversibleReason(cached.deny) || holdsForVersion)) {
         throw new AuthenticationRefusedError({ message: RevocationMarker.denyMessage(cached.deny, prefix) });
       }
       if (holdsForVersion) return;
@@ -444,8 +447,8 @@ export class AccessTokenService implements TAccessTokenService {
       }
     }
 
-    const scopes = [token.clientSecretId, token.authMethod, token.orgId].filter((scope): scope is string =>
-      Boolean(scope)
+    const scopes = [IDENTITY_DISABLED_SCOPE, token.clientSecretId, token.authMethod, token.orgId].filter(
+      (scope): scope is string => Boolean(scope)
     );
     const markers = await this.revocationStore.findActiveForToken({ tokenId: token.tokenId, identityId, scopes });
     let denyReason = RevocationMarker.firstDenyReason(markers, token);
@@ -462,7 +465,7 @@ export class AccessTokenService implements TAccessTokenService {
 
     if (cacheAvailable) {
       try {
-        if (denyReason && !RevocationMarker.isMembershipReason(denyReason)) {
+        if (denyReason && !RevocationMarker.isReversibleReason(denyReason)) {
           await this.revocationCache.putVerdict(token, { deny: denyReason });
         } else if (versionForStamp !== null) {
           await this.revocationCache.putVerdict(

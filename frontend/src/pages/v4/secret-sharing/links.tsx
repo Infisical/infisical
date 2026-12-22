@@ -1,7 +1,10 @@
 import { Button } from "@infisical/cipher/ui/button";
-import { Icon, type IconName } from "@infisical/cipher/ui/icon";
+import { type IconName } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
-import { SmallText } from "@infisical/cipher/ui/text";
+import { Inset } from "@infisical/cipher/ui/inset";
+import { Media } from "@infisical/cipher/ui/item";
+import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { Heading, SmallText, StatusText } from "@infisical/cipher/ui/text";
 
 import { copyToClipboard } from "@app/helpers/clipboard";
 
@@ -50,14 +53,16 @@ export const LinkResult = ({
   url?: string;
   meta: { icon: IconName; label: string }[];
 }) => (
-  <div className={styles.result}>
-    <span className={styles.resultMark}>
-      <Icon name="check-c" size={20} />
-    </span>
-    <div className={styles.resultTitle}>{title}</div>
-    <SmallText muted className={styles.center}>
-      {description}
-    </SmallText>
+  <Stack gap={8} className={styles.result}>
+    <Stack gap={8} align="center">
+      <Media icon="check-c" tone="ok" />
+      <Heading level={3} size="subsection">
+        {title}
+      </Heading>
+      <SmallText muted className={styles.center}>
+        {description}
+      </SmallText>
+    </Stack>
     {url && (
       <Input
         readOnly
@@ -80,14 +85,15 @@ export const LinkResult = ({
       />
     )}
     {meta.length > 0 && (
-      <div className={styles.resultMeta}>
-        {meta.map((item) => (
-          <span key={item.label}>
-            <Icon name={item.icon} size="var(--cipher-size-icon-caption)" />
-            {item.label}
-          </span>
-        ))}
-      </div>
+      <Inset>
+        <Inline gap={12}>
+          {meta.map((item) => (
+            <StatusText key={item.label} size="sm" icon={item.icon}>
+              {item.label}
+            </StatusText>
+          ))}
+        </Inline>
+      </Inset>
     )}
-  </div>
+  </Stack>
 );

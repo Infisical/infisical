@@ -20,6 +20,8 @@ import { registerPkiScepRouter } from "@app/ee/routes/scep/pki-scep-router";
 import { registerV1EERoutes } from "@app/ee/routes/v1";
 import { registerAgentVaultMcpOauthServerMetadataRouter } from "@app/ee/routes/v1/agent-vault-routers/agent-vault-mcp-oauth-router";
 import { registerV2EERoutes } from "@app/ee/routes/v2";
+import { registerAgentVaultManagedMcpMetadataRouter } from "@app/ee/services/agent-vault-managed-mcp-gateway/agent-vault-managed-mcp-metadata-router";
+import { registerAgentVaultManagedMcpRouter } from "@app/ee/services/agent-vault-managed-mcp-gateway/agent-vault-managed-mcp-router";
 import { ApiDocsTags } from "@app/lib/api-docs";
 import { MCP_ENDPOINT_PATH, MCP_RESOURCE_METADATA_PATH } from "@app/lib/auth/oauth";
 import { getConfig } from "@app/lib/config/env";
@@ -123,12 +125,14 @@ export const registerApiRoutes = async (
       prefix: MCP_RESOURCE_METADATA_PATH,
       oauthAuthorizationService: domains.oauthServer.oauthAuthorizationService
     });
+    await server.register(registerAgentVaultManagedMcpMetadataRouter, { prefix: MCP_RESOURCE_METADATA_PATH });
     await server.register(registerMcpRouter, {
       prefix: MCP_ENDPOINT_PATH,
       oauthAuthorizationService: domains.oauthServer.oauthAuthorizationService,
       mcpAccessService: domains.oauthServer.mcpAccessService,
       sessionService: domains.userAccounts.sessionService
     });
+    await server.register(registerAgentVaultManagedMcpRouter);
     await server.register(registerPkiScepRouter, { prefix: "/scep" });
     await server.register(registerMicrosoftAutoenrollmentRouter);
 

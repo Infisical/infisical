@@ -5,7 +5,6 @@ import { DataList } from "@infisical/cipher/ui/list";
 import { Switch } from "@infisical/cipher/ui/switch";
 import { format } from "date-fns";
 
-import { ProjectPermissionCertificateAuthorityActions } from "@app/context/ProjectPermissionContext/types";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import { caTypeToNameMap } from "@app/hooks/api/ca/constants";
 import { CaStatus, CaType, InternalCaType } from "@app/hooks/api/ca/enums";
@@ -20,11 +19,7 @@ import { failed, saved } from "../../access/toast";
 import { providerMedia } from "../../components/provider-label";
 import { useV4Adapter } from "../../data/adapters";
 import { TruncatedValue } from "../../networking/truncated-value";
-import {
-  CA_DELETE_PROTECTION_DESCRIPTION,
-  caBlock,
-  useCaScope
-} from "../CertificateAuthoritiesPage/scope";
+import { CA_DELETE_PROTECTION_DESCRIPTION } from "../CertificateAuthoritiesPage/scope";
 import { CaStatusBadge } from "../CertificateAuthoritiesPage/shared";
 
 type Configuration = TInternalCertificateAuthority["configuration"];
@@ -184,10 +179,14 @@ export const CaDetailsCard = ({
   );
 };
 
-export const CaSettingsCard = ({ ca }: { ca: TInternalCertificateAuthority }) => {
-  const { permission } = useCaScope();
+export const CaSettingsCard = ({
+  ca,
+  deleteBlock
+}: {
+  ca: TInternalCertificateAuthority;
+  deleteBlock?: string;
+}) => {
   const update = useV4Adapter("certificateAuthorities").useUpdateCa();
-  const editBlock = caBlock(permission, ProjectPermissionCertificateAuthorityActions.Edit, ca.name);
 
   const save = async (checked: boolean) => {
     try {
@@ -209,7 +208,7 @@ export const CaSettingsCard = ({ ca }: { ca: TInternalCertificateAuthority }) =>
         label="Delete protection"
         description={CA_DELETE_PROTECTION_DESCRIPTION}
         checked={ca.hasDeleteProtection}
-        disabledReason={editBlock ?? (update.isPending ? "Saving" : undefined)}
+        disabledReason={deleteBlock ?? (update.isPending ? "Saving" : undefined)}
         onCheckedChange={(checked) => save(checked)}
       />
     </Card>

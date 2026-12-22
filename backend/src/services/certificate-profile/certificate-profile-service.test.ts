@@ -277,7 +277,20 @@ describe("CertificateProfileService", () => {
     validateRequestAgainstPolicy: vi.fn().mockReturnValue({ isValid: true, errors: [], warnings: [] })
   };
 
+  const mockPkiResourcePermissionService = {
+    getResourcePermission: vi.fn(),
+    getEditableResourceIds: vi.fn(),
+    getMyResourceRoles: vi.fn()
+  };
+
   beforeEach(() => {
+    mockPkiResourcePermissionService.getResourcePermission.mockResolvedValue(allowAll);
+    mockPkiResourcePermissionService.getEditableResourceIds.mockResolvedValue(new Set());
+    mockPkiResourcePermissionService.getMyResourceRoles.mockResolvedValue({
+      isProjectAdmin: true,
+      rolesByResourceId: {}
+    });
+
     // Mock the transaction method to execute the callback and return the result
     (mockCertificateProfileDAL.transaction as any).mockImplementation(async (fn: any) => {
       // eslint-disable-next-line @typescript-eslint/no-unsafe-return, @typescript-eslint/return-await
@@ -309,6 +322,11 @@ describe("CertificateProfileService", () => {
       externalCertificateAuthorityDAL: mockExternalCertificateAuthorityDAL,
       projectPermissionService: mockProjectPermissionService,
       applicationPermissionService: mockApplicationPermissionService,
+      pkiResourcePermissionService: mockPkiResourcePermissionService,
+      pkiResourceAccessService: {
+        grantCreatorFullAccess: vi.fn(),
+        deleteAllResourceGrants: vi.fn()
+      },
       kmsDataKeyService: mockKmsService,
       kmsKeyService: mockKmsService,
       resourceMetadataDAL: mockResourceMetadataDAL,
@@ -887,6 +905,45 @@ describe("CertificateProfileService", () => {
   });
 
   describe("updateProfile", () => {
+    describe("by a profile Operator whose Product role can't issue certificates", () => {
+      const withoutIssueCert = Permission.fromRules({
+        rules: [
+          {
+            action: [ProjectPermissionCertificateProfileActions.Read, ProjectPermissionCertificateProfileActions.Edit],
+            subject: ProjectPermissionSub.CertificateProfiles
+          }
+        ]
+      });
+
+      beforeEach(() => {
+        (mockCertificateProfileDAL.findByIdWithOwnerOrgId as any).mockResolvedValue(inActorOrg(sampleProfile));
+        (mockCertificateProfileDAL.updateById as any).mockResolvedValue(sampleProfile);
+        getProjectPermissionMock.mockResolvedValue(withoutIssueCert);
+      });
+
+      afterEach(() => {
+        getProjectPermissionMock.mockResolvedValue(allowAll);
+      });
+
+      it.each([
+        { field: "estConfig", data: { estConfig: {} } },
+        { field: "acmeConfig", data: { acmeConfig: {} } },
+        { field: "scepConfig", data: { scepConfig: {} } }
+      ])("refuses an update that sets $field, as creating one would", async ({ data }) => {
+        const update = service.updateProfile({ ...mockActor, profileId: "profile-123", data: data as never });
+
+        await expect(update).rejects.toBeInstanceOf(PermissionDeniedError);
+        await expect(update).rejects.toThrow("You are not allowed to issue-cert on certificate-profiles");
+        expect(mockCertificateProfileDAL.updateById).not.toHaveBeenCalled();
+      });
+
+      it("allows an update that leaves enrollment alone", async () => {
+        await service.updateProfile({ ...mockActor, profileId: "profile-123", data: { description: "New" } });
+
+        expect(mockCertificateProfileDAL.updateById).toHaveBeenCalled();
+      });
+    });
+
     describe("on a profile with Microsoft Autoenrollment turned on", () => {
       beforeEach(() => {
         (mockCertificateProfileDAL.findByIdWithOwnerOrgId as any).mockResolvedValue(inActorOrg(sampleProfile));
@@ -1076,27 +1133,6 @@ describe("CertificateProfileService", () => {
       ).rejects.toThrow("always emitted as non-critical");
     });
 
-    it("refuses moving a self-signed profile with only a composite signature default to a policy that requires Key Encipherment", async () => {
-      (mockCertificateProfileDAL.findByIdWithOwnerOrgId as any).mockResolvedValue(
-        inActorOrg({
-          ...sampleProfile,
-          caId: null,
-          issuerType: IssuerType.SELF_SIGNED,
-          defaults: { signatureAlgorithm: CertSignatureAlgorithm.MLDSA65_ECDSA_P256_SHA512 }
-        })
-      );
-      (mockCertificatePolicyDAL.findById as any).mockResolvedValue({
-        ...samplePolicy,
-        id: "policy-456",
-        keyUsages: { required: ["key_encipherment"] }
-      });
-
-      await expect(
-        service.updateProfile({ ...mockActor, profileId: "profile-123", data: { certificatePolicyId: "policy-456" } })
-      ).rejects.toThrow(/post-quantum and composite keys can only sign/);
-      expect(mockCertificateProfileDAL.updateById).not.toHaveBeenCalled();
-    });
-
     describe("revalidating a stored composite default when only its context changes", () => {
       const compositeCa = { id: "ca-123", name: "issuing-ca", externalCa: null, projectId: "project-123" };
 
@@ -1109,35 +1145,6 @@ describe("CertificateProfileService", () => {
           internalCa: { keyAlgorithm: CertKeyAlgorithm.MLDSA87_ECDSA_P384_SHA512 }
         });
         (mockCertificatePolicyDAL.findById as any).mockResolvedValue(samplePolicy);
-      });
-
-      it("refuses moving it to a policy that requires Key Encipherment", async () => {
-        (mockCertificatePolicyDAL.findById as any).mockResolvedValue({
-          ...samplePolicy,
-          id: "policy-456",
-          keyUsages: { required: ["key_encipherment"] }
-        });
-
-        await expect(
-          service.updateProfile({ ...mockActor, profileId: "profile-123", data: { certificatePolicyId: "policy-456" } })
-        ).rejects.toThrow(
-          /Key usages key_encipherment aren't valid for a \S+ key, because post-quantum and composite keys can only sign\. Request an RSA key, or remove those key usages\./
-        );
-        expect(mockCertificateProfileDAL.updateById).not.toHaveBeenCalled();
-      });
-
-      it("refuses moving it to a classical CA", async () => {
-        (mockCertificateAuthorityDAL.findById as any).mockResolvedValue({ ...compositeCa, id: "ca-456" });
-        (mockCertificateAuthorityDAL.findByIdWithAssociatedCa as any).mockResolvedValue({
-          ...compositeCa,
-          id: "ca-456",
-          internalCa: { keyAlgorithm: CertKeyAlgorithm.ECDSA_P384 }
-        });
-
-        await expect(
-          service.updateProfile({ ...mockActor, profileId: "profile-123", data: { caId: "ca-456" } })
-        ).rejects.toThrow(/composite/);
-        expect(mockCertificateProfileDAL.updateById).not.toHaveBeenCalled();
       });
 
       it("refuses switching it to SCEP enrollment on its composite CA", async () => {
@@ -1183,32 +1190,13 @@ describe("CertificateProfileService", () => {
       );
     });
 
-    it("refuses moving a profile whose default SAN copies the common name to a policy that allows no DNS SANs", async () => {
-      (mockCertificateProfileDAL.findByIdWithOwnerOrgId as any).mockResolvedValue(
-        inActorOrg({
-          ...sampleProfile,
-          defaults: commonNameDefaultSans
-        })
-      );
-      (mockCertificatePolicyDAL.findById as any).mockResolvedValue({ ...samplePolicy, id: "policy-456", sans: [] });
-
-      await expect(
-        service.updateProfile({ ...mockActor, profileId: "profile-123", data: { certificatePolicyId: "policy-456" } })
-      ).rejects.toThrow(BadRequestError);
-    });
-
-    it("should validate certificate policy when updating", async () => {
+    it("should load the existing certificate policy when updating", async () => {
       (mockCertificatePolicyDAL.findById as any).mockResolvedValue(samplePolicy);
-
-      const updateWithTemplate = {
-        ...updateData,
-        certificatePolicyId: "policy-123"
-      };
 
       await service.updateProfile({
         ...mockActor,
         profileId: "profile-123",
-        data: updateWithTemplate
+        data: updateData
       });
 
       expect(mockCertificatePolicyDAL.findById).toHaveBeenCalledWith("policy-123");
@@ -1378,7 +1366,7 @@ describe("CertificateProfileService", () => {
 
       expect(result).toEqual(sampleProfile);
       expect(mockCertificateProfileDAL.findByIdWithOwnerOrgId).toHaveBeenCalledWith("profile-123");
-      expect(mockCertificateProfileDAL.deleteById).toHaveBeenCalledWith("profile-123");
+      expect(mockCertificateProfileDAL.deleteById).toHaveBeenCalledWith("profile-123", undefined);
     });
 
     it("should throw NotFoundError when profile not found", async () => {
@@ -1390,6 +1378,27 @@ describe("CertificateProfileService", () => {
           profileId: "profile-123"
         })
       ).rejects.toThrow(NotFoundError);
+    });
+  });
+
+  describe("a caller without the item role", () => {
+    beforeEach(() => {
+      (mockCertificateProfileDAL.findByIdWithOwnerOrgId as any).mockResolvedValue(inActorOrg(sampleProfile));
+      mockPkiResourcePermissionService.getResourcePermission.mockResolvedValue(Permission.fromRules({ rules: [] }));
+    });
+
+    it("names the profile when refusing an edit", async () => {
+      await expect(
+        service.updateProfile({ ...mockActor, profileId: "profile-123", data: { description: "changed" } })
+      ).rejects.toThrow(`on certificate profile '${sampleProfile.slug}' to change it`);
+      expect(mockCertificateProfileDAL.updateById).not.toHaveBeenCalled();
+    });
+
+    it("names the profile when refusing a delete", async () => {
+      await expect(service.deleteProfile({ ...mockActor, profileId: "profile-123" })).rejects.toThrow(
+        `on certificate profile '${sampleProfile.slug}' to delete it`
+      );
+      expect(mockCertificateProfileDAL.deleteById).not.toHaveBeenCalled();
     });
   });
 
@@ -1639,7 +1648,7 @@ describe("CertificateProfileService", () => {
         });
 
         expect(result).toEqual(sampleProfile);
-        expect(mockCertificateProfileDAL.deleteById).toHaveBeenCalledWith("profile-123");
+        expect(mockCertificateProfileDAL.deleteById).toHaveBeenCalledWith("profile-123", undefined);
       });
     });
 

@@ -59,6 +59,7 @@ import { TCertificateAuthorityDALFactory } from "../certificate-authority-dal";
 import { CaStatus, CaType } from "../certificate-authority-enums";
 import { caNotFoundError, duplicateCaNameError, externalCaNotSavedError } from "../certificate-authority-errors";
 import { createDistinguishedName, toValidMicrosoftCaCommonName } from "../certificate-authority-fns";
+import type { TGrantCaCreatorAccess } from "../certificate-authority-types";
 import { TExternalCertificateAuthorityDALFactory } from "../external-certificate-authority-dal";
 import {
   TADCSCertificateAuthority,
@@ -175,6 +176,7 @@ export const ADCSCertificateAuthorityFns = ({
     projectId,
     configuration,
     actor,
+    grantCreatorAccess,
     status,
     hasDeleteProtection
   }: {
@@ -184,6 +186,7 @@ export const ADCSCertificateAuthorityFns = ({
     projectId: string;
     configuration: TCreateADCSCertificateAuthorityDTO["configuration"];
     actor: TActorContext;
+    grantCreatorAccess: TGrantCaCreatorAccess;
   }) => {
     const { appConnectionId, caName } = configuration;
     const appConnection = await connectionAccessService.findById(appConnectionId);
@@ -239,6 +242,8 @@ export const ADCSCertificateAuthorityFns = ({
           },
           tx
         );
+
+        await grantCreatorAccess(ca.id, tx);
 
         return await certificateAuthorityDAL.findByIdWithAssociatedCa(ca.id, tx);
       } catch (error) {

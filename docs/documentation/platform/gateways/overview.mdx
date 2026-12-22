@@ -83,6 +83,10 @@ To create an alert, your [organization role](/documentation/platform/access-cont
     </Step>
 </Steps>
 
+### Troubleshoot an unhealthy gateway
+
+To find out why a gateway is unhealthy, run [`infisical gateway doctor`](/cli/reference#gateway-doctor) on the gateway's host. It checks each connection to Infisical and to the relay and prints a suggested fix for each failure. It works even if the host can't reach Infisical. To send the details to Infisical support, run [`infisical gateway diagnostics`](/cli/reference#gateway-diagnostics). It writes a zip file on the host with the doctor results and the gateway's recent logs, with tokens, keys and passwords removed. It doesn't upload anything.
+
 ## High availability
 
 - **Relay failover.** Gateways set to select a relay automatically will move to a healthy relay if the current one becomes unreachable. No configuration needed.

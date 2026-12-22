@@ -88,6 +88,9 @@ export class IdentityLoginService implements TIdentityLoginService {
     try {
       const verified = await verify({ identity, org });
       const scope = await this.resolveLoginScope({ identity, org, organizationSlug, subOrganizationNoun });
+      // After the credentials are verified, so only a caller holding them learns the identity is disabled, and before a
+      // use or a last login is recorded for a login that is refused.
+      identity.assertNotDisabled();
       if (verified.onAuthorized) await verified.onAuthorized();
       await this.recordLogin({ identity, authMethod });
       const issued = await this.issue({ identity, authMethod, scope, policy, verified });

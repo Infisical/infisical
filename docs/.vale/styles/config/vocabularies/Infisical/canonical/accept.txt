@@ -588,6 +588,8 @@ VPN(?:s)?
 vCPU(?:s)?
 
 booleans
+[Dd]ecapsulat(?:e|es|ed|ing|ion)
+[Pp]seudorandom
 walkthrough
 walkthroughs
 
@@ -600,6 +602,7 @@ PKCS#11
 PKCS12
 RSA-PSS
 ML-DSA
+ML-KEM
 SHA-256
 SHA-384
 SHA-512

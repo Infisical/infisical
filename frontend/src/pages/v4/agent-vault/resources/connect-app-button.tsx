@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Button } from "@infisical/cipher/ui/button";
 import { Combobox } from "@infisical/cipher/ui/combobox";
 import {
@@ -20,6 +20,12 @@ import {
   ProjectPermissionAgentVaultProxyActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
+import {
+  defaultMcpGatewayConnectOption,
+  isManagedMcpGateway,
+  MCP_GATEWAY_OFF_MEMBER_TEXT,
+  mcpGatewayConnectOptions
+} from "@app/helpers/agentVaultMcpGateways";
 
 import { useProjectPermission } from "../../access/permissions";
 import { useV4Adapter } from "../../data/adapters";
@@ -30,8 +36,8 @@ import { AgentVaultDocs } from "./agent-vault-utils";
 const MAX_MCP_GATEWAYS = 20;
 
 /**
- * The project's MCP gateways, for whoever can see proxies. One that has never connected can't answer yet, so its URL
- * isn't offered.
+ * The project's MCP gateways, for whoever can see proxies. `endpoints` are the ones apps can sign in through now;
+ * `options` adds the managed one while it can't take sign-ins, so Connect an app can say why.
  */
 export const useAgentVaultMcpEndpoints = (projectId: string) => {
   const resources = useV4Adapter("agentVaultResources");
@@ -50,15 +56,13 @@ export const useAgentVaultMcpEndpoints = (projectId: string) => {
     { enabled: canReadProxies }
   );
   const mcpGateways = data?.mcpGateways ?? [];
-  const endpoints = mcpGateways.flatMap((mcpGateway) =>
-    mcpGateway.heartbeat
-      ? [{ id: mcpGateway.id, name: mcpGateway.name, url: mcpGateway.mcpUrl }]
-      : []
-  );
+  const options = mcpGatewayConnectOptions(mcpGateways);
+  const endpoints = options.filter((option) => option.url);
   const neverConnectedNames = mcpGateways
-    .filter((mcpGateway) => !mcpGateway.heartbeat)
+    .filter((mcpGateway) => !isManagedMcpGateway(mcpGateway) && !mcpGateway.heartbeat)
     .map((mcpGateway) => mcpGateway.name);
   return {
+    options,
     endpoints,
     neverConnectedNames,
     isLoaded: canReadProxies && !isPending,
@@ -74,11 +78,11 @@ const notConnectedText = (names: string[]) =>
     names.length === 1 ? "it" : "them"
   } with infisical agent-vault mcp-gateway so members can connect apps.`;
 
-// Members see it once an MCP gateway can take app sign-ins. Admins always do, so they can find out how to set one up.
+// Members see it once the project has an MCP gateway to offer. Admins always do, so they can find out how to set one up.
 export const ConnectAppButton = ({
   orgId,
   projectId,
-  endpoints,
+  options,
   neverConnectedNames,
   isLoaded,
   isLoadFailed,
@@ -89,9 +93,30 @@ export const ConnectAppButton = ({
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   if (!isLoaded || isLoadFailed) return null;
-  if (!endpoints.length && !canEditProxies) return null;
+  if (!options.length && !canEditProxies) return null;
 
-  const selected = endpoints.find((endpoint) => endpoint.id === selectedId) ?? endpoints[0];
+  const selected =
+    options.find((option) => option.id === selectedId) ?? defaultMcpGatewayConnectOption(options);
+  const mcpGatewaysLink = (text: string) => (
+    <Link
+      underline="always"
+      link={{
+        to: v4Path("/organizations/$orgId/projects/agent-vault/$projectId/mcp-gateways"),
+        params: { orgId, projectId }
+      }}
+    >
+      {text}
+    </Link>
+  );
+
+  let blockedText: ReactNode = null;
+  if (selected?.blocked?.kind === "unavailable") blockedText = selected.blocked.reason;
+  else if (selected?.blocked?.kind === "off")
+    blockedText = canEditProxies ? (
+      <>Turn on the MCP gateway in {mcpGatewaysLink("MCP gateways")} so members can connect apps.</>
+    ) : (
+      MCP_GATEWAY_OFF_MEMBER_TEXT
+    );
 
   return (
     <>
@@ -111,51 +136,44 @@ export const ConnectAppButton = ({
           </DialogHeader>
           {selected ? (
             <Stack gap={16}>
-              {endpoints.length > 1 && (
+              {options.length > 1 && (
                 <Field label="MCP gateway" wide>
                   <Combobox
                     label="MCP gateway"
-                    options={endpoints.map((endpoint) => ({
-                      value: endpoint.id,
-                      label: endpoint.name
+                    options={options.map((option) => ({
+                      value: option.id,
+                      label: option.name
                     }))}
                     value={selected.id}
                     onValueChange={setSelectedId}
                   />
                 </Field>
               )}
-              <Field label="MCP URL" wide>
-                <Inline gap={8}>
-                  <InlineGrow>
-                    <Input mono readOnly value={selected.url} aria-label="MCP URL" />
-                  </InlineGrow>
-                  <CopyButton value={selected.url} label="Copy MCP URL" iconOnly />
-                </Inline>
-              </Field>
-              <Text muted>
-                Add this URL to Claude, ChatGPT or another app as a custom MCP server, then sign in
-                to Infisical.
-              </Text>
+              {selected.url ? (
+                <>
+                  <Field label="MCP URL" wide>
+                    <Inline gap={8}>
+                      <InlineGrow>
+                        <Input mono readOnly value={selected.url} aria-label="MCP URL" />
+                      </InlineGrow>
+                      <CopyButton value={selected.url} label="Copy MCP URL" iconOnly />
+                    </Inline>
+                  </Field>
+                  <Text muted>
+                    Add this URL to Claude, ChatGPT or another app as a custom MCP server, then sign
+                    in to Infisical.
+                  </Text>
+                </>
+              ) : (
+                <Text muted>{blockedText}</Text>
+              )}
             </Stack>
           ) : (
             <Text muted>
               {neverConnectedNames.length ? (
                 notConnectedText(neverConnectedNames)
               ) : (
-                <>
-                  <Link
-                    underline="always"
-                    link={{
-                      to: v4Path(
-                        "/organizations/$orgId/projects/agent-vault/$projectId/mcp-gateways"
-                      ),
-                      params: { orgId, projectId }
-                    }}
-                  >
-                    Create an MCP gateway
-                  </Link>{" "}
-                  so members can connect apps.
-                </>
+                <>{mcpGatewaysLink("Create an MCP gateway")} so members can connect apps.</>
               )}
             </Text>
           )}

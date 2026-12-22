@@ -16,7 +16,8 @@ Your server gets the agent's request, but never the service's credential.
 ## Prerequisites
 
 - The [Admin role](/documentation/platform/agent-vault/access-control#product-membership) in your Agent Vault project, to save hooks and pick them on services
-- A server that accepts `POST` requests at an `https://` or `http://` URL, and that every proxy in the project can reach
+- A server that accepts `POST` requests at an `https://` or `http://` URL, and that every proxy and MCP gateway in the project can reach
+- If members connect apps through the [managed MCP gateway](/documentation/platform/agent-vault/mcp-gateways#managed-mcp-gateway), a hook URL that Infisical can reach (on Infisical Cloud, an `https://` URL on the internet)
 
 ## How it works
 
@@ -28,6 +29,8 @@ The proxy asks the service's hook at a different point for each [service type](/
 The proxy checks its own rules first. If the request breaks the proxy's [traffic policy](/documentation/platform/agent-vault/proxies#traffic-policy), the service's methods and paths, or the service's allowed tools, the proxy refuses the request without asking the hook.
 
 If your server denies the request or doesn't give a usable answer, the proxy [refuses it](#refused-requests), and the agent gets a message it can act on.
+
+For an app that a member connected through an [MCP gateway](/documentation/platform/agent-vault/mcp-gateways), the MCP gateway asks the hook about the app's MCP requests in the same way.
 
 ## Save a hook
 
@@ -274,6 +277,8 @@ webhook-timestamp: <Unix time in seconds>
 webhook-signature: v1,<base64 signature>
 ```
 
+The managed MCP gateway sends `User-Agent: infisical-agent-vault-managed-mcp-gateway` instead.
+
 The body describes the hook, the session, the service, and the request or connection the agent is about to make:
 
 <CodeGroup>
@@ -396,14 +401,14 @@ Here's a reference for each of the body's fields:
   </ResponseField>
 
   <ResponseField name="proxy" type="object">
-    The proxy that sent the check.
+    The proxy or MCP gateway that sent the check.
 
     <Expandable title="properties">
       <ResponseField name="id" type="string">
-        The proxy's ID.
+        The proxy's or MCP gateway's ID.
       </ResponseField>
       <ResponseField name="version" type="string">
-        The version of the Infisical CLI that runs the proxy.
+        The version of the Infisical CLI that runs the proxy or MCP gateway, or `managed` for the [managed MCP gateway](/documentation/platform/agent-vault/mcp-gateways#managed-mcp-gateway).
       </ResponseField>
     </Expandable>
   </ResponseField>
@@ -668,6 +673,8 @@ Don't put anything in `reason` that the session's owner or the project's admins 
 - **One MCP tool call can reach the hook more than once:** If an MCP server asks the agent for more input during a tool call, the agent sends the tool call again with a new JSON-RPC ID, and the proxy asks the hook again
 - **`http://` isn't encrypted:** Over an `http://` URL, the request (with the agent's headers and body) and your server's answer cross the network unencrypted, so use `http://` only on a network you trust
 - **Private certificate authorities:** If your server's `https://` certificate comes from a private certificate authority, every machine that runs a proxy has to trust that authority (on Linux, set `SSL_CERT_FILE` or `SSL_CERT_DIR` in the proxy's environment to the authority's certificate)
+- **The managed MCP gateway uses only `https://`:** It doesn't send checks to an `http://` URL (if you self-host Infisical with [`ALLOW_INTERNAL_IP_CONNECTIONS`](/self-hosting/configuration/envars#param-allow-internal-ip-connections) set to `true`, it accepts an `http://` URL on a private address)
+- **Infisical Cloud's addresses are shared:** On Infisical Cloud, checks from the managed MCP gateway come from [Infisical's IP addresses](/documentation/setup/networking), which every customer shares (to trust a request, [verify its signature](#verify-the-signature) instead of its address)
 
 ## Troubleshooting
 

@@ -136,7 +136,14 @@ export enum AgentVaultMcpAuthorizationRefusal {
   SwitchOrg = "switch-org",
   NotAMember = "not-a-member",
   SubOrg = "sub-org",
-  AppNotAllowed = "app-not-allowed"
+  AppNotAllowed = "app-not-allowed",
+  McpGatewayOff = "mcp-gateway-off"
+}
+
+/** Who runs an MCP gateway: Infisical (one per project, served at the Infisical address) or the customer. */
+export enum AgentVaultMcpGatewayHosting {
+  Managed = "managed",
+  SelfHosted = "self-hosted"
 }
 
 /** Whether an app can use a service through an MCP gateway. */

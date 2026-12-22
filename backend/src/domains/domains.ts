@@ -639,7 +639,12 @@ export const createDomains = async (deps: TDomainDeps) => {
     projectResourcePermissionService,
     actorGrantsService: accessControl.actorGrantsService
   });
-  const certManager = new CertManagerModule({ db: deps.db, organizationsService, projectResourcePermissionService });
+  const certManager = new CertManagerModule({
+    db: deps.db,
+    organizationsService,
+    projectResourcePermissionService,
+    actorGrantsService: accessControl.actorGrantsService
+  });
   const codeSigning = new CodeSigningModule({ projectResourcePermissionService });
   const kms = new KmsModule({ projectPermissionService });
   const agentVault = new AgentVaultEeModule({
@@ -672,6 +677,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     licenseService: license.licenseService,
     universalAuthService: machineIdentities.universalAuthService,
     inAppNotificationService: inAppNotifications.inAppNotificationService,
+    userService: userAccounts.userService,
     gateway: {
       gatewayConnectionService: gatewayEe.gatewayConnectionService,
       gatewayReadService: gatewayEe.gatewayReadService,
@@ -681,7 +687,8 @@ export const createDomains = async (deps: TDomainDeps) => {
     config: {
       isRotationDevelopmentMode: Boolean(deps.envConfig.isRotationDevelopmentMode),
       isTestMode: deps.envConfig.isTestMode,
-      siteUrl: deps.envConfig.SITE_URL
+      siteUrl: deps.envConfig.SITE_URL,
+      authSecret: deps.envConfig.AUTH_SECRET
     }
   });
 

@@ -27,7 +27,8 @@ export enum CertificateChangeVia {
   CodeSigningCleanup = "code-signing-cleanup",
   Est = "est",
   Scep = "scep",
-  MicrosoftAutoenrollment = "microsoft-autoenrollment"
+  MicrosoftAutoenrollment = "microsoft-autoenrollment",
+  Mcp = "mcp"
 }
 
 // actorId is null for the platform.
@@ -46,7 +47,7 @@ type TActorNameDeps = {
 };
 
 // The client is read from the User-Agent header, which the client sets, so this names the tool that sent the
-// request rather than proving it. MCP and Slack never change a certificate, so they fall back to API.
+// request rather than proving it. Slack never changes a certificate, so it falls back to API.
 const VIA_BY_USER_AGENT_TYPE: Partial<Record<UserAgentType, CertificateChangeVia>> = {
   [UserAgentType.WEB]: CertificateChangeVia.Ui,
   [UserAgentType.CLI]: CertificateChangeVia.Cli,
@@ -54,6 +55,7 @@ const VIA_BY_USER_AGENT_TYPE: Partial<Record<UserAgentType, CertificateChangeVia
   [UserAgentType.TERRAFORM]: CertificateChangeVia.Terraform,
   [UserAgentType.PYTHON_SDK]: CertificateChangeVia.Sdk,
   [UserAgentType.NODE_SDK]: CertificateChangeVia.Sdk,
+  [UserAgentType.REMOTE_MCP]: CertificateChangeVia.Mcp,
   [UserAgentType.OTHER]: CertificateChangeVia.Api
 };
 

@@ -118,6 +118,10 @@ export const useSearchProjects = ({ options, ...dto }: TSearchProjectsDTO) =>
 
       return data;
     },
+    placeholderData: (previous, previousQuery) =>
+      (previousQuery?.queryKey.at(-1) as TSearchProjectsDTO | undefined)?.type === dto.type
+        ? previous
+        : undefined,
     ...options
   });
 

@@ -125,6 +125,7 @@ const REJECTED_REVIEW = {
   approverUserId: "approver-1",
   decision: ApprovalRequestApprovalDecision.Rejected
 };
+const APPROVED_REVIEW = { ...REJECTED_REVIEW, id: "approval-1", decision: ApprovalRequestApprovalDecision.Approved };
 const PROJECT = { id: "project-1", name: "Project", orgId: "org-1" };
 const REQUESTER = {
   requesterUserId: "user-1",
@@ -1640,6 +1641,58 @@ describe("secretChangeRequest submitAutoApproval", () => {
     expect(deps.approvalRequestDAL.updateById).not.toHaveBeenCalled();
   });
 
+  test("refuses a request its approvers already approved before calling anything", async () => {
+    const { service, deps } = buildService({
+      storedAutoApproval: STORED_AUTO_APPROVAL,
+      requestSteps: [{ ...REQUEST_STEP, approvals: [APPROVED_REVIEW] }]
+    });
+
+    await expect(submit(service)).rejects.toThrow("already has the approvals it needs");
+    expect(deps.autoApprovalService.evaluate).not.toHaveBeenCalled();
+    expect(deps.approvalRequestDAL.updateById).not.toHaveBeenCalled();
+  });
+
+  test("refuses when the approvers approved the request between the checks and the lock", async () => {
+    const { service, deps } = buildAutoApprovalService();
+    deps.approvalRequestDAL.findStepsByRequestId
+      .mockResolvedValueOnce([REQUEST_STEP])
+      .mockResolvedValueOnce([{ ...REQUEST_STEP, approvals: [APPROVED_REVIEW] }]);
+
+    await expect(submit(service)).rejects.toThrow("already has the approvals it needs");
+    expect(deps.approvalRequestDAL.findStepsByRequestId).toHaveBeenNthCalledWith(2, "request-1", OWN_TX);
+    expect(deps.approvalRequestDAL.updateById).not.toHaveBeenCalled();
+  });
+
+  test("counts an approval from a member who joined an approver group while the rules ran", async () => {
+    const { service, deps } = buildAutoApprovalService();
+    deps.approvalRequestDAL.findStepsByRequestId
+      .mockResolvedValueOnce([REQUEST_STEP])
+      .mockResolvedValueOnce([{ ...REQUEST_STEP, approvals: [{ ...APPROVED_REVIEW, approverUserId: "member-2" }] }]);
+    deps.userGroupMembershipDAL.find
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ groupId: "group-1", userId: "member-2" }]);
+
+    await expect(submit(service)).rejects.toThrow("already has the approvals it needs");
+    expect(deps.userGroupMembershipDAL.find).toHaveBeenLastCalledWith(
+      { $in: { groupId: ["group-1"] } },
+      { tx: OWN_TX }
+    );
+    expect(deps.approvalRequestDAL.updateById).not.toHaveBeenCalled();
+  });
+
+  test("still checks a request whose approvals don't yet meet a step", async () => {
+    const { service, deps } = buildService({
+      storedAutoApproval: STORED_AUTO_APPROVAL,
+      requestSteps: [
+        { ...REQUEST_STEP, requiredApprovals: 2, approvals: [APPROVED_REVIEW] },
+        { ...REQUEST_STEP, id: "step-2", approvals: [{ ...APPROVED_REVIEW, approverUserId: "outsider-1" }] }
+      ]
+    });
+
+    await expect(submit(service)).resolves.toMatchObject({ isApproved: true });
+    expect(deps.autoApprovalService.evaluate).toHaveBeenCalled();
+  });
+
   test("refuses when an approver rejected the request between the checks and the lock", async () => {
     const { service, deps } = buildAutoApprovalService();
     deps.approvalRequestDAL.findStepsByRequestId
@@ -1957,7 +2010,10 @@ describe("secretChangeRequest getSecretApprovalDetails", () => {
   });
 
   test("lets only the user who opened the request submit it, listing the form fields for them alone", async () => {
-    const { service, deps } = buildDetailsService({ storedAutoApproval: STORED_AUTO_APPROVAL });
+    const { service, deps } = buildDetailsService({
+      storedAutoApproval: STORED_AUTO_APPROVAL,
+      requestSteps: [REQUEST_STEP]
+    });
 
     const forRequester = await details(service, { actorId: "user-1" });
     expect(deps.autoApprovalService.getInputDetails).toHaveBeenCalledWith(STORED_AUTO_APPROVAL);
@@ -1978,12 +2034,26 @@ describe("secretChangeRequest getSecretApprovalDetails", () => {
   });
 
   test("asks the opener for a form field only when every rule reads one", async () => {
-    const inputsOnly = buildDetailsService({ storedAutoApproval: STORED_AUTO_APPROVAL, hasRuleWithoutInputs: false });
+    const inputsOnly = buildDetailsService({
+      storedAutoApproval: STORED_AUTO_APPROVAL,
+      hasRuleWithoutInputs: false,
+      requestSteps: [REQUEST_STEP]
+    });
 
     expect(await details(inputsOnly.service, { actorId: "user-1" })).toMatchObject({
       canSubmitAutoApproval: true,
       policy: { isAutoApprovalInputRequired: true }
     });
+  });
+
+  test("offers no check on a request its approvers already approved", async () => {
+    const { service, deps } = buildDetailsService({ storedAutoApproval: STORED_AUTO_APPROVAL });
+
+    expect(await details(service, { actorId: "user-1" })).toMatchObject({
+      canSubmitAutoApproval: false,
+      autoApprovalInputs: []
+    });
+    expect(deps.autoApprovalService.getInputDetails).not.toHaveBeenCalled();
   });
 
   test("offers no second check once one stored its result, and says whether it failed", async () => {
@@ -2302,6 +2372,16 @@ describe("secretChangeRequest getSecretApprovals and requestCount", () => {
     const result = await service.getSecretApprovals(openerListDto);
 
     expect(result.approvals[0].canSubmitAutoApproval).toBe(false);
+  });
+
+  test("does not offer auto-approval on a request its approvers already approved", async () => {
+    const { service, deps } = buildService({
+      storedAutoApproval: STORED_AUTO_APPROVAL,
+      requestSteps: [{ ...REQUEST_STEP, approvals: [APPROVED_REVIEW] }]
+    });
+    deps.secretChangeRequestDAL.findByProjectId.mockResolvedValue({ rows: [LIST_ROW], totalCount: 1 });
+
+    expect((await service.getSecretApprovals(openerListDto)).approvals[0].canSubmitAutoApproval).toBe(false);
   });
 
   test("does not offer auto-approval on a rejected request or under a policy without rules", async () => {

@@ -106,3 +106,29 @@ describe("aggregation cardinality ceiling", () => {
     expect(beyondCeiling).toHaveLength(METER_AGGREGATION_CARDINALITY_LIMIT);
   });
 });
+
+describe("managed MCP gateway metric attributes", () => {
+  test("carries its closed enums on the InfisicalCore allowlist", () => {
+    expect(INFISICAL_CORE_METER_ATTRIBUTES).toContain("mcp.method");
+    expect(INFISICAL_CORE_METER_ATTRIBUTES).toContain("mcp.refusal_reason");
+  });
+
+  test("keeps the instrument well under the ceiling: every method times every refusal reason", async () => {
+    const { MANAGED_MCP_METRIC_METHODS, MANAGED_MCP_REFUSAL_REASONS } =
+      await import("@app/ee/services/agent-vault-managed-mcp-gateway/metrics");
+    expect(MANAGED_MCP_METRIC_METHODS.length * MANAGED_MCP_REFUSAL_REASONS.length).toBeLessThan(
+      METER_AGGREGATION_CARDINALITY_LIMIT
+    );
+  });
+});
+
+describe("managed MCP gateway masking metric attributes", () => {
+  test("carries its closed enums on the InfisicalCore allowlist, each a handful of values", async () => {
+    expect(INFISICAL_CORE_METER_ATTRIBUTES).toContain("mcp.masking_outcome");
+    expect(INFISICAL_CORE_METER_ATTRIBUTES).toContain("mcp.masking_restart_reason");
+    const { MCP_MASK_METRIC_OUTCOMES, MCP_MASK_CHILD_RESTART_REASONS } =
+      await import("@app/ee/services/agent-vault-managed-mcp-gateway/masking/mcp-mask-metrics");
+    expect(MCP_MASK_METRIC_OUTCOMES.length).toBeLessThan(10);
+    expect(MCP_MASK_CHILD_RESTART_REASONS.length).toBeLessThan(10);
+  });
+});

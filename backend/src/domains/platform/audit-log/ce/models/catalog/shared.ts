@@ -214,6 +214,8 @@ export type TAuditLogCertExtendedKeyUsage =
 
 export type TAuditLogCertificateRevocationSource = "microsoft-intune" | "same-certificate";
 
+export type TAuditLogKemAlgorithm = "ML_KEM_512" | "ML_KEM_768" | "ML_KEM_1024";
+
 export type TAuditLogCertKeyAlgorithm =
   | "RSA_2048"
   | "RSA_3072"
@@ -364,7 +366,7 @@ export type TAuditLogApprovalStatus = "pending" | "approved" | "rejected";
 
 export type TAuditLogSettableAuthMethod = "aws" | "gcp" | "kubernetes" | "token";
 
-export type TAuditLogHoneyTokenType = "aws";
+export type TAuditLogHoneyTokenType = "aws" | "openai";
 
 export type TAuditLogHoneyTokenManagedBy = "instance" | "organization";
 

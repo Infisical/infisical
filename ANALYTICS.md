@@ -80,10 +80,10 @@ To add a frontend event:
 4. Update the PostHog insight or dashboard that consumes it.
 
 Super properties also go through `@app/lib/analytics`, never a direct PostHog
-call. The v4 app registers `ui_version: "v4"` with `analytics.registerUiVersion`
-while a live-mode page is mounted and unregisters it on the way out, so main's
-events compare across the two UIs without new event names. Its demo mode, which
-runs on fixtures with no login, registers and captures nothing.
+call. The app registers `ui_version: "v4"` with `analytics.registerUiVersion`
+while a live-mode page is mounted and unregisters it on the way out, so events
+stay comparable with history from the previous UI without new event names. Its
+demo mode, which runs on fixtures with no login, registers and captures nothing.
 
 Legacy frontend telemetry still uses `Telemetry` directly. Migrate it through
 the shared API rather than copying that pattern into new code. Preserve
@@ -120,7 +120,7 @@ never put secrets, credentials, tokens, secret values, or other sensitive data
 in it from code. The field shows a hint that tells users not to enter secrets or
 credentials.
 
-The second exception is the v4 feedback card's `survey sent` event, which
+The second exception is the feedback card's `survey sent` event, which
 records a response to the PostHog survey whose id lives in
 `frontend/src/lib/analytics/feedback.ts`, so the feedback lands in PostHog
 Surveys. The user writes it and chooses to send it, so it carries the free text
