@@ -27,6 +27,7 @@ import {
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 import { getCertValidUntilBadgeDetails } from "@app/helpers/certificateTable";
+import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import { CertStatus } from "@app/hooks/api/certificates/enums";
 import {
   PkiCertificateFileFormatLabels,
@@ -41,6 +42,7 @@ import { saved } from "../../access/toast";
 import { AccessRestricted, Muted, projectPermission, RESTRICTED } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { isMissingResource, LoadFailed } from "../../components/load-failed";
+import { ProviderLabel } from "../../components/provider-label";
 import { useV4Adapter } from "../../data/adapters";
 import { certificateHref, orgHref, useGo, v4Path } from "../../links";
 import { useCertManagerProjectId } from "../components/certificate";
@@ -80,6 +82,7 @@ const detailItems = (installation: TPkiInstallation) => {
   const isStore = isStoreInstallation(installation);
   const isKubernetesSecret = isKubernetesSecretInstallation(installation);
   const isCloud = isCloudInstallation(installation);
+  const service = awsServiceLabel(locationDetails.awsService);
   const items: (readonly [string, React.ReactNode])[] = [
     ["Name", installation.name || dash],
     [
@@ -91,7 +94,16 @@ const detailItems = (installation: TPkiInstallation) => {
   ];
   if (isCloud)
     items.push(
-      ["Service", awsServiceLabel(locationDetails.awsService) ?? dash],
+      [
+        "Service",
+        service ? (
+          <ProviderLabel key="service" kind="app-connection" value={AppConnection.AWS}>
+            {service}
+          </ProviderLabel>
+        ) : (
+          dash
+        )
+      ],
       ["ARN", locationDetails.arn ? <code key="arn">{locationDetails.arn}</code> : dash],
       [
         "Account",

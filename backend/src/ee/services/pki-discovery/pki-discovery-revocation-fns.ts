@@ -1,15 +1,21 @@
 import { TCertificates } from "@app/db/schemas";
-import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
+import {
+  EventType,
+  TAuditLogServiceFactory,
+} from "@app/ee/services/audit-log/audit-log-types";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { logger } from "@app/lib/logger";
 import { CertificateChangeVia } from "@app/services/certificate-common/certificate-change-attribution";
 import {
   CertificateApplicationAlertEvent,
-  TCertificateAlertEventEmitter
+  TCertificateAlertEventEmitter,
 } from "@app/services/certificate/certificate-alert-events";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import { revocationReasonToCrlCode } from "@app/services/certificate/certificate-fns";
-import { CertStatus, CrlReason } from "@app/services/certificate/certificate-types";
+import {
+  CertStatus,
+  CrlReason,
+} from "@app/services/certificate/certificate-types";
 import { TPkiAlertV2QueueServiceFactory } from "@app/services/pki-alert-v2/pki-alert-v2-queue";
 import { PkiAlertEventType } from "@app/services/pki-alert-v2/pki-alert-v2-types";
 
@@ -18,17 +24,23 @@ import { CertificateSource } from "./pki-discovery-types";
 export type TRevocationAnnouncementDeps = {
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   certificateAlertEventEmitter: Pick<TCertificateAlertEventEmitter, "notify">;
-  pkiAlertV2Queue: Pick<TPkiAlertV2QueueServiceFactory, "queueCertificateEvent">;
+  pkiAlertV2Queue: Pick<
+    TPkiAlertV2QueueServiceFactory,
+    "queueCertificateEvent"
+  >;
 };
 
 export type TCertificateRevocation = { revokedAt: Date; reason: CrlReason };
 
-export const revokedCertificateFields = ({ revokedAt, reason }: TCertificateRevocation) => ({
+export const revokedCertificateFields = ({
+  revokedAt,
+  reason,
+}: TCertificateRevocation) => ({
   status: CertStatus.REVOKED,
   revokedAt,
   revocationReason: revocationReasonToCrlCode(reason),
   revokedByActorType: ActorType.PLATFORM,
-  revokedVia: CertificateChangeVia.CertificateAuthority
+  revokedVia: CertificateChangeVia.CertificateAuthority,
 });
 
 // Revokes a certificate that was already in the inventory; one ACM revoked before it was imported is inserted as
@@ -39,32 +51,44 @@ export const revokedCertificateFields = ({ revokedAt, reason }: TCertificateRevo
 export const revokeDiscoveredCertificate = async (
   certificateId: string,
   revocation: TCertificateRevocation,
-  { certificateDAL }: { certificateDAL: Pick<TCertificateDALFactory, "update"> }
+  {
+    certificateDAL,
+  }: { certificateDAL: Pick<TCertificateDALFactory, "update"> },
 ): Promise<TCertificates | undefined> => {
   const [revoked] = await certificateDAL.update(
     {
       id: certificateId,
       source: CertificateSource.Discovered,
       deletedAt: null,
-      $notEqual: { status: CertStatus.REVOKED }
+      $notEqual: { status: CertStatus.REVOKED },
     },
-    revokedCertificateFields(revocation)
+    revokedCertificateFields(revocation),
   );
   return revoked;
 };
 
 // Never throws: the revocation is already saved, so failing the scan over its audit event or alert would not undo it.
 export const announceDiscoveredRevocation = async (
-  certificate: Pick<TCertificates, "id" | "projectId" | "commonName" | "serialNumber" | "applicationId">,
+  certificate: Pick<
+    TCertificates,
+    "id" | "projectId" | "commonName" | "serialNumber" | "applicationId"
+  >,
   reason: CrlReason,
-  { auditLogService, certificateAlertEventEmitter, pkiAlertV2Queue }: TRevocationAnnouncementDeps
+  {
+    auditLogService,
+    certificateAlertEventEmitter,
+    pkiAlertV2Queue,
+  }: TRevocationAnnouncementDeps,
 ) => {
   const alert = {
     certificateId: certificate.id,
     projectId: certificate.projectId,
-    applicationId: certificate.applicationId ?? null
+    applicationId: certificate.applicationId ?? null,
   };
-  await certificateAlertEventEmitter.notify({ ...alert, eventType: CertificateApplicationAlertEvent.Revocation });
+  await certificateAlertEventEmitter.notify({
+    ...alert,
+    eventType: CertificateApplicationAlertEvent.Revocation,
+  });
 
   try {
     await auditLogService.createAuditLog({
@@ -76,20 +100,26 @@ export const announceDiscoveredRevocation = async (
           certId: certificate.id,
           cn: certificate.commonName,
           serialNumber: certificate.serialNumber,
-          revocationReason: reason
-        }
-      }
+          revocationReason: reason,
+        },
+      },
     });
-  } catch (error) {
-    logger.error(error, `Failed to audit a discovered certificate's revocation [certificateId=${certificate.id}]`);
-  }
-
-  try {
-    await pkiAlertV2Queue.queueCertificateEvent({ ...alert, eventType: PkiAlertEventType.REVOCATION });
   } catch (error) {
     logger.error(
       error,
-      `Failed to queue a discovered certificate's revocation alert [certificateId=${certificate.id}]`
+      `Failed to audit a discovered certificate's revocation [certificateId=${certificate.id}] [projectId=${certificate.projectId}]`,
+    );
+  }
+
+  try {
+    await pkiAlertV2Queue.queueCertificateEvent({
+      ...alert,
+      eventType: PkiAlertEventType.REVOCATION,
+    });
+  } catch (error) {
+    logger.error(
+      error,
+      `Failed to queue a discovered certificate's revocation alert [certificateId=${certificate.id}] [projectId=${certificate.projectId}]`,
     );
   }
 };

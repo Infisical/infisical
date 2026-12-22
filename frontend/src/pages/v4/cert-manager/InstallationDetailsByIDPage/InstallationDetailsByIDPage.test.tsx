@@ -172,10 +172,21 @@ it.each([
   expect(host.textContent).toContain("new.acme.comHealthy");
 });
 
+it("leads the AWS service with the AWS logo", () => {
+  show(PkiInstallationLocationType.Cloud, {
+    kind: PkiCloudLocationKind.AwsResource,
+    awsService: "apigateway"
+  });
+  const logo = host.querySelector("img");
+  expect(logo?.getAttribute("src")).toContain("Amazon Web Services");
+  expect(logo?.parentElement?.parentElement?.textContent).toBe("API Gateway");
+});
+
 it.each([undefined, "unknown"])("shows no service for an AWS resource saved with %s", (service) => {
   show(PkiInstallationLocationType.Cloud, {
     kind: PkiCloudLocationKind.AwsResource,
     awsService: service
   });
   expect(host.textContent).toContain("TypeAWS resourceService-ARN");
+  expect(host.querySelector("img")).toBeNull();
 });
