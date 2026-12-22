@@ -80,7 +80,7 @@ describe("a queued scan", () => {
   const PRIMARY = "primary";
   // The replica has not caught up with anything written since the claim.
   const worker = (onPrimary: Record<string, unknown> | undefined) => {
-    const updateById = vi.fn();
+    const recordScanOutcome = vi.fn();
     const start =
       vi.fn<(name: QueueName, handler: (job: { name: QueueJobs; data?: unknown }) => Promise<void>) => void>();
     pkiDiscoveryQueueFactory({
@@ -88,7 +88,7 @@ describe("a queued scan", () => {
         findById: vi.fn(async (_id: string, tx?: unknown) => (tx === PRIMARY ? onPrimary : undefined)),
         primaryNode: vi.fn(() => PRIMARY),
         transaction: vi.fn(async (run: (tx: unknown) => Promise<unknown>) => run("tx")),
-        updateById
+        recordScanOutcome
       },
       pkiDiscoveryScanHistoryDAL: { updateById: vi.fn() },
       queueService: { start, queue: vi.fn() },
@@ -96,7 +96,7 @@ describe("a queued scan", () => {
     } as unknown as Parameters<typeof pkiDiscoveryQueueFactory>[0]).startPkiDiscoveryScanQueue();
     const [, handler] = start.mock.calls.find(([name]) => name === QueueName.PkiDiscoveryScan) ?? [];
     const run = () => handler?.({ name: QueueJobs.PkiDiscoveryRunScan, data: { discoveryId: "job-1" } });
-    return { run, updateById };
+    return { run, recordScanOutcome };
   };
 
   beforeEach(() => {
@@ -113,22 +113,23 @@ describe("a queued scan", () => {
   });
 
   test("does nothing for a job deleted after the claim", async () => {
-    const { run, updateById } = worker(undefined);
+    const { run, recordScanOutcome } = worker(undefined);
 
     await run();
 
     expect(executeScan).not.toHaveBeenCalled();
     expect(executeHostScan).not.toHaveBeenCalled();
-    expect(updateById).not.toHaveBeenCalled();
+    expect(recordScanOutcome).not.toHaveBeenCalled();
   });
 
   test("marks a job of a type this release can't scan as failed, so it isn't left pending", async () => {
-    const { run, updateById } = worker({ id: "job-1", discoveryType: "a-newer-type" });
+    const { run, recordScanOutcome } = worker({ id: "job-1", discoveryType: "a-newer-type" });
 
     await expect(run()).rejects.toThrow("Unsupported discovery type: a-newer-type");
 
-    expect(updateById).toHaveBeenCalledWith(
+    expect(recordScanOutcome).toHaveBeenCalledWith(
       "job-1",
+      undefined,
       expect.objectContaining({ lastScanStatus: PkiDiscoveryScanStatus.Failed }),
       "tx"
     );

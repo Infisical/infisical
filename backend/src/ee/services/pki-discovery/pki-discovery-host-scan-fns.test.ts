@@ -827,7 +827,7 @@ describe("executeHostScan reads the job and its project where the scan was claim
     jobOnReplica: unknown;
     projectOnPrimary?: unknown;
   }) => {
-    const updateById = vi.fn();
+    const recordScanOutcome = vi.fn();
     const scanned: string[] = [];
     const deps = {
       pkiDiscoveryConfigDAL: {
@@ -835,7 +835,8 @@ describe("executeHostScan reads the job and its project where the scan was claim
         findByIdForShare: vi.fn().mockResolvedValue(jobOnPrimary),
         primaryNode: vi.fn(() => PRIMARY),
         transaction: vi.fn(async (write: (tx: unknown) => Promise<unknown>) => write("tx")),
-        updateById
+        updateById: vi.fn(),
+        recordScanOutcome
       },
       pkiDiscoveryScanHistoryDAL: {
         create: vi.fn().mockResolvedValue({ id: "history-1" }),
@@ -863,7 +864,7 @@ describe("executeHostScan reads the job and its project where the scan was claim
       },
       deps
     );
-    return { scan, scanned, updateById };
+    return { scan, scanned, recordScanOutcome };
   };
 
   test("scans a job the replica hasn't received yet", async () => {
@@ -886,15 +887,16 @@ describe("executeHostScan reads the job and its project where the scan was claim
   });
 
   test("fails a job scheduled for deletion with its project, with a reason a user can read", async () => {
-    const { scan, updateById } = await scanWith({
+    const { scan, recordScanOutcome } = await scanWith({
       jobOnPrimary: job(["connection-a"]),
       jobOnReplica: job(["connection-a"]),
       projectOnPrimary: null
     });
 
     await expect(scan).rejects.toThrow();
-    expect(updateById).toHaveBeenLastCalledWith(
+    expect(recordScanOutcome).toHaveBeenLastCalledWith(
       "discovery-1",
+      undefined,
       expect.objectContaining({
         lastScanStatus: PkiDiscoveryScanStatus.Failed,
         lastScanMessage: "The scan did not run because this discovery job is scheduled for deletion."
@@ -920,7 +922,8 @@ describe("executeHostScan write concurrency", () => {
         findByIdForShare: vi.fn().mockResolvedValue(job),
         primaryNode: vi.fn(() => "primary"),
         transaction: vi.fn(async (write: (tx: unknown) => Promise<unknown>) => write("tx")),
-        updateById: vi.fn()
+        updateById: vi.fn(),
+        recordScanOutcome: vi.fn()
       },
       pkiDiscoveryScanHistoryDAL: {
         create: vi.fn().mockResolvedValue({ id: "history-1" }),

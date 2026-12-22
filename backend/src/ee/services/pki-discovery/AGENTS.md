@@ -38,6 +38,9 @@ Invariants for `pki-discovery-*` and `pki-installation-*` that the code doesn't 
   while it was also queued under 20 hours ago: use `isScanInFlight` for a row in hand, and `IN_FLIGHT_SCAN_STATUSES`,
   `SCAN_QUEUED_AT` and `lostScanCutoff` in SQL. Only a claim, its release and `startScanRun` write `lastScanQueuedAt`.
   Never time a scan by `updatedAt`: every write moves it, even a gateway's deletion clearing `gatewayId`.
+- A job's scan state belongs to the run named in `lastScanJobId`, because a scan taken for lost can still be alive beside
+  the run that replaced it. Write a scan's outcome to the job only through `recordScanOutcome`, never `updateById`: the
+  older run then ends only its own history row.
 - Host scans take a per-connection slot (`connectionAccessService.tryClaimJobSlot`), shared with PKI syncs.
 - Nothing raw reaches users: gateway, transport and file errors map to product messages; raw text is logged.
 - Installation identity is `hostIdentifier` (connection host, plus `:port` unless it is the protocol default: 22 for SSH, 5985 or 5986 for WinRM over HTTP or HTTPS) + real path + gateway or

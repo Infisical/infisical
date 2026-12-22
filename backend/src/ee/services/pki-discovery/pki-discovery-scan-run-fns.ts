@@ -1,3 +1,4 @@
+import { Knex } from "knex";
 import { z } from "zod";
 
 import { TPkiDiscoveryConfigs } from "@app/db/schemas";
@@ -84,7 +85,10 @@ export const truncateString = (value: string | null | undefined, maxLength: numb
 };
 
 type TScanRunDeps = {
-  pkiDiscoveryConfigDAL: Pick<TPkiDiscoveryConfigDALFactory, "transaction" | "updateById" | "findById" | "primaryNode">;
+  pkiDiscoveryConfigDAL: Pick<
+    TPkiDiscoveryConfigDALFactory,
+    "transaction" | "updateById" | "recordScanOutcome" | "findById" | "primaryNode"
+  >;
   pkiDiscoveryScanHistoryDAL: Pick<TPkiDiscoveryScanHistoryDALFactory, "create" | "updateById" | "deleteById">;
 };
 
@@ -96,7 +100,8 @@ export const IN_FLIGHT_SCAN_STATUSES: string[] = [PkiDiscoveryScanStatus.Pending
 const LONGEST_SCAN_MS = 20 * 60 * 60 * 1000;
 
 // A Pending or Running scan queued at or before this is lost: its worker died before writing a result. If it is alive after
-// all, two can run: an installation keeps what the later one wrote, and is never removed for the earlier one.
+// all, two can run: an installation keeps what the later one wrote, and is never removed for the earlier one, and the
+// job shows only the later one's outcome (recordScanOutcome).
 export const lostScanCutoff = () => new Date(Date.now() - LONGEST_SCAN_MS);
 
 export type TScanState = Pick<TPkiDiscoveryConfigs, "lastScanStatus" | "lastScanQueuedAt" | "updatedAt">;
@@ -148,6 +153,21 @@ export const discardScanRunIfDeleted = async (
   return true;
 };
 
+const recordOutcomeOnJob = async (
+  discoveryId: string,
+  scanHistoryId: string | undefined,
+  outcome: Parameters<TPkiDiscoveryConfigDALFactory["recordScanOutcome"]>[2],
+  deps: TScanRunDeps,
+  tx: Knex
+) => {
+  const recorded = await deps.pkiDiscoveryConfigDAL.recordScanOutcome(discoveryId, scanHistoryId, outcome, tx);
+  if (recorded) return;
+  logger.warn(
+    { discoveryId, scanHistoryId, status: outcome.lastScanStatus },
+    "Discovery scan outcome not shown on its job: a newer scan was claimed or started, or the job was deleted"
+  );
+};
+
 export const finishScanRun = async (
   {
     discoveryId,
@@ -190,8 +210,9 @@ export const finishScanRun = async (
       },
       tx
     );
-    await deps.pkiDiscoveryConfigDAL.updateById(
+    await recordOutcomeOnJob(
       discoveryId,
+      scanHistoryId,
       {
         lastScanStatus: status,
         // Only a completed scan starts the manual scan cooldown and the scheduler's interval, so a failed job is
@@ -199,6 +220,7 @@ export const finishScanRun = async (
         ...(status === PkiDiscoveryScanStatus.Completed && { lastScannedAt: completedAt }),
         lastScanMessage: truncateString(errorMessage, DB_VARCHAR_LIMIT)
       },
+      deps,
       tx
     );
   });
@@ -219,9 +241,11 @@ export const failScanRun = async (
         tx
       );
     }
-    await deps.pkiDiscoveryConfigDAL.updateById(
+    await recordOutcomeOnJob(
       discoveryId,
+      scanHistoryId,
       { lastScanStatus: PkiDiscoveryScanStatus.Failed, lastScanMessage: message },
+      deps,
       tx
     );
   });

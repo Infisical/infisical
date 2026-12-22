@@ -214,7 +214,8 @@ describe("executeScan reads the job where the scan was claimed", () => {
         findById: vi.fn(async (_id: string, tx?: unknown) => (tx === PRIMARY ? job("gateway-new") : onReplica)),
         primaryNode: vi.fn(() => PRIMARY),
         transaction: vi.fn(async (run: (tx: unknown) => Promise<unknown>) => run("tx")),
-        updateById: vi.fn()
+        updateById: vi.fn(),
+        recordScanOutcome: vi.fn()
       },
       pkiDiscoveryScanHistoryDAL: { create: vi.fn().mockResolvedValue({ id: "history-1" }), updateById: vi.fn() },
       kmsDataKeyService: { getProjectCertificateKmsKeyId: vi.fn().mockResolvedValue("kms-1") },

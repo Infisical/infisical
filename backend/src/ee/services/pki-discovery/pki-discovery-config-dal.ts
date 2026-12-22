@@ -1,7 +1,7 @@
 import { Knex } from "knex";
 
 import { TDbClient } from "@app/db";
-import { TableName, TPkiDiscoveryConfigs } from "@app/db/schemas";
+import { TableName, TPkiDiscoveryConfigs, TPkiDiscoveryConfigsUpdate } from "@app/db/schemas";
 import { PgSqlLock } from "@app/keystore/keystore";
 import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn";
@@ -179,14 +179,54 @@ export const pkiDiscoveryConfigDALFactory = (db: TDbClient) => {
   };
 
   // Undoes a claim whose scan never reached the queue, so the job isn't left Pending with nothing to run it. The age goes
-  // back with the status, or a lost scan would count as in flight again.
-  const releaseScanClaim = async (discoveryId: string, previous: TScanState, tx?: Knex) => {
+  // back with the status, or a lost scan would count as in flight again. A run that started since changed lastScanJobId,
+  // so a Pending job is then a later claim, not this one.
+  const releaseScanClaim = async (
+    discoveryId: string,
+    previous: TScanState & Pick<TPkiDiscoveryConfigs, "lastScanJobId">,
+    tx?: Knex
+  ) => {
     try {
       await (tx || db)(TableName.PkiDiscoveryConfig)
-        .where({ id: discoveryId, lastScanStatus: PkiDiscoveryScanStatus.Pending })
+        .where({
+          id: discoveryId,
+          lastScanStatus: PkiDiscoveryScanStatus.Pending,
+          lastScanJobId: previous.lastScanJobId ?? null
+        })
         .update({ lastScanStatus: previous.lastScanStatus ?? null, lastScanQueuedAt: scanQueuedAt(previous) });
     } catch (error) {
       throw new DatabaseError({ error, name: "Release PKI discovery scan claim" });
+    }
+  };
+
+  // The only write of a scan's outcome to its job. Two runs of one job can overlap, so a run writes only while the job
+  // names it in lastScanJobId, and not once the job is claimed again, when it still names the run before the claim. A run
+  // that died before it started has no ID: it writes unless another run is in flight. Returns whether it wrote.
+  const recordScanOutcome = async (
+    discoveryId: string,
+    scanHistoryId: string | undefined,
+    outcome: Pick<TPkiDiscoveryConfigsUpdate, "lastScanStatus" | "lastScanMessage" | "lastScannedAt">,
+    tx?: Knex
+  ) => {
+    try {
+      const updatedCount = await (tx || db)(TableName.PkiDiscoveryConfig)
+        .where({ id: discoveryId })
+        .where((qb) => {
+          if (scanHistoryId) {
+            void qb
+              .where({ lastScanJobId: scanHistoryId })
+              .whereNot({ lastScanStatus: PkiDiscoveryScanStatus.Pending });
+            return;
+          }
+          void qb
+            .whereNull("lastScanStatus")
+            .orWhereNot("lastScanStatus", PkiDiscoveryScanStatus.Running)
+            .orWhereRaw(`${SCAN_QUEUED_AT} <= ?`, [lostScanCutoff()]);
+        })
+        .update(outcome);
+      return updatedCount > 0;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Record PKI discovery scan outcome" });
     }
   };
 
@@ -280,6 +320,7 @@ export const pkiDiscoveryConfigDALFactory = (db: TDbClient) => {
     findInFlightScanIds,
     claimScanSlot,
     releaseScanClaim,
+    recordScanOutcome,
     findByGatewayId,
     countByGatewayId,
     findByGatewayPoolId,

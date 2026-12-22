@@ -1262,7 +1262,8 @@ describe("executeHostScan connection IDs", () => {
         findByIdForShare: vi.fn().mockResolvedValue({ ...job, targetConfig: parsed }),
         primaryNode: vi.fn(() => "primary"),
         transaction: vi.fn(async (write: (tx: unknown) => Promise<unknown>) => write("tx")),
-        updateById: vi.fn()
+        updateById: vi.fn(),
+        recordScanOutcome: vi.fn()
       },
       pkiDiscoveryScanHistoryDAL: scanHistoryDAL,
       projectDAL: { findById: vi.fn().mockResolvedValue({ orgId: "org-1" }) },
@@ -1312,7 +1313,8 @@ describe("executeHostScan over a whole job", () => {
         findByIdForShare: vi.fn().mockResolvedValue(job),
         primaryNode: vi.fn(() => "primary"),
         transaction: vi.fn(async (write: (tx: unknown) => Promise<unknown>) => write("tx")),
-        updateById: vi.fn()
+        updateById: vi.fn(),
+        recordScanOutcome: vi.fn()
       },
       pkiDiscoveryScanHistoryDAL: scanHistoryDAL,
       projectDAL: { findById: vi.fn().mockResolvedValue({ orgId: "org-1" }) },
@@ -1331,7 +1333,7 @@ describe("executeHostScan over a whole job", () => {
 
   const finishedRun = async (deps: THostScanDeps) => {
     await executeHostScan("discovery-1", AWS_ACM_SCAN, deps);
-    const updates = vi.mocked(deps.pkiDiscoveryConfigDAL.updateById).mock.calls.map(([, update]) => update);
+    const updates = vi.mocked(deps.pkiDiscoveryConfigDAL.recordScanOutcome).mock.calls.map(([, , outcome]) => outcome);
     return updates[updates.length - 1];
   };
   const editedTo = (deps: THostScanDeps, connectionIds: string[], regions: AWSRegion[]) =>
