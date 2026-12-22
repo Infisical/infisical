@@ -13,10 +13,11 @@ import {
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { Combobox } from "@infisical/cipher/ui/combobox";
-import { FieldError, FieldLabel } from "@infisical/cipher/ui/field";
+import { Field, FieldError, FieldHelp, FieldLabel } from "@infisical/cipher/ui/field";
+import { FileInput } from "@infisical/cipher/ui/file-input";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
-import { Inline } from "@infisical/cipher/ui/layout";
+import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { ScrollArea } from "@infisical/cipher/ui/scroll-area";
 import {
   Sheet,
@@ -38,6 +39,7 @@ import {
   TableRows
 } from "@infisical/cipher/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@infisical/cipher/ui/tabs";
+import { StatusText } from "@infisical/cipher/ui/text";
 import { Textarea } from "@infisical/cipher/ui/textarea";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import {
@@ -142,7 +144,7 @@ function MatrixRow({
         options={options}
         onChange={onChange}
       />
-      <span className={styles.arrow}>
+      <span className={styles.glyph}>
         <Icon icon={ArrowRightIcon} size="var(--cipher-size-icon-label)" />
       </span>
       <span className={styles.mapResult}>
@@ -168,16 +170,16 @@ function MatrixRow({
 
 function PasteExamples() {
   return (
-    <span className={styles.examples}>
+    <Stack gap={8}>
       <span>
         <span>Example formats:</span>
         <br />
-        <span className={styles.examplesNote}>
+        <span className={styles.muted}>
           Each entry&apos;s key becomes the secret name and its value becomes the secret value.
         </span>
       </span>
       <pre className={styles.examplesBlock}>
-        <span className={styles.examplesNote}>{"// .json: { <secret-name>: <secret-value> }"}</span>
+        <span className={styles.muted}>{"// .json: { <secret-name>: <secret-value> }"}</span>
         {`\n${JSON.stringify(
           {
             DATABASE_URL: "postgres://user:pass@host:5432/db",
@@ -189,14 +191,14 @@ function PasteExamples() {
         )}`}
       </pre>
       <pre className={styles.examplesBlock}>
-        <span className={styles.examplesNote}># .env</span>
+        <span className={styles.muted}># .env</span>
         {'\nAPP_NAME="example-service"\nAPP_VERSION="1.2.3"\nNODE_ENV="production"'}
       </pre>
       <pre className={styles.examplesBlock}>
-        <span className={styles.examplesNote}># .yml</span>
+        <span className={styles.muted}># .yml</span>
         {"\nAPP_NAME: example-service\nAPP_VERSION: 1.2.3\nNODE_ENV: production"}
       </pre>
-    </span>
+    </Stack>
   );
 }
 
@@ -237,10 +239,9 @@ function ImportSecretsContent({
   const [parsedSecrets, setParsedSecrets] = useState<TParsedEnv | null>(null);
   const [importMethod, setImportMethod] = useState(request.step);
   const tabsId = useId();
-  const [inputFocusVisible, setInputFocusVisible] = useState(false);
   const [pasteValue, setPasteValue] = useState("");
   const [pasteError, setPasteError] = useState<string>();
-  const [isDragActive, setIsDragActive] = useState(false);
+  const [fileError, setFileError] = useState<string>();
   const [csvData, setCsvData] = useState<CsvData | null>(null);
   const [matrixMap, setMatrixMap] = useState<SecretMatrixMap | null>(null);
   const [visibleSecretKeys, setVisibleSecretKeys] = useState<Set<string>>(new Set());
@@ -360,31 +361,27 @@ function ImportSecretsContent({
   else if (hasInvalidKey) uploadReason = "Enter a key for every file secret first";
   else if (isOverRequestLimit) uploadReason = "Split these secrets into uploads under 1 MB";
 
-  const toastError = useCallback((title: string) => onToast("bad", { title }), [onToast]);
-
-  const handleParsedSecrets = useCallback(
-    (env: TParsedEnv, jsonSource?: string) => {
-      if (!Object.keys(env).length) {
-        toastError("No secrets found in the provided data.");
-        return;
-      }
-      setParsedSecrets(env);
-      setNestedJson(getNestedJsonObject(jsonSource));
-    },
-    [toastError]
-  );
+  const handleParsedSecrets = useCallback((env: TParsedEnv, jsonSource?: string) => {
+    if (!Object.keys(env).length) {
+      setFileError("No secrets found in the provided data.");
+      return;
+    }
+    setParsedSecrets(env);
+    setNestedJson(getNestedJsonObject(jsonSource));
+  }, []);
 
   const parseFile = useCallback(
     (file?: File) => {
+      setFileError(undefined);
       if (!file) {
-        toastError(
+        setFileError(
           "You can't inject files from VS Code. Click 'Reveal in finder', and drag your file directly from the directory where it's located."
         );
         return;
       }
       const isCsv = file.name.toLowerCase().endsWith(".csv") || file.type === "text/csv";
       if (!isCsv && file.size > MAX_BATCH_REQUEST_BYTES) {
-        toastError("This file exceeds the 1 MB upload limit. Split it into smaller files.");
+        setFileError("This file exceeds the 1 MB upload limit. Split it into smaller files.");
         return;
       }
       parseSecretFile(file, {
@@ -393,10 +390,10 @@ function ImportSecretsContent({
           setCsvData(data);
           setMatrixMap(buildInitialMatrixMap(data.headers));
         },
-        onError: toastError
+        onError: setFileError
       });
     },
-    [handleParsedSecrets, toastError]
+    [handleParsedSecrets]
   );
 
   const handledFile = useRef<File>(undefined);
@@ -422,7 +419,7 @@ function ImportSecretsContent({
   const confirmMapping = () => {
     if (!csvData || !matrixMap) return;
     if (!csvData.matrix.length) {
-      toastError("Invalid secret matrix.");
+      onToast("bad", { title: "Invalid secret matrix." });
       return;
     }
     const innerSeparator = pickInnerSeparator(csvData.delimiter);
@@ -689,7 +686,7 @@ function ImportSecretsContent({
       label: header
     }));
     return (
-      <SheetContent className={styles.sheet}>
+      <SheetContent size="lg">
         <SheetHeader>
           <SheetTitle>Import column mapping</SheetTitle>
           <SheetDescription>Match each column in your file to a secret field.</SheetDescription>
@@ -728,8 +725,8 @@ function ImportSecretsContent({
             ))}
           </div>
         </SheetBody>
-        <SheetFooter>
-          <Inline justify="between">
+        <SheetFooter
+          start={
             <Button
               variant="outline"
               onClick={() => {
@@ -739,8 +736,9 @@ function ImportSecretsContent({
             >
               Back
             </Button>
-            <Button onClick={confirmMapping}>Confirm mapping</Button>
-          </Inline>
+          }
+        >
+          <Button onClick={confirmMapping}>Confirm mapping</Button>
         </SheetFooter>
       </SheetContent>
     );
@@ -748,7 +746,7 @@ function ImportSecretsContent({
 
   if (!activeSecrets) {
     return (
-      <SheetContent className={styles.sheet}>
+      <SheetContent size="lg">
         <SheetHeader
           tabs={
             <Tabs
@@ -778,100 +776,54 @@ function ImportSecretsContent({
           }
         />
         <SheetBody>
-          <SheetTitle className={styles.srOnly}>Upload secrets</SheetTitle>
+          <SheetTitle className="sr-only">Upload secrets</SheetTitle>
           <div
             id={`${tabsId}-upload-panel`}
             role="tabpanel"
             aria-labelledby={`${tabsId}-upload`}
             hidden={importMethod !== "upload"}
+            onDrop={(event) => {
+              event.stopPropagation();
+              if (!event.dataTransfer.files.length) parseFile();
+            }}
           >
-            <div
-              className={styles.dropzone}
-              data-dragging={isDragActive || undefined}
-              data-focus-visible={inputFocusVisible || undefined}
-              onDragEnter={(event) => {
-                event.preventDefault();
-                setIsDragActive(true);
-              }}
-              onDragOver={(event) => {
-                event.preventDefault();
-                setIsDragActive(true);
-              }}
-              onDragLeave={(event) => {
-                event.preventDefault();
-                setIsDragActive(false);
-              }}
-              onDrop={(event) => {
-                event.preventDefault();
-                event.stopPropagation();
-                setIsDragActive(false);
-                parseFile(event.dataTransfer.files[0]);
-              }}
-            >
-              <span className={styles.dropzoneMedia}>
-                <Icon name="upload" size={20} />
-              </span>
-              <span className={styles.dropzoneTitle}>
-                {isDragActive ? (
-                  "Drop your file here"
-                ) : (
-                  <>
-                    Drag & drop or <span className={styles.dropzoneAccent}>choose file</span> to
-                    upload
-                  </>
-                )}
-              </span>
-              <span>.env, .json, .yml, .csv, .pfx, .pem, or .crt (1 MB request limit)</span>
-              <input
-                type="file"
-                aria-label="Choose file to upload"
-                className={styles.dropzoneInput}
-                onFocus={(event) =>
-                  setInputFocusVisible(event.currentTarget.matches(":focus-visible"))
-                }
-                onBlur={() => setInputFocusVisible(false)}
-                accept=".txt,.env,.yml,.yaml,.json,.csv,.pfx,.pem,.crt"
-                onChange={(event) => {
-                  const { currentTarget } = event;
-                  parseFile(currentTarget.files?.[0]);
-                  currentTarget.value = "";
-                }}
-              />
-            </div>
+            <FileInput
+              hint=".env, .json, .yml, .csv, .pfx, .pem, or .crt (1 MB request limit)"
+              error={fileError}
+              onFiles={([file]) => parseFile(file)}
+            />
           </div>
           <form
             id={PASTE_SECRETS_FORM_ID}
             role="tabpanel"
             aria-labelledby={`${tabsId}-paste`}
             hidden={importMethod !== "paste"}
-            className={styles.pasteForm}
             onSubmit={(event) => {
               event.preventDefault();
               submitPaste();
             }}
           >
-            <span className={flowStyles.labelRow}>
-              <FieldLabel htmlFor="import-paste-secrets">Secret values</FieldLabel>
-              <Tooltip content={<PasteExamples />}>
-                <span className={flowStyles.hint}>
-                  <Icon name="info" size="var(--cipher-size-icon-small)" label="Example formats" />
-                </span>
-              </Tooltip>
-            </span>
-            <Textarea
-              ref={pasteRef}
-              id="import-paste-secrets"
-              className={styles.pasteArea}
-              value={pasteValue}
-              aria-invalid={Boolean(pasteError) || undefined}
-              placeholder="Paste secrets in .json, .yml or .env format..."
-              spellCheck={false}
-              onChange={(event) => {
-                setPasteValue(event.target.value);
-                setPasteError(undefined);
-              }}
-            />
-            {pasteError && <FieldError>{pasteError}</FieldError>}
+            <Field
+              label="Secret values"
+              help={
+                <FieldHelp label="Example formats">
+                  <PasteExamples />
+                </FieldHelp>
+              }
+              error={pasteError}
+            >
+              <Textarea
+                ref={pasteRef}
+                className={styles.pasteArea}
+                value={pasteValue}
+                placeholder="Paste secrets in .json, .yml or .env format..."
+                spellCheck={false}
+                onChange={(event) => {
+                  setPasteValue(event.target.value);
+                  setPasteError(undefined);
+                }}
+              />
+            </Field>
           </form>
         </SheetBody>
         <SheetFooter>
@@ -895,20 +847,20 @@ function ImportSecretsContent({
   }
 
   return (
-    <SheetContent className={styles.sheet} pending={uploading}>
+    <SheetContent size="lg" pending={uploading}>
       <SheetHeader>
         <SheetTitle>Review & upload secrets</SheetTitle>
         <SheetDescription>
           {`${plural(secretCount, "secret")} found${folderSummary}.`}
         </SheetDescription>
         {isOverRequestLimit && (
-          <p className={styles.limitError}>
+          <FieldError>
             These secrets exceed the 1 MB upload limit. Split them into smaller uploads.
-          </p>
+          </FieldError>
         )}
       </SheetHeader>
       <SheetBody inert={uploading}>
-        <div className={styles.review}>
+        <Stack gap={16}>
           {hasNestedErrors && (
             <Alert tone="bad" title="Some keys cannot be imported">
               <ul className={styles.errorList}>
@@ -966,7 +918,7 @@ function ImportSecretsContent({
                         }
                       >
                         {areAllVisible ? <Icon icon={EyeOffIcon} /> : <Icon name="eye" />}
-                        <span className={styles.srOnly}>
+                        <span className="sr-only">
                           {areAllVisible ? "Hide all secret values" : "Reveal all secret values"}
                         </span>
                       </Button>
@@ -1029,13 +981,14 @@ function ImportSecretsContent({
                             </div>
                           </TableCell>
                           <TableCell className={styles.actionColumn}>
-                            <Tooltip
-                              content={`${plural(node.secretCount, "secret")}, including subfolders`}
-                            >
-                              <button type="button" className={styles.countButton}>
+                            <Inline justify="end">
+                              <StatusText
+                                size="sm"
+                                reason={`${plural(node.secretCount, "secret")}, including subfolders`}
+                              >
                                 {plural(node.secretCount, "secret")}
-                              </button>
-                            </Tooltip>
+                              </StatusText>
+                            </Inline>
                           </TableCell>
                         </TableRow>
                       );
@@ -1167,7 +1120,7 @@ function ImportSecretsContent({
                             onClick={() => toggleSet(setVisibleSecretKeys, id)}
                           >
                             {isVisible ? <Icon icon={EyeOffIcon} /> : <Icon name="eye" />}
-                            <span className={styles.srOnly}>
+                            <span className="sr-only">
                               {`${isVisible ? "Hide" : "Reveal"} ${key}`}
                             </span>
                           </Button>
@@ -1179,21 +1132,15 @@ function ImportSecretsContent({
               </TableBody>
             </Table>
           </ScrollArea>
-          <div className={flowStyles.valueField}>
-            <span className={flowStyles.labelRow}>
-              <FieldLabel htmlFor="import-target-environments">Target environments</FieldLabel>
-              <Tooltip content="The environments the secrets should be added to">
-                <span className={flowStyles.hint}>
-                  <Icon
-                    name="info"
-                    size="var(--cipher-size-icon-small)"
-                    label="About target environments"
-                  />
-                </span>
-              </Tooltip>
-            </span>
+          <Field
+            label="Target environments"
+            help={
+              <FieldHelp label="About target environments">
+                The environments the secrets should be added to
+              </FieldHelp>
+            }
+          >
             <Combobox
-              id="import-target-environments"
               label="Target environments"
               multiple
               options={scope.environments}
@@ -1201,18 +1148,14 @@ function ImportSecretsContent({
               placeholder="Select environments to upload to..."
               onValueChange={setSelectedEnvs}
             />
-          </div>
+          </Field>
           <span className={flowStyles.labelRow}>
             <FieldLabel htmlFor="import-overwrite-existing">Overwrite existing secrets</FieldLabel>
-            <Tooltip content="When enabled, secrets that already exist in the target environment will be updated with the imported values. When disabled, you choose whether to overwrite or skip them when you upload.">
-              <span className={flowStyles.hint}>
-                <Icon
-                  name="info"
-                  size="var(--cipher-size-icon-small)"
-                  label="About overwriting existing secrets"
-                />
-              </span>
-            </Tooltip>
+            <FieldHelp label="About overwriting existing secrets">
+              When enabled, secrets that already exist in the target environment will be updated
+              with the imported values. When disabled, you choose whether to overwrite or skip them
+              when you upload.
+            </FieldHelp>
             <Switch
               id="import-overwrite-existing"
               checked={shouldOverwrite}
@@ -1224,17 +1167,7 @@ function ImportSecretsContent({
               <FieldLabel htmlFor="import-nested-as-folders">
                 Import nested objects as folders
               </FieldLabel>
-              <Tooltip
-                content={`Each nested object becomes a folder relative to ${scope.path}, and its values become secrets in that folder. Arrays are stored as JSON strings, null as an empty value, and numbers and booleans as text.`}
-              >
-                <span className={flowStyles.hint}>
-                  <Icon
-                    name="info"
-                    size="var(--cipher-size-icon-small)"
-                    label="About importing nested objects"
-                  />
-                </span>
-              </Tooltip>
+              <FieldHelp label="About importing nested objects">{`Each nested object becomes a folder relative to ${scope.path}, and its values become secrets in that folder. Arrays are stored as JSON strings, null as an empty value, and numbers and booleans as text.`}</FieldHelp>
               <Switch
                 id="import-nested-as-folders"
                 checked={shouldImportNested}
@@ -1242,20 +1175,18 @@ function ImportSecretsContent({
               />
             </span>
           )}
-        </div>
+        </Stack>
       </SheetBody>
-      <SheetFooter>
-        <Inline gap={8} justify="end">
-          {!initialParsedSecrets && (
-            <Button
-              variant="outline"
-              className={styles.push}
-              onClick={handleBack}
-              disabledReason={pendingReason}
-            >
+      <SheetFooter
+        start={
+          !initialParsedSecrets && (
+            <Button variant="outline" onClick={handleBack} disabledReason={pendingReason}>
               Back
             </Button>
-          )}
+          )
+        }
+      >
+        <Inline gap={8} justify="end">
           <Button variant="ghost" onClick={onClose} disabledReason={pendingReason}>
             Cancel
           </Button>

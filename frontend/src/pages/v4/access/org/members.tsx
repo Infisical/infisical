@@ -20,6 +20,7 @@ import {
 } from "@infisical/cipher/ui/data-table";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@infisical/cipher/ui/dropdown-menu";
 import { EmptyState } from "@infisical/cipher/ui/empty";
+import { FieldHelp } from "@infisical/cipher/ui/field";
 import { FloatingActionBar } from "@infisical/cipher/ui/floating-action-bar";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
@@ -31,7 +32,7 @@ import { RowLink } from "@infisical/cipher/ui/row-link";
 import { Separator } from "@infisical/cipher/ui/separator";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { InfoIcon, MailIcon, UserCogIcon, UsersIcon } from "lucide-react";
+import { MailIcon, UserCogIcon, UsersIcon } from "lucide-react";
 
 import {
   OrgPermissionGroupActions,
@@ -95,11 +96,11 @@ const GroupAccessRow = ({
   else if (oidcManaged) removeBlock = OIDC_MANAGED;
   else if (data && data.group.orgId !== orgId) removeBlock = PARENT_MANAGED;
   return (
-    <div className={styles.groupRow}>
+    <Inline gap={12} justify="between" wrap={false}>
       <span className={styles.groupName}>
         <Link link={go.link(accessLinks.orgGroup(orgId, group.id))}>{group.name}</Link>
       </span>
-      <span className={styles.groupActions}>
+      <Inline gap={4} justify="end">
         {group.roles.slice(0, 2).map((role) => (
           <Badge key={role.roleId ?? role.role} tone="soft">
             {orgRoleName(roles, role)}
@@ -126,10 +127,18 @@ const GroupAccessRow = ({
         >
           {`Remove from ${group.name}`}
         </Button>
-      </span>
-    </div>
+      </Inline>
+    </Inline>
   );
 };
+
+const lastLoginHelp = ({ membership }: TOrgUserAccess) =>
+  membership?.lastLoginAuthMethod &&
+  membership.lastLoginTime && (
+    <FieldHelp label="Last login">
+      {`Last login with ${membership.lastLoginAuthMethod} on ${formatDateTime(membership.lastLoginTime)}`}
+    </FieldHelp>
+  );
 
 const GroupAccessPopover = ({
   member,
@@ -401,20 +410,9 @@ export const OrgMembersTab = () => {
       header: "Username",
       sortable: true,
       grow: true,
-      render: (member) => (
-        <Inline gap={8} wrap={false}>
-          <span>{usernameOf(member)}</span>
-          {member.membership?.lastLoginAuthMethod && member.membership.lastLoginTime && (
-            <Tooltip
-              content={`Last login with ${member.membership.lastLoginAuthMethod} on ${formatDateTime(member.membership.lastLoginTime)}`}
-            >
-              <button type="button" className={styles.rowHint} aria-label="Last login">
-                <Icon icon={InfoIcon} size="var(--cipher-size-icon-small)" />
-              </button>
-            </Tooltip>
-          )}
-        </Inline>
-      )
+      text: usernameOf,
+      render: usernameOf,
+      badges: lastLoginHelp
     },
     {
       id: "groups",
