@@ -19,7 +19,7 @@ import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Field } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
-import { Inline } from "@infisical/cipher/ui/layout";
+import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { MultiStep } from "@infisical/cipher/ui/multi-step";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { SecretValue } from "@infisical/cipher/ui/sensitive-editor";
@@ -40,17 +40,10 @@ import {
   TableHeader,
   TableRow
 } from "@infisical/cipher/ui/table";
-import { SmallText } from "@infisical/cipher/ui/text";
+import { Heading, SmallText } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import { format, formatDistanceToNow } from "date-fns";
-import {
-  ActivityIcon,
-  BanIcon,
-  CloudIcon,
-  MapPinIcon,
-  RotateCcwIcon,
-  TrashIcon
-} from "lucide-react";
+import { BanIcon, CloudIcon, MapPinIcon, RotateCcwIcon, TrashIcon } from "lucide-react";
 
 import {
   ProjectPermissionHoneyTokenActions,
@@ -296,7 +289,7 @@ function RevokeHoneyTokenDialog({
 }) {
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent className={styles.wideDialog} confirmText="revoke">
+      <AlertDialogContent confirmText="revoke">
         <AlertDialogHeader>
           <AlertDialogTitle>{`Are you sure you want to revoke ${token.name}?`}</AlertDialogTitle>
           <AlertDialogDescription asChild>
@@ -456,14 +449,14 @@ function HoneyTokenEvents({
     );
   else if (totalCount === 0) body = <EmptyState icon="inbox" title="No events recorded yet" />;
   return (
-    <section className={styles.section}>
-      <div className={styles.sectionHead}>
-        <span className={styles.muted}>
-          <Icon icon={ActivityIcon} />
-        </span>
-        <p className={styles.sectionTitle}>Events</p>
-        {totalCount > 0 && <Badge tone="outline">{totalCount}</Badge>}
-      </div>
+    <Stack gap={16}>
+      <Heading
+        level={3}
+        size="subsection"
+        count={totalCount > 0 ? <Badge tone="outline">{totalCount}</Badge> : undefined}
+      >
+        Events
+      </Heading>
       {body ?? (
         <>
           <Table>
@@ -509,7 +502,7 @@ function HoneyTokenEvents({
           />
         </>
       )}
-    </section>
+    </Stack>
   );
 }
 
@@ -554,26 +547,29 @@ function HoneyTokenDetailsSheet({
   return (
     <>
       <Sheet open={open} onOpenChange={onOpenChange}>
-        <SheetContent className={styles.detailsSheet}>
+        <SheetContent size="lg">
           <SheetHeader>
-            <div className={styles.titleRow}>
+            <Inline gap={12} wrap={false}>
               <ProviderLogo image={HONEY_TOKEN_MAP[type].image} size={40} />
-              <div className={styles.titleText}>
-                <div className={styles.titleLine}>
-                  <SheetTitle className={styles.truncate}>{token.name}</SheetTitle>
-                  <Badge tone={STATUS[token.status].tone}>
-                    {isTriggered && <Icon name="alert" />}
-                    {STATUS[token.status].label}
-                  </Badge>
-                </div>
+              <Stack gap={4}>
+                <SheetTitle
+                  badges={
+                    <Badge tone={STATUS[token.status].tone}>
+                      {isTriggered && <Icon name="alert" />}
+                      {STATUS[token.status].label}
+                    </Badge>
+                  }
+                >
+                  {token.name}
+                </SheetTitle>
                 <SmallText muted>{token.description || `${token.provider} Token`}</SmallText>
-              </div>
-            </div>
+              </Stack>
+            </Inline>
           </SheetHeader>
           <SheetBody>
-            <div className={styles.body}>
-              <div className={styles.facts}>
-                <div className={styles.badges}>
+            <Stack gap={24}>
+              <Stack gap={16}>
+                <Inline gap={8}>
                   <Tooltip content={format(created, "MMMM do, yyyy 'at' h:mm a")}>
                     <Badge tone="soft">
                       <Icon name="calendar" />
@@ -596,7 +592,7 @@ function HoneyTokenDetailsSheet({
                     <Icon name="clock" />
                     {`Active for ${formatDistanceToNow(created)}`}
                   </Badge>
-                </div>
+                </Inline>
                 {isRevoked && (
                   <Alert tone="info" title="Honey token revoked">
                     {HONEY_TOKEN_MAP[type].revokedDescription}
@@ -615,21 +611,23 @@ function HoneyTokenDetailsSheet({
                 )}
                 {isTriggered && (
                   <Alert tone="warn" title="What to do now?">
-                    <p className={styles.paragraph}>
-                      {supportsReset
-                        ? "If this is a false alarm, reset the honey token to make it active again."
-                        : "This honey token reports only its first use, so it can't be reset. If this is a false alarm, revoke it and create a new one."}
-                    </p>
-                    <p className={styles.paragraph}>
-                      If it is suspicious, follow your incident response plan, rotate any real
-                      secrets stored alongside it, then revoke and replace the honey token.
-                    </p>
+                    <Stack gap={8}>
+                      <span>
+                        {supportsReset
+                          ? "If this is a false alarm, reset the honey token to make it active again."
+                          : "This honey token reports only its first use, so it can't be reset. If this is a false alarm, revoke it and create a new one."}
+                      </span>
+                      <span>
+                        If it is suspicious, follow your incident response plan, rotate any real
+                        secrets stored alongside it, then revoke and replace the honey token.
+                      </span>
+                    </Stack>
                   </Alert>
                 )}
-              </div>
+              </Stack>
               {!isRevoked &&
                 (credentialFields.some((field) => credentials[field.key]) ? (
-                  <div className={styles.credentials}>
+                  <Stack gap={16}>
                     {credentialFields.map(({ key, label }) => {
                       const value = credentials[key];
                       return (
@@ -640,7 +638,7 @@ function HoneyTokenDetailsSheet({
                         )
                       );
                     })}
-                  </div>
+                  </Stack>
                 ) : (
                   <SmallText muted>{blocks.credentials ?? "No credentials available."}</SmallText>
                 ))}
@@ -659,7 +657,7 @@ function HoneyTokenDetailsSheet({
                   setPage(1);
                 }}
               />
-            </div>
+            </Stack>
           </SheetBody>
           {isRevoked && (
             <SheetFooter
