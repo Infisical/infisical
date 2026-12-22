@@ -156,6 +156,7 @@ Infisical reads all of its configuration from environment variables. For a minim
   - `AUDIT_LOG_STREAM_ALLOW_INTERNAL_IP`
   - `S3_COMPATIBLE_STORAGE_ALLOW_INTERNAL_IP`
   - `ALERT_WEBHOOK_ALLOW_INTERNAL_IP`
+  - `EXTERNAL_KMS_ALLOW_INTERNAL_IP`
 
   <Warning>
     This relaxes the SSRF protection: it allows private IP addresses and turns off DNS rebinding
@@ -194,6 +195,14 @@ Infisical reads all of its configuration from environment variables. For a minim
 
   <Warning>
     Relaxes the SSRF protection for webhook alert channels and turns off their DNS-rebinding pin protection. Only enable it if you trust the users who can configure alerts.
+  </Warning>
+</ParamField>
+
+<ParamField query="EXTERNAL_KMS_ALLOW_INTERNAL_IP" type="bool" default="false" optional>
+  Lets Infisical reach the vault of an [Azure Key Vault external KMS](/documentation/platform/kms-configuration/azure-key-vault#private-endpoints) when the vault's hostname resolves to an internal or private IP address, such as the address of a private endpoint.
+
+  <Warning>
+    Relaxes the SSRF protection for these connections and turns off their DNS-rebinding pin protection. Infisical still connects only to Azure Key Vault hostnames.
   </Warning>
 </ParamField>
 

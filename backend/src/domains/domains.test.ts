@@ -1,6 +1,6 @@
 import { crypto } from "@app/lib/crypto/cryptography";
 
-import { createDomains } from "./domains";
+import { createDomains, startStandaloneKmsCore } from "./domains";
 import { Meter } from "./platform/license/ce/module";
 
 vi.mock("@app/lib/logger", () => ({
@@ -8,12 +8,24 @@ vi.mock("@app/lib/logger", () => ({
 }));
 
 // KMS Core reads the root key from the database on build, and this test has no database.
-vi.mock("./platform/kms-core/ee/module", () => ({
-  KmsCoreEeModule: { create: vi.fn(async () => ({ hooks: {} })) }
+const kmsCoreEe = vi.hoisted(() => ({
+  create: vi.fn<(deps: { providers?: unknown }) => Promise<{ hooks: object }>>(async () => ({ hooks: {} })),
+  defaultProviders: vi.fn<(options: unknown) => object>(() => ({})),
+  standaloneProviders: vi.fn(() => ({}))
 }));
+vi.mock("./platform/kms-core/ee/module", () => ({
+  KmsCoreEeModule: { create: kmsCoreEe.create },
+  defaultExternalKmsProviders: kmsCoreEe.defaultProviders,
+  standaloneExternalKmsProviders: kmsCoreEe.standaloneProviders
+}));
+const buildExternalKms = vi.hoisted(() => vi.fn<(deps: { providers?: unknown }) => void>());
 vi.mock("./platform/kms-core/ee/external-kms-module", () => ({
   ExternalKmsEeModule: class {
     readonly externalKmsService = {};
+
+    constructor(deps: { providers?: unknown }) {
+      buildExternalKms(deps);
+    }
   }
 }));
 const createKmsCore = vi.hoisted(() => vi.fn(async () => ({})));
@@ -27,20 +39,21 @@ vi.mock("./platform/instance-config-core/ce/module", async (importOriginal) => (
   InstanceConfigCoreModule: { create: vi.fn(async () => ({})) }
 }));
 
-const buildDeps = () =>
+const buildDeps = (envConfig: Record<string, unknown> = {}) =>
   ({
     db: {},
     keyStore: {},
     mailer: { sendMail: vi.fn(), verify: vi.fn() },
     queueService: { queue: vi.fn(), start: vi.fn() },
     cronJob: { register: vi.fn() },
-    envConfig: { isCloud: false, isProductionMode: false }
+    envConfig: { isCloud: false, isProductionMode: false, ...envConfig }
   }) as unknown as Parameters<typeof createDomains>[0];
 
 describe("createDomains", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     createKmsCore.mockClear();
+    [buildExternalKms, ...Object.values(kmsCoreEe)].forEach((mock) => mock.mockClear());
   });
 
   test("should give License exactly one usage counter for every metered dimension", async () => {
@@ -122,6 +135,25 @@ describe("createDomains", () => {
     expect(register).toThrow("User Federation's dependents were already registered");
   });
 
+  test.each([true, false])(
+    "should build one external KMS provider set for both KMS Core modules, private vault addresses allowed: %s",
+    async (allowPrivateVaultAddresses) => {
+      // Setup
+      vi.spyOn(crypto, "verifyFipsLicense").mockImplementation(() => undefined);
+      const deps = buildDeps({ EXTERNAL_KMS_ALLOW_INTERNAL_IP: allowPrivateVaultAddresses });
+
+      // Action
+      await createDomains(deps);
+
+      // Assert
+      expect(kmsCoreEe.defaultProviders.mock.calls).toEqual([[{ allowPrivateVaultAddresses }]]);
+      const providers = kmsCoreEe.defaultProviders.mock.results[0].value as unknown;
+      expect([kmsCoreEe.create.mock.calls.length, buildExternalKms.mock.calls.length]).toEqual([1, 1]);
+      expect(kmsCoreEe.create.mock.calls[0][0].providers).toBe(providers);
+      expect(buildExternalKms.mock.calls[0][0].providers).toBe(providers);
+    }
+  );
+
   test("should refuse an unlicensed FIPS instance before KMS Core writes a root key", async () => {
     // Setup
     vi.spyOn(crypto, "verifyFipsLicense").mockImplementation(() => {
@@ -134,5 +166,25 @@ describe("createDomains", () => {
     // Assert
     await expect(result).rejects.toThrow("FIPS mode is enabled");
     expect(createKmsCore).not.toHaveBeenCalled();
+  });
+});
+
+describe("startStandaloneKmsCore", () => {
+  afterEach(() => {
+    createKmsCore.mockClear();
+    Object.values(kmsCoreEe).forEach((mock) => mock.mockClear());
+  });
+
+  test("should give KMS Core the external KMS providers that need no environment config", async () => {
+    // Setup
+    const input = { db: {}, envConfig: {} } as unknown as Parameters<typeof startStandaloneKmsCore>[0];
+
+    // Action
+    await startStandaloneKmsCore(input);
+
+    // Assert
+    const providers = kmsCoreEe.standaloneProviders.mock.results[0].value as unknown;
+    expect(kmsCoreEe.create.mock.calls[0][0].providers).toBe(providers);
+    expect(kmsCoreEe.defaultProviders).not.toHaveBeenCalled();
   });
 });

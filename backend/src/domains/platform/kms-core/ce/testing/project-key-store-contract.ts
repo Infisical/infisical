@@ -191,6 +191,81 @@ export const describeProjectKeyStoreContract = (name: string, setup: () => Promi
       expect(await store.referencesKey(unused)).toBe(false);
     });
 
+    test("should find the wrapped data key of a project on the key", async () => {
+      const harness = await setup();
+      const { kmsKeyId } = await projectWithKey(harness);
+      const other = await harness.newProject();
+      const otherKmsKeyId = await harness.newKmsKeyId(other.orgId);
+      const otherKey = (await harness.store.find(other.projectId))!;
+      otherKey.assignKmsKey(otherKmsKeyId);
+      otherKey.assignDataKey(Buffer.from("other-data-key"));
+      await harness.store.claimKmsKey(otherKey);
+      await harness.store.claimDataKey(otherKey);
+
+      expect(await harness.store.findWrappedDataKey(kmsKeyId)).toEqual(Buffer.from("data-key"));
+      expect(await harness.store.findWrappedDataKey(otherKmsKeyId)).toEqual(Buffer.from("other-data-key"));
+    });
+
+    test("should find no wrapped data key for a key no project uses, or uses only for certificates", async () => {
+      const harness = await setup();
+      const { projectId, orgId } = await projectWithKey(harness);
+      const unused = await harness.newKmsKeyId(orgId);
+      const certificateKmsKeyId = await harness.newKmsKeyId(orgId);
+      const key = (await harness.store.find(projectId))!;
+      key.assignCertificateKey(certificateKmsKeyId);
+      await harness.store.claimCertificateKey(key);
+
+      expect(await harness.store.findWrappedDataKey(unused)).toBeNull();
+      expect(await harness.store.findWrappedDataKey(certificateKmsKeyId)).toBeNull();
+    });
+
+    test("should find no wrapped data key while the project on the key has none yet", async () => {
+      const harness = await setup();
+      const { projectId, orgId } = await harness.newProject();
+      const kmsKeyId = await harness.newKmsKeyId(orgId);
+      const key = (await harness.store.find(projectId))!;
+      key.assignKmsKey(kmsKeyId);
+      await harness.store.claimKmsKey(key);
+
+      expect(await harness.store.findWrappedDataKey(kmsKeyId)).toBeNull();
+    });
+
+    test("should find the wrapped data key of one project on the key while another on it has none yet", async () => {
+      const harness = await setup();
+      const waiting = await harness.newProject();
+      const kmsKeyId = await harness.newKmsKeyId(waiting.orgId);
+      const waitingKey = (await harness.store.find(waiting.projectId))!;
+      waitingKey.assignKmsKey(kmsKeyId);
+      await harness.store.claimKmsKey(waitingKey);
+      const ready = await harness.newProject();
+      const readyKey = (await harness.store.find(ready.projectId))!;
+      readyKey.assignKmsKey(kmsKeyId);
+      readyKey.assignDataKey(Buffer.from("data-key"));
+      await harness.store.claimKmsKey(readyKey);
+      await harness.store.claimDataKey(readyKey);
+
+      expect(await harness.store.findWrappedDataKey(kmsKeyId)).toEqual(Buffer.from("data-key"));
+    });
+
+    test("should find the wrapped data key of a project scheduled for deletion", async () => {
+      const harness = await setup();
+      const { projectId, kmsKeyId } = await projectWithKey(harness);
+      await harness.scheduleDeletion(projectId);
+
+      expect(await harness.store.findWrappedDataKey(kmsKeyId)).toEqual(Buffer.from("data-key"));
+    });
+
+    test("should find the wrapped data key under the key a project switched to, and none under the one it left", async () => {
+      const harness = await setup();
+      const { projectId, orgId, kmsKeyId } = await projectWithKey(harness);
+      const newKmsKeyId = await harness.newKmsKeyId(orgId);
+      const key = (await harness.store.find(projectId))!;
+      await harness.store.switchKey(key, key.switchTo(newKmsKeyId, Buffer.from("rewrapped")));
+
+      expect(await harness.store.findWrappedDataKey(newKmsKeyId)).toEqual(Buffer.from("rewrapped"));
+      expect(await harness.store.findWrappedDataKey(kmsKeyId)).toBeNull();
+    });
+
     test("should find a project's org, including a project scheduled for deletion", async () => {
       const { store, newProject, scheduleDeletion } = await setup();
       const live = await newProject();

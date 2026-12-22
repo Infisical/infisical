@@ -98,6 +98,19 @@ export class ProjectKeyStore implements TProjectKeyStore {
     }
   }
 
+  async findWrappedDataKey(kmsKeyId: string, options?: TReadOptions): Promise<Buffer | null> {
+    try {
+      const project = await this.connection
+        .reader(options)(TableName.Project)
+        .where({ kmsSecretManagerKeyId: kmsKeyId })
+        .whereNotNull("kmsSecretManagerEncryptedDataKey")
+        .first("kmsSecretManagerEncryptedDataKey");
+      return project?.kmsSecretManagerEncryptedDataKey ?? null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find a project data key wrapped by a KMS key" });
+    }
+  }
+
   async findOrgIdIncludingPendingDeletion(projectId: string, options?: TReadOptions): Promise<string | null> {
     try {
       const project = await this.connection.reader(options)(TableName.Project).where({ id: projectId }).first("orgId");

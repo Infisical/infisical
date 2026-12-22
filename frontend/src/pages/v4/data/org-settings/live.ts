@@ -44,12 +44,14 @@ export const orgSettingsLive: OrgSettingsAdapter = {
   useAddExternalKms: () => useAddExternalKms(useOrgId()),
   useUpdateExternalKms: () => {
     const orgId = useOrgId();
-    const aws = useUpdateExternalKms(orgId, ExternalKmsProvider.Aws);
-    const gcp = useUpdateExternalKms(orgId, ExternalKmsProvider.Gcp);
+    const updates: Record<ExternalKmsProvider, ReturnType<typeof useUpdateExternalKms>> = {
+      [ExternalKmsProvider.Aws]: useUpdateExternalKms(orgId, ExternalKmsProvider.Aws),
+      [ExternalKmsProvider.Gcp]: useUpdateExternalKms(orgId, ExternalKmsProvider.Gcp),
+      [ExternalKmsProvider.Azure]: useUpdateExternalKms(orgId, ExternalKmsProvider.Azure)
+    };
     return {
-      mutateAsync: ({ provider, ...dto }) =>
-        (provider === ExternalKmsProvider.Aws ? aws : gcp).mutateAsync(dto),
-      isPending: aws.isPending || gcp.isPending
+      mutateAsync: ({ provider, ...dto }) => updates[provider].mutateAsync(dto),
+      isPending: Object.values(updates).some((update) => update.isPending)
     };
   },
   useRemoveExternalKms: () => useRemoveExternalKms(useOrgId()),

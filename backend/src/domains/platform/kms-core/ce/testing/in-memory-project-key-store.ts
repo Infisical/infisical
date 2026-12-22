@@ -66,6 +66,13 @@ export class InMemoryProjectKeyStore implements TProjectKeyStore {
     );
   }
 
+  async findWrappedDataKey(kmsKeyId: string) {
+    const project = [...this.rows.projects.values()].find(
+      (row) => row.kmsSecretManagerKeyId === kmsKeyId && row.kmsSecretManagerEncryptedDataKey !== null
+    );
+    return project?.kmsSecretManagerEncryptedDataKey ?? null;
+  }
+
   async findOrgIdIncludingPendingDeletion(projectId: string) {
     return this.rows.projects.get(projectId)?.orgId ?? null;
   }
