@@ -428,7 +428,8 @@ const clientProgressNotification = (rawParams: string, ours: string, theirs: str
 // A refusal the gateway or the hook made, put on the client's own id.
 const hookReplyBody = (id: string | null, x: TMcpExchange) => {
   const body = JSON.stringify(mcpHookRefusalReply(x.hookRefusal!, { id: null, method: MCP_METHOD_TOOLS_CALL }));
-  return body.replace(`"id":null`, `"id":${id ?? "null"}`);
+  // A function replacer: a string one would expand $&, $' and $$ in the app's own id.
+  return body.replace(`"id":null`, () => `"id":${id ?? "null"}`);
 };
 
 type TCallReply = { body: string } | "session-ended" | "busy" | "rate-limited";

@@ -724,7 +724,9 @@ changes no stored value; a value in any other shape is ignored, never guessed at
   it is the same shape on US, EU and self-hosted, and changing `SITE_URL` needs no migration.
 - **I3 At most one managed row per project, and every project has one.** A partial unique index holds the first;
   `createProject` inserts the row through `createManagedMcpGateway` in its own transaction for the second, so every new
-  way of creating a project goes through `createProject`.
+  way of creating a project goes through `createProject`. A project created, or a managed row deleted, by a pod of the
+  previous version during a rolling deploy has none, and the migration's backfill never runs again, so listing the
+  project's MCP gateways and an app's sign-in both create a missing row (`ensureManagedMcpGateway`).
 - **I4 No proxy token authenticates as a managed row.** It has `tokenVersion` 0 and `getProxyForAuth` refuses it; never
   issue it a token.
 - **I5 A session is used only through its gateway, project and owner** (`$authorizeMcpSession`, as for self-hosted).
@@ -764,10 +766,12 @@ changes no stored value; a value in any other shape is ignored, never guessed at
   would only throttle itself. `protection/` makes them no-ops when off, so callers never branch on the flag. Sizes,
   element and depth caps, timeouts, per-pod and per-sign-in call slots, the masking time limit and match cap, the
   session log's global and per-sign-in caps and the auth cache size limits protect the pod and stay on. Classify a new
-  limit as one or the other before adding it. The org window is charged only after the token is accepted, so junk
-  tokens can't spend an org's requests; a refused token counts against its IP instead. A token Infisical didn't sign for
-  the URL's resource is refused before the gateway row is read, because the URL is public and the route skips the global
-  limiter.
+  limit as one or the other before adding it. Per-pod call slots also give one org at most `orgPodCallSlots` of a pod
+  where tenants share pods. The org window is charged only after the token is accepted, so junk tokens can't spend an
+  org's requests. A token Infisical didn't sign for the URL's resource is refused in memory before the gateway row is
+  read, because the URL is public and the route skips the global limiter. Only a token that then fails the database
+  check counts against its IP (`unauthenticatedRequestsPerIpPerMinute`): apps sign in from addresses their vendor shares
+  across every customer, so a missing, malformed, expired or forged token always gets the 401 challenge.
 - **The managed gateway never names a service the member can't use to the app.** A service not yet connected (by the
   member or an admin) or that the gateway can't serve is left out of `tools/list`, never mentioned in the server
   instructions, and a call to it answers "Unknown tool" like a name that doesn't exist, so an app can't learn which

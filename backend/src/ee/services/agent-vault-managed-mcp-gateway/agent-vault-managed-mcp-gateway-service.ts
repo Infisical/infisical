@@ -158,6 +158,7 @@ export const agentVaultManagedMcpGatewayServiceFactory = ({
   const maskPool = mcpMaskPoolFactory();
   const callDeps: TMcpCallDeps = {
     rateWindows,
+    callSlots,
     maskingBudget,
     maskPool,
     authCache,
@@ -456,17 +457,10 @@ export const agentVaultManagedMcpGatewayServiceFactory = ({
       const metadataUrl = `${SITE_URL}/.well-known/oauth-protected-resource${AGENT_VAULT_MANAGED_MCP_PATH_PREFIX}${projectId}/mcp`;
       const challenge = (error?: string) =>
         `Bearer resource_metadata="${metadataUrl}"${error ? `, error="${error}"` : ""}`;
-      // A token that isn't the org's counts against the address it came from, never against the org: the URL isn't
-      // secret, so anyone could otherwise spend an org's requests with made-up tokens.
-      const refuseInvalidToken = async () => {
-        if (!(await rateWindows.unauthenticated(ip))) {
-          refuseRateLimited(JSONRPC_INVALID_REQUEST);
-          return;
-        }
+      const refuseInvalidToken = () =>
         refuse(401, JSONRPC_INVALID_REQUEST, MCP_TEXT.tokenEnded, "token-refused", {
           "www-authenticate": challenge("invalid_token")
         });
-      };
 
       // A page may only call from Infisical's own origin, which stops a site the user visits from reaching the gateway
       // through the user's browser.
@@ -481,11 +475,9 @@ export const agentVaultManagedMcpGatewayServiceFactory = ({
       }
 
       const token = readMcpBearer(raw);
+      // A missing or unreadable token always gets the challenge: apps sign in from addresses their vendor shares across
+      // every customer, so refusing an address would stop sign-in for all of them, and these cost nothing to refuse.
       if (!token) {
-        if (!(await rateWindows.unauthenticated(ip))) {
-          refuseRateLimited(JSONRPC_INVALID_REQUEST);
-          return;
-        }
         if (token === null) {
           refuse(400, JSONRPC_INVALID_REQUEST, MCP_TEXT.malformedAuthorization, "unauthenticated", {
             "www-authenticate": challenge("invalid_request")
@@ -502,7 +494,7 @@ export const agentVaultManagedMcpGatewayServiceFactory = ({
       // refused before anything reads the database. The full check, against the gateway's org and the sign-in's
       // session, still runs below.
       if (!isAppTokenForResource(token, resource)) {
-        await refuseInvalidToken();
+        refuseInvalidToken();
         return;
       }
 
@@ -520,8 +512,15 @@ export const agentVaultManagedMcpGatewayServiceFactory = ({
       }
 
       const outcome = await authenticate(gateway, token);
+      // Only a token Infisical signed for this URL gets this far, and refusing it cost a database read, so these count
+      // against the address they came from, never against the org: anyone with an account could otherwise spend
+      // another org's requests.
       if (outcome.kind === "invalid") {
-        await refuseInvalidToken();
+        if (!(await rateWindows.unauthenticated(ip))) {
+          refuseRateLimited(JSONRPC_INVALID_REQUEST);
+          return;
+        }
+        refuseInvalidToken();
         return;
       }
       if (outcome.kind === "busy") {

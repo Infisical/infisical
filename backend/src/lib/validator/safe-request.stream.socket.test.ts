@@ -140,6 +140,24 @@ describe("openSafeHttpsStream", () => {
     expect(Date.now() - started).toBeLessThan(1_500);
   });
 
+  it("a request waiting for a free connection isn't timed out while it waits, and the cap sets how many connect", async () => {
+    const first = new AbortController();
+    const holding = await open("/slow-body", { maxSockets: 1, signal: first.signal });
+    let waitingSettled = false;
+    const waiting = open("/ok", { maxSockets: 1, connectTimeoutMs: 100 }).finally(() => {
+      waitingSettled = true;
+    });
+    await new Promise((resolve) => {
+      setTimeout(resolve, 400);
+    });
+    expect(waitingSettled).toBe(false);
+    first.abort();
+    holding.resume();
+    const res = await waiting;
+    expect(res.statusCode).toBe(200);
+    expect(await readAll(res)).toBe(`{"ok":true}`);
+  });
+
   it("the connect timer doesn't cut a response that takes longer than it once connected", async () => {
     const controller = new AbortController();
     const res = await open("/slow-body", { connectTimeoutMs: 100, signal: controller.signal });

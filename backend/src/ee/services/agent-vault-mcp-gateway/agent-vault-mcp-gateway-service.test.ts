@@ -42,8 +42,10 @@ const setup = ({
   current = storedGateway as Record<string, unknown>,
   isMissing = false,
   count = 0,
-  canEdit = true
+  canEdit = true,
+  managedMissing = false
 } = {}) => {
+  const ensureManagedMcpGateway = vi.fn(async () => managedMissing);
   const tx = { raw: vi.fn(async () => undefined), executionPromise: Promise.resolve() };
   const findMcpGatewaysByPublicUrlInOrgs = vi.fn(async () => taken);
   const updateById = vi.fn(async (_id: string, data: Record<string, unknown>) => ({ ...current, ...data }));
@@ -65,6 +67,7 @@ const setup = ({
       findMcpGatewaysByPublicUrlInOrgs,
       countByProjectId,
       findForList,
+      ensureManagedMcpGateway,
       create,
       updateById,
       deleteById,
@@ -104,6 +107,7 @@ const setup = ({
     findByIdInProject,
     countByProjectId,
     findForList,
+    ensureManagedMcpGateway,
     findMcpGatewaysByPublicUrlInOrgs,
     updateById,
     bind,
@@ -324,6 +328,32 @@ describe("the MCP gateway routes only reach MCP gateways", () => {
     }
   );
 
+  const listArgs = { orderBy: "createdAt" as const, orderDirection: "desc" as const, limit: 20, offset: 0 };
+
+  test("a project missing its managed MCP gateway gets it when the list is read, and the list comes from the primary", async () => {
+    const { service, ctx, findForList, ensureManagedMcpGateway, tx } = setup({ managedMissing: true });
+    await service.listMcpGateways({ projectId: PROJECT_ID, ctx, ...listArgs });
+    expect(ensureManagedMcpGateway).toHaveBeenCalledWith({ projectId: PROJECT_ID, name: "Managed by Infisical" });
+    expect(findForList).toHaveBeenCalledWith(expect.anything(), tx);
+  });
+
+  test("a project that has its managed MCP gateway is listed from the replica", async () => {
+    const { service, ctx, findForList } = setup();
+    await service.listMcpGateways({ projectId: PROJECT_ID, ctx, ...listArgs });
+    expect(findForList).toHaveBeenCalledWith(expect.anything(), undefined);
+  });
+
+  test("with the instance's switch off nothing is created", async () => {
+    config.AGENT_VAULT_MANAGED_MCP_GATEWAY_ENABLED = false;
+    try {
+      const { service, ctx, ensureManagedMcpGateway } = setup({ managedMissing: true });
+      await service.listMcpGateways({ projectId: PROJECT_ID, ctx, ...listArgs });
+      expect(ensureManagedMcpGateway).not.toHaveBeenCalled();
+    } finally {
+      config.AGENT_VAULT_MANAGED_MCP_GATEWAY_ENABLED = true;
+    }
+  });
+
   test("the list reads MCP gateways only, and a member sees only what connecting an app needs", async () => {
     const { service, ctx, findForList } = setup({ canEdit: false });
     const { mcpGateways } = await service.listMcpGateways({
@@ -334,7 +364,10 @@ describe("the MCP gateway routes only reach MCP gateways", () => {
       limit: 20,
       offset: 0
     });
-    expect(findForList).toHaveBeenCalledWith(expect.objectContaining({ type: AgentVaultProxyType.McpGateway }));
+    expect(findForList).toHaveBeenCalledWith(
+      expect.objectContaining({ type: AgentVaultProxyType.McpGateway }),
+      undefined
+    );
     expect(mcpGateways).toEqual([
       {
         id: "gateway-1",

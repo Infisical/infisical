@@ -10,6 +10,8 @@ export const MCP_LIMITS = {
 
   // Calls in flight: every upstream request on this pod, and tool calls per sign-in and per org across pods.
   podCallSlots: 64,
+  // An org's share of one pod's slots where tenants share pods.
+  orgPodCallSlots: 16,
   podCallSlotWaitMs: 1_000,
   signInCallSlots: 16,
   orgCallSlots: 64,

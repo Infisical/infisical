@@ -91,8 +91,10 @@ type TAskResult = {
 
 type TOutcome = Required<TAskResult> & { deliveryId: string; durationMs: number };
 
+const HOOK_CALLS_PER_POD = 256;
+
 const hookCallLimiter = createKeyedConcurrencyLimiter({
-  globalLimit: 256,
+  globalLimit: HOOK_CALLS_PER_POD,
   perKeyLimit: 32,
   maxWaitMs: HOOK_SLOT_WAIT_MS,
   maxQueueDepth: 256,
@@ -280,7 +282,8 @@ const $send = async ({
     connectTimeoutMs: MCP_HOOK_TIMEOUT_MS,
     resolve: pinned ? async () => pinned! : resolve,
     reservedIpsMaxAgeMs: MCP_LIMITS.reservedIpsMaxAgeMs,
-    allowHttp: Boolean(pinned)
+    allowHttp: Boolean(pinned),
+    maxSockets: HOOK_CALLS_PER_POD
   });
   const status = res.statusCode ?? 0;
   // The Location header is never read: it is the hook server's URL, path and all.

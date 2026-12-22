@@ -1,7 +1,7 @@
 import { Knex } from "knex";
 
 import { TDbClient } from "@app/db";
-import { AccessScope, OrgMembershipStatus, TableName, TAgentVaultProxies } from "@app/db/schemas";
+import { AccessScope, OrgMembershipStatus, ProjectType, TableName, TAgentVaultProxies } from "@app/db/schemas";
 import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn/string";
 import { ormify } from "@app/lib/knex";
@@ -171,6 +171,38 @@ export const agentVaultProxyDALFactory = (db: TDbClient) => {
       return await findLiveMcpGateway({ managedInProjectId: projectId }, { onPrimary }, tx);
     } catch (error) {
       throw new DatabaseError({ error, name: "Find agent vault managed MCP gateway by project" });
+    }
+  };
+
+  // Creates an Agent Vault project's managed MCP gateway when it has none, and says whether it did. A project created,
+  // or a managed row deleted, by a pod of the previous version during a rolling deploy has none, and the migration's
+  // backfill never runs again. The common case is one replica read; the insert is the backfill's, for one project.
+  const ensureManagedMcpGateway = async ({ projectId, name }: { projectId: string; name: string }) => {
+    try {
+      const existing = await db
+        .replicaNode()(TableName.AgentVaultProxy)
+        .where({ projectId, hosting: AgentVaultProxyHosting.Managed })
+        .first("id");
+      if (existing) return false;
+      const inserted = await db.raw<{ rows: { id: string }[] }>(
+        `INSERT INTO ?? ("projectId", "name", "type", "hosting", "enabled", "tokenVersion", "pollInterval")
+         SELECT "id", ?, ?, ?, true, 0, 60 FROM ??
+         WHERE "id" = ? AND "type" = ? AND "softDeletedAt" IS NULL AND "deleteAfter" IS NULL
+         ON CONFLICT ("projectId") WHERE "hosting" = 'managed' DO NOTHING
+         RETURNING "id"`,
+        [
+          TableName.AgentVaultProxy,
+          name,
+          AgentVaultProxyType.McpGateway,
+          AgentVaultProxyHosting.Managed,
+          TableName.Project,
+          projectId,
+          ProjectType.AgentVault
+        ]
+      );
+      return inserted.rows.length > 0;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Ensure agent vault managed MCP gateway" });
     }
   };
 
@@ -366,6 +398,7 @@ export const agentVaultProxyDALFactory = (db: TDbClient) => {
     findMcpGatewaysByPublicUrlInOrgs,
     findLiveMcpGatewayById,
     findLiveManagedMcpGatewayByProjectId,
+    ensureManagedMcpGateway,
     findMcpGatewayForShare,
     lockMcpGatewaysInProjectForShare,
     findMcpGatewayForUpdate,

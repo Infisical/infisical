@@ -1,4 +1,4 @@
-export { mcpCallSlotsFactory, mcpSlotKeys, runInPodSlot } from "./call-slots";
+export { mcpCallSlotsFactory, mcpSlotKeys } from "./call-slots";
 export type { TClaimedSlots, TMcpCallSlots } from "./call-slots";
 export { McpDnsUnavailableError, mcpDnsResolverFor } from "./dns-resolver";
 export { MCP_LIMITS } from "./limits";

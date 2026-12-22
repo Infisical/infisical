@@ -13,22 +13,6 @@ export const mcpSlotKeys = {
   signIn: (sessionId: string) => `agent-vault-mcp-calls:sign-in:${sessionId}`
 };
 
-// Every upstream request on this pod takes one: a tool call, and each server a tools/list asks.
-const podSlots = createKeyedConcurrencyLimiter({
-  globalLimit: MCP_LIMITS.podCallSlots,
-  perKeyLimit: MCP_LIMITS.podCallSlots,
-  maxWaitMs: MCP_LIMITS.podCallSlotWaitMs,
-  maxQueueDepth: 256,
-  maxTrackedKeys: 10_000,
-  maxTotalInFlight: 1_024
-});
-
-// Null when no slot freed up in time, which the caller answers as busy.
-export const runInPodSlot = async <T>(rootOrgId: string, work: () => Promise<T>): Promise<{ value: T } | null> => {
-  const admission = await podSlots.tryRun(rootOrgId, work);
-  return admission.admitted ? { value: admission.value } : null;
-};
-
 export type TClaimedSlots = { release: () => void };
 
 // Slots across pods, in sorted sets scored by expiry, renewed while the call runs with one command per key so it works
@@ -36,6 +20,23 @@ export type TClaimedSlots = { release: () => void };
 // shared pods from crowding each other, so an instance without the rate limiter (anything but Infisical Cloud) claims
 // none; a sign-in's own cap holds everywhere.
 export const mcpCallSlotsFactory = (keyStore: TSlotKeyStore, { enforce }: { enforce: boolean }) => {
+  // Every upstream request on this pod takes one: a tool call, and each server a tools/list asks. Where tenants share
+  // pods, one org gets only a share of them, so its slow server can't leave every other org on the pod busy.
+  const podSlots = createKeyedConcurrencyLimiter({
+    globalLimit: MCP_LIMITS.podCallSlots,
+    perKeyLimit: enforce ? MCP_LIMITS.orgPodCallSlots : MCP_LIMITS.podCallSlots,
+    maxWaitMs: MCP_LIMITS.podCallSlotWaitMs,
+    maxQueueDepth: 256,
+    maxTrackedKeys: 10_000,
+    maxTotalInFlight: 1_024
+  });
+
+  // Null when no slot freed up in time, which the caller answers as busy.
+  const runInPodSlot = async <T>(rootOrgId: string, work: () => Promise<T>): Promise<{ value: T } | null> => {
+    const admission = await podSlots.tryRun(rootOrgId, work);
+    return admission.admitted ? { value: admission.value } : null;
+  };
+
   const redisErrorLogger = createThrottledRedisErrorLogger(
     "agent-vault-mcp-call-slots",
     "Managed MCP gateway call slot claim failed, answering busy"
@@ -89,6 +90,7 @@ export const mcpCallSlotsFactory = (keyStore: TSlotKeyStore, { enforce }: { enfo
     enforce ? claim([{ key: mcpSlotKeys.org(rootOrgId), limit: MCP_LIMITS.orgCallSlots }]) : unclaimed;
 
   return {
+    runInPodSlot,
     // The org first, so a sign-in at its own cap never holds one of the org's slots.
     claimToolCall: async (rootOrgId: string, sessionId: string) => {
       const org = await claimOrg(rootOrgId);

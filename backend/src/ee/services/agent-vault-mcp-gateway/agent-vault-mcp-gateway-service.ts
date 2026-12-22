@@ -57,6 +57,7 @@ type TAgentVaultMcpGatewayServiceFactoryDep = {
     | "countByProjectId"
     | "findMcpGatewaysByPublicUrlInOrgs"
     | "findMcpGatewayForUpdate"
+    | "ensureManagedMcpGateway"
   >;
   agentVaultSessionDAL: Pick<TAgentVaultSessionDALFactory, "revokeActiveByMcpGatewayId">;
   projectPermissionService: Pick<TProjectPermissionService, "getProjectPermission">;
@@ -201,16 +202,31 @@ export const agentVaultMcpGatewayServiceFactory = ({
       action: ProjectPermissionAgentVaultProxyActions.Edit,
       subject: ProjectPermissionSub.AgentVaultProxies
     });
-    const { proxies, totalCount } = await agentVaultProxyDAL.findForList({
-      projectId: dto.projectId,
-      type: AgentVaultProxyType.McpGateway,
-      search,
-      orderBy,
-      orderDirection,
-      limit,
-      offset,
-      excludeManaged: !isManagedMcpGatewayOnInstance()
-    });
+    const servesManaged = isManagedMcpGatewayOnInstance();
+    const created =
+      servesManaged &&
+      (await agentVaultProxyDAL.ensureManagedMcpGateway({
+        projectId: dto.projectId,
+        name: AGENT_VAULT_MANAGED_MCP_GATEWAY_NAME
+      }));
+    const listFor = (tx?: Knex) =>
+      agentVaultProxyDAL.findForList(
+        {
+          projectId: dto.projectId,
+          type: AgentVaultProxyType.McpGateway,
+          search,
+          orderBy,
+          orderDirection,
+          limit,
+          offset,
+          excludeManaged: !servesManaged
+        },
+        tx
+      );
+    // A row just created isn't on the replica yet.
+    const { proxies, totalCount } = created
+      ? await agentVaultProxyDAL.transaction((tx) => listFor(tx))
+      : await listFor();
     return {
       mcpGateways: proxies.map((gateway) =>
         showsSettings ? toAdminView(gateway, dto.ctx) : toMemberView(gateway, dto.ctx)

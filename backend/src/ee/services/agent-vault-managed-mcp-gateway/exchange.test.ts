@@ -167,6 +167,7 @@ describe("sendUpstream", () => {
       signal: new AbortController().signal,
       deps: {
         rateWindows: { destination },
+        callSlots: { runInPodSlot: async <T>(_org: string, work: () => Promise<T>) => ({ value: await work() }) },
         maskingBudget: budget,
         maskPool,
         authCache: { put: vi.fn() },

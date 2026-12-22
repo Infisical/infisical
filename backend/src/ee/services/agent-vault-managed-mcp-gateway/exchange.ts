@@ -44,7 +44,7 @@ import {
   TMcpMaskResult
 } from "./masking";
 import { recordManagedMcpCallsInFlight } from "./metrics";
-import { MCP_LIMITS, mcpDnsResolverFor, runInPodSlot, TMcpMaskingBudget, TMcpRateWindows } from "./protection";
+import { MCP_LIMITS, mcpDnsResolverFor, TMcpCallSlots, TMcpMaskingBudget, TMcpRateWindows } from "./protection";
 import { TManagedSessionLogBuffer, TManagedSessionLogRow } from "./session-logs";
 import { POLICY_TEXT } from "./texts";
 
@@ -181,6 +181,7 @@ export const serverUrlOf = (svc: TResolvedService) => {
 
 export type TMcpCallDeps = {
   rateWindows: TMcpRateWindows;
+  callSlots: Pick<TMcpCallSlots, "runInPodSlot">;
   maskingBudget: TMcpMaskingBudget;
   maskPool: Pick<TMcpMaskPool, "mask" | "hasRoom">;
   authCache: Pick<TManagedMcpAuthCache, "put">;
@@ -582,7 +583,8 @@ export const sendUpstream = async (
       signal: callSignal,
       connectTimeoutMs: MCP_LIMITS.connectTimeoutMs,
       resolve,
-      reservedIpsMaxAgeMs: MCP_LIMITS.reservedIpsMaxAgeMs
+      reservedIpsMaxAgeMs: MCP_LIMITS.reservedIpsMaxAgeMs,
+      maxSockets: MCP_LIMITS.podCallSlots
     });
 
   const reportScopes = (scope: string | undefined, sent: TResolvedService["credential"]) => {
@@ -687,7 +689,7 @@ export const sendUpstream = async (
     return { res: retry };
   };
 
-  const slot = await runInPodSlot(rootOrgId, async (): Promise<TMcpExchange> => {
+  const slot = await ctx.deps.callSlots.runInPodSlot(rootOrgId, async (): Promise<TMcpExchange> => {
     recordManagedMcpCallsInFlight(1);
     let res: http.IncomingMessage | undefined;
     try {

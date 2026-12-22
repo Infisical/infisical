@@ -38,6 +38,7 @@ import { toMcpAppView } from "../agent-vault/agent-vault-known-mcp-apps";
 import type { TAgentVaultServiceReach } from "../agent-vault/agent-vault-permission";
 import { getServiceServerUrl, getServiceTransport } from "../agent-vault/agent-vault-service-type-fns";
 import {
+  AGENT_VAULT_MANAGED_MCP_GATEWAY_NAME,
   getMcpGatewayResource,
   isManagedMcpGatewayOnInstance,
   MANAGED_MCP_GATEWAY_OFF_TEXT,
@@ -93,6 +94,7 @@ type TAgentVaultMcpEndpointServiceFactoryDep = {
     TAgentVaultProxyDALFactory,
     | "findMcpGatewaysByPublicUrlInOrgs"
     | "findLiveManagedMcpGatewayByProjectId"
+    | "ensureManagedMcpGateway"
     | "findMcpGatewayForShare"
     | "findMemberRootOrgs"
   >;
@@ -204,6 +206,19 @@ export const agentVaultMcpEndpointServiceFactory = ({
 
   // Finds the MCP gateway a URL names. A registered application belongs to one org and is looked up only there, the same pin
   // core applies at consent; anything else is looked up in every root org the user belongs to, never beyond.
+  // A project whose managed row is missing (see ensureManagedMcpGateway) gets it here, so signing an app in repairs it.
+  const $findManagedMcpGateway = async (projectId: string) => {
+    const found = await agentVaultProxyDAL.findLiveManagedMcpGatewayByProjectId({ projectId });
+    if (found) return found;
+    const created = await agentVaultProxyDAL.ensureManagedMcpGateway({
+      projectId,
+      name: AGENT_VAULT_MANAGED_MCP_GATEWAY_NAME
+    });
+    return created
+      ? agentVaultProxyDAL.findLiveManagedMcpGatewayByProjectId({ projectId, onPrimary: true })
+      : undefined;
+  };
+
   const $findMcpGateway = async ({
     userId,
     clientOrgId,
@@ -230,9 +245,7 @@ export const agentVaultMcpEndpointServiceFactory = ({
     // A managed MCP gateway's URL names its project, which has one, accepted only in an org the user may connect in;
     // anything else reads like an unknown URL.
     if (target.hosting === AgentVaultProxyHosting.Managed) {
-      const gateway = isManagedMcpGatewayOnInstance()
-        ? await agentVaultProxyDAL.findLiveManagedMcpGatewayByProjectId({ projectId: target.projectId })
-        : undefined;
+      const gateway = isManagedMcpGatewayOnInstance() ? await $findManagedMcpGateway(target.projectId) : undefined;
       const organization = gateway && candidates.find((org) => org.id === gateway.orgId);
       if (!gateway || gateway.hosting !== AgentVaultProxyHosting.Managed || !organization) {
         return { refusal: AgentVaultMcpAuthorizationRefusal.NotInOrg };

@@ -3,6 +3,7 @@
 import crypto from "node:crypto";
 
 import { seedData1 } from "@app/db/seed-data";
+import { TableName } from "@app/db/schemas";
 import { AGENT_VAULT_SESSION_TOKEN_PREFIX } from "@app/ee/services/agent-vault-session/agent-vault-session-fns";
 import { OauthGrantType } from "@app/lib/auth/oauth";
 import { AGENT_VAULT_ACCESS_TOKEN_HEADER } from "@app/server/config/rateLimiter";
@@ -119,6 +120,20 @@ describe("An app's sign-in to an Agent Vault MCP gateway", async () => {
     expect(proxyStart.statusCode, proxyStart.payload).toBe(200);
     expect(proxyStart.json()).toMatchObject({ type: "proxy", config: { mcp: null } });
     expect(proxyStart.json().rootCa).toHaveProperty("certificate");
+  });
+
+  test("a project that lost its managed MCP gateway gets it back when its MCP gateways are listed", async () => {
+    const inject = agentVaultRequester(jwtAuthToken, () => projectId);
+    // As a pod of the previous version can leave it during a rolling deploy.
+    await testDb(TableName.AgentVaultProxy).where({ projectId, hosting: "managed" }).delete();
+
+    const gateways = await inject("GET", "/api/v1/agent-vault/mcp-gateways");
+    expect(gateways.statusCode, gateways.payload).toBe(200);
+    expect((gateways.json().mcpGateways as { name: string }[]).map((gateway) => gateway.name)).toContain(
+      "Managed by Infisical"
+    );
+    const rows = await testDb(TableName.AgentVaultProxy).where({ projectId, hosting: "managed" });
+    expect(rows).toHaveLength(1);
   });
 
   test("the proxy routes never reach an MCP gateway", async () => {

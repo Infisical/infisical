@@ -459,11 +459,11 @@ describe("refusals, in the order the request is checked", () => {
     expect(keyStore.items.has(IP_KEY)).toBe(false);
   });
 
-  test("made-up tokens never spend the org's requests: they count against the address they came from", async () => {
+  test("tokens the database check refuses never spend the org's requests: they count against the address", async () => {
     const { send, keyStore } = setup({ resolve: refusingResolve(), freeTier: true });
     for (let i = 0; i < 5; i += 1) {
       // eslint-disable-next-line no-await-in-loop
-      const res = await send({ body: listMessage, token: `junk.token.${i}` });
+      const res = await send({ body: listMessage });
       expect(res.status).toBe(401);
     }
     expect(keyStore.items.has(ORG_KEY)).toBe(false);
@@ -477,14 +477,24 @@ describe("refusals, in the order the request is checked", () => {
     ["a refresh token", () => appToken(PROJECT_ID, { authTokenType: "refreshToken" })],
     ["a token for another product", () => appToken(PROJECT_ID, { oauthResourceKind: "mcp" })],
     ["a token for a sub-organization", () => appToken(PROJECT_ID, { subOrganizationId: "sub-org" })]
-  ])("%s is refused before the database is read, and counted against the address", async (_name, token) => {
+  ])("%s is refused before the database is read, with the challenge even from a full address", async (_name, token) => {
     const { send, keyStore, findGateway, resolve } = setup();
+    keyStore.items.set(IP_KEY, "600");
     const res = await send({ body: listMessage, token: token() });
     expect(res.status).toBe(401);
     expect(res.headers["www-authenticate"]).toContain('error="invalid_token"');
     expect(findGateway).not.toHaveBeenCalled();
     expect(resolve).not.toHaveBeenCalled();
-    expect(keyStore.items.get(IP_KEY)).toBe("1");
+    expect(keyStore.items.get(IP_KEY)).toBe("600");
+  });
+
+  test("a request with no token gets the sign-in challenge even from an address past its limit", async () => {
+    const { send, keyStore } = setup();
+    keyStore.items.set(IP_KEY, "600");
+    const res = await send({ body: listMessage, token: null });
+    expect(res.status).toBe(401);
+    expect(res.headers["www-authenticate"]).toContain("resource_metadata=");
+    expect(keyStore.items.get(IP_KEY)).toBe("600");
   });
 
   test("a made-up token gets the same answer whether or not the project has a gateway, or it is off", async () => {
@@ -500,13 +510,13 @@ describe("refusals, in the order the request is checked", () => {
   test("an address past 600 refused tokens a minute is answered 429, and another address isn't", async () => {
     const { send, keyStore } = setup({ resolve: refusingResolve() });
     keyStore.items.set(IP_KEY, "600");
-    const res = await send({ body: listMessage, token: "junk.token.601" });
+    const res = await send({ body: listMessage });
     expect(res.status).toBe(429);
     expect(res.headers["retry-after"]).toBe("60");
     expect(res.headers["www-authenticate"]).toBeUndefined();
     expect(keyStore.items.has(ORG_KEY)).toBe(false);
 
-    const elsewhere = await send({ body: listMessage, token: "junk.token.602", ip: "198.51.100.9" });
+    const elsewhere = await send({ body: listMessage, ip: "198.51.100.9" });
     expect(elsewhere.status).toBe(401);
   });
 
@@ -938,6 +948,28 @@ describe("the reply to the app", () => {
     });
     // No line of the body is a bare continuation of a data line.
     expect(res.body.split("\n").every((line) => line === "" || /^(event|data):/.test(line))).toBe(true);
+  });
+
+  test.each(['"a$&b$`c"', '"cost $$5"', "7"])("a hook's refusal keeps the app's id %s exactly", async (id) => {
+    const { send } = setup({
+      resolve: vi.fn(async () => ({
+        resolved: resolvedSession([
+          { ...linear, hook: { id: "hook-1", name: "deny-all", url: "https://hook.example.com/h", secret: "s" } }
+        ] as never),
+        signIn: signInFor()
+      }))
+    });
+    upstream.handler = () => ({
+      status: 200,
+      headers: { "content-type": "application/json" },
+      body: '{"decision":"deny","message":"Not today."}'
+    });
+    const res = await send({
+      body: `{"jsonrpc":"2.0","id":${id},"method":"tools/call","params":{"name":"linear__search","arguments":{}}}`
+    });
+    const reply = JSON.parse(res.body) as { id: unknown; result: { isError: boolean } };
+    expect(reply.id).toEqual(JSON.parse(id));
+    expect(reply.result.isError).toBe(true);
   });
 
   test("progress is dropped while an app has a backlog it hasn't read, and the result still reaches it", async () => {

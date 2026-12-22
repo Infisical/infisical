@@ -250,6 +250,8 @@ type TBuildAgentOptions = {
   servername?: string;
   keepAlive?: boolean;
   checkServerIdentity?: https.AgentOptions["checkServerIdentity"];
+  // Connections the agent opens to one address set at once; requests past it wait for one to free.
+  maxSockets?: number;
 };
 
 const hasAgentCustomization = (opts: TBuildAgentOptions): boolean =>
@@ -356,6 +358,7 @@ const buildAgentCacheKey = (
     opts.keepAlive ?? "",
     opts.rejectUnauthorized ?? "",
     opts.servername ?? "",
+    opts.maxSockets ?? "",
     caKey
   ].join("|");
 };
@@ -371,7 +374,7 @@ const constructAgent = (
   const baseOpts: http.AgentOptions = {
     keepAlive: opts.keepAlive ?? true,
     keepAliveMsecs: 1000,
-    maxSockets: 50,
+    maxSockets: opts.maxSockets ?? 50,
     maxFreeSockets: 10,
     family: opts.addressFamily,
     lookup,
@@ -724,6 +727,9 @@ type TOpenSafeHttpsStreamOptions = {
   reservedIpsMaxAgeMs?: number;
   // An http:// URL is refused unless the caller allows it for a private address it has already checked.
   allowHttp?: boolean;
+  // Connections to one host at once. Set it to the caller's own cap on concurrent requests, so a request never waits
+  // for another caller's long-running one to free a connection.
+  maxSockets?: number;
 };
 
 export class SafeStreamConnectTimeoutError extends Error {
@@ -745,7 +751,8 @@ export const openSafeHttpsStream = async ({
   connectTimeoutMs,
   resolve,
   reservedIpsMaxAgeMs,
-  allowHttp = false
+  allowHttp = false,
+  maxSockets
 }: TOpenSafeHttpsStreamOptions): Promise<http.IncomingMessage> => {
   const target = new URL(url);
   if (target.protocol !== "https:" && !(allowHttp && target.protocol === "http:")) {
@@ -754,13 +761,16 @@ export const openSafeHttpsStream = async ({
   const validated = await validateAndPinUrl(url, { resolve, reservedIpsMaxAgeMs });
   signal.throwIfAborted();
   // In development validateAndPinUrl pins nothing, and Node's default agent is used.
-  const agent = buildPinnedAgent(validated, target.protocol, {}, streamAgentPool);
+  const agent = buildPinnedAgent(validated, target.protocol, { maxSockets }, streamAgentPool);
   const send = target.protocol === "https:" ? https.request : http.request;
 
   return new Promise<http.IncomingMessage>((resolvePromise, reject) => {
     const req = send(target, { method, headers, agent, signal });
-    const connectTimer = setTimeout(() => req.destroy(new SafeStreamConnectTimeoutError()), connectTimeoutMs);
+    let connectTimer: NodeJS.Timeout | undefined;
+    // Started once the agent hands the request a socket, so time spent waiting for a free connection isn't counted
+    // as a failure to connect.
     req.once("socket", (socket) => {
+      connectTimer = setTimeout(() => req.destroy(new SafeStreamConnectTimeoutError()), connectTimeoutMs);
       const connected = () => clearTimeout(connectTimer);
       // A pooled connection is already open and past its handshake.
       if (!socket.connecting) connected();
