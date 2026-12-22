@@ -45,7 +45,6 @@ import {
   RowActions,
   RowContextMenu,
   TableActionsCell,
-  TableActionsHead,
   TableRow,
   TableRowIndicators
 } from "@infisical/cipher/ui/table";
@@ -94,7 +93,12 @@ import { environmentLabel } from "./flows/shared";
 import { KeyAnnotateDialog, type KeyAnnotation } from "./key-scope/key-annotate-dialog";
 import { eligibleTargets, keyTargets } from "./key-scope/targets";
 import { useKeyEntries } from "./key-scope/use-key-entries";
-import { annotationChange, type FlowSession, useOverviewAnalytics } from "./overview-analytics";
+import {
+  annotationChange,
+  type FlowFinish,
+  type FlowSession,
+  useOverviewAnalytics
+} from "./overview-analytics";
 import {
   ChildSelectCell,
   ChildSelectHead,
@@ -182,10 +186,83 @@ const copy = async (
   value: string,
   done: string,
   failure: string,
-  report: (message: string, tone: "ok" | "bad") => void
+  report: (message: string, tone: "ok" | "bad") => void,
+  finish?: FlowFinish
 ) => {
-  if (await copyText(value, failure)) report(done, "ok");
+  if (await copyText(value, failure)) {
+    finish?.("clipboard-written");
+    report(done, "ok");
+  } else finish?.("failed");
 };
+
+type CopyTarget = "name" | "value";
+type CopyEntryPoint = "cell-icon" | "row-menu";
+
+function useTrackedCopy(ctx: RowContext) {
+  const overviewAnalytics = useOverviewAnalytics();
+  return (secret: Secret, target: CopyTarget, entryPoint: CopyEntryPoint, value: string) => {
+    const pendingType = ctx.pending?.[secret.id];
+    const finish = overviewAnalytics.start(
+      { action: "copy", resourceType: "secret", source: "row" },
+      {
+        destination: "clipboard",
+        countBucket: "1",
+        provenance: pendingType === "create" || pendingType === "update" ? "pending" : "committed",
+        copyTarget: target,
+        copyEntryPoint: entryPoint
+      }
+    );
+    return target === "name"
+      ? copy(
+          value,
+          `Copied the name ${value}.`,
+          "Could not copy the name. Check clipboard permissions.",
+          ctx.report,
+          finish
+        )
+      : copy(
+          value,
+          `Copied ${secret.name}.`,
+          `Could not copy ${secret.name}. Check clipboard permissions.`,
+          ctx.report,
+          finish
+        );
+  };
+}
+
+function CopyCellButton({
+  label,
+  tooltip,
+  onCopy
+}: {
+  label: string;
+  tooltip: string;
+  onCopy: () => void;
+}) {
+  return (
+    <span className={styles.copySlot}>
+      <Tooltip content={tooltip}>
+        <Button
+          variant="ghost"
+          size="icon-row"
+          iconOnly
+          tabIndex={-1}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={(event) => {
+            event.stopPropagation();
+            onCopy();
+          }}
+        >
+          <Icon name="copy" />
+          <span className="sr-only">{label}</span>
+        </Button>
+      </Tooltip>
+    </span>
+  );
+}
+
+const copyableValue = (secret: Secret) =>
+  secret.value.status !== "unreadable" && readableValue(secret) !== "";
 
 export function SecretValue({ secret, visible }: { secret?: Secret; visible: boolean }) {
   const [focused, setFocused] = useState(false);
@@ -483,7 +560,7 @@ export function Annotations({
         <Tooltip key={mark.overlay} content={mark.hint}>
           <Button
             variant="ghost"
-            size="icon-xs"
+            size="icon-row"
             iconOnly
             data-annotation={mark.overlay}
             onClick={(event) => {
@@ -491,7 +568,7 @@ export function Annotations({
               onOpen(mark.overlay, event.currentTarget);
             }}
           >
-            <Icon icon={mark.icon} size="var(--cipher-size-icon-caption)" />
+            <Icon icon={mark.icon} />
             <span className="sr-only">{`${mark.label} for ${secret.name}`}</span>
           </Button>
         </Tooltip>
@@ -545,7 +622,7 @@ export function AnnotateMenu({
             <Button
               ref={trigger}
               variant="ghost"
-              size="icon-xs"
+              size="icon-row"
               iconOnly
               tabIndex={-1}
               onClick={(event) => event.stopPropagation()}
@@ -869,6 +946,7 @@ function SecretActionsRow({
   const [seen, setSeen] = useState<Overlay[]>([]);
   if (open && !seen.includes(open)) setSeen([...seen, open]);
   const overviewAnalytics = useOverviewAnalytics();
+  const trackedCopy = useTrackedCopy(ctx);
   const editSession = useRef<FlowSession>(undefined);
   useEffect(() => {
     const session = editSession;
@@ -1069,20 +1147,17 @@ function SecretActionsRow({
         <DropdownMenuItem
           disabledReason={copyBlock}
 
-          onSelect={() =>
-            withValue((loaded) =>
-              copy(
-                loaded,
-                `Copied ${secret.name}.`,
-                `Could not copy ${secret.name}. Check clipboard permissions.`,
-                ctx.report
-              )
-            )
-          }
+          onSelect={() => withValue((loaded) => trackedCopy(secret, "value", "row-menu", loaded))}
         >
           <Icon name="copy" />
           Copy value
         </DropdownMenuItem>
+        {ctx.single && (
+          <DropdownMenuItem onSelect={() => trackedCopy(secret, "name", "row-menu", secret.name)}>
+            <Icon name="copy" />
+            Copy secret name
+          </DropdownMenuItem>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>
@@ -1525,6 +1600,7 @@ function EnvironmentValueCell({
 }) {
   const [editing, setEditing] = useState<{ initial: string; draft?: string }>();
   const loader = useValueLoader();
+  const trackedCopy = useTrackedCopy(ctx);
   const canEdit = canEditInline(secret, ctx);
   useHeldDraft(draftKey(secret.project, secret.environment, secret.path, secret.name), ([held]) => {
     if (held) setEditing({ initial: held.originalValue, draft: held.secretValue });
@@ -1546,6 +1622,20 @@ function EnvironmentValueCell({
         valueKey(secret.environment, secret.path, secret.name, false, secret.version, secret.id)
       ];
     if (typeof loaded === "string") setEditing({ initial: loaded });
+    else ctx.report(`Could not read ${secret.name}.`, "bad");
+  };
+  const copyValue = async () => {
+    const current = readableValue(secret);
+    if (current !== undefined) {
+      trackedCopy(secret, "value", "cell-icon", current);
+      return;
+    }
+    const values = await loader.ensure([secret]);
+    const loaded =
+      values[
+        valueKey(secret.environment, secret.path, secret.name, false, secret.version, secret.id)
+      ];
+    if (typeof loaded === "string") trackedCopy(secret, "value", "cell-icon", loaded);
     else ctx.report(`Could not read ${secret.name}.`, "bad");
   };
   return (
@@ -1576,6 +1666,13 @@ function EnvironmentValueCell({
         ) : (
           <>
             <SecretValue secret={secret} visible={visible} />
+            {copyableValue(secret) && (
+              <CopyCellButton
+                label={`Copy the value of ${secret.name} in ${label}`}
+                tooltip="Copy value"
+                onCopy={copyValue}
+              />
+            )}
             <Indicators secret={secret} />
           </>
         )}
@@ -1875,6 +1972,7 @@ function SingleSecretRowView({
     setOpened(overlay && { overlay, origin });
   const [creatingOverride, setCreatingOverride] = useState(false);
   const loader = useValueLoader();
+  const trackedCopy = useTrackedCopy(ctx);
   const first = entries[0];
   const { name } = first;
   const showOverride = first.override !== undefined || creatingOverride;
@@ -1973,6 +2071,11 @@ function SingleSecretRowView({
           </span>
           <Annotations secret={first} onOpen={setOverlay} />
           <RowStateBadges rowKey={rowKey} resource={first} ctx={ctx} />
+          <CopyCellButton
+            label={`Copy the name ${name}`}
+            tooltip="Copy name"
+            onCopy={() => trackedCopy(first, "name", "cell-icon", name)}
+          />
         </EditableCell>
         <EditableCell
           className={styles.valueCell}
@@ -1989,6 +2092,17 @@ function SingleSecretRowView({
           }}
         >
           <SecretValue secret={first} visible={revealAll} />
+          {copyableValue(first) && (
+            <CopyCellButton
+              label={`Copy the value of ${name}`}
+              tooltip="Copy value"
+              onCopy={() =>
+                loadValue().then((value) => {
+                  if (value !== undefined) trackedCopy(first, "value", "cell-icon", value);
+                })
+              }
+            />
+          )}
           <Indicators secret={first} />
         </EditableCell>
       </SecretActionsRow>
@@ -2109,6 +2223,7 @@ function SecretRowView({
     setOverlays((current) => ({ ...current, [environment]: next && { overlay: next, origin } }));
   const [renaming, setRenaming] = useState(false);
   const [annotating, setAnnotating] = useState<KeyAnnotation>();
+  const trackedCopy = useTrackedCopy(ctx);
   const [creatingOverride, setCreatingOverride] = useState<string[]>([]);
   const [adding, setAdding] = useState<string[]>([]);
   const [focus, setFocus] = useState<Record<string, number>>({});
@@ -2182,16 +2297,7 @@ function SecretRowView({
     label: name,
     menu: (
       <>
-        <DropdownMenuItem
-          onSelect={() =>
-            copy(
-              name,
-              `Copied the name ${name}.`,
-              "Could not copy the name. Check clipboard permissions.",
-              ctx.report
-            )
-          }
-        >
+        <DropdownMenuItem onSelect={() => trackedCopy(entries[0], "name", "row-menu", name)}>
           <Icon name="copy" />
           Copy secret name
         </DropdownMenuItem>
@@ -2261,9 +2367,13 @@ function SecretRowView({
                 {name}
               </span>
               <RowStateBadges rowKey={rowKey} ctx={ctx} />
+              <CopyCellButton
+                label={`Copy the name ${name}`}
+                tooltip="Copy name"
+                onCopy={() => trackedCopy(entries[0], "name", "cell-icon", name)}
+              />
               <span className={styles.expandTrail}>
                 <ExpandToggle
-                  size="icon-xs"
                   expanded={expanded}
                   label={name}
                   onToggle={() => setExpanded(!expanded)}
@@ -2304,12 +2414,19 @@ function SecretRowView({
         <TableRow className={styles.nestedRow}>
           <TableCell pin="viewport" colSpan={ctx.columns.length + 3} className={styles.nestedCell}>
             <Table className={styles.nestedTable}>
+              <colgroup>
+                <col className={styles.colIcon} />
+                <col className={styles.envName} />
+                <col />
+                <col className={styles.colReveal} />
+                <col className={styles.colNestedActions} />
+              </colgroup>
               <TableHeader>
                 <TableRow>
                   <ChildSelectHead resources={entries} label={name} ctx={ctx} />
                   <TableHead className={styles.envName}>Environment</TableHead>
                   <TableHead>Value</TableHead>
-                  <TableHead className={styles.revealHead}>
+                  <TableHead colSpan={2} className={styles.revealHead}>
                     <Button
                       variant="ghost"
                       size="xs"
@@ -2318,8 +2435,8 @@ function SecretRowView({
                     >
                       {rowVisible ? "Hide values" : "Reveal values"}
                     </Button>
+                    <span className="sr-only">Actions</span>
                   </TableHead>
-                  <TableActionsHead slots={ROW_ACTION_SLOTS} />
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -2375,14 +2492,14 @@ function SecretRowView({
                           {secret?.managedBy && (
                             <ResourceKindIcon
                               kind="rotation"
-                              size="var(--cipher-size-icon-caption)"
+                              size="var(--cipher-size-icon)"
                               label="Rotated secret"
                             />
                           )}
                           {secret?.honeyToken && (
                             <ResourceKindIcon
                               kind="honey"
-                              size="var(--cipher-size-icon-caption)"
+                              size="var(--cipher-size-icon)"
                               label="Honey token secret"
                             />
                           )}
