@@ -206,7 +206,6 @@ const truncate = {
 
 const makeColumns = (
   onOpen: (log: AuditLog) => void,
-  showProject: boolean,
   showActor: boolean,
   showEnvironment: boolean,
   timezone: Timezone
@@ -214,7 +213,7 @@ const makeColumns = (
   {
     id: "time",
     header: `Time (${timezone === Timezone.UTC ? "UTC" : "Local"})`,
-    width: 168,
+    width: 160,
     mono: true,
     render: (row) => formatTime(row.createdAt, timezone)
   },
@@ -233,41 +232,18 @@ const makeColumns = (
     id: "event",
     header: "Event",
     grow: true,
-    minWidth: 240,
+    minWidth: 252,
     primary: true,
     mono: true,
     text: (row) => row.event.type,
-    render: (row) => {
-      const detail = [showProject && row.projectName, targetOf(row)].filter(Boolean).join(", ");
-      return (
-        <div
-          className="flex max-h-lh min-w-0 flex-wrap items-baseline gap-3 overflow-hidden"
-          title={[row.event.type, detail].filter(Boolean).join(", ")}
-        >
-          <RowButton
-            onClick={() => onOpen(row)}
-            style={{ minWidth: 0, maxWidth: "100%", flex: "0 1 auto", font: "inherit" }}
-          >
-            <code style={truncate}>{row.event.type}</code>
-          </RowButton>
-          {detail && (
-            <Meta
-              mono={false}
-              style={{ ...truncate, flex: "1 1 0", minWidth: "var(--cipher-space-48)" }}
-            >
-              {detail}
-            </Meta>
-          )}
-        </div>
-      );
-    }
+    render: (row) => <RowButton onClick={() => onOpen(row)}>{row.event.type}</RowButton>
   },
   ...(showEnvironment
     ? [
         {
           id: "environment",
           header: "Environment",
-          width: 144,
+          width: 136,
           dropFirst: true,
           stack: "hidden" as const,
           text: (row: AuditLog) => environmentOf(row) ?? ""
@@ -277,7 +253,7 @@ const makeColumns = (
   {
     id: "source",
     header: "Source",
-    width: showActor ? 256 : 200,
+    width: showActor ? 256 : 196,
     render: (row) => (
       <Inline gap={8} align="baseline" wrap={false} style={{ minWidth: 0, overflow: "hidden" }}>
         {sourceOf(row)}
@@ -519,8 +495,8 @@ const LogsTable = ({
   const projectType = project?.type ?? projects.find((entry) => entry.id === projectId)?.type;
   const hasSecrets = !projectType || !productsWithoutSecrets.has(projectType);
   const columns = useMemo(
-    () => makeColumns(setOpened, !project, !actorId, hasSecrets, timezone),
-    [project, actorId, hasSecrets, timezone]
+    () => makeColumns(setOpened, !actorId, hasSecrets, timezone),
+    [actorId, hasSecrets, timezone]
   );
   const hasCertificates = !projectType || projectType === ProjectType.CertificateManager;
   // The AI answers inside a project only for Secrets Management, and at the organization level otherwise
@@ -956,7 +932,7 @@ const LogsTable = ({
       getRowId={(row) => row.id}
       rowLabel={(row) => `${row.event.type} by ${actorName(row.actor)}`}
       virtual={!actorId}
-      stackBelow={actorId ? 608 : 864}
+      stackBelow={actorId ? 608 : 868}
       persistentStatus={
         rows.length > 0
           ? `Showing ${rows.length.toLocaleString("en-US")}${canLoadMore ? "+" : ""} events`
