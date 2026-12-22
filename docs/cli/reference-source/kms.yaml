@@ -60,7 +60,7 @@ commands:
       | --- | --- |
       | `auth_required` | You aren't logged in, or the token is invalid or expired |
       | `permission_denied` | Your role in the project, or in the organization for `projects create`, doesn't allow the action. A key passed by its name also needs permission to read it: pass its ID instead, without `--project-id`, to a command that can act without reading the key, as listed under Authentication |
-      | `key_not_found` | The key doesn't exist, you can't access it, or a key ID passed with `--project-id` is in another project |
+      | `key_not_found` | The key doesn't exist, it's in a project you aren't a member of or in another organization than the one you're logged in to, or a key ID passed with `--project-id` is in another project. When the command reads the key and your role can't read it, you get `permission_denied` instead |
       | `project_not_found` | The project doesn't exist, or you can't access it |
       | `project_required` | Listing or creating keys, or naming a key by its name, without `--project-id` or `INFISICAL_KMS_PROJECT_ID`, or `keys delete` by name without `--project-id` |
       | `invalid_project_id` | The project ID in `--project-id` or `INFISICAL_KMS_PROJECT_ID` isn't a project ID. Nothing was sent |
