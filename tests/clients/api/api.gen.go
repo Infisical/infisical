@@ -282,6 +282,7 @@ const (
 	TriggerAdminCronJobParamsJobNameGodaddyOrderPolling                           TriggerAdminCronJobParamsJobName = "godaddy-order-polling"
 	TriggerAdminCronJobParamsJobNameGroupExitCleanupSweep                         TriggerAdminCronJobParamsJobName = "group-exit-cleanup-sweep"
 	TriggerAdminCronJobParamsJobNameHealthAlert                                   TriggerAdminCronJobParamsJobName = "health-alert"
+	TriggerAdminCronJobParamsJobNameHoneyTokenOpenaiPoll                          TriggerAdminCronJobParamsJobName = "honey-token-openai-poll"
 	TriggerAdminCronJobParamsJobNameIacLeaseExpiry                                TriggerAdminCronJobParamsJobName = "iac-lease-expiry"
 	TriggerAdminCronJobParamsJobNameInstanceUpdateCheck                           TriggerAdminCronJobParamsJobName = "instance-update-check"
 	TriggerAdminCronJobParamsJobNameKmsRootKeyCleanup                             TriggerAdminCronJobParamsJobName = "kms-root-key-cleanup"
@@ -14561,15 +14562,25 @@ const (
 	ListGroupUsersParamsFilterNonMembers      ListGroupUsersParamsFilter = "nonMembers"
 )
 
-// Defines values for CreateHoneyTokenJSONBodyConfigManagedBy.
+// Defines values for CreateHoneyTokenJSONBody0ConfigManagedBy.
 const (
-	CreateHoneyTokenJSONBodyConfigManagedByInstance     CreateHoneyTokenJSONBodyConfigManagedBy = "instance"
-	CreateHoneyTokenJSONBodyConfigManagedByOrganization CreateHoneyTokenJSONBodyConfigManagedBy = "organization"
+	CreateHoneyTokenJSONBody0ConfigManagedByInstance     CreateHoneyTokenJSONBody0ConfigManagedBy = "instance"
+	CreateHoneyTokenJSONBody0ConfigManagedByOrganization CreateHoneyTokenJSONBody0ConfigManagedBy = "organization"
 )
 
-// Defines values for CreateHoneyTokenJSONBodyType.
+// Defines values for CreateHoneyTokenJSONBody0Type.
 const (
-	CreateHoneyTokenJSONBodyTypeAws CreateHoneyTokenJSONBodyType = "aws"
+	CreateHoneyTokenJSONBody0TypeAws CreateHoneyTokenJSONBody0Type = "aws"
+)
+
+// Defines values for CreateHoneyTokenJSONBody1ConfigManagedBy.
+const (
+	CreateHoneyTokenJSONBody1ConfigManagedByOrganization CreateHoneyTokenJSONBody1ConfigManagedBy = "organization"
+)
+
+// Defines values for CreateHoneyTokenJSONBody1Type.
+const (
+	CreateHoneyTokenJSONBody1TypeOpenai CreateHoneyTokenJSONBody1Type = "openai"
 )
 
 // Defines values for CreateHoneyToken200JSONResponseBodyHoneyTokenConfigManagedBy.
@@ -52364,25 +52375,61 @@ type ListGroupUsersParamsFilter string
 
 // CreateHoneyTokenJSONBody defines parameters for CreateHoneyToken.
 type CreateHoneyTokenJSONBody struct {
-	// Config Settings that depend on the honey token's type.
-	Config *struct {
-		// ManagedBy Who manages the AWS account that holds the decoy credentials. `instance` uses the AWS account set up for this Infisical instance (Infisical's own account on Infisical Cloud) and needs no organization setup. `organization` uses the AWS account your organization connected in Organization Settings. Defaults to `organization` when creating.
-		ManagedBy *CreateHoneyTokenJSONBodyConfigManagedBy `json:"managedBy,omitempty"`
-	} `json:"config,omitempty"`
-	Description    *string                      `json:"description,omitempty"`
-	Environment    string                       `json:"environment"`
-	Name           string                       `json:"name"`
-	ProjectId      string                       `json:"projectId"`
-	SecretPath     string                       `json:"secretPath"`
-	SecretsMapping map[string]string            `json:"secretsMapping"`
-	Type           CreateHoneyTokenJSONBodyType `json:"type"`
+	union json.RawMessage
 }
 
-// CreateHoneyTokenJSONBodyConfigManagedBy defines parameters for CreateHoneyToken.
-type CreateHoneyTokenJSONBodyConfigManagedBy string
+// CreateHoneyTokenJSONBody0 defines parameters for CreateHoneyToken.
+type CreateHoneyTokenJSONBody0 struct {
+	// Config Settings that depend on the honey token's type.
+	Config *struct {
+		// ManagedBy Who manages the account that holds the decoy credentials. `instance` uses the AWS account set up for this Infisical instance (Infisical's own account on Infisical Cloud) and needs no organization setup; only AWS honey tokens support it. `organization` uses the account your organization connected in Organization Settings. Defaults to `organization` when creating.
+		ManagedBy *CreateHoneyTokenJSONBody0ConfigManagedBy `json:"managedBy,omitempty"`
+	} `json:"config,omitempty"`
+	Description    *string                       `json:"description,omitempty"`
+	Environment    string                        `json:"environment"`
+	Name           string                        `json:"name"`
+	ProjectId      string                        `json:"projectId"`
+	SecretPath     string                        `json:"secretPath"`
+	SecretsMapping map[string]string             `json:"secretsMapping"`
+	Type           CreateHoneyTokenJSONBody0Type `json:"type"`
+}
 
-// CreateHoneyTokenJSONBodyType defines parameters for CreateHoneyToken.
-type CreateHoneyTokenJSONBodyType string
+// CreateHoneyTokenJSONBody0ConfigManagedBy defines parameters for CreateHoneyToken.
+type CreateHoneyTokenJSONBody0ConfigManagedBy string
+
+// CreateHoneyTokenJSONBody0Type defines parameters for CreateHoneyToken.
+type CreateHoneyTokenJSONBody0Type string
+
+// CreateHoneyTokenJSONBody1 defines parameters for CreateHoneyToken.
+type CreateHoneyTokenJSONBody1 struct {
+	// Config Settings that depend on the honey token's type.
+	Config struct {
+		// ConnectionId The ID of the organization-level app connection the honey token's credential is created through. Required for OpenAI honey tokens, which are revoked through the same connection.
+		ConnectionId openapi_types.UUID `json:"connectionId"`
+
+		// ManagedBy Who manages the account that holds the decoy credentials. `instance` uses the AWS account set up for this Infisical instance (Infisical's own account on Infisical Cloud) and needs no organization setup; only AWS honey tokens support it. `organization` uses the account your organization connected in Organization Settings. Defaults to `organization` when creating.
+		ManagedBy *CreateHoneyTokenJSONBody1ConfigManagedBy `json:"managedBy,omitempty"`
+
+		// NewOpenAIProjectName For OpenAI honey tokens, the name of a new OpenAI project to create for the decoy key, instead of openaiProjectId. Infisical creates it with the token and sets every rate limit in it to 0. OpenAI projects can't be deleted, only archived.
+		NewOpenAIProjectName *string `json:"newOpenAIProjectName,omitempty"`
+
+		// OpenaiProjectId The ID of the OpenAI project that holds the decoy key. For OpenAI honey tokens, set this or newOpenAIProjectName. It must be a project another honey token of your organization already uses with the same connection, since a decoy key can read everything in its project. Infisical sets every rate limit in it to 0 so a decoy key cannot run models, and refuses a project that holds API keys honey tokens did not create.
+		OpenaiProjectId *string `json:"openaiProjectId,omitempty"`
+	} `json:"config"`
+	Description    *string                       `json:"description,omitempty"`
+	Environment    string                        `json:"environment"`
+	Name           string                        `json:"name"`
+	ProjectId      string                        `json:"projectId"`
+	SecretPath     string                        `json:"secretPath"`
+	SecretsMapping map[string]string             `json:"secretsMapping"`
+	Type           CreateHoneyTokenJSONBody1Type `json:"type"`
+}
+
+// CreateHoneyTokenJSONBody1ConfigManagedBy defines parameters for CreateHoneyToken.
+type CreateHoneyTokenJSONBody1ConfigManagedBy string
+
+// CreateHoneyTokenJSONBody1Type defines parameters for CreateHoneyToken.
+type CreateHoneyTokenJSONBody1Type string
 
 // CreateHoneyToken200JSONResponseBodyHoneyTokenConfigManagedBy defines parameters for CreateHoneyToken.
 type CreateHoneyToken200JSONResponseBodyHoneyTokenConfigManagedBy string
@@ -68116,1544 +68163,1544 @@ type PostScepOperationParams struct {
 }
 
 // CreateAccessApprovalPolicyJSONRequestBody defines body for CreateAccessApprovalPolicy for application/json ContentType.
-type CreateAccessApprovalPolicyJSONRequestBody CreateAccessApprovalPolicyJSONBody
+type CreateAccessApprovalPolicyJSONRequestBody = CreateAccessApprovalPolicyJSONBody
 
 // UpdateAccessApprovalPolicyJSONRequestBody defines body for UpdateAccessApprovalPolicy for application/json ContentType.
-type UpdateAccessApprovalPolicyJSONRequestBody UpdateAccessApprovalPolicyJSONBody
+type UpdateAccessApprovalPolicyJSONRequestBody = UpdateAccessApprovalPolicyJSONBody
 
 // CreateAccessApprovalRequestJSONRequestBody defines body for CreateAccessApprovalRequest for application/json ContentType.
-type CreateAccessApprovalRequestJSONRequestBody CreateAccessApprovalRequestJSONBody
+type CreateAccessApprovalRequestJSONRequestBody = CreateAccessApprovalRequestJSONBody
 
 // UpdateAccessApprovalRequestJSONRequestBody defines body for UpdateAccessApprovalRequest for application/json ContentType.
-type UpdateAccessApprovalRequestJSONRequestBody UpdateAccessApprovalRequestJSONBody
+type UpdateAccessApprovalRequestJSONRequestBody = UpdateAccessApprovalRequestJSONBody
 
 // ReviewAccessApprovalRequestJSONRequestBody defines body for ReviewAccessApprovalRequest for application/json ContentType.
-type ReviewAccessApprovalRequestJSONRequestBody ReviewAccessApprovalRequestJSONBody
+type ReviewAccessApprovalRequestJSONRequestBody = ReviewAccessApprovalRequestJSONBody
 
 // SendAccountRecoveryEmailJSONRequestBody defines body for SendAccountRecoveryEmail for application/json ContentType.
-type SendAccountRecoveryEmailJSONRequestBody SendAccountRecoveryEmailJSONBody
+type SendAccountRecoveryEmailJSONRequestBody = SendAccountRecoveryEmailJSONBody
 
 // VerifyAccountRecoveryEmailJSONRequestBody defines body for VerifyAccountRecoveryEmail for application/json ContentType.
-type VerifyAccountRecoveryEmailJSONRequestBody VerifyAccountRecoveryEmailJSONBody
+type VerifyAccountRecoveryEmailJSONRequestBody = VerifyAccountRecoveryEmailJSONBody
 
 // CreateIdentityProjectPermanentPrivilegeV1JSONRequestBody defines body for CreateIdentityProjectPermanentPrivilegeV1 for application/json ContentType.
-type CreateIdentityProjectPermanentPrivilegeV1JSONRequestBody CreateIdentityProjectPermanentPrivilegeV1JSONBody
+type CreateIdentityProjectPermanentPrivilegeV1JSONRequestBody = CreateIdentityProjectPermanentPrivilegeV1JSONBody
 
 // AdminBootstrapJSONRequestBody defines body for AdminBootstrap for application/json ContentType.
-type AdminBootstrapJSONRequestBody AdminBootstrapJSONBody
+type AdminBootstrapJSONRequestBody = AdminBootstrapJSONBody
 
 // UpdateAdminConfigJSONRequestBody defines body for UpdateAdminConfig for application/json ContentType.
-type UpdateAdminConfigJSONRequestBody UpdateAdminConfigJSONBody
+type UpdateAdminConfigJSONRequestBody = UpdateAdminConfigJSONBody
 
 // CreateAgentVaultProxyJSONRequestBody defines body for CreateAgentVaultProxy for application/json ContentType.
-type CreateAgentVaultProxyJSONRequestBody CreateAgentVaultProxyJSONBody
+type CreateAgentVaultProxyJSONRequestBody = CreateAgentVaultProxyJSONBody
 
 // CreateAlertJSONRequestBody defines body for CreateAlert for application/json ContentType.
-type CreateAlertJSONRequestBody CreateAlertJSONBody
+type CreateAlertJSONRequestBody = CreateAlertJSONBody
 
 // TestAlertChannelJSONRequestBody defines body for TestAlertChannel for application/json ContentType.
-type TestAlertChannelJSONRequestBody TestAlertChannelJSONBody
+type TestAlertChannelJSONRequestBody = TestAlertChannelJSONBody
 
 // UpdateAlertJSONRequestBody defines body for UpdateAlert for application/json ContentType.
-type UpdateAlertJSONRequestBody UpdateAlertJSONBody
+type UpdateAlertJSONRequestBody = UpdateAlertJSONBody
 
 // CreateAnthropicAppConnectionJSONRequestBody defines body for CreateAnthropicAppConnection for application/json ContentType.
-type CreateAnthropicAppConnectionJSONRequestBody CreateAnthropicAppConnectionJSONBody
+type CreateAnthropicAppConnectionJSONRequestBody = CreateAnthropicAppConnectionJSONBody
 
 // CreateAwsAppConnectionJSONRequestBody defines body for CreateAwsAppConnection for application/json ContentType.
-type CreateAwsAppConnectionJSONRequestBody CreateAwsAppConnectionJSONBody
+type CreateAwsAppConnectionJSONRequestBody = CreateAwsAppConnectionJSONBody
 
 // CreateAzureAdcsAppConnectionJSONRequestBody defines body for CreateAzureAdcsAppConnection for application/json ContentType.
-type CreateAzureAdcsAppConnectionJSONRequestBody CreateAzureAdcsAppConnectionJSONBody
+type CreateAzureAdcsAppConnectionJSONRequestBody = CreateAzureAdcsAppConnectionJSONBody
 
 // CreateAzureDnsAppConnectionJSONRequestBody defines body for CreateAzureDnsAppConnection for application/json ContentType.
-type CreateAzureDnsAppConnectionJSONRequestBody CreateAzureDnsAppConnectionJSONBody
+type CreateAzureDnsAppConnectionJSONRequestBody = CreateAzureDnsAppConnectionJSONBody
 
 // CreateAzureKeyVaultAppConnectionJSONRequestBody defines body for CreateAzureKeyVaultAppConnection for application/json ContentType.
-type CreateAzureKeyVaultAppConnectionJSONRequestBody CreateAzureKeyVaultAppConnectionJSONBody
+type CreateAzureKeyVaultAppConnectionJSONRequestBody = CreateAzureKeyVaultAppConnectionJSONBody
 
 // UpdateAzureKeyVaultAppConnectionJSONRequestBody defines body for UpdateAzureKeyVaultAppConnection for application/json ContentType.
-type UpdateAzureKeyVaultAppConnectionJSONRequestBody UpdateAzureKeyVaultAppConnectionJSONBody
+type UpdateAzureKeyVaultAppConnectionJSONRequestBody = UpdateAzureKeyVaultAppConnectionJSONBody
 
 // CreateBuildkiteAppConnectionJSONRequestBody defines body for CreateBuildkiteAppConnection for application/json ContentType.
-type CreateBuildkiteAppConnectionJSONRequestBody CreateBuildkiteAppConnectionJSONBody
+type CreateBuildkiteAppConnectionJSONRequestBody = CreateBuildkiteAppConnectionJSONBody
 
 // CreateChefAppConnectionJSONRequestBody defines body for CreateChefAppConnection for application/json ContentType.
-type CreateChefAppConnectionJSONRequestBody CreateChefAppConnectionJSONBody
+type CreateChefAppConnectionJSONRequestBody = CreateChefAppConnectionJSONBody
 
 // CreateCloudflareAppConnectionJSONRequestBody defines body for CreateCloudflareAppConnection for application/json ContentType.
-type CreateCloudflareAppConnectionJSONRequestBody CreateCloudflareAppConnectionJSONBody
+type CreateCloudflareAppConnectionJSONRequestBody = CreateCloudflareAppConnectionJSONBody
 
 // CreateDigicertAppConnectionJSONRequestBody defines body for CreateDigicertAppConnection for application/json ContentType.
-type CreateDigicertAppConnectionJSONRequestBody CreateDigicertAppConnectionJSONBody
+type CreateDigicertAppConnectionJSONRequestBody = CreateDigicertAppConnectionJSONBody
 
 // UpdateDigicertAppConnectionJSONRequestBody defines body for UpdateDigicertAppConnection for application/json ContentType.
-type UpdateDigicertAppConnectionJSONRequestBody UpdateDigicertAppConnectionJSONBody
+type UpdateDigicertAppConnectionJSONRequestBody = UpdateDigicertAppConnectionJSONBody
 
 // CreateDnsMadeEasyAppConnectionJSONRequestBody defines body for CreateDnsMadeEasyAppConnection for application/json ContentType.
-type CreateDnsMadeEasyAppConnectionJSONRequestBody CreateDnsMadeEasyAppConnectionJSONBody
+type CreateDnsMadeEasyAppConnectionJSONRequestBody = CreateDnsMadeEasyAppConnectionJSONBody
 
 // CreateF5BigIpAppConnectionJSONRequestBody defines body for CreateF5BigIpAppConnection for application/json ContentType.
-type CreateF5BigIpAppConnectionJSONRequestBody CreateF5BigIpAppConnectionJSONBody
+type CreateF5BigIpAppConnectionJSONRequestBody = CreateF5BigIpAppConnectionJSONBody
 
 // CreateGcpAppConnectionJSONRequestBody defines body for CreateGcpAppConnection for application/json ContentType.
-type CreateGcpAppConnectionJSONRequestBody CreateGcpAppConnectionJSONBody
+type CreateGcpAppConnectionJSONRequestBody = CreateGcpAppConnectionJSONBody
 
 // UpdateGcpAppConnectionJSONRequestBody defines body for UpdateGcpAppConnection for application/json ContentType.
-type UpdateGcpAppConnectionJSONRequestBody UpdateGcpAppConnectionJSONBody
+type UpdateGcpAppConnectionJSONRequestBody = UpdateGcpAppConnectionJSONBody
 
 // CreateGitHubAppConnectionJSONRequestBody defines body for CreateGitHubAppConnection for application/json ContentType.
-type CreateGitHubAppConnectionJSONRequestBody CreateGitHubAppConnectionJSONBody
+type CreateGitHubAppConnectionJSONRequestBody = CreateGitHubAppConnectionJSONBody
 
 // CreateGitHubIacAppConnectionJSONRequestBody defines body for CreateGitHubIacAppConnection for application/json ContentType.
-type CreateGitHubIacAppConnectionJSONRequestBody CreateGitHubIacAppConnectionJSONBody
+type CreateGitHubIacAppConnectionJSONRequestBody = CreateGitHubIacAppConnectionJSONBody
 
 // CreateGodaddyAppConnectionJSONRequestBody defines body for CreateGodaddyAppConnection for application/json ContentType.
-type CreateGodaddyAppConnectionJSONRequestBody CreateGodaddyAppConnectionJSONBody
+type CreateGodaddyAppConnectionJSONRequestBody = CreateGodaddyAppConnectionJSONBody
 
 // CreateImpervaAppConnectionJSONRequestBody defines body for CreateImpervaAppConnection for application/json ContentType.
-type CreateImpervaAppConnectionJSONRequestBody CreateImpervaAppConnectionJSONBody
+type CreateImpervaAppConnectionJSONRequestBody = CreateImpervaAppConnectionJSONBody
 
 // CreateIncidentIoAppConnectionJSONRequestBody defines body for CreateIncidentIoAppConnection for application/json ContentType.
-type CreateIncidentIoAppConnectionJSONRequestBody CreateIncidentIoAppConnectionJSONBody
+type CreateIncidentIoAppConnectionJSONRequestBody = CreateIncidentIoAppConnectionJSONBody
 
 // CreateJiraAppConnectionJSONRequestBody defines body for CreateJiraAppConnection for application/json ContentType.
-type CreateJiraAppConnectionJSONRequestBody CreateJiraAppConnectionJSONBody
+type CreateJiraAppConnectionJSONRequestBody = CreateJiraAppConnectionJSONBody
 
 // CreateKempLoadmasterAppConnectionJSONRequestBody defines body for CreateKempLoadmasterAppConnection for application/json ContentType.
-type CreateKempLoadmasterAppConnectionJSONRequestBody CreateKempLoadmasterAppConnectionJSONBody
+type CreateKempLoadmasterAppConnectionJSONRequestBody = CreateKempLoadmasterAppConnectionJSONBody
 
 // CreateNetscalerAppConnectionJSONRequestBody defines body for CreateNetscalerAppConnection for application/json ContentType.
-type CreateNetscalerAppConnectionJSONRequestBody CreateNetscalerAppConnectionJSONBody
+type CreateNetscalerAppConnectionJSONRequestBody = CreateNetscalerAppConnectionJSONBody
 
 // CreateNutanixPrismCentralAppConnectionJSONRequestBody defines body for CreateNutanixPrismCentralAppConnection for application/json ContentType.
-type CreateNutanixPrismCentralAppConnectionJSONRequestBody CreateNutanixPrismCentralAppConnectionJSONBody
+type CreateNutanixPrismCentralAppConnectionJSONRequestBody = CreateNutanixPrismCentralAppConnectionJSONBody
 
 // CreatePaloAltoNetworksAppConnectionJSONRequestBody defines body for CreatePaloAltoNetworksAppConnection for application/json ContentType.
-type CreatePaloAltoNetworksAppConnectionJSONRequestBody CreatePaloAltoNetworksAppConnectionJSONBody
+type CreatePaloAltoNetworksAppConnectionJSONRequestBody = CreatePaloAltoNetworksAppConnectionJSONBody
 
 // CreatePostgresAppConnectionJSONRequestBody defines body for CreatePostgresAppConnection for application/json ContentType.
-type CreatePostgresAppConnectionJSONRequestBody CreatePostgresAppConnectionJSONBody
+type CreatePostgresAppConnectionJSONRequestBody = CreatePostgresAppConnectionJSONBody
 
 // UpdatePostgresAppConnectionJSONRequestBody defines body for UpdatePostgresAppConnection for application/json ContentType.
-type UpdatePostgresAppConnectionJSONRequestBody UpdatePostgresAppConnectionJSONBody
+type UpdatePostgresAppConnectionJSONRequestBody = UpdatePostgresAppConnectionJSONBody
 
 // CreatePowerdnsAppConnectionJSONRequestBody defines body for CreatePowerdnsAppConnection for application/json ContentType.
-type CreatePowerdnsAppConnectionJSONRequestBody CreatePowerdnsAppConnectionJSONBody
+type CreatePowerdnsAppConnectionJSONRequestBody = CreatePowerdnsAppConnectionJSONBody
 
 // CreateServiceNowAppConnectionJSONRequestBody defines body for CreateServiceNowAppConnection for application/json ContentType.
-type CreateServiceNowAppConnectionJSONRequestBody CreateServiceNowAppConnectionJSONBody
+type CreateServiceNowAppConnectionJSONRequestBody = CreateServiceNowAppConnectionJSONBody
 
 // CreateSshAppConnectionJSONRequestBody defines body for CreateSshAppConnection for application/json ContentType.
-type CreateSshAppConnectionJSONRequestBody CreateSshAppConnectionJSONBody
+type CreateSshAppConnectionJSONRequestBody = CreateSshAppConnectionJSONBody
 
 // CreateUltradnsAppConnectionJSONRequestBody defines body for CreateUltradnsAppConnection for application/json ContentType.
-type CreateUltradnsAppConnectionJSONRequestBody CreateUltradnsAppConnectionJSONBody
+type CreateUltradnsAppConnectionJSONRequestBody = CreateUltradnsAppConnectionJSONBody
 
 // CreateVenafiAppConnectionJSONRequestBody defines body for CreateVenafiAppConnection for application/json ContentType.
-type CreateVenafiAppConnectionJSONRequestBody CreateVenafiAppConnectionJSONBody
+type CreateVenafiAppConnectionJSONRequestBody = CreateVenafiAppConnectionJSONBody
 
 // CreateVenafiTppAppConnectionJSONRequestBody defines body for CreateVenafiTppAppConnection for application/json ContentType.
-type CreateVenafiTppAppConnectionJSONRequestBody CreateVenafiTppAppConnectionJSONBody
+type CreateVenafiTppAppConnectionJSONRequestBody = CreateVenafiTppAppConnectionJSONBody
 
 // CreateVercelAppConnectionJSONRequestBody defines body for CreateVercelAppConnection for application/json ContentType.
-type CreateVercelAppConnectionJSONRequestBody CreateVercelAppConnectionJSONBody
+type CreateVercelAppConnectionJSONRequestBody = CreateVercelAppConnectionJSONBody
 
 // ApproveCertCodeSigningApprovalRequestJSONRequestBody defines body for ApproveCertCodeSigningApprovalRequest for application/json ContentType.
-type ApproveCertCodeSigningApprovalRequestJSONRequestBody ApproveCertCodeSigningApprovalRequestJSONBody
+type ApproveCertCodeSigningApprovalRequestJSONRequestBody = ApproveCertCodeSigningApprovalRequestJSONBody
 
 // CreateCertRequestApprovalPolicyJSONRequestBody defines body for CreateCertRequestApprovalPolicy for application/json ContentType.
-type CreateCertRequestApprovalPolicyJSONRequestBody CreateCertRequestApprovalPolicyJSONBody
+type CreateCertRequestApprovalPolicyJSONRequestBody = CreateCertRequestApprovalPolicyJSONBody
 
 // ApproveCertRequestApprovalRequestJSONRequestBody defines body for ApproveCertRequestApprovalRequest for application/json ContentType.
-type ApproveCertRequestApprovalRequestJSONRequestBody ApproveCertRequestApprovalRequestJSONBody
+type ApproveCertRequestApprovalRequestJSONRequestBody = ApproveCertRequestApprovalRequestJSONBody
 
 // BreakGlassCertRequestApprovalRequestJSONRequestBody defines body for BreakGlassCertRequestApprovalRequest for application/json ContentType.
-type BreakGlassCertRequestApprovalRequestJSONRequestBody BreakGlassCertRequestApprovalRequestJSONBody
+type BreakGlassCertRequestApprovalRequestJSONRequestBody = BreakGlassCertRequestApprovalRequestJSONBody
 
 // RejectCertRequestApprovalRequestJSONRequestBody defines body for RejectCertRequestApprovalRequest for application/json ContentType.
-type RejectCertRequestApprovalRequestJSONRequestBody RejectCertRequestApprovalRequestJSONBody
+type RejectCertRequestApprovalRequestJSONRequestBody = RejectCertRequestApprovalRequestJSONBody
 
 // UpdateCertRequestApprovalPolicyJSONRequestBody defines body for UpdateCertRequestApprovalPolicy for application/json ContentType.
-type UpdateCertRequestApprovalPolicyJSONRequestBody UpdateCertRequestApprovalPolicyJSONBody
+type UpdateCertRequestApprovalPolicyJSONRequestBody = UpdateCertRequestApprovalPolicyJSONBody
 
 // CreatePamAccessApprovalPolicyJSONRequestBody defines body for CreatePamAccessApprovalPolicy for application/json ContentType.
-type CreatePamAccessApprovalPolicyJSONRequestBody CreatePamAccessApprovalPolicyJSONBody
+type CreatePamAccessApprovalPolicyJSONRequestBody = CreatePamAccessApprovalPolicyJSONBody
 
 // CheckPamAccessPolicyMatchJSONRequestBody defines body for CheckPamAccessPolicyMatch for application/json ContentType.
-type CheckPamAccessPolicyMatchJSONRequestBody CheckPamAccessPolicyMatchJSONBody
+type CheckPamAccessPolicyMatchJSONRequestBody = CheckPamAccessPolicyMatchJSONBody
 
 // RevokePamAccessApprovalGrantJSONRequestBody defines body for RevokePamAccessApprovalGrant for application/json ContentType.
-type RevokePamAccessApprovalGrantJSONRequestBody RevokePamAccessApprovalGrantJSONBody
+type RevokePamAccessApprovalGrantJSONRequestBody = RevokePamAccessApprovalGrantJSONBody
 
 // CreatePamAccessApprovalRequestJSONRequestBody defines body for CreatePamAccessApprovalRequest for application/json ContentType.
-type CreatePamAccessApprovalRequestJSONRequestBody CreatePamAccessApprovalRequestJSONBody
+type CreatePamAccessApprovalRequestJSONRequestBody = CreatePamAccessApprovalRequestJSONBody
 
 // ApprovePamAccessApprovalRequestJSONRequestBody defines body for ApprovePamAccessApprovalRequest for application/json ContentType.
-type ApprovePamAccessApprovalRequestJSONRequestBody ApprovePamAccessApprovalRequestJSONBody
+type ApprovePamAccessApprovalRequestJSONRequestBody = ApprovePamAccessApprovalRequestJSONBody
 
 // BreakGlassPamAccessApprovalRequestJSONRequestBody defines body for BreakGlassPamAccessApprovalRequest for application/json ContentType.
-type BreakGlassPamAccessApprovalRequestJSONRequestBody BreakGlassPamAccessApprovalRequestJSONBody
+type BreakGlassPamAccessApprovalRequestJSONRequestBody = BreakGlassPamAccessApprovalRequestJSONBody
 
 // RejectPamAccessApprovalRequestJSONRequestBody defines body for RejectPamAccessApprovalRequest for application/json ContentType.
-type RejectPamAccessApprovalRequestJSONRequestBody RejectPamAccessApprovalRequestJSONBody
+type RejectPamAccessApprovalRequestJSONRequestBody = RejectPamAccessApprovalRequestJSONBody
 
 // UpdatePamAccessApprovalPolicyJSONRequestBody defines body for UpdatePamAccessApprovalPolicy for application/json ContentType.
-type UpdatePamAccessApprovalPolicyJSONRequestBody UpdatePamAccessApprovalPolicyJSONBody
+type UpdatePamAccessApprovalPolicyJSONRequestBody = UpdatePamAccessApprovalPolicyJSONBody
 
 // CreateAzureAuditLogStreamJSONRequestBody defines body for CreateAzureAuditLogStream for application/json ContentType.
-type CreateAzureAuditLogStreamJSONRequestBody CreateAzureAuditLogStreamJSONBody
+type CreateAzureAuditLogStreamJSONRequestBody = CreateAzureAuditLogStreamJSONBody
 
 // CreateCriblAuditLogStreamJSONRequestBody defines body for CreateCriblAuditLogStream for application/json ContentType.
-type CreateCriblAuditLogStreamJSONRequestBody CreateCriblAuditLogStreamJSONBody
+type CreateCriblAuditLogStreamJSONRequestBody = CreateCriblAuditLogStreamJSONBody
 
 // CreateCustomAuditLogStreamJSONRequestBody defines body for CreateCustomAuditLogStream for application/json ContentType.
-type CreateCustomAuditLogStreamJSONRequestBody CreateCustomAuditLogStreamJSONBody
+type CreateCustomAuditLogStreamJSONRequestBody = CreateCustomAuditLogStreamJSONBody
 
 // UpdateCustomAuditLogStreamJSONRequestBody defines body for UpdateCustomAuditLogStream for application/json ContentType.
-type UpdateCustomAuditLogStreamJSONRequestBody UpdateCustomAuditLogStreamJSONBody
+type UpdateCustomAuditLogStreamJSONRequestBody = UpdateCustomAuditLogStreamJSONBody
 
 // CreateDatadogAuditLogStreamJSONRequestBody defines body for CreateDatadogAuditLogStream for application/json ContentType.
-type CreateDatadogAuditLogStreamJSONRequestBody CreateDatadogAuditLogStreamJSONBody
+type CreateDatadogAuditLogStreamJSONRequestBody = CreateDatadogAuditLogStreamJSONBody
 
 // CreateSplunkAuditLogStreamJSONRequestBody defines body for CreateSplunkAuditLogStream for application/json ContentType.
-type CreateSplunkAuditLogStreamJSONRequestBody CreateSplunkAuditLogStreamJSONBody
+type CreateSplunkAuditLogStreamJSONRequestBody = CreateSplunkAuditLogStreamJSONBody
 
 // CreateSumoLogicAuditLogStreamJSONRequestBody defines body for CreateSumoLogicAuditLogStream for application/json ContentType.
-type CreateSumoLogicAuditLogStreamJSONRequestBody CreateSumoLogicAuditLogStreamJSONBody
+type CreateSumoLogicAuditLogStreamJSONRequestBody = CreateSumoLogicAuditLogStreamJSONBody
 
 // AttachAlicloudAuthJSONRequestBody defines body for AttachAlicloudAuth for application/json ContentType.
-type AttachAlicloudAuthJSONRequestBody AttachAlicloudAuthJSONBody
+type AttachAlicloudAuthJSONRequestBody = AttachAlicloudAuthJSONBody
 
 // LoginWithAlicloudAuthJSONRequestBody defines body for LoginWithAlicloudAuth for application/json ContentType.
-type LoginWithAlicloudAuthJSONRequestBody LoginWithAlicloudAuthJSONBody
+type LoginWithAlicloudAuthJSONRequestBody = LoginWithAlicloudAuthJSONBody
 
 // AttachAwsAuthJSONRequestBody defines body for AttachAwsAuth for application/json ContentType.
-type AttachAwsAuthJSONRequestBody AttachAwsAuthJSONBody
+type AttachAwsAuthJSONRequestBody = AttachAwsAuthJSONBody
 
 // LoginWithAwsAuthJSONRequestBody defines body for LoginWithAwsAuth for application/json ContentType.
-type LoginWithAwsAuthJSONRequestBody LoginWithAwsAuthJSONBody
+type LoginWithAwsAuthJSONRequestBody = LoginWithAwsAuthJSONBody
 
 // AttachAzureAuthJSONRequestBody defines body for AttachAzureAuth for application/json ContentType.
-type AttachAzureAuthJSONRequestBody AttachAzureAuthJSONBody
+type AttachAzureAuthJSONRequestBody = AttachAzureAuthJSONBody
 
 // LoginWithAzureAuthJSONRequestBody defines body for LoginWithAzureAuth for application/json ContentType.
-type LoginWithAzureAuthJSONRequestBody LoginWithAzureAuthJSONBody
+type LoginWithAzureAuthJSONRequestBody = LoginWithAzureAuthJSONBody
 
 // AttachGcpAuthJSONRequestBody defines body for AttachGcpAuth for application/json ContentType.
-type AttachGcpAuthJSONRequestBody AttachGcpAuthJSONBody
+type AttachGcpAuthJSONRequestBody = AttachGcpAuthJSONBody
 
 // LoginWithGcpAuthJSONRequestBody defines body for LoginWithGcpAuth for application/json ContentType.
-type LoginWithGcpAuthJSONRequestBody LoginWithGcpAuthJSONBody
+type LoginWithGcpAuthJSONRequestBody = LoginWithGcpAuthJSONBody
 
 // UpdateJwtAuthJSONRequestBody defines body for UpdateJwtAuth for application/json ContentType.
-type UpdateJwtAuthJSONRequestBody UpdateJwtAuthJSONBody
+type UpdateJwtAuthJSONRequestBody = UpdateJwtAuthJSONBody
 
 // AttachJwtAuthJSONRequestBody defines body for AttachJwtAuth for application/json ContentType.
-type AttachJwtAuthJSONRequestBody AttachJwtAuthJSONBody
+type AttachJwtAuthJSONRequestBody = AttachJwtAuthJSONBody
 
 // LoginWithJwtAuthJSONRequestBody defines body for LoginWithJwtAuth for application/json ContentType.
-type LoginWithJwtAuthJSONRequestBody LoginWithJwtAuthJSONBody
+type LoginWithJwtAuthJSONRequestBody = LoginWithJwtAuthJSONBody
 
 // AttachKubernetesAuthJSONRequestBody defines body for AttachKubernetesAuth for application/json ContentType.
-type AttachKubernetesAuthJSONRequestBody AttachKubernetesAuthJSONBody
+type AttachKubernetesAuthJSONRequestBody = AttachKubernetesAuthJSONBody
 
 // LoginWithKubernetesAuthJSONRequestBody defines body for LoginWithKubernetesAuth for application/json ContentType.
-type LoginWithKubernetesAuthJSONRequestBody LoginWithKubernetesAuthJSONBody
+type LoginWithKubernetesAuthJSONRequestBody = LoginWithKubernetesAuthJSONBody
 
 // AttachLdapAuthJSONRequestBody defines body for AttachLdapAuth for application/json ContentType.
-type AttachLdapAuthJSONRequestBody AttachLdapAuthJSONBody
+type AttachLdapAuthJSONRequestBody = AttachLdapAuthJSONBody
 
 // LoginWithLdapAuthJSONRequestBody defines body for LoginWithLdapAuth for application/json ContentType.
-type LoginWithLdapAuthJSONRequestBody LoginWithLdapAuthJSONBody
+type LoginWithLdapAuthJSONRequestBody = LoginWithLdapAuthJSONBody
 
 // AttachOciAuthJSONRequestBody defines body for AttachOciAuth for application/json ContentType.
-type AttachOciAuthJSONRequestBody AttachOciAuthJSONBody
+type AttachOciAuthJSONRequestBody = AttachOciAuthJSONBody
 
 // LoginWithOciAuthJSONRequestBody defines body for LoginWithOciAuth for application/json ContentType.
-type LoginWithOciAuthJSONRequestBody LoginWithOciAuthJSONBody
+type LoginWithOciAuthJSONRequestBody = LoginWithOciAuthJSONBody
 
 // AttachOidcAuthJSONRequestBody defines body for AttachOidcAuth for application/json ContentType.
-type AttachOidcAuthJSONRequestBody AttachOidcAuthJSONBody
+type AttachOidcAuthJSONRequestBody = AttachOidcAuthJSONBody
 
 // LoginWithOidcAuthJSONRequestBody defines body for LoginWithOidcAuth for application/json ContentType.
-type LoginWithOidcAuthJSONRequestBody LoginWithOidcAuthJSONBody
+type LoginWithOidcAuthJSONRequestBody = LoginWithOidcAuthJSONBody
 
 // AttachSpiffeAuthJSONRequestBody defines body for AttachSpiffeAuth for application/json ContentType.
-type AttachSpiffeAuthJSONRequestBody AttachSpiffeAuthJSONBody
+type AttachSpiffeAuthJSONRequestBody = AttachSpiffeAuthJSONBody
 
 // LoginWithSpiffeAuthJSONRequestBody defines body for LoginWithSpiffeAuth for application/json ContentType.
-type LoginWithSpiffeAuthJSONRequestBody LoginWithSpiffeAuthJSONBody
+type LoginWithSpiffeAuthJSONRequestBody = LoginWithSpiffeAuthJSONBody
 
 // AttachTlsCertAuthJSONRequestBody defines body for AttachTlsCertAuth for application/json ContentType.
-type AttachTlsCertAuthJSONRequestBody AttachTlsCertAuthJSONBody
+type AttachTlsCertAuthJSONRequestBody = AttachTlsCertAuthJSONBody
 
 // LoginWithTlsCertAuthJSONRequestBody defines body for LoginWithTlsCertAuth for application/json ContentType.
-type LoginWithTlsCertAuthJSONRequestBody LoginWithTlsCertAuthJSONBody
+type LoginWithTlsCertAuthJSONRequestBody = LoginWithTlsCertAuthJSONBody
 
 // UpdateTokenAuthJSONRequestBody defines body for UpdateTokenAuth for application/json ContentType.
-type UpdateTokenAuthJSONRequestBody UpdateTokenAuthJSONBody
+type UpdateTokenAuthJSONRequestBody = UpdateTokenAuthJSONBody
 
 // AttachTokenAuthJSONRequestBody defines body for AttachTokenAuth for application/json ContentType.
-type AttachTokenAuthJSONRequestBody AttachTokenAuthJSONBody
+type AttachTokenAuthJSONRequestBody = AttachTokenAuthJSONBody
 
 // CreateTokenAuthTokenJSONRequestBody defines body for CreateTokenAuthToken for application/json ContentType.
-type CreateTokenAuthTokenJSONRequestBody CreateTokenAuthTokenJSONBody
+type CreateTokenAuthTokenJSONRequestBody = CreateTokenAuthTokenJSONBody
 
 // RenewIdentityAccessTokenJSONRequestBody defines body for RenewIdentityAccessToken for application/json ContentType.
-type RenewIdentityAccessTokenJSONRequestBody RenewIdentityAccessTokenJSONBody
+type RenewIdentityAccessTokenJSONRequestBody = RenewIdentityAccessTokenJSONBody
 
 // RevokeIdentityAccessTokenJSONRequestBody defines body for RevokeIdentityAccessToken for application/json ContentType.
-type RevokeIdentityAccessTokenJSONRequestBody RevokeIdentityAccessTokenJSONBody
+type RevokeIdentityAccessTokenJSONRequestBody = RevokeIdentityAccessTokenJSONBody
 
 // UpdateUniversalAuthJSONRequestBody defines body for UpdateUniversalAuth for application/json ContentType.
-type UpdateUniversalAuthJSONRequestBody UpdateUniversalAuthJSONBody
+type UpdateUniversalAuthJSONRequestBody = UpdateUniversalAuthJSONBody
 
 // AttachUniversalAuthJSONRequestBody defines body for AttachUniversalAuth for application/json ContentType.
-type AttachUniversalAuthJSONRequestBody AttachUniversalAuthJSONBody
+type AttachUniversalAuthJSONRequestBody = AttachUniversalAuthJSONBody
 
 // CreateUniversalAuthClientSecretJSONRequestBody defines body for CreateUniversalAuthClientSecret for application/json ContentType.
-type CreateUniversalAuthClientSecretJSONRequestBody CreateUniversalAuthClientSecretJSONBody
+type CreateUniversalAuthClientSecretJSONRequestBody = CreateUniversalAuthClientSecretJSONBody
 
 // LoginWithUniversalAuthJSONRequestBody defines body for LoginWithUniversalAuth for application/json ContentType.
-type LoginWithUniversalAuthJSONRequestBody LoginWithUniversalAuthJSONBody
+type LoginWithUniversalAuthJSONRequestBody = LoginWithUniversalAuthJSONBody
 
 // UpdateCertManagerGroupJSONRequestBody defines body for UpdateCertManagerGroup for application/json ContentType.
-type UpdateCertManagerGroupJSONRequestBody UpdateCertManagerGroupJSONBody
+type UpdateCertManagerGroupJSONRequestBody = UpdateCertManagerGroupJSONBody
 
 // AddCertManagerGroupJSONRequestBody defines body for AddCertManagerGroup for application/json ContentType.
-type AddCertManagerGroupJSONRequestBody AddCertManagerGroupJSONBody
+type AddCertManagerGroupJSONRequestBody = AddCertManagerGroupJSONBody
 
 // UpdateCertManagerIdentityJSONRequestBody defines body for UpdateCertManagerIdentity for application/json ContentType.
-type UpdateCertManagerIdentityJSONRequestBody UpdateCertManagerIdentityJSONBody
+type UpdateCertManagerIdentityJSONRequestBody = UpdateCertManagerIdentityJSONBody
 
 // AddCertManagerIdentityJSONRequestBody defines body for AddCertManagerIdentity for application/json ContentType.
-type AddCertManagerIdentityJSONRequestBody AddCertManagerIdentityJSONBody
+type AddCertManagerIdentityJSONRequestBody = AddCertManagerIdentityJSONBody
 
 // InviteCertManagerUsersJSONRequestBody defines body for InviteCertManagerUsers for application/json ContentType.
-type InviteCertManagerUsersJSONRequestBody InviteCertManagerUsersJSONBody
+type InviteCertManagerUsersJSONRequestBody = InviteCertManagerUsersJSONBody
 
 // UpdateCertManagerUserJSONRequestBody defines body for UpdateCertManagerUser for application/json ContentType.
-type UpdateCertManagerUserJSONRequestBody UpdateCertManagerUserJSONBody
+type UpdateCertManagerUserJSONRequestBody = UpdateCertManagerUserJSONBody
 
 // CreateAcmeApplicationAccountJSONRequestBody defines body for CreateAcmeApplicationAccount for application/json ContentType.
-type CreateAcmeApplicationAccountJSONRequestBody CreateAcmeApplicationAccountJSONBody
+type CreateAcmeApplicationAccountJSONRequestBody = CreateAcmeApplicationAccountJSONBody
 
 // ListAcmeOrdersJSONRequestBody defines body for ListAcmeOrders for application/json ContentType.
-type ListAcmeOrdersJSONRequestBody ListAcmeOrdersJSONBody
+type ListAcmeOrdersJSONRequestBody = ListAcmeOrdersJSONBody
 
 // GetAcmeAuthorizationJSONRequestBody defines body for GetAcmeAuthorization for application/json ContentType.
-type GetAcmeAuthorizationJSONRequestBody GetAcmeAuthorizationJSONBody
+type GetAcmeAuthorizationJSONRequestBody = GetAcmeAuthorizationJSONBody
 
 // RespondToAcmeChallengeJSONRequestBody defines body for RespondToAcmeChallenge for application/json ContentType.
-type RespondToAcmeChallengeJSONRequestBody RespondToAcmeChallengeJSONBody
+type RespondToAcmeChallengeJSONRequestBody = RespondToAcmeChallengeJSONBody
 
 // CreateAcmeOrderJSONRequestBody defines body for CreateAcmeOrder for application/json ContentType.
-type CreateAcmeOrderJSONRequestBody CreateAcmeOrderJSONBody
+type CreateAcmeOrderJSONRequestBody = CreateAcmeOrderJSONBody
 
 // GetAcmeOrderJSONRequestBody defines body for GetAcmeOrder for application/json ContentType.
-type GetAcmeOrderJSONRequestBody GetAcmeOrderJSONBody
+type GetAcmeOrderJSONRequestBody = GetAcmeOrderJSONBody
 
 // DownloadAcmeCertificateJSONRequestBody defines body for DownloadAcmeCertificate for application/json ContentType.
-type DownloadAcmeCertificateJSONRequestBody DownloadAcmeCertificateJSONBody
+type DownloadAcmeCertificateJSONRequestBody = DownloadAcmeCertificateJSONBody
 
 // FinalizeAcmeOrderJSONRequestBody defines body for FinalizeAcmeOrder for application/json ContentType.
-type FinalizeAcmeOrderJSONRequestBody FinalizeAcmeOrderJSONBody
+type FinalizeAcmeOrderJSONRequestBody = FinalizeAcmeOrderJSONBody
 
 // PreviewPkiAlertCertificatesV1JSONRequestBody defines body for PreviewPkiAlertCertificatesV1 for application/json ContentType.
-type PreviewPkiAlertCertificatesV1JSONRequestBody PreviewPkiAlertCertificatesV1JSONBody
+type PreviewPkiAlertCertificatesV1JSONRequestBody = PreviewPkiAlertCertificatesV1JSONBody
 
 // CreatePkiApplicationJSONRequestBody defines body for CreatePkiApplication for application/json ContentType.
-type CreatePkiApplicationJSONRequestBody CreatePkiApplicationJSONBody
+type CreatePkiApplicationJSONRequestBody = CreatePkiApplicationJSONBody
 
 // UpdatePkiApplicationJSONRequestBody defines body for UpdatePkiApplication for application/json ContentType.
-type UpdatePkiApplicationJSONRequestBody UpdatePkiApplicationJSONBody
+type UpdatePkiApplicationJSONRequestBody = UpdatePkiApplicationJSONBody
 
 // UpdatePkiApplicationGroupMemberRoleJSONRequestBody defines body for UpdatePkiApplicationGroupMemberRole for application/json ContentType.
-type UpdatePkiApplicationGroupMemberRoleJSONRequestBody UpdatePkiApplicationGroupMemberRoleJSONBody
+type UpdatePkiApplicationGroupMemberRoleJSONRequestBody = UpdatePkiApplicationGroupMemberRoleJSONBody
 
 // AddPkiApplicationGroupMemberJSONRequestBody defines body for AddPkiApplicationGroupMember for application/json ContentType.
-type AddPkiApplicationGroupMemberJSONRequestBody AddPkiApplicationGroupMemberJSONBody
+type AddPkiApplicationGroupMemberJSONRequestBody = AddPkiApplicationGroupMemberJSONBody
 
 // UpdatePkiApplicationIdentityMemberRoleJSONRequestBody defines body for UpdatePkiApplicationIdentityMemberRole for application/json ContentType.
-type UpdatePkiApplicationIdentityMemberRoleJSONRequestBody UpdatePkiApplicationIdentityMemberRoleJSONBody
+type UpdatePkiApplicationIdentityMemberRoleJSONRequestBody = UpdatePkiApplicationIdentityMemberRoleJSONBody
 
 // AddPkiApplicationIdentityMemberJSONRequestBody defines body for AddPkiApplicationIdentityMember for application/json ContentType.
-type AddPkiApplicationIdentityMemberJSONRequestBody AddPkiApplicationIdentityMemberJSONBody
+type AddPkiApplicationIdentityMemberJSONRequestBody = AddPkiApplicationIdentityMemberJSONBody
 
 // AttachPkiApplicationProfilesJSONRequestBody defines body for AttachPkiApplicationProfiles for application/json ContentType.
-type AttachPkiApplicationProfilesJSONRequestBody AttachPkiApplicationProfilesJSONBody
+type AttachPkiApplicationProfilesJSONRequestBody = AttachPkiApplicationProfilesJSONBody
 
 // SetPkiApplicationAcmeEnrollmentJSONRequestBody defines body for SetPkiApplicationAcmeEnrollment for application/json ContentType.
-type SetPkiApplicationAcmeEnrollmentJSONRequestBody SetPkiApplicationAcmeEnrollmentJSONBody
+type SetPkiApplicationAcmeEnrollmentJSONRequestBody = SetPkiApplicationAcmeEnrollmentJSONBody
 
 // SetPkiApplicationApiEnrollmentJSONRequestBody defines body for SetPkiApplicationApiEnrollment for application/json ContentType.
-type SetPkiApplicationApiEnrollmentJSONRequestBody SetPkiApplicationApiEnrollmentJSONBody
+type SetPkiApplicationApiEnrollmentJSONRequestBody = SetPkiApplicationApiEnrollmentJSONBody
 
 // SetPkiApplicationEstEnrollmentJSONRequestBody defines body for SetPkiApplicationEstEnrollment for application/json ContentType.
-type SetPkiApplicationEstEnrollmentJSONRequestBody SetPkiApplicationEstEnrollmentJSONBody
+type SetPkiApplicationEstEnrollmentJSONRequestBody = SetPkiApplicationEstEnrollmentJSONBody
 
 // SetPkiApplicationScepEnrollmentJSONRequestBody defines body for SetPkiApplicationScepEnrollment for application/json ContentType.
-type SetPkiApplicationScepEnrollmentJSONRequestBody SetPkiApplicationScepEnrollmentJSONBody
+type SetPkiApplicationScepEnrollmentJSONRequestBody = SetPkiApplicationScepEnrollmentJSONBody
 
 // AddPkiApplicationUserMembersJSONRequestBody defines body for AddPkiApplicationUserMembers for application/json ContentType.
-type AddPkiApplicationUserMembersJSONRequestBody AddPkiApplicationUserMembersJSONBody
+type AddPkiApplicationUserMembersJSONRequestBody = AddPkiApplicationUserMembersJSONBody
 
 // UpdatePkiApplicationUserMemberRoleJSONRequestBody defines body for UpdatePkiApplicationUserMemberRole for application/json ContentType.
-type UpdatePkiApplicationUserMemberRoleJSONRequestBody UpdatePkiApplicationUserMemberRoleJSONBody
+type UpdatePkiApplicationUserMemberRoleJSONRequestBody = UpdatePkiApplicationUserMemberRoleJSONBody
 
 // CreateAcmeCertificateAuthorityV1JSONRequestBody defines body for CreateAcmeCertificateAuthorityV1 for application/json ContentType.
-type CreateAcmeCertificateAuthorityV1JSONRequestBody CreateAcmeCertificateAuthorityV1JSONBody
+type CreateAcmeCertificateAuthorityV1JSONRequestBody = CreateAcmeCertificateAuthorityV1JSONBody
 
 // CreateAwsAcmPublicCaCertificateAuthorityV1JSONRequestBody defines body for CreateAwsAcmPublicCaCertificateAuthorityV1 for application/json ContentType.
-type CreateAwsAcmPublicCaCertificateAuthorityV1JSONRequestBody CreateAwsAcmPublicCaCertificateAuthorityV1JSONBody
+type CreateAwsAcmPublicCaCertificateAuthorityV1JSONRequestBody = CreateAwsAcmPublicCaCertificateAuthorityV1JSONBody
 
 // UpdateAwsAcmPublicCaCertificateAuthorityV1JSONRequestBody defines body for UpdateAwsAcmPublicCaCertificateAuthorityV1 for application/json ContentType.
-type UpdateAwsAcmPublicCaCertificateAuthorityV1JSONRequestBody UpdateAwsAcmPublicCaCertificateAuthorityV1JSONBody
+type UpdateAwsAcmPublicCaCertificateAuthorityV1JSONRequestBody = UpdateAwsAcmPublicCaCertificateAuthorityV1JSONBody
 
 // CreateAwsPcaCertificateAuthorityV1JSONRequestBody defines body for CreateAwsPcaCertificateAuthorityV1 for application/json ContentType.
-type CreateAwsPcaCertificateAuthorityV1JSONRequestBody CreateAwsPcaCertificateAuthorityV1JSONBody
+type CreateAwsPcaCertificateAuthorityV1JSONRequestBody = CreateAwsPcaCertificateAuthorityV1JSONBody
 
 // UpdateAwsPcaCertificateAuthorityV1JSONRequestBody defines body for UpdateAwsPcaCertificateAuthorityV1 for application/json ContentType.
-type UpdateAwsPcaCertificateAuthorityV1JSONRequestBody UpdateAwsPcaCertificateAuthorityV1JSONBody
+type UpdateAwsPcaCertificateAuthorityV1JSONRequestBody = UpdateAwsPcaCertificateAuthorityV1JSONBody
 
 // CreateAzureAdCsCertificateAuthorityV1JSONRequestBody defines body for CreateAzureAdCsCertificateAuthorityV1 for application/json ContentType.
-type CreateAzureAdCsCertificateAuthorityV1JSONRequestBody CreateAzureAdCsCertificateAuthorityV1JSONBody
+type CreateAzureAdCsCertificateAuthorityV1JSONRequestBody = CreateAzureAdCsCertificateAuthorityV1JSONBody
 
 // CreateDigicertCertificateAuthorityV1JSONRequestBody defines body for CreateDigicertCertificateAuthorityV1 for application/json ContentType.
-type CreateDigicertCertificateAuthorityV1JSONRequestBody CreateDigicertCertificateAuthorityV1JSONBody
+type CreateDigicertCertificateAuthorityV1JSONRequestBody = CreateDigicertCertificateAuthorityV1JSONBody
 
 // UpdateDigicertCertificateAuthorityV1JSONRequestBody defines body for UpdateDigicertCertificateAuthorityV1 for application/json ContentType.
-type UpdateDigicertCertificateAuthorityV1JSONRequestBody UpdateDigicertCertificateAuthorityV1JSONBody
+type UpdateDigicertCertificateAuthorityV1JSONRequestBody = UpdateDigicertCertificateAuthorityV1JSONBody
 
 // CreateGcpCasCertificateAuthorityV1JSONRequestBody defines body for CreateGcpCasCertificateAuthorityV1 for application/json ContentType.
-type CreateGcpCasCertificateAuthorityV1JSONRequestBody CreateGcpCasCertificateAuthorityV1JSONBody
+type CreateGcpCasCertificateAuthorityV1JSONRequestBody = CreateGcpCasCertificateAuthorityV1JSONBody
 
 // UpdateGcpCasCertificateAuthorityV1JSONRequestBody defines body for UpdateGcpCasCertificateAuthorityV1 for application/json ContentType.
-type UpdateGcpCasCertificateAuthorityV1JSONRequestBody UpdateGcpCasCertificateAuthorityV1JSONBody
+type UpdateGcpCasCertificateAuthorityV1JSONRequestBody = UpdateGcpCasCertificateAuthorityV1JSONBody
 
 // CreateGodaddyCertificateAuthorityV1JSONRequestBody defines body for CreateGodaddyCertificateAuthorityV1 for application/json ContentType.
-type CreateGodaddyCertificateAuthorityV1JSONRequestBody CreateGodaddyCertificateAuthorityV1JSONBody
+type CreateGodaddyCertificateAuthorityV1JSONRequestBody = CreateGodaddyCertificateAuthorityV1JSONBody
 
 // CreateInternalCertificateAuthorityV1JSONRequestBody defines body for CreateInternalCertificateAuthorityV1 for application/json ContentType.
-type CreateInternalCertificateAuthorityV1JSONRequestBody CreateInternalCertificateAuthorityV1JSONBody
+type CreateInternalCertificateAuthorityV1JSONRequestBody = CreateInternalCertificateAuthorityV1JSONBody
 
 // UpdateCaAutoRenewalConfigJSONRequestBody defines body for UpdateCaAutoRenewalConfig for application/json ContentType.
-type UpdateCaAutoRenewalConfigJSONRequestBody UpdateCaAutoRenewalConfigJSONBody
+type UpdateCaAutoRenewalConfigJSONRequestBody = UpdateCaAutoRenewalConfigJSONBody
 
 // GenerateCaCertificateJSONRequestBody defines body for GenerateCaCertificate for application/json ContentType.
-type GenerateCaCertificateJSONRequestBody GenerateCaCertificateJSONBody
+type GenerateCaCertificateJSONRequestBody = GenerateCaCertificateJSONBody
 
 // ImportCaCrossSignedCertificateJSONRequestBody defines body for ImportCaCrossSignedCertificate for application/json ContentType.
-type ImportCaCrossSignedCertificateJSONRequestBody ImportCaCrossSignedCertificateJSONBody
+type ImportCaCrossSignedCertificateJSONRequestBody = ImportCaCrossSignedCertificateJSONBody
 
 // ImportCaCertificateJSONRequestBody defines body for ImportCaCertificate for application/json ContentType.
-type ImportCaCertificateJSONRequestBody ImportCaCertificateJSONBody
+type ImportCaCertificateJSONRequestBody = ImportCaCertificateJSONBody
 
 // InstallCaCertificateAdcsJSONRequestBody defines body for InstallCaCertificateAdcs for application/json ContentType.
-type InstallCaCertificateAdcsJSONRequestBody InstallCaCertificateAdcsJSONBody
+type InstallCaCertificateAdcsJSONRequestBody = InstallCaCertificateAdcsJSONBody
 
 // InstallCaCertificateVenafiJSONRequestBody defines body for InstallCaCertificateVenafi for application/json ContentType.
-type InstallCaCertificateVenafiJSONRequestBody InstallCaCertificateVenafiJSONBody
+type InstallCaCertificateVenafiJSONRequestBody = InstallCaCertificateVenafiJSONBody
 
 // RenewCaCertificateJSONRequestBody defines body for RenewCaCertificate for application/json ContentType.
-type RenewCaCertificateJSONRequestBody RenewCaCertificateJSONBody
+type RenewCaCertificateJSONRequestBody = RenewCaCertificateJSONBody
 
 // SignIntermediateCaJSONRequestBody defines body for SignIntermediateCa for application/json ContentType.
-type SignIntermediateCaJSONRequestBody SignIntermediateCaJSONBody
+type SignIntermediateCaJSONRequestBody = SignIntermediateCaJSONBody
 
 // UpdateCaSigningConfigJSONRequestBody defines body for UpdateCaSigningConfig for application/json ContentType.
-type UpdateCaSigningConfigJSONRequestBody UpdateCaSigningConfigJSONBody
+type UpdateCaSigningConfigJSONRequestBody = UpdateCaSigningConfigJSONBody
 
 // CreateCaSigningConfigJSONRequestBody defines body for CreateCaSigningConfig for application/json ContentType.
-type CreateCaSigningConfigJSONRequestBody CreateCaSigningConfigJSONBody
+type CreateCaSigningConfigJSONRequestBody = CreateCaSigningConfigJSONBody
 
 // UpdateInternalCertificateAuthorityV1JSONRequestBody defines body for UpdateInternalCertificateAuthorityV1 for application/json ContentType.
-type UpdateInternalCertificateAuthorityV1JSONRequestBody UpdateInternalCertificateAuthorityV1JSONBody
+type UpdateInternalCertificateAuthorityV1JSONRequestBody = UpdateInternalCertificateAuthorityV1JSONBody
 
 // CreateVenafiTppCertificateAuthorityV1JSONRequestBody defines body for CreateVenafiTppCertificateAuthorityV1 for application/json ContentType.
-type CreateVenafiTppCertificateAuthorityV1JSONRequestBody CreateVenafiTppCertificateAuthorityV1JSONBody
+type CreateVenafiTppCertificateAuthorityV1JSONRequestBody = CreateVenafiTppCertificateAuthorityV1JSONBody
 
 // UpdateCertificateCleanupConfigJSONRequestBody defines body for UpdateCertificateCleanupConfig for application/json ContentType.
-type UpdateCertificateCleanupConfigJSONRequestBody UpdateCertificateCleanupConfigJSONBody
+type UpdateCertificateCleanupConfigJSONRequestBody = UpdateCertificateCleanupConfigJSONBody
 
 // CreateCertificateInventoryViewJSONRequestBody defines body for CreateCertificateInventoryView for application/json ContentType.
-type CreateCertificateInventoryViewJSONRequestBody CreateCertificateInventoryViewJSONBody
+type CreateCertificateInventoryViewJSONRequestBody = CreateCertificateInventoryViewJSONBody
 
 // UpdateCertificateInventoryViewJSONRequestBody defines body for UpdateCertificateInventoryView for application/json ContentType.
-type UpdateCertificateInventoryViewJSONRequestBody UpdateCertificateInventoryViewJSONBody
+type UpdateCertificateInventoryViewJSONRequestBody = UpdateCertificateInventoryViewJSONBody
 
 // CreateCertificatePolicyJSONRequestBody defines body for CreateCertificatePolicy for application/json ContentType.
-type CreateCertificatePolicyJSONRequestBody CreateCertificatePolicyJSONBody
+type CreateCertificatePolicyJSONRequestBody = CreateCertificatePolicyJSONBody
 
 // UpdateCertificatePolicyJSONRequestBody defines body for UpdateCertificatePolicy for application/json ContentType.
-type UpdateCertificatePolicyJSONRequestBody UpdateCertificatePolicyJSONBody
+type UpdateCertificatePolicyJSONRequestBody = UpdateCertificatePolicyJSONBody
 
 // CreateCertificateProfileJSONRequestBody defines body for CreateCertificateProfile for application/json ContentType.
-type CreateCertificateProfileJSONRequestBody CreateCertificateProfileJSONBody
+type CreateCertificateProfileJSONRequestBody = CreateCertificateProfileJSONBody
 
 // UpdateCertificateProfileJSONRequestBody defines body for UpdateCertificateProfile for application/json ContentType.
-type UpdateCertificateProfileJSONRequestBody UpdateCertificateProfileJSONBody
+type UpdateCertificateProfileJSONRequestBody = UpdateCertificateProfileJSONBody
 
 // CreateCertificateJSONRequestBody defines body for CreateCertificate for application/json ContentType.
-type CreateCertificateJSONRequestBody CreateCertificateJSONBody
+type CreateCertificateJSONRequestBody = CreateCertificateJSONBody
 
 // SearchCertificateRequestsJSONRequestBody defines body for SearchCertificateRequests for application/json ContentType.
-type SearchCertificateRequestsJSONRequestBody SearchCertificateRequestsJSONBody
+type SearchCertificateRequestsJSONRequestBody = SearchCertificateRequestsJSONBody
 
 // ImportCertificateJSONRequestBody defines body for ImportCertificate for application/json ContentType.
-type ImportCertificateJSONRequestBody ImportCertificateJSONBody
+type ImportCertificateJSONRequestBody = ImportCertificateJSONBody
 
 // SearchCertificatesJSONRequestBody defines body for SearchCertificates for application/json ContentType.
-type SearchCertificatesJSONRequestBody SearchCertificatesJSONBody
+type SearchCertificatesJSONRequestBody = SearchCertificatesJSONBody
 
 // UpdateCertificateJSONRequestBody defines body for UpdateCertificate for application/json ContentType.
-type UpdateCertificateJSONRequestBody UpdateCertificateJSONBody
+type UpdateCertificateJSONRequestBody = UpdateCertificateJSONBody
 
 // UpdateCertificateRenewalConfigJSONRequestBody defines body for UpdateCertificateRenewalConfig for application/json ContentType.
-type UpdateCertificateRenewalConfigJSONRequestBody UpdateCertificateRenewalConfigJSONBody
+type UpdateCertificateRenewalConfigJSONRequestBody = UpdateCertificateRenewalConfigJSONBody
 
 // ExportCertificatePkcs12JSONRequestBody defines body for ExportCertificatePkcs12 for application/json ContentType.
-type ExportCertificatePkcs12JSONRequestBody ExportCertificatePkcs12JSONBody
+type ExportCertificatePkcs12JSONRequestBody = ExportCertificatePkcs12JSONBody
 
 // RenewCertificateJSONRequestBody defines body for RenewCertificate for application/json ContentType.
-type RenewCertificateJSONRequestBody RenewCertificateJSONBody
+type RenewCertificateJSONRequestBody = RenewCertificateJSONBody
 
 // RevokeCertificateJSONRequestBody defines body for RevokeCertificate for application/json ContentType.
-type RevokeCertificateJSONRequestBody RevokeCertificateJSONBody
+type RevokeCertificateJSONRequestBody = RevokeCertificateJSONBody
 
 // CreatePkiDiscoveryJSONRequestBody defines body for CreatePkiDiscovery for application/json ContentType.
-type CreatePkiDiscoveryJSONRequestBody CreatePkiDiscoveryJSONBody
+type CreatePkiDiscoveryJSONRequestBody = CreatePkiDiscoveryJSONBody
 
 // UpdatePkiDiscoveryJSONRequestBody defines body for UpdatePkiDiscovery for application/json ContentType.
-type UpdatePkiDiscoveryJSONRequestBody UpdatePkiDiscoveryJSONBody
+type UpdatePkiDiscoveryJSONRequestBody = UpdatePkiDiscoveryJSONBody
 
 // UpdatePkiInstallationJSONRequestBody defines body for UpdatePkiInstallation for application/json ContentType.
-type UpdatePkiInstallationJSONRequestBody UpdatePkiInstallationJSONBody
+type UpdatePkiInstallationJSONRequestBody = UpdatePkiInstallationJSONBody
 
 // CreateSignerJSONRequestBody defines body for CreateSigner for application/json ContentType.
-type CreateSignerJSONRequestBody CreateSignerJSONBody
+type CreateSignerJSONRequestBody = CreateSignerJSONBody
 
 // UpdateSignerJSONRequestBody defines body for UpdateSigner for application/json ContentType.
-type UpdateSignerJSONRequestBody UpdateSignerJSONBody
+type UpdateSignerJSONRequestBody = UpdateSignerJSONBody
 
 // UpdateSignerApprovalPolicyJSONRequestBody defines body for UpdateSignerApprovalPolicy for application/json ContentType.
-type UpdateSignerApprovalPolicyJSONRequestBody UpdateSignerApprovalPolicyJSONBody
+type UpdateSignerApprovalPolicyJSONRequestBody = UpdateSignerApprovalPolicyJSONBody
 
 // ReissueSignerCertificateJSONRequestBody defines body for ReissueSignerCertificate for application/json ContentType.
-type ReissueSignerCertificateJSONRequestBody ReissueSignerCertificateJSONBody
+type ReissueSignerCertificateJSONRequestBody = ReissueSignerCertificateJSONBody
 
 // RevokeSignerCertificateJSONRequestBody defines body for RevokeSignerCertificate for application/json ContentType.
-type RevokeSignerCertificateJSONRequestBody RevokeSignerCertificateJSONBody
+type RevokeSignerCertificateJSONRequestBody = RevokeSignerCertificateJSONBody
 
 // AddSignerGroupMemberJSONRequestBody defines body for AddSignerGroupMember for application/json ContentType.
-type AddSignerGroupMemberJSONRequestBody AddSignerGroupMemberJSONBody
+type AddSignerGroupMemberJSONRequestBody = AddSignerGroupMemberJSONBody
 
 // UpdateSignerGroupRoleJSONRequestBody defines body for UpdateSignerGroupRole for application/json ContentType.
-type UpdateSignerGroupRoleJSONRequestBody UpdateSignerGroupRoleJSONBody
+type UpdateSignerGroupRoleJSONRequestBody = UpdateSignerGroupRoleJSONBody
 
 // AddSignerIdentityMemberJSONRequestBody defines body for AddSignerIdentityMember for application/json ContentType.
-type AddSignerIdentityMemberJSONRequestBody AddSignerIdentityMemberJSONBody
+type AddSignerIdentityMemberJSONRequestBody = AddSignerIdentityMemberJSONBody
 
 // UpdateSignerIdentityRoleJSONRequestBody defines body for UpdateSignerIdentityRole for application/json ContentType.
-type UpdateSignerIdentityRoleJSONRequestBody UpdateSignerIdentityRoleJSONBody
+type UpdateSignerIdentityRoleJSONRequestBody = UpdateSignerIdentityRoleJSONBody
 
 // RequestToSignJSONRequestBody defines body for RequestToSign for application/json ContentType.
-type RequestToSignJSONRequestBody RequestToSignJSONBody
+type RequestToSignJSONRequestBody = RequestToSignJSONBody
 
 // PreApproveSigningJSONRequestBody defines body for PreApproveSigning for application/json ContentType.
-type PreApproveSigningJSONRequestBody PreApproveSigningJSONBody
+type PreApproveSigningJSONRequestBody = PreApproveSigningJSONBody
 
 // SignDataJSONRequestBody defines body for SignData for application/json ContentType.
-type SignDataJSONRequestBody SignDataJSONBody
+type SignDataJSONRequestBody = SignDataJSONBody
 
 // UpdateSignerStatusJSONRequestBody defines body for UpdateSignerStatus for application/json ContentType.
-type UpdateSignerStatusJSONRequestBody UpdateSignerStatusJSONBody
+type UpdateSignerStatusJSONRequestBody = UpdateSignerStatusJSONBody
 
 // AddSignerUserMembersJSONRequestBody defines body for AddSignerUserMembers for application/json ContentType.
-type AddSignerUserMembersJSONRequestBody AddSignerUserMembersJSONBody
+type AddSignerUserMembersJSONRequestBody = AddSignerUserMembersJSONBody
 
 // UpdateSignerUserRoleJSONRequestBody defines body for UpdateSignerUserRole for application/json ContentType.
-type UpdateSignerUserRoleJSONRequestBody UpdateSignerUserRoleJSONBody
+type UpdateSignerUserRoleJSONRequestBody = UpdateSignerUserRoleJSONBody
 
 // CreateAwsCertificateManagerPkiSyncJSONRequestBody defines body for CreateAwsCertificateManagerPkiSync for application/json ContentType.
-type CreateAwsCertificateManagerPkiSyncJSONRequestBody CreateAwsCertificateManagerPkiSyncJSONBody
+type CreateAwsCertificateManagerPkiSyncJSONRequestBody = CreateAwsCertificateManagerPkiSyncJSONBody
 
 // UpdateAwsCertificateManagerPkiSyncJSONRequestBody defines body for UpdateAwsCertificateManagerPkiSync for application/json ContentType.
-type UpdateAwsCertificateManagerPkiSyncJSONRequestBody UpdateAwsCertificateManagerPkiSyncJSONBody
+type UpdateAwsCertificateManagerPkiSyncJSONRequestBody = UpdateAwsCertificateManagerPkiSyncJSONBody
 
 // CreateAwsElasticLoadBalancerPkiSyncJSONRequestBody defines body for CreateAwsElasticLoadBalancerPkiSync for application/json ContentType.
-type CreateAwsElasticLoadBalancerPkiSyncJSONRequestBody CreateAwsElasticLoadBalancerPkiSyncJSONBody
+type CreateAwsElasticLoadBalancerPkiSyncJSONRequestBody = CreateAwsElasticLoadBalancerPkiSyncJSONBody
 
 // CreateAwsSecretsManagerPkiSyncJSONRequestBody defines body for CreateAwsSecretsManagerPkiSync for application/json ContentType.
-type CreateAwsSecretsManagerPkiSyncJSONRequestBody CreateAwsSecretsManagerPkiSyncJSONBody
+type CreateAwsSecretsManagerPkiSyncJSONRequestBody = CreateAwsSecretsManagerPkiSyncJSONBody
 
 // CreateAzureKeyVaultPkiSyncJSONRequestBody defines body for CreateAzureKeyVaultPkiSync for application/json ContentType.
-type CreateAzureKeyVaultPkiSyncJSONRequestBody CreateAzureKeyVaultPkiSyncJSONBody
+type CreateAzureKeyVaultPkiSyncJSONRequestBody = CreateAzureKeyVaultPkiSyncJSONBody
 
 // CreateChefPkiSyncJSONRequestBody defines body for CreateChefPkiSync for application/json ContentType.
-type CreateChefPkiSyncJSONRequestBody CreateChefPkiSyncJSONBody
+type CreateChefPkiSyncJSONRequestBody = CreateChefPkiSyncJSONBody
 
 // CreateCloudflareCustomCertificatePkiSyncJSONRequestBody defines body for CreateCloudflareCustomCertificatePkiSync for application/json ContentType.
-type CreateCloudflareCustomCertificatePkiSyncJSONRequestBody CreateCloudflareCustomCertificatePkiSyncJSONBody
+type CreateCloudflareCustomCertificatePkiSyncJSONRequestBody = CreateCloudflareCustomCertificatePkiSyncJSONBody
 
 // CreateF5BigIpPkiSyncJSONRequestBody defines body for CreateF5BigIpPkiSync for application/json ContentType.
-type CreateF5BigIpPkiSyncJSONRequestBody CreateF5BigIpPkiSyncJSONBody
+type CreateF5BigIpPkiSyncJSONRequestBody = CreateF5BigIpPkiSyncJSONBody
 
 // CreateGcpCertificateManagerPkiSyncJSONRequestBody defines body for CreateGcpCertificateManagerPkiSync for application/json ContentType.
-type CreateGcpCertificateManagerPkiSyncJSONRequestBody CreateGcpCertificateManagerPkiSyncJSONBody
+type CreateGcpCertificateManagerPkiSyncJSONRequestBody = CreateGcpCertificateManagerPkiSyncJSONBody
 
 // CreateImpervaPkiSyncJSONRequestBody defines body for CreateImpervaPkiSync for application/json ContentType.
-type CreateImpervaPkiSyncJSONRequestBody CreateImpervaPkiSyncJSONBody
+type CreateImpervaPkiSyncJSONRequestBody = CreateImpervaPkiSyncJSONBody
 
 // CreateKempLoadmasterPkiSyncJSONRequestBody defines body for CreateKempLoadmasterPkiSync for application/json ContentType.
-type CreateKempLoadmasterPkiSyncJSONRequestBody CreateKempLoadmasterPkiSyncJSONBody
+type CreateKempLoadmasterPkiSyncJSONRequestBody = CreateKempLoadmasterPkiSyncJSONBody
 
 // CreateLinuxServerPkiSyncJSONRequestBody defines body for CreateLinuxServerPkiSync for application/json ContentType.
-type CreateLinuxServerPkiSyncJSONRequestBody CreateLinuxServerPkiSyncJSONBody
+type CreateLinuxServerPkiSyncJSONRequestBody = CreateLinuxServerPkiSyncJSONBody
 
 // TestLinuxServerPkiSyncHealthCheckJSONRequestBody defines body for TestLinuxServerPkiSyncHealthCheck for application/json ContentType.
-type TestLinuxServerPkiSyncHealthCheckJSONRequestBody TestLinuxServerPkiSyncHealthCheckJSONBody
+type TestLinuxServerPkiSyncHealthCheckJSONRequestBody = TestLinuxServerPkiSyncHealthCheckJSONBody
 
 // CreateNetscalerPkiSyncJSONRequestBody defines body for CreateNetscalerPkiSync for application/json ContentType.
-type CreateNetscalerPkiSyncJSONRequestBody CreateNetscalerPkiSyncJSONBody
+type CreateNetscalerPkiSyncJSONRequestBody = CreateNetscalerPkiSyncJSONBody
 
 // CreateNutanixPrismCentralPkiSyncJSONRequestBody defines body for CreateNutanixPrismCentralPkiSync for application/json ContentType.
-type CreateNutanixPrismCentralPkiSyncJSONRequestBody CreateNutanixPrismCentralPkiSyncJSONBody
+type CreateNutanixPrismCentralPkiSyncJSONRequestBody = CreateNutanixPrismCentralPkiSyncJSONBody
 
 // CreatePaloAltoNetworksPkiSyncJSONRequestBody defines body for CreatePaloAltoNetworksPkiSync for application/json ContentType.
-type CreatePaloAltoNetworksPkiSyncJSONRequestBody CreatePaloAltoNetworksPkiSyncJSONBody
+type CreatePaloAltoNetworksPkiSyncJSONRequestBody = CreatePaloAltoNetworksPkiSyncJSONBody
 
 // CreatePaloAltoNetworksSslTlsProfilePkiSyncJSONRequestBody defines body for CreatePaloAltoNetworksSslTlsProfilePkiSync for application/json ContentType.
-type CreatePaloAltoNetworksSslTlsProfilePkiSyncJSONRequestBody CreatePaloAltoNetworksSslTlsProfilePkiSyncJSONBody
+type CreatePaloAltoNetworksSslTlsProfilePkiSyncJSONRequestBody = CreatePaloAltoNetworksSslTlsProfilePkiSyncJSONBody
 
 // RemovePaloAltoNetworksSslTlsProfilePkiSyncCertificatesJSONRequestBody defines body for RemovePaloAltoNetworksSslTlsProfilePkiSyncCertificates for application/json ContentType.
-type RemovePaloAltoNetworksSslTlsProfilePkiSyncCertificatesJSONRequestBody RemovePaloAltoNetworksSslTlsProfilePkiSyncCertificatesJSONBody
+type RemovePaloAltoNetworksSslTlsProfilePkiSyncCertificatesJSONRequestBody = RemovePaloAltoNetworksSslTlsProfilePkiSyncCertificatesJSONBody
 
 // UpdatePaloAltoNetworksPkiSyncJSONRequestBody defines body for UpdatePaloAltoNetworksPkiSync for application/json ContentType.
-type UpdatePaloAltoNetworksPkiSyncJSONRequestBody UpdatePaloAltoNetworksPkiSyncJSONBody
+type UpdatePaloAltoNetworksPkiSyncJSONRequestBody = UpdatePaloAltoNetworksPkiSyncJSONBody
 
 // AddCertificatesToPkiSyncJSONRequestBody defines body for AddCertificatesToPkiSync for application/json ContentType.
-type AddCertificatesToPkiSyncJSONRequestBody AddCertificatesToPkiSyncJSONBody
+type AddCertificatesToPkiSyncJSONRequestBody = AddCertificatesToPkiSyncJSONBody
 
 // SearchSecretsByMetadataJSONRequestBody defines body for SearchSecretsByMetadata for application/json ContentType.
-type SearchSecretsByMetadataJSONRequestBody SearchSecretsByMetadataJSONBody
+type SearchSecretsByMetadataJSONRequestBody = SearchSecretsByMetadataJSONBody
 
 // ListProjectSecretsDetailsJSONRequestBody defines body for ListProjectSecretsDetails for application/json ContentType.
-type ListProjectSecretsDetailsJSONRequestBody ListProjectSecretsDetailsJSONBody
+type ListProjectSecretsDetailsJSONRequestBody = ListProjectSecretsDetailsJSONBody
 
 // HandleDelegatedApprovalCallbackJSONRequestBody defines body for HandleDelegatedApprovalCallback for application/json ContentType.
-type HandleDelegatedApprovalCallbackJSONRequestBody HandleDelegatedApprovalCallbackJSONBody
+type HandleDelegatedApprovalCallbackJSONRequestBody = HandleDelegatedApprovalCallbackJSONBody
 
 // CreateDynamicSecretJSONRequestBody defines body for CreateDynamicSecret for application/json ContentType.
-type CreateDynamicSecretJSONRequestBody CreateDynamicSecretJSONBody
+type CreateDynamicSecretJSONRequestBody = CreateDynamicSecretJSONBody
 
 // CreateDynamicSecretLeaseJSONRequestBody defines body for CreateDynamicSecretLease for application/json ContentType.
-type CreateDynamicSecretLeaseJSONRequestBody CreateDynamicSecretLeaseJSONBody
+type CreateDynamicSecretLeaseJSONRequestBody = CreateDynamicSecretLeaseJSONBody
 
 // RevokeDynamicSecretLeaseJSONRequestBody defines body for RevokeDynamicSecretLease for application/json ContentType.
-type RevokeDynamicSecretLeaseJSONRequestBody RevokeDynamicSecretLeaseJSONBody
+type RevokeDynamicSecretLeaseJSONRequestBody = RevokeDynamicSecretLeaseJSONBody
 
 // RenewDynamicSecretLeaseJSONRequestBody defines body for RenewDynamicSecretLease for application/json ContentType.
-type RenewDynamicSecretLeaseJSONRequestBody RenewDynamicSecretLeaseJSONBody
+type RenewDynamicSecretLeaseJSONRequestBody = RenewDynamicSecretLeaseJSONBody
 
 // DeleteDynamicSecretJSONRequestBody defines body for DeleteDynamicSecret for application/json ContentType.
-type DeleteDynamicSecretJSONRequestBody DeleteDynamicSecretJSONBody
+type DeleteDynamicSecretJSONRequestBody = DeleteDynamicSecretJSONBody
 
 // UpdateDynamicSecretJSONRequestBody defines body for UpdateDynamicSecret for application/json ContentType.
-type UpdateDynamicSecretJSONRequestBody UpdateDynamicSecretJSONBody
+type UpdateDynamicSecretJSONRequestBody = UpdateDynamicSecretJSONBody
 
 // CreateEmailDomainJSONRequestBody defines body for CreateEmailDomain for application/json ContentType.
-type CreateEmailDomainJSONRequestBody CreateEmailDomainJSONBody
+type CreateEmailDomainJSONRequestBody = CreateEmailDomainJSONBody
 
 // SubscribeToProjectEventsJSONRequestBody defines body for SubscribeToProjectEvents for application/json ContentType.
-type SubscribeToProjectEventsJSONRequestBody SubscribeToProjectEventsJSONBody
+type SubscribeToProjectEventsJSONRequestBody = SubscribeToProjectEventsJSONBody
 
 // CreateAwsExternalKmsJSONRequestBody defines body for CreateAwsExternalKms for application/json ContentType.
-type CreateAwsExternalKmsJSONRequestBody CreateAwsExternalKmsJSONBody
+type CreateAwsExternalKmsJSONRequestBody = CreateAwsExternalKmsJSONBody
 
 // UpdateAwsExternalKmsJSONRequestBody defines body for UpdateAwsExternalKms for application/json ContentType.
-type UpdateAwsExternalKmsJSONRequestBody UpdateAwsExternalKmsJSONBody
+type UpdateAwsExternalKmsJSONRequestBody = UpdateAwsExternalKmsJSONBody
 
 // CreateGatewayPoolJSONRequestBody defines body for CreateGatewayPool for application/json ContentType.
-type CreateGatewayPoolJSONRequestBody CreateGatewayPoolJSONBody
+type CreateGatewayPoolJSONRequestBody = CreateGatewayPoolJSONBody
 
 // UpdateGatewayPoolJSONRequestBody defines body for UpdateGatewayPool for application/json ContentType.
-type UpdateGatewayPoolJSONRequestBody UpdateGatewayPoolJSONBody
+type UpdateGatewayPoolJSONRequestBody = UpdateGatewayPoolJSONBody
 
 // AddGatewayToPoolJSONRequestBody defines body for AddGatewayToPool for application/json ContentType.
-type AddGatewayToPoolJSONRequestBody AddGatewayToPoolJSONBody
+type AddGatewayToPoolJSONRequestBody = AddGatewayToPoolJSONBody
 
 // CreateGithubOrgSyncConfigJSONRequestBody defines body for CreateGithubOrgSyncConfig for application/json ContentType.
-type CreateGithubOrgSyncConfigJSONRequestBody CreateGithubOrgSyncConfigJSONBody
+type CreateGithubOrgSyncConfigJSONRequestBody = CreateGithubOrgSyncConfigJSONBody
 
 // CreateGroupJSONRequestBody defines body for CreateGroup for application/json ContentType.
-type CreateGroupJSONRequestBody CreateGroupJSONBody
+type CreateGroupJSONRequestBody = CreateGroupJSONBody
 
 // UpdateGroupJSONRequestBody defines body for UpdateGroup for application/json ContentType.
-type UpdateGroupJSONRequestBody UpdateGroupJSONBody
+type UpdateGroupJSONRequestBody = UpdateGroupJSONBody
 
 // CreateHoneyTokenJSONRequestBody defines body for CreateHoneyToken for application/json ContentType.
-type CreateHoneyTokenJSONRequestBody CreateHoneyTokenJSONBody
+type CreateHoneyTokenJSONRequestBody = CreateHoneyTokenJSONBody
 
 // UpsertAwsHoneyTokenConfigJSONRequestBody defines body for UpsertAwsHoneyTokenConfig for application/json ContentType.
-type UpsertAwsHoneyTokenConfigJSONRequestBody UpsertAwsHoneyTokenConfigJSONBody
+type UpsertAwsHoneyTokenConfigJSONRequestBody = UpsertAwsHoneyTokenConfigJSONBody
 
 // AppendIacJobLogsJSONRequestBody defines body for AppendIacJobLogs for application/json ContentType.
 type AppendIacJobLogsJSONRequestBody = AppendIacJobLogsJSONBody
 
 // UploadIacJobPlanJSONRequestBody defines body for UploadIacJobPlan for application/json ContentType.
-type UploadIacJobPlanJSONRequestBody UploadIacJobPlanJSONBody
+type UploadIacJobPlanJSONRequestBody = UploadIacJobPlanJSONBody
 
 // ReportIacJobResultJSONRequestBody defines body for ReportIacJobResult for application/json ContentType.
-type ReportIacJobResultJSONRequestBody ReportIacJobResultJSONBody
+type ReportIacJobResultJSONRequestBody = ReportIacJobResultJSONBody
 
 // WriteIacJobStateJSONRequestBody defines body for WriteIacJobState for application/json ContentType.
 type WriteIacJobStateJSONRequestBody = WriteIacJobStateJSONBody
 
 // LockIacJobStateJSONRequestBody defines body for LockIacJobState for application/json ContentType.
-type LockIacJobStateJSONRequestBody LockIacJobStateJSONBody
+type LockIacJobStateJSONRequestBody = LockIacJobStateJSONBody
 
 // UpdateIacSettingsJSONRequestBody defines body for UpdateIacSettings for application/json ContentType.
-type UpdateIacSettingsJSONRequestBody UpdateIacSettingsJSONBody
+type UpdateIacSettingsJSONRequestBody = UpdateIacSettingsJSONBody
 
 // CreateIacStackJSONRequestBody defines body for CreateIacStack for application/json ContentType.
-type CreateIacStackJSONRequestBody CreateIacStackJSONBody
+type CreateIacStackJSONRequestBody = CreateIacStackJSONBody
 
 // UpdateIacStackJSONRequestBody defines body for UpdateIacStack for application/json ContentType.
-type UpdateIacStackJSONRequestBody UpdateIacStackJSONBody
+type UpdateIacStackJSONRequestBody = UpdateIacStackJSONBody
 
 // CreateIacRunJSONRequestBody defines body for CreateIacRun for application/json ContentType.
-type CreateIacRunJSONRequestBody CreateIacRunJSONBody
+type CreateIacRunJSONRequestBody = CreateIacRunJSONBody
 
 // ImportIacStateJSONRequestBody defines body for ImportIacState for application/json ContentType.
 type ImportIacStateJSONRequestBody = ImportIacStateJSONBody
 
 // LockIacStateJSONRequestBody defines body for LockIacState for application/json ContentType.
-type LockIacStateJSONRequestBody LockIacStateJSONBody
+type LockIacStateJSONRequestBody = LockIacStateJSONBody
 
 // UnlockIacStateJSONRequestBody defines body for UnlockIacState for application/json ContentType.
-type UnlockIacStateJSONRequestBody UnlockIacStateJSONBody
+type UnlockIacStateJSONRequestBody = UnlockIacStateJSONBody
 
 // CreateIacStackVariableJSONRequestBody defines body for CreateIacStackVariable for application/json ContentType.
-type CreateIacStackVariableJSONRequestBody CreateIacStackVariableJSONBody
+type CreateIacStackVariableJSONRequestBody = CreateIacStackVariableJSONBody
 
 // UpdateIacStackVariableJSONRequestBody defines body for UpdateIacStackVariable for application/json ContentType.
-type UpdateIacStackVariableJSONRequestBody UpdateIacStackVariableJSONBody
+type UpdateIacStackVariableJSONRequestBody = UpdateIacStackVariableJSONBody
 
 // CreateIacVariableJSONRequestBody defines body for CreateIacVariable for application/json ContentType.
-type CreateIacVariableJSONRequestBody CreateIacVariableJSONBody
+type CreateIacVariableJSONRequestBody = CreateIacVariableJSONBody
 
 // UpdateIacVariableJSONRequestBody defines body for UpdateIacVariable for application/json ContentType.
-type UpdateIacVariableJSONRequestBody UpdateIacVariableJSONBody
+type UpdateIacVariableJSONRequestBody = UpdateIacVariableJSONBody
 
 // SaveIacVcsConnectionJSONRequestBody defines body for SaveIacVcsConnection for application/json ContentType.
-type SaveIacVcsConnectionJSONRequestBody SaveIacVcsConnectionJSONBody
+type SaveIacVcsConnectionJSONRequestBody = SaveIacVcsConnectionJSONBody
 
 // ReceiveIacGitHubWebhookJSONRequestBody defines body for ReceiveIacGitHubWebhook for application/json ContentType.
 type ReceiveIacGitHubWebhookJSONRequestBody = ReceiveIacGitHubWebhookJSONBody
 
 // CreateMachineIdentityJSONRequestBody defines body for CreateMachineIdentity for application/json ContentType.
-type CreateMachineIdentityJSONRequestBody CreateMachineIdentityJSONBody
+type CreateMachineIdentityJSONRequestBody = CreateMachineIdentityJSONBody
 
 // UpdateMachineIdentityJSONRequestBody defines body for UpdateMachineIdentity for application/json ContentType.
-type UpdateMachineIdentityJSONRequestBody UpdateMachineIdentityJSONBody
+type UpdateMachineIdentityJSONRequestBody = UpdateMachineIdentityJSONBody
 
 // CreateIdentityAuthTemplateJSONRequestBody defines body for CreateIdentityAuthTemplate for application/json ContentType.
-type CreateIdentityAuthTemplateJSONRequestBody CreateIdentityAuthTemplateJSONBody
+type CreateIdentityAuthTemplateJSONRequestBody = CreateIdentityAuthTemplateJSONBody
 
 // UpdateIdentityAuthTemplateJSONRequestBody defines body for UpdateIdentityAuthTemplate for application/json ContentType.
-type UpdateIdentityAuthTemplateJSONRequestBody UpdateIdentityAuthTemplateJSONBody
+type UpdateIdentityAuthTemplateJSONRequestBody = UpdateIdentityAuthTemplateJSONBody
 
 // SearchOrgInsightsSecretsByValueJSONRequestBody defines body for SearchOrgInsightsSecretsByValue for application/json ContentType.
-type SearchOrgInsightsSecretsByValueJSONRequestBody SearchOrgInsightsSecretsByValueJSONBody
+type SearchOrgInsightsSecretsByValueJSONRequestBody = SearchOrgInsightsSecretsByValueJSONBody
 
 // InviteUsersToOrganizationJSONRequestBody defines body for InviteUsersToOrganization for application/json ContentType.
-type InviteUsersToOrganizationJSONRequestBody InviteUsersToOrganizationJSONBody
+type InviteUsersToOrganizationJSONRequestBody = InviteUsersToOrganizationJSONBody
 
 // ResendOrganizationMemberInvitationJSONRequestBody defines body for ResendOrganizationMemberInvitation for application/json ContentType.
-type ResendOrganizationMemberInvitationJSONRequestBody ResendOrganizationMemberInvitationJSONBody
+type ResendOrganizationMemberInvitationJSONRequestBody = ResendOrganizationMemberInvitationJSONBody
 
 // VerifyUserToOrganizationJSONRequestBody defines body for VerifyUserToOrganization for application/json ContentType.
-type VerifyUserToOrganizationJSONRequestBody VerifyUserToOrganizationJSONBody
+type VerifyUserToOrganizationJSONRequestBody = VerifyUserToOrganizationJSONBody
 
 // CreateKmipClientJSONRequestBody defines body for CreateKmipClient for application/json ContentType.
-type CreateKmipClientJSONRequestBody CreateKmipClientJSONBody
+type CreateKmipClientJSONRequestBody = CreateKmipClientJSONBody
 
 // UpdateKmipClientJSONRequestBody defines body for UpdateKmipClient for application/json ContentType.
-type UpdateKmipClientJSONRequestBody UpdateKmipClientJSONBody
+type UpdateKmipClientJSONRequestBody = UpdateKmipClientJSONBody
 
 // CreateKmipClientCertificateJSONRequestBody defines body for CreateKmipClientCertificate for application/json ContentType.
-type CreateKmipClientCertificateJSONRequestBody CreateKmipClientCertificateJSONBody
+type CreateKmipClientCertificateJSONRequestBody = CreateKmipClientCertificateJSONBody
 
 // CreateKmipServerJSONRequestBody defines body for CreateKmipServer for application/json ContentType.
-type CreateKmipServerJSONRequestBody CreateKmipServerJSONBody
+type CreateKmipServerJSONRequestBody = CreateKmipServerJSONBody
 
 // LoginKmipServerJSONRequestBody defines body for LoginKmipServer for application/json ContentType.
-type LoginKmipServerJSONRequestBody LoginKmipServerJSONBody
+type LoginKmipServerJSONRequestBody = LoginKmipServerJSONBody
 
 // UpdateKmipServerJSONRequestBody defines body for UpdateKmipServer for application/json ContentType.
-type UpdateKmipServerJSONRequestBody UpdateKmipServerJSONBody
+type UpdateKmipServerJSONRequestBody = UpdateKmipServerJSONBody
 
 // KmipActivateJSONRequestBody defines body for KmipActivate for application/json ContentType.
-type KmipActivateJSONRequestBody KmipActivateJSONBody
+type KmipActivateJSONRequestBody = KmipActivateJSONBody
 
 // KmipCreateJSONRequestBody defines body for KmipCreate for application/json ContentType.
-type KmipCreateJSONRequestBody KmipCreateJSONBody
+type KmipCreateJSONRequestBody = KmipCreateJSONBody
 
 // KmipDestroyJSONRequestBody defines body for KmipDestroy for application/json ContentType.
-type KmipDestroyJSONRequestBody KmipDestroyJSONBody
+type KmipDestroyJSONRequestBody = KmipDestroyJSONBody
 
 // KmipGetJSONRequestBody defines body for KmipGet for application/json ContentType.
-type KmipGetJSONRequestBody KmipGetJSONBody
+type KmipGetJSONRequestBody = KmipGetJSONBody
 
 // KmipGetAttributesJSONRequestBody defines body for KmipGetAttributes for application/json ContentType.
-type KmipGetAttributesJSONRequestBody KmipGetAttributesJSONBody
+type KmipGetAttributesJSONRequestBody = KmipGetAttributesJSONBody
 
 // KmipRegisterJSONRequestBody defines body for KmipRegister for application/json ContentType.
-type KmipRegisterJSONRequestBody KmipRegisterJSONBody
+type KmipRegisterJSONRequestBody = KmipRegisterJSONBody
 
 // KmipRevokeJSONRequestBody defines body for KmipRevoke for application/json ContentType.
-type KmipRevokeJSONRequestBody KmipRevokeJSONBody
+type KmipRevokeJSONRequestBody = KmipRevokeJSONBody
 
 // CreateKmsKeyJSONRequestBody defines body for CreateKmsKey for application/json ContentType.
-type CreateKmsKeyJSONRequestBody CreateKmsKeyJSONBody
+type CreateKmsKeyJSONRequestBody = CreateKmsKeyJSONBody
 
 // BulkExportKmsKeyPrivateKeysJSONRequestBody defines body for BulkExportKmsKeyPrivateKeys for application/json ContentType.
-type BulkExportKmsKeyPrivateKeysJSONRequestBody BulkExportKmsKeyPrivateKeysJSONBody
+type BulkExportKmsKeyPrivateKeysJSONRequestBody = BulkExportKmsKeyPrivateKeysJSONBody
 
 // BulkImportKmsKeysJSONRequestBody defines body for BulkImportKmsKeys for application/json ContentType.
-type BulkImportKmsKeysJSONRequestBody BulkImportKmsKeysJSONBody
+type BulkImportKmsKeysJSONRequestBody = BulkImportKmsKeysJSONBody
 
 // UpdateKmsKeyJSONRequestBody defines body for UpdateKmsKey for application/json ContentType.
-type UpdateKmsKeyJSONRequestBody UpdateKmsKeyJSONBody
+type UpdateKmsKeyJSONRequestBody = UpdateKmsKeyJSONBody
 
 // DecryptWithKmsKeyJSONRequestBody defines body for DecryptWithKmsKey for application/json ContentType.
-type DecryptWithKmsKeyJSONRequestBody DecryptWithKmsKeyJSONBody
+type DecryptWithKmsKeyJSONRequestBody = DecryptWithKmsKeyJSONBody
 
 // EncryptWithKmsKeyJSONRequestBody defines body for EncryptWithKmsKey for application/json ContentType.
-type EncryptWithKmsKeyJSONRequestBody EncryptWithKmsKeyJSONBody
+type EncryptWithKmsKeyJSONRequestBody = EncryptWithKmsKeyJSONBody
 
 // GenerateMacWithKmsKeyJSONRequestBody defines body for GenerateMacWithKmsKey for application/json ContentType.
-type GenerateMacWithKmsKeyJSONRequestBody GenerateMacWithKmsKeyJSONBody
+type GenerateMacWithKmsKeyJSONRequestBody = GenerateMacWithKmsKeyJSONBody
 
 // SignWithKmsKeyJSONRequestBody defines body for SignWithKmsKey for application/json ContentType.
-type SignWithKmsKeyJSONRequestBody SignWithKmsKeyJSONBody
+type SignWithKmsKeyJSONRequestBody = SignWithKmsKeyJSONBody
 
 // VerifyWithKmsKeyJSONRequestBody defines body for VerifyWithKmsKey for application/json ContentType.
-type VerifyWithKmsKeyJSONRequestBody VerifyWithKmsKeyJSONBody
+type VerifyWithKmsKeyJSONRequestBody = VerifyWithKmsKeyJSONBody
 
 // VerifyMacWithKmsKeyJSONRequestBody defines body for VerifyMacWithKmsKey for application/json ContentType.
-type VerifyMacWithKmsKeyJSONRequestBody VerifyMacWithKmsKeyJSONBody
+type VerifyMacWithKmsKeyJSONRequestBody = VerifyMacWithKmsKeyJSONBody
 
 // UpdateUserNotificationJSONRequestBody defines body for UpdateUserNotification for application/json ContentType.
-type UpdateUserNotificationJSONRequestBody UpdateUserNotificationJSONBody
+type UpdateUserNotificationJSONRequestBody = UpdateUserNotificationJSONBody
 
 // UpdateOrganizationAiConfigJSONRequestBody defines body for UpdateOrganizationAiConfig for application/json ContentType.
-type UpdateOrganizationAiConfigJSONRequestBody UpdateOrganizationAiConfigJSONBody
+type UpdateOrganizationAiConfigJSONRequestBody = UpdateOrganizationAiConfigJSONBody
 
 // UpdateOrganizationAuditLogSettingsJSONRequestBody defines body for UpdateOrganizationAuditLogSettings for application/json ContentType.
-type UpdateOrganizationAuditLogSettingsJSONRequestBody UpdateOrganizationAuditLogSettingsJSONBody
+type UpdateOrganizationAuditLogSettingsJSONRequestBody = UpdateOrganizationAuditLogSettingsJSONBody
 
 // UpdateOrganizationIdentityMembershipJSONRequestBody defines body for UpdateOrganizationIdentityMembership for application/json ContentType.
-type UpdateOrganizationIdentityMembershipJSONRequestBody UpdateOrganizationIdentityMembershipJSONBody
+type UpdateOrganizationIdentityMembershipJSONRequestBody = UpdateOrganizationIdentityMembershipJSONBody
 
 // CreateOrganizationIdentityMembershipJSONRequestBody defines body for CreateOrganizationIdentityMembership for application/json ContentType.
-type CreateOrganizationIdentityMembershipJSONRequestBody CreateOrganizationIdentityMembershipJSONBody
+type CreateOrganizationIdentityMembershipJSONRequestBody = CreateOrganizationIdentityMembershipJSONBody
 
 // CreateOrganizationRoleJSONRequestBody defines body for CreateOrganizationRole for application/json ContentType.
-type CreateOrganizationRoleJSONRequestBody CreateOrganizationRoleJSONBody
+type CreateOrganizationRoleJSONRequestBody = CreateOrganizationRoleJSONBody
 
 // UpdateOrganizationRoleJSONRequestBody defines body for UpdateOrganizationRole for application/json ContentType.
-type UpdateOrganizationRoleJSONRequestBody UpdateOrganizationRoleJSONBody
+type UpdateOrganizationRoleJSONRequestBody = UpdateOrganizationRoleJSONBody
 
 // UpdateOrganizationSsoSettingsJSONRequestBody defines body for UpdateOrganizationSsoSettings for application/json ContentType.
-type UpdateOrganizationSsoSettingsJSONRequestBody UpdateOrganizationSsoSettingsJSONBody
+type UpdateOrganizationSsoSettingsJSONRequestBody = UpdateOrganizationSsoSettingsJSONBody
 
 // UpdateOrganizationJSONRequestBody defines body for UpdateOrganization for application/json ContentType.
-type UpdateOrganizationJSONRequestBody UpdateOrganizationJSONBody
+type UpdateOrganizationJSONRequestBody = UpdateOrganizationJSONBody
 
 // CreateOrganizationIncidentContactJSONRequestBody defines body for CreateOrganizationIncidentContact for application/json ContentType.
-type CreateOrganizationIncidentContactJSONRequestBody CreateOrganizationIncidentContactJSONBody
+type CreateOrganizationIncidentContactJSONRequestBody = CreateOrganizationIncidentContactJSONBody
 
 // UpdateOrganizationGroupMembershipJSONRequestBody defines body for UpdateOrganizationGroupMembership for application/json ContentType.
-type UpdateOrganizationGroupMembershipJSONRequestBody UpdateOrganizationGroupMembershipJSONBody
+type UpdateOrganizationGroupMembershipJSONRequestBody = UpdateOrganizationGroupMembershipJSONBody
 
 // CreateOrganizationGroupMembershipJSONRequestBody defines body for CreateOrganizationGroupMembership for application/json ContentType.
-type CreateOrganizationGroupMembershipJSONRequestBody CreateOrganizationGroupMembershipJSONBody
+type CreateOrganizationGroupMembershipJSONRequestBody = CreateOrganizationGroupMembershipJSONBody
 
 // CreateBillingPaymentMethodSessionJSONRequestBody defines body for CreateBillingPaymentMethodSession for application/json ContentType.
-type CreateBillingPaymentMethodSessionJSONRequestBody CreateBillingPaymentMethodSessionJSONBody
+type CreateBillingPaymentMethodSessionJSONRequestBody = CreateBillingPaymentMethodSessionJSONBody
 
 // CreateBillingPortalSessionJSONRequestBody defines body for CreateBillingPortalSession for application/json ContentType.
-type CreateBillingPortalSessionJSONRequestBody CreateBillingPortalSessionJSONBody
+type CreateBillingPortalSessionJSONRequestBody = CreateBillingPortalSessionJSONBody
 
 // ChangeBillingCommitmentsJSONRequestBody defines body for ChangeBillingCommitments for application/json ContentType.
-type ChangeBillingCommitmentsJSONRequestBody ChangeBillingCommitmentsJSONBody
+type ChangeBillingCommitmentsJSONRequestBody = ChangeBillingCommitmentsJSONBody
 
 // PreviewBillingSubscriptionChangeJSONRequestBody defines body for PreviewBillingSubscriptionChange for application/json ContentType.
-type PreviewBillingSubscriptionChangeJSONRequestBody PreviewBillingSubscriptionChangeJSONBody
+type PreviewBillingSubscriptionChangeJSONRequestBody = PreviewBillingSubscriptionChangeJSONBody
 
 // BuyBillingProductJSONRequestBody defines body for BuyBillingProduct for application/json ContentType.
-type BuyBillingProductJSONRequestBody BuyBillingProductJSONBody
+type BuyBillingProductJSONRequestBody = BuyBillingProductJSONBody
 
 // UpgradeBillingProductJSONRequestBody defines body for UpgradeBillingProduct for application/json ContentType.
-type UpgradeBillingProductJSONRequestBody UpgradeBillingProductJSONBody
+type UpgradeBillingProductJSONRequestBody = UpgradeBillingProductJSONBody
 
 // StartBillingTrialJSONRequestBody defines body for StartBillingTrial for application/json ContentType.
-type StartBillingTrialJSONRequestBody StartBillingTrialJSONBody
+type StartBillingTrialJSONRequestBody = StartBillingTrialJSONBody
 
 // CancelBillingTrialJSONRequestBody defines body for CancelBillingTrial for application/json ContentType.
-type CancelBillingTrialJSONRequestBody CancelBillingTrialJSONBody
+type CancelBillingTrialJSONRequestBody = CancelBillingTrialJSONBody
 
 // ConfirmBillingTrialPaymentJSONRequestBody defines body for ConfirmBillingTrialPayment for application/json ContentType.
-type ConfirmBillingTrialPaymentJSONRequestBody ConfirmBillingTrialPaymentJSONBody
+type ConfirmBillingTrialPaymentJSONRequestBody = ConfirmBillingTrialPaymentJSONBody
 
 // CreatePamAccessRequestJSONRequestBody defines body for CreatePamAccessRequest for application/json ContentType.
-type CreatePamAccessRequestJSONRequestBody CreatePamAccessRequestJSONBody
+type CreatePamAccessRequestJSONRequestBody = CreatePamAccessRequestJSONBody
 
 // CreatePamAccountTemplateJSONRequestBody defines body for CreatePamAccountTemplate for application/json ContentType.
-type CreatePamAccountTemplateJSONRequestBody CreatePamAccountTemplateJSONBody
+type CreatePamAccountTemplateJSONRequestBody = CreatePamAccountTemplateJSONBody
 
 // UpdatePamAccountTemplateJSONRequestBody defines body for UpdatePamAccountTemplate for application/json ContentType.
-type UpdatePamAccountTemplateJSONRequestBody UpdatePamAccountTemplateJSONBody
+type UpdatePamAccountTemplateJSONRequestBody = UpdatePamAccountTemplateJSONBody
 
 // PamAccountAccessJSONRequestBody defines body for PamAccountAccess for application/json ContentType.
-type PamAccountAccessJSONRequestBody PamAccountAccessJSONBody
+type PamAccountAccessJSONRequestBody = PamAccountAccessJSONBody
 
 // CreateAwsIamPamAccountJSONRequestBody defines body for CreateAwsIamPamAccount for application/json ContentType.
-type CreateAwsIamPamAccountJSONRequestBody CreateAwsIamPamAccountJSONBody
+type CreateAwsIamPamAccountJSONRequestBody = CreateAwsIamPamAccountJSONBody
 
 // UpdateAwsIamPamAccountJSONRequestBody defines body for UpdateAwsIamPamAccount for application/json ContentType.
-type UpdateAwsIamPamAccountJSONRequestBody UpdateAwsIamPamAccountJSONBody
+type UpdateAwsIamPamAccountJSONRequestBody = UpdateAwsIamPamAccountJSONBody
 
 // CreateAzureCliPamAccountJSONRequestBody defines body for CreateAzureCliPamAccount for application/json ContentType.
-type CreateAzureCliPamAccountJSONRequestBody CreateAzureCliPamAccountJSONBody
+type CreateAzureCliPamAccountJSONRequestBody = CreateAzureCliPamAccountJSONBody
 
 // UpdateAzureCliPamAccountJSONRequestBody defines body for UpdateAzureCliPamAccount for application/json ContentType.
-type UpdateAzureCliPamAccountJSONRequestBody UpdateAzureCliPamAccountJSONBody
+type UpdateAzureCliPamAccountJSONRequestBody = UpdateAzureCliPamAccountJSONBody
 
 // CreateClickhousePamAccountJSONRequestBody defines body for CreateClickhousePamAccount for application/json ContentType.
-type CreateClickhousePamAccountJSONRequestBody CreateClickhousePamAccountJSONBody
+type CreateClickhousePamAccountJSONRequestBody = CreateClickhousePamAccountJSONBody
 
 // UpdateClickhousePamAccountJSONRequestBody defines body for UpdateClickhousePamAccount for application/json ContentType.
-type UpdateClickhousePamAccountJSONRequestBody UpdateClickhousePamAccountJSONBody
+type UpdateClickhousePamAccountJSONRequestBody = UpdateClickhousePamAccountJSONBody
 
 // CreateCockroachdbPamAccountJSONRequestBody defines body for CreateCockroachdbPamAccount for application/json ContentType.
-type CreateCockroachdbPamAccountJSONRequestBody CreateCockroachdbPamAccountJSONBody
+type CreateCockroachdbPamAccountJSONRequestBody = CreateCockroachdbPamAccountJSONBody
 
 // UpdateCockroachdbPamAccountJSONRequestBody defines body for UpdateCockroachdbPamAccount for application/json ContentType.
-type UpdateCockroachdbPamAccountJSONRequestBody UpdateCockroachdbPamAccountJSONBody
+type UpdateCockroachdbPamAccountJSONRequestBody = UpdateCockroachdbPamAccountJSONBody
 
 // CreateGcpServiceAccountPamAccountJSONRequestBody defines body for CreateGcpServiceAccountPamAccount for application/json ContentType.
-type CreateGcpServiceAccountPamAccountJSONRequestBody CreateGcpServiceAccountPamAccountJSONBody
+type CreateGcpServiceAccountPamAccountJSONRequestBody = CreateGcpServiceAccountPamAccountJSONBody
 
 // UpdateGcpServiceAccountPamAccountJSONRequestBody defines body for UpdateGcpServiceAccountPamAccount for application/json ContentType.
-type UpdateGcpServiceAccountPamAccountJSONRequestBody UpdateGcpServiceAccountPamAccountJSONBody
+type UpdateGcpServiceAccountPamAccountJSONRequestBody = UpdateGcpServiceAccountPamAccountJSONBody
 
 // CreateKubernetesPamAccountJSONRequestBody defines body for CreateKubernetesPamAccount for application/json ContentType.
-type CreateKubernetesPamAccountJSONRequestBody CreateKubernetesPamAccountJSONBody
+type CreateKubernetesPamAccountJSONRequestBody = CreateKubernetesPamAccountJSONBody
 
 // UpdateKubernetesPamAccountJSONRequestBody defines body for UpdateKubernetesPamAccount for application/json ContentType.
-type UpdateKubernetesPamAccountJSONRequestBody UpdateKubernetesPamAccountJSONBody
+type UpdateKubernetesPamAccountJSONRequestBody = UpdateKubernetesPamAccountJSONBody
 
 // CreateMongodbPamAccountJSONRequestBody defines body for CreateMongodbPamAccount for application/json ContentType.
-type CreateMongodbPamAccountJSONRequestBody CreateMongodbPamAccountJSONBody
+type CreateMongodbPamAccountJSONRequestBody = CreateMongodbPamAccountJSONBody
 
 // UpdateMongodbPamAccountJSONRequestBody defines body for UpdateMongodbPamAccount for application/json ContentType.
-type UpdateMongodbPamAccountJSONRequestBody UpdateMongodbPamAccountJSONBody
+type UpdateMongodbPamAccountJSONRequestBody = UpdateMongodbPamAccountJSONBody
 
 // CreateMssqlPamAccountJSONRequestBody defines body for CreateMssqlPamAccount for application/json ContentType.
-type CreateMssqlPamAccountJSONRequestBody CreateMssqlPamAccountJSONBody
+type CreateMssqlPamAccountJSONRequestBody = CreateMssqlPamAccountJSONBody
 
 // UpdateMssqlPamAccountJSONRequestBody defines body for UpdateMssqlPamAccount for application/json ContentType.
-type UpdateMssqlPamAccountJSONRequestBody UpdateMssqlPamAccountJSONBody
+type UpdateMssqlPamAccountJSONRequestBody = UpdateMssqlPamAccountJSONBody
 
 // CreateMysqlPamAccountJSONRequestBody defines body for CreateMysqlPamAccount for application/json ContentType.
-type CreateMysqlPamAccountJSONRequestBody CreateMysqlPamAccountJSONBody
+type CreateMysqlPamAccountJSONRequestBody = CreateMysqlPamAccountJSONBody
 
 // UpdateMysqlPamAccountJSONRequestBody defines body for UpdateMysqlPamAccount for application/json ContentType.
-type UpdateMysqlPamAccountJSONRequestBody UpdateMysqlPamAccountJSONBody
+type UpdateMysqlPamAccountJSONRequestBody = UpdateMysqlPamAccountJSONBody
 
 // CreateOracledbPamAccountJSONRequestBody defines body for CreateOracledbPamAccount for application/json ContentType.
-type CreateOracledbPamAccountJSONRequestBody CreateOracledbPamAccountJSONBody
+type CreateOracledbPamAccountJSONRequestBody = CreateOracledbPamAccountJSONBody
 
 // UpdateOracledbPamAccountJSONRequestBody defines body for UpdateOracledbPamAccount for application/json ContentType.
-type UpdateOracledbPamAccountJSONRequestBody UpdateOracledbPamAccountJSONBody
+type UpdateOracledbPamAccountJSONRequestBody = UpdateOracledbPamAccountJSONBody
 
 // CreatePostgresPamAccountJSONRequestBody defines body for CreatePostgresPamAccount for application/json ContentType.
-type CreatePostgresPamAccountJSONRequestBody CreatePostgresPamAccountJSONBody
+type CreatePostgresPamAccountJSONRequestBody = CreatePostgresPamAccountJSONBody
 
 // UpdatePostgresPamAccountJSONRequestBody defines body for UpdatePostgresPamAccount for application/json ContentType.
-type UpdatePostgresPamAccountJSONRequestBody UpdatePostgresPamAccountJSONBody
+type UpdatePostgresPamAccountJSONRequestBody = UpdatePostgresPamAccountJSONBody
 
 // CreateRedisPamAccountJSONRequestBody defines body for CreateRedisPamAccount for application/json ContentType.
-type CreateRedisPamAccountJSONRequestBody CreateRedisPamAccountJSONBody
+type CreateRedisPamAccountJSONRequestBody = CreateRedisPamAccountJSONBody
 
 // UpdateRedisPamAccountJSONRequestBody defines body for UpdateRedisPamAccount for application/json ContentType.
-type UpdateRedisPamAccountJSONRequestBody UpdateRedisPamAccountJSONBody
+type UpdateRedisPamAccountJSONRequestBody = UpdateRedisPamAccountJSONBody
 
 // CreateSnowflakePamAccountJSONRequestBody defines body for CreateSnowflakePamAccount for application/json ContentType.
-type CreateSnowflakePamAccountJSONRequestBody CreateSnowflakePamAccountJSONBody
+type CreateSnowflakePamAccountJSONRequestBody = CreateSnowflakePamAccountJSONBody
 
 // UpdateSnowflakePamAccountJSONRequestBody defines body for UpdateSnowflakePamAccount for application/json ContentType.
-type UpdateSnowflakePamAccountJSONRequestBody UpdateSnowflakePamAccountJSONBody
+type UpdateSnowflakePamAccountJSONRequestBody = UpdateSnowflakePamAccountJSONBody
 
 // CreateSshPamAccountJSONRequestBody defines body for CreateSshPamAccount for application/json ContentType.
-type CreateSshPamAccountJSONRequestBody CreateSshPamAccountJSONBody
+type CreateSshPamAccountJSONRequestBody = CreateSshPamAccountJSONBody
 
 // UpdateSshPamAccountJSONRequestBody defines body for UpdateSshPamAccount for application/json ContentType.
-type UpdateSshPamAccountJSONRequestBody UpdateSshPamAccountJSONBody
+type UpdateSshPamAccountJSONRequestBody = UpdateSshPamAccountJSONBody
 
 // CreateWindowsPamAccountJSONRequestBody defines body for CreateWindowsPamAccount for application/json ContentType.
-type CreateWindowsPamAccountJSONRequestBody CreateWindowsPamAccountJSONBody
+type CreateWindowsPamAccountJSONRequestBody = CreateWindowsPamAccountJSONBody
 
 // CreateWindowsAdPamAccountJSONRequestBody defines body for CreateWindowsAdPamAccount for application/json ContentType.
-type CreateWindowsAdPamAccountJSONRequestBody CreateWindowsAdPamAccountJSONBody
+type CreateWindowsAdPamAccountJSONRequestBody = CreateWindowsAdPamAccountJSONBody
 
 // UpdateWindowsAdPamAccountJSONRequestBody defines body for UpdateWindowsAdPamAccount for application/json ContentType.
-type UpdateWindowsAdPamAccountJSONRequestBody UpdateWindowsAdPamAccountJSONBody
+type UpdateWindowsAdPamAccountJSONRequestBody = UpdateWindowsAdPamAccountJSONBody
 
 // UpdateWindowsPamAccountJSONRequestBody defines body for UpdateWindowsPamAccount for application/json ContentType.
-type UpdateWindowsPamAccountJSONRequestBody UpdateWindowsPamAccountJSONBody
+type UpdateWindowsPamAccountJSONRequestBody = UpdateWindowsPamAccountJSONBody
 
 // GetPamAccountCredentialsJSONRequestBody defines body for GetPamAccountCredentials for application/json ContentType.
-type GetPamAccountCredentialsJSONRequestBody GetPamAccountCredentialsJSONBody
+type GetPamAccountCredentialsJSONRequestBody = GetPamAccountCredentialsJSONBody
 
 // UpdatePamAccountGroupMemberRoleJSONRequestBody defines body for UpdatePamAccountGroupMemberRole for application/json ContentType.
-type UpdatePamAccountGroupMemberRoleJSONRequestBody UpdatePamAccountGroupMemberRoleJSONBody
+type UpdatePamAccountGroupMemberRoleJSONRequestBody = UpdatePamAccountGroupMemberRoleJSONBody
 
 // AddPamAccountGroupMemberJSONRequestBody defines body for AddPamAccountGroupMember for application/json ContentType.
-type AddPamAccountGroupMemberJSONRequestBody AddPamAccountGroupMemberJSONBody
+type AddPamAccountGroupMemberJSONRequestBody = AddPamAccountGroupMemberJSONBody
 
 // UpdatePamAccountIdentityMemberRoleJSONRequestBody defines body for UpdatePamAccountIdentityMemberRole for application/json ContentType.
-type UpdatePamAccountIdentityMemberRoleJSONRequestBody UpdatePamAccountIdentityMemberRoleJSONBody
+type UpdatePamAccountIdentityMemberRoleJSONRequestBody = UpdatePamAccountIdentityMemberRoleJSONBody
 
 // AddPamAccountIdentityMemberJSONRequestBody defines body for AddPamAccountIdentityMember for application/json ContentType.
-type AddPamAccountIdentityMemberJSONRequestBody AddPamAccountIdentityMemberJSONBody
+type AddPamAccountIdentityMemberJSONRequestBody = AddPamAccountIdentityMemberJSONBody
 
 // SetPamAccountRotationAccountJSONRequestBody defines body for SetPamAccountRotationAccount for application/json ContentType.
-type SetPamAccountRotationAccountJSONRequestBody SetPamAccountRotationAccountJSONBody
+type SetPamAccountRotationAccountJSONRequestBody = SetPamAccountRotationAccountJSONBody
 
 // UpdatePamAccountUserMemberRoleJSONRequestBody defines body for UpdatePamAccountUserMemberRole for application/json ContentType.
-type UpdatePamAccountUserMemberRoleJSONRequestBody UpdatePamAccountUserMemberRoleJSONBody
+type UpdatePamAccountUserMemberRoleJSONRequestBody = UpdatePamAccountUserMemberRoleJSONBody
 
 // AddPamAccountUserMemberJSONRequestBody defines body for AddPamAccountUserMember for application/json ContentType.
-type AddPamAccountUserMemberJSONRequestBody AddPamAccountUserMemberJSONBody
+type AddPamAccountUserMemberJSONRequestBody = AddPamAccountUserMemberJSONBody
 
 // PamSessionWebAccessTicketJSONRequestBody defines body for PamSessionWebAccessTicket for application/json ContentType.
-type PamSessionWebAccessTicketJSONRequestBody PamSessionWebAccessTicketJSONBody
+type PamSessionWebAccessTicketJSONRequestBody = PamSessionWebAccessTicketJSONBody
 
 // CreateActiveDirectoryPamDiscoverySourceJSONRequestBody defines body for CreateActiveDirectoryPamDiscoverySource for application/json ContentType.
-type CreateActiveDirectoryPamDiscoverySourceJSONRequestBody CreateActiveDirectoryPamDiscoverySourceJSONBody
+type CreateActiveDirectoryPamDiscoverySourceJSONRequestBody = CreateActiveDirectoryPamDiscoverySourceJSONBody
 
 // UpdateActiveDirectoryPamDiscoverySourceJSONRequestBody defines body for UpdateActiveDirectoryPamDiscoverySource for application/json ContentType.
-type UpdateActiveDirectoryPamDiscoverySourceJSONRequestBody UpdateActiveDirectoryPamDiscoverySourceJSONBody
+type UpdateActiveDirectoryPamDiscoverySourceJSONRequestBody = UpdateActiveDirectoryPamDiscoverySourceJSONBody
 
 // CreateMssqlPamDiscoverySourceJSONRequestBody defines body for CreateMssqlPamDiscoverySource for application/json ContentType.
-type CreateMssqlPamDiscoverySourceJSONRequestBody CreateMssqlPamDiscoverySourceJSONBody
+type CreateMssqlPamDiscoverySourceJSONRequestBody = CreateMssqlPamDiscoverySourceJSONBody
 
 // UpdateMssqlPamDiscoverySourceJSONRequestBody defines body for UpdateMssqlPamDiscoverySource for application/json ContentType.
-type UpdateMssqlPamDiscoverySourceJSONRequestBody UpdateMssqlPamDiscoverySourceJSONBody
+type UpdateMssqlPamDiscoverySourceJSONRequestBody = UpdateMssqlPamDiscoverySourceJSONBody
 
 // CreatePostgresPamDiscoverySourceJSONRequestBody defines body for CreatePostgresPamDiscoverySource for application/json ContentType.
-type CreatePostgresPamDiscoverySourceJSONRequestBody CreatePostgresPamDiscoverySourceJSONBody
+type CreatePostgresPamDiscoverySourceJSONRequestBody = CreatePostgresPamDiscoverySourceJSONBody
 
 // UpdatePostgresPamDiscoverySourceJSONRequestBody defines body for UpdatePostgresPamDiscoverySource for application/json ContentType.
-type UpdatePostgresPamDiscoverySourceJSONRequestBody UpdatePostgresPamDiscoverySourceJSONBody
+type UpdatePostgresPamDiscoverySourceJSONRequestBody = UpdatePostgresPamDiscoverySourceJSONBody
 
 // CreateUnixPamDiscoverySourceJSONRequestBody defines body for CreateUnixPamDiscoverySource for application/json ContentType.
-type CreateUnixPamDiscoverySourceJSONRequestBody CreateUnixPamDiscoverySourceJSONBody
+type CreateUnixPamDiscoverySourceJSONRequestBody = CreateUnixPamDiscoverySourceJSONBody
 
 // UpdateUnixPamDiscoverySourceJSONRequestBody defines body for UpdateUnixPamDiscoverySource for application/json ContentType.
-type UpdateUnixPamDiscoverySourceJSONRequestBody UpdateUnixPamDiscoverySourceJSONBody
+type UpdateUnixPamDiscoverySourceJSONRequestBody = UpdateUnixPamDiscoverySourceJSONBody
 
 // ImportPamDiscoveredAccountsJSONRequestBody defines body for ImportPamDiscoveredAccounts for application/json ContentType.
-type ImportPamDiscoveredAccountsJSONRequestBody ImportPamDiscoveredAccountsJSONBody
+type ImportPamDiscoveredAccountsJSONRequestBody = ImportPamDiscoveredAccountsJSONBody
 
 // CreatePamFolderJSONRequestBody defines body for CreatePamFolder for application/json ContentType.
-type CreatePamFolderJSONRequestBody CreatePamFolderJSONBody
+type CreatePamFolderJSONRequestBody = CreatePamFolderJSONBody
 
 // UpdatePamFolderJSONRequestBody defines body for UpdatePamFolder for application/json ContentType.
-type UpdatePamFolderJSONRequestBody UpdatePamFolderJSONBody
+type UpdatePamFolderJSONRequestBody = UpdatePamFolderJSONBody
 
 // UpdatePamFolderApprovalConfigurationJSONRequestBody defines body for UpdatePamFolderApprovalConfiguration for application/json ContentType.
-type UpdatePamFolderApprovalConfigurationJSONRequestBody UpdatePamFolderApprovalConfigurationJSONBody
+type UpdatePamFolderApprovalConfigurationJSONRequestBody = UpdatePamFolderApprovalConfigurationJSONBody
 
 // UpdatePamFolderGroupMemberRoleJSONRequestBody defines body for UpdatePamFolderGroupMemberRole for application/json ContentType.
-type UpdatePamFolderGroupMemberRoleJSONRequestBody UpdatePamFolderGroupMemberRoleJSONBody
+type UpdatePamFolderGroupMemberRoleJSONRequestBody = UpdatePamFolderGroupMemberRoleJSONBody
 
 // AddPamFolderGroupMemberJSONRequestBody defines body for AddPamFolderGroupMember for application/json ContentType.
-type AddPamFolderGroupMemberJSONRequestBody AddPamFolderGroupMemberJSONBody
+type AddPamFolderGroupMemberJSONRequestBody = AddPamFolderGroupMemberJSONBody
 
 // UpdatePamFolderIdentityMemberRoleJSONRequestBody defines body for UpdatePamFolderIdentityMemberRole for application/json ContentType.
-type UpdatePamFolderIdentityMemberRoleJSONRequestBody UpdatePamFolderIdentityMemberRoleJSONBody
+type UpdatePamFolderIdentityMemberRoleJSONRequestBody = UpdatePamFolderIdentityMemberRoleJSONBody
 
 // AddPamFolderIdentityMemberJSONRequestBody defines body for AddPamFolderIdentityMember for application/json ContentType.
-type AddPamFolderIdentityMemberJSONRequestBody AddPamFolderIdentityMemberJSONBody
+type AddPamFolderIdentityMemberJSONRequestBody = AddPamFolderIdentityMemberJSONBody
 
 // UpdatePamFolderUserMemberRoleJSONRequestBody defines body for UpdatePamFolderUserMemberRole for application/json ContentType.
-type UpdatePamFolderUserMemberRoleJSONRequestBody UpdatePamFolderUserMemberRoleJSONBody
+type UpdatePamFolderUserMemberRoleJSONRequestBody = UpdatePamFolderUserMemberRoleJSONBody
 
 // AddPamFolderUserMemberJSONRequestBody defines body for AddPamFolderUserMember for application/json ContentType.
-type AddPamFolderUserMemberJSONRequestBody AddPamFolderUserMemberJSONBody
+type AddPamFolderUserMemberJSONRequestBody = AddPamFolderUserMemberJSONBody
 
 // UpdatePamProductGroupMemberRoleJSONRequestBody defines body for UpdatePamProductGroupMemberRole for application/json ContentType.
-type UpdatePamProductGroupMemberRoleJSONRequestBody UpdatePamProductGroupMemberRoleJSONBody
+type UpdatePamProductGroupMemberRoleJSONRequestBody = UpdatePamProductGroupMemberRoleJSONBody
 
 // AddPamProductGroupMemberJSONRequestBody defines body for AddPamProductGroupMember for application/json ContentType.
-type AddPamProductGroupMemberJSONRequestBody AddPamProductGroupMemberJSONBody
+type AddPamProductGroupMemberJSONRequestBody = AddPamProductGroupMemberJSONBody
 
 // UpdatePamProductIdentityMemberRoleJSONRequestBody defines body for UpdatePamProductIdentityMemberRole for application/json ContentType.
-type UpdatePamProductIdentityMemberRoleJSONRequestBody UpdatePamProductIdentityMemberRoleJSONBody
+type UpdatePamProductIdentityMemberRoleJSONRequestBody = UpdatePamProductIdentityMemberRoleJSONBody
 
 // AddPamProductIdentityMemberJSONRequestBody defines body for AddPamProductIdentityMember for application/json ContentType.
-type AddPamProductIdentityMemberJSONRequestBody AddPamProductIdentityMemberJSONBody
+type AddPamProductIdentityMemberJSONRequestBody = AddPamProductIdentityMemberJSONBody
 
 // AddPamProductUserMembersJSONRequestBody defines body for AddPamProductUserMembers for application/json ContentType.
-type AddPamProductUserMembersJSONRequestBody AddPamProductUserMembersJSONBody
+type AddPamProductUserMembersJSONRequestBody = AddPamProductUserMembersJSONBody
 
 // UpdatePamProductUserMemberRoleJSONRequestBody defines body for UpdatePamProductUserMemberRole for application/json ContentType.
-type UpdatePamProductUserMemberRoleJSONRequestBody UpdatePamProductUserMemberRoleJSONBody
+type UpdatePamProductUserMemberRoleJSONRequestBody = UpdatePamProductUserMemberRoleJSONBody
 
 // PamSessionRecordChunkJSONRequestBody defines body for PamSessionRecordChunk for application/json ContentType.
-type PamSessionRecordChunkJSONRequestBody PamSessionRecordChunkJSONBody
+type PamSessionRecordChunkJSONRequestBody = PamSessionRecordChunkJSONBody
 
 // PamSessionChunkPresignedPutJSONRequestBody defines body for PamSessionChunkPresignedPut for application/json ContentType.
-type PamSessionChunkPresignedPutJSONRequestBody PamSessionChunkPresignedPutJSONBody
+type PamSessionChunkPresignedPutJSONRequestBody = PamSessionChunkPresignedPutJSONBody
 
 // SetupPasswordJSONRequestBody defines body for SetupPassword for application/json ContentType.
-type SetupPasswordJSONRequestBody SetupPasswordJSONBody
+type SetupPasswordJSONRequestBody = SetupPasswordJSONBody
 
 // CreateBatchFolderCommitJSONRequestBody defines body for CreateBatchFolderCommit for application/json ContentType.
-type CreateBatchFolderCommitJSONRequestBody CreateBatchFolderCommitJSONBody
+type CreateBatchFolderCommitJSONRequestBody = CreateBatchFolderCommitJSONBody
 
 // RevertFolderCommitJSONRequestBody defines body for RevertFolderCommit for application/json ContentType.
-type RevertFolderCommitJSONRequestBody RevertFolderCommitJSONBody
+type RevertFolderCommitJSONRequestBody = RevertFolderCommitJSONBody
 
 // RollbackFolderCommitJSONRequestBody defines body for RollbackFolderCommit for application/json ContentType.
-type RollbackFolderCommitJSONRequestBody RollbackFolderCommitJSONBody
+type RollbackFolderCommitJSONRequestBody = RollbackFolderCommitJSONBody
 
 // CreateProjectFolderGrantJSONRequestBody defines body for CreateProjectFolderGrant for application/json ContentType.
-type CreateProjectFolderGrantJSONRequestBody CreateProjectFolderGrantJSONBody
+type CreateProjectFolderGrantJSONRequestBody = CreateProjectFolderGrantJSONBody
 
 // CreateProjectTemplateJSONRequestBody defines body for CreateProjectTemplate for application/json ContentType.
-type CreateProjectTemplateJSONRequestBody CreateProjectTemplateJSONBody
+type CreateProjectTemplateJSONRequestBody = CreateProjectTemplateJSONBody
 
 // UpdateProjectTemplateJSONRequestBody defines body for UpdateProjectTemplate for application/json ContentType.
-type UpdateProjectTemplateJSONRequestBody UpdateProjectTemplateJSONBody
+type UpdateProjectTemplateJSONRequestBody = UpdateProjectTemplateJSONBody
 
 // CreateProjectJSONRequestBody defines body for CreateProject for application/json ContentType.
-type CreateProjectJSONRequestBody CreateProjectJSONBody
+type CreateProjectJSONRequestBody = CreateProjectJSONBody
 
 // UpdateProjectJSONRequestBody defines body for UpdateProject for application/json ContentType.
-type UpdateProjectJSONRequestBody UpdateProjectJSONBody
+type UpdateProjectJSONRequestBody = UpdateProjectJSONBody
 
 // AssumeProjectPrivilegesJSONRequestBody defines body for AssumeProjectPrivileges for application/json ContentType.
-type AssumeProjectPrivilegesJSONRequestBody AssumeProjectPrivilegesJSONBody
+type AssumeProjectPrivilegesJSONRequestBody = AssumeProjectPrivilegesJSONBody
 
 // UpdateProjectAuditLogSettingsJSONRequestBody defines body for UpdateProjectAuditLogSettings for application/json ContentType.
-type UpdateProjectAuditLogSettingsJSONRequestBody UpdateProjectAuditLogSettingsJSONBody
+type UpdateProjectAuditLogSettingsJSONRequestBody = UpdateProjectAuditLogSettingsJSONBody
 
 // UpdateProjectAuditLogsRetentionJSONRequestBody defines body for UpdateProjectAuditLogsRetention for application/json ContentType.
-type UpdateProjectAuditLogsRetentionJSONRequestBody UpdateProjectAuditLogsRetentionJSONBody
+type UpdateProjectAuditLogsRetentionJSONRequestBody = UpdateProjectAuditLogsRetentionJSONBody
 
 // SearchProjectCertificatesJSONRequestBody defines body for SearchProjectCertificates for application/json ContentType.
 //
 // Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
-type SearchProjectCertificatesJSONRequestBody SearchProjectCertificatesJSONBody
+type SearchProjectCertificatesJSONRequestBody = SearchProjectCertificatesJSONBody
 
 // CreateEnvironmentJSONRequestBody defines body for CreateEnvironment for application/json ContentType.
-type CreateEnvironmentJSONRequestBody CreateEnvironmentJSONBody
+type CreateEnvironmentJSONRequestBody = CreateEnvironmentJSONBody
 
 // UpdateEnvironmentJSONRequestBody defines body for UpdateEnvironment for application/json ContentType.
-type UpdateEnvironmentJSONRequestBody UpdateEnvironmentJSONBody
+type UpdateEnvironmentJSONRequestBody = UpdateEnvironmentJSONBody
 
 // AddGroupToProjectJSONRequestBody defines body for AddGroupToProject for application/json ContentType.
 //
 // Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
-type AddGroupToProjectJSONRequestBody AddGroupToProjectJSONBody
+type AddGroupToProjectJSONRequestBody = AddGroupToProjectJSONBody
 
 // CreateProjectMachineIdentityJSONRequestBody defines body for CreateProjectMachineIdentity for application/json ContentType.
-type CreateProjectMachineIdentityJSONRequestBody CreateProjectMachineIdentityJSONBody
+type CreateProjectMachineIdentityJSONRequestBody = CreateProjectMachineIdentityJSONBody
 
 // RemoveProjectMembersJSONRequestBody defines body for RemoveProjectMembers for application/json ContentType.
-type RemoveProjectMembersJSONRequestBody RemoveProjectMembersJSONBody
+type RemoveProjectMembersJSONRequestBody = RemoveProjectMembersJSONBody
 
 // InviteProjectMembersJSONRequestBody defines body for InviteProjectMembers for application/json ContentType.
-type InviteProjectMembersJSONRequestBody InviteProjectMembersJSONBody
+type InviteProjectMembersJSONRequestBody = InviteProjectMembersJSONBody
 
 // CreateProjectGroupMembershipJSONRequestBody defines body for CreateProjectGroupMembership for application/json ContentType.
-type CreateProjectGroupMembershipJSONRequestBody CreateProjectGroupMembershipJSONBody
+type CreateProjectGroupMembershipJSONRequestBody = CreateProjectGroupMembershipJSONBody
 
 // UpdateProjectIdentityMembershipJSONRequestBody defines body for UpdateProjectIdentityMembership for application/json ContentType.
-type UpdateProjectIdentityMembershipJSONRequestBody UpdateProjectIdentityMembershipJSONBody
+type UpdateProjectIdentityMembershipJSONRequestBody = UpdateProjectIdentityMembershipJSONBody
 
 // CreateProjectIdentityMembershipJSONRequestBody defines body for CreateProjectIdentityMembership for application/json ContentType.
-type CreateProjectIdentityMembershipJSONRequestBody CreateProjectIdentityMembershipJSONBody
+type CreateProjectIdentityMembershipJSONRequestBody = CreateProjectIdentityMembershipJSONBody
 
 // DeleteIdentityFolderAccessJSONRequestBody defines body for DeleteIdentityFolderAccess for application/json ContentType.
-type DeleteIdentityFolderAccessJSONRequestBody DeleteIdentityFolderAccessJSONBody
+type DeleteIdentityFolderAccessJSONRequestBody = DeleteIdentityFolderAccessJSONBody
 
 // UpdateIdentityFolderAccessJSONRequestBody defines body for UpdateIdentityFolderAccess for application/json ContentType.
-type UpdateIdentityFolderAccessJSONRequestBody UpdateIdentityFolderAccessJSONBody
+type UpdateIdentityFolderAccessJSONRequestBody = UpdateIdentityFolderAccessJSONBody
 
 // CreateIdentityFolderAccessJSONRequestBody defines body for CreateIdentityFolderAccess for application/json ContentType.
-type CreateIdentityFolderAccessJSONRequestBody CreateIdentityFolderAccessJSONBody
+type CreateIdentityFolderAccessJSONRequestBody = CreateIdentityFolderAccessJSONBody
 
 // UpdateProjectMembershipJSONRequestBody defines body for UpdateProjectMembership for application/json ContentType.
-type UpdateProjectMembershipJSONRequestBody UpdateProjectMembershipJSONBody
+type UpdateProjectMembershipJSONRequestBody = UpdateProjectMembershipJSONBody
 
 // CreateProjectRoleV1JSONRequestBody defines body for CreateProjectRoleV1 for application/json ContentType.
-type CreateProjectRoleV1JSONRequestBody CreateProjectRoleV1JSONBody
+type CreateProjectRoleV1JSONRequestBody = CreateProjectRoleV1JSONBody
 
 // UpdateProjectRoleV1JSONRequestBody defines body for UpdateProjectRoleV1 for application/json ContentType.
-type UpdateProjectRoleV1JSONRequestBody UpdateProjectRoleV1JSONBody
+type UpdateProjectRoleV1JSONRequestBody = UpdateProjectRoleV1JSONBody
 
 // CreateSecretTagJSONRequestBody defines body for CreateSecretTag for application/json ContentType.
-type CreateSecretTagJSONRequestBody CreateSecretTagJSONBody
+type CreateSecretTagJSONRequestBody = CreateSecretTagJSONBody
 
 // UpdateSecretTagJSONRequestBody defines body for UpdateSecretTag for application/json ContentType.
-type UpdateSecretTagJSONRequestBody UpdateSecretTagJSONBody
+type UpdateSecretTagJSONRequestBody = UpdateSecretTagJSONBody
 
 // AddTrustedIpJSONRequestBody defines body for AddTrustedIp for application/json ContentType.
-type AddTrustedIpJSONRequestBody AddTrustedIpJSONBody
+type AddTrustedIpJSONRequestBody = AddTrustedIpJSONBody
 
 // UpdateTrustedIpJSONRequestBody defines body for UpdateTrustedIp for application/json ContentType.
-type UpdateTrustedIpJSONRequestBody UpdateTrustedIpJSONBody
+type UpdateTrustedIpJSONRequestBody = UpdateTrustedIpJSONBody
 
 // DeleteUserFolderAccessJSONRequestBody defines body for DeleteUserFolderAccess for application/json ContentType.
-type DeleteUserFolderAccessJSONRequestBody DeleteUserFolderAccessJSONBody
+type DeleteUserFolderAccessJSONRequestBody = DeleteUserFolderAccessJSONBody
 
 // UpdateUserFolderAccessJSONRequestBody defines body for UpdateUserFolderAccess for application/json ContentType.
-type UpdateUserFolderAccessJSONRequestBody UpdateUserFolderAccessJSONBody
+type UpdateUserFolderAccessJSONRequestBody = UpdateUserFolderAccessJSONBody
 
 // CreateUserFolderAccessJSONRequestBody defines body for CreateUserFolderAccess for application/json ContentType.
-type CreateUserFolderAccessJSONRequestBody CreateUserFolderAccessJSONBody
+type CreateUserFolderAccessJSONRequestBody = CreateUserFolderAccessJSONBody
 
 // UpdateProjectWorkflowIntegrationJSONRequestBody defines body for UpdateProjectWorkflowIntegration for application/json ContentType.
-type UpdateProjectWorkflowIntegrationJSONRequestBody UpdateProjectWorkflowIntegrationJSONBody
+type UpdateProjectWorkflowIntegrationJSONRequestBody = UpdateProjectWorkflowIntegrationJSONBody
 
 // RegisterInstanceRelayJSONRequestBody defines body for RegisterInstanceRelay for application/json ContentType.
-type RegisterInstanceRelayJSONRequestBody RegisterInstanceRelayJSONBody
+type RegisterInstanceRelayJSONRequestBody = RegisterInstanceRelayJSONBody
 
 // CreateSecretReminderJSONRequestBody defines body for CreateSecretReminder for application/json ContentType.
-type CreateSecretReminderJSONRequestBody CreateSecretReminderJSONBody
+type CreateSecretReminderJSONRequestBody = CreateSecretReminderJSONBody
 
 // CreateScimGroupJSONRequestBody defines body for CreateScimGroup for application/json ContentType.
-type CreateScimGroupJSONRequestBody CreateScimGroupJSONBody
+type CreateScimGroupJSONRequestBody = CreateScimGroupJSONBody
 
 // PatchScimGroupJSONRequestBody defines body for PatchScimGroup for application/json ContentType.
-type PatchScimGroupJSONRequestBody PatchScimGroupJSONBody
+type PatchScimGroupJSONRequestBody = PatchScimGroupJSONBody
 
 // ReplaceScimGroupJSONRequestBody defines body for ReplaceScimGroup for application/json ContentType.
-type ReplaceScimGroupJSONRequestBody ReplaceScimGroupJSONBody
+type ReplaceScimGroupJSONRequestBody = ReplaceScimGroupJSONBody
 
 // CreateScimUserJSONRequestBody defines body for CreateScimUser for application/json ContentType.
-type CreateScimUserJSONRequestBody CreateScimUserJSONBody
+type CreateScimUserJSONRequestBody = CreateScimUserJSONBody
 
 // PatchScimUserJSONRequestBody defines body for PatchScimUser for application/json ContentType.
-type PatchScimUserJSONRequestBody PatchScimUserJSONBody
+type PatchScimUserJSONRequestBody = PatchScimUserJSONBody
 
 // ReplaceScimUserJSONRequestBody defines body for ReplaceScimUser for application/json ContentType.
-type ReplaceScimUserJSONRequestBody ReplaceScimUserJSONBody
+type ReplaceScimUserJSONRequestBody = ReplaceScimUserJSONBody
 
 // UpdateExternalGroupOrgRoleMappingsJSONRequestBody defines body for UpdateExternalGroupOrgRoleMappings for application/json ContentType.
-type UpdateExternalGroupOrgRoleMappingsJSONRequestBody UpdateExternalGroupOrgRoleMappingsJSONBody
+type UpdateExternalGroupOrgRoleMappingsJSONRequestBody = UpdateExternalGroupOrgRoleMappingsJSONBody
 
 // CreateScimTokenJSONRequestBody defines body for CreateScimToken for application/json ContentType.
-type CreateScimTokenJSONRequestBody CreateScimTokenJSONBody
+type CreateScimTokenJSONRequestBody = CreateScimTokenJSONBody
 
 // BatchMergeSecretApprovalRequestsJSONRequestBody defines body for BatchMergeSecretApprovalRequests for application/json ContentType.
-type BatchMergeSecretApprovalRequestsJSONRequestBody BatchMergeSecretApprovalRequestsJSONBody
+type BatchMergeSecretApprovalRequestsJSONRequestBody = BatchMergeSecretApprovalRequestsJSONBody
 
 // BatchReviewSecretApprovalRequestsJSONRequestBody defines body for BatchReviewSecretApprovalRequests for application/json ContentType.
-type BatchReviewSecretApprovalRequestsJSONRequestBody BatchReviewSecretApprovalRequestsJSONBody
+type BatchReviewSecretApprovalRequestsJSONRequestBody = BatchReviewSecretApprovalRequestsJSONBody
 
 // SubmitSecretApprovalRequestAutoApprovalJSONRequestBody defines body for SubmitSecretApprovalRequestAutoApproval for application/json ContentType.
-type SubmitSecretApprovalRequestAutoApprovalJSONRequestBody SubmitSecretApprovalRequestAutoApprovalJSONBody
+type SubmitSecretApprovalRequestAutoApprovalJSONRequestBody = SubmitSecretApprovalRequestAutoApprovalJSONBody
 
 // MergeSecretApprovalRequestJSONRequestBody defines body for MergeSecretApprovalRequest for application/json ContentType.
-type MergeSecretApprovalRequestJSONRequestBody MergeSecretApprovalRequestJSONBody
+type MergeSecretApprovalRequestJSONRequestBody = MergeSecretApprovalRequestJSONBody
 
 // ReviewSecretApprovalRequestJSONRequestBody defines body for ReviewSecretApprovalRequest for application/json ContentType.
-type ReviewSecretApprovalRequestJSONRequestBody ReviewSecretApprovalRequestJSONBody
+type ReviewSecretApprovalRequestJSONRequestBody = ReviewSecretApprovalRequestJSONBody
 
 // UpdateSecretApprovalRequestStatusJSONRequestBody defines body for UpdateSecretApprovalRequestStatus for application/json ContentType.
-type UpdateSecretApprovalRequestStatusJSONRequestBody UpdateSecretApprovalRequestStatusJSONBody
+type UpdateSecretApprovalRequestStatusJSONRequestBody = UpdateSecretApprovalRequestStatusJSONBody
 
 // CreateAwsParameterStoreSecretSyncJSONRequestBody defines body for CreateAwsParameterStoreSecretSync for application/json ContentType.
-type CreateAwsParameterStoreSecretSyncJSONRequestBody CreateAwsParameterStoreSecretSyncJSONBody
+type CreateAwsParameterStoreSecretSyncJSONRequestBody = CreateAwsParameterStoreSecretSyncJSONBody
 
 // UpdateAwsParameterStoreSecretSyncJSONRequestBody defines body for UpdateAwsParameterStoreSecretSync for application/json ContentType.
-type UpdateAwsParameterStoreSecretSyncJSONRequestBody UpdateAwsParameterStoreSecretSyncJSONBody
+type UpdateAwsParameterStoreSecretSyncJSONRequestBody = UpdateAwsParameterStoreSecretSyncJSONBody
 
 // CreateAwsSecretsManagerSecretSyncJSONRequestBody defines body for CreateAwsSecretsManagerSecretSync for application/json ContentType.
-type CreateAwsSecretsManagerSecretSyncJSONRequestBody CreateAwsSecretsManagerSecretSyncJSONBody
+type CreateAwsSecretsManagerSecretSyncJSONRequestBody = CreateAwsSecretsManagerSecretSyncJSONBody
 
 // UpdateAwsSecretsManagerSecretSyncJSONRequestBody defines body for UpdateAwsSecretsManagerSecretSync for application/json ContentType.
-type UpdateAwsSecretsManagerSecretSyncJSONRequestBody UpdateAwsSecretsManagerSecretSyncJSONBody
+type UpdateAwsSecretsManagerSecretSyncJSONRequestBody = UpdateAwsSecretsManagerSecretSyncJSONBody
 
 // CreateBuildkiteSecretSyncJSONRequestBody defines body for CreateBuildkiteSecretSync for application/json ContentType.
-type CreateBuildkiteSecretSyncJSONRequestBody CreateBuildkiteSecretSyncJSONBody
+type CreateBuildkiteSecretSyncJSONRequestBody = CreateBuildkiteSecretSyncJSONBody
 
 // CreateChefSecretSyncJSONRequestBody defines body for CreateChefSecretSync for application/json ContentType.
-type CreateChefSecretSyncJSONRequestBody CreateChefSecretSyncJSONBody
+type CreateChefSecretSyncJSONRequestBody = CreateChefSecretSyncJSONBody
 
 // CreateGitHubSecretSyncJSONRequestBody defines body for CreateGitHubSecretSync for application/json ContentType.
-type CreateGitHubSecretSyncJSONRequestBody CreateGitHubSecretSyncJSONBody
+type CreateGitHubSecretSyncJSONRequestBody = CreateGitHubSecretSyncJSONBody
 
 // CheckGitHubSecretSyncDestinationJSONRequestBody defines body for CheckGitHubSecretSyncDestination for application/json ContentType.
-type CheckGitHubSecretSyncDestinationJSONRequestBody CheckGitHubSecretSyncDestinationJSONBody
+type CheckGitHubSecretSyncDestinationJSONRequestBody = CheckGitHubSecretSyncDestinationJSONBody
 
 // CheckGitHubSecretSyncRecursiveConflictsJSONRequestBody defines body for CheckGitHubSecretSyncRecursiveConflicts for application/json ContentType.
-type CheckGitHubSecretSyncRecursiveConflictsJSONRequestBody CheckGitHubSecretSyncRecursiveConflictsJSONBody
+type CheckGitHubSecretSyncRecursiveConflictsJSONRequestBody = CheckGitHubSecretSyncRecursiveConflictsJSONBody
 
 // UpdateGitHubSecretSyncJSONRequestBody defines body for UpdateGitHubSecretSync for application/json ContentType.
-type UpdateGitHubSecretSyncJSONRequestBody UpdateGitHubSecretSyncJSONBody
+type UpdateGitHubSecretSyncJSONRequestBody = UpdateGitHubSecretSyncJSONBody
 
 // CreateOciVaultSecretSyncJSONRequestBody defines body for CreateOciVaultSecretSync for application/json ContentType.
-type CreateOciVaultSecretSyncJSONRequestBody CreateOciVaultSecretSyncJSONBody
+type CreateOciVaultSecretSyncJSONRequestBody = CreateOciVaultSecretSyncJSONBody
 
 // CreateVercelSecretSyncJSONRequestBody defines body for CreateVercelSecretSync for application/json ContentType.
-type CreateVercelSecretSyncJSONRequestBody CreateVercelSecretSyncJSONBody
+type CreateVercelSecretSyncJSONRequestBody = CreateVercelSecretSyncJSONBody
 
 // CreateStaticSecretsValidationRuleJSONRequestBody defines body for CreateStaticSecretsValidationRule for application/json ContentType.
-type CreateStaticSecretsValidationRuleJSONRequestBody CreateStaticSecretsValidationRuleJSONBody
+type CreateStaticSecretsValidationRuleJSONRequestBody = CreateStaticSecretsValidationRuleJSONBody
 
 // CreateSharedSecretJSONRequestBody defines body for CreateSharedSecret for application/json ContentType.
-type CreateSharedSecretJSONRequestBody CreateSharedSecretJSONBody
+type CreateSharedSecretJSONRequestBody = CreateSharedSecretJSONBody
 
 // CreatePublicSharedSecretJSONRequestBody defines body for CreatePublicSharedSecret for application/json ContentType.
-type CreatePublicSharedSecretJSONRequestBody CreatePublicSharedSecretJSONBody
+type CreatePublicSharedSecretJSONRequestBody = CreatePublicSharedSecretJSONBody
 
 // CreateSecretRequestJSONRequestBody defines body for CreateSecretRequest for application/json ContentType.
-type CreateSecretRequestJSONRequestBody CreateSecretRequestJSONBody
+type CreateSecretRequestJSONRequestBody = CreateSecretRequestJSONBody
 
 // SetSecretRequestValueJSONRequestBody defines body for SetSecretRequestValue for application/json ContentType.
-type SetSecretRequestValueJSONRequestBody SetSecretRequestValueJSONBody
+type SetSecretRequestValueJSONRequestBody = SetSecretRequestValueJSONBody
 
 // AccessSharedSecretJSONRequestBody defines body for AccessSharedSecret for application/json ContentType.
-type AccessSharedSecretJSONRequestBody AccessSharedSecretJSONBody
+type AccessSharedSecretJSONRequestBody = AccessSharedSecretJSONBody
 
 // UpdateLdapConfigJSONRequestBody defines body for UpdateLdapConfig for application/json ContentType.
-type UpdateLdapConfigJSONRequestBody UpdateLdapConfigJSONBody
+type UpdateLdapConfigJSONRequestBody = UpdateLdapConfigJSONBody
 
 // CreateLdapConfigJSONRequestBody defines body for CreateLdapConfig for application/json ContentType.
-type CreateLdapConfigJSONRequestBody CreateLdapConfigJSONBody
+type CreateLdapConfigJSONRequestBody = CreateLdapConfigJSONBody
 
 // TestLdapConnectionJSONRequestBody defines body for TestLdapConnection for application/json ContentType.
-type TestLdapConnectionJSONRequestBody TestLdapConnectionJSONBody
+type TestLdapConnectionJSONRequestBody = TestLdapConnectionJSONBody
 
 // CreateLdapGroupMapJSONRequestBody defines body for CreateLdapGroupMap for application/json ContentType.
-type CreateLdapGroupMapJSONRequestBody CreateLdapGroupMapJSONBody
+type CreateLdapGroupMapJSONRequestBody = CreateLdapGroupMapJSONBody
 
 // LoginWithLdapSsoJSONRequestBody defines body for LoginWithLdapSso for application/json ContentType.
-type LoginWithLdapSsoJSONRequestBody LoginWithLdapSsoJSONBody
+type LoginWithLdapSsoJSONRequestBody = LoginWithLdapSsoJSONBody
 
 // UpdateOidcConfigJSONRequestBody defines body for UpdateOidcConfig for application/json ContentType.
-type UpdateOidcConfigJSONRequestBody UpdateOidcConfigJSONBody
+type UpdateOidcConfigJSONRequestBody = UpdateOidcConfigJSONBody
 
 // CreateOidcConfigJSONRequestBody defines body for CreateOidcConfig for application/json ContentType.
-type CreateOidcConfigJSONRequestBody CreateOidcConfigJSONBody
+type CreateOidcConfigJSONRequestBody = CreateOidcConfigJSONBody
 
 // UpdateSamlConfigJSONRequestBody defines body for UpdateSamlConfig for application/json ContentType.
-type UpdateSamlConfigJSONRequestBody UpdateSamlConfigJSONBody
+type UpdateSamlConfigJSONRequestBody = UpdateSamlConfigJSONBody
 
 // CreateSamlConfigJSONRequestBody defines body for CreateSamlConfig for application/json ContentType.
-type CreateSamlConfigJSONRequestBody CreateSamlConfigJSONBody
+type CreateSamlConfigJSONRequestBody = CreateSamlConfigJSONBody
 
 // SamlAcsFormdataRequestBody defines body for SamlAcs for application/x-www-form-urlencoded ContentType.
-type SamlAcsFormdataRequestBody SamlAcsFormdataBody
+type SamlAcsFormdataRequestBody = SamlAcsFormdataBody
 
 // CreateSubOrganizationJSONRequestBody defines body for CreateSubOrganization for application/json ContentType.
-type CreateSubOrganizationJSONRequestBody CreateSubOrganizationJSONBody
+type CreateSubOrganizationJSONRequestBody = CreateSubOrganizationJSONBody
 
 // UpdateSubOrganizationJSONRequestBody defines body for UpdateSubOrganization for application/json ContentType.
-type UpdateSubOrganizationJSONRequestBody UpdateSubOrganizationJSONBody
+type UpdateSubOrganizationJSONRequestBody = UpdateSubOrganizationJSONBody
 
 // CreateUserProjectAdditionalPrivilegeJSONRequestBody defines body for CreateUserProjectAdditionalPrivilege for application/json ContentType.
-type CreateUserProjectAdditionalPrivilegeJSONRequestBody CreateUserProjectAdditionalPrivilegeJSONBody
+type CreateUserProjectAdditionalPrivilegeJSONRequestBody = CreateUserProjectAdditionalPrivilegeJSONBody
 
 // UpdateUserProjectAdditionalPrivilegeJSONRequestBody defines body for UpdateUserProjectAdditionalPrivilege for application/json ContentType.
-type UpdateUserProjectAdditionalPrivilegeJSONRequestBody UpdateUserProjectAdditionalPrivilegeJSONBody
+type UpdateUserProjectAdditionalPrivilegeJSONRequestBody = UpdateUserProjectAdditionalPrivilegeJSONBody
 
 // VerifyUserTotpConfigJSONRequestBody defines body for VerifyUserTotpConfig for application/json ContentType.
-type VerifyUserTotpConfigJSONRequestBody VerifyUserTotpConfigJSONBody
+type VerifyUserTotpConfigJSONRequestBody = VerifyUserTotpConfigJSONBody
 
 // CreateWebhookJSONRequestBody defines body for CreateWebhook for application/json ContentType.
-type CreateWebhookJSONRequestBody CreateWebhookJSONBody
+type CreateWebhookJSONRequestBody = CreateWebhookJSONBody
 
 // UpdateWebhookJSONRequestBody defines body for UpdateWebhook for application/json ContentType.
-type UpdateWebhookJSONRequestBody UpdateWebhookJSONBody
+type UpdateWebhookJSONRequestBody = UpdateWebhookJSONBody
 
 // CompleteMicrosoftTeamsIntegrationJSONRequestBody defines body for CompleteMicrosoftTeamsIntegration for application/json ContentType.
-type CompleteMicrosoftTeamsIntegrationJSONRequestBody CompleteMicrosoftTeamsIntegrationJSONBody
+type CompleteMicrosoftTeamsIntegrationJSONRequestBody = CompleteMicrosoftTeamsIntegrationJSONBody
 
 // UpdateSlackIntegrationJSONRequestBody defines body for UpdateSlackIntegration for application/json ContentType.
-type UpdateSlackIntegrationJSONRequestBody UpdateSlackIntegrationJSONBody
+type UpdateSlackIntegrationJSONRequestBody = UpdateSlackIntegrationJSONBody
 
 // VerifyMfaJSONRequestBody defines body for VerifyMfa for application/json ContentType.
-type VerifyMfaJSONRequestBody VerifyMfaJSONBody
+type VerifyMfaJSONRequestBody = VerifyMfaJSONBody
 
 // VerifyMfaRecoveryCodeJSONRequestBody defines body for VerifyMfaRecoveryCode for application/json ContentType.
-type VerifyMfaRecoveryCodeJSONRequestBody VerifyMfaRecoveryCodeJSONBody
+type VerifyMfaRecoveryCodeJSONRequestBody = VerifyMfaRecoveryCodeJSONBody
 
 // CreateSecretFolderJSONRequestBody defines body for CreateSecretFolder for application/json ContentType.
-type CreateSecretFolderJSONRequestBody CreateSecretFolderJSONBody
+type CreateSecretFolderJSONRequestBody = CreateSecretFolderJSONBody
 
 // UpdateSecretFoldersBatchJSONRequestBody defines body for UpdateSecretFoldersBatch for application/json ContentType.
-type UpdateSecretFoldersBatchJSONRequestBody UpdateSecretFoldersBatchJSONBody
+type UpdateSecretFoldersBatchJSONRequestBody = UpdateSecretFoldersBatchJSONBody
 
 // MoveSecretFolderJSONRequestBody defines body for MoveSecretFolder for application/json ContentType.
-type MoveSecretFolderJSONRequestBody MoveSecretFolderJSONBody
+type MoveSecretFolderJSONRequestBody = MoveSecretFolderJSONBody
 
 // DeleteSecretFolderJSONRequestBody defines body for DeleteSecretFolder for application/json ContentType.
-type DeleteSecretFolderJSONRequestBody DeleteSecretFolderJSONBody
+type DeleteSecretFolderJSONRequestBody = DeleteSecretFolderJSONBody
 
 // UpdateSecretFolderJSONRequestBody defines body for UpdateSecretFolder for application/json ContentType.
-type UpdateSecretFolderJSONRequestBody UpdateSecretFolderJSONBody
+type UpdateSecretFolderJSONRequestBody = UpdateSecretFolderJSONBody
 
 // RegisterGatewayJSONRequestBody defines body for RegisterGateway for application/json ContentType.
-type RegisterGatewayJSONRequestBody RegisterGatewayJSONBody
+type RegisterGatewayJSONRequestBody = RegisterGatewayJSONBody
 
 // GatewayHeartbeatJSONRequestBody defines body for GatewayHeartbeat for application/json ContentType.
-type GatewayHeartbeatJSONRequestBody GatewayHeartbeatJSONBody
+type GatewayHeartbeatJSONRequestBody = GatewayHeartbeatJSONBody
 
 // CreateIdentityProjectAdditionalPrivilegeJSONRequestBody defines body for CreateIdentityProjectAdditionalPrivilege for application/json ContentType.
-type CreateIdentityProjectAdditionalPrivilegeJSONRequestBody CreateIdentityProjectAdditionalPrivilegeJSONBody
+type CreateIdentityProjectAdditionalPrivilegeJSONRequestBody = CreateIdentityProjectAdditionalPrivilegeJSONBody
 
 // VerifyMfaSessionJSONRequestBody defines body for VerifyMfaSession for application/json ContentType.
-type VerifyMfaSessionJSONRequestBody VerifyMfaSessionJSONBody
+type VerifyMfaSessionJSONRequestBody = VerifyMfaSessionJSONBody
 
 // CreateOrganizationJSONRequestBody defines body for CreateOrganization for application/json ContentType.
-type CreateOrganizationJSONRequestBody CreateOrganizationJSONBody
+type CreateOrganizationJSONRequestBody = CreateOrganizationJSONBody
 
 // BulkDeleteOrgMembershipsJSONRequestBody defines body for BulkDeleteOrgMemberships for application/json ContentType.
-type BulkDeleteOrgMembershipsJSONRequestBody BulkDeleteOrgMembershipsJSONBody
+type BulkDeleteOrgMembershipsJSONRequestBody = BulkDeleteOrgMembershipsJSONBody
 
 // UpdateOrgMembershipJSONRequestBody defines body for UpdateOrgMembership for application/json ContentType.
-type UpdateOrgMembershipJSONRequestBody UpdateOrgMembershipJSONBody
+type UpdateOrgMembershipJSONRequestBody = UpdateOrgMembershipJSONBody
 
 // ResetPasswordJSONRequestBody defines body for ResetPassword for application/json ContentType.
-type ResetPasswordJSONRequestBody ResetPasswordJSONBody
+type ResetPasswordJSONRequestBody = ResetPasswordJSONBody
 
 // ResetUserPasswordJSONRequestBody defines body for ResetUserPassword for application/json ContentType.
-type ResetUserPasswordJSONRequestBody ResetUserPasswordJSONBody
+type ResetUserPasswordJSONRequestBody = ResetUserPasswordJSONBody
 
 // CreateRelayJSONRequestBody defines body for CreateRelay for application/json ContentType.
-type CreateRelayJSONRequestBody CreateRelayJSONBody
+type CreateRelayJSONRequestBody = CreateRelayJSONBody
 
 // LoginRelayJSONRequestBody defines body for LoginRelay for application/json ContentType.
-type LoginRelayJSONRequestBody LoginRelayJSONBody
+type LoginRelayJSONRequestBody = LoginRelayJSONBody
 
 // CreateSecretApprovalPolicyJSONRequestBody defines body for CreateSecretApprovalPolicy for application/json ContentType.
-type CreateSecretApprovalPolicyJSONRequestBody CreateSecretApprovalPolicyJSONBody
+type CreateSecretApprovalPolicyJSONRequestBody = CreateSecretApprovalPolicyJSONBody
 
 // UpdateSecretApprovalPolicyJSONRequestBody defines body for UpdateSecretApprovalPolicy for application/json ContentType.
-type UpdateSecretApprovalPolicyJSONRequestBody UpdateSecretApprovalPolicyJSONBody
+type UpdateSecretApprovalPolicyJSONRequestBody = UpdateSecretApprovalPolicyJSONBody
 
 // CreateSecretImportJSONRequestBody defines body for CreateSecretImport for application/json ContentType.
-type CreateSecretImportJSONRequestBody CreateSecretImportJSONBody
+type CreateSecretImportJSONRequestBody = CreateSecretImportJSONBody
 
 // DeleteSecretImportJSONRequestBody defines body for DeleteSecretImport for application/json ContentType.
-type DeleteSecretImportJSONRequestBody DeleteSecretImportJSONBody
+type DeleteSecretImportJSONRequestBody = DeleteSecretImportJSONBody
 
 // UpdateSecretImportJSONRequestBody defines body for UpdateSecretImport for application/json ContentType.
-type UpdateSecretImportJSONRequestBody UpdateSecretImportJSONBody
+type UpdateSecretImportJSONRequestBody = UpdateSecretImportJSONBody
 
 // ResyncSecretImportReplicationJSONRequestBody defines body for ResyncSecretImportReplication for application/json ContentType.
-type ResyncSecretImportReplicationJSONRequestBody ResyncSecretImportReplicationJSONBody
+type ResyncSecretImportReplicationJSONRequestBody = ResyncSecretImportReplicationJSONBody
 
 // CreateAWSIAMUserSecretRotationJSONRequestBody defines body for CreateAWSIAMUserSecretRotation for application/json ContentType.
-type CreateAWSIAMUserSecretRotationJSONRequestBody CreateAWSIAMUserSecretRotationJSONBody
+type CreateAWSIAMUserSecretRotationJSONRequestBody = CreateAWSIAMUserSecretRotationJSONBody
 
 // CreatePostgreSQLCredentialsRotationJSONRequestBody defines body for CreatePostgreSQLCredentialsRotation for application/json ContentType.
-type CreatePostgreSQLCredentialsRotationJSONRequestBody CreatePostgreSQLCredentialsRotationJSONBody
+type CreatePostgreSQLCredentialsRotationJSONRequestBody = CreatePostgreSQLCredentialsRotationJSONBody
 
 // UpdatePostgreSQLCredentialsRotationJSONRequestBody defines body for UpdatePostgreSQLCredentialsRotation for application/json ContentType.
-type UpdatePostgreSQLCredentialsRotationJSONRequestBody UpdatePostgreSQLCredentialsRotationJSONBody
+type UpdatePostgreSQLCredentialsRotationJSONRequestBody = UpdatePostgreSQLCredentialsRotationJSONBody
 
 // MovePostgreSQLCredentialsRotationJSONRequestBody defines body for MovePostgreSQLCredentialsRotation for application/json ContentType.
-type MovePostgreSQLCredentialsRotationJSONRequestBody MovePostgreSQLCredentialsRotationJSONBody
+type MovePostgreSQLCredentialsRotationJSONRequestBody = MovePostgreSQLCredentialsRotationJSONBody
 
 // CreateServiceTokenJSONRequestBody defines body for CreateServiceToken for application/json ContentType.
-type CreateServiceTokenJSONRequestBody CreateServiceTokenJSONBody
+type CreateServiceTokenJSONRequestBody = CreateServiceTokenJSONBody
 
 // UpdateUserAuthMethodsJSONRequestBody defines body for UpdateUserAuthMethods for application/json ContentType.
-type UpdateUserAuthMethodsJSONRequestBody UpdateUserAuthMethodsJSONBody
+type UpdateUserAuthMethodsJSONRequestBody = UpdateUserAuthMethodsJSONBody
 
 // UpdateUserEmailJSONRequestBody defines body for UpdateUserEmail for application/json ContentType.
-type UpdateUserEmailJSONRequestBody UpdateUserEmailJSONBody
+type UpdateUserEmailJSONRequestBody = UpdateUserEmailJSONBody
 
 // RequestEmailChangeOtpJSONRequestBody defines body for RequestEmailChangeOtp for application/json ContentType.
-type RequestEmailChangeOtpJSONRequestBody RequestEmailChangeOtpJSONBody
+type RequestEmailChangeOtpJSONRequestBody = RequestEmailChangeOtpJSONBody
 
 // VerifyCurrentEmailOtpJSONRequestBody defines body for VerifyCurrentEmailOtp for application/json ContentType.
-type VerifyCurrentEmailOtpJSONRequestBody VerifyCurrentEmailOtpJSONBody
+type VerifyCurrentEmailOtpJSONRequestBody = VerifyCurrentEmailOtpJSONBody
 
 // ActivateUserMfaJSONRequestBody defines body for ActivateUserMfa for application/json ContentType.
-type ActivateUserMfaJSONRequestBody ActivateUserMfaJSONBody
+type ActivateUserMfaJSONRequestBody = ActivateUserMfaJSONBody
 
 // DeactivateUserMfaJSONRequestBody defines body for DeactivateUserMfa for application/json ContentType.
-type DeactivateUserMfaJSONRequestBody DeactivateUserMfaJSONBody
+type DeactivateUserMfaJSONRequestBody = DeactivateUserMfaJSONBody
 
 // CreateProjectRoleJSONRequestBody defines body for CreateProjectRole for application/json ContentType.
-type CreateProjectRoleJSONRequestBody CreateProjectRoleJSONBody
+type CreateProjectRoleJSONRequestBody = CreateProjectRoleJSONBody
 
 // UpdateProjectRoleJSONRequestBody defines body for UpdateProjectRole for application/json ContentType.
-type UpdateProjectRoleJSONRequestBody UpdateProjectRoleJSONBody
+type UpdateProjectRoleJSONRequestBody = UpdateProjectRoleJSONBody
 
 // LoginV3JSONRequestBody defines body for LoginV3 for application/json ContentType.
-type LoginV3JSONRequestBody LoginV3JSONBody
+type LoginV3JSONRequestBody = LoginV3JSONBody
 
 // SelectOrganizationV3JSONRequestBody defines body for SelectOrganizationV3 for application/json ContentType.
-type SelectOrganizationV3JSONRequestBody SelectOrganizationV3JSONBody
+type SelectOrganizationV3JSONRequestBody = SelectOrganizationV3JSONBody
 
 // CreateGatewayJSONRequestBody defines body for CreateGateway for application/json ContentType.
-type CreateGatewayJSONRequestBody CreateGatewayJSONBody
+type CreateGatewayJSONRequestBody = CreateGatewayJSONBody
 
 // ConnectGatewayJSONRequestBody defines body for ConnectGateway for application/json ContentType.
-type ConnectGatewayJSONRequestBody ConnectGatewayJSONBody
+type ConnectGatewayJSONRequestBody = ConnectGatewayJSONBody
 
 // LoginGatewayJSONRequestBody defines body for LoginGateway for application/json ContentType.
-type LoginGatewayJSONRequestBody LoginGatewayJSONBody
+type LoginGatewayJSONRequestBody = LoginGatewayJSONBody
 
 // UpdateGatewayJSONRequestBody defines body for UpdateGateway for application/json ContentType.
-type UpdateGatewayJSONRequestBody UpdateGatewayJSONBody
+type UpdateGatewayJSONRequestBody = UpdateGatewayJSONBody
 
 // CompleteAccountSignupV3JSONRequestBody defines body for CompleteAccountSignupV3 for application/json ContentType.
-type CompleteAccountSignupV3JSONRequestBody CompleteAccountSignupV3JSONBody
+type CompleteAccountSignupV3JSONRequestBody = CompleteAccountSignupV3JSONBody
 
 // BeginEmailSignupV3JSONRequestBody defines body for BeginEmailSignupV3 for application/json ContentType.
-type BeginEmailSignupV3JSONRequestBody BeginEmailSignupV3JSONBody
+type BeginEmailSignupV3JSONRequestBody = BeginEmailSignupV3JSONBody
 
 // VerifyEmailSignupV3JSONRequestBody defines body for VerifyEmailSignupV3 for application/json ContentType.
-type VerifyEmailSignupV3JSONRequestBody VerifyEmailSignupV3JSONBody
+type VerifyEmailSignupV3JSONRequestBody = VerifyEmailSignupV3JSONBody
 
 // DeleteManySecretsV4JSONRequestBody defines body for DeleteManySecretsV4 for application/json ContentType.
-type DeleteManySecretsV4JSONRequestBody DeleteManySecretsV4JSONBody
+type DeleteManySecretsV4JSONRequestBody = DeleteManySecretsV4JSONBody
 
 // UpdateManySecretsV4JSONRequestBody defines body for UpdateManySecretsV4 for application/json ContentType.
-type UpdateManySecretsV4JSONRequestBody UpdateManySecretsV4JSONBody
+type UpdateManySecretsV4JSONRequestBody = UpdateManySecretsV4JSONBody
 
 // CreateManySecretsV4JSONRequestBody defines body for CreateManySecretsV4 for application/json ContentType.
-type CreateManySecretsV4JSONRequestBody CreateManySecretsV4JSONBody
+type CreateManySecretsV4JSONRequestBody = CreateManySecretsV4JSONBody
 
 // DuplicateSecretV4JSONRequestBody defines body for DuplicateSecretV4 for application/json ContentType.
-type DuplicateSecretV4JSONRequestBody DuplicateSecretV4JSONBody
+type DuplicateSecretV4JSONRequestBody = DuplicateSecretV4JSONBody
 
 // MoveSecretsV4JSONRequestBody defines body for MoveSecretsV4 for application/json ContentType.
-type MoveSecretsV4JSONRequestBody MoveSecretsV4JSONBody
+type MoveSecretsV4JSONRequestBody = MoveSecretsV4JSONBody
 
 // DeleteSecretV4JSONRequestBody defines body for DeleteSecretV4 for application/json ContentType.
-type DeleteSecretV4JSONRequestBody DeleteSecretV4JSONBody
+type DeleteSecretV4JSONRequestBody = DeleteSecretV4JSONBody
 
 // UpdateSecretV4JSONRequestBody defines body for UpdateSecretV4 for application/json ContentType.
-type UpdateSecretV4JSONRequestBody UpdateSecretV4JSONBody
+type UpdateSecretV4JSONRequestBody = UpdateSecretV4JSONBody
 
 // CreateSecretV4JSONRequestBody defines body for CreateSecretV4 for application/json ContentType.
-type CreateSecretV4JSONRequestBody CreateSecretV4JSONBody
+type CreateSecretV4JSONRequestBody = CreateSecretV4JSONBody
 
 // Getter for additional properties for ListPkiSyncCertificates200JSONResponseBody_Certificates_SyncMetadata. Returns the specified
 // element and whether it was found
@@ -95620,6 +95667,68 @@ func (t UpdateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) Marsh
 }
 
 func (t *UpdateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsCreateHoneyTokenJSONBody0 returns the union data inside the CreateHoneyTokenJSONBody as a CreateHoneyTokenJSONBody0
+func (t CreateHoneyTokenJSONBody) AsCreateHoneyTokenJSONBody0() (CreateHoneyTokenJSONBody0, error) {
+	var body CreateHoneyTokenJSONBody0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateHoneyTokenJSONBody0 overwrites any union data inside the CreateHoneyTokenJSONBody as the provided CreateHoneyTokenJSONBody0
+func (t *CreateHoneyTokenJSONBody) FromCreateHoneyTokenJSONBody0(v CreateHoneyTokenJSONBody0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateHoneyTokenJSONBody0 performs a merge with any union data inside the CreateHoneyTokenJSONBody, using the provided CreateHoneyTokenJSONBody0
+func (t *CreateHoneyTokenJSONBody) MergeCreateHoneyTokenJSONBody0(v CreateHoneyTokenJSONBody0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateHoneyTokenJSONBody1 returns the union data inside the CreateHoneyTokenJSONBody as a CreateHoneyTokenJSONBody1
+func (t CreateHoneyTokenJSONBody) AsCreateHoneyTokenJSONBody1() (CreateHoneyTokenJSONBody1, error) {
+	var body CreateHoneyTokenJSONBody1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateHoneyTokenJSONBody1 overwrites any union data inside the CreateHoneyTokenJSONBody as the provided CreateHoneyTokenJSONBody1
+func (t *CreateHoneyTokenJSONBody) FromCreateHoneyTokenJSONBody1(v CreateHoneyTokenJSONBody1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateHoneyTokenJSONBody1 performs a merge with any union data inside the CreateHoneyTokenJSONBody, using the provided CreateHoneyTokenJSONBody1
+func (t *CreateHoneyTokenJSONBody) MergeCreateHoneyTokenJSONBody1(v CreateHoneyTokenJSONBody1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateHoneyTokenJSONBody) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreateHoneyTokenJSONBody) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
@@ -128084,8 +128193,14 @@ type ListProjectSecretsDetailsResponse struct {
 		} `json:"folders,omitempty"`
 		HoneyTokens *[]struct {
 			Config struct {
-				// ManagedBy Who manages the AWS account that holds the decoy credentials. `instance` uses the AWS account set up for this Infisical instance (Infisical's own account on Infisical Cloud) and needs no organization setup. `organization` uses the AWS account your organization connected in Organization Settings. Defaults to `organization` when creating.
+				// ConnectionId The ID of the organization-level app connection the honey token's credential is created through. Required for OpenAI honey tokens, which are revoked through the same connection.
+				ConnectionId *openapi_types.UUID `json:"connectionId,omitempty"`
+
+				// ManagedBy Who manages the account that holds the decoy credentials. `instance` uses the AWS account set up for this Infisical instance (Infisical's own account on Infisical Cloud) and needs no organization setup; only AWS honey tokens support it. `organization` uses the account your organization connected in Organization Settings. Defaults to `organization` when creating.
 				ManagedBy ListProjectSecretsDetails200JSONResponseBodyHoneyTokensConfigManagedBy `json:"managedBy"`
+
+				// OpenaiProjectId The ID of the OpenAI project that holds the decoy key. For OpenAI honey tokens, set this or newOpenAIProjectName. It must be a project another honey token of your organization already uses with the same connection, since a decoy key can read everything in its project. Infisical sets every rate limit in it to 0 so a decoy key cannot run models, and refuses a project that holds API keys honey tokens did not create.
+				OpenaiProjectId *string `json:"openaiProjectId,omitempty"`
 			} `json:"config"`
 			CreatedAt   time.Time `json:"createdAt"`
 			Description *string   `json:"description,omitempty"`
@@ -128099,6 +128214,7 @@ type ListProjectSecretsDetailsResponse struct {
 			} `json:"folder"`
 			FolderId       openapi_types.UUID `json:"folderId"`
 			Id             openapi_types.UUID `json:"id"`
+			LastCheckError *string            `json:"lastCheckError,omitempty"`
 			Name           string             `json:"name"`
 			ProjectId      string             `json:"projectId"`
 			SecretsMapping interface{}        `json:"secretsMapping,omitempty"`
@@ -129541,18 +129657,27 @@ type CreateHoneyTokenResponse struct {
 		HoneyToken struct {
 			// Config Settings that depend on the honey token's type.
 			Config struct {
-				// ManagedBy Who manages the AWS account that holds the decoy credentials. `instance` uses the AWS account set up for this Infisical instance (Infisical's own account on Infisical Cloud) and needs no organization setup. `organization` uses the AWS account your organization connected in Organization Settings. Defaults to `organization` when creating.
+				// ConnectionId The ID of the organization-level app connection the honey token's credential is created through. Required for OpenAI honey tokens, which are revoked through the same connection.
+				ConnectionId *openapi_types.UUID `json:"connectionId,omitempty"`
+
+				// ManagedBy Who manages the account that holds the decoy credentials. `instance` uses the AWS account set up for this Infisical instance (Infisical's own account on Infisical Cloud) and needs no organization setup; only AWS honey tokens support it. `organization` uses the account your organization connected in Organization Settings. Defaults to `organization` when creating.
 				ManagedBy CreateHoneyToken200JSONResponseBodyHoneyTokenConfigManagedBy `json:"managedBy"`
+
+				// OpenaiProjectId The ID of the OpenAI project that holds the decoy key. For OpenAI honey tokens, set this or newOpenAIProjectName. It must be a project another honey token of your organization already uses with the same connection, since a decoy key can read everything in its project. Infisical sets every rate limit in it to 0 so a decoy key cannot run models, and refuses a project that holds API keys honey tokens did not create.
+				OpenaiProjectId *string `json:"openaiProjectId,omitempty"`
 			} `json:"config"`
-			CreatedAt      time.Time          `json:"createdAt"`
-			Description    *string            `json:"description,omitempty"`
-			Id             openapi_types.UUID `json:"id"`
-			Name           string             `json:"name"`
-			ProjectId      string             `json:"projectId"`
-			SecretsMapping interface{}        `json:"secretsMapping,omitempty"`
-			Status         *string            `json:"status,omitempty"`
-			Type           string             `json:"type"`
-			UpdatedAt      time.Time          `json:"updatedAt"`
+			CreatedAt   time.Time          `json:"createdAt"`
+			Description *string            `json:"description,omitempty"`
+			Id          openapi_types.UUID `json:"id"`
+
+			// LastCheckError Why Infisical could not check the honey token's credential with its provider on the last check, or null when the check succeeded.
+			LastCheckError *string     `json:"lastCheckError,omitempty"`
+			Name           string      `json:"name"`
+			ProjectId      string      `json:"projectId"`
+			SecretsMapping interface{} `json:"secretsMapping,omitempty"`
+			Status         *string     `json:"status,omitempty"`
+			Type           string      `json:"type"`
+			UpdatedAt      time.Time   `json:"updatedAt"`
 		} `json:"honeyToken"`
 		StackDeployment *struct {
 			Deployed bool    `json:"deployed"`
@@ -129625,18 +129750,27 @@ type DeleteHoneyTokenResponse struct {
 		HoneyToken struct {
 			// Config Settings that depend on the honey token's type.
 			Config struct {
-				// ManagedBy Who manages the AWS account that holds the decoy credentials. `instance` uses the AWS account set up for this Infisical instance (Infisical's own account on Infisical Cloud) and needs no organization setup. `organization` uses the AWS account your organization connected in Organization Settings. Defaults to `organization` when creating.
+				// ConnectionId The ID of the organization-level app connection the honey token's credential is created through. Required for OpenAI honey tokens, which are revoked through the same connection.
+				ConnectionId *openapi_types.UUID `json:"connectionId,omitempty"`
+
+				// ManagedBy Who manages the account that holds the decoy credentials. `instance` uses the AWS account set up for this Infisical instance (Infisical's own account on Infisical Cloud) and needs no organization setup; only AWS honey tokens support it. `organization` uses the account your organization connected in Organization Settings. Defaults to `organization` when creating.
 				ManagedBy DeleteHoneyToken200JSONResponseBodyHoneyTokenConfigManagedBy `json:"managedBy"`
+
+				// OpenaiProjectId The ID of the OpenAI project that holds the decoy key. For OpenAI honey tokens, set this or newOpenAIProjectName. It must be a project another honey token of your organization already uses with the same connection, since a decoy key can read everything in its project. Infisical sets every rate limit in it to 0 so a decoy key cannot run models, and refuses a project that holds API keys honey tokens did not create.
+				OpenaiProjectId *string `json:"openaiProjectId,omitempty"`
 			} `json:"config"`
-			CreatedAt      time.Time          `json:"createdAt"`
-			Description    *string            `json:"description,omitempty"`
-			Id             openapi_types.UUID `json:"id"`
-			Name           string             `json:"name"`
-			ProjectId      string             `json:"projectId"`
-			SecretsMapping interface{}        `json:"secretsMapping,omitempty"`
-			Status         *string            `json:"status,omitempty"`
-			Type           string             `json:"type"`
-			UpdatedAt      time.Time          `json:"updatedAt"`
+			CreatedAt   time.Time          `json:"createdAt"`
+			Description *string            `json:"description,omitempty"`
+			Id          openapi_types.UUID `json:"id"`
+
+			// LastCheckError Why Infisical could not check the honey token's credential with its provider on the last check, or null when the check succeeded.
+			LastCheckError *string     `json:"lastCheckError,omitempty"`
+			Name           string      `json:"name"`
+			ProjectId      string      `json:"projectId"`
+			SecretsMapping interface{} `json:"secretsMapping,omitempty"`
+			Status         *string     `json:"status,omitempty"`
+			Type           string      `json:"type"`
+			UpdatedAt      time.Time   `json:"updatedAt"`
 		} `json:"honeyToken"`
 	}
 }
@@ -129656,8 +129790,14 @@ type GetHoneyTokenResponse struct {
 		HoneyToken struct {
 			// Config Settings that depend on the honey token's type.
 			Config struct {
-				// ManagedBy Who manages the AWS account that holds the decoy credentials. `instance` uses the AWS account set up for this Infisical instance (Infisical's own account on Infisical Cloud) and needs no organization setup. `organization` uses the AWS account your organization connected in Organization Settings. Defaults to `organization` when creating.
+				// ConnectionId The ID of the organization-level app connection the honey token's credential is created through. Required for OpenAI honey tokens, which are revoked through the same connection.
+				ConnectionId *openapi_types.UUID `json:"connectionId,omitempty"`
+
+				// ManagedBy Who manages the account that holds the decoy credentials. `instance` uses the AWS account set up for this Infisical instance (Infisical's own account on Infisical Cloud) and needs no organization setup; only AWS honey tokens support it. `organization` uses the account your organization connected in Organization Settings. Defaults to `organization` when creating.
 				ManagedBy GetHoneyToken200JSONResponseBodyHoneyTokenConfigManagedBy `json:"managedBy"`
+
+				// OpenaiProjectId The ID of the OpenAI project that holds the decoy key. For OpenAI honey tokens, set this or newOpenAIProjectName. It must be a project another honey token of your organization already uses with the same connection, since a decoy key can read everything in its project. Infisical sets every rate limit in it to 0 so a decoy key cannot run models, and refuses a project that holds API keys honey tokens did not create.
+				OpenaiProjectId *string `json:"openaiProjectId,omitempty"`
 			} `json:"config"`
 			CreatedAt   time.Time `json:"createdAt"`
 			Description *string   `json:"description,omitempty"`
@@ -129669,15 +129809,18 @@ type GetHoneyTokenResponse struct {
 			Folder *struct {
 				Path string `json:"path"`
 			} `json:"folder"`
-			FolderId       openapi_types.UUID `json:"folderId"`
-			Id             openapi_types.UUID `json:"id"`
-			Name           string             `json:"name"`
-			OpenEvents     float32            `json:"openEvents"`
-			ProjectId      string             `json:"projectId"`
-			SecretsMapping interface{}        `json:"secretsMapping,omitempty"`
-			Status         *string            `json:"status,omitempty"`
-			Type           string             `json:"type"`
-			UpdatedAt      time.Time          `json:"updatedAt"`
+			FolderId openapi_types.UUID `json:"folderId"`
+			Id       openapi_types.UUID `json:"id"`
+
+			// LastCheckError Why Infisical could not check the honey token's credential with its provider on the last check, or null when the check succeeded.
+			LastCheckError *string     `json:"lastCheckError,omitempty"`
+			Name           string      `json:"name"`
+			OpenEvents     float32     `json:"openEvents"`
+			ProjectId      string      `json:"projectId"`
+			SecretsMapping interface{} `json:"secretsMapping,omitempty"`
+			Status         *string     `json:"status,omitempty"`
+			Type           string      `json:"type"`
+			UpdatedAt      time.Time   `json:"updatedAt"`
 		} `json:"honeyToken"`
 	}
 }

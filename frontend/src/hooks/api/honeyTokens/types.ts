@@ -6,6 +6,7 @@ export type {
   TCreateHoneyTokenResponse,
   TDashboardAwsHoneyToken,
   TDashboardHoneyToken,
+  TDashboardOpenAIHoneyToken,
   TDeleteHoneyTokenDTO,
   THoneyToken,
   THoneyTokenCredentialsResponse,
@@ -14,6 +15,10 @@ export type {
   THoneyTokenEvent,
   THoneyTokenOption,
   THoneyTokenOptionMap,
+  TOpenAIHoneyToken,
+  TOpenAIHoneyTokenProject,
+  TOpenAIHoneyTokenCredentialsResponse,
+  TOpenAIHoneyTokenOption,
   TRevokeHoneyTokenDTO,
   TUpdateHoneyTokenDTO
 } from "./types/index";

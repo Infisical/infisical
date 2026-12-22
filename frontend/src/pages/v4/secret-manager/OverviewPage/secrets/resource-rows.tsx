@@ -120,7 +120,8 @@ const tone = (value: string): BadgeTone =>
     {
       active: "ok",
       triggered: "bad",
-      revoked: "soft"
+      revoked: "soft",
+      unavailable: "warn"
     } as Record<string, BadgeTone>
   )[value] ?? "soft";
 

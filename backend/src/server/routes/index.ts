@@ -123,6 +123,7 @@ import { honeyTokenCleanupServiceFactory } from "@app/ee/services/honey-token/ho
 import { honeyTokenDALFactory } from "@app/ee/services/honey-token/honey-token-dal";
 import { honeyTokenEventDALFactory } from "@app/ee/services/honey-token/honey-token-event-dal";
 import { honeyTokenServiceFactory } from "@app/ee/services/honey-token/honey-token-service";
+import { honeyTokenOpenAIQueueFactory } from "@app/ee/services/honey-token/openai/honey-token-openai-queue";
 import { iacIntegrationsServiceFactory } from "@app/ee/services/iac-management/iac-integrations-service";
 import { insightsDALFactory } from "@app/ee/services/insights/insights-dal";
 import { insightsServiceFactory } from "@app/ee/services/insights/insights-service";
@@ -961,6 +962,7 @@ export const registerRoutes = async (
   );
 
   const honeyTokenCleanupService = honeyTokenCleanupServiceFactory({
+    queueService,
     honeyTokenDAL,
     honeyTokenConfigDAL,
     connectionAccessService,
@@ -2816,6 +2818,7 @@ export const registerRoutes = async (
 
   const honeyTokenService = honeyTokenServiceFactory({
     secretsPermissionService,
+    queueService,
     eventEmitter,
     honeyTokenDAL,
     honeyTokenConfigDAL,
@@ -2844,6 +2847,14 @@ export const registerRoutes = async (
     projectMembershipDAL,
     orgDAL,
     userDAL
+  });
+
+  const honeyTokenOpenAIQueue = honeyTokenOpenAIQueueFactory({
+    queueService,
+    cronJob,
+    honeyTokenDAL,
+    connectionAccessService,
+    honeyTokenService
   });
 
   const proxiedServiceService = proxiedServiceServiceFactory({
@@ -4419,6 +4430,7 @@ export const registerRoutes = async (
   projectEnvQueue.init();
   projectCleanupQueue.init();
   honeyTokenCleanupQueue.init();
+  honeyTokenOpenAIQueue.init();
   domains.gatewayEe.start();
   secretReadActivityQueue.init();
   certificateRequestPartitionQueue.init();
