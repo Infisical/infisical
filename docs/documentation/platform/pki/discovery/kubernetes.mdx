@@ -181,7 +181,7 @@ Infisical records each removal in the Certificate Management [audit logs](/docum
         ![Review Discovery Job](/images/platform/pki/discovery/kubernetes/review.png)
       </Step>
       <Step>
-        Open the job and select **Run scan**, or wait for the next scheduled scan. [Manual scans](/documentation/platform/pki/discovery/overview#manual-scans) have a 24-hour wait between completed scans.
+        Open the job and select **Run scan**, or wait for the next scheduled scan. After a completed scan, you might have to [wait before you run a manual scan](/documentation/platform/pki/discovery/overview#24-hour-wait).
 
         ![Discovery Job Scan Results](/images/platform/pki/discovery/kubernetes/scan-results.png)
       </Step>
@@ -203,7 +203,7 @@ Infisical records each removal in the Certificate Management [audit logs](/docum
     - If the service account can't list secrets in a namespace, grant it the [permissions](#service-account-permissions) for that namespace
     - If a certificate couldn't be read, check that the secret's `tls.crt` holds a PEM certificate
     - If the scan stopped after 5,000 secrets, or the certificate chains added up to more than one scan can import, list namespaces on the job and split them across several jobs
-    - If the listing of a namespace failed partway, wait for the next scan or [run one yourself](/documentation/platform/pki/discovery/overview#manual-scans) 24 hours after this one (this scan kept the secrets it read and removed no installations)
+    - If the listing of a namespace failed partway, wait for the next scan or [run one yourself](/documentation/platform/pki/discovery/overview#manual-scans) (this scan kept the secrets it read and removed no installations)
   </Accordion>
   <Accordion title="Why does the scan fail because the service account can't read the kube-system namespace?">
     Infisical needs the ID of the `kube-system` namespace to [identify the cluster](#cluster-identity). Grant the service account `get` on that namespace with the ClusterRole in [Service account permissions](#service-account-permissions).

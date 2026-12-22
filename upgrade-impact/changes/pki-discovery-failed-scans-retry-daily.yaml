@@ -1,5 +1,5 @@
 category: known-issue
 impactLevel: low
 title: Failed certificate discovery scans retry daily
-description: A scheduled certificate discovery job whose scan fails now scans again at the next daily scheduled run (02:00 UTC) instead of waiting for its scan interval, so a job that keeps failing scans its targets every day.
-action: After upgrading, fix or pause any discovery job whose last scan failed if you don't want its targets scanned daily.
+description: A certificate discovery job whose scheduled scan fails now scans again at the next daily scheduled run (02:00 UTC) instead of waiting for its scan interval, so a job that keeps failing scans its targets every day.
+action: After upgrading, fix any scheduled discovery job whose last scan failed, or turn off its schedule, if you don't want its targets scanned daily.
