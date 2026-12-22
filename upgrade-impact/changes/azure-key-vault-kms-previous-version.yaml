@@ -1,5 +1,0 @@
-category: known-issue
-impactLevel: medium
-title: Azure Key Vault KMS keys are unusable on the previous version
-description: Pods of the previous version answer 400 "Invalid KMS provider." to every secret read or write in a project that uses an Azure Key Vault KMS key. The previous version's organization Encryption settings page fails to load while such a key exists.
-action: Finish upgrading all Infisical pods before adding an Azure Key Vault KMS. Before rolling back, switch every project off Azure Key Vault KMS keys and delete those keys while the newer version is still running, because the previous version can do neither.
