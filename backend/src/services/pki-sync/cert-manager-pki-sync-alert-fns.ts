@@ -133,7 +133,11 @@ export const buildPkiSyncAlertPayload = ({
         title: target.name,
         summary: itemSummary,
         severity: "error",
-        url: `${getConfig().SITE_URL}/organizations/${alert.orgId}/cert-manager/integrations/${target.id}`,
+        url: `${getConfig().SITE_URL}/organizations/${alert.orgId}/cert-manager/integrations/${target.id}${
+          alert.resourceId && target.applicationName
+            ? `?fromApplication=${encodeURIComponent(JSON.stringify(target.applicationName))}`
+            : ""
+        }`,
         fields: [
           { label: "Destination", value: destinationName(target.destination) },
           ...(!alert.resourceId && target.applicationName

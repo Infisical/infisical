@@ -23,6 +23,7 @@ import type { TCertificate } from "@app/hooks/api/certificates/types";
 import { SignerStatus, signerStatusLabels } from "@app/hooks/api/signers/types";
 
 import { errorMessage } from "../../access/toast";
+import { providerMedia } from "../../components/provider-label";
 import { useV4Adapter } from "../../data/adapters";
 import { caStatusLabel } from "../CertificateAuthoritiesPage/shared";
 import { certificateName, ExpiryBadge, shortDate } from "../components/certificate";
@@ -226,7 +227,8 @@ const SyncFilterSelect = (props: TFilterSelectProps) => {
       .map(({ id, name, destination }) => ({
         value: id,
         label: name,
-        meta: PKI_SYNC_MAP[destination]?.name
+        meta: PKI_SYNC_MAP[destination]?.name,
+        media: providerMedia("pki-sync", destination)
       }));
   }, [syncs.data, selectedAppIds]);
   const conflictError = getSyncApplicationFilterConflict(syncs.data, selectedAppIds, props.value);

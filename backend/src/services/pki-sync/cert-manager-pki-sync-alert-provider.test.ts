@@ -16,7 +16,7 @@ import {
 import { PkiAlertScope, PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { TAlertPkiSync } from "./cert-manager-pki-sync-alert-dal";
-import { TPkiSyncAlertTarget } from "./cert-manager-pki-sync-alert-fns";
+import { buildPkiSyncAlertPayload, TPkiSyncAlertTarget } from "./cert-manager-pki-sync-alert-fns";
 import {
   certManagerPkiSyncAlertProviderFactory,
   TCertManagerPkiSyncAlertProviderDep
@@ -234,6 +234,25 @@ describe("cert manager certificate sync alert provider", () => {
     );
     expect(payload.items[0].fields?.some((f) => f.label === "Application")).toBe(hasAppField);
     if (!stage) expect(payload.items[0].fields?.some((f) => f.label === "Failure Stage")).toBe(false);
+  });
+
+  test("application alert items link back to their application; organization-wide items do not", () => {
+    const itemUrl = (alert: TAlertContext, applicationName = "payments-api") =>
+      buildPkiSyncAlertPayload({
+        alert,
+        targets: [syncTarget({ applicationName })],
+        viewUrl: "",
+        resourceOwnerKind: "Application"
+      }).items[0].url;
+
+    expect(itemUrl({ ...syncAlert, resourceId: APP_ID })).toBe(
+      `https://app.infisical.com/organizations/org-1/cert-manager/integrations/${SYNC_ID}?fromApplication=%22payments-api%22`
+    );
+    const numericNameUrl = new URL(itemUrl({ ...syncAlert, resourceId: APP_ID }, "123") ?? "");
+    expect(JSON.parse(numericNameUrl.searchParams.get("fromApplication") ?? "")).toBe("123");
+    expect(itemUrl(syncAlert)).toBe(
+      `https://app.infisical.com/organizations/org-1/cert-manager/integrations/${SYNC_ID}`
+    );
   });
 
   test("enforces permissions, validates filters and compatibility, resolves names, and checks channels", async () => {

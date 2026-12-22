@@ -32,7 +32,7 @@ const PAYMENTS_APPLICATION_ID =
   demoApplications.get().find((entry) => entry.name === "payments-api")?.id ?? "payments-api";
 const hoursAgo = (count: number) => new Date(Date.now() - count * 3_600_000).toISOString();
 
-const application = (id: string, name: string, certificateCount: number) => ({
+const application = (id: string, name: string): TPkiApplicationListItem => ({
   id,
   projectId: PROJECT_ID,
   name,
@@ -41,15 +41,11 @@ const application = (id: string, name: string, certificateCount: number) => ({
   updatedAt: "2026-04-02T10:00:00Z",
   profileCount: 2,
   memberCount: 4,
-  certificateCount,
+  certificateCount: 0,
   isMember: true
 });
 
-const applications: TPkiApplicationListItem[] = [
-  application("7d3e1a90-5b2c-4e8f-a1d6-3c9b0e7f2a41", "Payments API", 18),
-  application("9a4f2b61-0c7d-4a3e-b8f5-6e1d2c9a7b52", "Edge gateway", 42),
-  application("1c8e5d72-3f9a-4b6c-8d0e-7a2b5f1c9e63", "Internal tools", 7)
-];
+const alertApplications = () => demoApplications.get().map(({ id, name }) => application(id, name));
 
 const orgUser = (
   id: string,
@@ -91,7 +87,6 @@ const orgUsers: OrgUser[] = [
 ];
 
 const filterNames: Record<string, string> = {
-  ...Object.fromEntries(applications.map(({ id, name }) => [id, name])),
   "4a6c2e81-0b3d-4f57-8e19-7d2a5c0f3b64": "tls-server",
   "b9e03d57-6f21-4c8a-91d4-2e7b8a6c0f15": "mtls-client",
   "e2c75a19-8d40-4b6e-a3f2-5c1d9e0b7a28": "code-signing",
@@ -113,7 +108,11 @@ const toFilters = (condition: TAlert["condition"]) => {
                 ids.map((id): TAlertFilterValue => ({
                   id,
                   name:
-                    kind === "syncIds" ? (syncNameById.get(id) ?? null) : (filterNames[id] ?? null)
+                    kind === "syncIds"
+                      ? (syncNameById.get(id) ?? null)
+                      : (alertApplications().find((entry) => entry.id === id)?.name ??
+                        filterNames[id] ??
+                        null)
                 }))
               ]
             ]
@@ -496,7 +495,7 @@ const alerts = createFixtureStore<TAlert[]>([
     name: "Payments issuance audit",
     eventType: CertificateManagerAlertEventType.Issuance,
     resourceType: CertificateAlertResourceType.CertificateManager,
-    condition: { applicationIds: ["7d3e1a90-5b2c-4e8f-a1d6-3c9b0e7f2a41"] },
+    condition: { applicationIds: [PAYMENTS_APPLICATION_ID] },
     channels: [
       {
         id: "c1a2b3c4-0002-4000-8000-000000000001",
@@ -724,7 +723,7 @@ export const alertsDemo: CertManagerAlertsAdapter = {
   }),
   useAlertApplications: ({ search, limit = 100 }) => {
     const needle = search?.trim().toLowerCase();
-    const matched = applications.filter(
+    const matched = alertApplications().filter(
       (entry) => !needle || entry.name.toLowerCase().includes(needle)
     );
     return {
