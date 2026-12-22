@@ -4,6 +4,7 @@ import dns from "dns";
 import { Knex } from "knex";
 import net from "net";
 import RE2 from "re2";
+import { z } from "zod";
 
 import { TableName } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
@@ -31,7 +32,7 @@ import { crypto } from "@app/lib/crypto/cryptography";
 import { delay } from "@app/lib/delay";
 import { followCnameChain } from "@app/lib/dns";
 import { isDnsNameInZone, normalizeDnsName } from "@app/lib/dns-update";
-import { BadRequestError, CryptographyError, GatewayTimeoutError, NotFoundError } from "@app/lib/errors";
+import { BadRequestError, ConflictError, CryptographyError, GatewayTimeoutError, NotFoundError } from "@app/lib/errors";
 import { isBadRequestError } from "@app/lib/errors/guards";
 import { isPrivateIp } from "@app/lib/ip/ipRange";
 import { ProcessedPermissionRules } from "@app/lib/knex/permission-filter-utils";
@@ -181,7 +182,13 @@ type TAcmeCertificateAuthorityFnsDeps = {
   >;
   certificateAuthorityDAL: Pick<
     TCertificateAuthorityDALFactory,
-    "create" | "transaction" | "findByIdWithAssociatedCa" | "updateById" | "findWithAssociatedCa" | "findById"
+    | "create"
+    | "transaction"
+    | "findByIdWithAssociatedCa"
+    | "updateById"
+    | "findWithAssociatedCa"
+    | "findById"
+    | "primaryNode"
   >;
   externalCertificateAuthorityDAL: Pick<TExternalCertificateAuthorityDALFactory, "create" | "update" | "findOne">;
   certificateDAL: Pick<
@@ -205,8 +212,8 @@ type TAcmeCertificateAuthorityFnsDeps = {
 
 type TOrderCertificateDeps = {
   connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
-  certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findByIdWithAssociatedCa">;
-  externalCertificateAuthorityDAL: Pick<TExternalCertificateAuthorityDALFactory, "update">;
+  certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findByIdWithAssociatedCa" | "primaryNode">;
+  externalCertificateAuthorityDAL: Pick<TExternalCertificateAuthorityDALFactory, "update" | "findOne">;
   certificateDAL: Pick<TCertificateDALFactory, "create" | "findById" | "transaction" | "updateById">;
   certificateBodyDAL: Pick<TCertificateBodyDALFactory, "create">;
   certificateSecretDAL: Pick<TCertificateSecretDALFactory, "create">;
@@ -226,7 +233,6 @@ type DBConfigurationColumn = {
   accountEmail: string;
   hostedZoneId: string;
   eabKid?: string;
-  eabHmacKey?: string;
   dnsResolver?: string;
 };
 
@@ -256,7 +262,6 @@ export const castDbEntryToAcmeCertificateAuthority = (
       directoryUrl: dbConfigurationCol.directoryUrl,
       accountEmail: dbConfigurationCol.accountEmail,
       eabKid: dbConfigurationCol.eabKid,
-      eabHmacKey: dbConfigurationCol.eabHmacKey,
       dnsResolver: dbConfigurationCol.dnsResolver
     },
     status: ca.status as CaStatus
@@ -403,26 +408,82 @@ export const toAcmeErrorLogFields = (err: unknown, directoryUrl: string) => {
   };
 };
 
-const decryptAcmeAccountKey = async (
+type TAcmeCredentials = z.infer<typeof AcmeCertificateAuthorityCredentialsSchema>;
+
+const CREDENTIALS_UPDATE_MAX_ATTEMPTS = 3;
+
+const decryptAcmeCredentials = async (
   credentials: Buffer,
   kmsDecryptor: (dto: { cipherTextBlob: Buffer }) => Promise<Buffer>
-) => {
-  const { accountKey } = await AcmeCertificateAuthorityCredentialsSchema.parseAsync(
+): Promise<TAcmeCredentials> =>
+  AcmeCertificateAuthorityCredentialsSchema.parseAsync(
     JSON.parse((await kmsDecryptor({ cipherTextBlob: credentials })).toString("utf8"))
   );
-  return Buffer.from(accountKey, "base64");
+
+const updateAcmeCredentials = async ({
+  externalCertificateAuthorityDAL,
+  primaryDb,
+  caId,
+  stored,
+  kmsEncryptor,
+  kmsDecryptor,
+  change,
+  save = async (expected, credentials) =>
+    (await externalCertificateAuthorityDAL.update({ caId, type: CaType.ACME, credentials: expected }, { credentials }))
+      .length > 0
+}: {
+  externalCertificateAuthorityDAL: Pick<TExternalCertificateAuthorityDALFactory, "update" | "findOne">;
+  primaryDb: Knex;
+  caId: string;
+  stored: Buffer | null | undefined;
+  kmsEncryptor: (dto: { plainText: Buffer }) => Promise<{ cipherTextBlob: Buffer }>;
+  kmsDecryptor: (dto: { cipherTextBlob: Buffer }) => Promise<Buffer>;
+  change: (current: TAcmeCredentials) => Promise<TAcmeCredentials | null> | TAcmeCredentials | null;
+  save?: (expected: Buffer | null, credentials: Buffer | null) => Promise<boolean>;
+}): Promise<TAcmeCredentials> => {
+  let currentBlob: Buffer | null = stored ?? null;
+
+  for (let attempt = 0; attempt < CREDENTIALS_UPDATE_MAX_ATTEMPTS; attempt += 1) {
+    if (attempt > 0) {
+      // eslint-disable-next-line no-await-in-loop
+      const externalCa = await externalCertificateAuthorityDAL.findOne({ caId, type: CaType.ACME }, primaryDb);
+      if (!externalCa) {
+        throw caNotFoundError(caId);
+      }
+      currentBlob = externalCa.credentials ?? null;
+    }
+
+    // eslint-disable-next-line no-await-in-loop
+    const current = currentBlob ? await decryptAcmeCredentials(currentBlob, kmsDecryptor) : {};
+    // eslint-disable-next-line no-await-in-loop
+    const next = await change(current);
+    if (next === null) return current;
+
+    const credentials =
+      next.accountKey || next.eabHmacKey
+        ? // eslint-disable-next-line no-await-in-loop
+          (await kmsEncryptor({ plainText: Buffer.from(JSON.stringify(next)) })).cipherTextBlob
+        : null;
+
+    // eslint-disable-next-line no-await-in-loop
+    if (await save(currentBlob, credentials)) return next;
+  }
+
+  throw new ConflictError({
+    message: "The ACME certificate authority was changed by another request at the same time. Try again."
+  });
 };
 
-const createAcmeClient = (acmeCa: TAcmeCertificateAuthority, accountKey: Buffer) => {
+const createAcmeClient = (acmeCa: TAcmeCertificateAuthority, accountKey: Buffer, eabHmacKey?: string) => {
   const acmeClientOptions: acme.ClientOptions = {
     directoryUrl: acmeCa.configuration.directoryUrl,
     accountKey
   };
 
-  if (acmeCa.configuration.eabKid && acmeCa.configuration.eabHmacKey) {
+  if (acmeCa.configuration.eabKid && eabHmacKey) {
     acmeClientOptions.externalAccountBinding = {
       kid: acmeCa.configuration.eabKid,
-      hmacKey: acmeCa.configuration.eabHmacKey
+      hmacKey: eabHmacKey
     };
   }
 
@@ -573,7 +634,7 @@ export const executeAcmeOrder = async (
 
   const powerDnsDeps: TPowerDnsProviderDeps = { gatewayConnectionService, gatewayRoutingService, keyStore };
 
-  const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId);
+  const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId, certificateAuthorityDAL.primaryNode());
   if (!ca.externalCa || ca.externalCa.type !== CaType.ACME) {
     throw new BadRequestError({ message: "CA is not an ACME CA" });
   }
@@ -593,30 +654,27 @@ export const executeAcmeOrder = async (
     kmsId: certificateManagerKmsId
   });
 
-  let accountKey: Buffer | undefined;
-  if (acmeCa.credentials) {
-    accountKey = await decryptAcmeAccountKey(acmeCa.credentials, kmsDecryptor);
-  }
-  if (!accountKey) {
-    accountKey = await acme.crypto.createPrivateRsaKey();
-    const newCredentials = {
-      accountKey: accountKey.toString("base64")
-    };
-    const { cipherTextBlob: encryptedNewCredentials } = await kmsEncryptor({
-      plainText: Buffer.from(JSON.stringify(newCredentials))
-    });
-    await externalCertificateAuthorityDAL.update(
-      {
-        caId: acmeCa.id
-      },
-      {
-        credentials: encryptedNewCredentials
-      }
-    );
-  }
+  const credentials = acmeCa.credentials ? await decryptAcmeCredentials(acmeCa.credentials, kmsDecryptor) : {};
+  const { accountKey } = credentials.accountKey
+    ? credentials
+    : await updateAcmeCredentials({
+        externalCertificateAuthorityDAL,
+        primaryDb: certificateAuthorityDAL.primaryNode(),
+        caId: acmeCa.id,
+        stored: acmeCa.credentials,
+        kmsEncryptor,
+        kmsDecryptor,
+        change: async (current) =>
+          current.accountKey
+            ? null
+            : {
+                ...current,
+                accountKey: (await acme.crypto.createPrivateRsaKey()).toString("base64")
+              }
+      });
 
   await blockLocalAndPrivateIpAddresses(acmeCa.configuration.directoryUrl);
-  const acmeClient = createAcmeClient(acmeCa, accountKey);
+  const acmeClient = createAcmeClient(acmeCa, Buffer.from(accountKey as string, "base64"), credentials.eabHmacKey);
 
   const appConnection = await connectionAccessService.reveal(acmeCa.configuration.dnsAppConnectionId);
   if (!appConnection) {
@@ -1088,6 +1146,17 @@ export const AcmeCertificateAuthorityFns = ({
       actor
     );
 
+    let credentials: Buffer | undefined;
+    if (eabHmacKey) {
+      const kmsEncryptor = await kmsKeyService.encryptWithKmsKey({
+        kmsId: await kmsDataKeyService.getProjectCertificateKmsKeyId(projectId)
+      });
+      const { cipherTextBlob } = await kmsEncryptor({
+        plainText: Buffer.from(JSON.stringify({ eabHmacKey }))
+      });
+      credentials = cipherTextBlob;
+    }
+
     const caEntity = await certificateAuthorityDAL.transaction(async (tx) => {
       try {
         const ca = await certificateAuthorityDAL.create(
@@ -1106,13 +1175,13 @@ export const AcmeCertificateAuthorityFns = ({
             caId: ca.id,
             dnsAppConnectionId,
             type: CaType.ACME,
+            credentials,
             configuration: {
               directoryUrl,
               accountEmail,
               dnsProvider: dnsProviderConfig.provider,
               hostedZoneId: dnsProviderConfig.hostedZoneId,
               eabKid,
-              eabHmacKey,
               dnsResolver
             }
           },
@@ -1152,6 +1221,7 @@ export const AcmeCertificateAuthorityFns = ({
     actor: TActorContext;
     name?: string;
   }) => {
+    let projectId: string | undefined;
     // Validated before the transaction: the connection check decrypts through KMS Core, which takes its own connection.
     if (configuration) {
       const { dnsAppConnectionId, dnsProviderConfig, dnsResolver } = configuration;
@@ -1183,6 +1253,7 @@ export const AcmeCertificateAuthorityFns = ({
       if (!ca) {
         throw caNotFoundError(id);
       }
+      projectId = ca.projectId;
 
       // validates permission to connect
       await connectionAccessService.connectForProject(
@@ -1192,56 +1263,82 @@ export const AcmeCertificateAuthorityFns = ({
       );
     }
 
-    const updatedCa = await certificateAuthorityDAL.transaction(async (tx) => {
-      if (configuration) {
-        const { dnsAppConnectionId, directoryUrl, accountEmail, dnsProviderConfig, eabKid, eabHmacKey, dnsResolver } =
-          configuration;
-        let resolvedEabHmacKey = eabHmacKey;
-        if (eabHmacKey === UNCHANGED_CREDENTIAL_SENTINEL || eabHmacKey === undefined) {
-          const existingExternalCa = await externalCertificateAuthorityDAL.findOne({ caId: id, type: CaType.ACME }, tx);
-          const existingConfig = existingExternalCa?.configuration as DBConfigurationColumn | undefined;
-          resolvedEabHmacKey = existingConfig?.eabHmacKey;
-        } else if (eabHmacKey === "") {
-          resolvedEabHmacKey = undefined;
+    const saveUpdate = (credentialsWrite?: { expected: Buffer | null; credentials: Buffer | null }) =>
+      certificateAuthorityDAL.transaction(async (tx) => {
+        if (credentialsWrite) {
+          const [written] = await externalCertificateAuthorityDAL.update(
+            { caId: id, type: CaType.ACME, credentials: credentialsWrite.expected },
+            { credentials: credentialsWrite.credentials },
+            tx
+          );
+          if (!written) return undefined;
         }
 
-        await externalCertificateAuthorityDAL.update(
-          {
-            caId: id,
-            type: CaType.ACME
-          },
-          {
-            dnsAppConnectionId,
-            configuration: {
-              directoryUrl,
-              accountEmail,
-              dnsProvider: dnsProviderConfig.provider,
-              hostedZoneId: dnsProviderConfig.hostedZoneId,
-              eabKid,
-              eabHmacKey: resolvedEabHmacKey,
-              dnsResolver
-            }
-          },
-          tx
-        );
-      }
+        if (configuration) {
+          const { dnsAppConnectionId, directoryUrl, accountEmail, dnsProviderConfig, eabKid, dnsResolver } =
+            configuration;
 
-      if (name || status || hasDeleteProtection !== undefined) {
-        await certificateAuthorityDAL.updateById(
-          id,
-          {
-            name,
-            status,
-            hasDeleteProtection
-          },
-          tx
-        );
-      }
+          await externalCertificateAuthorityDAL.update(
+            {
+              caId: id,
+              type: CaType.ACME
+            },
+            {
+              dnsAppConnectionId,
+              configuration: {
+                directoryUrl,
+                accountEmail,
+                dnsProvider: dnsProviderConfig.provider,
+                hostedZoneId: dnsProviderConfig.hostedZoneId,
+                eabKid,
+                dnsResolver
+              }
+            },
+            tx
+          );
+        }
 
-      return certificateAuthorityDAL.findByIdWithAssociatedCa(id, tx);
-    });
+        if (name || status || hasDeleteProtection !== undefined) {
+          await certificateAuthorityDAL.updateById(
+            id,
+            {
+              name,
+              status,
+              hasDeleteProtection
+            },
+            tx
+          );
+        }
 
-    if (!updatedCa.externalCa?.id) {
+        return certificateAuthorityDAL.findByIdWithAssociatedCa(id, tx);
+      });
+
+    let updatedCa: Awaited<ReturnType<typeof saveUpdate>>;
+    const eabHmacKey = configuration?.eabHmacKey;
+    if (projectId && eabHmacKey !== undefined && eabHmacKey !== UNCHANGED_CREDENTIAL_SENTINEL) {
+      const kmsId = await kmsDataKeyService.getProjectCertificateKmsKeyId(projectId);
+      const kmsEncryptor = await kmsKeyService.encryptWithKmsKey({ kmsId });
+      const kmsDecryptor = await kmsKeyService.decryptWithKmsKey({ kmsId });
+      const primaryDb = certificateAuthorityDAL.primaryNode();
+      await updateAcmeCredentials({
+        externalCertificateAuthorityDAL,
+        primaryDb,
+        caId: id,
+        stored: (await externalCertificateAuthorityDAL.findOne({ caId: id, type: CaType.ACME }, primaryDb))
+          ?.credentials,
+        kmsEncryptor,
+        kmsDecryptor,
+        change: (current) => ({ ...current, eabHmacKey: eabHmacKey || undefined }),
+        save: async (expected, credentials) => {
+          updatedCa = await saveUpdate({ expected, credentials });
+          return Boolean(updatedCa);
+        }
+      });
+    } else {
+      updatedCa = await saveUpdate();
+    }
+
+    if (!updatedCa?.externalCa?.id) {
       throw new BadRequestError({ message: "Failed to update external certificate authority" });
     }
 
@@ -1415,22 +1512,24 @@ export const AcmeCertificateAuthorityFns = ({
       });
     }
 
-    if (!acmeCa.credentials) {
+    const kmsDecryptor = await kmsKeyService.decryptWithKmsKey({
+      kmsId: await kmsDataKeyService.getProjectCertificateKmsKeyId(ca.projectId)
+    });
+    const { accountKey: accountKeyBase64, eabHmacKey } = acmeCa.credentials
+      ? await decryptAcmeCredentials(acmeCa.credentials, kmsDecryptor)
+      : {};
+    if (!accountKeyBase64) {
       throw new BadRequestError({
         message: `ACME CA '${acmeCa.name}' has no account at its ACME server, so it cannot revoke certificate with serial number '${serialNumber}'.`
       });
     }
-
-    const kmsDecryptor = await kmsKeyService.decryptWithKmsKey({
-      kmsId: await kmsDataKeyService.getProjectCertificateKmsKeyId(ca.projectId)
-    });
-    const accountKey = await decryptAcmeAccountKey(acmeCa.credentials, kmsDecryptor);
+    const accountKey = Buffer.from(accountKeyBase64, "base64");
     const certificatePem = toX509Certificate(
       await kmsDecryptor({ cipherTextBlob: certBody.encryptedCertificate })
     ).toString("pem");
 
     // The directory address is checked by the SSRF interceptor, inside the deadline and the error mapping below.
-    const acmeClient = createAcmeClient(acmeCa, accountKey);
+    const acmeClient = createAcmeClient(acmeCa, accountKey, eabHmacKey);
     const isRateLimited = (err: unknown) =>
       err instanceof AcmeProblemError && (err.status === 429 || err.type === ACME_RATE_LIMITED_PROBLEM);
     const rateLimitedError = () =>
