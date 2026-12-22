@@ -93,6 +93,32 @@ describe("BitbucketClient.listWorkspaces", () => {
 
     expect(loggerMock.warn).not.toHaveBeenCalled();
   });
+
+  it("does not follow a next link that points outside the Bitbucket API origin", async () => {
+    requestMock.get.mockResolvedValueOnce(
+      page([{ workspace: { slug: "acme" } }], "https://evil.example/2.0/user/workspaces?page=2")
+    );
+
+    const workspaces = await client.listWorkspaces();
+
+    expect(workspaces).toEqual([{ slug: "acme" }]);
+    expect(requestMock.get).toHaveBeenCalledTimes(1);
+    expect(loggerMock.warn).toHaveBeenCalledWith(
+      expect.stringContaining("does not point at https://api.bitbucket.org")
+    );
+  });
+
+  it("does not follow a next link that is not a URL", async () => {
+    requestMock.get.mockResolvedValueOnce(page([{ workspace: { slug: "acme" } }], "not-a-url"));
+
+    const workspaces = await client.listWorkspaces();
+
+    expect(workspaces).toEqual([{ slug: "acme" }]);
+    expect(requestMock.get).toHaveBeenCalledTimes(1);
+    expect(loggerMock.warn).toHaveBeenCalledWith(
+      expect.stringContaining("does not point at https://api.bitbucket.org")
+    );
+  });
 });
 
 describe("BitbucketClient.listRepositories", () => {

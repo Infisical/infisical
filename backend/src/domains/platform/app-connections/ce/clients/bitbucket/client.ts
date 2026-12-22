@@ -118,12 +118,28 @@ export class BitbucketClient {
 
   private async paginate<T>(url: string): Promise<T[]> {
     const { headers } = this;
+    const { origin: apiOrigin } = new URL(url);
     let allItems: T[] = [];
     let nextUrl: string | undefined = url;
     let iterationCount = 0;
 
     try {
       while (nextUrl && iterationCount < BITBUCKET_MAX_PAGES) {
+        // The credentials ride on every page, so a next link that leaves the
+        // Bitbucket API origin — or one that is not a URL at all — must not
+        // be followed. Keep what the pages before it returned.
+        let pageOrigin: string | null = null;
+        try {
+          pageOrigin = new URL(nextUrl).origin;
+        } catch {
+          pageOrigin = null;
+        }
+        if (pageOrigin !== apiOrigin) {
+          logger.warn(`Bitbucket pagination stopped: the next link does not point at ${apiOrigin}`);
+          nextUrl = undefined;
+          break;
+        }
+
         // eslint-disable-next-line no-await-in-loop
         const { data }: { data: BitbucketPaginatedResponse<T> } = await request.get(nextUrl, { headers });
 
