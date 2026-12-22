@@ -457,7 +457,7 @@ describe("triggerScan", () => {
     [PkiDiscoveryScanStatus.Running, 19, false],
     [PkiDiscoveryScanStatus.Pending, 21, true],
     [PkiDiscoveryScanStatus.Running, 21, true]
-  ])("a job left %s for %i hours can be run again: %s", async (lastScanStatus, hours, runs) => {
+  ])("a job an older release left %s for %i hours can be run again: %s", async (lastScanStatus, hours, runs) => {
     const { run, queuePkiDiscoveryScan } = scanOf({
       primary: { lastScanStatus, updatedAt: new Date(Date.now() - hours * 60 * 60 * 1000) }
     });
@@ -821,26 +821,33 @@ describe("the job list and job page while the replica is behind the primary", ()
     [Running, 19, true],
     [Pending, 21, false],
     [Running, 21, false]
-  ])("a job left %s for %i hours is reported in flight: %s", async (lastScanStatus, hours, scanInFlight) => {
-    const updatedAt = new Date(Date.now() - hours * 60 * 60 * 1000);
-    const { list, get } = databases({ jobs: [job("job-1", { lastScanStatus, updatedAt })] }, {});
+  ])(
+    "a job an older release left %s for %i hours is reported in flight: %s",
+    async (lastScanStatus, hours, scanInFlight) => {
+      const updatedAt = new Date(Date.now() - hours * 60 * 60 * 1000);
+      const { list, get } = databases({ jobs: [job("job-1", { lastScanStatus, updatedAt })] }, {});
 
-    expect((await list()).discoveries[0].scanInFlight).toBe(scanInFlight);
-    expect((await get("job-1")).scanInFlight).toBe(scanInFlight);
-  });
+      expect((await list()).discoveries[0].scanInFlight).toBe(scanInFlight);
+      expect((await get("job-1")).scanInFlight).toBe(scanInFlight);
+    }
+  );
 
   test.each([
-    [Running, 21, Failed, false],
-    [Pending, 21, Failed, false],
-    [Running, 19, Running, true],
-    [Completed, 21, Completed, false]
-  ])("an edit of a job left %s for %i hours leaves it %s", async (lastScanStatus, hours, after, scanInFlight) => {
-    const jobs = [job("job-1", { lastScanStatus, updatedAt: new Date(Date.now() - hours * 60 * 60 * 1000) })];
-    const { save, get } = databases({ jobs }, {});
+    [Pending, 19, true],
+    [Running, 19, true],
+    [Pending, 21, false],
+    [Running, 21, false]
+  ])(
+    "an edit neither restarts nor clears a scan left %s for %i hours, still in flight: %s",
+    async (lastScanStatus, hours, scanInFlight) => {
+      const lastScanQueuedAt = new Date(Date.now() - hours * 60 * 60 * 1000);
+      const { save, get } = databases({ jobs: [job("job-1", { lastScanStatus, lastScanQueuedAt })] }, {});
 
-    expect(await save({ description: "mine" })).toMatchObject({ lastScanStatus: after, scanInFlight });
-    expect(await get("job-1")).toMatchObject({ lastScanStatus: after, scanInFlight });
-  });
+      const expected = { lastScanStatus, lastScanQueuedAt, scanInFlight };
+      expect(await save({ description: "mine" })).toMatchObject(expected);
+      expect(await get("job-1")).toMatchObject(expected);
+    }
+  );
 
   test("a list refetched after a save shows it, so the next save doesn't send the old version", async () => {
     const { list, get, save } = databases({ jobs: [job("job-1")] }, { jobs: [job("job-1")] });

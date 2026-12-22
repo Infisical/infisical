@@ -26,6 +26,9 @@ import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { pkiDescriptionSchema } from "@app/services/certificate-common/certificate-constants";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
+// lastScanQueuedAt only decides scanInFlight.
+const DiscoveryJobSchema = PkiDiscoveryConfigsSchema.omit({ lastScanQueuedAt: true });
+
 const DiscoveryJobStateFields = {
   connections: z
     .array(z.object({ id: z.string().uuid(), name: z.string(), app: z.nativeEnum(AppConnectionProvider) }))
@@ -133,7 +136,7 @@ export const registerPkiDiscoveryRouter = async (server: FastifyZodProvider) => 
           }
         }),
       response: {
-        200: PkiDiscoveryConfigsSchema.extend(DiscoveryJobStateFields)
+        200: DiscoveryJobSchema.extend(DiscoveryJobStateFields)
       }
     },
     handler: async (req) => {
@@ -199,7 +202,7 @@ export const registerPkiDiscoveryRouter = async (server: FastifyZodProvider) => 
       response: {
         200: z.object({
           discoveries: z.array(
-            PkiDiscoveryConfigsSchema.extend({
+            DiscoveryJobSchema.extend({
               certificatesFound: z.number(),
               installationsFound: z.number(),
               ...DiscoveryJobStateFields
@@ -250,7 +253,7 @@ export const registerPkiDiscoveryRouter = async (server: FastifyZodProvider) => 
         discoveryId: z.string().uuid().describe("The ID of the discovery configuration")
       }),
       response: {
-        200: PkiDiscoveryConfigsSchema.extend({
+        200: DiscoveryJobSchema.extend({
           linkedInstallationsCount: z.number().optional(),
           gatewayName: z.string().nullable().optional(),
           gatewayPoolName: z.string().nullable().optional(),
@@ -339,7 +342,7 @@ export const registerPkiDiscoveryRouter = async (server: FastifyZodProvider) => 
           }
         }),
       response: {
-        200: PkiDiscoveryConfigsSchema.extend(DiscoveryJobStateFields)
+        200: DiscoveryJobSchema.extend(DiscoveryJobStateFields)
       }
     },
     handler: async (req) => {
@@ -399,7 +402,7 @@ export const registerPkiDiscoveryRouter = async (server: FastifyZodProvider) => 
         discoveryId: z.string().uuid().describe("The ID of the discovery configuration")
       }),
       response: {
-        200: PkiDiscoveryConfigsSchema
+        200: DiscoveryJobSchema
       }
     },
     handler: async (req) => {

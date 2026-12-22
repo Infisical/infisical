@@ -35,9 +35,9 @@ Invariants for `pki-discovery-*` and `pki-installation-*` that the code doesn't 
   problems happen per place (ACM's regions) returns them as `placedIssues`, which `buildHostScanMessage` merges into
   one line per reason across places and connections; `issues` lines are shown as they are.
 - A worker that dies leaves its job Pending or Running, so never decide on `lastScanStatus` alone. A scan is in flight only
-  while the job row's `updatedAt` is also under 20 hours old: use `isScanInFlight` for a row in hand, and
-  `IN_FLIGHT_SCAN_STATUSES` with `lostScanCutoff` in SQL. A write that moves `updatedAt` and keeps such a status would
-  make a lost scan count as in flight again, so write Failed instead when `isScanLost`.
+  while it was also queued under 20 hours ago: use `isScanInFlight` for a row in hand, and `IN_FLIGHT_SCAN_STATUSES`,
+  `SCAN_QUEUED_AT` and `lostScanCutoff` in SQL. Only a claim, its release and `startScanRun` write `lastScanQueuedAt`.
+  Never time a scan by `updatedAt`: every write moves it, even a gateway's deletion clearing `gatewayId`.
 - Host scans take a per-connection slot (`connectionAccessService.tryClaimJobSlot`), shared with PKI syncs.
 - Nothing raw reaches users: gateway, transport and file errors map to product messages; raw text is logged.
 - Installation identity is `hostIdentifier` (connection host, plus `:port` unless it is the protocol default: 22 for SSH, 5985 or 5986 for WinRM over HTTP or HTTPS) + real path + gateway or

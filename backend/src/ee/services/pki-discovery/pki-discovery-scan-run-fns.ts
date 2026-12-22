@@ -95,21 +95,19 @@ export const IN_FLIGHT_SCAN_STATUSES: string[] = [PkiDiscoveryScanStatus.Pending
 // pass before it started and lost.
 const LONGEST_SCAN_MS = 20 * 60 * 60 * 1000;
 
-// A Pending or Running job last written at or before this lost its scan: the worker died before writing a result. Every
-// write moves updatedAt, so it is never earlier than the scan's start, and an edit can only make a lost scan count as in
-// flight for longer. If the scan is alive after all, two can run: an installation keeps what the later one wrote, and is
-// never removed for the earlier one.
+// A Pending or Running scan queued at or before this is lost: its worker died before writing a result. If it is alive after
+// all, two can run: an installation keeps what the later one wrote, and is never removed for the earlier one.
 export const lostScanCutoff = () => new Date(Date.now() - LONGEST_SCAN_MS);
 
-export const isScanInFlight = ({
-  lastScanStatus,
-  updatedAt
-}: Pick<TPkiDiscoveryConfigs, "lastScanStatus" | "updatedAt">) =>
-  IN_FLIGHT_SCAN_STATUSES.includes(lastScanStatus ?? "") && updatedAt > lostScanCutoff();
+export type TScanState = Pick<TPkiDiscoveryConfigs, "lastScanStatus" | "lastScanQueuedAt" | "updatedAt">;
 
-// For a write that would move updatedAt while keeping the status: a lost scan would count as in flight again.
-export const isScanLost = (job: Pick<TPkiDiscoveryConfigs, "lastScanStatus" | "updatedAt">) =>
-  IN_FLIGHT_SCAN_STATUSES.includes(job.lastScanStatus ?? "") && !isScanInFlight(job);
+// updatedAt only stands in for a scan started by a release without lastScanQueuedAt: every write to the job moves it, even
+// a gateway's deletion. The DAL's SCAN_QUEUED_AT is the same rule in SQL.
+export const scanQueuedAt = ({ lastScanQueuedAt, updatedAt }: Omit<TScanState, "lastScanStatus">) =>
+  lastScanQueuedAt ?? updatedAt;
+
+export const isScanInFlight = (job: TScanState) =>
+  IN_FLIGHT_SCAN_STATUSES.includes(job.lastScanStatus ?? "") && scanQueuedAt(job) > lostScanCutoff();
 
 export const startScanRun = async (discoveryId: string, startedAt: Date, deps: TScanRunDeps): Promise<string> => {
   const history = await deps.pkiDiscoveryConfigDAL.transaction(async (tx) => {
@@ -126,7 +124,7 @@ export const startScanRun = async (discoveryId: string, startedAt: Date, deps: T
     );
     await deps.pkiDiscoveryConfigDAL.updateById(
       discoveryId,
-      { lastScanStatus: PkiDiscoveryScanStatus.Running, lastScanJobId: created.id },
+      { lastScanStatus: PkiDiscoveryScanStatus.Running, lastScanJobId: created.id, lastScanQueuedAt: startedAt },
       tx
     );
     return created;

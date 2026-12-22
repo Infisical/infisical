@@ -39,14 +39,13 @@ import {
   THostTargetConfig
 } from "./pki-discovery-host-types";
 import { TPkiDiscoveryScanHistoryDALFactory } from "./pki-discovery-scan-history-dal";
-import { isScanInFlight, isScanLost } from "./pki-discovery-scan-run-fns";
+import { isScanInFlight, TScanState } from "./pki-discovery-scan-run-fns";
 import {
   formatTargetConfigIssue,
   NetworkTargetConfigSchema,
   selectsCaStoresWithoutImport
 } from "./pki-discovery-schemas";
 import {
-  PkiDiscoveryScanStatus,
   PkiDiscoveryType,
   TCreatePkiDiscoveryDTO,
   TDeletePkiDiscoveryDTO,
@@ -143,8 +142,7 @@ export const pkiDiscoveryServiceFactory = ({
   // once the flags clear and send editVersion back on save, so everything they show is read from the primary: a replica
   // that is behind would leave old rows on screen.
   const $toJobResponses = async <
-    T extends TDiscoveryEditableFields &
-      Pick<TPkiDiscoveryConfigs, "id" | "discoveryType" | "lastScanStatus" | "updatedAt">
+    T extends TDiscoveryEditableFields & TScanState & Pick<TPkiDiscoveryConfigs, "id" | "discoveryType">
   >(
     discoveries: T[],
     projectId: string,
@@ -550,11 +548,7 @@ export const pkiDiscoveryServiceFactory = ({
             scanIntervalDays: isAutoScanEnabled ? scanIntervalDays : null,
             gatewayId: gatewayIdValue,
             gatewayPoolId: gatewayPoolIdValue,
-            isActive,
-            ...(isScanLost(locked) && {
-              lastScanStatus: PkiDiscoveryScanStatus.Failed,
-              lastScanMessage: "The last scan stopped before it finished."
-            })
+            isActive
           },
           tx
         );
@@ -699,10 +693,7 @@ export const pkiDiscoveryServiceFactory = ({
     try {
       await queuePkiDiscoveryScan(discoveryId);
     } catch (error) {
-      await pkiDiscoveryConfigDAL.releaseScanClaim(
-        discoveryId,
-        isScanLost(discovery) ? PkiDiscoveryScanStatus.Failed : (discovery.lastScanStatus ?? null)
-      );
+      await pkiDiscoveryConfigDAL.releaseScanClaim(discoveryId, discovery);
       throw error;
     }
 

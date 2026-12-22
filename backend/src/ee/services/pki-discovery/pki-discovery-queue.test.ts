@@ -20,7 +20,9 @@ describe("scheduled discovery pass", () => {
   const hoursAgo = (hours: number) => new Date(Date.now() - hours * 60 * 60 * 1000);
 
   // Reads that miss the primary get what a replica that is far behind would return: nothing.
-  const queuedBy = async (dueJobs: { id: string; lastScanStatus: string | null; updatedAt: Date }[]) => {
+  const queuedBy = async (
+    dueJobs: { id: string; lastScanStatus: string | null; lastScanQueuedAt?: Date; updatedAt: Date }[]
+  ) => {
     const start = vi.fn<(name: QueueName, handler: (job: { name: QueueJobs }) => Promise<void>) => void>();
     const queue = vi.fn<(name: QueueName, job: QueueJobs, data: { discoveryId: string }) => Promise<void>>();
     pkiDiscoveryQueueFactory({
@@ -61,10 +63,16 @@ describe("scheduled discovery pass", () => {
     const queued = await queuedBy([
       { id: "pending", lastScanStatus: PkiDiscoveryScanStatus.Pending, updatedAt: hoursAgo(48) },
       { id: "running", lastScanStatus: PkiDiscoveryScanStatus.Running, updatedAt: hoursAgo(48) },
-      { id: "lost-by-the-pass-before", lastScanStatus: PkiDiscoveryScanStatus.Running, updatedAt: hoursAgo(23.5) }
+      { id: "lost-by-the-pass-before", lastScanStatus: PkiDiscoveryScanStatus.Running, updatedAt: hoursAgo(23.5) },
+      {
+        id: "written-since",
+        lastScanStatus: PkiDiscoveryScanStatus.Running,
+        lastScanQueuedAt: hoursAgo(21),
+        updatedAt: hoursAgo(1)
+      }
     ]);
 
-    expect(queued).toEqual(["pending", "running", "lost-by-the-pass-before"]);
+    expect(queued).toEqual(["pending", "running", "lost-by-the-pass-before", "written-since"]);
   });
 });
 

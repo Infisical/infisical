@@ -7,8 +7,10 @@ import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn";
 import { ormify } from "@app/lib/knex";
 
-import { IN_FLIGHT_SCAN_STATUSES, lostScanCutoff } from "./pki-discovery-scan-run-fns";
+import { IN_FLIGHT_SCAN_STATUSES, lostScanCutoff, scanQueuedAt, TScanState } from "./pki-discovery-scan-run-fns";
 import { PkiDiscoveryScanStatus } from "./pki-discovery-types";
+
+const SCAN_QUEUED_AT = `COALESCE("lastScanQueuedAt", "updatedAt")`;
 
 export type TPkiDiscoveryConfigDALFactory = ReturnType<typeof pkiDiscoveryConfigDALFactory>;
 
@@ -133,7 +135,7 @@ export const pkiDiscoveryConfigDALFactory = (db: TDbClient) => {
       const rows = await primary(TableName.PkiDiscoveryConfig)
         .where({ projectId })
         .whereIn("lastScanStatus", IN_FLIGHT_SCAN_STATUSES)
-        .where("updatedAt", ">", lostScanCutoff())
+        .whereRaw(`${SCAN_QUEUED_AT} > ?`, [lostScanCutoff()])
         .select<{ id: string }[]>("id");
       return rows.map(({ id }) => id);
     } catch (error) {
@@ -153,17 +155,17 @@ export const pkiDiscoveryConfigDALFactory = (db: TDbClient) => {
           void qb
             .whereNull("lastScanStatus")
             .orWhereNotIn("lastScanStatus", IN_FLIGHT_SCAN_STATUSES)
-            .orWhere("updatedAt", "<=", cutoff);
+            .orWhereRaw(`${SCAN_QUEUED_AT} <= ?`, [cutoff]);
         })
         .whereNotExists(
           trx(TableName.PkiDiscoveryConfig)
             .select(trx.raw("1"))
             .where({ projectId })
             .whereIn("lastScanStatus", IN_FLIGHT_SCAN_STATUSES)
-            .where("updatedAt", ">", cutoff)
+            .whereRaw(`${SCAN_QUEUED_AT} > ?`, [cutoff])
             .whereNot({ id: discoveryId })
         )
-        .update({ lastScanStatus: PkiDiscoveryScanStatus.Pending })
+        .update({ lastScanStatus: PkiDiscoveryScanStatus.Pending, lastScanQueuedAt: new Date() })
         .returning("*");
 
       return result[0] ?? null;
@@ -176,12 +178,13 @@ export const pkiDiscoveryConfigDALFactory = (db: TDbClient) => {
     }
   };
 
-  // Undoes a claim whose scan never reached the queue, so the job isn't left Pending with nothing to run it.
-  const releaseScanClaim = async (discoveryId: string, previousStatus: string | null, tx?: Knex) => {
+  // Undoes a claim whose scan never reached the queue, so the job isn't left Pending with nothing to run it. The age goes
+  // back with the status, or a lost scan would count as in flight again.
+  const releaseScanClaim = async (discoveryId: string, previous: TScanState, tx?: Knex) => {
     try {
       await (tx || db)(TableName.PkiDiscoveryConfig)
         .where({ id: discoveryId, lastScanStatus: PkiDiscoveryScanStatus.Pending })
-        .update({ lastScanStatus: previousStatus });
+        .update({ lastScanStatus: previous.lastScanStatus ?? null, lastScanQueuedAt: scanQueuedAt(previous) });
     } catch (error) {
       throw new DatabaseError({ error, name: "Release PKI discovery scan claim" });
     }

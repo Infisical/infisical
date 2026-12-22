@@ -3,6 +3,7 @@ import {
   finishScanRun,
   MAX_SCANNED_TARGETS_IN_RESPONSE,
   PkiDiscoveryScannedTargetStatus,
+  startScanRun,
   summarizeScannedTargets
 } from "./pki-discovery-scan-run-fns";
 import { PkiDiscoveryScanStatus } from "./pki-discovery-types";
@@ -34,6 +35,22 @@ const run = {
   installationsFoundCount: 0,
   errorMessage: null
 };
+
+describe("startScanRun", () => {
+  test("records when the scan started as the scan's age", async () => {
+    const { deps: scanDeps } = deps();
+    vi.mocked(scanDeps.pkiDiscoveryScanHistoryDAL.create).mockResolvedValue({ id: "scan-1" } as never);
+    const startedAt = new Date("2026-12-18T00:00:00Z");
+
+    await startScanRun("discovery-1", startedAt, scanDeps);
+
+    expect(scanDeps.pkiDiscoveryConfigDAL.updateById).toHaveBeenCalledWith(
+      "discovery-1",
+      { lastScanStatus: PkiDiscoveryScanStatus.Running, lastScanJobId: "scan-1", lastScanQueuedAt: startedAt },
+      "tx"
+    );
+  });
+});
 
 describe("finishScanRun", () => {
   test("stores the targets as one JSON document, since a bare array would be sent as a Postgres array", async () => {

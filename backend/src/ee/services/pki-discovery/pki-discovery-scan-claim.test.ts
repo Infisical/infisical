@@ -11,7 +11,12 @@ const IN_FLIGHT = [PkiDiscoveryScanStatus.Pending, PkiDiscoveryScanStatus.Runnin
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * 60 * 60 * 1000);
 
 // One job row shared by triggerScan, claimScanSlot and the scheduler, written the way the SQL writes it.
-const world = (initial: { lastScanStatus: string | null; lastScannedAt: Date | null; updatedAt?: Date }) => {
+const world = (initial: {
+  lastScanStatus: string | null;
+  lastScannedAt: Date | null;
+  lastScanQueuedAt?: Date | null;
+  updatedAt?: Date;
+}) => {
   const row = {
     id: "job-1",
     projectId: "project-1",
@@ -20,16 +25,19 @@ const world = (initial: { lastScanStatus: string | null; lastScannedAt: Date | n
     isActive: true,
     isAutoScanEnabled: true,
     scanIntervalDays: 1,
+    lastScanQueuedAt: null as Date | null,
+    gatewayId: "gateway-1" as string | null,
     updatedAt: new Date(),
     ...initial
   };
   const runScanQueued: string[] = [];
   let failNextAdd = false;
   // As the update trigger does, every write moves updatedAt.
-  const setStatus = (lastScanStatus: string | null) => Object.assign(row, { lastScanStatus, updatedAt: new Date() });
+  const write = (fields: Partial<typeof row>) => Object.assign(row, fields, { updatedAt: new Date() });
+  const queuedAt = (job: { lastScanQueuedAt: Date | null; updatedAt: Date }) => job.lastScanQueuedAt ?? job.updatedAt;
   const claim = () => {
-    if (row.lastScanStatus && IN_FLIGHT.includes(row.lastScanStatus) && row.updatedAt > hoursAgo(20)) return null;
-    setStatus(PkiDiscoveryScanStatus.Pending);
+    if (row.lastScanStatus && IN_FLIGHT.includes(row.lastScanStatus) && queuedAt(row) > hoursAgo(20)) return null;
+    write({ lastScanStatus: PkiDiscoveryScanStatus.Pending, lastScanQueuedAt: new Date() });
     return { ...row };
   };
   const addToQueue = async (name: QueueName, job: QueueJobs, data: { discoveryId: string }) => {
@@ -45,8 +53,9 @@ const world = (initial: { lastScanStatus: string | null; lastScannedAt: Date | n
     primaryNode: vi.fn(() => "primary"),
     findDueForScan: vi.fn(async () => [{ ...row }]),
     claimScanSlot: vi.fn(async () => claim()),
-    releaseScanClaim: vi.fn(async (_id: string, previousStatus: string | null) => {
-      if (row.lastScanStatus === PkiDiscoveryScanStatus.Pending) setStatus(previousStatus);
+    releaseScanClaim: vi.fn(async (_id: string, previous: typeof row) => {
+      if (row.lastScanStatus === PkiDiscoveryScanStatus.Pending)
+        write({ lastScanStatus: previous.lastScanStatus, lastScanQueuedAt: queuedAt(previous) });
     })
   };
   const service = pkiDiscoveryServiceFactory({
@@ -68,6 +77,7 @@ const world = (initial: { lastScanStatus: string | null; lastScannedAt: Date | n
     failNextQueueAdd: () => {
       failNextAdd = true;
     },
+    deleteGateway: () => write({ gatewayId: null }),
     click: () => service.triggerScan({ discoveryId: "job-1", actor }),
     schedulerPass: () => handler?.({ name: QueueJobs.PkiDiscoveryScheduledScan })
   };
@@ -91,7 +101,26 @@ describe("scan claims shared by Run scan and the scheduler", () => {
   describe.each([PkiDiscoveryScanStatus.Pending, PkiDiscoveryScanStatus.Running])(
     "a job left %s by a scan that was lost",
     (lastScanStatus) => {
-      const stuck = () => world({ lastScanStatus, lastScannedAt: null, updatedAt: hoursAgo(21) });
+      const stuck = () =>
+        world({ lastScanStatus, lastScannedAt: null, lastScanQueuedAt: hoursAgo(21), updatedAt: hoursAgo(21) });
+
+      test("can be run again by hand after its gateway is deleted", async () => {
+        const w = stuck();
+        w.deleteGateway();
+
+        await w.click();
+
+        expect(w.runScanQueued).toEqual(["job-1"]);
+      });
+
+      test("is picked up by the daily pass after its gateway is deleted", async () => {
+        const w = stuck();
+        w.deleteGateway();
+
+        await w.schedulerPass();
+
+        expect(w.runScanQueued).toEqual(["job-1"]);
+      });
 
       test("starts one scan when Run scan is clicked twice at once", async () => {
         const w = stuck();

@@ -78,3 +78,21 @@ describe("claimScanSlot", () => {
     await expect(dal.claimScanSlot("job-1", "project-1")).resolves.toBeNull();
   });
 });
+
+describe("releaseScanClaim", () => {
+  const queued = new Date("2026-12-20T10:00:00Z");
+  const written = new Date("2026-12-20T12:00:00Z");
+
+  test.each([
+    ["the time its scan was queued", queued, queued],
+    ["the last write, for a scan an older release started", null, written]
+  ])("gives a lost scan back its age: %s", async (_case, lastScanQueuedAt, restored) => {
+    const { calls, dal } = setup();
+
+    await dal.releaseScanClaim("job-1", { lastScanStatus: "running", lastScanQueuedAt, updatedAt: written });
+
+    expect(calls.find(({ op }) => op === "update")?.args).toEqual([
+      { lastScanStatus: "running", lastScanQueuedAt: restored }
+    ]);
+  });
+});

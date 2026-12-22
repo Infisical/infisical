@@ -79,8 +79,8 @@ describe("pki discovery manual scan slot (postgres)", { timeout: 60_000 }, () =>
           discoveryType: PkiDiscoveryType.Network,
           targetConfig: JSON.stringify({ domains: ["example.com"], ports: "443" }),
           lastScanStatus,
-          updatedAt: hoursAgo(hours)
-        } as TPkiDiscoveryConfigsInsert)
+          lastScanQueuedAt: hoursAgo(hours)
+        })
         .returning("id");
       const { id } = row as { id: string };
       expect(await dal.findInFlightScanIds(seedData1.project.id, tx)).toEqual(claimable ? [] : [id]);
@@ -91,14 +91,19 @@ describe("pki discovery manual scan slot (postgres)", { timeout: 60_000 }, () =>
       expect((await dal.findById(id, tx))?.lastScanStatus).toBe(
         claimable ? PkiDiscoveryScanStatus.Pending : lastScanStatus
       );
-      // The claim moves updatedAt, so a job claimed over a lost scan counts as in flight again.
+      // The claim restarts the age, so a job claimed over a lost scan counts as in flight again.
       expect(await dal.findInFlightScanIds(seedData1.project.id, tx)).toEqual([id]);
     } finally {
       await tx.rollback();
     }
   });
 
-  const seedJob = async (tx: Knex, name: string, lastScanStatus: string | null, updatedAt = new Date()) => {
+  const seedJob = async (
+    tx: Knex,
+    name: string,
+    lastScanStatus: string | null,
+    age: { lastScanQueuedAt?: Date; updatedAt?: Date } = {}
+  ) => {
     const [row] = await tx(TableName.PkiDiscoveryConfig)
       .insert({
         projectId: seedData1.project.id,
@@ -106,7 +111,7 @@ describe("pki discovery manual scan slot (postgres)", { timeout: 60_000 }, () =>
         discoveryType: PkiDiscoveryType.Network,
         targetConfig: JSON.stringify({ domains: ["example.com"], ports: "443" }),
         lastScanStatus,
-        updatedAt
+        ...age
       } as TPkiDiscoveryConfigsInsert)
       .returning("id");
     return (row as { id: string }).id;
@@ -118,10 +123,19 @@ describe("pki discovery manual scan slot (postgres)", { timeout: 60_000 }, () =>
       const pending = await seedJob(tx, "release-pending", PkiDiscoveryScanStatus.Pending);
       const running = await seedJob(tx, "release-running", PkiDiscoveryScanStatus.Running);
 
-      await dal.releaseScanClaim(pending, PkiDiscoveryScanStatus.Failed, tx);
-      await dal.releaseScanClaim(running, PkiDiscoveryScanStatus.Failed, tx);
+      const previous = {
+        lastScanStatus: PkiDiscoveryScanStatus.Failed,
+        lastScanQueuedAt: hoursAgo(30),
+        updatedAt: new Date()
+      };
 
-      expect((await dal.findById(pending, tx))?.lastScanStatus).toBe(PkiDiscoveryScanStatus.Failed);
+      await dal.releaseScanClaim(pending, previous, tx);
+      await dal.releaseScanClaim(running, previous, tx);
+
+      expect(await dal.findById(pending, tx)).toMatchObject({
+        lastScanStatus: previous.lastScanStatus,
+        lastScanQueuedAt: previous.lastScanQueuedAt
+      });
       expect((await dal.findById(running, tx))?.lastScanStatus).toBe(PkiDiscoveryScanStatus.Running);
     } finally {
       await tx.rollback();
@@ -145,7 +159,7 @@ describe("pki discovery manual scan slot (postgres)", { timeout: 60_000 }, () =>
           .where({ projectId: seedData1.project.id })
           .update({ lastScanStatus: PkiDiscoveryScanStatus.Completed });
         const job = await seedJob(tx, "flag-job", null);
-        const other = await seedJob(tx, "flag-other", otherStatus, hoursAgo(hours));
+        const other = await seedJob(tx, "flag-other", otherStatus, { lastScanQueuedAt: hoursAgo(hours) });
 
         const inFlight = await dal.findInFlightScanIds(seedData1.project.id, tx);
         const claimed = await dal.claimScanSlot(job, seedData1.project.id, tx);
@@ -157,6 +171,25 @@ describe("pki discovery manual scan slot (postgres)", { timeout: 60_000 }, () =>
       }
     }
   );
+
+  test.each([
+    ["an older release left Running for 19 hours", { updatedAt: hoursAgo(19) }, true],
+    ["an older release left Running for 21 hours", { updatedAt: hoursAgo(21) }, false],
+    ["was lost 21 hours ago, then written", { lastScanQueuedAt: hoursAgo(21), updatedAt: hoursAgo(1) }, false]
+  ])("a job that %s counts as in flight: %s", async (_case, age, inFlight) => {
+    const tx = await testDb.transaction();
+    try {
+      await tx(TableName.PkiDiscoveryConfig)
+        .where({ projectId: seedData1.project.id })
+        .update({ lastScanStatus: PkiDiscoveryScanStatus.Completed });
+      const id = await seedJob(tx, "scan-age", PkiDiscoveryScanStatus.Running, age);
+
+      expect(await dal.findInFlightScanIds(seedData1.project.id, tx)).toEqual(inFlight ? [id] : []);
+      expect(Boolean(await dal.claimScanSlot(id, seedData1.project.id, tx))).toBe(!inFlight);
+    } finally {
+      await tx.rollback();
+    }
+  });
 
   test("a scan in another project isn't reported in flight", async () => {
     const tx = await testDb.transaction();
@@ -209,7 +242,7 @@ describe("pki discovery manual scan slot (postgres)", { timeout: 60_000 }, () =>
             discoveryType: PkiDiscoveryType.Network,
             targetConfig: JSON.stringify({ domains: ["example.com"], ports: "443" }),
             lastScanStatus,
-            updatedAt: hoursAgo(21)
+            lastScanQueuedAt: hoursAgo(21)
           }))
         )
         .returning("id");
