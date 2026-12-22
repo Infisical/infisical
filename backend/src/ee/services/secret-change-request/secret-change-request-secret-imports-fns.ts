@@ -446,7 +446,8 @@ export const secretChangeRequestSecretImportsFnsFactory = ({
     return formatImportPinLinesAsCommits({
       lines,
       decryptor,
-      canReadSecretValue: (folderId) => valueAccessByFolderId.get(folderId)?.([]) ?? (isReviewer && isRequestOpen)
+      canReadSecretValue: (folderId, secretName) =>
+        valueAccessByFolderId.get(folderId)?.([], secretName) ?? (isReviewer && isRequestOpen)
     });
   };
 

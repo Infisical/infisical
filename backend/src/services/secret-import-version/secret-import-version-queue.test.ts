@@ -249,6 +249,31 @@ describe("reconciling the pins of the imports that read a folder", () => {
     expect(secretV2BridgeDAL.invalidateSecretCacheByProjectId).toHaveBeenCalledWith(PROJECT_ID);
   });
 
+  test("syncs the destination at the path it has once its folder lock is held", async () => {
+    // Setup
+    const { run, folderDAL, secretQueueService } = createQueue({
+      latestVersions: [{ id: "version-a-2", secretId: "secret-a", version: 2 }],
+      upsertedCount: 1
+    });
+    folderDAL.findSecretPathByFolderIds.mockImplementation(async (_projectId: string, folderIds: string[]) =>
+      folderIds.map((id) => ({ ...destinations[id], path: "/renamed" }))
+    );
+
+    // Action
+    await run();
+
+    // Assert
+    expect(folderDAL.findSecretPathByFolderIds).toHaveBeenCalledTimes(1);
+    expect(folderDAL.findSecretPathByFolderIds).toHaveBeenCalledWith(PROJECT_ID, ["folder-staging"], TX);
+    expect(folderDAL.lockFoldersForNoKeyUpdate.mock.invocationCallOrder[0]).toBeLessThan(
+      folderDAL.findSecretPathByFolderIds.mock.invocationCallOrder[0]
+    );
+    expect(secretQueueService.syncSecrets).toHaveBeenCalledTimes(1);
+    expect(secretQueueService.syncSecrets).toHaveBeenCalledWith(
+      expect.objectContaining({ secretPath: "/renamed", environmentSlug: "staging" })
+    );
+  });
+
   test("does not sync, write a status or clear the cache when no pin changed", async () => {
     // Setup
     const { run, secretImportDAL, secretQueueService, secretV2BridgeDAL } = createQueue({

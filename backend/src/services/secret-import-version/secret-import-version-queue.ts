@@ -124,9 +124,6 @@ export const secretImportVersionQueueFactory = ({
 
     const skipped = { outcome: PinReconcileOutcome.Skipped, upsertedCount: 0, deletedCount: 0 };
     const reconcileDestination = async (secretImport: (typeof pinnedImports)[number]) => {
-      const [destinationFolder] = await folderDAL.findSecretPathByFolderIds(projectId, [secretImport.folderId]);
-      if (!destinationFolder) return skipped;
-
       const pinChanges = await secretImportDAL.transaction(async (tx) => {
         // The lock is on the destination folder, not on secret_versions_v2, because it guards the import's set of
         // pins rather than the versions. Repointing or deleting a pinned import takes this same lock, so the check
@@ -134,7 +131,9 @@ export const secretImportVersionQueueFactory = ({
         // a pin needs: a delete has no version to compare, so a slower job could otherwise re-insert a pin another
         // job just removed. Locking version rows would cover neither case, since a secret write inserts a new
         // version row instead of touching existing ones, and an emptied source folder has no rows to lock.
-        await folderDAL.lockFoldersForNoKeyUpdate([destinationFolder.id], tx);
+        await folderDAL.lockFoldersForNoKeyUpdate([secretImport.folderId], tx);
+        const [destinationFolder] = await folderDAL.findSecretPathByFolderIds(projectId, [secretImport.folderId], tx);
+        if (!destinationFolder) return null;
         const heldImports = await secretImportVersionService.findImportsHeldByChangePolicy(
           [secretImport],
           { projectId, actor },
@@ -162,11 +161,16 @@ export const secretImportVersionQueueFactory = ({
           { secretImportVersionDAL, secretImportId: current.id, sourcePins },
           tx
         );
-        return { upsertedCount, deletedCount, replicationStatus: current.replicationStatus ?? null };
+        return {
+          upsertedCount,
+          deletedCount,
+          replicationStatus: current.replicationStatus ?? null,
+          destinationFolder
+        };
       });
       if (pinChanges === null) return skipped;
 
-      const { upsertedCount, deletedCount, replicationStatus } = pinChanges;
+      const { upsertedCount, deletedCount, replicationStatus, destinationFolder } = pinChanges;
       const hasChanged = upsertedCount + deletedCount > 0;
       const isSyncOwed = secretImport.isReplicationSuccess === false;
       if (hasChanged || shouldSyncUnchanged || isSyncOwed) {

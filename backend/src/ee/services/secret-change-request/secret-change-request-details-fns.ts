@@ -1,16 +1,15 @@
 import { Permission } from "@app/domains/platform/access-control/ce/module";
 import { ProjectPermissionSecretActions, ProjectPermissionSet } from "@app/domains/platform/projects/ce/module";
 import { SecretReadAccess } from "@app/domains/secrets-manager/secrets/ce/module";
-import { unique } from "@app/lib/fn";
 import { toCommitOperation } from "@app/services/secret-import-version/secret-import-version-fns";
 import { INFISICAL_SECRET_VALUE_HIDDEN_MASK } from "@app/services/secret/secret-fns";
 
 import { TSecretChangeRequestImportVersionLine } from "./secret-change-request-dal";
 import { TSecretApprovalBridgeCommit } from "./secret-change-request-merge-fns";
 
-export type TSecretApprovalCommitValueAccess = (tags: { slug: string }[]) => boolean;
+export type TSecretApprovalCommitValueAccess = (tags: { slug: string }[], secretName?: string) => boolean;
 
-export type TImportPinLineValueAccess = (folderId: string) => boolean;
+export type TImportPinLineValueAccess = (folderId: string, secretName: string) => boolean;
 
 type TSecretApprovalCommitMetadata = { key: string; value?: string | null; encryptedValue?: string | null };
 
@@ -30,12 +29,13 @@ export const buildSecretApprovalCommitValueAccess =
     environment: string;
     secretPath?: string | null;
   }): TSecretApprovalCommitValueAccess =>
-  (tags) =>
+  (tags, secretName) =>
     (isReviewer && isRequestOpen) ||
     SecretReadAccess.can(permission, ProjectPermissionSecretActions.ReadValue, {
       environment,
       secretPath: secretPath || "/",
-      secretTags: tags.map((tag) => tag.slug)
+      secretTags: tags.map((tag) => tag.slug),
+      ...(secretName ? { secretName } : {})
     });
 
 export const formatSecretApprovalCommitsV2Bridge = ({
@@ -138,10 +138,8 @@ export const formatImportPinLinesAsCommits = ({
     const shownVersion = line.toVersion ?? line.fromVersion;
     if (!shownVersion) return [];
 
-    const versionFolderIds = unique(
-      [line.toVersion, line.fromVersion].flatMap((version) => (version ? [version.folderId] : []))
-    );
-    const secretValueHidden = !versionFolderIds.every((folderId) => canReadSecretValue(folderId));
+    const lineVersions = [line.toVersion, line.fromVersion].flatMap((version) => (version ? [version] : []));
+    const secretValueHidden = !lineVersions.every(({ folderId, key }) => canReadSecretValue(folderId, key));
     const decryptValue = (encryptedValue?: Buffer | null) =>
       encryptedValue ? decryptor({ cipherTextBlob: encryptedValue }).toString() : "";
     const readValue = (encryptedValue?: Buffer | null) =>

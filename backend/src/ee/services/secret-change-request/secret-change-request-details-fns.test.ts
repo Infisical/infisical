@@ -168,13 +168,30 @@ describe("buildSecretApprovalCommitValueAccess", () => {
       fields: { environment: "dev", secretPath: "/", secretTags: ["t"] }
     });
   });
+
+  test("asks the permission about the secret name too when it is given one", () => {
+    const permission = { can: vi.fn().mockReturnValue(true) };
+    const canRead = buildSecretApprovalCommitValueAccess({
+      permission: permission as never,
+      isReviewer: false,
+      isRequestOpen: true,
+      environment: "dev",
+      secretPath: "/app"
+    });
+    expect(canRead([], "API_KEY")).toBe(true);
+    expect(permission.can).toHaveBeenCalledWith({
+      action: ProjectPermissionSecretActions.ReadValue,
+      subject: ProjectPermissionSub.Secrets,
+      fields: { environment: "dev", secretPath: "/app", secretTags: [], secretName: "API_KEY" }
+    });
+  });
 });
 
 describe("listing the lines of a secret import's change request as commits", () => {
-  const version = (id: string, versionNumber: number, value: string, folderId = "folder-source") => ({
+  const version = (id: string, versionNumber: number, value: string, folderId = "folder-source", key = "API_KEY") => ({
     id,
     version: versionNumber,
-    key: "API_KEY",
+    key,
     encryptedValue: Buffer.from(value),
     encryptedComment: null,
     skipMultilineEncoding: null,
@@ -236,5 +253,26 @@ describe("listing the lines of a secret import's change request as commits", () 
     expect(formatted.secretValue).toBe(INFISICAL_SECRET_VALUE_HIDDEN_MASK);
     expect(formatted.secretVersion?.secretValue).toBe(INFISICAL_SECRET_VALUE_HIDDEN_MASK);
     expect(formatted.secret?.secretValue).toBe(INFISICAL_SECRET_VALUE_HIDDEN_MASK);
+  });
+
+  test("masks a line when the caller may not read the key of either of its versions", () => {
+    const canReadSecretValue = vi.fn((_folderId: string, secretName: string) => secretName !== "PRIVATE_KEY");
+    const [formatted] = formatImportPinLinesAsCommits({
+      lines: [
+        line({
+          fromSecretVersionId: "v-2",
+          toSecretVersionId: "v-3",
+          fromVersion: version("v-2", 2, "old", "folder-source", "PRIVATE_KEY"),
+          toVersion: version("v-3", 3, "new", "folder-source", "API_KEY")
+        })
+      ],
+      decryptor,
+      canReadSecretValue
+    });
+
+    expect(canReadSecretValue).toHaveBeenCalledWith("folder-source", "PRIVATE_KEY");
+    expect(formatted.secretValueHidden).toBe(true);
+    expect(formatted.secretValue).toBe(INFISICAL_SECRET_VALUE_HIDDEN_MASK);
+    expect(formatted.secretVersion?.secretValue).toBe(INFISICAL_SECRET_VALUE_HIDDEN_MASK);
   });
 });

@@ -182,10 +182,12 @@ folder.
 - **Deleting or repointing an import closes its open requests** (`closeImportPinChangeRequests`) in the same
   transaction, before the row goes. `secret_change_requests.secretImportId` has no foreign key, so merged and closed
   requests stay listed after their import is deleted; code that reads one must handle the import being gone.
-- **A request line's value is authorized against the folder its version lives in** (`formatImportPinCommits`,
-  `secret_versions_v2.folderId`), never against the import's source: a repoint keeps the lines of the requests it
-  closes, so the import's current source would let a reader of the new source read the old one's values. That column
-  has no foreign key either, and a version whose folder is gone is shown only to a reviewer of an open request.
+- **A request line's value is authorized against the folder its version lives in and that version's key**
+  (`formatImportPinCommits`, `secret_versions_v2.folderId`), never against the import's source: a repoint keeps the
+  lines of the requests it closes, so the import's current source would let a reader of the new source read the old
+  one's values. A line with two versions is masked unless both pass, so a rule on a secret name hides a renamed secret
+  under either name. That column has no foreign key either, and a version whose folder is gone is shown only to a
+  reviewer of an open request.
 - **Deleting or restoring an environment changes only the imports that read it directly** (`importEnv`, found by
   `secretImportDAL.findPinnedReadingEnvironment`); the rest of a chain follows through the reconcile worker, as it does
   when a source secret is deleted or created. All three run in the environment's own transaction, before any
