@@ -207,6 +207,8 @@ import { secretChangePolicyDALFactory } from "@app/ee/services/secret-change-pol
 import { secretChangePolicyServiceFactory } from "@app/ee/services/secret-change-policy/secret-change-policy-service";
 import { secretChangeRequestDALFactory } from "@app/ee/services/secret-change-request/secret-change-request-dal";
 import { secretChangeRequestServiceFactory } from "@app/ee/services/secret-change-request/secret-change-request-service";
+import { secretClassificationDALFactory } from "@app/ee/services/secret-classification/secret-classification-dal";
+import { secretClassificationQueueServiceFactory } from "@app/ee/services/secret-classification/secret-classification-queue";
 import { secretReadActivityDALFactory } from "@app/ee/services/secret-read-activity/secret-read-activity-dal";
 import { secretReadActivityQueueServiceFactory } from "@app/ee/services/secret-read-activity/secret-read-activity-queue";
 import { secretReadActivityServiceFactory } from "@app/ee/services/secret-read-activity/secret-read-activity-service";
@@ -644,6 +646,12 @@ export const registerRoutes = async (
   const orgProductStatsDAL = orgProductStatsDALFactory(db);
   const insightsDAL = insightsDALFactory(db);
   const secretReadActivityDAL = secretReadActivityDALFactory(db);
+  const secretClassificationDAL = secretClassificationDALFactory(db);
+  const secretClassificationQueue = secretClassificationQueueServiceFactory({
+    secretClassificationDAL,
+    keyStore,
+    cronJob
+  });
   const integrationAuthDAL = integrationAuthDALFactory(db);
   const webhookDAL = webhookDALFactory(db);
   const serviceTokenDAL = serviceTokenDALFactory(db);
@@ -2264,7 +2272,8 @@ export const registerRoutes = async (
     keyStore,
     secretValidationRuleService,
     projectFolderGrantDAL,
-    orgDAL
+    orgDAL,
+    secretClassificationQueue
   });
 
   const secretService = secretServiceFactory({
@@ -2277,6 +2286,7 @@ export const registerRoutes = async (
     secretDAL,
     secretTagDAL,
     secretQueueService,
+    secretClassificationQueue,
     secretImportDAL,
     projectEnvDAL,
     projectBotService,
@@ -2415,6 +2425,7 @@ export const registerRoutes = async (
     secretV2BridgeDAL,
     folderCommitDAL,
     secretQueueService,
+    secretClassificationQueue,
     licenseService
   });
 
@@ -4392,6 +4403,7 @@ export const registerRoutes = async (
     userDAL,
     connectionAccessService,
     secretService,
+    secretClassificationQueue,
     auditLogService,
     folderService,
     folderDAL,
@@ -4421,6 +4433,7 @@ export const registerRoutes = async (
   honeyTokenCleanupQueue.init();
   domains.gatewayEe.start();
   secretReadActivityQueue.init();
+  secretClassificationQueue.init();
   certificateRequestPartitionQueue.init();
   alerting.start();
   domains.machineIdentities.start();

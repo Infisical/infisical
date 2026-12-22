@@ -36,6 +36,7 @@ import {
   SecretApprovalEvent,
   TAuditLogServiceFactory
 } from "@app/ee/services/audit-log/audit-log-types";
+import { TSecretClassificationQueueServiceFactory } from "@app/ee/services/secret-classification/secret-classification-queue";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
@@ -147,6 +148,7 @@ type TExternalMigrationServiceFactoryDep = {
   orgPermissionService: TOrgPermissionService;
   secretsPermissionService: TSecretsPermissionService;
   secretService: TSecretServiceFactory;
+  secretClassificationQueue: Pick<TSecretClassificationQueueServiceFactory, "record">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   externalMigrationQueue: TExternalMigrationQueueFactory;
   connectionAccessService: Pick<TConnectionAccessService, "connect" | "connectForProject">;
@@ -173,6 +175,7 @@ export const externalMigrationServiceFactory = ({
   gatewayRoutingService,
   gatewayAttachService,
   secretService,
+  secretClassificationQueue,
   auditLogService,
   connectionAccessService,
   folderService,
@@ -472,6 +475,7 @@ export const externalMigrationServiceFactory = ({
     const unitsWithSecrets = units.filter(({ secrets }) => secrets.length);
     const resourceLimits = await getResourceLimits(licenseService, actor.org.id);
 
+    const deferredClassifications: { id: string; value?: string }[] = [];
     const results = await folderDAL.transaction(async (tx) => {
       const [baseFolder, ...candidateFolders] = await folderDAL.findByManySecretPath(
         [basePath, ...candidatePaths].map((candidatePath) => ({ envId: env.id, secretPath: candidatePath })),
@@ -550,7 +554,8 @@ export const externalMigrationServiceFactory = ({
           folder,
           secrets,
           tx,
-          skipPostProcessing: true
+          skipPostProcessing: true,
+          deferredClassifications
         });
 
         unitResults.push({
@@ -562,6 +567,7 @@ export const externalMigrationServiceFactory = ({
 
       return unitResults;
     });
+    void secretClassificationQueue.record(deferredClassifications, { clearUnmatched: true });
 
     const writtenResults = results.filter(({ approval }) => !approval);
     const approvedResults = results.flatMap(({ folderPath, secrets, approval }) =>

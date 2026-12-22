@@ -14,6 +14,7 @@ import { SecretReadAccess, TSecretsPermissionService } from "@app/domains/secret
 import { ProjectEvents } from "@app/ee/services/project-events/project-events-types";
 import { TSecretChangePolicyServiceFactory } from "@app/ee/services/secret-change-policy/secret-change-policy-service";
 import { TSecretChangeRequestServiceFactory } from "@app/ee/services/secret-change-request/secret-change-request-service";
+import { TSecretClassificationQueueServiceFactory } from "@app/ee/services/secret-classification/secret-classification-queue";
 import { scanSecretPolicyViolations } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-fns";
 import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -197,6 +198,7 @@ type TSecretV2BridgeServiceFactoryDep = {
   secretValidationRuleService: Pick<TSecretValidationRuleServiceFactory, "validateSecrets">;
   projectFolderGrantDAL: Pick<TProjectFolderGrantDALFactory, "find">;
   orgDAL: Pick<TOrgDALFactory, "findOrgById">;
+  secretClassificationQueue: Pick<TSecretClassificationQueueServiceFactory, "record">;
 };
 
 export type TSecretV2BridgeServiceFactory = ReturnType<typeof secretV2BridgeServiceFactory>;
@@ -225,7 +227,8 @@ export const secretV2BridgeServiceFactory = ({
   reminderService,
   secretValidationRuleService,
   projectFolderGrantDAL,
-  orgDAL
+  orgDAL,
+  secretClassificationQueue
 }: TSecretV2BridgeServiceFactoryDep) => {
   // Which secret already holds a duplicated value is only named to a writer who may read there, so the
   // message is resolved against their permission rather than formatted inside validation.
@@ -490,6 +493,10 @@ export const secretV2BridgeServiceFactory = ({
 
       await secretDAL.invalidateSecretCacheByProjectId(projectId, tx);
       return createdSecret;
+    });
+
+    void secretClassificationQueue.record([{ id: secret.id, value: inputSecretData.secretValue }], {
+      clearUnmatched: false
     });
 
     if (inputSecret.secretReminderRepeatDays) {
@@ -847,6 +854,10 @@ export const secretV2BridgeServiceFactory = ({
     });
 
     await queueDeferredReferenceSyncs(secretQueueService, referenceSyncs);
+
+    if (typeof secretValue === "string") {
+      void secretClassificationQueue.record([{ id: secretId, value: secretValue }], { clearUnmatched: true });
+    }
 
     if (inputSecret.type === SecretType.Shared) {
       await secretQueueService.syncSecrets({
@@ -1568,6 +1579,14 @@ export const secretV2BridgeServiceFactory = ({
         );
       }
 
+      void secretClassificationQueue.record(
+        decryptedSecrets.map((secret) => ({
+          id: secret.id,
+          value: secret.secretValueHidden ? "" : secret.secretValue
+        })),
+        { clearUnmatched: false }
+      );
+
       // note(daniel):  when in relative mode, direct secret references also resolve through imported secrets.
       // wrap secretDAL with import-aware fetch so the expander sees the full merged view.
       // A read that expands references with the reader's personal overrides keeps the ids its references resolved to,
@@ -1845,6 +1864,7 @@ export const secretV2BridgeServiceFactory = ({
       secretValue = secret.encryptedValue
         ? secretManagerDecryptor({ cipherTextBlob: secret.encryptedValue }).toString()
         : "";
+      void secretClassificationQueue.record([{ id: secret.id, value: secretValue }], { clearUnmatched: false });
     }
 
     const secretComment = secret.encryptedComment
@@ -2092,9 +2112,10 @@ export const secretV2BridgeServiceFactory = ({
     }
     if (!secret) throw new NotFoundError({ message: `Secret with name '${secretName}' not found` });
 
-    let secretValue = secret.encryptedValue
+    const storedSecretValue = secret.encryptedValue
       ? secretManagerDecryptor({ cipherTextBlob: secret.encryptedValue }).toString()
       : "";
+    let secretValue = storedSecretValue;
     if (shouldExpandSecretReferences && secretValue && viewSecretValue) {
       // eslint-disable-next-line
       const expandedSecretValue = await expandSecretReferences({
@@ -2129,6 +2150,12 @@ export const secretV2BridgeServiceFactory = ({
       }
 
       secretValueHidden = false;
+      // An older version carries the live secret's id, and its value says nothing about the current one.
+      if (version === undefined) {
+        void secretClassificationQueue.record([{ id: secret.id, value: storedSecretValue }], {
+          clearUnmatched: false
+        });
+      }
     }
 
     reportReferencesOf(environment, path, secret.key);
@@ -2194,11 +2221,14 @@ export const secretV2BridgeServiceFactory = ({
     tx: providedTx,
     commitChanges,
     skipPostProcessing = false,
+    deferredClassifications,
     deferFolderSizeCheck
   }: TCreateManySecretDTO & {
     tx?: Knex;
     commitChanges?: TCommitResourceChangeDTO[];
     skipPostProcessing?: boolean;
+    // See updateManySecret.
+    deferredClassifications?: { id: string; value?: string }[];
     // See TFnSecretBulkInsert.deferFolderSizeCheck.
     deferFolderSizeCheck?: boolean;
   }) => {
@@ -2378,6 +2408,11 @@ export const secretV2BridgeServiceFactory = ({
       ? await executeBulkInsert(providedTx)
       : await secretDAL.transaction(executeBulkInsert);
 
+    const valueBySecretKey = new Map(deduplicatedSecrets.map((el) => [el.secretKey, el.secretValue]));
+    const writtenValues = newSecrets.map((el) => ({ id: el.id, value: valueBySecretKey.get(el.key) }));
+    if (providedTx) deferredClassifications?.push(...writtenValues);
+    else void secretClassificationQueue.record(writtenValues, { clearUnmatched: false });
+
     if (!skipPostProcessing) {
       await dispatchSecretCreateSideEffects({
         actor: actor.principal.type,
@@ -2426,12 +2461,15 @@ export const secretV2BridgeServiceFactory = ({
     commitChanges,
     skipPostProcessing = false,
     deferredReferenceSyncs,
+    deferredClassifications,
     deferFolderSizeCheck
   }: TUpdateManySecretDTO & {
     tx?: Knex;
     commitChanges?: TCommitResourceChangeDTO[];
     skipPostProcessing?: boolean;
     deferredReferenceSyncs?: Parameters<TSecretQueueFactory["syncSecrets"]>[0][];
+    // A caller that passes `tx` records these once its transaction commits, so a rollback leaves no type behind.
+    deferredClassifications?: { id: string; value?: string }[];
     // See TFnSecretBulkInsert.deferFolderSizeCheck.
     deferFolderSizeCheck?: boolean;
   }) => {
@@ -2485,6 +2523,7 @@ export const secretV2BridgeServiceFactory = ({
     const ownReferenceSyncs: Parameters<TSecretQueueFactory["syncSecrets"]>[0][] | undefined =
       !deferredReferenceSyncs && !providedTx ? [] : undefined;
     const referenceSyncs = deferredReferenceSyncs ?? ownReferenceSyncs;
+    const writtenValues: { id: string; value?: string }[] = [];
     const executeBulkUpdate = async (tx: Knex) => {
       const updatedSecrets: Array<
         TSecretsV2 & {
@@ -2713,6 +2752,7 @@ export const secretV2BridgeServiceFactory = ({
             const originalSecret = secretsToUpdateInDBGroupedByKey[el.secretKey][0];
             const shouldUpdateValue = !originalSecret.isRotatedSecret && typeof el.secretValue !== "undefined";
             const shouldUpdateName = !originalSecret.isRotatedSecret && el.newSecretName;
+            if (shouldUpdateValue) writtenValues.push({ id: originalSecret.id, value: el.secretValue });
 
             if (shouldUpdateName && el.newSecretName && originalSecret.type === SecretType.Shared) {
               secretKeyUpdates.push({
@@ -2877,6 +2917,9 @@ export const secretV2BridgeServiceFactory = ({
             tx
           });
 
+          // The inserted rows come back in the database's order, not the input's.
+          const createdValueByKey = new Map(secretsToCreate.map((el) => [el.secretKey, el.secretValue]));
+          bulkInsertedSecrets.forEach((el) => writtenValues.push({ id: el.id, value: createdValueByKey.get(el.key) }));
           updatedSecrets.push(
             ...bulkInsertedSecrets.map((el, i) => ({
               ...el,
@@ -2894,6 +2937,9 @@ export const secretV2BridgeServiceFactory = ({
     const updatedSecrets = providedTx
       ? await executeBulkUpdate(providedTx)
       : await secretDAL.transaction(executeBulkUpdate);
+
+    if (providedTx) deferredClassifications?.push(...writtenValues);
+    else void secretClassificationQueue.record(writtenValues, { clearUnmatched: true });
 
     if (ownReferenceSyncs) await queueDeferredReferenceSyncs(secretQueueService, ownReferenceSyncs);
 

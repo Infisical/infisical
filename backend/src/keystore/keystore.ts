@@ -309,6 +309,9 @@ export const KeyStorePrefixes = {
   SecretReadActivityConsumerLock: "secret-read-activity:consumer-lock" as const,
   SecretReadActivityUnusedAccessLock: (projectId: string) =>
     `secret-read-activity:unused-access-lock:${projectId}` as const,
+  SecretClassificationGate: (day: string, scope: string) => `secret-classification:${day}:${scope}` as const,
+  SecretClassificationStream: "secret-classification-stream" as const,
+  SecretClassificationConsumerLock: "secret-classification:consumer-lock" as const,
   AuditLogIngestConsumerLock: "audit-log-ingest:consumer-lock" as const,
 
   // period is a YYYY-MM stamp so the monthly notice can only go out once per org per month

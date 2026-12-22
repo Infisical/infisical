@@ -1314,6 +1314,19 @@ only at some later merge, so read with `FINAL` when an exact count matters.
 rules for code elsewhere: a secret read route calls `recordRead` / `recordBulkRead` with `void` (it never
 throws and must not slow the read), and the table is pruned by dropping partitions, never with `DELETE`.
 
+### Secret Classification
+
+`lib/secret-classification/` names the kind of credential a value is (`classifySecretValue`, pure, usable from any
+product). Secrets Management stores that type per secret in `secret_classifications` through
+`ee/services/secret-classification/`: code that holds a `secrets_v2` secret's plaintext and its id calls
+`secretClassificationQueue.record` with `void` (it never throws), passing `clearUnmatched: true` on a write so a
+value that stops matching loses its type. Only the type ever leaves that call, never the value. `createManySecret` and
+`updateManySecret` don't record when given a `tx`: pass `deferredClassifications` and record it after the transaction
+commits, or a rollback leaves a type for a value that was never saved. The whole instance opts in or out with
+`SECRET_CLASSIFICATION_ENABLED` (`isSecretClassificationEnabled`; on unless set to `false`): when off, `record` does
+nothing and the flush never runs. Write `secret_classifications` only through
+`secretClassificationDAL.upsertTypes`, which skips secrets deleted while their type waited in the stream.
+
 ### Secret Read Limits
 
 Read [`src/server/plugins/AGENTS.md`](src/server/plugins/AGENTS.md) before changing `secrets-org-budget.ts` or

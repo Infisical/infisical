@@ -299,6 +299,7 @@ const (
 	TriggerAdminCronJobParamsJobNameProjectEnvHardDelete                          TriggerAdminCronJobParamsJobName = "project-env-hard-delete"
 	TriggerAdminCronJobParamsJobNameProjectHardDelete                             TriggerAdminCronJobParamsJobName = "project-hard-delete"
 	TriggerAdminCronJobParamsJobNameScepIntuneRevocationSync                      TriggerAdminCronJobParamsJobName = "scep-intune-revocation-sync"
+	TriggerAdminCronJobParamsJobNameSecretClassificationFlush                     TriggerAdminCronJobParamsJobName = "secret-classification-flush"
 	TriggerAdminCronJobParamsJobNameSecretReadActivityFlush                       TriggerAdminCronJobParamsJobName = "secret-read-activity-flush"
 	TriggerAdminCronJobParamsJobNameSecretReadActivityPrune                       TriggerAdminCronJobParamsJobName = "secret-read-activity-prune"
 	TriggerAdminCronJobParamsJobNameSecretRotationV2QueueRotations                TriggerAdminCronJobParamsJobName = "secret-rotation-v2-queue-rotations"

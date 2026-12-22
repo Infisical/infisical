@@ -138,6 +138,12 @@ Infisical reads all of its configuration from environment variables. For a minim
   - If Infisical can't reach `api.pwnedpasswords.com` within three seconds, it accepts the password
 </ParamField>
 
+<ParamField query="SECRET_CLASSIFICATION_ENABLED" type="bool" default="true" optional>
+  Infisical detects the type of credential each secret holds, such as an AWS access key or a GitHub
+  token, by matching the secret's value against known formats. Infisical stores only the type, and
+  the value never leaves your instance. Set this to `false` to turn off the detection.
+</ParamField>
+
 <ParamField
   query="ALLOW_INTERNAL_IP_CONNECTIONS"
   type="bool"

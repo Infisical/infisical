@@ -686,6 +686,9 @@ import {
   TSecretImports,
   TSecretImportsInsert,
   TSecretImportsUpdate,
+  TSecretClassifications,
+  TSecretClassificationsInsert,
+  TSecretClassificationsUpdate,
   TSecretReadActivity,
   TSecretReadActivityInsert,
   TSecretReadActivityUpdate,
@@ -1540,6 +1543,11 @@ declare module "knex/types/tables" {
       TSecretReferencesV2,
       TSecretReferencesV2Insert,
       TSecretReferencesV2Update
+    >;
+    [TableName.SecretClassification]: KnexOriginal.CompositeTableType<
+      TSecretClassifications,
+      TSecretClassificationsInsert,
+      TSecretClassificationsUpdate
     >;
     [TableName.SecretReadActivity]: KnexOriginal.CompositeTableType<
       TSecretReadActivity,

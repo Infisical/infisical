@@ -61,6 +61,7 @@ export const CronJobName = {
   InstanceUpdateCheck: "instance-update-check",
   SecretReadActivityFlush: "secret-read-activity-flush",
   SecretReadActivityPrune: "secret-read-activity-prune",
+  SecretClassificationFlush: "secret-classification-flush",
   CertificateRequestPartitionMaintenance: "certificate-request-partition-maintenance"
 } as const;
 
