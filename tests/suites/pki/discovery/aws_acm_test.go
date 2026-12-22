@@ -52,17 +52,17 @@ func TestPkiDiscoveryAwsAcm_Create(t *testing.T) {
 			{"no connections", map[string]any{"connectionIds": []string{}, "regions": []string{"us-east-1"}},
 				http.StatusUnprocessableEntity, "targetConfig.connectionIds: Select at least one connection"},
 			{"101 connections", map[string]any{"connectionIds": tooMany, "regions": []string{"us-east-1"}},
-				http.StatusUnprocessableEntity, "targetConfig.connectionIds: Array must contain at most 100 element(s)"},
+				http.StatusBadRequest, "targetConfig.connectionIds: Select at most 100 AWS connections"},
 			{"a duplicate connection", map[string]any{"connectionIds": []string{conn, conn}, "regions": []string{"us-east-1"}},
 				http.StatusBadRequest, "targetConfig.connectionIds: Each AWS connection can be listed once"},
 			{"an extra key", map[string]any{"connectionIds": []string{conn}, "regions": []string{"us-east-1"}, "namespaces": []string{"default"}},
 				http.StatusBadRequest, "targetConfig: Unrecognized key(s) in object: 'namespaces'"},
 			{"no regions", map[string]any{"connectionIds": []string{conn}, "regions": []string{}},
-				http.StatusUnprocessableEntity, "targetConfig.regions: Select at least one region"},
+				http.StatusBadRequest, "targetConfig.regions: Select at least one region"},
 			{"a duplicate region", map[string]any{"connectionIds": []string{conn}, "regions": []string{"us-east-1", "us-east-1"}},
-				http.StatusUnprocessableEntity, "targetConfig.regions: Each region can be listed once"},
+				http.StatusBadRequest, "targetConfig.regions: Each region can be listed once"},
 			{"an unknown region", map[string]any{"connectionIds": []string{conn}, "regions": []string{"mars-north-1"}},
-				http.StatusUnprocessableEntity, "targetConfig.regions.0: Invalid enum value."},
+				http.StatusBadRequest, "targetConfig.regions: Infisical can't scan these regions: mars-north-1"},
 		}
 
 		for _, c := range cases {
@@ -296,7 +296,7 @@ func TestPkiDiscoveryAwsAcm_Scan(t *testing.T) {
 		// Assert
 		require.Equal(t, "completed", got.JSON200.Status, scanMessage(got))
 		require.Empty(t, scanMessage(got))
-		require.Equal(t, 2, count(got.JSON200.TargetsScannedCount), "Regions scanned is connections x regions")
+		require.Equal(t, 2, int(got.JSON200.TargetsScannedCount), "Regions scanned is connections x regions")
 		require.Equal(t, 3, count(got.JSON200.CertificatesFoundCount))
 		rows := pki.ACMInstallations(t, tn.Admin, proj, acct.AccountID)
 		require.Len(t, rows, 3)
@@ -446,14 +446,13 @@ connections' keys reach the same account, so a second read of the region would s
 
 		// Assert
 		require.Equal(t, "completed", got.JSON200.Status, scanMessage(got))
-		require.Equal(t, 2, count(got.JSON200.TargetsScannedCount))
+		require.Equal(t, 2, int(got.JSON200.TargetsScannedCount))
+		require.Equal(t, 0, int(got.JSON200.TargetsFailedCount))
 		require.Equal(t, 1, count(got.JSON200.CertificatesFoundCount))
 		require.Len(t, first.cp.ACM.Calls(t), 4, "the region is read once for both connections")
 		require.NotNil(t, got.JSON200.ScannedTargets)
 		targets := *got.JSON200.ScannedTargets
 		require.Len(t, targets, 2)
-		require.NotNil(t, got.JSON200.ScannedTargetsCount)
-		require.Equal(t, 2, int(*got.JSON200.ScannedTargetsCount))
 		readBy := map[string]string{}
 		for _, target := range targets {
 			require.Equal(t, "complete", string(target.Status))
@@ -514,7 +513,8 @@ connections' keys reach the same account, so a second read of the region would s
 		// Assert
 		require.Equal(t, "completed", got.JSON200.Status, scanMessage(got))
 		require.Equal(t, "AWS Certificate Manager in ap-southeast-2 ("+acct.Name+"): "+acmRegionNotEnabled, scanMessage(got))
-		require.Equal(t, 2, count(got.JSON200.TargetsScannedCount))
+		require.Equal(t, 2, int(got.JSON200.TargetsScannedCount))
+		require.Equal(t, 1, int(got.JSON200.TargetsFailedCount))
 		require.Contains(t, pki.ACMInstallations(t, tn.Admin, proj, acct.AccountID), arns[0])
 	})
 
@@ -579,7 +579,8 @@ connections' keys reach the same account, so a second read of the region would s
 		// Assert
 		require.Equal(t, "failed", got.JSON200.Status)
 		require.Equal(t, acct.Name+": AWS STS rejected the AWS connection's session when Infisical looked up its account (AccessDenied). Check the connection's credentials or role. The next scan reads the connection's regions again.", scanMessage(got))
-		require.Equal(t, 2, count(got.JSON200.TargetsScannedCount))
+		require.Equal(t, 2, int(got.JSON200.TargetsScannedCount))
+		require.Equal(t, 2, int(got.JSON200.TargetsFailedCount))
 		require.Zero(t, acct.cp.ACM.Received(t, http.MethodPost, "/"), "no region is read without the account")
 		require.Empty(t, pki.ACMInstallations(t, tn.Admin, proj, acct.AccountID))
 	})
@@ -603,7 +604,8 @@ connections' keys reach the same account, so a second read of the region would s
 		// Assert
 		require.Equal(t, "failed", got.JSON200.Status)
 		require.Equal(t, first.Name+", "+second.Name+": AWS Certificate Manager could not be read in any region. The connection is not allowed to call acm:ListCertificates in this region (AccessDeniedException). "+acmGrant, scanMessage(got))
-		require.Equal(t, 4, count(got.JSON200.TargetsScannedCount))
+		require.Equal(t, 4, int(got.JSON200.TargetsScannedCount))
+		require.Equal(t, 4, int(got.JSON200.TargetsFailedCount))
 	})
 }
 
@@ -732,7 +734,7 @@ func TestPkiDiscoveryAwsAcm_Revocation(t *testing.T) {
 
 		// Assert
 		require.Equal(t, "completed", got.JSON200.Status, scanMessage(got))
-		require.Equal(t, "AWS Certificate Manager in "+aws.Region+" ("+acct.Name+"): 1 certificate is revoked and AWS Certificate Manager no longer returns it, so Infisical couldn't add it. Delete it from AWS Certificate Manager to stop this message.", scanMessage(got))
+		require.Equal(t, "AWS Certificate Manager in "+aws.Region+" ("+acct.Name+"): 1 certificate is revoked and AWS Certificate Manager no longer returns it, so Infisical couldn't add it. To stop this message, delete it from AWS Certificate Manager. If an AWS resource uses it, remove it from that resource first.", scanMessage(got))
 		require.Equal(t, 0, count(got.JSON200.CertificatesFoundCount))
 		require.Empty(t, pki.ACMInstallations(t, tn.Admin, proj, acct.AccountID))
 	})
@@ -853,6 +855,7 @@ func TestPkiDiscoveryAwsAcm_Removal(t *testing.T) {
 
 		// Assert
 		require.Equal(t, "completed", got.JSON200.Status, scanMessage(got))
+		require.Equal(t, 1, int(got.JSON200.TargetsFailedCount), "a region read in part counts too")
 		require.Equal(t, "AWS Certificate Manager in us-east-1 ("+acct.Name+"): 1 certificate could not be read. The connection is not allowed to call acm:DescribeCertificate in this region (AccessDeniedException). "+acmGrant, scanMessage(got))
 		require.Equal(t, 0, count(got.JSON200.InstallationsRemovedCount))
 		require.Equal(t, before, pki.ACMInstallations(t, tn.Admin, proj, acct.AccountID))
@@ -1037,7 +1040,8 @@ func TestPkiDiscoveryAwsAcm_Faults(t *testing.T) {
 		require.Contains(t, scanMessage(got), "AWS STS is temporarily unavailable")
 		require.NotContains(t, scanMessage(got), "trust policy")
 		require.NotContains(t, scanMessage(got), "rejected the AWS connection's session")
-		require.Equal(t, 2, count(got.JSON200.TargetsScannedCount))
+		require.Equal(t, 2, int(got.JSON200.TargetsScannedCount))
+		require.Equal(t, 2, int(got.JSON200.TargetsFailedCount))
 		require.Positive(t, countStatus(acct.cp.STSRegion(t, "us-east-2").Calls(t), http.StatusServiceUnavailable), "the lookup moved on to the next region")
 		require.Zero(t, acct.cp.ACM.Received(t, http.MethodPost, "/"), "no region is read without the account")
 		require.Empty(t, pki.ACMInstallations(t, tn.Admin, proj, acct.AccountID))
@@ -1105,7 +1109,7 @@ func TestPkiDiscoveryAwsAcm_Trigger(t *testing.T) {
 		// Assert
 		require.NoError(t, err, "the competing trigger has to answer while the first scan is certain to hold the slot")
 		require.Equal(t, http.StatusBadRequest, res.StatusCode())
-		require.Equal(t, "Another scan is already running in this project. Only one concurrent scan per project is allowed.", apierr.Message(res.Body))
+		require.Equal(t, "Another discovery job is running or waiting to start a scan. Wait for it to finish, then try again.", apierr.Message(res.Body))
 		state, err := tn.Admin.API.GetPkiDiscoveryWithResponse(t.Context(), other)
 		require.NoError(t, err)
 		require.NotNil(t, state.JSON200)

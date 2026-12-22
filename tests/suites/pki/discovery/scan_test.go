@@ -148,7 +148,7 @@ func TestPkiDiscovery_Scan(t *testing.T) {
 		// Assert
 		require.NoError(t, err, "the competing trigger has to answer while the first scan is certain to hold the slot")
 		require.Equal(t, http.StatusBadRequest, res.StatusCode())
-		require.Equal(t, "Another scan is already running in this project. Only one concurrent scan per project is allowed.", apierr.Message(res.Body))
+		require.Equal(t, "Another discovery job is running or waiting to start a scan. Wait for it to finish, then try again.", apierr.Message(res.Body))
 		state, err := tn.Admin.API.GetPkiDiscoveryWithResponse(t.Context(), other)
 		require.NoError(t, err)
 		require.NotNil(t, state.JSON200)
