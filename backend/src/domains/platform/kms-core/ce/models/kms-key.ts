@@ -21,7 +21,7 @@ import { KeyMaterial, KmsKeyUsage, TKmsKeyAlgorithmName } from "./key-material";
 import { KeyMaterialVersions } from "./key-material-versions";
 import { KmsCiphertext } from "./kms-ciphertext";
 import { KmsKeyVersion } from "./kms-key-version";
-import { RootKey } from "./root-key";
+import { LiveRootKeys } from "./live-root-keys";
 
 // Defined beside the material that validates them, so the two files do not import each other.
 export { KmsKeyUsage } from "./key-material";
@@ -112,7 +112,7 @@ export class KmsKey {
     name?: string;
     description?: string | null;
     material: KeyMaterial;
-    rootKey: RootKey;
+    rootKeys: LiveRootKeys;
     isReserved?: boolean;
     isExportable?: boolean;
     hasDeleteProtection?: boolean;
@@ -135,17 +135,17 @@ export class KmsKey {
       input.kmipMetadata ?? null,
       now,
       now,
-      InternalKeyMaterial.create(input.material, input.rootKey),
+      InternalKeyMaterial.create(input.material, input.rootKeys),
       null
     );
   }
 
   // The key an org or project gets on first use.
-  static createReserved(input: { orgId: string; rootKey: RootKey }): KmsKey {
+  static createReserved(input: { orgId: string; rootKeys: LiveRootKeys }): KmsKey {
     return KmsKey.createInternal({
       orgId: input.orgId,
       material: KeyMaterial.generateSymmetric(SymmetricKeyAlgorithm.AES_GCM_256),
-      rootKey: input.rootKey,
+      rootKeys: input.rootKeys,
       isReserved: true,
       isExportable: true,
       hasDeleteProtection: false
@@ -302,14 +302,14 @@ export class KmsKey {
   }
 
   // Ciphertext written under the old material stays readable only once the caller stores `archived`.
-  rotate(rootKey: RootKey): { archived: KmsKeyVersion; version: number } {
+  rotate(rootKeys: LiveRootKeys): { archived: KmsKeyVersion; version: number } {
     this.assertRotatable();
     if (!this.internal)
       throw new RuleViolationError({ message: `Internal KMS not found for KMS with ID '${this.id}'` });
-    const archived = this.internal.archive();
+    const archived = this.internal.archive(rootKeys);
     this.internal = this.internal.succeededBy(
       KeyMaterial.generateSymmetric(this.internal.algorithm as SymmetricKeyAlgorithm),
-      rootKey
+      rootKeys
     );
     this.touch();
     return { archived, version: this.internal.version };
@@ -358,22 +358,22 @@ export class KmsKey {
     return !this.deleteProtected;
   }
 
-  exportMaterial(rootKey: RootKey, suffix = ""): Buffer {
+  exportMaterial(rootKeys: LiveRootKeys, suffix = ""): Buffer {
     this.assertExportable(suffix);
-    return this.requireInternal().open(rootKey, this.keyUsage).exportBytes();
+    return this.requireInternal().open(rootKeys, this.keyUsage).exportBytes();
   }
 
-  encryptor(rootKey: RootKey): TEncryptor {
+  encryptor(rootKeys: LiveRootKeys): TEncryptor {
     const internal = this.requireInternal(KmsKeyUsage.ENCRYPT_DECRYPT);
-    const material = internal.open(rootKey, this.keyUsage);
+    const material = internal.open(rootKeys, this.keyUsage);
     const { version } = internal;
     return ({ plainText }) => ({ cipherTextBlob: KmsCiphertext.encodeForKey(material.encrypt(plainText), version) });
   }
 
   // `loadArchived` runs at most once, on the first miss, and its failure propagates: a database error is never a
   // failed decrypt.
-  decryptor(rootKey: RootKey, loadArchived: () => Promise<readonly KmsKeyVersion[]>): TKeyDecryptor {
-    let versions = KeyMaterialVersions.of(rootKey, this.requireInternal(KmsKeyUsage.ENCRYPT_DECRYPT));
+  decryptor(rootKeys: LiveRootKeys, loadArchived: () => Promise<readonly KmsKeyVersion[]>): TKeyDecryptor {
+    let versions = KeyMaterialVersions.of(rootKeys, this.requireInternal(KmsKeyUsage.ENCRYPT_DECRYPT));
     return async ({ cipherTextBlob }) => {
       const ciphertext = KmsCiphertext.decode(cipherTextBlob);
       const decrypted = versions.tryDecrypt(ciphertext);
@@ -384,35 +384,35 @@ export class KmsKey {
   }
 
   // `archived` is only needed when this key was rotated after it wrapped the data key.
-  openDataKey(rootKey: RootKey, encryptedDataKey: Buffer, archived: readonly KmsKeyVersion[] = []): DataKey {
-    const versions = KeyMaterialVersions.of(rootKey, this.requireInternal(KmsKeyUsage.ENCRYPT_DECRYPT), archived);
+  openDataKey(rootKeys: LiveRootKeys, encryptedDataKey: Buffer, archived: readonly KmsKeyVersion[] = []): DataKey {
+    const versions = KeyMaterialVersions.of(rootKeys, this.requireInternal(KmsKeyUsage.ENCRYPT_DECRYPT), archived);
     return DataKey.fromBytes(versions.decryptOrThrow(KmsCiphertext.decode(encryptedDataKey)));
   }
 
-  sealDataKey(rootKey: RootKey, dataKey: DataKey): Buffer {
-    return this.encryptor(rootKey)({ plainText: dataKey.exportForWrapping() }).cipherTextBlob;
+  sealDataKey(rootKeys: LiveRootKeys, dataKey: DataKey): Buffer {
+    return this.encryptor(rootKeys)({ plainText: dataKey.exportForWrapping() }).cipherTextBlob;
   }
 
-  publicKey(rootKey: RootKey): Promise<Buffer> {
+  publicKey(rootKeys: LiveRootKeys): Promise<Buffer> {
     this.requireInternal([KmsKeyUsage.SIGN_VERIFY, KmsKeyUsage.ENCAPSULATE_DECAPSULATE]);
-    return this.openMaterial(rootKey).publicKey();
+    return this.openMaterial(rootKeys).publicKey();
   }
 
   async sign(
-    rootKey: RootKey,
+    rootKeys: LiveRootKeys,
     input: { data: Buffer; signingAlgorithm: SigningAlgorithm; isDigest: boolean }
   ): Promise<{ signature: Buffer; algorithm: SigningAlgorithm }> {
     this.requireInternal(KmsKeyUsage.SIGN_VERIFY);
-    const signature = await this.openMaterial(rootKey).sign(input.data, input.signingAlgorithm, input.isDigest);
+    const signature = await this.openMaterial(rootKeys).sign(input.data, input.signingAlgorithm, input.isDigest);
     return { signature, algorithm: input.signingAlgorithm };
   }
 
   async verify(
-    rootKey: RootKey,
+    rootKeys: LiveRootKeys,
     input: { data: Buffer; signature: Buffer; signingAlgorithm: SigningAlgorithm; isDigest: boolean }
   ): Promise<{ signatureValid: boolean; algorithm: SigningAlgorithm }> {
     this.requireInternal(KmsKeyUsage.SIGN_VERIFY);
-    const signatureValid = await this.openMaterial(rootKey).verify(
+    const signatureValid = await this.openMaterial(rootKeys).verify(
       input.data,
       input.signature,
       input.signingAlgorithm,
@@ -421,28 +421,28 @@ export class KmsKey {
     return { signatureValid, algorithm: input.signingAlgorithm };
   }
 
-  generateMac(rootKey: RootKey, data: Buffer): { mac: Buffer; algorithm: HmacAlgorithm } {
+  generateMac(rootKeys: LiveRootKeys, data: Buffer): { mac: Buffer; algorithm: HmacAlgorithm } {
     const internal = this.requireInternal(KmsKeyUsage.GENERATE_VERIFY_MAC);
     return {
-      mac: this.openMaterial(rootKey).generateMac(data),
+      mac: this.openMaterial(rootKeys).generateMac(data),
       algorithm: internal.algorithm as HmacAlgorithm
     };
   }
 
-  verifyMac(rootKey: RootKey, data: Buffer, mac: Buffer): { macValid: boolean; algorithm: HmacAlgorithm } {
+  verifyMac(rootKeys: LiveRootKeys, data: Buffer, mac: Buffer): { macValid: boolean; algorithm: HmacAlgorithm } {
     const internal = this.requireInternal(KmsKeyUsage.GENERATE_VERIFY_MAC);
     return {
-      macValid: this.openMaterial(rootKey).verifyMac(data, mac),
+      macValid: this.openMaterial(rootKeys).verifyMac(data, mac),
       algorithm: internal.algorithm as HmacAlgorithm
     };
   }
 
   async encapsulate(
-    rootKey: RootKey
+    rootKeys: LiveRootKeys
   ): Promise<{ ciphertext: Buffer<ArrayBuffer>; sharedSecret: Buffer<ArrayBuffer>; algorithm: KemAlgorithm }> {
     if (this.disabled) throw new RuleViolationError({ message: "Key is disabled" });
     const internal = this.requireInternal(KmsKeyUsage.ENCAPSULATE_DECAPSULATE);
-    const { ciphertext, sharedSecret } = await this.openMaterial(rootKey).encapsulate();
+    const { ciphertext, sharedSecret } = await this.openMaterial(rootKeys).encapsulate();
     return {
       ciphertext,
       sharedSecret,
@@ -451,12 +451,12 @@ export class KmsKey {
   }
 
   async decapsulate(
-    rootKey: RootKey,
+    rootKeys: LiveRootKeys,
     ciphertext: Buffer
   ): Promise<{ sharedSecret: Buffer<ArrayBuffer>; algorithm: KemAlgorithm }> {
     if (this.disabled) throw new RuleViolationError({ message: "Key is disabled" });
     const internal = this.requireInternal(KmsKeyUsage.ENCAPSULATE_DECAPSULATE);
-    const sharedSecret = await this.openMaterial(rootKey).decapsulate(ciphertext);
+    const sharedSecret = await this.openMaterial(rootKeys).decapsulate(ciphertext);
     return {
       sharedSecret,
       algorithm: internal.algorithm as KemAlgorithm
@@ -464,12 +464,12 @@ export class KmsKey {
   }
 
   async wrapKey(
-    rootKey: RootKey,
+    rootKeys: LiveRootKeys,
     plaintext: Buffer
   ): Promise<{ wrappedKey: Buffer<ArrayBuffer>; algorithm: KemAlgorithm }> {
     if (this.disabled) throw new RuleViolationError({ message: "Key is disabled" });
     const internal = this.requireInternal(KmsKeyUsage.ENCAPSULATE_DECAPSULATE);
-    const wrappedKey = await this.openMaterial(rootKey).wrapKey(plaintext);
+    const wrappedKey = await this.openMaterial(rootKeys).wrapKey(plaintext);
     return {
       wrappedKey,
       algorithm: internal.algorithm as KemAlgorithm
@@ -477,12 +477,12 @@ export class KmsKey {
   }
 
   async unwrapKey(
-    rootKey: RootKey,
+    rootKeys: LiveRootKeys,
     wrappedKey: Buffer
   ): Promise<{ plaintext: Buffer<ArrayBuffer>; algorithm: KemAlgorithm }> {
     if (this.disabled) throw new RuleViolationError({ message: "Key is disabled" });
     const internal = this.requireInternal(KmsKeyUsage.ENCAPSULATE_DECAPSULATE);
-    const plaintext = await this.openMaterial(rootKey).unwrapKey(wrappedKey);
+    const plaintext = await this.openMaterial(rootKeys).unwrapKey(wrappedKey);
     return {
       plaintext,
       algorithm: internal.algorithm as KemAlgorithm
@@ -533,8 +533,8 @@ export class KmsKey {
   }
 
   // Unwrapped at use, so the material is not held for the life of a request.
-  private openMaterial(rootKey: RootKey): KeyMaterial {
-    return this.requireInternal().open(rootKey, this.keyUsage);
+  private openMaterial(rootKeys: LiveRootKeys): KeyMaterial {
+    return this.requireInternal().open(rootKeys, this.keyUsage);
   }
 
   private touch() {

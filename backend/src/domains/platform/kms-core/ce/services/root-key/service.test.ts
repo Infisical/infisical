@@ -1,9 +1,15 @@
+import { randomUUID } from "node:crypto";
+
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
 
+import { InstanceEncryptionKey } from "../../models/instance-encryption-key";
 import { KekHistoryEntry } from "../../models/kek-history-entry";
+import { LiveRootKeys } from "../../models/live-root-keys";
 import { RootKey } from "../../models/root-key";
 import {
+  InternalRootKeyStatus,
+  KekState,
   KMS_ROOT_CONFIG_UUID,
   RootKeyConfig,
   RootKeyEncryptionStrategy,
@@ -14,9 +20,12 @@ import {
   bootRootKeyService,
   fakeHsm,
   loadRootKeyWith,
+  rootKeyReloaderFor,
   rootKeyTestEnv,
   rootKeyWrappingsFor
 } from "../../testing/root-key-fixture";
+import { TRootKeyWrapper } from "../dependencies";
+import { removeRootKeyConfig } from "./root-key-helpers";
 import { KmsRootKeyService } from "./service";
 
 vi.mock("@app/lib/logger", () => ({
@@ -54,12 +63,14 @@ const buildCleanup = async ({
   if (snapshot) {
     vi.spyOn(memory.rootKeyConfigStore, "findAll").mockResolvedValue([RootKeyConfig.restore(snapshot)]);
   }
+  const rootKeys = LiveRootKeys.single(RootKey.generate());
   const service = new KmsRootKeyService(
     memory.transactionRunner,
     memory.stores,
-    RootKey.generate(),
+    rootKeys,
     rootKeyTestEnv({ KMS_ROOT_KEY_RETENTION_DAYS: RETENTION_DAYS }),
-    rootKeyWrappingsFor(rootKeyTestEnv())
+    rootKeyWrappingsFor(rootKeyTestEnv()),
+    rootKeyReloaderFor(rootKeys, memory.stores)
   );
   return { service, isRetained: async () => Boolean(await memory.rootKeyConfigStore.findById(RETAINED_ID)) };
 };
@@ -73,7 +84,7 @@ describe("KmsRootKeyService root key", () => {
     const blob = service.encryptWithRootKey()(Buffer.from("kept"));
 
     // Assert
-    expect(service.decryptWithRootKey()(blob).toString()).toBe("kept");
+    expect((await service.decryptWithRootKey()(blob)).toString()).toBe("kept");
   });
 
   test("should return a stable cookie signing key derived from the root key", async () => {
@@ -140,7 +151,7 @@ describe("KmsRootKeyService.updateEncryptionStrategy", () => {
     const active = await memory.rootKeyConfigStore.findById(KMS_ROOT_CONFIG_UUID);
     expect(active?.strategy).toBe(RootKeyEncryptionStrategy.HSM);
     expect(active?.kekLabel).toBeNull();
-    expect(service.decryptWithRootKey()(blob).toString()).toBe("kept");
+    expect((await service.decryptWithRootKey()(blob)).toString()).toBe("kept");
   });
 
   test("should re-wrap the same root key under the encryption key when switching from HSM to software", async () => {
@@ -164,8 +175,8 @@ describe("KmsRootKeyService.updateEncryptionStrategy", () => {
     expect(before?.strategy).toBe(RootKeyEncryptionStrategy.HSM);
     expect(active?.strategy).toBe(RootKeyEncryptionStrategy.Software);
     expect(active?.kekLabel).toMatch(/^[0-9a-f]{32}$/);
-    expect(service.decryptWithRootKey()(blob).toString()).toBe("kept");
-    expect(rebooted.equals(rootKey)).toBe(true);
+    expect((await service.decryptWithRootKey()(blob)).toString()).toBe("kept");
+    expect(rebooted.writeKey.equals(rootKey.writeKey)).toBe(true);
     expect(rebooted.decrypt(blob).toString()).toBe("kept");
   });
 
@@ -264,12 +275,14 @@ describe("KmsRootKeyService.listEncryptionStrategies", () => {
   test("should refuse when there is no root config", async () => {
     // Setup
     const memory = new InMemoryKmsCoreStores();
+    const rootKeys = LiveRootKeys.single(RootKey.generate());
     const service = new KmsRootKeyService(
       memory.transactionRunner,
       memory.stores,
-      RootKey.generate(),
+      rootKeys,
       rootKeyTestEnv(),
-      rootKeyWrappingsFor(rootKeyTestEnv())
+      rootKeyWrappingsFor(rootKeyTestEnv()),
+      rootKeyReloaderFor(rootKeys, memory.stores)
     );
 
     // Action
@@ -399,6 +412,120 @@ describe("KmsRootKeyService.createRotation", () => {
 
     // Assert
     expect(created.removesExpiringKey).toEqual({ label: "a".repeat(32), name: null, lastResolvedAt: null });
+  });
+});
+
+describe("KmsRootKeyService.createRootKeyRotation", () => {
+  const rootKeyRows = async (memory: InMemoryKmsCoreStores) =>
+    (await memory.rootKeyConfigStore.findAll()).sort((a, b) => a.internalRootKeyVersion - b.internalRootKeyVersion);
+
+  test("should stage root key 2 under the active key's KEK and keep encrypting with root key 1", async () => {
+    // Setup
+    const { service, memory, rootKey } = await bootRootKeyService();
+    const before = await memory.rootKeyConfigStore.findById(KMS_ROOT_CONFIG_UUID);
+
+    // Action
+    const created = await service.createRootKeyRotation();
+
+    // Assert
+    const [first, second] = await rootKeyRows(memory);
+    expect(created.version).toBe(2);
+    expect(first.toJSON()).toEqual(before?.toJSON());
+    expect([
+      second.internalRootKeyVersion,
+      second.internalRootKeyStatus,
+      second.kekState,
+      second.kekLabel,
+      second.strategy
+    ]).toEqual([2, InternalRootKeyStatus.Staged, KekState.Active, first.kekLabel, RootKeyEncryptionStrategy.Software]);
+    const opened = InstanceEncryptionKey.fromEnv(rootKeyTestEnv()).unwrapRootKey(second.encryptedRootKey);
+    expect(opened.equals(rootKey.writeKey)).toBe(false);
+    expect(rootKey.writeVersion).toBe(1);
+    expect((await service.getRootKey()).staged).toBeNull();
+  });
+
+  test("should refuse a second rotation while one is staged, and write nothing", async () => {
+    // Setup
+    const { service, memory } = await bootRootKeyService();
+    await service.createRootKeyRotation();
+
+    // Action
+    const result = service.createRootKeyRotation();
+
+    // Assert
+    await expect(result).rejects.toBeInstanceOf(RuleViolationError);
+    await expect(result).rejects.toThrow("A root key rotation has started");
+    expect(await memory.rootKeyConfigStore.findAll()).toHaveLength(2);
+  });
+
+  test("should refuse a root key rotation while a KEK rotation is staged, and the reverse", async () => {
+    // Setup
+    const kekFirst = await bootRootKeyService();
+    await kekFirst.service.createRotation({});
+    const rootKeyFirst = await bootRootKeyService();
+    await rootKeyFirst.service.createRootKeyRotation();
+
+    // Action
+    const results = [kekFirst.service.createRootKeyRotation(), rootKeyFirst.service.createRotation({})];
+
+    // Assert
+    await expect(results[0]).rejects.toThrow("An encryption key rotation is staged");
+    await expect(results[1]).rejects.toThrow("A root key rotation has started");
+    expect(await kekFirst.memory.rootKeyConfigStore.findAll()).toHaveLength(2);
+    expect(await rootKeyFirst.memory.rootKeyConfigStore.findAll()).toHaveLength(2);
+  });
+
+  test("should stage the new root key on the HSM when the active one is HSM-wrapped", async () => {
+    // Setup
+    const { service, memory } = await bootRootKeyService({ rootKeyWrapper: fakeHsm({ entitled: true }) });
+
+    // Action
+    await service.createRootKeyRotation();
+
+    // Assert
+    const [, second] = await rootKeyRows(memory);
+    expect([second.strategy, second.kekLabel, second.internalRootKeyStatus]).toEqual([
+      RootKeyEncryptionStrategy.HSM,
+      null,
+      InternalRootKeyStatus.Staged
+    ]);
+  });
+
+  test("should refuse on an HSM instance no longer entitled to HSM, and write nothing", async () => {
+    // Setup
+    const entitled = { value: true };
+    const hsm: TRootKeyWrapper = {
+      ...fakeHsm({ entitled: true }),
+      assertEntitled: () => {
+        if (!entitled.value)
+          throw new RuleViolationError({ message: "Your license does not include HSM integration." });
+      }
+    };
+    const { service, memory } = await bootRootKeyService({ rootKeyWrapper: hsm });
+    entitled.value = false;
+
+    // Action
+    const result = service.createRootKeyRotation();
+
+    // Assert
+    await expect(result).rejects.toThrow("Your license does not include HSM integration");
+    expect(await memory.rootKeyConfigStore.findAll()).toHaveLength(1);
+  });
+
+  test("should refuse when the encryption strategy changed after the key was wrapped, and write nothing", async () => {
+    // Setup
+    const { service, memory } = await bootRootKeyService({ rootKeyWrapper: fakeHsm({ entitled: true }) });
+    const asSoftware = (await memory.rootKeyConfigStore.findAll()).map((row) =>
+      RootKeyConfig.restore({ ...row.toJSON(), encryptionStrategy: RootKeyEncryptionStrategy.Software })
+    );
+    vi.spyOn(memory.rootKeyConfigStore, "findAll").mockResolvedValueOnce(asSoftware);
+
+    // Action
+    const result = service.createRootKeyRotation();
+
+    // Assert
+    await expect(result).rejects.toBeInstanceOf(StateConflictError);
+    expect(await memory.rootKeyConfigStore.findAll()).toHaveLength(1);
   });
 });
 
@@ -764,5 +891,238 @@ describe("KmsRootKeyService.updateKeyName", () => {
     // Assert
     await expect(result).rejects.toBeInstanceOf(EntityNotFoundError);
     await expect(result).rejects.toThrow(`Encryption key with label '${"f".repeat(32)}' not found.`);
+  });
+});
+
+describe("KmsRootKeyService with several root keys", () => {
+  const env = rootKeyTestEnv();
+
+  // Root key 2 encrypts and root key 1 is retiring, both wrapped under the env key, as after a root key rotation.
+  const addSecondRootKey = async (memory: InMemoryKmsCoreStores) => {
+    const first = (await memory.rootKeyConfigStore.findById(KMS_ROOT_CONFIG_UUID)) as RootKeyConfig;
+    await memory.rootKeyConfigStore.save(
+      RootKeyConfig.restore({ ...first.toJSON(), internalRootKeyStatus: InternalRootKeyStatus.Retiring })
+    );
+    const at = new Date();
+    await memory.rootKeyConfigStore.insert(
+      RootKeyConfig.restore({
+        id: randomUUID(),
+        encryptedRootKey: InstanceEncryptionKey.fromEnv(env).wrapRootKey(RootKey.generate()),
+        encryptionStrategy: RootKeyEncryptionStrategy.Software,
+        kekLabel: first.kekLabel,
+        activatedAt: at,
+        createdAt: at,
+        updatedAt: at,
+        internalRootKeyVersion: 2,
+        internalRootKeyStatus: InternalRootKeyStatus.Active,
+        internalRootKeyActivatedAt: at
+      })
+    );
+  };
+
+  const bootWithTwoRootKeys = async ({ rootKeyWrapper }: { rootKeyWrapper?: TRootKeyWrapper } = {}) => {
+    const memory = new InMemoryKmsCoreStores();
+    const rootKeyWrappings = rootKeyWrappingsFor(env, { rootKeyWrapper });
+    const deps = { transactionRunner: memory.transactionRunner, stores: memory.stores, env, rootKeyWrappings };
+    await loadRootKeyWith(deps);
+    await addSecondRootKey(memory);
+    const rootKeys = await loadRootKeyWith(deps);
+    const service = new KmsRootKeyService(
+      memory.transactionRunner,
+      memory.stores,
+      rootKeys,
+      env,
+      rootKeyWrappings,
+      rootKeyReloaderFor(rootKeys, memory.stores, rootKeyWrappings)
+    );
+    return { memory, service, rootKeys };
+  };
+
+  const applyRotation = async (memory: InMemoryKmsCoreStores, key: string) => {
+    const rotatedEnv = rootKeyTestEnv({ ENCRYPTION_KEY: undefined, ROOT_ENCRYPTION_KEY: key });
+    return loadRootKeyWith({
+      transactionRunner: memory.transactionRunner,
+      stores: memory.stores,
+      env: rotatedEnv,
+      rootKeyWrappings: rootKeyWrappingsFor(rotatedEnv)
+    });
+  };
+
+  test("should remove the fixed-id row with the other retained copies once the retention window ends", async () => {
+    // Setup
+    const { memory, service } = await bootWithTwoRootKeys();
+    const { key } = await service.createRotation({});
+    await applyRotation(memory, key);
+    const pastRetention = new Date(Date.now() - (env.KMS_ROOT_KEY_RETENTION_DAYS + 1) * DAY_MS);
+    for (const row of (await memory.rootKeyConfigStore.findAll()).filter((config) => config.isRetained)) {
+      // eslint-disable-next-line no-await-in-loop
+      await memory.rootKeyConfigStore.save(RootKeyConfig.restore({ ...row.toJSON(), supersededAt: pastRetention }));
+    }
+
+    // Action
+    await service.removeInactiveKeys();
+
+    // Assert
+    const rows = await memory.rootKeyConfigStore.findAll();
+    expect(rows.find((row) => row.id === KMS_ROOT_CONFIG_UUID)).toBeUndefined();
+    expect(rows.map((row) => [row.internalRootKeyVersion, row.kekState]).sort()).toEqual([
+      [1, KekState.Active],
+      [2, KekState.Active]
+    ]);
+    expect((await applyRotation(memory, key)).versions).toEqual([1, 2]);
+  });
+
+  test("should remove every copy of the previous key and retire its history entry once", async () => {
+    // Setup
+    const { memory, service } = await bootWithTwoRootKeys();
+    const previousLabel = (await memory.kekHistoryStore.findCurrent())?.kekLabel as string;
+    const { key } = await service.createRotation({});
+    await applyRotation(memory, key);
+
+    // Action
+    await service.deleteExpiringKey({ label: previousLabel });
+
+    // Assert
+    const rows = await memory.rootKeyConfigStore.findAll();
+    expect(rows.filter((row) => row.isRetained)).toHaveLength(0);
+    expect(rows).toHaveLength(2);
+    expect(await memory.kekHistoryStore.findActiveByLabel(previousLabel)).toBeNull();
+  });
+
+  test("should keep the previous key's history entry while one of its copies remains", async () => {
+    // Setup
+    const { memory, service } = await bootWithTwoRootKeys();
+    const previousLabel = (await memory.kekHistoryStore.findCurrent())?.kekLabel as string;
+    const { key } = await service.createRotation({});
+    await applyRotation(memory, key);
+    const [firstCopy] = (await memory.rootKeyConfigStore.findAll()).filter((row) => row.isRetained);
+
+    // Action
+    await memory.transactionRunner.run(({ stores }) => removeRootKeyConfig(stores, firstCopy));
+
+    // Assert
+    expect(await memory.kekHistoryStore.findActiveByLabel(previousLabel)).not.toBeNull();
+  });
+
+  test("should discard every copy of a staged key", async () => {
+    // Setup
+    const { memory, service } = await bootWithTwoRootKeys();
+    const { label } = await service.createRotation({});
+
+    // Action
+    await service.deleteStagedKey({ label });
+
+    // Assert
+    const rows = await memory.rootKeyConfigStore.findAll();
+    expect(rows.filter((row) => row.isStaged)).toHaveLength(0);
+    expect(rows).toHaveLength(2);
+  });
+
+  test("should refuse to stage a key while a root key this instance has not loaded is in use", async () => {
+    // Setup
+    const memory = new InMemoryKmsCoreStores();
+    const deps = {
+      transactionRunner: memory.transactionRunner,
+      stores: memory.stores,
+      env,
+      rootKeyWrappings: rootKeyWrappingsFor(env)
+    };
+    const onlyFirst = await loadRootKeyWith(deps);
+    await addSecondRootKey(memory);
+    const stale = new KmsRootKeyService(
+      memory.transactionRunner,
+      memory.stores,
+      onlyFirst,
+      env,
+      deps.rootKeyWrappings,
+      rootKeyReloaderFor(onlyFirst, memory.stores, deps.rootKeyWrappings)
+    );
+
+    // Action
+    const result = stale.createRotation({});
+
+    // Assert
+    await expect(result).rejects.toBeInstanceOf(StateConflictError);
+    await expect(result).rejects.toThrow("Root key version 2 was added after this instance started");
+    expect((await memory.rootKeyConfigStore.findAll()).filter((row) => row.isStaged)).toHaveLength(0);
+  });
+
+  test("should re-wrap every root key in use when switching to HSM, and leave a retired one alone", async () => {
+    // Setup
+    const configured = { value: false };
+    const { memory, service } = await bootWithTwoRootKeys({
+      rootKeyWrapper: fakeHsm({ entitled: true, configured })
+    });
+    const retired = RootKeyConfig.restore({
+      id: randomUUID(),
+      encryptedRootKey: InstanceEncryptionKey.fromEnv(env).wrapRootKey(RootKey.generate()),
+      encryptionStrategy: RootKeyEncryptionStrategy.Software,
+      activatedAt: new Date(),
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      internalRootKeyVersion: 3,
+      internalRootKeyStatus: InternalRootKeyStatus.Retired
+    });
+    await memory.rootKeyConfigStore.insert(retired);
+    configured.value = true;
+    const blob = service.encryptWithRootKey()(Buffer.from("kept"));
+
+    // Action
+    await service.updateEncryptionStrategy(RootKeyEncryptionStrategy.HSM);
+
+    // Assert
+    const rows = await memory.rootKeyConfigStore.findAll();
+    expect(
+      rows.map((row) => [row.internalRootKeyVersion, row.strategy]).sort((a, b) => Number(a[0]) - Number(b[0]))
+    ).toEqual([
+      [1, RootKeyEncryptionStrategy.HSM],
+      [2, RootKeyEncryptionStrategy.HSM],
+      [3, RootKeyEncryptionStrategy.Software]
+    ]);
+    expect((await service.decryptWithRootKey()(blob)).toString()).toBe("kept");
+  });
+});
+
+describe("KmsRootKeyService.decryptWithRootKey after another instance promotes a root key", () => {
+  // This instance boots on root key 1, then another boots, promotes root key 2 and writes a value with it.
+  const writtenByAnotherInstance = async () => {
+    const booted = await bootRootKeyService();
+    await booted.service.createRootKeyRotation();
+    const env = rootKeyTestEnv();
+    const other = await loadRootKeyWith({
+      transactionRunner: booted.memory.transactionRunner,
+      stores: booted.memory.stores,
+      env,
+      rootKeyWrappings: rootKeyWrappingsFor(env)
+    });
+    return { ...booted, written: other.encrypt(Buffer.from("written elsewhere")) };
+  };
+
+  test("should load the new root key and decrypt instead of failing", async () => {
+    // Setup
+    const { service, rootKey, written } = await writtenByAnotherInstance();
+
+    // Action
+    const plain = await service.decryptWithRootKey()(written);
+
+    // Assert
+    expect(plain.toString()).toBe("written elsewhere");
+    expect([rootKey.versions, rootKey.writeVersion]).toEqual([[1, 2], 1]);
+  });
+
+  test("should load the new root key on the caller's transaction", async () => {
+    // Setup
+    const { memory, service, rootKey, written } = await writtenByAnotherInstance();
+    const findAll = vi.spyOn(memory.stores.rootKeyConfigStore, "findAll");
+
+    // Action
+    const plain = await memory.transactionRunner.run(({ tx }) => service.decryptWithRootKey(tx)(written));
+
+    // Assert
+    expect(plain.toString()).toBe("written elsewhere");
+    expect(rootKey.has(2)).toBe(true);
+    // Only a read on the reloader's own connection asks for the primary.
+    expect(findAll).toHaveBeenCalled();
+    expect(findAll).not.toHaveBeenCalledWith({ readFrom: ReadFrom.Primary });
   });
 });

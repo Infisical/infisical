@@ -42,6 +42,11 @@ export class InMemoryKeyStore implements TDomainKeyStore {
     return Math.ceil((expiresAt - this.now()) / 1000);
   };
 
+  setItem = async (key: string, value: string | number | Buffer, prefix?: string) => {
+    this.entries.set(InMemoryKeyStore.key(key, prefix), { value: String(value), expiresAt: Infinity });
+    return "OK" as const;
+  };
+
   setItemWithExpiry = async (
     key: string,
     expiryInSeconds: number | string,

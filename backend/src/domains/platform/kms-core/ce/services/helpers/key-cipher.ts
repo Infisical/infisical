@@ -3,15 +3,16 @@ import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors
 
 import { DataKey, TCipherPair } from "../../models/data-key";
 import { KmsKey } from "../../models/kms-key";
-import { RootKey } from "../../models/root-key";
+import { LiveRootKeys } from "../../models/live-root-keys";
 import { TExternalKmsHook, TKmsCoreStores, TKmsKeyStore } from "../dependencies";
+import { RootKeyReloader } from "../root-key/root-key-reloader";
 
 export type TAsyncEncryptor = (input: { plainText: Buffer }) => Promise<{ cipherTextBlob: Buffer<ArrayBuffer> }>;
 export type TAsyncDecryptor = (input: { cipherTextBlob: Buffer }) => Promise<Buffer<ArrayBuffer>>;
 
 type TKeyCipherStores = Pick<
   TKmsCoreStores,
-  "kmsKeyStore" | "kmsKeyVersionStore" | "organizationKeyStore" | "projectKeyStore"
+  "kmsKeyStore" | "kmsKeyVersionStore" | "organizationKeyStore" | "projectKeyStore" | "rootKeyConfigStore"
 >;
 
 export const notFoundKey = (kmsId: string) => new EntityNotFoundError({ message: `KMS with ID '${kmsId}' not found` });
@@ -34,7 +35,8 @@ const requireExternalKms = (externalKms: TExternalKmsHook | undefined): TExterna
 export class KeyCipher {
   constructor(
     private readonly stores: TKeyCipherStores,
-    private readonly rootKey: RootKey,
+    private readonly rootKeys: LiveRootKeys,
+    private readonly rootKeyReloader: RootKeyReloader,
     private readonly externalKms: TExternalKmsHook | undefined,
     // Set for stores bound to a caller's transaction: a decryptor called after it ends cannot use them, so archived
     // versions load when the decryptor is made instead of on the first ciphertext the current material can't open.
@@ -42,14 +44,20 @@ export class KeyCipher {
   ) {}
 
   joined(stores: TKeyCipherStores): KeyCipher {
-    return new KeyCipher(stores, this.rootKey, this.externalKms, true);
+    return new KeyCipher(stores, this.rootKeys, this.rootKeyReloader, this.externalKms, true);
+  }
+
+  // For model calls that open material wrapped with the root key: one written by a pod that has promoted a newer
+  // root key loads it and runs again. On joined stores the load reads on the caller's transaction.
+  withRootKeyReload<T>(op: () => T | Promise<T>): Promise<T> {
+    return this.rootKeyReloader.retrying(op, this.loadArchivedNow ? this.stores : undefined);
   }
 
   // The provider call runs when the encryptor is called, after every database read here has returned.
   async encryptor(key: KmsKey, options?: TReadOptions): Promise<TAsyncEncryptor> {
     const ref = key.externalRef();
     if (!ref) {
-      const encrypt = key.encryptor(this.rootKey);
+      const encrypt = await this.withRootKeyReload(() => key.encryptor(this.rootKeys));
       return ({ plainText }) => Promise.resolve(encrypt({ plainText }));
     }
     const provider = requireExternalKms(this.externalKms);
@@ -61,7 +69,7 @@ export class KeyCipher {
   async decryptor(key: KmsKey): Promise<TAsyncDecryptor> {
     if (!key.externalRef() && this.loadArchivedNow) {
       const archived = await this.listArchived(key);
-      return key.decryptor(this.rootKey, () => Promise.resolve(archived));
+      return this.retryingDecryptor(key.decryptor(this.rootKeys, () => Promise.resolve(archived)));
     }
     return this.decryptorNow(key);
   }
@@ -80,11 +88,16 @@ export class KeyCipher {
   // For a decryptor used before this call returns, so archived versions can load lazily even on joined stores.
   private async decryptorNow(key: KmsKey, options?: TReadOptions): Promise<TAsyncDecryptor> {
     const ref = key.externalRef();
-    if (!ref) return key.decryptor(this.rootKey, () => this.listArchived(key, options));
+    if (!ref) return this.retryingDecryptor(key.decryptor(this.rootKeys, () => this.listArchived(key, options)));
     const provider = requireExternalKms(this.externalKms);
     const orgCipher = await this.existingOrgCipher(key.orgId, options);
     await provider.assertInputsAllowed(ref, orgCipher, this.stores);
     return ({ cipherTextBlob }) => provider.decrypt(ref, orgCipher, cipherTextBlob);
+  }
+
+  // The material opens on the first call, not when the decryptor is made, so the retry wraps each call.
+  private retryingDecryptor(decrypt: TAsyncDecryptor): TAsyncDecryptor {
+    return (input) => this.withRootKeyReload(() => decrypt(input));
   }
 
   private async listArchived(key: KmsKey, options?: TReadOptions) {

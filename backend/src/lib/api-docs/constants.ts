@@ -4955,6 +4955,47 @@ export const ENCRYPTION_KEY_ROTATION = {
   }
 };
 
+export const INTERNAL_ROOT_KEY_ROTATION = {
+  GENERATIONS: {
+    description:
+      "List every internal KMS root key this instance has had, newest first. Never returns key material. A retired key stays listed as history.",
+    version:
+      "The root key's version. Each rotation takes the next number, and the version is stored inside every value the key encrypts.",
+    status:
+      "staged: created and waiting for the instances to restart. active: encrypts new values. retiring: replaced, still decrypts values that have not been re-encrypted. retired: no longer used.",
+    activatedAt:
+      "When this key started encrypting new values. Null for the first root key on an instance created before root key rotation existed, and for a staged key.",
+    retiredAt: "When an admin retired this key. Null until then."
+  },
+  CREATE: {
+    description:
+      "Start a root key rotation: generate a new internal KMS root key and wrap it like the current one. Nothing changes until the instances restart, which makes the new key the one that encrypts. A started rotation cannot be cancelled.",
+    version: "The new root key's version.",
+    createdAt: "When the new root key was generated."
+  },
+  PROGRESS: {
+    description:
+      "Report how far re-encryption has moved existing values from the previous root key to the current one. The percentage is approximate, since values are added and removed while it runs.",
+    status:
+      "idle: no previous root key is waiting to be retired. not_started: re-encryption has not been started. in_progress: values are being re-encrypted. complete: every value uses the current root key, so the previous one can be retired.",
+    fromVersion: "The previous root key, whose values are being moved. Null when idle.",
+    toVersion: "The current root key, which values are moved to. Null when idle.",
+    progress: "Approximate percentage of values checked. Reaches 100 only once re-encryption is complete.",
+    startedAt: "When re-encryption was started. Null until it is.",
+    completedAt: "When re-encryption completed. Null until it does.",
+    lastError: "Why re-encryption stopped, if it did. Start re-encryption again once the cause is fixed."
+  },
+  START_REENCRYPTION: {
+    description:
+      "Start moving every value from the previous root key to the current one. Start it only after every instance has restarted on the current root key: an instance that has not restarted still encrypts with the previous key. On a re-encryption that stopped, this continues it from where it stopped."
+  },
+  RETIRE: {
+    description:
+      "Retire the previous root key once re-encryption is complete. This cannot be undone. Instances stop loading the key when they next restart.",
+    version: "The version of the root key to retire, which must be the one that is retiring."
+  }
+};
+
 const AGENT_VAULT_VARIABLE_REFERENCES = `A project that already has text variables can refer to them here as \`{{KEY}}\` (up to ${AGENT_VAULT_MAX_REFERENCES_PER_FIELD} references, counting each repeat) until variables are retired.`;
 
 export const AGENT_VAULT = {

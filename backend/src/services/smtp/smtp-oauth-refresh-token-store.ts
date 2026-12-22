@@ -63,7 +63,7 @@ export const smtpOAuthRefreshTokenStoreFactory = ({
     if (unsaved?.seedFingerprint === seedFingerprint) return unsaved.refreshToken;
     const stored = await smtpOAuthRefreshTokenDAL.findByFingerprint(seedFingerprint);
     return stored
-      ? kmsRootKeyService.decryptWithRootKey()(stored.encryptedRefreshToken).toString("utf8")
+      ? (await kmsRootKeyService.decryptWithRootKey()(stored.encryptedRefreshToken)).toString("utf8")
       : seed.refreshToken;
   };
 

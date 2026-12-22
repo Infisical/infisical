@@ -10,9 +10,13 @@ import {
 } from "@app/db/schemas";
 import { StorageHostnameSchema } from "@app/domains/platform/app-connections/ce/module";
 import { LoginMethod, OVERRIDABLE_ENV_KEYS } from "@app/domains/platform/instance-config-core/ce/module";
-import { RootKeyEncryptionStrategy } from "@app/domains/platform/kms-core/ce/module";
+import {
+  InternalRootKeyStatus,
+  RootKeyEncryptionStrategy,
+  RootKeyReencryptionProgressStatus
+} from "@app/domains/platform/kms-core/ce/module";
 import type { TInvitationResendService } from "@app/domains/platform/org-management/ce/module";
-import { CRON_JOB_TRIGGER, ENCRYPTION_KEY_ROTATION } from "@app/lib/api-docs";
+import { CRON_JOB_TRIGGER, ENCRYPTION_KEY_ROTATION, INTERNAL_ROOT_KEY_ROTATION } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { CronJobName } from "@app/lib/cron/cron-job";
@@ -880,6 +884,167 @@ export const registerAdminRouter = async (
       });
 
       void res.status(204);
+    }
+  });
+
+  const RootKeyGenerationSchema = z.object({
+    version: z.number().int().describe(INTERNAL_ROOT_KEY_ROTATION.GENERATIONS.version),
+    status: z.nativeEnum(InternalRootKeyStatus).describe(INTERNAL_ROOT_KEY_ROTATION.GENERATIONS.status),
+    activatedAt: z.date().nullable().describe(INTERNAL_ROOT_KEY_ROTATION.GENERATIONS.activatedAt),
+    retiredAt: z.date().nullable().describe(INTERNAL_ROOT_KEY_ROTATION.GENERATIONS.retiredAt)
+  });
+
+  const RootKeyReencryptionProgressSchema = z.object({
+    status: z.nativeEnum(RootKeyReencryptionProgressStatus).describe(INTERNAL_ROOT_KEY_ROTATION.PROGRESS.status),
+    fromVersion: z.number().int().nullable().describe(INTERNAL_ROOT_KEY_ROTATION.PROGRESS.fromVersion),
+    toVersion: z.number().int().nullable().describe(INTERNAL_ROOT_KEY_ROTATION.PROGRESS.toVersion),
+    progress: z.number().int().min(0).max(100).describe(INTERNAL_ROOT_KEY_ROTATION.PROGRESS.progress),
+    startedAt: z.date().nullable().describe(INTERNAL_ROOT_KEY_ROTATION.PROGRESS.startedAt),
+    completedAt: z.date().nullable().describe(INTERNAL_ROOT_KEY_ROTATION.PROGRESS.completedAt),
+    lastError: z.string().nullable().describe(INTERNAL_ROOT_KEY_ROTATION.PROGRESS.lastError)
+  });
+
+  server.route({
+    method: "GET",
+    url: "/encryption/internal-root-key/generations",
+    config: {
+      rateLimit: readLimit
+    },
+    schema: {
+      operationId: "listAdminInternalRootKeyGenerations",
+      description: INTERNAL_ROOT_KEY_ROTATION.GENERATIONS.description,
+      response: {
+        200: z.object({
+          generations: RootKeyGenerationSchema.array()
+        })
+      }
+    },
+    onRequest: (req, res, done) => {
+      verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN])(req, res, () => {
+        verifySuperAdmin(req, res, done);
+      });
+    },
+    handler: async () => {
+      const generations = await server.services.kmsRootKeyService.listRootKeyGenerations();
+
+      return { generations };
+    }
+  });
+
+  server.route({
+    method: "POST",
+    url: "/encryption/internal-root-key/rotations",
+    config: {
+      rateLimit: writeLimit
+    },
+    schema: {
+      operationId: "createAdminInternalRootKeyRotation",
+      description: INTERNAL_ROOT_KEY_ROTATION.CREATE.description,
+      response: {
+        201: z.object({
+          rotation: z.object({
+            version: z.number().int().describe(INTERNAL_ROOT_KEY_ROTATION.CREATE.version),
+            createdAt: z.date().describe(INTERNAL_ROOT_KEY_ROTATION.CREATE.createdAt)
+          })
+        })
+      }
+    },
+    onRequest: (req, res, done) => {
+      verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN])(req, res, () => {
+        verifySuperAdmin(req, res, done);
+      });
+    },
+    handler: async (req, res) => {
+      const rotation = await server.services.kmsRootKeyService.createRootKeyRotation();
+
+      void res.status(201);
+      return { rotation };
+    }
+  });
+
+  server.route({
+    method: "GET",
+    url: "/encryption/internal-root-key/reencryption/progress",
+    config: {
+      rateLimit: readLimit
+    },
+    schema: {
+      operationId: "getAdminInternalRootKeyReencryptionProgress",
+      description: INTERNAL_ROOT_KEY_ROTATION.PROGRESS.description,
+      response: {
+        200: z.object({
+          reencryption: RootKeyReencryptionProgressSchema
+        })
+      }
+    },
+    onRequest: (req, res, done) => {
+      verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN])(req, res, () => {
+        verifySuperAdmin(req, res, done);
+      });
+    },
+    handler: async () => {
+      const reencryption = await server.services.rootKeyReencryptionService.getProgress();
+
+      return { reencryption };
+    }
+  });
+
+  server.route({
+    method: "POST",
+    url: "/encryption/internal-root-key/reencryption",
+    config: {
+      rateLimit: writeLimit
+    },
+    schema: {
+      operationId: "startAdminInternalRootKeyReencryption",
+      description: INTERNAL_ROOT_KEY_ROTATION.START_REENCRYPTION.description,
+      response: {
+        202: z.object({
+          reencryption: RootKeyReencryptionProgressSchema
+        })
+      }
+    },
+    onRequest: (req, res, done) => {
+      verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN])(req, res, () => {
+        verifySuperAdmin(req, res, done);
+      });
+    },
+    handler: async (req, res) => {
+      await server.services.rootKeyReencryptionService.start();
+      const reencryption = await server.services.rootKeyReencryptionService.getProgress();
+
+      void res.status(202);
+      return { reencryption };
+    }
+  });
+
+  server.route({
+    method: "POST",
+    url: "/encryption/internal-root-key/generations/:version/retire",
+    config: {
+      rateLimit: writeLimit
+    },
+    schema: {
+      operationId: "retireAdminInternalRootKey",
+      description: INTERNAL_ROOT_KEY_ROTATION.RETIRE.description,
+      params: z.object({
+        version: z.coerce.number().int().min(1).max(2_147_483_647).describe(INTERNAL_ROOT_KEY_ROTATION.RETIRE.version)
+      }),
+      response: {
+        200: z.object({
+          generation: RootKeyGenerationSchema
+        })
+      }
+    },
+    onRequest: (req, res, done) => {
+      verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN])(req, res, () => {
+        verifySuperAdmin(req, res, done);
+      });
+    },
+    handler: async (req) => {
+      const generation = await server.services.rootKeyReencryptionService.retireRootKey(req.params.version);
+
+      return { generation };
     }
   });
 

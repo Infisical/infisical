@@ -123,7 +123,7 @@ describe("RelayCaService first use", () => {
     expect(await h.db(TableName.InstanceRelayConfig)).toHaveLength(1);
     expect(await h.db(TableName.OrgRelayConfig).where({ orgId: org.id })).toHaveLength(1);
     expect(second.pki.clientCertificateChain).toBe(first.pki.clientCertificateChain);
-    const storedInstance = decryptInstanceRelayCaSet(
+    const storedInstance = await decryptInstanceRelayCaSet(
       (await instanceRelayCaStore.find())!,
       kms.kmsRootKeyService.decryptWithRootKey()
     );

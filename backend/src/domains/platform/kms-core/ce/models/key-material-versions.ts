@@ -3,7 +3,7 @@ import { KeyMaterial, KmsKeyUsage } from "./key-material";
 import { KmsCiphertext } from "./kms-ciphertext";
 import { KmsCiphertextUndecryptableError } from "./kms-ciphertext-undecryptable-error";
 import { KmsKeyVersion } from "./kms-key-version";
-import { RootKey } from "./root-key";
+import { LiveRootKeys } from "./live-root-keys";
 
 type TVersionSource = InternalKeyMaterial | KmsKeyVersion;
 
@@ -11,15 +11,19 @@ type TVersionSource = InternalKeyMaterial | KmsKeyVersion;
 // after a miss.
 export class KeyMaterialVersions {
   private constructor(
-    private readonly rootKey: RootKey,
+    private readonly rootKeys: LiveRootKeys,
     private readonly current: InternalKeyMaterial,
     private readonly archived: readonly KmsKeyVersion[] | null,
     // Cached so one decryptor unwraps each version once.
     private readonly opened: Map<TVersionSource, KeyMaterial>
   ) {}
 
-  static of(rootKey: RootKey, current: InternalKeyMaterial, archived?: readonly KmsKeyVersion[]): KeyMaterialVersions {
-    return new KeyMaterialVersions(rootKey, current, archived ?? null, new Map());
+  static of(
+    rootKeys: LiveRootKeys,
+    current: InternalKeyMaterial,
+    archived?: readonly KmsKeyVersion[]
+  ): KeyMaterialVersions {
+    return new KeyMaterialVersions(rootKeys, current, archived ?? null, new Map());
   }
 
   get hasArchived(): boolean {
@@ -27,7 +31,7 @@ export class KeyMaterialVersions {
   }
 
   withArchived(archived: readonly KmsKeyVersion[]): KeyMaterialVersions {
-    return new KeyMaterialVersions(this.rootKey, this.current, archived, this.opened);
+    return new KeyMaterialVersions(this.rootKeys, this.current, archived, this.opened);
   }
 
   // An unwrap failure isn't a miss: it means the stored material is damaged, so it propagates.
@@ -69,8 +73,8 @@ export class KeyMaterialVersions {
     if (known) return known;
     const opened =
       source instanceof InternalKeyMaterial
-        ? source.open(this.rootKey, KmsKeyUsage.ENCRYPT_DECRYPT)
-        : source.open(this.rootKey, this.current.algorithm);
+        ? source.open(this.rootKeys, KmsKeyUsage.ENCRYPT_DECRYPT)
+        : source.open(this.rootKeys, this.current.algorithm);
     this.opened.set(source, opened);
     return opened;
   }

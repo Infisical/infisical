@@ -7,15 +7,15 @@ product built on it.
 
 | Layer             | Holds                                                                                                                                                                                                                                                                                                                                                                                |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `ce/models/`      | `KmsKey` (`kms_keys` + `internal_kms` + `external_kms`), `KeyMaterial`, `RootKey`, `RootKeyConfig`, `RootKeyRing`, `KekHistoryEntry`, `OrganizationKey`, `ProjectKey`, `DataKey`, `EncryptedDataKey`, and the frozen formats (`KmsCiphertext`, `WrappedKeyPayload`, `ProjectKeyBackup`, `InstanceEncryptionKey`)                                                                     |
-| `ce/data-access/` | One store per entity, `kms-core-locks.ts` (the frozen lock ids), `kms-core-stores.ts` (`buildKmsCoreStoreAccess`), `project-data-key-cache.ts` (Redis)                                                                                                                                                                                                                               |
-| `ce/services/`    | `root-key/` (`KmsRootKeyService`, `RootKeyLoader`, `RootKeyWrappings`: the software or HSM wrapping per strategy), `kms-key/` (`KmsKeyService`), `data-key/` (`KmsDataKeyService`), `helpers/key-cipher.ts` (`KeyCipher`: internal or external key dispatch, one per store binding), `dependencies.ts` (store, cache and enterprise port types)                                      |
+| `ce/models/`      | `KmsKey` (`kms_keys` + `internal_kms` + `external_kms`), `KeyMaterial`, `RootKey`, `LiveRootKeys`, `RootKeyConfig`, `RootKeyRing`, `KekHistoryEntry`, `OrganizationKey`, `ProjectKey`, `DataKey`, `EncryptedDataKey`, and the frozen formats (`KmsCiphertext`, `WrappedKeyPayload`, `ProjectKeyBackup`, `InstanceEncryptionKey`)                                                     |
+| `ce/data-access/` | One store per entity, `kms-core-locks.ts` (the frozen lock ids), `kms-core-stores.ts` (`buildKmsCoreStoreAccess`), `project-data-key-cache.ts` (Redis), `root-key-value-table.ts` (re-encryptors for its own tables), `root-key-reencryption-store.ts` (Redis)                                                                                                                       |
+| `ce/services/`    | `root-key/` (`KmsRootKeyService`, `RootKeyLoader`, `RootKeyWrappings`: the software or HSM wrapping per strategy), `root-key-reencryption/` (`RootKeyReencryptionService`), `kms-key/` (`KmsKeyService`), `data-key/` (`KmsDataKeyService`), `helpers/key-cipher.ts` (`KeyCipher`: internal or external key dispatch, one per store binding), `helpers/root-key-reencryption-queue.ts` (`RootKeyReencryptionQueue`), `dependencies.ts` (store, cache and enterprise port types)                                      |
 | `ee/`             | `models/` (`AwsProviderInputs`, `ExternalKmsProviderInputsVersion`), `clients/hsm/` (PKCS#11 client, `HsmRootKeyWrapper`), `clients/external-kms/` (AWS, GCP), `services/external-key-cipher/` (`ExternalKeyCipherService`), `KmsCoreEeModule` handing both to CE as `TKmsCoreHooks`; `services/external-kms/` (`ExternalKmsService`, key management) built by `ExternalKmsEeModule` |
 
-`KmsCoreModule.create` loads the root key (from the env key or the HSM, bootstrapping it on a new instance) before any
-service exists and passes the same `RootKey` to each, so a service never runs without it. The module exposes
-`kmsDataKeyService`, `kmsKeyService` and `kmsRootKeyService`, and consumers take the one they call under the same
-name. The `kms` prefix keeps a deps list readable next to DALs and other services.
+`KmsCoreModule.create` loads the root keys (from the env key or the HSM, bootstrapping one on a new instance) before any
+service exists and passes the same `LiveRootKeys` to each, so a service never runs without them. The module
+exposes `kmsDataKeyService`, `kmsKeyService` and `kmsRootKeyService`, and consumers take the one they call under the
+same name. The `kms` prefix keeps a deps list readable next to DALs and other services.
 
 ## Transactions
 
@@ -62,6 +62,94 @@ name. The `kms` prefix keeps a deps list readable next to DALs and other service
 - **An entry that does not open** (a key deleted since, an eviction that failed) is read again from the primary once
   and replaced.
 
+## Root key rows
+
+- **`internalRootKeyVersion` says which root key a `kms_root_config` row holds.** Rows with the same version are KEK
+  copies of one root key, so never number root keys by `createdAt` or row order.
+  `internalRootKeyStatus` (`InternalRootKeyStatus`) and `internalRootKeyActivatedAt` belong to the root key, so every
+  copy of one key carries the same values. `activatedAt` is when that row's KEK wrapping took effect, and every KEK
+  promotion sets it, so never show it as the root key's activation date.
+- **A row's KEK state comes from its timestamps, read only through `RootKeyConfig.kekState`** (`KekState`):
+  `supersededAt` set is retained, no `activatedAt` is staged, anything else is active. The fixed-id row is never
+  staged, because migrations that run before `20260819120000_kek-rotation` read it without `activatedAt`. There is
+  no state column: pods of the previous release write the same timestamps, including when they promote by rewriting
+  the fixed-id row, so a stored state could fall out of step with them. Never tell copies apart by id.
+- **A KEK rotation is one copy per root key a pod loads.** `createRotation` stages a copy of each and refuses when the
+  pod has not loaded one; `RootKeyRing.promote` flips the roles of every copy and never rewrites a row; a strategy
+  switch rewraps the active copy of every root key that is not retired, in one transaction. Discard or remove a KEK's
+  copies together (`stagedCopies`, `retainedWith`), and let `removeRootKeyConfig` retire its history entry, which it
+  does only with the last copy.
+- **The fixed-id row (`KMS_ROOT_CONFIG_UUID`) is only root key 1's original row.** After a KEK promotion it is a
+  retained copy, and the cleanup deletes it after `KMS_ROOT_KEY_RETENTION_DAYS` like any other, so never look a key
+  up by that id: use `RootKeyRing.active`. Once it is gone the previous release has no root key admin page and cannot
+  boot while a KEK rotation is staged. The cleanup only ever removes retained KEK copies: a retired root key keeps
+  its active copy.
+- **A row read or inserted before the columns exist is root key 1, `active`**: `RootKeyConfig.restore` defaults them
+  and `RootKeyConfigStore.insert` leaves the defaults to the database, because migrations bootstrap the root key
+  before the columns are added.
+- **Encrypt and decrypt with the root key only through `LiveRootKeys`**, never a bare `RootKey`: it writes
+  the active version's trailer and reads every live version. `RootKey` is for generating, wrapping and unwrapping a
+  key. Don't confuse it with `RootKeyRing`, the KEK-wrapped rows in the table: `LiveRootKeys` is the unwrapped
+  keys a pod holds.
+- **A pod loads the `active` and `retiring` root keys only** (`RootKeyRing.liveVersions`, one unwrap per version, an
+  HSM round trip each): a `staged` key has encrypted nothing yet and a `retired` one decrypts nothing. It refuses to
+  boot when the configured KEK opens the active one but not the retiring one, since values that key wrote may still
+  be stored. Exactly one version is `active` (`RootKeyRing.writeVersion`); none or two fails boot.
+- **A root key rotation stages one new root key** (`createRootKeyRotation`): generated and wrapped under the active
+  key's strategy before the transaction, then inserted under the root key lock as `RootKeyRing.nextRootKeyVersion`
+  with status `staged` and `activatedAt` set, since it is the active KEK copy of its key (`RootKeyConfig.stageRootKey`).
+  `assertCanStageRootKey` refuses while a root key is `staged` or `retiring`, and while a KEK rotation is staged or
+  its previous key is retained: the new key is wrapped only under the current KEK, so a pod booting on another one
+  could not open it. For the same reason `assertCanStage` refuses a KEK rotation while a root key is `staged`.
+- **A booting pod promotes a staged root key** (`RootKeyLoader.promoteStagedRootKey`), and only after it has opened
+  that key and every live one: under the root key lock, `RootKeyRing.promoteRootKey` makes every copy of it `active`
+  with `internalRootKeyActivatedAt` and every copy of the previous write key `retiring`, saved in one transaction. A
+  pod that cannot open the staged key logs it and boots on the current keys. Migrations never promote.
+- **A running pod loads a root key another pod promoted the first time it meets a value written with it**
+  (`RootKeyReloader`), so the request waits instead of failing; concurrent misses share one load. Every service holds
+  the pod's one `LiveRootKeys`, and `admit` adds the key for decrypting only: the write key and the cookie key change
+  only at boot. Run anything in the domain that opens something wrapped with the root key through
+  `RootKeyReloader.retrying` (`KeyCipher.withRootKeyReload` in services). It must only read, since it runs again after
+  the load. Inside a caller's transaction, pass that transaction's stores (a joined `KeyCipher` does), so the load
+  reads on it: a load that waits for another pool connection deadlocks once every connection is held by a
+  transaction waiting on that load.
+- **Every table that stores root key values has a registered `TRootKeyReencryptor`** (`RootKeyReencryptors`, sealed by
+  `KmsCoreModule.start`). The owning domain implements it; KMS Core opens and reseals the values, so the root key never
+  leaves the domain. `findAfter` walks the table in an order that never changes (`RootKeyValueTable` uses `id`), and
+  `saveIfUnchanged` is one conditional `UPDATE`, so a request that wrote the row first wins and nothing stays locked.
+  Owning domains build theirs from `RootKeyValueTable` (exported by `ce/module.ts`), expose them as
+  `rootKeyReencryptors`, and `domains.ts` registers them. A table cached with its ciphertext drops the cached copy
+  after a save (`RootKeyValueTable`'s `afterSave`, as `superAdminRootKeyValueTable` does). `ROOT_KEY_VALUE_TABLES`
+  lists every table, and `start` refuses to boot when one has no re-encryptor, since a run that skips a table lets an
+  admin retire a key it still needs.
+  `root-key-value-writers.test.ts` maps every file that encrypts with the root key to its tables and fails when the
+  tables it finds differ from that list. Run each re-encryptor through `describeRootKeyReencryptorContract` on
+  Postgres. Declared exceptions: KMS Core re-encrypts `secret_sharing` and `smtp_oauth_refresh_tokens` itself, writing
+  only the encrypted column, because their services are not domains yet; when one becomes a domain, it registers its
+  own and KMS Core drops it from `kmsCoreRootKeyValueTables`. A root key value copied into a new row is resealed with
+  `LiveRootKeys.reseal`, never copied as it is (`InternalKeyMaterial.archive`): the new row's id can land where the walk
+  has already passed, and the copy would keep the old root key alive.
+- **Re-encryption runs only after an admin starts it** (`RootKeyReencryptionService.start`), which is refused unless a root
+  key is `retiring` and this pod writes with the active key. Its run is one Redis record with no expiry
+  (`RootKeyReencryptionStore`); after a Redis loss nothing runs until an admin starts again. Starting queues one
+  `kms-root-key-reencryption` job, keyed by the run's versions (`rootKeyReencryptionJobId`) so it is never queued
+  twice. The job calls `tick` until the run is complete (`runUntilComplete`); each tick works for up to 45
+  seconds under the run lock and saves the position after every batch. A tick that finds the run lock held waits for
+  it first (`ROOT_KEY_REENCRYPTION_RUN_LOCK_WAIT_MS`, kept longer than the lock's TTL): a pod killed mid-tick leaves
+  the lock behind, and failing those attempts would abandon the run with no `lastError`. A failed or blocked tick
+  fails the attempt, and nothing queues the run again once the attempts run out: no cron drives it, and `start` on
+  an unfinished run queues it again from the saved position, so never make `start` refuse a run that is still going.
+  Never let a pod
+  whose write key is not the run's `toVersion` touch a row: it would reseal values back to the retiring key. A table
+  is complete only after a pass that found nothing on an older key; a value no root key opens is logged and left, and
+  does not hold the run back.
+- **Retiring a root key needs the run for that key to be complete** (`RootKeyReencryptionService.retireRootKey`); the
+  complete run is the only evidence that nothing stored still needs it, so never add a way to retire that skips it. A
+  tick that stops records why in `lastError`, in words the admin can act on, because the progress route
+  (`getProgress`) is the only place the Server Console learns a run has stopped. `getProgress` reports only the run for
+  the current retiring and active versions, and `percentComplete` stays below 100 until the run is complete, since
+  the row counts are taken at the start and requests change them while it runs.
+
 ## Formats
 
 - **The wire format is frozen**: AES-GCM `iv(12)||ct||tag(16)`; internal key blobs end in `v01`, or
@@ -70,6 +158,12 @@ name. The `kms` prefix keeps a deps list readable next to DALs and other service
   `[iv16][CBC-PAD ct][HMAC32]`. `ce/testing/fixtures/kms-wire-format.json` holds what the previous service wrote;
   `models/wire-format.test.ts`, `services/wire-format.test.ts` and `services/wire-format.integration-test.ts` must keep
   decrypting it.
+- **Values encrypted with the root key are frozen too** (`RootKeyCiphertext`): root key 1 writes raw AES-GCM with no
+  trailer, byte-identical to everything stored before root key rotation, and root key 2 and later append
+  `[u32BE version]r02`. A root key 1 value can end in those bytes by chance, so a trailer is only a hint: decryption
+  tries the marked version, then the whole value as root key 1 (`RootKeyCiphertext.readings`). Never decide a value's
+  version from the trailer alone. `testing/fixtures/root-key-ciphertext-wire-format.json` holds frozen values, including
+  a root key 1 value that ends in a trailer by chance, and `models/root-key-ciphertext.test.ts` must keep reading them.
 - **The env key has two formats, told apart by `isBase64EncryptionKey` (`lib/crypto/encryption-key-format.ts`)**:
   a padded base64 256-bit value (44 chars, what rotation issues and the docs tell users to generate) or a legacy
   32-byte UTF-8 `ENCRYPTION_KEY`, still accepted for existing instances. `relabelEncryptionKeyEnv` moves a base64
@@ -78,8 +172,9 @@ name. The `kms` prefix keeps a deps list readable next to DALs and other service
   migration and the legacy tier reads `ENCRYPTION_KEY` as text. The relabel replaces any `ROOT_ENCRYPTION_KEY`
   already set, so never rely on the two variables holding independent keys: an older key lives only in the legacy-key
   snapshot, which migrations do not load, so a migration that decrypts legacy rows must load it explicitly.
-- **The root key never leaves the domain.** Callers encrypt and decrypt with it (`encryptWithRootKey`) and get a key
-  derived from it (`getCookieSigningKey`). The checks on the env key that wraps it (missing `ENCRYPTION_KEY`, its FIPS
+- **The root key never leaves the domain.** Callers encrypt and decrypt with it (`encryptWithRootKey`,
+  `decryptWithRootKey`, which is async and takes the caller's transaction when there is one) and get a key derived from
+  it (`getCookieSigningKey`). The checks on the env key that wraps it (missing `ENCRYPTION_KEY`, its FIPS
   format) run in `RootKeyLoader`, not in `crypto.initialize`.
 
 ## Licensing and editions

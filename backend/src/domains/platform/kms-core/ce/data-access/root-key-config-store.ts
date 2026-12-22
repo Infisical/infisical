@@ -2,7 +2,7 @@ import { TableName, TKmsRootConfig } from "@app/db/schemas";
 import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
 
-import { KMS_ROOT_CONFIG_UUID, RootKeyConfig } from "../models/root-key-config";
+import { FIRST_INTERNAL_ROOT_KEY_VERSION, InternalRootKeyStatus, RootKeyConfig } from "../models/root-key-config";
 import { TRootKeyConfigStore } from "../services/dependencies";
 
 const toModel = (row: TKmsRootConfig) =>
@@ -15,6 +15,10 @@ const toModel = (row: TKmsRootConfig) =>
     activatedAt: row.activatedAt,
     supersededAt: row.supersededAt,
     lastResolvedAt: row.lastResolvedAt,
+    internalRootKeyVersion: row.internalRootKeyVersion,
+    internalRootKeyStatus: row.internalRootKeyStatus,
+    internalRootKeyActivatedAt: row.internalRootKeyActivatedAt,
+    retiredAt: row.retiredAt,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt
   });
@@ -47,7 +51,8 @@ export class RootKeyConfigStore implements TRootKeyConfigStore {
   async insert(config: RootKeyConfig): Promise<void> {
     const record = config.toJSON();
     try {
-      // Null columns are left out: migrations that predate the rotation columns bootstrap through this insert.
+      // Null columns and the version and status defaults are left out: migrations that predate those columns bootstrap
+      // through this insert.
       await this.connection
         .writer()(TableName.KmsServerRootConfig)
         .insert({
@@ -57,7 +62,17 @@ export class RootKeyConfigStore implements TRootKeyConfigStore {
           ...(record.kekLabel != null ? { kekLabel: record.kekLabel } : {}),
           ...(record.kekName != null ? { kekName: record.kekName } : {}),
           ...(record.activatedAt != null ? { activatedAt: record.activatedAt } : {}),
-          ...(record.supersededAt != null ? { supersededAt: record.supersededAt } : {})
+          ...(record.supersededAt != null ? { supersededAt: record.supersededAt } : {}),
+          ...(record.internalRootKeyVersion !== FIRST_INTERNAL_ROOT_KEY_VERSION
+            ? { internalRootKeyVersion: record.internalRootKeyVersion }
+            : {}),
+          ...(record.internalRootKeyStatus !== InternalRootKeyStatus.Active
+            ? { internalRootKeyStatus: record.internalRootKeyStatus }
+            : {}),
+          ...(record.internalRootKeyActivatedAt != null
+            ? { internalRootKeyActivatedAt: record.internalRootKeyActivatedAt }
+            : {}),
+          ...(record.retiredAt != null ? { retiredAt: record.retiredAt } : {})
         } as never);
     } catch (error) {
       throw new DatabaseError({ error, name: "Insert root key config" });
@@ -77,7 +92,10 @@ export class RootKeyConfigStore implements TRootKeyConfigStore {
           kekName: record.kekName,
           activatedAt: record.activatedAt,
           supersededAt: record.supersededAt,
-          lastResolvedAt: record.lastResolvedAt
+          lastResolvedAt: record.lastResolvedAt,
+          internalRootKeyStatus: record.internalRootKeyStatus,
+          internalRootKeyActivatedAt: record.internalRootKeyActivatedAt,
+          retiredAt: record.retiredAt
         } as never);
     } catch (error) {
       throw new DatabaseError({ error, name: "Save root key config" });
@@ -89,18 +107,6 @@ export class RootKeyConfigStore implements TRootKeyConfigStore {
       return (await this.connection.writer()(TableName.KmsServerRootConfig).where({ id }).delete()) > 0;
     } catch (error) {
       throw new DatabaseError({ error, name: "Delete root key config" });
-    }
-  }
-
-  async deleteAllStaged(): Promise<void> {
-    try {
-      await this.connection
-        .writer()(TableName.KmsServerRootConfig)
-        .whereNull("activatedAt")
-        .whereNot("id", KMS_ROOT_CONFIG_UUID)
-        .delete();
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Delete staged root key configs" });
     }
   }
 }

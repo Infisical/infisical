@@ -12,6 +12,7 @@ import { LegacyEncryptionKey } from "../models/legacy-encryption-key";
 import { OrganizationKey } from "../models/organization-key";
 import { ProjectKey } from "../models/project-key";
 import { RootKeyConfig } from "../models/root-key-config";
+import { RootKeyReencryption } from "../models/root-key-reencryption";
 
 // Frozen advisory locks, held until the transaction ends. Lock order: root key, org, project; key before data key.
 export type TKmsCoreLocks = {
@@ -78,8 +79,6 @@ export type TRootKeyConfigStore = {
   save(config: RootKeyConfig): Promise<void>;
   // False when the row was already gone.
   delete(id: string): Promise<boolean>;
-  // An abandoned staged row is a live working key that would promote itself if it reached a deployment.
-  deleteAllStaged(): Promise<void>;
 };
 
 // Owns kms_kek_history. Never read it unbounded: it's never pruned.
@@ -136,6 +135,41 @@ export type TProjectDataKeyCache = {
   set(projectId: string, key: EncryptedDataKey): Promise<void>;
   // Retries, then throws: the entry may still be there.
   evict(projectId: string): Promise<void>;
+};
+
+// The values in one row that are encrypted with the root key, by column. A column without a value is left out.
+export type TRootKeyValues = Record<string, Buffer>;
+
+export type TRootKeyValueRow = {
+  id: string;
+  // Where the row sits in the table's order. The re-encryption job resumes after the last cursor it passed.
+  cursor: string;
+  values: TRootKeyValues;
+};
+
+// How root key re-encryption reads and writes one table that stores values encrypted with the root key. The domain
+// that owns the table implements it and registers it with KMS Core, which opens and reseals the values, so the root
+// key never leaves KMS Core and no domain writes another's table.
+export type TRootKeyReencryptor = {
+  readonly table: string;
+  findAfter(cursor: string | null, limit: number): Promise<TRootKeyValueRow[]>;
+  saveIfUnchanged(id: string, current: TRootKeyValues, next: TRootKeyValues): Promise<boolean>;
+  count(): Promise<number>;
+};
+
+// Where the re-encryption job keeps its run: one record, read from the primary and kept without expiry, so a pod that
+// dies mid-run leaves the position for the next one. Lost only with Redis itself, after which an admin starts again.
+export type TRootKeyReencryptionStore = {
+  find(): Promise<RootKeyReencryption | null>;
+  save(reencryption: RootKeyReencryption): Promise<void>;
+  // Runs work while no other pod holds the run, and returns held: false without running it when one does.
+  whileHoldingRunLock<T>(work: () => Promise<T>): Promise<TRunLockResult<T>>;
+};
+export type TRunLockResult<T> = { held: true; result: T } | { held: false };
+
+// Hands a run to the queue's workers. Enqueueing a run that is already queued does nothing.
+export type TRootKeyReencryptionQueue = {
+  enqueue(run: { fromVersion: number; toVersion: number }): Promise<void>;
 };
 
 // What run hands a service as `stores`: every store bound to one transaction, plus the frozen locks.

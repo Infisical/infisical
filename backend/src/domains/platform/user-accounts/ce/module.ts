@@ -8,7 +8,7 @@ import { TGroupService, TMembershipService } from "@app/domains/platform/access-
 import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 import { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
-import { TKmsRootKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TKmsRootKeyService, TRootKeyReencryptor } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   TActorContextService,
@@ -26,6 +26,7 @@ import { EmailDispatchCache } from "./data-access/email-dispatch-cache";
 import { EmailSignupOtpCache } from "./data-access/email-signup-otp-cache";
 import { MfaChallengeCache } from "./data-access/mfa-challenge-cache";
 import { MfaLockoutCache } from "./data-access/mfa-lockout-cache";
+import { mfaRootKeyValueTables } from "./data-access/mfa-root-key-values";
 import { MfaSessionCache } from "./data-access/mfa-session-cache";
 import { OnboardingResponseStore } from "./data-access/onboarding-response-store";
 import { OneTimeTokenStore } from "./data-access/one-time-token-store";
@@ -238,6 +239,9 @@ export class UserAccountsModule {
 
   readonly inviteeAccountService: TInviteeAccountService;
 
+  // Registered on KMS Core by domains.ts, so root key rotation re-encrypts TOTP secrets and recovery codes.
+  readonly rootKeyReencryptors: TRootKeyReencryptor[];
+
   readonly signupService: TSignupService;
 
   readonly serverAdminService: TServerAdminService;
@@ -274,6 +278,7 @@ export class UserAccountsModule {
     pylonApiKey
   }: TUserAccountsDeps) {
     const connection = poolStoreConnection(db);
+    this.rootKeyReencryptors = mfaRootKeyValueTables(connection);
     const userStore = new UserStore(connection);
     this.userService = new UserService(
       userStore,

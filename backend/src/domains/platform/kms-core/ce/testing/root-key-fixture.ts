@@ -2,8 +2,10 @@ import { RuleViolationError } from "@app/domains/lib/errors";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { TLegacyKeySnapshot } from "@app/lib/crypto/legacy-key";
 
+import { LiveRootKeys } from "../models/live-root-keys";
 import { TKmsCoreStores, TRootKeyWrapper } from "../services/dependencies";
 import { RootKeyLoader } from "../services/root-key/root-key-loader";
+import { RootKeyReloader, TRootKeyReloadStores } from "../services/root-key/root-key-reloader";
 import { RootKeyWrappings } from "../services/root-key/root-key-wrappings";
 import { KmsRootKeyService, TKmsCoreEnv } from "../services/root-key/service";
 import { InMemoryKmsCoreStores } from "./in-memory-kms-core-stores";
@@ -49,6 +51,14 @@ export const rootKeyWrappingsFor = (
   }: { isFipsEnabled?: () => boolean; rootKeyWrapper?: TRootKeyWrapper } = {}
 ) => new RootKeyWrappings(env, isFipsEnabled, rootKeyWrapper);
 
+// For tests that build a KeyCipher or the root key service themselves. The default wrappings open what the test env
+// key wrapped.
+export const rootKeyReloaderFor = (
+  rootKeys: LiveRootKeys,
+  stores: TRootKeyReloadStores,
+  rootKeyWrappings: RootKeyWrappings = rootKeyWrappingsFor(rootKeyTestEnv())
+) => new RootKeyReloader(rootKeys, stores, rootKeyWrappings);
+
 export type TRootKeyLoaderDeps = {
   transactionRunner: TTransactionRunner<TKmsCoreStores>;
   stores: TKmsCoreStores;
@@ -84,6 +94,13 @@ export const bootRootKeyService = async ({
     env,
     rootKeyWrappings
   });
-  const service = new KmsRootKeyService(memory.transactionRunner, memory.stores, rootKey, env, rootKeyWrappings);
+  const service = new KmsRootKeyService(
+    memory.transactionRunner,
+    memory.stores,
+    rootKey,
+    env,
+    rootKeyWrappings,
+    rootKeyReloaderFor(rootKey, memory.stores, rootKeyWrappings)
+  );
   return { memory, service, rootKey };
 };

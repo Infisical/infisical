@@ -8,10 +8,30 @@ export enum RootKeyEncryptionStrategy {
   HSM = "HSM"
 }
 
+export enum InternalRootKeyStatus {
+  // Created and waiting for a boot to promote it. Has encrypted nothing yet.
+  Staged = "staged",
+  Active = "active",
+  // Replaced as the write key, still used to decrypt until re-encryption finishes.
+  Retiring = "retiring",
+  Retired = "retired"
+}
+
+// Read from activatedAt and supersededAt through RootKeyConfig.kekState; no column stores it.
+export enum KekState {
+  Active = "active",
+  Staged = "staged",
+  Retained = "retained"
+}
+
+// Rows written before root key rotation existed hold root key 1.
+export const FIRST_INTERNAL_ROOT_KEY_VERSION = 1;
+
 const MAX_KEK_NAME_LENGTH = 64;
 
-// The active root key's row. Releases older than rotation look up this id and know nothing about staged or retained
-// rows, so the active key has to stay here for them to boot. New code finds rows by trial decryption.
+// Root key 1's original row. The previous release looks this id up for its strategy and admin status, and promotes a
+// KEK rotation by rewriting this row in place. This release tells copies apart by their timestamps, so after a KEK
+// promotion this row is a retained copy and is removed with it. Boot finds rows by trial decryption.
 export const KMS_ROOT_CONFIG_UUID = "00000000-0000-0000-0000-000000000000";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -31,16 +51,26 @@ export type TRootKeyConfigRecord = {
   encryptionStrategy?: string | null;
   kekLabel?: string | null;
   kekName?: string | null;
-  // Null on a staged row that no pod has promoted yet.
+  // Null on a staged copy no pod has promoted yet. Root key 1's row also reads null in migrations that run before
+  // 20260819120000_kek-rotation adds this column.
   activatedAt?: Date | null;
   // Set on a retained row: the key a promotion replaced, kept so pods not yet rolled over can boot.
   supersededAt?: Date | null;
   lastResolvedAt?: Date | null;
+  // Which root key this row is a copy of. Absent when read before the column exists (a migration).
+  internalRootKeyVersion?: number | null;
+  internalRootKeyStatus?: string | null;
+  // When the root key became the write key, the same on every copy of it. activatedAt is when this copy's KEK took
+  // effect, so a KEK promotion sets activatedAt on the new copy and leaves this unchanged.
+  internalRootKeyActivatedAt?: Date | null;
+  retiredAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 };
 
-// One wrapped copy of the root key: the active one (KMS_ROOT_CONFIG_UUID), a staged rotation, or a retained key.
+// One KEK-wrapped copy of a root key: the active one, a staged KEK rotation, or a retained key (kekState).
+// Rows with the same internalRootKeyVersion are copies of the same root key under different KEKs, so createdAt never
+// numbers root keys.
 export class RootKeyConfig {
   private constructor(
     readonly id: string,
@@ -52,7 +82,11 @@ export class RootKeyConfig {
     private supersededOn: Date | null,
     private resolvedOn: Date | null,
     private readonly createdOn: Date,
-    private readonly updatedOn: Date
+    private readonly updatedOn: Date,
+    private readonly rootKeyVersion: number,
+    private rootKeyStatus: InternalRootKeyStatus,
+    private rootKeyActivatedOn: Date | null,
+    private retiredOn: Date | null
   ) {}
 
   static normalizeName(name?: string | null): string | null {
@@ -81,7 +115,11 @@ export class RootKeyConfig {
       record.supersededAt ?? null,
       record.lastResolvedAt ?? null,
       record.createdAt,
-      record.updatedAt
+      record.updatedAt,
+      record.internalRootKeyVersion ?? FIRST_INTERNAL_ROOT_KEY_VERSION,
+      (record.internalRootKeyStatus as InternalRootKeyStatus | null | undefined) ?? InternalRootKeyStatus.Active,
+      record.internalRootKeyActivatedAt ?? null,
+      record.retiredAt ?? null
     );
   }
 
@@ -105,11 +143,21 @@ export class RootKeyConfig {
       null,
       null,
       now,
-      now
+      now,
+      FIRST_INTERNAL_ROOT_KEY_VERSION,
+      InternalRootKeyStatus.Active,
+      input.withRotationState ? now : null,
+      null
     );
   }
 
-  static stage(input: { encryptedRootKey: Buffer; kekLabel: string; kekName?: string | null }): RootKeyConfig {
+  // A KEK rotation stages one copy per root key a pod loads, each a copy of that key's active row.
+  static stage(input: {
+    encryptedRootKey: Buffer;
+    kekLabel: string;
+    kekName?: string | null;
+    copyOf: RootKeyConfig;
+  }): RootKeyConfig {
     const now = new Date();
     return new RootKeyConfig(
       randomUUID(),
@@ -121,20 +169,61 @@ export class RootKeyConfig {
       null,
       null,
       now,
-      now
+      now,
+      input.copyOf.rootKeyVersion,
+      input.copyOf.rootKeyStatus,
+      input.copyOf.rootKeyActivatedOn,
+      input.copyOf.retiredOn
     );
   }
 
+  // A root key rotation's new key. Its row is the active KEK copy of a root key nobody writes with yet, so activatedAt
+  // is set: without it the row would read as a staged KEK rotation. A booting pod makes it the write key.
+  static stageRootKey(input: {
+    encryptedRootKey: Buffer;
+    version: number;
+    strategy: RootKeyEncryptionStrategy;
+    kekLabel: string | null;
+    kekName: string | null;
+  }): RootKeyConfig {
+    const now = new Date();
+    const isSoftware = input.strategy === RootKeyEncryptionStrategy.Software;
+    return new RootKeyConfig(
+      randomUUID(),
+      input.encryptedRootKey,
+      input.strategy,
+      isSoftware ? input.kekLabel : null,
+      isSoftware ? input.kekName : null,
+      now,
+      null,
+      null,
+      now,
+      now,
+      input.version,
+      InternalRootKeyStatus.Staged,
+      null,
+      null
+    );
+  }
+
+  // Migrations that run before 20260819120000_kek-rotation read root key 1's row without activatedAt, and it is still
+  // the active copy there.
+  get kekState(): KekState {
+    if (this.supersededOn) return KekState.Retained;
+    if (!this.activatedOn && this.id !== KMS_ROOT_CONFIG_UUID) return KekState.Staged;
+    return KekState.Active;
+  }
+
   get isActive(): boolean {
-    return this.id === KMS_ROOT_CONFIG_UUID;
+    return this.kekState === KekState.Active;
   }
 
   get isStaged(): boolean {
-    return !this.isActive && !this.activatedOn;
+    return this.kekState === KekState.Staged;
   }
 
   get isRetained(): boolean {
-    return !this.isActive && Boolean(this.supersededOn);
+    return this.kekState === KekState.Retained;
   }
 
   get strategy(): RootKeyEncryptionStrategy | null {
@@ -167,6 +256,22 @@ export class RootKeyConfig {
 
   get createdAt(): Date {
     return this.createdOn;
+  }
+
+  get internalRootKeyVersion(): number {
+    return this.rootKeyVersion;
+  }
+
+  get internalRootKeyStatus(): InternalRootKeyStatus {
+    return this.rootKeyStatus;
+  }
+
+  get internalRootKeyActivatedAt(): Date | null {
+    return this.rootKeyActivatedOn;
+  }
+
+  get retiredAt(): Date | null {
+    return this.retiredOn;
   }
 
   // Later of supersededAt and lastResolvedAt plus retention; a straggler boot restarts the clock.
@@ -229,13 +334,13 @@ export class RootKeyConfig {
     return true;
   }
 
-  // Rewrapping a software row written with a different key than this instance runs with would re-encrypt under a
-  // key the database doesn't hold.
-  assertWrittenWith(currentKekLabel: string | null): void {
+  // A software row written with a different key than this instance runs with: rewrapping it, or wrapping a new root
+  // key beside it, would store a key under a KEK the other rows do not use.
+  assertWrittenWith(currentKekLabel: string | null, action = "changing the root key encryption strategy"): void {
     if (this.strategy !== RootKeyEncryptionStrategy.Software) return;
     if (this.label && currentKekLabel && this.label !== currentKekLabel) {
       throw new RuleViolationError({
-        message: `This instance is running with encryption key label '${currentKekLabel}', but the active root key was written with '${this.label}'. Restart it with the current encryption key before changing the root key encryption strategy.`
+        message: `This instance is running with encryption key label '${currentKekLabel}', but the active root key was written with '${this.label}'. Restart it with the current encryption key before ${action}.`
       });
     }
   }
@@ -277,43 +382,57 @@ export class RootKeyConfig {
   // Only a retained copy is worth stamping: it's evidence a straggler still holds that key, so the cleanup won't
   // remove it.
   recordResolution(now: Date): boolean {
-    if (!this.supersededOn) return false;
+    if (!this.isRetained) return false;
     this.resolvedOn = now;
     return true;
   }
 
-  retainedCopy(now: Date): RootKeyConfig {
-    return new RootKeyConfig(
-      randomUUID(),
-      this.wrappedRootKey,
-      this.strategyName,
-      this.label,
-      this.name,
-      this.activatedOn ?? this.createdOn,
-      now,
-      null,
-      now,
-      now
-    );
+  // A KEK promotion: this copy becomes the one pods use for its root key. The root key itself does not change.
+  activateKek(fallbackKekLabel: string | null, now: Date): void {
+    if (!this.isStaged) {
+      throw new RuleViolationError({ message: "Only a staged root key config can be promoted." });
+    }
+    this.strategyName = this.strategyName ?? RootKeyEncryptionStrategy.Software;
+    this.label = this.label ?? fallbackKekLabel;
+    this.activatedOn = now;
+    this.supersededOn = null;
   }
 
-  // The caller inserts the returned retained copy so pods that haven't rolled over can still boot.
-  promote(staged: RootKeyConfig, fallbackKekLabel: string | null, now: Date): RootKeyConfig {
+  // The copy a KEK promotion replaced, kept so pods not yet rolled over can boot until the retention window ends.
+  supersedeKek(now: Date): void {
     if (!this.isActive) {
       throw new RuleViolationError({ message: "Only the active root key config can be replaced by a staged key." });
     }
-    if (!staged.isStaged) {
-      throw new RuleViolationError({ message: "Only a staged root key config can be promoted." });
-    }
+    this.activatedOn = this.activatedOn ?? this.createdOn;
+    this.supersededOn = now;
+    this.resolvedOn = null;
+  }
 
-    const retained = this.retainedCopy(now);
-    this.wrappedRootKey = staged.wrappedRootKey;
-    this.strategyName = staged.strategyName ?? RootKeyEncryptionStrategy.Software;
-    this.label = staged.label ?? fallbackKekLabel;
-    this.name = staged.name;
-    this.activatedOn = now;
-    this.supersededOn = null;
-    return retained;
+  // A root key promotion: this copy's root key becomes the write key. Every copy of it gets the same activation time.
+  activateRootKey(now: Date): void {
+    if (this.rootKeyStatus !== InternalRootKeyStatus.Staged) {
+      throw new RuleViolationError({ message: "Only a staged root key can become the active root key." });
+    }
+    this.rootKeyStatus = InternalRootKeyStatus.Active;
+    this.rootKeyActivatedOn = now;
+  }
+
+  // The write key a root key promotion replaced. It still decrypts what it wrote until re-encryption moves every value.
+  startRetiring(): void {
+    if (this.rootKeyStatus !== InternalRootKeyStatus.Active) {
+      throw new RuleViolationError({ message: "Only the active root key can start retiring." });
+    }
+    this.rootKeyStatus = InternalRootKeyStatus.Retiring;
+  }
+
+  // The end of a root key rotation: every value moved to the write key, so this key decrypts nothing any more. The row
+  // stays as history, and pods drop the key on their next restart.
+  retireRootKey(now: Date): void {
+    if (this.rootKeyStatus !== InternalRootKeyStatus.Retiring) {
+      throw new RuleViolationError({ message: "Only a retiring root key can be retired." });
+    }
+    this.rootKeyStatus = InternalRootKeyStatus.Retired;
+    this.retiredOn = now;
   }
 
   toJSON(): TRootKeyConfigRecord {
@@ -326,6 +445,10 @@ export class RootKeyConfig {
       activatedAt: this.activatedOn,
       supersededAt: this.supersededOn,
       lastResolvedAt: this.resolvedOn,
+      internalRootKeyVersion: this.rootKeyVersion,
+      internalRootKeyStatus: this.rootKeyStatus,
+      internalRootKeyActivatedAt: this.rootKeyActivatedOn,
+      retiredAt: this.retiredOn,
       createdAt: this.createdOn,
       updatedAt: this.updatedOn
     };

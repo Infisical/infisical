@@ -118,7 +118,7 @@ export class InstanceConfigService implements TInstanceConfigService {
 
   async getSlackCredentials(): Promise<SlackAppCredentials> {
     const config = await this.readConfig();
-    return config.slackCredentials(this.kmsRootKeyService.decryptWithRootKey()).orEnv({
+    return (await config.slackCredentials(this.kmsRootKeyService.decryptWithRootKey())).orEnv({
       clientId: this.processEnv.WORKFLOW_SLACK_CLIENT_ID?.trim(),
       clientSecret: this.processEnv.WORKFLOW_SLACK_CLIENT_SECRET?.trim(),
       signingSecret: this.processEnv.WORKFLOW_SLACK_SIGNING_SECRET?.trim()
@@ -128,7 +128,7 @@ export class InstanceConfigService implements TInstanceConfigService {
   async getMicrosoftTeamsCredentials(options?: TReadOptions): Promise<TMicrosoftTeamsCredentials> {
     const config = await this.readConfig(options);
     return {
-      credentials: config.microsoftTeamsCredentials(this.kmsRootKeyService.decryptWithRootKey()),
+      credentials: await config.microsoftTeamsCredentials(this.kmsRootKeyService.decryptWithRootKey()),
       configUpdatedAt: config.updatedAt
     };
   }
@@ -137,15 +137,15 @@ export class InstanceConfigService implements TInstanceConfigService {
     const config = await this.readConfig();
     const decrypt = this.kmsRootKeyService.decryptWithRootKey();
     return {
-      slack: config.slackCredentials(decrypt),
-      microsoftTeams: config.microsoftTeamsCredentials(decrypt),
-      gitHubAppConnection: config.gitHubAppCredentials(decrypt)
+      slack: await config.slackCredentials(decrypt),
+      microsoftTeams: await config.microsoftTeamsCredentials(decrypt),
+      gitHubAppConnection: await config.gitHubAppCredentials(decrypt)
     };
   }
 
   async getEnvOverridesOrganized(): Promise<TOrganizedEnvOverrides> {
     const config = await this.readConfig();
-    return config.envOverrides(this.kmsRootKeyService.decryptWithRootKey()).organize(this.processEnv);
+    return (await config.envOverrides(this.kmsRootKeyService.decryptWithRootKey())).organize(this.processEnv);
   }
 
   async updateConfig(patch: TInstanceConfigPatch): Promise<TInstanceConfigSettings> {
@@ -247,14 +247,14 @@ export class InstanceConfigService implements TInstanceConfigService {
   // Resolved once per stored overrides in this process: parsing the env is far too slow for every read. Overrides that
   // cannot be read, or that the env schema no longer accepts (stored before a schema change), fall back to the process
   // env, as applying them always did, so one bad column never takes down every settings read.
-  private resolveOverridableEnv(config: InstanceConfig): TOverridableEnvConfig {
+  private async resolveOverridableEnv(config: InstanceConfig): Promise<TOverridableEnvConfig> {
     const version = config.envOverridesVersion();
     const cached = this.resolvedEnvCache.get(version);
     if (cached) return cached;
 
     let resolved: TOverridableEnvConfig;
     try {
-      resolved = config.envOverrides(this.kmsRootKeyService.decryptWithRootKey()).resolve(this.processEnv);
+      resolved = (await config.envOverrides(this.kmsRootKeyService.decryptWithRootKey())).resolve(this.processEnv);
     } catch (error) {
       logger?.error(error, "Stored env overrides cannot be applied; using the process env instead");
       resolved = EnvOverrides.none().resolve(this.processEnv);

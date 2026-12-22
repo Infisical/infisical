@@ -1,0 +1,138 @@
+---
+title: "Rotate the internal root key"
+description: "Replace the internal KMS root key that encrypts the KMS keys of a self-hosted Infisical instance."
+---
+
+<Info>
+  This guide replaces the internal KMS root key. To replace `ENCRYPTION_KEY`, or the key on your HSM, see
+  [Rotate the encryption key](/self-hosting/guides/rotating-the-encryption-key).
+</Info>
+
+The internal KMS root key encrypts every KMS key in your instance, along with a few instance settings such as app
+credentials and MFA secrets. Infisical generates it when the instance first starts, and `ENCRYPTION_KEY` or your
+HSM protects it. Rotating `ENCRYPTION_KEY` doesn't change the root key itself. If a copy of the root key may have
+leaked, or a compliance program requires you to rotate every key, rotate the root key.
+
+A rotation runs in four stages, and your instance keeps serving requests throughout:
+
+1. Infisical generates a new root key
+2. Your instances restart and start encrypting new values with the new key
+3. Infisical re-encrypts every existing value with the new key
+4. You remove the previous key
+
+Until you remove the previous key, every instance can read values encrypted with either key.
+
+## Prerequisites
+
+- [Server admin](/documentation/platform/admin-panel/server-admin) access
+- A way to restart every Infisical instance, such as a rolling restart of your
+  [deployment](/self-hosting/overview)
+- No [encryption key rotation](/self-hosting/guides/rotating-the-encryption-key) in progress: no generated
+  `ENCRYPTION_KEY` waiting to be deployed, and no previous `ENCRYPTION_KEY` still listed under **Root Encryption Keys**
+
+## Rotate the root key
+
+<Steps>
+  <Step>
+    In the [Server Console](/documentation/platform/admin-panel/server-admin), go to **Encryption** and select
+    **Rotate Root Key** under **Internal Encryption Root Key**, then confirm.
+
+    Don't start a rotation while you're upgrading Infisical. An instance on the previous version can't read values
+    that the new key encrypts.
+
+    <Warning>
+      You can't cancel a rotation once you start it.
+    </Warning>
+  </Step>
+  <Step>
+    Restart every instance. You can restart them one at a time.
+
+    The first instance that starts applies the rotation. Instances that haven't restarted yet keep serving
+    requests, including requests for values that restarted instances encrypted with the new key.
+
+    During the restart, an SSO sign-in that starts on a restarted instance and finishes on one that hasn't
+    restarted can fail. Signing in again works once every instance has restarted. If you set
+    [`COOKIE_SECRET_SIGN_KEY`](/self-hosting/configuration/envars#param-cookie-secret-sign-key), SSO sign-ins
+    aren't affected.
+  </Step>
+  <Step>
+    When every instance has restarted, return to **Encryption** and select **Start Re-encryption** under
+    **Internal Encryption Root Key**, then confirm.
+
+    <Warning>
+      Start re-encryption only after the last instance has restarted. An instance that hasn't restarted still
+      encrypts with the previous key. Re-encryption can miss a value that such an instance writes after
+      re-encryption starts, and that value becomes unreadable once you remove the previous key.
+    </Warning>
+
+    Re-encryption runs in the background. The progress bar under **Internal Encryption Root Key** shows roughly how far it
+    has gone.
+  </Step>
+  <Step>
+    Wait until the card reports that every value uses the current root key.
+
+    If re-encryption stops, the card shows the reason. Fix the cause, then select **Start Re-encryption** again.
+    It continues from where it stopped.
+  </Step>
+  <Step>
+    Select **Remove Previous Key**, then confirm.
+
+    <Warning>
+      This can't be undone. Instances stop loading the previous key the next time they restart.
+    </Warning>
+
+    Infisical doesn't remove the previous key automatically, and you can't rotate the root key again until you
+    remove it.
+  </Step>
+</Steps>
+
+## Rotation and other key changes
+
+Infisical allows one key change of each kind at a time:
+
+| While | You can't |
+| --- | --- |
+| A rotated root key is waiting for the instances to restart | Rotate the root key again, or generate a new `ENCRYPTION_KEY` |
+| A previous root key hasn't been removed yet | Rotate the root key again |
+| A generated `ENCRYPTION_KEY` is waiting to be deployed, or the previous one is still kept | Rotate the root key |
+
+You can switch between software and HSM encryption at any point during a root key rotation.
+
+## Roll back Infisical
+
+After the first instance restarts with the new root key, don't roll back to a version of Infisical whose
+**Encryption** page has no **Internal Encryption Root Key** card. That version can't read values the new key encrypted,
+so requests that need those values fail.
+
+Restoring a database backup works at any point. A backup includes the root keys that its values need.
+
+<Warning>
+  If you restore a backup that was taken while a previous root key was still **Retiring**, delete the saved
+  re-encryption progress from Redis before you use the **Encryption** page again:
+
+  ```bash
+  redis-cli DEL kms-root-key-reencryption
+  ```
+
+  Infisical keeps this progress in Redis, so restoring the database doesn't roll it back. If Redis still reports
+  re-encryption as complete, the Server Console lets you remove the previous root key while the restored values still
+  need it, and those values can't be recovered. After you delete the progress, start re-encryption again and wait for
+  it to complete before you remove the previous key.
+</Warning>
+
+<AccordionGroup>
+  <Accordion title="Does a rotation re-encrypt my secrets?">
+    No. Secrets, certificates, and other project data are encrypted with KMS keys, and a rotation only
+    re-encrypts the KMS keys and instance settings that the root key encrypts. The KMS keys themselves don't
+    change.
+  </Accordion>
+  <Accordion title="What happens if an instance stops during re-encryption?">
+    Another instance continues re-encryption from the last saved batch. If re-encryption stops for good, the card
+    shows the reason, and **Start Re-encryption** continues it.
+  </Accordion>
+  <Accordion title="Why is the progress percentage approximate?">
+    Infisical counts the values when re-encryption starts, and requests add and remove values while it runs.
+    Re-encryption finishes only after a final check finds no value left on the previous key, so the card can show
+    a high percentage for a while before it reports that re-encryption is complete.
+  </Accordion>
+</AccordionGroup>

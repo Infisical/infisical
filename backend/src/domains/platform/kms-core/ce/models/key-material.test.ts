@@ -12,6 +12,7 @@ import { AsymmetricKeyAlgorithm, SigningAlgorithm } from "@app/lib/crypto/sign";
 
 import { KeyMaterial, KmsKeyUsage } from "./key-material";
 import { KmsWrappedKeyInvalidError } from "./kms-wrapped-key-invalid-error";
+import { LiveRootKeys } from "./live-root-keys";
 import { RootKey } from "./root-key";
 
 const ed25519Pem = () => KeyMaterial.generate(KmsKeyUsage.SIGN_VERIFY, AsymmetricKeyAlgorithm.ED25519);
@@ -283,16 +284,16 @@ describe("KeyMaterial operations", () => {
 
   test("should wrap so that only the same root key restores it", () => {
     // Setup
-    const rootKey = RootKey.generate();
+    const rootKeys = LiveRootKeys.single(RootKey.generate());
     const material = KeyMaterial.generateSymmetric();
-    const wrapped = material.wrap(rootKey);
+    const wrapped = material.wrap(rootKeys);
 
     // Action
-    const restored = KeyMaterial.restore(rootKey.decrypt(wrapped), KmsKeyUsage.ENCRYPT_DECRYPT, material.algorithm);
+    const restored = KeyMaterial.restore(rootKeys.decrypt(wrapped), KmsKeyUsage.ENCRYPT_DECRYPT, material.algorithm);
 
     // Assert
     expect(restored.decrypt(material.encrypt(Buffer.from("x"))).toString()).toBe("x");
-    expect(() => RootKey.generate().decrypt(wrapped)).toThrow();
+    expect(() => LiveRootKeys.single(RootKey.generate()).decrypt(wrapped)).toThrow();
   });
 
   test("should generate, import, encapsulate, decapsulate, wrap, and unwrap with ML-KEM", async ({ skip }) => {

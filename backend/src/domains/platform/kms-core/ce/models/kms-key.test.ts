@@ -10,9 +10,10 @@ import { KeyMaterial, KmsKeyUsage } from "./key-material";
 import { KmsCiphertextUndecryptableError } from "./kms-ciphertext-undecryptable-error";
 import { KmsKey } from "./kms-key";
 import { KmsKeyVersion } from "./kms-key-version";
+import { LiveRootKeys } from "./live-root-keys";
 import { RootKey } from "./root-key";
 
-const rootKey = RootKey.generate();
+const rootKeys = LiveRootKeys.single(RootKey.generate());
 
 const internalKey = (overrides: Partial<Parameters<typeof KmsKey.createInternal>[0]> = {}) =>
   KmsKey.createInternal({
@@ -20,7 +21,7 @@ const internalKey = (overrides: Partial<Parameters<typeof KmsKey.createInternal>
     projectId: "project",
     name: "key",
     material: KeyMaterial.generateSymmetric(),
-    rootKey,
+    rootKeys,
     isReserved: false,
     ...overrides
   });
@@ -42,7 +43,7 @@ describe("KmsKey.createInternal", () => {
     const material = KeyMaterial.generateSymmetric();
 
     // Action
-    const key = KmsKey.createInternal({ orgId: "org", material, rootKey });
+    const key = KmsKey.createInternal({ orgId: "org", material, rootKeys });
 
     // Assert
     expect(key.toJSON()).toMatchObject({
@@ -72,10 +73,10 @@ describe("KmsKey.createInternal", () => {
   test("should wrap the material so only the root key opens it", () => {
     // Setup
     const key = internalKey();
-    const encrypt = key.encryptor(rootKey);
+    const encrypt = key.encryptor(rootKeys);
 
     // Action
-    const wrongRoot = () => key.encryptor(RootKey.generate())({ plainText: Buffer.from("x") });
+    const wrongRoot = () => key.encryptor(LiveRootKeys.single(RootKey.generate()))({ plainText: Buffer.from("x") });
 
     // Assert
     expect(encrypt({ plainText: Buffer.from("x") }).cipherTextBlob.length).toBeGreaterThan(0);
@@ -86,7 +87,7 @@ describe("KmsKey.createInternal", () => {
 describe("KmsKey.createReserved", () => {
   test("should make an AES-256 key that is reserved, exportable and has no project", () => {
     // Setup
-    const key = KmsKey.createReserved({ orgId: "org", rootKey });
+    const key = KmsKey.createReserved({ orgId: "org", rootKeys });
 
     // Action
     const record = key.toJSON();
@@ -154,17 +155,36 @@ describe("KmsKey.rotate", () => {
     const before = key.toJSON().internal;
 
     // Action
-    const { archived, version } = key.rotate(rootKey);
+    const { archived, version } = key.rotate(rootKeys);
 
     // Assert
     expect(version).toBe(2);
-    expect(archived.toJSON()).toMatchObject({
-      version: 1,
-      encryptedKey: before?.encryptedKey,
-      internalKmsId: before?.id
-    });
+    expect(archived.toJSON()).toMatchObject({ version: 1, internalKmsId: before?.id });
+    expect(rootKeys.decrypt(archived.toJSON().encryptedKey)).toEqual(rootKeys.decrypt(before?.encryptedKey as Buffer));
     expect(key.toJSON().internal).toMatchObject({ id: before?.id, version: 2 });
     expect(key.toJSON().internal?.encryptedKey).not.toEqual(before?.encryptedKey);
+  });
+
+  test("should archive material an older root key wrapped under the write key, so it can retire", () => {
+    // Setup
+    const first = RootKey.generate();
+    const second = RootKey.generate();
+    const key = internalKey({ rootKeys: LiveRootKeys.single(first) });
+    const before = key.toJSON().internal?.encryptedKey as Buffer;
+    const afterRotation = LiveRootKeys.of(
+      [
+        { version: 1, rootKey: first },
+        { version: 2, rootKey: second }
+      ],
+      2
+    );
+
+    // Action
+    const { archived } = key.rotate(afterRotation);
+
+    // Assert
+    const onlySecond = LiveRootKeys.of([{ version: 2, rootKey: second }], 2);
+    expect(onlySecond.decrypt(archived.toJSON().encryptedKey)).toEqual(LiveRootKeys.single(first).decrypt(before));
   });
 
   test("should refuse a key that cannot rotate and leave its material alone", () => {
@@ -173,7 +193,7 @@ describe("KmsKey.rotate", () => {
     const before = key.toJSON().internal;
 
     // Action
-    const result = () => key.rotate(rootKey);
+    const result = () => key.rotate(rootKeys);
 
     // Assert
     expect(result).toThrow("Reserved Infisical-managed KMS keys cannot be rotated.");
@@ -183,11 +203,11 @@ describe("KmsKey.rotate", () => {
   test("should write v02 blobs with the new version once rotated, and v01 before", () => {
     // Setup
     const key = internalKey();
-    const beforeBlob = key.encryptor(rootKey)({ plainText: Buffer.from("x") }).cipherTextBlob;
+    const beforeBlob = key.encryptor(rootKeys)({ plainText: Buffer.from("x") }).cipherTextBlob;
 
     // Action
-    key.rotate(rootKey);
-    const afterBlob = key.encryptor(rootKey)({ plainText: Buffer.from("x") }).cipherTextBlob;
+    key.rotate(rootKeys);
+    const afterBlob = key.encryptor(rootKeys)({ plainText: Buffer.from("x") }).cipherTextBlob;
 
     // Assert
     expect(beforeBlob.subarray(-3).toString()).toBe("v01");
@@ -200,10 +220,10 @@ describe("KmsKey.decryptor", () => {
   test("should decrypt ciphertext written before and after a rotation", async () => {
     // Setup
     const key = internalKey();
-    const before = key.encryptor(rootKey)({ plainText: Buffer.from("old") });
-    const { archived } = key.rotate(rootKey);
-    const after = key.encryptor(rootKey)({ plainText: Buffer.from("new") });
-    const decrypt = key.decryptor(rootKey, () => Promise.resolve([archived]));
+    const before = key.encryptor(rootKeys)({ plainText: Buffer.from("old") });
+    const { archived } = key.rotate(rootKeys);
+    const after = key.encryptor(rootKeys)({ plainText: Buffer.from("new") });
+    const decrypt = key.decryptor(rootKeys, () => Promise.resolve([archived]));
 
     // Action
     const results = [await decrypt(before), await decrypt(after)];
@@ -215,9 +235,9 @@ describe("KmsKey.decryptor", () => {
   test("should not load archived versions for ciphertext the current material opens", async () => {
     // Setup
     const key = internalKey();
-    const blob = key.encryptor(rootKey)({ plainText: Buffer.from("x") });
+    const blob = key.encryptor(rootKeys)({ plainText: Buffer.from("x") });
     const loadArchived = vi.fn(noArchived);
-    const decrypt = key.decryptor(rootKey, loadArchived);
+    const decrypt = key.decryptor(rootKeys, loadArchived);
 
     // Action
     await decrypt(blob);
@@ -229,10 +249,10 @@ describe("KmsKey.decryptor", () => {
   test("should load archived versions once across several misses", async () => {
     // Setup
     const key = internalKey();
-    const olderBlobs = [Buffer.from("a"), Buffer.from("b")].map((plainText) => key.encryptor(rootKey)({ plainText }));
-    const { archived } = key.rotate(rootKey);
+    const olderBlobs = [Buffer.from("a"), Buffer.from("b")].map((plainText) => key.encryptor(rootKeys)({ plainText }));
+    const { archived } = key.rotate(rootKeys);
     const loadArchived = vi.fn(() => Promise.resolve([archived]));
-    const decrypt = key.decryptor(rootKey, loadArchived);
+    const decrypt = key.decryptor(rootKeys, loadArchived);
 
     // Action
     const results = [await decrypt(olderBlobs[0]), await decrypt(olderBlobs[1])];
@@ -245,7 +265,7 @@ describe("KmsKey.decryptor", () => {
   test("should let a failure loading archived versions propagate as is", async () => {
     // Setup
     const key = internalKey();
-    const decrypt = key.decryptor(rootKey, () => Promise.reject(new Error("db down")));
+    const decrypt = key.decryptor(rootKeys, () => Promise.reject(new Error("db down")));
 
     // Action
     const result = decrypt({ cipherTextBlob: Buffer.alloc(64, 7) });
@@ -257,7 +277,7 @@ describe("KmsKey.decryptor", () => {
   test("should throw KmsCiphertextUndecryptableError when no version decrypts the ciphertext", async () => {
     // Setup
     const key = internalKey();
-    const decrypt = key.decryptor(rootKey, noArchived);
+    const decrypt = key.decryptor(rootKeys, noArchived);
 
     // Action
     const result = decrypt({ cipherTextBlob: Buffer.alloc(64, 7) });
@@ -269,9 +289,9 @@ describe("KmsKey.decryptor", () => {
   test("should still try the current material when a v02 blob names a version the key does not have", async () => {
     // Setup
     const key = internalKey();
-    const blob = key.encryptor(rootKey)({ plainText: Buffer.from("x") }).cipherTextBlob;
+    const blob = key.encryptor(rootKeys)({ plainText: Buffer.from("x") }).cipherTextBlob;
     const naming = Buffer.concat([blob.subarray(0, -3), Buffer.from([0, 0, 0, 9]), Buffer.from("v02")]);
-    const decrypt = key.decryptor(rootKey, noArchived);
+    const decrypt = key.decryptor(rootKeys, noArchived);
 
     // Action
     const result = await decrypt({ cipherTextBlob: naming });
@@ -285,7 +305,7 @@ describe("KmsKey.decryptor", () => {
     const key = externalKey();
 
     // Action
-    const result = () => key.decryptor(rootKey, noArchived);
+    const result = () => key.decryptor(rootKeys, noArchived);
 
     // Assert
     expect(result).toThrow(RuleViolationError);
@@ -295,12 +315,12 @@ describe("KmsKey.decryptor", () => {
 describe("KmsKey.openDataKey and sealDataKey", () => {
   test("should open the data key it sealed", () => {
     // Setup
-    const key = KmsKey.createReserved({ orgId: "org", rootKey });
+    const key = KmsKey.createReserved({ orgId: "org", rootKeys });
     const dataKey = DataKey.generate();
-    const sealed = key.sealDataKey(rootKey, dataKey);
+    const sealed = key.sealDataKey(rootKeys, dataKey);
 
     // Action
-    const opened = key.openDataKey(rootKey, sealed);
+    const opened = key.openDataKey(rootKeys, sealed);
 
     // Assert
     expect(opened.exportForWrapping()).toEqual(dataKey.exportForWrapping());
@@ -308,11 +328,11 @@ describe("KmsKey.openDataKey and sealDataKey", () => {
 
   test("should throw KmsCiphertextUndecryptableError for a data key another key sealed", () => {
     // Setup
-    const key = KmsKey.createReserved({ orgId: "org", rootKey });
-    const sealedByOther = KmsKey.createReserved({ orgId: "org", rootKey }).sealDataKey(rootKey, DataKey.generate());
+    const key = KmsKey.createReserved({ orgId: "org", rootKeys });
+    const sealedByOther = KmsKey.createReserved({ orgId: "org", rootKeys }).sealDataKey(rootKeys, DataKey.generate());
 
     // Action
-    const result = () => key.openDataKey(rootKey, sealedByOther);
+    const result = () => key.openDataKey(rootKeys, sealedByOther);
 
     // Assert
     expect(result).toThrow(KmsCiphertextUndecryptableError);
@@ -322,11 +342,11 @@ describe("KmsKey.openDataKey and sealDataKey", () => {
     // Setup
     const key = internalKey();
     const dataKey = DataKey.generate();
-    const sealed = key.sealDataKey(rootKey, dataKey);
-    const { archived } = key.rotate(rootKey);
+    const sealed = key.sealDataKey(rootKeys, dataKey);
+    const { archived } = key.rotate(rootKeys);
 
     // Action
-    const opened = key.openDataKey(rootKey, sealed, [archived]);
+    const opened = key.openDataKey(rootKeys, sealed, [archived]);
 
     // Assert
     expect(opened.exportForWrapping()).toEqual(dataKey.exportForWrapping());
@@ -374,7 +394,7 @@ describe("KmsKey.assertExportable", () => {
     const key = internalKey({ material });
 
     // Action
-    const exported = key.exportMaterial(rootKey);
+    const exported = key.exportMaterial(rootKeys);
 
     // Assert
     expect(exported).toEqual(material.exportBytes());
@@ -590,18 +610,18 @@ describe("KmsKey sign, verify and MAC", () => {
     const data = Buffer.from("payload");
 
     // Action
-    const { signature } = await key.sign(rootKey, {
+    const { signature } = await key.sign(rootKeys, {
       data,
       signingAlgorithm: SigningAlgorithm.ED25519,
       isDigest: false
     });
-    const valid = await key.verify(rootKey, {
+    const valid = await key.verify(rootKeys, {
       data,
       signature,
       signingAlgorithm: SigningAlgorithm.ED25519,
       isDigest: false
     });
-    const tampered = await key.verify(rootKey, {
+    const tampered = await key.verify(rootKeys, {
       data: Buffer.from("other"),
       signature,
       signingAlgorithm: SigningAlgorithm.ED25519,
@@ -611,7 +631,7 @@ describe("KmsKey sign, verify and MAC", () => {
     // Assert
     expect(valid.signatureValid).toBe(true);
     expect(tampered.signatureValid).toBe(false);
-    expect((await key.publicKey(rootKey)).length).toBeGreaterThan(0);
+    expect((await key.publicKey(rootKeys)).length).toBeGreaterThan(0);
   });
 
   test("should generate and verify a MAC", async () => {
@@ -621,9 +641,9 @@ describe("KmsKey sign, verify and MAC", () => {
     const data = Buffer.from("payload");
 
     // Action
-    const { mac, algorithm } = key.generateMac(rootKey, data);
-    const valid = key.verifyMac(rootKey, data, mac);
-    const tampered = key.verifyMac(rootKey, Buffer.from("other"), mac);
+    const { mac, algorithm } = key.generateMac(rootKeys, data);
+    const valid = key.verifyMac(rootKeys, data, mac);
+    const tampered = key.verifyMac(rootKeys, Buffer.from("other"), mac);
 
     // Assert
     expect(algorithm).toBe(HmacAlgorithm.HMAC_SHA_256);
@@ -639,12 +659,12 @@ describe("KmsKey sign, verify and MAC", () => {
     });
 
     // Action
-    const sign = symmetric.sign(rootKey, {
+    const sign = symmetric.sign(rootKeys, {
       data: Buffer.from("x"),
       signingAlgorithm: SigningAlgorithm.ED25519,
       isDigest: false
     });
-    const mac = () => signing.generateMac(rootKey, Buffer.from("x"));
+    const mac = () => signing.generateMac(rootKeys, Buffer.from("x"));
 
     // Assert
     await expect(sign).rejects.toThrow("Unsupported key type, expected sign-verify but got encrypt-decrypt");
@@ -659,16 +679,16 @@ describe("KmsKey sign, verify and MAC", () => {
     const material = await KeyMaterial.generate(KmsKeyUsage.ENCAPSULATE_DECAPSULATE, KemAlgorithm.ML_KEM_768);
     const key = internalKey({ material });
 
-    expect((await key.publicKey(rootKey)).length).toBeGreaterThan(0);
+    expect((await key.publicKey(rootKeys)).length).toBeGreaterThan(0);
 
-    const { ciphertext, sharedSecret, algorithm } = await key.encapsulate(rootKey);
+    const { ciphertext, sharedSecret, algorithm } = await key.encapsulate(rootKeys);
     expect(algorithm).toBe(KemAlgorithm.ML_KEM_768);
-    const decapsulated = await key.decapsulate(rootKey, ciphertext);
+    const decapsulated = await key.decapsulate(rootKeys, ciphertext);
     expect(decapsulated.sharedSecret.equals(sharedSecret)).toBe(true);
 
     const payload = Buffer.from("data-encryption-key-material");
-    const { wrappedKey } = await key.wrapKey(rootKey, payload);
-    const unwrapped = await key.unwrapKey(rootKey, wrappedKey);
+    const { wrappedKey } = await key.wrapKey(rootKeys, payload);
+    const unwrapped = await key.unwrapKey(rootKeys, wrappedKey);
     expect(unwrapped.plaintext.equals(payload)).toBe(true);
 
     expect(() => key.assertRotatable()).toThrow("Encapsulate/decapsulate keys cannot be rotated in place");

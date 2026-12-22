@@ -138,6 +138,7 @@ const buildKmsCore = async ({
   envConfig,
   isHsmEntitled,
   keyStore,
+  queueService,
   skipRotationState
 }: {
   db: TDbClient;
@@ -145,6 +146,7 @@ const buildKmsCore = async ({
   envConfig: TKmsCoreEnvConfig;
   isHsmEntitled: () => boolean;
   keyStore?: TDomainKeyStore;
+  queueService?: TDomainQueue;
   skipRotationState?: boolean;
 }) => {
   const kmsCoreEe = await KmsCoreEeModule.create({ hsmConfig: envConfig, isHsmEntitled });
@@ -155,6 +157,7 @@ const buildKmsCore = async ({
     originalEnv: skipRotationState ? undefined : getOriginalConfig(),
     hooks: kmsCoreEe.hooks,
     keyStore,
+    queueService,
     skipRotationState
   });
   return { kmsCoreEe, kmsCore };
@@ -321,7 +324,8 @@ export const createDomains = async (deps: TDomainDeps) => {
     readKnex: () => deps.db.replicaNode(),
     envConfig: deps.envConfig,
     isHsmEntitled: () => license.licenseService.getInstanceEntitlements().plan().has(PlanFeature.Hsm),
-    keyStore: deps.keyStore
+    keyStore: deps.keyStore,
+    queueService: deps.queueService
   });
   const externalKms = new ExternalKmsEeModule({
     db: deps.db,
@@ -561,6 +565,11 @@ export const createDomains = async (deps: TDomainDeps) => {
     licenseService: license.licenseService
   });
   alerting.registerProvider(gatewayEe.alertProvider);
+  [
+    ...instanceConfigCore.rootKeyReencryptors,
+    ...userAccounts.rootKeyReencryptors,
+    ...gatewayEe.rootKeyReencryptors
+  ].forEach((reencryptor) => kmsCore.registerRootKeyReencryptor(reencryptor));
   const machineIdentities = new MachineIdentitiesModule({
     db: deps.db,
     keyStore: deps.keyStore,

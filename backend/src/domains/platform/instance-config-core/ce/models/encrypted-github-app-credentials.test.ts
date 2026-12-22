@@ -1,7 +1,7 @@
 import { EncryptedGitHubAppCredentials } from "./encrypted-github-app-credentials";
 
 const encrypt = (plainText: Buffer) => Buffer.from(`encrypted:${plainText.toString()}`);
-const decrypt = (cipherText: Buffer) => Buffer.from(cipherText.toString().replace(/^encrypted:/, ""));
+const decrypt = async (cipherText: Buffer) => Buffer.from(cipherText.toString().replace(/^encrypted:/, ""));
 
 const stored = () =>
   EncryptedGitHubAppCredentials.restore({}).change(
@@ -24,7 +24,7 @@ describe("EncryptedGitHubAppCredentials.change", () => {
     });
   });
 
-  test("should clear a value given an empty string and keep the values left undefined", () => {
+  test("should clear a value given an empty string and keep the values left undefined", async () => {
     // Setup
     const credentials = stored();
 
@@ -32,7 +32,7 @@ describe("EncryptedGitHubAppCredentials.change", () => {
     const changed = credentials.change({ privateKey: "" }, encrypt);
 
     // Assert
-    expect(changed.decrypt(decrypt).toJSON()).toEqual({
+    expect((await changed.decrypt(decrypt)).toJSON()).toEqual({
       clientId: "id",
       clientSecret: "secret",
       appSlug: "slug",

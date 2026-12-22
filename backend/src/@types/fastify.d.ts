@@ -9,7 +9,11 @@ import { TProviderLookups } from "@app/domains/platform/app-connections/ce/modul
 import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
 import { TGatewayReadService } from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
-import { TKmsDataKeyService, TKmsRootKeyService } from "@app/domains/platform/kms-core/ce/module";
+import {
+  TKmsDataKeyService,
+  TKmsRootKeyService,
+  TRootKeyReencryptionService
+} from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TActorContextService, TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import type {
@@ -401,6 +405,7 @@ declare module "fastify" {
     licenseService: TLicenseService;
     kmsDataKeyService: TKmsDataKeyService;
     kmsRootKeyService: TKmsRootKeyService;
+    rootKeyReencryptionService: TRootKeyReencryptionService;
     instanceConfigService: TInstanceConfigService;
     actorContextService: TActorContextService;
     blocklistService: TBlocklistService;

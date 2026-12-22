@@ -20,7 +20,7 @@ describe("FakeKmsCore", () => {
     expect(decryptor(encryptor({ plainText: Buffer.from("value") })).toString()).toBe("value");
   });
 
-  test("should decrypt with the root key what it encrypted", () => {
+  test("should decrypt with the root key what it encrypted", async () => {
     // Setup
     const kms = new FakeKmsCore();
 
@@ -28,7 +28,7 @@ describe("FakeKmsCore", () => {
     const cipherText = kms.kmsRootKeyService.encryptWithRootKey()(Buffer.from("secret"));
 
     // Assert
-    expect(kms.kmsRootKeyService.decryptWithRootKey()(cipherText).toString()).toBe("secret");
+    expect((await kms.kmsRootKeyService.decryptWithRootKey()(cipherText)).toString()).toBe("secret");
   });
 
   test("should give a different org a different data key", async () => {

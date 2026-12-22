@@ -48,7 +48,7 @@ const createInstance = () => {
 
   const kmsRootKeyService = {
     encryptWithRootKey: () => (plainText: Buffer) => Buffer.from(`enc:${plainText.toString("base64")}`),
-    decryptWithRootKey: () => (cipherText: Buffer) => Buffer.from(cipherText.toString().slice(4), "base64")
+    decryptWithRootKey: () => async (cipherText: Buffer) => Buffer.from(cipherText.toString().slice(4), "base64")
   };
 
   const pod = () => smtpOAuthRefreshTokenStoreFactory({ smtpOAuthRefreshTokenDAL, keyStore, kmsRootKeyService });

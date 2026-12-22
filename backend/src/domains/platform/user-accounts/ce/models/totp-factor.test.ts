@@ -9,6 +9,7 @@ const STEP_MS = 30 * 1000;
 
 // The "cipher" here only reverses the bytes, so a test can tell the secret was decrypted before use.
 const reverse = (buffer: Buffer) => Buffer.from(buffer).reverse();
+const decryptByReversing = async (buffer: Buffer) => reverse(buffer);
 
 const factor = () =>
   TotpFactor.restore({
@@ -19,9 +20,9 @@ const factor = () =>
   });
 
 describe("TotpFactor.secret", () => {
-  test("should return the decrypted secret", () => {
+  test("should return the decrypted secret", async () => {
     // Action
-    const secret = factor().secret(reverse);
+    const secret = await factor().secret(decryptByReversing);
 
     // Assert
     expect(secret).toBe(SECRET);
@@ -37,44 +38,44 @@ describe("TotpFactor.matches", () => {
     vi.useRealTimers();
   });
 
-  test("should accept the current code", () => {
+  test("should accept the current code", async () => {
     // Action
-    const matches = factor().matches(authenticator.generate(SECRET), reverse);
+    const matches = await factor().matches(authenticator.generate(SECRET), decryptByReversing);
 
     // Assert
     expect(matches).toBe(true);
   });
 
-  test("should accept the code from one step earlier", () => {
+  test("should accept the code from one step earlier", async () => {
     // Setup
     const previous = authenticator.generate(SECRET);
     vi.setSystemTime(NOW + STEP_MS);
 
     // Action
-    const matches = factor().matches(previous, reverse);
+    const matches = await factor().matches(previous, decryptByReversing);
 
     // Assert
     expect(matches).toBe(true);
   });
 
-  test("should refuse a code from two steps earlier", () => {
+  test("should refuse a code from two steps earlier", async () => {
     // Setup
     const stale = authenticator.generate(SECRET);
     vi.setSystemTime(NOW + 2 * STEP_MS);
 
     // Action
-    const matches = factor().matches(stale, reverse);
+    const matches = await factor().matches(stale, decryptByReversing);
 
     // Assert
     expect(matches).toBe(false);
   });
 
-  test("should refuse a code made from another secret", () => {
+  test("should refuse a code made from another secret", async () => {
     // Setup
     const other = authenticator.generate(OTHER_SECRET);
 
     // Action
-    const matches = factor().matches(other, reverse);
+    const matches = await factor().matches(other, decryptByReversing);
 
     // Assert
     expect(matches).toBe(false);

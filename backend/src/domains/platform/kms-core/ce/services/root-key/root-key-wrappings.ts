@@ -55,6 +55,27 @@ export class RootKeyWrappings {
     return this.for(config.strategy).unwrap(config.encryptedRootKey);
   }
 
+  // The root key in the first of `copies` that opens, trying each in order. A software copy that fails is skipped (its
+  // error kept), since another copy may be under the configured KEK; an HSM failure propagates, as the device is down.
+  async unwrapFirst(
+    copies: RootKeyConfig[]
+  ): Promise<{ rootKey: RootKey; row: RootKeyConfig; errors: unknown[] } | { rootKey: null; errors: unknown[] }> {
+    const errors: unknown[] = [];
+    for (const row of copies) {
+      // eslint-disable-next-line no-await-in-loop -- at most three copies, and the first hit returns
+      const rootKey = await this.unwrap(row).then(
+        (key) => key,
+        (err: unknown) => {
+          if (row.strategy === RootKeyEncryptionStrategy.HSM) throw err;
+          errors.push(err);
+          return null;
+        }
+      );
+      if (rootKey) return { rootKey, row, errors };
+    }
+    return { rootKey: null, errors };
+  }
+
   // Whether an HSM is plugged in and passes its self-test.
   isHsmConfigured(): Promise<boolean> {
     return this.rootKeyWrapper ? this.rootKeyWrapper.isConfigured() : Promise.resolve(false);

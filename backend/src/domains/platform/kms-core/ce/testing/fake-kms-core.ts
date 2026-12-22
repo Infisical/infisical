@@ -1,4 +1,5 @@
 import { InstanceEncryptionKey } from "../models/instance-encryption-key";
+import { LiveRootKeys } from "../models/live-root-keys";
 import { RootKey } from "../models/root-key";
 import { RootKeyConfig, RootKeyEncryptionStrategy } from "../models/root-key-config";
 import { KmsCoreModule } from "../module";
@@ -35,6 +36,8 @@ export class FakeKmsCore {
   readonly kmsRootKeyService: TKmsRootKeyService;
 
   private readonly rootKey = RootKey.generate();
+
+  private readonly rootKeys = LiveRootKeys.single(this.rootKey);
 
   constructor({ hooks = {} }: { hooks?: TKmsCoreHooks } = {}) {
     const env = rootKeyTestEnv();
@@ -108,15 +111,16 @@ export class FakeKmsCore {
           "getRootKey",
           "listRotations",
           "createRotation",
+          "createRootKeyRotation",
           "updateKeyName",
           "deleteStagedKey",
           "deleteExpiringKey",
           "removeInactiveKeys"
         ]
       ),
-      encryptWithRootKey: () => (plainText: Buffer) => this.rootKey.encrypt(plainText),
-      decryptWithRootKey: () => (cipherText: Buffer) => this.rootKey.decrypt(cipherText),
-      getCookieSigningKey: () => this.rootKey.cookieSigningKey()
+      encryptWithRootKey: () => (plainText: Buffer) => this.rootKeys.encrypt(plainText),
+      decryptWithRootKey: () => async (cipherText: Buffer) => this.rootKeys.decrypt(cipherText),
+      getCookieSigningKey: () => this.rootKeys.cookieSigningKey()
     };
   }
 }

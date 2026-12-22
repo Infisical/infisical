@@ -117,6 +117,7 @@ export enum QueueName {
   SecretScanningV2FullScan = "secret-scanning-v2-full-scan",
   SecretScanningV2RealtimeScan = "secret-scanning-v2-realtime-scan",
   UserNotification = "user-notification",
+  KmsRootKeyReencryption = "kms-root-key-reencryption",
   AlertDispatch = "alert-dispatch",
   EventOutboxFlush = "event-outbox-flush",
   AuditReportGeneration = "audit-report-generation",
@@ -205,6 +206,7 @@ export enum QueueJobs {
   DailyReminders = "daily-reminders",
   SecretReminderMigration = "secret-reminder-migration",
   UserNotification = "user-notification-job",
+  KmsRootKeyReencryption = "kms-root-key-reencryption-job",
   AlertDispatch = "alert-dispatch-job",
   EventOutboxFlush = "event-outbox-flush-job",
   GenerateAuditReport = "generate-audit-report-job",
@@ -563,6 +565,10 @@ export type TQueueJobTypes = {
   [QueueName.UserNotification]: {
     name: QueueJobs.UserNotification;
     payload: { notifications: TCreateUserNotificationInput[] };
+  };
+  [QueueName.KmsRootKeyReencryption]: {
+    name: QueueJobs.KmsRootKeyReencryption;
+    payload: { fromVersion: number; toVersion: number };
   };
   [QueueName.AlertDispatch]: {
     name: QueueJobs.AlertDispatch;

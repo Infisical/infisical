@@ -7,10 +7,10 @@ import { DataKey, TCipherPair } from "../../models/data-key";
 import { DataKeyOwner } from "../../models/data-key-owner";
 import { EncryptedDataKey } from "../../models/encrypted-data-key";
 import { KmsKey, TKmsKeyDetails } from "../../models/kms-key";
+import { LiveRootKeys } from "../../models/live-root-keys";
 import { OrganizationKey } from "../../models/organization-key";
 import { ProjectKey } from "../../models/project-key";
 import { ProjectKeyBackup } from "../../models/project-key-backup";
-import { RootKey } from "../../models/root-key";
 import { WrappedKeyPayload } from "../../models/wrapped-key";
 import { TKmsCoreStores, TProjectDataKeyCache } from "../dependencies";
 import { KeyCipher, requireKey } from "../helpers/key-cipher";
@@ -110,7 +110,7 @@ export class KmsDataKeyService implements TKmsDataKeyService {
   constructor(
     private readonly transactionRunner: TTransactionRunner<TKmsCoreStores>,
     private readonly stores: TKmsCoreStores,
-    private readonly rootKey: RootKey,
+    private readonly rootKeys: LiveRootKeys,
     private readonly keyCipher: KeyCipher,
     private readonly cache?: TProjectDataKeyCache
   ) {}
@@ -120,7 +120,7 @@ export class KmsDataKeyService implements TKmsDataKeyService {
     const runner = this.transactionRunner.within(tx);
     const joined = <T>(work: (service: KmsDataKeyService) => Promise<T>) =>
       runner.run(({ stores }) =>
-        work(new KmsDataKeyService(runner, stores, this.rootKey, this.keyCipher.joined(stores)))
+        work(new KmsDataKeyService(runner, stores, this.rootKeys, this.keyCipher.joined(stores)))
       );
     return {
       createCipherPairWithDataKey: (context) => joined((service) => service.createCipherPairWithDataKey(context)),
@@ -153,7 +153,7 @@ export class KmsDataKeyService implements TKmsDataKeyService {
     if (projectKey.certificateKmsKeyId) return projectKey.certificateKmsKeyId;
 
     // The losing key is deleted, not rolled back: inside a caller's transaction there's nothing to roll back.
-    const key = KmsKey.createReserved({ orgId: projectKey.orgId, rootKey: this.rootKey });
+    const key = KmsKey.createReserved({ orgId: projectKey.orgId, rootKeys: this.rootKeys });
     const claimed = await this.transactionRunner.run(async ({ stores }) => {
       await stores.kmsKeyStore.insert(key);
       projectKey.assignCertificateKey(key.id);
@@ -215,7 +215,7 @@ export class KmsDataKeyService implements TKmsDataKeyService {
       target = await this.readKey(kms.kmsId, { readFrom: ReadFrom.Primary });
       target.assertInOrg(keyed.orgId);
     } else {
-      target = KmsKey.createReserved({ orgId: keyed.orgId, rootKey: this.rootKey });
+      target = KmsKey.createReserved({ orgId: keyed.orgId, rootKeys: this.rootKeys });
       isNewKey = true;
     }
 
@@ -260,7 +260,7 @@ export class KmsDataKeyService implements TKmsDataKeyService {
     projectKey.assertRestorable(parsed, backupKey.orgId);
 
     const dataKey = await this.keyCipher.openDataKey(backupKey, parsed.encryptedDataKey);
-    const newKey = KmsKey.createReserved({ orgId: projectKey.orgId, rootKey: this.rootKey });
+    const newKey = KmsKey.createReserved({ orgId: projectKey.orgId, rootKeys: this.rootKeys });
     const sealed = await this.keyCipher.sealDataKey(newKey, dataKey);
     projectKey.restoreFrom(
       parsed,
@@ -393,7 +393,7 @@ export class KmsDataKeyService implements TKmsDataKeyService {
       const freshId = fresh.currentKmsKeyId;
       if (freshId) return { owner: fresh, kmsKey: await requireKey(stores.kmsKeyStore, freshId) };
 
-      const kmsKey = KmsKey.createReserved({ orgId: owner.orgId, rootKey: this.rootKey });
+      const kmsKey = KmsKey.createReserved({ orgId: owner.orgId, rootKeys: this.rootKeys });
       await stores.kmsKeyStore.insert(kmsKey);
       fresh.assignKmsKey(kmsKey.id);
       if (await access.claimKmsKey(stores, fresh)) return { owner: fresh, kmsKey };

@@ -299,3 +299,37 @@ export type TDeleteExpiringEncryptionKeyDTO = {
   label: string;
   force?: boolean;
 };
+
+export type TInternalRootKeyGenerationStatus = "staged" | "active" | "retiring" | "retired";
+
+export type TInternalRootKeyGeneration = {
+  version: number;
+  status: TInternalRootKeyGenerationStatus;
+  activatedAt: string | null;
+  retiredAt: string | null;
+};
+
+export type TCreatedInternalRootKeyRotation = {
+  version: number;
+  createdAt: string;
+};
+
+export type TInternalRootKeyReencryptionStatus =
+  | "idle"
+  | "not_started"
+  | "in_progress"
+  | "complete";
+
+export type TInternalRootKeyReencryptionProgress = {
+  status: TInternalRootKeyReencryptionStatus;
+  fromVersion: number | null;
+  toVersion: number | null;
+  progress: number;
+  startedAt: string | null;
+  completedAt: string | null;
+  lastError: string | null;
+};
+
+export type TRetireInternalRootKeyDTO = {
+  version: number;
+};

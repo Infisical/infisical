@@ -7,10 +7,12 @@ import {
 
 import { DataKey } from "../../../ce/models/data-key";
 import { KmsKey } from "../../../ce/models/kms-key";
+import { LiveRootKeys } from "../../../ce/models/live-root-keys";
 import { RootKey } from "../../../ce/models/root-key";
 import { KmsDataKey, KmsDataKeyService } from "../../../ce/services/data-key/service";
 import { KeyCipher } from "../../../ce/services/helpers/key-cipher";
 import { InMemoryKmsCoreStores } from "../../../ce/testing/in-memory-kms-core-stores";
+import { rootKeyReloaderFor } from "../../../ce/testing/root-key-fixture";
 import { ExternalKmsProviderInputsVersion } from "../../models/aws-provider-inputs";
 import { FakeExternalKmsProviders } from "../../testing/fake-external-kms-providers";
 import { ExternalKeyCipherService } from "./service";
@@ -126,9 +128,9 @@ describe.each(["encryptor", "decryptor"] as const)("KeyCipher.%s", (method) => {
   test("should refuse a legacy row holding another organization's project ID before handing one out", async () => {
     // Setup
     const { memory, fake, hook } = setup();
-    const rootKey = RootKey.generate();
-    const keyCipher = new KeyCipher(memory.stores, rootKey, hook);
-    const dataKeys = new KmsDataKeyService(memory.transactionRunner, memory.stores, rootKey, keyCipher);
+    const rootKeys = LiveRootKeys.single(RootKey.generate());
+    const keyCipher = new KeyCipher(memory.stores, rootKeys, rootKeyReloaderFor(rootKeys, memory.stores), hook);
+    const dataKeys = new KmsDataKeyService(memory.transactionRunner, memory.stores, rootKeys, keyCipher);
     const orgCipher = await dataKeys.createCipherPairWithDataKey({ type: KmsDataKey.Organization, orgId: ORG_ID });
     const key = KmsKey.createExternal({
       orgId: ORG_ID,

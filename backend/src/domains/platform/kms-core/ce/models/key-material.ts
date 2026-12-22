@@ -13,7 +13,7 @@ import {
 } from "@app/lib/crypto/sign";
 
 import { KmsWrappedKeyInvalidError } from "./kms-wrapped-key-invalid-error";
-import { RootKey } from "./root-key";
+import { LiveRootKeys } from "./live-root-keys";
 
 export enum KmsKeyUsage {
   ENCRYPT_DECRYPT = "encrypt-decrypt",
@@ -240,8 +240,8 @@ export class KeyMaterial {
     }
   }
 
-  wrap(rootKey: RootKey): Buffer {
-    return rootKey.encrypt(this.bytes);
+  wrap(rootKeys: LiveRootKeys): Buffer {
+    return rootKeys.encrypt(this.bytes);
   }
 
   exportBytes(): Buffer {

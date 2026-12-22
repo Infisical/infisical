@@ -168,7 +168,7 @@ export class RelayCaService implements TRelayCaService {
       InstanceRelayCa.create(await generateInstanceRelayCaKeys(this.kmsRootKeyService.encryptWithRootKey()));
     const candidate = OrgRelayCa.create({
       orgId,
-      ...(await generateOrgRelayCaKeys(orgId, decryptInstanceRelayCaSet(instance, decryptRoot), encryptOrg))
+      ...(await generateOrgRelayCaKeys(orgId, await decryptInstanceRelayCaSet(instance, decryptRoot), encryptOrg))
     });
 
     const outcome = await this.transactionRunner.run(async ({ stores }) => {

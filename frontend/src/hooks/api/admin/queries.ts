@@ -17,6 +17,8 @@ import {
   TGetOrganizationsResponse,
   TGetServerRootKmsEncryptionDetails,
   TGetUsersResponse,
+  TInternalRootKeyGeneration,
+  TInternalRootKeyReencryptionProgress,
   TServerConfig
 } from "./types";
 
@@ -39,6 +41,9 @@ export const adminQueryKeys = {
   getEncryptionRootKey: () => ["server-encryption-root-key"] as const,
   getEncryptionKeyRotations: (filters: { offset: number; limit: number }) =>
     ["server-encryption-key-rotations", filters] as const,
+  getInternalRootKeyGenerations: () => ["server-internal-root-key-generations"] as const,
+  getInternalRootKeyReencryptionProgress: () =>
+    ["server-internal-root-key-reencryption-progress"] as const,
   getInvalidateCache: () => ["admin-invalidate-cache"] as const,
   getAdminIntegrationsConfig: () => ["admin-integrations-config"] as const,
   getEnvOverrides: () => ["env-overrides"] as const,
@@ -182,6 +187,36 @@ export const useGetEncryptionKeyRotations = ({
 
       return data;
     }
+  });
+};
+
+export const useGetInternalRootKeyGenerations = () => {
+  return useQuery({
+    queryKey: adminQueryKeys.getInternalRootKeyGenerations(),
+    queryFn: async () => {
+      const { data } = await apiRequest.get<{ generations: TInternalRootKeyGeneration[] }>(
+        "/api/v1/admin/encryption/internal-root-key/generations"
+      );
+
+      return data.generations;
+    }
+  });
+};
+
+const INTERNAL_ROOT_KEY_REENCRYPTION_POLL_MS = 3000;
+
+export const useGetInternalRootKeyReencryptionProgress = () => {
+  return useQuery({
+    queryKey: adminQueryKeys.getInternalRootKeyReencryptionProgress(),
+    queryFn: async () => {
+      const { data } = await apiRequest.get<{
+        reencryption: TInternalRootKeyReencryptionProgress;
+      }>("/api/v1/admin/encryption/internal-root-key/reencryption/progress");
+
+      return data.reencryption;
+    },
+    refetchInterval: (query) =>
+      query.state.data?.status === "in_progress" ? INTERNAL_ROOT_KEY_REENCRYPTION_POLL_MS : false
   });
 };
 

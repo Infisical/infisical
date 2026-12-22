@@ -4,7 +4,12 @@ import { resetLegacyKeyMaterial } from "@app/lib/crypto/legacy-key";
 
 import { buildKmsCoreStoreAccess } from "../../data-access/kms-core-stores";
 import { KMS_ROOT_CONFIG_UUID } from "../../models/root-key-config";
-import { loadRootKeyWith, rootKeyTestEnv, rootKeyWrappingsFor } from "../../testing/root-key-fixture";
+import {
+  loadRootKeyWith,
+  rootKeyReloaderFor,
+  rootKeyTestEnv,
+  rootKeyWrappingsFor
+} from "../../testing/root-key-fixture";
 import { KmsRootKeyService, TKmsCoreEnv } from "./service";
 
 vi.mock("@app/lib/logger", () => ({
@@ -30,7 +35,14 @@ describe("KmsRootKeyService on Postgres", () => {
     const env = rootKeyTestEnv(overrides);
     const rootKeyWrappings = rootKeyWrappingsFor(env, { isFipsEnabled: () => isFips });
     const rootKey = await loadRootKeyWith({ ...access, env, rootKeyWrappings });
-    const service = new KmsRootKeyService(access.transactionRunner, access.stores, rootKey, env, rootKeyWrappings);
+    const service = new KmsRootKeyService(
+      access.transactionRunner,
+      access.stores,
+      rootKey,
+      env,
+      rootKeyWrappings,
+      rootKeyReloaderFor(rootKey, access.stores, rootKeyWrappings)
+    );
     return { service, rootKey };
   };
 
@@ -56,7 +68,7 @@ describe("KmsRootKeyService on Postgres", () => {
     const restarted = await boot();
 
     // Assert
-    expect(restarted.service.decryptWithRootKey()(blob).toString()).toBe("restart");
+    expect((await restarted.service.decryptWithRootKey()(blob)).toString()).toBe("restart");
   });
 
   test("should promote a staged rotation on boot with the new key and record it in the KEK history", async () => {
@@ -70,7 +82,7 @@ describe("KmsRootKeyService on Postgres", () => {
     const rotated = await boot({ ENCRYPTION_KEY: key });
 
     // Assert
-    expect(rotated.service.decryptWithRootKey()(blob).toString()).toBe("survives rotation");
+    expect((await rotated.service.decryptWithRootKey()(blob)).toString()).toBe("survives rotation");
     expect((await rotated.service.getRootKey()).active).toMatchObject({ label, name: "Q4 2026 Key" });
     expect((await rotated.service.listRotations({ offset: 0, limit: 5 })).rotations[0]).toMatchObject({
       label,
@@ -135,8 +147,8 @@ describe("KmsRootKeyService on Postgres", () => {
     const straggler = await boot(fipsEnv(Buffer.alloc(32, 5).toString("base64")), true);
 
     // Assert
-    expect(rotated.service.decryptWithRootKey()(blob).toString()).toBe("survives fips rotation");
-    expect(straggler.service.decryptWithRootKey()(blob).toString()).toBe("survives fips rotation");
+    expect((await rotated.service.decryptWithRootKey()(blob)).toString()).toBe("survives fips rotation");
+    expect((await straggler.service.decryptWithRootKey()(blob)).toString()).toBe("survives fips rotation");
     expect((await rotated.service.getRootKey()).active.label).toBe(label);
   });
 

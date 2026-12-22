@@ -401,7 +401,7 @@ export const issueRelayGatewaySshCredentials = async ({
   };
 };
 
-export const decryptInstanceRelayCaSet = (
+export const decryptInstanceRelayCaSet = async (
   ca: {
     encryptedRootRelayPkiCaCertificate: Buffer;
     encryptedOrgRelayPkiCaPrivateKey: Buffer;
@@ -417,21 +417,21 @@ export const decryptInstanceRelayCaSet = (
     encryptedInstanceRelaySshServerCaPublicKey: Buffer;
     encryptedInstanceRelaySshServerCaPrivateKey: Buffer;
   },
-  decrypt: (cipherText: Buffer) => Buffer
-): TInstanceRelayCaSet => ({
-  rootRelayPkiCaCertificate: plain(decrypt(ca.encryptedRootRelayPkiCaCertificate)),
-  orgRelayPkiCaPrivateKey: plain(decrypt(ca.encryptedOrgRelayPkiCaPrivateKey)),
-  orgRelayPkiCaCertificate: plain(decrypt(ca.encryptedOrgRelayPkiCaCertificate)),
-  pkiClientCaPrivateKey: plain(decrypt(ca.encryptedInstanceRelayPkiClientCaPrivateKey)),
-  pkiClientCaCertificate: plain(decrypt(ca.encryptedInstanceRelayPkiClientCaCertificate)),
-  pkiClientCaCertificateChain: plain(decrypt(ca.encryptedInstanceRelayPkiClientCaCertificateChain)),
-  pkiServerCaPrivateKey: plain(decrypt(ca.encryptedInstanceRelayPkiServerCaPrivateKey)),
-  pkiServerCaCertificate: plain(decrypt(ca.encryptedInstanceRelayPkiServerCaCertificate)),
-  pkiServerCaCertificateChain: plain(decrypt(ca.encryptedInstanceRelayPkiServerCaCertificateChain)),
-  sshClientCaPublicKey: plain(decrypt(ca.encryptedInstanceRelaySshClientCaPublicKey)),
-  sshClientCaPrivateKey: plain(decrypt(ca.encryptedInstanceRelaySshClientCaPrivateKey)),
-  sshServerCaPublicKey: plain(decrypt(ca.encryptedInstanceRelaySshServerCaPublicKey)),
-  sshServerCaPrivateKey: plain(decrypt(ca.encryptedInstanceRelaySshServerCaPrivateKey))
+  decrypt: (cipherText: Buffer) => Promise<Buffer>
+): Promise<TInstanceRelayCaSet> => ({
+  rootRelayPkiCaCertificate: plain(await decrypt(ca.encryptedRootRelayPkiCaCertificate)),
+  orgRelayPkiCaPrivateKey: plain(await decrypt(ca.encryptedOrgRelayPkiCaPrivateKey)),
+  orgRelayPkiCaCertificate: plain(await decrypt(ca.encryptedOrgRelayPkiCaCertificate)),
+  pkiClientCaPrivateKey: plain(await decrypt(ca.encryptedInstanceRelayPkiClientCaPrivateKey)),
+  pkiClientCaCertificate: plain(await decrypt(ca.encryptedInstanceRelayPkiClientCaCertificate)),
+  pkiClientCaCertificateChain: plain(await decrypt(ca.encryptedInstanceRelayPkiClientCaCertificateChain)),
+  pkiServerCaPrivateKey: plain(await decrypt(ca.encryptedInstanceRelayPkiServerCaPrivateKey)),
+  pkiServerCaCertificate: plain(await decrypt(ca.encryptedInstanceRelayPkiServerCaCertificate)),
+  pkiServerCaCertificateChain: plain(await decrypt(ca.encryptedInstanceRelayPkiServerCaCertificateChain)),
+  sshClientCaPublicKey: plain(await decrypt(ca.encryptedInstanceRelaySshClientCaPublicKey)),
+  sshClientCaPrivateKey: plain(await decrypt(ca.encryptedInstanceRelaySshClientCaPrivateKey)),
+  sshServerCaPublicKey: plain(await decrypt(ca.encryptedInstanceRelaySshServerCaPublicKey)),
+  sshServerCaPrivateKey: plain(await decrypt(ca.encryptedInstanceRelaySshServerCaPrivateKey))
 });
 
 export const decryptOrgRelayCaSet = (

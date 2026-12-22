@@ -1,0 +1,5 @@
+category: known-issue
+impactLevel: medium
+title: Rolling back after an internal root key rotation
+description: Once any pod starts after an internal KMS root key rotation (Server Console > Encryption > Internal KMS Root Key), pods of the previous version fail every request that needs a value encrypted with the new root key.
+action: Do not roll back to the previous version after rotating the internal root key, and do not start a rotation until every pod runs this version. To return to the previous version afterwards, restore a database backup taken before the rotation.

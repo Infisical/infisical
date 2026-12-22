@@ -190,21 +190,21 @@ export class InstanceConfig {
     this.encryptedEnvOverrides = encrypt(overrides.toBytes());
   }
 
-  slackCredentials(decrypt: TDecrypt): SlackAppCredentials {
+  slackCredentials(decrypt: TDecrypt): Promise<SlackAppCredentials> {
     return this.slack.decrypt(decrypt);
   }
 
-  microsoftTeamsCredentials(decrypt: TDecrypt): MicrosoftTeamsAppCredentials {
+  microsoftTeamsCredentials(decrypt: TDecrypt): Promise<MicrosoftTeamsAppCredentials> {
     return this.microsoftTeams.decrypt(decrypt);
   }
 
-  gitHubAppCredentials(decrypt: TDecrypt): GitHubAppCredentials {
+  gitHubAppCredentials(decrypt: TDecrypt): Promise<GitHubAppCredentials> {
     return this.gitHubApp.decrypt(decrypt);
   }
 
-  envOverrides(decrypt: TDecrypt): EnvOverrides {
+  async envOverrides(decrypt: TDecrypt): Promise<EnvOverrides> {
     return this.encryptedEnvOverrides
-      ? EnvOverrides.fromBytes(decrypt(this.encryptedEnvOverrides))
+      ? EnvOverrides.fromBytes(await decrypt(this.encryptedEnvOverrides))
       : EnvOverrides.none();
   }
 

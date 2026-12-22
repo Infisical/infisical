@@ -39,11 +39,11 @@ export class EncryptedMicrosoftTeamsCredentials extends EncryptedCredentials {
     );
   }
 
-  decrypt(decrypt: TDecrypt): MicrosoftTeamsAppCredentials {
+  async decrypt(decrypt: TDecrypt): Promise<MicrosoftTeamsAppCredentials> {
     return MicrosoftTeamsAppCredentials.restore({
-      appId: EncryptedCredentials.decryptText(this.appId, decrypt),
-      clientSecret: EncryptedCredentials.decryptText(this.clientSecret, decrypt),
-      botId: EncryptedCredentials.decryptText(this.botId, decrypt)
+      appId: await EncryptedCredentials.decryptText(this.appId, decrypt),
+      clientSecret: await EncryptedCredentials.decryptText(this.clientSecret, decrypt),
+      botId: await EncryptedCredentials.decryptText(this.botId, decrypt)
     });
   }
 

@@ -1,0 +1,18 @@
+{
+  "generatedBy": "AES-256-GCM via node:crypto, iv(12)||ct||tag(16), trailer [u32BE version][\"r02\"] for version 2+",
+  "rootKeys": {
+    "1": "GMRhpt+usESEzTlinyUB53KydXD/btXYk4Q7zy0Oe4A=",
+    "2": "XmnhvZtwumdOhREkhkXBqRCodyVzd0cZnvZYmzyCeQE=",
+    "3": "yrB0G7ZDBrLWnwPut8xp1MmyvP7a2+wbl4ivqs8OY5Q="
+  },
+  "plainText": "cm9vdCBrZXkgcm90YXRpb24gd2lyZSBmb3JtYXQgdjE=",
+  "vectors": {
+    "rootKey1": "OImNecvZi7EPHdxTdon/6gCIjhBlX3YwT+gX9pB9LGZPlJlZ4dJWvdMvY/fQBfNIWAPaIiXD+2kkuHI5",
+    "rootKey2": "KdHUAvdbMWHR7PD4UuKDrGZQ+1HqTY53KzwuuHKuf0XDaFA5jgDfucuQ7RVpmTlpOEKyOFkPhPPVhjbDAAAAAnIwMg==",
+    "rootKey3": "SMdgxlvHqwQBpRhRHcvOiQ4FYdYH5GFnq7hlo0XFHeO5+vbpmwentirLe+Poea0SdXieyhSNZzj3q9+yAAAAA3IwMg==",
+    "rootKey1EndingInTrailerByChance": {
+      "cipherText": "FxJRXSinKAkAchKL1VUJH2KqGJw91uu4OIQMLhPVUBtF+li+gLgxG06qt0bsXsF1JPScPjIntMiAcjAy",
+      "trailerVersion": 666159232
+    }
+  }
+}

@@ -1,0 +1,5 @@
+category: known-issue
+impactLevel: medium
+title: Rolling back after an encryption key rotation
+description: Once an encryption key rotation applied on this version passes KMS_ROOT_KEY_RETENTION_DAYS, the previous version can no longer load its root key settings in the admin console, and its pods fail to start with an encryption key that was staged but not yet applied.
+action: Do not roll back to the previous version after applying an encryption key rotation. If you must, discard any staged rotation before rolling back and start the previous version with the encryption key currently in use.

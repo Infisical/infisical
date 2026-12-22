@@ -207,17 +207,17 @@ describe("InstanceConfigCache.get", () => {
 
       // Assert
       if (!found) throw new Error("cache miss");
-      expect(found.slackCredentials(decrypt).toJSON()).toEqual({
+      expect((await found.slackCredentials(decrypt)).toJSON()).toEqual({
         clientId: "old-slack-id",
         clientSecret: "old-slack-secret",
         signingSecret: ""
       });
-      expect(found.microsoftTeamsCredentials(decrypt).toJSON()).toEqual({
+      expect((await found.microsoftTeamsCredentials(decrypt)).toJSON()).toEqual({
         appId: "old-teams-app",
         clientSecret: "old-teams-secret",
         botId: "old-teams-bot"
       });
-      expect(found.envOverrides(decrypt).toJSON()).toEqual({ CLIENT_ID_GITHUB_LOGIN: "old-override" });
+      expect((await found.envOverrides(decrypt)).toJSON()).toEqual({ CLIENT_ID_GITHUB_LOGIN: "old-override" });
       expect(found.isAdminIdentity("identity-1")).toBe(true);
       expect(found.toSettings()).toMatchObject({
         initialized: true,
@@ -241,7 +241,7 @@ describe("InstanceConfigCache.get", () => {
     const found = await cache.get();
 
     // Assert
-    expect(found?.gitHubAppCredentials(kmsCore.kmsRootKeyService.decryptWithRootKey()).toJSON()).toEqual({
+    expect((await found?.gitHubAppCredentials(kmsCore.kmsRootKeyService.decryptWithRootKey()))?.toJSON()).toEqual({
       clientId: "old-gh-client",
       clientSecret: "old-gh-secret",
       appSlug: "old-gh-slug",
@@ -275,8 +275,8 @@ describe("InstanceConfigCache.set", () => {
     // Assert
     expect(Object.keys(parsed).sort()).toEqual(Object.keys(dalRow).sort());
     expect(JSON.parse(raw)).toEqual(JSON.parse(JSON.stringify(dalRow)));
-    expect(decrypt(Buffer.from(serverCfg.encryptedSlackClientId.data)).toString()).toBe("old-slack-id");
-    expect(decrypt(Buffer.from(parsed.encryptedSlackClientSecret.data)).toString()).toBe("old-slack-secret");
+    expect((await decrypt(Buffer.from(serverCfg.encryptedSlackClientId.data))).toString()).toBe("old-slack-id");
+    expect((await decrypt(Buffer.from(parsed.encryptedSlackClientSecret.data))).toString()).toBe("old-slack-secret");
     expect(serverCfg.createdAt.toISOString()).toBe("2029-01-01T00:00:00.000Z");
     expect(serverCfg).toMatchObject({
       adminIdentityIds: ["identity-1"],
@@ -300,9 +300,9 @@ describe("InstanceConfigCache.set", () => {
 
     // Assert
     expect(parsed.encryptedSlackClientId).toMatchObject({ type: "Buffer" });
-    expect(kmsCore.kmsRootKeyService.decryptWithRootKey()(Buffer.from(parsed.encryptedSlackClientId)).toString()).toBe(
-      "old-slack-id"
-    );
+    expect(
+      (await kmsCore.kmsRootKeyService.decryptWithRootKey()(Buffer.from(parsed.encryptedSlackClientId))).toString()
+    ).toBe("old-slack-id");
   });
 });
 

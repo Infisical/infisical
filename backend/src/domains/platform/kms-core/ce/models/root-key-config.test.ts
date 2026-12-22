@@ -3,6 +3,8 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { StateConflictError } from "@app/domains/lib/errors";
 
 import {
+  InternalRootKeyStatus,
+  KekState,
   KMS_ROOT_CONFIG_UUID,
   RootKeyConfig,
   RootKeyEncryptionStrategy,
@@ -28,6 +30,42 @@ const active = (overrides: Partial<TRootKeyConfigRecord> = {}) =>
 
 const retained = (overrides: Partial<TRootKeyConfigRecord> = {}) =>
   RootKeyConfig.restore(record({ activatedAt: daysAgo(90), supersededAt: daysAgo(10), ...overrides }));
+
+describe("RootKeyConfig.restore", () => {
+  test("should read a row written before the version and status columns existed as root key 1, active", () => {
+    // Setup
+    const source = record({ id: KMS_ROOT_CONFIG_UUID, activatedAt: daysAgo(90) });
+
+    // Action
+    const row = RootKeyConfig.restore(source);
+
+    // Assert
+    expect([row.internalRootKeyVersion, row.internalRootKeyStatus, row.retiredAt]).toEqual([
+      1,
+      InternalRootKeyStatus.Active,
+      null
+    ]);
+  });
+
+  test("should keep a stored version, status and retirement time", () => {
+    // Setup
+    const source = record({
+      internalRootKeyVersion: 2,
+      internalRootKeyStatus: InternalRootKeyStatus.Retired,
+      retiredAt: daysAgo(1)
+    });
+
+    // Action
+    const row = RootKeyConfig.restore(source);
+
+    // Assert
+    expect([row.internalRootKeyVersion, row.internalRootKeyStatus, row.retiredAt]).toEqual([
+      2,
+      InternalRootKeyStatus.Retired,
+      daysAgo(1)
+    ]);
+  });
+});
 
 describe("RootKeyConfig.bootstrap", () => {
   test("should create the active row, with an activation time only when rotation state exists", () => {
@@ -56,90 +94,187 @@ describe("RootKeyConfig.bootstrap", () => {
   });
 });
 
-describe("RootKeyConfig.stage", () => {
-  test("should create a software row that no pod has promoted", () => {
+describe("RootKeyConfig.bootstrap root key activation", () => {
+  test("should record when the root key became active only when rotation state exists", () => {
     // Setup
     const encryptedRootKey = randomBytes(60);
 
     // Action
-    const staged = RootKeyConfig.stage({ encryptedRootKey, kekLabel: "next" });
+    const withState = RootKeyConfig.bootstrap({
+      encryptedRootKey,
+      strategy: RootKeyEncryptionStrategy.Software,
+      withRotationState: true
+    });
+    const withoutState = RootKeyConfig.bootstrap({
+      encryptedRootKey,
+      strategy: RootKeyEncryptionStrategy.Software,
+      withRotationState: false
+    });
 
     // Assert
-    expect([staged.isStaged, staged.isActive, staged.strategy, staged.kekLabel]).toEqual([
+    expect(withState.internalRootKeyActivatedAt).toEqual(withState.createdAt);
+    expect(withoutState.internalRootKeyActivatedAt).toBeNull();
+  });
+});
+
+const stage = (copyOf: RootKeyConfig, overrides: { kekLabel?: string; kekName?: string | null } = {}) =>
+  RootKeyConfig.stage({ encryptedRootKey: randomBytes(60), kekLabel: "next", copyOf, ...overrides });
+
+describe("RootKeyConfig.stage", () => {
+  test("should create a software row that no pod has promoted", () => {
+    // Setup
+    const current = active();
+
+    // Action
+    const staged = stage(current);
+
+    // Assert
+    expect([staged.isStaged, staged.isActive, staged.kekState, staged.strategy, staged.kekLabel]).toEqual([
       true,
       false,
+      KekState.Staged,
       RootKeyEncryptionStrategy.Software,
       "next"
     ]);
+    expect(staged.id).not.toBe(KMS_ROOT_CONFIG_UUID);
+  });
+
+  test("should copy the root key it wraps: version, status, activation and retirement time", () => {
+    // Setup
+    const current = active({
+      internalRootKeyVersion: 2,
+      internalRootKeyStatus: InternalRootKeyStatus.Retiring,
+      internalRootKeyActivatedAt: daysAgo(400)
+    });
+
+    // Action
+    const staged = stage(current);
+
+    // Assert
+    expect([
+      staged.internalRootKeyVersion,
+      staged.internalRootKeyStatus,
+      staged.internalRootKeyActivatedAt,
+      staged.retiredAt
+    ]).toEqual([2, InternalRootKeyStatus.Retiring, daysAgo(400), null]);
   });
 });
 
-describe("RootKeyConfig.promote", () => {
-  test("should take the staged key, strategy and label and return a retained copy of the old key", () => {
+describe("RootKeyConfig.kekState", () => {
+  test("should read the state from activatedAt and supersededAt", () => {
     // Setup
-    const current = active({ kekLabel: "old" });
-    const oldKey = current.encryptedRootKey;
-    const staged = RootKeyConfig.stage({ encryptedRootKey: randomBytes(60), kekLabel: "next" });
+    const fixedId = active();
+    const promotedCopy = RootKeyConfig.restore(record({ activatedAt: daysAgo(3) }));
+    const retainedCopy = retained();
+    const stagedCopy = RootKeyConfig.restore(record({ activatedAt: null }));
+    const retainedFixedId = active({ supersededAt: daysAgo(3) });
 
     // Action
-    const previous = current.promote(staged, "fallback", NOW);
+    const roles = [fixedId, promotedCopy, retainedCopy, stagedCopy, retainedFixedId].map((row) => row.kekState);
 
     // Assert
-    expect(current.encryptedRootKey.equals(staged.encryptedRootKey)).toBe(true);
-    expect([current.kekLabel, current.activatedAt, current.supersededAt]).toEqual(["next", NOW, null]);
-    expect(previous.encryptedRootKey.equals(oldKey)).toBe(true);
-    expect([previous.isRetained, previous.kekLabel, previous.supersededAt]).toEqual([true, "old", NOW]);
+    expect(roles).toEqual([KekState.Active, KekState.Active, KekState.Retained, KekState.Staged, KekState.Retained]);
   });
 
-  test("should label the active row with the fallback when the staged row has none", () => {
+  test("should never read the fixed-id row as staged, since migrations before the activatedAt column read it without one", () => {
     // Setup
-    const current = active();
+    const fromMigration = RootKeyConfig.bootstrap({
+      encryptedRootKey: randomBytes(60),
+      strategy: RootKeyEncryptionStrategy.Software,
+      withRotationState: false
+    });
+
+    // Action
+    const state = fromMigration.kekState;
+
+    // Assert
+    expect([fromMigration.activatedAt, state]).toEqual([null, KekState.Active]);
+  });
+});
+
+describe("RootKeyConfig.activateKek", () => {
+  test("should make a staged copy active without touching its root key", () => {
+    // Setup
+    const staged = stage(active({ internalRootKeyActivatedAt: daysAgo(400) }));
+    const wrapped = Buffer.from(staged.encryptedRootKey);
+
+    // Action
+    staged.activateKek("fallback", NOW);
+
+    // Assert
+    expect([staged.kekState, staged.kekLabel, staged.activatedAt, staged.supersededAt]).toEqual([
+      KekState.Active,
+      "next",
+      NOW,
+      null
+    ]);
+    expect(staged.encryptedRootKey.equals(wrapped)).toBe(true);
+    expect(staged.internalRootKeyActivatedAt).toEqual(daysAgo(400));
+  });
+
+  test("should label the copy with the fallback when it has none", () => {
+    // Setup
     const staged = RootKeyConfig.restore(record({ kekLabel: null, activatedAt: null }));
 
     // Action
-    current.promote(staged, "fallback", NOW);
+    staged.activateKek("fallback", NOW);
 
     // Assert
-    expect(current.kekLabel).toBe("fallback");
+    expect(staged.kekLabel).toBe("fallback");
   });
 
-  test("should refuse a row that is not staged and leave the active row unchanged", () => {
+  test("should refuse a row that is not staged", () => {
     // Setup
     const current = active();
-    const before = current.encryptedRootKey;
 
     // Action
-    const result = () => current.promote(retained(), null, NOW);
+    const result = () => current.activateKek(null, NOW);
 
     // Assert
     expect(result).toThrow("Only a staged root key config can be promoted.");
-    expect(current.encryptedRootKey).toBe(before);
-  });
-
-  test("should refuse to promote into a row that is not the active one", () => {
-    // Setup
-    const staged = RootKeyConfig.stage({ encryptedRootKey: randomBytes(60), kekLabel: "next" });
-
-    // Action
-    const result = () => retained().promote(staged, null, NOW);
-
-    // Assert
-    expect(result).toThrow("Only the active root key config can be replaced by a staged key.");
+    expect(current.activatedAt).toEqual(daysAgo(90));
   });
 });
 
-describe("RootKeyConfig.retainedCopy", () => {
-  test("should keep the key and stamp it superseded, falling back to createdAt when it was never activated", () => {
+describe("RootKeyConfig.supersedeKek", () => {
+  test("should retain the active copy, in place, and clear any earlier resolution stamp", () => {
     // Setup
-    const current = RootKeyConfig.restore(record({ id: KMS_ROOT_CONFIG_UUID, activatedAt: null }));
+    const current = active({ lastResolvedAt: daysAgo(2) });
+    const wrapped = Buffer.from(current.encryptedRootKey);
 
     // Action
-    const copy = current.retainedCopy(NOW);
+    current.supersedeKek(NOW);
 
     // Assert
-    expect(copy.id).not.toBe(KMS_ROOT_CONFIG_UUID);
-    expect(copy.encryptedRootKey.equals(current.encryptedRootKey)).toBe(true);
-    expect([copy.activatedAt, copy.supersededAt, copy.lastResolvedAt]).toEqual([daysAgo(100), NOW, null]);
+    expect([current.id, current.kekState, current.supersededAt, current.lastResolvedAt]).toEqual([
+      KMS_ROOT_CONFIG_UUID,
+      KekState.Retained,
+      NOW,
+      null
+    ]);
+    expect(current.encryptedRootKey.equals(wrapped)).toBe(true);
+  });
+
+  test("should fall back to createdAt for a copy that was never activated", () => {
+    // Setup
+    const current = active({ activatedAt: null });
+
+    // Action
+    current.supersedeKek(NOW);
+
+    // Assert
+    expect(current.activatedAt).toEqual(daysAgo(100));
+  });
+
+  test("should refuse a row that is not active", () => {
+    // Setup
+    const old = retained();
+
+    // Action
+    const result = () => old.supersedeKek(NOW);
+
+    // Assert
+    expect(result).toThrow("Only the active root key config can be replaced by a staged key.");
   });
 });
 
@@ -507,7 +642,11 @@ describe("RootKeyConfig.toJSON", () => {
       kekLabel: "derived",
       kekName: null,
       supersededAt: null,
-      lastResolvedAt: null
+      lastResolvedAt: null,
+      internalRootKeyVersion: 1,
+      internalRootKeyStatus: InternalRootKeyStatus.Active,
+      internalRootKeyActivatedAt: null,
+      retiredAt: null
     });
   });
 });
@@ -544,13 +683,103 @@ describe("RootKeyConfig.rename", () => {
   test("should carry staged and active names across promotion", () => {
     // Setup
     const current = active({ kekLabel: "old", kekName: "Old Key" });
-    const staged = RootKeyConfig.stage({ encryptedRootKey: randomBytes(60), kekLabel: "next", kekName: "New Key" });
+    const staged = stage(current, { kekName: "New Key" });
 
     // Action
-    const previous = current.promote(staged, "fallback", NOW);
+    current.supersedeKek(NOW);
+    staged.activateKek("fallback", NOW);
 
     // Assert
-    expect(current.kekName).toBe("New Key");
-    expect(previous.kekName).toBe("Old Key");
+    expect(staged.kekName).toBe("New Key");
+    expect(current.kekName).toBe("Old Key");
+  });
+});
+
+describe("RootKeyConfig.stageRootKey", () => {
+  test("should create the active KEK copy of a new root key that nothing encrypts with yet", () => {
+    // Setup
+    const encryptedRootKey = randomBytes(60);
+
+    // Action
+    const row = RootKeyConfig.stageRootKey({
+      encryptedRootKey,
+      version: 2,
+      strategy: RootKeyEncryptionStrategy.Software,
+      kekLabel: "label",
+      kekName: "prod"
+    });
+
+    // Assert
+    expect([
+      row.kekState,
+      row.internalRootKeyVersion,
+      row.internalRootKeyStatus,
+      row.internalRootKeyActivatedAt,
+      row.kekLabel,
+      row.kekName
+    ]).toEqual([KekState.Active, 2, InternalRootKeyStatus.Staged, null, "label", "prod"]);
+    expect(row.encryptedRootKey.equals(encryptedRootKey)).toBe(true);
+    expect(row.id).not.toBe(KMS_ROOT_CONFIG_UUID);
+  });
+
+  test("should carry no KEK label or name under HSM", () => {
+    // Setup
+    const input = {
+      encryptedRootKey: randomBytes(60),
+      version: 3,
+      strategy: RootKeyEncryptionStrategy.HSM,
+      kekLabel: "label",
+      kekName: "prod"
+    };
+
+    // Action
+    const row = RootKeyConfig.stageRootKey(input);
+
+    // Assert
+    expect([row.strategy, row.kekLabel, row.kekName]).toEqual([RootKeyEncryptionStrategy.HSM, null, null]);
+  });
+});
+
+describe("RootKeyConfig root key status", () => {
+  test("should make a staged root key active with its activation time, leaving its KEK state alone", () => {
+    // Setup
+    const row = active({ internalRootKeyVersion: 2, internalRootKeyStatus: InternalRootKeyStatus.Staged });
+
+    // Action
+    row.activateRootKey(NOW);
+
+    // Assert
+    expect([row.internalRootKeyStatus, row.internalRootKeyActivatedAt, row.kekState]).toEqual([
+      InternalRootKeyStatus.Active,
+      NOW,
+      KekState.Active
+    ]);
+  });
+
+  test("should start retiring the active root key and keep its activation time", () => {
+    // Setup
+    const row = active({ internalRootKeyActivatedAt: daysAgo(30) });
+
+    // Action
+    row.startRetiring();
+
+    // Assert
+    expect([row.internalRootKeyStatus, row.internalRootKeyActivatedAt]).toEqual([
+      InternalRootKeyStatus.Retiring,
+      daysAgo(30)
+    ]);
+  });
+
+  test("should refuse to activate a root key that is not staged or retire one that is not active", () => {
+    // Setup
+    const current = active();
+    const retiring = active({ internalRootKeyStatus: InternalRootKeyStatus.Retiring });
+
+    // Action
+    const results = [() => current.activateRootKey(NOW), () => retiring.startRetiring()];
+
+    // Assert
+    expect(results[0]).toThrow("Only a staged root key can become the active root key.");
+    expect(results[1]).toThrow("Only the active root key can start retiring.");
   });
 });

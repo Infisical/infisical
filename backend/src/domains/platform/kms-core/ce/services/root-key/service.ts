@@ -1,16 +1,23 @@
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, StateConflictError } from "@app/domains/lib/errors";
-import { TTransactionRunner } from "@app/domains/lib/transactions";
+import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { logger } from "@app/lib/logger";
 
 import { InstanceEncryptionKey } from "../../models/instance-encryption-key";
-import { RootKey } from "../../models/root-key";
+import { LiveRootKeys } from "../../models/live-root-keys";
 import { RootKeyConfig, RootKeyEncryptionStrategy } from "../../models/root-key-config";
-import { RootKeyRing } from "../../models/root-key-ring";
+import { RootKeyRing, TRootKeyGeneration } from "../../models/root-key-ring";
 import { TKmsCoreStores } from "../dependencies";
 import { removeRootKeyConfig } from "./root-key-helpers";
+import { RootKeyReloader } from "./root-key-reloader";
 import { RootKeyWrappings } from "./root-key-wrappings";
+
+const ROOT_KEY_STRATEGY_CHANGED =
+  "The root key encryption strategy changed while this request was in flight, so no root key rotation was started. Retry the rotation.";
+
+const ROOT_KEYS_CHANGED =
+  "The root keys changed while this request was in flight, so the encryption strategy was left unchanged. Retry the change.";
 
 export type TKmsCoreEnv = {
   ENCRYPTION_KEY?: string;
@@ -52,6 +59,11 @@ export type TCreatedRotation = {
   removesExpiringKey?: { label: string | null; name: string | null; lastResolvedAt: Date | null };
 };
 
+export type TCreatedRootKeyRotation = {
+  version: number;
+  createdAt: Date;
+};
+
 export type TUpdatedRotation = {
   label: string;
   name: string | null;
@@ -59,7 +71,9 @@ export type TUpdatedRotation = {
 
 export type TKmsRootKeyService = {
   encryptWithRootKey(): (plainText: Buffer) => Buffer<ArrayBuffer>;
-  decryptWithRootKey(): (cipherText: Buffer) => Buffer<ArrayBuffer>;
+  // Async: a value written with a root key another pod promoted after this one booted waits for this pod to load it.
+  // Pass `tx` when decrypting inside a transaction, so that load reads on it instead of taking another connection.
+  decryptWithRootKey(tx?: TTransaction): (cipherText: Buffer) => Promise<Buffer<ArrayBuffer>>;
   getCookieSigningKey(): string;
   listEncryptionStrategies(): Promise<{ strategies: TEncryptionStrategyOption[] }>;
   updateEncryptionStrategy(strategy: RootKeyEncryptionStrategy): Promise<void>;
@@ -69,6 +83,8 @@ export type TKmsRootKeyService = {
     totalCount: number;
   }>;
   createRotation(input: { replaceStaged?: boolean; name?: string | null }): Promise<TCreatedRotation>;
+  createRootKeyRotation(): Promise<TCreatedRootKeyRotation>;
+  listRootKeyGenerations(): Promise<TRootKeyGeneration[]>;
   updateKeyName(input: { label: string; name: string | null }): Promise<TUpdatedRotation>;
   deleteStagedKey(input: { label: string }): Promise<void>;
   deleteExpiringKey(input: { label: string; force?: boolean }): Promise<void>;
@@ -79,21 +95,25 @@ export class KmsRootKeyService implements TKmsRootKeyService {
   constructor(
     private readonly transactionRunner: TTransactionRunner<TKmsCoreStores>,
     private readonly stores: TKmsCoreStores,
-    private readonly rootKey: RootKey,
+    private readonly rootKeys: LiveRootKeys,
     private readonly env: TKmsCoreEnv,
-    private readonly rootKeyWrappings: RootKeyWrappings
+    private readonly rootKeyWrappings: RootKeyWrappings,
+    private readonly rootKeyReloader: RootKeyReloader
   ) {}
 
   encryptWithRootKey() {
-    return (plainText: Buffer) => this.rootKey.encrypt(plainText);
+    return (plainText: Buffer) => this.rootKeys.encrypt(plainText);
   }
 
-  decryptWithRootKey() {
-    return (cipherText: Buffer) => this.rootKey.decrypt(cipherText);
+  decryptWithRootKey(tx?: TTransaction) {
+    const open = (cipherText: Buffer) => () => this.rootKeys.decrypt(cipherText);
+    if (!tx) return (cipherText: Buffer) => this.rootKeyReloader.retrying(open(cipherText));
+    const runner = this.transactionRunner.within(tx);
+    return (cipherText: Buffer) => runner.run(({ stores }) => this.rootKeyReloader.retrying(open(cipherText), stores));
   }
 
   getCookieSigningKey() {
-    return this.rootKey.cookieSigningKey();
+    return this.rootKeys.cookieSigningKey();
   }
 
   async listEncryptionStrategies() {
@@ -107,34 +127,51 @@ export class KmsRootKeyService implements TKmsRootKeyService {
     return { strategies };
   }
 
+  // Rewraps the active copy of every root key that is not retired, in one transaction, so no root key is left on the
+  // strategy the fleet is leaving.
   async updateEncryptionStrategy(strategy: RootKeyEncryptionStrategy) {
     const ring = await this.readRing();
     ring.assertNoRotationInProgress();
-
-    const active = ring.requireActive();
-    if (active.strategy === strategy) return;
+    if (ring.requireActive().strategy === strategy) return;
 
     const target = this.rootKeyWrappings.for(strategy);
     target.assertSwitchTarget();
     const { currentKekLabel } = this.rootKeyWrappings;
-    active.assertWrittenWith(currentKekLabel);
+    const copies = ring.activeCopiesInUse();
+    copies.forEach((copy) => copy.assertWrittenWith(currentKekLabel));
 
     // Both can be HSM round trips, so they run before the transaction.
-    const rootKey = await this.rootKeyWrappings.unwrap(active);
-    const encryptedRootKey = await target.wrap(rootKey);
+    const rewrapped: { id: string; readAs: Buffer; encryptedRootKey: Buffer }[] = [];
+    for (const copy of copies) {
+      // eslint-disable-next-line no-await-in-loop -- one per root key, each an HSM round trip under HSM
+      const rootKey = await this.rootKeyWrappings.unwrap(copy);
+      // eslint-disable-next-line no-await-in-loop
+      const encryptedRootKey = await target.wrap(rootKey);
+      rewrapped.push({ id: copy.id, readAs: copy.encryptedRootKey, encryptedRootKey });
+    }
 
     await this.transactionRunner.run(async ({ stores }) => {
       await stores.locks.rootKey();
       const ringNow = RootKeyRing.of(await stores.rootKeyConfigStore.findAll());
       ringNow.assertNoRotationInProgress();
-      const activeNow = ringNow.requireActive();
-      activeNow.assertWrappedAs(active.encryptedRootKey);
+      const copiesNow = ringNow.activeCopiesInUse();
+      if (copiesNow.length !== rewrapped.length) {
+        throw new StateConflictError({ message: ROOT_KEYS_CHANGED });
+      }
       const history =
         strategy === RootKeyEncryptionStrategy.Software && currentKekLabel
           ? await stores.kekHistoryStore.findActiveByLabel(currentKekLabel)
           : null;
-      activeNow.rewrap(encryptedRootKey, strategy, currentKekLabel, history?.kekName ?? null);
-      await stores.rootKeyConfigStore.save(activeNow);
+      for (const copyNow of copiesNow) {
+        const change = rewrapped.find((entry) => entry.id === copyNow.id);
+        if (!change) {
+          throw new StateConflictError({ message: ROOT_KEYS_CHANGED });
+        }
+        copyNow.assertWrappedAs(change.readAs);
+        copyNow.rewrap(change.encryptedRootKey, strategy, currentKekLabel, history?.kekName ?? null);
+        // eslint-disable-next-line no-await-in-loop -- one row per root key
+        await stores.rootKeyConfigStore.save(copyNow);
+      }
     });
   }
 
@@ -176,17 +213,34 @@ export class KmsRootKeyService implements TKmsRootKeyService {
       const ring = RootKeyRing.of(await stores.rootKeyConfigStore.findAll());
       ring.assertCanStage(replaceStaged);
       ring.assertStagedNotApplied(ringBefore);
-      if (ring.staged) await stores.rootKeyConfigStore.deleteAllStaged();
+      for (const staged of ring.stagedCopies()) {
+        // eslint-disable-next-line no-await-in-loop -- one row per root key
+        await stores.rootKeyConfigStore.delete(staged.id);
+      }
 
       const key = crypto.randomBytes(32).toString("base64");
       const kek = InstanceEncryptionKey.fromRotationValue(key);
-      const row = RootKeyConfig.stage({
-        encryptedRootKey: kek.wrapRootKey(this.rootKey),
-        kekLabel: kek.label,
-        kekName: normalizedName
+      // The new env key must open every root key a pod loads, or a pod booting on it alone cannot start.
+      const rows = ring.liveVersions().map((version) => {
+        const rootKey = this.rootKeys.keyFor(version);
+        const copyOf = ring.activeCopyOf(version);
+        if (!rootKey || !copyOf) {
+          throw new StateConflictError({
+            message: `Root key version ${version} was added after this instance started, so it cannot stage an encryption key that opens it. Retry once every instance has restarted.`
+          });
+        }
+        return RootKeyConfig.stage({
+          encryptedRootKey: kek.wrapRootKey(rootKey),
+          kekLabel: kek.label,
+          kekName: normalizedName,
+          copyOf
+        });
       });
-      await stores.rootKeyConfigStore.insert(row);
-      return { row, retained: ring.retained, key, label: kek.label };
+      for (const row of rows) {
+        // eslint-disable-next-line no-await-in-loop -- one row per root key
+        await stores.rootKeyConfigStore.insert(row);
+      }
+      return { row: rows[0], retained: ring.retained, key, label: kek.label };
     });
 
     logger.info(`Encryption key rotation staged [rotationId=${result.row.id}] [label=${result.label}]`);
@@ -204,6 +258,48 @@ export class KmsRootKeyService implements TKmsRootKeyService {
           }
         : {})
     };
+  }
+
+  // Stages a new root key under the active one's strategy and KEK. Nothing encrypts with it until a booting pod
+  // promotes it, and there is no cancel once started.
+  async createRootKeyRotation(): Promise<TCreatedRootKeyRotation> {
+    const { currentKekLabel } = this.rootKeyWrappings;
+    const ringBefore = await this.readRing();
+    ringBefore.assertCanStageRootKey(currentKekLabel);
+    const { strategy } = ringBefore.requireActive();
+    const wrapping = this.rootKeyWrappings.for(strategy);
+    wrapping.assertCanBoot();
+
+    // Both can be HSM round trips, so they run before the transaction. A request refused below discards its key unused.
+    const rootKey = await wrapping.generate();
+    const encryptedRootKey = await wrapping.wrap(rootKey);
+
+    const row = await this.transactionRunner.run(async ({ stores }) => {
+      await stores.locks.rootKey();
+      const ring = RootKeyRing.of(await stores.rootKeyConfigStore.findAll());
+      ring.assertCanStageRootKey(currentKekLabel);
+      const active = ring.requireActive();
+      if (active.strategy !== strategy) throw new StateConflictError({ message: ROOT_KEY_STRATEGY_CHANGED });
+
+      const staged = RootKeyConfig.stageRootKey({
+        encryptedRootKey,
+        version: ring.nextRootKeyVersion(),
+        strategy: strategy as RootKeyEncryptionStrategy,
+        kekLabel: active.kekLabel ?? currentKekLabel,
+        kekName: active.kekName
+      });
+      await stores.rootKeyConfigStore.insert(staged);
+      return staged;
+    });
+
+    logger.info(
+      `Root key rotation started [version=${row.internalRootKeyVersion}] [rootConfigId=${row.id}] [strategy=${String(strategy)}]`
+    );
+    return { version: row.internalRootKeyVersion, createdAt: row.createdAt };
+  }
+
+  async listRootKeyGenerations(): Promise<TRootKeyGeneration[]> {
+    return (await this.readRing()).generations();
   }
 
   async updateKeyName({ label, name }: { label: string; name: string | null }): Promise<TUpdatedRotation> {
@@ -240,11 +336,17 @@ export class KmsRootKeyService implements TKmsRootKeyService {
   async deleteStagedKey({ label }: { label: string }) {
     await this.transactionRunner.run(async ({ stores }) => {
       await stores.locks.rootKey();
-      const { staged } = RootKeyRing.of(await stores.rootKeyConfigStore.findAll());
+      const ring = RootKeyRing.of(await stores.rootKeyConfigStore.findAll());
+      const { staged } = ring;
       if (!staged) throw new EntityNotFoundError({ message: "There is no staged encryption key to discard." });
       staged.assertNamed(label);
 
-      if (!(await stores.rootKeyConfigStore.delete(staged.id))) {
+      let removed = false;
+      for (const copy of ring.stagedCopies()) {
+        // eslint-disable-next-line no-await-in-loop -- one row per root key
+        removed = (await stores.rootKeyConfigStore.delete(copy.id)) || removed;
+      }
+      if (!removed) {
         throw new StateConflictError({
           message:
             "The key was applied by a running instance while this request was in flight, so it could not be discarded. There is no rollback once a rotation takes effect."
@@ -259,19 +361,29 @@ export class KmsRootKeyService implements TKmsRootKeyService {
   async deleteExpiringKey({ label, force = false }: { label: string; force?: boolean }) {
     await this.transactionRunner.run(async ({ stores }) => {
       await stores.locks.rootKey();
-      const { retained } = RootKeyRing.of(await stores.rootKeyConfigStore.findAll());
+      const ring = RootKeyRing.of(await stores.rootKeyConfigStore.findAll());
+      const { retained } = ring;
       if (!retained) throw new EntityNotFoundError({ message: "There is no previous encryption key to remove." });
       retained.assertNamed(label);
 
-      if (retained.assertRemovable(new Date(), force)) {
-        logger.warn(
-          `Removing an encryption key an instance started on at ${new Date(
-            retained.lastResolvedAt as Date
-          ).toISOString()}, forced by the caller [retainedKeyId=${retained.id}]`
-        );
+      const copies = ring.retainedWith(retained);
+      const now = new Date();
+      for (const copy of copies) {
+        if (copy.assertRemovable(now, force)) {
+          logger.warn(
+            `Removing an encryption key an instance started on at ${new Date(
+              copy.lastResolvedAt as Date
+            ).toISOString()}, forced by the caller [retainedKeyId=${copy.id}]`
+          );
+        }
       }
 
-      if (!(await removeRootKeyConfig(stores, retained))) {
+      let removed = false;
+      for (const copy of copies) {
+        // eslint-disable-next-line no-await-in-loop -- one row per root key
+        removed = (await removeRootKeyConfig(stores, copy)) || removed;
+      }
+      if (!removed) {
         throw new StateConflictError({
           message: "The previous encryption key was already removed while this request was in flight."
         });
@@ -293,10 +405,15 @@ export class KmsRootKeyService implements TKmsRootKeyService {
     if (staged?.isAbandoned(now)) {
       const removed = await this.transactionRunner.run(async ({ stores }) => {
         await stores.locks.rootKey();
-        // A pod may have promoted it, in which case it is the active key.
-        const current = await stores.rootKeyConfigStore.findById(staged.id);
-        if (!current?.isStaged) return false;
-        return stores.rootKeyConfigStore.delete(staged.id);
+        // A pod may have promoted it, in which case its copies are the active ones.
+        const ringNow = RootKeyRing.of(await stores.rootKeyConfigStore.findAll());
+        if (!ringNow.staged?.isAbandoned(new Date())) return false;
+        let deleted = false;
+        for (const copy of ringNow.stagedCopies()) {
+          // eslint-disable-next-line no-await-in-loop -- one row per root key
+          deleted = (await stores.rootKeyConfigStore.delete(copy.id)) || deleted;
+        }
+        return deleted;
       });
       if (removed) {
         logger.info(
