@@ -89,6 +89,7 @@ export const JobsTab = ({ orgId, projectId }: { orgId: string; projectId: string
   });
   const searchPending = useSearchPending(debouncedSearch, discoveries.isPlaceholderData);
   const rows = discoveries.data?.discoveries ?? [];
+  adapter.useWatchScans(projectId, rows);
   const total = discoveries.data?.totalCount ?? 0;
   useClampedPage({ page, setPage, pageSize, total: discoveries.data?.totalCount });
   const can = (action: ProjectPermissionPkiDiscoveryActions) =>

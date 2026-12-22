@@ -13,7 +13,7 @@ import {
   useTriggerPkiDiscoveryScan,
   useUpdatePkiDiscovery
 } from "./mutations";
-import { pkiDiscoveryKeys, useGetPkiDiscovery } from "./queries";
+import { pkiDiscoveryKeys } from "./queries";
 import { PkiDiscoveryScanStatus, type TListPkiDiscoveriesResponse, TPkiDiscovery } from "./types";
 
 vi.mock("@app/config/request", () => ({
@@ -21,8 +21,8 @@ vi.mock("@app/config/request", () => ({
 }));
 vi.mock("@app/components/notifications", () => ({ createNotification: vi.fn() }));
 
-const PROJECT_SCAN_REFUSAL =
-  "Another scan is already running in this project. Only one concurrent scan per project is allowed.";
+const OTHER_SCAN_REFUSAL =
+  "Another discovery job is running or waiting to start a scan. Wait for it to finish, then try again.";
 
 const refusal = (status: number, message = "refused") =>
   new AxiosError("Request failed", "ERR_BAD_REQUEST", undefined, undefined, {
@@ -41,7 +41,7 @@ const job = (id: string, extra: Partial<TPkiDiscovery> = {}) =>
     editVersion: "v1",
     lastScanStatus: PkiDiscoveryScanStatus.Completed,
     scanInFlight: false,
-    projectScanInFlight: false,
+    otherScanInFlight: false,
     ...extra
   }) as TPkiDiscovery;
 
@@ -177,40 +177,6 @@ describe("useDeletePkiDiscovery", () => {
   });
 });
 
-describe("useGetPkiDiscovery polling", () => {
-  afterEach(() => {
-    vi.useRealTimers();
-    vi.clearAllMocks();
-  });
-
-  const requestsAfterFailedPoll = async (error: AxiosError) => {
-    vi.useFakeTimers();
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    vi.mocked(apiRequest.get).mockResolvedValueOnce({ data: job("job-1") });
-    vi.mocked(apiRequest.get).mockRejectedValue(error);
-    const { hook, unmount } = await mountHook(queryClient, () =>
-      useGetPkiDiscovery({ discoveryId: "job-1" })
-    );
-    await act(() => vi.advanceTimersByTimeAsync(31_000));
-    expect(hook.current?.error).toBe(error);
-    expect(hook.current?.data?.id).toBe("job-1");
-    const failedAt = vi.mocked(apiRequest.get).mock.calls.length;
-    await act(() => vi.advanceTimersByTimeAsync(120_000));
-    const later = vi.mocked(apiRequest.get).mock.calls.length - failedAt;
-    unmount();
-    vi.mocked(apiRequest.get).mockReset();
-    return later;
-  };
-
-  it.each([404, 403])("stops once the job answers %i", async (status) => {
-    expect(await requestsAfterFailedPoll(refusal(status))).toBe(0);
-  });
-
-  it("continues after a server error", async () => {
-    expect(await requestsAfterFailedPoll(refusal(500))).toBeGreaterThan(0);
-  });
-});
-
 describe("useTriggerPkiDiscoveryScan", () => {
   afterEach(() => vi.clearAllMocks());
 
@@ -242,7 +208,7 @@ describe("useTriggerPkiDiscoveryScan", () => {
     });
     await act(async () => {
       if (settle === "queue") answer.resolve({ data: { message: "Scan queued successfully" } });
-      else answer.reject(refusal(400, PROJECT_SCAN_REFUSAL));
+      else answer.reject(refusal(400, OTHER_SCAN_REFUSAL));
       await Promise.all(clicks);
     });
     const successToasts = vi
@@ -333,7 +299,7 @@ describe("useTriggerPkiDiscoveryScan", () => {
     const unsubscribe = observer.subscribe(() => undefined);
     await vi.waitFor(() => expect(listFetches).toBe(1));
     queryClient.setQueryData(pkiDiscoveryKeys.discovery("job-1"), job("job-1"));
-    vi.mocked(apiRequest.post).mockRejectedValueOnce(refusal(400, PROJECT_SCAN_REFUSAL));
+    vi.mocked(apiRequest.post).mockRejectedValueOnce(refusal(400, OTHER_SCAN_REFUSAL));
 
     const { hook, unmount } = await mountHook(queryClient, useTriggerPkiDiscoveryScan);
     await act(async () => {
@@ -350,7 +316,7 @@ describe("useTriggerPkiDiscoveryScan", () => {
     unmount();
   });
 
-  it("shows the queued scan, and keeps polling for it, when the refetch after a queued scan fails", async () => {
+  it("shows the queued scan, and polls fast for it, when the refetch after a queued scan fails", async () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     let listFetches = 0;
     const observer = new QueryObserver(queryClient, {
@@ -364,6 +330,10 @@ describe("useTriggerPkiDiscoveryScan", () => {
     const unsubscribe = observer.subscribe(() => undefined);
     await vi.waitFor(() => expect(listFetches).toBe(1));
     queryClient.setQueryData(pkiDiscoveryKeys.discovery("job-1"), job("job-1"));
+    queryClient.setQueryData(pkiDiscoveryKeys.scanState("project-1"), {
+      inFlightDiscoveryIds: [],
+      runningDiscoveryIds: []
+    });
     vi.mocked(apiRequest.post).mockResolvedValueOnce({
       data: { message: "Scan queued successfully" }
     });
@@ -377,10 +347,10 @@ describe("useTriggerPkiDiscoveryScan", () => {
     expect(
       queryClient
         .getQueryData<TListPkiDiscoveriesResponse>(listKey)
-        ?.discoveries.map(({ id, scanInFlight, projectScanInFlight }) => [
+        ?.discoveries.map(({ id, scanInFlight, otherScanInFlight }) => [
           id,
           scanInFlight,
-          projectScanInFlight
+          otherScanInFlight
         ])
     ).toEqual([
       ["job-1", true, false],
@@ -389,6 +359,10 @@ describe("useTriggerPkiDiscoveryScan", () => {
     expect(
       queryClient.getQueryData<TPkiDiscovery>(pkiDiscoveryKeys.discovery("job-1"))?.scanInFlight
     ).toBe(true);
+    expect(queryClient.getQueryData(pkiDiscoveryKeys.scanState("project-1"))).toEqual({
+      inFlightDiscoveryIds: ["job-1"],
+      runningDiscoveryIds: []
+    });
     unsubscribe();
     unmount();
   });

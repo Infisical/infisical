@@ -1,6 +1,8 @@
+import { useRouterState } from "@tanstack/react-router";
 import { AxiosError, AxiosHeaders } from "axios";
 
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
+import { withManualScanTime } from "@app/hooks/api/pkiDiscovery/manual-scan";
 import { isPkiDiscoveryScanInFlight } from "@app/hooks/api/pkiDiscovery/polling";
 import {
   PkiCertificateFileFormat,
@@ -115,7 +117,8 @@ const discovery = (
   createdAt: hoursAgo(24 * 40),
   updatedAt: hoursAgo(6),
   editVersion: "1",
-  projectScanInFlight: false,
+  otherScanInFlight: false,
+  manualScanAvailableInSeconds: null,
   connections: connectionsFor(targetConfig.connectionIds),
   ...extra
 });
@@ -190,7 +193,7 @@ const discoveries = createFixtureStore<TPkiDiscovery[]>([
       lastScanMessage: "2 folders could not be read: /opt/vault, /etc/ssl/private",
       certificatesFound: 3,
       installationsFound: 2,
-      lastScannedAt: hoursAgo(20)
+      lastScannedAt: hoursAgo(28)
     }
   ),
   discovery(
@@ -203,7 +206,6 @@ const discoveries = createFixtureStore<TPkiDiscovery[]>([
       importStandaloneCaCertificates: false
     },
     {
-      lastScanStatus: PkiDiscoveryScanStatus.Running,
       scanIntervalDays: 1,
       certificatesFound: 1,
       installationsFound: 1,
@@ -271,6 +273,7 @@ const scan = (
       : new Date(Date.now() - startedHoursAgo * 36e5 + 41_300).toISOString(),
   status,
   targetsScannedCount: counts[0],
+  targetsFailedCount: 0,
   certificatesFoundCount: counts[1],
   installationsFoundCount: counts[2],
   installationsRemovedCount: 0,
@@ -293,7 +296,7 @@ const scans = createFixtureStore<TPkiDiscoveryScan[]>([
   scan(
     "5b0e2c41-b1",
     LINUX,
-    20,
+    28,
     PkiDiscoveryScanStatus.Completed,
     [1, 3, 2],
     "2 folders could not be read: /opt/vault, /etc/ssl/private"
@@ -306,13 +309,14 @@ const scans = createFixtureStore<TPkiDiscoveryScan[]>([
   {
     ...scan("5b0e2c41-f1", AWS_ACM, 2, PkiDiscoveryScanStatus.Completed, [9, 3, 4], ACM_SCAN_NOTE),
     scannedTargets: acmScannedTargets,
-    scannedTargetsCount: acmScannedTargets.length
+    targetsFailedCount: acmScannedTargets.filter(
+      ({ status }) => status === PkiDiscoveryScannedTargetStatus.Failed
+    ).length
   },
   {
     ...scan("5b0e2c41-f2", AWS_ACM, 2 + 168, PkiDiscoveryScanStatus.Completed, [6, 4, 6]),
     installationsRemovedCount: 2
   },
-  scan("5b0e2c41-c1", WINDOWS, 0.1, PkiDiscoveryScanStatus.Running, [0, 0, 0]),
   scan("5b0e2c41-c2", WINDOWS, 25, PkiDiscoveryScanStatus.Completed, [1, 1, 1]),
   scan(
     "5b0e2c41-d1",
@@ -499,7 +503,7 @@ const installations = createFixtureStore<TPkiInstallation[]>([
     {
       discoveryName: "linux-web-fleet",
       connection: { id: hostConnections[0].id, name: hostConnections[0].name },
-      lastSeenAt: hoursAgo(20),
+      lastSeenAt: hoursAgo(28),
       certificates: [
         cert(
           NGINX_FILE,
@@ -525,7 +529,7 @@ const installations = createFixtureStore<TPkiInstallation[]>([
       discoveryName: "linux-web-fleet",
       connection: { id: hostConnections[0].id, name: hostConnections[0].name },
       metadata: { keystoreStatus: PkiKeystoreStatus.Locked },
-      lastSeenAt: hoursAgo(20)
+      lastSeenAt: hoursAgo(28)
     }
   ),
   installation(
@@ -663,17 +667,53 @@ const announce =
     isPending: false
   });
 
-const withProjectScan = (entry: TPkiDiscovery, rows: TPkiDiscovery[]): TPkiDiscovery => ({
-  ...entry,
-  scanInFlight: isPkiDiscoveryScanInFlight(entry.lastScanStatus),
-  projectScanInFlight: rows.some(
-    (other) => other.id !== entry.id && isPkiDiscoveryScanInFlight(other.lastScanStatus)
-  )
-});
+const SCENARIOS = ["default", "scan-running"] as const;
+type Scenario = (typeof SCENARIOS)[number];
+
+const useScenario = () =>
+  useRouterState({
+    select: (state) => {
+      const value = (state.location.search as { scenario?: unknown }).scenario;
+      return SCENARIOS.find((scenario) => scenario === value) ?? "default";
+    }
+  });
+
+// While one job scans, no other can be run, so the running job is a scenario and the default always has one to run.
+const jobsIn = (scenario: Scenario, rows: TPkiDiscovery[]) =>
+  scenario === "scan-running"
+    ? rows.map((entry) =>
+        entry.id === WINDOWS ? { ...entry, lastScanStatus: PkiDiscoveryScanStatus.Running } : entry
+      )
+    : rows;
+
+const RUNNING_SCAN = scan("5b0e2c41-c1", WINDOWS, 0.1, PkiDiscoveryScanStatus.Running, [0, 0, 0]);
+
+const scansIn = (scenario: Scenario, rows: TPkiDiscoveryScan[]) =>
+  scenario === "scan-running" ? [RUNNING_SCAN, ...rows] : rows;
+
+const DEMO_SCAN_MS = 4000;
+
+const DAY_SECONDS = 24 * 60 * 60;
+
+const secondsUntilManualScan = (lastScannedAt: string | null) => {
+  if (!lastScannedAt) return null;
+  const elapsed = (Date.now() - new Date(lastScannedAt).getTime()) / 1000;
+  return elapsed < DAY_SECONDS ? Math.ceil(DAY_SECONDS - elapsed) : null;
+};
+
+const withScanState = (entry: TPkiDiscovery, rows: TPkiDiscovery[]): TPkiDiscovery =>
+  withManualScanTime({
+    ...entry,
+    scanInFlight: isPkiDiscoveryScanInFlight(entry.lastScanStatus),
+    otherScanInFlight: rows.some(
+      (other) => other.id !== entry.id && isPkiDiscoveryScanInFlight(other.lastScanStatus)
+    ),
+    manualScanAvailableInSeconds: secondsUntilManualScan(entry.lastScannedAt)
+  });
 
 const findDiscovery = (rows: TPkiDiscovery[], discoveryId: string) => {
   const found = rows.find((entry) => entry.id === discoveryId);
-  return found ? withProjectScan(found, rows) : undefined;
+  return found ? withScanState(found, rows) : undefined;
 };
 
 const listDiscoveries = (
@@ -682,7 +722,7 @@ const listDiscoveries = (
 ) => {
   const matching = rows
     .filter((entry) => matches(search, entry.name, entry.description))
-    .map((entry) => withProjectScan(entry, rows));
+    .map((entry) => withScanState(entry, rows));
   return { discoveries: page(matching, offset, limit), totalCount: matching.length };
 };
 
@@ -714,22 +754,33 @@ const requireInstallation = (installationId: string) => {
 
 export const pkiDiscoveryDemo: PkiDiscoveryAdapter = {
   useSubscription: () => ok({ pkiDiscovery: true } as SubscriptionPlan),
-  useDiscoveries: (dto) => ({
-    ...ok(listDiscoveries(discoveries.use(), dto)),
-    isFetching: false,
-    refetch: async () => ({ data: listDiscoveries(discoveries.get(), dto), error: null })
-  }),
+  useDiscoveries: (dto) => {
+    const scenario = useScenario();
+    const list = (rows: TPkiDiscovery[]) => listDiscoveries(jobsIn(scenario, rows), dto);
+    return {
+      ...ok(list(discoveries.use())),
+      isFetching: false,
+      refetch: async () => ({ data: list(discoveries.get()), error: null })
+    };
+  },
   useDiscovery: (discoveryId) => {
-    const found = findDiscovery(discoveries.use(), discoveryId);
+    const scenario = useScenario();
+    const find = (rows: TPkiDiscovery[]) => findDiscovery(jobsIn(scenario, rows), discoveryId);
+    const found = find(discoveries.use());
     return {
       ...(found ? ok(found) : missing()),
       isFetching: false,
-      refetch: async () => ({ data: findDiscovery(discoveries.get(), discoveryId), error: null })
+      refetch: async () => ({ data: find(discoveries.get()), error: null })
     };
   },
+  useLoadDiscovery: () => async (discoveryId) =>
+    withScanState(requireDiscovery(discoveryId), discoveries.get()),
   useScanHistory: ({ discoveryId, offset, limit }) => {
+    const scenario = useScenario();
     const list = (all: TPkiDiscoveryScan[]) => {
-      const rows = all.filter((entry) => entry.discoveryConfigId === discoveryId);
+      const rows = scansIn(scenario, all).filter(
+        (entry) => entry.discoveryConfigId === discoveryId
+      );
       return { scans: page(rows, offset, limit), totalCount: rows.length };
     };
     return {
@@ -738,7 +789,7 @@ export const pkiDiscoveryDemo: PkiDiscoveryAdapter = {
       refetch: async () => ({ data: list(scans.get()), error: null })
     };
   },
-  useRefreshAfterScan: () => undefined,
+  useWatchScans: () => undefined,
   useInstallations: ({ discoveryId, certificateId, offset, limit, search }) => {
     const list = (all: TPkiInstallation[]) => {
       const rows = all.filter(
@@ -815,7 +866,7 @@ export const pkiDiscoveryDemo: PkiDiscoveryAdapter = {
       discoveries.update((rows) =>
         rows.map((entry) => (entry.id === discoveryId ? updated : entry))
       );
-      return withProjectScan(updated, discoveries.get());
+      return withScanState(updated, discoveries.get());
     }
   ),
   useDeleteDiscovery: announce("Successfully deleted discovery job", ({ discoveryId }) => {
@@ -824,18 +875,39 @@ export const pkiDiscoveryDemo: PkiDiscoveryAdapter = {
     return current;
   }),
   useTriggerScan: announce("Scan triggered successfully", ({ discoveryId }) => {
-    requireDiscovery(discoveryId);
-    discoveries.update((rows) =>
-      rows.map((entry) =>
-        entry.id === discoveryId
-          ? { ...entry, lastScanStatus: PkiDiscoveryScanStatus.Pending, lastScanMessage: null }
-          : entry
-      )
+    const job = requireDiscovery(discoveryId);
+    const lastRun = scans.get().find((entry) => entry.discoveryConfigId === discoveryId);
+    const run = scan(
+      crypto.randomUUID(),
+      discoveryId,
+      0,
+      PkiDiscoveryScanStatus.Running,
+      [0, 0, 0]
     );
-    scans.update((rows) => [
-      scan(crypto.randomUUID(), discoveryId, 0, PkiDiscoveryScanStatus.Running, [0, 0, 0]),
-      ...rows
-    ]);
+    const updateJob = (change: Partial<TPkiDiscovery>) =>
+      discoveries.update((rows) =>
+        rows.map((entry) => (entry.id === discoveryId ? { ...entry, ...change } : entry))
+      );
+    updateJob({ lastScanStatus: PkiDiscoveryScanStatus.Running, lastScanMessage: null });
+    scans.update((rows) => [run, ...rows]);
+    setTimeout(() => {
+      const completedAt = new Date().toISOString();
+      updateJob({ lastScanStatus: PkiDiscoveryScanStatus.Completed, lastScannedAt: completedAt });
+      scans.update((rows) =>
+        rows.map((entry) =>
+          entry.id === run.id
+            ? {
+                ...entry,
+                status: PkiDiscoveryScanStatus.Completed,
+                completedAt,
+                targetsScannedCount: lastRun?.targetsScannedCount ?? 1,
+                certificatesFoundCount: job.certificatesFound,
+                installationsFoundCount: job.installationsFound
+              }
+            : entry
+        )
+      );
+    }, DEMO_SCAN_MS);
     return { message: "Scan triggered" };
   }),
   useUpdateInstallation: announce(

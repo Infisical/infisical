@@ -18,7 +18,7 @@ import { Loader } from "@infisical/cipher/ui/loader";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { RowLink } from "@infisical/cipher/ui/row-link";
-import { Tooltip, TooltipProvider } from "@infisical/cipher/ui/tooltip";
+import { Tooltip, TooltipProvider, TooltipText } from "@infisical/cipher/ui/tooltip";
 import { useParams } from "@tanstack/react-router";
 
 import { PageTitle } from "@app/components/PageTitle";
@@ -26,7 +26,6 @@ import {
   ProjectPermissionPkiDiscoveryActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
-import { isOwnScanInFlight, useScanPollInterval } from "@app/hooks/api/pkiDiscovery/polling";
 import {
   PkiDiscoveryScannedTargetStatus,
   PkiDiscoveryType,
@@ -154,6 +153,11 @@ const targetItems = (discovery: TPkiDiscovery) => {
 const INSTALLATIONS_REMOVED_HINT =
   "Installations no longer found in a region or namespace the scan read completely. Their certificates stay in your inventory.";
 
+// DataTable types header as a string but renders it as a node, and has no other way to explain a column.
+const INSTALLATIONS_REMOVED_HEADER = (
+  <TooltipText content={INSTALLATIONS_REMOVED_HINT}>Installations removed</TooltipText>
+) as unknown as string;
+
 const REMOVES_INSTALLATIONS = new Set([PkiDiscoveryType.Kubernetes, PkiDiscoveryType.AwsAcm]);
 
 const MAX_LISTED_REGION_PAIRS = 20;
@@ -176,10 +180,12 @@ const scannedTargetLabel = ({
 
 const ScannedTargetsCount = ({ scan }: { scan: TPkiDiscoveryScan }) => {
   const targets = scan.scannedTargets;
-  if (!targets?.length) return scan.targetsScannedCount;
-  const hidden =
-    (scan.scannedTargetsCount ?? targets.length) -
-    Math.min(targets.length, MAX_LISTED_REGION_PAIRS);
+  const total = scan.targetsScannedCount;
+  const count = scan.targetsFailedCount
+    ? `${total - scan.targetsFailedCount} of ${total}`
+    : String(total);
+  if (!targets?.length) return count;
+  const hidden = total - Math.min(targets.length, MAX_LISTED_REGION_PAIRS);
   const lines = keyedLabels(
     targets
       .slice(0, MAX_LISTED_REGION_PAIRS)
@@ -197,7 +203,7 @@ const ScannedTargetsCount = ({ scan }: { scan: TPkiDiscoveryScan }) => {
         </Stack>
       }
     >
-      <span>{scan.targetsScannedCount}</span>
+      <span>{count}</span>
     </Tooltip>
   );
 };
@@ -211,22 +217,21 @@ const formatDuration = (startedAt: string, completedAt: string) => {
 
 export const ScanRuns = ({
   discovery,
-  projectId,
-  scanPollMs
+  projectId
 }: {
   discovery: TPkiDiscovery;
   projectId: string;
-  scanPollMs: number | false;
 }) => {
   const adapter = useV4Adapter("pkiDiscovery");
   const access = useDiscoveryAccess(projectId);
   const triggerScan = adapter.useTriggerScan();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize, showPagination] = usePageSize("pkiDiscoveryScansTable", 10);
-  const scanHistory = adapter.useScanHistory(
-    { discoveryId: discovery.id, offset: (page - 1) * pageSize, limit: pageSize },
-    { refetchInterval: scanPollMs }
-  );
+  const scanHistory = adapter.useScanHistory({
+    discoveryId: discovery.id,
+    offset: (page - 1) * pageSize,
+    limit: pageSize
+  });
   const scans = scanHistory.data?.scans ?? [];
   const total = scanHistory.data?.totalCount ?? 0;
   useClampedPage({ page, setPage, pageSize, total: scanHistory.data?.totalCount });
@@ -258,7 +263,7 @@ export const ScanRuns = ({
       id: "status",
       header: "Status",
       width: 116,
-      render: (scan) => <ScanStatusBadge status={scan.status} />
+      render: (scan) => <ScanStatusBadge scan={scan} />
     },
     {
       id: "targets",
@@ -285,14 +290,10 @@ export const ScanRuns = ({
       ? [
           {
             id: "removed",
-            header: "Installations removed",
+            header: INSTALLATIONS_REMOVED_HEADER,
             width: 184,
             align: "end",
-            render: (scan) => (
-              <Tooltip content={INSTALLATIONS_REMOVED_HINT}>
-                <span>{scan.installationsRemovedCount}</span>
-              </Tooltip>
-            )
+            render: (scan) => scan.installationsRemovedCount
           } satisfies DataTableColumn<TPkiDiscoveryScan>
         ]
       : []),
@@ -372,13 +373,11 @@ export const ScanRuns = ({
 export const FoundInstallations = ({
   orgId,
   discovery,
-  projectId,
-  scanPollMs
+  projectId
 }: {
   orgId: string;
   discovery: TPkiDiscovery;
   projectId: string;
-  scanPollMs: number | false;
 }) => {
   const go = useGo();
   const [page, setPage] = useState(1);
@@ -386,10 +385,12 @@ export const FoundInstallations = ({
     "pkiDiscoveryDetailInstallationsTable",
     10
   );
-  const installations = useV4Adapter("pkiDiscovery").useInstallations(
-    { projectId, discoveryId: discovery.id, offset: (page - 1) * pageSize, limit: pageSize },
-    { refetchInterval: scanPollMs }
-  );
+  const installations = useV4Adapter("pkiDiscovery").useInstallations({
+    projectId,
+    discoveryId: discovery.id,
+    offset: (page - 1) * pageSize,
+    limit: pageSize
+  });
   const rows = installations.data?.installations ?? [];
   const total = installations.data?.totalCount ?? 0;
   useClampedPage({ page, setPage, pageSize, total: installations.data?.totalCount });
@@ -479,9 +480,7 @@ const DiscoveryDetail = ({
 }) => {
   const go = useGo();
   const access = useDiscoveryAccess(projectId);
-  const isScanRunning = isOwnScanInFlight(discovery);
-  const scanPollMs = useScanPollInterval(isScanRunning);
-  useV4Adapter("pkiDiscovery").useRefreshAfterScan(discovery.id, projectId, isScanRunning);
+  useV4Adapter("pkiDiscovery").useWatchScans(projectId, [discovery]);
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const listHref = orgHref(orgId, "/cert-manager/discovery");
@@ -578,13 +577,8 @@ const DiscoveryDetail = ({
           </Card>
         }
       >
-        <ScanRuns discovery={discovery} projectId={projectId} scanPollMs={scanPollMs} />
-        <FoundInstallations
-          orgId={orgId}
-          discovery={discovery}
-          projectId={projectId}
-          scanPollMs={scanPollMs}
-        />
+        <ScanRuns discovery={discovery} projectId={projectId} />
+        <FoundInstallations orgId={orgId} discovery={discovery} projectId={projectId} />
       </DetailLayout>
       <DiscoveryJobSheet
         open={editing}

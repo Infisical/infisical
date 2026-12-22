@@ -30,12 +30,14 @@ export type PkiDiscoveryAdapter = {
   useSubscription: (orgId: string) => V4QueryResult<SubscriptionPlan>;
   useDiscoveries: (dto: TListPkiDiscoveriesDTO) => V4RefetchableQuery<TListPkiDiscoveriesResponse>;
   useDiscovery: (discoveryId: string) => V4RefetchableQuery<TPkiDiscovery>;
-  useScanHistory: (
-    dto: TGetScanHistoryDTO,
-    options?: TPollingOptions
-  ) => V4RefetchableQuery<TGetScanHistoryResponse>;
-  /** Refreshes scan runs and installations once a running scan finishes. */
-  useRefreshAfterScan: (discoveryId: string, projectId: string, isScanRunning: boolean) => void;
+  /** Reads a job's latest saved version once; rejects when it can't be loaded. */
+  useLoadDiscovery: () => (discoveryId: string) => Promise<TPkiDiscovery>;
+  useScanHistory: (dto: TGetScanHistoryDTO) => V4RefetchableQuery<TGetScanHistoryResponse>;
+  /**
+   * Reads the shown jobs, their scan runs and their installations again when a scan starts or finishes. The only thing
+   * here that polls for scans: reading a job writes an audit event, so useDiscoveries and useDiscovery must not.
+   */
+  useWatchScans: (projectId: string, shown: TPkiDiscovery[]) => void;
   useInstallations: (
     dto: TListPkiInstallationsDTO,
     options?: TPollingOptions

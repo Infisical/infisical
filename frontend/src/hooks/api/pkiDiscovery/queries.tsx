@@ -1,9 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
-import { isAxiosError } from "axios";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { apiRequest } from "@app/config/request";
 
-import { getPkiDiscoveryListRefetchInterval, getPkiDiscoveryRefetchInterval } from "./polling";
+import { withManualScanTime } from "./manual-scan";
 import {
   TGetLatestScanDTO,
   TGetPkiDiscoveryDTO,
@@ -24,13 +23,14 @@ export const pkiDiscoveryKeys = {
   list: (projectId: string) => [...pkiDiscoveryKeys.all, "list", projectId] as const,
   listWithOpts: (filters: TListPkiDiscoveriesDTO) =>
     [...pkiDiscoveryKeys.list(filters.projectId), filters] as const,
-  discovery: (discoveryId: string) => [...pkiDiscoveryKeys.all, "detail", discoveryId] as const,
-  latestScan: (discoveryId: string) =>
-    [...pkiDiscoveryKeys.all, "latestScan", discoveryId] as const,
-  scanHistoryByDiscovery: (discoveryId: string) =>
-    [...pkiDiscoveryKeys.all, "scanHistory", discoveryId] as const,
+  details: () => [...pkiDiscoveryKeys.all, "detail"] as const,
+  discovery: (discoveryId: string) => [...pkiDiscoveryKeys.details(), discoveryId] as const,
+  scanState: (projectId: string) => [...pkiDiscoveryKeys.all, "scanState", projectId] as const,
+  latestScans: () => [...pkiDiscoveryKeys.all, "latestScan"] as const,
+  latestScan: (discoveryId: string) => [...pkiDiscoveryKeys.latestScans(), discoveryId] as const,
+  scanHistories: () => [...pkiDiscoveryKeys.all, "scanHistory"] as const,
   scanHistory: (filters: TGetScanHistoryDTO) =>
-    [...pkiDiscoveryKeys.scanHistoryByDiscovery(filters.discoveryId), filters] as const
+    [...pkiDiscoveryKeys.scanHistories(), filters.discoveryId, filters] as const
 };
 
 export const pkiInstallationKeys = {
@@ -64,31 +64,37 @@ export const useListPkiDiscoveries = ({
       const { data } = await apiRequest.get<TListPkiDiscoveriesResponse>(
         `/api/v1/cert-manager/discovery-jobs?${params.toString()}`
       );
-      return data;
+      return { ...data, discoveries: data.discoveries.map((job) => withManualScanTime(job)) };
     },
     enabled: Boolean(projectId),
-    placeholderData: (previousData) => previousData,
-    refetchInterval: (query) => getPkiDiscoveryListRefetchInterval(query.state.data, query)
+    placeholderData: (previousData) => previousData
   });
 };
 
-// The job was deleted, or this user can no longer see it, so polling can't bring it back.
-const isJobMissing = (error: unknown) =>
-  isAxiosError(error) && (error.response?.status === 404 || error.response?.status === 403);
+const fetchPkiDiscovery = async (discoveryId: string) => {
+  const { data } = await apiRequest.get<TPkiDiscovery>(
+    `/api/v1/cert-manager/discovery-jobs/${discoveryId}`
+  );
+  return withManualScanTime(data);
+};
 
 export const useGetPkiDiscovery = ({ discoveryId }: TGetPkiDiscoveryDTO) => {
   return useQuery({
     queryKey: pkiDiscoveryKeys.discovery(discoveryId),
-    queryFn: async () => {
-      const { data } = await apiRequest.get<TPkiDiscovery>(
-        `/api/v1/cert-manager/discovery-jobs/${discoveryId}`
-      );
-      return data;
-    },
-    enabled: Boolean(discoveryId),
-    refetchInterval: (query) =>
-      !isJobMissing(query.state.error) && getPkiDiscoveryRefetchInterval(query.state.data, query)
+    queryFn: () => fetchPkiDiscovery(discoveryId),
+    enabled: Boolean(discoveryId)
   });
+};
+
+/** Reads the job's latest saved version once, without following it afterwards. */
+export const useLoadPkiDiscovery = () => {
+  const queryClient = useQueryClient();
+  return (discoveryId: string) =>
+    queryClient.fetchQuery({
+      queryKey: pkiDiscoveryKeys.discovery(discoveryId),
+      queryFn: () => fetchPkiDiscovery(discoveryId),
+      staleTime: 0
+    });
 };
 
 export const useGetLatestScan = ({ discoveryId }: TGetLatestScanDTO) => {
@@ -104,10 +110,7 @@ export const useGetLatestScan = ({ discoveryId }: TGetLatestScanDTO) => {
   });
 };
 
-export const useGetScanHistory = (
-  { discoveryId, offset = 0, limit = 25 }: TGetScanHistoryDTO,
-  options?: TPollingOptions
-) => {
+export const useGetScanHistory = ({ discoveryId, offset = 0, limit = 25 }: TGetScanHistoryDTO) => {
   return useQuery({
     queryKey: pkiDiscoveryKeys.scanHistory({ discoveryId, offset, limit }),
     queryFn: async () => {
@@ -121,8 +124,7 @@ export const useGetScanHistory = (
       return data;
     },
     enabled: Boolean(discoveryId),
-    placeholderData: (previousData) => previousData,
-    refetchInterval: options?.refetchInterval
+    placeholderData: (previousData) => previousData
   });
 };
 

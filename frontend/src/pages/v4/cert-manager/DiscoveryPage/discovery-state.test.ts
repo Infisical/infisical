@@ -3,17 +3,15 @@ import { describe, expect, it } from "vitest";
 import { PkiDiscoveryScanStatus } from "@app/hooks/api/pkiDiscovery/types";
 
 import { discoveryStatus } from "./discovery-state";
-import { runScanBlockedReason } from "./scan-cooldown";
 
 const job = (
   isActive: boolean,
   lastScanStatus: PkiDiscoveryScanStatus | null,
-  extra: { scanInFlight?: boolean; lastScannedAt?: string | null } = {}
+  extra: { scanInFlight?: boolean } = {}
 ) => ({
   isActive,
   lastScanStatus,
   lastScanMessage: null,
-  lastScannedAt: null,
   ...extra
 });
 
@@ -41,22 +39,17 @@ describe("discoveryStatus", () => {
     ).toBe("Running");
   });
 
-  it("shows an error, not Running or Pending, when the server no longer counts the scan as in flight", () => {
-    [PkiDiscoveryScanStatus.Pending, PkiDiscoveryScanStatus.Running].forEach((status) => {
-      const lost = { scanInFlight: false, lastScannedAt: "2026-12-01T10:00:00Z" };
-      expect(discoveryStatus(job(true, status, lost))).toEqual({
-        tone: "bad",
-        label: "Error",
-        reason: "The last scan stopped before it finished"
-      });
-      expect(discoveryStatus(job(false, status, lost)).label).toBe("Paused");
-      expect(
-        runScanBlockedReason(
-          { ...job(true, status, lost), projectScanInFlight: false },
-          { isStarting: false }
-        )
-      ).toBe(undefined);
+  it("shows the server's reason for a failed scan, such as one that was lost", () => {
+    const lost = {
+      ...job(true, PkiDiscoveryScanStatus.Failed, { scanInFlight: false }),
+      lastScanMessage: "The last scan stopped before it finished"
+    };
+    expect(discoveryStatus(lost)).toEqual({
+      tone: "bad",
+      label: "Error",
+      reason: "The last scan stopped before it finished"
     });
+    expect(discoveryStatus({ ...lost, isActive: false }).label).toBe("Paused");
   });
 
   it("shows the last scan of an active job", () => {

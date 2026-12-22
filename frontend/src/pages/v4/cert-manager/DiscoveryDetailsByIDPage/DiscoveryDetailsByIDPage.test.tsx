@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   PkiCloudLocationKind,
+  PkiDiscoveryScanStatus,
   PkiDiscoveryType,
   PkiInstallationLocationType,
   type TPkiDiscovery
@@ -51,7 +52,8 @@ vi.mock("../../data/adapters", () => ({
       isFetching: false,
       refetch: vi.fn()
     }),
-    useRefreshAfterScan: () => undefined,
+    useWatchScans: () => undefined,
+    useLoadDiscovery: () => vi.fn(),
     useGateways: () => ({ data: [], isPending: false, error: null }),
     useHostConnections: () => ({ connections: [], isPending: false, error: null }),
     useCreateDiscovery: () => ({ mutateAsync: vi.fn() }),
@@ -158,7 +160,7 @@ const clickTryAgain = () => {
 
 it("shows a failed scan history load with its message and retries it", () => {
   queries.scanHistory.error = serverError("Scan history is unavailable");
-  render(<ScanRuns discovery={discovery} projectId="project-1" scanPollMs={false} />);
+  render(<ScanRuns discovery={discovery} projectId="project-1" />);
   expect(host.textContent).toContain("Couldn't load scan runs");
   expect(host.textContent).toContain("Scan history is unavailable");
   expect(host.textContent).not.toContain("No scans yet");
@@ -168,14 +170,7 @@ it("shows a failed scan history load with its message and retries it", () => {
 
 it("shows a failed installations load with its message and retries it", () => {
   queries.installations.error = serverError("Installations are unavailable");
-  render(
-    <FoundInstallations
-      orgId="org-1"
-      discovery={discovery}
-      projectId="project-1"
-      scanPollMs={false}
-    />
-  );
+  render(<FoundInstallations orgId="org-1" discovery={discovery} projectId="project-1" />);
   expect(host.textContent).toContain("Couldn't load installations");
   expect(host.textContent).toContain("Installations are unavailable");
   expect(host.textContent).not.toContain("No installations found");
@@ -189,6 +184,80 @@ const nameColumnAt1440 = () =>
   [...host.querySelectorAll<HTMLElement>("thead th")]
     .slice(1)
     .reduce((sum, head) => sum + parseFloat(head.style.width || "0"), 0);
+
+describe("a scan run", () => {
+  const showRun = (run: object) => {
+    queries.total = 1;
+    queries.rows = [
+      {
+        id: "scan-1",
+        startedAt: "2026-12-18T11:43:00.000Z",
+        completedAt: "2026-12-18T11:44:00.000Z",
+        status: PkiDiscoveryScanStatus.Completed,
+        targetsScannedCount: 3,
+        targetsFailedCount: 0,
+        certificatesFoundCount: 4,
+        installationsFoundCount: 5,
+        installationsRemovedCount: 6,
+        errorMessage: null,
+        ...run
+      }
+    ];
+    render(<ScanRuns discovery={discovery} projectId="project-1" />);
+    return [...host.querySelectorAll<HTMLElement>("tbody tr:first-child > *")];
+  };
+  const tooltipOf = async (element?: Element | null) => {
+    expect(element, "Missing the element to hover").toBeTruthy();
+    React.act(() => {
+      element!.dispatchEvent(new MouseEvent("pointermove", { bubbles: true }));
+    });
+    await vi.waitFor(() => expect(document.querySelector("[role=tooltip]")).not.toBeNull());
+    return document.querySelector("[role=tooltip]")!.textContent;
+  };
+
+  it("counts only the regions that could be read, out of all of them", () => {
+    expect(showRun({ targetsFailedCount: 1 })[2].textContent).toBe("2 of 3");
+    expect(showRun({ targetsFailedCount: 3 })[2].textContent).toBe("0 of 3");
+    expect(showRun({ targetsFailedCount: 0 })[2].textContent).toBe("3");
+    expect(showRun({ targetsFailedCount: undefined })[2].textContent).toBe("3");
+  });
+
+  it("says how many regions the list leaves out, from the total", async () => {
+    const target = {
+      connectionName: "aws-prod",
+      accountId: "123456789012",
+      region: "us-east-1",
+      status: "failed"
+    };
+    const cells = showRun({
+      targetsScannedCount: 60,
+      targetsFailedCount: 50,
+      scannedTargets: Array.from({ length: 50 }, () => target)
+    });
+    expect(cells[2].textContent).toBe("10 of 60");
+    expect(await tooltipOf(cells[2].querySelector("span"))).toContain("and 40 more");
+  });
+
+  it("explains Installations removed on the column's header", async () => {
+    showRun({});
+    const header = host.querySelector('thead th[data-column="removed"]');
+    expect(header?.textContent).toBe("Installations removed");
+    expect(await tooltipOf(header?.querySelector("[tabindex='0']"))).toContain(
+      "Installations no longer found in a region or namespace the scan read completely."
+    );
+  });
+
+  it("gives its message on the status, which is on screen at 1440px when the Message column isn't", async () => {
+    const cells = showRun({ errorMessage: "Skipped eu-west-1" });
+    const left = [...host.querySelectorAll<HTMLElement>("thead th")]
+      .slice(0, 2)
+      .reduce((sum, head) => sum + parseFloat(head.style.width || "0"), 0);
+    expect(left).toBeLessThan(710);
+    expect(await tooltipOf(cells[1].querySelector("[data-slot=badge]"))).toContain(
+      "Skipped eu-west-1"
+    );
+  });
+});
 
 describe("the installations a job found", () => {
   const headers = () => [...host.querySelectorAll("thead th")].map((head) => head.textContent);
@@ -207,7 +276,6 @@ describe("the installations a job found", () => {
         orgId="org-1"
         discovery={{ ...discovery, discoveryType }}
         projectId="project-1"
-        scanPollMs={false}
       />
     );
   };
@@ -261,14 +329,9 @@ describe("the installations a job found", () => {
 });
 
 const tables = {
-  "scan runs": () => <ScanRuns discovery={discovery} projectId="project-1" scanPollMs={false} />,
+  "scan runs": () => <ScanRuns discovery={discovery} projectId="project-1" />,
   "found installations": () => (
-    <FoundInstallations
-      orgId="org-1"
-      discovery={discovery}
-      projectId="project-1"
-      scanPollMs={false}
-    />
+    <FoundInstallations orgId="org-1" discovery={discovery} projectId="project-1" />
   )
 };
 

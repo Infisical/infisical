@@ -32,7 +32,7 @@ vi.mock("../../data/adapters", () => ({
     useHostConnections: () => ({ connections: state.connections, isPending: false, error: null }),
     useCreateDiscovery: () => ({ mutateAsync: vi.fn() }),
     useUpdateDiscovery: () => ({ mutateAsync: vi.fn() }),
-    useDiscovery: () => ({ refetch: vi.fn() })
+    useLoadDiscovery: () => vi.fn()
   })
 }));
 

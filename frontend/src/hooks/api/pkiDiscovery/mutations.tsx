@@ -6,6 +6,7 @@ import { createNotification } from "@app/components/notifications";
 import { apiRequest } from "@app/config/request";
 
 import { gatewayPoolsQueryKeys } from "../gateway-pools/queries";
+import { withManualScanTime } from "./manual-scan";
 import { pkiDiscoveryKeys, pkiInstallationKeys } from "./queries";
 import {
   TCreatePkiDiscoveryDTO,
@@ -13,6 +14,7 @@ import {
   TDeletePkiInstallationDTO,
   TListPkiDiscoveriesResponse,
   TPkiDiscovery,
+  TPkiDiscoveryScanState,
   TPkiInstallation,
   TTriggerPkiDiscoveryScanDTO,
   TTriggerPkiDiscoveryScanResponse,
@@ -83,7 +85,7 @@ export const useUpdatePkiDiscovery = () => {
         `/api/v1/cert-manager/discovery-jobs/${discoveryId}`,
         body
       );
-      return data;
+      return withManualScanTime(data);
     },
     // The response carries the new editVersion, so an Edit reopened before the refetch lands doesn't send the old one.
     // Pods of the previous release leave out connections. Caching their editVersion would let that Edit save the old
@@ -157,26 +159,30 @@ export const useTriggerPkiDiscoveryScan = () => {
       return data;
     },
     // The queued scan is written into the cache first, so a refetch that fails or reads a lagging replica still
-    // shows it and keeps polling. Returning the refetches keeps the mutation pending until they land, so Run scan
+    // shows it, and the scan-state poll follows it at once. Its runs and installations are read again when that poll
+    // sees the scan change. Returning the refetches keeps the mutation pending until they land, so Run scan
     // can't be clicked again in between and refused for the scan this click just queued.
     onSuccess: (_, { discoveryId, projectId }) => {
       updateCachedDiscoveries(queryClient, { discoveryId, projectId }, (discovery) =>
         discovery.id === discoveryId
           ? { ...discovery, scanInFlight: true }
-          : { ...discovery, projectScanInFlight: true }
+          : { ...discovery, otherScanInFlight: true }
       );
-      queryClient.invalidateQueries({ queryKey: pkiDiscoveryKeys.latestScan(discoveryId) });
-      queryClient.invalidateQueries({
-        queryKey: pkiDiscoveryKeys.scanHistoryByDiscovery(discoveryId)
-      });
-      queryClient.invalidateQueries({ queryKey: pkiInstallationKeys.list(projectId) });
+      queryClient.setQueryData<TPkiDiscoveryScanState>(
+        pkiDiscoveryKeys.scanState(projectId),
+        (old) =>
+          old && {
+            ...old,
+            inFlightDiscoveryIds: [...new Set([...old.inFlightDiscoveryIds, discoveryId])]
+          }
+      );
       createNotification({
         text: "Scan triggered successfully",
         type: "success"
       });
       return refetchDiscovery(queryClient, { discoveryId, projectId });
     },
-    // A refusal means the cached state was wrong (another scan started, or the server's cooldown clock is ahead), so
+    // A refusal means the cached state was wrong (another scan started, or completed on another screen), so
     // refetch before the error reaches the button, which then shows the server's reason.
     onError: (_, variables) => refetchDiscovery(queryClient, variables)
   });

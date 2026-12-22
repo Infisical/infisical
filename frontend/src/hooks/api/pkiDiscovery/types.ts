@@ -127,10 +127,14 @@ export type TPkiDiscovery = {
   updatedAt: string;
   /** Changes only when an editable field changes, so a scan running never makes an open edit stale. */
   editVersion: string;
-  /** Whether another job in the project holds the project's scan, which refuses a manual scan of this one. */
-  projectScanInFlight: boolean;
+  /** Another discovery job's scan is Pending or Running, which refuses a manual scan of this one. */
+  otherScanInFlight: boolean;
   /** This job's own scan is Pending or Running, read from the primary. Pods of the previous release don't send it. */
   scanInFlight?: boolean;
+  /** Seconds until the server accepts a manual scan, or null when there's no wait. */
+  manualScanAvailableInSeconds: number | null;
+  /** manualScanAvailableInSeconds as a time on this browser's clock. Set when the response arrives, never sent. */
+  manualScanAvailableAt?: number | null;
   linkedInstallationsCount?: number;
   /** On list, get and update responses. Pods of the previous release leave it out of the update response. */
   connections?: { id: string; name: string }[];
@@ -220,17 +224,26 @@ export type TPkiDiscoveryScan = {
   startedAt: string;
   completedAt: string | null;
   status: PkiDiscoveryScanStatus;
+  /** Every target of the scan, including the ones that couldn't be read. */
   targetsScannedCount: number;
+  /** AWS regions or host connections that couldn't be read. Pods of the previous release don't send it. */
+  targetsFailedCount?: number;
   certificatesFoundCount: number;
   installationsFoundCount: number;
   installationsRemovedCount: number;
   errorMessage: string | null;
   // Null for scan types that don't record their targets, and for scans from before targets were recorded.
-  // At most 50 of the scan's targets, failed and partial ones first; scannedTargetsCount is the total.
+  // At most 50 of the scan's targets, failed and partial ones first; targetsScannedCount is the total.
   scannedTargets?: TPkiDiscoveryScannedTarget[] | null;
-  scannedTargetsCount?: number | null;
   createdAt: string;
   updatedAt: string;
+};
+
+export type TPkiDiscoveryScanState = {
+  /** Jobs whose scan is Pending or Running. */
+  inFlightDiscoveryIds: string[];
+  /** The ones among them whose scan is Running. */
+  runningDiscoveryIds: string[];
 };
 
 // Request/Response types

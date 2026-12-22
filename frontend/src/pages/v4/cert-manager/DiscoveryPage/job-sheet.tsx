@@ -705,35 +705,29 @@ const JobSheet = ({
   const update = adapter.useUpdateDiscovery();
   const isEdit = Boolean(discovery);
   const [type, setType] = useState<PkiDiscoveryType | undefined>(discovery?.discoveryType);
-  const [initial, setInitial] = useState<JobDraft | undefined>(() =>
+  const [draft, setDraft] = useState<JobDraft | undefined>(() =>
     discovery ? jobDraft(discovery.discoveryType, discovery) : undefined
   );
-  const [draft, setDraft] = useState<JobDraft | undefined>(initial);
   const [errors, setErrors] = useState<JobErrors>({});
   const [step, setStep] = useState(0);
-  const dirty =
-    (!isEdit && step > 0) || (draft ? JSON.stringify(draft) !== JSON.stringify(initial) : false);
-  const { requestDiscard, discardDialogProps } = useDiscardChangesGuard({
-    isDirty: dirty,
-    onDiscard: onClose
-  });
-  const latest = adapter.useDiscovery(discovery?.id ?? "");
-  const saveEdit = useSaveEdit({
+  const loadDiscovery = adapter.useLoadDiscovery();
+  const { savedJob, save: saveEdit } = useSaveEdit({
     job: discovery,
-    reload: async () => {
-      const result = await latest.refetch();
-      return result.error ? undefined : result.data;
-    },
+    reload: async () => (discovery ? loadDiscovery(discovery.id) : undefined),
     onReloaded: (job) => {
-      const saved = jobDraft(job.discoveryType, job);
-      setInitial(saved);
-      setDraft(saved);
+      setDraft(jobDraft(job.discoveryType, job));
       setErrors({});
     },
     send: async (expectedEditVersion) => {
       if (!draft || !discovery) return;
       await update.mutateAsync({ ...updateJobDto(draft, discovery.id), expectedEditVersion });
     }
+  });
+  const initial = draft ? jobDraft(draft.discoveryType, savedJob) : undefined;
+  const dirty = (!isEdit && step > 0) || JSON.stringify(draft) !== JSON.stringify(initial);
+  const { requestDiscard, discardDialogProps } = useDiscardChangesGuard({
+    isDirty: dirty,
+    onDiscard: onClose
   });
 
   const set: StepProps["set"] = (key, value) => {
@@ -844,8 +838,8 @@ const JobSheet = ({
         {
           title: "Regions",
           aside: stepAside(
-            "Every issued, expired, inactive or revoked ACM certificate is imported, up to 5,000 per region, with the load balancers, CloudFront distributions and other resources that use it. A FIPS instance skips regions where ACM has no FIPS endpoint.",
-            "Certificates revoked in ACM show as Revoked. Certificates issued by Infisical keep Infisical's own status.",
+            "Every issued, expired, inactive or revoked ACM certificate is imported unless AWS no longer returns it, up to 20,000 per region, with the load balancers, CloudFront distributions and other resources that use it. A FIPS instance skips regions where ACM has no FIPS endpoint.",
+            "Certificates that discovery added show as Revoked if they're revoked in ACM. Certificates issued by Infisical or imported by someone keep their own status.",
             "A region a connection can't read is skipped and listed in the scan. After a complete read of a region, installations no longer in AWS are removed. Their certificates stay in your inventory."
           ),
           validate: check("regions"),
@@ -893,9 +887,7 @@ const JobSheet = ({
   const pickType = (next: PkiDiscoveryType) => {
     setType(next);
     if (draft?.discoveryType === next) return;
-    const fresh = jobDraft(next);
-    setInitial(fresh);
-    setDraft(fresh);
+    setDraft(jobDraft(next));
     setErrors({});
   };
 
@@ -956,8 +948,8 @@ const JobSheet = ({
   if (isEdit) completeLabel = "Save changes";
   else if (type) completeLabel = "Create job";
 
-  const title = discovery
-    ? `Edit ${discovery.name}`
+  const title = savedJob
+    ? `Edit ${savedJob.name}`
     : `New ${type ? `${PKI_DISCOVERY_TYPE_MAP[type].name} ` : ""}discovery job`;
 
   const stepClose = useMultiStepClose();

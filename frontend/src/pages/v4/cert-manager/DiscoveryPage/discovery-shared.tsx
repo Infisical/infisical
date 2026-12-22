@@ -45,6 +45,7 @@ import {
   PkiInstallationLocationType,
   PkiKeystoreStatus,
   type TPkiDiscovery,
+  type TPkiDiscoveryScan,
   type TPkiInstallation
 } from "@app/hooks/api/pkiDiscovery/types";
 
@@ -212,7 +213,12 @@ export const DiscoveryStatusBadge = ({
   );
 };
 
-export const ScanStatusBadge = ({ status }: { status: PkiDiscoveryScanStatus }) => {
+/** The message is on the badge too, because the table's Message column is off screen on a laptop. */
+export const ScanStatusBadge = ({
+  scan: { status, errorMessage }
+}: {
+  scan: Pick<TPkiDiscoveryScan, "status" | "errorMessage">;
+}) => {
   const meta = {
     [PkiDiscoveryScanStatus.Running]: { tone: "info", label: "Running" },
     [PkiDiscoveryScanStatus.Pending]: { tone: "info", label: "Pending" },
@@ -221,7 +227,7 @@ export const ScanStatusBadge = ({ status }: { status: PkiDiscoveryScanStatus }) 
   } as const;
   const entry = meta[status];
   return (
-    <Badge tone={entry?.tone ?? "outline"} dot>
+    <Badge reason={errorMessage ?? undefined} tone={entry?.tone ?? "outline"} dot>
       {entry?.label ?? status}
     </Badge>
   );

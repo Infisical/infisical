@@ -22,6 +22,7 @@ vi.mock("../../data/adapters", () => ({
   useV4Adapter: () => ({
     useSubscription: () => state.subscription,
     useTriggerScan: () => ({ isPending: false, mutateAsync: vi.fn() }),
+    useWatchScans: () => undefined,
     useDiscoveries: ({ offset }: { offset: number }) => {
       state.offsets.push(offset);
       return { ...state.jobs, isPending: false, isFetching: false, refetch: vi.fn() };

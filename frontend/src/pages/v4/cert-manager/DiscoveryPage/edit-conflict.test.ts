@@ -25,9 +25,13 @@ const refusal = (status: number, message: string, error?: string) =>
 const mountSheet = (loaded: Job, reload: () => Promise<Job | undefined>) => {
   const sent: { expectedEditVersion: string | undefined; description: string }[] = [];
   const responses: (Error | undefined)[] = [];
-  const state = { draft: loaded.description, save: async () => undefined as unknown };
+  const state = {
+    draft: loaded.description,
+    saved: undefined as string | undefined,
+    save: async () => undefined as unknown
+  };
   const Sheet = () => {
-    state.save = useSaveEdit({
+    const edit = useSaveEdit({
       job: loaded,
       reload,
       onReloaded: (latest) => {
@@ -39,6 +43,8 @@ const mountSheet = (loaded: Job, reload: () => Promise<Job | undefined>) => {
         if (response) throw response;
       }
     });
+    state.save = edit.save;
+    state.saved = edit.savedJob?.description;
     return null;
   };
   const root = createRoot(document.createElement("div"));
@@ -82,6 +88,7 @@ describe("useSaveEdit", () => {
     expect(isAxiosError(error) && error.response?.data?.message).toBe(STALE);
     expect(reload).toHaveBeenCalledTimes(1);
     expect(sheet.state.draft).toBe("theirs");
+    expect(sheet.state.saved).toBe("theirs");
 
     expect(await sheet.save()).toBeUndefined();
     expect(sheet.sent).toEqual([
