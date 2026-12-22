@@ -1,14 +1,8 @@
-import { AccessScope } from "@app/db/schemas";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import type { TInstanceOrganizationService } from "@app/domains/platform/instance-management/ce/module";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { TOrgUserMembershipService } from "@app/domains/platform/organizations/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
-import { ActorType } from "@app/lib/auth/actor-types";
-import { TPrincipal } from "@app/lib/auth/principal";
-import { BadRequestError, NotFoundError } from "@app/lib/errors";
-import { TMembershipUserDALFactory } from "@app/services/membership-user/membership-user-dal";
-import { TMembershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
 import { TProjectAccessRevokeServiceFactory } from "@app/services/membership/project-access-revoke-service";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { deleteOrgMembershipsFn } from "@app/services/org/org-fns";
@@ -19,8 +13,6 @@ type TInstanceOrganizationServiceFactoryDep = {
   instanceOrganizationService: TInstanceOrganizationService;
   orgService: Pick<TOrgServiceFactory, "createOrganization">;
   orgDAL: TOrgDALFactory;
-  membershipUserDAL: Pick<TMembershipUserDALFactory, "findOne">;
-  membershipRoleDAL: Pick<TMembershipRoleDALFactory, "findOne">;
   userAliasDAL: Pick<TUserAliasDALFactory, "delete">;
   orgUserMembershipService: Pick<TOrgUserMembershipService, "within">;
   projectAccessRevokeService: Pick<TProjectAccessRevokeServiceFactory, "revokeActorsInOrgs">;
@@ -36,8 +28,6 @@ export const instanceOrganizationServiceFactory = ({
   instanceOrganizationService,
   orgService,
   orgDAL,
-  membershipUserDAL,
-  membershipRoleDAL,
   userAliasDAL,
   orgUserMembershipService,
   projectAccessRevokeService,
@@ -72,33 +62,17 @@ export const instanceOrganizationServiceFactory = ({
   const removeMember = async ({
     organizationId,
     membershipId,
-    actor
+    removedByUserId
   }: {
     organizationId: string;
     membershipId: string;
-    actor: TPrincipal;
+    removedByUserId?: string;
   }) => {
-    const removedByUserId = actor.type === ActorType.USER ? actor.id : undefined;
-    if (removedByUserId) {
-      const orgMembership = await membershipUserDAL.findOne({
-        scope: AccessScope.Organization,
-        id: membershipId,
-        scopeOrgId: organizationId
-      });
-      if (!orgMembership) {
-        throw new NotFoundError({ name: "Organization Membership", message: "Organization membership not found" });
-      }
-      if (orgMembership.actorUserId === removedByUserId) {
-        throw new BadRequestError({
-          message: "You cannot remove yourself from the organization from the instance management panel."
-        });
-      }
-    }
-
-    const membershipRole = await membershipRoleDAL.findOne({ membershipId });
-    if (!membershipRole) {
-      throw new NotFoundError({ name: "Membership Role", message: "Membership role not found" });
-    }
+    const { role } = await instanceOrganizationService.authorizeMemberRemoval({
+      organizationId,
+      membershipId,
+      removedByUserId
+    });
     const [organizationMembership] = await deleteOrgMembershipsFn({
       orgMembershipIds: [membershipId],
       orgId: organizationId,
@@ -113,7 +87,7 @@ export const instanceOrganizationServiceFactory = ({
 
     usageMeteringService.emit(organizationId, Meter.SecretIdentities);
     usageMeteringService.emit(organizationId, Meter.PamIdentities);
-    return { ...organizationMembership, role: membershipRole.role, orgId: organizationId };
+    return { ...organizationMembership, role, orgId: organizationId };
   };
 
   return { createOrganization, removeMember };

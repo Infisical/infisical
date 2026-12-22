@@ -234,6 +234,73 @@ describe("InstanceOrganizationService.listOrganizationMembers", () => {
   });
 });
 
+describe("InstanceOrganizationService.authorizeMemberRemoval", () => {
+  test("should return the role of another user's membership", async () => {
+    // Setup
+    const { service, org, addMember, memberOf, userStore } = arrange();
+    const admin = userStore.add({ username: "root@example.com", superAdmin: true });
+    const ada = await addMember(org.id, { username: "ada@example.com" }, { role: OrgMembershipRole.Admin });
+    const membershipId = (await memberOf(org.id, ada.id))!.id;
+
+    // Action
+    const asUser = await service.authorizeMemberRemoval({
+      organizationId: org.id,
+      membershipId,
+      removedByUserId: admin.id
+    });
+    const asIdentity = await service.authorizeMemberRemoval({ organizationId: org.id, membershipId });
+
+    // Assert
+    expect(asUser).toEqual({ role: OrgMembershipRole.Admin });
+    expect(asIdentity).toEqual({ role: OrgMembershipRole.Admin });
+  });
+
+  test("should refuse an admin removing their own membership", async () => {
+    // Setup
+    const { service, org, addMember, memberOf } = arrange();
+    const admin = await addMember(org.id, { username: "root@example.com", superAdmin: true });
+    const membershipId = (await memberOf(org.id, admin.id))!.id;
+
+    // Action
+    const result = service.authorizeMemberRemoval({ organizationId: org.id, membershipId, removedByUserId: admin.id });
+
+    // Assert
+    await expect(result).rejects.toThrow(RuleViolationError);
+    await expect(result).rejects.toThrow(
+      "You cannot remove yourself from the organization from the instance management panel."
+    );
+  });
+
+  test("should not find a membership that is missing or belongs to another org", async () => {
+    // Setup
+    const { service, org, addOrg, addMember, memberOf } = arrange();
+    const beta = addOrg("Beta");
+    const eve = await addMember(beta.id, { username: "eve@example.com" });
+    const elsewhere = (await memberOf(beta.id, eve.id))!.id;
+
+    // Action
+    const missing = service.authorizeMemberRemoval({
+      organizationId: org.id,
+      membershipId: randomUUID(),
+      removedByUserId: randomUUID()
+    });
+    const otherOrg = service.authorizeMemberRemoval({
+      organizationId: org.id,
+      membershipId: elsewhere,
+      removedByUserId: randomUUID()
+    });
+    const asIdentity = service.authorizeMemberRemoval({ organizationId: org.id, membershipId: randomUUID() });
+
+    // Assert
+    await expect(missing).rejects.toMatchObject({
+      name: "Organization Membership",
+      message: "Organization membership not found"
+    });
+    await expect(otherOrg).rejects.toBeInstanceOf(EntityNotFoundError);
+    await expect(asIdentity).rejects.toMatchObject({ name: "Membership Role", message: "Membership role not found" });
+  });
+});
+
 describe("InstanceOrganizationService.authorizeCreate", () => {
   test("should return the admins to invite, each address once", async () => {
     // Setup

@@ -1,18 +1,112 @@
 import { z } from "zod";
 
-import { OrgMembershipsSchema, OrgMembershipStatus } from "@app/db/schemas";
+import { OrganizationsSchema, OrgMembershipsSchema, OrgMembershipStatus } from "@app/db/schemas";
+import { PostHogEventTypes } from "@app/domains/lib/telemetry";
 import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
+import { GenericResourceNameSchema } from "@app/server/lib/schemas";
 import { verifyInstanceAdmin } from "@app/server/plugins/auth/superAdmin";
 
 import { TInstanceOrganizationRouterDeps } from "./types";
 
-// Mounted at /api/v1/admin. The legacy admin router still has the org routes that run legacy flows (create, delete,
-// remove member).
+// Mounted at /api/v1/admin. Create, delete and remove member still run legacy flows, through organizationFlows.
 export const registerInstanceOrganizationRouter = async (
   server: FastifyZodProvider,
-  { instanceOrganizationService, invitationResends }: TInstanceOrganizationRouterDeps
+  { instanceOrganizationService, invitationResends, organizationFlows, telemetry }: TInstanceOrganizationRouterDeps
 ) => {
+  server.route({
+    method: "POST",
+    url: "/organization-management/organizations",
+    config: {
+      rateLimit: writeLimit
+    },
+    schema: {
+      operationId: "createAdminOrganization",
+      body: z.object({
+        name: GenericResourceNameSchema,
+        inviteAdminEmails: z.string().email().array().min(1)
+      }),
+      response: {
+        200: z.object({
+          organization: OrganizationsSchema
+        })
+      }
+    },
+    onRequest: verifyInstanceAdmin([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
+    handler: async (req) => {
+      const organization = await organizationFlows.createOrganization({
+        ...req.body,
+        inviterUserId: req.actor.principal.id
+      });
+
+      telemetry.record(req, {
+        event: PostHogEventTypes.OrganizationCreated,
+        organizationId: organization.id,
+        properties: { name: organization.name }
+      });
+
+      return { organization };
+    }
+  });
+
+  server.route({
+    method: "DELETE",
+    url: "/organization-management/organizations/:organizationId",
+    config: {
+      rateLimit: writeLimit
+    },
+    schema: {
+      operationId: "deleteAdminOrganization",
+      params: z.object({
+        organizationId: z.string()
+      }),
+      response: {
+        200: z.object({
+          organization: OrganizationsSchema
+        })
+      }
+    },
+    onRequest: verifyInstanceAdmin([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
+    handler: async (req) => ({
+      organization: await organizationFlows.deleteOrganization(req.params.organizationId)
+    })
+  });
+
+  server.route({
+    method: "DELETE",
+    url: "/organization-management/organizations/:organizationId/memberships/:membershipId",
+    config: {
+      rateLimit: writeLimit
+    },
+    schema: {
+      operationId: "deleteAdminOrganizationMembership",
+      params: z.object({
+        organizationId: z.string(),
+        membershipId: z.string()
+      }),
+      response: {
+        200: z.object({
+          organizationMembership: OrgMembershipsSchema
+        })
+      }
+    },
+    onRequest: verifyInstanceAdmin([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
+    handler: async (req) => {
+      const organizationMembership = await organizationFlows.removeMember({
+        organizationId: req.params.organizationId,
+        membershipId: req.params.membershipId,
+        removedByUserId: req.actor.principal.type === ActorType.USER ? req.actor.principal.id : undefined
+      });
+
+      return {
+        organizationMembership: {
+          ...organizationMembership,
+          status: organizationMembership.status || OrgMembershipStatus.Accepted
+        }
+      };
+    }
+  });
+
   server.route({
     method: "GET",
     url: "/organization-management/organizations",

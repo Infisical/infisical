@@ -44,8 +44,16 @@ export { registerInstanceIdentityRouter } from "./router/identity-router";
 export { registerInstanceOperationsRouter } from "./router/operations-router";
 export { registerInstanceOrganizationRouter } from "./router/organization-router";
 export { registerInstanceSettingsRouter } from "./router/settings-router";
+export { registerInstanceSetupRouter } from "./router/setup-router";
+export { registerInstanceUserRouter } from "./router/user-router";
 export type { TCacheInvalidationService } from "./services/cache-invalidation/service";
-export type { TInstanceEmailDomains } from "./services/dependencies";
+export type {
+  TInstanceEmailDomains,
+  TInstanceOrganizationFlows,
+  TInstanceSetupFlow,
+  TInstanceSetupTelemetry,
+  TInstanceUserDeletion
+} from "./services/dependencies";
 export type { TInstanceEncryptionService } from "./services/instance-encryption/service";
 export type { TInstanceIdentityService } from "./services/instance-identities/service";
 export type { TInstanceOrganizationService } from "./services/instance-organizations/service";

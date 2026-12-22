@@ -1,5 +1,9 @@
-import { TEmailDomains } from "@app/db/schemas";
+import { TEmailDomains, TOrganizations, TOrgMemberships } from "@app/db/schemas";
 import { TMembershipRecord } from "@app/domains/platform/access-control/ce/module";
+import { TUserTokens, User } from "@app/domains/platform/user-accounts/ce/module";
+
+import type { InstanceSetupPlan } from "../models/instance-setup-plan";
+import type { TInstanceAdminIdentity } from "./instance-setup/service";
 
 export type TCacheInvalidationCache = {
   markRunning(): Promise<void>;
@@ -39,4 +43,43 @@ export type TOfflineUsageReports = {
 // The newest release the legacy update check found. Null when there's none or the check is off.
 export type TUpdateCheck = {
   getAvailableUpdateVersion(): Promise<string | null>;
+};
+
+// The flows below still hold a transaction around legacy code (see "Legacy orchestrators" in ../../AGENTS.md), so
+// legacy services implement them and they're passed in at mount.
+export type TInstanceSetupFlow = {
+  setUp(input: { plan: InstanceSetupPlan; client: { ip: string; userAgent: string } }): Promise<{
+    user: ReturnType<User["toJSON"]>;
+    organization: TOrganizations;
+    adminIdentity: TInstanceAdminIdentity | null;
+    tokens: TUserTokens | null;
+  }>;
+};
+
+export type TInstanceOrganizationFlows = {
+  createOrganization(input: {
+    name: string;
+    inviteAdminEmails: string[];
+    inviterUserId: string;
+  }): Promise<TOrganizations>;
+  deleteOrganization(orgId: string): Promise<TOrganizations>;
+  // removedByUserId is the acting admin when it's a user, so they can't remove themselves.
+  removeMember(input: {
+    organizationId: string;
+    membershipId: string;
+    removedByUserId?: string;
+  }): Promise<Omit<TOrgMemberships, "status"> & { status?: string | null }>;
+};
+
+export type TInstanceUserDeletion = {
+  deleteUsers(target: { userId: string } | { userIds: string[] }): Promise<ReturnType<User["toJSON"]>[]>;
+};
+
+// Product analytics for a finished setup. Only the first event is awaited.
+export type TInstanceSetupTelemetry = {
+  recordSetup(input: {
+    plan: InstanceSetupPlan;
+    user: { id: string; username: string; email?: string | null; firstName?: string | null; lastName?: string | null };
+    organization: { id: string; name: string };
+  }): Promise<void>;
 };

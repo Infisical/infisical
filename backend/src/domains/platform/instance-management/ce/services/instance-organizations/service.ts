@@ -38,6 +38,13 @@ export type TInstanceOrganizationService = {
   }): Promise<{ organizations: TAdminOrganization[]; totalCount: number }>;
   // The org's own user members, ghosts left out.
   listOrganizationMembers(orgId: string): Promise<TAdminOrganizationMember[]>;
+  // Refuses an admin removing their own membership. Returns the membership's role for the response. The removal
+  // itself is still legacy code.
+  authorizeMemberRemoval(input: {
+    organizationId: string;
+    membershipId: string;
+    removedByUserId?: string;
+  }): Promise<{ role: string }>;
   // Refuses on Infisical Cloud and when the instance has no seat left.
   authorizeCreate(input: { inviteAdminEmails: string[] }): Promise<AdminOrganizationInvite>;
   within(tx: TTransaction): TInstanceOrganizationTransaction;
@@ -177,6 +184,39 @@ export class InstanceOrganizationService implements TInstanceOrganizationService
         }
       ];
     });
+  }
+
+  async authorizeMemberRemoval({
+    organizationId,
+    membershipId,
+    removedByUserId
+  }: {
+    organizationId: string;
+    membershipId: string;
+    removedByUserId?: string;
+  }): Promise<{ role: string }> {
+    const found = await this.membershipService.getMemberById(membershipId);
+    const membership =
+      found?.scope === AccessScope.Organization && found.orgId === organizationId && found.actor.type === ActorType.USER
+        ? found
+        : null;
+    // Only a user admin gets the membership check, as before. A machine identity falls through to the role check.
+    if (removedByUserId) {
+      if (!membership) {
+        throw new EntityNotFoundError({
+          name: "Organization Membership",
+          message: "Organization membership not found"
+        });
+      }
+      if (membership.actor.id === removedByUserId) {
+        throw new RuleViolationError({
+          message: "You cannot remove yourself from the organization from the instance management panel."
+        });
+      }
+    }
+    const [role] = membership?.roles ?? [];
+    if (!role) throw new EntityNotFoundError({ name: "Membership Role", message: "Membership role not found" });
+    return { role: role.role };
   }
 
   async authorizeCreate({ inviteAdminEmails }: { inviteAdminEmails: string[] }): Promise<AdminOrganizationInvite> {

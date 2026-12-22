@@ -12,8 +12,10 @@ If another domain needs something, put it in the owner, not here.
 - **A service here is a rule or an orchestration.** A route that only reads or writes one owner calls that owner's
   service directly (`instanceConfigService.getIntegrationCredentials`, `kmsRootKeyService.getRootKey`). Never add a
   class that only forwards.
-- **No `server.services` entries.** Routers get their services as register arguments in `server/routes/v1/index.ts`,
-  under `/admin` next to the legacy `admin-router.ts`.
+- **Routers never read `server.services`.** They get their services as register arguments in
+  `server/routes/v1/instance-management-routers.ts`, which mounts every admin route under `/admin`. A legacy service
+  goes in as a port (`services/dependencies.ts`) wrapped in a function, so it's read per call: the OpenAPI spec
+  generator, which `npm run build` runs, registers routes before legacy services exist.
 - **Services assume an instance admin.** None checks the actor. Every route's `onRequest` is
   `verifyInstanceAdmin(authModes)` (`server/plugins/auth/superAdmin.ts`). Leave it off and the route is open to every
   signed-in user.
@@ -56,7 +58,10 @@ If another domain needs something, put it in the owner, not here.
 
 `src/services/instance-management/` has `instance-setup-service.ts`, `instance-organization-service.ts` (create,
 remove member) and `instance-user-service.ts` (delete users). Each one only holds a transaction around legacy code
-(`orgService.createOrganization`, `deleteOrgMembershipsFn`, `deleteUsersInTransaction`). Setup and org create hand
+(`orgService.createOrganization`, `deleteOrgMembershipsFn`, `deleteUsersInTransaction`). Their routes live in the
+domain (`router/setup-router.ts`, `organization-router.ts`, `user-router.ts`) and reach them through the ports
+`TInstanceSetupFlow`, `TInstanceOrganizationFlows` (which also carries legacy org delete) and `TInstanceUserDeletion`.
+Rules stay in the domain: `authorizeMemberRemoval` decides a member removal before the legacy code runs. Setup and org create hand
 that one `tx` to several domains, see "Instance setup shares one transaction" in `src/domains/AGENTS.md`. Move a flow
 into the domain when the legacy code it wraps gets an owner, and don't add new flows there.
 

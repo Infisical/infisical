@@ -1284,8 +1284,6 @@ export const registerRoutes = async (
     instanceOrganizationService: domains.instanceManagement.instanceOrganizationService,
     orgService,
     orgDAL,
-    membershipUserDAL,
-    membershipRoleDAL,
     userAliasDAL,
     orgUserMembershipService: domains.organizations.orgUserMembershipService,
     projectAccessRevokeService,

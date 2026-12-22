@@ -6,15 +6,6 @@ import {
   registerGitHubAppRouter
 } from "@app/domains/platform/app-connections/ce/module";
 import {
-  registerInstanceCacheRouter,
-  registerInstanceEmailDomainRouter,
-  registerInstanceEncryptionRouter,
-  registerInstanceIdentityRouter,
-  registerInstanceOperationsRouter,
-  registerInstanceOrganizationRouter,
-  registerInstanceSettingsRouter
-} from "@app/domains/platform/instance-management/ce/module";
-import {
   registerAliCloudAuthRouter,
   registerAwsAuthRouter,
   registerAzureAuthRouter,
@@ -72,7 +63,6 @@ import {
   SECRET_VALIDATION_RULE_REGISTER_ROUTER_MAP
 } from "@app/server/routes/v1/secret-validation-rule-routers";
 
-import { registerAdminRouter } from "./admin-router";
 import { registerAnnouncementRouter } from "./announcement-router";
 import { APPROVAL_POLICY_REGISTER_ROUTER_MAP } from "./approval-policy-routers";
 import { registerProjectBotRouter } from "./bot-router";
@@ -108,6 +98,7 @@ import { registerCertManagerHsmConnectorRouter } from "./hsm-connector-router";
 import { registerIdentityOrgMembershipRemovalRouter } from "./identity-org-membership-router";
 import { registerIdentityProjectMembershipRouter } from "./identity-project-membership-router";
 import { registerIdentityRouter } from "./identity-router";
+import { registerInstanceManagementRouters } from "./instance-management-routers";
 import { registerInstanceRouter } from "./instance-router";
 import { registerIntegrationAuthRouter } from "./integration-auth-router";
 import { registerIntegrationRouter } from "./integration-router";
@@ -241,40 +232,7 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
   await registerUserFederationRouters(server, domains);
   await registerGatewayV1Routers(server, domains);
   await registerProjectsEeRouters(server, domains);
-  await server.register(registerAdminRouter, { prefix: "/admin" });
-  await server.register(
-    async (adminRouter) => {
-      const { instanceManagement } = domains;
-      await adminRouter.register(registerInstanceSettingsRouter, {
-        instanceSettingsService: instanceManagement.instanceSettingsService,
-        instanceConfigService: domains.instanceConfigCore.instanceConfigService,
-        updateCheck: { getAvailableUpdateVersion: () => server.services.updateCheck.getAvailableUpdateVersion() }
-      });
-      await adminRouter.register(registerInstanceIdentityRouter, {
-        instanceIdentityService: instanceManagement.instanceIdentityService
-      });
-      await adminRouter.register(registerInstanceEmailDomainRouter, {
-        instanceEmailDomains: domains.organizationsEe.emailDomainService
-      });
-      await adminRouter.register(registerInstanceOrganizationRouter, {
-        instanceOrganizationService: instanceManagement.instanceOrganizationService,
-        invitationResends: domains.orgManagement.invitationResendService
-      });
-      await adminRouter.register(registerInstanceOperationsRouter, {
-        usageReports: { generateUsageReportCSV: () => server.services.offlineUsageReport.generateUsageReportCSV() },
-        scheduledJobService: instanceManagement.scheduledJobService
-      });
-      await adminRouter.register(registerInstanceEncryptionRouter, {
-        instanceEncryptionService: instanceManagement.instanceEncryptionService,
-        kmsRootKeyService: domains.kmsCore.kmsRootKeyService
-      });
-      await adminRouter.register(registerInstanceCacheRouter, {
-        cacheInvalidationService: instanceManagement.cacheInvalidationService,
-        telemetry: domainTelemetryRecorder(() => server.services.telemetry)
-      });
-    },
-    { prefix: "/admin" }
-  );
+  await registerInstanceManagementRouters(server, domains);
   await server.register(registerServerAdminUserRouter, {
     prefix: "/admin",
     serverAdminService: domains.userAccounts.serverAdminService

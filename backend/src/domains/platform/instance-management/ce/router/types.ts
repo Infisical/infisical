@@ -6,6 +6,10 @@ import { TCacheInvalidationService } from "../services/cache-invalidation/servic
 import {
   TInstanceEmailDomains,
   TInstanceInvitationResends,
+  TInstanceOrganizationFlows,
+  TInstanceSetupFlow,
+  TInstanceSetupTelemetry,
+  TInstanceUserDeletion,
   TOfflineUsageReports,
   TUpdateCheck
 } from "../services/dependencies";
@@ -39,6 +43,21 @@ export type TInstanceEncryptionRouterDeps = {
 export type TInstanceOrganizationRouterDeps = {
   instanceOrganizationService: TInstanceOrganizationService;
   invitationResends: TInstanceInvitationResends;
+  organizationFlows: TInstanceOrganizationFlows;
+  telemetry: TTelemetryRecorder;
+};
+
+export type TInstanceUserRouterDeps = { userDeletion: TInstanceUserDeletion };
+
+export type TInstanceSetupRouterDeps = {
+  instanceSetup: TInstanceSetupFlow;
+  setupTelemetry: TInstanceSetupTelemetry;
+  config: {
+    // HTTPS_ENABLED: the refresh token cookie is sent over HTTPS only.
+    secureCookies: boolean;
+    // INITIAL_ORGANIZATION_NAME.
+    defaultOrganizationName?: string;
+  };
 };
 
 export type TInstanceOperationsRouterDeps = {
