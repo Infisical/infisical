@@ -1223,10 +1223,11 @@ const OverviewPageContent = () => {
     revealed.current = signature;
     root.current?.querySelector("tbody tr[data-recent]")?.scrollIntoView({ block: "nearest" });
   }, [recent, isRecentShown]);
+  const unfilteredKnown = !unfilteredOverview.isPending && !unfilteredOverview.isPlaceholderData;
   const folderEmpty = isFiltered
-    ? unfilteredOverview.data?.totalCount === 0 && !pendingHere.length
+    ? unfilteredKnown && unfilteredOverview.data?.totalCount === 0 && !pendingHere.length
     : totalCount === 0;
-  const resolvingEmpty = isFiltered && totalCount === 0 && unfilteredOverview.isPending;
+  const resolvingEmpty = isFiltered && totalCount === 0 && !unfilteredKnown;
   const tagOptions = tagList.map((tag) => tag.slug).sort();
   const selectableOnPage = windowRows.flatMap(([, entries]) =>
     selectableKinds.includes(entries[0].kind) ? entries.map(selectionKey) : []
