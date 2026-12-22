@@ -1,4 +1,5 @@
 import { memo, type ReactNode } from "react";
+import { Alert } from "@infisical/cipher/ui/alert";
 import { Badge, type BadgeTone } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@infisical/cipher/ui/dropdown-menu";
@@ -15,7 +16,8 @@ import {
   TableCell,
   TableHead,
   TableHeader,
-  TableRow
+  TableRow,
+  TableRowActions
 } from "@infisical/cipher/ui/table";
 import { StatusText } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
@@ -118,7 +120,8 @@ const tone = (value: string): BadgeTone =>
     {
       active: "ok",
       triggered: "bad",
-      revoked: "soft"
+      revoked: "soft",
+      unavailable: "warn"
     } as Record<string, BadgeTone>
   )[value] ?? "soft";
 
@@ -1059,7 +1062,43 @@ export type ImportSource = {
   ownKeys: (entry: Of<"import">) => Set<string>;
 };
 
-function ImportEnvCell({ entry, source }: { entry?: Of<"import">; source: ImportSource }) {
+type ImportRequests = NonNullable<RowContext["importRequests"]>[string];
+
+function ImportRequestsLink({
+  requests,
+  importPath
+}: {
+  requests: ImportRequests;
+  importPath: string;
+}) {
+  const label = `${requests.count} change request${requests.count === 1 ? "" : "s"} pending approval`;
+  return (
+    <Tooltip content={label}>
+      <Button
+        variant="ghost"
+        size="icon-row"
+        icon="inbox"
+        iconOnly
+        asChild
+        className={styles.importRequests}
+      >
+        <a href={requests.href} onClick={stopRowClick}>
+          {`${label} for secret import ${importPath}`}
+        </a>
+      </Button>
+    </Tooltip>
+  );
+}
+
+function ImportEnvCell({
+  entry,
+  source,
+  requests
+}: {
+  entry?: Of<"import">;
+  source: ImportSource;
+  requests?: ImportRequests;
+}) {
   if (!entry) return <StatusCell status="missing" />;
   const status = ((): FlagStatus | { count?: number; reason?: string; synced?: FlagStatus } => {
     if (source.missing(entry))
@@ -1111,12 +1150,21 @@ function ImportEnvCell({ entry, source }: { entry?: Of<"import">; source: Import
           : `${secretCount(count)} from ${sourceLabelOf(entry)}.${total !== undefined && total > count ? ` ${total - count} overridden in this folder.` : ""}`
     };
   })();
+  const content =
+    "label" in status ? (
+      <FlagText status={status} />
+    ) : (
+      <CountText count={status.count} reason={status.reason} status={status.synced} />
+    );
   return (
     <TableCell className={styles.importCell}>
-      {"label" in status ? (
-        <FlagText status={status} />
+      {requests && !entry.revoked ? (
+        <div className={styles.importStatusLine}>
+          {content}
+          <ImportRequestsLink requests={requests} importPath={entry.source.path} />
+        </div>
       ) : (
-        <CountText count={status.count} reason={status.reason} status={status.synced} />
+        content
       )}
     </TableCell>
   );
@@ -1322,7 +1370,16 @@ export function ImportRow({
   };
   const keys = expanded && !first.revoked ? source.secrets(first) : [];
   const ownKeys = ctx.single && keys.length > 0 ? source.ownKeys(first) : new Set<string>();
-  const emptyMessage = keys.length === 0 ? EMPTY_IMPORT_MESSAGES[source.state(first)] : undefined;
+  const requests = ctx.single && !first.revoked ? ctx.importRequests?.[first.id] : undefined;
+  const pendingRequestsText = requests
+    ? `There ${requests.count === 1 ? "is 1 change request" : `are ${requests.count} change requests`} pending for this import.`
+    : "";
+  const isWaitingOnApproval =
+    Boolean(requests) && keys.length === 0 && source.state(first) === "loaded";
+  const emptyMessage =
+    keys.length === 0 && !isWaitingOnApproval
+      ? EMPTY_IMPORT_MESSAGES[source.state(first)]
+      : undefined;
   const entryAt = (environment: string) =>
     entries.find((entry) => entry.environment === environment);
   const readable = entries.filter((entry) => !entry.revoked);
@@ -1383,19 +1440,50 @@ export function ImportRow({
             </div>
           </TableCell>
           {!ctx.single &&
-            ctx.columns.map((environment) => (
-              <ImportEnvCell
-                key={environment.value}
-                entry={entryAt(environment.value)}
-                source={source}
-              />
-            ))}
+            ctx.columns.map((environment) => {
+              const entry = entryAt(environment.value);
+              return (
+                <ImportEnvCell
+                  key={environment.value}
+                  entry={entry}
+                  source={source}
+                  requests={entry && ctx.importRequests?.[entry.id]}
+                />
+              );
+            })}
           <TableActionsCell slots={ctx.narrow ? 1 : ROW_ACTION_SLOTS} onClick={stopRowClick}>
-            {ctx.single && <RowActions lazy {...rowActions} />}
+            {ctx.single && (
+              <TableRowActions>
+                {requests && (
+                  <ImportRequestsLink requests={requests} importPath={first.source.path} />
+                )}
+                <RowActions lazy {...rowActions} />
+              </TableRowActions>
+            )}
           </TableActionsCell>
         </TableRow>
       </RowContextMenu>
-      {ctx.single && expanded && !first.revoked && (
+      {requests && expanded && (
+        <TableRow className={styles.importedRow}>
+          <TableCell pin="start" selection divider={false} />
+          <TableCell colSpan={3} className={styles.importAlertCell}>
+            <Alert
+              tone="info"
+              title={isWaitingOnApproval ? "Waiting on approval" : "Pending approval"}
+              actions={
+                <Button variant="outline" size="xs" asChild>
+                  <a href={requests.href}>Review requests</a>
+                </Button>
+              }
+            >
+              {isWaitingOnApproval
+                ? `${pendingRequestsText} Its secrets appear here once it's approved.`
+                : pendingRequestsText}
+            </Alert>
+          </TableCell>
+        </TableRow>
+      )}
+      {ctx.single && expanded && !first.revoked && !isWaitingOnApproval && (
         <TableRow className={styles.nestedHead}>
           <TableCell pin="start" selection divider={false} />
           <TableCell pin="start" pinOffset="var(--cipher-size-row)" className={styles.nameCell}>

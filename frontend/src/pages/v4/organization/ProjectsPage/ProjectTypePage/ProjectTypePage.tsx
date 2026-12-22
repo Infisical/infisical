@@ -88,6 +88,7 @@ import { failed, saved } from "../../../access/toast";
 import { RESTRICTED } from "../../../access/ui";
 import { KmsCombobox } from "../../../components/kms-combobox";
 import { usePageSize } from "../../../components/use-page-size";
+import { useSearchPending } from "../../../components/use-search-pending";
 import { useV4Adapter } from "../../../data/adapters";
 import type { TSearchedProject } from "../../../data/projects/contract";
 import { v4Path } from "../../../links";
@@ -185,6 +186,7 @@ const baseColumns = <Row extends Project>(
 const Toolbar = ({
   search,
   onSearchChange,
+  pending,
   listView,
   onListViewChange,
   showListToggle,
@@ -193,6 +195,7 @@ const Toolbar = ({
 }: {
   search: string;
   onSearchChange: (value: string) => void;
+  pending?: boolean;
   listView: ProjectListView;
   onListViewChange: (value: ProjectListView) => void;
   showListToggle: boolean;
@@ -212,6 +215,9 @@ const Toolbar = ({
         placeholder="Search by project name..."
         slashShortcut
         value={search}
+        pending={pending ?? false}
+        onClear={() => onSearchChange("")}
+        clearLabel="Clear search"
         onChange={(event) => onSearchChange(event.target.value)}
       />
     }
@@ -630,7 +636,7 @@ const AllProjects = ({
   const [requesting, setRequesting] = useState<Project>();
   const [leaving, setLeaving] = useState<Project>();
   const [joining, setJoining] = useState<string>();
-  const { data, isPending } = adapter.useSearchProjects({
+  const { data, isPending, isPlaceholderData } = adapter.useSearchProjects({
     limit: perPage,
     offset: (page - 1) * perPage,
     name: debouncedSearch || undefined,
@@ -638,6 +644,7 @@ const AllProjects = ({
     orderDirection: sortDirection(sort),
     type: projectType
   });
+  const searchPending = useSearchPending(debouncedSearch, isPlaceholderData);
   const { data: pendingRequests } = adapter.useMyPendingAccessRequests({
     enabled: !canAccessAllProjects
   });
@@ -747,6 +754,7 @@ const AllProjects = ({
     <Stack gap={16}>
       <Toolbar
         search={search}
+        pending={searchPending.search}
         onSearchChange={(value) => {
           setSearch(value);
           setPage(1);
@@ -769,6 +777,7 @@ const AllProjects = ({
           rows={data?.projects ?? []}
           columns={columns}
           loading={isPending}
+          refreshing={searchPending.results}
           getRowId={(row) => row.id}
           rowLabel={(row) => row.name}
           sort={sort}

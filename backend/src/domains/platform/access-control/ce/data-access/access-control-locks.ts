@@ -14,7 +14,7 @@ export const ORG_ACCESS_LOCK_ESCALATION_THRESHOLD = 500;
 export const ACCESS_CONTROL_LOCK_IDS = {
   orgAccessReconcile: (actorId: string) => pgAdvisoryLockHashText(`org-access-reconcile:${actorId}`),
   orgAccessReconcileScope: (rootOrgId: string) => pgAdvisoryLockHashText(`org-access-reconcile-scope:${rootOrgId}`),
-  lastAdminGuard: (scope: "org" | "project", scopeId: string) =>
+  lastAdminGuard: (scope: "org" | "project" | "resource", scopeId: string) =>
     pgAdvisoryLockHashText(`last-admin-guard:${scope}:${scopeId}`)
 };
 
@@ -24,7 +24,7 @@ const canonicalUuid = (id: string) => id.trim().toLowerCase();
 export class PostgresAccessControlLocks implements TAccessControlLocks {
   constructor(private readonly trx: Knex) {}
 
-  async lastAdmin(scope: "org" | "project", scopeId: string): Promise<void> {
+  async lastAdmin(scope: "org" | "project" | "resource", scopeId: string): Promise<void> {
     try {
       await this.trx.raw("SELECT pg_advisory_xact_lock(?)", [ACCESS_CONTROL_LOCK_IDS.lastAdminGuard(scope, scopeId)]);
     } catch (error) {

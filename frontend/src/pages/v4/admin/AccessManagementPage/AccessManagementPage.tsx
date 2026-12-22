@@ -31,6 +31,7 @@ import type { User } from "@app/hooks/api/users/types";
 import { saved } from "../../access/toast";
 import { Muted } from "../../access/ui";
 import { usePageSize } from "../../components/use-page-size";
+import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import { useUpgradeGate } from "../../license";
@@ -61,12 +62,13 @@ export const AccessManagementPage = () => {
   const [bulkRemoving, setBulkRemoving] = useState(false);
   const [pending, setPending] = useState(false);
 
-  const { data, isPending, error } = admin.useUsers({
+  const { data, isPending, error, isPlaceholderData } = admin.useUsers({
     limit: pageSize,
     offset: (page - 1) * pageSize,
     searchTerm: debouncedSearch,
     adminsOnly: true
   });
+  const searchPending = useSearchPending(debouncedSearch, isPlaceholderData);
   if (error) throw error;
   const users = data?.users ?? [];
   const totalCount = data?.totalCount ?? 0;
@@ -119,6 +121,12 @@ export const AccessManagementPage = () => {
               placeholder="Search admins..."
               slashShortcut
               value={search}
+              pending={searchPending.search}
+              onClear={() => {
+                setSearch("");
+                setPage(1);
+              }}
+              clearLabel="Clear search"
               onChange={(event) => {
                 setSearch(event.target.value);
                 setPage(1);
@@ -138,6 +146,7 @@ export const AccessManagementPage = () => {
           getRowId={(user) => user.id}
           rowLabel={usernameOf}
           loading={isPending}
+          refreshing={searchPending.results}
           loadingRows={10}
           selectable
           selectedIds={selected.map((user) => user.id)}

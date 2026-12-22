@@ -86,6 +86,8 @@ export interface AgentVaultMcpGatewayUpdateEvent {
     // As stored, the canonical spelling of what was sent.
     publicUrl?: string;
     pollInterval?: number;
+    // Only the managed MCP gateway can be turned off; its app sessions are kept.
+    enabled?: boolean;
     // Only when the public URL changed, which disconnects every app connected through the MCP gateway.
     disconnectedAppSessionCount?: number;
   };
@@ -829,7 +831,8 @@ export interface AgentVaultSessionMintEvent {
     // registered in the organization; key is the app Infisical recognises the client ID as ("claude", "chatgpt"), null
     // when it recognises none.
     client?: TAgentVaultSessionClientAudit;
-    // The MCP gateway the app signed in to, and its public address.
+    // The MCP gateway the app signed in to. publicUrl is a self-hosted MCP gateway's public address (an origin), and
+    // for the managed MCP gateway the whole MCP URL the app connected to, since it has no public address of its own.
     mcpGatewayName?: string;
     publicUrl?: string;
   };

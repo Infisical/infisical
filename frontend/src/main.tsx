@@ -43,17 +43,15 @@ setWasmUrl(lottieWasmUrl);
 // Create a new router instance
 NProgress.configure({ showSpinner: false });
 
+// Preventing default makes the failed import resolve to undefined, so only do it when a reload replaces the page.
 window.addEventListener("vite:preloadError", async (event) => {
-  event.preventDefault();
-  // Get current count from session storage or initialize to 0
+  if (!navigator.onLine) return;
   const reloadCount = parseInt(sessionStorage.getItem("vitePreloadErrorCount") || "0", 10);
-
-  // Check if we've already tried 3 times
   if (reloadCount >= 2) {
     console.warn("Vite preload has failed multiple times. Stopping automatic reload.");
-    // Optionally show a user-facing message here
     return;
   }
+  event.preventDefault();
 
   try {
     if ("caches" in window) {
@@ -63,8 +61,6 @@ window.addEventListener("vite:preloadError", async (event) => {
   } catch (cleanupError) {
     console.error(cleanupError);
   }
-  //
-  // Increment and save the counter
   sessionStorage.setItem("vitePreloadErrorCount", (reloadCount + 1).toString());
 
   console.log(`Reloading page (attempt ${reloadCount + 1} of 2)...`);

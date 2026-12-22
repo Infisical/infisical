@@ -1,15 +1,15 @@
-import { ProjectType } from "@app/db/schemas";
+import { ResourceType } from "@app/db/schemas";
+import {
+  PkiResourcePermissionActions,
+  TPkiResourcePermissionService
+} from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { AppConnectionProvider, TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
-import {
-  TProjectPermissionService,
-  ProjectPermissionCertificateAuthorityActions,
-  ProjectPermissionSub
-} from "@app/domains/platform/projects/ce/module";
 import { isCompositeAlgorithm } from "@app/lib/crypto/pqc";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { assertPkiResourceInActorOrg } from "@app/services/certificate-common/pki-org-scope-fns";
+import { assertPkiResourceAccess } from "@app/services/pki-resource-access/assert-pki-resource-access";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 
 import { TCaAutoRenewalQueueFactory } from "../ca-auto-renewal-queue";
@@ -49,7 +49,7 @@ type TCaSigningConfigServiceFactoryDep = {
   certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findById" | "findByIdWithAssociatedCa">;
   internalCertificateAuthorityDAL: Pick<TInternalCertificateAuthorityDALFactory, "findOne" | "updateById">;
   projectDAL: Pick<TProjectDALFactory, "findById">;
-  projectPermissionService: TProjectPermissionService;
+  pkiResourcePermissionService: TPkiResourcePermissionService;
   licenseService: TLicenseService;
   connectionAccessService: Pick<TConnectionAccessService, "connectForProject">;
   caAutoRenewalQueue: Pick<
@@ -65,11 +65,30 @@ export const caSigningConfigServiceFactory = ({
   certificateAuthorityDAL,
   internalCertificateAuthorityDAL,
   projectDAL,
-  projectPermissionService,
+  pkiResourcePermissionService,
   licenseService,
   connectionAccessService,
   caAutoRenewalQueue
 }: TCaSigningConfigServiceFactoryDep) => {
+  const $assertCaAccess = ({
+    actor,
+    ca,
+    action
+  }: {
+    actor: TActorContext;
+    ca: { id: string; projectId: string; name: string };
+    action: PkiResourcePermissionActions.Read | PkiResourcePermissionActions.Edit;
+  }) =>
+    assertPkiResourceAccess({
+      pkiResourcePermissionService,
+      actor,
+      projectId: ca.projectId,
+      resourceType: ResourceType.CertificateAuthority,
+      resourceId: ca.id,
+      resourceName: ca.name,
+      action
+    });
+
   const $getCaInActorOrg = async (caId: string, actorOrgId: string) => {
     const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId);
     await assertPkiResourceInActorOrg({
@@ -113,16 +132,10 @@ export const caSigningConfigServiceFactory = ({
   }) => {
     const ca = await $getCaInActorOrg(caId, actor.org.id);
 
-    const permission = await projectPermissionService.getProjectPermission({
+    await $assertCaAccess({
       actor,
-      projectId: ca.projectId,
-      type: ProjectType.CertificateManager
-    });
-
-    permission.assert({
-      action: ProjectPermissionCertificateAuthorityActions.Edit,
-      subject: ProjectPermissionSub.CertificateAuthorities,
-      fields: { name: ca.name }
+      ca,
+      action: PkiResourcePermissionActions.Edit
     });
 
     const internalCa = await internalCertificateAuthorityDAL.findOne({ caId });
@@ -220,16 +233,10 @@ export const caSigningConfigServiceFactory = ({
   }) => {
     const ca = await $getCaInActorOrg(caId, actor.org.id);
 
-    const permission = await projectPermissionService.getProjectPermission({
+    await $assertCaAccess({
       actor,
-      projectId: ca.projectId,
-      type: ProjectType.CertificateManager
-    });
-
-    permission.assert({
-      action: ProjectPermissionCertificateAuthorityActions.Read,
-      subject: ProjectPermissionSub.CertificateAuthorities,
-      fields: { name: ca.name }
+      ca,
+      action: PkiResourcePermissionActions.Read
     });
 
     const internalCa = await internalCertificateAuthorityDAL.findOne({ caId });
@@ -256,16 +263,10 @@ export const caSigningConfigServiceFactory = ({
   }) => {
     const ca = await $getCaInActorOrg(caId, actor.org.id);
 
-    const permission = await projectPermissionService.getProjectPermission({
+    await $assertCaAccess({
       actor,
-      projectId: ca.projectId,
-      type: ProjectType.CertificateManager
-    });
-
-    permission.assert({
-      action: ProjectPermissionCertificateAuthorityActions.Edit,
-      subject: ProjectPermissionSub.CertificateAuthorities,
-      fields: { name: ca.name }
+      ca,
+      action: PkiResourcePermissionActions.Edit
     });
 
     const internalCa = await internalCertificateAuthorityDAL.findOne({ caId });
@@ -335,16 +336,10 @@ export const caSigningConfigServiceFactory = ({
   }) => {
     const ca = await $getCaInActorOrg(caId, actor.org.id);
 
-    const permission = await projectPermissionService.getProjectPermission({
+    await $assertCaAccess({
       actor,
-      projectId: ca.projectId,
-      type: ProjectType.CertificateManager
-    });
-
-    permission.assert({
-      action: ProjectPermissionCertificateAuthorityActions.Read,
-      subject: ProjectPermissionSub.CertificateAuthorities,
-      fields: { name: ca.name }
+      ca,
+      action: PkiResourcePermissionActions.Read
     });
 
     const internalCa = await internalCertificateAuthorityDAL.findOne({ caId });
@@ -373,16 +368,10 @@ export const caSigningConfigServiceFactory = ({
   }) => {
     const ca = await $getCaInActorOrg(caId, actor.org.id);
 
-    const permission = await projectPermissionService.getProjectPermission({
+    await $assertCaAccess({
       actor,
-      projectId: ca.projectId,
-      type: ProjectType.CertificateManager
-    });
-
-    permission.assert({
-      action: ProjectPermissionCertificateAuthorityActions.Edit,
-      subject: ProjectPermissionSub.CertificateAuthorities,
-      fields: { name: ca.name }
+      ca,
+      action: PkiResourcePermissionActions.Edit
     });
 
     const internalCa = await internalCertificateAuthorityDAL.findOne({ caId });
@@ -478,16 +467,10 @@ export const caSigningConfigServiceFactory = ({
   }) => {
     const ca = await $getCaInActorOrg(caId, actor.org.id);
 
-    const permission = await projectPermissionService.getProjectPermission({
+    await $assertCaAccess({
       actor,
-      projectId: ca.projectId,
-      type: ProjectType.CertificateManager
-    });
-
-    permission.assert({
-      action: ProjectPermissionCertificateAuthorityActions.IssueCACertificate,
-      subject: ProjectPermissionSub.CertificateAuthorities,
-      fields: { name: ca.name }
+      ca,
+      action: PkiResourcePermissionActions.Edit
     });
 
     const internalCa = await internalCertificateAuthorityDAL.findOne({ caId });
@@ -530,16 +513,10 @@ export const caSigningConfigServiceFactory = ({
   }) => {
     const ca = await $getCaInActorOrg(caId, actor.org.id);
 
-    const permission = await projectPermissionService.getProjectPermission({
+    await $assertCaAccess({
       actor,
-      projectId: ca.projectId,
-      type: ProjectType.CertificateManager
-    });
-
-    permission.assert({
-      action: ProjectPermissionCertificateAuthorityActions.IssueCACertificate,
-      subject: ProjectPermissionSub.CertificateAuthorities,
-      fields: { name: ca.name }
+      ca,
+      action: PkiResourcePermissionActions.Edit
     });
 
     const internalCa = await internalCertificateAuthorityDAL.findOne({ caId });
@@ -584,16 +561,10 @@ export const caSigningConfigServiceFactory = ({
   }) => {
     const ca = await $getCaInActorOrg(caId, actor.org.id);
 
-    const permission = await projectPermissionService.getProjectPermission({
+    await $assertCaAccess({
       actor,
-      projectId: ca.projectId,
-      type: ProjectType.CertificateManager
-    });
-
-    permission.assert({
-      action: ProjectPermissionCertificateAuthorityActions.IssueCACertificate,
-      subject: ProjectPermissionSub.CertificateAuthorities,
-      fields: { name: ca.name }
+      ca,
+      action: PkiResourcePermissionActions.Edit
     });
 
     const internalCa = await internalCertificateAuthorityDAL.findOne({ caId });

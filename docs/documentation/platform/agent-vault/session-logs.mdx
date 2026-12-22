@@ -3,9 +3,9 @@ title: "Session logs"
 description: "Keep an encrypted record of every request, statement, and command an AI agent makes, stored by Infisical or in your own Amazon S3 bucket."
 ---
 
-A session log is a record of what an agent does during a [session](/documentation/platform/agent-vault/sessions). For each HTTP request, it holds the method, host, path, status code, whether the proxy attached a credential, and for an [MCP server](/documentation/platform/agent-vault/mcp-servers), the tool the agent called. For a [database or SSH service](/documentation/platform/agent-vault/databases-and-ssh), it holds each statement, command, and file transfer. The [proxy](/documentation/platform/agent-vault/proxies) adds every request it receives to the session log, including requests to hosts that no [access bundle](/documentation/platform/agent-vault/access-bundles) covers.
+A session log is a record of what an agent does during a [session](/documentation/platform/agent-vault/sessions). For each HTTP request, it holds the method, host, path, status code, whether the proxy attached a credential, and for an [MCP server](/documentation/platform/agent-vault/mcp-servers), the tool the agent called. For a [database or SSH service](/documentation/platform/agent-vault/databases-and-ssh), it holds each statement, command, and file transfer. The [proxy](/documentation/platform/agent-vault/proxies) adds every request it receives to the session log, including requests to hosts that no [access bundle](/documentation/platform/agent-vault/access-bundles) covers. For an [app session](/documentation/platform/agent-vault/sessions#app-sessions), the [MCP gateway](/documentation/platform/agent-vault/mcp-gateways) that the app connected through adds the app's requests.
 
-The proxy encrypts the records before they leave your network, and Infisical stores them for you. If you self-host Infisical, session logs need an enterprise license, and your server administrator [sets up where Infisical stores them](/self-hosting/guides/session-log-storage).
+A proxy or your own MCP gateway encrypts the records before they leave your network. For an app connected through the managed MCP gateway, Infisical encrypts the records. Infisical stores them for you. If you self-host Infisical, session logs need an enterprise license, and your server administrator [sets up where Infisical stores them](/self-hosting/guides/session-log-storage).
 
 To keep session logs longer than 30 days, or in your own AWS account, [store them in an Amazon S3 bucket you own](/documentation/platform/agent-vault/external-log-storage).
 
@@ -22,7 +22,7 @@ You can view a session's logs if you created the session or you're an admin of i
   </Frame>
 </Tab>
 <Tab title="Through the API" id="reading-session-logs-through-the-api">
-  The API returns a session's logs as chunks. A chunk is one encrypted batch of [records](#log-contents) that a proxy uploaded.
+  The API returns a session's logs as chunks. A chunk is one encrypted batch of [records](#log-contents) that a proxy or MCP gateway uploaded.
 
   <Steps>
     <Step>
@@ -199,6 +199,13 @@ The outcome is one of four:
 For HTTP requests, the proxy doesn't record bodies, headers, or query strings. For a request to an MCP server, the proxy reads only the method and tool name of each call from the request body. For a request to Anthropic or OpenAI, it reads only the model, token counts, speed, service tier, and region from the response.
 
 If the session log fills up before the proxy uploads it, the proxy drops rows, then adds a row that says how many it dropped.
+
+For apps connected through the managed MCP gateway, Infisical drops rows in these cases, without a row that says how many it dropped:
+
+- The managed MCP gateway is under extreme load
+- Infisical can't use the storage, such as when your [own bucket](/documentation/platform/agent-vault/external-log-storage) refuses uploads
+- Your organization reached its daily storage limit
+- Infisical couldn't reach the storage for an hour
 
 ### MCP tool calls
 

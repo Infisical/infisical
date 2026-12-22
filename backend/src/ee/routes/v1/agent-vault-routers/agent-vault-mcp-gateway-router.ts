@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { AGENT_VAULT_MCP_PUBLIC_URL_MAX_LENGTH } from "@app/ee/services/agent-vault-mcp-endpoint/agent-vault-mcp-endpoint-fns";
+import { AgentVaultProxyHosting } from "@app/ee/services/agent-vault/agent-vault-enums";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { AGENT_VAULT } from "@app/lib/api-docs";
 import { ApiDocsTags } from "@app/lib/api-docs/constants";
@@ -18,7 +19,11 @@ import { AgentVaultDescriptionSchema, agentVaultListQuery, AgentVaultProjectIdSc
 const McpGatewayMemberViewSchema = z.object({
   id: z.string().uuid().describe(AGENT_VAULT.MCP_GATEWAY.mcpGatewayId),
   name: z.string().describe(AGENT_VAULT.MCP_GATEWAY.name),
-  mcpUrl: z.string().describe(AGENT_VAULT.MCP_GATEWAY.mcpUrl),
+  hosting: z.nativeEnum(AgentVaultProxyHosting).describe(AGENT_VAULT.MCP_GATEWAY.hosting),
+  enabled: z.boolean().describe(AGENT_VAULT.MCP_GATEWAY.enabled),
+  isAvailable: z.boolean().describe(AGENT_VAULT.MCP_GATEWAY.isAvailable),
+  unavailableReason: z.string().nullable().describe(AGENT_VAULT.MCP_GATEWAY.unavailableReason),
+  mcpUrl: z.string().nullable().describe(AGENT_VAULT.MCP_GATEWAY.mcpUrl),
   heartbeat: z.date().nullable().describe(AGENT_VAULT.MCP_GATEWAY.heartbeat),
   isHealthy: z.boolean().describe(AGENT_VAULT.MCP_GATEWAY.isHealthy)
 });
@@ -26,7 +31,7 @@ const McpGatewayMemberViewSchema = z.object({
 const McpGatewayAdminViewSchema = McpGatewayMemberViewSchema.extend({
   projectId: z.string().describe(AGENT_VAULT.projectId),
   description: z.string().nullable().describe(AGENT_VAULT.MCP_GATEWAY.description),
-  publicUrl: z.string().describe(AGENT_VAULT.MCP_GATEWAY.publicUrl),
+  publicUrl: z.string().nullable().describe(AGENT_VAULT.MCP_GATEWAY.publicUrl),
   pollInterval: z.number().describe(AGENT_VAULT.MCP_GATEWAY.pollInterval),
   createdAt: z.date().describe(AGENT_VAULT.MCP_GATEWAY.createdAt),
   updatedAt: z.date().describe(AGENT_VAULT.MCP_GATEWAY.updatedAt)
@@ -133,7 +138,7 @@ export const registerAgentVaultMcpGatewayRouter = async (server: FastifyZodProvi
               mcpGatewayId: mcpGateway.id,
               name: mcpGateway.name,
               description: mcpGateway.description,
-              publicUrl: mcpGateway.publicUrl
+              publicUrl: mcpGateway.publicUrl ?? body.publicUrl
             }
           }
         });
@@ -161,7 +166,7 @@ export const registerAgentVaultMcpGatewayRouter = async (server: FastifyZodProvi
       hide: false,
       operationId: "updateAgentVaultMcpGateway",
       description:
-        "Update an Agent Vault MCP gateway's name, description, public URL or poll interval. Changing the public URL disconnects the apps signed in at the old one.",
+        "Update an Agent Vault MCP gateway's name, description, public URL or poll interval. Changing the public URL disconnects the apps signed in at the old one. For the managed MCP gateway, only its description and whether it is enabled can change.",
       tags: [ApiDocsTags.AgentVaultMcpGateways],
       params: McpGatewayIdParamsSchema,
       body: z
@@ -169,14 +174,16 @@ export const registerAgentVaultMcpGatewayRouter = async (server: FastifyZodProvi
           name: slugSchema({ max: 64, field: "Name" }).optional().describe(AGENT_VAULT.MCP_GATEWAY.name),
           description: McpGatewayDescriptionSchema.nullable().optional(),
           publicUrl: McpGatewayPublicUrlSchema.optional(),
-          pollInterval: McpGatewayPollIntervalSchema.optional()
+          pollInterval: McpGatewayPollIntervalSchema.optional(),
+          enabled: z.boolean().optional().describe(AGENT_VAULT.MCP_GATEWAY.enabled)
         })
         .refine(
           (body) =>
             body.name !== undefined ||
             body.description !== undefined ||
             body.publicUrl !== undefined ||
-            body.pollInterval !== undefined,
+            body.pollInterval !== undefined ||
+            body.enabled !== undefined,
           "Provide at least one setting to update"
         ),
       response: { 200: z.object({ mcpGateway: McpGatewayAdminViewSchema }) }
@@ -206,7 +213,7 @@ export const registerAgentVaultMcpGatewayRouter = async (server: FastifyZodProvi
             mcpGatewayId: mcpGateway.id,
             ...req.body,
             name: mcpGateway.name,
-            ...(req.body.publicUrl !== undefined && { publicUrl: mcpGateway.publicUrl }),
+            ...(req.body.publicUrl !== undefined && mcpGateway.publicUrl && { publicUrl: mcpGateway.publicUrl }),
             ...(disconnectedAppSessionCount !== undefined && { disconnectedAppSessionCount })
           }
         }
@@ -214,7 +221,11 @@ export const registerAgentVaultMcpGatewayRouter = async (server: FastifyZodProvi
 
       emitAgentVaultTelemetry(server.services.telemetry, req, {
         event: PostHogEventTypes.AgentVaultMcpGatewayUpdated,
-        properties: { mcpGatewayId: mcpGateway.id, publicUrlChanged: req.body.publicUrl !== undefined }
+        properties: {
+          mcpGatewayId: mcpGateway.id,
+          publicUrlChanged: req.body.publicUrl !== undefined,
+          ...(req.body.enabled !== undefined && { enabled: req.body.enabled })
+        }
       });
 
       return { mcpGateway };

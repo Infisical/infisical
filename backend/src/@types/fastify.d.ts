@@ -26,6 +26,7 @@ import { TAgentVaultDelegationServiceFactory } from "@app/ee/services/agent-vaul
 import { TAgentVaultFreeUsageNoticeServiceFactory } from "@app/ee/services/agent-vault-free-usage-notice/agent-vault-free-usage-notice-service";
 import { TAgentVaultGrantServiceFactory } from "@app/ee/services/agent-vault-grant/agent-vault-grant-service";
 import { TAgentVaultHookServiceFactory } from "@app/ee/services/agent-vault-hook/agent-vault-hook-service";
+import { TAgentVaultManagedMcpGatewayServiceFactory } from "@app/ee/services/agent-vault-managed-mcp-gateway/agent-vault-managed-mcp-gateway-service";
 import { TAgentVaultMcpEndpointServiceFactory } from "@app/ee/services/agent-vault-mcp-endpoint/agent-vault-mcp-endpoint-service";
 import { TAgentVaultMcpGatewayServiceFactory } from "@app/ee/services/agent-vault-mcp-gateway/agent-vault-mcp-gateway-service";
 import { TAgentVaultMembershipServiceFactory } from "@app/ee/services/agent-vault-member/agent-vault-membership-service";
@@ -152,6 +153,7 @@ import { TPkiApplicationEnrollmentServiceFactory } from "@app/services/pki-appli
 import { TPkiApplicationMembershipServiceFactory } from "@app/services/pki-application/pki-application-membership-service";
 import { TPkiApplicationServiceFactory } from "@app/services/pki-application/pki-application-service";
 import { TPkiCollectionServiceFactory } from "@app/services/pki-collection/pki-collection-service";
+import { TPkiResourceAccessService } from "@app/services/pki-resource-access/pki-resource-access-service";
 import { TPkiSubscriberServiceFactory } from "@app/services/pki-subscriber/pki-subscriber-service";
 import { TPkiSyncServiceFactory } from "@app/services/pki-sync/pki-sync-service";
 import { TPkiTemplatesServiceFactory } from "@app/services/pki-templates/pki-templates-service";
@@ -356,6 +358,7 @@ declare module "fastify" {
     certificateProfile: TCertificateProfileServiceFactory;
     pkiApplication: TPkiApplicationServiceFactory;
     pkiApplicationMembership: TPkiApplicationMembershipServiceFactory;
+    pkiResourceAccess: TPkiResourceAccessService;
     signerMembership: TSignerMembershipServiceFactory;
     signerPolicy: TSignerPolicyServiceFactory;
     pkiApplicationEnrollment: TPkiApplicationEnrollmentServiceFactory;
@@ -372,6 +375,7 @@ declare module "fastify" {
     agentVaultProxy: TAgentVaultProxyServiceFactory;
     agentVaultMcpEndpoint: TAgentVaultMcpEndpointServiceFactory;
     agentVaultMcpGateway: TAgentVaultMcpGatewayServiceFactory;
+    agentVaultManagedMcpGateway: TAgentVaultManagedMcpGatewayServiceFactory;
     agentVaultAllowedApps: TAgentVaultAllowedAppsServiceFactory;
     agentVaultAccessService: TAgentVaultAccessService;
     projectManagement: TProjectManagementService;

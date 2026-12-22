@@ -35,6 +35,12 @@ import type {
   TInternalCertificateAuthority,
   TUnifiedCertificateAuthority
 } from "@app/hooks/api/ca/types";
+import {
+  caDeleteReason,
+  canManagePkiAccess,
+  resolvePkiRowGate
+} from "@app/hooks/api/pkiResourceAccess/gates";
+import { PkiResourceType } from "@app/hooks/api/pkiResourceAccess/types";
 import { CertKeySource } from "@app/hooks/api/signers/types";
 
 import { failed, saved } from "../../access/toast";
@@ -44,10 +50,14 @@ import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { externalCaProvider, keySourceProvider } from "../components/ca-providers";
 import { CertManagerNotSetUp, shortDate } from "../components/certificate";
+import {
+  PkiResourceAccessSheetModal,
+  PkiResourceRoleCell
+} from "../components/resource-access-card";
 import { CreateCaSheet } from "./create-ca-sheet";
 import { ExternalCaSheet } from "./external-ca-sheet";
 import { InstallCaCertificateSheet } from "./install/install-certificate-sheet";
-import { CA_DOCS, caBlock, caDeleteBlock, useCaScope } from "./scope";
+import { CA_DOCS, caBlock, useCaScope } from "./scope";
 import {
   CaCertificateDialog,
   type CaStatusChange,
@@ -116,6 +126,12 @@ const internalSortKey = (ca: TInternalCertificateAuthority, columnId: string) =>
 const InternalCas = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
   const { permission } = useCaScope();
   const { data, isPending } = useV4Adapter("certificateAuthorities").useCasByType(CaType.INTERNAL);
+  const {
+    data: myRoles,
+    isPending: isLoadingRoles,
+    error: rolesError
+  } = useV4Adapter("pkiPolicies").useMyResourceRoles(PkiResourceType.CertificateAuthority);
+
   const cas = (data ?? []) as TInternalCertificateAuthority[];
   const list = useListState(cas, internalText, internalSortKey);
   const quota = useCaQuotaGate("internal");
@@ -124,6 +140,7 @@ const InternalCas = ({ orgId, projectId }: { orgId: string; projectId: string })
   const [viewing, setViewing] = useState<string>();
   const [statusChange, setStatusChange] = useState<CaStatusChange>();
   const [deleting, setDeleting] = useState<TUnifiedCertificateAuthority>();
+  const [managingAccess, setManagingAccess] = useState<TInternalCertificateAuthority>();
   const block = (action: ProjectPermissionCertificateAuthorityActions, name?: string) =>
     caBlock(permission, action, name);
 
@@ -179,18 +196,47 @@ const InternalCas = ({ orgId, projectId }: { orgId: string; projectId: string })
       sortable: true,
       width: 128,
       render: (ca) => (ca.configuration.notAfter ? shortDate(ca.configuration.notAfter) : "None")
+    },
+    {
+      id: "access",
+      header: "Access",
+      width: 160,
+      align: "end",
+      render: (ca) => (
+        <PkiResourceRoleCell
+          resourceType={PkiResourceType.CertificateAuthority}
+          resourceId={ca.id}
+          role={myRoles?.rolesByResourceId[ca.id]}
+          isProjectAdmin={Boolean(myRoles?.isProjectAdmin)}
+          isLoading={isLoadingRoles}
+          isError={Boolean(rolesError) || (!isLoadingRoles && !myRoles)}
+        />
+      )
     }
   ];
 
   const rowActions: DataTableRowActions<TInternalCertificateAuthority> = {
     renderMenu: (ca) => {
       const pending = ca.status === CaStatus.PENDING_CERTIFICATE;
-      const installBlocked = block(ProjectPermissionCertificateAuthorityActions.Create, ca.name);
+      const role = myRoles?.rolesByResourceId[ca.id];
+      const isProjectAdmin = Boolean(myRoles?.isProjectAdmin);
+      const gate = resolvePkiRowGate({
+        resourceType: PkiResourceType.CertificateAuthority,
+        role,
+        isProjectAdmin,
+        isLoading: isLoadingRoles,
+        isError: Boolean(rolesError),
+        hasData: Boolean(myRoles)
+      });
+      const editBlocked = gate.editReason;
+      const installBlocked = editBlocked;
       const readBlocked = block(ProjectPermissionCertificateAuthorityActions.Read, ca.name);
-      const editBlocked = block(ProjectPermissionCertificateAuthorityActions.Edit, ca.name);
-      const deleteBlocked = caDeleteBlock(permission, ca);
       return (
         <>
+          <DropdownMenuItem onSelect={() => setManagingAccess(ca)}>
+            <Icon name="users" />
+            {canManagePkiAccess({ role, isProjectAdmin }) ? "Manage access" : "View access"}
+          </DropdownMenuItem>
           {pending ? (
             <DropdownMenuItem disabledReason={installBlocked} onSelect={() => setInstalling(ca.id)}>
               <Icon name="upload" />
@@ -219,7 +265,11 @@ const InternalCas = ({ orgId, projectId }: { orgId: string; projectId: string })
           <DropdownMenuSeparator />
           <DropdownMenuItem
             variant="destructive"
-            disabledReason={deleteBlocked}
+            disabledReason={caDeleteReason({
+              gate,
+              caType: ca.type,
+              hasDeleteProtection: ca.hasDeleteProtection
+            })}
             onSelect={() => setDeleting(ca)}
           >
             <Icon name="trash" />
@@ -299,6 +349,17 @@ const InternalCas = ({ orgId, projectId }: { orgId: string; projectId: string })
       <CaCertificateDialog caId={viewing} onClose={() => setViewing(undefined)} />
       <CaStatusDialog change={statusChange} onClose={() => setStatusChange(undefined)} />
       <DeleteCaDialog ca={deleting} onClose={() => setDeleting(undefined)} />
+      {managingAccess && (
+        <PkiResourceAccessSheetModal
+          open
+          onOpenChange={(open) => !open && setManagingAccess(undefined)}
+          orgId={orgId}
+          resourceType={PkiResourceType.CertificateAuthority}
+          caType={managingAccess.type}
+          resourceId={managingAccess.id}
+          resourceName={managingAccess.name}
+        />
+      )}
       {quota.upgradeGate}
     </>
   );
@@ -317,9 +378,15 @@ const ExternalCas = ({ orgId, projectId }: { orgId: string; projectId: string })
   const adapter = useV4Adapter("certificateAuthorities");
   const { data, isPending } = adapter.useExternalCas();
   const update = adapter.useUpdateCa();
+  const {
+    data: myRoles,
+    isPending: isLoadingRoles,
+    error: rolesError
+  } = useV4Adapter("pkiPolicies").useMyResourceRoles(PkiResourceType.CertificateAuthority);
   const list = useListState(data ?? [], externalText, externalSortKey);
   const quota = useCaQuotaGate("external");
   const [sheet, setSheet] = useState<{ ca?: TUnifiedCertificateAuthority }>();
+  const [managingAccess, setManagingAccess] = useState<TUnifiedCertificateAuthority>();
   const [statusChange, setStatusChange] = useState<CaStatusChange>();
   const [deleting, setDeleting] = useState<TUnifiedCertificateAuthority>();
   const block = (action: ProjectPermissionCertificateAuthorityActions, name?: string) =>
@@ -343,14 +410,21 @@ const ExternalCas = ({ orgId, projectId }: { orgId: string; projectId: string })
       sortable: true,
       grow: true,
       text: (ca) => ca.name,
-      render: (ca) => (
-        <RowButton
-          disabled={Boolean(block(ProjectPermissionCertificateAuthorityActions.Edit, ca.name))}
-          onClick={() => setSheet({ ca })}
-        >
-          {ca.name}
-        </RowButton>
-      )
+      render: (ca) => {
+        const { editReason } = resolvePkiRowGate({
+          resourceType: PkiResourceType.CertificateAuthority,
+          role: myRoles?.rolesByResourceId[ca.id],
+          isProjectAdmin: myRoles?.isProjectAdmin,
+          isLoading: isLoadingRoles,
+          isError: Boolean(rolesError),
+          hasData: Boolean(myRoles)
+        });
+        return (
+          <RowButton disabled={Boolean(editReason)} onClick={() => setSheet({ ca })}>
+            {ca.name}
+          </RowButton>
+        );
+      }
     },
     {
       id: "type",
@@ -371,6 +445,22 @@ const ExternalCas = ({ orgId, projectId }: { orgId: string; projectId: string })
       header: "Status",
       width: 176,
       render: (ca) => <CaStatusBadge status={ca.status} />
+    },
+    {
+      id: "access",
+      header: "Access",
+      width: 160,
+      align: "end",
+      render: (ca) => (
+        <PkiResourceRoleCell
+          resourceType={PkiResourceType.CertificateAuthority}
+          resourceId={ca.id}
+          role={myRoles?.rolesByResourceId[ca.id]}
+          isProjectAdmin={Boolean(myRoles?.isProjectAdmin)}
+          isLoading={isLoadingRoles}
+          isError={Boolean(rolesError) || (!isLoadingRoles && !myRoles)}
+        />
+      )
     }
   ];
 
@@ -379,15 +469,36 @@ const ExternalCas = ({ orgId, projectId }: { orgId: string; projectId: string })
       {
         label: "Edit CA",
         icon: "pencil",
-        disabledReason: (ca) => block(ProjectPermissionCertificateAuthorityActions.Edit, ca.name),
+        disabledReason: (ca) =>
+          resolvePkiRowGate({
+            resourceType: PkiResourceType.CertificateAuthority,
+            role: myRoles?.rolesByResourceId[ca.id],
+            isProjectAdmin: myRoles?.isProjectAdmin,
+            isLoading: isLoadingRoles,
+            isError: Boolean(rolesError),
+            hasData: Boolean(myRoles)
+          }).editReason,
         onSelect: (ca) => setSheet({ ca })
       }
     ],
     renderMenu: (ca) => {
-      const editBlocked = block(ProjectPermissionCertificateAuthorityActions.Edit, ca.name);
-      const deleteBlocked = caDeleteBlock(permission, ca);
+      const role = myRoles?.rolesByResourceId[ca.id];
+      const isProjectAdmin = Boolean(myRoles?.isProjectAdmin);
+      const gate = resolvePkiRowGate({
+        resourceType: PkiResourceType.CertificateAuthority,
+        role,
+        isProjectAdmin,
+        isLoading: isLoadingRoles,
+        isError: Boolean(rolesError),
+        hasData: Boolean(myRoles)
+      });
+      const { editReason: editBlocked, deleteReason: deleteBlocked } = gate;
       return (
         <>
+          <DropdownMenuItem onSelect={() => setManagingAccess(ca)}>
+            <Icon name="users" />
+            {canManagePkiAccess({ role, isProjectAdmin }) ? "Manage access" : "View access"}
+          </DropdownMenuItem>
           {ca.status !== CaStatus.PENDING_CERTIFICATE && (
             <DropdownMenuItem
               disabledReason={editBlocked}
@@ -403,7 +514,7 @@ const ExternalCas = ({ orgId, projectId }: { orgId: string; projectId: string })
             </DropdownMenuItem>
           )}
           <DropdownMenuItem
-            disabledReason={editBlocked}
+            disabledReason={deleteBlocked}
             onSelect={() => toggleDeleteProtection(ca)}
           >
             <Icon name="shield-check" />
@@ -412,7 +523,11 @@ const ExternalCas = ({ orgId, projectId }: { orgId: string; projectId: string })
           <DropdownMenuSeparator />
           <DropdownMenuItem
             variant="destructive"
-            disabledReason={deleteBlocked}
+            disabledReason={caDeleteReason({
+              gate,
+              caType: ca.type,
+              hasDeleteProtection: ca.hasDeleteProtection
+            })}
             onSelect={() => setDeleting(ca)}
           >
             <Icon name="trash" />
@@ -483,6 +598,17 @@ const ExternalCas = ({ orgId, projectId }: { orgId: string; projectId: string })
       />
       <CaStatusDialog change={statusChange} onClose={() => setStatusChange(undefined)} />
       <DeleteCaDialog ca={deleting} onClose={() => setDeleting(undefined)} />
+      {managingAccess && (
+        <PkiResourceAccessSheetModal
+          open
+          onOpenChange={(open) => !open && setManagingAccess(undefined)}
+          orgId={orgId}
+          resourceType={PkiResourceType.CertificateAuthority}
+          caType={managingAccess.type}
+          resourceId={managingAccess.id}
+          resourceName={managingAccess.name}
+        />
+      )}
       {quota.upgradeGate}
     </>
   );

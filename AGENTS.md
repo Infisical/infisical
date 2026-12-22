@@ -85,6 +85,8 @@ file and the `ARG` defaults together.
 
 Both `backend/` and `frontend/` enforce a minimum release age of 7 days for npm packages (configured via `.npmrc` in each directory). This means `npm install` will only resolve package versions published at least 7 days ago, as a supply-chain security measure.
 
+GitHub Actions also enforce a minimum age requirement. Pin every `uses:` in `.github/workflows/` and `.github/actions/` to a full commit SHA whose release or tag is at least 14 days old, followed by a comment naming that exact tag (`# v4.3.1`, not `# v4`, a branch, or a date), and never to a branch. 
+
 The backend installs with the npm bundled in Node 26 (11.x), which skips dependency install scripts unless `allowScripts` in `backend/package.json` approves them. The install still succeeds when a script is skipped, so a native addon that was not approved fails only when it is first `require`d. When adding or bumping a dependency with an install script, run `npm install-scripts ls` and approve or deny what it lists (`npm install-scripts approve <pkg>`).
 
 ## Cross-Cutting Patterns
@@ -158,8 +160,11 @@ until one succeeds and enforces nothing until then). The check is `blocklistServ
 `server/plugins/auth/inject-actor-context.ts`, so a route that skips the auth plugin (`/api/v3/auth/*`, token refresh,
 identity login) is not covered: a blocked user can still sign in, but every call after that is refused. Match blocks
 there, not in services. The exceptions are code that acts for a user whose own request never reaches the plugin, which
-repeats the match with that user and their org: Slack approval buttons (`approvalSlackInteractionService`) and app tokens
-at an Agent Vault MCP gateway (`verifyResourceAccessToken`, where the plugin only sees the gateway). A route a member of a blocked org needs to leave it (load the
+repeats the match with that user and their org: Slack approval buttons (`approvalSlackInteractionService`), app tokens
+at a self-hosted Agent Vault MCP gateway (`verifyResourceAccessToken`, where the plugin only sees the gateway), and the
+managed MCP gateway's route `POST /api/agent-vault/projects/:projectId/mcp`, which skips the auth plugin and matches on
+every auth-cache hit (`authenticate` in `agent-vault-managed-mcp-gateway-service.ts`, since the cache doesn't change when
+the list does) and in `$authorizeMcpSession` on a miss. A route a member of a blocked org needs to leave it (load the
 account, list orgs, switch, log out) sets `skipOrgBlocklistCheck`, which skips only the org match.
 
 ### Service Factory + Manual DI (Backend)
@@ -260,7 +265,8 @@ PAM); any other caller gets `autoApproval` with only `approvedAt` (empty `rules`
 and the submit response gets only `autoApprovedAt`. An approval sets
 `autoApprovedAt` and leaves the request `open`: `mergeSecretApprovalRequest` then needs no reviews, but a user still
 merges it. A rejecting review clears `autoApprovedAt` in `reviewApproval`, and a request with any rejection can't be
-auto-approved (`$findAutoApprovalBlocker`), so a rejection is never overridden by a rule. Because these requests never reach
+auto-approved (`$findAutoApprovalBlocker`), so a rejection is never overridden by a rule. Nor can a request whose approvers
+already met every step, so a request is approved only once. Because these requests never reach
 `approved`, their reuse check is `hasAutoApprovedRequestLinkingRecord`, and both it and PAM's claim records through
 `claimUnusedAutoApprovalRecords` (`approval-request-fns.ts`).
 

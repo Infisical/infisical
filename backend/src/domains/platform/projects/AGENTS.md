@@ -21,7 +21,8 @@ delete, memberships, roles, privileges, templates, KMS settings) are Project Man
 - **Resource permissions:** `projectResourcePermissionService.getResourcePermission({ ..., roles })` for a
   product's resources (PAM folders and accounts, certificate applications, signers), with the product's
   `TResourceRoles`: roles held on the resources together, the project-admin rules on top for a built-in project
-  admin, nothing for a delegated OAuth token, and the legacy refusal for anyone else.
+  admin, and the legacy refusal for anyone else. A delegated OAuth token keeps only what the product's
+  `oauthScopeRules` grant for its scopes, and nothing for a product without them (PAM, signers, access bundles).
 - **Caching:** the project row in `ProjectCache` (fingerprint: `updatedAt` plus its deletion state) and the actor's
   grants in Access Control's cache, both read per request through `ActorContextMemo`.
 - **Reads:** `findProject` and `findProjectBySlug` read a live `Project` for a caller that need not be a member;

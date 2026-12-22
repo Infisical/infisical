@@ -92,9 +92,10 @@ export type TAppConnectionStore = {
 
 export type TConnectionUsageStore = {
   findDevicePostureTemplateNames(connectionId: string, options?: TReadOptions): Promise<string[]>;
-  // Both read the primary under the delete's lock. Tx only.
+  // These read the primary under the delete's lock. Tx only.
   hasExternalCaValidatingThrough(connectionId: string): Promise<boolean>;
   findPendingCertificateRequestIdsValidatingThrough(connectionId: string, limit: number): Promise<string[]>;
+  countUnrevokedHoneyTokens(connectionId: string): Promise<number>;
 };
 
 // What a rotation run reads from its connection besides the credentials, which it reveals under its lock.

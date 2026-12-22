@@ -145,7 +145,7 @@ exception is gone.
 
 - **Legacy ports** (`TAppConnectionsLegacyPorts`): `oidcIssuerService.signToken`, `findRotationFailureRecipients`. Each goes when its owner becomes a domain.
 - **`ConnectionUsageStore` reads other products' tables** (secret syncs, secret rotations, scanning data sources,
-  CAs, certificate requests, PAM account templates) to guard deletes, since none of those owners can
+  CAs, certificate requests, PAM account templates, honey tokens) to guard deletes, since none of those owners can
   answer inside our tx yet.
 - **`createCredentialRotation` calls the provider inside the caller's tx**, so the new credential and the schedule
   commit together.

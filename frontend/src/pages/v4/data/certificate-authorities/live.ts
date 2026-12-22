@@ -53,6 +53,7 @@ import {
   useGetCaQuota,
   useGetCaSigningConfig,
   useGetInternalCaById,
+  useListCasByProjectId,
   useListCasByTypeAndProjectId,
   useListExternalCasByProjectId
 } from "@app/hooks/api/ca/queries";
@@ -65,6 +66,7 @@ import type { CertificateAuthoritiesAdapter } from "./contract";
 
 export const certificateAuthoritiesLive: CertificateAuthoritiesAdapter = {
   useCasByType: useListCasByTypeAndProjectId,
+  useEditableCas: () => useListCasByProjectId({ editableOnly: true }),
   useExternalCas: useListExternalCasByProjectId,
   useProjectCas: useListWorkspaceCas,
   useCa: useGetCa,

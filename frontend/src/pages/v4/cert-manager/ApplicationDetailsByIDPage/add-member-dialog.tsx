@@ -19,6 +19,13 @@ import type {
   TPkiApplicationMember,
   TPkiApplicationMemberKind
 } from "@app/hooks/api/pkiApplications/types";
+import { GROUP_IDENTITIES_PARTIAL_WARNING } from "@app/hooks/api/pkiResourceAccess/gates";
+import {
+  type PickerListKind,
+  pickerOptions,
+  pickerWarning,
+  resolvePickerList
+} from "@app/hooks/api/pkiResourceAccess/pickerList";
 
 import { failed, saved, toast } from "../../access/toast";
 import { RoleSelect } from "../../components/role-select";
@@ -88,8 +95,30 @@ export const AddMemberDialog = ({
     identity: candidates.identities,
     group: candidates.groups
   }[kind];
-  const options = (pool.data ?? []).filter((option) => !taken.has(`${kind}:${option.value}`));
   const current = kinds.find((entry) => entry.value === kind) ?? kinds[0];
+  const candidateState = resolvePickerList(
+    [pool],
+    () => {
+      const all = pool.data ?? [];
+      return { all, usable: all.filter((option) => !taken.has(`${kind}:${option.value}`)) };
+    },
+    kind === "identity"
+      ? {
+          partial: {
+            sources: candidates.identityGroupMembers,
+            warning: GROUP_IDENTITIES_PARTIAL_WARNING
+          }
+        }
+      : undefined
+  );
+  const options = pickerOptions(candidateState);
+  const emptyText: Record<PickerListKind, string> = {
+    "load-failed": `Could not load ${current.label.toLowerCase()}. Try again in a moment.`,
+    loading: "Loading",
+    "none-exist": current.empty,
+    "none-usable": current.empty,
+    ok: current.noMatch
+  };
 
   const submit = async () => {
     if (!selected.length) return;
@@ -159,12 +188,20 @@ export const AddMemberDialog = ({
                   setSelected([]);
                 }}
               />
-              <Field label={current.label}>
+              <Field
+                label={current.label}
+                description={pickerWarning(candidateState)}
+                error={
+                  candidateState.kind === "load-failed" ? emptyText[candidateState.kind] : undefined
+                }
+              >
                 <Combobox
                   multiple
                   label={current.label}
                   placeholder={`Select ${current.label.toLowerCase()}`}
-                  emptyText={pool.isPending ? "Loading" : current.empty}
+                  loading={candidateState.kind === "loading"}
+                  invalid={candidateState.kind === "load-failed"}
+                  emptyText={emptyText[candidateState.kind]}
                   noMatchText={current.noMatch}
                   options={options}
                   value={selected}

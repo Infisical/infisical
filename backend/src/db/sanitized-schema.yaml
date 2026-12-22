@@ -99,6 +99,8 @@ tables:
       - pollInterval
       - trafficPolicy
       - type
+      - hosting
+      - enabled
       - createdAt
       - updatedAt
 
