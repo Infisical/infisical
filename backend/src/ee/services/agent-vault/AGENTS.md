@@ -1515,7 +1515,10 @@ input: nothing it sends may erase or hide its own records, so the proxy logs eve
   command, which made 4 of 40 runs in the first eval decide they weren't behind Agent Vault, so the skill says to run
   the command alone, with no pipe. Agents follow its wording closely: a gate line ending "Tell the user." made them ask
   before acting on unrelated tasks, and one pointing at `SSL_CERT_FILE` sent them to print their environment, proxy
-  URL and session token included. Rerun the eval after any change to it.
+  URL and session token included. The description triggers the check as soon as the user names a database, API, SSH server
+  or other outside service, not only when the agent is blocked: asked to "check postgres" in a session with a Postgres
+  service, an agent that only checked on a missing key or a 401/403/407 never got blocked and used a local Docker
+  database instead. Rerun the eval after any change to it.
 - **`agent-vault run` gives Claude Code the session's MCP servers** when the agent's command is `claude`, unless
   `--no-mcp-servers`: Claude Code loads MCP servers only at start, so an agent can't use one it finds mid-session. `run`
   gets the services list through the confirmed tunnel (from Infisical directly behind an old proxy) and turns each
