@@ -39,7 +39,7 @@ vi.mock("./platform/instance-config-core/ce/module", async (importOriginal) => (
   InstanceConfigCoreModule: { create: vi.fn(async () => ({})) }
 }));
 
-const buildDeps = (envConfig: Record<string, unknown> = {}) =>
+const buildDeps = ({ envConfig = {} }: { envConfig: Record<string, unknown> }) =>
   ({
     db: {},
     keyStore: {},
@@ -59,7 +59,9 @@ describe("createDomains", () => {
   test("should give License exactly one usage counter for every metered dimension", async () => {
     // Setup
     vi.spyOn(crypto, "verifyFipsLicense").mockImplementation(() => undefined);
-    const deps = buildDeps();
+    const deps = buildDeps({
+      envConfig: {}
+    });
 
     // Action
     const domains = await createDomains(deps);
@@ -76,7 +78,11 @@ describe("createDomains", () => {
   test("should register everything License needs, so it starts", async () => {
     // Setup
     vi.spyOn(crypto, "verifyFipsLicense").mockImplementation(() => undefined);
-    const domains = await createDomains(buildDeps());
+    const domains = await createDomains(
+      buildDeps({
+        envConfig: {}
+      })
+    );
 
     // Action
     const start = () => domains.license.start();
@@ -88,7 +94,11 @@ describe("createDomains", () => {
   test("should register what User Accounts reads from User Federation, so it starts", async () => {
     // Setup
     vi.spyOn(crypto, "verifyFipsLicense").mockImplementation(() => undefined);
-    const domains = await createDomains(buildDeps());
+    const domains = await createDomains(
+      buildDeps({
+        envConfig: {}
+      })
+    );
 
     // Action
     const start = () => domains.userAccounts.start();
@@ -100,7 +110,11 @@ describe("createDomains", () => {
   test("should refuse a second registration with User Accounts", async () => {
     // Setup
     vi.spyOn(crypto, "verifyFipsLicense").mockImplementation(() => undefined);
-    const domains = await createDomains(buildDeps());
+    const domains = await createDomains(
+      buildDeps({
+        envConfig: {}
+      })
+    );
 
     // Action
     const register = () =>
@@ -113,7 +127,11 @@ describe("createDomains", () => {
   test("should register what User Federation reads from its EE configs, so it starts", async () => {
     // Setup
     vi.spyOn(crypto, "verifyFipsLicense").mockImplementation(() => undefined);
-    const domains = await createDomains(buildDeps());
+    const domains = await createDomains(
+      buildDeps({
+        envConfig: {}
+      })
+    );
 
     // Action
     const start = () => domains.userFederation.start();
@@ -125,7 +143,11 @@ describe("createDomains", () => {
   test("should refuse a second registration with User Federation", async () => {
     // Setup
     vi.spyOn(crypto, "verifyFipsLicense").mockImplementation(() => undefined);
-    const domains = await createDomains(buildDeps());
+    const domains = await createDomains(
+      buildDeps({
+        envConfig: {}
+      })
+    );
 
     // Action
     const register = () =>
@@ -140,7 +162,7 @@ describe("createDomains", () => {
     async (allowPrivateVaultAddresses) => {
       // Setup
       vi.spyOn(crypto, "verifyFipsLicense").mockImplementation(() => undefined);
-      const deps = buildDeps({ EXTERNAL_KMS_ALLOW_INTERNAL_IP: allowPrivateVaultAddresses });
+      const deps = buildDeps({ envConfig: { EXTERNAL_KMS_ALLOW_INTERNAL_IP: allowPrivateVaultAddresses } });
 
       // Action
       await createDomains(deps);
@@ -161,7 +183,11 @@ describe("createDomains", () => {
     });
 
     // Action
-    const result = createDomains(buildDeps());
+    const result = createDomains(
+      buildDeps({
+        envConfig: {}
+      })
+    );
 
     // Assert
     await expect(result).rejects.toThrow("FIPS mode is enabled");
