@@ -5,9 +5,6 @@ description: "Let the Claude app use your Agent Vault MCP services without holdi
 ---
 
 import AppPrereqs from "/snippets/agent-vault/AppPrereqs.mdx";
-import AppCopyMcpUrl from "/snippets/agent-vault/AppCopyMcpUrl.mdx";
-import AppAllow from "/snippets/agent-vault/AppAllow.mdx";
-import AppVerify from "/snippets/agent-vault/AppVerify.mdx";
 import AppTroubleshooting from "/snippets/agent-vault/AppTroubleshooting.mdx";
 import AppNextSteps from "/snippets/agent-vault/AppNextSteps.mdx";
 
@@ -20,40 +17,30 @@ The Claude app can use your Agent Vault [MCP services](/documentation/platform/a
   <li>A [Claude](https://claude.ai) account</li>
 </ul>
 
-## Step 1: Copy the MCP URL
-
-<AppCopyMcpUrl />
-
-## Step 2: Add the MCP URL to the Claude app
+## Connect the Claude app
 
 <Steps>
   <Step>
-    In Claude, go to **Customize** > **Connectors**, select **+**, then select **Add custom connector**.
+    In your Agent Vault project, go to **Connected apps**, select **Connect an app**, and copy the **MCP URL**.
   </Step>
   <Step>
-    Enter a name, such as `agent-vault`, and paste the MCP URL.
+    In Claude, go to **Customize** > **Connectors**, select **+**, then select **Add custom connector**. Enter a name, such as `agent-vault`, and paste the MCP URL.
+
+    <Note>
+      On a Team or Enterprise plan, an owner adds the connector in **Organization settings** > **Connectors**. Each member then selects **Connect** on the connector.
+    </Note>
   </Step>
   <Step>
-    Select **Continue** on each screen and keep **OAuth client** set to **Use Claude's published identity**.
+    Select **Continue** on each screen, then select **Add** and **Connect**. In the browser window that opens, sign in to Infisical and select **Allow Claude**.
   </Step>
   <Step>
-    Select **Add**, then **Connect**. Claude opens Infisical in your browser.
+    Ask Claude to use one of your services, such as listing your Linear issues. Each tool's name starts with the service's name, such as `linear__list_issues`.
   </Step>
 </Steps>
 
-<Note>
-  On a Team or Enterprise plan, an owner adds the connector in **Organization settings** > **Connectors**. Each member then selects **Connect** on the connector.
-</Note>
-
-Learn more in [Claude's custom connector guide](https://support.claude.com/en/articles/11175166-getting-started-with-custom-connectors-using-remote-mcp).
-
-## Step 3: Allow the app
-
-<AppAllow />
-
-## Step 4: Verify it works
-
-<AppVerify />
+<Check title="Connected">
+  Claude now calls your MCP services through Agent Vault. For each tool call, Agent Vault adds the service's credential and records the call in the [session logs](/documentation/platform/agent-vault/session-logs).
+</Check>
 
 ## Troubleshooting
 

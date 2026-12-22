@@ -7,9 +7,6 @@ description: "Let OpenCode use your Agent Vault services without holding their c
 
 import { Tip } from "/snippets/Tip.jsx";
 import AppPrereqs from "/snippets/agent-vault/AppPrereqs.mdx";
-import AppCopyMcpUrl from "/snippets/agent-vault/AppCopyMcpUrl.mdx";
-import AppAllow from "/snippets/agent-vault/AppAllow.mdx";
-import AppVerify from "/snippets/agent-vault/AppVerify.mdx";
 import AppTroubleshooting from "/snippets/agent-vault/AppTroubleshooting.mdx";
 import AppNextSteps from "/snippets/agent-vault/AppNextSteps.mdx";
 import QuickstartPrereqs from "/snippets/agent-vault/QuickstartPrereqs.mdx";
@@ -37,28 +34,32 @@ OpenCode can use your Agent Vault [services](/documentation/platform/agent-vault
       <li>[OpenCode](https://opencode.ai/docs/) installed</li>
     </ul>
 
-    ## Step 1: Copy the MCP URL
+    ## Connect OpenCode
 
-    <AppCopyMcpUrl />
+    <Steps>
+      <Step>
+        In your Agent Vault project, go to **Connected apps**, select **Connect an app**, and copy the **MCP URL**.
+      </Step>
+      <Step>
+        Add the MCP gateway to OpenCode as an MCP server named `agent-vault`. Replace `<mcp-url>` with the MCP URL you copied:
 
-    ## Step 2: Add the MCP URL to OpenCode
+        ```bash inline
+        opencode mcp add agent-vault --global --url <mcp-url>
+        ```
+      </Step>
+      <Step>
+        Run `opencode mcp auth agent-vault`. In the browser window that opens, sign in to Infisical and select **Allow**.
 
-    Add the MCP gateway as an MCP server named `agent-vault`, then sign in. Replace `<mcp-url>` with the MCP URL you copied:
+        Infisical doesn't recognize OpenCode, so the page shows the host that OpenCode reports with a **Self-reported** badge. Allow it only if you started the sign-in from OpenCode.
+      </Step>
+      <Step>
+        Ask OpenCode to use one of your services, such as listing your Linear issues. Each tool's name starts with the service's name, such as `linear__list_issues`.
+      </Step>
+    </Steps>
 
-    ```bash inline
-    opencode mcp add agent-vault --global --url <mcp-url>
-    opencode mcp auth agent-vault
-    ```
-
-    The second command opens Infisical in your browser. Learn more in [OpenCode's MCP guide](https://opencode.ai/docs/mcp-servers/).
-
-    ## Step 3: Allow OpenCode
-
-    <AppAllow />
-
-    ## Step 4: Verify it works
-
-    <AppVerify />
+    <Check title="Connected">
+      OpenCode now calls your MCP services through Agent Vault. For each tool call, Agent Vault adds the service's credential and records the call in the [session logs](/documentation/platform/agent-vault/session-logs).
+    </Check>
 
     ## Troubleshooting
 

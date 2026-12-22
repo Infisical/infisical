@@ -6,9 +6,6 @@ description: "Let Claude Code use your Agent Vault services without holding thei
 
 import { Tip } from "/snippets/Tip.jsx";
 import AppPrereqs from "/snippets/agent-vault/AppPrereqs.mdx";
-import AppCopyMcpUrl from "/snippets/agent-vault/AppCopyMcpUrl.mdx";
-import AppAllow from "/snippets/agent-vault/AppAllow.mdx";
-import AppVerify from "/snippets/agent-vault/AppVerify.mdx";
 import AppTroubleshooting from "/snippets/agent-vault/AppTroubleshooting.mdx";
 import AppNextSteps from "/snippets/agent-vault/AppNextSteps.mdx";
 import QuickstartPrereqs from "/snippets/agent-vault/QuickstartPrereqs.mdx";
@@ -36,27 +33,30 @@ Claude Code can use your Agent Vault [services](/documentation/platform/agent-va
       <li>[Claude Code](https://docs.claude.com/en/docs/claude-code/setup) installed</li>
     </ul>
 
-    ## Step 1: Copy the MCP URL
+    ## Connect Claude Code
 
-    <AppCopyMcpUrl />
+    <Steps>
+      <Step>
+        In your Agent Vault project, go to **Connected apps**, select **Connect an app**, and copy the **MCP URL**.
+      </Step>
+      <Step>
+        Add the MCP gateway to Claude Code as an MCP server named `agent-vault`. Replace `<mcp-url>` with the MCP URL you copied:
 
-    ## Step 2: Add the MCP URL to Claude Code
+        ```bash inline
+        claude mcp add --transport http --scope user agent-vault <mcp-url>
+        ```
+      </Step>
+      <Step>
+        Start Claude Code, run `/mcp`, and select `agent-vault`. In the browser window that opens, sign in to Infisical and select **Allow Claude Code**.
+      </Step>
+      <Step>
+        Ask Claude Code to use one of your services, such as listing your Linear issues. Each tool's name starts with the service's name, such as `linear__list_issues`.
+      </Step>
+    </Steps>
 
-    Add the MCP gateway as an MCP server named `agent-vault`. Replace `<mcp-url>` with the MCP URL you copied:
-
-    ```bash inline
-    claude mcp add --transport http --scope user agent-vault <mcp-url>
-    ```
-
-    Then start Claude Code, run `/mcp`, and select `agent-vault` to sign in. Claude Code opens Infisical in your browser. Learn more in [Claude Code's MCP guide](https://code.claude.com/docs/en/mcp).
-
-    ## Step 3: Allow Claude Code
-
-    <AppAllow />
-
-    ## Step 4: Verify it works
-
-    <AppVerify />
+    <Check title="Connected">
+      Claude Code now calls your MCP services through Agent Vault. For each tool call, Agent Vault adds the service's credential and records the call in the [session logs](/documentation/platform/agent-vault/session-logs).
+    </Check>
 
     ## Troubleshooting
 

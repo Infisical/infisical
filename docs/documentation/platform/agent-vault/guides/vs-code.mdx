@@ -6,9 +6,6 @@ description: "Let the agents in VS Code use your Agent Vault MCP services withou
 ---
 
 import AppPrereqs from "/snippets/agent-vault/AppPrereqs.mdx";
-import AppCopyMcpUrl from "/snippets/agent-vault/AppCopyMcpUrl.mdx";
-import AppAllow from "/snippets/agent-vault/AppAllow.mdx";
-import AppVerify from "/snippets/agent-vault/AppVerify.mdx";
 import AppTroubleshooting from "/snippets/agent-vault/AppTroubleshooting.mdx";
 import AppNextSteps from "/snippets/agent-vault/AppNextSteps.mdx";
 
@@ -21,40 +18,43 @@ The agents in VS Code can use your Agent Vault [MCP services](/documentation/pla
   <li>[VS Code](https://code.visualstudio.com/download) installed</li>
 </ul>
 
-## Step 1: Copy the MCP URL
+## Connect VS Code
 
-<AppCopyMcpUrl />
+<Steps>
+  <Step>
+    In your Agent Vault project, go to **Connected apps**, select **Connect an app**, and copy the **MCP URL**.
+  </Step>
+  <Step>
+    Add the MCP gateway to VS Code as an MCP server named `agent-vault`, in one of two ways:
 
-## Step 2: Add the MCP URL to VS Code
+    <Tabs>
+      <Tab title="Command Palette">
+        Run **MCP: Add Server** from the Command Palette, select **HTTP**, and paste the MCP URL.
+      </Tab>
+      <Tab title="mcp.json">
+        Add the server to `.vscode/mcp.json` in your workspace. Replace `<mcp-url>` with the MCP URL you copied:
 
-Add the MCP gateway as an MCP server in one of two ways:
+        ```json inline
+        {
+          "servers": {
+            "agent-vault": { "type": "http", "url": "<mcp-url>" }
+          }
+        }
+        ```
+      </Tab>
+    </Tabs>
+  </Step>
+  <Step>
+    When VS Code first connects to the server, it opens Infisical in your browser. Sign in to Infisical and select **Allow VS Code**.
+  </Step>
+  <Step>
+    Ask an agent in VS Code to use one of your services, such as listing your Linear issues. Each tool's name starts with the service's name, such as `linear__list_issues`.
+  </Step>
+</Steps>
 
-<Tabs>
-  <Tab title="Command Palette">
-    Run **MCP: Add Server** from the Command Palette, select **HTTP**, and paste the MCP URL.
-  </Tab>
-  <Tab title="mcp.json">
-    Add the server to `.vscode/mcp.json` in your workspace. Replace `<mcp-url>` with the MCP URL you copied:
-
-    ```json inline
-    {
-      "servers": {
-        "agent-vault": { "type": "http", "url": "<mcp-url>" }
-      }
-    }
-    ```
-  </Tab>
-</Tabs>
-
-VS Code opens Infisical in your browser when it first connects to the server. Learn more in [VS Code's MCP guide](https://code.visualstudio.com/docs/copilot/customization/mcp-servers).
-
-## Step 3: Allow the app
-
-<AppAllow />
-
-## Step 4: Verify it works
-
-<AppVerify />
+<Check title="Connected">
+  The agents in VS Code now call your MCP services through Agent Vault. For each tool call, Agent Vault adds the service's credential and records the call in the [session logs](/documentation/platform/agent-vault/session-logs).
+</Check>
 
 ## Troubleshooting
 

@@ -6,9 +6,6 @@ description: "Let Codex use your Agent Vault services without holding their cred
 
 import { Tip } from "/snippets/Tip.jsx";
 import AppPrereqs from "/snippets/agent-vault/AppPrereqs.mdx";
-import AppCopyMcpUrl from "/snippets/agent-vault/AppCopyMcpUrl.mdx";
-import AppAllow from "/snippets/agent-vault/AppAllow.mdx";
-import AppVerify from "/snippets/agent-vault/AppVerify.mdx";
 import AppTroubleshooting from "/snippets/agent-vault/AppTroubleshooting.mdx";
 import AppNextSteps from "/snippets/agent-vault/AppNextSteps.mdx";
 import QuickstartPrereqs from "/snippets/agent-vault/QuickstartPrereqs.mdx";
@@ -36,28 +33,30 @@ Codex can use your Agent Vault [services](/documentation/platform/agent-vault/se
       <li>[Codex](https://github.com/openai/codex#installing-and-running-codex-cli) installed</li>
     </ul>
 
-    ## Step 1: Copy the MCP URL
+    ## Connect Codex
 
-    <AppCopyMcpUrl />
+    <Steps>
+      <Step>
+        In your Agent Vault project, go to **Connected apps**, select **Connect an app**, and copy the **MCP URL**.
+      </Step>
+      <Step>
+        Add the MCP gateway to Codex as an MCP server named `agent-vault`. Replace `<mcp-url>` with the MCP URL you copied:
 
-    ## Step 2: Add the MCP URL to Codex
+        ```bash inline
+        codex mcp add agent-vault --url <mcp-url>
+        ```
+      </Step>
+      <Step>
+        Run `codex mcp login agent-vault`. In the browser window that opens, sign in to Infisical and select **Allow Codex**.
+      </Step>
+      <Step>
+        Ask Codex to use one of your services, such as listing your Linear issues. Each tool's name starts with the service's name, such as `linear__list_issues`.
+      </Step>
+    </Steps>
 
-    Add the MCP gateway as an MCP server named `agent-vault`, then sign in. Replace `<mcp-url>` with the MCP URL you copied:
-
-    ```bash inline
-    codex mcp add agent-vault --url <mcp-url>
-    codex mcp login agent-vault
-    ```
-
-    The second command opens Infisical in your browser. Learn more in [Codex's MCP guide](https://developers.openai.com/codex/mcp).
-
-    ## Step 3: Allow Codex
-
-    <AppAllow />
-
-    ## Step 4: Verify it works
-
-    <AppVerify />
+    <Check title="Connected">
+      Codex now calls your MCP services through Agent Vault. For each tool call, Agent Vault adds the service's credential and records the call in the [session logs](/documentation/platform/agent-vault/session-logs).
+    </Check>
 
     ## Troubleshooting
 

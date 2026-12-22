@@ -5,9 +5,6 @@ description: "Let ChatGPT use your Agent Vault MCP services without holding thei
 ---
 
 import AppPrereqs from "/snippets/agent-vault/AppPrereqs.mdx";
-import AppCopyMcpUrl from "/snippets/agent-vault/AppCopyMcpUrl.mdx";
-import AppAllow from "/snippets/agent-vault/AppAllow.mdx";
-import AppVerify from "/snippets/agent-vault/AppVerify.mdx";
 import AppTroubleshooting from "/snippets/agent-vault/AppTroubleshooting.mdx";
 import AppNextSteps from "/snippets/agent-vault/AppNextSteps.mdx";
 
@@ -20,39 +17,29 @@ ChatGPT can use your Agent Vault [MCP services](/documentation/platform/agent-va
   <li>A [ChatGPT](https://chatgpt.com) account (on a Business, Enterprise, or Edu plan, only admins and owners can add a custom MCP server)</li>
 </ul>
 
-## Step 1: Copy the MCP URL
-
-<AppCopyMcpUrl />
-
-## Step 2: Add the MCP URL to ChatGPT
+## Connect ChatGPT
 
 <Steps>
   <Step>
-    In ChatGPT, go to [**Plugins**](https://chatgpt.com/plugins), select **Add**, then select **Add custom MCP server**.
+    In your Agent Vault project, go to **Connected apps**, select **Connect an app**, and copy the **MCP URL**.
   </Step>
   <Step>
-    Enter a name, such as `agent-vault`, and paste the MCP URL as the **Server URL**.
+    In ChatGPT, go to [**Plugins**](https://chatgpt.com/plugins), select **Add**, then select **Add custom MCP server**. Enter a name, such as `agent-vault`, paste the MCP URL as the **Server URL**, and select **OAuth** as the authentication.
   </Step>
   <Step>
-    Select **OAuth** as the authentication. Under **Advanced OAuth settings**, keep the **Registration method** that ChatGPT picks, **Client Identifier Metadata Document (CIMD)**.
+    Select **I understand and want to continue**, **Create as a plugin**, and **Continue**.
   </Step>
   <Step>
-    Select **I understand and want to continue**, then **Create as a plugin**.
+    In the browser window that opens, sign in to Infisical and select **Allow ChatGPT**.
   </Step>
   <Step>
-    Select **Continue to** with the plugin's name, such as **Continue to agent-vault**. ChatGPT opens Infisical in your browser.
+    Ask ChatGPT to use one of your services, such as listing your Linear issues. Each tool's name starts with the service's name, such as `linear__list_issues`.
   </Step>
 </Steps>
 
-Learn more in [OpenAI's guide to custom MCP connectors](https://help.openai.com/en/articles/12584461-developer-mode-and-full-mcp-connectors-in-chatgpt).
-
-## Step 3: Allow the app
-
-<AppAllow />
-
-## Step 4: Verify it works
-
-<AppVerify />
+<Check title="Connected">
+  ChatGPT now calls your MCP services through Agent Vault. For each tool call, Agent Vault adds the service's credential and records the call in the [session logs](/documentation/platform/agent-vault/session-logs).
+</Check>
 
 ## Troubleshooting
 
