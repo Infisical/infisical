@@ -389,6 +389,7 @@ const OverviewPageContent = () => {
   );
   const [expandedRows, setExpandedRows] = useState<string[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
+  const [selectingNames, setSelectingNames] = useState(false);
   const [editingFolder, setEditingFolder] = useState<Of<"folder">>();
   const [deletingFolder, setDeletingFolder] = useState<Of<"folder">>();
   const [deleting, setDeleting] = useState<Editable[]>();
@@ -3186,6 +3187,14 @@ const OverviewPageContent = () => {
                         raised
                         className={styles.table}
                         data-mode={single ? "single" : "multi"}
+                        data-selecting-names={selectingNames || undefined}
+                        onMouseDown={(event) => {
+                          if (event.button !== 0) return;
+                          setSelectingNames(
+                            event.target instanceof Element &&
+                              Boolean(event.target.closest(`.${styles.nameCell}`))
+                          );
+                        }}
                         containerRef={measureTable}
                         data-name-resized={nameWidth ? "" : undefined}
                         style={
