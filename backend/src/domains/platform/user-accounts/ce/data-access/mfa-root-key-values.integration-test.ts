@@ -50,4 +50,50 @@ describe("MFA root key value tables on Postgres", () => {
     ...rowsOf(TableName.UserMfaRecoveryCode, "encryptedRecoveryCodes"),
     insertRow: (value) => insertForNewUser(TableName.UserMfaRecoveryCode, "encryptedRecoveryCodes", value)
   }));
+
+  describe("totp_configs with both columns", () => {
+    const current = { encryptedSecret: Buffer.from("secret"), encryptedRecoveryCodes: Buffer.from("codes") };
+    const next = { encryptedSecret: Buffer.from("secret moved"), encryptedRecoveryCodes: Buffer.from("codes moved") };
+
+    const insertBoth = async () => {
+      const id = await insertForNewUser(TableName.TotpConfig, "encryptedSecret", current.encryptedSecret);
+      await h.db(TableName.TotpConfig).where({ id }).update({ encryptedRecoveryCodes: current.encryptedRecoveryCodes });
+      return id;
+    };
+    const readBoth = async (id: string) =>
+      (await h.db(TableName.TotpConfig).where({ id }).first("encryptedSecret", "encryptedRecoveryCodes")) as Record<
+        string,
+        Buffer
+      >;
+
+    test("should return both columns and save both while they still hold the values read", async () => {
+      // Setup
+      const reencryptor = tableFor(TableName.TotpConfig);
+      const id = await insertBoth();
+
+      // Action
+      const row = (await reencryptor.findAfter(null, 1000)).find((candidate) => candidate.id === id);
+      const saved = await reencryptor.saveIfUnchanged(id, current, next);
+
+      // Assert
+      expect(row?.values).toEqual(current);
+      expect(saved).toBe(true);
+      expect(await readBoth(id)).toEqual(next);
+    });
+
+    test("should save neither column when a request changed one of them", async () => {
+      // Setup
+      const reencryptor = tableFor(TableName.TotpConfig);
+      const id = await insertBoth();
+      const written = Buffer.from("written by a request");
+      await h.db(TableName.TotpConfig).where({ id }).update({ encryptedRecoveryCodes: written });
+
+      // Action
+      const saved = await reencryptor.saveIfUnchanged(id, current, next);
+
+      // Assert
+      expect(saved).toBe(false);
+      expect(await readBoth(id)).toEqual({ encryptedSecret: current.encryptedSecret, encryptedRecoveryCodes: written });
+    });
+  });
 });

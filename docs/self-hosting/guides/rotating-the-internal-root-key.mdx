@@ -34,7 +34,7 @@ Until you remove the previous key, every instance can read values encrypted with
 <Steps>
   <Step>
     In the [Server Console](/documentation/platform/admin-panel/server-admin), go to **Encryption** and select
-    **Rotate Root Key** under **Internal KMS Root Key**, then confirm.
+    **Rotate Root Key** under **Internal Encryption Root Key**, then confirm.
 
     Don't start a rotation while you're upgrading Infisical. An instance on the previous version can't read values
     that the new key encrypts.
@@ -56,7 +56,7 @@ Until you remove the previous key, every instance can read values encrypted with
   </Step>
   <Step>
     When every instance has restarted, return to **Encryption** and select **Start Re-encryption** under
-    **Internal KMS Root Key**, then confirm.
+    **Internal Encryption Root Key**, then confirm.
 
     <Warning>
       Start re-encryption only after the last instance has restarted. An instance that hasn't restarted still
@@ -64,7 +64,7 @@ Until you remove the previous key, every instance can read values encrypted with
       re-encryption starts, and that value becomes unreadable once you remove the previous key.
     </Warning>
 
-    Re-encryption runs in the background. The progress bar under **Internal KMS Root Key** shows roughly how far it
+    Re-encryption runs in the background. The progress bar under **Internal Encryption Root Key** shows roughly how far it
     has gone.
   </Step>
   <Step>
@@ -100,7 +100,7 @@ You can switch between software and HSM encryption at any point during a root ke
 ## Roll back Infisical
 
 After the first instance restarts with the new root key, don't roll back to a version of Infisical whose
-**Encryption** page has no **Internal KMS Root Key** card. That version can't read values the new key encrypted,
+**Encryption** page has no **Internal Encryption Root Key** card. That version can't read values the new key encrypted,
 so requests that need those values fail.
 
 Restoring a database backup works at any point. A backup includes the root keys that its values need.

@@ -1113,6 +1113,7 @@ describe("KmsRootKeyService.decryptWithRootKey after another instance promotes a
   test("should load the new root key on the caller's transaction", async () => {
     // Setup
     const { memory, service, rootKey, written } = await writtenByAnotherInstance();
+    const findAll = vi.spyOn(memory.stores.rootKeyConfigStore, "findAll");
 
     // Action
     const plain = await memory.transactionRunner.run(({ tx }) => service.decryptWithRootKey(tx)(written));
@@ -1120,5 +1121,8 @@ describe("KmsRootKeyService.decryptWithRootKey after another instance promotes a
     // Assert
     expect(plain.toString()).toBe("written elsewhere");
     expect(rootKey.has(2)).toBe(true);
+    // Only a read on the reloader's own connection asks for the primary.
+    expect(findAll).toHaveBeenCalled();
+    expect(findAll).not.toHaveBeenCalledWith({ readFrom: ReadFrom.Primary });
   });
 });

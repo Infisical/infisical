@@ -107,7 +107,7 @@ const PhaseBanner = ({
       if (progress.lastError)
         return (
           <Alert band tone="bad" title="Re-encryption stopped">
-            <Stack gap={12}>
+            <Stack gap={12} style={{ marginBlockEnd: 12 }}>
               <span>{progress.lastError}</span>
               <span>
                 Fix the cause, then start re-encryption again to continue from where it stopped.
@@ -118,7 +118,7 @@ const PhaseBanner = ({
         );
       return (
         <Alert band tone="info" title="Re-encrypting values">
-          <Stack gap={12}>
+          <Stack gap={12} style={{ marginBlockEnd: 12 }}>
             <span>
               Re-encryption runs in the background, so you can leave this page while it finishes.
             </span>
@@ -166,9 +166,9 @@ export const InternalRootKeySection = () => {
     (!progressPending && !progress)
   )
     return (
-      <Alert tone="warn" title="Internal KMS root key status could not be loaded">
-        Reload the page to try again. While this is unavailable you cannot rotate the internal KMS
-        root key from here.
+      <Alert tone="warn" title="Internal encryption root key status could not be loaded">
+        Reload the page to try again. While this is unavailable you cannot rotate the internal
+        encryption root key from here.
       </Alert>
     );
 
@@ -290,14 +290,14 @@ export const InternalRootKeySection = () => {
   return (
     <>
       <SettingsCard
-        title="Internal KMS root key"
-        description="Rotate the root key Infisical generates to protect the KMS keys of every organization and project on this instance. It is separate from the root encryption key above, which you set in the environment."
+        title="Internal encryption root key"
+        description="Infisical generates this key and encrypts the KMS key of every organization and project with it. Rotate it if it may have leaked or your compliance program requires it. It is separate from the root encryption keys above, which you set in the environment."
         flush
         action={phaseAction()}
       >
         {state && progress && <PhaseBanner phase={state.phase} progress={progress} />}
         <DataTable
-          label="Internal KMS root keys"
+          label="Internal encryption root keys"
           rows={generations ?? []}
           columns={columns}
           getRowId={(row) => String(row.version)}
@@ -313,7 +313,7 @@ export const InternalRootKeySection = () => {
       >
         <AlertDialogContent icon="sync" pending={pending}>
           <AlertDialogHeader>
-            <AlertDialogTitle>Rotate the internal KMS root key</AlertDialogTitle>
+            <AlertDialogTitle>Rotate the internal encryption root key</AlertDialogTitle>
             <AlertDialogDescription>
               Infisical generates a new root key, which takes effect when every instance restarts. A
               started rotation cannot be cancelled. Don&apos;t start it during a rolling upgrade of

@@ -331,40 +331,4 @@ describe("KeyMaterial operations", () => {
       KeyMaterial.import(Buffer.from("invalid-der"), KmsKeyUsage.ENCAPSULATE_DECAPSULATE, KemAlgorithm.ML_KEM_768)
     ).rejects.toThrow(RuleViolationError);
   });
-
-  test("should generate, import, encapsulate, decapsulate, wrap, and unwrap with ML-KEM", async ({ skip }) => {
-    if (!(await verifyPqcOpenSSLAvailability())) skip();
-
-    const material = await KeyMaterial.generate(KmsKeyUsage.ENCAPSULATE_DECAPSULATE, KemAlgorithm.ML_KEM_768);
-    const publicKey = await material.publicKey();
-    expect(publicKey.length).toBeGreaterThan(0);
-
-    const { ciphertext, sharedSecret } = await material.encapsulate();
-    const decapsulated = await material.decapsulate(ciphertext);
-    expect(decapsulated.equals(sharedSecret)).toBe(true);
-
-    const plaintext = Buffer.from("0123456789abcdef0123456789abcdef");
-    const wrapped = await material.wrapKey(plaintext);
-    const unwrapped = await material.unwrapKey(wrapped);
-    expect(unwrapped.equals(plaintext)).toBe(true);
-
-    const tampered = Buffer.from(wrapped);
-    tampered[tampered.length - 1] = (tampered[tampered.length - 1] + 1) % 256;
-    await expect(material.unwrapKey(tampered)).rejects.toThrow(KmsWrappedKeyInvalidError);
-
-    const reimported = await KeyMaterial.import(
-      material.exportBytes(),
-      KmsKeyUsage.ENCAPSULATE_DECAPSULATE,
-      KemAlgorithm.ML_KEM_768
-    );
-    expect((await reimported.decapsulate(ciphertext)).equals(sharedSecret)).toBe(true);
-
-    await expect(
-      KeyMaterial.import(material.exportBytes(), KmsKeyUsage.ENCAPSULATE_DECAPSULATE, KemAlgorithm.ML_KEM_512)
-    ).rejects.toThrow(RuleViolationError);
-
-    await expect(
-      KeyMaterial.import(Buffer.from("invalid-der"), KmsKeyUsage.ENCAPSULATE_DECAPSULATE, KemAlgorithm.ML_KEM_768)
-    ).rejects.toThrow(RuleViolationError);
-  });
 });

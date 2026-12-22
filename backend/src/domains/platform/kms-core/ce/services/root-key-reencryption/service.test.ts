@@ -65,7 +65,10 @@ const recordingQueue = () => {
 
 // Boots on root key 1, writes the rows with it, stages root key 2, then boots again: root key 2 is active and root
 // key 1 retiring, as after the rolling deploy that follows a rotation.
-const afterRotation = async ({ rotate = true }: { rotate?: boolean } = {}) => {
+const afterRotation = async ({
+  rotate = true,
+  otherTables = []
+}: { rotate?: boolean; otherTables?: InMemoryRootKeyValueTable[] } = {}) => {
   const { memory, service, rootKey: beforeRotation } = await bootRootKeyService();
   const table = new ObservedTable("internal_kms", ["encryptedKey"]);
   for (let index = 0; index < ROWS; index += 1) {
@@ -85,6 +88,7 @@ const afterRotation = async ({ rotate = true }: { rotate?: boolean } = {}) => {
   }
   const reencryptors = new RootKeyReencryptors();
   reencryptors.register(table);
+  otherTables.forEach((other) => reencryptors.register(other));
   reencryptors.seal();
   const keyStore = new InMemoryKeyStore();
   const store = new RootKeyReencryptionStore(keyStore);
@@ -108,6 +112,7 @@ const afterRotation = async ({ rotate = true }: { rotate?: boolean } = {}) => {
     );
   return {
     memory,
+    rootKeyService: service,
     table,
     rootKeys,
     beforeRotation,
@@ -331,6 +336,47 @@ describe("RootKeyReencryptionService.tick", () => {
     expect((await reencryptionService.find())?.toJSON()).toMatchObject({
       status: "complete",
       tables: [{ valuesUnreadable: 1 }]
+    });
+  });
+
+  test("should move each column of a row on its own, then go on to the next table", async () => {
+    // Setup
+    const totp = new InMemoryRootKeyValueTable("totp_configs", ["encryptedSecret", "encryptedRecoveryCodes"]);
+    const { reencryptionService, table, rootKeys, beforeRotation } = await afterRotation({ otherTables: [totp] });
+    const [bothOld, oneAlreadyMoved, oneEmpty, oneDamaged] = [idFor(0), idFor(1), idFor(2), idFor(3)];
+    const secretOf = (id: string) => beforeRotation.encrypt(plainFor(id));
+    const alreadyMoved = rootKeys.encrypt(Buffer.from("written since the rotation"));
+    totp.insert(bothOld, {
+      encryptedSecret: secretOf(bothOld),
+      encryptedRecoveryCodes: beforeRotation.encrypt(Buffer.from("codes"))
+    });
+    totp.insert(oneAlreadyMoved, { encryptedSecret: secretOf(oneAlreadyMoved), encryptedRecoveryCodes: alreadyMoved });
+    totp.insert(oneEmpty, { encryptedSecret: secretOf(oneEmpty), encryptedRecoveryCodes: null });
+    totp.insert(oneDamaged, { encryptedSecret: secretOf(oneDamaged), encryptedRecoveryCodes: Buffer.alloc(60, 9) });
+    await reencryptionService.start();
+
+    // Action
+    await reencryptionService.tick();
+
+    // Assert
+    expect(onWriteKey(table, rootKeys)).toBe(ROWS);
+    [bothOld, oneAlreadyMoved, oneEmpty, oneDamaged].forEach((id) => {
+      const secret = totp.read(id, "encryptedSecret") as Buffer;
+      expect(rootKeys.isOnWriteKey(secret)).toBe(true);
+      expect(rootKeys.decrypt(secret)).toEqual(plainFor(id));
+    });
+    const movedCodes = totp.read(bothOld, "encryptedRecoveryCodes") as Buffer;
+    expect(rootKeys.isOnWriteKey(movedCodes)).toBe(true);
+    expect(rootKeys.decrypt(movedCodes).toString()).toBe("codes");
+    expect(totp.read(oneAlreadyMoved, "encryptedRecoveryCodes")).toEqual(alreadyMoved);
+    expect(totp.read(oneEmpty, "encryptedRecoveryCodes")).toBeNull();
+    expect(totp.read(oneDamaged, "encryptedRecoveryCodes")).toEqual(Buffer.alloc(60, 9));
+    expect((await reencryptionService.find())?.toJSON()).toMatchObject({
+      status: "complete",
+      tables: [
+        { table: "internal_kms", rowsReencrypted: ROWS, valuesUnreadable: 0 },
+        { table: "totp_configs", rowsReencrypted: 4, valuesUnreadable: 1 }
+      ]
     });
   });
 
@@ -638,6 +684,51 @@ describe("RootKeyReencryptionService.retireRootKey", () => {
       "Values encrypted with root key version 1 may still be stored. Start re-encryption and wait until it is complete, then retire the key."
     );
     expect((await statusOf(memory, 1))?.status).toBe(InternalRootKeyStatus.Retiring);
+  });
+
+  test("should not count a complete run from an earlier rotation for the next key", async () => {
+    // Setup
+    const { reencryptionService, reencryptionServiceOn, rootKeyService, rootKeys, memory, queue } =
+      await afterRotation();
+    await reencryptionService.start();
+    await reencryptionService.tick();
+    // A real run moves this snapshot as well; this fixture registers only internal_kms, and the next boot reads it.
+    const legacy = await memory.stores.legacyEncryptionKeyStore.find();
+    memory.legacyEncryptionKeyStore.restore({
+      id: legacy?.id,
+      encryptedKeySnapshot: rootKeys.reseal(legacy?.encryptedKeySnapshot as Buffer)
+    });
+    await reencryptionService.retireRootKey(1);
+    await rootKeyService.createRootKeyRotation();
+    const env = rootKeyTestEnv();
+    const afterSecondRotation = await loadRootKeyWith({
+      transactionRunner: memory.transactionRunner,
+      stores: memory.stores,
+      env,
+      rootKeyWrappings: rootKeyWrappingsFor(env)
+    });
+    const secondRun = reencryptionServiceOn(afterSecondRotation);
+    queue.enqueued.length = 0;
+
+    // Action
+    const progress = await secondRun.getProgress();
+    const retired = secondRun.retireRootKey(2);
+    await retired.catch(() => undefined);
+    const started = await secondRun.start();
+
+    // Assert
+    expect((await secondRun.find())?.isFor(2, 3)).toBe(true);
+    expect(progress).toMatchObject({
+      status: RootKeyReencryptionProgressStatus.NotStarted,
+      fromVersion: 2,
+      toVersion: 3
+    });
+    await expect(retired).rejects.toThrow(
+      "Values encrypted with root key version 2 may still be stored. Start re-encryption and wait until it is complete, then retire the key."
+    );
+    expect((await statusOf(memory, 2))?.status).toBe(InternalRootKeyStatus.Retiring);
+    expect(started.toJSON()).toMatchObject({ fromVersion: 2, toVersion: 3, status: "running" });
+    expect(queue.enqueued).toEqual([{ fromVersion: 2, toVersion: 3 }]);
   });
 
   test("should refuse a key that is not retiring, and one that does not exist", async () => {

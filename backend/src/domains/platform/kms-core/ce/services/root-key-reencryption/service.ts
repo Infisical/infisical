@@ -237,12 +237,11 @@ export class RootKeyReencryptionService {
     const existing = await this.store.find();
     if (existing?.isFor(fromVersion, toVersion)) return { reencryption: existing, created: false };
 
-    const tables = await Promise.all(
-      this.reencryptors.list().map(async (reencryptor) => ({
-        table: reencryptor.table,
-        rowsAtStart: await reencryptor.count()
-      }))
-    );
+    const tables: { table: string; rowsAtStart: number }[] = [];
+    for (const reencryptor of this.reencryptors.list()) {
+      // eslint-disable-next-line no-await-in-loop
+      tables.push({ table: reencryptor.table, rowsAtStart: await reencryptor.count() });
+    }
     const reencryption = RootKeyReencryption.start({ fromVersion, toVersion, tables, now: this.now() });
     await this.store.save(reencryption);
     return { reencryption, created: true };

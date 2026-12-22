@@ -294,7 +294,7 @@ export const useStartInternalRootKeyReencryption = () => {
     mutationFn: async () => {
       const { data } = await apiRequest.post<{
         reencryption: TInternalRootKeyReencryptionProgress;
-      }>("/api/v1/admin/encryption/internal-root-key/rotations/reencryption");
+      }>("/api/v1/admin/encryption/internal-root-key/reencryption");
 
       return data.reencryption;
     },

@@ -691,6 +691,7 @@ describe("KmsKeyService after another instance promotes a root key", () => {
   test("should load the newer root key inside the caller's transaction", async () => {
     // Setup
     const { memory, instanceB, key, cipherTextBlob } = await keyFromAnotherInstance();
+    const findAll = vi.spyOn(memory.stores.rootKeyConfigStore, "findAll");
 
     // Action
     const plain = await memory.transactionRunner.run(async ({ tx }) => {
@@ -700,6 +701,9 @@ describe("KmsKeyService after another instance promotes a root key", () => {
 
     // Assert
     expect(plain.toString()).toBe("written on A");
+    // Only a read on the reloader's own connection asks for the primary.
+    expect(findAll).toHaveBeenCalled();
+    expect(findAll).not.toHaveBeenCalledWith({ readFrom: ReadFrom.Primary });
   });
 
   test("should load the newer root key to encrypt with the key", async () => {

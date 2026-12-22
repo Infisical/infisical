@@ -369,7 +369,7 @@ describe("Admin V1 internal root key routes", () => {
     testServer.inject({ method, url, headers: { authorization: `Bearer ${jwtAuthToken}` } });
 
   test("lists the root key the instance encrypts with", async () => {
-    const res = await request("GET", "/api/v1/admin/encryption/internal-root-key");
+    const res = await request("GET", "/api/v1/admin/encryption/internal-root-key/generations");
 
     expect(res.statusCode).toBe(200);
     const { generations } = JSON.parse(res.payload) as { generations: { version: number; status: string }[] };
@@ -377,7 +377,7 @@ describe("Admin V1 internal root key routes", () => {
   });
 
   test("reports no re-encryption to do while no root key is retiring", async () => {
-    const res = await request("GET", "/api/v1/admin/encryption/internal-root-key/rotations/progress");
+    const res = await request("GET", "/api/v1/admin/encryption/internal-root-key/reencryption/progress");
 
     expect(res.statusCode).toBe(200);
     expect(JSON.parse(res.payload)).toEqual({
@@ -394,7 +394,7 @@ describe("Admin V1 internal root key routes", () => {
   });
 
   test("refuses to start re-encryption while no root key is retiring", async () => {
-    const res = await request("POST", "/api/v1/admin/encryption/internal-root-key/rotations/reencryption");
+    const res = await request("POST", "/api/v1/admin/encryption/internal-root-key/reencryption");
 
     expect(res.statusCode).toBe(400);
     expect((JSON.parse(res.payload) as { message: string }).message).toBe(
@@ -403,7 +403,7 @@ describe("Admin V1 internal root key routes", () => {
   });
 
   test("refuses to retire the active root key, and a version that does not exist", async () => {
-    const generations = JSON.parse((await request("GET", "/api/v1/admin/encryption/internal-root-key")).payload) as {
+    const generations = JSON.parse((await request("GET", "/api/v1/admin/encryption/internal-root-key/generations")).payload) as {
       generations: { version: number; status: string }[];
     };
     const activeVersion = generations.generations.find((generation) => generation.status === "active")?.version;

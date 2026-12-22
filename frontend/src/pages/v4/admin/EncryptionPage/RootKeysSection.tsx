@@ -17,7 +17,7 @@ import {
   type TEncryptionRootKey
 } from "@app/hooks/api/admin/types";
 
-import { saved } from "../../access/toast";
+import { failed, saved } from "../../access/toast";
 import { Muted } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { usePageSize } from "../../components/use-page-size";
@@ -105,7 +105,10 @@ export const RootKeysSection = () => {
     setGenerating(true);
     const rotation = await createRotation
       .mutateAsync({ replaceStaged: Boolean(rootKey.staged) })
-      .catch(() => null);
+      .catch((cause: unknown) => {
+        failed("Couldn't generate a new key", cause);
+        return null;
+      });
     setGenerating(false);
     setGeneratedKey(rotation);
   };

@@ -195,7 +195,7 @@ export const useGetInternalRootKeyGenerations = () => {
     queryKey: adminQueryKeys.getInternalRootKeyGenerations(),
     queryFn: async () => {
       const { data } = await apiRequest.get<{ generations: TInternalRootKeyGeneration[] }>(
-        "/api/v1/admin/encryption/internal-root-key"
+        "/api/v1/admin/encryption/internal-root-key/generations"
       );
 
       return data.generations;
@@ -211,7 +211,7 @@ export const useGetInternalRootKeyReencryptionProgress = () => {
     queryFn: async () => {
       const { data } = await apiRequest.get<{
         reencryption: TInternalRootKeyReencryptionProgress;
-      }>("/api/v1/admin/encryption/internal-root-key/rotations/progress");
+      }>("/api/v1/admin/encryption/internal-root-key/reencryption/progress");
 
       return data.reencryption;
     },

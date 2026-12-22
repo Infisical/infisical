@@ -906,7 +906,7 @@ export const registerAdminRouter = async (
 
   server.route({
     method: "GET",
-    url: "/encryption/internal-root-key",
+    url: "/encryption/internal-root-key/generations",
     config: {
       rateLimit: readLimit
     },
@@ -964,7 +964,7 @@ export const registerAdminRouter = async (
 
   server.route({
     method: "GET",
-    url: "/encryption/internal-root-key/rotations/progress",
+    url: "/encryption/internal-root-key/reencryption/progress",
     config: {
       rateLimit: readLimit
     },
@@ -991,7 +991,7 @@ export const registerAdminRouter = async (
 
   server.route({
     method: "POST",
-    url: "/encryption/internal-root-key/rotations/reencryption",
+    url: "/encryption/internal-root-key/reencryption",
     config: {
       rateLimit: writeLimit
     },
