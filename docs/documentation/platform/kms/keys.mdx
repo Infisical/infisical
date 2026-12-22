@@ -70,7 +70,7 @@ Each key usage supports the following algorithms:
 | Encapsulate/Decapsulate | `encapsulate-decapsulate` | ML-KEM-512, ML-KEM-768 (UI default), ML-KEM-1024 |
 
 - RSA-2048 is weaker than RSA-4096, so use it only if another system requires it, such as GitHub, which issues 2048-bit RSA keys for GitHub Apps
-- ECC-NIST-P384 and ECC-NIST-P521 are available only through the API and the CLI
+- ECC-NIST-P384 and ECC-NIST-P521 are available only through the API and the CLI. With [`infisical kms keys create`](/cli/reference#kms-keys-create), pass them as `ECC_NIST_P384` and `ECC_NIST_P521`
 - Creating or importing ML-DSA and ML-KEM post-quantum keys requires the [Enterprise](https://infisical.com/pricing) plan
 - When creating an `encapsulate-decapsulate` key through the API, pass `algorithm` explicitly (for example, `ML_KEM_768`)
 - HMAC-SHA-1 and HMAC-SHA-224 are marked **Legacy** in Infisical, so use them only if another system requires them

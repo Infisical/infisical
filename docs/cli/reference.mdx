@@ -1627,7 +1627,7 @@ The sections below apply to the `projects` and `keys` commands.
 
 The commands run as your logged-in user, or as a machine identity if you pass its access token with `--token` or set `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN` or `INFISICAL_TOKEN`. To get a machine identity's access token from its client ID and secret, see [Log in](/cli/usage#step-2-log-in). They act only in the KMS projects the user or machine identity can access, and its role in each project decides which commands it can run there. The commands don't accept service tokens.
 
-A machine identity with the Cryptographic Operator role can use keys but can't read them. Pass its keys by ID and without `--project-id`: a key passed by its name, or by ID with `--project-id`, is looked up first, which that role isn't allowed to do. Someone who can read the key finds its ID on the KMS project's **Overview** page, with **Copy key ID** in the **Key ID** column. By ID and without `--project-id`, it can also save a signing key's public key with `keys get --output-public-key-file` alone (without `-o`), and a role that may update, rotate or delete keys can do so without reading them (`keys delete` with `--yes`).
+A machine identity with the Cryptographic Operator role can use keys but can't read them. Pass its keys by ID: a key passed by its name, or by ID with `--project-id`, is looked up first, which that role isn't allowed to do. Dropping `--project-id` also drops the check that refuses a key from another project, so to keep that check, ask a project admin to let the identity read the key. Someone who can read the key finds its ID on the KMS project's **Keys** page, with **Copy key ID** in the **Key ID** column. By ID and without `--project-id`, it can also save a signing key's public key with `keys get --output-public-key-file` alone (without `-o`), and a role that may update, rotate or delete keys can do so without reading them (`keys delete` with `--yes`).
 
 When standard output isn't a terminal, such as `infisical kms keys decrypt 9b1d2c3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e --file card.json.enc | jq .`, the commands don't start a login. Log in first, or pass a token.
 
@@ -1637,7 +1637,7 @@ Pass a key's ID, or its name together with the project's ID in `--project-id` or
 
 ### Which Infisical the commands use
 
-Encrypt and sign send your data, [`kms kmip`](#kms-kmip) can send an enrollment token, and every command sends your token, so the commands don't take the domain from `.infisical.yaml`. Pass `--domain`, or set `INFISICAL_DOMAIN` or `INFISICAL_API_URL`. Without either, a command stops when `.infisical.yaml` names an Infisical other than the one your CLI profile uses, or US Cloud when the profile names none. `kms kmip` first uses the domain a server saved when it enrolled, then the profile's, then the variables, so its error names only `--domain`.
+Encrypt and sign send your data, [`kms kmip`](#kms-kmip) can send an enrollment token, and every command sends your token, so the commands don't take the domain from `.infisical.yaml`. Pass `--domain`, or set `INFISICAL_DOMAIN` or `INFISICAL_API_URL`. Without either, a command stops when `.infisical.yaml` names an Infisical other than the one your CLI profile uses, or US Cloud when the profile names none. `kms kmip` first uses the domain a server saved when it enrolled, then the profile's, then the variables, so pass `--domain` to both [`kms kmip install`](#kms-kmip-install) and [`kms kmip start`](#kms-kmip-start).
 
 ### Output for scripts
 
@@ -1667,7 +1667,7 @@ A script reads the code from `error.code`.
 | Code | Meaning |
 | --- | --- |
 | `auth_required` | You aren't logged in, or the token is invalid or expired |
-| `permission_denied` | Your role in the project, or in the organization for `projects create`, doesn't allow the action. A key passed by its name also needs permission to read it: pass its ID instead, without `--project-id`, to a command that can act without reading the key, as listed under Authentication |
+| `permission_denied` | Your role in the project, or in the organization for `projects create`, doesn't allow the action. A key passed by its name, or by ID with `--project-id`, also needs permission to read it: ask a project admin for that access, or pass the key's ID without `--project-id` to a command that can act without reading the key, as listed under Authentication, which drops the project check |
 | `key_not_found` | The key doesn't exist, it's in a project you aren't a member of or in another organization than the one you're logged in to, or a key ID passed with `--project-id` is in another project. When the command reads the key and your role can't read it, you get `permission_denied` instead |
 | `project_not_found` | The project doesn't exist, or you can't access it |
 | `project_required` | Listing or creating keys, or naming a key by its name, without `--project-id` or `INFISICAL_KMS_PROJECT_ID`, or `keys delete` by name without `--project-id` |
@@ -1815,7 +1815,7 @@ Create a key in a KMS project. The algorithm sets what the key is for, and can't
 
 - `--algorithm <string>` (required): The key's algorithm: `aes-256-gcm`, `aes-128-gcm`, `RSA_2048`, `RSA_4096`, `ECC_NIST_P256`, `ECC_NIST_P384`, `ECC_NIST_P521`, `ED25519`, `ML_DSA_44`, `ML_DSA_65`, `ML_DSA_87`, `HMAC_SHA_1`, `HMAC_SHA_224`, `HMAC_SHA_256`, `HMAC_SHA_384`, or `HMAC_SHA_512`. Not case sensitive.
 - `--description <string>`: A description of the key.
-- `--exportable`: Let the key material be exported, the default. Pass `--exportable=false` for a key whose material never leaves KMS; it can't be changed later. An Infisical that ignores the setting creates an exportable key, and the command then fails, with `exportable_not_supported` under `-o json` or `-o yaml`.
+- `--exportable`: Let the key material be exported, the default. Pass `--exportable=false` to block export of the key's private or symmetric material; it can't be changed later. A signing key's public key can still be downloaded by anyone with permission. An Infisical that ignores the setting creates an exportable key, and the command then fails, with `exportable_not_supported` under `-o json` or `-o yaml`.
 - `--output <string>` (`-o`): Print the created key as `json` or `yaml`.
 - `--project-id <string>`: The ID of the KMS project to create the key in, required. Defaults to `INFISICAL_KMS_PROJECT_ID`.
 - `--token <string>`: A machine identity access token to authenticate with, instead of your login. Without it, the CLI reads `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN`, then `INFISICAL_TOKEN`.
@@ -5935,7 +5935,7 @@ The sections below apply to the `projects` and `keys` commands.
 
 The commands run as your logged-in user, or as a machine identity if you pass its access token with `--token` or set `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN` or `INFISICAL_TOKEN`. To get a machine identity's access token from its client ID and secret, see [Log in](/cli/usage#step-2-log-in). They act only in the KMS projects the user or machine identity can access, and its role in each project decides which commands it can run there. The commands don't accept service tokens.
 
-A machine identity with the Cryptographic Operator role can use keys but can't read them. Pass its keys by ID and without `--project-id`: a key passed by its name, or by ID with `--project-id`, is looked up first, which that role isn't allowed to do. Someone who can read the key finds its ID on the KMS project's **Overview** page, with **Copy key ID** in the **Key ID** column. By ID and without `--project-id`, it can also save a signing key's public key with `keys get --output-public-key-file` alone (without `-o`), and a role that may update, rotate or delete keys can do so without reading them (`keys delete` with `--yes`).
+A machine identity with the Cryptographic Operator role can use keys but can't read them. Pass its keys by ID: a key passed by its name, or by ID with `--project-id`, is looked up first, which that role isn't allowed to do. Dropping `--project-id` also drops the check that refuses a key from another project, so to keep that check, ask a project admin to let the identity read the key. Someone who can read the key finds its ID on the KMS project's **Keys** page, with **Copy key ID** in the **Key ID** column. By ID and without `--project-id`, it can also save a signing key's public key with `keys get --output-public-key-file` alone (without `-o`), and a role that may update, rotate or delete keys can do so without reading them (`keys delete` with `--yes`).
 
 When standard output isn't a terminal, such as `infisical kms keys decrypt 9b1d2c3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e --file card.json.enc | jq .`, the commands don't start a login. Log in first, or pass a token.
 
@@ -5947,7 +5947,7 @@ Pass a key's ID, or its name together with the project's ID in `--project-id` or
 <br />
 <h3 id="kms-domain">Which Infisical the commands use</h3>
 
-Encrypt and sign send your data, [`kms kmip`](/cli/reference#kms-kmip) can send an enrollment token, and every command sends your token, so the commands don't take the domain from `.infisical.yaml`. Pass `--domain`, or set `INFISICAL_DOMAIN` or `INFISICAL_API_URL`. Without either, a command stops when `.infisical.yaml` names an Infisical other than the one your CLI profile uses, or US Cloud when the profile names none. `kms kmip` first uses the domain a server saved when it enrolled, then the profile's, then the variables, so its error names only `--domain`.
+Encrypt and sign send your data, [`kms kmip`](/cli/reference#kms-kmip) can send an enrollment token, and every command sends your token, so the commands don't take the domain from `.infisical.yaml`. Pass `--domain`, or set `INFISICAL_DOMAIN` or `INFISICAL_API_URL`. Without either, a command stops when `.infisical.yaml` names an Infisical other than the one your CLI profile uses, or US Cloud when the profile names none. `kms kmip` first uses the domain a server saved when it enrolled, then the profile's, then the variables, so pass `--domain` to both [`kms kmip install`](/cli/reference#kms-kmip-install) and [`kms kmip start`](/cli/reference#kms-kmip-start).
 
 <br />
 <h3 id="kms-output">Output for scripts</h3>
@@ -5979,7 +5979,7 @@ A script reads the code from `error.code`.
 | Code | Meaning |
 | --- | --- |
 | `auth_required` | You aren't logged in, or the token is invalid or expired |
-| `permission_denied` | Your role in the project, or in the organization for `projects create`, doesn't allow the action. A key passed by its name also needs permission to read it: pass its ID instead, without `--project-id`, to a command that can act without reading the key, as listed under Authentication |
+| `permission_denied` | Your role in the project, or in the organization for `projects create`, doesn't allow the action. A key passed by its name, or by ID with `--project-id`, also needs permission to read it: ask a project admin for that access, or pass the key's ID without `--project-id` to a command that can act without reading the key, as listed under Authentication, which drops the project check |
 | `key_not_found` | The key doesn't exist, it's in a project you aren't a member of or in another organization than the one you're logged in to, or a key ID passed with `--project-id` is in another project. When the command reads the key and your role can't read it, you get `permission_denied` instead |
 | `project_not_found` | The project doesn't exist, or you can't access it |
 | `project_required` | Listing or creating keys, or naming a key by its name, without `--project-id` or `INFISICAL_KMS_PROJECT_ID`, or `keys delete` by name without `--project-id` |
@@ -6094,7 +6094,7 @@ List the keys of a KMS project, or show one key. With a sign-verify or encapsula
   flags={[
     { name: "--algorithm", value: "<string>", type: "string", required: true, description: "The key's algorithm: `aes-256-gcm`, `aes-128-gcm`, `RSA_2048`, `RSA_4096`, `ECC_NIST_P256`, `ECC_NIST_P384`, `ECC_NIST_P521`, `ED25519`, `ML_DSA_44`, `ML_DSA_65`, `ML_DSA_87`, `HMAC_SHA_1`, `HMAC_SHA_224`, `HMAC_SHA_256`, `HMAC_SHA_384`, or `HMAC_SHA_512`. Not case sensitive." },
     { name: "--description", value: "<string>", type: "string", description: "A description of the key." },
-    { name: "--exportable", type: "bool", description: "Let the key material be exported, the default. Pass `--exportable=false` for a key whose material never leaves KMS; it can't be changed later. An Infisical that ignores the setting creates an exportable key, and the command then fails, with `exportable_not_supported` under `-o json` or `-o yaml`." },
+    { name: "--exportable", type: "bool", description: "Let the key material be exported, the default. Pass `--exportable=false` to block export of the key's private or symmetric material; it can't be changed later. A signing key's public key can still be downloaded by anyone with permission. An Infisical that ignores the setting creates an exportable key, and the command then fails, with `exportable_not_supported` under `-o json` or `-o yaml`." },
     { name: "--output", short: "-o", value: "<string>", type: "string", description: "Print the created key as `json` or `yaml`." },
     { name: "--project-id", value: "<string>", type: "string", description: "The ID of the KMS project to create the key in, required. Defaults to `INFISICAL_KMS_PROJECT_ID`." },
     { name: "--token", value: "<string>", type: "string", description: "A machine identity access token to authenticate with, instead of your login. Without it, the CLI reads `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN`, then `INFISICAL_TOKEN`." },
