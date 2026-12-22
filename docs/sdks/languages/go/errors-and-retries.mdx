@@ -16,7 +16,7 @@ If a call fails, the SDK returns one of these errors:
 
 Check for them with `errors.As`. This example creates a secret if it doesn't exist yet:
 
-```go
+```go inline
 import "errors"
 
 _, err := client.Secrets().Retrieve(infisical.RetrieveSecretOptions{
@@ -47,7 +47,7 @@ If a request fails with a network error, such as a refused connection or a timeo
 
 By default, the SDK doesn't retry a request that Infisical [rate-limits](/api-reference/overview/rate-limits) or that fails with a server error. To also retry those requests, and to change the number of retries and the wait between them, set `RetryRequestsConfig` when you create the client:
 
-```go
+```go inline
 client := infisical.NewInfisicalClient(context.Background(), infisical.Config{
 	RetryRequestsConfig: &infisical.RetryRequestsConfig{
 		ExponentialBackoff: &infisical.ExponentialBackoffStrategy{

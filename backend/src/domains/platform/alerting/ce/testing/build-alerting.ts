@@ -3,6 +3,7 @@ import { FakeMailer } from "@app/domains/lib/mail/testing/fake-mailer";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
 import { FakeEventEmitterService } from "@app/domains/platform/events/ce/testing/fake-event-emitter-service";
 import { FakeKmsCore } from "@app/domains/platform/kms-core/ce/testing/fake-kms-core";
+import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { FakeOrgPermissionService } from "@app/domains/platform/organizations/ce/testing/fake-org-permission-service";
 import { FakeChatDeliveryService } from "@app/domains/platform/workflow-integrations/ce/testing/fake-chat-delivery-service";
 import { FakeSlackIntegrationService } from "@app/domains/platform/workflow-integrations/ce/testing/fake-slack-integration-service";
@@ -70,6 +71,7 @@ export const buildAlerting = ({ config = {}, now }: { config?: Partial<TAlerting
     groupMemberService: access.groupMemberService,
     projectsService: projectsAwaitingDeletion(pendingDeletionProjectIds),
     emailDomainService: { listVerifiedDomains: async () => [] },
+    licenseService: new FakeLicenseService(),
     webhookClient,
     slackWebhookClient,
     microsoftTeamsWebhookClient,

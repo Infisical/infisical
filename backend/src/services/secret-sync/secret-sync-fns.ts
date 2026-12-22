@@ -1,10 +1,9 @@
 import { AxiosError } from "axios";
 import handlebars from "handlebars";
 
-import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
+import { TConnectionAccessService, TGitHubAppCredentialsSource } from "@app/domains/platform/app-connections/ce/module";
 import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { CHEF_SYNC_LIST_OPTION } from "@app/ee/services/secret-sync/chef";
 import { chefPreSaveTransformDestinationConfig, ChefSyncFns } from "@app/ee/services/secret-sync/chef/chef-sync-fns";
@@ -40,7 +39,6 @@ import {
   TSyncSecretsResult
 } from "@app/services/secret-sync/secret-sync-types";
 
-import { TGitHubAppDALFactory } from "../github-app/github-app-dal";
 import { TOidcIssuerServiceFactory } from "../oidc-issuer/oidc-issuer-service";
 import { ONEPASS_SYNC_LIST_OPTION, OnePassSyncFns } from "./1password";
 import { AwsSecretsManagerSyncMappingBehavior } from "./aws-secrets-manager/aws-secrets-manager-sync-enums";
@@ -248,8 +246,7 @@ export const preSaveTransformDestinationConfig = async (
 
 type TSyncSecretDeps = {
   connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
-  kmsDataKeyService: TKmsDataKeyService;
-  gitHubAppDAL: Pick<TGitHubAppDALFactory, "findOne">;
+  gitHubAppCredentials: TGitHubAppCredentialsSource;
   instanceConfigService: TInstanceConfigService;
   gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
@@ -397,9 +394,8 @@ export const SecretSyncFns = {
     secretSync: TSecretSyncWithCredentials,
     payload: TSecretSyncPayload,
     {
-      kmsDataKeyService,
       connectionAccessService,
-      gitHubAppDAL,
+      gitHubAppCredentials,
       instanceConfigService,
       gatewayConnectionService,
       gatewayRoutingService,
@@ -415,8 +411,7 @@ export const SecretSyncFns = {
         return AwsSecretsManagerSyncFns.syncSecrets(secretSync, payload, instanceConfigService);
       case SecretSync.GitHub:
         return GithubSyncFns.syncSecrets(secretSync, payload, gatewayConnectionService, gatewayRoutingService, {
-          gitHubAppDAL,
-          kmsDataKeyService,
+          gitHubAppCredentials,
           instanceConfigService
         });
       case SecretSync.GCPSecretManager:
@@ -787,9 +782,8 @@ export const SecretSyncFns = {
     secretSync: TSecretSyncWithCredentials,
     payload: TSecretSyncPayload,
     {
-      kmsDataKeyService,
       connectionAccessService,
-      gitHubAppDAL,
+      gitHubAppCredentials,
       instanceConfigService,
       gatewayConnectionService,
       gatewayRoutingService,
@@ -804,8 +798,7 @@ export const SecretSyncFns = {
         return AwsSecretsManagerSyncFns.removeSecrets(secretSync, payload, instanceConfigService);
       case SecretSync.GitHub:
         return GithubSyncFns.removeSecrets(secretSync, payload, gatewayConnectionService, gatewayRoutingService, {
-          gitHubAppDAL,
-          kmsDataKeyService,
+          gitHubAppCredentials,
           instanceConfigService
         });
       case SecretSync.GCPSecretManager:

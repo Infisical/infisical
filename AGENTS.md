@@ -111,7 +111,7 @@ Read [`ANALYTICS.md`](ANALYTICS.md) before adding or changing product analytics.
 
 ### Design System & Voice
 
-The v3 visual system (colors, typography, components, layout) and product voice/content tone are documented in [`DESIGN.md`](DESIGN.md). Read it before producing new UI or user-visible copy.
+UI is built on Cipher (`@infisical/cipher`) and follows the app conventions in [`frontend/AGENTS.md`](frontend/AGENTS.md#app-srcpagesv4). Product voice and content tone are documented in [`DESIGN.md`](DESIGN.md); read it before writing user-visible copy.
 
 ### Documentation
 
@@ -366,15 +366,16 @@ the provider reads that field alone and ignores `state`.
 
 ### AI Features
 
-One model per organization (an Anthropic connection plus a model ID on `organizations`, set under Organization
-Settings > General) serves every AI feature, through `backend/src/services/ai/`. An app connection becomes usable
-as AI context by adding read-only tools to `APP_CONNECTION_AI_TOOLS` (`domains/platform/app-connections/ce/clients/app-connection-ai-tools.ts`);
-Jira and Linear have them. Requester text and tool results are untrusted: they stay out of the system prompt, and the
-model is asked to answer through `submit_decision` (`tool_choice` stays `auto`, since thinking models reject a
-forced tool), and a reply without it does not approve.
-A feature that needs one structured answer (the audit log search in `audit-log-ai-filter-service.ts`) calls
-`aiService.generateStructuredOutput` with a zod schema instead of calling Anthropic itself. Keep its system prompt
-static, since it is cached, and put the request's own details in the prompt through `toUntrustedJson`.
+One model per organization (an Anthropic connection plus a model ID, set under Organization Settings > General)
+serves every AI feature, through `backend/src/domains/platform/ai/` (read its `AGENTS.md` first). To let an app
+connection feed the judge, add read-only tools to `APP_CONNECTION_AI_TOOLS` in
+`backend/src/services/approval-policy/auto-approval/auto-approval-ai-tools.ts` (Jira and Linear have them); the caller
+builds tools from connections it already authorized and passes them to `aiService.runJudge`. Requester text and tool
+results are untrusted: they go through `UntrustedData`, never the system prompt. The judge answers through
+`submit_decision` (`tool_choice` stays `auto`, since thinking models reject a forced tool), and no call means no
+approval. For one structured answer (like the audit log search in `audit-log-ai-filter-service.ts`), call
+`aiService.generateStructuredOutput` with a zod schema instead of hitting Anthropic yourself, and keep its system
+prompt static, since it's cached.
 
 ### Object Storage
 
@@ -451,11 +452,11 @@ Run `make lint-docs-branch` after any change under `docs/` (or `make lint-docs` 
 
 ## UI Development
 
-When building v3 frontend UI, follow [DESIGN.md](DESIGN.md) for the v3 design system: colors, typography, components, and voice. v4 pages under `frontend/src/pages/v4/` use Cipher instead (see [v4 app](frontend/AGENTS.md#v4-app-srcpagesv4)).
+Build frontend UI with Cipher, following the [app conventions](frontend/AGENTS.md#app-srcpagesv4), and write its copy to the voice in [DESIGN.md](DESIGN.md).
 
 Before deprecating or removing a shared frontend component, follow the component lifecycle rules in [`frontend/AGENTS.md`](frontend/AGENTS.md).
 
-Pickers for entities a user may need to create first (app connections, gateways, and similar) must offer an inline "Create new X" row, gated on the create permission, so the user never has to leave the flow. On v3 pages, build them with the v3 `Combobox` and its `creation` prop, which renders that row. For app connections, use `creation.mode = "dialog"` and have `renderForm` render `AppConnectionForm` with the app preset, selecting the new connection and calling `complete` in its `onComplete`, and route `onDismiss` and the form's cancel through `useDiscardChangesGuard` (see `components/app-connections/useConnectionCreation.tsx`). A federated connection (`isFederatedAppConnection`) is the exception: keep the dialog open on it with `isNewConnection`, and select it and call `complete` only after it verifies. The provider can trust it only once it exists, its setup values are shown there, and selecting it earlier starts lookups (such as GCP project discovery) that fail and are not refetched.
+Pickers for entities a user may need to create first (app connections, gateways, and similar) must offer an inline "Create new X" row, gated on the create permission, so the user never has to leave the flow. For app connections, use `useConnectionCreateAction` (project scope) or `useOrgConnectionCreateAction` (`frontend/src/pages/v4/components/connection-create-action.tsx`): it adds a Create connection footer action to the `Combobox`, gated on the create permission, opens `AddConnectionSheet`, and hands the new connection to `onCreated` so the picker can select it.
 
 ## Issue and PR Guidelines
 

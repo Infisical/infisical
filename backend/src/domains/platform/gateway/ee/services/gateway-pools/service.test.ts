@@ -45,8 +45,9 @@ const emptyPoolResources = (): TGatewayPoolConnectedResources => ({
 
 const setup = ({
   actions = allPoolActions,
-  gatewayPool = true
-}: { actions?: OrgPermissionGatewayPoolActions[]; gatewayPool?: boolean } = {}) => {
+  gatewayPool = true,
+  poolCap = null
+}: { actions?: OrgPermissionGatewayPoolActions[]; gatewayPool?: boolean; poolCap?: number | null } = {}) => {
   const gatewayStore = new InMemoryGatewayStore();
   const gatewayPoolStore = new InMemoryGatewayPoolStore(gatewayStore);
   const events: string[] = [];
@@ -59,7 +60,10 @@ const setup = ({
     return ActorPermission.of({ rules: abilityFor(actions).rules, usesNewPrivilegeSystem: true }) as never;
   };
 
-  const licenseService = new FakeLicenseService().setPlan(ORG_ID, { gatewayPool });
+  const licenseService = new FakeLicenseService().setPlan(ORG_ID, {
+    gatewayPool,
+    platformGatewayPoolsPerOrgLimit: poolCap
+  });
   const getPlan = licenseService.getPlan.bind(licenseService);
   licenseService.getPlan = async (orgId: string) => {
     events.push("plan");
@@ -115,6 +119,7 @@ const setup = ({
 
   return {
     poolService,
+    gatewayStore,
     gatewayPoolStore,
     events,
     permissionCalls,
@@ -177,6 +182,49 @@ describe("GatewayPoolService.createGatewayPool", () => {
     await expect(created).rejects.toThrow(
       new RuleViolationError({ message: 'A gateway pool named "pool" already exists in this organization.' })
     );
+  });
+});
+
+describe("GatewayPoolService.createGatewayPool resource limit", () => {
+  test("should refuse a pool past the plan's cap, counting the sub-orgs too", async () => {
+    // Setup
+    const h = setup({ poolCap: 2 });
+    h.gatewayStore.seedOrganization("sub-org-id", "sub", ORG_ID);
+    await h.seedPool("root-pool");
+    await h.seedPool("sub-pool", "sub-org-id");
+
+    // Action
+    const created = h.poolService.createGatewayPool({ name: "one-too-many", actor });
+
+    // Assert
+    await expect(created).rejects.toThrow(
+      "Your organization and its sub-organizations already have the maximum of 2 gateway pools. Delete gateway pools you no longer use before creating another."
+    );
+    expect(await h.gatewayPoolStore.countInOrgTree(ORG_ID)).toBe(2);
+  });
+
+  test("should allow pools up to the plan's cap", async () => {
+    // Setup
+    const h = setup({ poolCap: 2 });
+    await h.seedPool("first");
+
+    // Action
+    await h.poolService.createGatewayPool({ name: "last-slot", actor });
+
+    // Assert
+    expect(await h.gatewayPoolStore.countInOrgTree(ORG_ID)).toBe(2);
+  });
+
+  test("should not count pools when the plan has no cap", async () => {
+    // Setup
+    const h = setup();
+    const countSpy = vi.spyOn(h.gatewayPoolStore, "countInOrgTree");
+
+    // Action
+    await h.poolService.createGatewayPool({ name: "uncapped", actor });
+
+    // Assert
+    expect(countSpy).not.toHaveBeenCalled();
   });
 });
 

@@ -294,6 +294,7 @@ const identity = (
   authMethods,
   activeLockoutAuthMethods: [],
   hasDeleteProtection: false,
+  isDisabled: false,
   isInstanceAdmin,
   createdAt,
   updatedAt: createdAt

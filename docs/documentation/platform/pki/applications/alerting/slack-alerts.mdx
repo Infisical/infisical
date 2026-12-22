@@ -56,7 +56,7 @@ A Slack channel on a certificate [alert](/documentation/platform/pki/application
       <Step>
         List your organization's workflow integrations, and copy the `id` of the Slack integration to post through:
 
-        ```bash
+        ```bash inline
         curl --url https://app.infisical.com/api/v1/workflow-integrations \
           --header 'Authorization: Bearer <access-token>'
         ```
@@ -64,7 +64,7 @@ A Slack channel on a certificate [alert](/documentation/platform/pki/application
       <Step>
         List that integration's Slack channels, and copy the `id` and `name` of each channel to post to:
 
-        ```bash
+        ```bash inline
         curl --url https://app.infisical.com/api/v1/workflow-integrations/slack/<slack-integration-id>/channels \
           --header 'Authorization: Bearer <access-token>'
         ```
@@ -76,7 +76,7 @@ A Slack channel on a certificate [alert](/documentation/platform/pki/application
 
     <AlertApiFields />
 
-    ```bash
+    ```bash inline
     curl --request POST \
       --url https://app.infisical.com/api/v1/alerts \
       --header 'Authorization: Bearer <access-token>' \

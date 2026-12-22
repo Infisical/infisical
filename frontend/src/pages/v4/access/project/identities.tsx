@@ -36,6 +36,7 @@ import {
 } from "../../components/template-managed";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
+import { DisabledIdentityBadge } from "../identity-disable";
 import { accessLinks } from "../links";
 import { useGo } from "../navigation";
 import { useProjectPermission } from "../permissions";
@@ -157,8 +158,9 @@ export const ProjectIdentitiesTab = () => {
         return (
           <RowLink link={go.link(accessLinks.projectIdentity(scope, row.identity.id))}>
             {row.identity.name}
-            {(lockout || isManaged(row)) && (
+            {(row.identity.isDisabled || lockout || isManaged(row)) && (
               <span className={accessStyles.linkBadges}>
+                {row.identity.isDisabled && <DisabledIdentityBadge />}
                 {lockout && <LockedBadge label={lockout} />}
                 {isManaged(row) && <ManagedBadge resourceType={ManagedResourceType.Membership} />}
               </span>

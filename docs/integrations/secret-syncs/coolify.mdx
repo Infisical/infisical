@@ -8,6 +8,7 @@ description: "Learn how to configure a Coolify sync for Infisical."
 import CreateApiToken from "/snippets/app-connections/coolify/create-api-token.mdx";
 import ConnectionFormFields from "/snippets/app-connections/coolify/form-fields.mdx";
 import SyncDeletionAgentNote from "/snippets/integrations/secret-syncs/deletion-agent-note.mdx";
+import { Tip } from "/snippets/Tip.jsx";
 
 <SyncDeletionAgentNote />
 
@@ -152,11 +153,11 @@ Coolify passes environment variables to a resource's containers when they start,
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
     <Card title="Coolify" icon="plug" href="/integrations/app-connections/coolify">
         Create an organization-level Coolify connection to share across projects.
     </Card>
     <Card title="Secret syncs" icon="refresh-cw" href="/integrations/secret-syncs/overview">
         Learn how secret syncs work and how to manage them.
     </Card>
-</CardGroup>
+</Columns>

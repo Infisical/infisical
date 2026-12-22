@@ -99,6 +99,7 @@ export class ProjectIdentityListing {
         name: identity.name,
         id: identity.id,
         hasDeleteProtection: identity.hasDeleteProtection,
+        isDisabled: identity.isDisabled,
         orgId: identity.orgId,
         projectId: identity.projectId,
         authMethods: authMethods.get(identity.id) ?? []

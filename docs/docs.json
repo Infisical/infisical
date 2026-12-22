@@ -1,6 +1,7 @@
 {
   "$schema": "https://mintlify.com/docs.json",
   "theme": "aspen",
+  "version": 2,
   "name": "Infisical",
   "fonts": {
     "heading": {
@@ -57,11 +58,16 @@
         "tab": "Get started",
         "pages": [
           "documentation/getting-started/overview",
-          "documentation/getting-started/quickstarts",
-          "documentation/getting-started/introduction",
-          "documentation/getting-started/set-up-with-ai",
-          "documentation/platform/external-migrations/overview",
-          "documentation/getting-started/concepts/deployment-models",
+          {
+            "group": "Welcome to Infisical",
+            "pages": [
+              "documentation/getting-started/quickstarts",
+              "documentation/getting-started/introduction",
+              "documentation/getting-started/set-up-with-ai",
+              "documentation/platform/external-migrations/overview",
+              "documentation/getting-started/concepts/deployment-models"
+            ]
+          },
           {
             "group": "Use cases",
             "pages": [
@@ -932,6 +938,7 @@
                   "documentation/platform/kms/encrypt-decrypt",
                   "documentation/platform/kms/sign-verify",
                   "documentation/platform/kms/mac",
+                  "documentation/platform/kms/encapsulate-decapsulate",
                   "documentation/platform/kms/key-rotation",
                   "documentation/platform/kms/export-import"
                 ]
@@ -1629,6 +1636,7 @@
                     "pages": [
                       "api-reference/endpoints/identities/create",
                       "api-reference/endpoints/identities/update",
+                      "api-reference/endpoints/identities/status",
                       "api-reference/endpoints/identities/delete",
                       "api-reference/endpoints/identities/get-by-id",
                       "api-reference/endpoints/identities/details",
@@ -1825,6 +1833,7 @@
                       "api-reference/endpoints/project-identities/list-identity",
                       "api-reference/endpoints/project-identities/get-by-id",
                       "api-reference/endpoints/project-identities/update-identity",
+                      "api-reference/endpoints/project-identities/identity-status",
                       "api-reference/endpoints/project-identities/delete-identity"
                     ]
                   },
@@ -3037,6 +3046,7 @@
                     "pages": [
                       "api-reference/endpoints/audit-logs/export-audit-log",
                       "api-reference/endpoints/audit-logs/count-audit-logs",
+                      "api-reference/endpoints/audit-logs/download-audit-logs",
                       "api-reference/endpoints/audit-logs/get-organization-audit-log-settings",
                       "api-reference/endpoints/audit-logs/update-organization-audit-log-settings",
                       "api-reference/endpoints/audit-logs/get-project-audit-log-settings",
@@ -5248,6 +5258,15 @@
                     "pages": [
                       "api-reference/endpoints/kms/mac/generate-mac",
                       "api-reference/endpoints/kms/mac/verify-mac"
+                    ]
+                  },
+                  {
+                    "group": "Key encapsulation",
+                    "pages": [
+                      "api-reference/endpoints/kms/kem/encapsulate",
+                      "api-reference/endpoints/kms/kem/decapsulate",
+                      "api-reference/endpoints/kms/kem/wrap-key",
+                      "api-reference/endpoints/kms/kem/unwrap-key"
                     ]
                   }
                 ]

@@ -58,6 +58,7 @@ const rolesBodySchema = (docs: TRoleDocs) =>
       ])
     )
     .min(1)
+    .max(50)
     .describe(docs.description);
 
 const identityMembershipDetailSchema = z.object({

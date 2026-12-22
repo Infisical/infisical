@@ -12,6 +12,7 @@ import type { TLdapAllowedField } from "@app/domains/platform/machine-identities
 import type { ResourceAuthMethodType, TSettableAuthMethod } from "@app/domains/platform/resource-auth/ce/module";
 import type { TIdpMfaSignal } from "@app/domains/platform/user-accounts/ce/module";
 import type { WorkflowIntegrationProvider } from "@app/domains/platform/workflow-integrations/ce/module";
+import type { AuditLogExportFormat } from "@app/ee/services/audit-log/audit-log-export-fns";
 import type { HoneyTokenManagedBy, HoneyTokenType } from "@app/ee/services/honey-token/honey-token-enums";
 import type { KmipPermission } from "@app/ee/services/kmip/kmip-enum";
 import type {
@@ -47,6 +48,7 @@ import type {
   TUpdateSecretScanningDataSourceDTO,
   TUpdateSecretScanningFindingDTO
 } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-types";
+import type { KemAlgorithm } from "@app/lib/crypto/kem";
 import type { TApprovalRequestSubjectMetadata } from "@app/services/approval-policy/approval-policy-types";
 import type {
   CaCrlRegenerationTrigger,
@@ -115,6 +117,7 @@ describe("audit log catalog", () => {
     expectTypeOf<`${CertExtendedKeyUsage}`>().toEqualTypeOf<Catalog.TAuditLogCertExtendedKeyUsage>();
     expectTypeOf<`${CertificateRevocationSource}`>().toEqualTypeOf<Catalog.TAuditLogCertificateRevocationSource>();
     expectTypeOf<`${CertKeyAlgorithm}`>().toEqualTypeOf<Catalog.TAuditLogCertKeyAlgorithm>();
+    expectTypeOf<`${KemAlgorithm}`>().toEqualTypeOf<Catalog.TAuditLogKemAlgorithm>();
     expectTypeOf<`${CertKeyUsage}`>().toEqualTypeOf<Catalog.TAuditLogCertKeyUsage>();
     expectTypeOf<`${CertStatus}`>().toEqualTypeOf<Catalog.TAuditLogCertStatus>();
     expectTypeOf<`${CrlReason}`>().toEqualTypeOf<Catalog.TAuditLogCrlReason>();
@@ -137,6 +140,7 @@ describe("audit log catalog", () => {
     expectTypeOf<`${MicrosoftAutoenrollmentIssuanceResult}`>().toEqualTypeOf<Catalog.TAuditLogMicrosoftAutoenrollmentIssuanceResult>();
     expectTypeOf<`${MicrosoftAutoenrollmentKeytabSource}`>().toEqualTypeOf<Catalog.TAuditLogMicrosoftAutoenrollmentKeytabSource>();
     expectTypeOf<`${SamlProviders}`>().toEqualTypeOf<Catalog.TAuditLogSamlProvider>();
+    expectTypeOf<`${AuditLogExportFormat}`>().toEqualTypeOf<Catalog.TAuditLogExportFormat>();
   });
 
   test("should accept what each producer type it replaced carries", () => {

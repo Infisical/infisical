@@ -321,6 +321,7 @@ const CERTIFICATE_CHANGE_CLIENT_LABELS: Partial<Record<CertificateChangeVia, str
   [CertificateChangeVia.Cli]: "CLI",
   [CertificateChangeVia.Sdk]: "SDK",
   [CertificateChangeVia.KubernetesOperator]: "Kubernetes Operator",
+  [CertificateChangeVia.Mcp]: "MCP",
   [CertificateChangeVia.ApprovalRequest]: "approval request"
 };
 

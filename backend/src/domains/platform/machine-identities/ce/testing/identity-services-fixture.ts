@@ -225,6 +225,7 @@ export const buildIdentityServices = ({
     projectId = null,
     name = "ci-bot",
     hasDeleteProtection = false,
+    isDisabled = false,
     orgRole = OrgMembershipRole.NoAccess,
     projectRole = ProjectMembershipRole.Admin,
     memberOf = ORG_ID
@@ -233,6 +234,7 @@ export const buildIdentityServices = ({
     projectId?: string | null;
     name?: string;
     hasDeleteProtection?: boolean;
+    isDisabled?: boolean;
     orgRole?: string;
     projectRole?: string;
     memberOf?: string | null;
@@ -244,6 +246,7 @@ export const buildIdentityServices = ({
       name,
       projectId,
       hasDeleteProtection,
+      isDisabled,
       createdAt: now,
       updatedAt: now
     };

@@ -126,6 +126,15 @@ const CertificateProfileDefaultsResponseSchema = z
   })
   .nullish();
 
+export const buildCertificateProfileSlugSchema = (field = "Slug") =>
+  z
+    .string()
+    .min(1)
+    .max(255)
+    .regex(new RE2("^[a-z0-9-]+$"), `${field} must contain only lowercase letters, numbers, and hyphens`);
+
+export const CertificateProfileSlugSchema = buildCertificateProfileSlugSchema();
+
 export const registerCertificateProfilesRouter = async (
   server: FastifyZodProvider,
   enableOperationId: boolean = true
@@ -146,12 +155,7 @@ export const registerCertificateProfilesRouter = async (
           projectId: z.string().min(1).optional().describe(openApiHidden()),
           caId: z.string().uuid().optional().describe(CERTIFICATE_PROFILES.caId),
           certificatePolicyId: z.string().uuid().describe(CERTIFICATE_PROFILES.certificatePolicyId),
-          slug: z
-            .string()
-            .min(1)
-            .max(255)
-            .regex(new RE2("^[a-z0-9-]+$"), "Slug must contain only lowercase letters, numbers, and hyphens")
-            .describe(CERTIFICATE_PROFILES.slug),
+          slug: CertificateProfileSlugSchema.describe(CERTIFICATE_PROFILES.slug),
           description: pkiDescriptionSchema.optional().describe(CERTIFICATE_PROFILES.description),
           enrollmentType: z.enum(PROFILE_ENROLLMENT_TYPES).optional().describe(openApiHidden()),
           issuerType: z.nativeEnum(IssuerType).default(IssuerType.CA).describe(CERTIFICATE_PROFILES.issuerType),
@@ -603,13 +607,7 @@ export const registerCertificateProfilesRouter = async (
       }),
       body: z
         .object({
-          slug: z
-            .string()
-            .min(1)
-            .max(255)
-            .regex(new RE2("^[a-z0-9-]+$"), "Slug must contain only lowercase letters, numbers, and hyphens")
-            .optional()
-            .describe(CERTIFICATE_PROFILES.slug),
+          slug: CertificateProfileSlugSchema.optional().describe(CERTIFICATE_PROFILES.slug),
           description: pkiDescriptionSchema.nullable().optional().describe(CERTIFICATE_PROFILES.description),
           enrollmentType: z.enum(PROFILE_ENROLLMENT_TYPES).optional().describe(openApiHidden()),
           issuerType: z.nativeEnum(IssuerType).optional().describe(CERTIFICATE_PROFILES.updateIssuerType),

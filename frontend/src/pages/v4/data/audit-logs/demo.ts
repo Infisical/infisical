@@ -1,4 +1,4 @@
-import { EventType } from "@app/hooks/api/auditLogs/enums";
+import { AuditLogExportFormat, EventType } from "@app/hooks/api/auditLogs/enums";
 import { AUDIT_LOG_EVENT_CLASS_DEFAULTS } from "@app/hooks/api/auditLogSettings/constants";
 import { AuditLogEventClass, type TAuditLogSettings } from "@app/hooks/api/auditLogSettings/types";
 import {
@@ -11,6 +11,7 @@ import type { TAuditLogStream } from "@app/hooks/api/auditLogStreams/types";
 import type { Project } from "@app/hooks/api/projects/types";
 
 import { createFixtureStore, fixtureMutation } from "../fixture-store";
+import { filterDemoAuditLogs } from "../org/demo";
 import type { AuditLogsAdapter } from "./contract";
 
 const defaults = (): TAuditLogSettings => ({
@@ -171,5 +172,75 @@ export const auditLogsDemo: AuditLogsAdapter = {
     actorName: null,
     relativeTimeRange: "7d",
     refinesCurrentSearch: false
-  }))
+  })),
+  exportAuditLogs: async ({ filters, format }) => {
+    const matched = filterDemoAuditLogs(filters);
+    const escapeCsv = (value: unknown) => {
+      if (value === null || value === undefined) return "";
+      const raw = typeof value === "object" ? JSON.stringify(value) : String(value);
+      const safe = /^[=+\-@\t\r\n\uFF1D\uFF0B\uFF0D\uFF20]/.test(raw) ? `'${raw}` : raw;
+      return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
+    };
+    const firstString = (values: unknown[]) =>
+      values.find((value): value is string => typeof value === "string") ?? "";
+    const readActorFields = (actor: (typeof matched)[number]["actor"]) => {
+      const meta =
+        "metadata" in actor && actor.metadata && typeof actor.metadata === "object"
+          ? (actor.metadata as Record<string, unknown>)
+          : null;
+      const actorId = firstString([meta?.userId, meta?.identityId]);
+      const actorName = firstString([meta?.email, meta?.name, meta?.username, actorId]);
+      return { actorId, actorName };
+    };
+    const content =
+      format === AuditLogExportFormat.Csv
+        ? [
+            "id,createdAt,orgId,projectId,projectName,eventType,eventClass,actorType,actorId,actorName,ipAddress,userAgentType,userAgent,eventMetadata,actorMetadata",
+            ...matched.map((log) => {
+              const { actorId, actorName } = readActorFields(log.actor);
+              return [
+                log.id,
+                log.createdAt,
+                log.organization,
+                log.projectId,
+                log.projectName,
+                log.event.type,
+                log.event.class,
+                log.actor.type,
+                actorId,
+                actorName,
+                log.ipAddress,
+                log.userAgentType,
+                log.userAgent,
+                "metadata" in log.event ? log.event.metadata : null,
+                "metadata" in log.actor ? log.actor.metadata : null
+              ]
+                .map(escapeCsv)
+                .join(",");
+            })
+          ].join("\n")
+        : JSON.stringify(
+            matched.map(
+              ({ organization, workspace: _workspace, projectId, projectName, ...rest }) => ({
+                ...rest,
+                orgId: organization,
+                projectId: projectId ?? null,
+                projectName: projectName ?? null
+              })
+            ),
+            null,
+            2
+          );
+    return {
+      blob: new Blob([content], {
+        type:
+          format === AuditLogExportFormat.Csv
+            ? "text/csv; charset=utf-8"
+            : "application/json; charset=utf-8"
+      }),
+      filename: `audit-logs-${new Date().toISOString().slice(0, 10)}.${format}`,
+      exportedCount: matched.length,
+      truncated: false
+    };
+  }
 };

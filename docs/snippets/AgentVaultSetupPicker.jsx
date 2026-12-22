@@ -9,7 +9,7 @@ export const AgentVaultSetupPage = ({ eyebrow, title, description, children }) =
   const rootRef = useRef(null);
 
   useEffect(() => {
-    const navbar = document.getElementById("navbar");
+    const navbar = document.querySelector('[data-layout-item="header"]');
     if (rootRef.current && navbar) {
       rootRef.current.style.setProperty(
         "--avsp-top",
@@ -20,7 +20,7 @@ export const AgentVaultSetupPage = ({ eyebrow, title, description, children }) =
 
   return (
     <div className="ifx-avsp" ref={rootRef}>
-      {/* Frame mode drops Mintlify's page header, so this rebuilds it to match #header on other pages. */}
+      {/* style.css hides Mintlify's page header on this page, so this rebuilds it to match the header on other pages. */}
       <header className="ifx-avsp__hero">
         {eyebrow ? <div className="ifx-avsp__eyebrow">{eyebrow}</div> : null}
         <h1 className="ifx-avsp__title">{title}</h1>
