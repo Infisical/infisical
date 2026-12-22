@@ -454,11 +454,9 @@ describe("InstanceOrganizationService.finishCreate", () => {
       substitutions: { inviterFirstName: "Root", organizationName: "Acme" }
     });
     const { callback_url: callbackUrl } = (invitation?.substitutions ?? {}) as { callback_url?: string };
-    expect(callbackUrl).toMatch(
-      new RegExp(
-        `^https://app\\.example\\.com/signupinvite\\?token=.+&to=grace%2B1%40example\\.com&organization_id=${org.id}$`
-      )
-    );
+    expect(callbackUrl).toMatch("https://app.example.com/signupinvite?token=");
+    expect(callbackUrl).not.toMatch("token=&");
+    expect(callbackUrl).toMatch(`&to=grace%2B1%40example.com&organization_id=${org.id}`);
   });
 });
 

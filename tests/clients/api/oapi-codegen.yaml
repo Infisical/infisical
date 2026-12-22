@@ -695,10 +695,7 @@ output-options:
     - gatewayHeartbeat
     - getAdminCacheInvalidationStatus
     - getAdminConfig
-    - getAdminEncryptionStrategies
-    - getAdminEnvOverrides
     - getAdminIntegrations
-    - grantAdminAccessToUser
     - invalidateAdminCache
     - joinAdminOrganization
     - getAlertById
@@ -734,8 +731,6 @@ output-options:
     - listAdminOrganizationMembers
     - listAdminOrganizations
     - listAdminUsers
-    - resendAdminOrganizationInvite
-    - revokeAdminAccessFromUser
     - revokeIdentitySuperAdminAccess
     - listAlerts
     - listAuditLogStreams

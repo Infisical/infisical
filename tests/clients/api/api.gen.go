@@ -317,12 +317,6 @@ const (
 	TriggerAdminCronJobParamsJobNameZerosslOrderPolling                           TriggerAdminCronJobParamsJobName = "zerossl-order-polling"
 )
 
-// Defines values for GetAdminEncryptionStrategies200JSONResponseBodyStrategiesStrategy.
-const (
-	GetAdminEncryptionStrategies200JSONResponseBodyStrategiesStrategyHSM      GetAdminEncryptionStrategies200JSONResponseBodyStrategiesStrategy = "HSM"
-	GetAdminEncryptionStrategies200JSONResponseBodyStrategiesStrategySOFTWARE GetAdminEncryptionStrategies200JSONResponseBodyStrategiesStrategy = "SOFTWARE"
-)
-
 // Defines values for UpdateAdminEncryptionStrategyJSONBodyStrategy.
 const (
 	UpdateAdminEncryptionStrategyJSONBodyStrategyHSM      UpdateAdminEncryptionStrategyJSONBodyStrategy = "HSM"
@@ -23113,9 +23107,6 @@ type CreateAdminEmailDomainJSONBody struct {
 	Domain string             `json:"domain"`
 	OrgId  openapi_types.UUID `json:"orgId"`
 }
-
-// GetAdminEncryptionStrategies200JSONResponseBodyStrategiesStrategy defines parameters for GetAdminEncryptionStrategies.
-type GetAdminEncryptionStrategies200JSONResponseBodyStrategiesStrategy string
 
 // UpdateAdminEncryptionStrategyJSONBody defines parameters for UpdateAdminEncryptionStrategy.
 type UpdateAdminEncryptionStrategyJSONBody struct {
@@ -68297,22 +68288,22 @@ type AdminBootstrapJSONRequestBody = AdminBootstrapJSONBody
 type UpdateAdminConfigJSONRequestBody = UpdateAdminConfigJSONBody
 
 // CreateAdminEmailDomainJSONRequestBody defines body for CreateAdminEmailDomain for application/json ContentType.
-type CreateAdminEmailDomainJSONRequestBody CreateAdminEmailDomainJSONBody
+type CreateAdminEmailDomainJSONRequestBody = CreateAdminEmailDomainJSONBody
 
 // UpdateAdminEncryptionStrategyJSONRequestBody defines body for UpdateAdminEncryptionStrategy for application/json ContentType.
-type UpdateAdminEncryptionStrategyJSONRequestBody UpdateAdminEncryptionStrategyJSONBody
+type UpdateAdminEncryptionStrategyJSONRequestBody = UpdateAdminEncryptionStrategyJSONBody
 
 // InvalidateAdminCacheJSONRequestBody defines body for InvalidateAdminCache for application/json ContentType.
-type InvalidateAdminCacheJSONRequestBody InvalidateAdminCacheJSONBody
+type InvalidateAdminCacheJSONRequestBody = InvalidateAdminCacheJSONBody
 
 // CreateAdminOrganizationJSONRequestBody defines body for CreateAdminOrganization for application/json ContentType.
-type CreateAdminOrganizationJSONRequestBody CreateAdminOrganizationJSONBody
+type CreateAdminOrganizationJSONRequestBody = CreateAdminOrganizationJSONBody
 
 // AdminSignUpJSONRequestBody defines body for AdminSignUp for application/json ContentType.
-type AdminSignUpJSONRequestBody AdminSignUpJSONBody
+type AdminSignUpJSONRequestBody = AdminSignUpJSONBody
 
 // DeleteAdminUsersJSONRequestBody defines body for DeleteAdminUsers for application/json ContentType.
-type DeleteAdminUsersJSONRequestBody DeleteAdminUsersJSONBody
+type DeleteAdminUsersJSONRequestBody = DeleteAdminUsersJSONBody
 
 // CreateAgentVaultProxyJSONRequestBody defines body for CreateAgentVaultProxy for application/json ContentType.
 type CreateAgentVaultProxyJSONRequestBody = CreateAgentVaultProxyJSONBody
@@ -111857,24 +111848,6 @@ func (c *ClientWithResponses) DeleteAdminEmailDomainWithResponse(ctx context.Con
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
-// GetAdminEncryptionStrategiesResponse is the answer to GetAdminEncryptionStrategies.
-type GetAdminEncryptionStrategiesResponse struct {
-	Response
-	JSON200 *struct {
-		Strategies []struct {
-			Enabled  bool                                                              `json:"enabled"`
-			Strategy GetAdminEncryptionStrategies200JSONResponseBodyStrategiesStrategy `json:"strategy"`
-		} `json:"strategies"`
-	}
-}
-
-// GetAdminEncryptionStrategiesWithResponse calls GET /api/v1/admin/encryption-strategies.
-func (c *ClientWithResponses) GetAdminEncryptionStrategiesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetAdminEncryptionStrategiesResponse, error) {
-	req := c.newRequest(http.MethodGet, "/api/v1/admin/encryption-strategies")
-	res := new(GetAdminEncryptionStrategiesResponse)
-	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
-}
-
 // UpdateAdminEncryptionStrategyResponse is the answer to UpdateAdminEncryptionStrategy.
 type UpdateAdminEncryptionStrategyResponse struct {
 	Response
@@ -111891,27 +111864,6 @@ func (c *ClientWithResponses) UpdateAdminEncryptionStrategyWithBodyWithResponse(
 	req.setBody(contentType, body)
 	res := new(UpdateAdminEncryptionStrategyResponse)
 	return send(ctx, req, reqEditors, res)
-}
-
-// GetAdminEnvOverridesResponse is the answer to GetAdminEnvOverrides.
-type GetAdminEnvOverridesResponse struct {
-	Response
-	JSON200 *map[string]struct {
-		Fields []struct {
-			Description *string `json:"description,omitempty"`
-			HasEnvEntry bool    `json:"hasEnvEntry"`
-			Key         string  `json:"key"`
-			Value       string  `json:"value"`
-		} `json:"fields"`
-		Name string `json:"name"`
-	}
-}
-
-// GetAdminEnvOverridesWithResponse calls GET /api/v1/admin/env-overrides.
-func (c *ClientWithResponses) GetAdminEnvOverridesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetAdminEnvOverridesResponse, error) {
-	req := c.newRequest(http.MethodGet, "/api/v1/admin/env-overrides")
-	res := new(GetAdminEnvOverridesResponse)
-	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
 // ListAdminIdentitiesResponse is the answer to ListAdminIdentities.
@@ -112268,38 +112220,6 @@ func (c *ClientWithResponses) DeleteAdminOrganizationMembershipWithResponse(ctx 
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
-// ResendAdminOrganizationInviteResponse is the answer to ResendAdminOrganizationInvite.
-type ResendAdminOrganizationInviteResponse struct {
-	Response
-	JSON200 *struct {
-		OrganizationMembership struct {
-			CreatedAt           time.Time           `json:"createdAt"`
-			Id                  openapi_types.UUID  `json:"id"`
-			InviteEmail         *string             `json:"inviteEmail,omitempty"`
-			IsActive            *bool               `json:"isActive,omitempty"`
-			LastInvitedAt       *time.Time          `json:"lastInvitedAt,omitempty"`
-			LastLoginAuthMethod *string             `json:"lastLoginAuthMethod,omitempty"`
-			LastLoginTime       *time.Time          `json:"lastLoginTime,omitempty"`
-			OrgId               openapi_types.UUID  `json:"orgId"`
-			ProjectFavorites    *[]string           `json:"projectFavorites,omitempty"`
-			Role                string              `json:"role"`
-			RoleId              *openapi_types.UUID `json:"roleId,omitempty"`
-			Status              *string             `json:"status,omitempty"`
-			UpdatedAt           time.Time           `json:"updatedAt"`
-			UserId              *openapi_types.UUID `json:"userId,omitempty"`
-		} `json:"organizationMembership"`
-	}
-}
-
-// ResendAdminOrganizationInviteWithResponse calls POST /api/v1/admin/organization-management/organizations/{organizationId}/memberships/{membershipId}/resend-invite.
-func (c *ClientWithResponses) ResendAdminOrganizationInviteWithResponse(ctx context.Context, organizationId string, membershipId string, reqEditors ...RequestEditorFn) (*ResendAdminOrganizationInviteResponse, error) {
-	req := c.newRequest(http.MethodPost, "/api/v1/admin/organization-management/organizations/{organizationId}/memberships/{membershipId}/resend-invite")
-	req.pathParam("organizationId", organizationId)
-	req.pathParam("membershipId", membershipId)
-	res := new(ResendAdminOrganizationInviteResponse)
-	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
-}
-
 // AdminSignUpResponse is the answer to AdminSignUp.
 type AdminSignUpResponse struct {
 	Response
@@ -112464,44 +112384,6 @@ func (c *ClientWithResponses) DeleteAdminUserWithResponse(ctx context.Context, u
 	req.pathParam("userId", userId)
 	res := new(DeleteAdminUserResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
-}
-
-// RevokeAdminAccessFromUserResponse is the answer to RevokeAdminAccessFromUser.
-type RevokeAdminAccessFromUserResponse struct {
-	Response
-	JSON200 *struct {
-		User struct {
-			AuthMethods     *[]string          `json:"authMethods,omitempty"`
-			Email           *string            `json:"email,omitempty"`
-			FirstName       *string            `json:"firstName,omitempty"`
-			Id              openapi_types.UUID `json:"id"`
-			IsEmailVerified *bool              `json:"isEmailVerified,omitempty"`
-			LastName        *string            `json:"lastName,omitempty"`
-			PublicKey       *string            `json:"publicKey,omitempty"`
-			Username        string             `json:"username"`
-		} `json:"user"`
-	}
-}
-
-// RevokeAdminAccessFromUserWithResponse calls DELETE /api/v1/admin/user-management/users/{userId}/admin-access.
-func (c *ClientWithResponses) RevokeAdminAccessFromUserWithResponse(ctx context.Context, userId string, reqEditors ...RequestEditorFn) (*RevokeAdminAccessFromUserResponse, error) {
-	req := c.newRequest(http.MethodDelete, "/api/v1/admin/user-management/users/{userId}/admin-access")
-	req.pathParam("userId", userId)
-	res := new(RevokeAdminAccessFromUserResponse)
-	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
-}
-
-// GrantAdminAccessToUserResponse is the answer to GrantAdminAccessToUser.
-type GrantAdminAccessToUserResponse struct {
-	Response
-}
-
-// GrantAdminAccessToUserWithResponse calls PATCH /api/v1/admin/user-management/users/{userId}/admin-access.
-func (c *ClientWithResponses) GrantAdminAccessToUserWithResponse(ctx context.Context, userId string, reqEditors ...RequestEditorFn) (*GrantAdminAccessToUserResponse, error) {
-	req := c.newRequest(http.MethodPatch, "/api/v1/admin/user-management/users/{userId}/admin-access")
-	req.pathParam("userId", userId)
-	res := new(GrantAdminAccessToUserResponse)
-	return send(ctx, req, reqEditors, res)
 }
 
 // CreateAgentVaultProxyResponse is the answer to CreateAgentVaultProxy.
