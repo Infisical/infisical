@@ -38,7 +38,7 @@ Each connection's IAM role or user needs this policy:
 
 ## Certificates the scan finds
 
-The scan imports every ACM certificate in the regions you pick that's issued, expired, inactive, or revoked. This includes certificates of every key type, certificates that ACM issued, imported certificates, and certificates from ACME and Amazon N2.
+The scan imports every ACM certificate in the regions you pick that's issued, expired, inactive, or revoked, except a [revoked certificate that AWS doesn't return](#revoked-certificates). This includes certificates of every key type, certificates that ACM issued, imported certificates, and certificates from ACME and Amazon N2.
 
 The scan skips certificates that are pending validation, failed, or timed out, because they have no certificate yet.
 
@@ -53,6 +53,8 @@ Infisical shows each certificate that the scan adds to your inventory with one o
 If Infisical issued a certificate, or someone imported it into Infisical, the scan only links the certificate to its installations. The certificate keeps the status it has in Infisical, even if it's revoked in ACM.
 
 ### Revoked certificates
+
+AWS might not return a certificate that was revoked before the first scan read it. The scan then can't add the certificate to your inventory, and notes that it couldn't download it. A certificate that Infisical already discovered is marked Revoked either way.
 
 A revoked certificate shows the revocation date and reason from ACM. If a certificate is revoked in ACM after a scan adds it to your inventory, the next scan that reads it changes its status to Revoked:
 
@@ -74,7 +76,7 @@ A certificate gets one [installation](/documentation/platform/pki/discovery/over
 | `us-east-1:app/api-alb (798924783693)` | Load Balancer | The load balancer `api-alb` |
 | `cloudfront/E2QWRUHEXAMPLE (798924783693)` | CDN | The CloudFront distribution `E2QWRUHEXAMPLE` |
 
-For any other AWS resource, **Type** shows the AWS service, such as API Gateway.
+For any other AWS resource, **Type** shows the AWS service, such as App Runner. A certificate on an API Gateway custom domain usually shows as a Load Balancer or CDN, because [AWS reports the load balancer or CloudFront distribution](https://docs.aws.amazon.com/acm/latest/userguide/troubleshoot-apigateway.html) that API Gateway runs for you.
 
 ### Installation names
 
