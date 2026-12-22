@@ -53,11 +53,10 @@ import type {
 } from "@app/hooks/api/folderCommits/types";
 import { wasErrorReported } from "@app/hooks/api/reactQuery";
 
-import { useDebounced } from "../../../../access/org/use-debounced";
 import { errorMessage } from "../../../../access/toast";
 import { copyText } from "../../../../clipboard";
 import { ShowMoreFooter } from "../../../../components/show-more-footer";
-import { useSearchPending } from "../../../../components/use-search-pending";
+import { useAppliedSearch, useSearchPending } from "../../../../components/use-search-pending";
 import { useV4Adapter } from "../../../../data/adapters";
 import { kindTone } from "../../../resource-kind";
 import type { Scope } from "../../secrets-model";
@@ -808,10 +807,10 @@ export function CommitHistorySheet({
   };
   const changeScope = { project: scope.project, environment: environment.value, path: scope.path };
   const envName = environment.label || environmentLabel(environment.value);
-  const appliedSearch = useDebounced(search.trim());
+  const appliedSearch = useAppliedSearch(search.trim());
   const history = adapter.useCommitHistory({
     ...folder,
-    search: (search.trim() && appliedSearch) || undefined,
+    search: appliedSearch || undefined,
     sort,
     author,
     enabled: open

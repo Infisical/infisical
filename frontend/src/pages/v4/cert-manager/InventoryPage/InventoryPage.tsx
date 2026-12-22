@@ -38,7 +38,7 @@ import { useProjectPermission } from "../../access/permissions";
 import { errorMessage } from "../../access/toast";
 import { AccessRestricted, labelledPermission, RESTRICTED } from "../../access/ui";
 import { usePageSize } from "../../components/use-page-size";
-import { useSearchPending } from "../../components/use-search-pending";
+import { useAppliedSearch, useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
 import { certificateHref, useGo, v4Path } from "../../links";
 import {
@@ -382,12 +382,12 @@ const Inventory = ({ orgId, projectId }: { orgId: string; projectId: string }) =
   );
   const [action, setAction] = useState<CertificateRowAction>();
 
-  const appliedQuery = useDebounced(query.trim());
+  const appliedQuery = useAppliedSearch(query.trim());
   const { data, isPending, error, isPlaceholderData } = certificates.useCertificates({
     projectId,
     offset: (page - 1) * pageSize,
     limit: pageSize,
-    search: (query.trim() && appliedQuery) || undefined,
+    search: appliedQuery || undefined,
     ...filterParams(filters),
     includeDeleted: includeDeleted || undefined,
     sortBy: sortKeys[sort.columnId],

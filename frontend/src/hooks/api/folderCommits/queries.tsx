@@ -307,7 +307,16 @@ export const useGetFolderCommitHistory = ({
   author?: CommitAuthorFilter;
   isPaused?: boolean;
 }) => {
-  const folderKey = commitKeys.history({ projectId, environment, directory });
+  const queryKey = [
+    commitKeys.history({ projectId, environment, directory }),
+    limit,
+    search,
+    sort,
+    author?.actorId,
+    author?.actorType
+  ];
+  const withoutSearch = (key: readonly unknown[]) =>
+    JSON.stringify([...key.slice(0, 2), ...key.slice(3)]);
   return useInfiniteQuery({
     initialPageParam: 0,
     placeholderData: (
@@ -316,10 +325,10 @@ export const useGetFolderCommitHistory = ({
         | undefined,
       previousQuery?: { queryKey: readonly unknown[] }
     ) =>
-      previousQuery && JSON.stringify(previousQuery.queryKey[0]) === JSON.stringify(folderKey)
+      previousQuery && withoutSearch(previousQuery.queryKey) === withoutSearch(queryKey)
         ? previous
         : undefined,
-    queryKey: [folderKey, limit, search, sort, author?.actorId, author?.actorType],
+    queryKey,
     queryFn: ({ pageParam }) =>
       fetchFolderCommitHistory(
         projectId,

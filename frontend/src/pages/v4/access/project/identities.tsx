@@ -90,16 +90,22 @@ export const ProjectIdentitiesTab = () => {
     data,
     isPending,
     error: identitiesError
-  } = access.useProjectIdentities({
-    projectId,
-    projectType: scope.projectType,
-    offset: (page - 1) * perPage,
-    limit: perPage,
-    orderBy: ProjectIdentityOrderBy.Name,
-    orderDirection: sort.direction === "asc" ? OrderByDirection.ASC : OrderByDirection.DESC,
-    search: debouncedSearch,
-    roles: roleFilter
-  });
+  } = access.useProjectIdentities(
+    {
+      projectId,
+      projectType: scope.projectType,
+      offset: (page - 1) * perPage,
+      limit: perPage,
+      orderBy: ProjectIdentityOrderBy.Name,
+      orderDirection: sort.direction === "asc" ? OrderByDirection.ASC : OrderByDirection.DESC,
+      search: debouncedSearch,
+      roles: roleFilter
+    },
+    {
+      placeholderData: (previous, previousQuery) =>
+        previousQuery?.queryKey[0].projectId === projectId ? previous : undefined
+    }
+  );
   const searchPending = useSearchPending(debouncedSearch, isPlaceholderData);
   const rows = data?.identityMemberships ?? [];
   const totalCount = data?.totalCount ?? 0;

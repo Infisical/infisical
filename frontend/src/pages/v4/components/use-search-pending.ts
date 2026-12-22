@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 /**
  * `results` is true while the list shows the previous rows for a new search, filter, sort or page;
@@ -10,4 +10,15 @@ export const useSearchPending = (appliedSearch: string, placeholder?: boolean) =
   if (!placeholder && settled !== appliedSearch) setSettled(appliedSearch);
   const results = Boolean(placeholder);
   return { search: results && appliedSearch !== settled, results };
+};
+
+export const useAppliedSearch = (value: string, delay = 300) => {
+  const [applied, setApplied] = useState(value);
+  if (!value && applied) setApplied("");
+  useEffect(() => {
+    if (!value) return undefined;
+    const timer = window.setTimeout(() => setApplied(value), delay);
+    return () => window.clearTimeout(timer);
+  }, [value, delay]);
+  return value ? applied : "";
 };
