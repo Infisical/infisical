@@ -236,7 +236,6 @@ export function ShareSecretSheet({
                   <SecretValue value={value} label="Secret value" copyable={false} />
                 </Field>
                 {failure && <SmallText className={styles.center}>{failure}</SmallText>}
-                <div className={styles.formLabel}>Expiration</div>
                 <Field
                   label="Expires in"
                   description={`The link stops working on ${formatExpiry(form.expiresIn)}.`}
