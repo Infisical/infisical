@@ -39,9 +39,9 @@ Some actions involve more than one item, so you need the Operator or Admin role 
 - To sign an intermediate CA with a parent CA in Infisical, you need a role on both the intermediate CA and the parent CA
 - To create a certificate profile, you need a role on the CA and the policy the profile uses (a self-signed profile has no CA, so it needs a role on the policy only)
 
-Whoever creates a CA, policy, or profile becomes its Admin. Each item must keep at least one Admin with an active Certificate Management role, so you can't remove or demote the last one.
+Whoever creates a CA, policy, or profile becomes its Admin. When you manage access to an item, you can't remove or demote its last Admin with an active Certificate Management role.
 
-Product Admins don't get the Operator or Admin role on an item automatically. To change an item, a Product Admin selects **Get admin access** on it to become its Admin.
+Product Admins don't get the Operator or Admin role on an item automatically. To change an item, a Product Admin selects **Get admin access** on it to become its Admin. If an item's last Admin is removed from Certificate Management, leaves the group that holds the role, or is deleted, the item is left without an Admin. A Product Admin can then become its Admin with **Get admin access**, or through **Manage access** if they're already an Operator on it.
 
 ### Grant access to a CA, policy, or profile
 
