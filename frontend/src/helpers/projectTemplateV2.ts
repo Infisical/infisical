@@ -11,10 +11,10 @@ import type {
 import { ProjectMembershipRole, type TProjectPermission } from "@app/hooks/api/roles/types";
 import { slugSchema } from "@app/lib/schemas";
 
-// Mirrors the built-in roles the backend lists for each project type.
+// Mirrors the built-in roles the backend lists for each project type, with the same names.
 export const platformTemplateRoles = (type: ProjectType): { slug: string; name: string }[] => [
   { slug: ProjectMembershipRole.Admin, name: "Admin" },
-  { slug: ProjectMembershipRole.Member, name: "Developer" },
+  { slug: ProjectMembershipRole.Member, name: "Member" },
   ...(type === ProjectType.KMS
     ? [{ slug: ProjectMembershipRole.KmsCryptographicOperator, name: "Cryptographic Operator" }]
     : []),
