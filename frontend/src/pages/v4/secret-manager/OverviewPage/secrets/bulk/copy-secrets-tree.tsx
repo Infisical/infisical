@@ -218,10 +218,30 @@ const toNodes = ({
   };
 };
 
-const collectIds = (node: FileTreeNode, folders: string[], enabled: string[]) => {
+const collectFolderIds = (node: FileTreeNode, folders: string[]) => {
   if (node.type === "folder") folders.push(node.id);
-  if (!node.disabled) enabled.push(node.id);
-  node.children?.forEach((child) => collectIds(child, folders, enabled));
+  node.children?.forEach((child) => collectFolderIds(child, folders));
+};
+
+type FolderSelection = { secretIds: string[]; folderPaths: string[] };
+
+const collectSelections = (
+  node: FolderNode,
+  selections: Map<string, FolderSelection>
+): FolderSelection => {
+  const children = node.folders.map((folder) => collectSelections(folder, selections));
+  const selection = {
+    secretIds: [
+      ...node.secrets.filter(isCopySecretSelectable).map(({ id }) => id),
+      ...children.flatMap(({ secretIds }) => secretIds)
+    ],
+    folderPaths: [
+      ...(node.path === "/" ? [] : [node.path]),
+      ...children.flatMap(({ folderPaths }) => folderPaths)
+    ]
+  };
+  selections.set(node.path, selection);
+  return selection;
 };
 
 export function CopySecretsTree({
@@ -287,7 +307,7 @@ export function CopySecretsTree({
   const filteredFolders = previewFolders.filter(
     ({ path }) => !query || path.toLocaleLowerCase().includes(query)
   );
-  const { items, folderIds, enabledIds } = useMemo(() => {
+  const { items, folderIds } = useMemo(() => {
     const counts = new Map<string, number>();
     if (isReadOnly) countAll(createTree(filteredSecrets, filteredFolders, sourcePath), counts);
     else countSelectable(createTree(scopedSecrets, scopedFolders, sourcePath), counts);
@@ -299,9 +319,8 @@ export function CopySecretsTree({
       isChangePreview: showChangesFilter
     });
     const allFolders: string[] = [];
-    const enabled: string[] = [];
-    collectIds(root, allFolders, enabled);
-    return { items: [root], folderIds: allFolders, enabledIds: enabled };
+    collectFolderIds(root, allFolders);
+    return { items: [root], folderIds: allFolders };
   }, [
     filteredSecrets,
     filteredFolders,
@@ -312,17 +331,50 @@ export function CopySecretsTree({
     isReadOnly,
     showChangesFilter
   ]);
-  const rootId = `${FOLDER_PREFIX}${rootPath}`;
+  // A folder selects everything under it, including what the filter hides, so its state and its
+  // toggle come from the unfiltered tree.
+  const folderSelections = useMemo(() => {
+    const selections = new Map<string, FolderSelection>();
+    if (!isReadOnly)
+      collectSelections(createTree(scopedSecrets, scopedFolders, sourcePath), selections);
+    return selections;
+  }, [isReadOnly, scopedSecrets, scopedFolders, sourcePath]);
   const checkedIds = useMemo(() => {
-    const ids = [
-      ...selectedIds.map((id) => `${SECRET_PREFIX}${id}`),
-      ...selectedFolderPaths.map((path) => `${FOLDER_PREFIX}${path}`)
-    ];
-    if (rootPath !== "/") return ids;
-    const checked = new Set(ids);
-    const everyChildChecked = enabledIds.every((id) => id === rootId || checked.has(id));
-    return everyChildChecked && enabledIds.length > 1 ? [...ids, rootId] : ids;
-  }, [selectedIds, selectedFolderPaths, rootPath, rootId, enabledIds]);
+    const secretSet = new Set(selectedIds);
+    const folderSet = new Set(selectedFolderPaths);
+    const fullFolders = [...folderSelections].flatMap(([path, { secretIds, folderPaths }]) =>
+      secretIds.length + folderPaths.length > 0 &&
+      secretIds.every((id) => secretSet.has(id)) &&
+      folderPaths.every((folderPath) => folderSet.has(folderPath))
+        ? [`${FOLDER_PREFIX}${path}`]
+        : []
+    );
+    return [...selectedIds.map((id) => `${SECRET_PREFIX}${id}`), ...fullFolders];
+  }, [selectedIds, selectedFolderPaths, folderSelections]);
+  const applyCheckedChange = (ids: string[]) => {
+    const previous = new Set(checkedIds);
+    const next = new Set(ids);
+    const secretSet = new Set(selectedIds);
+    const folderSet = new Set(selectedFolderPaths);
+    const toggle = (id: string, isChecked: boolean) => {
+      if (id.startsWith(SECRET_PREFIX)) {
+        const secretId = id.slice(SECRET_PREFIX.length);
+        if (isChecked) secretSet.add(secretId);
+        else secretSet.delete(secretId);
+        return;
+      }
+      const selection = folderSelections.get(id.slice(FOLDER_PREFIX.length));
+      selection?.secretIds.forEach((secretId) =>
+        isChecked ? secretSet.add(secretId) : secretSet.delete(secretId)
+      );
+      selection?.folderPaths.forEach((path) =>
+        isChecked ? folderSet.add(path) : folderSet.delete(path)
+      );
+    };
+    previous.forEach((id) => !next.has(id) && toggle(id, false));
+    next.forEach((id) => !previous.has(id) && toggle(id, true));
+    onSelectionChange([...secretSet], [...folderSet]);
+  };
   const selectionCountLabel = `${selectedIds.length} ${selectedIds.length === 1 ? "secret" : "secrets"} and ${selectedFolderPaths.length} ${selectedFolderPaths.length === 1 ? "folder" : "folders"} selected`;
   let countLabel = selectionCountLabel;
   if (isReadOnly) {
@@ -408,17 +460,7 @@ export function CopySecretsTree({
             }}
             checkable={!isReadOnly}
             checkedIds={checkedIds}
-            onCheckedChange={(ids) => {
-              const nextSecretIds: string[] = [];
-              const nextFolderPaths: string[] = [];
-              ids.forEach((id) => {
-                if (id.startsWith(SECRET_PREFIX))
-                  nextSecretIds.push(id.slice(SECRET_PREFIX.length));
-                else if (id !== rootId || rootPath !== "/")
-                  nextFolderPaths.push(id.slice(FOLDER_PREFIX.length));
-              });
-              onSelectionChange(nextSecretIds, nextFolderPaths);
-            }}
+            onCheckedChange={applyCheckedChange}
           />
         ) : (
           <div className={styles.treeEmpty}>{emptyMessage}</div>
