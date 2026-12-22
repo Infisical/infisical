@@ -48,7 +48,6 @@ import {
 import {
   AlertRunStatus,
   CertificateAlertResourceType,
-  CertificateApplicationAlertEventType,
   type TAlert
 } from "@app/hooks/api/alerts/types";
 import { ApprovalPolicyScope, type TApprovalPolicy } from "@app/hooks/api/approvalPolicies/types";
@@ -74,12 +73,14 @@ import { PolicySheet } from "../ApprovalsPage/policy-sheet";
 import { policyTypeLabel } from "../components/approval";
 import { canCreateAttachableProfile } from "../components/profile-model";
 import {
+  ALERT_EVENT_LABELS,
   CertificateAlertScopeKind,
   MAX_ALERTS_PER_APPLICATION,
   type TCertificateAlertScope,
   toMemberEmails
 } from "../SettingsPage/alert-model";
 import { AlertDetailsSheet, AlertWizard } from "../SettingsPage/alert-sheet";
+import { FiltersSummary } from "../SettingsPage/alerts";
 import { LastRun, LegacyAlertSheet, legacyEventLabel } from "../SettingsPage/legacy-alert-sheet";
 import { type EnrollmentMethod, EnrollmentSheet, METHOD_LABELS } from "./enrollment-sheet";
 import { APPLICATION_DOCS, appCan, formatAlertBefore } from "./shared";
@@ -95,13 +96,6 @@ const methodsOf = (profile: TPkiApplicationProfile) => {
 };
 
 const ago = (date: string) => formatDistanceToNow(new Date(date), { addSuffix: true });
-
-const alertEventLabel: Record<string, string> = {
-  [CertificateApplicationAlertEventType.Expiry]: "Certificate expiration",
-  [CertificateApplicationAlertEventType.Issuance]: "Certificate issuance",
-  [CertificateApplicationAlertEventType.Renewal]: "Certificate renewal",
-  [CertificateApplicationAlertEventType.Revocation]: "Certificate revocation"
-};
 
 const ConfirmDelete = ({
   title,
@@ -692,7 +686,8 @@ const AlertsCard = ({
   const [deleting, setDeleting] = useState<TAlert>();
   const scope: TCertificateAlertScope = {
     kind: CertificateAlertScopeKind.Application,
-    applicationId: application.id
+    applicationId: application.id,
+    applicationName: application.name
   };
   const can = (action: PkiApplicationResourceActions) =>
     appCan(access, action, PkiApplicationResourceSub.PkiAlerts);
@@ -745,7 +740,14 @@ const AlertsCard = ({
       id: "event",
       header: "Event",
       width: 200,
-      render: (alert) => alertEventLabel[alert.eventType] ?? alert.eventType
+      render: (alert) =>
+        ALERT_EVENT_LABELS[alert.eventType as keyof typeof ALERT_EVENT_LABELS] ?? alert.eventType
+    },
+    {
+      id: "filters",
+      header: "Filters",
+      width: 180,
+      render: (alert) => <FiltersSummary alert={alert} scope={scope} />
     },
     {
       id: "before",

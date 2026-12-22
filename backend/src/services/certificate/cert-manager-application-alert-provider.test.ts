@@ -111,6 +111,28 @@ const buildProvider = (opts?: {
   };
   const provider = certManagerApplicationAlertProviderFactory({
     certManagerCertificateAlertDAL: dal,
+    certManagerPkiSyncAlertDAL: {
+      findSyncsByIds: async (args: Record<string, unknown>) => {
+        opts?.onFindByIds?.(args);
+        return [
+          {
+            id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            name: "app-acm-sync",
+            destination: "aws-certificate-manager",
+            applicationId: application.id,
+            applicationName: application.name
+          }
+        ];
+      },
+      findProjectSyncIds: async (_projectId: string, ids: string[], applicationId?: string) =>
+        applicationId === application.id
+          ? ids.filter((id) => id.toLowerCase() === "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
+          : [],
+      findSyncNamesByIds: async (_projectId: string, ids: string[]) =>
+        ids.includes("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
+          ? [{ id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", name: "app-acm-sync" }]
+          : []
+    },
     alertDispatchService,
     applicationPermissionService,
     licenseService
@@ -475,6 +497,105 @@ describe("cert manager application alert provider", () => {
     expect(expiryConditionSchema(provider).safeParse({ alertBefore: "30d", profileIds: [PROFILE_ID] }).success).toBe(
       false
     );
+  });
+
+  test("handles application certificate sync failure alerts with application-scoped syncIds filter", async () => {
+    const syncEventKey = "cert-manager.application.certificate-sync.failed";
+    const syncId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const otherSyncId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    let findArgs: Record<string, unknown> | undefined;
+    const { provider } = buildProvider({
+      onFindByIds: (args) => {
+        findArgs = args;
+      }
+    });
+
+    const syncEvent = provider.events.find((event) => event.key === syncEventKey)!;
+    expect(syncEvent.conditionSchema.safeParse(null).success).toBe(true);
+    expect(syncEvent.conditionSchema.safeParse({ syncIds: [syncId] }).success).toBe(true);
+    expect(syncEvent.conditionSchema.safeParse({ syncIds: [] }).success).toBe(false);
+    expect(syncEvent.conditionSchema.safeParse({ applicationIds: [APPLICATION_ID] }).success).toBe(false);
+
+    await expect(
+      provider.assertConditionInScope!({
+        projectId: "proj-1",
+        resourceId: APPLICATION_ID,
+        condition: { syncIds: [syncId] }
+      })
+    ).resolves.toBeUndefined();
+    await expect(
+      provider.assertConditionInScope!({
+        projectId: "proj-1",
+        resourceId: APPLICATION_ID,
+        condition: { syncIds: [otherSyncId] }
+      })
+    ).rejects.toThrow("Certificate sync not found");
+    await expect(
+      provider.assertConditionInScope!({
+        projectId: "proj-1",
+        resourceId: APPLICATION_ID,
+        condition: { syncIds: [otherSyncId, syncId] },
+        previousCondition: { syncIds: [otherSyncId] }
+      })
+    ).resolves.toBeUndefined();
+
+    const targets = await provider.findEventTargets({
+      orgId: "org-1",
+      projectId: "proj-1",
+      resourceId: APPLICATION_ID,
+      eventType: syncEventKey,
+      condition: { syncIds: [syncId] },
+      targetIds: [syncId],
+      payload: {
+        action: "sync-certificates",
+        failureKind: "sync",
+        failureMessage: "Permission denied",
+        attemptedAt: "2026-12-20T10:00:00.000Z"
+      }
+    });
+    expect(findArgs).toEqual({
+      projectId: "proj-1",
+      applicationId: APPLICATION_ID,
+      syncIds: [syncId],
+      filterSyncIds: [syncId]
+    });
+
+    const alertCtx = {
+      id: "alert-sync",
+      name: "app-sync-alert",
+      orgId: "org-1",
+      projectId: "proj-1",
+      resourceType: "cert-manager.application",
+      resourceId: APPLICATION_ID,
+      eventType: syncEventKey,
+      condition: { syncIds: [syncId] }
+    };
+    const viewUrl = await provider.buildViewUrl(alertCtx);
+    expect(viewUrl).toBe(
+      "https://app.infisical.com/organizations/org-1/cert-manager/applications/payments-api?selectedTab=syncs"
+    );
+
+    const payload = provider.buildPayload(alertCtx, targets, viewUrl);
+    expect(payload.severity).toBe("error");
+    expect(payload.webhookType).toBe("com.infisical.cert-manager.application.certificate-sync.failed");
+    expect(payload.webhookSource).toBe(`/applications/${APPLICATION_ID}/alerts/alert-sync`);
+    expect(payload.items[0].fields?.some((f) => f.label === "Application")).toBe(false);
+
+    const filters = await provider.getFilters!({
+      orgId: "org-1",
+      projectId: "proj-1",
+      alerts: [
+        { id: "a-sync", condition: { syncIds: [syncId, otherSyncId] } },
+        { id: "a-cert", condition: { alertBefore: "30d" } }
+      ]
+    });
+    expect(filters.get("a-sync")).toEqual({
+      certificateSyncs: [
+        { id: syncId, name: "app-acm-sync" },
+        { id: otherSyncId, name: null }
+      ]
+    });
+    expect(filters.get("a-cert")).toEqual({});
   });
 });
 

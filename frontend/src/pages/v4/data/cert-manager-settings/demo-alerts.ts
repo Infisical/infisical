@@ -8,6 +8,7 @@ import {
   CertificateAlertResourceType,
   CertificateApplicationAlertEventType,
   CertificateManagerAlertEventType,
+  CertificateSyncAlertEventType,
   normalizeWebhookUrl,
   SignerAlertEventType,
   type TAlert,
@@ -23,6 +24,7 @@ import type { OrgUser } from "@app/hooks/api/users/types";
 import { V4_DEMO_ORG_ID } from "../../mode";
 import { createFixtureStore, fixtureMutation } from "../fixture-store";
 import { demoApplications } from "../pki-applications/demo-store";
+import { demoPkiSyncs } from "../pki-syncs/demo";
 import type { CertManagerAlertsAdapter } from "./contract-alerts";
 
 const PROJECT_ID = "internal-pki";
@@ -98,15 +100,28 @@ const filterNames: Record<string, string> = {
   "8d2f4c61-3a7e-4b19-9f05-c6e1a2b7d438": "acme-issuing-g2"
 };
 
-const toFilters = (condition: TAlert["condition"]) =>
-  Object.fromEntries(
-    (["applicationIds", "profileIds", "signerIds", "caIds", "sources"] as const).flatMap((kind) => {
-      const ids: string[] = condition?.[kind] ?? [];
-      return ids.length
-        ? [[kind, ids.map((id): TAlertFilterValue => ({ id, name: filterNames[id] ?? null }))]]
-        : [];
-    })
+const toFilters = (condition: TAlert["condition"]) => {
+  const syncNameById = new Map(demoPkiSyncs.get().map(({ id, name }) => [id, name]));
+  return Object.fromEntries(
+    (["applicationIds", "profileIds", "signerIds", "caIds", "sources", "syncIds"] as const).flatMap(
+      (kind) => {
+        const ids: string[] = condition?.[kind] ?? [];
+        return ids.length
+          ? [
+              [
+                kind,
+                ids.map((id): TAlertFilterValue => ({
+                  id,
+                  name:
+                    kind === "syncIds" ? (syncNameById.get(id) ?? null) : (filterNames[id] ?? null)
+                }))
+              ]
+            ]
+          : [];
+      }
+    )
   );
+};
 
 const savedFlag = (value: unknown, previous: unknown) =>
   value === null ? false : Boolean(value) || Boolean(previous);
@@ -544,6 +559,25 @@ const alerts = createFixtureStore<TAlert[]>([
       }
     ],
     lastRun: { timestamp: hoursAgo(3), status: AlertRunStatus.Success }
+  }),
+  alert({
+    id: "b8e0d2f4-9c1e-4a3b-8f75-8e0a2c4e6f78",
+    name: "Production sync failures",
+    description: "Notifies the platform team when a certificate sync fails.",
+    eventType: CertificateSyncAlertEventType.Failed,
+    resourceType: CertificateAlertResourceType.CertificateSync,
+    condition: null,
+    channels: [
+      {
+        id: "c1a2b3c4-0008-4000-8000-000000000001",
+        name: "Email",
+        channelType: AlertChannelType.Email,
+        enabled: true,
+        config: {},
+        recipients: [{ principalType: AlertPrincipalType.User, principalId: "u-priya" }]
+      }
+    ],
+    lastRun: { timestamp: hoursAgo(2), status: AlertRunStatus.Success }
   }),
   alert({
     id: "d4a6f8b0-5e7a-4c9d-bf31-4a6c8e0a2b34",
