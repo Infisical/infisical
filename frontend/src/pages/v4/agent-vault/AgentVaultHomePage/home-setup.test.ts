@@ -1,0 +1,74 @@
+import { describe, expect, test } from "vitest";
+
+import {
+  AgentVaultCredentialType,
+  AgentVaultMcpTransport,
+  AgentVaultOauthStatus,
+  AgentVaultServiceType
+} from "@app/hooks/api/agentVault/enums";
+import type { TAgentVaultService } from "@app/hooks/api/agentVault/types";
+
+import { HomeStep, HomeStepState, homeSetupOf } from "./home-setup";
+
+const service = (overrides: Record<string, unknown> = {}) =>
+  ({
+    id: "s1",
+    name: "linear",
+    type: AgentVaultServiceType.Mcp,
+    transport: AgentVaultMcpTransport.StreamableHttp,
+    credential: { type: AgentVaultCredentialType.Bearer },
+    ...overrides
+  }) as unknown as TAgentVaultService;
+
+const unsigned = service({ personalValues: { isConfigured: false, fields: [] } });
+const brokenShared = service({
+  credential: {
+    type: AgentVaultCredentialType.OAuth,
+    status: AgentVaultOauthStatus.NeedsReauthorization
+  }
+});
+
+const stepsOf = (services: TAgentVaultService[], canAddServices: boolean) =>
+  homeSetupOf({ services, canAddServices }).steps.map(({ step, state }) => [step, state]);
+
+describe("homeSetupOf", () => {
+  test("an admin of a new project adds a service before connecting an agent", () => {
+    expect(stepsOf([], true)).toEqual([
+      [HomeStep.AddService, HomeStepState.Open],
+      [HomeStep.ConnectAgent, HomeStepState.Later]
+    ]);
+  });
+
+  test("a member with nothing granted has no step to take", () => {
+    expect(stepsOf([], false)).toEqual([]);
+  });
+
+  test("a member whose services are ready only connects an agent", () => {
+    expect(stepsOf([service()], false)).toEqual([[HomeStep.ConnectAgent, HomeStepState.Open]]);
+  });
+
+  test("connecting an agent waits until one service is usable", () => {
+    expect(stepsOf([unsigned], false)).toEqual([
+      [HomeStep.SignIn, HomeStepState.Open],
+      [HomeStep.ConnectAgent, HomeStepState.Later]
+    ]);
+    expect(stepsOf([unsigned, service()], false)).toEqual([
+      [HomeStep.SignIn, HomeStepState.Open],
+      [HomeStep.ConnectAgent, HomeStepState.Open]
+    ]);
+  });
+
+  test("a broken shared sign-in is kept apart from the caller's own", () => {
+    const setup = homeSetupOf({ services: [brokenShared, unsigned], canAddServices: true });
+    expect(setup.toSignIn).toEqual([unsigned]);
+    expect(setup.unavailable).toEqual([brokenShared]);
+  });
+
+  test("only an MCP service over streamable HTTP counts as usable by apps", () => {
+    const hasAppService = (entry: TAgentVaultService) =>
+      homeSetupOf({ services: [entry], canAddServices: true }).hasAppService;
+    expect(hasAppService(service())).toBe(true);
+    expect(hasAppService(service({ transport: AgentVaultMcpTransport.Sse }))).toBe(false);
+    expect(hasAppService(service({ type: AgentVaultServiceType.Http }))).toBe(false);
+  });
+});

@@ -9,12 +9,6 @@ export const isManagedMcpGateway = (
 ): mcpGateway is TAgentVaultManagedMcpGateway =>
   mcpGateway.hosting === AgentVaultMcpGatewayHosting.Managed;
 
-// A self-hosted MCP gateway that has never connected can't answer yet; the managed one answers while it's on.
-export const canMcpGatewayTakeSignIns = (mcpGateway: TAgentVaultMcpGateway) =>
-  isManagedMcpGateway(mcpGateway)
-    ? mcpGateway.enabled && mcpGateway.unavailableReason === null
-    : Boolean(mcpGateway.heartbeat);
-
 export type TManagedMcpGatewayState = "enabled" | "disabled" | "unavailable";
 
 export const managedMcpGatewayState = (
@@ -61,10 +55,6 @@ export const mcpGatewayConnectOptions = (
     if (!mcpGateway.enabled) return [{ id, name, url: null, blocked: { kind: "off" } }];
     return [{ id, name, url: mcpGateway.mcpUrl, blocked: null }];
   });
-
-// The option Connect an App opens on: the first one apps can use, else the first one, which says why it can't.
-export const defaultMcpGatewayConnectOption = (options: TMcpGatewayConnectOption[]) =>
-  options.find((option) => option.url) ?? options[0];
 
 // Why the managed MCP gateway can't be used on this instance, for a member with no other MCP gateway to connect to.
 export const unavailableMcpGatewayOptionReason = (options: TMcpGatewayConnectOption[]) => {

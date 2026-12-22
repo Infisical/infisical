@@ -19,6 +19,7 @@ import type {
 const DOCS = "https://infisical.com/docs/documentation/platform/agent-vault";
 
 export const AgentVaultDocs = {
+  overview: `${DOCS}/overview`,
   accessBundles: `${DOCS}/access-bundles`,
   services: `${DOCS}/services`,
   serviceDirectGrants: `${DOCS}/services#grant-a-service-directly`,

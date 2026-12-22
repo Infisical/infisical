@@ -154,6 +154,7 @@ export const v4Routes: VirtualRouteNode[] = [
       ),
       route("/secret-management/$projectId/settings", "v4/secret-manager/SettingsPage/route.tsx"),
       route("/agent-vault/$projectId/", "v4/redirects/AgentVaultIndexRedirect/route.tsx"),
+      route("/agent-vault/$projectId/home", "v4/agent-vault/AgentVaultHomePage/route.tsx"),
       route("/agent-vault/$projectId/sessions", "v4/agent-vault/AgentVaultSessionsPage/route.tsx"),
       route("/agent-vault/$projectId/audit-logs", "v4/project/AuditLogsPage/agent-vault/route.tsx"),
       route(

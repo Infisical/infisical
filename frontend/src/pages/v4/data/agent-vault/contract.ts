@@ -90,8 +90,15 @@ export type AgentVaultAdapter = {
     orgId: string,
     projectId: string,
     params: TListAgentVaultSessionsDTO,
-    options?: { enabled?: boolean; pollUntil?: (data: TAgentVaultSessionList) => boolean }
+    options?: {
+      enabled?: boolean;
+      pollUntil?: (data: TAgentVaultSessionList) => boolean;
+      /** How often to poll, in milliseconds. Defaults to 30 seconds. */
+      pollEvery?: number;
+    }
   ) => V4QueryResult<TAgentVaultSessionList>;
+  /** Reloads every session list of the project, for a session something outside this page created. */
+  useRefreshSessions: (orgId: string, projectId: string) => () => Promise<unknown>;
   useSession: (
     orgId: string,
     projectId: string,

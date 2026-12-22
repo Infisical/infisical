@@ -93,9 +93,6 @@ import {
 type TSessionAccessBundle = Pick<TAgentVaultAccessBundleListItem, "id" | "name"> &
   Partial<Pick<TAgentVaultAccessBundleListItem, "servicesRequiringSetup">>;
 
-const START_SESSION_DISABLED_REASON =
-  "Sessions need an access bundle, a service, or a skill you can use";
-
 export const useCanStartSession = (orgId: string, projectId: string) => {
   const { permission } = useProjectPermission(projectId);
   const resources = useV4Adapter("agentVaultResources");
@@ -117,30 +114,6 @@ export const useCanStartSession = (orgId: string, projectId: string) => {
     (accessBundles?.totalCount ?? 0) > 0 ||
     (nameableServices?.totalCount ?? 0) > 0 ||
     (nameableSkills?.totalCount ?? 0) > 0
-  );
-};
-
-export const CreateSessionButton = ({
-  orgId,
-  projectId,
-  variant = "accent",
-  onClick
-}: {
-  orgId: string;
-  projectId: string;
-  variant?: "accent" | "outline";
-  onClick: () => void;
-}) => {
-  const canStartSession = useCanStartSession(orgId, projectId);
-  return (
-    <Button
-      variant={variant}
-      icon="plus"
-      disabledReason={canStartSession ? undefined : START_SESSION_DISABLED_REASON}
-      onClick={onClick}
-    >
-      Create session
-    </Button>
   );
 };
 

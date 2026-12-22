@@ -1141,6 +1141,7 @@ const slice = <T>(rows: T[], limit = 20, offset = 0) => ({
 });
 
 export const agentVaultDemo: AgentVaultAdapter = {
+  useRefreshSessions: () => async () => undefined,
   useSessions: (
     _,
     projectId,

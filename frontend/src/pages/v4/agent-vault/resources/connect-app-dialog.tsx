@@ -1,0 +1,261 @@
+import { type ReactNode, useEffect, useState } from "react";
+import { Button } from "@infisical/cipher/ui/button";
+import { Combobox } from "@infisical/cipher/ui/combobox";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle
+} from "@infisical/cipher/ui/dialog";
+import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
+import { Field } from "@infisical/cipher/ui/field";
+import { Tile } from "@infisical/cipher/ui/item";
+import { Grid, Inline, Stack } from "@infisical/cipher/ui/layout";
+import { Snippet } from "@infisical/cipher/ui/snippet";
+import { SmallText, StatusText, Text } from "@infisical/cipher/ui/text";
+
+import { mcpAppLabel } from "@app/helpers/agentVaultMcpApps";
+import type { TMcpGatewayConnectOption } from "@app/helpers/agentVaultMcpGateways";
+import {
+  AgentVaultSessionScope,
+  AgentVaultSessionSource,
+  AgentVaultSessionStatus
+} from "@app/hooks/api/agentVault/enums";
+import type { TAgentVaultSessionList } from "@app/hooks/api/agentVault/queries";
+
+import { PickerBackTitle } from "../../components/picker-back-title";
+import { useV4Adapter } from "../../data/adapters";
+import { AgentVaultDocs } from "./agent-vault-utils";
+import {
+  CONNECT_APP_GUIDES,
+  OTHER_APP,
+  type TConnectAppGuide,
+  type TConnectAppStep
+} from "./connect-app-guides";
+import { McpAppMedia } from "./mcp-app";
+
+import css from "./connect-app.module.css";
+
+// Frequent enough that finishing the sign-in in another window shows here at about the moment the user looks back.
+const SIGN_IN_POLL_MS = 3_000;
+const TRY_IT_PROMPT = "What tools do you have from agent-vault?";
+
+export const ConnectAppTiles = ({
+  onSelect,
+  children
+}: {
+  onSelect: (guide: TConnectAppGuide) => void;
+  /** Tiles after the apps, such as the caller's own agent. */
+  children?: ReactNode;
+}) => (
+  // The six apps fill two rows of three.
+  <Grid columns={children ? 4 : 3} min="tile" gap={8}>
+    {CONNECT_APP_GUIDES.map((guide) => (
+      <Tile
+        key={guide.key}
+        layout="stacked"
+        title={guide.name}
+        description={guide.hint}
+        media={
+          <McpAppMedia
+            app={{ name: guide.name, host: "", key: guide.key === OTHER_APP ? null : guide.key }}
+            size="md"
+          />
+        }
+        onClick={() => onSelect(guide)}
+      />
+    ))}
+    {children}
+  </Grid>
+);
+
+/** The app that signed in since this mounted, polled for while enabled. */
+const useNewlyConnectedApp = (orgId: string, projectId: string, enabled: boolean) => {
+  const [knownIds, setKnownIds] = useState<ReadonlySet<string>>();
+  const findNew = (data?: TAgentVaultSessionList) =>
+    knownIds && data?.sessions.find((session) => session.client && !knownIds.has(session.id));
+  const agentVault = useV4Adapter("agentVault");
+  const refreshSessions = agentVault.useRefreshSessions(orgId, projectId);
+  const { data } = agentVault.useSessions(
+    orgId,
+    projectId,
+    {
+      scope: AgentVaultSessionScope.Mine,
+      sources: [AgentVaultSessionSource.App],
+      statuses: [AgentVaultSessionStatus.Active],
+      limit: 50
+    },
+    { enabled, pollEvery: SIGN_IN_POLL_MS, pollUntil: (list) => Boolean(findNew(list)) }
+  );
+  if (enabled && data && !knownIds)
+    setKnownIds(new Set(data.sessions.map((session) => session.id)));
+  const connected = findNew(data) || null;
+  const connectedId = connected?.id;
+  // The page behind the dialog polls far less often, and would still ask for a first agent once this closes.
+  useEffect(() => {
+    if (connectedId) refreshSessions();
+  }, [connectedId]);
+  return connected?.client ?? null;
+};
+
+const GuideStep = ({ step, number }: { step: TConnectAppStep; number: number }) => (
+  <li className={css.step}>
+    <span className={css.number} aria-hidden>
+      {number}
+    </span>
+    <Stack gap={8} className={css.stepBody}>
+      <Stack gap={2}>
+        <Text>{step.title}</Text>
+        {step.detail && <SmallText muted>{step.detail}</SmallText>}
+      </Stack>
+      {step.copy && (
+        <Snippet
+          label={step.copy.label}
+          value={step.copy.value}
+          prompt={step.copy.isCommand ? "$" : undefined}
+          maxLines={step.copy.isCommand ? 4 : undefined}
+        />
+      )}
+      {step.link && (
+        <Inline>
+          <Button variant="outline" size="sm" asChild>
+            <a href={step.link.href} target="_blank" rel="noopener noreferrer">
+              {step.link.label}
+            </a>
+          </Button>
+        </Inline>
+      )}
+    </Stack>
+  </li>
+);
+
+type TConnectAppProps = {
+  orgId: string;
+  projectId: string;
+  /** The MCP gateways apps can sign in through now. The dialog needs at least one. */
+  endpoints: TMcpGatewayConnectOption[];
+  /** The app to open on. Without one the dialog starts from the list of apps. */
+  guide?: TConnectAppGuide;
+  /** More tiles after the apps in the list. */
+  children?: ReactNode;
+};
+
+const ConnectAppContent = ({
+  orgId,
+  projectId,
+  endpoints,
+  guide: initialGuide,
+  children,
+  onClose
+}: TConnectAppProps & { onClose: () => void }) => {
+  const [guide, setGuide] = useState(initialGuide);
+  const [selectedId, setSelectedId] = useState<string>();
+  const connected = useNewlyConnectedApp(orgId, projectId, Boolean(guide));
+  const endpoint = endpoints.find((option) => option.id === selectedId) ?? endpoints[0];
+
+  if (!guide)
+    return (
+      <DialogContent size="md">
+        <DialogHeader>
+          <DialogTitle>{children ? "Connect an agent" : "Connect an app"}</DialogTitle>
+          <DialogDescription>Choose where you want to use your services.</DialogDescription>
+        </DialogHeader>
+        <DialogBody>
+          <ConnectAppTiles onSelect={setGuide}>{children}</ConnectAppTiles>
+        </DialogBody>
+      </DialogContent>
+    );
+
+  if (connected)
+    return (
+      <DialogContent size="md">
+        <DialogHeader>
+          <DialogTitle>{mcpAppLabel(connected)} is connected</DialogTitle>
+          <DialogDescription>
+            It can use your MCP services now, and it never sees their credentials.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogBody>
+          <Field label="Try asking it" wide>
+            <Snippet label="prompt" value={TRY_IT_PROMPT} />
+          </Field>
+        </DialogBody>
+        <DialogFooter>
+          <Button variant="accent" onClick={onClose}>
+            Done
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    );
+
+  const isOther = guide.key === OTHER_APP;
+  const title = (
+    <Inline gap={8} align="center">
+      <DialogTitle>{isOther ? "Connect another app" : `Connect ${guide.name}`}</DialogTitle>
+      <DocumentationLink href={AgentVaultDocs.appsGuide} subject="connecting apps" />
+    </Inline>
+  );
+  return (
+    <DialogContent size="md">
+      <DialogHeader>
+        {initialGuide ? (
+          title
+        ) : (
+          <PickerBackTitle label="Choose another app" onBack={() => setGuide(undefined)}>
+            {title}
+          </PickerBackTitle>
+        )}
+        <DialogDescription>
+          {isOther ? "The app" : guide.name} signs in as you and can use only your services.
+        </DialogDescription>
+      </DialogHeader>
+      <DialogBody>
+        <Stack gap={20}>
+          {endpoints.length > 1 && (
+            <Field label="MCP gateway" wide>
+              <Combobox
+                label="MCP gateway"
+                options={endpoints.map((option) => ({ value: option.id, label: option.name }))}
+                value={endpoint.id}
+                onValueChange={(next) => setSelectedId(next ?? undefined)}
+              />
+            </Field>
+          )}
+          <ol className={css.steps}>
+            {guide.steps(endpoint.url ?? "").map((step, index) => (
+              <GuideStep key={step.title} step={step} number={index + 1} />
+            ))}
+          </ol>
+          {guide.note && <SmallText muted>{guide.note}</SmallText>}
+        </Stack>
+      </DialogBody>
+      <DialogFooter>
+        <Inline gap={12} align="center" justify="between" className={css.footer}>
+          <StatusText size="sm" loading>
+            Waiting for you to sign in
+          </StatusText>
+          <Button variant="outline" onClick={onClose}>
+            Close
+          </Button>
+        </Inline>
+      </DialogFooter>
+    </DialogContent>
+  );
+};
+
+/** Walks through connecting an app and says so once it has signed in. */
+export const ConnectAppDialog = ({
+  open,
+  onOpenChange,
+  ...props
+}: TConnectAppProps & { open: boolean; onOpenChange: (open: boolean) => void }) => {
+  const isOpen = open && props.endpoints.length > 0;
+  return (
+    <Dialog open={isOpen} onOpenChange={onOpenChange}>
+      {isOpen && <ConnectAppContent {...props} onClose={() => onOpenChange(false)} />}
+    </Dialog>
+  );
+};

@@ -305,11 +305,14 @@ const keepPreviousInProject =
     prevQuery?.queryKey[2] === projectId ? prev : undefined;
 
 export const agentVaultLive: AgentVaultAdapter = {
+  useRefreshSessions: useInvalidateSessions,
   useSessions: (orgId, projectId, params, options) =>
     useQuery({
       enabled: options?.enabled ?? true,
       refetchInterval: (query) =>
-        query.state.data && options?.pollUntil?.(query.state.data) ? false : 30_000,
+        query.state.data && options?.pollUntil?.(query.state.data)
+          ? false
+          : (options?.pollEvery ?? 30_000),
       placeholderData: keepPreviousInProject(projectId),
       queryKey: agentVaultKeys.sessionList(orgId, projectId, params),
       queryFn: async () => {

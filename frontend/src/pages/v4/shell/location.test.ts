@@ -26,8 +26,9 @@ const rowsOf = (sections: Parameters<typeof withoutNavItems>[0]) =>
   }));
 
 describe("Agent Vault sidebar", () => {
-  test("a member keeps only My resources", () => {
+  test("a member keeps only Home and My resources", () => {
     expect(rowsOf(withoutNavItems(agentVaultSections(base), ADMIN_ROWS))).toEqual([
+      { label: undefined, items: ["home"] },
       {
         label: "My resources",
         items: ["services", "skills", "personal-variables", "my-connected-apps"]
