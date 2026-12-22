@@ -32,7 +32,9 @@ const (
 )
 
 // Scopes is what the fake grants, which is what Infisical asks for on its install URL.
-const Scopes = "chat:write.public,chat:write,channels:read,groups:read"
+// A workspace seeded with GrantedScopes grants those instead, as an install from before
+// Infisical asked for more does.
+const Scopes = "chat:write.public,chat:write,channels:read,groups:read,im:write,users:read,users:read.email,commands"
 
 const (
 	botTokenPrefix = "xoxb-"
@@ -79,21 +81,31 @@ func (service) New(events fakenet.Emitter) fakenet.Fake {
 // Workspace is one Slack workspace and the app installed in it. It exists once a test
 // seeds a team, and the app is installed once its code has been redeemed.
 type Workspace struct {
-	Team        Team      `json:"team"`
-	AppID       string    `json:"appId"`
-	BotID       string    `json:"botId"`
-	BotUserID   string    `json:"botUserId"`
-	InstallerID string    `json:"installerId"`
-	Channels    []Channel `json:"channels"`
-	Messages    []Message `json:"messages"`
+	Team        Team        `json:"team"`
+	AppID       string      `json:"appId"`
+	BotID       string      `json:"botId"`
+	BotUserID   string      `json:"botUserId"`
+	InstallerID string      `json:"installerId"`
+	Channels    []Channel   `json:"channels"`
+	Messages    []Message   `json:"messages"`
+	Users       []User      `json:"users"`
+	Views       []View      `json:"views"`
+	Ephemerals  []Ephemeral `json:"ephemerals"`
+
+	// GrantedScopes replaces Scopes on oauth.v2.access when set.
+	GrantedScopes string `json:"grantedScopes,omitempty"`
 
 	// PageSize caps how many channels one conversations.list page holds, whatever limit
 	// is asked for. Slack documents that a page may hold fewer than limit. Zero means no
 	// cap beyond limit's own maximum.
 	PageSize int `json:"pageSize,omitempty"`
 
-	// Installed is set when the code is redeemed. A code works once.
+	// Installed is set when the code is redeemed. A code works once, plus MoreInstalls times.
 	Installed bool `json:"installed"`
+
+	// MoreInstalls lets further organizations install the app into the workspace. They all
+	// get the same bot token, because they share one Slack app.
+	MoreInstalls int `json:"moreInstalls,omitempty"`
 
 	// RedirectURI is the redirect_uri oauth.v2.access was called with.
 	RedirectURI string `json:"redirectUri,omitempty"`
@@ -119,11 +131,40 @@ type Channel struct {
 	IsMember   bool   `json:"isMember,omitempty"`
 }
 
-// Message is a chat.postMessage the workspace accepted. Blocks and Attachments are the
-// JSON the app sent.
+// User is a member of the workspace. A user's email counts as confirmed unless
+// EmailUnconfirmed is set, as Slack reports for most accounts.
+type User struct {
+	ID               string `json:"id"`
+	Email            string `json:"email,omitempty"`
+	IsBot            bool   `json:"isBot,omitempty"`
+	Deleted          bool   `json:"deleted,omitempty"`
+	IsRestricted     bool   `json:"isRestricted,omitempty"`
+	EmailUnconfirmed bool   `json:"emailUnconfirmed,omitempty"`
+}
+
+// View is a modal the app opened with views.open and changed with views.update. View is
+// the JSON last sent for it.
+type View struct {
+	ID        string          `json:"id"`
+	TriggerID string          `json:"triggerId"`
+	View      json.RawMessage `json:"view"`
+	Updates   int             `json:"updates"`
+}
+
+// Ephemeral is a chat.postEphemeral: a message only User sees in Channel.
+type Ephemeral struct {
+	Channel string `json:"channel"`
+	User    string `json:"user"`
+	Text    string `json:"text"`
+}
+
+// Message is a chat.postMessage the workspace accepted, as chat.update last left it.
+// Blocks and Attachments are the JSON the app sent. ThreadTs is set on a thread reply.
 type Message struct {
 	Channel     string          `json:"channel"`
 	Ts          string          `json:"ts"`
+	ThreadTs    string          `json:"threadTs,omitempty"`
+	Edits       int             `json:"edits,omitempty"`
 	Text        string          `json:"text,omitempty"`
 	Blocks      json.RawMessage `json:"blocks,omitempty"`
 	Attachments json.RawMessage `json:"attachments,omitempty"`
@@ -158,6 +199,20 @@ func (w *Workspace) api(rw http.ResponseWriter, r *http.Request) {
 		reply(rw, w.conversationsList(p))
 	case "chat.postMessage":
 		reply(rw, w.postMessage(p))
+	case "chat.update":
+		reply(rw, w.updateMessage(p))
+	case "chat.postEphemeral":
+		reply(rw, w.postEphemeral(p))
+	case "users.info":
+		reply(rw, w.usersInfo(p))
+	case "users.lookupByEmail":
+		reply(rw, w.lookupByEmail(p))
+	case "conversations.open":
+		reply(rw, w.openConversation(p))
+	case "views.open":
+		reply(rw, w.openView(p))
+	case "views.update":
+		reply(rw, w.updateView(p))
 	default:
 		reply(rw, fail("unknown_method"))
 	}
@@ -178,8 +233,11 @@ func (w *Workspace) oauthAccess(r *http.Request, p url.Values) body {
 	if secret != ClientSecret {
 		return fail("bad_client_secret")
 	}
-	if !w.seeded() || w.Installed {
+	if !w.seeded() || (w.Installed && w.MoreInstalls == 0) {
 		return fail("invalid_code")
+	}
+	if w.Installed {
+		w.MoreInstalls--
 	}
 	w.Installed = true
 	w.RedirectURI = p.Get("redirect_uri")
@@ -188,7 +246,7 @@ func (w *Workspace) oauthAccess(r *http.Request, p url.Values) body {
 		"ok":                    true,
 		"app_id":                w.AppID,
 		"authed_user":           body{"id": w.InstallerID},
-		"scope":                 Scopes,
+		"scope":                 w.scopes(),
 		"token_type":            "bot",
 		"access_token":          botTokenPrefix + w.events.Scope(),
 		"bot_user_id":           w.BotUserID,
@@ -196,6 +254,13 @@ func (w *Workspace) oauthAccess(r *http.Request, p url.Values) body {
 		"enterprise":            nil,
 		"is_enterprise_install": false,
 	}
+}
+
+func (w *Workspace) scopes() string {
+	if w.GrantedScopes != "" {
+		return w.GrantedScopes
+	}
+	return Scopes
 }
 
 func (w *Workspace) authTest() body {
@@ -311,7 +376,7 @@ func (w *Workspace) postMessage(p url.Values) body {
 
 	w.seq++
 	ts := fmt.Sprintf("%d.%06d", time.Now().Unix(), w.seq)
-	msg := Message{Channel: channel.ID, Ts: ts, Text: text}
+	msg := Message{Channel: channel.ID, Ts: ts, ThreadTs: p.Get("thread_ts"), Text: text}
 	if blocks != "" {
 		msg.Blocks = json.RawMessage(blocks)
 	}
@@ -319,13 +384,135 @@ func (w *Workspace) postMessage(p url.Values) body {
 		msg.Attachments = json.RawMessage(attachments)
 	}
 	w.Messages = append(w.Messages, msg)
-	w.events.Publish(MessagePosted{Channel: channel.ID, Ts: ts, Text: text})
+	w.events.Publish(MessagePosted{Channel: channel.ID, Ts: ts, ThreadTs: msg.ThreadTs, Text: text})
 	return body{
 		"ok":      true,
 		"channel": channel.ID,
 		"ts":      ts,
 		"message": body{"type": "message", "text": text, "ts": ts, "bot_id": w.BotID},
 	}
+}
+
+func (w *Workspace) updateMessage(p url.Values) body {
+	var msg *Message
+	for i := range w.Messages {
+		if w.Messages[i].Channel == p.Get("channel") && w.Messages[i].Ts == p.Get("ts") {
+			msg = &w.Messages[i]
+		}
+	}
+	if msg == nil {
+		return fail("message_not_found")
+	}
+	blocks := p.Get("blocks")
+	if blocks != "" && !jsonArray(blocks) {
+		return fail("invalid_blocks")
+	}
+	msg.Text, msg.Blocks = p.Get("text"), nil
+	if blocks != "" {
+		msg.Blocks = json.RawMessage(blocks)
+	}
+	msg.Edits++
+	w.events.Publish(MessageUpdated{Channel: msg.Channel, Ts: msg.Ts, Text: msg.Text})
+	return body{"ok": true, "channel": msg.Channel, "ts": msg.Ts, "text": msg.Text}
+}
+
+func (w *Workspace) postEphemeral(p url.Values) body {
+	if w.user(p.Get("user")) == nil {
+		return fail("user_not_in_channel")
+	}
+	e := Ephemeral{Channel: p.Get("channel"), User: p.Get("user"), Text: p.Get("text")}
+	w.Ephemerals = append(w.Ephemerals, e)
+	w.events.Publish(EphemeralPosted(e))
+	w.seq++
+	return body{"ok": true, "message_ts": fmt.Sprintf("%d.%06d", time.Now().Unix(), w.seq)}
+}
+
+func (w *Workspace) user(userID string) *User {
+	for i := range w.Users {
+		if w.Users[i].ID == userID {
+			return &w.Users[i]
+		}
+	}
+	return nil
+}
+
+func userBody(u *User) body {
+	return body{
+		"id":                  u.ID,
+		"deleted":             u.Deleted,
+		"is_bot":              u.IsBot,
+		"is_restricted":       u.IsRestricted,
+		"is_ultra_restricted": false,
+		"is_email_confirmed":  !u.EmailUnconfirmed,
+		"profile":             body{"email": u.Email},
+	}
+}
+
+func (w *Workspace) usersInfo(p url.Values) body {
+	u := w.user(p.Get("user"))
+	if u == nil {
+		return fail("user_not_found")
+	}
+	return body{"ok": true, "user": userBody(u)}
+}
+
+func (w *Workspace) lookupByEmail(p url.Values) body {
+	for i := range w.Users {
+		if w.Users[i].Email != "" && strings.EqualFold(w.Users[i].Email, p.Get("email")) {
+			return body{"ok": true, "user": userBody(&w.Users[i])}
+		}
+	}
+	return fail("users_not_found")
+}
+
+// openConversation opens the bot's DM with one user, which later calls post to as a channel.
+func (w *Workspace) openConversation(p url.Values) body {
+	u := w.user(p.Get("users"))
+	if u == nil {
+		return fail("user_not_found")
+	}
+	if u.IsBot || u.Deleted {
+		return fail("cannot_dm_bot")
+	}
+	dm := DirectMessageChannel(u.ID)
+	found := false
+	for _, c := range w.Channels {
+		found = found || c.ID == dm
+	}
+	if !found {
+		w.Channels = append(w.Channels, Channel{ID: dm, Name: u.ID, IsPrivate: true, IsMember: true})
+	}
+	return body{"ok": true, "channel": body{"id": dm}}
+}
+
+func (w *Workspace) openView(p url.Values) body {
+	trigger, view := p.Get("trigger_id"), p.Get("view")
+	if trigger == "" {
+		return fail("invalid_trigger_id")
+	}
+	if !json.Valid([]byte(view)) {
+		return fail("invalid_arguments")
+	}
+	v := View{ID: "V" + strings.ToUpper(id.Hex(6)), TriggerID: trigger, View: json.RawMessage(view)}
+	w.Views = append(w.Views, v)
+	w.events.Publish(ViewOpened{ViewID: v.ID, TriggerID: trigger})
+	return body{"ok": true, "view": body{"id": v.ID}}
+}
+
+func (w *Workspace) updateView(p url.Values) body {
+	view := p.Get("view")
+	if !json.Valid([]byte(view)) {
+		return fail("invalid_arguments")
+	}
+	for i := range w.Views {
+		if w.Views[i].ID == p.Get("view_id") {
+			w.Views[i].View = json.RawMessage(view)
+			w.Views[i].Updates++
+			w.events.Publish(ViewUpdated{ViewID: w.Views[i].ID, Updates: w.Views[i].Updates})
+			return body{"ok": true, "view": body{"id": w.Views[i].ID}}
+		}
+	}
+	return fail("not_found")
 }
 
 func jsonArray(s string) bool {
@@ -396,6 +583,13 @@ func (w *Workspace) Seed(raw []byte) error {
 		fill(&w.InstallerID, "U")
 	}
 	w.Channels = append(w.Channels, in.Channels...)
+	w.Users = append(w.Users, in.Users...)
+	if in.GrantedScopes != "" {
+		w.GrantedScopes = in.GrantedScopes
+	}
+	if in.MoreInstalls > 0 {
+		w.MoreInstalls = in.MoreInstalls
+	}
 	if in.PageSize > 0 {
 		w.PageSize = in.PageSize
 	}
