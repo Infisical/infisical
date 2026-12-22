@@ -3858,6 +3858,7 @@ export const registerRoutes = async (
     certificateSecretDAL,
     certificateAuthorityDAL,
     certificateProfileDAL,
+    certificateProfileService,
     certificatePolicyService,
     acmeAccountDAL,
     internalCaService: internalCertificateAuthorityService,

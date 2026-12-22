@@ -185,6 +185,8 @@ const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3600 * 1000).t
 const DESCRIBE = ["secrets:describe"];
 const READ = ["secrets:describe", "secrets:read"];
 const FULL = ["secrets:describe", "secrets:read", "secrets:write"];
+const CERTIFICATES_READ = ["certificate-manager:read"];
+const CERTIFICATES_FULL = ["certificate-manager:read", "certificate-manager:write"];
 const mcpUser = (id: string, firstName: string, lastName: string, email: string) => ({
   id,
   email,
@@ -197,7 +199,7 @@ const MCP_CONNECTIONS: TMcpConnection[] = [
     id: "c41f0b7e-2d6a-4e93-8b15-7a0c9e3d1f62",
     clientId: "mcp_client_5f2a9c1e7b",
     clientName: "Claude Code",
-    scopes: FULL,
+    scopes: [...FULL, ...CERTIFICATES_FULL],
     createdAt: at(21),
     lastUsedAt: hoursAgo(0.2),
     isOrgMember: true,
@@ -227,7 +229,7 @@ const MCP_CONNECTIONS: TMcpConnection[] = [
     id: "9f1c3e58-0d7b-4b26-8e4a-3c5f2d1a9b60",
     clientId: null,
     clientName: "ChatGPT",
-    scopes: READ,
+    scopes: CERTIFICATES_READ,
     createdAt: at(60),
     lastUsedAt: at(6),
     isOrgMember: true,
