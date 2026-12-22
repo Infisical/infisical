@@ -96,7 +96,7 @@ export const ListToolbar = ({
 }) => {
   const selected = new Set(filter?.selected);
   return (
-    <div className={styles.toolbar}>
+    <Inline gap={8} wrap={false}>
       <HeaderSearch
         label={placeholder}
         placeholder={placeholder}
@@ -148,7 +148,7 @@ export const ListToolbar = ({
           </DropdownMenuContent>
         </DropdownMenu>
       )}
-    </div>
+    </Inline>
   );
 };
 
@@ -238,7 +238,7 @@ export const RoleBadges = ({
   if (!wrap) return <BadgeGroup className={styles.roleGroup}>{roles.map(badge)}</BadgeGroup>;
   const overflow = roles.slice(max);
   return (
-    <span className={styles.roles}>
+    <Inline gap={4}>
       {roles.slice(0, max).map(badge)}
       {overflow.length > 0 && (
         <Tooltip
@@ -249,7 +249,7 @@ export const RoleBadges = ({
           <Badge tone="outline">{`+${overflow.length}`}</Badge>
         </Tooltip>
       )}
-    </span>
+    </Inline>
   );
 };
 

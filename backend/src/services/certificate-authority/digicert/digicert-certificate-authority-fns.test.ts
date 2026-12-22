@@ -580,6 +580,7 @@ describe("DigiCert createCertificateAuthority", () => {
         projectId: "project-1",
         status: CaStatus.ACTIVE,
         actor: TEST_ACTOR,
+        grantCreatorAccess: vi.fn(),
         configuration: {
           appConnectionId: "digicert-connection",
           organizationId: 777,

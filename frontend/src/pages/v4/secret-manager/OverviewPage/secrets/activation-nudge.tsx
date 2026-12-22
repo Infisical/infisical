@@ -4,9 +4,10 @@ import { DiscardChangesAlertDialog } from "@infisical/cipher/ui/alert-dialog";
 import { Button } from "@infisical/cipher/ui/button";
 import { Card } from "@infisical/cipher/ui/card";
 import { Field } from "@infisical/cipher/ui/field";
-import { Stack } from "@infisical/cipher/ui/layout";
+import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { MultiStep } from "@infisical/cipher/ui/multi-step";
 import { TagsInput } from "@infisical/cipher/ui/tags-input";
+import { StatusText } from "@infisical/cipher/ui/text";
 import { CircleCheckIcon, SendHorizontalIcon, XIcon } from "lucide-react";
 
 import {
@@ -330,7 +331,7 @@ function InviteMembersCard({
         }
         footer={
           success ? undefined : (
-            <div className={styles.actions}>
+            <Inline gap={8} justify="end" className="grow">
               <Button
                 variant="ghost"
                 size="sm"
@@ -349,15 +350,14 @@ function InviteMembersCard({
               >
                 Send invites
               </Button>
-            </div>
+            </Inline>
           )
         }
       >
         {success ? (
-          <p className={styles.success}>
-            <CircleCheckIcon size={16} />
+          <StatusText tone="ok" size="md" icon={CircleCheckIcon}>
             {SENT.description}
-          </p>
+          </StatusText>
         ) : (
           <Field label="Emails" description={roleDescription} error={error}>
             <TagsInput

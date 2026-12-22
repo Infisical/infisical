@@ -1,6 +1,6 @@
 import { RESOURCE_SCOPE, AccessScope, OrgMembershipStatus } from "@app/db/schemas";
 import { Actor, TPrincipalActor, TPrincipalActorKind } from "@app/domains/lib/actor-context";
-import { TReadOptions } from "@app/domains/lib/data-access";
+import { ReadFrom, TReadOptions } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
@@ -74,7 +74,7 @@ export type TMembershipService = {
   resolveRoles(input: TResolveMembershipRolesInput): Promise<TCustomRoleIds>;
   addMembers(input: TAddMembersRequest): Promise<TAddMembersResult>;
   changeMembership(input: TChangeMembershipRequest): Promise<TChangeMembershipResult>;
-  getMemberById(membershipId: string): Promise<Membership | null>;
+  getMemberById(membershipId: string, options?: TReadOptions): Promise<Membership | null>;
   removeMembers(input: TRemoveMembersInput): Promise<TRemoveMembersResult>;
   getMember(scope: TMembershipScope, actor: Actor, options?: TReadOptions): Promise<Membership | null>;
   // Project or resource scope, active or not. Groups don't count.
@@ -93,11 +93,14 @@ export type TMembershipService = {
   pageReachableProjects(input: TReachableProjectsPage): Promise<{ projectIds: string[]; totalCount: number }>;
   // The actor's own org membership or, without one, a group's. Accepted or unset unless anyStatus. For the session
   // check on every request, so it reads one row and no roles.
-  findEffectiveOrgMembership(input: {
-    actor: TPrincipalActor;
-    orgId: string;
-    anyStatus?: boolean;
-  }): Promise<TEffectiveOrgMembership | null>;
+  findEffectiveOrgMembership(
+    input: {
+      actor: TPrincipalActor;
+      orgId: string;
+      anyStatus?: boolean;
+    },
+    options?: TReadOptions
+  ): Promise<TEffectiveOrgMembership | null>;
   // The orgs where the actor's membership is accepted and active (see Membership.activeOrgIds).
   findOrgsWithActiveMembership(input: { actor: TPrincipalActor; orgIds: string[] }): Promise<Set<string>>;
   // The user's own org-scope memberships, root and sub-orgs, whatever their status. Groups are not followed.
@@ -218,12 +221,15 @@ export class MembershipService implements TMembershipService {
     return this.membershipStore.pageReachableProjects(input);
   }
 
-  findEffectiveOrgMembership(input: {
-    actor: TPrincipalActor;
-    orgId: string;
-    anyStatus?: boolean;
-  }): Promise<TEffectiveOrgMembership | null> {
-    return this.membershipStore.findEffectiveOrgMembership(input);
+  findEffectiveOrgMembership(
+    input: {
+      actor: TPrincipalActor;
+      orgId: string;
+      anyStatus?: boolean;
+    },
+    options?: TReadOptions
+  ): Promise<TEffectiveOrgMembership | null> {
+    return this.membershipStore.findEffectiveOrgMembership(input, options);
   }
 
   listUserOrgMemberships(userId: string, options?: TReadOptions): Promise<TUserOrgMembership[]> {
@@ -479,7 +485,7 @@ export class MembershipService implements TMembershipService {
   }: TChangeMembershipRequest): Promise<TChangeMembershipResult> {
     let resolved: TChangeMembershipInput["roles"];
     if (roles) {
-      const membership = await this.membershipStore.findById(input.membershipId);
+      const membership = await this.membershipStore.findById(input.membershipId, { readFrom: ReadFrom.Primary });
       if (!membership) {
         throw new EntityNotFoundError({ message: `Membership with ID '${input.membershipId}' not found` });
       }
@@ -495,8 +501,8 @@ export class MembershipService implements TMembershipService {
     return this.transactionRunner.run(({ stores }) => changeMembership(stores, { ...input, roles: resolved }));
   }
 
-  getMemberById(membershipId: string): Promise<Membership | null> {
-    return this.membershipStore.findById(membershipId);
+  getMemberById(membershipId: string, options?: TReadOptions): Promise<Membership | null> {
+    return this.membershipStore.findById(membershipId, options);
   }
 
   removeMembers(input: TRemoveMembersInput): Promise<TRemoveMembersResult> {

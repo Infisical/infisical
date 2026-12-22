@@ -149,6 +149,7 @@ import { TPkiApplicationEnrollmentServiceFactory } from "@app/services/pki-appli
 import { TPkiApplicationMembershipServiceFactory } from "@app/services/pki-application/pki-application-membership-service";
 import { TPkiApplicationServiceFactory } from "@app/services/pki-application/pki-application-service";
 import { TPkiCollectionServiceFactory } from "@app/services/pki-collection/pki-collection-service";
+import { TPkiResourceAccessService } from "@app/services/pki-resource-access/pki-resource-access-service";
 import { TPkiSubscriberServiceFactory } from "@app/services/pki-subscriber/pki-subscriber-service";
 import { TPkiSyncServiceFactory } from "@app/services/pki-sync/pki-sync-service";
 import { TPkiTemplatesServiceFactory } from "@app/services/pki-templates/pki-templates-service";
@@ -352,6 +353,7 @@ declare module "fastify" {
     certificateProfile: TCertificateProfileServiceFactory;
     pkiApplication: TPkiApplicationServiceFactory;
     pkiApplicationMembership: TPkiApplicationMembershipServiceFactory;
+    pkiResourceAccess: TPkiResourceAccessService;
     signerMembership: TSignerMembershipServiceFactory;
     signerPolicy: TSignerPolicyServiceFactory;
     pkiApplicationEnrollment: TPkiApplicationEnrollmentServiceFactory;

@@ -27,9 +27,6 @@ export const RESTRICTED = "Your role doesn't allow this";
 export const CA_DELETE_PROTECTION_DESCRIPTION =
   "Prevents this certificate authority from being deleted until turned off.";
 
-const CA_DELETE_PROTECTED =
-  "Turn off delete protection on this certificate authority before deleting it";
-
 export const useCaScope = () => {
   const { orgId } = useParams({ strict: false }) as { orgId: string };
   const { projectId, isPending } = useCertManagerProjectId(orgId);
@@ -56,10 +53,3 @@ export const caBlock = (
   )
     ? undefined
     : RESTRICTED;
-
-export const caDeleteBlock = (
-  permission: MongoAbility<ProjectPermissionSet>,
-  ca: { name: string; hasDeleteProtection: boolean }
-) =>
-  caBlock(permission, ProjectPermissionCertificateAuthorityActions.Delete, ca.name) ??
-  (ca.hasDeleteProtection ? CA_DELETE_PROTECTED : undefined);

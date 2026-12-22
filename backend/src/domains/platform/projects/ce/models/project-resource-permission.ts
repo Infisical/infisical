@@ -22,6 +22,9 @@ export type TResourceRoles<TSet extends AbilityTuple> = {
   rulesFor(grant: Grant): TPermissionRule<TSet>[];
   // What a project admin gets on a resource with no role, and on top of its roles when it has some.
   projectAdminRules(): TPermissionRule<TSet>[];
+  // Optional implicit rules for any project member (e.g. default Read on PKI CAs, policies, and profiles).
+  // When absent, project members with no direct role on the resource are refused.
+  projectMemberRules?: () => TPermissionRule<TSet>[];
   readonly oauthScopeRules?: Partial<Record<OauthScope, { subject: string; actions: string[] }[]>>;
 };
 
@@ -53,7 +56,7 @@ export class ProjectResourcePermission<TSet extends AbilityTuple> extends Permis
     super(Permission.abilityOf<TSet>(rules));
   }
 
-  // Merged resource roles, with project-admin rules on top for project admins.
+  // Merged resource roles, with implicit project-member rules underneath (when defined) and project-admin rules on top.
   static fromGrants<T extends AbilityTuple>({
     grants,
     roles,
@@ -67,8 +70,11 @@ export class ProjectResourcePermission<TSet extends AbilityTuple> extends Permis
     project?: Project | null;
     oauthScopes?: string[];
   }): ProjectResourcePermission<T> {
+    const base =
+      project && roles.projectMemberRules ? RuleSet.of(asRules(roles.projectMemberRules())) : RuleSet.empty();
     const held = RuleSet.merge(grants.active().map((grant) => asRules(roles.rulesFor(grant))));
-    const rules = isProjectAdmin ? held.then(RuleSet.of(asRules(roles.projectAdminRules()))) : held;
+    const withGrants = base.then(held);
+    const rules = isProjectAdmin ? withGrants.then(RuleSet.of(asRules(roles.projectAdminRules()))) : withGrants;
     return new ProjectResourcePermission<T>(
       narrowToOauthScopes(rules, roles, oauthScopes),
       grants,
@@ -87,11 +93,35 @@ export class ProjectResourcePermission<TSet extends AbilityTuple> extends Permis
     project?: Project | null;
     oauthScopes?: string[];
   }): ProjectResourcePermission<T> {
+    const base =
+      project && roles.projectMemberRules ? RuleSet.of(asRules(roles.projectMemberRules())) : RuleSet.empty();
     return new ProjectResourcePermission<T>(
-      narrowToOauthScopes(RuleSet.of(asRules(roles.projectAdminRules())), roles, oauthScopes),
+      narrowToOauthScopes(base.then(RuleSet.of(asRules(roles.projectAdminRules()))), roles, oauthScopes),
       ActorGrants.empty(),
       true,
       true,
+      project
+    );
+  }
+
+  static implicitMember<T extends AbilityTuple>({
+    roles,
+    project,
+    oauthScopes
+  }: {
+    roles: TResourceRoles<T>;
+    project: Project;
+    oauthScopes?: string[];
+  }): ProjectResourcePermission<T> {
+    return new ProjectResourcePermission<T>(
+      narrowToOauthScopes(
+        RuleSet.of(asRules(roles.projectMemberRules ? roles.projectMemberRules() : [])),
+        roles,
+        oauthScopes
+      ),
+      ActorGrants.empty(),
+      false,
+      false,
       project
     );
   }

@@ -45,7 +45,6 @@ import {
   RowActions,
   RowContextMenu,
   TableActionsCell,
-  TableActionsHead,
   TableRow,
   TableRowIndicators
 } from "@infisical/cipher/ui/table";
@@ -2070,13 +2069,13 @@ function SingleSecretRowView({
           <span className={styles.truncate} title={name}>
             {name}
           </span>
+          <Annotations secret={first} onOpen={setOverlay} />
+          <RowStateBadges rowKey={rowKey} resource={first} ctx={ctx} />
           <CopyCellButton
             label={`Copy the name ${name}`}
             tooltip="Copy name"
             onCopy={() => trackedCopy(first, "name", "cell-icon", name)}
           />
-          <Annotations secret={first} onOpen={setOverlay} />
-          <RowStateBadges rowKey={rowKey} resource={first} ctx={ctx} />
         </EditableCell>
         <EditableCell
           className={styles.valueCell}
@@ -2367,6 +2366,7 @@ function SecretRowView({
               <span className={styles.name} title={name}>
                 {name}
               </span>
+              <RowStateBadges rowKey={rowKey} ctx={ctx} />
               <CopyCellButton
                 label={`Copy the name ${name}`}
                 tooltip="Copy name"
@@ -2374,13 +2374,11 @@ function SecretRowView({
               />
               <span className={styles.expandTrail}>
                 <ExpandToggle
-                  size="icon-row"
                   expanded={expanded}
                   label={name}
                   onToggle={() => setExpanded(!expanded)}
                 />
               </span>
-              <RowStateBadges rowKey={rowKey} ctx={ctx} />
             </div>
           </TableCell>
           {ctx.columns.map((environment) => {
@@ -2416,12 +2414,19 @@ function SecretRowView({
         <TableRow className={styles.nestedRow}>
           <TableCell pin="viewport" colSpan={ctx.columns.length + 3} className={styles.nestedCell}>
             <Table className={styles.nestedTable}>
+              <colgroup>
+                <col className={styles.colIcon} />
+                <col className={styles.envName} />
+                <col />
+                <col className={styles.colReveal} />
+                <col className={styles.colNestedActions} />
+              </colgroup>
               <TableHeader>
                 <TableRow>
                   <ChildSelectHead resources={entries} label={name} ctx={ctx} />
                   <TableHead className={styles.envName}>Environment</TableHead>
                   <TableHead>Value</TableHead>
-                  <TableHead className={styles.revealHead}>
+                  <TableHead colSpan={2} className={styles.revealHead}>
                     <Button
                       variant="ghost"
                       size="xs"
@@ -2430,8 +2435,8 @@ function SecretRowView({
                     >
                       {rowVisible ? "Hide values" : "Reveal values"}
                     </Button>
+                    <span className="sr-only">Actions</span>
                   </TableHead>
-                  <TableActionsHead slots={ROW_ACTION_SLOTS} />
                 </TableRow>
               </TableHeader>
               <TableBody>

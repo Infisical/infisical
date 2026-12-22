@@ -110,6 +110,7 @@ import { registerOrganizationsEeRouters } from "./organizations-ee-routers";
 import { registerPkiAlertRouter } from "./pki-alert-router";
 import { registerPkiApplicationRouter } from "./pki-application-router";
 import { registerPkiCollectionRouter } from "./pki-collection-router";
+import { registerPkiResourceAccessRouter } from "./pki-resource-access-router";
 import { registerPkiSubscriberRouter } from "./pki-subscriber-router";
 import { PKI_SYNC_REGISTER_ROUTER_MAP, registerPkiSyncRouter } from "./pki-sync-routers";
 import { registerProjectEnvRouter } from "./project-env-router";
@@ -355,6 +356,7 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
         }
       );
       await pkiRouter.register(registerCertificateRouter, { prefix: "/certificates" });
+      await pkiRouter.register(registerPkiResourceAccessRouter, { prefix: "/resource-access" });
       await pkiRouter.register(registerCertificatePolicyRouter, { prefix: "/certificate-policies" });
       await pkiRouter.register(
         async (profilesRouter) => {
