@@ -4,7 +4,7 @@ const notFaked = (method: string) => async (): Promise<never> => {
   throw new Error(`FakeMicrosoftTeamsIntegrationService does not fake ${method}`);
 };
 
-// Records the bot rebuilds a caller asks for. Nothing else of the service is faked.
+// Only records bot rebuilds. Nothing else is faked.
 export class FakeMicrosoftTeamsIntegrationService implements TMicrosoftTeamsIntegrationService {
   readonly rebuilds: { appId: string; clientSecret: string; configUpdatedAt: Date }[] = [];
 

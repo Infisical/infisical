@@ -11,8 +11,8 @@ type TInstanceSetupServiceFactoryDep = {
 
 export type TInstanceSetupServiceFactory = ReturnType<typeof instanceSetupServiceFactory>;
 
-// Creating an organization still bootstraps its products in legacy code, in the transaction that creates it. So this
-// owns the setup transaction and Instance Management owns every rule and step around the org create.
+// Org create is still legacy code and has to run in the setup transaction, so this owns the transaction and Instance
+// Management owns the steps around it.
 export const instanceSetupServiceFactory = ({
   instanceSetupService,
   orgService,

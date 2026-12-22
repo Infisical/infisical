@@ -3,7 +3,7 @@ import { TStoreLocks } from "@app/domains/lib/transactions";
 
 import { EmailDomain, TEmailDomainRecord } from "../models/email-domain";
 
-// A page of every org's domains, each with its org's name, for the instance admin.
+// A page of every org's domains with the org name, for the instance admin.
 export type TEmailDomainPage = {
   emailDomains: (TEmailDomainRecord & { orgName: string | null })[];
   total: number;
@@ -18,8 +18,7 @@ export type TEmailDomainStore = {
   findById(id: string, options?: TReadOptions): Promise<EmailDomain | null>;
   // Across all orgs, any status.
   listByDomain(domain: string, options?: TReadOptions): Promise<EmailDomain[]>;
-  // Every org's domains by name, matched on the domain or the org's name. Only for a caller who acts on the whole
-  // instance.
+  // Across every org, matched on the domain or the org name. Instance admin only.
   pageWithOrgNames(query: TEmailDomainPageQuery, options?: TReadOptions): Promise<TEmailDomainPage>;
   countVerifiedInOrg(orgId: string, options?: TReadOptions): Promise<number>;
   // Counts every status, verified or not.

@@ -2,9 +2,9 @@ import type { TDomainKeyStore } from "@app/domains/lib/key-store";
 
 import { TCacheInvalidationCache } from "../services/dependencies";
 
-// Frozen: pods of the previous release read and write the same flag during a rolling deploy.
+// Frozen: older pods use this same key during a rolling deploy.
 const RUNNING_KEY = "invalidating-cache";
-// Outlives any real run, so a job that dies silently cannot leave the flag up forever.
+// Longer than any real run, so a job that dies can't leave the flag up forever.
 const RUNNING_TTL_SECONDS = 1800;
 
 export class CacheInvalidationCache implements TCacheInvalidationCache {

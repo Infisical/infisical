@@ -380,19 +380,18 @@ no foreign key and a rolled-back delete must keep them. The v1 create also count
 
 ### Instance setup shares one transaction
 
-Setting a fresh instance up, and the admin console creating an organization with its admins, are the two flows where
-Instance Management hands one `tx` to several domains. Either the instance has its admin, organization and admin
-identity or it has none of them: a half-finished setup leaves an instance nobody can sign in to or set up again.
+Instance setup and the admin console's org create are the two flows where Instance Management hands one `tx` to
+several domains. A half-finished setup leaves an instance nobody can sign in to or set up again, so it's all or
+nothing.
 
 - `instanceSetupService.within(tx)` passes the `tx` to Instance Config Core (`claimSetup`, `completeSetup`), User
-  Accounts (`serverAdminService.within(tx).createFirstAdmin`), Machine Identities (`createIdentity`, `attachTokenAuth`)
-  and Organizations (`addMember`). `instanceOrganizationService.within(tx).inviteAdmins` passes it to User Accounts
+  Accounts (`createFirstAdmin`), Machine Identities (`createIdentity`, `attachTokenAuth`) and Organizations
+  (`addMember`). `instanceOrganizationService.within(tx).inviteAdmins` passes it to User Accounts
   (`findOrCreateInvitees`) and Organizations.
-- The legacy orchestrators in `src/services/instance-management/` own the transaction, because creating the
-  organization is still legacy code. Hash the password and read the plan before it; sync seats, mail and sign in
-  after the commit.
-- This is not a precedent. Setup runs once per instance and the org create is an instance admin action, so neither
-  competes for the pool. A flow users run takes the "Across domains" route.
+- The legacy orchestrators in `src/services/instance-management/` own the transaction, because org create is still
+  legacy code. Hash the password and read the plan before it. Sync seats, mail and sign in after the commit.
+- Don't copy this. Setup runs once per instance and org create is an instance admin action, so neither competes for
+  the pool. A flow users run takes the "Across domains" route.
 
 ### Actors
 

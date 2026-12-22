@@ -16,7 +16,7 @@ import { crypto } from "@app/lib/crypto/cryptography";
 
 import { InstanceConfigAudience, TInstanceConfigView, TInstanceRuntime } from "../../models/instance-config-audience";
 
-// The part of the runtime that comes from the process env, fixed at boot.
+// The runtime values that come from env, fixed at boot.
 export type TInstanceRuntimeConfig = Pick<
   TInstanceRuntime,
   | "isMigrationModeOn"
@@ -29,16 +29,16 @@ export type TInstanceRuntimeConfig = Pick<
   | "maxSecretsPerBatchRequest"
 >;
 
-// The instance settings as the admin console changes them. Callers check that the actor is an instance admin.
+// Callers check the actor is an instance admin.
 export type TInstanceSettingsService = {
-  // The instance config as the caller may see it: the login and setup pages read it signed out, so only an instance
-  // admin gets all of it. No principal is an anonymous caller.
+  // Only an instance admin sees everything, since the login and setup pages read this signed out. No principal means
+  // nobody is signed in.
   getConfigView(input: {
     principal: TPrincipal | undefined;
     isSignedIn: boolean;
     latestAvailableVersion: string | null;
   }): Promise<TInstanceConfigView>;
-  // Refuses login methods that would lock the admin making the change out of their own account.
+  // Refuses login methods that would lock out the admin making the change.
   updateConfig(input: { actor: TActorContext; patch: TInstanceConfigPatch }): Promise<TInstanceConfigSettings>;
 };
 
@@ -84,7 +84,7 @@ export class InstanceSettingsService implements TInstanceSettingsService {
     actor: TActorContext;
     patch: TInstanceConfigPatch;
   }): Promise<TInstanceConfigSettings> {
-    // A machine identity admin signs in with none of the login methods, so there is nothing to lock it out of.
+    // A machine identity admin uses none of the login methods, so it can't be locked out.
     if (patch.enabledLoginMethods && actor.principal.type === ActorType.USER) {
       const heldByAdmin = await this.federatedAccountService.findSignInMethods(actor.principal.id);
       if (heldByAdmin) LoginPolicy.assertKeepsAccess(patch.enabledLoginMethods, heldByAdmin);

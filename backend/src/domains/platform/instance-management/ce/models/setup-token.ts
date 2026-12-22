@@ -5,8 +5,7 @@ import { InstanceSetupErrorName } from "./instance-setup-plan";
 
 const sha256 = (value: string) => crypto.nativeCrypto.createHash("sha256").update(value).digest();
 
-// The secret an operator may require (INSTANCE_SETUP_TOKEN) before anyone can set the instance up, so a freshly
-// deployed instance cannot be claimed by whoever reaches it first.
+// INSTANCE_SETUP_TOKEN: stops whoever reaches a fresh instance first from claiming it.
 export class SetupToken {
   private constructor(private readonly expected: string | undefined) {}
 
@@ -15,7 +14,7 @@ export class SetupToken {
     return new SetupToken(configured || undefined);
   }
 
-  // Compares digests in constant time, so neither the token nor its length leaks through timing.
+  // Hashes both sides so the constant-time compare can't leak the token's length.
   assertMatches(provided: string | undefined): void {
     if (!this.expected) return;
     const matches =

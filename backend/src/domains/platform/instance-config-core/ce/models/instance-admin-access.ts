@@ -2,12 +2,12 @@ import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { TPrincipal } from "@app/lib/auth/principal";
 
-// Whether a caller administers the instance: a user flagged as server admin, or a machine identity the instance
-// config lists as an admin identity. Both facts are already on the principal the request was built with.
+// An instance admin is a server admin user or a machine identity the instance config lists as admin. Both are
+// already on the request's principal.
 export class InstanceAdminAccess {
   private constructor(private readonly held: boolean) {}
 
-  // No principal is an anonymous caller.
+  // No principal means nobody is signed in.
   static of(principal: TPrincipal | undefined): InstanceAdminAccess {
     if (principal?.type === ActorType.USER) return new InstanceAdminAccess(principal.isSuperAdmin);
     if (principal?.type === ActorType.IDENTITY) return new InstanceAdminAccess(principal.isInstanceAdmin);

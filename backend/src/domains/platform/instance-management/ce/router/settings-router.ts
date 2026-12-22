@@ -12,7 +12,7 @@ import { verifyInstanceAdmin } from "@app/server/plugins/auth/superAdmin";
 import { SanitizedInstanceConfigSchema } from "./instance-config-schema";
 import { TInstanceSettingsRouterDeps } from "./types";
 
-// Mounted at /api/v1/admin beside the legacy admin router.
+// Mounted at /api/v1/admin.
 export const registerInstanceSettingsRouter = async (
   server: FastifyZodProvider,
   { instanceSettingsService, instanceConfigService, updateCheck }: TInstanceSettingsRouterDeps
@@ -93,9 +93,7 @@ export const registerInstanceSettingsRouter = async (
       }),
       response: {
         200: z.object({
-          config: SanitizedInstanceConfigSchema.extend({
-            defaultAuthOrgSlug: z.string().nullable()
-          })
+          config: SanitizedInstanceConfigSchema
         })
       }
     },

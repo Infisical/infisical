@@ -8,7 +8,7 @@ import { verifyInstanceAdmin } from "@app/server/plugins/auth/superAdmin";
 
 import { TInstanceOperationsRouterDeps } from "./types";
 
-// Mounted at /api/v1/admin beside the legacy admin router.
+// Mounted at /api/v1/admin.
 export const registerInstanceOperationsRouter = async (
   server: FastifyZodProvider,
   { usageReports, scheduledJobService }: TInstanceOperationsRouterDeps
@@ -29,18 +29,10 @@ export const registerInstanceOperationsRouter = async (
       }
     },
     onRequest: verifyInstanceAdmin([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
-    handler: async () => {
-      const result = await usageReports.generateUsageReportCSV();
-
-      return {
-        csvContent: result.csvContent,
-        signature: result.signature,
-        filename: result.filename
-      };
-    }
+    handler: async () => usageReports.generateUsageReportCSV()
   });
 
-  // Lets blackbox tests run a scheduled job on demand instead of waiting for its schedule.
+  // Lets blackbox tests run a scheduled job without waiting for its schedule.
   server.route({
     method: "POST",
     url: "/cron-jobs/:jobName/trigger",

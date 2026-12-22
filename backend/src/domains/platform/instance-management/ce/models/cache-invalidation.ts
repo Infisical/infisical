@@ -7,7 +7,6 @@ export enum CacheType {
 
 const CACHE_TYPES: readonly string[] = Object.values(CacheType);
 
-// One clearing of the instance's caches, as an instance admin asks for it.
 export class CacheInvalidation {
   private constructor(private readonly cacheType: CacheType) {}
 
@@ -22,7 +21,7 @@ export class CacheInvalidation {
     return this.cacheType;
   }
 
-  // One job per type at a time: asking again while one is queued adds nothing.
+  // One job per type: asking again while one is queued does nothing.
   get jobId(): string {
     return `invalidate-cache-${this.cacheType}`;
   }

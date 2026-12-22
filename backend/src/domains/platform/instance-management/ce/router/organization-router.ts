@@ -7,8 +7,7 @@ import { verifyInstanceAdmin } from "@app/server/plugins/auth/superAdmin";
 
 import { TInstanceOrganizationRouterDeps } from "./types";
 
-// Mounted at /api/v1/admin beside the legacy admin router, which keeps the organization routes whose flows are still
-// legacy.
+// Mounted at /api/v1/admin. The legacy admin router still has the org routes that run legacy flows.
 export const registerInstanceOrganizationRouter = async (
   server: FastifyZodProvider,
   { instanceOrganizationService, invitationResends }: TInstanceOrganizationRouterDeps
@@ -39,7 +38,7 @@ export const registerInstanceOrganizationRouter = async (
       return {
         organizationMembership: {
           ...organizationMembership,
-          status: organizationMembership?.status || OrgMembershipStatus.Accepted
+          status: organizationMembership.status || OrgMembershipStatus.Accepted
         }
       };
     }
@@ -74,7 +73,7 @@ export const registerInstanceOrganizationRouter = async (
       return {
         organizationMembership: {
           ...organizationMembership,
-          status: organizationMembership?.status || OrgMembershipStatus.Accepted
+          status: organizationMembership.status || OrgMembershipStatus.Accepted
         }
       };
     }

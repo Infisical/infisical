@@ -441,7 +441,7 @@ export class Plan {
     return Boolean(this.features[feature]);
   }
 
-  // Any SSO method: what verifying an email domain is for.
+  // Any SSO method. Email domain verification needs one.
   hasSso(): boolean {
     return this.has(PlanFeature.SamlSso) || this.has(PlanFeature.Ldap) || this.has(PlanFeature.OidcSso);
   }

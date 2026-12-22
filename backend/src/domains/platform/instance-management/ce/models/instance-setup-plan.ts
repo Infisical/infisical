@@ -10,8 +10,7 @@ const DEFAULT_ORGANIZATION_NAME = "Admin Org";
 
 type TEntry = "console" | "bootstrap";
 
-// How a fresh instance gets its first admin and organization. The setup page and the bootstrap endpoint (`infisical
-// bootstrap`) run the same flow; what differs between them is answered here.
+// The setup page and `infisical bootstrap` run the same flow. This says what differs.
 export class InstanceSetupPlan {
   private constructor(
     private readonly entry: TEntry,
@@ -23,7 +22,7 @@ export class InstanceSetupPlan {
     readonly setupToken: string | undefined
   ) {}
 
-  // The setup page: a person names themselves and is signed in afterwards.
+  // Setup page: a person signs up and gets signed in.
   static forConsole({
     email,
     password,
@@ -38,7 +37,7 @@ export class InstanceSetupPlan {
     firstName: string;
     lastName?: string;
     organizationName?: string;
-    // INITIAL_ORGANIZATION_NAME, used when the person names no organization.
+    // INITIAL_ORGANIZATION_NAME, the fallback when no name is given.
     defaultOrganizationName?: string;
     setupToken?: string;
   }): InstanceSetupPlan {
@@ -53,7 +52,7 @@ export class InstanceSetupPlan {
     );
   }
 
-  // The bootstrap endpoint: automation gets an admin machine identity and its token to keep configuring with.
+  // Bootstrap: automation gets an admin machine identity and its token.
   static forBootstrap({
     email,
     password,
@@ -88,13 +87,12 @@ export class InstanceSetupPlan {
     return this.entry === "console";
   }
 
-  // Automation sets its own password policy; a person choosing one on the setup page is checked.
+  // Only a person picking a password on the setup page gets the breach check.
   get checksBreachedPassword(): boolean {
     return this.entry === "console";
   }
 
-  // The bootstrap endpoint has always refused an address any account holds as its email, the setup page one held as
-  // a username.
+  // Legacy quirk: bootstrap matches existing accounts by email, the setup page by username.
   get duplicateMatch(): "username" | "email" {
     return this.entry === "console" ? "username" : "email";
   }

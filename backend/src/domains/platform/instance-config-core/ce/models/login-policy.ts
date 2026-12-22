@@ -29,8 +29,7 @@ export class LoginPolicy {
     private readonly defaultAuthOrg: DefaultAuthOrg
   ) {}
 
-  // Refuses a set of login methods that would leave the admin changing them, who signs in with `heldByAdmin`, unable
-  // to sign in again.
+  // Refuses login methods that would lock out the admin making the change, who signs in with `heldByAdmin`.
   static assertKeepsAccess(methods: readonly LoginMethod[], heldByAdmin: readonly LoginMethod[]): void {
     if (!methods.some((method) => heldByAdmin.includes(method))) {
       throw new RuleViolationError({

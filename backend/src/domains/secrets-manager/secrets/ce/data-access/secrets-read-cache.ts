@@ -3,7 +3,7 @@ import { SECRET_MANAGER_CACHE_PREFIX } from "@app/keystore/keystore";
 
 import { TSecretsReadCache } from "../services/dependencies";
 
-// Every key the secret reads cache under. The legacy secrets DAL still writes them, with this same prefix.
+// The legacy secrets DAL still writes these keys, under this same prefix.
 const ALL_KEYS_PATTERN = `${SECRET_MANAGER_CACHE_PREFIX}:*`;
 
 export class SecretsReadCache implements TSecretsReadCache {

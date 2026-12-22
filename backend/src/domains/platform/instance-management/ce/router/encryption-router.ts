@@ -9,7 +9,7 @@ import { verifyInstanceAdmin } from "@app/server/plugins/auth/superAdmin";
 
 import { TInstanceEncryptionRouterDeps } from "./types";
 
-// Mounted at /api/v1/admin beside the legacy admin router.
+// Mounted at /api/v1/admin.
 export const registerInstanceEncryptionRouter = async (
   server: FastifyZodProvider,
   { instanceEncryptionService, kmsRootKeyService }: TInstanceEncryptionRouterDeps
@@ -184,7 +184,7 @@ export const registerInstanceEncryptionRouter = async (
         name: req.body.name
       });
 
-      // The key appears here and nowhere else, so it must not be cached along the way.
+      // The key is only ever shown here, so nothing along the way may cache it.
       void res.header("Cache-Control", "no-store");
       void res.status(201);
       return { rotation };

@@ -1,7 +1,6 @@
 import { TEmailDomains } from "@app/db/schemas";
 import { TMembershipRecord } from "@app/domains/platform/access-control/ce/module";
 
-// The flag that says an invalidation is running.
 export type TCacheInvalidationCache = {
   markRunning(): Promise<void>;
   clearRunning(): Promise<void>;
@@ -15,16 +14,15 @@ export type TInstanceEmailDomainPage = {
   total: number;
 };
 
-// Organizations' email domains as the instance admin manages them: across every org, with no org permission or org
-// plan behind them. Organizations EE implements it; domains.ts passes it in, since ce/ never imports ee/.
+// Email domains across every org, with no org permission or org plan check. Organizations EE implements it. It's
+// passed in at mount, since ce/ never imports ee/.
 export type TInstanceEmailDomains = {
   listEmailDomainsAsInstanceAdmin(query: TInstanceEmailDomainQuery): Promise<TInstanceEmailDomainPage>;
   assignEmailDomainAsInstanceAdmin(input: { orgId: string; domain: string }): Promise<TEmailDomains>;
   deleteEmailDomainAsInstanceAdmin(emailDomainId: string): Promise<TEmailDomains>;
 };
 
-// A pending invitation sent again by an instance admin. Org Management implements it; it is passed in where the router
-// is mounted, since no domain imports Org Management.
+// Resends a pending invite as an instance admin. Org Management implements it, passed in at mount.
 export type TInstanceInvitationResends = {
   resendInvitationAsServerAdmin(input: {
     orgId: string;
@@ -33,12 +31,12 @@ export type TInstanceInvitationResends = {
   }): Promise<Omit<TMembershipRecord, "roles"> & { orgId: string; role: string }>;
 };
 
-// The signed usage report of an offline instance, which legacy code still builds.
+// The signed usage report of an offline instance. Legacy code still builds it.
 export type TOfflineUsageReports = {
   generateUsageReportCSV(): Promise<{ csvContent: string; signature: string; filename: string }>;
 };
 
-// The newest release the legacy update check found, null when there is none or the check is off.
+// The newest release the legacy update check found. Null when there's none or the check is off.
 export type TUpdateCheck = {
   getAvailableUpdateVersion(): Promise<string | null>;
 };

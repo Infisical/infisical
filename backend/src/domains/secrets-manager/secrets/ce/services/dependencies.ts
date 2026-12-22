@@ -56,7 +56,6 @@ export type TEnvironmentStore = {
   findDeleted(projectId: string, options?: TReadOptions): Promise<TDeletedEnvironment[]>;
 };
 
-// The cached secret reads of every project.
 export type TSecretsReadCache = {
   clear(): Promise<void>;
 };

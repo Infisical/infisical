@@ -10,8 +10,7 @@ const isMalformed = (email: string) => {
   }
 };
 
-// The people an instance admin names as the admins of an organization they create. Each address is invited once,
-// however it was typed.
+// The admins an instance admin invites to a new org. Each address is invited once, however it was typed.
 export class AdminOrganizationInvite {
   private constructor(readonly emails: readonly string[]) {}
 

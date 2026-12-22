@@ -7,7 +7,7 @@ import { verifyInstanceAdmin } from "@app/server/plugins/auth/superAdmin";
 
 import { TInstanceIdentityRouterDeps } from "./types";
 
-// Mounted at /api/v1/admin beside the legacy admin router.
+// Mounted at /api/v1/admin.
 export const registerInstanceIdentityRouter = async (
   server: FastifyZodProvider,
   { instanceIdentityService }: TInstanceIdentityRouterDeps

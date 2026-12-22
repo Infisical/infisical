@@ -34,10 +34,10 @@ export type TEmailDomainService = {
   listEmailDomains(input: { actor: TActorContext }): Promise<TEmailDomainView[]>;
   // Returns the domain as it was.
   deleteEmailDomain(input: TEmailDomainInput): Promise<TEmailDomainView>;
-  // For the instance admin console, whose route checks the caller: no org permission or org plan applies.
+  // For the admin console, whose route checks the caller. No org permission or org plan applies.
   listEmailDomainsAsInstanceAdmin(query: TEmailDomainPageQuery): Promise<TEmailDomainPage>;
-  // Gives a root org the domain, verified without DNS. A self-hosted instance needs an SSO method on its own plan.
-  // Returns the stored record.
+  // Gives a root org the domain, verified without DNS. Self-hosted needs an SSO method on the instance's plan. Returns
+  // the stored record.
   assignEmailDomainAsInstanceAdmin(input: { orgId: string; domain: string }): Promise<TEmailDomainRecord>;
   // Deletes any org's domain, enforced SSO or not. Returns the record as it was.
   deleteEmailDomainAsInstanceAdmin(emailDomainId: string): Promise<TEmailDomainRecord>;

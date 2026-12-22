@@ -7,5 +7,4 @@ export type TDomainQueue = Pick<TQueueServiceFactory, "queue" | "start" | "upser
 
 export type TDomainCron = Pick<TCronJobFactory, "register">;
 
-// Running a registered job now, outside its schedule.
 export type TDomainCronTrigger = Pick<TCronJobFactory, "runNow">;

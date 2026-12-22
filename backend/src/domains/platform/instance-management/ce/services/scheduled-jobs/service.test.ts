@@ -37,7 +37,6 @@ describe("ScheduledJobService.runNow", () => {
     // Assert
     await expect(result).rejects.toThrow(
       new PermissionDeniedError({
-        name: "ForbiddenError",
         message:
           "Triggering scheduled jobs is turned off on this instance. Set ALLOW_CRON_JOB_TRIGGER=true to allow it."
       })

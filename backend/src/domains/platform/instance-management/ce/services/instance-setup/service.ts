@@ -21,15 +21,15 @@ export type TPreparedSetup = { plan: InstanceSetupPlan; hashedPassword: string }
 
 export type TInstanceAdminIdentity = { identity: Identity; accessToken: string };
 
-// Setting a fresh instance up: its first admin, first organization and, for the bootstrap endpoint, an admin machine
-// identity. Creating the organization is still legacy code, so the legacy caller owns the transaction: it prepares
-// here, creates the admin and completes through within(tx) around its own org create, then finishes after its commit.
+// Sets up a fresh instance: first admin, first org and, for bootstrap, an admin machine identity. Org create is still
+// legacy code, so the legacy caller owns the transaction: prepare first, within(tx) around its org create, finish
+// after the commit.
 export type TInstanceSetupService = {
-  // Refuses a setup that cannot go ahead before anything is written, and hashes the password.
+  // Runs the checks and hashes the password before anything is written.
   prepare(plan: InstanceSetupPlan): Promise<TPreparedSetup>;
   within(tx: TTransaction): TInstanceSetupTransaction;
-  // After the commit: counts the new seat, tells the other pods, binds the license, and signs the admin in when the
-  // plan asks for it (null otherwise).
+  // Syncs the seat, refreshes the other pods, binds the license, and signs the admin in if the plan says so (null
+  // otherwise).
   finish(input: {
     plan: InstanceSetupPlan;
     adminUserId: string;
@@ -39,10 +39,10 @@ export type TInstanceSetupService = {
 };
 
 export type TInstanceSetupTransaction = {
-  // Claims the setup, so a second one running at the same time waits and is then refused, and creates the admin.
+  // Claims setup first, so a concurrent one waits and then gets refused.
   createFirstAdmin(prepared: TPreparedSetup): Promise<User>;
-  // Creates the admin machine identity in the new organization when the plan asks for one, and marks the instance
-  // set up. Returns the identity with its token, or null.
+  // Creates the admin identity if the plan asks for one and marks the instance set up. Returns the identity and its
+  // token, or null.
   complete(input: { plan: InstanceSetupPlan; organizationId: string }): Promise<TInstanceAdminIdentity | null>;
 };
 
@@ -91,7 +91,7 @@ export class InstanceSetupService implements TInstanceSetupService {
       complete: async ({ plan, organizationId }) => {
         const adminIdentity = plan.createsAdminIdentity ? await this.createAdminIdentity(tx, organizationId) : null;
         await instanceConfig.completeSetup({
-          // A self-hosted instance belongs to whoever set it up: nobody else signs up unless the admin reopens it.
+          // Self-hosted closes signup after setup. The admin can reopen it.
           closeSignUp: !this.isCloud,
           adminIdentityId: adminIdentity?.identity.id
         });

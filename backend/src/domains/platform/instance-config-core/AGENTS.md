@@ -3,7 +3,7 @@
 The instance's configuration: the single `super_admin` row (settings, the Slack, Teams and GitHub app credentials, the
 env overrides) shared by every pod through Redis, and every env value an instance admin can override, resolved. Owns
 `super_admin`. Depends only on KMS Core, for the root key that encrypts credentials and overrides. The admin console that changes it is
-Instance Management (`../instance-management/AGENTS.md`), which sits above this domain.
+Instance Management (`../instance-management/AGENTS.md`).
 
 | Piece                                                                                     | Holds                                                                                                                                                                                                                                                                                                                            |
 | ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

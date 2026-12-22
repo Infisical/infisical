@@ -120,7 +120,7 @@ permission from what Access Control returns.
   exists so a scope owner can write a membership atomically with its own write (an org and its creator's admin
   membership, a machine identity and its memberships in Machine Identities' `IdentityLifecycle`) and so legacy orchestrators that keep their transaction (`deleteOrgMembershipsFn`,
   `removeIdentityFromOrg`, the org-access reconcile, `projectAccessRevokeService.revokeActorsInOrgs`,
-  `applicationMembershipCleanupService`, `detachGroupFromOrg`, instance setup, the admin console's org create and join, and the
+  `applicationMembershipCleanupService`, `detachGroupFromOrg`, instance setup, the admin console's org create, and the
   ghost user's org and project admin rows) stay atomic with the legacy deletes they make beside it. Resolve
   custom roles with `resolveRoles` before the transaction; nothing in it calls the network or a cache.
   `changeMembership` locks the row (after the last-admin lock when a role must stay held) and returns what it read

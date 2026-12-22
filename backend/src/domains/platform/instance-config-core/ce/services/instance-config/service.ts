@@ -69,10 +69,9 @@ export type TInstanceConfigService = {
   getLoginPolicy(): Promise<LoginPolicy>;
   getSignUpPolicy(): Promise<SignUpPolicy>;
   isInstanceAdminIdentity(identityId: string): Promise<boolean>;
-  // Which of these identities are instance admins, from one read of the config.
+  // The ones that are instance admins, in one config read.
   findInstanceAdminIdentityIds(identityIds: string[]): Promise<string[]>;
-  // Refuses a caller who is not an instance admin changing an instance admin identity, its auth methods or its
-  // credentials.
+  // Only an instance admin may change an instance admin identity, its auth methods or its credentials.
   assertMayModifyIdentity(principal: TPrincipal, identityId: string): Promise<void>;
   getSlackCredentials(): Promise<SlackAppCredentials>;
   // Pass { readFrom: ReadFrom.Primary } to read the committed row instead of the shared copy, as after your own update.

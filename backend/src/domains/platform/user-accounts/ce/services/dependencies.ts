@@ -166,7 +166,7 @@ export type TUserAliasStore = {
     input: { externalIds: string[]; orgIds: string[] },
     options?: TReadOptions
   ): Promise<UserAlias[]>;
-  // Each alias type the user holds at least one alias of, in any org, verified or not.
+  // The distinct alias types the user holds, in any org, verified or not.
   listTypesByUserId(userId: string, options?: TReadOptions): Promise<string[]>;
   // The verified aliases of this type the users hold, of any org or none.
   listVerifiedByUserIds(input: { userIds: string[]; aliasType: string }, options?: TReadOptions): Promise<UserAlias[]>;

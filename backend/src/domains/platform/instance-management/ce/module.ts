@@ -35,14 +35,13 @@ import { InstanceSetupService, TInstanceSetupService } from "./services/instance
 import { ScheduledJobService, TScheduledJobService } from "./services/scheduled-jobs/service";
 
 export { CacheType } from "./models/cache-invalidation";
-export { InstanceSetupErrorName, InstanceSetupPlan } from "./models/instance-setup-plan";
+export { InstanceSetupPlan } from "./models/instance-setup-plan";
 export { registerInstanceCacheRouter } from "./router/cache-router";
 export { registerInstanceEmailDomainRouter } from "./router/email-domain-router";
 export { registerInstanceEncryptionRouter } from "./router/encryption-router";
 export { registerInstanceIdentityRouter } from "./router/identity-router";
 export { registerInstanceOperationsRouter } from "./router/operations-router";
 export { registerInstanceOrganizationRouter } from "./router/organization-router";
-export { SanitizedInstanceConfigSchema } from "./router/instance-config-schema";
 export { registerInstanceSettingsRouter } from "./router/settings-router";
 export type { TCacheInvalidationService } from "./services/cache-invalidation/service";
 export type { TInstanceEmailDomains } from "./services/dependencies";
@@ -50,7 +49,7 @@ export type { TInstanceEncryptionService } from "./services/instance-encryption/
 export type { TInstanceIdentityService } from "./services/instance-identities/service";
 export type { TInstanceOrganizationService } from "./services/instance-organizations/service";
 export type { TInstanceSettingsService } from "./services/instance-settings/service";
-export type { TInstanceAdminIdentity, TInstanceSetupService } from "./services/instance-setup/service";
+export type { TInstanceSetupService } from "./services/instance-setup/service";
 export type { TScheduledJobService } from "./services/scheduled-jobs/service";
 
 export type TInstanceManagementDeps = {
@@ -75,7 +74,6 @@ export type TInstanceManagementDeps = {
   orgUserMembershipService: TOrgUserMembershipService;
   usageMeteringService: TUsageMeteringService;
   secretsCacheService: TSecretsCacheService;
-  // setupToken is INSTANCE_SETUP_TOKEN: unset leaves setup open to whoever reaches the instance first.
   config: {
     isCloud: boolean;
     isDevelopmentMode: boolean;
@@ -86,8 +84,8 @@ export type TInstanceManagementDeps = {
   };
 };
 
-// The instance admin console: what an instance admin does across every org. Each service orchestrates the domains
-// that own the data, and the routes check that the caller is an instance admin.
+// The admin console. Services orchestrate the domains that own the data, and routes check the caller is an instance
+// admin.
 export class InstanceManagementModule {
   readonly instanceSettingsService: TInstanceSettingsService;
 
@@ -139,7 +137,11 @@ export class InstanceManagementModule {
       deps.licenseService,
       deps.usageMeteringService,
       deps.mailer,
-      deps.config
+      {
+        isCloud: deps.config.isCloud,
+        isDevelopmentMode: deps.config.isDevelopmentMode,
+        siteUrl: deps.config.siteUrl
+      }
     );
     this.instanceEncryptionService = new InstanceEncryptionService(deps.kmsRootKeyService, deps.licenseService);
     this.scheduledJobService = new ScheduledJobService(deps.cronJob, deps.config.allowCronJobTrigger);

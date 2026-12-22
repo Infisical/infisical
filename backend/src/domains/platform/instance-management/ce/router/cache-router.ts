@@ -8,7 +8,7 @@ import { verifyInstanceAdmin } from "@app/server/plugins/auth/superAdmin";
 import { CacheType } from "../models/cache-invalidation";
 import { TInstanceCacheRouterDeps } from "./types";
 
-// Mounted at /api/v1/admin beside the legacy admin router.
+// Mounted at /api/v1/admin.
 export const registerInstanceCacheRouter = async (
   server: FastifyZodProvider,
   { cacheInvalidationService, telemetry }: TInstanceCacheRouterDeps

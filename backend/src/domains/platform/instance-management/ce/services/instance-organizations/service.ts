@@ -24,26 +24,24 @@ export type TInstanceOrganizationConfig = { isCloud: boolean; isDevelopmentMode:
 
 const adminRole = [{ role: OrgMembershipRole.Admin, isTemporary: false }];
 
-// Organizations as the admin console manages them. Callers check that the actor is an instance admin. Creating an
-// organization is still legacy code, so the legacy caller owns that transaction: it authorizes here, invites the
-// admins through within(tx) after its own org create, then finishes after its commit.
+// Callers check the actor is an instance admin. Org create is still legacy code, so the legacy caller owns that
+// transaction: authorizeCreate first, within(tx).inviteAdmins after its org create, finishCreate after the commit.
 export type TInstanceOrganizationService = {
-  // Refuses on Infisical Cloud, where organizations are created by the people who own them, and when the instance
-  // has no seat left.
+  // Refuses on Infisical Cloud and when the instance has no seat left.
   authorizeCreate(input: { inviteAdminEmails: string[] }): Promise<AdminOrganizationInvite>;
   within(tx: TTransaction): TInstanceOrganizationTransaction;
-  // After the commit: counts the new seats and mails each admin. A mail that fails does not fail the create.
+  // Syncs seats and mails each admin. A failed mail doesn't fail the create.
   finishCreate(input: {
     organization: { id: string; name: string };
     admins: User[];
     inviterUserId: string;
   }): Promise<void>;
-  // Makes the admin an admin of any organization on the instance. Returns the new membership.
+  // Makes the caller an admin of any org on the instance. Returns the new membership.
   joinOrganization(input: { userId: string; orgId: string }): Promise<TJoinedOrganization>;
 };
 
 export type TInstanceOrganizationTransaction = {
-  // Each address becomes an org admin: accepted at once when it already has an account, invited otherwise.
+  // Existing accounts are accepted right away, new ones get an invite.
   inviteAdmins(input: { organizationId: string; invite: AdminOrganizationInvite }): Promise<User[]>;
 };
 
@@ -110,7 +108,7 @@ export class InstanceOrganizationService implements TInstanceOrganizationService
     this.usageMeteringService.emit(organization.id, Meter.PamIdentities);
 
     const inviter = await this.userService.findUser(inviterUserId);
-    const mailed = { inviterFirstName: inviter?.firstName, inviterUsername: inviter?.email };
+    const inviterDetails = { inviterFirstName: inviter?.firstName, inviterUsername: inviter?.email };
     await Promise.allSettled(
       admins.map(async (admin) => {
         const { email } = admin;
@@ -122,7 +120,7 @@ export class InstanceOrganizationService implements TInstanceOrganizationService
             subjectLine: "You've been added to an Infisical organization",
             recipients: [email],
             substitutions: {
-              ...mailed,
+              ...inviterDetails,
               organizationName: organization.name,
               email,
               organizationId: organization.id,
@@ -142,7 +140,7 @@ export class InstanceOrganizationService implements TInstanceOrganizationService
           subjectLine: "Infisical organization invitation",
           recipients: [email],
           substitutions: {
-            ...mailed,
+            ...inviterDetails,
             organizationName: organization.name,
             callback_url: `${this.config.siteUrl}/signupinvite?token=${token}&to=${encodeURIComponent(
               email
@@ -160,7 +158,7 @@ export class InstanceOrganizationService implements TInstanceOrganizationService
     const org = await this.organizationsService.findAnyOrganization(orgId);
     if (!org) throw new EntityNotFoundError({ message: `Could not organization with ID "${orgId}"` });
 
-    // Organizations checks for an existing membership and adds the new one in one transaction of its own.
+    // addUserMember checks for an existing membership and adds the new one in its own transaction.
     const { addedUserIds } = await this.orgUserMembershipService.addUserMember({
       orgId: org.id,
       users: [{ userId: admin.id }],

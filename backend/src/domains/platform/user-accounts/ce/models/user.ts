@@ -11,7 +11,7 @@ import { asDate } from "@app/lib/fn/dates";
 import { EmailAddress } from "./email-address";
 import { UserAliasType } from "./user-alias";
 
-// SAML and OIDC are missing on purpose: those logins are not stored in a user's auth methods, only as an alias.
+// No SAML or OIDC here: those logins only exist as aliases.
 const LOGIN_METHOD_BY_AUTH_METHOD: Partial<Record<string, LoginMethod>> = {
   [AuthMethod.EMAIL]: LoginMethod.EMAIL,
   [AuthMethod.GOOGLE]: LoginMethod.GOOGLE,
@@ -181,7 +181,7 @@ export class User {
     });
   }
 
-  // The account that sets the instance up: a server admin from the start, with nothing left to verify or accept.
+  // The account that sets the instance up: a server admin, already verified and accepted.
   static firstAdmin({
     email,
     firstName,
@@ -247,8 +247,7 @@ export class User {
     return this.methods ?? [];
   }
 
-  // The login methods the account can sign in with. SAML and OIDC logins are not stored in the auth methods, so they
-  // are read off the alias types the account holds.
+  // What the account can sign in with. SAML and OIDC come from its alias types.
   signInMethods(aliasTypes: readonly string[]): LoginMethod[] {
     const methods = this.authMethods.flatMap((authMethod) => LOGIN_METHOD_BY_AUTH_METHOD[authMethod] ?? []);
     if (aliasTypes.includes(UserAliasType.SAML)) methods.push(LoginMethod.SAML);

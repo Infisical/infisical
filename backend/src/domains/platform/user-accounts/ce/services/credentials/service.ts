@@ -52,8 +52,7 @@ export type TCredentialService = {
   }): Promise<{ token: string; user: TUsers; userEncryptionVersion: 2 }>;
   // For an account that signs in another way: lets it also sign in with email, so a password can be set.
   enableEmailAuth(authorization: string | undefined): Promise<void>;
-  // The hash to store for a password an account is created with. checkBreach refuses a password found in a known
-  // breach.
+  // Hashes a new account's password. checkBreach refuses one found in a known breach.
   hashNewPassword(password: string, options: { checkBreach: boolean }): Promise<string>;
 };
 

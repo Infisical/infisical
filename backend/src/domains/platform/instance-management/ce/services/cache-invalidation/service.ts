@@ -6,12 +6,12 @@ import { CacheInvalidation, CacheType } from "../../models/cache-invalidation";
 import { TCacheInvalidationCache } from "../dependencies";
 import { CacheInvalidationQueue } from "../helpers/cache-invalidation-queue";
 
-// Clearing the instance's caches from the admin console. Callers check that the actor is an instance admin.
+// Callers check the actor is an instance admin.
 export type TCacheInvalidationService = {
-  // Queues the clearing and returns; isRunning reports it until it finishes.
+  // Queues the job and returns. isRunning stays true until it's done.
   startInvalidation(type: CacheType): Promise<void>;
   isRunning(): Promise<boolean>;
-  // The queued job. A failure is logged, not thrown: the job is never retried.
+  // The queued job. Logs a failure instead of throwing, since the job is never retried.
   invalidate(type: CacheType): Promise<void>;
 };
 

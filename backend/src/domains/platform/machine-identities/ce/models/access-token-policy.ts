@@ -52,7 +52,7 @@ export class AccessTokenPolicy {
     return AccessTokenPolicy.restore(record);
   }
 
-  // Tokens that never expire, have no use limit and work from any address: the instance admin identity's.
+  // Never expires, no use limit, any IP. For the instance admin identity.
   static nonExpiring(): AccessTokenPolicy {
     return new AccessTokenPolicy(
       0,

@@ -794,7 +794,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     config: { isCloud: deps.envConfig.isCloud, siteUrl: deps.envConfig.SITE_URL }
   });
 
-  // The instance admin plane, built after everything it orchestrates. Nothing depends on it.
+  // Built last: the admin console sits on top of every other domain. Nothing depends on it.
   const instanceManagement = new InstanceManagementModule({
     mailer: deps.mailer,
     kmsRootKeyService: kmsCore.kmsRootKeyService,

@@ -30,9 +30,8 @@ type TInstanceOrganizationServiceFactoryDep = {
 
 export type TInstanceOrganizationServiceFactory = ReturnType<typeof instanceOrganizationServiceFactory>;
 
-// The admin console's organization flows that still run on legacy code: the list is one query across tables several
-// domains own, creating an organization bootstraps its products, and removing a member revokes project access.
-// Instance Management owns the rules of the create; the rest moves there as those owners migrate.
+// Admin console org flows that still run on legacy code: the list query spans tables several domains own, org create
+// bootstraps products, and member removal revokes project access. Instance Management owns the create's rules.
 export const instanceOrganizationServiceFactory = ({
   instanceOrganizationService,
   orgService,

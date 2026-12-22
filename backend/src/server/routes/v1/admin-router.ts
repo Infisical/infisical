@@ -19,7 +19,7 @@ const SuperAdminSchema = SanitizedUserSchema.extend({
   superAdmin: z.boolean().optional().nullable()
 });
 
-// Awaits only the first event, as both setup routes always have.
+// Only the first event is awaited. The rest are fire and forget.
 const recordInstanceSetup = async (
   server: FastifyZodProvider,
   {

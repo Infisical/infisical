@@ -2,10 +2,9 @@ import { RuleViolationError } from "@app/domains/lib/errors";
 import { RootKeyEncryptionStrategy, TKmsRootKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 
-// How the instance's root key is protected, as the admin console changes it. Callers check that the actor is an
-// instance admin.
+// Callers check the actor is an instance admin.
 export type TInstanceEncryptionService = {
-  // Needs HSM on the instance's plan. Refuses a strategy that is not configured or is already the one in use.
+  // Needs HSM on the instance's plan. Refuses a strategy that isn't configured or is already in use.
   changeStrategy(strategy: RootKeyEncryptionStrategy): Promise<void>;
 };
 
