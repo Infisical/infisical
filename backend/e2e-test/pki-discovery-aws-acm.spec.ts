@@ -116,7 +116,8 @@ const fakeReader = (
       createClient: () => {
         throw new Error("The ACM reader is stubbed");
       },
-      renew: async () => {}
+      renew: async () => {},
+      areCredentialsRejected: async () => false
     }) satisfies TAcmAccountSession) as unknown as TAcmReader["openAcmAccountSession"],
   readAcmPair: (async (session: TAcmAccountSession, region: AWSRegion): Promise<TAcmPairSnapshot> => {
     const { certificates, completeness = { kind: "complete" } } = reads(session.connectionId, region);
@@ -266,6 +267,10 @@ const latestScan = async (discoveryConfigId: string) => {
   return scan;
 };
 
+// Runs one scan as the queue's worker does, once it has loaded the job.
+const runScan = async (jobId: string, definition: THostScanDefinition<TAwsAcmTargetConfig>, deps: THostScanDeps) =>
+  executeHostScan(await pkiDiscoveryConfigDAL.findById(jobId), definition, deps, randomUUID());
+
 describe("AWS Certificate Manager discovery writes (postgres)", { timeout: 60_000 }, () => {
   let ctx: { orgId: string; projectId: string; cleanup: () => Promise<void> };
   let connectionA: string;
@@ -289,7 +294,7 @@ describe("AWS Certificate Manager discovery writes (postgres)", { timeout: 60_00
     const accounts = { [connectionA]: ACCOUNT_A, [connectionB]: ACCOUNT_B };
     const jobId = await createJob(ctx.projectId, { connectionIds: [connectionA, connectionB], regions });
 
-    await executeHostScan(
+    await runScan(
       jobId,
       definitionWith(
         fakeReader(accounts, (connectionId, region) => ({
@@ -335,9 +340,9 @@ describe("AWS Certificate Manager discovery writes (postgres)", { timeout: 60_00
     const jobId = await createJob(ctx.projectId, { connectionIds: [connectionA, connectionB], regions: [region] });
     const reader = fakeReader({ [connectionA]: ACCOUNT_A, [connectionB]: ACCOUNT_A }, read);
 
-    await executeHostScan(jobId, definitionWith(reader), deps);
+    await runScan(jobId, definitionWith(reader), deps);
     const afterFirst = await findInstallations(ctx.projectId);
-    await executeHostScan(jobId, definitionWith(reader), deps);
+    await runScan(jobId, definitionWith(reader), deps);
     const afterSecond = await findInstallations(ctx.projectId);
 
     expect(afterFirst.map(({ arn }) => arn)).toEqual(
@@ -367,7 +372,7 @@ describe("AWS Certificate Manager discovery writes (postgres)", { timeout: 60_00
     let pairRead: TPairRead = { certificates: [acmCert(arnA, PEM_A, [alb]), acmCert(arnB, PEM_B)] };
     const reader = fakeReader({ [connectionA]: ACCOUNT_A }, () => pairRead);
 
-    await executeHostScan(jobId, definitionWith(reader), deps);
+    await runScan(jobId, definitionWith(reader), deps);
     const certificateA = await certificateIdByCommonName(ctx.projectId, "a.example.com");
     const certificateB = await certificateIdByCommonName(ctx.projectId, "b.example.com");
     const albRow = (await installationByArn(ctx.projectId, alb))!;
@@ -378,11 +383,11 @@ describe("AWS Certificate Manager discovery writes (postgres)", { timeout: 60_00
       certificates: [acmCert(arnA, PEM_A), acmCert(arnB, PEM_B, [alb])],
       completeness: { kind: "partial", reason: "Some certificates could not be described." }
     };
-    await executeHostScan(jobId, definitionWith(reader), deps);
+    await runScan(jobId, definitionWith(reader), deps);
     expect((await linkedCertificateIds(albRow.id)).sort()).toEqual([certificateA, certificateB].sort());
 
     pairRead = { certificates: [acmCert(arnA, PEM_A), acmCert(arnB, PEM_B, [alb])] };
-    await executeHostScan(jobId, definitionWith(reader), deps);
+    await runScan(jobId, definitionWith(reader), deps);
 
     expect((await installationByArn(ctx.projectId, alb))!.id).toBe(albRow.id);
     expect(await linkedCertificateIds(albRow.id)).toEqual([certificateB]);
@@ -409,7 +414,7 @@ describe("AWS Certificate Manager discovery writes (postgres)", { timeout: 60_00
     };
     const reader = fakeReader({ [connectionA]: ACCOUNT_A }, (_connectionId, pairRegion) => reads[pairRegion]!);
 
-    await executeHostScan(jobId, definitionWith(reader), deps);
+    await runScan(jobId, definitionWith(reader), deps);
     const albRow = (await installationByArn(ctx.projectId, alb))!;
     const storeRowC = (await installationByArn(ctx.projectId, arnC))!;
     const certificatesBefore = await findCertificates(ctx.projectId);
@@ -420,7 +425,7 @@ describe("AWS Certificate Manager discovery writes (postgres)", { timeout: 60_00
       [region]: { certificates: [acmCert(arnA, PEM_A)] },
       [AWSRegion.EU_WEST_1]: { certificates: [], completeness: { kind: "failed", reason: "AWS limited requests." } }
     };
-    await executeHostScan(jobId, definitionWith(reader), deps);
+    await runScan(jobId, definitionWith(reader), deps);
 
     expect((await findInstallations(ctx.projectId)).map(({ arn }) => arn)).toEqual(
       [arnA, arnEu, otherRegionAlb].sort()
@@ -449,7 +454,7 @@ describe("AWS Certificate Manager discovery writes (postgres)", { timeout: 60_00
     let pairRead: TPairRead = { certificates: [acmCert(arnA, PEM_A, [alb]), acmCert(arnB, PEM_B)] };
     const reader = fakeReader({ [connectionA]: ACCOUNT_A }, () => pairRead);
 
-    await executeHostScan(jobId, definitionWith(reader), deps);
+    await runScan(jobId, definitionWith(reader), deps);
     const certificateA = await certificateIdByCommonName(ctx.projectId, "a.example.com");
     const revokedAt = new Date("2026-12-01T10:00:00Z");
 
@@ -461,7 +466,7 @@ describe("AWS Certificate Manager discovery writes (postgres)", { timeout: 60_00
     };
     // Two jobs reading the same revocation at once record it once.
     const otherJobId = await createJob(ctx.projectId, { connectionIds: [connectionA], regions: [region] });
-    await Promise.all([jobId, otherJobId].map((id) => executeHostScan(id, definitionWith(reader), deps)));
+    await Promise.all([jobId, otherJobId].map((id) => runScan(id, definitionWith(reader), deps)));
 
     expect((await findInstallations(ctx.projectId)).map(({ arn }) => arn)).toEqual([arnA, arnB].sort());
     const revoked = await testDb(TableName.Certificate).where({ id: certificateA }).first();
@@ -471,7 +476,7 @@ describe("AWS Certificate Manager discovery writes (postgres)", { timeout: 60_00
     ).toEqual([certificateA]);
 
     pairRead = { certificates: [acmCert(arnB, PEM_B)] };
-    await executeHostScan(jobId, definitionWith(reader), deps);
+    await runScan(jobId, definitionWith(reader), deps);
 
     expect((await findInstallations(ctx.projectId)).map(({ arn }) => arn)).toEqual([arnB]);
     const afterDeletion = await testDb(TableName.Certificate).where({ id: certificateA }).first();
@@ -493,7 +498,7 @@ describe("AWS Certificate Manager discovery writes (postgres)", { timeout: 60_00
     const newerJob = sameJob ? olderJob : await createJob(ctx.projectId, target);
     const accounts = { [connectionA]: ACCOUNT_A };
 
-    await executeHostScan(
+    await runScan(
       olderJob,
       definitionWith(fakeReader(accounts, () => ({ certificates: [acmCert(arnA, PEM_A, [seenOnlyEarlier])] }))),
       deps
@@ -507,14 +512,14 @@ describe("AWS Certificate Manager discovery writes (postgres)", { timeout: 60_00
         completeness: { kind: "partial", reason: "Some certificates could not be described." }
       }))
     );
-    await executeHostScan(
+    await runScan(
       olderJob,
       definitionWith(
         fakeReader(
           accounts,
           () => ({ certificates: [acmCert(arnA, PEM_A)] }),
           async () => {
-            await executeHostScan(newerJob, newerScan, deps);
+            await runScan(newerJob, newerScan, deps);
           }
         )
       ),
@@ -537,7 +542,7 @@ describe("AWS Certificate Manager discovery writes (postgres)", { timeout: 60_00
     const arnB = () => certArn(ACCOUNT_A, region, "b");
 
     const seedFirstScan = async (deps: THostScanDeps, jobId: string) => {
-      await executeHostScan(
+      await runScan(
         jobId,
         definitionWith(
           fakeReader({ [connectionA]: ACCOUNT_A }, () => ({ certificates: [acmCert(arnA(), PEM_A, [alb()])] }))
@@ -587,7 +592,7 @@ describe("AWS Certificate Manager discovery writes (postgres)", { timeout: 60_00
           );
         });
 
-        await executeHostScan(jobId, definitionWith(reader), deps);
+        await runScan(jobId, definitionWith(reader), deps);
         await editCommitted;
 
         const arns = (await findInstallations(ctx.projectId)).map(({ arn }) => arn);
@@ -603,10 +608,11 @@ describe("AWS Certificate Manager discovery writes (postgres)", { timeout: 60_00
       const { deps, audits } = buildDeps(ctx.orgId, [connectionA]);
       const jobId = await createJob(ctx.projectId, { connectionIds: [connectionA], regions: [region] });
       const seeded = await seedFirstScan(deps, jobId);
-      const lastScannedAt = (await pkiDiscoveryConfigDAL.findById(jobId))?.lastScannedAt;
-      expect(lastScannedAt).toBeInstanceOf(Date);
+      const scanTimes = async () => (await pkiDiscoveryConfigDAL.findScanTimes([jobId], testDb)).get(jobId);
+      const before = await scanTimes();
+      expect(before?.lastFullScanAt).toBeInstanceOf(Date);
 
-      await executeHostScan(
+      await runScan(
         jobId,
         definitionWith(
           fakeReader({ [connectionA]: ACCOUNT_A }, secondRead, async () => {
@@ -622,7 +628,7 @@ describe("AWS Certificate Manager discovery writes (postgres)", { timeout: 60_00
       expect(scan.status).toBe(PkiDiscoveryScanStatus.Failed);
       expect(scan.installationsRemovedCount).toBe(0);
       expect(scan.errorMessage).toContain("The job changed while AWS Certificate Manager was being read");
-      expect((await pkiDiscoveryConfigDAL.findById(jobId))?.lastScannedAt).toEqual(lastScannedAt);
+      expect(await scanTimes()).toEqual(before);
       expect(audits).toHaveLength(0);
     });
 
@@ -631,7 +637,7 @@ describe("AWS Certificate Manager discovery writes (postgres)", { timeout: 60_00
       const jobId = await createJob(ctx.projectId, { connectionIds: [connectionA], regions: [region] });
       const seeded = await seedFirstScan(deps, jobId);
 
-      await executeHostScan(
+      await runScan(
         jobId,
         definitionWith(
           fakeReader({ [connectionA]: ACCOUNT_A }, secondRead, async () => {

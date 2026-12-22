@@ -1,0 +1,135 @@
+import { randomUUID } from "node:crypto";
+
+import { TableName } from "@app/db/schemas";
+import { AWSRegion } from "@app/domains/platform/app-connections/ce/module";
+import { EventType } from "@app/ee/services/audit-log/audit-log-types";
+import { PkiDiscoveryScanStatus, PkiDiscoveryType } from "@app/ee/services/pki-discovery/pki-discovery-types";
+
+import { spyOnAuditLogs } from "../../testUtils/audit-logs";
+import { createActiveCertManagerProject } from "../../testUtils/cert-manager";
+import { createIsolatedOrgAndProject } from "../../testUtils/fixtures";
+
+const BASE = "/api/v1/cert-manager/discovery-jobs";
+const LOST = "The last scan stopped before it finished";
+const hoursAgo = (hours: number) => new Date(Date.now() - hours * 60 * 60 * 1000);
+
+describe("Certificate discovery jobs", async () => {
+  let authToken = "";
+  let projectId = "";
+  let cleanup: () => Promise<void>;
+
+  beforeAll(async () => {
+    const isolated = await createIsolatedOrgAndProject("pki-discovery-jobs");
+    authToken = isolated.authToken;
+    cleanup = isolated.cleanup;
+    projectId = await createActiveCertManagerProject(authToken);
+  });
+  afterAll(async () => {
+    await cleanup();
+  });
+  afterEach(async () => {
+    await testDb(TableName.PkiDiscoveryConfig).where({ projectId }).delete();
+  });
+
+  const call = (method: "GET" | "PATCH" | "POST", path: string, body?: Record<string, unknown>) =>
+    testServer.inject({
+      method,
+      url: `${BASE}${path}`,
+      headers: { authorization: `Bearer ${authToken}` },
+      ...(body && { body })
+    });
+  const createJob = async (state: Record<string, unknown> = {}) => {
+    const [row] = await testDb(TableName.PkiDiscoveryConfig)
+      .insert({
+        projectId,
+        name: `job-${randomUUID().slice(0, 8)}`,
+        discoveryType: PkiDiscoveryType.AwsAcm,
+        targetConfig: JSON.stringify({ connectionIds: [randomUUID()], regions: [AWSRegion.US_EAST_1] }),
+        ...state
+      })
+      .returning("id");
+    return (row as { id: string }).id;
+  };
+  const createRun = async (discoveryConfigId: string, run: Record<string, unknown>) => {
+    const [row] = await testDb(TableName.PkiDiscoveryScanHistory)
+      .insert({ discoveryConfigId, startedAt: hoursAgo(1), status: PkiDiscoveryScanStatus.Completed, ...run })
+      .returning("id");
+    return (row as { id: string }).id;
+  };
+
+  test("scan-state names the jobs whose scan is in flight and records no audit event", async () => {
+    const pending = await createJob({ lastScanStatus: PkiDiscoveryScanStatus.Pending, lastScanQueuedAt: new Date() });
+    const running = await createJob({ lastScanStatus: PkiDiscoveryScanStatus.Running, lastScanQueuedAt: new Date() });
+    await createJob({ lastScanStatus: PkiDiscoveryScanStatus.Running, lastScanQueuedAt: hoursAgo(21) });
+    const audits = spyOnAuditLogs();
+    try {
+      const res = await call("GET", "/scan-state");
+
+      expect(res.statusCode, res.payload).toBe(200);
+      const state = res.json<{ inFlightDiscoveryIds: string[]; runningDiscoveryIds: string[] }>();
+      expect(state.inFlightDiscoveryIds.sort()).toEqual([pending, running].sort());
+      expect(state.runningDiscoveryIds).toEqual([running]);
+      expect(audits.events(EventType.GET_PKI_DISCOVERIES)).toEqual([]);
+      expect(audits.events(EventType.GET_PKI_DISCOVERY)).toEqual([]);
+    } finally {
+      audits.restore();
+    }
+  });
+
+  test("a job, its latest run and its history agree that a scan was lost", async () => {
+    const id = await createJob();
+    const runId = await createRun(id, { status: PkiDiscoveryScanStatus.Running, startedAt: hoursAgo(21) });
+    await testDb(TableName.PkiDiscoveryConfig)
+      .where({ id })
+      .update({
+        lastScanStatus: PkiDiscoveryScanStatus.Running,
+        lastScanJobId: runId,
+        lastScanQueuedAt: hoursAgo(21)
+      });
+
+    const job = (await call("GET", `/${id}`)).json();
+    const latest = (await call("GET", `/${id}/latest-scan`)).json();
+    const { scans } = (await call("GET", `/${id}/scans`)).json<{ scans: unknown[] }>();
+
+    expect(job).toMatchObject({ lastScanStatus: "failed", lastScanMessage: LOST, scanInFlight: false });
+    expect(latest).toMatchObject({ status: "failed", errorMessage: LOST, completedAt: null });
+    expect(scans).toEqual([latest]);
+  });
+
+  test.each([
+    ["a full scan", PkiDiscoveryScanStatus.Completed, 0, true],
+    ["a scan that couldn't read one region", PkiDiscoveryScanStatus.Completed, 1, false],
+    ["a failed scan", PkiDiscoveryScanStatus.Failed, 0, false]
+  ])("%s an hour ago decides whether a manual scan has to wait", async (_case, status, targetsFailedCount, waits) => {
+    // The previous release wrote lastScannedAt for every outcome.
+    const id = await createJob({ lastScanStatus: status, lastScannedAt: hoursAgo(1) });
+    const completedAt = hoursAgo(1);
+    await createRun(id, { status, targetsFailedCount, completedAt });
+
+    const job = (await call("GET", `/${id}`)).json<{
+      manualScanAvailableInSeconds: number | null;
+      lastScannedAt: string | null;
+    }>();
+
+    if (waits) {
+      expect(job.manualScanAvailableInSeconds).toBeGreaterThan(22 * 60 * 60);
+      expect((await call("POST", `/${id}/scan`)).statusCode).toBe(403);
+    } else {
+      expect(job.manualScanAvailableInSeconds).toBeNull();
+    }
+    expect(job.lastScannedAt).toBe(status === PkiDiscoveryScanStatus.Failed ? null : completedAt.toISOString());
+  });
+
+  test.each([
+    [[], "targetConfig.regions: Select at least one region"],
+    [["us-east-1", "us-east-1"], "targetConfig.regions: Each region can be listed once"],
+    [["mars-north-1"], "targetConfig.regions: Infisical can't scan these regions: mars-north-1"]
+  ])("refuses the regions %j with one sentence", async (regions, message) => {
+    const id = await createJob();
+
+    const res = await call("PATCH", `/${id}`, { targetConfig: { connectionIds: [randomUUID()], regions } });
+
+    expect(res.statusCode, res.payload).toBe(400);
+    expect(res.json<{ message: string }>().message).toBe(message);
+  });
+});
