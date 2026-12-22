@@ -35,6 +35,7 @@ import { formatDurationSeconds, ms } from "@app/lib/ms";
 import { containsLogUnsafeCharacters, LOG_UNSAFE_TEXT_MESSAGE } from "@app/lib/validator/log-safe-text";
 import {
   ApprovalRequestApprovalDecision,
+  ApprovalRequestGrantStatus,
   ApprovalRequestStatus
 } from "@app/services/approval-policy/approval-policy-enums";
 import {
@@ -217,10 +218,7 @@ export type TPamSlackRequestServiceDep = {
   pamProjectResolver: Pick<TPamProjectResolverFactory, "resolve">;
   pamAccountService: Pick<TPamAccountServiceFactory, "listAccessible">;
   pamAccountDAL: Pick<TPamAccountDALFactory, "findByIdWithDetails">;
-  pamAccessRequestService: Pick<
-    TPamAccessRequestServiceFactory,
-    "createRequest" | "getAccountApprovers" | "getAccessStatusBatch"
-  >;
+  pamAccessRequestService: Pick<TPamAccessRequestServiceFactory, "createRequest" | "getAccountApprovers">;
   approvalPolicyService: Pick<TApprovalPolicyServiceFactory, "cancelRequest" | "buildAuditEvent">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
@@ -574,13 +572,8 @@ export const pamSlackRequestServiceFactory = ({
       } else if (request.autoApprovedAt) {
         rendered.decidedBy = "an auto-approval rule";
       }
-      if (cardState === PamSlackCardState.Approved && account) {
-        const statuses = await pamAccessRequestService.getAccessStatusBatch(
-          { actorId: card.userId, actor: ActorType.USER },
-          [account.id],
-          request.projectId
-        );
-        rendered.grantExpiresAt = statuses.get(account.id)?.grantExpiresAt ?? null;
+      if (cardState === PamSlackCardState.Approved && grant?.status === ApprovalRequestGrantStatus.Active) {
+        rendered.grantExpiresAt = grant.expiresAt ?? null;
       }
     }
 

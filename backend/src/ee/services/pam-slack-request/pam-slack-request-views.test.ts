@@ -253,6 +253,13 @@ describe("requestCard", () => {
     expect(context).toContain("x".repeat(999));
   });
 
+  test("a comment full of escaped characters still fits Slack", () => {
+    const message = requestCard(card({ state: PamSlackCardState.Denied, decidedBy: "Bob", comment: "&".repeat(800) }));
+    const texts = JSON.stringify(message.blocks).split("&amp;");
+    expect(texts).toHaveLength(200);
+    expect(texts.at(-1)).toContain("…");
+  });
+
   test("the CLI command asks for a reason when the account requires one", () => {
     const message = requestCard(card({ state: PamSlackCardState.Approved, requireReason: true }));
     expect(JSON.stringify(message.blocks)).toContain('infisical pam access databases/prod-db --reason \\"<reason>\\"');

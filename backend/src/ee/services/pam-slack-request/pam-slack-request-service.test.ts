@@ -146,8 +146,7 @@ const build = ({
     },
     pamAccessRequestService: {
       createRequest: vi.fn(),
-      getAccountApprovers: vi.fn(),
-      getAccessStatusBatch: vi.fn(async () => new Map())
+      getAccountApprovers: vi.fn()
     },
     approvalPolicyService: { cancelRequest: vi.fn(), buildAuditEvent: vi.fn() },
     auditLogService: { createAuditLog: vi.fn() },
@@ -243,6 +242,19 @@ describe("pamSlackRequestService", () => {
     const { service, deps } = build({ duration });
     await service.syncCards(ORG_ID, [REQUEST_ID]);
     expect(JSON.stringify(deps.chatDeliveryService.update.mock.calls[0])).toContain(expected);
+  });
+
+  test("takes the access end time from the request's own active grant", async () => {
+    const { service, deps } = build();
+    const expiresAt = new Date("2030-01-02T03:04:05Z");
+    const until = `<!date^${expiresAt.getTime() / 1000}^`;
+    deps.approvalRequestGrantsDAL.findOne.mockResolvedValue({ status: "active", expiresAt } as never);
+    await service.syncCards(ORG_ID, [REQUEST_ID]);
+    expect(JSON.stringify(deps.chatDeliveryService.update.mock.lastCall)).toContain(until);
+
+    deps.approvalRequestGrantsDAL.findOne.mockResolvedValue({ status: "revoked", expiresAt } as never);
+    await service.syncCards(ORG_ID, [REQUEST_ID]);
+    expect(JSON.stringify(deps.chatDeliveryService.update.mock.lastCall)).not.toContain(until);
   });
 
   test("gives the thread reply claim back when the reply fails, so a retry sends it", async () => {

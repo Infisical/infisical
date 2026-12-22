@@ -257,9 +257,20 @@ export type TPamSlackCard = {
   requireReason?: boolean;
 };
 
+const escapeWithin = (text: string, max: number) => {
+  if (escapeSlack(text).length <= max) return escapeSlack(text);
+  let escaped = "";
+  for (const char of text) {
+    const next = escaped + escapeSlack(char);
+    if (next.length >= max) break;
+    escaped = next;
+  }
+  return `${escaped}…`;
+};
+
 const decisionText = (verb: string, card: TPamSlackCard) => {
-  const by = card.decidedBy ? ` by ${escapeSlack(truncate(card.decidedBy, 200))}` : "";
-  const comment = card.comment ? `: "${escapeSlack(truncate(card.comment, MAX_DECISION_TEXT_LENGTH))}"` : "";
+  const by = card.decidedBy ? ` by ${escapeWithin(card.decidedBy, 200)}` : "";
+  const comment = card.comment ? `: "${escapeWithin(card.comment, MAX_DECISION_TEXT_LENGTH)}"` : "";
   return `${verb}${by}${comment}.`;
 };
 
