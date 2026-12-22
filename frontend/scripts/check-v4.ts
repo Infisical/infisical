@@ -123,7 +123,7 @@ const jsxTagEnd = (text: string, from: number) => {
   let depth = 0;
   for (let index = from; index < text.length; index += 1) {
     const char = text[index];
-    const comment = commentEnd(text, index);
+    const comment = depth === 0 ? commentEnd(text, index) : -1;
     if (comment >= 0) index = comment;
     else if (char === '"' || char === "'" || char === "`") {
       let end = index + 1;
