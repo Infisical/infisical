@@ -66,13 +66,48 @@ describe("running a sample job", () => {
   const jobs = (): TPkiDiscovery[] =>
     read(() => pkiDiscoveryDemo.useDiscoveries({ projectId: "internal-pki" })).data?.discoveries ??
     [];
-  const latestRun = (discoveryId: string): TPkiDiscoveryScan | undefined =>
-    read(() => pkiDiscoveryDemo.useScanHistory({ discoveryId })).data?.scans[0];
+  const runsOf = (discoveryId: string): TPkiDiscoveryScan[] =>
+    read(() => pkiDiscoveryDemo.useScanHistory({ discoveryId })).data?.scans ?? [];
+  const latestRun = (discoveryId: string) => runsOf(discoveryId)[0];
   // Jobs another test created don't count: they can always be run.
   const runnable = () =>
     jobs().filter(
       (job) => job.name !== "demo-acm" && !runScanBlockedReason(job, { isStarting: false })
     );
+
+  // The server's rule, written out here so the sample data is checked against it rather than against its own code.
+  it("gives each job the wait and last scan time that its own runs call for", () => {
+    vi.useFakeTimers();
+    const waits = jobs().map((job) => {
+      const completed = runsOf(job.id).filter(
+        ({ status }) => status === PkiDiscoveryScanStatus.Completed
+      );
+      const times = completed.map(({ completedAt }) => completedAt!).sort();
+      expect(job.lastScannedAt, job.name).toBe(times.at(-1) ?? null);
+      const startsWait = completed.some(
+        ({ completedAt, targetsFailedCount }) =>
+          targetsFailedCount === 0 && Date.now() - Date.parse(completedAt!) < 24 * 60 * 60 * 1000
+      );
+      expect(job.manualScanAvailableInSeconds !== null, job.name).toBe(startsWait);
+      return [job.name, startsWait];
+    });
+    expect(Object.fromEntries(waits)).toMatchObject({
+      "edge-tls-sweep": true,
+      "prod-cluster-tls": true,
+      "aws-acm-accounts": false
+    });
+  });
+
+  it("lists the regions of every AWS run, and counts the ones not read completely", () => {
+    const aws = jobs().find(({ name }) => name === "aws-acm-accounts")!;
+    expect(runsOf(aws.id)).toHaveLength(2);
+    runsOf(aws.id).forEach((run) => {
+      expect(run.scannedTargets).toHaveLength(run.targetsScannedCount);
+      expect(run.targetsFailedCount).toBe(
+        run.scannedTargets?.filter(({ status }) => ["failed", "partial"].includes(status)).length
+      );
+    });
+  });
 
   it("shows a running job, and no job to run, in the scan-running scenario", () => {
     router.search = { scenario: "scan-running" };

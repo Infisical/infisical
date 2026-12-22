@@ -15,6 +15,7 @@ import {
   PkiKeystoreStatus,
   type TPkiDiscovery,
   type TPkiDiscoveryScan,
+  type TPkiDiscoveryScannedTarget,
   type TPkiInstallation,
   type TPkiInstallationCert,
   WindowsCertificateStore
@@ -88,13 +89,24 @@ const connectionsFor = (ids: string[] = []) => {
     .map(({ id, name }) => ({ id, name }));
 };
 
+// What the server derives from a job's runs and the other jobs. Left out of the stored sample jobs, so none of it can be
+// set by hand and disagree with the runs the job's page shows; withScanState adds it.
+type SampleJob = Omit<
+  TPkiDiscovery,
+  | "lastScannedAt"
+  | "scanInFlight"
+  | "otherScanInFlight"
+  | "manualScanAvailableInSeconds"
+  | "manualScanAvailableAt"
+>;
+
 const discovery = (
   id: string,
   name: string,
   discoveryType: PkiDiscoveryType,
   targetConfig: TPkiDiscovery["targetConfig"],
-  extra: Partial<TPkiDiscovery> = {}
-): TPkiDiscovery => ({
+  extra: Partial<SampleJob> = {}
+): SampleJob => ({
   id,
   projectId,
   name,
@@ -111,14 +123,11 @@ const discovery = (
   lastScanStatus: PkiDiscoveryScanStatus.Completed,
   lastScanJobId: null,
   lastScanMessage: null,
-  lastScannedAt: hoursAgo(6),
   certificatesFound: 0,
   installationsFound: 0,
   createdAt: hoursAgo(24 * 40),
   updatedAt: hoursAgo(6),
   editVersion: "1",
-  otherScanInFlight: false,
-  manualScanAvailableInSeconds: null,
   connections: connectionsFor(targetConfig.connectionIds),
   ...extra
 });
@@ -134,7 +143,7 @@ const ACM_SCAN_NOTE =
 const AWS_PROD_ACCOUNT = "123456789012";
 const AWS_STAGING_ACCOUNT = "210987654321";
 const ACM_REGIONS = ["us-east-1", "eu-west-1", "ap-southeast-2"];
-const acmScannedTargets = ACM_REGIONS.flatMap((region) => [
+const acmScannedTargets: TPkiDiscoveryScannedTarget[] = ACM_REGIONS.flatMap((region) => [
   {
     connectionName: "aws-prod-readonly",
     accountId: AWS_PROD_ACCOUNT,
@@ -159,7 +168,12 @@ const acmScannedTargets = ACM_REGIONS.flatMap((region) => [
   }
 ]);
 
-const discoveries = createFixtureStore<TPkiDiscovery[]>([
+// From before aws-prod-audit was added to the job, when the staging account still had ap-southeast-2 enabled.
+const olderAcmScannedTargets = acmScannedTargets
+  .filter(({ connectionName }) => connectionName !== "aws-prod-audit")
+  .map((target) => ({ ...target, status: PkiDiscoveryScannedTargetStatus.Complete }));
+
+const discoveries = createFixtureStore<SampleJob[]>([
   discovery(
     EDGE,
     "edge-tls-sweep",
@@ -192,8 +206,7 @@ const discoveries = createFixtureStore<TPkiDiscovery[]>([
     {
       lastScanMessage: "2 folders could not be read: /opt/vault, /etc/ssl/private",
       certificatesFound: 3,
-      installationsFound: 2,
-      lastScannedAt: hoursAgo(28)
+      installationsFound: 2
     }
   ),
   discovery(
@@ -208,8 +221,7 @@ const discoveries = createFixtureStore<TPkiDiscovery[]>([
     {
       scanIntervalDays: 1,
       certificatesFound: 1,
-      installationsFound: 1,
-      lastScannedAt: hoursAgo(25)
+      installationsFound: 1
     }
   ),
   discovery(
@@ -220,8 +232,7 @@ const discoveries = createFixtureStore<TPkiDiscovery[]>([
     {
       description: "TLS secrets in the production cluster",
       certificatesFound: 1,
-      installationsFound: 1,
-      lastScannedAt: hoursAgo(3)
+      installationsFound: 1
     }
   ),
   discovery(
@@ -236,8 +247,7 @@ const discoveries = createFixtureStore<TPkiDiscovery[]>([
       description: "ACM certificates in the production and staging accounts",
       lastScanMessage: ACM_SCAN_NOTE,
       certificatesFound: 3,
-      installationsFound: 4,
-      lastScannedAt: hoursAgo(2)
+      installationsFound: 4
     }
   ),
   discovery(
@@ -250,8 +260,7 @@ const discoveries = createFixtureStore<TPkiDiscovery[]>([
       isAutoScanEnabled: false,
       scanIntervalDays: null,
       lastScanStatus: PkiDiscoveryScanStatus.Failed,
-      lastScanMessage: "Connection timed out on files.partner-portal.example:443",
-      lastScannedAt: hoursAgo(24 * 12)
+      lastScanMessage: "Connection timed out on files.partner-portal.example:443"
     }
   )
 ]);
@@ -282,6 +291,20 @@ const scan = (
   updatedAt: hoursAgo(startedHoursAgo)
 });
 
+const withTargets = (
+  run: TPkiDiscoveryScan,
+  scannedTargets: TPkiDiscoveryScannedTarget[]
+): TPkiDiscoveryScan => ({
+  ...run,
+  scannedTargets,
+  targetsScannedCount: scannedTargets.length,
+  targetsFailedCount: scannedTargets.filter(({ status }) =>
+    [PkiDiscoveryScannedTargetStatus.Failed, PkiDiscoveryScannedTargetStatus.Partial].includes(
+      status
+    )
+  ).length
+});
+
 const scans = createFixtureStore<TPkiDiscoveryScan[]>([
   scan("5b0e2c41-a1", EDGE, 6, PkiDiscoveryScanStatus.Completed, [19, 6, 3]),
   scan("5b0e2c41-a2", EDGE, 6 + 168, PkiDiscoveryScanStatus.Completed, [19, 5, 3]),
@@ -293,30 +316,31 @@ const scans = createFixtureStore<TPkiDiscoveryScan[]>([
     [0, 0, 0],
     "Gateway pool us-primary has no healthy members"
   ),
-  scan(
-    "5b0e2c41-b1",
-    LINUX,
-    28,
-    PkiDiscoveryScanStatus.Completed,
-    [1, 3, 2],
-    "2 folders could not be read: /opt/vault, /etc/ssl/private"
-  ),
+  {
+    ...scan(
+      "5b0e2c41-b1",
+      LINUX,
+      28,
+      PkiDiscoveryScanStatus.Completed,
+      [1, 3, 2],
+      "2 folders could not be read: /opt/vault, /etc/ssl/private"
+    ),
+    targetsFailedCount: 1
+  },
   scan("5b0e2c41-e1", KUBERNETES, 3, PkiDiscoveryScanStatus.Completed, [1, 1, 1]),
   {
     ...scan("5b0e2c41-e2", KUBERNETES, 3 + 168, PkiDiscoveryScanStatus.Completed, [1, 2, 2]),
     installationsRemovedCount: 1
   },
+  withTargets(
+    scan("5b0e2c41-f1", AWS_ACM, 2, PkiDiscoveryScanStatus.Completed, [9, 3, 4], ACM_SCAN_NOTE),
+    acmScannedTargets
+  ),
   {
-    ...scan("5b0e2c41-f1", AWS_ACM, 2, PkiDiscoveryScanStatus.Completed, [9, 3, 4], ACM_SCAN_NOTE),
-    scannedTargets: acmScannedTargets,
-    targetsFailedCount: acmScannedTargets.filter(({ status }) =>
-      [PkiDiscoveryScannedTargetStatus.Failed, PkiDiscoveryScannedTargetStatus.Partial].includes(
-        status
-      )
-    ).length
-  },
-  {
-    ...scan("5b0e2c41-f2", AWS_ACM, 2 + 168, PkiDiscoveryScanStatus.Completed, [6, 4, 6]),
+    ...withTargets(
+      scan("5b0e2c41-f2", AWS_ACM, 2 + 168, PkiDiscoveryScanStatus.Completed, [6, 4, 6]),
+      olderAcmScannedTargets
+    ),
     installationsRemovedCount: 2
   },
   scan("5b0e2c41-c2", WINDOWS, 25, PkiDiscoveryScanStatus.Completed, [1, 1, 1]),
@@ -681,7 +705,7 @@ const useScenario = () =>
   });
 
 // While one job scans, no other can be run, so the running job is a scenario and the default always has one to run.
-const jobsIn = (scenario: Scenario, rows: TPkiDiscovery[]) =>
+const jobsIn = (scenario: Scenario, rows: SampleJob[]) =>
   scenario === "scan-running"
     ? rows.map((entry) =>
         entry.id === WINDOWS ? { ...entry, lastScanStatus: PkiDiscoveryScanStatus.Running } : entry
@@ -697,34 +721,55 @@ const DEMO_SCAN_MS = 4000;
 
 const DAY_SECONDS = 24 * 60 * 60;
 
-const secondsUntilManualScan = (lastScannedAt: string | null) => {
-  if (!lastScannedAt) return null;
-  const elapsed = (Date.now() - new Date(lastScannedAt).getTime()) / 1000;
-  return elapsed < DAY_SECONDS ? Math.ceil(DAY_SECONDS - elapsed) : null;
+// The server's rule: only a completed run that read every target completely starts the 24-hour wait.
+const scanTimes = (discoveryId: string, runs: TPkiDiscoveryScan[]) => {
+  const completed = runs.filter(
+    (run) =>
+      run.discoveryConfigId === discoveryId && run.status === PkiDiscoveryScanStatus.Completed
+  );
+  const newest = (rows: TPkiDiscoveryScan[]) =>
+    rows.reduce<string | null>(
+      (latest, { completedAt }) =>
+        completedAt && (!latest || completedAt > latest) ? completedAt : latest,
+      null
+    );
+  const lastFullScanAt = newest(completed.filter((run) => !run.targetsFailedCount));
+  const wait = lastFullScanAt
+    ? Math.ceil(DAY_SECONDS - (Date.now() - new Date(lastFullScanAt).getTime()) / 1000)
+    : 0;
+  return {
+    lastScannedAt: newest(completed),
+    manualScanAvailableInSeconds: wait > 0 ? wait : null
+  };
 };
 
-const withScanState = (entry: TPkiDiscovery, rows: TPkiDiscovery[]): TPkiDiscovery =>
+const withScanState = (
+  entry: SampleJob,
+  rows: SampleJob[],
+  runs: TPkiDiscoveryScan[]
+): TPkiDiscovery =>
   withManualScanTime({
     ...entry,
+    ...scanTimes(entry.id, runs),
     scanInFlight: isPkiDiscoveryScanInFlight(entry.lastScanStatus),
     otherScanInFlight: rows.some(
       (other) => other.id !== entry.id && isPkiDiscoveryScanInFlight(other.lastScanStatus)
-    ),
-    manualScanAvailableInSeconds: secondsUntilManualScan(entry.lastScannedAt)
+    )
   });
 
-const findDiscovery = (rows: TPkiDiscovery[], discoveryId: string) => {
+const findDiscovery = (rows: SampleJob[], runs: TPkiDiscoveryScan[], discoveryId: string) => {
   const found = rows.find((entry) => entry.id === discoveryId);
-  return found ? withScanState(found, rows) : undefined;
+  return found ? withScanState(found, rows, runs) : undefined;
 };
 
 const listDiscoveries = (
-  rows: TPkiDiscovery[],
+  rows: SampleJob[],
+  runs: TPkiDiscoveryScan[],
   { offset, limit, search }: { offset?: number; limit?: number; search?: string }
 ) => {
   const matching = rows
     .filter((entry) => matches(search, entry.name, entry.description))
-    .map((entry) => withScanState(entry, rows));
+    .map((entry) => withScanState(entry, rows, runs));
   return { discoveries: page(matching, offset, limit), totalCount: matching.length };
 };
 
@@ -758,25 +803,27 @@ export const pkiDiscoveryDemo: PkiDiscoveryAdapter = {
   useSubscription: () => ok({ pkiDiscovery: true } as SubscriptionPlan),
   useDiscoveries: (dto) => {
     const scenario = useScenario();
-    const list = (rows: TPkiDiscovery[]) => listDiscoveries(jobsIn(scenario, rows), dto);
+    const list = (rows: SampleJob[], runs: TPkiDiscoveryScan[]) =>
+      listDiscoveries(jobsIn(scenario, rows), runs, dto);
     return {
-      ...ok(list(discoveries.use())),
+      ...ok(list(discoveries.use(), scans.use())),
       isFetching: false,
-      refetch: async () => ({ data: list(discoveries.get()), error: null })
+      refetch: async () => ({ data: list(discoveries.get(), scans.get()), error: null })
     };
   },
   useDiscovery: (discoveryId) => {
     const scenario = useScenario();
-    const find = (rows: TPkiDiscovery[]) => findDiscovery(jobsIn(scenario, rows), discoveryId);
-    const found = find(discoveries.use());
+    const find = (rows: SampleJob[], runs: TPkiDiscoveryScan[]) =>
+      findDiscovery(jobsIn(scenario, rows), runs, discoveryId);
+    const found = find(discoveries.use(), scans.use());
     return {
       ...(found ? ok(found) : missing()),
       isFetching: false,
-      refetch: async () => ({ data: find(discoveries.get()), error: null })
+      refetch: async () => ({ data: find(discoveries.get(), scans.get()), error: null })
     };
   },
   useLoadDiscovery: () => async (discoveryId) =>
-    withScanState(requireDiscovery(discoveryId), discoveries.get()),
+    withScanState(requireDiscovery(discoveryId), discoveries.get(), scans.get()),
   useScanHistory: ({ discoveryId, offset, limit }) => {
     const scenario = useScenario();
     const list = (all: TPkiDiscoveryScan[]) => {
@@ -843,12 +890,11 @@ export const pkiDiscoveryDemo: PkiDiscoveryAdapter = {
         scanIntervalDays: dto.scanIntervalDays ?? null,
         gatewayId: dto.gatewayId ?? null,
         gatewayPoolId: dto.gatewayPoolId ?? null,
-        lastScanStatus: null,
-        lastScannedAt: null
+        lastScanStatus: null
       }
     );
     discoveries.update((current) => [created, ...current]);
-    return created;
+    return withScanState(created, discoveries.get(), scans.get());
   }),
   useUpdateDiscovery: announce(
     "Successfully updated discovery job",
@@ -856,7 +902,7 @@ export const pkiDiscoveryDemo: PkiDiscoveryAdapter = {
       const current = requireDiscovery(discoveryId);
       if (expectedEditVersion !== undefined && expectedEditVersion !== current.editVersion)
         throw editConflict();
-      const updated: TPkiDiscovery = {
+      const updated: SampleJob = {
         ...current,
         ...Object.fromEntries(Object.entries(dto).filter(([, value]) => value !== undefined)),
         connections: dto.targetConfig?.connectionIds
@@ -868,13 +914,13 @@ export const pkiDiscoveryDemo: PkiDiscoveryAdapter = {
       discoveries.update((rows) =>
         rows.map((entry) => (entry.id === discoveryId ? updated : entry))
       );
-      return withScanState(updated, discoveries.get());
+      return withScanState(updated, discoveries.get(), scans.get());
     }
   ),
   useDeleteDiscovery: announce("Successfully deleted discovery job", ({ discoveryId }) => {
     const current = requireDiscovery(discoveryId);
     discoveries.update((rows) => rows.filter((entry) => entry.id !== discoveryId));
-    return current;
+    return withScanState(current, discoveries.get(), scans.get());
   }),
   useTriggerScan: announce("Scan triggered successfully", ({ discoveryId }) => {
     const job = requireDiscovery(discoveryId);
@@ -886,7 +932,7 @@ export const pkiDiscoveryDemo: PkiDiscoveryAdapter = {
       PkiDiscoveryScanStatus.Running,
       [0, 0, 0]
     );
-    const updateJob = (change: Partial<TPkiDiscovery>) =>
+    const updateJob = (change: Partial<SampleJob>) =>
       discoveries.update((rows) =>
         rows.map((entry) => (entry.id === discoveryId ? { ...entry, ...change } : entry))
       );
@@ -894,7 +940,10 @@ export const pkiDiscoveryDemo: PkiDiscoveryAdapter = {
     scans.update((rows) => [run, ...rows]);
     setTimeout(() => {
       const completedAt = new Date().toISOString();
-      updateJob({ lastScanStatus: PkiDiscoveryScanStatus.Completed, lastScannedAt: completedAt });
+      updateJob({
+        lastScanStatus: PkiDiscoveryScanStatus.Completed,
+        lastScanMessage: job.lastScanMessage
+      });
       scans.update((rows) =>
         rows.map((entry) =>
           entry.id === run.id
@@ -903,6 +952,9 @@ export const pkiDiscoveryDemo: PkiDiscoveryAdapter = {
                 status: PkiDiscoveryScanStatus.Completed,
                 completedAt,
                 targetsScannedCount: lastRun?.targetsScannedCount ?? 1,
+                targetsFailedCount: lastRun?.targetsFailedCount ?? 0,
+                scannedTargets: lastRun?.scannedTargets,
+                errorMessage: job.lastScanMessage,
                 certificatesFoundCount: job.certificatesFound,
                 installationsFoundCount: job.installationsFound
               }
