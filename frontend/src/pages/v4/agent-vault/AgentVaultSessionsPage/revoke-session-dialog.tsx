@@ -39,7 +39,7 @@ export const RevokeSessionDialog = ({
           </AlertDialogTitle>
           <AlertDialogDescription>
             {app
-              ? `This also disconnects ${mcpAppLabel(app)}. It stops working at the MCP gateway's next poll. This cannot be undone.`
+              ? `This also disconnects ${mcpAppLabel(app)}, which loses access. This cannot be undone.`
               : "Proxies stop attaching credentials for this session at their next poll. This cannot be undone."}
           </AlertDialogDescription>
         </AlertDialogHeader>

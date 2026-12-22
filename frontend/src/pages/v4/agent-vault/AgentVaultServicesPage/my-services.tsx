@@ -23,6 +23,7 @@ import { useAgentVaultCreateIntent } from "@app/hooks/useAgentVaultCreateIntent"
 import { useDebounce } from "@app/hooks/useDebounce";
 
 import { useProjectPermission } from "../../access/permissions";
+import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import {
@@ -88,6 +89,10 @@ export const MyServices = ({ orgId, projectId }: { orgId: string; projectId: str
   } as const;
   const ready = resources.useServices(projectId, { ...listParams, requiresSetup: false });
   const pending = resources.useServices(projectId, { ...listParams, requiresSetup: true });
+  const searchPending = useSearchPending(
+    debouncedSearch,
+    ready.isPlaceholderData || pending.isPlaceholderData
+  );
   // Unfiltered, so a search doesn't change which action the page leads with.
   const { data: requiringSetup } = resources.useServices(projectId, {
     requiresSetup: true,
@@ -229,6 +234,9 @@ export const MyServices = ({ orgId, projectId }: { orgId: string; projectId: str
                 slashShortcut
                 maxLength={255}
                 value={search}
+                pending={searchPending.search}
+                onClear={() => setSearch("")}
+                clearLabel="Clear search"
                 onChange={(event) => setSearch(event.target.value)}
               />
             }
@@ -247,6 +255,7 @@ export const MyServices = ({ orgId, projectId }: { orgId: string; projectId: str
             canManage={canManageServices}
             marksAppAvailability={mcpEndpoints.endpoints.length > 0}
             loading={isLoading}
+            refreshing={searchPending.results}
             empty={empty}
             persistentStatus={
               isTruncated ? "Not every service is shown. Search to find the rest." : undefined

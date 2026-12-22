@@ -1,0 +1,80 @@
+---
+title: "AWS honey tokens"
+sidebarTitle: "AWS"
+description: "Plant decoy AWS access keys that alert your team when anyone uses them and record every call made with them."
+---
+
+An AWS honey token is a decoy AWS access key that Infisical stores as secrets in your project. If an attacker gets hold of your secrets and makes an AWS API call with the key, Infisical alerts your team and records the call they made, their IP address, and the AWS region. Plant one where an attacker would look for AWS credentials, such as next to the secrets of an app that runs on AWS.
+
+## AWS account for the decoy keys
+
+Infisical creates each decoy key as an IAM user in one of two AWS accounts:
+
+- **Infisical managed**: an AWS account that Infisical manages, available with no setup on Infisical Cloud only
+- **Self hosted**: an AWS account that your organization owns, which an organization admin [connects to Infisical](/documentation/platform/honey-tokens/own-aws-account) first
+
+## Prerequisites
+
+- [Permission](/documentation/platform/honey-tokens/overview#permissions) to create honey tokens in the project, which only project **Admins** have by default
+- If you use **Self hosted** or you self-host Infisical, [your own AWS account](/documentation/platform/honey-tokens/own-aws-account) connected to Infisical
+
+## Create an AWS honey token
+
+<Steps>
+  <Step>
+    Go to your project's secrets overview and open the secret path where you want to plant the honey token.
+  </Step>
+  <Step>
+    Select **Add new** > **Add honey token**, then select **AWS**.
+
+    ![Select AWS](/images/platform/honey-tokens/aws-select-provider.png)
+  </Step>
+  <Step>
+    In the **Configuration** step, choose the **Environment** to plant the honey token in, then choose the **AWS account** that holds the decoy key: **Infisical managed** or **Self hosted**. If you self-host Infisical, only **Self hosted** is available.
+
+    ![Configuration step](/images/platform/honey-tokens/aws-configuration.png)
+  </Step>
+  <Step>
+    In the **Mapping** step, enter the names of the secrets that hold the decoy key:
+
+    - **Access Key ID**: the secret for the access key ID, such as `AWS_ACCESS_KEY_ID`
+    - **Secret Access Key**: the secret for the secret access key, such as `AWS_SECRET_ACCESS_KEY`
+
+    ![Mapping step](/images/platform/honey-tokens/aws-mapping.png)
+  </Step>
+  <Step>
+    In the **Details** step, enter a **Name** for the honey token, unique within the folder, and an optional **Description**.
+
+    ![Details step](/images/platform/honey-tokens/aws-details.png)
+  </Step>
+  <Step>
+    In the **Alerts** step, choose the [recipients and channels](/documentation/platform/honey-tokens/overview#get-alerted-when-a-honey-token-is-triggered) that Infisical notifies when someone uses the key.
+  </Step>
+  <Step>
+    Select **Create honey token**.
+
+    ![Alerts step](/images/platform/honey-tokens/aws-alerts.png)
+  </Step>
+</Steps>
+
+Infisical creates the IAM user and its access key in the selected AWS account and stores the key as secrets in the selected environment and path. The honey token is now **Active**.
+
+![AWS honey token and its decoy secrets](/images/platform/honey-tokens/aws-created.png)
+
+## Detecting use
+
+Infisical records every AWS API call made with the decoy key, including calls that AWS denies. Each event shows:
+
+- The API call, such as `GetCallerIdentity` or `ListBuckets`
+- The source IP address, AWS region, and user agent
+- The time AWS recorded the call, and the time Infisical received it
+
+Infisical sends at most one alert per honey token every 24 hours, so later calls in that window appear only in the events.
+
+After you deal with an incident, you can [reset](/documentation/platform/honey-tokens/overview#reset-a-triggered-honey-token) the honey token so it alerts again on the next call.
+
+## Revoke an AWS honey token
+
+When you [revoke](/documentation/platform/honey-tokens/overview#revoke-a-honey-token) an AWS honey token, Infisical deletes its IAM user and access key in AWS and removes the decoy secrets from your project.
+
+If AWS refuses one of the deletions, Infisical shows the error and leaves the honey token's status unchanged, so you can retry. AWS doesn't undo a deletion that already succeeded. For example, if AWS denies `iam:DeleteUser`, it may already have deleted the access key, so the decoy key no longer works.

@@ -10,6 +10,8 @@ export type TIdentityRecord = {
   // Set for a project-managed identity: it lives in that project and is managed only from there.
   projectId: string | null;
   hasDeleteProtection: boolean;
+  // A disabled identity cannot log in, and its existing tokens are refused until it is enabled again.
+  isDisabled: boolean;
   // Legacy column, no longer written; the auth methods an identity has are the method tables that hold a row for it.
   authMethod: string | null;
   createdAt: Date;
@@ -19,6 +21,8 @@ export type TIdentityRecord = {
 };
 
 const DELETE_PROTECTED = "Identity has delete protection";
+
+export const IDENTITY_DISABLED_MESSAGE = "this machine identity is disabled. Ask an admin to enable it.";
 
 // A machine identity. Its memberships, roles and auth methods live elsewhere and are read separately.
 export type TLoginRefusal = { message: string; reasonCode: string; name?: string };
@@ -30,6 +34,7 @@ export class Identity {
     private readonly orgIdValue: string,
     private readonly projectIdValue: string | null,
     private deleteProtected: boolean,
+    private disabled: boolean,
     private readonly legacyAuthMethod: string | null,
     private readonly createdAtValue: Date,
     private updatedAtValue: Date,
@@ -41,17 +46,19 @@ export class Identity {
       name,
       orgId,
       projectId = null,
-      hasDeleteProtection = false
+      hasDeleteProtection = false,
+      isDisabled = false
     }: {
       name: string;
       orgId: string;
       projectId?: string | null;
       hasDeleteProtection?: boolean;
+      isDisabled?: boolean;
     },
     now: Date = new Date()
   ): Identity {
     Identity.assertNameIsLogSafe(name);
-    return new Identity(randomUUID(), name, orgId, projectId, hasDeleteProtection, null, now, now, null);
+    return new Identity(randomUUID(), name, orgId, projectId, hasDeleteProtection, isDisabled, null, now, now, null);
   }
 
   static restore(record: TIdentityRecord): Identity {
@@ -61,6 +68,7 @@ export class Identity {
       record.orgId,
       record.projectId ?? null,
       record.hasDeleteProtection,
+      record.isDisabled,
       record.authMethod ?? null,
       record.createdAt,
       record.updatedAt,
@@ -86,6 +94,10 @@ export class Identity {
 
   get hasDeleteProtection(): boolean {
     return this.deleteProtected;
+  }
+
+  get isDisabled(): boolean {
+    return this.disabled;
   }
 
   get createdAt(): Date {
@@ -146,6 +158,18 @@ export class Identity {
     this.updatedAtValue = now;
   }
 
+  disable(now: Date = new Date()): void {
+    if (this.disabled) return;
+    this.disabled = true;
+    this.updatedAtValue = now;
+  }
+
+  enable(now: Date = new Date()): void {
+    if (!this.disabled) return;
+    this.disabled = false;
+    this.updatedAtValue = now;
+  }
+
   // Applies a partial edit: an undefined field is left alone, so `hasDeleteProtection: false` turns protection off.
   applyEdits(
     { name, hasDeleteProtection }: { name?: string; hasDeleteProtection?: boolean },
@@ -154,6 +178,14 @@ export class Identity {
     if (name !== undefined) this.rename(name, now);
     if (hasDeleteProtection === true) this.enableDeleteProtection(now);
     if (hasDeleteProtection === false) this.disableDeleteProtection(now);
+  }
+
+  assertNotDisabled(): void {
+    if (!this.disabled) return;
+    throw this.loginRefusal({
+      message: `Failed to authenticate: ${IDENTITY_DISABLED_MESSAGE}`,
+      reasonCode: "identity_disabled"
+    });
   }
 
   // A refused login, with the details the auth failure metric and the failed login audit read about this identity.
@@ -172,6 +204,7 @@ export class Identity {
       orgId: this.orgIdValue,
       projectId: this.projectIdValue,
       hasDeleteProtection: this.deleteProtected,
+      isDisabled: this.disabled,
       authMethod: this.legacyAuthMethod,
       createdAt: this.createdAtValue,
       updatedAt: this.updatedAtValue,

@@ -242,7 +242,7 @@ export const pkiApplicationServiceFactory = ({
 
     const memberIds = new Set(memberships.map((m) => m.scopeResourceId).filter((id): id is string => Boolean(id)));
 
-    if (permission.hasRole({ slug: ProjectMembershipRole.Admin }) && !isMember) {
+    if (permission.grants.hasActiveRole(ProjectMembershipRole.Admin) && !isMember) {
       const [applications, total] = await Promise.all([
         pkiApplicationDAL.findByProjectId(projectId, {
           search,

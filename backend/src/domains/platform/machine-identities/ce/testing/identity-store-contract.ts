@@ -138,6 +138,22 @@ export const describeIdentityStoreContract = (name: string, setup: () => Promise
       expect(found?.updatedAt.getTime()).toBeGreaterThan(at("2026-01-01T00:00:00Z").getTime());
     });
 
+    test("should save the disabled flag", async () => {
+      // Setup
+      const { identityStore, newOrgId } = await setup();
+      const created = Identity.create({ name: "pausable", orgId: await newOrgId() });
+      await identityStore.insert(created);
+      const identity = (await identityStore.findById(created.id)) as Identity;
+      identity.disable();
+
+      // Action
+      await identityStore.update(identity);
+
+      // Assert
+      const found = await identityStore.findById(created.id);
+      expect(found?.isDisabled).toBe(true);
+    });
+
     test("should refuse a save over a version another save moved past, and keep that save", async () => {
       // Setup
       const { identityStore, newOrgId } = await setup();

@@ -223,6 +223,7 @@ export class OrgIdentityListing {
           id: identity.id,
           name: identity.name,
           hasDeleteProtection: identity.hasDeleteProtection,
+          isDisabled: identity.isDisabled,
           orgId: identity.orgId,
           authMethods: authMethods.get(identity.id) ?? []
         },
@@ -297,6 +298,7 @@ export class OrgIdentityListing {
           id: identityId,
           name: identity.name,
           hasDeleteProtection: identity.hasDeleteProtection,
+          isDisabled: identity.isDisabled,
           authMethods: authMethods.get(identityId) ?? []
         },
         project: { id: project.id, name: project.name, type: project.type },
@@ -340,6 +342,7 @@ export class OrgIdentityListing {
         name: identity.name,
         id: identity.id,
         hasDeleteProtection: identity.hasDeleteProtection,
+        isDisabled: identity.isDisabled,
         orgId: identity.orgId,
         projectId: identity.projectId,
         authMethods: authMethods.get(identity.id) ?? []
@@ -485,6 +488,7 @@ export class OrgIdentityListing {
             id: identity.id,
             name: identity.name,
             hasDeleteProtection: identity.hasDeleteProtection,
+            isDisabled: identity.isDisabled,
             orgId: identity.orgId,
             authMethods: withTlsCert ? methods : methods.filter((method) => method !== IdentityAuthMethod.TLS_CERT_AUTH)
           },

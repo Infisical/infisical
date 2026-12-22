@@ -55,6 +55,7 @@ export interface CreateIdentityEvent {
     identityId: string;
     name: string;
     hasDeleteProtection: boolean;
+    isDisabled?: boolean;
     metadata?: { key: string; value: string }[];
     roles?: (
       | { role: string; isTemporary: false }
@@ -75,6 +76,7 @@ export interface UpdateIdentityEvent {
     identityId: string;
     name?: string;
     hasDeleteProtection?: boolean;
+    isDisabled?: boolean;
     metadata?: { key: string; value: string }[];
   };
 }

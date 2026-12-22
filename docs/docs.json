@@ -260,8 +260,12 @@
                     "group": "Honey tokens",
                     "root": "documentation/platform/honey-tokens/overview",
                     "pages": [
-                      "documentation/platform/honey-tokens/usage",
-                      "documentation/platform/honey-tokens/own-aws-account"
+                      {
+                        "group": "AWS",
+                        "root": "documentation/platform/honey-tokens/aws",
+                        "pages": ["documentation/platform/honey-tokens/own-aws-account"]
+                      },
+                      "documentation/platform/honey-tokens/openai"
                     ]
                   }
                 ]
@@ -1636,6 +1640,7 @@
                     "pages": [
                       "api-reference/endpoints/identities/create",
                       "api-reference/endpoints/identities/update",
+                      "api-reference/endpoints/identities/status",
                       "api-reference/endpoints/identities/delete",
                       "api-reference/endpoints/identities/get-by-id",
                       "api-reference/endpoints/identities/details",
@@ -1832,6 +1837,7 @@
                       "api-reference/endpoints/project-identities/list-identity",
                       "api-reference/endpoints/project-identities/get-by-id",
                       "api-reference/endpoints/project-identities/update-identity",
+                      "api-reference/endpoints/project-identities/identity-status",
                       "api-reference/endpoints/project-identities/delete-identity"
                     ]
                   },
@@ -3034,6 +3040,7 @@
                     "pages": [
                       "api-reference/endpoints/audit-logs/export-audit-log",
                       "api-reference/endpoints/audit-logs/count-audit-logs",
+                      "api-reference/endpoints/audit-logs/download-audit-logs",
                       "api-reference/endpoints/audit-logs/get-organization-audit-log-settings",
                       "api-reference/endpoints/audit-logs/update-organization-audit-log-settings",
                       "api-reference/endpoints/audit-logs/get-project-audit-log-settings",
@@ -6565,7 +6572,11 @@
     },
     {
       "source": "/documentation/platform/honey-tokens/aws/usage",
-      "destination": "/documentation/platform/honey-tokens/usage"
+      "destination": "/documentation/platform/honey-tokens/aws"
+    },
+    {
+      "source": "/documentation/platform/honey-tokens/usage",
+      "destination": "/documentation/platform/honey-tokens/overview"
     },
     {
       "source": "/documentation/platform/pam/recording-storage",

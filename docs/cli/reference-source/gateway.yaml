@@ -2,6 +2,49 @@ commands:
   - id: gateway
     command: gateway
     body: Run an Infisical [gateway](/documentation/platform/gateways/overview), which lets Infisical reach resources in a private network, such as a database in a private subnet. A gateway either connects out to a relay, so it needs no inbound firewall rules, or listens for Infisical to connect to it directly. Run it in the foreground with [infisical gateway start](/cli/reference#gateway-start), or as a systemd service with [infisical gateway systemd install](/cli/reference#gateway-systemd-install).
+  - id: gateway-diagnostics
+    command: gateway diagnostics
+    usage: "[name] [flags]"
+    body: Write a zip file with the results of [`infisical gateway doctor`](/cli/reference#gateway-doctor), the gateway's recent logs, the running gateway's view of each connection, and host details. The logs come from the log file the gateway keeps (see `--diagnostics-log-max-size` on [infisical gateway start](/cli/reference#gateway-start)), so they cover a gateway that has stopped or restarted. The zip has the last 7 days of logs, at most 10 MB. Tokens, keys, passwords, credentials, and the queries and commands run against resources are removed. Nothing is uploaded. Run it on the gateway's host, or inside its container.
+    args:
+      - name: name
+        usage: "[name]"
+        description: The gateway to collect from. Required if more than one gateway runs on the host.
+    flags:
+      - name: --output-file
+        value: <string>
+        type: string
+        description: The path of the zip file to write. Defaults to `infisical-gateway-diagnostics-<name>-<time>.zip` in the current directory.
+      - name: --relay-host
+        value: <string>
+        type: string
+        description: The relay host to check, as `host` or `host:port`. It overrides the running gateway's relay.
+    examples:
+      - title: Collect diagnostics from a running gateway
+        code: sudo infisical gateway diagnostics my-gateway
+  - id: gateway-doctor
+    command: gateway doctor
+    usage: "[name] [flags]"
+    body: Check the host's connection to Infisical and to the gateway's relay, one hop at a time, and print a suggested fix for each failed check. Run it on the gateway's host, or inside its container. If a gateway is running, doctor also prints the gateway's own view of each connection, whether Infisical could connect back to it, and how long its certificates are valid. The Gateway process check warns if doctor can't find the gateway you named, or can't read the running gateway's status without `sudo`. It needs no token and works when the gateway can't reach Infisical. It exits with status 1 if a check fails.
+    args:
+      - name: name
+        usage: "[name]"
+        description: The gateway to check. Required if more than one gateway runs on the host.
+    flags:
+      - name: --output
+        short: -o
+        value: <string>
+        type: string
+        description: "The output format: `text` or `json`. Defaults to `text`."
+      - name: --relay-host
+        value: <string>
+        type: string
+        description: The relay host to check, as `host` or `host:port`. It overrides the running gateway's relay.
+    examples:
+      - title: Check a running gateway
+        code: sudo infisical gateway doctor my-gateway
+      - title: Check a host before you start a gateway
+        code: infisical gateway doctor --domain=https://infisical.example.com --relay-host=relay.example.com
   - id: gateway-start
     command: gateway start
     usage: <name> [flags]
@@ -33,6 +76,11 @@ commands:
         value: <string>
         type: string
         description: The machine identity's client secret, for `--auth-method=universal-auth`. Can also be set with `INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET`.
+      - name: --diagnostics-log-max-size
+        value: <int>
+        type: int
+        default: "25"
+        description: The size in MB at which the gateway rotates the log file that [`infisical gateway diagnostics`](/cli/reference#gateway-diagnostics) reads, in `/var/log/infisical` when it runs as root and `~/.infisical/logs` otherwise. One rotated file is kept, and `0` turns the file off. Can also be set with `INFISICAL_GATEWAY_DIAGNOSTICS_LOG_MAX_SIZE`.
       - name: --domain
         value: <string>
         type: string
@@ -148,7 +196,7 @@ commands:
       - name: --log-file
         value: <string>
         type: string
-        description: A file to write the service's logs to, such as `/var/log/infisical/gateway.log`. Without it, logs aren't written to a file.
+        description: A file to write the service's logs to, such as `/var/log/infisical/gateway.log`. The file is appended to and never rotated, so rotate it with `logrotate` (`copytruncate`). Without it, logs aren't written to a file.
       - name: --name
         value: <string>
         type: string

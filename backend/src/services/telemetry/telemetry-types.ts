@@ -386,6 +386,7 @@ export type TTelemetryInstanceStatsEvent = {
     activeAgentVaultProxies: number;
     agentVaultMcpGateways: number;
     activeAgentVaultMcpGateways: number;
+    enabledManagedAgentVaultMcpGateways: number;
     agentVaultAccessBundles: number;
     agentVaultServices: number;
     integrationBreakdown: Record<string, number>;
@@ -2355,6 +2356,8 @@ export type TAgentVaultSessionCreatedEvent = {
     source: string;
     // For an "app" session, the recognised app ("claude", "chatgpt", ...) or "other". Null when minted.
     clientKey: string | null;
+    // For an "app" session, how its MCP gateway is hosted: "managed" or "self-hosted".
+    hosting?: string;
   };
 };
 
@@ -2412,7 +2415,7 @@ export type TAgentVaultMcpGatewayCreatedEvent = {
 
 export type TAgentVaultMcpGatewayUpdatedEvent = {
   event: PostHogEventTypes.AgentVaultMcpGatewayUpdated;
-  properties: TAgentVaultEventBase & { mcpGatewayId: string; publicUrlChanged: boolean };
+  properties: TAgentVaultEventBase & { mcpGatewayId: string; publicUrlChanged: boolean; enabled?: boolean };
 };
 
 export type TAgentVaultMcpGatewayDeletedEvent = {

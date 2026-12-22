@@ -719,6 +719,7 @@ export enum EventType {
   ACCESS_APPROVAL_REQUEST_CANCEL = "access-approval-request-cancel",
   ACCESS_APPROVAL_REQUEST_UPDATE = "access-approval-request-update",
   VIEW_AUDIT_LOGS = "view-audit-logs",
+  EXPORT_AUDIT_LOGS = "export-audit-logs",
 
   // PKI ACME
   CREATE_ACME_ACCOUNT = "create-acme-account",
@@ -870,6 +871,12 @@ export enum EventType {
   CREATE_SECRET_FOLDER_ACCESS = "create-secret-folder-access",
   UPDATE_SECRET_FOLDER_ACCESS = "update-secret-folder-access",
   DELETE_SECRET_FOLDER_ACCESS = "delete-secret-folder-access",
+
+  // PKI per-resource access (CAs, policies, profiles)
+  LIST_PKI_RESOURCE_ACCESS = "list-pki-resource-access",
+  GRANT_PKI_RESOURCE_ACCESS = "grant-pki-resource-access",
+  UPDATE_PKI_RESOURCE_ACCESS = "update-pki-resource-access",
+  REVOKE_PKI_RESOURCE_ACCESS = "revoke-pki-resource-access",
 
   // Alerts
   CREATE_ALERT = "create-alert",

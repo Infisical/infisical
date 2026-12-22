@@ -65,6 +65,7 @@ import {
   isCaRequestNeverSent
 } from "../certificate-authority-errors";
 import { extractDnParts } from "../certificate-authority-fns";
+import type { TGrantCaCreatorAccess } from "../certificate-authority-types";
 import { TExternalCertificateAuthorityDALFactory } from "../external-certificate-authority-dal";
 import {
   CRL_REASON_TO_GCP_CAS_REVOCATION_REASON,
@@ -771,6 +772,7 @@ export const GcpCasCertificateAuthorityFns = ({
     projectId,
     configuration,
     actor,
+    grantCreatorAccess,
     status,
     hasDeleteProtection
   }: {
@@ -780,6 +782,7 @@ export const GcpCasCertificateAuthorityFns = ({
     projectId: string;
     configuration: TCreateGcpCasCertificateAuthorityDTO["configuration"];
     actor: TActorContext;
+    grantCreatorAccess: TGrantCaCreatorAccess;
   }) => {
     const { appConnectionId, caPoolName } = configuration;
 
@@ -808,6 +811,8 @@ export const GcpCasCertificateAuthorityFns = ({
           },
           tx
         );
+
+        await grantCreatorAccess(ca.id, tx);
 
         return await certificateAuthorityDAL.findByIdWithAssociatedCa(ca.id, tx);
       } catch (error) {

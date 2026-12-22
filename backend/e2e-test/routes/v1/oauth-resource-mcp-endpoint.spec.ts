@@ -3,6 +3,7 @@
 import crypto from "node:crypto";
 
 import { seedData1 } from "@app/db/seed-data";
+import { TableName } from "@app/db/schemas";
 import { AGENT_VAULT_SESSION_TOKEN_PREFIX } from "@app/ee/services/agent-vault-session/agent-vault-session-fns";
 import { OauthGrantType } from "@app/lib/auth/oauth";
 import { AGENT_VAULT_ACCESS_TOKEN_HEADER } from "@app/server/config/rateLimiter";
@@ -121,6 +122,48 @@ describe("An app's sign-in to an Agent Vault MCP gateway", async () => {
     expect(proxyStart.json().rootCa).toHaveProperty("certificate");
   });
 
+  test("a project that lost its managed MCP gateway gets it back when its MCP gateways are listed", async () => {
+    const inject = agentVaultRequester(jwtAuthToken, () => projectId);
+    // As a pod of the previous version can leave it during a rolling deploy.
+    await testDb(TableName.AgentVaultProxy).where({ projectId, hosting: "managed" }).delete();
+
+    const gateways = await inject("GET", "/api/v1/agent-vault/mcp-gateways");
+    expect(gateways.statusCode, gateways.payload).toBe(200);
+    expect((gateways.json().mcpGateways as { name: string }[]).map((gateway) => gateway.name)).toContain(
+      "Managed by Infisical"
+    );
+    const rows = await testDb(TableName.AgentVaultProxy).where({ projectId, hosting: "managed" });
+    expect(rows).toHaveLength(1);
+  });
+
+  test("requests at the same moment on a project that lost its managed MCP gateway all succeed, and it comes back once", async () => {
+    const inject = agentVaultRequester(jwtAuthToken, () => projectId);
+    const managedResource = `http://localhost:8080/api/agent-vault/projects/${projectId}/mcp`;
+    const signInLookup = () =>
+      testServer.inject({
+        method: "GET",
+        url: `/api/v1/agent-vault/mcp/authorization-requests?${new URLSearchParams({
+          client_id: client.clientId,
+          redirect_uri: REDIRECT_URI,
+          resource: managedResource
+        }).toString()}`,
+        headers: { authorization: `Bearer ${jwtAuthToken}` }
+      });
+
+    for (let round = 0; round < 25; round += 1) {
+      // eslint-disable-next-line no-await-in-loop
+      await testDb(TableName.AgentVaultProxy).where({ projectId, hosting: "managed" }).delete();
+      // eslint-disable-next-line no-await-in-loop
+      const answers = await Promise.all([
+        ...Array.from({ length: 12 }, () => inject("GET", "/api/v1/agent-vault/mcp-gateways")),
+        ...Array.from({ length: 12 }, signInLookup)
+      ]);
+      answers.forEach((answer) => expect(answer.statusCode, answer.payload).toBe(200));
+      // eslint-disable-next-line no-await-in-loop
+      expect(await testDb(TableName.AgentVaultProxy).where({ projectId, hosting: "managed" })).toHaveLength(1);
+    }
+  });
+
   test("the proxy routes never reach an MCP gateway", async () => {
     const inject = agentVaultRequester(jwtAuthToken, () => projectId);
     const listed = await inject("GET", "/api/v1/agent-vault/proxies");
@@ -132,7 +175,10 @@ describe("An app's sign-in to an Agent Vault MCP gateway", async () => {
 
     const gateways = await inject("GET", "/api/v1/agent-vault/mcp-gateways");
     expect(gateways.statusCode, gateways.payload).toBe(200);
-    expect((gateways.json().mcpGateways as { name: string }[]).map((gateway) => gateway.name)).toEqual(["mcp-gateway"]);
+    expect((gateways.json().mcpGateways as { name: string }[]).map((gateway) => gateway.name)).toEqual([
+      "Managed by Infisical",
+      "mcp-gateway"
+    ]);
   });
 
   test("an MCP gateway refuses agent sessions and a proxy refuses apps' tokens", async () => {

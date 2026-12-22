@@ -92,6 +92,36 @@ Lockout protects [Universal Auth](/documentation/platform/identities/universal-a
 
 To change these limits or turn lockout off, edit the auth method on the identity.
 
+## Disable a machine identity
+
+Disable a machine identity to block its access without deleting it, such as while you investigate a leaked credential. The identity keeps its roles, project access, and auth methods.
+
+While a machine identity is disabled:
+
+- Logins with any of its auth methods fail
+- Infisical rejects requests that use its access tokens
+- You can't create a [Token Auth](/documentation/platform/identities/token-auth) token for it
+- Its [Agent Vault sessions](/documentation/platform/agent-vault/sessions) stop working
+
+<Tabs>
+  <Tab title="Infisical UI">
+    Open the machine identity, then select **Options** > **Disable Machine Identity**. To enable the identity again, select **Options** > **Enable Machine Identity**.
+
+    You can disable an organization identity only from the organization that manages it, and a project identity only from its project.
+  </Tab>
+  <Tab title="API">
+    Set `isDisabled` to `true` with the Identities [Disable or enable](/api-reference/endpoints/identities/status) endpoint for an organization identity, or the Project Identities [Disable or enable identity](/api-reference/endpoints/project-identities/identity-status) endpoint for a project identity. To enable the identity again, set `isDisabled` to `false`.
+  </Tab>
+</Tabs>
+
+After you enable the identity, it can log in again. Access tokens that Infisical issued before you disabled the identity work again, unless they expired or you [revoked](#revoke-access-tokens) them. Its Agent Vault sessions work again too, unless they expired or you revoked them.
+
+<Note>
+  If Infisical's cache (Redis) is briefly unavailable when you disable or enable an identity, the
+  change can take up to 12 minutes to reach its access tokens. Until then, Infisical keeps accepting
+  the tokens of an identity you disabled and keeps rejecting the tokens of one you enabled.
+</Note>
+
 ## Revoke access tokens
 
 An access token expires after the Access Token TTL set on the auth method, which is 30 days by default. You can revoke the token before it expires. Infisical revokes an access token when you:

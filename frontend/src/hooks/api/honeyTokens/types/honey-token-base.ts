@@ -5,8 +5,9 @@ export type THoneyTokenBase = {
   id: string;
   name: string;
   description?: string | null;
-  config: { managedBy: HoneyTokenManagedBy };
+  config: { managedBy: HoneyTokenManagedBy; connectionId?: string; openaiProjectId?: string };
   status: HoneyTokenStatus;
+  lastCheckError?: string | null;
   projectId: string;
   folderId: string;
   createdAt: string;
@@ -71,6 +72,9 @@ export type THoneyTokenEvent = {
     errorMessage?: string;
     eventId?: string;
     requestParameters?: unknown;
+    keyId?: string;
+    lastUsedAt?: string;
+    detectedAt?: string;
   } | null;
   createdAt: string;
   updatedAt: string;

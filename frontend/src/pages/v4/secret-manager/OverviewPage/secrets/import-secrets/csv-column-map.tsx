@@ -1,11 +1,11 @@
 import type { ReactNode } from "react";
+import { Code } from "@infisical/cipher/ui/code";
 import { Icon } from "@infisical/cipher/ui/icon";
+import { Stack } from "@infisical/cipher/ui/layout";
 import { AsteriskIcon, CodeXmlIcon, MessageSquareIcon, WrapTextIcon } from "lucide-react";
 
 import type { CsvDelimiter } from "@app/components/utilities/parseSecrets";
 import type { TParsedEnv } from "@app/helpers/parsedEnv";
-
-import styles from "./import-secrets.module.css";
 
 export type SecretMatrixMap = {
   key: number;
@@ -135,7 +135,7 @@ export const mapCsvMatrix = (
   return { env, malformedMetadataRows };
 };
 
-const code = (text: string) => <code className={styles.code}>{text}</code>;
+const code = (text: string) => <Code>{text}</Code>;
 
 export const MATRIX_ROWS: {
   mapKey: MapKey;
@@ -151,12 +151,12 @@ export const MATRIX_ROWS: {
     label: "Tags",
     icon: <Icon name="tag" size={12} />,
     hint: (sep) => (
-      <span className={styles.hintLines}>
+      <Stack gap={6}>
         <span>
           Separate tag slugs with {code(sep)}, e.g. {code(`prod${sep}api`)}.
         </span>
         <span>Missing tags are created if you have permission.</span>
-      </span>
+      </Stack>
     )
   },
   {

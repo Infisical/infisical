@@ -4,40 +4,14 @@
 .muted {
   color: var(--cipher-muted);
 }
-.toolbar {
-  display: flex;
-  align-items: center;
-  gap: var(--cipher-space-8);
-}
-.grow {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-.roles {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--cipher-space-4);
-  min-width: 0;
-}
 .roleGroup {
   flex: 1 1 auto;
   max-width: 320px;
 }
-.groupRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--cipher-space-12);
-}
-.rowHint {
-  display: inline-flex;
-  color: var(--cipher-muted);
-  opacity: 0;
-  transition: opacity var(--cipher-duration-fast) var(--cipher-ease-fade);
-}
-tr:is(:hover, :focus-within) .rowHint {
-  opacity: 1;
+.groupName {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .roleSelect {
   display: block;
@@ -64,12 +38,6 @@ tr:is(:hover, :focus-within) .rowHint {
 }
 .removeList > li[data-ignored] > span {
   text-decoration: line-through;
-}
-button.rowHint {
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: default;
 }
 .linkBadges {
   display: inline-flex;

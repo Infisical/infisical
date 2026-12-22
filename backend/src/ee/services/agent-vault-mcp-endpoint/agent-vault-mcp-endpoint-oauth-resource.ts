@@ -1,4 +1,4 @@
-import { TOauthResourceProvider } from "@app/domains/platform/oauth-server/ce/module";
+import { OauthResourceUnavailableError, TOauthResourceProvider } from "@app/domains/platform/oauth-server/ce/module";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
 
 import { TAgentVaultAllowedAppConfigDALFactory } from "../agent-vault-allowed-apps/agent-vault-allowed-app-config-dal";
@@ -10,7 +10,13 @@ import {
 import { TAgentVaultProxyDALFactory } from "../agent-vault-proxy/agent-vault-proxy-dal";
 import { TAgentVaultSessionDALFactory } from "../agent-vault-session/agent-vault-session-dal";
 import { isEndedOauthSession } from "../agent-vault-session/agent-vault-session-fns";
-import { fromMcpResource } from "./agent-vault-mcp-endpoint-fns";
+import { AgentVaultProxyHosting } from "../agent-vault/agent-vault-enums";
+import {
+  isManagedMcpGatewayOnInstance,
+  MANAGED_MCP_GATEWAY_OFF_ASK_ADMIN_TEXT,
+  MANAGED_MCP_GATEWAY_OFF_TEXT,
+  parseMcpResource
+} from "./agent-vault-mcp-endpoint-fns";
 
 type TAgentVaultMcpEndpointOauthResourceDep = {
   agentVaultSessionDAL: Pick<TAgentVaultSessionDALFactory, "findByOauthTokenSessionId">;
@@ -60,21 +66,29 @@ export const agentVaultMcpEndpointOauthResourceFactory = ({
     // A sign-in is bound to the MCP gateway it was made through and the URL it was made at. Deleting the gateway
     // leaves no gateway id, and changing its URL revokes the session, so this refuses a session that slipped past
     // either, and one created before sessions recorded their gateway.
-    const publicUrl = fromMcpResource(resourceUrl);
+    const target = parseMcpResource(resourceUrl);
     const gateway =
-      session.mcpGatewayId && publicUrl
+      session.mcpGatewayId && target
         ? await agentVaultProxyDAL.findLiveMcpGatewayById({ id: session.mcpGatewayId, onPrimary: true })
         : undefined;
-    if (
-      !gateway ||
-      gateway.orgId !== orgId ||
-      gateway.projectId !== session.projectId ||
-      gateway.publicUrl !== publicUrl
-    ) {
+    const isSameGateway =
+      target?.hosting === AgentVaultProxyHosting.Managed
+        ? gateway?.hosting === AgentVaultProxyHosting.Managed && gateway.projectId === target.projectId
+        : gateway?.publicUrl === target?.publicUrl;
+    if (!gateway || gateway.orgId !== orgId || gateway.projectId !== session.projectId || !isSameGateway) {
       return {
         refused: true,
         reason: "This app's MCP gateway was deleted or moved to another URL. Connect it again."
       };
+    }
+
+    // Turning the managed MCP gateway off pauses it: the refresh fails for now and the app keeps its sign-in. Checked
+    // last, so a removed member or a blocked app still loses theirs while it is off.
+    if (gateway.hosting === AgentVaultProxyHosting.Managed && (!gateway.enabled || !isManagedMcpGatewayOnInstance())) {
+      // With the instance's switch off only whoever runs Infisical can turn it back on, so no project admin is named.
+      throw new OauthResourceUnavailableError({
+        message: isManagedMcpGatewayOnInstance() ? MANAGED_MCP_GATEWAY_OFF_ASK_ADMIN_TEXT : MANAGED_MCP_GATEWAY_OFF_TEXT
+      });
     }
 
     return { refused: false };

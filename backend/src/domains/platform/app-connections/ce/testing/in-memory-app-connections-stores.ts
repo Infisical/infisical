@@ -5,13 +5,17 @@ import { RuleViolationError } from "@app/domains/lib/errors";
 import { TSnapshotState } from "@app/domains/lib/transactions/testing/in-memory-transaction-runner";
 
 import { AppConnection, TAppConnectionRecord } from "../models/app-connection";
+import { AppConnectionProvider } from "../models/app-connection-enums";
 import { CredentialRotation, TCredentialRotationRecord } from "../models/credential-rotation/credential-rotation";
+import { GitHubApp, TGitHubAppRecord } from "../models/github-app";
+import { GitHubConnectionMethod } from "../models/providers/github/github-connection-enums";
 import {
   TAppConnectionListing,
   TAppConnectionStore,
   TConnectionListingFilter,
   TConnectionUsageStore,
   TCredentialRotationStore,
+  TGitHubAppStore,
   TSaveCondition
 } from "../services/dependencies";
 
@@ -23,7 +27,10 @@ export class InMemoryAppConnectionsState implements TSnapshotState {
 
   rotations = new Map<string, TCredentialRotationRecord>();
 
-  gitHubAppLinks = new Map<string, string | null>();
+  gitHubApps = new Map<string, TGitHubAppRecord>();
+
+  // Connection id to GitHub App id. A connection on the instance's app has no entry, as in github_app_connections.
+  gitHubAppLinks = new Map<string, string>();
 
   // Sub-org id to root org id. An org missing here is its own root.
   rootOrgIds = new Map<string, string>();
@@ -60,6 +67,7 @@ export class InMemoryAppConnectionsState implements TSnapshotState {
     return {
       connections: new Map(this.connections),
       rotations: new Map(this.rotations),
+      gitHubApps: new Map(this.gitHubApps),
       gitHubAppLinks: new Map(this.gitHubAppLinks)
     };
   }
@@ -68,6 +76,7 @@ export class InMemoryAppConnectionsState implements TSnapshotState {
     const saved = snapshot as ReturnType<InMemoryAppConnectionsState["snapshot"]>;
     this.connections = new Map(saved.connections);
     this.rotations = new Map(saved.rotations);
+    this.gitHubApps = new Map(saved.gitHubApps);
     this.gitHubAppLinks = new Map(saved.gitHubAppLinks);
   }
 }
@@ -176,6 +185,7 @@ export class InMemoryAppConnectionStore implements TAppConnectionStore {
     this.state.calls.push("delete");
     if (!stored) return null;
     this.state.connections.delete(connection.id);
+    this.state.gitHubAppLinks.delete(connection.id);
     return AppConnection.restore(stored);
   }
 
@@ -189,7 +199,29 @@ export class InMemoryAppConnectionStore implements TAppConnectionStore {
   }
 
   async linkGitHubApp(connectionId: string, gitHubAppId: string | null) {
+    if (!gitHubAppId) {
+      this.state.gitHubAppLinks.delete(connectionId);
+      return;
+    }
+    if (!this.state.gitHubApps.has(gitHubAppId)) {
+      throw new RuleViolationError({ message: "The selected GitHub App no longer exists. Please try again." });
+    }
     this.state.gitHubAppLinks.set(connectionId, gitHubAppId);
+  }
+
+  async countConnectionsPerGitHubApp(orgId: string) {
+    const counts = new Map<string | null, number>([[null, 0]]);
+    this.all()
+      .filter((record) => record.orgId === orgId)
+      .forEach((record) => {
+        const gitHubAppId = this.state.gitHubAppLinks.get(record.id);
+        if (gitHubAppId) {
+          counts.set(gitHubAppId, (counts.get(gitHubAppId) ?? 0) + 1);
+        } else if (record.app === AppConnectionProvider.GitHub && record.method === GitHubConnectionMethod.App) {
+          counts.set(null, (counts.get(null) ?? 0) + 1);
+        }
+      });
+    return counts;
   }
 
   async listByGateway(target: TGatewayTarget) {
@@ -220,6 +252,8 @@ export class InMemoryConnectionUsageStore implements TConnectionUsageStore {
 
   readonly certificateRequests: { id: string; status: string; dcvConnectionId: string }[] = [];
 
+  readonly honeyTokens: { status: string; connectionId: string }[] = [];
+
   constructor(private readonly state: InMemoryAppConnectionsState) {}
 
   async findDevicePostureTemplateNames(connectionId: string) {
@@ -238,6 +272,10 @@ export class InMemoryConnectionUsageStore implements TConnectionUsageStore {
       .filter((request) => request.status === "pending_validation" && request.dcvConnectionId === connectionId)
       .slice(0, limit)
       .map((request) => request.id);
+  }
+
+  async countUnrevokedHoneyTokens(connectionId: string) {
+    return this.honeyTokens.filter((token) => token.connectionId === connectionId && token.status !== "revoked").length;
   }
 }
 
@@ -278,5 +316,57 @@ export class InMemoryCredentialRotationStore implements TCredentialRotationStore
     const stored = this.state.rotations.get(rotation.id);
     if (stored)
       this.state.rotations.set(rotation.id, { ...stored, ...rotation.pendingChanges(), updatedAt: new Date() });
+  }
+}
+
+const sameScope = (record: TGitHubAppRecord, scope: { orgId: string; projectId: string | null }) =>
+  record.orgId === scope.orgId && record.projectId === scope.projectId;
+
+export class InMemoryGitHubAppStore implements TGitHubAppStore {
+  constructor(private readonly state: InMemoryAppConnectionsState) {}
+
+  async findById(id: string, orgId: string) {
+    const record = this.state.gitHubApps.get(id);
+    return record && record.orgId === orgId ? GitHubApp.restore({ ...record }) : null;
+  }
+
+  private recordNamed(query: { orgId: string; projectId: string | null; name: string }) {
+    return [...this.state.gitHubApps.values()].find((app) => sameScope(app, query) && app.name === query.name);
+  }
+
+  async findByName(query: { orgId: string; projectId: string | null; name: string }) {
+    const record = this.recordNamed(query);
+    return record ? GitHubApp.restore({ ...record }) : null;
+  }
+
+  async listByScope(scope: { orgId: string; projectId: string | null }) {
+    return [...this.state.gitHubApps.values()]
+      .filter((app) => sameScope(app, scope))
+      .map((record) => GitHubApp.restore({ ...record }));
+  }
+
+  async lockForUpdate(id: string, orgId: string) {
+    this.state.beforeLock?.();
+    this.state.calls.push("lock-github-app");
+    return this.findById(id, orgId);
+  }
+
+  async insertIfNameFree(app: GitHubApp) {
+    const record = app.toJSON();
+    // No await between the check and the write, so concurrent inserts can't both claim the name.
+    if (this.recordNamed(record)) return null;
+    this.state.calls.push("insert-github-app");
+    this.state.gitHubApps.set(record.id, record);
+    return GitHubApp.restore({ ...record });
+  }
+
+  async delete(app: GitHubApp) {
+    const stored = this.state.gitHubApps.get(app.id);
+    if (!stored || stored.orgId !== app.orgId) return;
+    if ([...this.state.gitHubAppLinks.values()].includes(app.id)) {
+      throw GitHubApp.inUseError(app.name);
+    }
+    this.state.calls.push("delete-github-app");
+    this.state.gitHubApps.delete(app.id);
   }
 }

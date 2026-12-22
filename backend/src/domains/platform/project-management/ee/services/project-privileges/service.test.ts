@@ -120,6 +120,7 @@ const setup = ({
       orgId: ORG_ID,
       projectId: null,
       hasDeleteProtection: false,
+      isDisabled: false,
       authMethod: null,
       createdAt: new Date(),
       updatedAt: new Date(),

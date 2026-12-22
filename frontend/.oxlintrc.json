@@ -1243,12 +1243,6 @@
   },
   "overrides": [
     {
-      "files": ["**/*.stories.tsx"],
-      "rules": {
-        "react/rules-of-hooks": "off"
-      }
-    },
-    {
       "files": [
         "src/pages/v4/**/*.{ts,tsx}"
       ],

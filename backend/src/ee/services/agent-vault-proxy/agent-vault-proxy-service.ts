@@ -5,6 +5,7 @@ import {
   TAgentVaultReach
 } from "@app/domains/agent-vault/agent-vault/ce/module";
 import { BlockScope, TBlocklistService } from "@app/domains/domains";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -45,7 +46,11 @@ import { TAgentVaultServiceCustomHeaderDALFactory } from "../agent-vault-access-
 import { TAgentVaultServiceSubstitutionDALFactory } from "../agent-vault-access-bundle/agent-vault-service-substitution-dal";
 import { TAgentVaultDelegationDALFactory } from "../agent-vault-delegation/agent-vault-delegation-dal";
 import { pickHookNarrowing } from "../agent-vault-hook/agent-vault-hook-fns";
-import { toMcpGatewayConfig, toMcpResource } from "../agent-vault-mcp-endpoint/agent-vault-mcp-endpoint-fns";
+import {
+  getMcpGatewayResource,
+  isManagedMcpGateway,
+  toMcpGatewayConfig
+} from "../agent-vault-mcp-endpoint/agent-vault-mcp-endpoint-fns";
 import {
   AGENT_VAULT_SERVICE_MOVED_MESSAGE,
   TAgentVaultOauthServiceFactory
@@ -90,6 +95,7 @@ import {
   AgentVaultMcpTransport,
   AgentVaultMemberType,
   AgentVaultOauthStatus,
+  AgentVaultProxyHosting,
   AgentVaultProxyType,
   AgentVaultServiceType,
   AgentVaultSessionServiceScope,
@@ -108,7 +114,11 @@ import { withResolvedResponseMasking } from "../agent-vault/agent-vault-response
 import { getServiceServerUrl, getServiceTransport } from "../agent-vault/agent-vault-service-type-fns";
 import { expandStoredVariableReferences, findStoredVariableIds } from "../agent-vault/agent-vault-variable-fns";
 import { generateProxyRootCa, getRootCaFingerprint, parseRootCaCertificate } from "./agent-vault-ca-fns";
-import { TAgentVaultProxyDALFactory, TAgentVaultProxyWithOrg } from "./agent-vault-proxy-dal";
+import {
+  TAgentVaultLiveMcpGateway,
+  TAgentVaultProxyDALFactory,
+  TAgentVaultProxyWithOrg
+} from "./agent-vault-proxy-dal";
 import { AGENT_VAULT_MAX_PROXIES_PER_PROJECT, isProxyHealthy, proxyNameTakenMessage } from "./agent-vault-proxy-fns";
 import {
   TAgentVaultProxyConfig,
@@ -336,7 +346,12 @@ export const agentVaultProxyServiceFactory = ({
     return proxy;
   };
 
-  const getProxyForAuth = (proxyId: string) => agentVaultProxyDAL.findByIdWithOrg(proxyId);
+  // A managed MCP gateway has no token (tokenVersion 0, which no token is issued at), and is refused here too, so no proxy
+  // token can ever act as one.
+  const getProxyForAuth = async (proxyId: string) => {
+    const proxy = await agentVaultProxyDAL.findByIdWithOrg(proxyId);
+    return proxy && proxy.hosting === AgentVaultProxyHosting.Managed ? undefined : proxy;
+  };
 
   const $sealRootCaKey = async (projectId: string, privateKey: string) => {
     const { encryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
@@ -1035,6 +1050,19 @@ export const agentVaultProxyServiceFactory = ({
       });
     }
 
+    // A session is not an access token, so the token check never sees it. Read from the primary, as that check does,
+    // so a disable stops the identity's sessions at once; enabling it lets them resolve again. The actor context
+    // below reuses this read.
+    const ownerIdentity =
+      actor.type === ActorType.IDENTITY
+        ? ((await machineIdentityService.findById(actor.id, { readFrom: ReadFrom.Primary })) ?? null)
+        : undefined;
+    if (ownerIdentity?.isDisabled) {
+      throw new UnauthorizedError({
+        message: "The machine identity this session belongs to is disabled. Ask an admin to enable it."
+      });
+    }
+
     // The role is re-derived here, never trusted from mint, and it has to be a live role: a time-limited one
     // leaves its row behind when it lapses. No sign-in method here (the session row stores none), so the org's
     // sign-in policy isn't applied.
@@ -1044,7 +1072,7 @@ export const agentVaultProxyServiceFactory = ({
     try {
       const actorCtx = await agentVaultActorContext(
         { actorContextService, userDAL, machineIdentityService },
-        { actor, orgId }
+        { actor, orgId, identity: ownerIdentity }
       );
       const { permission, accessBundleIds, grantedServiceIds, grantedSkillIds } =
         await accessBundlePermissionService.getAccessBundlePermission({
@@ -1101,18 +1129,31 @@ export const agentVaultProxyServiceFactory = ({
   // deleted has no gateway id, so no gateway accepts it. Every refusal of the token is a plain 401, which
   // the gateway reads as "sign in again", except that a proxy-type caller gets the 403 AgentVaultProxyTypeMismatch.
   // Never decoded here.
+  // The managed MCP gateway runs in this process and passes its row in, read by its route on this request; a self-hosted
+  // one is the caller's own row. A proxy token never authenticates as a managed MCP gateway (getProxyForAuth refuses
+  // one), so a managed row only ever arrives this way.
+  const $findMcpGatewayCaller = async ({
+    proxyId,
+    managedMcpGateway
+  }: Pick<TAuthorizeSessionDTO, "proxyId" | "managedMcpGateway">): Promise<
+    TAgentVaultProxyWithOrg | TAgentVaultLiveMcpGateway | undefined
+  > => {
+    if (managedMcpGateway) return isManagedMcpGateway(managedMcpGateway) ? managedMcpGateway : undefined;
+    const proxy = await agentVaultProxyDAL.findByIdWithOrg(proxyId);
+    if (!proxy) return undefined;
+    assertServesSelector(proxy, "access-token");
+    return isManagedMcpGateway(proxy) || !proxy.publicUrl ? undefined : proxy;
+  };
+
   const $authorizeMcpSession = async ({
     proxyId,
     orgId,
-    accessToken
+    accessToken,
+    managedMcpGateway
   }: TAuthorizeSessionDTO & { accessToken: string }) => {
-    const proxy = await agentVaultProxyDAL.findByIdWithOrg(proxyId);
+    const proxy = await $findMcpGatewayCaller({ proxyId, managedMcpGateway });
     // A 401 like every other refusal here: the proxy reads a 404 on credential refresh as "service gone".
     if (!proxy || proxy.orgId !== orgId) {
-      throw new UnauthorizedError({ message: "This sign-in can't be used at this MCP gateway. Sign in again." });
-    }
-    assertServesSelector(proxy, "access-token");
-    if (!proxy.publicUrl) {
       throw new UnauthorizedError({ message: "This sign-in can't be used at this MCP gateway. Sign in again." });
     }
 
@@ -1120,7 +1161,7 @@ export const agentVaultProxyServiceFactory = ({
       accessToken,
       kind: OauthProductResource.AgentVaultMcp,
       orgId: proxy.orgId,
-      resourceUrl: toMcpResource(proxy.publicUrl)
+      resourceUrl: getMcpGatewayResource(proxy)
     });
 
     // The gateway's own request is what passes the auth plugin, so its blocklist check only ever sees the gateway and
@@ -1166,12 +1207,20 @@ export const agentVaultProxyServiceFactory = ({
       proxy,
       reach,
       ownerCanUseInlineServices: false,
-      accessTokenExpiresAt: signIn.expiresAt
+      accessTokenExpiresAt: signIn.expiresAt,
+      signIn
     };
   };
 
-  const $authorizeSession = async ({ proxyId, orgId, sessionToken, accessToken }: TAuthorizeSessionDTO) => {
-    if (accessToken) return $authorizeMcpSession({ proxyId, orgId, accessToken });
+  const $authorizeSession = async ({
+    proxyId,
+    orgId,
+    sessionToken,
+    accessToken,
+    managedMcpGateway
+  }: TAuthorizeSessionDTO) => {
+    if (accessToken) return $authorizeMcpSession({ proxyId, orgId, accessToken, managedMcpGateway });
+    if (managedMcpGateway) throw new UnauthorizedError({ message: "Send an access token" });
     if (!sessionToken) throw new UnauthorizedError({ message: "Send a session token or an access token" });
 
     // The caller's own row: its type is checked before anything about the session is read.
@@ -1187,7 +1236,7 @@ export const agentVaultProxyServiceFactory = ({
     }
 
     const { reach, ownerCanUseInlineServices } = await $authorizeSessionOwner(session, orgId);
-    return { session, onPrimary, proxy, reach, ownerCanUseInlineServices, accessTokenExpiresAt: null };
+    return { session, onPrimary, proxy, reach, ownerCanUseInlineServices, accessTokenExpiresAt: null, signIn: null };
   };
 
   // What a session reaches before inline services: an MCP session every MCP service its owner reaches, read live; any
@@ -1218,20 +1267,22 @@ export const agentVaultProxyServiceFactory = ({
   };
 
   /** Resolve services and decrypt their credentials. The proxy's JWT authorizes; the session token is a selector. */
-  const resolveSession = async ({
+  const $resolveSession = async ({
     proxyId,
     orgId,
     sessionToken,
     accessToken,
+    managedMcpGateway,
     hasSessionLogKey,
     supportsResponseMasking = false
   }: TResolveSessionDTO) => {
-    const { session, onPrimary, proxy, reach, ownerCanUseInlineServices, accessTokenExpiresAt } =
+    const { session, onPrimary, proxy, reach, ownerCanUseInlineServices, accessTokenExpiresAt, signIn } =
       await $authorizeSession({
         proxyId,
         orgId,
         sessionToken,
-        accessToken
+        accessToken,
+        managedMcpGateway
       });
     // After the session check, so a refusal never tells a caller anything about a token that isn't theirs.
     await agentVaultAccessService.assertCanBroker(orgId);
@@ -1691,7 +1742,7 @@ export const agentVaultProxyServiceFactory = ({
     );
 
     const isMcpSession = session.source === AgentVaultSessionSource.App;
-    return {
+    const resolved = {
       sessionId: session.id,
       // An MCP session itself never expires; the access token the app sent does, and the proxy caches it until then.
       expiresAt: isMcpSession ? accessTokenExpiresAt : (session.expiresAt ?? null),
@@ -1727,6 +1778,33 @@ export const agentVaultProxyServiceFactory = ({
             : null
       }
     };
+    return { resolved, signIn };
+  };
+
+  const resolveSession = async (dto: TResolveSessionDTO) => (await $resolveSession(dto)).resolved;
+
+  // The managed MCP gateway's resolve, called in-process for an app's access token. It masks and seals session logs
+  // itself, so it takes masked services and needs no session key. Also returns the token's sign-in, which its auth cache
+  // keeps to re-check the blocklist on every call it answers from the cache.
+  const resolveManagedMcpSession = async ({
+    managedMcpGateway,
+    accessToken
+  }: {
+    managedMcpGateway: TAgentVaultLiveMcpGateway;
+    accessToken: string;
+  }) => {
+    const { resolved, signIn } = await $resolveSession({
+      proxyId: managedMcpGateway.id,
+      orgId: managedMcpGateway.orgId,
+      accessToken,
+      managedMcpGateway,
+      hasSessionLogKey: true,
+      supportsResponseMasking: true
+    });
+    if (!signIn) {
+      throw new UnauthorizedError({ message: "This sign-in can't be used at this MCP gateway. Sign in again." });
+    }
+    return { resolved, signIn };
   };
 
   const $findSessionOauthService = async ({
@@ -1734,17 +1812,19 @@ export const agentVaultProxyServiceFactory = ({
     orgId,
     sessionToken,
     accessToken,
+    managedMcpGateway,
     serviceId,
     hostPattern
   }: Pick<
     TRefreshCredentialDTO,
-    "proxyId" | "orgId" | "sessionToken" | "accessToken" | "serviceId" | "hostPattern"
+    "proxyId" | "orgId" | "sessionToken" | "accessToken" | "managedMcpGateway" | "serviceId" | "hostPattern"
   >) => {
     const { session, onPrimary, reach, ownerCanUseInlineServices } = await $authorizeSession({
       proxyId,
       orgId,
       sessionToken,
-      accessToken
+      accessToken,
+      managedMcpGateway
     });
     const [bundleRow] = await $findSessionServices(session, { reach, serviceId, onPrimary });
     // A session's own service, while its owner may still send them and its secrets are kept, as resolve sends it.
@@ -2083,6 +2163,7 @@ export const agentVaultProxyServiceFactory = ({
     bootstrap,
     heartbeat,
     resolveSession,
+    resolveManagedMcpSession,
     refreshCredential,
     reportMissingScopes,
     getSessionSkills,

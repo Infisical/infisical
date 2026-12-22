@@ -26,6 +26,10 @@ import {
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 import { mcpAppLabel } from "@app/helpers/agentVaultMcpApps";
+import {
+  MCP_GATEWAY_OFF_MEMBER_TEXT,
+  unavailableMcpGatewayOptionReason
+} from "@app/helpers/agentVaultMcpGateways";
 import { AgentVaultSessionScope } from "@app/hooks/api/agentVault/enums";
 import type { TAgentVaultSession } from "@app/hooks/api/agentVault/types";
 
@@ -64,9 +68,13 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
     !mcpEndpoints.isLoadFailed &&
     mcpEndpoints.endpoints.length === 0 &&
     !mcpEndpoints.canEditProxies;
+  const isManagedOff = mcpEndpoints.options.some((option) => option.blocked?.kind === "off");
+  const managedUnavailableReason = unavailableMcpGatewayOptionReason(mcpEndpoints.options);
   let emptyDescription = "Use your services from Claude, ChatGPT and other apps.";
   if (mcpEndpoints.isLoadFailed)
     emptyDescription = "Couldn't load your MCP gateways. Refresh the page to try again.";
+  else if (hasNoGateway && isManagedOff) emptyDescription = MCP_GATEWAY_OFF_MEMBER_TEXT;
+  else if (hasNoGateway && managedUnavailableReason) emptyDescription = managedUnavailableReason;
   else if (hasNoGateway) emptyDescription = "Ask a project admin to set up an MCP gateway.";
 
   const rowActions: DataTableRowActions<TAgentVaultSession> = {
@@ -135,7 +143,7 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
           <AlertDialogHeader>
             <AlertDialogTitle>{`Disconnect ${app}?`}</AlertDialogTitle>
             <AlertDialogDescription>
-              {`${app} stops using your services at the MCP gateway's next poll. You can connect it again any time.`}
+              {`${app} loses access to your services. You can connect it again any time.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

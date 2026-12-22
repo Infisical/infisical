@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
 import { AppConnectionProvider, LdapClient, LdapProvider } from "@app/domains/platform/app-connections/ce/module";
@@ -1360,5 +1361,61 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
       await expect(save()).rejects.toThrow(`ZeroSSL certificate authorities only support API enrollment, so ${method}`);
       expect(deps.pkiApplicationProfileDAL.update).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe("pkiApplicationEnrollmentService setApiEnrollment", () => {
+  const deps = {
+    pkiApplicationDAL: { findById: vi.fn() },
+    pkiApplicationProfileDAL: {
+      findOneByApplicationAndProfile: vi.fn(),
+      transaction: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => callback("tx")),
+      update: vi.fn(),
+      primaryNode: vi.fn(() => "primary")
+    },
+    apiEnrollmentConfigDAL: { create: vi.fn(), updateById: vi.fn(), findById: vi.fn() },
+    applicationPermissionService: { getApplicationPermission: vi.fn() }
+  };
+
+  const service = pkiApplicationEnrollmentServiceFactory(
+    deps as unknown as Parameters<typeof pkiApplicationEnrollmentServiceFactory>[0]
+  );
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    deps.pkiApplicationDAL.findById.mockResolvedValue({ id: APPLICATION_ID, projectId: "project-id", name: "fleet" });
+    deps.pkiApplicationProfileDAL.findOneByApplicationAndProfile.mockResolvedValue({
+      id: "junction-id",
+      apiConfigId: null
+    });
+    deps.applicationPermissionService.getApplicationPermission.mockResolvedValue(
+      Permission.fromRules({ rules: [{ action: "manage", subject: "all" }] as never })
+    );
+    deps.apiEnrollmentConfigDAL.create.mockResolvedValue({ id: "api-config-id" });
+    deps.apiEnrollmentConfigDAL.findById.mockResolvedValue({
+      id: "api-config-id",
+      autoRenew: false,
+      renewBeforeDays: null
+    });
+  });
+
+  test("reads the application, its profile attachment and the actor's application roles from the primary, so it works right after the application is created", async () => {
+    await service.setApiEnrollment({
+      applicationId: APPLICATION_ID,
+      profileId: PROFILE_ID,
+      config: { autoRenew: false },
+      ...actor
+    });
+
+    expect(deps.pkiApplicationDAL.findById).toHaveBeenCalledWith(APPLICATION_ID, "primary");
+    expect(deps.pkiApplicationProfileDAL.findOneByApplicationAndProfile).toHaveBeenCalledWith(
+      APPLICATION_ID,
+      PROFILE_ID,
+      "primary"
+    );
+    expect(deps.applicationPermissionService.getApplicationPermission).toHaveBeenCalledWith(
+      expect.objectContaining({ applicationId: APPLICATION_ID }),
+      { readFrom: ReadFrom.Primary }
+    );
   });
 });
