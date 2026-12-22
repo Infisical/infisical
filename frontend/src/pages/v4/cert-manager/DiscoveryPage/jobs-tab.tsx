@@ -23,6 +23,7 @@ import { useOrgId } from "../../access/permissions";
 import { failed } from "../../access/toast";
 import { RESTRICTED } from "../../access/ui";
 import { usePageSize } from "../../components/use-page-size";
+import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
 import { useUpgradeGate } from "../../license";
 import { orgHref, useGo } from "../../links";
@@ -73,12 +74,13 @@ export const JobsTab = ({ orgId, projectId }: { orgId: string; projectId: string
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<TPkiDiscovery>();
   const [deleting, setDeleting] = useState<TPkiDiscovery>();
-  const { data, isPending, error } = adapter.useDiscoveries({
+  const { data, isPending, error, isPlaceholderData } = adapter.useDiscoveries({
     projectId,
     offset: (page - 1) * pageSize,
     limit: pageSize,
     search: debouncedSearch || undefined
   });
+  const searchPending = useSearchPending(debouncedSearch, isPlaceholderData);
   const rows = data?.discoveries ?? [];
   const total = data?.totalCount ?? 0;
   const can = (action: ProjectPermissionPkiDiscoveryActions) =>
@@ -188,6 +190,12 @@ export const JobsTab = ({ orgId, projectId }: { orgId: string; projectId: string
           aria-label="Search discovery jobs"
           placeholder="Search by name or description"
           value={search}
+          pending={searchPending.search}
+          onClear={() => {
+            setSearch("");
+            setPage(1);
+          }}
+          clearLabel="Clear search"
           onChange={(event) => {
             setSearch(event.target.value);
             setPage(1);
@@ -207,6 +215,7 @@ export const JobsTab = ({ orgId, projectId }: { orgId: string; projectId: string
         rows={rows}
         columns={columns}
         loading={isPending && !error}
+        refreshing={searchPending.results}
         getRowId={(discovery) => discovery.id}
         rowLabel={(discovery) => discovery.name}
         isRowMuted={(discovery) => !discovery.isActive}

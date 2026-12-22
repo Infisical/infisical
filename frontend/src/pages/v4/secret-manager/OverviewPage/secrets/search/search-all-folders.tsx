@@ -958,11 +958,13 @@ export function SearchAllFoldersSheet({
 
 export function ResourceSearchInput({
   value,
+  pending,
   disabled,
   onChange,
   onSearchAllFolders
 }: {
   value: string;
+  pending?: boolean;
   disabled?: boolean;
   onChange: (value: string) => void;
   onSearchAllFolders: () => void;
@@ -985,8 +987,11 @@ export function ResourceSearchInput({
             slashShortcut
             autoComplete="off"
             value={value}
+            pending={pending}
             disabled={disabled}
             onChange={(event) => onChange(event.target.value)}
+            onClear={() => onChange("")}
+            clearLabel="Clear search"
             onFocus={() => setFocused(true)}
             onBlur={(event) => {
               if (event.relatedTarget !== option.current) setFocused(false);

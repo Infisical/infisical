@@ -1,4 +1,9 @@
-export type V4QueryResult<TData> = { data: TData | undefined; isPending: boolean; error: unknown };
+export type V4QueryResult<TData> = {
+  data: TData | undefined;
+  isPending: boolean;
+  error: unknown;
+  isPlaceholderData?: boolean;
+};
 
 /**
  * Live mode defaults skipErrorToast to true (live-query-client.ts); false restores main's toast.

@@ -63,6 +63,7 @@ import { useProjectPermission } from "../../access/permissions";
 import { AccessRestricted } from "../../access/ui";
 import { NoExpiry } from "../../components/no-expiry";
 import { usePageSize } from "../../components/use-page-size";
+import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { AgentVaultIntro } from "../intro";
@@ -646,7 +647,7 @@ const Sessions = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
     []) as AgentVaultSessionStatus[];
   const { metadataFilter, metadataFilterError } = useAppliedMetadataFilter(filters);
 
-  const { data, isPending } = agentVault.useSessions(orgId, projectId, {
+  const { data, isPending, isPlaceholderData } = agentVault.useSessions(orgId, projectId, {
     scope: canReadAnySession ? scope : AgentVaultSessionScope.Mine,
     statuses,
     search: debouncedSearch.trim() || undefined,
@@ -654,6 +655,7 @@ const Sessions = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
     limit: perPage,
     offset: (page - 1) * perPage
   });
+  const searchPending = useSearchPending(debouncedSearch, isPlaceholderData);
   const canStartSession = useCanStartSession(orgId, projectId);
 
   const sessions = data?.sessions ?? [];
@@ -710,6 +712,12 @@ const Sessions = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
               slashShortcut
               maxLength={255}
               value={search}
+              pending={searchPending.search}
+              onClear={() => {
+                setSearch("");
+                setPage(1);
+              }}
+              clearLabel="Clear search"
               onChange={(event) => {
                 setSearch(event.target.value);
                 setPage(1);
@@ -735,6 +743,7 @@ const Sessions = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
           rows={sessions}
           columns={columns}
           loading={isPending}
+          refreshing={searchPending.results}
           getRowId={(row) => row.id}
           rowLabel={(row) => {
             const app = appOf(row);
