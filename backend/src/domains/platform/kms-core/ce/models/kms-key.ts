@@ -438,11 +438,11 @@ export class KmsKey {
   }
 
   async encapsulate(
-    rootKey: RootKey
+    rootKeys: LiveRootKeys
   ): Promise<{ ciphertext: Buffer<ArrayBuffer>; sharedSecret: Buffer<ArrayBuffer>; algorithm: KemAlgorithm }> {
     if (this.disabled) throw new RuleViolationError({ message: "Key is disabled" });
     const internal = this.requireInternal(KmsKeyUsage.ENCAPSULATE_DECAPSULATE);
-    const { ciphertext, sharedSecret } = await this.openMaterial(rootKey).encapsulate();
+    const { ciphertext, sharedSecret } = await this.openMaterial(rootKeys).encapsulate();
     return {
       ciphertext,
       sharedSecret,
@@ -451,12 +451,12 @@ export class KmsKey {
   }
 
   async decapsulate(
-    rootKey: RootKey,
+    rootKeys: LiveRootKeys,
     ciphertext: Buffer
   ): Promise<{ sharedSecret: Buffer<ArrayBuffer>; algorithm: KemAlgorithm }> {
     if (this.disabled) throw new RuleViolationError({ message: "Key is disabled" });
     const internal = this.requireInternal(KmsKeyUsage.ENCAPSULATE_DECAPSULATE);
-    const sharedSecret = await this.openMaterial(rootKey).decapsulate(ciphertext);
+    const sharedSecret = await this.openMaterial(rootKeys).decapsulate(ciphertext);
     return {
       sharedSecret,
       algorithm: internal.algorithm as KemAlgorithm
@@ -464,12 +464,12 @@ export class KmsKey {
   }
 
   async wrapKey(
-    rootKey: RootKey,
+    rootKeys: LiveRootKeys,
     plaintext: Buffer
   ): Promise<{ wrappedKey: Buffer<ArrayBuffer>; algorithm: KemAlgorithm }> {
     if (this.disabled) throw new RuleViolationError({ message: "Key is disabled" });
     const internal = this.requireInternal(KmsKeyUsage.ENCAPSULATE_DECAPSULATE);
-    const wrappedKey = await this.openMaterial(rootKey).wrapKey(plaintext);
+    const wrappedKey = await this.openMaterial(rootKeys).wrapKey(plaintext);
     return {
       wrappedKey,
       algorithm: internal.algorithm as KemAlgorithm
@@ -477,12 +477,12 @@ export class KmsKey {
   }
 
   async unwrapKey(
-    rootKey: RootKey,
+    rootKeys: LiveRootKeys,
     wrappedKey: Buffer
   ): Promise<{ plaintext: Buffer<ArrayBuffer>; algorithm: KemAlgorithm }> {
     if (this.disabled) throw new RuleViolationError({ message: "Key is disabled" });
     const internal = this.requireInternal(KmsKeyUsage.ENCAPSULATE_DECAPSULATE);
-    const plaintext = await this.openMaterial(rootKey).unwrapKey(wrappedKey);
+    const plaintext = await this.openMaterial(rootKeys).unwrapKey(wrappedKey);
     return {
       plaintext,
       algorithm: internal.algorithm as KemAlgorithm

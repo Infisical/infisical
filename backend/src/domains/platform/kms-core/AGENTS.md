@@ -134,9 +134,12 @@ same name. The `kms` prefix keeps a deps list readable next to DALs and other se
   (`RootKeyReencryptionStore`); after a Redis loss nothing runs until an admin starts again. Starting queues one
   `kms-root-key-reencryption` job, keyed by the run's versions (`rootKeyReencryptionJobId`) so it is never queued
   twice. The job calls `tick` until the run is complete (`runUntilComplete`); each tick works for up to 45
-  seconds under the run lock and saves the position after every batch. A failed or blocked tick fails the attempt,
-  and nothing queues the run again once the attempts run out: no cron drives it, and `start` on an unfinished run
-  queues it again from the saved position, so never make `start` refuse a run that is still going. Never let a pod
+  seconds under the run lock and saves the position after every batch. A tick that finds the run lock held waits for
+  it first (`ROOT_KEY_REENCRYPTION_RUN_LOCK_WAIT_MS`, kept longer than the lock's TTL): a pod killed mid-tick leaves
+  the lock behind, and failing those attempts would abandon the run with no `lastError`. A failed or blocked tick
+  fails the attempt, and nothing queues the run again once the attempts run out: no cron drives it, and `start` on
+  an unfinished run queues it again from the saved position, so never make `start` refuse a run that is still going.
+  Never let a pod
   whose write key is not the run's `toVersion` touch a row: it would reseal values back to the retiring key. A table
   is complete only after a pass that found nothing on an older key; a value no root key opens is logged and left, and
   does not hold the run back.

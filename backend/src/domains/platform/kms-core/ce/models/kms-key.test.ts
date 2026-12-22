@@ -679,16 +679,16 @@ describe("KmsKey sign, verify and MAC", () => {
     const material = await KeyMaterial.generate(KmsKeyUsage.ENCAPSULATE_DECAPSULATE, KemAlgorithm.ML_KEM_768);
     const key = internalKey({ material });
 
-    expect((await key.publicKey(rootKey)).length).toBeGreaterThan(0);
+    expect((await key.publicKey(rootKeys)).length).toBeGreaterThan(0);
 
-    const { ciphertext, sharedSecret, algorithm } = await key.encapsulate(rootKey);
+    const { ciphertext, sharedSecret, algorithm } = await key.encapsulate(rootKeys);
     expect(algorithm).toBe(KemAlgorithm.ML_KEM_768);
-    const decapsulated = await key.decapsulate(rootKey, ciphertext);
+    const decapsulated = await key.decapsulate(rootKeys, ciphertext);
     expect(decapsulated.sharedSecret.equals(sharedSecret)).toBe(true);
 
     const payload = Buffer.from("data-encryption-key-material");
-    const { wrappedKey } = await key.wrapKey(rootKey, payload);
-    const unwrapped = await key.unwrapKey(rootKey, wrappedKey);
+    const { wrappedKey } = await key.wrapKey(rootKeys, payload);
+    const unwrapped = await key.unwrapKey(rootKeys, wrappedKey);
     expect(unwrapped.plaintext.equals(payload)).toBe(true);
 
     expect(() => key.assertRotatable()).toThrow("Encapsulate/decapsulate keys cannot be rotated in place");

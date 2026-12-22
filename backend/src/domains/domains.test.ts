@@ -16,15 +16,17 @@ vi.mock("./platform/kms-core/ee/external-kms-module", () => ({
     readonly externalKmsService = {};
   }
 }));
-const createKmsCore = vi.hoisted(() => vi.fn(async () => ({})));
-vi.mock("./platform/kms-core/ce/module", () => ({
+const createKmsCore = vi.hoisted(() => vi.fn(async () => ({ registerRootKeyReencryptor: vi.fn() })));
+// The other domains build their root key re-encryptors from the real RootKeyValueTable.
+vi.mock("./platform/kms-core/ce/module", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./platform/kms-core/ce/module")>()),
   KmsCoreModule: { create: createKmsCore }
 }));
 
 // Instance Config Core creates its row in the database when it is built, which this test has none of.
 vi.mock("./platform/instance-config-core/ce/module", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./platform/instance-config-core/ce/module")>()),
-  InstanceConfigCoreModule: { create: vi.fn(async () => ({})) }
+  InstanceConfigCoreModule: { create: vi.fn(async () => ({ rootKeyReencryptors: [] })) }
 }));
 
 const buildDeps = () =>

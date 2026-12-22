@@ -6,6 +6,7 @@ import {
   StateConflictError
 } from "@app/domains/lib/errors";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
+import { delay } from "@app/lib/delay";
 import { logger } from "@app/lib/logger";
 
 import { LiveRootKeys } from "../../models/live-root-keys";
@@ -29,14 +30,20 @@ import { RootKeyReencryptors } from "../root-key/root-key-reencryptors";
 export const ROOT_KEY_REENCRYPTION_BATCH_SIZE = 50;
 // Well inside the run lock's TTL, so the lock is released and taken again long before it could expire mid-run.
 export const ROOT_KEY_REENCRYPTION_TICK_BUDGET_MS = 45_000;
+// Longer than the run lock's TTL. A pod killed mid-tick leaves the lock held until then, and the stalled checker hands
+// its job to another pod well before that. Failing those attempts would use them up while no pod can work on the run,
+// and leave it stopped with no lastError for the admin to act on.
+export const ROOT_KEY_REENCRYPTION_RUN_LOCK_WAIT_MS = 3 * 60_000;
+const ROOT_KEY_REENCRYPTION_RUN_LOCK_POLL_MS = 5_000;
 
 export enum RootKeyReencryptionTick {
-  // No run is in progress: none was started, or it is complete.
   Idle = "idle",
   // The tick used its budget and the run has more to do.
   MoreWork = "more-work",
-  // This pod cannot work on the run now: it writes with another root key, or another pod holds the run.
+  // This pod writes with another root key, so it must not work on the run.
   Blocked = "blocked",
+  // Another pod holds the run lock, or one that was killed left it behind.
+  RunLockHeld = "run-lock-held",
   // A batch failed; the run records the error, and a retry continues from the last saved batch.
   Failed = "failed"
 }
@@ -79,7 +86,8 @@ export class RootKeyReencryptionService {
     private readonly stores: Pick<TKmsCoreStores, "rootKeyConfigStore">,
     private readonly store: TRootKeyReencryptionStore,
     private readonly queue: TRootKeyReencryptionQueue,
-    private readonly now: () => Date = () => new Date()
+    private readonly now: () => Date = () => new Date(),
+    private readonly wait: (ms: number) => Promise<void> = delay
   ) {}
 
   async start(): Promise<RootKeyReencryption> {
@@ -169,20 +177,33 @@ export class RootKeyReencryptionService {
   }
 
   async runUntilComplete(): Promise<void> {
-    let outcome = await this.tick();
+    let outcome = await this.tickOnceRunIsFree();
     while (outcome === RootKeyReencryptionTick.MoreWork) {
       // eslint-disable-next-line no-await-in-loop
-      outcome = await this.tick();
+      outcome = await this.tickOnceRunIsFree();
     }
     if (outcome !== RootKeyReencryptionTick.Idle) {
       throw new Error(`Root key re-encryption stopped before the run was complete [outcome=${outcome}]`);
     }
   }
 
+  // This is a slow retry mechanism, so on pod failure the next pod will slowly wait for the lock release, to pick-up the run.
+  // BullMQ default retrying is too fast, and will fail the job since a redis lock is involved here.
+  private async tickOnceRunIsFree(): Promise<RootKeyReencryptionTick> {
+    const pollBudget = Math.ceil(ROOT_KEY_REENCRYPTION_RUN_LOCK_WAIT_MS / ROOT_KEY_REENCRYPTION_RUN_LOCK_POLL_MS);
+    for (let poll = 0; ; poll += 1) {
+      // eslint-disable-next-line no-await-in-loop
+      const outcome = await this.tick();
+      if (outcome !== RootKeyReencryptionTick.RunLockHeld || poll >= pollBudget) return outcome;
+      // eslint-disable-next-line no-await-in-loop
+      await this.wait(ROOT_KEY_REENCRYPTION_RUN_LOCK_POLL_MS);
+    }
+  }
+
   // One slice of the run, so the run lock is held for the budget at most and never for the whole run.
   async tick(): Promise<RootKeyReencryptionTick> {
     const locked = await this.store.whileHoldingRunLock(() => this.workUntilDeadline());
-    return locked.held ? locked.result : RootKeyReencryptionTick.Blocked;
+    return locked.held ? locked.result : RootKeyReencryptionTick.RunLockHeld;
   }
 
   // Reads the primary: a lagging replica could miss a promotion or a retirement.

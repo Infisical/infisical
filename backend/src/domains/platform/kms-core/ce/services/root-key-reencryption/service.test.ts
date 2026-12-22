@@ -6,7 +6,10 @@ import {
 } from "@app/domains/lib/errors";
 import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-key-store";
 
-import { RootKeyReencryptionStore } from "../../data-access/root-key-reencryption-store";
+import {
+  ROOT_KEY_REENCRYPTION_RUN_LOCK_TTL_MS,
+  RootKeyReencryptionStore
+} from "../../data-access/root-key-reencryption-store";
 import { LiveRootKeys } from "../../models/live-root-keys";
 import { InternalRootKeyStatus } from "../../models/root-key-config";
 import { RootKeyRing } from "../../models/root-key-ring";
@@ -92,8 +95,17 @@ const afterRotation = async ({ rotate = true }: { rotate?: boolean } = {}) => {
     return at;
   };
   const queue = recordingQueue();
-  const reencryptionServiceOn = (keys: LiveRootKeys) =>
-    new RootKeyReencryptionService(memory.transactionRunner, reencryptors, keys, memory.stores, store, queue, now);
+  const reencryptionServiceOn = (keys: LiveRootKeys, wait?: (ms: number) => Promise<void>) =>
+    new RootKeyReencryptionService(
+      memory.transactionRunner,
+      reencryptors,
+      keys,
+      memory.stores,
+      store,
+      queue,
+      now,
+      wait
+    );
   return {
     memory,
     table,
@@ -412,7 +424,7 @@ describe("RootKeyReencryptionService.tick", () => {
     });
 
     // Assert
-    expect(outcome).toBe(RootKeyReencryptionTick.Blocked);
+    expect(outcome).toBe(RootKeyReencryptionTick.RunLockHeld);
     expect(onWriteKey(table, rootKeys)).toBe(0);
   });
 });
@@ -473,6 +485,56 @@ describe("RootKeyReencryptionService.runUntilComplete", () => {
 
     // Assert
     await expect(result).rejects.toThrow("Root key re-encryption stopped before the run was complete");
+    expect(onWriteKey(table, rootKeys)).toBe(0);
+  });
+
+  test("should wait for the run lock a killed instance left behind, then complete the run", async () => {
+    // Setup
+    const { reencryptionService, reencryptionServiceOn, store, table, rootKeys } = await afterRotation();
+    await reencryptionService.start();
+    let expireRunLock = () => {};
+    const killedInstance = store.whileHoldingRunLock(
+      () =>
+        new Promise<void>((resolve) => {
+          expireRunLock = resolve;
+        })
+    );
+    let waits = 0;
+    const takingOver = reencryptionServiceOn(rootKeys, async () => {
+      waits += 1;
+      if (waits < 3) return;
+      expireRunLock();
+      await killedInstance;
+    });
+
+    // Action
+    await takingOver.runUntilComplete();
+
+    // Assert
+    expect(waits).toBe(3);
+    expect(onWriteKey(table, rootKeys)).toBe(ROWS);
+    expect((await reencryptionService.find())?.isComplete).toBe(true);
+  });
+
+  test("should fail the attempt only after waiting longer than the run lock can be held", async () => {
+    // Setup
+    const { reencryptionService, reencryptionServiceOn, store, table, rootKeys } = await afterRotation();
+    await reencryptionService.start();
+    let waitedMs = 0;
+    const blocked = reencryptionServiceOn(rootKeys, async (ms) => {
+      waitedMs += ms;
+    });
+
+    // Action
+    let result: Promise<void> | undefined;
+    await store.whileHoldingRunLock(async () => {
+      result = blocked.runUntilComplete();
+      await result.catch(() => undefined);
+    });
+
+    // Assert
+    await expect(result).rejects.toThrow("Root key re-encryption stopped before the run was complete");
+    expect(waitedMs).toBeGreaterThan(ROOT_KEY_REENCRYPTION_RUN_LOCK_TTL_MS);
     expect(onWriteKey(table, rootKeys)).toBe(0);
   });
 });

@@ -365,42 +365,25 @@ export class KmsKeyService implements TKmsKeyService {
 
   async encapsulateWithKmsKey({ kmsId }: { kmsId: string }) {
     const key = await requireKey(this.stores.kmsKeyStore, kmsId, { readFrom: ReadFrom.Primary });
-    return () => key.encapsulate(this.rootKey);
+    return () => this.keyCipher.withRootKeyReload(() => key.encapsulate(this.rootKeys));
   }
 
   async decapsulateWithKmsKey({ kmsId }: { kmsId: string }) {
     const key = await requireKey(this.stores.kmsKeyStore, kmsId, { readFrom: ReadFrom.Primary });
-    return ({ ciphertext }: { ciphertext: Buffer }) => key.decapsulate(this.rootKey, ciphertext);
+    return ({ ciphertext }: { ciphertext: Buffer }) =>
+      this.keyCipher.withRootKeyReload(() => key.decapsulate(this.rootKeys, ciphertext));
   }
 
   async wrapKeyWithKmsKey({ kmsId }: { kmsId: string }) {
     const key = await requireKey(this.stores.kmsKeyStore, kmsId, { readFrom: ReadFrom.Primary });
-    return ({ plaintext }: { plaintext: Buffer }) => key.wrapKey(this.rootKey, plaintext);
+    return ({ plaintext }: { plaintext: Buffer }) =>
+      this.keyCipher.withRootKeyReload(() => key.wrapKey(this.rootKeys, plaintext));
   }
 
   async unwrapKeyWithKmsKey({ kmsId }: { kmsId: string }) {
     const key = await requireKey(this.stores.kmsKeyStore, kmsId, { readFrom: ReadFrom.Primary });
-    return ({ wrappedKey }: { wrappedKey: Buffer }) => key.unwrapKey(this.rootKey, wrappedKey);
-  }
-
-  async encapsulateWithKmsKey({ kmsId }: { kmsId: string }) {
-    const key = await requireKey(this.stores.kmsKeyStore, kmsId, { readFrom: ReadFrom.Primary });
-    return () => key.encapsulate(this.rootKey);
-  }
-
-  async decapsulateWithKmsKey({ kmsId }: { kmsId: string }) {
-    const key = await requireKey(this.stores.kmsKeyStore, kmsId, { readFrom: ReadFrom.Primary });
-    return ({ ciphertext }: { ciphertext: Buffer }) => key.decapsulate(this.rootKey, ciphertext);
-  }
-
-  async wrapKeyWithKmsKey({ kmsId }: { kmsId: string }) {
-    const key = await requireKey(this.stores.kmsKeyStore, kmsId, { readFrom: ReadFrom.Primary });
-    return ({ plaintext }: { plaintext: Buffer }) => key.wrapKey(this.rootKey, plaintext);
-  }
-
-  async unwrapKeyWithKmsKey({ kmsId }: { kmsId: string }) {
-    const key = await requireKey(this.stores.kmsKeyStore, kmsId, { readFrom: ReadFrom.Primary });
-    return ({ wrappedKey }: { wrappedKey: Buffer }) => key.unwrapKey(this.rootKey, wrappedKey);
+    return ({ wrappedKey }: { wrappedKey: Buffer }) =>
+      this.keyCipher.withRootKeyReload(() => key.unwrapKey(this.rootKeys, wrappedKey));
   }
 
   // Key row and material commit together. A duplicate name in a project hits the unique index: callers turn that
