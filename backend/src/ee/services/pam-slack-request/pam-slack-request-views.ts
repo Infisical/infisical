@@ -18,6 +18,7 @@ export const PAM_SLACK_INPUT_ACTION_ID = "value";
 export const PAM_SLACK_ACCOUNT_BLOCK_ID = "account";
 export const PAM_SLACK_MAX_REASON_LENGTH = 500;
 const MAX_DECISION_TEXT_LENGTH = 1000;
+const MAX_APPROVERS_TEXT_LENGTH = 1000;
 
 const DEFAULT_DURATION = "1h";
 const DURATION_PRESETS: { value: string; label: string; seconds: number }[] = [
@@ -64,6 +65,17 @@ const truncate = (text: string, max: number) => (text.length > max ? `${text.sli
 // Slack renders these characters as markup in mrkdwn text.
 export const escapeSlack = (text: string) =>
   text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+
+const escapeWithin = (text: string, max: number) => {
+  if (escapeSlack(text).length <= max) return escapeSlack(text);
+  let escaped = "";
+  for (const char of text) {
+    const next = escaped + escapeSlack(char);
+    if (next.length >= max) break;
+    escaped = next;
+  }
+  return `${escaped}…`;
+};
 
 export const accountPath = (account: { folderName: string | null; name: string }) =>
   account.folderName ? `${account.folderName}/${account.name}` : account.name;
@@ -229,7 +241,11 @@ export const accountDetailsModal = ({
       }
     }
   );
-  if (approvers) blocks.push({ type: "context", elements: [markdown(`Approvers: ${escapeSlack(approvers)}`)] });
+  if (approvers)
+    blocks.push({
+      type: "context",
+      elements: [markdown(`Approvers: ${escapeWithin(approvers, MAX_APPROVERS_TEXT_LENGTH)}`)]
+    });
 
   return { ...baseModal(state), submit: plain("Request"), blocks };
 };
@@ -255,17 +271,6 @@ export type TPamSlackCard = {
   breakGlass?: boolean;
   grantExpiresAt?: Date | null;
   requireReason?: boolean;
-};
-
-const escapeWithin = (text: string, max: number) => {
-  if (escapeSlack(text).length <= max) return escapeSlack(text);
-  let escaped = "";
-  for (const char of text) {
-    const next = escaped + escapeSlack(char);
-    if (next.length >= max) break;
-    escaped = next;
-  }
-  return `${escaped}…`;
 };
 
 const decisionText = (verb: string, card: TPamSlackCard) => {

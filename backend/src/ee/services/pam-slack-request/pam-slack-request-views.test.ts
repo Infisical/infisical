@@ -110,6 +110,11 @@ describe("accountDetailsModal", () => {
     expect(blockText(view)).toContain('"hint":{"type":"plain_text","text":"You can request up to 4 hours."');
   });
 
+  test("long approver names full of escaped characters still fit Slack", () => {
+    const view = accountDetailsModal({ state, account: account(), links, approvers: "&".repeat(700) });
+    expect(blockText(view).split("&amp;")).toHaveLength(200);
+  });
+
   test("has no duration hint without a maximum", () => {
     const view = accountDetailsModal({ state, account: account(), links, approvers: null });
     expect(blockText(view)).not.toContain("You can request up to");
