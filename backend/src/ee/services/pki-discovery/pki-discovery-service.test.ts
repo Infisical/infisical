@@ -3,6 +3,7 @@ import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/erro
 import { AWSRegion } from "@app/domains/platform/app-connections/ce/module";
 import { ConflictError } from "@app/lib/errors";
 
+import { isScanInFlight } from "./pki-discovery-scan-run-fns";
 import { DiscoveryTargetConfigInputSchema } from "./pki-discovery-schemas";
 import { pkiDiscoveryServiceFactory } from "./pki-discovery-service";
 import {
@@ -419,17 +420,23 @@ describe("triggerScan", () => {
       updatedAt: new Date(),
       ...state
     });
-    let primaryReads = 0;
+    let claimTried = false;
     const queuePkiDiscoveryScan = vi.fn();
     const service = pkiDiscoveryServiceFactory({
       pkiDiscoveryConfigDAL: {
         findById: vi.fn(async (_id: string, tx?: unknown) => {
           if (tx !== PRIMARY) return row(replica);
-          primaryReads += 1;
-          return row(primaryReads === 1 ? primary : afterLostClaim);
+          return row(primary);
+        }),
+        findInFlightScans: vi.fn(async (_projectId: string, tx: unknown) => {
+          const current = claimTried ? afterLostClaim : primary;
+          return [row(tx === PRIMARY ? current : replica)].filter(isScanInFlight);
         }),
         primaryNode: vi.fn(() => PRIMARY),
-        claimScanSlot: vi.fn(async () => (claimed ? new Date() : null)),
+        claimScanSlot: vi.fn(async () => {
+          claimTried = true;
+          return claimed ? new Date() : null;
+        }),
         findScanTimes: vi.fn(async (_ids: string[], tx: unknown) => {
           const lastScannedAt = row(tx === PRIMARY ? primary : replica).lastScannedAt ?? null;
           return new Map([["job-1", { lastCompletedAt: lastScannedAt, lastFullScanAt: lastScannedAt }]]);
@@ -718,7 +725,6 @@ describe("the job list and job page while the replica is behind the primary", ()
     const findInFlightScans = vi.fn(async (_projectId: string, node: unknown) =>
       jobsAt(node)
         .filter(({ lastScanStatus }) => lastScanStatus === Pending || lastScanStatus === Running)
-        .map(({ id, lastScanStatus }) => ({ id, lastScanStatus }))
     );
     const service = pkiDiscoveryServiceFactory({
       pkiDiscoveryConfigDAL: {

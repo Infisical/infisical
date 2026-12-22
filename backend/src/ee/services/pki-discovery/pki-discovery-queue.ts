@@ -105,9 +105,11 @@ export const runDiscoveryScan = async (
   }
 };
 
-// The claim names its queue job, so hasQueuedScan can tell a claim nothing will run.
+// Every release starts a scan's queue job ID with this: alone for a scheduled scan, or followed by a time. This release
+// uses the claim's, the previous one the time it added the job, which nothing records.
+const scanJobIdPrefix = (discoveryId: string) => `pki-discovery-scan-${discoveryId}`;
 const claimedScanJobId = (discoveryId: string, claimedAt: Date) =>
-  `pki-discovery-scan-${discoveryId}-${claimedAt.getTime()}`;
+  `${scanJobIdPrefix(discoveryId)}-${claimedAt.getTime()}`;
 
 const SCAN_WORKER_CONCURRENCY = 3;
 const RESCAN_WORKER_CONCURRENCY = 3;
@@ -179,7 +181,7 @@ export const pkiDiscoveryQueueFactory = ({
                 QueueName.PkiDiscoveryScan,
                 QueueJobs.PkiDiscoveryRunScan,
                 { discoveryId: config.id, claimedAt: null },
-                { jobId: `pki-discovery-scan-${config.id}` }
+                { jobId: scanJobIdPrefix(config.id) }
               );
             }
           }
@@ -244,8 +246,13 @@ export const pkiDiscoveryQueueFactory = ({
     );
   };
 
-  const hasQueuedScan = async (discoveryId: string, claimedAt: Date) =>
-    Boolean(await queueService.getJob(QueueName.PkiDiscoveryScan, claimedScanJobId(discoveryId, claimedAt)));
+  // Whether any queue job could still run the job's claim. The exact ID answers for almost every claim; only a claim without
+  // that job reads the queue's IDs, to find one the previous release added. Throws when the queue can't be read.
+  const hasQueuedScan = async (discoveryId: string, claimedAt: Date) => {
+    if (await queueService.getJob(QueueName.PkiDiscoveryScan, claimedScanJobId(discoveryId, claimedAt))) return true;
+    const jobIds = await queueService.getUnfinishedJobIds(QueueName.PkiDiscoveryScan);
+    return jobIds.some((jobId) => jobId.startsWith(scanJobIdPrefix(discoveryId)));
+  };
 
   return {
     startPkiDiscoveryScanQueue,

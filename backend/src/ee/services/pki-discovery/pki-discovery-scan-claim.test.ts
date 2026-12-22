@@ -1,6 +1,7 @@
 import { QueueJobs, QueueName } from "@app/queue/queue-service";
 
 import { pkiDiscoveryQueueFactory } from "./pki-discovery-queue";
+import { isScanInFlight } from "./pki-discovery-scan-run-fns";
 import { pkiDiscoveryServiceFactory } from "./pki-discovery-service";
 import { PkiDiscoveryScanStatus, PkiDiscoveryType, TTriggerPkiDiscoveryScanDTO } from "./pki-discovery-types";
 
@@ -54,6 +55,7 @@ const world = (initial: {
     primaryNode: vi.fn(() => "primary"),
     findDueForScan: vi.fn(async () => [{ ...row }]),
     findScanTimes: vi.fn(async () => new Map()),
+    findInFlightScans: vi.fn(async () => [{ ...row }].filter(isScanInFlight)),
     claimScanSlot: vi.fn(async () => claim()),
     releaseScanClaim: vi.fn(async (_id: string, claimedAt: Date, previous: typeof row) => {
       if (row.lastScanStatus === PkiDiscoveryScanStatus.Pending && row.lastScanQueuedAt === claimedAt)
@@ -186,7 +188,8 @@ describe("scan claims shared by Run scan and the scheduler", () => {
         rows.some((o) => o.id !== id && o.projectId === projectId && !idle(o)) ? null : claimOwn(id)
       ),
       releaseScanClaim: vi.fn(),
-      findScanTimes: vi.fn(async () => new Map())
+      findScanTimes: vi.fn(async () => new Map()),
+      findInFlightScans: vi.fn(async () => rows.filter((r) => !idle(r)))
     };
     const add = async (_name: QueueName, jobName: QueueJobs, data: { discoveryId: string }) => {
       if (jobName === QueueJobs.PkiDiscoveryRunScan) queued.push(data.discoveryId);

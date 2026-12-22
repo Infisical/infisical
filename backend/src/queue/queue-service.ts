@@ -782,6 +782,9 @@ export type TQueueServiceFactory = {
     name: T,
     jobId: string
   ) => Promise<Job<TQueueJobTypes[T]["payload"], void, string> | undefined>;
+  // The IDs of every job that is waiting, delayed or being worked on, read in one step so a job moving between states isn't
+  // missed. Throws when this process has no such queue, so an empty list always means there are none.
+  getUnfinishedJobIds: (name: QueueName) => Promise<string[]>;
 };
 
 export const queueServiceFactory = (redisCfg: TRedisConfigKeys): TQueueServiceFactory => {
@@ -1196,6 +1199,13 @@ export const queueServiceFactory = (redisCfg: TRedisConfigKeys): TQueueServiceFa
     return job ?? undefined;
   };
 
+  const getUnfinishedJobIds: TQueueServiceFactory["getUnfinishedJobIds"] = async (name) => {
+    const q = queueContainer[name];
+    if (!q) throw new Error(`Queue '${name}' not initialized`);
+
+    return q.getRanges(["waiting", "paused", "prioritized", "delayed", "waiting-children", "active"], 0, -1);
+  };
+
   return {
     start,
     listen,
@@ -1212,6 +1222,7 @@ export const queueServiceFactory = (redisCfg: TRedisConfigKeys): TQueueServiceFa
     upsertJobScheduler,
     removeJobScheduler,
     getJobSchedulers,
-    getJob
+    getJob,
+    getUnfinishedJobIds
   };
 };

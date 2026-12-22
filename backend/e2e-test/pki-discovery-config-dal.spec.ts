@@ -335,19 +335,38 @@ describe("pki discovery manual scan slot (postgres)", { timeout: 60_000 }, () =>
     }
   });
 
-  test("the job's own abandoned claim can be claimed over only while it is still the job's claim", async () => {
+  test("an abandoned claim refuses neither its own job nor another, until something writes to the job", async () => {
     const tx = await testDb.transaction();
     try {
       await tx(TableName.PkiDiscoveryConfig)
         .where({ projectId: seedData1.project.id })
         .update({ lastScanStatus: PkiDiscoveryScanStatus.Completed });
-      const abandonedClaimAt = hoursAgo(1);
-      const id = await seedJob(tx, "abandoned", PkiDiscoveryScanStatus.Pending, { lastScanQueuedAt: abandonedClaimAt });
-      const claim = (options: object) => dal.claimScanSlot(id, seedData1.project.id, { ...options, tx });
+      const claimedAt = hoursAgo(1);
+      const state = { lastScanQueuedAt: claimedAt, updatedAt: claimedAt };
+      const id = await seedJob(tx, "abandoned", PkiDiscoveryScanStatus.Pending, state);
+      const other = await seedJob(tx, "beside-abandoned", null);
+      const proof = { discoveryId: id, claimedAt, unchangedSince: new Date(Date.now() - 60_000) };
+      const claim = (jobId: string, abandonedClaims = [proof]) =>
+        dal.claimScanSlot(jobId, seedData1.project.id, { abandonedClaims, tx });
+      const claimAndUndo = async (jobId: string) => {
+        const savepoint = await tx.transaction();
+        const claimed = await dal.claimScanSlot(jobId, seedData1.project.id, {
+          abandonedClaims: [proof],
+          tx: savepoint
+        });
+        await savepoint.rollback();
+        return claimed;
+      };
 
-      expect(await claim({})).toBeNull();
-      expect(await claim({ abandonedClaimAt })).toBeInstanceOf(Date);
-      expect(await claim({ abandonedClaimAt })).toBeNull();
+      expect(await claim(id, [])).toBeNull();
+      expect(await claim(other, [])).toBeNull();
+      expect(await claimAndUndo(id)).toBeInstanceOf(Date);
+      expect(await claimAndUndo(other)).toBeInstanceOf(Date);
+
+      // How the previous release claims: the status alone, so only the updatedAt trigger shows it.
+      await tx(TableName.PkiDiscoveryConfig).where({ id }).update({ lastScanStatus: PkiDiscoveryScanStatus.Pending });
+      expect(await claim(id)).toBeNull();
+      expect(await claim(other)).toBeNull();
     } finally {
       await tx.rollback();
     }
@@ -388,7 +407,6 @@ describe("pki discovery manual scan slot (postgres)", { timeout: 60_000 }, () =>
   ])("two claims at once on %s let exactly one scan run", async (_case, lastScanStatus, sameJob) => {
     const isTakeover = lastScanStatus === PkiDiscoveryScanStatus.Pending;
     const queuedAt = hoursAgo(isTakeover ? 1 : 21);
-    const options = isTakeover ? { abandonedClaimAt: queuedAt } : {};
     const suffix = Date.now().toString(36);
     const [project] = await testDb(TableName.Project)
       .insert({
@@ -408,11 +426,14 @@ describe("pki discovery manual scan slot (postgres)", { timeout: 60_000 }, () =>
             discoveryType: PkiDiscoveryType.Network,
             targetConfig: JSON.stringify({ domains: ["example.com"], ports: "443" }),
             lastScanStatus,
-            lastScanQueuedAt: queuedAt
+            lastScanQueuedAt: queuedAt,
+            updatedAt: queuedAt
           }))
         )
         .returning("id");
       const [a, b] = (jobs as { id: string }[]).map(({ id }) => id);
+      const proof = { discoveryId: a, claimedAt: queuedAt, unchangedSince: new Date(Date.now() - 60_000) };
+      const options = isTakeover ? { abandonedClaims: [proof] } : {};
 
       const claims = await Promise.all([
         dal.claimScanSlot(a, projectId, options),

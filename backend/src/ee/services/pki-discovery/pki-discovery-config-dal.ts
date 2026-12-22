@@ -22,6 +22,10 @@ const SCAN_QUEUED_AT = `COALESCE("lastScanQueuedAt", "updatedAt")`;
 // When a job's scans last completed. lastFullScanAt is only set by a scan that could still make a manual scan wait.
 export type TScanTimes = { lastCompletedAt: Date | null; lastFullScanAt: Date | null };
 
+// A Pending claim no queue job is left to run. unchangedSince is when the job must have last been written for that still to
+// hold: the previous release claims without touching lastScanQueuedAt, but every write moves updatedAt.
+export type TAbandonedClaim = { discoveryId: string; claimedAt: Date; unchangedSince: Date };
+
 export type TPkiDiscoveryConfigDALFactory = ReturnType<typeof pkiDiscoveryConfigDALFactory>;
 
 export const pkiDiscoveryConfigDALFactory = (db: TDbClient) => {
@@ -169,7 +173,7 @@ export const pkiDiscoveryConfigDALFactory = (db: TDbClient) => {
     }
   };
 
-  // The jobs whose scan makes claimScanSlot refuse another one in the project. `primary` is required because a replica
+  // The jobs whose scan makes claimScanSlot refuse another one in the project, unless it is an abandoned claim. `primary` is required because a replica
   // that is behind would miss a claim.
   const findInFlightScans = async (projectId: string, primary: Knex) => {
     try {
@@ -177,7 +181,7 @@ export const pkiDiscoveryConfigDALFactory = (db: TDbClient) => {
         .where({ projectId })
         .whereIn("lastScanStatus", IN_FLIGHT_SCAN_STATUSES)
         .whereRaw(`${SCAN_QUEUED_AT} > ?`, [lostScanCutoff()])
-        .select<{ id: string; lastScanStatus: string }[]>("id", "lastScanStatus");
+        .select<(TScanState & { id: string })[]>("id", "lastScanStatus", "lastScanQueuedAt", "updatedAt");
       return rows;
     } catch (error) {
       throw new DatabaseError({ error, name: "Find PKI discovery scans in flight" });
@@ -187,12 +191,12 @@ export const pkiDiscoveryConfigDALFactory = (db: TDbClient) => {
   // Returns the lastScanQueuedAt it wrote, which tells this claim from any other of the job, or null when refused. Take it
   // from here, never from a database default: Postgres keeps microseconds that a Date drops, and the two would not match.
   //
-  // abandonedClaimAt is this job's own Pending claim whose queue job is gone. It may be claimed over only while it is still
-  // the job's claim, so of two takeovers the second finds the first one's claim and is refused.
+  // An abandoned claim refuses nobody, neither its own job nor the others. That is checked again here, so once anything
+  // has written to the job since (a second takeover, or a claim by the previous release) it refuses like any other.
   const claimScanSlot = async (
     discoveryId: string,
     projectId: string,
-    { abandonedClaimAt, tx }: { abandonedClaimAt?: Date | null; tx?: Knex } = {}
+    { abandonedClaims = [], tx }: { abandonedClaims?: TAbandonedClaim[]; tx?: Knex } = {}
   ): Promise<Date | null> => {
     // The NOT EXISTS check on the other jobs can't see a claim another transaction hasn't committed, so claims in a
     // project take its lock first; the update below then starts after any earlier claim committed and sees it.
@@ -200,16 +204,29 @@ export const pkiDiscoveryConfigDALFactory = (db: TDbClient) => {
       await trx.raw("SELECT pg_advisory_xact_lock(?)", [PgSqlLock.PkiDiscoveryScanClaim(projectId)]);
       const cutoff = lostScanCutoff();
       const claimedAt = new Date();
+      const isAbandoned = (qb: Knex.QueryBuilder) => {
+        // Matches nothing by itself, so an empty list excuses no job.
+        void qb.whereRaw("1 = 0");
+        abandonedClaims.forEach((abandoned) => {
+          void qb.orWhere((claimQb) => {
+            void claimQb
+              .where({
+                id: abandoned.discoveryId,
+                lastScanStatus: PkiDiscoveryScanStatus.Pending,
+                lastScanQueuedAt: abandoned.claimedAt
+              })
+              .where("updatedAt", "<=", abandoned.unchangedSince);
+          });
+        });
+      };
       const result = await trx(TableName.PkiDiscoveryConfig)
         .where({ id: discoveryId })
         .where((qb) => {
           void qb
             .whereNull("lastScanStatus")
             .orWhereNotIn("lastScanStatus", IN_FLIGHT_SCAN_STATUSES)
-            .orWhereRaw(`${SCAN_QUEUED_AT} <= ?`, [cutoff]);
-          if (abandonedClaimAt) {
-            void qb.orWhere({ lastScanStatus: PkiDiscoveryScanStatus.Pending, lastScanQueuedAt: abandonedClaimAt });
-          }
+            .orWhereRaw(`${SCAN_QUEUED_AT} <= ?`, [cutoff])
+            .orWhere(isAbandoned);
         })
         .whereNotExists(
           trx(TableName.PkiDiscoveryConfig)
@@ -218,6 +235,7 @@ export const pkiDiscoveryConfigDALFactory = (db: TDbClient) => {
             .whereIn("lastScanStatus", IN_FLIGHT_SCAN_STATUSES)
             .whereRaw(`${SCAN_QUEUED_AT} > ?`, [cutoff])
             .whereNot({ id: discoveryId })
+            .whereNot(isAbandoned)
         )
         .update({ lastScanStatus: PkiDiscoveryScanStatus.Pending, lastScanQueuedAt: claimedAt })
         .returning("id");

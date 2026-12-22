@@ -195,6 +195,7 @@ describe("the job's scan state belongs to the run named in lastScanJobId", () =>
   const openSqlite = async () => {
     const sqlite = new DatabaseSync(":memory:");
     sqlite.function("pg_advisory_xact_lock", { varargs: true }, () => null);
+    sqlite.function("clock_now", {}, () => Date.now());
     return {
       prepare: (sql: string) => {
         const statement = sqlite.prepare(sql);
@@ -241,6 +242,9 @@ describe("the job's scan state belongs to the run named in lastScanJobId", () =>
       "completedAt" INTEGER, "status" TEXT, "errorMessage" TEXT, "scannedTargets" TEXT, "targetsScannedCount" INTEGER,
       "certificatesFoundCount" INTEGER, "installationsFoundCount" INTEGER, "installationsRemovedCount" INTEGER,
       "targetsFailedCount" INTEGER DEFAULT 0, "createdAt" INTEGER DEFAULT (unixepoch() * 1000))`);
+    // Postgres's trigger, which moves updatedAt on every write, whichever release makes it.
+    await db.raw(`CREATE TRIGGER touch AFTER UPDATE ON ${TableName.PkiDiscoveryConfig} BEGIN
+      UPDATE ${TableName.PkiDiscoveryConfig} SET "updatedAt" = clock_now() WHERE id = NEW.id; END`);
     await db.raw(`CREATE TABLE ${TableName.PkiDiscoveryInstallation} ("id" TEXT, "discoveryId" TEXT)`);
     const client = Object.assign(db, { primaryNode: () => db, replicaNode: () => db }) as unknown as TDbClient;
     const dal = pkiDiscoveryConfigDALFactory(client);
@@ -504,6 +508,7 @@ describe("the job's scan state belongs to the run named in lastScanJobId", () =>
     const dal = withFaults(world.dal, faults);
     const waiting: TQueuedJob[] = [];
     const queueJobs = new Map<string, TQueuedJob>();
+    const queueUnreadable = { current: false };
     let addResult: Promise<void> = Promise.resolve();
     const start = vi.fn<(name: QueueName, handler: (job: TQueuedJob) => Promise<void>) => void>();
     const { startPkiDiscoveryScanQueue, queuePkiDiscoveryScan, hasQueuedScan } = pkiDiscoveryQueueFactory({
@@ -531,7 +536,11 @@ describe("the job's scan state belongs to the run named in lastScanJobId", () =>
           await addResult;
           queueJobs.set(jobId, added);
         },
-        getJob: async (_queue: QueueName, jobId: string) => queueJobs.get(jobId)
+        getJob: async (_queue: QueueName, jobId: string) => queueJobs.get(jobId),
+        getUnfinishedJobIds: async () => {
+          if (queueUnreadable.current) throw new Error("Redis connection lost");
+          return [...queueJobs.keys()];
+        }
       },
       cronJob: { register: vi.fn() }
     } as unknown as Parameters<typeof pkiDiscoveryQueueFactory>[0]);
@@ -555,6 +564,8 @@ describe("the job's scan state belongs to the run named in lastScanJobId", () =>
       ...world,
       service,
       actor,
+      queueJobs,
+      queueUnreadable,
       lastQueued,
       addsSettleWith: (result: Promise<void>) => {
         addResult = result;
@@ -791,12 +802,120 @@ describe("the job's scan state belongs to the run named in lastScanJobId", () =>
       await expect(w.click()).rejects.toThrow(IN_PROGRESS);
     });
 
-    test("is refused for a claim of the previous release, whose queue job can't be looked up", async () => {
+    type TWorld = Awaited<ReturnType<typeof queued>>;
+    const scanState = (w: TWorld) =>
+      w.service.getScanState({ projectId: "project-1", actor: w.actor } as Parameters<typeof w.service.getScanState>[0]);
+    // What origin/main's claimScanSlot and queuePkiDiscoveryScan write: the status alone, and a job ID with the time the
+    // job was added.
+    const previousReleaseClaims = (w: TWorld) =>
+      w.db.table(TableName.PkiDiscoveryConfig).where({ id: "job-1" }).update({ lastScanStatus: Pending });
+    const previousReleaseQueues = (w: TWorld) =>
+      w.queueJobs.set(`pki-discovery-scan-job-1-${Date.now()}`, {
+        name: QueueJobs.PkiDiscoveryRunScan,
+        data: { discoveryId: "job-1" }
+      });
+    // A job this release scanned, so lastScanQueuedAt still holds that scan's time when the previous release claims it.
+    const scannedByThisRelease = async () => {
       const w = await queued(PkiDiscoveryType.LinuxServer);
-      await w.dal.updateById("job-1", { lastScanStatus: Pending });
+      await w.work(await w.click());
+      minutesPass(30);
+      return w;
+    };
+
+    test("is refused for a scan the previous release queued, however long it waits", async () => {
+      const w = await scannedByThisRelease();
+      await previousReleaseClaims(w);
+      previousReleaseQueues(w);
+      minutesPass(120);
+
+      expect(await getJob(w)).toMatchObject({ scanInFlight: true, lastScanStatus: Pending });
+      await expect(w.click()).rejects.toThrow(IN_PROGRESS);
+    });
+
+    test("is refused while the previous release is between its claim and its queue add", async () => {
+      const w = await scannedByThisRelease();
+      await previousReleaseClaims(w);
+
+      await expect(w.click()).rejects.toThrow(IN_PROGRESS);
+    });
+
+    test("is refused when the previous release claims the job again after the queue was read", async () => {
+      const w = await abandoned();
+      minutesPass(2);
+      const { lastScanQueuedAt } = (await w.job()) as TPkiDiscoveryConfigs;
+      const proof = {
+        discoveryId: "job-1",
+        claimedAt: lastScanQueuedAt as Date,
+        unchangedSince: new Date(Date.now() - 60_000)
+      };
+      await previousReleaseClaims(w);
+
+      expect(await w.dal.claimScanSlot("job-1", "project-1", { abandonedClaims: [proof] })).toBeNull();
+    });
+
+    test("is refused while a scheduled scan of the job waits for a worker", async () => {
+      const w = await abandoned();
+      minutesPass(2);
+      w.queueJobs.set("pki-discovery-scan-job-1", { name: QueueJobs.PkiDiscoveryRunScan });
+
+      await expect(w.click()).rejects.toThrow(IN_PROGRESS);
+    });
+
+    test("is refused when the queue can't be read", async () => {
+      const w = await abandoned();
+      minutesPass(2);
+      w.queueUnreadable.current = true;
+
+      await expect(w.click()).rejects.toThrow(IN_PROGRESS);
+    });
+
+    test("is refused for a claim that never had a time, on a job only the previous release scanned", async () => {
+      const w = await queued(PkiDiscoveryType.LinuxServer);
+      await previousReleaseClaims(w);
       minutesPass(120);
 
       await expect(w.click()).rejects.toThrow(IN_PROGRESS);
+    });
+
+    test("scan-state, the other job's response and its Run scan agree once a claim is abandoned", async () => {
+      const w = await abandoned();
+      await w.seed("job-2", {
+        discoveryType: PkiDiscoveryType.LinuxServer,
+        targetConfig: JSON.stringify({ connectionIds: [] })
+      });
+      const query = { discoveryId: "job-2", actor: w.actor };
+      const other = () => w.service.getDiscovery(query as Parameters<typeof w.service.getDiscovery>[0]);
+
+      expect(await scanState(w)).toEqual({ inFlightDiscoveryIds: ["job-1"], runningDiscoveryIds: [] });
+      expect((await other()).otherScanInFlight).toBe(true);
+      await expect(w.service.triggerScan(query)).rejects.toThrow(
+        "Another discovery job is running or waiting to start a scan."
+      );
+      minutesPass(2);
+
+      expect(await scanState(w)).toEqual({ inFlightDiscoveryIds: [], runningDiscoveryIds: [] });
+      expect((await other()).otherScanInFlight).toBe(false);
+      await expect(w.service.triggerScan(query)).resolves.toBeDefined();
+    });
+
+    test("a poll of scan-state looks a queue job up only for a claim old enough to be abandoned", async () => {
+      const w = await queued(PkiDiscoveryType.LinuxServer);
+      await w.click();
+      const lookUp = vi.spyOn(w.queueJobs, "get");
+      const listAll = vi.spyOn(w.queueJobs, "keys");
+
+      await scanState(w);
+      expect(lookUp).not.toHaveBeenCalled();
+
+      minutesPass(5);
+      await scanState(w);
+      expect(lookUp).toHaveBeenCalledTimes(1);
+
+      await w.start(new Date());
+      minutesPass(5);
+      await scanState(w);
+      expect(lookUp).toHaveBeenCalledTimes(1);
+      expect(listAll).not.toHaveBeenCalled();
     });
 
     test("is refused while another job in the project scans, and names that as the reason", async () => {
@@ -817,6 +936,7 @@ describe("the job's scan state belongs to the run named in lastScanJobId", () =>
       w.addsSettleWith(refused);
       await expect(w.click()).rejects.toThrow("Redis connection lost");
       w.addsSettleWith(Promise.resolve());
+      minutesPass(2);
 
       await expect(w.click()).resolves.toBeDefined();
     });
