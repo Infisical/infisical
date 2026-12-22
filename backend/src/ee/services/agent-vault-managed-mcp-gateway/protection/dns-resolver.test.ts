@@ -9,9 +9,15 @@ const answers = vi.hoisted(() => ({
 vi.mock("node:dns/promises", () => ({
   default: {
     Resolver: class {
-      resolve4 = (hostname: string) => answers.v4(hostname);
+      answers = answers;
 
-      resolve6 = (hostname: string) => answers.v6(hostname);
+      resolve4(hostname: string) {
+        return this.answers.v4(hostname);
+      }
+
+      resolve6(hostname: string) {
+        return this.answers.v6(hostname);
+      }
     }
   }
 }));
@@ -21,7 +27,10 @@ const afterMs = <T>(ms: number, value: T) =>
   new Promise<T>((resolve) => {
     setTimeout(() => resolve(value), ms);
   });
-const never = () => new Promise<string[]>(() => undefined);
+const never = () =>
+  new Promise<string[]>(() => {
+    // A name server that never answers.
+  });
 
 beforeEach(() => {
   answers.v4 = async () => ["93.184.216.34"];
@@ -57,7 +66,9 @@ describe("the managed MCP gateway's DNS lookups", () => {
     answers.v4 = never;
     const dns = mcpDnsResolverFactory({ enforce: true });
     const stuck = Array.from({ length: 16 }, (_, i) => dns.resolverFor("org-1")(`slow${i}.example.com`));
-    stuck.forEach((lookup) => lookup.catch(() => undefined));
+    stuck.forEach((lookup) => {
+      lookup.catch(() => undefined);
+    });
     await expect(dns.resolverFor("org-1")("one-more.example.com")).rejects.toThrow("Too many DNS lookups");
 
     answers.v4 = async () => ["93.184.216.34"];

@@ -3,7 +3,7 @@ import http from "node:http";
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import { McpResponse } from "./mcp-request";
+import { hasRoomForReply, McpResponse } from "./mcp-request";
 import { MCP_LIMITS } from "./protection";
 
 // A response whose bytes stay unsent until the test says the app took them.
@@ -69,11 +69,17 @@ describe("a reply the app hasn't read yet", () => {
   test("fills the pod's budget, which frees again once it has gone", () => {
     limits.podUnsentReplyBytes = 100;
     const held = respond("x".repeat(80));
-    const probe = new McpResponse(new UnreadResponse() as unknown as http.ServerResponse);
-    expect(probe.hasRoomFor("x".repeat(30))).toBe(false);
-    expect(probe.hasRoomFor("x".repeat(20))).toBe(true);
+    expect(hasRoomForReply(30)).toBe(false);
+    expect(hasRoomForReply(20)).toBe(true);
     held.raw.taken();
-    expect(probe.hasRoomFor("x".repeat(30))).toBe(true);
+    expect(hasRoomForReply(30)).toBe(true);
+  });
+
+  test("counts its UTF-8 bytes, not its characters", () => {
+    limits.podUnsentReplyBytes = 100;
+    respond("界".repeat(30));
+    expect(hasRoomForReply(11)).toBe(false);
+    expect(hasRoomForReply(10)).toBe(true);
   });
 
   test("loses its connection when it is still unsent after the write timeout", async () => {

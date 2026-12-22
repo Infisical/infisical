@@ -128,9 +128,7 @@ export const mcpCallSlotsFactory = (keyStore: TSlotKeyStore, { enforce }: { enfo
     claimListing: async (rootOrgId: string, sessionId: string) => {
       const org = await claimOrg(rootOrgId);
       if (org === "full") return "org-full" as const;
-      const signIn = await claim([
-        { key: mcpSlotKeys.signInListing(sessionId), limit: MCP_LIMITS.signInListingSlots }
-      ]);
+      const signIn = await claim([{ key: mcpSlotKeys.signInListing(sessionId), limit: MCP_LIMITS.signInListingSlots }]);
       if (signIn === "full") {
         org.release();
         return "sign-in-full" as const;

@@ -28,6 +28,7 @@ export const usableServiceName = (name: string) =>
   name !== "" && !name.includes(MCP_TOOL_SEPARATOR) && !name.endsWith("_") && MCP_PREFIXED_TOOL_PATTERN.test(name);
 
 const rawJson = (JSON as unknown as { rawJSON?: (text: string) => unknown }).rawJSON;
+const isRawJson = (JSON as unknown as { isRawJSON?: (value: unknown) => boolean }).isRawJSON;
 
 // Numbers keep the text they came with, so a schema rewritten here reaches the app with the same values.
 const parsePreservingNumbers = (raw: string): unknown =>
@@ -120,7 +121,8 @@ const collectMcpHeaders = (
 
 const stripMcpHeaders = (node: TSchemaNode): TSchemaNode => {
   if (Array.isArray(node)) return node.map(stripMcpHeaders);
-  if (!isPlainObject(node)) return node;
+  // A number kept as its source text is an object too, and rebuilding it would send {"rawJSON":"1"} to the app.
+  if (!isPlainObject(node) || isRawJson?.(node)) return node;
   return Object.fromEntries(
     Object.entries(node)
       .filter(([key]) => key !== "x-mcp-header")

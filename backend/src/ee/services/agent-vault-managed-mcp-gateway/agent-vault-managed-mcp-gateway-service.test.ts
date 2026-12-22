@@ -16,7 +16,7 @@ import {
 } from "../agent-vault/agent-vault-enums";
 import { agentVaultManagedMcpGatewayServiceFactory } from "./agent-vault-managed-mcp-gateway-service";
 import { managedMcpAuthCacheKey } from "./auth-cache";
-import { mcpMaskingBudgetFactory, mcpMaskingBudgetKey } from "./protection";
+import { MCP_LIMITS, mcpMaskingBudgetFactory, mcpMaskingBudgetKey } from "./protection";
 
 const config = vi.hoisted(() => ({
   SITE_URL: "https://app.example.com",
@@ -833,13 +833,32 @@ describe("tenant fairness limits", () => {
 });
 
 describe("a reply the app doesn't read", () => {
-  // Stays unsent after it is written, as a reply does while the app isn't reading its connection.
-  class UnreadResponse extends FakeResponse {
-    end(chunk?: string) {
-      if (chunk) this.chunks.push(chunk);
-      return this;
+  test("a pod with no room left for a reply refuses a tool call before the server runs it", async () => {
+    const limits = MCP_LIMITS as { podUnsentReplyBytes: number };
+    const podLimit = limits.podUnsentReplyBytes;
+    limits.podUnsentReplyBytes = 1024;
+    try {
+      const { send } = setup();
+      upstream.handler = (_request, sent) => jsonReply(sent.id, `{"content":[]}`);
+      const res = await send({
+        body: { jsonrpc: "2.0", id: "call-1", method: "tools/call", params: { name: "linear__search", arguments: {} } }
+      });
+      expect(res.status).toBe(503);
+      expect(upstream.requests).toHaveLength(0);
+    } finally {
+      limits.podUnsentReplyBytes = podLimit;
     }
-  }
+  });
+
+  // Stays unsent after it is written, as a reply does while the app isn't reading its connection.
+  const unreadResponse = () => {
+    const res = new FakeResponse();
+    res.end = (chunk?: string) => {
+      if (chunk) res.chunks.push(chunk);
+      return res;
+    };
+    return res;
+  };
   const SIGN_IN_KEY = `agent-vault-mcp-calls:sign-in:${SESSION_ID}`;
   const LISTING_KEY = `agent-vault-mcp-listings:sign-in:${SESSION_ID}`;
   const heldAfter = async (keyStore: ReturnType<typeof setup>["keyStore"], key: string) => {
@@ -853,7 +872,7 @@ describe("a reply the app doesn't read", () => {
   test("keeps its tool call's slot until the app takes it or disconnects", async () => {
     const { send, keyStore } = setup();
     upstream.handler = (_request, sent) => jsonReply(sent.id, `{"content":[]}`);
-    const res = new UnreadResponse();
+    const res = unreadResponse();
     await send({
       res,
       body: { jsonrpc: "2.0", id: "call-1", method: "tools/call", params: { name: "linear__search", arguments: {} } }
@@ -868,7 +887,7 @@ describe("a reply the app doesn't read", () => {
   test("keeps its listing's slot the same way", async () => {
     const { send, keyStore } = setup();
     upstream.handler = (_request, sent) => jsonReply(sent.id, `{"tools":[]}`);
-    const res = new UnreadResponse();
+    const res = unreadResponse();
     await send({ res, body: listMessage });
     expect(await heldAfter(keyStore, LISTING_KEY)).toBe(1);
 
@@ -1096,6 +1115,67 @@ describe("the merged tool list's size", () => {
     const result = res.json.result as { tools: { name: string }[]; ttlMs: number };
     expect(result.tools).toHaveLength(2);
     expect(result.ttlMs).toBe(0);
+  });
+});
+
+describe("a server's tool listing", () => {
+  const modernList = {
+    headers: { "mcp-protocol-version": "2026-07-28", "mcp-method": "tools/list" },
+    body: {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/list",
+      params: { _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28" } }
+    }
+  };
+
+  test("counts bytes, not characters, against the 4 MiB cap", async () => {
+    const names = ["alpha", "bravo", "charlie"];
+    const services = names.map((name) => ({
+      ...linear,
+      id: `service-${name}`,
+      name,
+      hostPattern: `${name}.example.com`,
+      mcp: { ...linear.mcp, serverUrl: `https://${name}.example.com/mcp` }
+    }));
+    const { send } = setup({
+      resolve: vi.fn(async () => ({ resolved: resolvedSession(services as never), signIn: signInFor() }))
+    });
+    // 500,000 characters, 1.5 MB as UTF-8: three of them fit 4 MiB as characters, not as bytes.
+    const description = "界".repeat(500_000);
+    upstream.handler = (_request, sent) =>
+      jsonReply(sent.id, `{"tools":[{"name":"big","description":${JSON.stringify(description)}}]}`);
+
+    const res = await send(modernList);
+    expect(Buffer.byteLength(res.body)).toBeLessThan(4 * 1024 * 1024 + 4096);
+    const result = res.json.result as { tools: { name: string }[]; ttlMs: number };
+    expect(result.tools).toHaveLength(2);
+    expect(result.ttlMs).toBe(0);
+  });
+
+  test("past its page cap is marked incomplete, so the app asks again soon", async () => {
+    const { send } = setup();
+    let page = 0;
+    upstream.handler = (_request, sent) => {
+      page += 1;
+      return jsonReply(sent.id, `{"tools":[{"name":"tool_${page}"}],"nextCursor":"page-${page}"}`);
+    };
+    const res = await send(modernList);
+    const result = res.json.result as { tools: { name: string }[]; ttlMs: number };
+    expect(result.tools).toHaveLength(10);
+    expect(result.ttlMs).toBe(0);
+  });
+
+  test("keeps a tool schema's numbers as they were when it takes out x-mcp-header", async () => {
+    const { send } = setup();
+    upstream.handler = (_request, sent) =>
+      jsonReply(
+        sent.id,
+        `{"tools":[{"name":"search","inputSchema":{"type":"object","properties":{"region":{"type":"string","x-mcp-header":"Region"},"limit":{"type":"integer","minimum":1,"maximum":9007199254740993}}}}]}`
+      );
+    const res = await send(modernList);
+    expect(res.body).toContain(`"limit":{"type":"integer","minimum":1,"maximum":9007199254740993}`);
+    expect(res.body).not.toContain("x-mcp-header");
   });
 });
 

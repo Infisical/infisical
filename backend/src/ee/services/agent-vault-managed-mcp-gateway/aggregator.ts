@@ -30,7 +30,7 @@ import {
   MCP_METHOD_TOOLS_CALL,
   toolErrorResult
 } from "./jsonrpc";
-import { KEEPALIVE_MS, McpResponse, TMcpRequest } from "./mcp-request";
+import { hasRoomForReply, KEEPALIVE_MS, McpResponse, TMcpRequest } from "./mcp-request";
 import { MCP_LIMITS, TMcpCallSlots, TMcpRateWindows } from "./protection";
 import { MCP_TEXT } from "./texts";
 import {
@@ -170,24 +170,27 @@ const listService = async (
   let badNames = 0;
   let toolBytes = 0;
   let overBytes = false;
+  let overTools = false;
+  let overPages = false;
   const keepTool = (raw: string) => {
-    if (entries >= MCP_LIMITS.maxToolsPerServer) return false;
+    if (entries >= MCP_LIMITS.maxToolsPerServer) {
+      overTools = true;
+      return false;
+    }
     entries += 1;
     const parsed = parseUpstreamTool(svc, raw);
     if (parsed.badName) badNames += 1;
     const { tool } = parsed;
     // The rules may have narrowed since the request arrived.
     if (tool && (!allowed || allowed.has(tool.name)) && !tools.has(tool.name)) {
-      if (
-        toolBytes + raw.length > MCP_LIMITS.upstreamReplyBytes ||
-        budget.bytes + raw.length > MCP_LIMITS.mergedToolListBytes
-      ) {
+      const bytes = Buffer.byteLength(raw);
+      if (toolBytes + bytes > MCP_LIMITS.upstreamReplyBytes || budget.bytes + bytes > MCP_LIMITS.mergedToolListBytes) {
         overBytes = true;
         return false;
       }
-      toolBytes += raw.length;
+      toolBytes += bytes;
       // eslint-disable-next-line no-param-reassign
-      budget.bytes += raw.length;
+      budget.bytes += bytes;
       // What is kept is a copy: a slice of the page would keep the whole page, up to 2 MiB, alive with it.
       tools.set(tool.name, detachedTool(tool));
     }
@@ -228,7 +231,16 @@ const listService = async (
       const isArray = eachArrayElement(rawTools, keepTool);
       if (!isArray) return failedListing(call, svc, "[errorClass=unreadable result]");
     }
-    if (overBytes || !nextCursor || cursors.has(nextCursor) || entries >= MCP_LIMITS.maxToolsPerServer) break;
+    if (overBytes || overTools || !nextCursor || cursors.has(nextCursor)) break;
+    // More pages are left, so whatever stops here leaves tools out.
+    if (entries >= MCP_LIMITS.maxToolsPerServer) {
+      overTools = true;
+      break;
+    }
+    if (page === MCP_LIMITS.maxListPages - 1) {
+      overPages = true;
+      break;
+    }
     cursors.add(nextCursor);
     cursor = nextCursor;
   }
@@ -242,8 +254,18 @@ const listService = async (
       `agentVaultManagedMcp: left out some of an MCP server's tools past the tool list's size cap [serviceId=${svc.id}] ${callTags(call)}`
     );
   }
+  if (overTools) {
+    logger.warn(
+      `agentVaultManagedMcp: left out an MCP server's tools past ${MCP_LIMITS.maxToolsPerServer} tools [serviceId=${svc.id}] ${callTags(call)}`
+    );
+  }
+  if (overPages) {
+    logger.warn(
+      `agentVaultManagedMcp: left out an MCP server's tools past ${MCP_LIMITS.maxListPages} pages of its tool list [serviceId=${svc.id}] ${callTags(call)}`
+    );
+  }
   const sorted = [...tools.values()].sort(byName);
-  return { svc, outcome: "ok", tools: sorted, toolBytes, truncated: overBytes };
+  return { svc, outcome: "ok", tools: sorted, toolBytes, truncated: overBytes || overTools || overPages };
 };
 
 // Every usable service, a few at a time per request, within an overall deadline. A service not reached by then counts
@@ -262,8 +284,11 @@ const listAll = async (deps: TAggregatorDeps, req: TMcpRequest, services: TResol
         out[i] = failedListing(req.call!, services[i], "[errorClass=no listing slot in time]");
       } else {
         // eslint-disable-next-line no-await-in-loop
-        const listed = await deps.callSlots.runInListingShare(req.call!.auth.resolved.sessionId, () =>
-          listService(deps, req, services[i], overall, budget)
+        const listed = await deps.callSlots.runInListingShare(req.call!.auth.resolved.sessionId, async () =>
+          // The deadline may have passed, or the app left, while this waited for its turn.
+          overall.aborted
+            ? failedListing(req.call!, services[i], "[errorClass=no listing slot in time]")
+            : listService(deps, req, services[i], overall, budget)
         );
         out[i] = listed?.value ?? failedListing(req.call!, services[i], "[errorClass=no listing slot in time]");
       }
@@ -361,7 +386,7 @@ export const serveToolsList = async (
         const svcTools = listing.tools
           .filter((tool) => !listing.svc.allowedTools || listing.svc.allowedTools.includes(tool.name))
           .map((tool) => prefixedToolJson(listing.svc.name, tool));
-        const svcBytes = svcTools.reduce((sum, tool) => sum + tool.length, 0);
+        const svcBytes = svcTools.reduce((sum, tool) => sum + Buffer.byteLength(tool), 0);
         // Past the merged list's cap a service's tools are left out rather than the whole list refused, which would
         // refuse the same list on every try.
         if (bytes + svcBytes > MCP_LIMITS.mergedToolListBytes) {
@@ -394,7 +419,7 @@ export const serveToolsList = async (
         ? `,"resultType":"complete","ttlMs":${degraded ? 0 : HEALTHY_TTL_MS},"cacheScope":"private"`
         : "";
     const body = jsonRpcResultBody(req.msg.id, `{"tools":[${tools.join(",")}]${modern}}`);
-    if (!res.hasRoomFor(body)) {
+    if (!hasRoomForReply(Buffer.byteLength(body))) {
       req.log.status = 503;
       req.log.refusal = "busy";
       res.busy();
@@ -583,22 +608,15 @@ const callTool = async (
       else writeSessionEnded(req, res, metadataUrl);
       return;
     }
-    const answerBusy = () => {
+    if (reply === "busy") {
       req.log.refusal = "busy";
       if (res.isStreaming) res.json(200, jsonRpcResultBody(req.msg.id, toolErrorResult(MCP_TEXT.busy)));
       else res.busy();
-    };
-    if (reply === "busy") {
-      answerBusy();
       return;
     }
     if (reply === "rate-limited") {
       req.log.refusal = "rate-limited";
       res.json(200, jsonRpcResultBody(req.msg.id, toolErrorResult(MCP_TEXT.rateLimited)));
-      return;
-    }
-    if (!res.hasRoomFor(reply.body)) {
-      answerBusy();
       return;
     }
     res.json(200, reply.body);
@@ -664,6 +682,14 @@ export const serveToolsCall = async (
     return;
   }
 
+  // Checked before the call is sent, never after: once the server has run the tool its result is always written, since
+  // a "busy" answer then would get the app to run it again.
+  if (!hasRoomForReply(MCP_LIMITS.upstreamReplyBytes)) {
+    req.log.status = 503;
+    req.log.refusal = "busy";
+    res.busy();
+    return;
+  }
   const slots = await deps.callSlots.claimToolCall(req.call.gateway.rootOrgId, req.call.auth.resolved.sessionId);
   if (slots === "sign-in-full") {
     toolRefusal(MCP_TEXT.tooManyCalls);

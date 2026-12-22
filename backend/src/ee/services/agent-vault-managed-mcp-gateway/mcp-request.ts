@@ -33,6 +33,9 @@ export type TMcpRequest = {
 // Reply bytes written on this pod that haven't left for their apps yet.
 let unsentReplyBytes = 0;
 
+// Whether this pod can hold another reply of this many bytes for an app that is slow to read it.
+export const hasRoomForReply = (bytes: number) => unsentReplyBytes + bytes <= MCP_LIMITS.podUnsentReplyBytes;
+
 // The reply to one request, written straight to the socket: every reply is the gateway's own, and a tool call's may
 // turn into an event stream part way.
 export class McpResponse {
@@ -43,11 +46,6 @@ export class McpResponse {
   private sent: Promise<void> | null = null;
 
   constructor(private readonly raw: http.ServerResponse) {}
-
-  // Whether this pod can hold another reply of this size for an app that is slow to read it.
-  hasRoomFor(body: string) {
-    return unsentReplyBytes + body.length <= MCP_LIMITS.podUnsentReplyBytes;
-  }
 
   // Settles once the reply has left for the app or its connection has closed, which is when the call's slots are freed:
   // an app that doesn't read its replies would otherwise start call after call while they pile up here.
@@ -91,7 +89,7 @@ export class McpResponse {
     this.ended = true;
     if (this.streaming) {
       this.raw.end(sseMessageEvent(body));
-      this.trackUnsent(body.length);
+      this.trackUnsent(Buffer.byteLength(body));
       return;
     }
     this.raw.writeHead(status, {
@@ -101,7 +99,7 @@ export class McpResponse {
       ...headers
     });
     this.raw.end(body);
-    this.trackUnsent(body.length);
+    this.trackUnsent(Buffer.byteLength(body));
   }
 
   empty(status: number) {

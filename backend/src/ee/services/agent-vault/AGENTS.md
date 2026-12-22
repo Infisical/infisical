@@ -773,8 +773,8 @@ changes no stored value; a value in any other shape is ignored, never guessed at
   where tenants share pods, and the same switch gives one org one of a pod's sign-in checks (`orgResolveConcurrency`)
   and its call share of DNS lookups. A tool call's or listing's slots are released when its reply has left for the app
   or the connection closed (`McpResponse.whenSent`), never when it was written: an app that stops reading would
-  otherwise start call after call while its replies pile up on the pod. Keep that when adding a reply path, and write
-  large replies only after `hasRoomFor`. One sign-in's listings stop at `signInListingSlots` and share
+  otherwise start call after call while its replies pile up on the pod. Keep that when adding a reply path, and check
+  `hasRoomFor` before a tool call is sent, never after: a "busy" answer to a tool that already ran gets it run again. One sign-in's listings stop at `signInListingSlots` and share
   `signInListingUpstreamSlots` upstream requests on a pod, on every instance. The org window is charged only after the token is accepted, so junk tokens can't spend an
   org's requests. A token Infisical didn't sign for the URL's resource is refused in memory before the gateway row is
   read, because the URL is public and the route skips the global limiter. Only a token that then fails the database
