@@ -4,9 +4,9 @@ commands:
     body: |-
       Work with the [Key Management Service](/documentation/platform/kms/overview) from your terminal. The commands come in three groups:
 
-      - [infisical kms projects](/cli/reference#kms-projects) lists and creates KMS projects
-      - [infisical kms keys](/cli/reference#kms-keys) creates and manages keys, and uses them to encrypt, decrypt, sign, verify, and compute MACs
-      - [infisical kms kmip](/cli/reference#kms-kmip) runs a KMIP server for clients that speak KMIP
+      - [`infisical kms projects`](/cli/reference#kms-projects) lists and creates KMS projects
+      - [`infisical kms keys`](/cli/reference#kms-keys) creates and manages keys, and uses them to encrypt, decrypt, sign, verify, and compute MACs
+      - [`infisical kms kmip`](/cli/reference#kms-kmip) runs a KMIP server for clients that speak KMIP
 
       The sections below apply to the `projects` and `keys` commands.
 
@@ -22,12 +22,12 @@ commands:
       <br />
       <h3 id="kms-naming-a-key">Naming a key</h3>
 
-      Pass a key's ID, or its name together with the project's ID in `--project-id` or `INFISICAL_KMS_PROJECT_ID`. The commands never read `INFISICAL_PROJECT_ID` or `.infisical.yaml`, which name Secrets Management projects. [kms keys delete](/cli/reference#kms-keys-delete) by name needs `--project-id` and never reads the variable. A key ID passed with `--project-id` is refused when the key is in another project. Find a project's ID with [infisical kms projects get](/cli/reference#kms-projects-get).
+      Pass a key's ID, or its name together with the project's ID in `--project-id` or `INFISICAL_KMS_PROJECT_ID`. The commands never read `INFISICAL_PROJECT_ID` or `.infisical.yaml`, which name Secrets Management projects. [`kms keys delete`](/cli/reference#kms-keys-delete) by name needs `--project-id` and never reads the variable. A key ID passed with `--project-id` is refused when the key is in another project. Find a project's ID with [`infisical kms projects get`](/cli/reference#kms-projects-get).
 
       <br />
       <h3 id="kms-domain">Which Infisical the commands use</h3>
 
-      Encrypt and sign send your data, `kms kmip` can send an enrollment token, and every command sends your token, so the commands don't take the domain from `.infisical.yaml`. Pass `--domain`, or set `INFISICAL_DOMAIN` or `INFISICAL_API_URL`. Without either, a command stops when `.infisical.yaml` names an Infisical other than the one your CLI profile uses, or US Cloud when the profile names none. `kms kmip` first uses the domain a server saved when it enrolled, then the profile's, then the variables, so its error names only `--domain`.
+      Encrypt and sign send your data, [`kms kmip`](/cli/reference#kms-kmip) can send an enrollment token, and every command sends your token, so the commands don't take the domain from `.infisical.yaml`. Pass `--domain`, or set `INFISICAL_DOMAIN` or `INFISICAL_API_URL`. Without either, a command stops when `.infisical.yaml` names an Infisical other than the one your CLI profile uses, or US Cloud when the profile names none. `kms kmip` first uses the domain a server saved when it enrolled, then the profile's, then the variables, so its error names only `--domain`.
 
       <br />
       <h3 id="kms-output">Output for scripts</h3>
@@ -64,7 +64,7 @@ commands:
       | `project_not_found` | The project doesn't exist, or you can't access it |
       | `project_required` | Listing or creating keys, or naming a key by its name, without `--project-id` or `INFISICAL_KMS_PROJECT_ID`, or `keys delete` by name without `--project-id` |
       | `invalid_project_id` | The project ID in `--project-id` or `INFISICAL_KMS_PROJECT_ID` isn't a project ID. Nothing was sent |
-      | `project_type_not_supported` | `kms projects get` named a project of another product |
+      | `project_type_not_supported` | [`kms projects get`](/cli/reference#kms-projects-get) named a project of another product |
       | `signature_invalid` | `keys verify` or `verify-mac` checked a signature or MAC that doesn't match the data |
       | `exportable_not_supported` | `keys create --exportable=false` ran against an Infisical that ignores the setting, so the new key can be exported. Delete it with `keys delete`, or ask a project admin to |
       | `invalid_argument` | An argument the command can't use, such as a key that isn't a key ID or a key name, or a key that can't do this operation. Your data wasn't sent |
@@ -358,7 +358,7 @@ commands:
   - id: kms-keys-decrypt
     command: kms keys decrypt
     usage: <key> [flags]
-    body: Decrypt the base64 ciphertext that [kms keys encrypt](/cli/reference#kms-keys-encrypt) printed, with the key that encrypted it, and write the plaintext as it was. With `-o`, the `plaintext` field of the result is base64 instead. The ciphertext comes from `--file`, or from standard input, and is at most 2 MB.
+    body: Decrypt the base64 ciphertext that [`kms keys encrypt`](/cli/reference#kms-keys-encrypt) printed, with the key that encrypted it, and write the plaintext as it was. With `-o`, the `plaintext` field of the result is base64 instead. The ciphertext comes from `--file`, or from standard input, and is at most 2 MB.
     args:
       - name: key
         usage: <key>
@@ -571,7 +571,7 @@ commands:
         code: infisical kms keys verify-mac webhooks --mac "$MAC" --file payload.json --project-id 6f1c2a3e-8d4b-4f7a-9c2e-1b3d5f7a9c2e
   - id: kms-kmip
     command: kms kmip
-    body: Run a [KMIP](/documentation/platform/kms/kmip) server, which lets clients that use the Key Management Interoperability Protocol (KMIP) use Infisical as their key manager. Run it in the foreground with [infisical kms kmip start](/cli/reference#kms-kmip-start), or as a systemd service with [infisical kms kmip install](/cli/reference#kms-kmip-install). The commands also run as `infisical kmip`, without `kms`, with install and uninstall under `systemd` and the domain read from `.infisical.yaml`, so systemd services installed by earlier versions keep working. CLI releases without the `kms` commands have only `infisical kmip`.
+    body: Run a [KMIP](/documentation/platform/kms/kmip) server, which lets clients that use the Key Management Interoperability Protocol (KMIP) use Infisical as their key manager. Run it in the foreground with [`infisical kms kmip start`](/cli/reference#kms-kmip-start), or as a systemd service with [`infisical kms kmip install`](/cli/reference#kms-kmip-install). The commands also run as `infisical kmip`, without `kms`, with install and uninstall under `systemd` and the domain read from `.infisical.yaml`, so systemd services installed by earlier versions keep working. CLI releases without the `kms` commands have only `infisical kmip`.
   - id: kms-kmip-start
     command: kms kmip start
     usage: <server-name> [flags]

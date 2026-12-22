@@ -11,7 +11,7 @@ The key's algorithm, such as HMAC-SHA-256, decides the MAC algorithm, so you don
 
 - A [Generate/Verify MAC key](/documentation/platform/kms/keys#create-a-key)
 - The **Member** role to follow the UI steps, or the **Cryptographic Operator** role to follow the API or CLI steps, naming the key by its ID in the CLI (see [Who can use a key](/documentation/platform/kms/keys#who-can-use-a-key), and [Authentication](/cli/reference#kms-authentication) for where to find the ID)
-- For the CLI steps, the [Infisical CLI](/cli/overview), logged in with [infisical login](/cli/reference#login) or given a machine identity access token in `INFISICAL_TOKEN`
+- For the CLI steps, the [Infisical CLI](/cli/overview), logged in with [`infisical login`](/cli/reference#login) or given a machine identity access token in `INFISICAL_TOKEN`
 
 ## Generate a MAC
 
@@ -63,7 +63,7 @@ The key's algorithm, such as HMAC-SHA-256, decides the MAC algorithm, so you don
     infisical kms keys generate-mac <key-id> --file payload.json
     ```
 
-    See [infisical kms keys generate-mac](/cli/reference#kms-keys-generate-mac) for every flag.
+    See [`infisical kms keys generate-mac`](/cli/reference#kms-keys-generate-mac) for every flag.
   </Tab>
 </Tabs>
 
@@ -118,6 +118,6 @@ The key's algorithm, such as HMAC-SHA-256, decides the MAC algorithm, so you don
     infisical kms keys verify-mac <key-id> --mac "<base64-mac>" --file payload.json
     ```
 
-    The command exits `0` when the MAC is valid, and `1` when it isn't, with the `signature_invalid` error under `-o json` or `-o yaml`. See [infisical kms keys verify-mac](/cli/reference#kms-keys-verify-mac) for every flag.
+    The command exits `0` when the MAC is valid, and `1` when it isn't, with the `signature_invalid` error under `-o json` or `-o yaml`. See [`infisical kms keys verify-mac`](/cli/reference#kms-keys-verify-mac) for every flag.
   </Tab>
 </Tabs>

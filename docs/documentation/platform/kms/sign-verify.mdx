@@ -10,7 +10,7 @@ To sign data, send it to Infisical with a Sign/Verify key, and Infisical signs i
 
 - A [Sign/Verify key](/documentation/platform/kms/keys#create-a-key)
 - The **Member** role to follow the UI steps, or the **Cryptographic Operator** role to follow the API or CLI steps, naming the key by its ID in the CLI (see [Who can use a key](/documentation/platform/kms/keys#who-can-use-a-key), and [Authentication](/cli/reference#kms-authentication) for where to find the ID)
-- For the CLI steps, the [Infisical CLI](/cli/overview), logged in with [infisical login](/cli/reference#login) or given a machine identity access token in `INFISICAL_TOKEN`
+- For the CLI steps, the [Infisical CLI](/cli/overview), logged in with [`infisical login`](/cli/reference#login) or given a machine identity access token in `INFISICAL_TOKEN`
 
 ## Signing algorithms
 
@@ -78,7 +78,7 @@ To list the signing algorithms for a key, call [the signing algorithms endpoint]
     infisical kms keys sign <key-id> --signing-algorithm ECDSA_SHA_256 --file release.tar.gz --output-file release.sig
     ```
 
-    The data can be up to 1 MB. For a bigger file, sign its hash with `--digest` (see [Sign a digest](#sign-a-digest)). See [infisical kms keys sign](/cli/reference#kms-keys-sign) for every flag.
+    The data can be up to 1 MB. For a bigger file, sign its hash with `--digest` (see [Sign a digest](#sign-a-digest)). See [`infisical kms keys sign`](/cli/reference#kms-keys-sign) for every flag.
   </Tab>
 </Tabs>
 
@@ -136,7 +136,7 @@ To list the signing algorithms for a key, call [the signing algorithms endpoint]
     infisical kms keys verify <key-id> --signing-algorithm ECDSA_SHA_256 --signature "$(cat release.sig)" --file release.tar.gz
     ```
 
-    The command exits `0` when the signature is valid, and `1` when it isn't, with the `signature_invalid` error under `-o json` or `-o yaml`. See [infisical kms keys verify](/cli/reference#kms-keys-verify) for every flag.
+    The command exits `0` when the signature is valid, and `1` when it isn't, with the `signature_invalid` error under `-o json` or `-o yaml`. See [`infisical kms keys verify`](/cli/reference#kms-keys-verify) for every flag.
   </Tab>
 </Tabs>
 
