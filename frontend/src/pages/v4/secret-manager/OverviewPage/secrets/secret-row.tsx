@@ -1153,6 +1153,12 @@ function SecretActionsRow({
           <Icon name="copy" />
           Copy value
         </DropdownMenuItem>
+        {ctx.single && (
+          <DropdownMenuItem onSelect={() => trackedCopy(secret, "name", "row-menu", secret.name)}>
+            <Icon name="copy" />
+            Copy secret name
+          </DropdownMenuItem>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>
