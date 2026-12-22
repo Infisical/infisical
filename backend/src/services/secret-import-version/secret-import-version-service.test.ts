@@ -477,6 +477,130 @@ describe("deleting a pinned import", () => {
   });
 });
 
+describe("the pinned twin of a replicated import", () => {
+  const replicatedImport = { folderId: destination.id, importEnv: "env-staging", importPath: "/shared" };
+  const twin = {
+    id: "twin-1",
+    folderId: destination.id,
+    importEnv: "env-staging",
+    importPath: "/shared",
+    position: 3,
+    isReplication: true,
+    isPinned: true,
+    ignoreChangePolicy: false
+  };
+  const prod = { id: "env-prod", slug: "prod", name: "prod" };
+
+  test("is deleted with the replicated import: its requests close and its position slot is given back", async () => {
+    // Setup
+    const { service, secretImportDAL, secretChangeRequestService } = createService([]);
+    secretImportDAL.findOne.mockResolvedValueOnce(twin);
+
+    // Action
+    const result = await service.deleteTwinOfReplicatedImport({ replicatedImport, actor: actor as never }, TX as never);
+
+    // Assert
+    expect(secretImportDAL.findOne).toHaveBeenCalledWith({ ...replicatedImport, isPinned: true }, TX);
+    expect(secretChangeRequestService.closeImportPinChangeRequests).toHaveBeenCalledWith(
+      { secretImportId: "twin-1", closedByUserId: "user-1" },
+      TX
+    );
+    expect(secretImportDAL.delete).toHaveBeenCalledWith({ folderId: destination.id, id: "twin-1" }, TX);
+    expect(secretImportDAL.updateAllPosition).toHaveBeenCalledWith(destination.id, 3, -1, 1, TX);
+    expect(result).toMatchObject({ id: "twin-1" });
+  });
+
+  test("deletes nothing when the replicated import has no twin", async () => {
+    // Setup
+    const { service, secretImportDAL, secretChangeRequestService } = createService([]);
+
+    // Action
+    const result = await service.deleteTwinOfReplicatedImport({ replicatedImport, actor: actor as never }, TX as never);
+
+    // Assert
+    expect(result).toBeNull();
+    expect(secretImportDAL.delete).not.toHaveBeenCalled();
+    expect(secretChangeRequestService.closeImportPinChangeRequests).not.toHaveBeenCalled();
+  });
+
+  test("follows a repoint: its requests close and its pins are replaced with the new source's", async () => {
+    // Setup
+    const { service, secretImportDAL, secretImportVersionDAL, secretChangeRequestService, secretQueueService } =
+      createService([]);
+    secretImportDAL.findOne.mockResolvedValueOnce(twin);
+
+    // Action
+    const result = await service.repointTwinOfReplicatedImport(
+      { replicatedImport, sourceEnv: prod, sourcePath: "/shared", projectId: PROJECT_ID, actor: actor as never },
+      TX as never
+    );
+    await result?.queueReconcileIfHeld();
+
+    // Assert
+    expect(secretChangeRequestService.closeImportPinChangeRequests).toHaveBeenCalledWith(
+      { secretImportId: "twin-1", closedByUserId: "user-1" },
+      TX
+    );
+    expect(secretImportVersionDAL.delete).toHaveBeenCalledWith({ secretImportId: "twin-1" }, TX);
+    expect(secretImportVersionDAL.batchInsert).toHaveBeenCalledWith(
+      [{ secretImportId: "twin-1", secretVersionId: "version-prod-a", secretId: "secret-prod-a" }],
+      TX
+    );
+    expect(secretImportDAL.update).toHaveBeenCalledWith(
+      { id: "twin-1", folderId: destination.id },
+      { importEnv: "env-prod", importPath: "/shared" },
+      TX
+    );
+    expect(secretQueueService.reconcileSecretImportPins).not.toHaveBeenCalled();
+  });
+
+  test("gets no pins on a repoint under a change policy, and its request is opened by the reconcile queued after commit", async () => {
+    // Setup
+    const { service, secretImportDAL, secretImportVersionDAL, secretQueueService } = createService([], {
+      policy: { id: "policy-1", bypassForMachineIdentities: false }
+    });
+    secretImportDAL.findOne.mockResolvedValueOnce(twin);
+
+    // Action
+    const result = await service.repointTwinOfReplicatedImport(
+      { replicatedImport, sourceEnv: prod, sourcePath: "/shared", projectId: PROJECT_ID, actor: actor as never },
+      TX as never
+    );
+    await result?.queueReconcileIfHeld();
+
+    // Assert
+    expect(secretImportVersionDAL.batchInsert).not.toHaveBeenCalled();
+    expect(secretImportDAL.update).toHaveBeenCalledWith(
+      { id: "twin-1", folderId: destination.id },
+      {
+        importEnv: "env-prod",
+        importPath: "/shared",
+        replicationStatus: PINS_AWAITING_APPROVAL_STATUS,
+        isReplicationSuccess: false
+      },
+      TX
+    );
+    expect(secretQueueService.reconcileSecretImportPins).toHaveBeenCalledWith(
+      expect.objectContaining({ secretPath: "/shared", environmentSlug: "prod", projectId: PROJECT_ID })
+    );
+  });
+
+  test("repoints nothing when the replicated import has no twin", async () => {
+    // Setup
+    const { service, secretImportDAL } = createService([]);
+
+    // Action
+    const result = await service.repointTwinOfReplicatedImport(
+      { replicatedImport, sourceEnv: prod, sourcePath: "/shared", projectId: PROJECT_ID, actor: actor as never },
+      TX as never
+    );
+
+    // Assert
+    expect(result).toBeNull();
+    expect(secretImportDAL.update).not.toHaveBeenCalled();
+  });
+});
+
 type TPinnedVersionFixture = {
   secretId: string;
   key: string;

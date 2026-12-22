@@ -84,6 +84,8 @@ type TSecretImportServiceFactoryDep = {
     | "createImport"
     | "updateImport"
     | "deleteImport"
+    | "deleteTwinOfReplicatedImport"
+    | "repointTwinOfReplicatedImport"
     | "resyncImport"
     | "getSecretsFromPinnedImports"
     | "findUnpinnedImportsInPinnedChains"
@@ -432,6 +434,7 @@ export const secretImportServiceFactory = ({
       if (existingImport) throw new BadRequestError({ message: "Cyclic import not allowed" });
     }
 
+    const twinRepoint: { queueReconcileIfHeld?: () => Promise<void> } = {};
     const updatedSecImport = await secretImportDAL.transaction(async (tx) => {
       await folderDAL.lockFoldersForUpdate([folder.id], tx);
       if (data.environment || data.path) {
@@ -541,6 +544,22 @@ export const secretImportServiceFactory = ({
         },
         tx
       );
+      const nextSourceEnvId = data.environment ? importedEnv.id : secImp.importEnv;
+      const nextSourcePath = data.path || secImp.importPath;
+      if (secImp.isReplication && (nextSourceEnvId !== secImp.importEnv || nextSourcePath !== secImp.importPath)) {
+        const sourceEnv =
+          nextSourceEnvId === importedEnv.id ? importedEnv : await projectEnvDAL.findById(nextSourceEnvId, tx);
+        if (!sourceEnv) {
+          throw new NotFoundError({
+            error: `Imported environment with ID '${nextSourceEnvId}' in project with ID '${projectId}' not found`
+          });
+        }
+        const repointedTwin = await secretImportVersionService.repointTwinOfReplicatedImport(
+          { replicatedImport: secImp, sourceEnv, sourcePath: nextSourcePath, projectId, actor },
+          tx
+        );
+        twinRepoint.queueReconcileIfHeld = repointedTwin?.queueReconcileIfHeld;
+      }
 
       await emitSecretImportModified(
         eventEmitter,
@@ -556,6 +575,7 @@ export const secretImportServiceFactory = ({
       return doc;
     });
 
+    await twinRepoint.queueReconcileIfHeld?.();
     await secretV2BridgeDAL.invalidateSecretCacheByProjectId(projectId);
     return { ...updatedSecImport, importEnv: importedEnv };
   };
@@ -611,6 +631,7 @@ export const secretImportServiceFactory = ({
           );
         }
         await secretImportDAL.updateAllPosition(folder.id, doc.position, -1, 1 + deletedReservedImports.length, tx);
+        await secretImportVersionService.deleteTwinOfReplicatedImport({ replicatedImport: doc, actor }, tx);
       } else {
         await secretImportDAL.updateAllPosition(folder.id, doc.position, -1, 1, tx);
       }
@@ -763,7 +784,7 @@ export const secretImportServiceFactory = ({
         message: `Folder with path '${secretPath}' in environment with slug '${environment}' not found`
       });
 
-    const allImports = await secretImportDAL.find({ folderId: folder.id, search });
+    const allImports = await secretImportDAL.find({ folderId: folder.id, search, omitShadowedPinned: true });
     const accessible = await $annotateCrossProjectImports(allImports, projectId, actor.org.id);
     return accessible.length;
   };
@@ -844,7 +865,13 @@ export const secretImportServiceFactory = ({
         message: `Folder with path '${secretPath}' in environment with slug '${environment}' not found`
       });
 
-    const secImports = await secretImportDAL.find({ folderId: folder.id, search, limit, offset });
+    const secImports = await secretImportDAL.find({
+      folderId: folder.id,
+      search,
+      limit,
+      offset,
+      omitShadowedPinned: true
+    });
     return $annotateCrossProjectImports(secImports, projectId, actor.org.id);
   };
 
@@ -1087,7 +1114,13 @@ export const secretImportServiceFactory = ({
 
     const secImportsArrays = await Promise.all(
       folders.map(async (folder) => {
-        const imports = await secretImportDAL.find({ folderId: folder.id, search, limit, offset });
+        const imports = await secretImportDAL.find({
+          folderId: folder.id,
+          search,
+          limit,
+          offset,
+          omitShadowedPinned: true
+        });
         const annotated = await $annotateCrossProjectImports(imports, projectId, actor.org.id);
         return annotated.map((importItem) => ({
           ...importItem,

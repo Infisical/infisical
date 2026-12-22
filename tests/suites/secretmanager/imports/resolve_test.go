@@ -5,10 +5,12 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/Infisical/infisical/tests/clients/api"
 	"github.com/Infisical/infisical/tests/fixture"
 	"github.com/Infisical/infisical/tests/fixture/secretmanager"
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/internal/apierr"
+	"github.com/Infisical/infisical/tests/internal/wait"
 	"github.com/stretchr/testify/require"
 )
 
@@ -237,5 +239,60 @@ func TestSecretImport_Cycles(t *testing.T) {
 		values := importedValues(importedSecrets(t, tn.Admin, proj, "dev", "/"))
 		require.Equal(t, map[string][]string{"K1": {"v"}, "K2": {"v"}, "K3": {"v"}}, values)
 		require.Equal(t, "v", secretmanager.GetSecret(t, proj, "dev", "K3").Value)
+	})
+}
+
+func TestSecretImport_DirectBesidePinned(t *testing.T) {
+	t.Parallel()
+	h := harness.From(t)
+
+	t.Run("should serve a source change through the direct import at once when the folder also pins that source", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
+		secretmanager.CreateSecret(t, proj, "prod", "KEY", "v1")
+		directImport := secretmanager.CreateImport(t, proj, "dev", prodRoot)
+		pinnedImport := createPinnedImport(t, proj, "dev", prodRoot)
+
+		// Action
+		secretmanager.UpdateSecret(t, proj, "prod", "KEY", "v2")
+
+		// Assert
+		require.Equal(t, importedGroup{Env: "prod", Path: "/", Secrets: map[string]string{"KEY": "v2"}},
+			importedSecrets(t, tn.Admin, proj, "dev", "/")[0])
+		wait.Until(t, "the pinned import to serve the new value beside the direct one", func() bool {
+			values := importedValues(importedSecrets(t, tn.Admin, proj, "dev", "/"))["KEY"]
+			return len(values) == 2 && values[0] == "v2" && values[1] == "v2"
+		})
+		require.Equal(t, []importRow{
+			{ID: directImport, Env: "prod", Path: "/", Position: 1, IgnoreChangePolicy: true},
+			{ID: pinnedImport, Env: "prod", Path: "/", Position: 2, Replication: true, Pinned: true},
+		}, importRowsWithoutRun(listImports(t, proj, "dev", "/")))
+	})
+
+	t.Run("should keep serving the direct import when the pinned import of the same source is deleted", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
+		secretmanager.CreateSecret(t, proj, "prod", "KEY", "v1")
+		directImport := secretmanager.CreateImport(t, proj, "dev", prodRoot)
+		pinnedImport := createPinnedImport(t, proj, "dev", prodRoot)
+
+		// Action
+		res, err := tn.Admin.API.DeleteSecretImportWithResponse(t.Context(), pinnedImport,
+			api.DeleteSecretImportJSONRequestBody{ProjectId: proj.ID, Environment: "dev"})
+
+		// Assert
+		require.NoError(t, err)
+		require.NotNilf(t, res.JSON200, "deleting returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
+		require.Equal(t, []string{directImport}, importIDs(listImports(t, proj, "dev", "/")))
+		require.Equal(t,
+			[]importedGroup{{Env: "prod", Path: "/", Secrets: map[string]string{"KEY": "v1"}}},
+			importedSecrets(t, tn.Admin, proj, "dev", "/"))
+		require.Equal(t, "v1", secretmanager.GetSecret(t, proj, "dev", "KEY").Value)
 	})
 }

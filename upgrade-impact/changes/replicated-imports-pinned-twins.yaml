@@ -1,0 +1,5 @@
+category: database
+impactLevel: low
+title: Replicated secret imports get a pinned copy
+description: A startup migration adds a pinned copy of every replicated secret import next to the existing one, which keeps serving. An import it cannot copy is left as it is and logged as a warning starting with "add-pinned-twins-for-replicated-imports".
+action: No action required. To see which imports were not copied, search the startup logs for "left without a pinned twin".

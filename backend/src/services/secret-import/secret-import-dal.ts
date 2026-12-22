@@ -13,6 +13,20 @@ export type TSecretImportDALFactory = ReturnType<typeof secretImportDALFactory>;
 export const secretImportDALFactory = (db: TDbClient) => {
   const secretImportOrm = ormify(db, TableName.SecretImport);
 
+  const whereNotShadowedByReplicatedImport = (conn: Knex) => (qb: Knex.QueryBuilder) =>
+    void qb.where(
+      (bd) =>
+        void bd.where(`${TableName.SecretImport}.isPinned`, false).orWhereNotExists(
+          conn(`${TableName.SecretImport} as replicatedImport`)
+            .whereRaw(`"replicatedImport"."folderId" = ??`, [`${TableName.SecretImport}.folderId`])
+            .whereRaw(`"replicatedImport"."importEnv" = ??`, [`${TableName.SecretImport}.importEnv`])
+            .whereRaw(`"replicatedImport"."importPath" = ??`, [`${TableName.SecretImport}.importPath`])
+            .where("replicatedImport.isReplication", true)
+            .where("replicatedImport.isPinned", false)
+            .select(db.raw("1"))
+        )
+    );
+
   // we are using postion based sorting as its a small list
   // this will return the last value of the position in a folder with secret imports
   const findLastImportPosition = async (folderId: string, tx?: Knex) => {
@@ -71,6 +85,7 @@ export const secretImportDALFactory = (db: TDbClient) => {
       search,
       limit,
       offset,
+      omitShadowedPinned,
       ...filter
     }: Partial<
       TSecretImports & {
@@ -78,13 +93,18 @@ export const secretImportDALFactory = (db: TDbClient) => {
         search?: string;
         limit?: number;
         offset?: number;
+        omitShadowedPinned?: boolean;
       }
     >,
     tx?: Knex
   ) => {
     try {
-      const query = (tx || db.replicaNode())(TableName.SecretImport)
+      const conn = tx || db.replicaNode();
+      const query = conn(TableName.SecretImport)
         .where(filter)
+        .modify((qb) => {
+          if (omitShadowedPinned) void qb.where(whereNotShadowedByReplicatedImport(conn));
+        })
         .where((bd) => {
           if (search) {
             void bd.whereILike("importPath", `%${sanitizeSqlLikeString(search)}%`);
@@ -277,6 +297,7 @@ export const secretImportDALFactory = (db: TDbClient) => {
         .leftJoin({ srcProject: TableName.Project }, "srcEnv.projectId", "srcProject.id")
         .whereIn(`${TableName.SecretImport}.folderId`, importingFolders)
         .where(notReserved)
+        .where(whereNotShadowedByReplicatedImport(conn))
         .groupBy(`${TableName.SecretImport}.folderId`)
         .select(`${TableName.SecretImport}.folderId`, db.raw(`${total} as total`, [importEnvId]))
         .havingRaw(`${total} > ?`, [importEnvId, maxPerFolder])
@@ -289,7 +310,8 @@ export const secretImportDALFactory = (db: TDbClient) => {
 
   const countByFolderId = async (folderId: string, tx?: Knex) => {
     try {
-      const [doc] = await (tx || db.replicaNode())(TableName.SecretImport)
+      const conn = tx || db.replicaNode();
+      const [doc] = await conn(TableName.SecretImport)
         .where(`${TableName.SecretImport}.folderId`, folderId)
         .where(
           (bd) =>
@@ -297,6 +319,7 @@ export const secretImportDALFactory = (db: TDbClient) => {
               .where(`${TableName.SecretImport}.isReserved`, false)
               .orWhereNull(`${TableName.SecretImport}.isReserved`)
         )
+        .where(whereNotShadowedByReplicatedImport(conn))
         .join(TableName.Environment, `${TableName.SecretImport}.importEnv`, `${TableName.Environment}.id`)
         .leftJoin(TableName.Project, `${TableName.Environment}.projectId`, `${TableName.Project}.id`)
         .whereNull(`${TableName.Environment}.deleteAfter`)
@@ -324,6 +347,7 @@ export const secretImportDALFactory = (db: TDbClient) => {
       const docs = await conn(TableName.SecretImport)
         .whereIn("folderId", folderIds)
         .where(filter)
+        .where(whereNotShadowedByReplicatedImport(conn))
         .join(TableName.Environment, `${TableName.SecretImport}.importEnv`, `${TableName.Environment}.id`)
         .join(TableName.Project, `${TableName.Environment}.projectId`, `${TableName.Project}.id`)
         .where((bd) => {
@@ -437,10 +461,12 @@ export const secretImportDALFactory = (db: TDbClient) => {
   const findImportByFolderIds = async (folderIds: string[], tx?: Knex) => {
     try {
       if (!folderIds.length) return undefined;
-      const doc = await (tx || db.replicaNode())(TableName.SecretImport)
+      const conn = tx || db.replicaNode();
+      const doc = await conn(TableName.SecretImport)
         .whereIn("folderId", folderIds)
         .where((bd) => void bd.where("isReplication", false).orWhereNull("isReplication").orWhere("isPinned", true))
         .where((bd) => void bd.where("isReserved", false).orWhereNull("isReserved"))
+        .where(whereNotShadowedByReplicatedImport(conn))
         .select(db.ref("folderId").withSchema(TableName.SecretImport))
         .first();
       return doc as { folderId: string } | undefined;
@@ -812,7 +838,9 @@ export const secretImportDALFactory = (db: TDbClient) => {
     tx?: Knex
   ) => {
     try {
-      const query = (tx || db.replicaNode())(TableName.SecretImport)
+      const conn = tx || db.replicaNode();
+      const query = conn(TableName.SecretImport)
+        .where(whereNotShadowedByReplicatedImport(conn))
         .join(TableName.SecretFolder, `${TableName.SecretImport}.folderId`, `${TableName.SecretFolder}.id`)
         .join(`${TableName.Environment} as destinationEnv`, `${TableName.SecretFolder}.envId`, "destinationEnv.id")
         .join(`${TableName.Environment} as sourceEnv`, `${TableName.SecretImport}.importEnv`, "sourceEnv.id")

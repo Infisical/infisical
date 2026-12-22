@@ -47,6 +47,10 @@ const createService = (stored: TStoredImport[], { secretApproval = true }: { sec
     createImport: vi.fn(async () => ({ id: "pinned-import" })),
     updateImport: vi.fn(async () => ({ id: "pinned-import" })),
     deleteImport: vi.fn(async () => ({ id: "pinned-import" })),
+    deleteTwinOfReplicatedImport: vi.fn(async () => null),
+    repointTwinOfReplicatedImport: vi.fn<() => Promise<{ queueReconcileIfHeld: () => Promise<void> } | null>>(
+      async () => null
+    ),
     resyncImport: vi.fn(async () => ({ message: "replication started" }))
   };
   const folderDAL = {
@@ -524,6 +528,91 @@ describe("deleting an import", () => {
     // Assert
     expect(secretImportVersionService.deleteImport).not.toHaveBeenCalled();
     expect(secretImportDAL.updateAllPosition).toHaveBeenCalledWith(destination.id, 2, -1, 1, TX);
+  });
+
+  test("deletes the pinned twin of a replicated import in the same transaction, after closing the import's own gap", async () => {
+    // Setup
+    const replicated = {
+      id: "import-1",
+      importEnv: "env-staging",
+      importPath: "/shared",
+      isReplication: true,
+      position: 2
+    };
+    const { service, secretImportDAL, secretImportVersionService } = createService([replicated]);
+    secretImportDAL.delete.mockResolvedValueOnce([replicated]);
+
+    // Action
+    await remove(service);
+
+    // Assert
+    expect(secretImportVersionService.deleteTwinOfReplicatedImport).toHaveBeenCalledWith(
+      { replicatedImport: replicated, actor },
+      TX
+    );
+    expect(secretImportDAL.updateAllPosition.mock.invocationCallOrder[0]).toBeLessThan(
+      secretImportVersionService.deleteTwinOfReplicatedImport.mock.invocationCallOrder[0]
+    );
+  });
+
+  test("leaves pinned imports alone when a direct import is deleted", async () => {
+    // Setup
+    const direct = { id: "import-1", importEnv: "env-staging", importPath: "/shared", position: 1 };
+    const { service, secretImportDAL, secretImportVersionService } = createService([direct]);
+    secretImportDAL.delete.mockResolvedValueOnce([direct]);
+
+    // Action
+    await remove(service);
+
+    // Assert
+    expect(secretImportVersionService.deleteTwinOfReplicatedImport).not.toHaveBeenCalled();
+  });
+});
+
+describe("repointing a replicated import that has a pinned twin", () => {
+  const replicated = { id: "import-2", importEnv: "env-staging", importPath: "/shared", isReplication: true };
+  const repoint = (service: ReturnType<typeof createService>["service"], data: { path?: string; position?: number }) =>
+    service.updateImport({
+      actor: actor as never,
+      projectId: PROJECT_ID,
+      environment: "dev",
+      path: "/app",
+      id: "import-2",
+      data
+    });
+
+  test("repoints the twin in the same transaction and queues its reconcile after commit", async () => {
+    // Setup
+    const { service, secretImportVersionService } = createService([replicated]);
+    const queueReconcileIfHeld = vi.fn();
+    secretImportVersionService.repointTwinOfReplicatedImport.mockResolvedValueOnce({ queueReconcileIfHeld });
+
+    // Action
+    await repoint(service, { path: "/other" });
+
+    // Assert
+    expect(secretImportVersionService.repointTwinOfReplicatedImport).toHaveBeenCalledWith(
+      {
+        replicatedImport: replicated,
+        sourceEnv: expect.objectContaining({ id: "env-staging", slug: "staging" }),
+        sourcePath: "/other",
+        projectId: PROJECT_ID,
+        actor
+      },
+      TX
+    );
+    expect(queueReconcileIfHeld).toHaveBeenCalledTimes(1);
+  });
+
+  test("leaves the twin alone when the update keeps the import's source", async () => {
+    // Setup
+    const { service, secretImportVersionService } = createService([replicated]);
+
+    // Action
+    await repoint(service, { path: "/shared" });
+
+    // Assert
+    expect(secretImportVersionService.repointTwinOfReplicatedImport).not.toHaveBeenCalled();
   });
 });
 

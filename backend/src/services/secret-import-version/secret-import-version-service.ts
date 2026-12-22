@@ -1,5 +1,6 @@
 import { Knex } from "knex";
 
+import { TSecretImports } from "@app/db/schemas";
 import { EventModificationType } from "@app/domains/platform/events/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
@@ -50,6 +51,7 @@ import {
   PIN_DESTINATION_SYNC_FAILED_STATUS,
   PINS_AWAITING_APPROVAL_STATUS,
   TCreatePinnedSecretImportDTO,
+  TDeleteTwinOfReplicatedImportDTO,
   THoldImportPinsForApprovalDTO,
   TMovePinsOfUpdatedSecretsDTO,
   TPinCreatedSecretsDTO,
@@ -58,6 +60,7 @@ import {
   TReconcilePinsOfSourcePathsDTO,
   TReleasePinsOfDeletedEnvironmentDTO,
   TRemovePinsOfDeletedSecretsDTO,
+  TRepointTwinOfReplicatedImportDTO,
   TResyncPinnedSecretImportDTO,
   TRestorePinsOfEnvironmentDTO,
   TSoftDeletePinsOfEnvironmentDTO,
@@ -208,6 +211,101 @@ export const secretImportVersionServiceFactory = ({
         message: `Environment with slug '${sourceEnv.slug}' in project with ID '${projectId}' not found`
       });
     }
+  };
+
+  const $replacePinsFromSource = async (
+    {
+      secretImport,
+      source,
+      projectId,
+      actor
+    }: Pick<TCreatePinnedSecretImportDTO, "actor" | "projectId"> & {
+      secretImport: Pick<TSecretImports, "id" | "folderId" | "ignoreChangePolicy">;
+      source: { environment: string; secretPath: string };
+    },
+    tx: Knex
+  ) => {
+    await secretChangeRequestService.closeImportPinChangeRequests(
+      { secretImportId: secretImport.id, closedByUserId: $closedByUserId(actor) },
+      tx
+    );
+    await secretImportVersionDAL.delete({ secretImportId: secretImport.id }, tx);
+    const heldImports = await findImportsHeldByChangePolicy(
+      [secretImport],
+      { projectId, actor: actor.principal.type },
+      tx
+    );
+    const isHeld = heldImports.has(secretImport.id);
+    if (!isHeld) {
+      await pinSourceVersions(
+        {
+          folderDAL,
+          secretVersionV2BridgeDAL,
+          secretImportVersionDAL,
+          secretImportDAL,
+          projectId,
+          secretImportId: secretImport.id,
+          source
+        },
+        tx
+      );
+    }
+    return isHeld;
+  };
+
+  const $removePinnedImport = async (
+    secretImport: Pick<TSecretImports, "id" | "folderId" | "position">,
+    actor: TCreatePinnedSecretImportDTO["actor"],
+    tx: Knex
+  ) => {
+    await secretChangeRequestService.closeImportPinChangeRequests(
+      { secretImportId: secretImport.id, closedByUserId: $closedByUserId(actor) },
+      tx
+    );
+    await secretImportDAL.delete({ folderId: secretImport.folderId, id: secretImport.id }, tx);
+    await secretImportDAL.updateAllPosition(secretImport.folderId, secretImport.position, -1, 1, tx);
+  };
+
+  const $findTwinOfReplicatedImport = (
+    { folderId, importEnv, importPath }: Pick<TSecretImports, "folderId" | "importEnv" | "importPath">,
+    tx: Knex
+  ) => secretImportDAL.findOne({ folderId, importEnv, importPath, isPinned: true }, tx);
+
+  const deleteTwinOfReplicatedImport = async (
+    { replicatedImport, actor }: TDeleteTwinOfReplicatedImportDTO,
+    tx: Knex
+  ) => {
+    const twin = await $findTwinOfReplicatedImport(replicatedImport, tx);
+    if (!twin) return null;
+    await $removePinnedImport(twin, actor, tx);
+    return twin;
+  };
+
+  const repointTwinOfReplicatedImport = async (
+    { replicatedImport, sourceEnv, sourcePath, projectId, actor }: TRepointTwinOfReplicatedImportDTO,
+    tx: Knex
+  ) => {
+    const twin = await $findTwinOfReplicatedImport(replicatedImport, tx);
+    if (!twin) return null;
+    await $holdSourceEnvironment(sourceEnv, projectId, tx);
+    const isHeld = await $replacePinsFromSource(
+      { secretImport: twin, source: { environment: sourceEnv.slug, secretPath: sourcePath }, projectId, actor },
+      tx
+    );
+    await secretImportDAL.update(
+      { id: twin.id, folderId: twin.folderId },
+      {
+        importEnv: sourceEnv.id,
+        importPath: sourcePath,
+        ...(isHeld && { replicationStatus: PINS_AWAITING_APPROVAL_STATUS, isReplicationSuccess: false })
+      },
+      tx
+    );
+    return {
+      queueReconcileIfHeld: async () => {
+        if (isHeld) await $queueReconcileOfSource({ actor, projectId, sourceEnv, sourcePath });
+      }
+    };
   };
 
   const createImport = async ({
@@ -414,31 +512,7 @@ export const secretImportVersionServiceFactory = ({
           tx
         );
         await $holdSourceEnvironment(sourceEnv, projectId, tx);
-        await secretChangeRequestService.closeImportPinChangeRequests(
-          { secretImportId: id, closedByUserId: $closedByUserId(actor) },
-          tx
-        );
-        await secretImportVersionDAL.delete({ secretImportId: id }, tx);
-        const heldImports = await findImportsHeldByChangePolicy(
-          [current],
-          { projectId, actor: actor.principal.type },
-          tx
-        );
-        isRepointHeld = heldImports.has(id);
-        if (!isRepointHeld) {
-          await pinSourceVersions(
-            {
-              folderDAL,
-              secretVersionV2BridgeDAL,
-              secretImportVersionDAL,
-              secretImportDAL,
-              projectId,
-              secretImportId: id,
-              source
-            },
-            tx
-          );
-        }
+        isRepointHeld = await $replacePinsFromSource({ secretImport: current, source, projectId, actor }, tx);
       }
 
       const nextPosition =
@@ -514,12 +588,7 @@ export const secretImportVersionServiceFactory = ({
     const secImport = await secretImportDAL.transaction(async (tx) => {
       await folderDAL.lockFoldersForUpdate([folder.id], tx);
       const current = await findPinnedImportOrThrow({ secretImportDAL, folderId: folder.id, id }, tx);
-      await secretChangeRequestService.closeImportPinChangeRequests(
-        { secretImportId: id, closedByUserId: $closedByUserId(actor) },
-        tx
-      );
-      await secretImportDAL.delete({ folderId: folder.id, id }, tx);
-      await secretImportDAL.updateAllPosition(folder.id, current.position, -1, 1, tx);
+      await $removePinnedImport(current, actor, tx);
       await emitSecretImportModified(
         eventEmitter,
         {
@@ -1015,6 +1084,8 @@ export const secretImportVersionServiceFactory = ({
     createImport,
     updateImport,
     deleteImport,
+    deleteTwinOfReplicatedImport,
+    repointTwinOfReplicatedImport,
     resyncImport,
     getSecretsFromPinnedImports: pinnedImportReader.getSecretsFromPinnedImports,
     findUnpinnedImportsInPinnedChains: pinnedImportReader.findUnpinnedImportsInPinnedChains,

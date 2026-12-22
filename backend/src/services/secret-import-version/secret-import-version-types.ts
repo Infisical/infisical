@@ -1,3 +1,4 @@
+import { TSecretImports } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { TSecretsPermission } from "@app/domains/secrets-manager/secrets/ce/module";
 import { TSecretChangePolicyServiceFactory } from "@app/ee/services/secret-change-policy/secret-change-policy-service";
@@ -15,6 +16,18 @@ export type TCreatePinnedSecretImportDTO = Omit<TCreateSecretImportDTO, "isRepli
 export type TResyncPinnedSecretImportDTO = Pick<TCreateSecretImportDTO, "actor" | "projectId"> & {
   permission: TSecretsPermission["permission"];
   secretImport: { id: string; importPath: string; importEnv: { slug: string; name: string } };
+};
+
+type TReplicatedImportSource = Pick<TSecretImports, "folderId" | "importEnv" | "importPath">;
+
+export type TDeleteTwinOfReplicatedImportDTO = Pick<TCreateSecretImportDTO, "actor"> & {
+  replicatedImport: TReplicatedImportSource;
+};
+
+export type TRepointTwinOfReplicatedImportDTO = Pick<TCreateSecretImportDTO, "actor" | "projectId"> & {
+  replicatedImport: TReplicatedImportSource;
+  sourceEnv: { id: string; slug: string; name: string };
+  sourcePath: string;
 };
 
 export type TPinnedImportSource = {

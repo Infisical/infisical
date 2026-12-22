@@ -11,6 +11,18 @@ folder.
 - **Pinned or legacy is decided by `isPinned`.** Both kinds have `isReplication = true`; a replicated import with
   `isPinned = false` still copies into a reserved folder. Check `isPinned`, never `isReplication` alone, wherever the
   two must be treated differently.
+- **A legacy replicated import can have a pinned twin, which reads skip** (temporary, until the legacy imports are
+  deleted). The migration `add-pinned-twins-for-replicated-imports` gives each legacy import a second, pinned row for
+  the same source in the same folder, holding as pins what its reserved folder serves. A pinned import is shadowed
+  while its folder has a row with the same `importEnv` and `importPath`, `isReplication = true` and
+  `isPinned = false`: the replicated copies keep serving, and `whereNotShadowedByReplicatedImport`
+  (`secret-import-dal.ts`) keeps the twin out of `findPinnedByFolderIds` (API reads, secret syncs, the chain walk), the
+  import lists (`find` with `omitShadowedPinned`), the imports-per-folder limit, the folder move guard and the policy
+  import list. A new read or count of pinned imports must apply it too. Pin writers do not: the twin is an ordinary
+  pinned import for the reconcile worker and the secret write hooks, so its pins stay current, and it chains into the
+  imports that pin its folder. Deleting or repointing the legacy import deletes or repoints its twin in the same
+  transaction (`deleteTwinOfReplicatedImport`, `repointTwinOfReplicatedImport`), or the twin would start serving on
+  its own.
 - **The replication worker skips pinned imports** (`secret-replication-service.ts` drops `isPinned` destinations).
   Without that, the first write at the source builds a reserved folder and copies secrets for a pinned import.
   `resyncSecretImportReplication` hands them to `resyncImport` instead, which queues the reconcile worker for the
