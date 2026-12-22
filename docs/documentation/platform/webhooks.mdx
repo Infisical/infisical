@@ -84,9 +84,10 @@ Every payload has a top-level `timestamp` field, in epoch milliseconds, set to w
 	},
 	"honeyToken": {
 		"name": "name of the honey token",
-		"eventName": "the AWS event that triggered the honey token",
-		"sourceIp": "IP address of the caller",
-		"awsRegion": "AWS region where the event occurred"
+		"type": "honey token provider (aws or openai)",
+		"eventName": "the action that triggered the honey token, such as the AWS API call",
+		"sourceIp": "IP address of the caller (Unknown for OpenAI honey tokens)",
+		"awsRegion": "AWS region where the event occurred (AWS honey tokens only)"
 	},
 	"timestamp": 1787222520000
 }
