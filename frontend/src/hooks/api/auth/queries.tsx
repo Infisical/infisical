@@ -247,6 +247,7 @@ export const getMfaMethods = async () => {
     challengeMethod: MfaMethod;
     usableMethods: MfaMethod[];
     enrollableMethods: MfaMethod[];
+    hasRecoveryCodes: boolean;
   }>("/api/v2/auth/mfa/methods");
 
   return data;

@@ -114,6 +114,7 @@ export const Mfa = ({
       const methods = await getMfaMethods();
       setUsableMethods(methods.usableMethods);
       setEnrollableMethods(methods.enrollableMethods);
+      setHasRecoveryCodes(methods.hasRecoveryCodes);
       if (methods.usableMethods.length) {
         setActiveMethod(methods.challengeMethod);
         return methods;
@@ -131,7 +132,6 @@ export const Mfa = ({
     fetchUserDetails()
       .then((user) => {
         wasMfaEnabledRef.current = Boolean(user.isMfaEnabled);
-        setHasRecoveryCodes(Boolean(user.isMfaEnabled));
       })
       .catch(() => {});
 

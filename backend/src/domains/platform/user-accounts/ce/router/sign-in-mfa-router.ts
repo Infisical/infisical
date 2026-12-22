@@ -199,7 +199,8 @@ export const registerSignInMfaRouter = async (
   });
 
   // What the sign-in MFA step offers: the method to show first, the other set-up methods the org allows ("More
-  // options"), and, when nothing usable is set up, the allowed methods the user can enroll.
+  // options"), when nothing usable is set up, the allowed methods the user can enroll, and whether a recovery code
+  // can stand in for them.
   server.route({
     method: "GET",
     url: "/mfa/methods",
@@ -212,12 +213,16 @@ export const registerSignInMfaRouter = async (
         200: z.object({
           challengeMethod: z.nativeEnum(MfaMethod),
           usableMethods: z.nativeEnum(MfaMethod).array(),
-          enrollableMethods: z.nativeEnum(MfaMethod).array()
+          enrollableMethods: z.nativeEnum(MfaMethod).array(),
+          hasRecoveryCodes: z.boolean()
         })
       }
     },
     handler: async (req) => {
-      const enrolledMethods = await mfaFactorService.getEnrolledMethods(req.mfa.user);
+      const [enrolledMethods, hasRecoveryCodes] = await Promise.all([
+        mfaFactorService.getEnrolledMethods(req.mfa.user),
+        mfaFactorService.hasRecoveryCodes(req.mfa.userId)
+      ]);
       const { usableMethods, challengeMethod } = MfaPolicy.resolveChallenge({
         allowedMethods: req.mfa.allowedMfaMethods,
         enrolledMethods,
@@ -230,7 +235,8 @@ export const registerSignInMfaRouter = async (
       return {
         challengeMethod: challengeMethod ?? enrollableMethods[0] ?? MfaMethod.EMAIL,
         usableMethods,
-        enrollableMethods
+        enrollableMethods,
+        hasRecoveryCodes
       };
     }
   });
