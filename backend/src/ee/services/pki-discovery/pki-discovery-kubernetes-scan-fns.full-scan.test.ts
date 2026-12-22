@@ -1,7 +1,7 @@
 import { KubernetesConnectionMethod } from "@app/domains/platform/app-connections/ce/module";
 
 import { TAppConnectionRow, THostScanDeps, THostScanRun } from "./pki-discovery-host-scan-fns";
-import { KUBERNETES_SCAN, TKubernetesCertificateScanResponse } from "./pki-discovery-kubernetes-scan-fns";
+import { isKubernetesReadInPart, KUBERNETES_SCAN, TKubernetesCertificateScanResponse } from "./pki-discovery-kubernetes-scan-fns";
 import {
   HostCertificateChainKind,
   HostCertificateFileStatus,
@@ -123,5 +123,45 @@ describe("a Kubernetes scan at the chain limit", () => {
     expect(outcome.issues.join("\n")).toMatch(NOT_CHECKED);
     expect(outcome.issues.join("\n")).toMatch(/List namespaces on the job/);
     expect(deleteByIds).toHaveBeenCalledWith("project-1", ["deleted"], expect.anything());
+  });
+});
+
+describe("whether a Kubernetes cluster was read in part", () => {
+  const { Ok, Forbidden, Partial: PartlyListed } = KubernetesScanScopeStatus;
+  const cluster = (part: Partial<TKubernetesCertificateScanResponse> = {}) => ({
+    ...listing([SMALL], [tlsSecret("a-tls", [0])]),
+    ...part
+  });
+  const withSecret = (status: HostCertificateFileStatus) => ({
+    secrets: [{ namespace: "prod", name: "a-tls", status, chains: [] }]
+  });
+
+  test.each([
+    ["everything was read", {}, false],
+    ["the listing failed partway", { scopes: [{ namespace: "", status: PartlyListed }] }, true],
+    ["a secret failed to read", withSecret(HostCertificateFileStatus.ReadFailed), true],
+    ["a secret can't be parsed", withSecret(HostCertificateFileStatus.ParseError), false]
+  ])("%s", async (_case, part, inPart) => {
+    expect((await scan(cluster(part))).outcome.isReadInPart).toBe(inPart);
+  });
+
+  test("one of the job's namespaces is denied", () => {
+    const scopes = [
+      { namespace: "prod", status: Ok },
+      { namespace: "staging", status: Forbidden }
+    ];
+    expect(isKubernetesReadInPart(cluster({ scopes }))).toBe(true);
+  });
+
+  test("a secret couldn't be saved", async () => {
+    hostScan.importCertificateChains.mockRejectedValueOnce(new Error("import failed"));
+
+    expect((await scan(cluster())).outcome.isReadInPart).toBe(true);
+  });
+
+  test("the chains add up to more than one scan can import", async () => {
+    const response = listing([OVER_HALF_THE_BUDGET, SMALL], [tlsSecret("a-tls", [0]), tlsSecret("b-tls", [1, 0])]);
+
+    expect((await scan(response)).outcome.isReadInPart).toBe(true);
   });
 });

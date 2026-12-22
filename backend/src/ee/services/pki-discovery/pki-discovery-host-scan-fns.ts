@@ -55,6 +55,7 @@ import {
   hostConnectionWithoutGatewayMessage,
   normalizeHostIdentifier,
   planHostFileImport,
+  isHostReadInPart,
   summarizeHostScanIssues,
   TCertificateScanFile,
   TCertificateScanResponse
@@ -755,11 +756,13 @@ export type THostScanRun<TConfig> = {
 export type THostScanPlacedIssue = { target: string; subject: string; place: string; reason: string };
 
 // scannedTargets lists the targets the connection stands for, for scan types whose history shows what each run covered. A
-// connection without them is one target.
+// connection without them is one target, and says itself when it was read only in part: something was denied, failed or was
+// cut off by a limit, so a later scan could read more. A certificate that no scan can add doesn't count.
 export type THostScanOutcome = {
   issues: string[];
   placedIssues?: THostScanPlacedIssue[];
   failure?: { label: string; message: string };
+  isReadInPart?: boolean;
   scannedTargets?: TPkiDiscoveryScannedTarget[];
 };
 
@@ -829,11 +832,16 @@ export const collectScannedTargets = (outcomes: THostScanOutcome[]): TPkiDiscove
     ? outcomes.flatMap(({ scannedTargets }) => scannedTargets ?? [])
     : null;
 
+const NOT_FULLY_READ: PkiDiscoveryScannedTargetStatus[] = [
+  PkiDiscoveryScannedTargetStatus.Failed,
+  PkiDiscoveryScannedTargetStatus.Partial
+];
+
 export const countTargets = (outcomes: THostScanOutcome[]) => ({
   targetsScannedCount: outcomes.reduce((total, { scannedTargets }) => total + (scannedTargets?.length ?? 1), 0),
-  targetsFailedCount: outcomes.reduce((total, { scannedTargets, failure }) => {
-    if (!scannedTargets) return total + (failure ? 1 : 0);
-    return total + scannedTargets.filter(({ status }) => status === PkiDiscoveryScannedTargetStatus.Failed).length;
+  targetsFailedCount: outcomes.reduce((total, { scannedTargets, failure, isReadInPart }) => {
+    if (!scannedTargets) return total + (failure || isReadInPart ? 1 : 0);
+    return total + scannedTargets.filter(({ status }) => NOT_FULLY_READ.includes(status)).length;
   }, 0)
 });
 
@@ -876,6 +884,7 @@ const scanLinuxConnection = async (
     const response = await scanHost(host, buildScanRequest(run.targetConfig, keystorePasswords), deps);
 
     issues.push(...summarizeHostScanIssues(host.hostIdentifier, response));
+    let isReadInPart = isHostReadInPart(response);
 
     await run.writeLimit(async () => {
       for (const file of response.files) {
@@ -890,10 +899,11 @@ const scanLinuxConnection = async (
             `Linux Server discovery file import failed [discoveryId=${run.discoveryId}] [host=${host.hostIdentifier}] [file=${file.realPath}]`
           );
           issues.push(`${host.hostIdentifier} (${file.realPath}): ${message}`);
+          isReadInPart = true;
         }
       }
     });
-    return { issues };
+    return { issues, isReadInPart };
   } catch (error) {
     const message = toHostScanErrorMessage(
       error,

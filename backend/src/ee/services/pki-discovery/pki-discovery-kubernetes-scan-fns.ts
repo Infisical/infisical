@@ -22,6 +22,7 @@ import { logger } from "@app/lib/logger";
 import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 
 import { computeLocationFingerprint, listItems } from "./pki-discovery-fns";
+import { isUnread } from "./pki-discovery-host-fns";
 import {
   HostScanCapability,
   importCertificateChains,
@@ -452,6 +453,11 @@ export const isWithinRequestedNamespaces = (response: TKubernetesCertificateScan
   return scopesMatch && secretsMatch;
 };
 
+export const isKubernetesReadInPart = ({ scopes, secrets, truncatedReason }: TKubernetesCertificateScanResponse) =>
+  Boolean(truncatedReason) ||
+  scopes.some(({ status }) => status !== KubernetesScanScopeStatus.Ok) ||
+  (secrets ?? []).some(isUnread);
+
 const SCAN_LIMIT = MAX_KUBERNETES_SCAN_SECRETS.toLocaleString("en-US");
 
 // Messages come without the cluster's name, so a caller can use one as the cluster's failure or prefix it.
@@ -566,6 +572,7 @@ const scanKubernetesConnection = async (
         return { issues, failure: { label, message: scanIssues[0] ?? "The cluster's secrets could not be listed" } };
       }
       issues.push(...scanIssues.map((issue) => `${cluster.clusterName}: ${issue}`));
+      let isReadInPart = isKubernetesReadInPart(response);
 
       const scannedCluster: TScannedCluster = { ...cluster, clusterId: response.cluster.id };
       const secrets = response.secrets ?? [];
@@ -580,7 +587,7 @@ const scanKubernetesConnection = async (
           issues.push(
             `${cluster.clusterName}: The job changed while this cluster's results were being saved, so the rest were ignored.`
           );
-          return { issues };
+          return { issues, isReadInPart: true };
         }
         if (namespacesNow.length > 0 && !namespacesNow.includes(secret.namespace)) continue;
         const chains = selectKubernetesSecretChains(secret, pool);
@@ -589,6 +596,7 @@ const scanKubernetesConnection = async (
           issues.push(
             `${cluster.clusterName}: The certificate chains in this cluster add up to more than one scan can import, so ${(secrets.length - index).toLocaleString("en-US")} secrets were not checked. List namespaces on the job to scan the cluster in smaller parts.`
           );
+          isReadInPart = true;
           break;
         }
         try {
@@ -603,6 +611,7 @@ const scanKubernetesConnection = async (
             `Kubernetes discovery secret import failed [discoveryId=${run.discoveryId}] [clusterId=${scannedCluster.clusterId}] [namespace=${secret.namespace}] [secret=${secret.name}]`
           );
           issues.push(`${cluster.clusterName} (${kubernetesSecretPath(secret.namespace, secret.name)}): ${message}`);
+          isReadInPart = true;
         }
       }
 
@@ -625,8 +634,9 @@ const scanKubernetesConnection = async (
           `Kubernetes discovery cleanup failed [discoveryId=${run.discoveryId}] [clusterId=${scannedCluster.clusterId}]`
         );
         issues.push(`${cluster.clusterName}: Secrets that were deleted could not be removed from the list. ${message}`);
+        isReadInPart = true;
       }
-      return { issues };
+      return { issues, isReadInPart };
     });
   } catch (error) {
     const message = toHostScanErrorMessage(

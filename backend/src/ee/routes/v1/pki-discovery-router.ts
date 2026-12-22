@@ -57,7 +57,7 @@ const DiscoveryJobStateFields = {
     .number()
     .nullable()
     .describe(
-      "How many seconds until a manual scan of this job is allowed, or null when there is no wait. Only a completed scan that read every region or connection starts the 24-hour wait."
+      "How many seconds until a manual scan of this job is allowed, or null when there is no wait. Only a scan that read every region or connection completely starts the 24-hour wait."
     )
 };
 
@@ -77,7 +77,7 @@ const ScanHistoryResponseSchema = PkiDiscoveryScanHistorySchema.extend({
   targetsFailedCount: z
     .number()
     .describe(
-      "How many of the scanned targets couldn't be read. Always 0 for Network scans, where most addresses serve no certificate."
+      "How many of the scanned targets weren't read completely, because they failed or something in them was denied, failed or was cut off by a limit. For AWS Certificate Manager, the targets marked failed or partial. Always 0 for Network scans, where most addresses serve no certificate."
     )
 });
 
@@ -276,7 +276,7 @@ export const registerPkiDiscoveryRouter = async (server: FastifyZodProvider) => 
             .string()
             .uuid()
             .array()
-            .describe("The discovery jobs whose scan is pending or running."),
+            .describe("The discovery jobs whose scan is pending or running, the same ones whose scanInFlight is true."),
           runningDiscoveryIds: z
             .string()
             .uuid()

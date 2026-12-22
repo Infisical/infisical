@@ -37,7 +37,7 @@ export const PkiDiscoveryScannedTargetSchema = z.object({
   status: z
     .nativeEnum(PkiDiscoveryScannedTargetStatus)
     .describe(
-      "complete when the whole region was read and saved, partial when only part of it was read, failed when it could not be read, and ignored when it was read but the job changed during the scan, so its results were not saved."
+      "complete when the whole region was read and saved, partial when some of it could not be read or saved, failed when it could not be read, and ignored when it was read but the job changed during the scan, so its results were not saved."
     ),
   readBy: z
     .string()
@@ -151,7 +151,7 @@ export const settleScanRun = <T extends Pick<TPkiDiscoveryScanHistory, "id" | "s
 export const MANUAL_SCAN_WAIT_HOURS = 24;
 
 // The one owner of the wait between manual scans. lastFullScanAt comes from findScanTimes: a failed scan, or one that
-// couldn't read a region or connection, starts no wait and doesn't end one an earlier full scan started.
+// didn't read every region and connection completely, starts no wait and doesn't end one an earlier full scan started.
 export const manualScanWait = (lastFullScanAt: Date | null) => {
   if (!lastFullScanAt) return null;
   const availableAt = new Date(lastFullScanAt.getTime() + MANUAL_SCAN_WAIT_HOURS * 60 * 60 * 1000);

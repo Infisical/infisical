@@ -874,19 +874,23 @@ describe("countTargets", () => {
   const regions = (...statuses: PkiDiscoveryScannedTargetStatus[]) =>
     statuses.map((status, index) => ({ connectionName: "aws", accountId: null, region: `region-${index}`, status }));
 
-  test("counts each host connection as one target, failed when it couldn't be read", () => {
-    expect(countTargets([{ issues: [] }, { issues: ["one file was too large"] }, { issues: [], failure }])).toEqual({
-      targetsScannedCount: 3,
-      targetsFailedCount: 1
-    });
+  test("counts each host connection as one target, not fully read when it failed or was read in part", () => {
+    expect(
+      countTargets([
+        { issues: [] },
+        { issues: ["a note no scan can clear"] },
+        { issues: ["a folder was denied"], isReadInPart: true },
+        { issues: [], failure }
+      ])
+    ).toEqual({ targetsScannedCount: 4, targetsFailedCount: 2 });
   });
 
-  test("counts each region a connection lists, whatever became of the connection", () => {
+  test("counts the regions marked partial or failed, whatever became of the connection", () => {
     expect(
       countTargets([
         { issues: [], scannedTargets: regions(Complete, Partial, Failed, Ignored) },
         { issues: [], failure, scannedTargets: regions(Failed, Failed) }
       ])
-    ).toEqual({ targetsScannedCount: 6, targetsFailedCount: 3 });
+    ).toEqual({ targetsScannedCount: 6, targetsFailedCount: 4 });
   });
 });

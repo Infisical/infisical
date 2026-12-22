@@ -174,6 +174,18 @@ export const summarizeHostScanIssues = (hostIdentifier: string, response: TCerti
   return issues;
 };
 
+// What a later scan could still read: a denied, failed or oversized file, unlike one that was read and couldn't be parsed.
+const UNREAD_STATUSES: readonly HostCertificateFileStatus[] = [
+  HostCertificateFileStatus.AccessDenied,
+  HostCertificateFileStatus.ReadFailed,
+  HostCertificateFileStatus.TooLarge
+];
+
+export const isUnread = ({ status }: { status: HostCertificateFileStatus }) => UNREAD_STATUSES.includes(status);
+
+export const isHostReadInPart = ({ files, deniedFolders, truncatedReason }: TCertificateScanResponse) =>
+  Boolean(truncatedReason) || deniedFolders.length > 0 || files.some(isUnread);
+
 export const describeCertificateScanFailure = (failure: TCertificateScanRpcFailure, gatewayName: string): string => {
   if (failure.status === CertificateScanRpcStatus.Timeout) {
     return "The scan did not finish in time";

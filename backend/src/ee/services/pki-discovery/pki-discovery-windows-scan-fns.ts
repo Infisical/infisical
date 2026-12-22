@@ -7,7 +7,7 @@ import { GatewayProxyProtocol, WinRmRpcEndpoint, WinRmRpcFailure } from "@app/do
 import { BadRequestError } from "@app/lib/errors";
 
 import { computeLocationFingerprint, listItems } from "./pki-discovery-fns";
-import { buildHostInstallationName, normalizeHostIdentifier } from "./pki-discovery-host-fns";
+import { buildHostInstallationName, isUnread, normalizeHostIdentifier } from "./pki-discovery-host-fns";
 import {
   HostScanCapability,
   importCertificateChains,
@@ -257,6 +257,20 @@ const STORE_NAMES: Record<string, string> = {
   [WindowsCertificateStore.TrustedRootCertificationAuthorities]: "Trusted Root Certification Authorities"
 };
 
+const unreadableCertificates = (response: TWindowsCertificateScanResponse, importStandaloneCa: boolean) =>
+  (response.certificates ?? []).filter(
+    (cert) =>
+      cert.status !== HostCertificateFileStatus.Ok &&
+      (importStandaloneCa || !(CA_ONLY_WINDOWS_STORES as readonly string[]).includes(cert.store))
+  );
+
+export const isWindowsReadInPart = (response: TWindowsCertificateScanResponse, importStandaloneCa = false) =>
+  Boolean(response.truncatedReason) ||
+  [response.deniedStores, response.unreadableIssuerStores, response.truncatedIssuerStores].some(
+    (stores) => (stores ?? []).length > 0
+  ) ||
+  unreadableCertificates(response, importStandaloneCa).some(isUnread);
+
 export const summarizeWindowsScanIssues = (
   hostIdentifier: string,
   response: TWindowsCertificateScanResponse,
@@ -271,11 +285,7 @@ export const summarizeWindowsScanIssues = (
         .join(", ")}`
     );
   }
-  const unreadable = (response.certificates ?? []).filter(
-    (cert) =>
-      cert.status !== HostCertificateFileStatus.Ok &&
-      (importStandaloneCa || !(CA_ONLY_WINDOWS_STORES as readonly string[]).includes(cert.store))
-  );
+  const unreadable = unreadableCertificates(response, importStandaloneCa);
   if (unreadable.length > 0) {
     const names = unreadable.map((cert) => `${STORE_NAMES[cert.store] ?? cert.store} (${cert.thumbprint})`);
     issues.push(`${hostIdentifier}: These certificates could not be read: ${listItems(names, MAX_LISTED_UNREADABLE)}`);
@@ -331,6 +341,7 @@ const scanWindowsConnection = async (
       runWindowsCertificateScan(host, run.targetConfig.certificateStores, deps)
     );
     issues.push(...summarizeWindowsScanIssues(host.hostIdentifier, response, run.ctx.importStandaloneCaCertificates));
+    let isReadInPart = isWindowsReadInPart(response, run.ctx.importStandaloneCaCertificates);
 
     const scannedHost = { ...host, hostname: response.host.hostname };
     const pool = (response.pool ?? []).map((der) => Buffer.from(der, "base64"));
@@ -354,10 +365,11 @@ const scanWindowsConnection = async (
           issues.push(
             `${host.hostIdentifier} (${STORE_NAMES[cert.store] ?? cert.store} ${cert.thumbprint}): ${message}`
           );
+          isReadInPart = true;
         }
       }
     });
-    return { issues };
+    return { issues, isReadInPart };
   } catch (error) {
     const message = toHostScanErrorMessage(
       error,
