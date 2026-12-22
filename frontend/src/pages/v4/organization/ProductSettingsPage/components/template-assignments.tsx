@@ -49,7 +49,8 @@ export const useTemplateRoleOptions = (template: TProjectTemplate) =>
     [template.roles]
   );
 
-const withOrphans = (options: readonly MultiSelectOption[], roles: readonly string[]) => {
+// Keeps a role a member still holds selectable after it left the template's role list.
+export const withOrphans = (options: readonly MultiSelectOption[], roles: readonly string[]) => {
   const known = new Set(options.map((option) => option.value));
   return [
     ...options,
@@ -174,7 +175,7 @@ const AssignmentsCard = ({
   );
 };
 
-const AddDialog = ({
+export const AddDialog = ({
   title,
   submitLabel,
   children,
@@ -216,7 +217,7 @@ const AddDialog = ({
   );
 };
 
-const RolesField = ({
+export const RolesField = ({
   options,
   value,
   onChange
@@ -425,14 +426,17 @@ type Identities = {
   projectManagedIdentities: TProjectTemplateProjectManagedIdentity[];
 };
 
-const AddIdentityDialog = ({
+export const AddIdentityDialog = ({
   roleOptions,
   takenIds,
+  takenNames,
   onAdd,
   onOpenChange
 }: {
   roleOptions: MultiSelectOption[];
   takenIds: Set<string>;
+  // Lower-cased names of the identities the template already creates.
+  takenNames?: Set<string>;
   onAdd: (
     entry: { kind: "project"; name: string } | { kind: "org"; id: string; name: string },
     roles: string[]
@@ -462,7 +466,11 @@ const AddIdentityDialog = ({
       dirty={Boolean(name.trim() || identityId || roles.length)}
       validate={() => ({
         fields: {
-          name: kind === "project" && !name.trim() ? "Enter a name" : undefined,
+          name:
+            (kind === "project" && !name.trim() && "Enter a name") ||
+            (kind === "project" && takenNames?.has(name.trim().toLowerCase())
+              ? "A machine identity with this name is already in this template"
+              : undefined),
           identity: kind === "org" && !picked ? "Select a machine identity" : undefined,
           roles: roles.length ? undefined : "Select at least one role"
         }

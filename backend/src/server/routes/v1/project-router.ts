@@ -192,6 +192,7 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
           .optional()
           .default(InfisicalProjectTemplate.Default)
           .describe(PROJECTS.CREATE.template),
+        templateV2Id: z.string().uuid().optional().describe(PROJECTS.CREATE.templateV2Id),
         type: z.nativeEnum(ProjectType).default(ProjectType.SecretManager),
         shouldCreateDefaultEnvs: z.boolean().optional().default(true),
         hasDeleteProtection: z.boolean().optional().default(false)
@@ -211,6 +212,7 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
         slug: req.body.slug,
         kmsKeyId: req.body.kmsKeyId,
         template: req.body.template,
+        templateV2Id: req.body.templateV2Id,
         type: req.body.type,
         createDefaultEnvs: req.body.shouldCreateDefaultEnvs,
         hasDeleteProtection: req.body.hasDeleteProtection
@@ -236,7 +238,8 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
           type: EventType.CREATE_PROJECT,
           metadata: {
             ...req.body,
-            name: req.body.projectName
+            name: req.body.projectName,
+            ...(project.template && { projectTemplate: project.template })
           }
         }
       });

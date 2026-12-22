@@ -30,7 +30,7 @@ import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Field } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
-import { Stack } from "@infisical/cipher/ui/layout";
+import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { RowButton } from "@infisical/cipher/ui/row-link";
 import { StatusText } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
@@ -44,16 +44,22 @@ import {
   ProjectPermissionActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
-import type {
-  ProjectDeletedEnv,
-  ProjectDeletedEnvActor,
-  ProjectEnv
+import {
+  type ProjectDeletedEnv,
+  type ProjectDeletedEnvActor,
+  type ProjectEnv
 } from "@app/hooks/api/projects/types";
 
 import { useProjectPermission } from "../../access/permissions";
 import { useProjectScope } from "../../access/project/scope";
 import { failed, saved } from "../../access/toast";
 import { AccessRestricted, projectPermission, RESTRICTED } from "../../access/ui";
+import {
+  ManagedBadge,
+  ManagedResourceType,
+  managedActionsColumn,
+  useTemplateManaged
+} from "../../components/template-managed";
 import { useV4Adapter } from "../../data/adapters";
 import { useUpgradeGate } from "../../license";
 
@@ -457,7 +463,8 @@ const blockedReasons = ({
 const useEnvironmentOrder = (
   projectId: string,
   serverOrder: ProjectEnv[] | undefined,
-  refreshFailed: boolean
+  refreshFailed: boolean,
+  isLocked: (environment: ProjectEnv) => boolean
 ) => {
   const update = useV4Adapter("projectEnvironments").useUpdateEnvironment();
   const [moving, setMoving] = useState(false);
@@ -471,7 +478,9 @@ const useEnvironmentOrder = (
     if (changed.length === 0) return;
     const first = changed[0];
     const last = changed[changed.length - 1];
-    const movedUp = next[first].id === active[last].id;
+    let movedUp = next[first].id === active[last].id;
+    // Two neighbours swapping reads as either one moving, so move the one a template doesn't lock in place.
+    if (last - first === 1 && isLocked(movedUp ? next[first] : next[last])) movedUp = !movedUp;
     const environment = movedUp ? next[first] : next[last];
     const position = (movedUp ? first : last) + 1;
     setReordered({ base: serverOrder, order: next });
@@ -502,10 +511,14 @@ export const EnvironmentsSettings = () => {
   });
   const [confirm, setConfirm] = useState<Confirm>();
   const { openUpgradeGate, upgradeGate } = useUpgradeGate();
+  const projectTemplate = useTemplateManaged(projectId, ManagedResourceType.Environment);
+  const managedReason = (environment: ProjectEnv) =>
+    projectTemplate.isManagedEnvironment(environment.id) ? projectTemplate.reason : undefined;
   const { active, busy, reorder } = useEnvironmentOrder(
     projectId,
     project?.environments,
-    Boolean(projectError)
+    Boolean(projectError),
+    (environment) => projectTemplate.isManagedEnvironment(environment.id)
   );
 
   const can = (action: ProjectPermissionActions) =>
@@ -523,7 +536,8 @@ export const EnvironmentsSettings = () => {
   });
 
   const openEdit = (environment: ProjectEnv) => {
-    if (!editBlocked) setDialog({ open: true, key: Date.now(), environment });
+    if (!editBlocked && !managedReason(environment))
+      setDialog({ open: true, key: Date.now(), environment });
   };
 
   const activeColumns: DataTableColumn<ProjectEnv>[] = [
@@ -534,8 +548,16 @@ export const EnvironmentsSettings = () => {
       grow: true,
       minWidth: 160,
       render: (environment) => (
-        <RowButton disabled={Boolean(editBlocked)} onClick={() => openEdit(environment)}>
-          {environment.name}
+        <RowButton
+          disabled={Boolean(editBlocked || managedReason(environment))}
+          onClick={() => openEdit(environment)}
+        >
+          <Inline gap={8} wrap={false}>
+            {environment.name}
+            {projectTemplate.isManagedEnvironment(environment.id) && (
+              <ManagedBadge resourceType={ManagedResourceType.Environment} />
+            )}
+          </Inline>
         </RowButton>
       )
     },
@@ -549,29 +571,34 @@ export const EnvironmentsSettings = () => {
   ];
 
   const activeActions: DataTableRowActions<ProjectEnv> = {
-    renderMenu: (environment) => (
-      <>
-        <DropdownMenuItem
-          disabledReason={editBlocked}
-
-          onSelect={() => openEdit(environment)}
-        >
-          <Icon name="pencil" />
-          Edit environment
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          variant="destructive"
-          disabledReason={canDelete ? undefined : RESTRICTED}
-
-          onSelect={() => setConfirm({ kind: "schedule", environment })}
-        >
-          <Icon name="trash" />
-          Delete environment
-        </DropdownMenuItem>
-      </>
-    )
+    renderMenu: (environment) =>
+      projectTemplate.isManagedEnvironment(environment.id) ? undefined : (
+        <>
+          <DropdownMenuItem disabledReason={editBlocked} onSelect={() => openEdit(environment)}>
+            <Icon name="pencil" />
+            Edit environment
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            variant="destructive"
+            disabledReason={canDelete ? undefined : RESTRICTED}
+            onSelect={() => setConfirm({ kind: "schedule", environment })}
+          >
+            <Icon name="trash" />
+            Delete environment
+          </DropdownMenuItem>
+        </>
+      )
   };
+
+  const managedActions = projectTemplate.reason
+    ? managedActionsColumn({
+        actions: activeActions,
+        isLocked: (environment: ProjectEnv) => projectTemplate.isManagedEnvironment(environment.id),
+        reason: projectTemplate.reason,
+        label: (environment) => environment.name
+      })
+    : undefined;
 
   const loading = isPending || permissionPending;
   const hasRows = loading || active.length > 0;
@@ -613,13 +640,21 @@ export const EnvironmentsSettings = () => {
             <DataTable
               label="Environments"
               rows={active}
-              columns={activeColumns}
+              columns={managedActions ? [...activeColumns, managedActions] : activeColumns}
               loading={loading}
               loadingRows={3}
               getRowId={(environment) => environment.id}
               rowLabel={(environment) => environment.name}
-              rowActions={activeActions}
-              reorder={canEdit ? { onReorder: reorder, isRowDisabled: () => busy } : undefined}
+              rowActions={managedActions ? undefined : activeActions}
+              reorder={
+                canEdit
+                  ? {
+                      onReorder: reorder,
+                      isRowDisabled: (environment) =>
+                        busy || projectTemplate.isManagedEnvironment(environment.id)
+                    }
+                  : undefined
+              }
             />
           ) : (
             <EmptyState size="sm" icon="layers" title="No environments" />

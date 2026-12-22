@@ -53,6 +53,11 @@ import {
 import { ProjectAccessControlTabs } from "@app/types/project";
 
 import { copyText } from "../../clipboard";
+import {
+  ManagedBadge,
+  ManagedResourceType,
+  useTemplateManaged
+} from "../../components/template-managed";
 import { usePageSize } from "../../components/use-page-size";
 import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
@@ -367,6 +372,7 @@ export const ProjectGroupDetail = () => {
   const { permission, isPending: permissionPending } = useProjectPermission(projectId);
   const query = useV4Adapter("access").useProjectGroup(projectId, groupId, scope.projectType);
   const [removing, setRemoving] = useState(false);
+  const projectTemplate = useTemplateManaged(projectId, ManagedResourceType.Membership);
   const back = accessLinks.project(scope, ProjectAccessControlTabs.Groups);
   const breadcrumb = [{ label: accessLabel(scope.projectType, "groups"), link: go.link(back) }];
 
@@ -391,11 +397,17 @@ export const ProjectGroupDetail = () => {
     );
 
   const { group } = membership;
+  const lockReason = projectTemplate.isManagedMembership(membership.id)
+    ? projectTemplate.reason
+    : undefined;
   return (
     <Stack gap={24}>
       <PageHeader
         breadcrumb={breadcrumb}
         title={group.name}
+        badges={
+          lockReason ? <ManagedBadge resourceType={ManagedResourceType.Membership} /> : undefined
+        }
         actions={
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -417,9 +429,10 @@ export const ProjectGroupDetail = () => {
               <DropdownMenuItem
                 variant="destructive"
                 disabledReason={
-                  permission.can(ProjectPermissionActions.Delete, ProjectPermissionSub.Groups)
+                  lockReason ??
+                  (permission.can(ProjectPermissionActions.Delete, ProjectPermissionSub.Groups)
                     ? undefined
-                    : RESTRICTED
+                    : RESTRICTED)
                 }
                 onSelect={() => setRemoving(true)}
               >
@@ -454,6 +467,7 @@ export const ProjectGroupDetail = () => {
                     groupName={group.name}
                     roles={membership.roles}
                     wrap
+                    lockReason={lockReason}
                   />
                 ],
                 [`Joined ${accessNoun(scope.projectType)}`, formatDateTime(membership.createdAt)]

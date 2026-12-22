@@ -17,8 +17,9 @@ const readSecrets = [{ subject: ProjectPermissionSub.Secrets, action: ["read"] }
 const arrange = async ({
   role = ProjectMembershipRole.Admin,
   rbac = true,
-  type = ProjectType.SecretManager
-}: { role?: string; rbac?: boolean; type?: ProjectType } = {}) => {
+  type = ProjectType.SecretManager,
+  managedRoleIds = new Set<string>()
+}: { role?: string; rbac?: boolean; type?: ProjectType; managedRoleIds?: Set<string> } = {}) => {
   const projects = buildProjectManagement();
   const org = actorOrg();
   projects.licenseService.setPlan(org.id, { rbac });
@@ -36,7 +37,13 @@ const arrange = async ({
     projects.projectPermissionService,
     projects.licenseService,
     projects.roleService,
-    projects.projectsService
+    projects.projectsService,
+    {
+      assertNotManaged: async ({ resourceIds }) => {
+        if (resourceIds.some((id) => managedRoleIds.has(id)))
+          throw new RuleViolationError({ message: "Managed by the project template" });
+      }
+    }
   );
   const actor = () => actorContext({ principal: userPrincipal({ id: userId }), org });
   return { ...projects, service, org, project, actor };
@@ -387,6 +394,34 @@ describe("ProjectRoleService", () => {
     await expect(result).rejects.toThrow(
       new EntityNotFoundError({ message: `Role with id ${foreignRole.id} not found` })
     );
+  });
+
+  test("should refuse to update or delete a role a project template manages, and keep it", async () => {
+    // Setup
+    const managedRoleIds = new Set<string>();
+    const { service, actor, project } = await arrange({ managedRoleIds });
+    const role = await service.createRole({
+      actor: actor(),
+      projectId: project.id,
+      slug: "reader",
+      name: "Reader",
+      rules: readSecrets
+    });
+    managedRoleIds.add(role.id);
+
+    // Action
+    const updated = service.updateRole({
+      actor: actor(),
+      projectId: project.id,
+      roleId: role.id,
+      changes: { name: "Writer" }
+    });
+    const deleted = service.deleteRole({ actor: actor(), projectId: project.id, roleId: role.id });
+
+    // Assert
+    await expect(updated).rejects.toThrow("Managed by the project template");
+    await expect(deleted).rejects.toThrow("Managed by the project template");
+    expect((await service.listRoles({ actor: actor(), projectId: project.id })).map((r) => r.name)).toContain("Reader");
   });
 });
 

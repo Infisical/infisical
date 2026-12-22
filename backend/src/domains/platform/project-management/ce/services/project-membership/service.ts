@@ -29,7 +29,7 @@ import { ActorType } from "@app/lib/auth/actor-types";
 
 import { ProjectMemberKind, ProjectMemberRules } from "../../models/project-member-rules";
 import { ProjectProductPolicy } from "../../models/project-product-policies";
-import { TProjectManagementStores } from "../dependencies";
+import { TProjectManagementStores, TTemplateManagedResources } from "../dependencies";
 import {
   ProjectMembershipTransaction,
   TProjectMemberAddition,
@@ -128,7 +128,8 @@ export class ProjectMembershipService implements TProjectMembershipService {
     private readonly projectPermissionService: TProjectPermissionService,
     private readonly licenseService: TLicenseService,
     // Folder grants count in the privilege boundary, so the actor's permission is read with them.
-    private readonly secretsPermissionService: TSecretsPermissionService
+    private readonly secretsPermissionService: TSecretsPermissionService,
+    private readonly templateManagedResources: TTemplateManagedResources
   ) {}
 
   async listOrgProjects({
@@ -284,6 +285,11 @@ export class ProjectMembershipService implements TProjectMembershipService {
     Membership.assertValidRoles(member, roles);
     await this.assertTemporaryAccess(projectId, roles);
     if (!current) throw new RuleViolationError({ message: `${rules.label} doesn't have membership` });
+    await this.templateManagedResources.assertNotManaged({
+      projectId,
+      resourceType: "membership",
+      resourceIds: [current.id]
+    });
 
     const customRoleIds = await this.membershipService.resolveRoles({
       scope,
@@ -316,6 +322,11 @@ export class ProjectMembershipService implements TProjectMembershipService {
     const { project } = permission;
     const scope = this.scopeOf(project);
     const membershipId = await this.assertRemovable({ actor, permission, rules, scope, member, fields });
+    await this.templateManagedResources.assertNotManaged({
+      projectId,
+      resourceType: "membership",
+      resourceIds: [membershipId]
+    });
     return { scope, membershipId, retainAdmin: ProjectMemberRules.retainAdminIn(project) };
   }
 
@@ -337,6 +348,11 @@ export class ProjectMembershipService implements TProjectMembershipService {
       // eslint-disable-next-line no-await-in-loop
       membershipIds.push(await this.assertRemovable({ actor, permission, rules, scope, member, fields }));
     }
+    await this.templateManagedResources.assertNotManaged({
+      projectId,
+      resourceType: "membership",
+      resourceIds: membershipIds
+    });
     return { scope, membershipIds, retainAdmin: ProjectMemberRules.retainAdminIn(project) };
   }
 

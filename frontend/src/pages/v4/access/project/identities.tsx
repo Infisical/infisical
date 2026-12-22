@@ -29,6 +29,11 @@ import { OrderByDirection } from "@app/hooks/api/generic/types";
 import { ProjectIdentityOrderBy } from "@app/hooks/api/projects/types";
 
 import { ProviderLabel } from "../../components/provider-label";
+import {
+  ManagedBadge,
+  ManagedResourceType,
+  useTemplateManaged
+} from "../../components/template-managed";
 import { usePageSize } from "../../components/use-page-size";
 import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
@@ -148,6 +153,10 @@ export const ProjectIdentitiesTab = () => {
   );
   const can = (action: ProjectPermissionIdentityActions, identityId: string) =>
     permission.can(action, identitySubject(identityId));
+  const projectTemplate = useTemplateManaged(projectId, ManagedResourceType.Membership);
+  const isManaged = (row: ProjectIdentityMembership) =>
+    projectTemplate.isManagedMembership(row.id) ||
+    projectTemplate.isManagedIdentity(row.identity.id);
 
   const columns: DataTableColumn<IdentityRow>[] = [
     {
@@ -161,10 +170,11 @@ export const ProjectIdentitiesTab = () => {
         return (
           <RowLink link={go.link(accessLinks.projectIdentity(scope, row.identity.id))}>
             {row.identity.name}
-            {(row.identity.isDisabled || lockout) && (
+            {(row.identity.isDisabled || lockout || isManaged(row)) && (
               <span className={accessStyles.linkBadges}>
                 {row.identity.isDisabled && <DisabledIdentityBadge />}
                 {lockout && <LockedBadge label={lockout} />}
+                {isManaged(row) && <ManagedBadge resourceType={ManagedResourceType.Membership} />}
               </span>
             )}
           </RowLink>
@@ -189,7 +199,9 @@ export const ProjectIdentitiesTab = () => {
       if (isRestricted(row)) return null;
       const { identity } = row;
       let removeReason: string | undefined;
-      if (!can(ProjectPermissionIdentityActions.Delete, identity.id)) removeReason = RESTRICTED;
+      if (isManaged(row)) removeReason = projectTemplate.reason;
+      else if (!can(ProjectPermissionIdentityActions.Delete, identity.id))
+        removeReason = RESTRICTED;
       else if (isProjectManaged(identity) && identity.hasDeleteProtection)
         removeReason = DELETE_PROTECTED;
       return (

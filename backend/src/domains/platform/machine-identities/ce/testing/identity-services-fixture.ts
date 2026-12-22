@@ -3,6 +3,7 @@ import { vi } from "vitest";
 
 import { AccessScope, OrgMembershipRole, ProjectMembershipRole } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
+import { RuleViolationError } from "@app/domains/lib/errors";
 import { ActorPermission, Permission, TRetainRole } from "@app/domains/platform/access-control/ce/module";
 import { FakeMembershipService } from "@app/domains/platform/access-control/ce/testing/fake-membership-service";
 import { FakeAlertLifecycleService } from "@app/domains/platform/alerting/ce/testing/fake-alert-lifecycle-service";
@@ -95,12 +96,14 @@ export const buildIdentityServices = ({
   actorRules = MANAGE_ALL,
   adminIdentityIds = [],
   projectType = "secret-manager",
-  retainAdmin
+  retainAdmin,
+  templateManagedIdentityIds = new Set<string>()
 }: {
   actorRules?: TRules;
   adminIdentityIds?: string[];
   projectType?: string;
   retainAdmin?: TRetainRole;
+  templateManagedIdentityIds?: Set<string>;
 } = {}) => {
   const stores = buildMachineIdentitiesStores();
   const membershipService = new FakeMembershipService();
@@ -207,7 +210,13 @@ export const buildIdentityServices = ({
     projectMemberPolicy,
     projectsService: projectsService as never,
     roleService: membershipService.access.roleService,
-    licenseService
+    licenseService,
+    templateManagedIdentities: {
+      assertNotManaged: async ({ resourceIds }) => {
+        if (resourceIds.some((id) => templateManagedIdentityIds.has(id)))
+          throw new RuleViolationError({ message: "Managed by the project template" });
+      }
+    }
   });
 
   // An identity row with its org membership (and project membership for a project identity).

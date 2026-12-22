@@ -368,6 +368,7 @@ output-options:
     - createPostgreSQLCredentialsRotation
     - createPostgresAppConnection
     - createProjectTemplate
+    - createProjectTemplateV2
     - createPublicSharedSecret
     - createSecretReminder
     - createSecretRequest
@@ -397,6 +398,7 @@ output-options:
     - deleteProjectMembership
     - deleteProjectRole
     - deleteProjectTemplate
+    - deleteProjectTemplateV2
     - deleteSecretFolder
     - deleteSecretImport
     - deleteSecretReminder
@@ -440,6 +442,8 @@ output-options:
     - getProjectRoleBySlug
     - getProjectSecretBlindIndexStatus
     - getProjectTemplateById
+    - getProjectTemplateLink
+    - getProjectTemplateV2
     - getSecretFolderById
     - getSecretImport
     - getSecretImports
@@ -487,6 +491,7 @@ output-options:
     - listProjectRoles
     - listProjectServiceTokens
     - listProjectTemplates
+    - listProjectTemplatesV2
     - listProjects
     - listReceivedProjectFolderGrants
     - listSecretFolders
@@ -545,8 +550,10 @@ output-options:
     - updateProjectAuditLogsRetention
     - updateProjectIdentityMembership
     - updateProjectMembership
+    - updateProjectMachineIdentity
     - updateProjectRole
     - updateProjectTemplate
+    - updateProjectTemplateV2
     - updateSecretFolder
     - updateSecretFoldersBatch
     - updateSecretImport

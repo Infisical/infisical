@@ -38,6 +38,7 @@ import { ProjectType, ProjectVersion } from "@app/hooks/api/projects/types";
 import { ProjectAccessControlTabs } from "@app/types/project";
 
 import { RoleSelect } from "../../components/role-select";
+import { getManagedByText, ManagedResourceType } from "../../components/template-managed";
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref } from "../../links";
 import { productOf, projectBase } from "../../shell/navigation";
@@ -426,6 +427,19 @@ export const ProjectMembershipsSection = ({
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<ProjectMembershipRow>();
   const { rows: memberships, isPending, error } = useMembershipRows(subject, subjectId);
+  const { data: templateLinks } = useV4Adapter("productSettings").useProjectTemplateLinks(
+    memberships
+      .filter((row) => row.project.type === ProjectType.SecretManager)
+      .map((row) => row.project.id)
+  );
+  // A group's rows carry the project, not the group's membership, so a group is matched by its own ID.
+  const managedReason = (row: ProjectMembershipRow) => {
+    const link = templateLinks?.[row.project.id];
+    if (!link) return undefined;
+    const isManaged =
+      subject === "group" ? link.groupIds.includes(subjectId) : link.membershipIds.includes(row.id);
+    return isManaged ? getManagedByText(ManagedResourceType.Membership) : undefined;
+  };
   const { add, remove: removeMembership } = useMembershipMutations(subject, subjectId, username);
   const list = usePagedList({
     table: `${subject}ProjectsTable`,
@@ -497,7 +511,7 @@ export const ProjectMembershipsSection = ({
     renderMenu: (row) => (
       <DropdownMenuItem
         variant="destructive"
-        disabledReason={canEdit ? undefined : RESTRICTED}
+        disabledReason={managedReason(row) ?? (canEdit ? undefined : RESTRICTED)}
         onSelect={() => setRemoving(row)}
       >
         <Icon name="trash" />

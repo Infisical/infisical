@@ -25,6 +25,12 @@ import {
 import { ActorType } from "@app/hooks/api/auditLogs/enums";
 import type { TWorkspaceUser } from "@app/hooks/api/users/types";
 
+import {
+  ManagedBadge,
+  ManagedResourceType,
+  managedActionsColumn,
+  useTemplateManaged
+} from "../../components/template-managed";
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import { accessLinks } from "../links";
@@ -69,6 +75,7 @@ export const ProjectMembersTab = () => {
     roleFilter.length ? roleFilter : undefined
   );
   const removeUsers = access.useRemoveProjectUsers();
+  const projectTemplate = useTemplateManaged(projectId, ManagedResourceType.Membership);
 
   const canCreate = permission.can(
     ProjectPermissionMemberActions.Create,
@@ -125,9 +132,13 @@ export const ProjectMembersTab = () => {
           )}
         >
           {personName(member.user) ?? (member.user.email || member.inviteEmail || <Muted>-</Muted>)}
-          {member.user.isOrgMembershipPending && (
+          {(member.user.isOrgMembershipPending ||
+            projectTemplate.isManagedMembership(member.id)) && (
             <span className={accessStyles.linkBadges}>
-              <Badge>Pending</Badge>
+              {member.user.isOrgMembershipPending && <Badge>Pending</Badge>}
+              {projectTemplate.isManagedMembership(member.id) && (
+                <ManagedBadge resourceType={ManagedResourceType.Membership} />
+              )}
             </span>
           )}
         </RowLink>
@@ -149,31 +160,48 @@ export const ProjectMembersTab = () => {
 
   const rowActions: DataTableRowActions<TWorkspaceUser> = {
     menuDisabledReason: (member) => (isSelf(member) ? SELF_REASON : undefined),
-    renderMenu: (member) => (
-      <>
-        {assumable && (
-          <>
-            <DropdownMenuItem
-              disabledReason={canAssume(member) ? undefined : RESTRICTED}
-              onSelect={() => setAssuming({ id: member.user.id, type: ActorType.USER })}
-            >
-              <Icon name="user" />
-              Assume privileges
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-          </>
-        )}
-        <DropdownMenuItem
-          variant="destructive"
-          disabledReason={canDelete ? undefined : RESTRICTED}
-          onSelect={() => setRemoving(member)}
-        >
-          <Icon icon={UserXIcon} />
-          {`Remove user from ${accessNoun(scope.projectType)}`}
-        </DropdownMenuItem>
-      </>
-    )
+    // Without assuming privileges the menu only removes the user, which a template-managed membership can't do.
+    renderMenu: (member) =>
+      !assumable && projectTemplate.isManagedMembership(member.id) ? undefined : (
+        <>
+          {assumable && (
+            <>
+              <DropdownMenuItem
+                disabledReason={canAssume(member) ? undefined : RESTRICTED}
+                onSelect={() => setAssuming({ id: member.user.id, type: ActorType.USER })}
+              >
+                <Icon name="user" />
+                Assume privileges
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+            </>
+          )}
+          <DropdownMenuItem
+            variant="destructive"
+            disabledReason={
+              (projectTemplate.isManagedMembership(member.id) && projectTemplate.reason) ||
+              (canDelete ? undefined : RESTRICTED)
+            }
+            onSelect={() => setRemoving(member)}
+          >
+            <Icon icon={UserXIcon} />
+            {`Remove user from ${accessNoun(scope.projectType)}`}
+          </DropdownMenuItem>
+        </>
+      )
   };
+
+  // Without assuming privileges the menu only removes the user, which a template-managed membership can't do.
+  const managedActions =
+    projectTemplate.reason && !assumable
+      ? managedActionsColumn({
+          actions: rowActions,
+          isLocked: (member: TWorkspaceUser) => projectTemplate.isManagedMembership(member.id),
+          reason: projectTemplate.reason,
+          label: (member) =>
+            personName(member.user) ?? (member.user.email || member.inviteEmail || "User")
+        })
+      : undefined;
 
   const searching = Boolean(list.search.trim() || roleFilter.length);
 
@@ -240,8 +268,8 @@ export const ProjectMembersTab = () => {
       <DataTable
         label={`${accessLabel(scope.projectType, "users")}`}
         rows={list.pageRows}
-        columns={columns}
-        rowActions={rowActions}
+        columns={managedActions ? [...columns, managedActions] : columns}
+        rowActions={managedActions ? undefined : rowActions}
         getRowId={(member) => member.id}
         rowLabel={(member) => member.user.email}
         loading={members.isPending}

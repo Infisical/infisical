@@ -33,6 +33,7 @@ import { ProjectType } from "@app/hooks/api/projects/types";
 import type { TProjectRole } from "@app/hooks/api/roles/types";
 import { TemporaryPermissionMode } from "@app/hooks/api/shared/types";
 
+import { ManagedResourceType, useTemplateManaged } from "../../components/template-managed";
 import { useV4Adapter } from "../../data/adapters";
 import { accessLinks } from "../links";
 import { useGo } from "../navigation";
@@ -157,11 +158,18 @@ export const IdentityRoleDetailsSection = ({
   const canEdit =
     targetAllowed &&
     permission.can(ProjectPermissionIdentityActions.Edit, identitySubject(membership.identity.id));
+  const projectTemplate = useTemplateManaged(projectId, ManagedResourceType.Membership);
+  const lockReason =
+    projectTemplate.isManagedMembership(membership.id) ||
+    projectTemplate.isManagedIdentity(membership.identity.id)
+      ? projectTemplate.reason
+      : undefined;
   const addable = assignable.filter(
     (role) => !membership.roles.some((grant) => grantSlug(grant) === role.slug)
   );
   let addReason: string | undefined;
-  if (!canEdit) addReason = EDIT_ROLES_REASON;
+  if (lockReason) addReason = lockReason;
+  else if (!canEdit) addReason = EDIT_ROLES_REASON;
   else if (!addable.length) addReason = ALL_ASSIGNED;
   const addButton = (
     <Button
@@ -203,13 +211,14 @@ export const IdentityRoleDetailsSection = ({
       {
         label: "Modify role",
         icon: "settings",
-        disabledReason: () => (canEdit ? undefined : RESTRICTED),
+        disabledReason: () => lockReason ?? (canEdit ? undefined : RESTRICTED),
         onSelect: setModifying
       }
     ],
     renderMenu: (grant) => {
       let removeReason: string | undefined;
-      if (!canEdit) removeReason = RESTRICTED;
+      if (lockReason) removeReason = lockReason;
+      else if (!canEdit) removeReason = RESTRICTED;
       else if (membership.roles.length <= 1)
         removeReason = "A machine identity needs at least one role";
       return (

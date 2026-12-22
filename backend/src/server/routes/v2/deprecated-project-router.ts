@@ -146,7 +146,8 @@ export const registerDeprecatedProjectRouter = async (server: FastifyZodProvider
           type: EventType.CREATE_PROJECT,
           metadata: {
             ...req.body,
-            name: req.body.projectName
+            name: req.body.projectName,
+            ...(project.template && { projectTemplate: project.template })
           }
         }
       });

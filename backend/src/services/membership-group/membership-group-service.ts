@@ -197,6 +197,9 @@ export const membershipGroupServiceFactory = ({
     { groupId, orgId, actorId }: { groupId: string; orgId: string; actorId?: string },
     tx: Knex
   ) => {
+    // Locked before the group's project rows are read: a project being created from a template either finishes
+    // first, so its row is read and removed here, or waits and then sees the group unlinked.
+    await membershipGroupDAL.lockOrgLink({ groupId, orgId }, tx);
     const groupUsers = await userGroupMembershipDAL.find({ groupId }, { tx });
     const groupIdentities = await identityGroupMembershipDAL.find({ groupId }, { tx });
     const groupProjectMemberships = await membershipGroupDAL.find(

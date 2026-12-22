@@ -4,6 +4,7 @@ import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { PlanLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { ProjectPermissionActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
+import { TProjectTemplateV2ManagedResources } from "@app/ee/services/project-template-v2/project-template-v2-managed-resources";
 import { TSecretRotationV2DALFactory } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-dal";
 import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -37,6 +38,7 @@ type TProjectEnvServiceFactoryDep = {
   licenseService: TLicenseService;
   keyStore: Pick<TKeyStoreFactory, "acquireLock" | "setItemWithExpiry" | "getItem" | "waitTillReady" | "deleteItem">;
   approvalPolicySecretEnvironmentDAL: Pick<TApprovalPolicySecretEnvironmentDALFactory, "findPolicyByEnvId">;
+  projectTemplateV2ManagedResources: TProjectTemplateV2ManagedResources;
 };
 
 export type TProjectEnvServiceFactory = ReturnType<typeof projectEnvServiceFactory>;
@@ -50,7 +52,8 @@ export const projectEnvServiceFactory = ({
   licenseService,
   keyStore,
   folderDAL,
-  approvalPolicySecretEnvironmentDAL
+  approvalPolicySecretEnvironmentDAL,
+  projectTemplateV2ManagedResources
 }: TProjectEnvServiceFactoryDep) => {
   const createEnvironment = async ({ projectId, actor, position, name, slug }: TCreateEnvDTO) => {
     const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
@@ -155,6 +158,16 @@ export const projectEnvServiceFactory = ({
           message: `Environment with id '${id}' in project with ID '${projectId}' not found`
         });
       }
+      const isChanged =
+        (name !== undefined && name !== oldEnv.name) ||
+        (slug !== undefined && slug !== oldEnv.slug) ||
+        (position !== undefined && position !== oldEnv.position);
+      if (isChanged)
+        await projectTemplateV2ManagedResources.assertNotManaged({
+          projectId,
+          resourceType: "environment",
+          resourceIds: [oldEnv.id]
+        });
       if (slug) {
         const slugHolder = await projectEnvDAL.findBySlugIncludingExpired(projectId, slug);
         if (slugHolder && slugHolder.id !== id) {
@@ -213,6 +226,11 @@ export const projectEnvServiceFactory = ({
   const deleteEnvironment = async ({ projectId, actor, id, hardDelete = false }: TDeleteEnvDTO) => {
     const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
     permission.assert({ action: ProjectPermissionActions.Delete, subject: ProjectPermissionSub.Environments });
+    await projectTemplateV2ManagedResources.assertNotManaged({
+      projectId,
+      resourceType: "environment",
+      resourceIds: [id]
+    });
 
     const lock = await keyStore
       .acquireLock([KeyStorePrefixes.ProjectEnvironmentLock(projectId)], 5000)

@@ -85,6 +85,7 @@ export type CreateWorkspaceDTO = {
   projectDescription?: string;
   kmsKeyId?: string;
   template?: string;
+  templateV2Id?: string;
 };
 
 export type UpdateProjectDTO = {

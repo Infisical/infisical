@@ -8,6 +8,7 @@ import {
   TProjectTemplateResponse,
   TUpdateProjectTemplateDTO
 } from "@app/hooks/api/projectTemplates/types";
+import { projectTemplateV2Keys } from "@app/hooks/api/projectTemplatesV2/queries";
 
 export const useCreateProjectTemplate = () => {
   const queryClient = useQueryClient();
@@ -20,7 +21,10 @@ export const useCreateProjectTemplate = () => {
 
       return data.projectTemplate;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: projectTemplateKeys.list() })
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: projectTemplateKeys.list() });
+      queryClient.invalidateQueries({ queryKey: projectTemplateV2Keys.all });
+    }
   });
 };
 
@@ -38,6 +42,7 @@ export const useUpdateProjectTemplate = () => {
     onSuccess: (_, { templateId }) => {
       queryClient.invalidateQueries({ queryKey: projectTemplateKeys.list() });
       queryClient.invalidateQueries({ queryKey: projectTemplateKeys.byId(templateId) });
+      queryClient.invalidateQueries({ queryKey: projectTemplateV2Keys.all });
     }
   });
 };
@@ -53,6 +58,7 @@ export const useDeleteProjectTemplate = () => {
     onSuccess: (_, { templateId }) => {
       queryClient.invalidateQueries({ queryKey: projectTemplateKeys.list() });
       queryClient.invalidateQueries({ queryKey: projectTemplateKeys.byId(templateId) });
+      queryClient.invalidateQueries({ queryKey: projectTemplateV2Keys.all });
     }
   });
 };

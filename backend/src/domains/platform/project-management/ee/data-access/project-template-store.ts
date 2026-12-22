@@ -62,15 +62,16 @@ export class ProjectTemplateStore implements TProjectTemplateStore {
   ): Promise<number> {
     try {
       const reader = this.connection.reader(options);
+      const orgIds = reader(TableName.Organization).where("id", rootOrgId).orWhere("rootOrgId", rootOrgId).select("id");
       const result = await reader(TableName.ProjectTemplates)
         .where({ type })
-        .whereIn(
-          "orgId",
-          reader(TableName.Organization).where("id", rootOrgId).orWhere("rootOrgId", rootOrgId).select("id")
-        )
+        .whereIn("orgId", orgIds)
         .count({ count: "id" })
         .first();
-      return toCount(result?.count);
+      if (type !== ProjectType.SecretManager) return toCount(result?.count);
+      // Project templates v2 are Secrets Management only and share its plan limit with these templates.
+      const v2 = await reader(TableName.ProjectTemplateV2).whereIn("orgId", orgIds).count({ count: "id" }).first();
+      return toCount(result?.count) + toCount(v2?.count);
     } catch (error) {
       throw new DatabaseError({ error, name: "CountProjectTemplatesInOrgTree" });
     }

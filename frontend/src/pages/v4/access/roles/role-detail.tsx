@@ -1,4 +1,4 @@
-import { type ComponentProps, useMemo, useState } from "react";
+import { type ComponentProps, useEffect, useMemo, useState } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -41,6 +41,11 @@ import { OrgAccessControlTabSections } from "@app/types/org";
 import { ProjectAccessControlTabs } from "@app/types/project";
 
 import { copyText } from "../../clipboard";
+import {
+  ManagedBadge,
+  ManagedResourceType,
+  useTemplateManaged
+} from "../../components/template-managed";
 import { useV4Adapter } from "../../data/adapters";
 import { PageLoader } from "../../shell/project-gate";
 import { accessLinks } from "../links";
@@ -65,7 +70,12 @@ import {
   validatePermissions
 } from "./permissions-model";
 import { PolicyTemplateSheet } from "./policy-template-sheet";
-import { OrgRoleDialog, ProjectRoleSheet, type RoleDraft } from "./role-dialogs";
+import {
+  OrgRoleDialog,
+  ProjectRoleSheet,
+  type RoleDraft,
+  type RoleDraftCheck
+} from "./role-dialogs";
 import { RuleTable } from "./rule-table";
 import { VaultImportSheet } from "./vault-import-sheet";
 
@@ -81,8 +91,9 @@ const RoleOptions = ({
   isCustom,
   isDefault,
   can,
+  managedReason,
   onOpen
-}: Pick<RoleEditorProps, "role" | "isCustom" | "isDefault" | "can"> & {
+}: Pick<RoleEditorProps, "role" | "isCustom" | "isDefault" | "can" | "managedReason"> & {
   onOpen: (overlay: Overlay) => void;
 }) => {
   const builtInNote = isCustom ? undefined : BUILT_IN;
@@ -106,7 +117,7 @@ const RoleOptions = ({
           Copy slug
         </DropdownMenuItem>
         <DropdownMenuItem
-          disabledReason={builtInNote ?? (can.edit ? undefined : RESTRICTED)}
+          disabledReason={builtInNote ?? managedReason ?? (can.edit ? undefined : RESTRICTED)}
           onSelect={() => onOpen("edit")}
         >
           <Icon name="pencil" />
@@ -123,7 +134,9 @@ const RoleOptions = ({
         <DropdownMenuItem
           variant="destructive"
           disabledReason={
-            isDefault ? DEFAULT_ROLE : (builtInNote ?? (can.delete ? undefined : RESTRICTED))
+            isDefault
+              ? DEFAULT_ROLE
+              : (builtInNote ?? managedReason ?? (can.delete ? undefined : RESTRICTED))
           }
           onSelect={() => onOpen("delete")}
         >
@@ -274,7 +287,8 @@ const DeleteRoleDialog = ({
 const useRoleDraft = (
   scope: RoleScope,
   role: TOrgRole | TProjectRole,
-  savePermissions: (permissions: RolePermissions) => Promise<void>
+  savePermissions: (permissions: RolePermissions) => Promise<void>,
+  savedMessage?: string | null
 ) => {
   const stored = useMemo(
     () => permissionsFromApi(scope, role.permissions),
@@ -305,7 +319,11 @@ const useRoleDraft = (
     try {
       await savePermissions(current);
       setDraft(undefined);
-      saved(scope === "org" ? "Successfully updated role" : `Project role "${role.name}" updated`);
+      if (savedMessage !== null)
+        saved(
+          savedMessage ??
+            (scope === "org" ? "Successfully updated role" : `Project role "${role.name}" updated`)
+        );
     } catch (error) {
       failed("Failed to update role", error);
     } finally {
@@ -331,6 +349,8 @@ export type RoleEditorProps = {
   backLabel?: string;
   describable?: boolean;
   readOnlyReason?: string;
+  // Set when a project template manages the role: it's read-only in the project.
+  managedReason?: string;
   projectType?: ProjectType;
   subjects?: PermissionSubject[];
   can: { edit: boolean; create: boolean; delete: boolean };
@@ -340,6 +360,13 @@ export type RoleEditorProps = {
   savePermissions: (permissions: RolePermissions) => Promise<void>;
   update: (draft: RoleDraft) => Promise<boolean>;
   duplicate: (draft: RoleDraft) => Promise<boolean>;
+  // Extra rules for the edit and duplicate forms, shown on the field they name.
+  checkUpdate?: RoleDraftCheck;
+  checkDuplicate?: RoleDraftCheck;
+  // Told whenever the rules gain or lose unsaved edits, so a page holding the editor can guard leaving.
+  onDirtyChange?: (dirty: boolean) => void;
+  // Replaces the toast shown after the rules save; null shows none, for a caller that shows its own.
+  savedMessage?: string | null;
   remove: () => Promise<void>;
 };
 
@@ -353,6 +380,7 @@ export const RoleEditor = ({
   backLabel,
   describable = true,
   readOnlyReason,
+  managedReason,
   projectType,
   subjects,
   can,
@@ -362,6 +390,10 @@ export const RoleEditor = ({
   savePermissions,
   update,
   duplicate,
+  checkUpdate,
+  checkDuplicate,
+  onDirtyChange,
+  savedMessage,
   remove
 }: RoleEditorProps) => {
   const go = useGo();
@@ -369,10 +401,14 @@ export const RoleEditor = ({
   const { current, errors, saving, dirty, change, save, discard } = useRoleDraft(
     scope,
     role,
-    savePermissions
+    savePermissions,
+    savedMessage
   );
-  const editable = isCustom && can.edit && !readOnlyReason;
-  const reason = readOnlyReason ?? (isCustom ? RESTRICTED : BUILT_IN);
+  useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
+  const lockReason = managedReason ?? readOnlyReason;
+  const editable = isCustom && can.edit && !lockReason;
+  const reason = lockReason ?? (isCustom ? RESTRICTED : BUILT_IN);
 
   const closeOverlay = (next: boolean) => !next && setOverlay(undefined);
   const submitWith = (run: (draft: RoleDraft) => Promise<boolean>) => async (next: RoleDraft) => {
@@ -389,6 +425,9 @@ export const RoleEditor = ({
           }
         ]}
         title={role.name}
+        badges={
+          managedReason ? <ManagedBadge resourceType={ManagedResourceType.Role} /> : undefined
+        }
         description={role.description || undefined}
         actions={
           <Inline gap={8}>
@@ -426,6 +465,7 @@ export const RoleEditor = ({
               isCustom={isCustom}
               isDefault={isDefault}
               can={can}
+              managedReason={managedReason}
               onOpen={setOverlay}
             />
           </Inline>
@@ -450,6 +490,7 @@ export const RoleEditor = ({
           withDescription={describable}
           taken={taken}
           onOpenChange={closeOverlay}
+          check={overlay === "edit" ? checkUpdate : checkDuplicate}
           onSubmit={submitWith(overlay === "edit" ? update : duplicate)}
         />
       )}
@@ -620,6 +661,7 @@ const ProjectRoleDetail = ({ projectId, roleSlug }: { projectId: string; roleSlu
   const createRole = access.useCreateProjectRole();
   const deleteRole = access.useDeleteProjectRole();
   const gates = useProjectPlanGates();
+  const projectTemplate = useTemplateManaged(projectId, ManagedResourceType.Role);
   const isAgentVault = scope.projectType === ProjectType.AgentVault;
   const backHref = accessLinks.project(
     scope,
@@ -650,6 +692,7 @@ const ProjectRoleDetail = ({ projectId, roleSlug }: { projectId: string; roleSlu
         backHref={backHref}
         backLabel={isAgentVault ? "Project access control" : undefined}
         projectType={scope.projectType}
+        managedReason={projectTemplate.isManagedRole(role.id) ? projectTemplate.reason : undefined}
         readOnlyReason={
           ADMIN_OR_MEMBER_PRODUCTS.has(scope.projectType)
             ? "This product only applies the Admin and Member roles, so rules on other roles have no effect"

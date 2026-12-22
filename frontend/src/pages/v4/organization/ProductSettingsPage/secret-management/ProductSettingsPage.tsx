@@ -9,7 +9,6 @@ import {
   OrgPermissionHoneyTokenActions,
   OrgPermissionSubjects
 } from "@app/context/OrgPermissionContext/types";
-import { ProjectType } from "@app/hooks/api/projects/types";
 
 import { useOrgId, useOrgPermission } from "../../../access/permissions";
 import { useV4Adapter } from "../../../data/adapters";
@@ -47,8 +46,13 @@ export const ProductSettingsPage = () => {
         />
         {permission.can(OrgPermissionActions.Read, OrgPermissionSubjects.ProjectTemplates) && (
           <ProjectTemplatesSection
-            projectType={ProjectType.SecretManager}
             templateHref={(templateId) =>
+              orgHref(
+                orgId,
+                `/projects/secret-management/product-settings/project-templates-v2/${templateId}`
+              )
+            }
+            legacyTemplateHref={(templateId) =>
               orgHref(
                 orgId,
                 `/projects/secret-management/product-settings/project-templates/${templateId}`

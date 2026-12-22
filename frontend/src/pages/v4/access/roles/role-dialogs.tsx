@@ -29,9 +29,11 @@ import styles from "./roles.module.css";
 export type RoleDraft = { name: string; slug: string; description: string };
 type Role = { name: string; slug: string; description?: string | null };
 type Errors = Partial<Record<keyof RoleDraft, string>>;
+// Rules the caller adds on top of the form's own, shown on the field they name.
+export type RoleDraftCheck = (draft: RoleDraft) => Errors;
 
-const validate = (draft: RoleDraft, taken: readonly string[]): Errors => {
-  const errors: Errors = {};
+const validate = (draft: RoleDraft, taken: readonly string[], check?: RoleDraftCheck): Errors => {
+  const errors: Errors = { ...check?.(draft) };
   if (!draft.name.trim()) errors.name = "Name required";
   const slug = slugSchema({ min: 1 }).safeParse(draft.slug);
   if (!slug.success) errors.slug = slug.error.issues[0]?.message;
@@ -113,14 +115,15 @@ const useRoleForm = (
   initial: () => RoleDraft,
   taken: readonly string[],
   autoSlug: boolean,
-  onSubmit: (draft: RoleDraft) => Promise<void>
+  onSubmit: (draft: RoleDraft) => Promise<void>,
+  extraCheck?: RoleDraftCheck
 ) => {
   const [draft, setDraft] = useState(initial);
   const [errors, setErrors] = useState<Errors>({});
   const [slugTouched, setSlugTouched] = useState(false);
   const [pending, setPending] = useState(false);
   const check = () => {
-    const next = validate(draft, taken);
+    const next = validate(draft, taken, extraCheck);
     setErrors(next);
     return Object.keys(next).length === 0;
   };
@@ -132,7 +135,7 @@ const useRoleForm = (
     change: (next: RoleDraft, touched?: boolean) => {
       if (touched) setSlugTouched(true);
       setDraft(next);
-      if (Object.keys(errors).length) setErrors(validate(next, taken));
+      if (Object.keys(errors).length) setErrors(validate(next, taken, extraCheck));
     },
     reset: () => {
       setDraft(initial());
@@ -157,7 +160,8 @@ export const OrgRoleDialog = ({
   taken,
   open,
   onOpenChange,
-  onSubmit
+  onSubmit,
+  check
 }: {
   role: Role;
   mode: "update" | "duplicate";
@@ -165,6 +169,7 @@ export const OrgRoleDialog = ({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSubmit: (draft: RoleDraft) => Promise<void>;
+  check?: RoleDraftCheck;
 }) => {
   const form = useRoleForm(
     () =>
@@ -173,7 +178,8 @@ export const OrgRoleDialog = ({
         : duplicateDraft(role),
     taken,
     mode === "duplicate",
-    onSubmit
+    onSubmit,
+    check
   );
   const formId = `org-role-${mode}`;
   return (
@@ -229,7 +235,8 @@ export const ProjectRoleSheet = ({
   open,
   withDescription,
   onOpenChange,
-  onSubmit
+  onSubmit,
+  check
 }: {
   role: Role;
   mode: "update" | "duplicate";
@@ -238,6 +245,7 @@ export const ProjectRoleSheet = ({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSubmit: (draft: RoleDraft) => Promise<void>;
+  check?: RoleDraftCheck;
 }) => {
   const form = useRoleForm(
     () =>
@@ -246,7 +254,8 @@ export const ProjectRoleSheet = ({
         : duplicateDraft(role),
     taken,
     mode === "duplicate",
-    onSubmit
+    onSubmit,
+    check
   );
   const formId = `project-role-${mode}`;
   return (

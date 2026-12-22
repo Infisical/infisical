@@ -13,6 +13,7 @@ import {
 import { UnpackedPermissionSchema } from "@app/lib/casl/permission-schemas";
 
 import { ProjectProductPolicy } from "../../models/project-product-policies";
+import { TTemplateManagedResources } from "../dependencies";
 
 export type TProjectRoleView = {
   id: string;
@@ -85,7 +86,8 @@ export class ProjectRoleService implements TProjectRoleService {
     private readonly projectPermissionService: TProjectPermissionService,
     private readonly licenseService: TLicenseService,
     private readonly roleService: TRoleService,
-    private readonly projectsService: TProjectsService
+    private readonly projectsService: TProjectsService,
+    private readonly templateManagedResources: TTemplateManagedResources
   ) {}
 
   async createRole({ actor, projectId, slug, name, description, rules }: TCreateProjectRoleInput) {
@@ -125,11 +127,13 @@ export class ProjectRoleService implements TProjectRoleService {
       actor,
       "Failed to update custom role due to plan RBAC restriction. Upgrade to Infisical Enterprise plan to update custom roles."
     );
+    await this.templateManagedResources.assertNotManaged({ projectId, resourceType: "role", resourceIds: [roleId] });
     return customView(await this.roleService.updateRole({ owner: { projectId }, roleId, changes }));
   }
 
   async deleteRole({ actor, projectId, roleId }: { actor: TActorContext; projectId: string; roleId: string }) {
     await this.assertAllowed(actor, projectId, ProjectPermissionActions.Delete);
+    await this.templateManagedResources.assertNotManaged({ projectId, resourceType: "role", resourceIds: [roleId] });
     // A default set moments ago may not have reached the replica yet.
     const project = await this.projectsService.findProject(projectId, { readFrom: ReadFrom.Primary });
     if (project?.defaultMembershipRole === roleId) {

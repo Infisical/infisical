@@ -195,6 +195,7 @@ import { Route as v4RedirectsAgentVaultIndexRedirectRouteImport } from './pages/
 import { Route as v4CertManagerSignerDetailPageRouteImport } from './pages/v4/cert-manager/SignerDetailPage/route'
 import { Route as v4CertManagerApplicationDetailsByIDPageRouteImport } from './pages/v4/cert-manager/ApplicationDetailsByIDPage/route'
 import { Route as v4OrganizationProductSettingsPageSecretManagementProjectTemplateDetailsPageRouteImport } from './pages/v4/organization/ProductSettingsPage/secret-management/ProjectTemplateDetailsPage/route'
+import { Route as v4OrganizationProductSettingsPageSecretManagementProjectTemplateV2DetailsPageRouteImport } from './pages/v4/organization/ProductSettingsPage/secret-management/ProjectTemplateV2DetailsPage/route'
 import { Route as v4SecretManagerSecretDashboardPageRouteImport } from './pages/v4/secret-manager/SecretDashboardPage/route'
 import { Route as v4ProjectRoleDetailsBySlugPageRouteImport } from './pages/v4/project/RoleDetailsBySlugPage/route'
 import { Route as v4ProjectMemberDetailsByIDPageRouteImport } from './pages/v4/project/MemberDetailsByIDPage/route'
@@ -1515,6 +1516,15 @@ const v4OrganizationProductSettingsPageSecretManagementProjectTemplateDetailsPag
     {
       id: '/secret-management/product-settings/project-templates/$templateId',
       path: '/secret-management/product-settings/project-templates/$templateId',
+      getParentRoute: () => OrganizationsOrgIdProjectsRoute,
+    } as any,
+  )
+
+const v4OrganizationProductSettingsPageSecretManagementProjectTemplateV2DetailsPageRouteRoute =
+  v4OrganizationProductSettingsPageSecretManagementProjectTemplateV2DetailsPageRouteImport.update(
+    {
+      id: '/secret-management/product-settings/project-templates-v2/$templateId',
+      path: '/secret-management/product-settings/project-templates-v2/$templateId',
       getParentRoute: () => OrganizationsOrgIdProjectsRoute,
     } as any,
   )
@@ -3268,6 +3278,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof v4SecretManagerSecretDashboardPageRouteImport
       parentRoute: typeof OrganizationsOrgIdProjectsImport
     }
+    '/organizations/$orgId/projects/secret-management/product-settings/project-templates-v2/$templateId': {
+      id: '/organizations/$orgId/projects/secret-management/product-settings/project-templates-v2/$templateId'
+      path: '/secret-management/product-settings/project-templates-v2/$templateId'
+      fullPath: '/organizations/$orgId/projects/secret-management/product-settings/project-templates-v2/$templateId'
+      preLoaderRoute: typeof v4OrganizationProductSettingsPageSecretManagementProjectTemplateV2DetailsPageRouteImport
+      parentRoute: typeof OrganizationsOrgIdProjectsImport
+    }
     '/organizations/$orgId/projects/secret-management/product-settings/project-templates/$templateId': {
       id: '/organizations/$orgId/projects/secret-management/product-settings/project-templates/$templateId'
       path: '/secret-management/product-settings/project-templates/$templateId'
@@ -3588,6 +3605,7 @@ interface OrganizationsOrgIdProjectsRouteChildren {
   v4ProjectMemberDetailsByIDPageRouteRoute: typeof v4ProjectMemberDetailsByIDPageRouteRoute
   v4ProjectRoleDetailsBySlugPageRouteRoute: typeof v4ProjectRoleDetailsBySlugPageRouteRoute
   v4SecretManagerSecretDashboardPageRouteRoute: typeof v4SecretManagerSecretDashboardPageRouteRoute
+  v4OrganizationProductSettingsPageSecretManagementProjectTemplateV2DetailsPageRouteRoute: typeof v4OrganizationProductSettingsPageSecretManagementProjectTemplateV2DetailsPageRouteRoute
   v4OrganizationProductSettingsPageSecretManagementProjectTemplateDetailsPageRouteRoute: typeof v4OrganizationProductSettingsPageSecretManagementProjectTemplateDetailsPageRouteRoute
   v4InfraManagerInfraOverviewPageRouteRoute: typeof v4InfraManagerInfraOverviewPageRouteRoute
   v4InfraManagerInfraStackSettingsPageRouteRoute: typeof v4InfraManagerInfraStackSettingsPageRouteRoute
@@ -3730,6 +3748,8 @@ const OrganizationsOrgIdProjectsRouteChildren: OrganizationsOrgIdProjectsRouteCh
       v4ProjectRoleDetailsBySlugPageRouteRoute,
     v4SecretManagerSecretDashboardPageRouteRoute:
       v4SecretManagerSecretDashboardPageRouteRoute,
+    v4OrganizationProductSettingsPageSecretManagementProjectTemplateV2DetailsPageRouteRoute:
+      v4OrganizationProductSettingsPageSecretManagementProjectTemplateV2DetailsPageRouteRoute,
     v4OrganizationProductSettingsPageSecretManagementProjectTemplateDetailsPageRouteRoute:
       v4OrganizationProductSettingsPageSecretManagementProjectTemplateDetailsPageRouteRoute,
     v4InfraManagerInfraOverviewPageRouteRoute:
@@ -4224,6 +4244,7 @@ export interface FileRoutesByFullPath {
   '/organizations/$orgId/projects/secret-management/$projectId/members/$membershipId': typeof v4ProjectMemberDetailsByIDPageRouteRoute
   '/organizations/$orgId/projects/secret-management/$projectId/roles/$roleSlug': typeof v4ProjectRoleDetailsBySlugPageRouteRoute
   '/organizations/$orgId/projects/secret-management/$projectId/secrets/$envSlug': typeof v4SecretManagerSecretDashboardPageRouteRoute
+  '/organizations/$orgId/projects/secret-management/product-settings/project-templates-v2/$templateId': typeof v4OrganizationProductSettingsPageSecretManagementProjectTemplateV2DetailsPageRouteRoute
   '/organizations/$orgId/projects/secret-management/product-settings/project-templates/$templateId': typeof v4OrganizationProductSettingsPageSecretManagementProjectTemplateDetailsPageRouteRoute
   '/organizations/$orgId/projects/infra-management/$projectId/stacks/$stackId/overview': typeof v4InfraManagerInfraOverviewPageRouteRoute
   '/organizations/$orgId/projects/infra-management/$projectId/stacks/$stackId/settings': typeof v4InfraManagerInfraStackSettingsPageRouteRoute
@@ -4443,6 +4464,7 @@ export interface FileRoutesByTo {
   '/organizations/$orgId/projects/secret-management/$projectId/members/$membershipId': typeof v4ProjectMemberDetailsByIDPageRouteRoute
   '/organizations/$orgId/projects/secret-management/$projectId/roles/$roleSlug': typeof v4ProjectRoleDetailsBySlugPageRouteRoute
   '/organizations/$orgId/projects/secret-management/$projectId/secrets/$envSlug': typeof v4SecretManagerSecretDashboardPageRouteRoute
+  '/organizations/$orgId/projects/secret-management/product-settings/project-templates-v2/$templateId': typeof v4OrganizationProductSettingsPageSecretManagementProjectTemplateV2DetailsPageRouteRoute
   '/organizations/$orgId/projects/secret-management/product-settings/project-templates/$templateId': typeof v4OrganizationProductSettingsPageSecretManagementProjectTemplateDetailsPageRouteRoute
   '/organizations/$orgId/projects/infra-management/$projectId/stacks/$stackId/overview': typeof v4InfraManagerInfraOverviewPageRouteRoute
   '/organizations/$orgId/projects/infra-management/$projectId/stacks/$stackId/settings': typeof v4InfraManagerInfraStackSettingsPageRouteRoute
@@ -4670,6 +4692,7 @@ export interface FileRoutesById {
   '/organizations/$orgId/projects/secret-management/$projectId/members/$membershipId': typeof v4ProjectMemberDetailsByIDPageRouteRoute
   '/organizations/$orgId/projects/secret-management/$projectId/roles/$roleSlug': typeof v4ProjectRoleDetailsBySlugPageRouteRoute
   '/organizations/$orgId/projects/secret-management/$projectId/secrets/$envSlug': typeof v4SecretManagerSecretDashboardPageRouteRoute
+  '/organizations/$orgId/projects/secret-management/product-settings/project-templates-v2/$templateId': typeof v4OrganizationProductSettingsPageSecretManagementProjectTemplateV2DetailsPageRouteRoute
   '/organizations/$orgId/projects/secret-management/product-settings/project-templates/$templateId': typeof v4OrganizationProductSettingsPageSecretManagementProjectTemplateDetailsPageRouteRoute
   '/organizations/$orgId/projects/infra-management/$projectId/stacks/$stackId/overview': typeof v4InfraManagerInfraOverviewPageRouteRoute
   '/organizations/$orgId/projects/infra-management/$projectId/stacks/$stackId/settings': typeof v4InfraManagerInfraStackSettingsPageRouteRoute
@@ -4896,6 +4919,7 @@ export interface FileRouteTypes {
     | '/organizations/$orgId/projects/secret-management/$projectId/members/$membershipId'
     | '/organizations/$orgId/projects/secret-management/$projectId/roles/$roleSlug'
     | '/organizations/$orgId/projects/secret-management/$projectId/secrets/$envSlug'
+    | '/organizations/$orgId/projects/secret-management/product-settings/project-templates-v2/$templateId'
     | '/organizations/$orgId/projects/secret-management/product-settings/project-templates/$templateId'
     | '/organizations/$orgId/projects/infra-management/$projectId/stacks/$stackId/overview'
     | '/organizations/$orgId/projects/infra-management/$projectId/stacks/$stackId/settings'
@@ -5114,6 +5138,7 @@ export interface FileRouteTypes {
     | '/organizations/$orgId/projects/secret-management/$projectId/members/$membershipId'
     | '/organizations/$orgId/projects/secret-management/$projectId/roles/$roleSlug'
     | '/organizations/$orgId/projects/secret-management/$projectId/secrets/$envSlug'
+    | '/organizations/$orgId/projects/secret-management/product-settings/project-templates-v2/$templateId'
     | '/organizations/$orgId/projects/secret-management/product-settings/project-templates/$templateId'
     | '/organizations/$orgId/projects/infra-management/$projectId/stacks/$stackId/overview'
     | '/organizations/$orgId/projects/infra-management/$projectId/stacks/$stackId/settings'
@@ -5339,6 +5364,7 @@ export interface FileRouteTypes {
     | '/organizations/$orgId/projects/secret-management/$projectId/members/$membershipId'
     | '/organizations/$orgId/projects/secret-management/$projectId/roles/$roleSlug'
     | '/organizations/$orgId/projects/secret-management/$projectId/secrets/$envSlug'
+    | '/organizations/$orgId/projects/secret-management/product-settings/project-templates-v2/$templateId'
     | '/organizations/$orgId/projects/secret-management/product-settings/project-templates/$templateId'
     | '/organizations/$orgId/projects/infra-management/$projectId/stacks/$stackId/overview'
     | '/organizations/$orgId/projects/infra-management/$projectId/stacks/$stackId/settings'
@@ -5859,6 +5885,7 @@ export const routeTree = rootRoute
         "/organizations/$orgId/projects/secret-management/$projectId/members/$membershipId",
         "/organizations/$orgId/projects/secret-management/$projectId/roles/$roleSlug",
         "/organizations/$orgId/projects/secret-management/$projectId/secrets/$envSlug",
+        "/organizations/$orgId/projects/secret-management/product-settings/project-templates-v2/$templateId",
         "/organizations/$orgId/projects/secret-management/product-settings/project-templates/$templateId",
         "/organizations/$orgId/projects/infra-management/$projectId/stacks/$stackId/overview",
         "/organizations/$orgId/projects/infra-management/$projectId/stacks/$stackId/settings",
@@ -6487,6 +6514,10 @@ export const routeTree = rootRoute
     },
     "/organizations/$orgId/projects/secret-management/$projectId/secrets/$envSlug": {
       "filePath": "v4/secret-manager/SecretDashboardPage/route.tsx",
+      "parent": "/organizations/$orgId/projects"
+    },
+    "/organizations/$orgId/projects/secret-management/product-settings/project-templates-v2/$templateId": {
+      "filePath": "v4/organization/ProductSettingsPage/secret-management/ProjectTemplateV2DetailsPage/route.tsx",
       "parent": "/organizations/$orgId/projects"
     },
     "/organizations/$orgId/projects/secret-management/product-settings/project-templates/$templateId": {

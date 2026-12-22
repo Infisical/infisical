@@ -46,6 +46,11 @@ import { ProjectAccessControlTabs } from "@app/types/project";
 import { copyText } from "../../clipboard";
 import { ProviderLabel } from "../../components/provider-label";
 import { ResourceAlertAction } from "../../components/resource-alerts";
+import {
+  ManagedBadge,
+  ManagedResourceType,
+  useTemplateManaged
+} from "../../components/template-managed";
 import { useV4Adapter } from "../../data/adapters";
 import { PageLoader } from "../../shell/project-gate";
 import { DisabledIdentityBadge, SetIdentityDisabledDialog } from "../identity-disable";
@@ -97,12 +102,14 @@ const EditIdentityDialog = ({
   projectId,
   identity,
   open,
-  onOpenChange
+  onOpenChange,
+  lockReason
 }: {
   projectId: string;
   identity: Identity;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  lockReason?: string;
 }) => {
   const update = useV4Adapter("access").useUpdateProjectManagedIdentity();
   const [name, setName] = useState(identity.name);
@@ -164,10 +171,16 @@ const EditIdentityDialog = ({
                 name="project-identity-name"
                 value={name}
                 invalid={submitted && !name.trim()}
+                disabledReason={lockReason}
                 onChange={(event) => setName(event.target.value)}
               />
             </Field>
-            <Switch label="Delete protection" checked={protection} onChange={setProtection} />
+            <Switch
+              label="Delete protection"
+              checked={protection}
+              disabledReason={lockReason}
+              onChange={setProtection}
+            />
             <Stack gap={8}>
               <span className={styles.sectionLabel}>Metadata</span>
               <div className={styles.metadataBox} data-empty={metadata.length ? undefined : ""}>
@@ -437,6 +450,7 @@ export const ProjectIdentityDetail = () => {
   const setIdentityDisabled = access.useSetProjectManagedIdentityDisabled();
   const [settingDisabled, setSettingDisabled] = useState(false);
   const [editing, setEditing] = useState(false);
+  const projectTemplate = useTemplateManaged(projectId, ManagedResourceType.Membership);
   const [assuming, setAssuming] = useState(false);
   const [removing, setRemoving] = useState(false);
   const listHref = accessLinks.project(scope, ProjectAccessControlTabs.Identities);
@@ -476,12 +490,20 @@ export const ProjectIdentityDetail = () => {
   const canAssume =
     supportsAssumePrivileges(scope.projectType) &&
     permission.can(ProjectPermissionIdentityActions.AssumePrivileges, target);
+  const lockReason =
+    projectTemplate.isManagedMembership(membership.id) ||
+    projectTemplate.isManagedIdentity(identity.id)
+      ? projectTemplate.reason
+      : undefined;
 
   return (
     <Stack gap={24}>
       <PageHeader
         breadcrumb={breadcrumb}
         title={identity.name}
+        badges={
+          lockReason ? <ManagedBadge resourceType={ManagedResourceType.Membership} /> : undefined
+        }
         actions={
           <Inline gap={8}>
             <IdentityHeaderInsights identity={identity} canEdit={canEdit} />
@@ -524,7 +546,9 @@ export const ProjectIdentityDetail = () => {
                 <DropdownMenuItem
                   variant="destructive"
                   disabledReason={
-                    (!canDelete && RESTRICTED) || (deleteBlocked ? DELETE_PROTECTED : undefined)
+                    lockReason ||
+                    (!canDelete && RESTRICTED) ||
+                    (deleteBlocked ? DELETE_PROTECTED : undefined)
                   }
                   onSelect={() => setRemoving(true)}
                 >
@@ -572,6 +596,9 @@ export const ProjectIdentityDetail = () => {
           identity={identity}
           open={editing}
           onOpenChange={setEditing}
+          lockReason={
+            projectTemplate.isManagedIdentity(identity.id) ? projectTemplate.reason : undefined
+          }
         />
       )}
       <AssumePrivilegesDialog

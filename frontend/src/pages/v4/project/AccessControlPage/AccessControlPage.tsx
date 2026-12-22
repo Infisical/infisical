@@ -165,6 +165,7 @@ const AccessControlPageContent = () => {
   const { orgId, projectId, projectType } = scope;
   const { selectedTab } = useSearch({ strict: false });
   const { permission, isPending } = useProjectPermission(projectId);
+
   const readable: Record<ProjectAccessControlTabs, boolean> = {
     [ProjectAccessControlTabs.Member]: permission.can(
       ProjectPermissionMemberActions.Read,

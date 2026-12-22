@@ -775,3 +775,10 @@ export type TProjectIdentityService = {
     input: TPage & { actor: TActorContext; projectId: string; search?: string }
   ): Promise<{ docs: TIdentityWithMetadata[]; count: number }>;
 };
+
+// A project-managed identity a project template created is read-only in the project. Built outside the domain
+// (projectTemplateV2ManagedResourcesFactory): the template tables belong to legacy ee/services/project-template-v2.
+export type TTemplateManagedIdentities = {
+  // Refuses with a readable error when the identity is managed by the project's template.
+  assertNotManaged(input: { projectId: string; resourceType: "identity"; resourceIds: string[] }): Promise<void>;
+};

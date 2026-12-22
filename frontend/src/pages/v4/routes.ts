@@ -252,6 +252,10 @@ export const v4Routes: VirtualRouteNode[] = [
         "v4/organization/ProductSettingsPage/secret-management/ProjectTemplateDetailsPage/route.tsx"
       ),
       route(
+        "/secret-management/product-settings/project-templates-v2/$templateId",
+        "v4/organization/ProductSettingsPage/secret-management/ProjectTemplateV2DetailsPage/route.tsx"
+      ),
+      route(
         "/cert-manager/product-settings",
         "v4/redirects/ProductSettingsTabRedirect/cert-manager/route.tsx"
       ),

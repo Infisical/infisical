@@ -79,6 +79,54 @@ actions:
       items:
         type: object
         additionalProperties: true
+  # createProjectTemplateV2
+  - target: $.paths['/api/v2/project-templates'].post.requestBody.content['application/json'].schema.properties.accessControl.properties.roles.properties.items.items.properties.permissions.items
+    remove: true
+  - target: $.paths['/api/v2/project-templates'].post.requestBody.content['application/json'].schema.properties.accessControl.properties.roles.properties.items.items.properties.permissions
+    update:
+      items:
+        type: object
+        additionalProperties: true
+  # updateProjectTemplateV2
+  - target: $.paths['/api/v2/project-templates/{templateId}'].put.requestBody.content['application/json'].schema.properties.accessControl.properties.roles.properties.items.items.properties.permissions.items
+    remove: true
+  - target: $.paths['/api/v2/project-templates/{templateId}'].put.requestBody.content['application/json'].schema.properties.accessControl.properties.roles.properties.items.items.properties.permissions
+    update:
+      items:
+        type: object
+        additionalProperties: true
+  # createProjectTemplateV2 response
+  - target: $.paths['/api/v2/project-templates'].post.responses['201'].content['application/json'].schema.properties.projectTemplate.properties.accessControl.properties.roles.properties.items.items.properties.permissions.items
+    remove: true
+  - target: $.paths['/api/v2/project-templates'].post.responses['201'].content['application/json'].schema.properties.projectTemplate.properties.accessControl.properties.roles.properties.items.items.properties.permissions
+    update:
+      items:
+        type: object
+        additionalProperties: true
+  # getProjectTemplateV2 response
+  - target: $.paths['/api/v2/project-templates/{templateId}'].get.responses['200'].content['application/json'].schema.properties.projectTemplate.properties.accessControl.properties.roles.properties.items.items.properties.permissions.items
+    remove: true
+  - target: $.paths['/api/v2/project-templates/{templateId}'].get.responses['200'].content['application/json'].schema.properties.projectTemplate.properties.accessControl.properties.roles.properties.items.items.properties.permissions
+    update:
+      items:
+        type: object
+        additionalProperties: true
+  # updateProjectTemplateV2 response
+  - target: $.paths['/api/v2/project-templates/{templateId}'].put.responses['200'].content['application/json'].schema.properties.projectTemplate.properties.accessControl.properties.roles.properties.items.items.properties.permissions.items
+    remove: true
+  - target: $.paths['/api/v2/project-templates/{templateId}'].put.responses['200'].content['application/json'].schema.properties.projectTemplate.properties.accessControl.properties.roles.properties.items.items.properties.permissions
+    update:
+      items:
+        type: object
+        additionalProperties: true
+  # deleteProjectTemplateV2 response
+  - target: $.paths['/api/v2/project-templates/{templateId}'].delete.responses['200'].content['application/json'].schema.properties.projectTemplate.properties.accessControl.properties.roles.properties.items.items.properties.permissions.items
+    remove: true
+  - target: $.paths['/api/v2/project-templates/{templateId}'].delete.responses['200'].content['application/json'].schema.properties.projectTemplate.properties.accessControl.properties.roles.properties.items.items.properties.permissions
+    update:
+      items:
+        type: object
+        additionalProperties: true
   # updateProjectRole
   - target: $.paths['/api/v2/workspace/{projectId}/roles/{roleId}'].patch.requestBody.content['application/json'].schema.properties.permissions.items
     remove: true
