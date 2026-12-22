@@ -1,1 +1,1 @@
-export type { TDomainCron, TDomainQueue } from "./jobs";
+export type { TDomainCron, TDomainCronTrigger, TDomainQueue } from "./jobs";

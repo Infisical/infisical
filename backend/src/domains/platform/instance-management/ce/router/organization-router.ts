@@ -11,7 +11,7 @@ import { TInstanceOrganizationRouterDeps } from "./types";
 // legacy.
 export const registerInstanceOrganizationRouter = async (
   server: FastifyZodProvider,
-  { instanceOrganizationService }: TInstanceOrganizationRouterDeps
+  { instanceOrganizationService, invitationResends }: TInstanceOrganizationRouterDeps
 ) => {
   server.route({
     method: "POST",
@@ -36,6 +36,41 @@ export const registerInstanceOrganizationRouter = async (
         userId: req.actor.principal.id,
         orgId: req.params.organizationId
       });
+      return {
+        organizationMembership: {
+          ...organizationMembership,
+          status: organizationMembership?.status || OrgMembershipStatus.Accepted
+        }
+      };
+    }
+  });
+
+  server.route({
+    method: "POST",
+    url: "/organization-management/organizations/:organizationId/memberships/:membershipId/resend-invite",
+    config: {
+      rateLimit: writeLimit
+    },
+    schema: {
+      operationId: "resendAdminOrganizationInvite",
+      params: z.object({
+        organizationId: z.string(),
+        membershipId: z.string()
+      }),
+      response: {
+        200: z.object({
+          organizationMembership: OrgMembershipsSchema
+        })
+      }
+    },
+    onRequest: verifyInstanceAdmin([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
+    handler: async (req) => {
+      const organizationMembership = await invitationResends.resendInvitationAsServerAdmin({
+        orgId: req.params.organizationId,
+        membershipId: req.params.membershipId,
+        adminUserId: req.actor.principal.id
+      });
+
       return {
         organizationMembership: {
           ...organizationMembership,

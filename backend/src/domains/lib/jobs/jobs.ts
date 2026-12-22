@@ -6,3 +6,6 @@ import type { TQueueServiceFactory } from "@app/queue";
 export type TDomainQueue = Pick<TQueueServiceFactory, "queue" | "start" | "upsertJobScheduler">;
 
 export type TDomainCron = Pick<TCronJobFactory, "register">;
+
+// Running a registered job now, outside its schedule.
+export type TDomainCronTrigger = Pick<TCronJobFactory, "runNow">;

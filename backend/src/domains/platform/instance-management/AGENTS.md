@@ -23,7 +23,11 @@ another domain needs goes to the owner, not here.
   `SUPER_ADMIN_INVALID_SETUP_TOKEN`, `InviteUser`, the `InstanceSetupErrorName` values) are matched by the frontend,
   the CLI's `bootstrap` command and the blackbox suite. The `invalidate-cache` queue and job names and the
   `invalidating-cache` Redis key are shared with pods of the previous release; never rename them.
-- **Settings (`instanceSettingsService`):** `PATCH /admin/config` through `instanceConfigService.updateConfig`. Before
+- **Settings (`instanceSettingsService`):** `GET /admin/config` is read signed out by the login and setup pages, so
+  `InstanceConfigAudience` decides what an anonymous caller, a signed-in user and an instance admin each see; add a
+  field to the narrowest audience that needs it, never straight to the route. The service gathers the stored settings,
+  the env values fixed at boot (`config.runtime`) and the license; the newest release comes from the legacy update
+  check, passed in by the route. `PATCH /admin/config` goes through `instanceConfigService.updateConfig`. Before
   disabling login methods it reads the acting admin's sign-in methods (User Accounts'
   `federatedAccountService.findSignInMethods`, which answers in `LoginMethod`s) so `LoginPolicy.assertKeepsAccess` can refuse a change that would lock
   them out, and after saving Teams credentials it asks Workflow Integrations to rebuild the Teams bot. The response
@@ -49,6 +53,11 @@ another domain needs goes to the owner, not here.
   own, so this domain takes no `db`. Creating an organization is split like setup: `authorizeCreate` (cloud refusal,
   `AdminOrganizationInvite`, the instance's seat cap through Organizations' `InviteSeats.assertNotFull`),
   `within(tx).inviteAdmins`, and `finishCreate` after the commit (seat sync, mails).
+- **Operations (`router/operations-router.ts`):** the offline usage report (a port over the legacy service, filled at
+  mount like the invitation resend and the update check, because those are built after `createDomains`) and
+  `scheduledJobService.runNow`, which refuses unless `ALLOW_CRON_JOB_TRIGGER` is set.
+- **Root key (`router/encryption-router.ts`):** the `/encryption/root-key/*` routes call KMS Core's
+  `kmsRootKeyService` directly.
 - **Encryption strategy (`instanceEncryptionService`):** the plan check and the "configured and not already in use"
   rule in front of KMS Core's `kmsRootKeyService.updateEncryptionStrategy`.
 - **Legacy orchestrators (`src/services/instance-management/`):** `instance-setup-service.ts`,

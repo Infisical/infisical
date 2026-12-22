@@ -10,6 +10,7 @@ import {
   registerInstanceEmailDomainRouter,
   registerInstanceEncryptionRouter,
   registerInstanceIdentityRouter,
+  registerInstanceOperationsRouter,
   registerInstanceOrganizationRouter,
   registerInstanceSettingsRouter
 } from "@app/domains/platform/instance-management/ce/module";
@@ -240,16 +241,14 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
   await registerUserFederationRouters(server, domains);
   await registerGatewayV1Routers(server, domains);
   await registerProjectsEeRouters(server, domains);
-  await server.register(registerAdminRouter, {
-    prefix: "/admin",
-    invitationResendService: domains.orgManagement.invitationResendService
-  });
+  await server.register(registerAdminRouter, { prefix: "/admin" });
   await server.register(
     async (adminRouter) => {
       const { instanceManagement } = domains;
       await adminRouter.register(registerInstanceSettingsRouter, {
         instanceSettingsService: instanceManagement.instanceSettingsService,
-        instanceConfigService: domains.instanceConfigCore.instanceConfigService
+        instanceConfigService: domains.instanceConfigCore.instanceConfigService,
+        updateCheck: server.services.updateCheck
       });
       await adminRouter.register(registerInstanceIdentityRouter, {
         instanceIdentityService: instanceManagement.instanceIdentityService
@@ -258,7 +257,12 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
         instanceEmailDomains: domains.organizationsEe.emailDomainService
       });
       await adminRouter.register(registerInstanceOrganizationRouter, {
-        instanceOrganizationService: instanceManagement.instanceOrganizationService
+        instanceOrganizationService: instanceManagement.instanceOrganizationService,
+        invitationResends: domains.orgManagement.invitationResendService
+      });
+      await adminRouter.register(registerInstanceOperationsRouter, {
+        usageReports: server.services.offlineUsageReport,
+        scheduledJobService: instanceManagement.scheduledJobService
       });
       await adminRouter.register(registerInstanceEncryptionRouter, {
         instanceEncryptionService: instanceManagement.instanceEncryptionService,

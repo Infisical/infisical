@@ -15,8 +15,33 @@ import { TInstanceSettingsRouterDeps } from "./types";
 // Mounted at /api/v1/admin beside the legacy admin router.
 export const registerInstanceSettingsRouter = async (
   server: FastifyZodProvider,
-  { instanceSettingsService, instanceConfigService }: TInstanceSettingsRouterDeps
+  { instanceSettingsService, instanceConfigService, updateCheck }: TInstanceSettingsRouterDeps
 ) => {
+  server.route({
+    method: "GET",
+    url: "/config",
+    config: {
+      rateLimit: readLimit,
+      skipOrgBlocklistCheck: true
+    },
+    schema: {
+      operationId: "getAdminConfig",
+      response: {
+        200: z.object({
+          config: SanitizedInstanceConfigSchema
+        })
+      }
+    },
+    handler: async (req) => {
+      const config = await instanceSettingsService.getConfigView({
+        principal: req.actor?.principal,
+        isSignedIn: Boolean(req.auth),
+        latestAvailableVersion: await updateCheck.getAvailableUpdateVersion()
+      });
+      return { config };
+    }
+  });
+
   server.route({
     method: "PATCH",
     url: "/config",

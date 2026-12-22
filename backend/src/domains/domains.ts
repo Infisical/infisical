@@ -13,7 +13,7 @@ import { CertManagerModule } from "./certificates/cert-manager/ce/module";
 import { CodeSigningModule } from "./certificates/code-signing/ce/module";
 import { iacBuiltInRoles, IacManagementEeModule, iacProjectRoles } from "./iac/iac-management/ee/module";
 import { KmsModule, kmsProjectRoles } from "./kms/kms/ce/module";
-import { TDomainCron, TDomainQueue } from "./lib/jobs";
+import { TDomainCron, TDomainCronTrigger, TDomainQueue } from "./lib/jobs";
 import { TDomainKeyStore } from "./lib/key-store";
 import { TDomainMailer } from "./lib/mail";
 import { PamModule, PamProjectRoles } from "./pam/pam/ce/module";
@@ -78,7 +78,7 @@ export type TDomainDeps = {
   keyStore: TDomainKeyStore;
   mailer: TDomainMailer;
   queueService: TDomainQueue;
-  cronJob: TDomainCron;
+  cronJob: TDomainCron & TDomainCronTrigger;
   envConfig: Pick<
     TEnvConfig,
     | "LICENSE_KEY"
@@ -110,6 +110,14 @@ export type TDomainDeps = {
     | "AUTH_SECRET"
     | "SALT_ROUNDS"
     | "INSTANCE_SETUP_TOKEN"
+    | "ALLOW_CRON_JOB_TRIGGER"
+    | "MAINTENANCE_MODE"
+    | "DISABLE_SECRET_SCANNING"
+    | "KUBERNETES_AUTO_FETCH_SERVICE_ACCOUNT_TOKEN"
+    | "PARAMS_FOLDER_SECRET_DETECTION_ENABLED"
+    | "isClickHouseConfigured"
+    | "INTERNAL_INFRA_MANAGEMENT_ENABLED"
+    | "MAX_SECRETS_PER_BATCH_REQUEST"
     | "JWT_SIGNUP_LIFETIME"
     | "CAPTCHA_SECRET"
     | "CAPTCHA_SITE_KEY"
@@ -796,6 +804,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     oneTimeTokenService: userAccounts.oneTimeTokenService,
     keyStore: deps.keyStore,
     queueService: deps.queueService,
+    cronJob: deps.cronJob,
     instanceConfigService: instanceConfigCore.instanceConfigService,
     federatedAccountService: userAccounts.federatedAccountService,
     microsoftTeamsIntegrationService: workflowIntegrations.microsoftTeamsIntegrationService,
@@ -812,7 +821,19 @@ export const createDomains = async (deps: TDomainDeps) => {
       isCloud: deps.envConfig.isCloud,
       isDevelopmentMode: deps.envConfig.isDevelopmentMode,
       siteUrl: deps.envConfig.SITE_URL,
-      setupToken: deps.envConfig.INSTANCE_SETUP_TOKEN
+      setupToken: deps.envConfig.INSTANCE_SETUP_TOKEN,
+      allowCronJobTrigger: deps.envConfig.ALLOW_CRON_JOB_TRIGGER,
+      runtime: {
+        isMigrationModeOn: deps.envConfig.MAINTENANCE_MODE,
+        isSecretScanningDisabled: deps.envConfig.DISABLE_SECRET_SCANNING,
+        kubernetesAutoFetchServiceAccountToken: deps.envConfig.KUBERNETES_AUTO_FETCH_SERVICE_ACCOUNT_TOKEN,
+        paramsFolderSecretDetectionEnabled: deps.envConfig.PARAMS_FOLDER_SECRET_DETECTION_ENABLED,
+        isClickhouseAuditLogEnabled: Boolean(
+          deps.envConfig.isClickHouseConfigured && deps.envConfig.CLICKHOUSE_AUDIT_LOG_ENABLED
+        ),
+        isInfraManagementEnabled: deps.envConfig.INTERNAL_INFRA_MANAGEMENT_ENABLED,
+        maxSecretsPerBatchRequest: deps.envConfig.MAX_SECRETS_PER_BATCH_REQUEST ?? null
+      }
     }
   });
 

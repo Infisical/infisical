@@ -1,4 +1,4 @@
-import type { TDomainQueue } from "@app/domains/lib/jobs";
+import type { TDomainCronTrigger, TDomainQueue } from "@app/domains/lib/jobs";
 import { TDomainKeyStore } from "@app/domains/lib/key-store";
 import { TDomainMailer } from "@app/domains/lib/mail";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
@@ -26,8 +26,13 @@ import { CacheInvalidationQueue } from "./services/helpers/cache-invalidation-qu
 import { InstanceEncryptionService, TInstanceEncryptionService } from "./services/instance-encryption/service";
 import { InstanceIdentityService, TInstanceIdentityService } from "./services/instance-identities/service";
 import { InstanceOrganizationService, TInstanceOrganizationService } from "./services/instance-organizations/service";
-import { InstanceSettingsService, TInstanceSettingsService } from "./services/instance-settings/service";
+import {
+  InstanceSettingsService,
+  TInstanceRuntimeConfig,
+  TInstanceSettingsService
+} from "./services/instance-settings/service";
 import { InstanceSetupService, TInstanceSetupService } from "./services/instance-setup/service";
+import { ScheduledJobService, TScheduledJobService } from "./services/scheduled-jobs/service";
 
 export { CacheType } from "./models/cache-invalidation";
 export { InstanceSetupErrorName, InstanceSetupPlan } from "./models/instance-setup-plan";
@@ -35,6 +40,7 @@ export { registerInstanceCacheRouter } from "./router/cache-router";
 export { registerInstanceEmailDomainRouter } from "./router/email-domain-router";
 export { registerInstanceEncryptionRouter } from "./router/encryption-router";
 export { registerInstanceIdentityRouter } from "./router/identity-router";
+export { registerInstanceOperationsRouter } from "./router/operations-router";
 export { registerInstanceOrganizationRouter } from "./router/organization-router";
 export { SanitizedInstanceConfigSchema } from "./router/instance-config-schema";
 export { registerInstanceSettingsRouter } from "./router/settings-router";
@@ -45,6 +51,7 @@ export type { TInstanceIdentityService } from "./services/instance-identities/se
 export type { TInstanceOrganizationService } from "./services/instance-organizations/service";
 export type { TInstanceSettingsService } from "./services/instance-settings/service";
 export type { TInstanceAdminIdentity, TInstanceSetupService } from "./services/instance-setup/service";
+export type { TScheduledJobService } from "./services/scheduled-jobs/service";
 
 export type TInstanceManagementDeps = {
   mailer: TDomainMailer;
@@ -55,6 +62,7 @@ export type TInstanceManagementDeps = {
   oneTimeTokenService: TOneTimeTokenService;
   keyStore: TDomainKeyStore;
   queueService: TDomainQueue;
+  cronJob: TDomainCronTrigger;
   instanceConfigService: TInstanceConfigService;
   federatedAccountService: TFederatedAccountService;
   microsoftTeamsIntegrationService: TMicrosoftTeamsIntegrationService;
@@ -68,7 +76,14 @@ export type TInstanceManagementDeps = {
   usageMeteringService: TUsageMeteringService;
   secretsCacheService: TSecretsCacheService;
   // setupToken is INSTANCE_SETUP_TOKEN: unset leaves setup open to whoever reaches the instance first.
-  config: { isCloud: boolean; isDevelopmentMode: boolean; siteUrl?: string; setupToken?: string };
+  config: {
+    isCloud: boolean;
+    isDevelopmentMode: boolean;
+    siteUrl?: string;
+    setupToken?: string;
+    allowCronJobTrigger: boolean;
+    runtime: Omit<TInstanceRuntimeConfig, "isSetupTokenConfigured">;
+  };
 };
 
 // The instance admin console: what an instance admin does across every org. Each service orchestrates the domains
@@ -86,11 +101,15 @@ export class InstanceManagementModule {
 
   readonly instanceEncryptionService: TInstanceEncryptionService;
 
+  readonly scheduledJobService: TScheduledJobService;
+
   constructor(private readonly deps: TInstanceManagementDeps) {
     this.instanceSettingsService = new InstanceSettingsService(
       deps.instanceConfigService,
       deps.federatedAccountService,
-      deps.microsoftTeamsIntegrationService
+      deps.microsoftTeamsIntegrationService,
+      deps.licenseService,
+      { ...deps.config.runtime, isSetupTokenConfigured: Boolean(deps.config.setupToken) }
     );
     this.instanceIdentityService = new InstanceIdentityService(deps.identityService, deps.instanceConfigService);
     this.cacheInvalidationService = new CacheInvalidationService(
@@ -123,6 +142,7 @@ export class InstanceManagementModule {
       deps.config
     );
     this.instanceEncryptionService = new InstanceEncryptionService(deps.kmsRootKeyService, deps.licenseService);
+    this.scheduledJobService = new ScheduledJobService(deps.cronJob, deps.config.allowCronJobTrigger);
   }
 
   start(): void {
