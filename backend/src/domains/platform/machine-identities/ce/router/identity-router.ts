@@ -9,7 +9,7 @@ import { identityCreationLimit, readLimit, writeLimit } from "@app/server/config
 import { auditSafeText } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
-import { identityMetadataInputSchema } from "./helpers/identity-metadata-schema";
+import { identityMetadataListInputSchema } from "./helpers/identity-metadata-schema";
 import { TMachineIdentitiesRouterDeps } from "./types";
 
 // Mounted at /api/v1/identities. DELETE /:identityId is served by membershipIdentityService.deleteIdentity: it also
@@ -36,7 +36,8 @@ export const registerIdentityRouter = async (
         organizationId: z.string().trim().describe(IDENTITIES.CREATE.organizationId),
         role: z.string().trim().min(1).default(OrgMembershipRole.NoAccess).describe(IDENTITIES.CREATE.role),
         hasDeleteProtection: z.boolean().default(false).describe(IDENTITIES.CREATE.hasDeleteProtection),
-        metadata: identityMetadataInputSchema.array().optional()
+        isDisabled: z.boolean().optional().describe(IDENTITIES.CREATE.isDisabled),
+        metadata: identityMetadataListInputSchema.optional()
       }),
       response: {
         200: z.object({
@@ -54,6 +55,7 @@ export const registerIdentityRouter = async (
         name: req.body.name,
         role: req.body.role,
         hasDeleteProtection: req.body.hasDeleteProtection,
+        isDisabled: req.body.isDisabled,
         metadata: req.body.metadata
       });
 
@@ -63,6 +65,7 @@ export const registerIdentityRouter = async (
           metadata: {
             name: identity.name,
             hasDeleteProtection: identity.hasDeleteProtection,
+            isDisabled: identity.isDisabled,
             identityId: identity.id
           }
         }
@@ -102,7 +105,7 @@ export const registerIdentityRouter = async (
         name: z.string().trim().max(255).optional().describe(IDENTITIES.UPDATE.name),
         role: z.string().trim().min(1).optional().describe(IDENTITIES.UPDATE.role),
         hasDeleteProtection: z.boolean().optional().describe(IDENTITIES.UPDATE.hasDeleteProtection),
-        metadata: identityMetadataInputSchema.array().optional()
+        metadata: identityMetadataListInputSchema.optional()
       }),
       response: {
         200: z.object({
@@ -137,6 +140,53 @@ export const registerIdentityRouter = async (
           orgId: identity.orgId,
           name: identity.name,
           hasDeleteProtection: identity.hasDeleteProtection
+        }
+      });
+
+      return { identity };
+    }
+  });
+
+  server.route({
+    method: "PATCH",
+    url: "/:identityId/status",
+    config: {
+      rateLimit: writeLimit
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
+    schema: {
+      hide: false,
+      operationId: "updateMachineIdentityStatus",
+      tags: [ApiDocsTags.Identities],
+      description: "Disable or enable a machine identity",
+      security: [{ bearerAuth: [] }],
+      params: z.object({
+        identityId: z.string().trim().uuid().describe(IDENTITIES.UPDATE_STATUS.identityId)
+      }),
+      body: z.object({
+        isDisabled: z.boolean().describe(IDENTITIES.UPDATE_STATUS.isDisabled)
+      }),
+      response: {
+        200: z.object({
+          identity: IdentitiesSchema
+        })
+      }
+    },
+    handler: async (req) => {
+      const identity = await identityService.setOrgIdentityDisabled({
+        actor: req.actor,
+        identityId: req.params.identityId,
+        isDisabled: req.body.isDisabled
+      });
+
+      await auditLogRecorderService.record(req.actor, {
+        event: {
+          type: EventType.UPDATE_IDENTITY,
+          metadata: {
+            identityId: identity.id,
+            name: identity.name,
+            isDisabled: identity.isDisabled
+          }
         }
       });
 

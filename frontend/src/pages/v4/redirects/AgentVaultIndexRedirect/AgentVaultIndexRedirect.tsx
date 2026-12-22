@@ -8,7 +8,6 @@ import {
 
 import { useProjectPermission } from "../../access/permissions";
 import {
-  AgentVaultSetupStep,
   agentVaultSetupStepLink,
   useAgentVaultSetupProgress
 } from "../../agent-vault/setup-checklist/setup-progress";
@@ -38,7 +37,8 @@ export const AgentVaultIndexRedirect = () => {
     return (
       <Navigate
         replace
-        {...agentVaultSetupStepLink(AgentVaultSetupStep.Session, orgId, projectId)}
+        to={v4Path("/organizations/$orgId/projects/agent-vault/$projectId/sessions")}
+        params={{ orgId, projectId }}
       />
     );
   return (

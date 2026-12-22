@@ -27,7 +27,9 @@ import { assertCertManagerOrgResourceLimit } from "../cert-manager-instance/cert
 import {
   CertPolicyState,
   CertSubjectAlternativeNameType,
+  CERT_EXTENSION_OID_PATTERN_SOURCE,
   CertSubjectAttributeType,
+  CUSTOM_EXTENSION_PRESET_OIDS,
   MAX_CUSTOM_EXTENSION_RULES_PER_POLICY,
   MICROSOFT_AUTOENROLLMENT_EXTENSION_OIDS,
   POLICY_KEY_ALGORITHM_TO_REQUEST,
@@ -86,6 +88,8 @@ type TCertificatePolicyServiceFactoryDep = {
 };
 
 const NON_PRINTABLE_ASCII_REGEX = new RE2(/[^\x20-\x7E]/);
+
+const SINGLE_OID_PATTERN = new RE2(`^${CERT_EXTENSION_OID_PATTERN_SOURCE}$`);
 
 // A subject value is checked as sent and in each form a CA can sign it in: interpreted the way
 // x509.Name reads text, and for the common name also trimmed, as AD CS and Azure AD CS trim it.
@@ -213,9 +217,19 @@ export const certificatePolicyServiceFactory = ({
 
       const patterns = [...(rule.allowed ?? []), ...(rule.required ?? []), ...(rule.denied ?? [])];
       for (const pattern of patterns) {
+        if (rule.oid === CUSTOM_EXTENSION_PRESET_OIDS.MS_APPLICATION_POLICIES && pattern.includes(",")) {
+          throw new BadRequestError({
+            message: `Custom extension rule for OID '${rule.oid}' lists '${pattern}', but each entry in an Application policies rule is a single OID, because the rule checks each OID in the list on its own. Add one entry per OID.`
+          });
+        }
         if (isWildcardPattern(pattern)) {
           // eslint-disable-next-line no-continue
           continue;
+        }
+        if (rule.oid === CUSTOM_EXTENSION_PRESET_OIDS.MS_APPLICATION_POLICIES && !SINGLE_OID_PATTERN.test(pattern)) {
+          throw new BadRequestError({
+            message: `Custom extension rule for OID '${rule.oid}' lists '${pattern}', which is not an OID. Each entry in an Application policies rule is a single OID with no spaces, for example 1.3.6.1.5.5.7.3.1. Patterns may use * as a wildcard to cover a range of values.`
+          });
         }
         const invalid = validateCustomExtensionValue(rule.oid, pattern);
         if (invalid) {

@@ -53,6 +53,7 @@ import {
 } from "../../components/template-managed";
 import { useV4Adapter } from "../../data/adapters";
 import { PageLoader } from "../../shell/project-gate";
+import { DisabledIdentityBadge, SetIdentityDisabledDialog } from "../identity-disable";
 import { accessLinks } from "../links";
 import { useGo } from "../navigation";
 import { useOrgPermission, useProjectPermission } from "../permissions";
@@ -303,6 +304,17 @@ const DetailsCard = ({
               <code>{identity.id}</code>
             </CopyValue>
           ],
+          [
+            "Status",
+            identity.isDisabled ? (
+              <DisabledIdentityBadge key="status" />
+            ) : (
+              <Badge key="status" tone="ok">
+                <Icon name="check" />
+                Active
+              </Badge>
+            )
+          ],
           ["Managed by", <ManagedByBadge key="managed" identity={identity} />],
           [
             "Metadata",
@@ -429,11 +441,14 @@ export const ProjectIdentityDetail = () => {
   const { identityId = "" } = useParams({ strict: false });
   const go = useGo();
   const { permission, isPending: permissionPending } = useProjectPermission(projectId);
-  const { data: membership, isPending } = useV4Adapter("access").useProjectIdentity(
+  const access = useV4Adapter("access");
+  const { data: membership, isPending } = access.useProjectIdentity(
     projectId,
     identityId,
     scope.projectType
   );
+  const setIdentityDisabled = access.useSetProjectManagedIdentityDisabled();
+  const [settingDisabled, setSettingDisabled] = useState(false);
   const [editing, setEditing] = useState(false);
   const projectTemplate = useTemplateManaged(projectId, ManagedResourceType.Membership);
   const [assuming, setAssuming] = useState(false);
@@ -518,6 +533,15 @@ export const ProjectIdentityDetail = () => {
                   <Icon name="user" />
                   Assume privileges
                 </DropdownMenuItem>
+                {isProjectIdentity && (
+                  <DropdownMenuItem
+                    disabledReason={canEdit ? undefined : RESTRICTED}
+                    onSelect={() => setSettingDisabled(true)}
+                  >
+                    <Icon name={identity.isDisabled ? "check" : "pause"} />
+                    {identity.isDisabled ? "Enable machine identity" : "Disable machine identity"}
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   variant="destructive"
@@ -582,6 +606,13 @@ export const ProjectIdentityDetail = () => {
         projectId={projectId}
         identityId={assuming ? identity.id : undefined}
         onOpenChange={setAssuming}
+      />
+      <SetIdentityDisabledDialog
+        identity={settingDisabled ? identity : undefined}
+        onClose={() => setSettingDisabled(false)}
+        onConfirm={(isDisabled) =>
+          setIdentityDisabled.mutateAsync({ identityId: identity.id, projectId, isDisabled })
+        }
       />
       <IdentityRemovalDialog
         projectId={projectId}

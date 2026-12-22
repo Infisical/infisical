@@ -8,7 +8,7 @@ import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { auditSafeText } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
-import { identityMetadataInputSchema, identityMetadataResponseSchema } from "./helpers/identity-metadata-schema";
+import { identityMetadataListInputSchema, identityMetadataResponseSchema } from "./helpers/identity-metadata-schema";
 import { TMachineIdentitiesRouterDeps } from "./types";
 
 const sanitizedIdentitySchema = IdentitiesSchema.pick({
@@ -18,7 +18,8 @@ const sanitizedIdentitySchema = IdentitiesSchema.pick({
   projectId: true,
   createdAt: true,
   updatedAt: true,
-  hasDeleteProtection: true
+  hasDeleteProtection: true,
+  isDisabled: true
 }).extend({
   authMethods: z.array(z.string()).optional(),
   metadata: z.array(identityMetadataResponseSchema).optional()
@@ -44,7 +45,8 @@ export const registerOrgIdentityRouter = async (
       body: z.object({
         name: auditSafeText(z.string().trim().min(1).max(255)).describe(IDENTITIES.CREATE.name),
         hasDeleteProtection: z.boolean().default(false).describe(IDENTITIES.CREATE.hasDeleteProtection),
-        metadata: z.array(identityMetadataInputSchema).optional().describe(IDENTITIES.CREATE.metadata)
+        isDisabled: z.boolean().optional().describe(IDENTITIES.CREATE.isDisabled),
+        metadata: identityMetadataListInputSchema.optional().describe(IDENTITIES.CREATE.metadata)
       }),
       response: {
         200: z.object({
@@ -57,6 +59,7 @@ export const registerOrgIdentityRouter = async (
         actor: req.actor,
         name: req.body.name,
         hasDeleteProtection: req.body.hasDeleteProtection,
+        isDisabled: req.body.isDisabled,
         metadata: req.body.metadata
       });
 
@@ -67,6 +70,7 @@ export const registerOrgIdentityRouter = async (
             identityId: identity.id,
             name: req.body.name,
             hasDeleteProtection: req.body.hasDeleteProtection,
+            isDisabled: req.body.isDisabled,
             metadata: req.body.metadata
           }
         }
@@ -94,7 +98,7 @@ export const registerOrgIdentityRouter = async (
       body: z.object({
         name: z.string().trim().min(1).max(255).optional().describe(IDENTITIES.UPDATE.name),
         hasDeleteProtection: z.boolean().optional().describe(IDENTITIES.UPDATE.hasDeleteProtection),
-        metadata: z.array(identityMetadataInputSchema).optional().describe(IDENTITIES.UPDATE.metadata)
+        metadata: identityMetadataListInputSchema.optional().describe(IDENTITIES.UPDATE.metadata)
       }),
       response: {
         200: z.object({
@@ -119,6 +123,52 @@ export const registerOrgIdentityRouter = async (
             name: req.body.name,
             hasDeleteProtection: req.body.hasDeleteProtection,
             metadata: req.body.metadata
+          }
+        }
+      });
+
+      return { identity };
+    }
+  });
+
+  server.route({
+    method: "PATCH",
+    url: "/identities/:identityId/status",
+    config: {
+      rateLimit: writeLimit
+    },
+    onRequest: verifyAuth([AuthMode.JWT]),
+    schema: {
+      operationId: "updateOrganizationMachineIdentityStatus",
+      tags: [ApiDocsTags.Identities],
+      description: "Disable or enable an identity",
+      security: [{ bearerAuth: [] }],
+      params: z.object({
+        identityId: z.string().trim().uuid().describe(IDENTITIES.UPDATE_STATUS.identityId)
+      }),
+      body: z.object({
+        isDisabled: z.boolean().describe(IDENTITIES.UPDATE_STATUS.isDisabled)
+      }),
+      response: {
+        200: z.object({
+          identity: sanitizedIdentitySchema
+        })
+      }
+    },
+    handler: async (req) => {
+      const identity = await identityService.setOrgIdentityDisabled({
+        actor: req.actor,
+        identityId: req.params.identityId,
+        isDisabled: req.body.isDisabled
+      });
+
+      await auditLogRecorderService.record(req.actor, {
+        event: {
+          type: EventType.UPDATE_IDENTITY,
+          metadata: {
+            identityId: identity.id,
+            name: identity.name,
+            isDisabled: identity.isDisabled
           }
         }
       });

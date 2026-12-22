@@ -33,6 +33,7 @@ import {
 } from "../certificate/certificate-types";
 import {
   CertSubjectAttributeType,
+  CUSTOM_EXTENSION_PRESET_OIDS,
   GENERAL_NAME_TYPES_WITH_OTHER_NAME,
   mapLegacyExtendedKeyUsageToStandard,
   mapLegacyKeyUsageToStandard,
@@ -331,13 +332,18 @@ export const extractCertificateRequestFromCSR = (csr: string): TCertificateReque
   // gets the request rejected or produces a certificate that fails validation.
   const csrCustomExtensions = csrObj.extensions
     .filter((extension) => !isReservedExtensionOid(extension.type) && !isIssuerGeneratedExtensionOid(extension.type))
-    .map((extension) => ({
-      oid: extension.type,
-      value:
-        describeCustomExtensionValue(extension.type, Buffer.from(new Uint8Array(extension.value)).toString("base64")) ??
-        undefined,
-      critical: extension.critical
-    }));
+    .map((extension) => {
+      const value = describeCustomExtensionValue(
+        extension.type,
+        Buffer.from(new Uint8Array(extension.value)).toString("base64")
+      );
+      if (value === null && extension.type === CUSTOM_EXTENSION_PRESET_OIDS.MS_APPLICATION_POLICIES) {
+        throw new BadRequestError({
+          message: `Custom extension '${extension.type}' (application policies) in the CSR cannot be read. It must list at least one object identifier, with no policy qualifiers.`
+        });
+      }
+      return { oid: extension.type, value: value ?? undefined, critical: extension.critical };
+    });
 
   if (csrCustomExtensions.length) {
     certificateRequest.customExtensions = csrCustomExtensions;

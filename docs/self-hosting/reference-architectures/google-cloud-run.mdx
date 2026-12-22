@@ -4,6 +4,8 @@ sidebarTitle: "Cloud Run"
 description: "Deploy Infisical on Google Cloud Run with Cloud SQL and Memorystore."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 This reference architecture is a scalable, secure baseline for running Infisical on Google Cloud.
 
 ## Core components
@@ -63,7 +65,7 @@ regional VPC Connectors, and database replicas for read-heavy workloads.
   <Step>
     Under **Environment variables**, add the [environment variables](/self-hosting/configuration/envars) that a minimal installation needs and the connection details of your Cloud SQL and Memorystore instances:
 
-    ```bash
+    ```bash inline
     ENCRYPTION_KEY=<your_encryption_key>
     AUTH_SECRET=<your_auth_secret>
     DB_CONNECTION_URI="<your_db_connection_uri>"

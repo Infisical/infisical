@@ -567,6 +567,22 @@ export const productSettingsDemo: ProductSettingsAdapter = {
   useSubscription: () =>
     ok({ projectTemplates: true, crossProjectSecretSharing: true, environmentLimit: 0 }),
   useProjectTemplates: () => ok(templates.use()),
+  useCreateProjectTemplate: fixtureMutation(({ name, description, type }) => {
+    const isKms = type === ProjectType.KMS;
+    const created = template(
+      {
+        id: `template-${crypto.randomUUID()}`,
+        name,
+        description,
+        type: type ?? ProjectType.SecretManager,
+        roles: isKms ? kmsBuiltInRoles : builtInRoles,
+        environments: isKms ? null : standardEnvironments()
+      },
+      0
+    );
+    templates.update((current) => [...current, created]);
+    return created;
+  }),
   useUpdateProjectTemplate: fixtureMutation(({ templateId, ...changes }) => {
     const current = templates.get().find((item) => item.id === templateId);
     if (!current) throw new Error("Project template not found");

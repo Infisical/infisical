@@ -4,6 +4,7 @@ import { describe, expect, test, vi } from "vitest";
 
 import { IdentityAuthMethod } from "@app/db/schemas";
 import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-key-store";
+import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { OrgPermissionIdentityActions } from "@app/domains/platform/organizations/ce/module";
 import { FakeOrganizationsService } from "@app/domains/platform/organizations/ce/testing/fake-organizations-service";
 import { crypto } from "@app/lib/crypto/cryptography";
@@ -93,6 +94,7 @@ const build = async ({
       } as never)
     : fakeLogin;
 
+  const licenseService = new FakeLicenseService();
   const service = new UniversalAuthService({
     universalAuthStore: admin.stores.universalAuthStore,
     clientSecretStore: admin.stores.clientSecretStore,
@@ -101,6 +103,7 @@ const build = async ({
     identityLoginService,
     authMethodAdminService: admin,
     accessTokenService: admin.accessTokenService,
+    licenseService,
     config: { saltRounds: SALT_ROUNDS }
   });
 
@@ -150,6 +153,7 @@ const build = async ({
   return {
     service,
     admin,
+    licenseService,
     fakeLogin,
     accessTokenService,
     lockoutCache,
@@ -412,6 +416,30 @@ describe("UniversalAuthService.revoke", () => {
 });
 
 describe("UniversalAuthService.createClientSecret", () => {
+  test("should refuse a client secret past the plan's per-identity limit and store nothing", async () => {
+    // Setup
+    const { service, admin, licenseService, identity, universalAuth } = await build({ attached: true });
+    licenseService.setPlan(ORG_ID, { platformUniversalAuthClientSecretsPerIdentityLimit: 1 });
+    const create = () =>
+      service.createClientSecret({
+        actor: buildActor(),
+        identityId: identity.id,
+        description: "ci",
+        numUsesLimit: 0,
+        ttl: 0
+      });
+    await create();
+
+    // Action
+    const result = create();
+
+    // Assert
+    await expect(result).rejects.toThrow(
+      "Machine identity 'ua-identity' already has the maximum of 1 client secrets. Revoke client secrets you no longer use before creating another."
+    );
+    expect(await admin.stores.clientSecretStore.listActive({ universalAuthId: universalAuth.id })).toHaveLength(1);
+  });
+
   test("should return the secret once, store only its hash and emit it as a credential", async () => {
     // Setup
     const { service, admin, identity, login } = await build({ attached: true });

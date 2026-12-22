@@ -14,7 +14,7 @@ If you self-host Infisical, you need to connect your own AWS account before anyo
 
 - Create an [AWS App Connection](/integrations/app-connections/aws) at the organization level with the following IAM permissions:
 
-```json
+```json inline
 {
   "Version": "2012-10-17",
   "Statement": [
@@ -82,7 +82,7 @@ If you self-host Infisical, you need to connect your own AWS account before anyo
     <Note>
       If you already deployed the stack and need to apply the latest Infisical CloudFormation template, run:
 
-      ```bash
+      ```bash inline
       aws cloudformation update-stack \
         --region '<region>' \
         --stack-name '<stack-name>' \
@@ -122,7 +122,7 @@ In the modal, you can also copy the pre-filled AWS CLI command under **Deploy Cl
 
 You can also verify directly in AWS CLI:
 
-```bash
+```bash inline
 aws cloudformation describe-stacks \
   --stack-name infisical-honey-tokens \
   --query "Stacks[0].StackStatus"

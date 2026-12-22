@@ -11,16 +11,20 @@ import type { TLicenseService } from "@app/domains/platform/license/ce/module";
 import type { TUniversalAuthService } from "@app/domains/platform/machine-identities/ce/module";
 import type { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import type { TProjectPermissionService, TProjectsService } from "@app/domains/platform/projects/ce/module";
+import type { TUserService } from "@app/domains/platform/user-accounts/ce/module";
 import { CronJobName } from "@app/lib/cron/cron-job";
 import { logger } from "@app/lib/logger";
 
 import { ConnectionProviderRegistry } from "./clients/connection-provider-registry";
 import { CREDENTIAL_ROTATION_PROVIDERS } from "./clients/credential-rotation/credential-rotation-providers";
+import { GitHubManifestStateSigner } from "./clients/github-manifest-state/signer";
 import { buildProviderLookups, TProviderLookups } from "./clients/provider-lookups";
 import { AppConnectionStore } from "./data-access/app-connection-store";
 import { ConnectionJobSlotCache } from "./data-access/connection-job-slot-cache";
 import { ConnectionUsageStore } from "./data-access/connection-usage-store";
 import { CredentialRotationStore } from "./data-access/credential-rotation-store";
+import { GitHubAppStore } from "./data-access/github-app-store";
+import { GitHubManifestClaimCache } from "./data-access/github-manifest-claim-cache";
 import { AppConnectionsService, TAppConnectionsService } from "./services/app-connections/service";
 import { ConnectionAccessService, TConnectionAccessService } from "./services/connection-access/service";
 import { CredentialRotationQueues, CredentialRotationService } from "./services/credential-rotation/service";
@@ -30,6 +34,8 @@ import {
   TAppConnectionsStores,
   TGatewayServices
 } from "./services/dependencies";
+import { GitHubAppCredentialsService, TGitHubAppCredentialsService } from "./services/github-app-credentials/service";
+import { GitHubAppsService, TGitHubAppsService } from "./services/github-apps/service";
 import { AppConnectionsDependents } from "./services/helpers/app-connections-dependents";
 import { ConnectionPermissions } from "./services/helpers/connection-permissions";
 import { LegacyPorts } from "./services/helpers/legacy-ports";
@@ -383,7 +389,6 @@ export * from "./clients/adcs/lookups";
 export * from "./clients/anthropic/errors";
 export * from "./clients/anthropic/client";
 export * from "./clients/anthropic/lookups";
-export * from "./clients/app-connection-ai-tools";
 export * from "./clients/auth0/client";
 export * from "./clients/auth0/lookups";
 export * from "./clients/aws/client";
@@ -488,7 +493,6 @@ export * from "./clients/jenkins/client";
 export * from "./clients/jenkins/lookups";
 export * from "./clients/jira/errors";
 export * from "./clients/jira/client";
-export * from "./clients/jira/ai-tools";
 export * from "./clients/keeper/errors";
 export * from "./clients/keeper/client";
 export * from "./clients/keeper/lookups";
@@ -503,7 +507,6 @@ export * from "./clients/ldap/client";
 export * from "./clients/ldap/lookups";
 export * from "./clients/linear/errors";
 export * from "./clients/linear/client";
-export * from "./clients/linear/ai-tools";
 export * from "./clients/litellm/errors";
 export * from "./clients/litellm/client";
 export * from "./clients/litellm/lookups";
@@ -603,11 +606,14 @@ export * from "./services/app-connections/service";
 export * from "./services/connection-access/service";
 export * from "./services/credential-rotation/service";
 export * from "./services/dependencies";
+export * from "./services/github-app-credentials/service";
+export * from "./services/github-apps/service";
 export type {
   TAppConnectionCredentialRotationRotateJobPayload,
   TAppConnectionCredentialRotationSendNotificationJobPayload
 } from "./services/scheduled-rotation/service";
 export * from "./router/app-connection-router";
+export * from "./router/github-app-router";
 export * from "./router/index";
 
 export type TAppConnectionsDeps = {
@@ -624,6 +630,8 @@ export type TAppConnectionsDeps = {
   licenseService: TLicenseService;
   universalAuthService: Pick<TUniversalAuthService, "clientIdExists">;
   inAppNotificationService: TInAppNotificationService;
+  // The manifest callback has no session, so we look the user up again.
+  userService: Pick<TUserService, "findUser">;
   gateway: TGatewayServices;
   config: TAppConnectionsConfig;
 };
@@ -633,6 +641,8 @@ export type TAppConnectionsConfig = {
   isRotationDevelopmentMode: boolean;
   isTestMode: boolean;
   siteUrl?: string;
+  // Signs the manifest state that round-trips through GitHub.
+  authSecret: string;
 };
 
 const QUEUE_ROTATIONS_CRON = CronJobName.AppConnectionCredentialRotationQueueRotations;
@@ -641,6 +651,10 @@ export class AppConnectionsModule {
   readonly appConnectionsService: TAppConnectionsService;
 
   readonly connectionAccessService: TConnectionAccessService;
+
+  readonly gitHubAppCredentialsService: TGitHubAppCredentialsService;
+
+  readonly gitHubAppsService: TGitHubAppsService;
 
   readonly providerRegistry: ConnectionProviderRegistry;
 
@@ -657,11 +671,18 @@ export class AppConnectionsModule {
     const rotationTiming = { isDevelopmentMode: config.isRotationDevelopmentMode, isTestMode: config.isTestMode };
     const stores = {
       appConnectionStore: new AppConnectionStore(poolStoreConnection(db)),
+      gitHubAppStore: new GitHubAppStore(poolStoreConnection(db)),
       connectionUsageStore: new ConnectionUsageStore(poolStoreConnection(db)),
       credentialRotationStore: new CredentialRotationStore(poolStoreConnection(db))
     };
+    this.gitHubAppCredentialsService = new GitHubAppCredentialsService(
+      stores.gitHubAppStore,
+      deps.kmsDataKeyService,
+      deps.instanceConfigService
+    );
     const transactionRunner = new TransactionRunner<TAppConnectionsStores>(db, (trx, locks) => ({
       appConnectionStore: new AppConnectionStore(singleStoreConnection(trx)),
+      gitHubAppStore: new GitHubAppStore(singleStoreConnection(trx)),
       connectionUsageStore: new ConnectionUsageStore(singleStoreConnection(trx)),
       credentialRotationStore: new CredentialRotationStore(singleStoreConnection(trx)),
       locks
@@ -679,7 +700,7 @@ export class AppConnectionsModule {
     );
     this.providerRegistry = new ConnectionProviderRegistry({
       instanceConfigService: deps.instanceConfigService,
-      kmsDataKeyService: deps.kmsDataKeyService,
+      gitHubAppCredentials: this.gitHubAppCredentialsService,
       universalAuthService: deps.universalAuthService,
       gateway: deps.gateway,
       legacyPorts: this.legacyPorts,
@@ -709,7 +730,6 @@ export class AppConnectionsModule {
       CREDENTIAL_ROTATION_PROVIDERS,
       this.providerRegistry,
       deps.gateway,
-      this.legacyPorts,
       this.dependents,
       connectionPermissions,
       rotationTiming
@@ -722,8 +742,24 @@ export class AppConnectionsModule {
       licenseService: deps.licenseService,
       keyStore: deps.keyStore,
       gateway: deps.gateway,
-      legacyPorts: this.legacyPorts.deferred()
+      legacyPorts: this.legacyPorts.deferred(),
+      gitHubAppCredentials: this.gitHubAppCredentialsService
     });
+    this.gitHubAppsService = new GitHubAppsService(
+      stores,
+      transactionRunner,
+      deps.orgPermissionService,
+      connectionPermissions,
+      deps.userService,
+      deps.kmsDataKeyService,
+      deps.licenseService,
+      deps.gateway,
+      this.providerRegistry,
+      this.gitHubAppCredentialsService,
+      new GitHubManifestClaimCache(deps.keyStore),
+      new GitHubManifestStateSigner(config.authSecret),
+      { siteUrl: config.siteUrl }
+    );
     this.scheduledRotationService = new ScheduledRotationService(
       stores.credentialRotationStore,
       credentialRotationService,
@@ -736,7 +772,7 @@ export class AppConnectionsModule {
     );
   }
 
-  // GitHub App and OIDC services get built after the domains, so routes/index.ts hands them in once.
+  // The OIDC issuer and rotation failure recipients are built after the domains, so routes/index.ts hands them in.
   // start() refuses to run without it.
   registerLegacyPorts(ports: TAppConnectionsLegacyPorts): void {
     this.legacyPorts.register(ports);

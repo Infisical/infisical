@@ -15,7 +15,7 @@ This documentation provides an overview of how to use Infisical with [Gradle](ht
 
 To run a Gradle task with Infisical, you can use the `run` command. The basic structure is:
 
-```
+```text inline
 infisical secrets-manager run -- [Your command here]
 ```
 
@@ -31,7 +31,7 @@ task generateFile {
 }
 ```
 
-```
+```text inline
 infisical secrets-manager run -- gradle generateFile
 ```
 
@@ -44,7 +44,7 @@ Your Gradle script can then access these variables using `System.getenv('VARIABL
 
 Assuming you have different build profiles (e.g., 'development', 'production'), you can use Infisical to switch between them:
 
-```
+```text inline
 infisical secrets-manager run -- gradle build
 ```
 
@@ -60,7 +60,7 @@ if (System.getenv('PROFILE') == 'production') {
 
 If you want to run tests against different database configurations:
 
-```
+```text inline
 infisical secrets-manager run -- gradle test
 ```
 
@@ -76,7 +76,7 @@ test {
 
 For automated CI/CD pipelines, you might want to inject a build number or version:
 
-```
+```text inline
 infisical secrets-manager run -- gradle assemble
 ```
 

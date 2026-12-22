@@ -4,6 +4,8 @@ sidebarTitle: "PostgreSQL"
 description: "Learn how to configure a PostgreSQL Connection for Infisical."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 Infisical supports connecting to PostgreSQL using a database role.
 
 ## Configure a PostgreSQL role for Infisical
@@ -11,7 +13,7 @@ Infisical supports connecting to PostgreSQL using a database role.
 <Steps>
     <Step title="Create a Role">
         Infisical recommends creating a designated role in your PostgreSQL database for your connection.
-        ```SQL
+        ```SQL inline
         -- create user role
         CREATE ROLE infisical_role WITH LOGIN PASSWORD 'my-password';
 
@@ -27,13 +29,13 @@ Infisical supports connecting to PostgreSQL using a database role.
         <Tabs>
             <Tab title="Secret Rotation">
                 For Secret Rotations, your Infisical user will require the ability to alter other users' passwords:
-                ```SQL
+                ```SQL inline
                 -- enable permissions to alter login credentials
                 ALTER ROLE infisical_role WITH CREATEROLE;
                 ```
                 <Tip>
                     In some configurations, the role performing the rotation must be explicitly granted access to manage each user. To do this, grant the user's role to the rotation role with:
-                    ```SQL
+                    ```SQL inline
                     -- grant each user role to admin user for password rotation
                     GRANT <secret_rotation_user> TO <infisical_role> WITH ADMIN OPTION;
                     ```

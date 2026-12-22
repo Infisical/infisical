@@ -492,7 +492,6 @@ const TemplateV2Editor = ({
           title="Edit template details"
           completeLabel="Done"
           initial={{ name: draft.name, description: draft.description }}
-          descriptionMaxLength={255}
           onOpenChange={setEditingDetails}
           onSubmit={async ({ name, description }) => {
             setDraft({ ...draft, name, description });
@@ -524,7 +523,7 @@ const TemplateV2Editor = ({
       </AlertDialog>
       {deleting && (
         <AlertDialog open onOpenChange={setDeleting}>
-          <AlertDialogContent tone="danger" confirmText="delete">
+          <AlertDialogContent tone="danger" confirmText="delete" pending={deleteTemplate.isPending}>
             <AlertDialogHeader>
               <AlertDialogTitle>{`Delete "${base.name}"?`}</AlertDialogTitle>
               <AlertDialogDescription>
@@ -533,7 +532,14 @@ const TemplateV2Editor = ({
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction variant="destructive" onClick={remove}>
+              <AlertDialogAction
+                variant="destructive"
+                loading={deleteTemplate.isPending}
+                onClick={(event) => {
+                  event.preventDefault();
+                  remove();
+                }}
+              >
                 Delete template
               </AlertDialogAction>
             </AlertDialogFooter>

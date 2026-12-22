@@ -62,8 +62,8 @@ export type TIdentityStore = {
   // Every identity of every org whose name contains the search term, case-insensitively, ordered by name.
   searchByName(input: TIdentityNameSearch, options?: TReadOptions): Promise<{ identities: Identity[]; total: number }>;
   insert(identity: Identity): Promise<void>;
-  // Writes the name and delete protection, only over the version the identity was read at: StateConflictError when the
-  // row moved on, EntityNotFoundError when it is gone. The table's trigger moves updatedAt.
+  // Writes the name, delete protection and disabled flag, only over the version the identity was read at:
+  // StateConflictError when the row moved on, EntityNotFoundError when it is gone. The table's trigger moves updatedAt.
   update(identity: Identity): Promise<void>;
   // False when there was no such identity.
   deleteById(identityId: string): Promise<boolean>;
@@ -96,6 +96,12 @@ export type TAccessTokenStore = {
     input: { identityId: string; authMethod: IdentityAuthMethod; offset: number; limit: number },
     options?: TReadOptions
   ): Promise<{ tokens: AccessToken[]; totalCount: number }>;
+  // Tokens that could still authenticate, for the plan cap. Renewal only re-signs the JWT and use counts live in
+  // Redis, so a row only stops counting once revoked or past its max TTL; a max TTL of 0 renews forever.
+  countLiveForAuthMethod(
+    input: { identityId: string; authMethod: IdentityAuthMethod },
+    options?: TReadOptions
+  ): Promise<number>;
   // Writes the name and the revoked flag, only over the version the token was read at: StateConflictError when the row
   // moved on, EntityNotFoundError when it is gone. Returns the row as stored.
   update(token: AccessToken): Promise<AccessToken>;
@@ -112,7 +118,8 @@ export type TAccessTokenStore = {
 export type TRevocationStore = {
   // Upserts on id, so a second identity-wide revocation moves its revokedAt forward.
   insert(marker: RevocationMarker): Promise<void>;
-  // Only scoped markers can be removed: an org membership can be restored, nothing else can be undone.
+  // Only scoped markers can be removed: an org membership can be restored and a disabled identity enabled, nothing
+  // else can be undone.
   deleteByScope(input: { identityId: string; scope: string }): Promise<void>;
   // Unexpired markers that may block the token, in no particular order and possibly repeated. Always reads the primary:
   // it runs on a verdict cache miss or with Redis down, where a lagging replica would let a revoked token through.
@@ -401,6 +408,9 @@ export type TAccessTokenTransaction = {
   removeOrgMembershipRevocations(input: { identityId: string; orgId: string }): Promise<void>;
   // Refuses the identity's tokens issued through the method before now. The caller bumps the version after commit.
   insertAuthMethodRevocation(input: { identityId: string; authMethod: IdentityAuthMethod }): Promise<void>;
+  // Refuses every token of the identity until the removal. The caller bumps the version after commit, both ways.
+  insertIdentityDisabledRevocation(identityId: string): Promise<void>;
+  removeIdentityDisabledRevocations(identityId: string): Promise<void>;
 };
 
 export type TAccessTokenService = {
@@ -587,6 +597,7 @@ export type TIdentityTransaction = {
     orgId: string;
     projectId?: string | null;
     hasDeleteProtection?: boolean;
+    isDisabled?: boolean;
   }): Promise<Identity>;
   renameIdentity(input: { identityId: string; name: string }): Promise<Identity>;
   // An identity the project owns, with no access in the org and these roles in the project. In a project type that counts
@@ -632,6 +643,7 @@ export type TIdentityListingFact = {
   orgId: string;
   projectId: string | null;
   hasDeleteProtection: boolean;
+  isDisabled: boolean;
 };
 
 // Read-only, on this domain's tables. Every read goes to a replica unless options say otherwise.
@@ -675,6 +687,7 @@ export type TOrgIdentityMembershipService = {
     name: string;
     role: string;
     hasDeleteProtection: boolean;
+    isDisabled?: boolean;
     metadata?: TIdentityMetadataInput;
   }): Promise<TIdentityDetails>;
   // Renames, changes delete protection and replaces metadata only for an identity the actor's org owns; a parent org's
@@ -687,6 +700,13 @@ export type TOrgIdentityMembershipService = {
     hasDeleteProtection?: boolean;
     metadata?: TIdentityMetadataInput;
   }): Promise<TIdentityWithMetadata>;
+  // Disables or enables an identity the actor's org owns; a parent org's identity is refused. Setting the state it
+  // already has changes nothing.
+  setOrgIdentityDisabled(input: {
+    actor: TActorContext;
+    identityId: string;
+    isDisabled: boolean;
+  }): Promise<TIdentityRecord>;
   // For an identity the actor's org owns. membershipIdentityService.deleteIdentity removes a parent org's identity
   // from the sub-org instead.
   deleteOwnedOrgIdentity(input: { actor: TActorContext; identityId: string }): Promise<TIdentityRecord>;
@@ -700,6 +720,7 @@ export type TOrgIdentityService = {
     actor: TActorContext;
     name: string;
     hasDeleteProtection: boolean;
+    isDisabled?: boolean;
     metadata?: TIdentityMetadataInput;
   }): Promise<TIdentityDetails>;
   updateOrgIdentity(input: {
@@ -736,6 +757,7 @@ export type TProjectIdentityService = {
     projectId: string;
     name: string;
     hasDeleteProtection: boolean;
+    isDisabled?: boolean;
     metadata?: TIdentityMetadataInput;
     roles?: TCreateProjectIdentityRole[];
   }): Promise<TIdentityDetails>;
@@ -747,6 +769,12 @@ export type TProjectIdentityService = {
     hasDeleteProtection?: boolean;
     metadata?: TIdentityMetadataInput;
   }): Promise<TIdentityWithMetadata>;
+  setProjectIdentityDisabled(input: {
+    actor: TActorContext;
+    projectId: string;
+    identityId: string;
+    isDisabled: boolean;
+  }): Promise<TIdentityRecord>;
   deleteProjectIdentity(input: {
     actor: TActorContext;
     projectId: string;

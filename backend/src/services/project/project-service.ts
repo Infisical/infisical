@@ -19,6 +19,7 @@ import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { Actor, TActorGrantsService, TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import type { TAppConnectionsService } from "@app/domains/platform/app-connections/ce/module";
 import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import {
@@ -200,6 +201,7 @@ type TProjectServiceFactoryDep = {
   secretV2BridgeDAL: Pick<TSecretV2BridgeDALFactory, "invalidateSecretCacheByProjectId">;
   honeyTokenDAL: Pick<THoneyTokenDALFactory, "countByOrgId" | "countByProjectIdIncludingDeletedEnvironments">;
   secretSyncDAL: Pick<TSecretSyncDALFactory, "countByOrgId" | "countByProjectId">;
+  appConnectionsService: Pick<TAppConnectionsService, "within">;
 };
 
 export type TProjectServiceFactory = ReturnType<typeof projectServiceFactory>;
@@ -258,7 +260,8 @@ export const projectServiceFactory = ({
   dynamicSecretQueueService,
   secretV2BridgeDAL,
   honeyTokenDAL,
-  secretSyncDAL
+  secretSyncDAL,
+  appConnectionsService
 }: TProjectServiceFactoryDep) => {
   // The (orgId, slug) unique index already refuses a taken slug; this only names the cause when the holder is
   // a project pending deletion.
@@ -489,6 +492,30 @@ export const projectServiceFactory = ({
         identities.forEach((identity) => {
           templateMembers.push({ actor: Actor.identity(identity.identityId), roles: identity.roles });
           templateV2Members.push({ templateItemId: identity.id, identityId: identity.identityId });
+        });
+      }
+
+      // Checked here rather than on save, so a template saved before a plan change is held to today's caps too.
+      const roleSlugs = (projectTemplate?.packedRoles ?? templateV2?.roles)?.map((role) => role.slug);
+      if (roleSlugs) {
+        resourceLimits.assertWithin({
+          limit: ResourceLimit.ProjectRolesPerProject,
+          used: 0,
+          adding: roleSlugs.length,
+          describe: (max) =>
+            `Project template '${templateName}' has ${roleSlugs.length} custom roles, more than the ${max} your plan allows in a project. Remove roles from the template or upgrade your plan.`
+        });
+        // Mirrors project create, which skips members left with no role it knows.
+        const knownRoles = new Set<string>([...Object.values(ProjectMembershipRole), ...roleSlugs]);
+        const templateGroupCount = templateMembers.filter(
+          (member) => member.actor.type === "group" && member.roles.some((role) => knownRoles.has(role))
+        ).length;
+        resourceLimits.assertWithin({
+          limit: ResourceLimit.GroupMembershipsPerProject,
+          used: 0,
+          adding: templateGroupCount,
+          describe: (max) =>
+            `Project template '${templateName}' adds ${templateGroupCount} groups, more than the ${max} your plan allows in a project. Remove groups from the template or upgrade your plan.`
         });
       }
 
@@ -807,6 +834,21 @@ export const projectServiceFactory = ({
               throw new BadRequestError({
                 message:
                   "Failed to restore project due to project limit reached. Upgrade plan or remove an existing project."
+              });
+            }
+          }
+
+          // A deleted project's app connections don't count toward the cap, so restoring it can exceed it.
+          if (resourceLimits.max(ResourceLimit.AppConnectionsPerOrg) !== null) {
+            const appConnections = appConnectionsService.within(sealKnexTransaction(tx));
+            const projectConnectionCount = await appConnections.countByProject(project.id);
+            if (projectConnectionCount) {
+              resourceLimits.assertWithin({
+                limit: ResourceLimit.AppConnectionsPerOrg,
+                used: await appConnections.countInOrgTree(dto.actor.org.rootOrgId),
+                adding: projectConnectionCount,
+                describe: (max) =>
+                  `Restoring this project would bring your organization and its sub-organizations past the maximum of ${max} app connections. Delete app connections you no longer use before restoring it.`
               });
             }
           }

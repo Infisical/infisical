@@ -17,14 +17,14 @@ Infisical is available as a single Docker image. The image contains only the app
   <Step>
     Pick a version of the Infisical image on [Docker Hub](https://hub.docker.com/r/infisical/infisical/tags), and pull it. Replace `<version>` with the image tag:
 
-    ```bash
+    ```bash inline
     docker pull infisical/infisical:<version>
     ```
   </Step>
   <Step>
     Generate an encryption key and an auth secret:
 
-    ```bash
+    ```bash inline
     export ENCRYPTION_KEY=$(openssl rand -base64 32)
     export AUTH_SECRET=$(openssl rand -base64 32)
     ```
@@ -34,7 +34,7 @@ Infisical is available as a single Docker image. The image contains only the app
   <Step>
     Start the container with the five [environment variables](/self-hosting/configuration/envars) a minimal installation needs: `ENCRYPTION_KEY`, `AUTH_SECRET`, `DB_CONNECTION_URI`, `REDIS_URL`, and `SITE_URL`.
 
-    ```bash
+    ```bash inline
     docker run -p 80:8080 \
       -e ENCRYPTION_KEY="$ENCRYPTION_KEY" \
       -e AUTH_SECRET="$AUTH_SECRET" \
@@ -55,7 +55,7 @@ Infisical is available as a single Docker image. The image contains only the app
 
 A single container is enough to try Infisical. For production, run it on a platform that scales, load balances, and replaces failed containers:
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Deploy with Helm" icon="/images/integrations/logos/kubernetes.png" href="/self-hosting/deployment-options/kubernetes-helm">
     Deploy Infisical on Kubernetes with the Infisical Helm chart.
   </Card>
@@ -68,4 +68,4 @@ A single container is enough to try Infisical. For production, run it on a platf
   <Card title="Cloud Run" icon="/images/integrations/logos/google-cloud.svg" href="/self-hosting/reference-architectures/google-cloud-run">
     Deploy Infisical on Google Cloud Run with Cloud SQL and Memorystore.
   </Card>
-</CardGroup>
+</Columns>

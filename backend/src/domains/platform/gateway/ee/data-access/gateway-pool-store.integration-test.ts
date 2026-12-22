@@ -16,7 +16,8 @@ describe("GatewayPoolStore", () => {
   const postgresFixture = async (): Promise<TGatewayPoolStoreFixture> => ({
     gatewayPoolStore: new GatewayPoolStore(connection()),
     gatewayStore: new GatewayStore(connection()),
-    newOrg: async () => (await h.factories.organization()).id
+    newOrg: async () => (await h.factories.organization()).id,
+    newSubOrg: async (rootOrgId) => (await h.factories.organization({ rootOrgId, parentOrgId: rootOrgId })).id
   });
 
   describeGatewayPoolStoreContract("postgres", postgresFixture);

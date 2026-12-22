@@ -1,9 +1,10 @@
 import { OrganizationActionScope } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
 import { TGroupManagementService, TGroupService } from "@app/domains/platform/access-control/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
+import { PlanFeature, ResourceLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermissionActions,
   OrgPermissionSsoActions,
@@ -338,6 +339,17 @@ export class LdapService implements TLdapService {
     if (!group) {
       throw new EntityNotFoundError({
         message: `Failed to find group with slug '${groupSlug}' in organization with ID '${orgId}'`
+      });
+    }
+
+    const limits = await this.licenseService.getResourceLimits(orgId);
+    if (limits.max(ResourceLimit.LdapGroupMapsPerConfig) !== null) {
+      const used = await this.ldapGroupMapStore.countByConfigId(config.id, { readFrom: ReadFrom.Primary });
+      limits.assertWithin({
+        limit: ResourceLimit.LdapGroupMapsPerConfig,
+        used,
+        describe: (max) =>
+          `This LDAP configuration already has the maximum of ${max} group mappings. Delete group mappings you no longer use before creating another.`
       });
     }
 

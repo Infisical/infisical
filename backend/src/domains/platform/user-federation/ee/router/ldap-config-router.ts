@@ -81,21 +81,37 @@ export const registerLdapConfigRouter = async (
       ],
       body: z.object({
         isActive: z.boolean().describe(LdapSso.CREATE_CONFIG.isActive),
-        url: z.string().trim().describe(LdapSso.CREATE_CONFIG.url),
-        bindDN: z.string().trim().describe(LdapSso.CREATE_CONFIG.bindDN),
-        bindPass: z.string().trim().describe(LdapSso.CREATE_CONFIG.bindPass),
-        uniqueUserAttribute: z.string().trim().default("uidNumber").describe(LdapSso.CREATE_CONFIG.uniqueUserAttribute),
-        searchBase: z.string().trim().describe(LdapSso.CREATE_CONFIG.searchBase),
-        searchFilter: z.string().trim().default("(uid={{username}})").describe(LdapSso.CREATE_CONFIG.searchFilter),
-        groupSearchBase: z.string().trim().describe(LdapSso.CREATE_CONFIG.groupSearchBase),
+        url: z.string().trim().max(255).describe(LdapSso.CREATE_CONFIG.url),
+        bindDN: z.string().trim().max(1024).describe(LdapSso.CREATE_CONFIG.bindDN),
+        bindPass: z.string().trim().max(1024).describe(LdapSso.CREATE_CONFIG.bindPass),
+        uniqueUserAttribute: z
+          .string()
+          .trim()
+          .max(255)
+          .default("uidNumber")
+          .describe(LdapSso.CREATE_CONFIG.uniqueUserAttribute),
+        searchBase: z.string().trim().max(255).describe(LdapSso.CREATE_CONFIG.searchBase),
+        searchFilter: z
+          .string()
+          .trim()
+          .max(255)
+          .default("(uid={{username}})")
+          .describe(LdapSso.CREATE_CONFIG.searchFilter),
+        groupSearchBase: z.string().trim().max(255).describe(LdapSso.CREATE_CONFIG.groupSearchBase),
         groupSearchFilter: z
           .string()
           .trim()
+          .max(255)
           .default("(|(memberUid={{.Username}})(member={{.UserDN}})(uniqueMember={{.UserDN}}))")
           .describe(LdapSso.CREATE_CONFIG.groupSearchFilter),
-        caCert: z.string().trim().default("").describe(LdapSso.CREATE_CONFIG.caCert),
-        clientCertificate: z.string().trim().default("").describe(LdapSso.CREATE_CONFIG.clientCertificate),
-        clientKeyCertificate: z.string().trim().default("").describe(LdapSso.CREATE_CONFIG.clientKeyCertificate)
+        caCert: z.string().trim().max(65536).default("").describe(LdapSso.CREATE_CONFIG.caCert),
+        clientCertificate: z.string().trim().max(65536).default("").describe(LdapSso.CREATE_CONFIG.clientCertificate),
+        clientKeyCertificate: z
+          .string()
+          .trim()
+          .max(65536)
+          .default("")
+          .describe(LdapSso.CREATE_CONFIG.clientKeyCertificate)
       }),
       response: {
         200: SanitizedLdapConfigSchema
@@ -149,17 +165,17 @@ export const registerLdapConfigRouter = async (
       body: z
         .object({
           isActive: z.boolean().describe(LdapSso.UPDATE_CONFIG.isActive),
-          url: z.string().trim().describe(LdapSso.UPDATE_CONFIG.url),
-          bindDN: z.string().trim().describe(LdapSso.UPDATE_CONFIG.bindDN),
-          bindPass: z.string().trim().describe(LdapSso.UPDATE_CONFIG.bindPass),
-          uniqueUserAttribute: z.string().trim().describe(LdapSso.UPDATE_CONFIG.uniqueUserAttribute),
-          searchBase: z.string().trim().describe(LdapSso.UPDATE_CONFIG.searchBase),
-          searchFilter: z.string().trim().describe(LdapSso.UPDATE_CONFIG.searchFilter),
-          groupSearchBase: z.string().trim().describe(LdapSso.UPDATE_CONFIG.groupSearchBase),
-          groupSearchFilter: z.string().trim().describe(LdapSso.UPDATE_CONFIG.groupSearchFilter),
-          caCert: z.string().trim().describe(LdapSso.UPDATE_CONFIG.caCert),
-          clientCertificate: z.string().trim().describe(LdapSso.UPDATE_CONFIG.clientCertificate),
-          clientKeyCertificate: z.string().trim().describe(LdapSso.UPDATE_CONFIG.clientKeyCertificate)
+          url: z.string().trim().max(255).describe(LdapSso.UPDATE_CONFIG.url),
+          bindDN: z.string().trim().max(1024).describe(LdapSso.UPDATE_CONFIG.bindDN),
+          bindPass: z.string().trim().max(1024).describe(LdapSso.UPDATE_CONFIG.bindPass),
+          uniqueUserAttribute: z.string().trim().max(255).describe(LdapSso.UPDATE_CONFIG.uniqueUserAttribute),
+          searchBase: z.string().trim().max(255).describe(LdapSso.UPDATE_CONFIG.searchBase),
+          searchFilter: z.string().trim().max(255).describe(LdapSso.UPDATE_CONFIG.searchFilter),
+          groupSearchBase: z.string().trim().max(255).describe(LdapSso.UPDATE_CONFIG.groupSearchBase),
+          groupSearchFilter: z.string().trim().max(255).describe(LdapSso.UPDATE_CONFIG.groupSearchFilter),
+          caCert: z.string().trim().max(65536).describe(LdapSso.UPDATE_CONFIG.caCert),
+          clientCertificate: z.string().trim().max(65536).describe(LdapSso.UPDATE_CONFIG.clientCertificate),
+          clientKeyCertificate: z.string().trim().max(65536).describe(LdapSso.UPDATE_CONFIG.clientKeyCertificate)
         })
         .partial(),
       response: {
@@ -390,12 +406,12 @@ export const registerLdapConfigRouter = async (
     schema: {
       ...(isLegacyPath ? {} : { operationId: "testLdapConnection" }),
       body: z.object({
-        url: z.string().trim(),
-        bindDN: z.string().trim(),
-        bindPass: z.string().trim(),
-        caCert: z.string().trim(),
-        clientCertificate: z.string().trim().default(""),
-        clientKeyCertificate: z.string().trim().default("")
+        url: z.string().trim().max(255),
+        bindDN: z.string().trim().max(1024),
+        bindPass: z.string().trim().max(1024),
+        caCert: z.string().trim().max(65536),
+        clientCertificate: z.string().trim().max(65536).default(""),
+        clientKeyCertificate: z.string().trim().max(65536).default("")
       }),
       response: {
         200: z.boolean()

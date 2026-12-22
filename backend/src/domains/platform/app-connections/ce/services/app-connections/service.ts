@@ -1,15 +1,10 @@
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
-import { getMissingGatewayMessage } from "@app/domains/platform/gateway/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
-import {
-  OrgPermission,
-  OrgPermissionGatewayActions,
-  OrgPermissionSubjects,
-  TOrgPermissionService
-} from "@app/domains/platform/organizations/ce/module";
+import { ResourceLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
+import { OrgPermission, TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import { TProjectPermissionService, TProjectsService } from "@app/domains/platform/projects/ce/module";
 
 import { AppConnection } from "../../models/app-connection";
@@ -48,7 +43,11 @@ import {
 } from "../helpers/credential-rotation-changes";
 import { decryptAppConnection, decryptListedConnection } from "../helpers/decrypt-app-connection";
 import { enterpriseAppCheck } from "../helpers/enterprise-app-check";
-import { LegacyPorts } from "../helpers/legacy-ports";
+import {
+  assertGatewayAttachable,
+  assertMayAttachGateways,
+  assertPlanAllowsGateways
+} from "../helpers/gateway-attachment";
 
 export type TCreateAppConnectionDTO = Pick<
   TAppConnectionInput,
@@ -83,9 +82,6 @@ export type TGetAppConnectionByNameDTO = {
 };
 
 const PENDING_DCV_REQUESTS_SHOWN = 3;
-
-const GATEWAY_PLAN_MESSAGE =
-  "Your current plan does not support gateway usage with app connections. Please upgrade your plan or contact Infisical Sales for assistance.";
 
 const notFound = (connectionId: string) =>
   new EntityNotFoundError({ message: `Could not find App Connection with ID ${connectionId}` });
@@ -128,6 +124,14 @@ export type TAppConnectionsService = {
     actor: TActorContext,
     scope?: TAppConnectionScope
   ): Promise<void>;
+  // Joins the caller's tx, so a resource limit check reads the primary and is atomic with the write it guards.
+  within(tx: TTransaction): TAppConnectionsTransaction;
+};
+
+export type TAppConnectionsTransaction = {
+  // Skips connections in projects being deleted.
+  countInOrgTree(rootOrgId: string): Promise<number>;
+  countByProject(projectId: string): Promise<number>;
 };
 
 export class AppConnectionsService implements TAppConnectionsService {
@@ -143,7 +147,6 @@ export class AppConnectionsService implements TAppConnectionsService {
     private readonly rotationProviders: TCredentialRotationProviders,
     private readonly providers: TConnectionProviderRegistry,
     private readonly gateway: TGatewayServices,
-    private readonly legacyPorts: LegacyPorts,
     private readonly dependents: AppConnectionsDependents,
     private readonly connectionPermissions: ConnectionPermissions,
     private readonly rotationTiming: TRotationTiming
@@ -158,12 +161,6 @@ export class AppConnectionsService implements TAppConnectionsService {
       providerServices: { gatewayConnectionService, gatewayRoutingService },
       timing: this.rotationTiming
     };
-  }
-
-  private async assertGatewayAttachable(gatewayId: string, orgId: string) {
-    const gateway = await this.gateway.gatewayReadService.findGatewayById({ gatewayId, orgId });
-    if (!gateway) throw new EntityNotFoundError({ message: getMissingGatewayMessage(gatewayId) });
-    await this.gateway.gatewayAttachService.assertIndividualGatewayAllowed({ orgId, gatewayId });
   }
 
   async listAppConnections(actor: TActorContext, provider?: AppConnectionProvider, projectId?: string) {
@@ -260,12 +257,9 @@ export class AppConnectionsService implements TAppConnectionsService {
     }
 
     if (gatewayId) {
-      await this.assertPlanAllowsGateways(actor.org.id);
-      orgPermission.assert({
-        action: OrgPermissionGatewayActions.AttachGateways,
-        subject: OrgPermissionSubjects.Gateway
-      });
-      await this.assertGatewayAttachable(gatewayId, actor.org.id);
+      await assertPlanAllowsGateways(this.licenseService, actor.org.id);
+      assertMayAttachGateways(orgPermission);
+      await assertGatewayAttachable(this.gateway, gatewayId, actor.org.id);
     }
 
     if (gatewayPoolId) {
@@ -286,6 +280,17 @@ export class AppConnectionsService implements TAppConnectionsService {
     if (usesGitHubApp && projectId) {
       const gitHubAppId = connectionMethod.gitHubAppIdIn(credentials);
       if (gitHubAppId) await this.assertMayUseGitHubApp(gitHubAppId, actor.org.id, orgPermission);
+    }
+
+    // Before validation: platform-managed creds create something at the provider, and a refusal later would orphan it.
+    const limits = await this.licenseService.getResourceLimits(actor.org.id);
+    if (limits.max(ResourceLimit.AppConnectionsPerOrg) !== null) {
+      limits.assertWithin({
+        limit: ResourceLimit.AppConnectionsPerOrg,
+        used: await this.stores.appConnectionStore.countInOrgTree(actor.org.rootOrgId, { readFrom: ReadFrom.Primary }),
+        describe: (max) =>
+          `Your organization and its sub-organizations already have the maximum of ${max} app connections. Delete app connections you no longer use before creating another.`
+      });
     }
 
     const scope = ConnectionScope.of({ orgId: actor.org.id, projectId });
@@ -409,14 +414,11 @@ export class AppConnectionsService implements TAppConnectionsService {
     const currentRoute = connection.route;
 
     if (gatewayId !== undefined && gatewayId !== currentRoute.gatewayId) {
-      orgPermission.assert({
-        action: OrgPermissionGatewayActions.AttachGateways,
-        subject: OrgPermissionSubjects.Gateway
-      });
+      assertMayAttachGateways(orgPermission);
 
       if (gatewayId) {
-        await this.assertPlanAllowsGateways(actor.org.id);
-        await this.assertGatewayAttachable(gatewayId, actor.org.id);
+        await assertPlanAllowsGateways(this.licenseService, actor.org.id);
+        await assertGatewayAttachable(this.gateway, gatewayId, actor.org.id);
       }
     }
 
@@ -654,6 +656,14 @@ export class AppConnectionsService implements TAppConnectionsService {
     return this.credentialRotationService.triggerRotation({ connectionId });
   }
 
+  within(tx: TTransaction): TAppConnectionsTransaction {
+    const runner = this.transactionRunner.within(tx);
+    return {
+      countInOrgTree: (rootOrgId) => runner.run(({ stores }) => stores.appConnectionStore.countInOrgTree(rootOrgId)),
+      countByProject: (projectId) => runner.run(({ stores }) => stores.appConnectionStore.countByProject(projectId))
+    };
+  }
+
   // Runs before any permission or provider check so a connection outside the org/project looks just like a missing one.
   private async getVisible(connectionId: string, actor: TActorContext, scope?: TAppConnectionScope) {
     const connection = await this.stores.appConnectionStore.findById(connectionId);
@@ -682,15 +692,10 @@ export class AppConnectionsService implements TAppConnectionsService {
   // In a project, only actors who can connect org connections may use an org GitHub App. Everyone else gets the
   // project's own apps and the instance's shared one.
   private async assertMayUseGitHubApp(gitHubAppId: string, orgId: string, orgPermission: OrgPermission) {
-    const gitHubApp = await this.legacyPorts.get().gitHubAppDAL.findOne({ id: gitHubAppId, orgId });
-    if (gitHubApp && !gitHubApp.projectId) {
+    const gitHubApp = await this.stores.gitHubAppStore.findById(gitHubAppId, orgId);
+    if (gitHubApp?.isOrgApp) {
       orgPermission.assert(orgConnectionCheck("Connect"));
     }
-  }
-
-  private async assertPlanAllowsGateways(orgId: string) {
-    const plan = await this.licenseService.getPlan(orgId);
-    if (!plan.has(PlanFeature.Gateway)) throw new RuleViolationError({ message: GATEWAY_PLAN_MESSAGE });
   }
 
   // Validation only dials and reads, so retrying on another pool member is safe.

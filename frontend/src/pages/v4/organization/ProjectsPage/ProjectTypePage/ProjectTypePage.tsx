@@ -340,32 +340,56 @@ const NoProjects = ({
   projectType,
   layout,
   canCreate,
-  onCreate
+  onCreate,
+  onJoin
 }: {
   projectType: ProjectType;
   layout: "cards" | "rows";
   canCreate: boolean;
   onCreate: () => void;
+  onJoin?: () => void;
 }) => {
+  const { label } = productOf(projectType);
+  const create = (
+    <Button
+      variant="outline"
+      icon="plus"
+      disabledReason={canCreate ? undefined : "You don't have permission to create projects"}
+      onClick={onCreate}
+    >
+      Create project
+    </Button>
+  );
   const empty = (
     <EmptyState
       size="sm"
       ghost={layout === "rows" ? "rows" : undefined}
       icon={productOf(projectType).folder}
-      title={`No ${productOf(projectType).label} projects yet`}
+      title={onJoin ? `You haven't joined any ${label} projects yet` : `No ${label} projects yet`}
       actions={
-        <Button
-          variant="outline"
-          icon="plus"
-          disabledReason={canCreate ? undefined : "You don't have permission to create projects"}
-          onClick={onCreate}
-        >
-          Create project
-        </Button>
+        onJoin ? (
+          <>
+            <Button variant="outline" icon="users" onClick={onJoin}>
+              Join a project
+            </Button>
+            {canCreate && create}
+          </>
+        ) : (
+          create
+        )
       }
     />
   );
   return layout === "cards" ? <Grid columns={3} gap={16} empty={empty} /> : empty;
+};
+
+const useJoinableProjects = (projectType: ProjectType, enabled: boolean) => {
+  const { data, isPending } = useV4Adapter("projects").useSearchProjects({
+    limit: 1,
+    type: projectType,
+    options: { enabled }
+  });
+  return { available: enabled && Boolean(data?.totalCount), isPending: enabled && isPending };
 };
 
 type ListProps = {
@@ -398,12 +422,15 @@ const MyProjects = ({
   const { data: userProjects, isPending: projectsPending } = adapter.useUserProjects();
   const { data: favorites, isPending: favoritesPending } = adapter.useProjectFavorites(orgId);
   const updateFavorites = adapter.useUpdateProjectFavorites();
-  const isPending = projectsPending || favoritesPending;
-
   const projects = useMemo(
     () => (userProjects ?? []).filter((project) => project.type === projectType),
     [userProjects, projectType]
   );
+  const joinable = useJoinableProjects(
+    projectType,
+    showListToggle && !projectsPending && !projects.length
+  );
+  const isPending = projectsPending || favoritesPending || joinable.isPending;
   const filtered = useMemo(
     () =>
       projects
@@ -471,6 +498,9 @@ const MyProjects = ({
         layout={viewMode === ProjectsViewMode.GRID ? "cards" : "rows"}
         canCreate={canCreate}
         onCreate={onCreate}
+        onJoin={
+          joinable.available ? () => onListViewChange(ProjectListView.AllProjects) : undefined
+        }
       />
     );
   } else if (viewMode === ProjectsViewMode.LIST) {
@@ -959,7 +989,7 @@ const TemplateField = ({
     {},
     { enabled: canRead && licensed && isSecretManager }
   );
-  // Only Secrets Management has project templates; other products keep their legacy ones.
+  // Templates v2 are Secrets Management only; other products create projects from v1 templates.
   const { data: legacyTemplates = [] } = productSettings.useProjectTemplates({
     enabled: canRead && licensed && !isSecretManager
   });

@@ -49,13 +49,11 @@ export const useTemplateManaged = (projectId: string, resourceType: ManagedResou
 export type TTemplateManaged = ReturnType<typeof useTemplateManaged>;
 
 export const ManagedBadge = ({ resourceType }: { resourceType: ManagedResourceType }) => (
-  <div className="relative z-50">
-    <Tooltip content={getManagedByText(resourceType)}>
-      <Badge tone="info" icon="lock">
-        Managed
-      </Badge>
-    </Tooltip>
-  </div>
+  <Tooltip content={getManagedByText(resourceType)}>
+    <Badge tone="info" icon="lock" data-row-interactive>
+      Managed
+    </Badge>
+  </Tooltip>
 );
 
 // A table's row actions while its project is linked to a template: a row the template manages shows a lock where

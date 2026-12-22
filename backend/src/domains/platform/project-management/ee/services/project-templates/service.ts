@@ -3,7 +3,7 @@ import { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
-import { Plan, PlanFeature, PlanLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
+import { Plan, PlanFeature, PlanLimit, ResourceLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermissionProjectTemplateActions,
   OrgPermissionSubjects,
@@ -70,9 +70,7 @@ export class ProjectTemplateService implements TProjectTemplateService {
     private readonly orgPermissionService: TOrgPermissionService,
     private readonly licenseService: TLicenseService,
     private readonly projectTemplateStore: TProjectTemplateStore,
-    private readonly transactionRunner: TTransactionRunner<TProjectManagementEeStores>,
-    // Cloud caps Secrets Management templates per org tree. Self-hosted has no cap.
-    private readonly isCloud: boolean
+    private readonly transactionRunner: TTransactionRunner<TProjectManagementEeStores>
   ) {}
 
   async listTemplates({ actor, type }: { actor: TActorContext; type?: ProjectType }) {
@@ -125,21 +123,19 @@ export class ProjectTemplateService implements TProjectTemplateService {
     if (projectManagedIdentities?.length) ProjectTemplate.assertProjectManagedIdentityNames(projectManagedIdentities);
 
     const template = ProjectTemplate.create({ ...input, orgId: actor.org.id });
-    const templateCap =
-      this.isCloud && type === ProjectType.SecretManager ? plan.limit(PlanLimit.SecretsProjectTemplatesPerOrg) : null;
+    const limits = await this.licenseService.getResourceLimits(actor.org.id);
+    const capped = type === ProjectType.SecretManager && limits.max(ResourceLimit.ProjectTemplatesPerOrg) !== null;
     const created = await this.transactionRunner.run(async ({ stores }) => {
-      if (templateCap !== null && templateCap !== undefined) {
-        // The cap spans the root org and its sub-orgs, so sub-orgs cannot multiply it.
-        const used = await stores.projectTemplateStore.countByTypeInOrgTree({
-          rootOrgId: actor.org.rootOrgId,
-          type: ProjectType.SecretManager
+      if (capped) {
+        limits.assertWithin({
+          limit: ResourceLimit.ProjectTemplatesPerOrg,
+          used: await stores.projectTemplateStore.countByTypeInOrgTree({
+            rootOrgId: actor.org.rootOrgId,
+            type: ProjectType.SecretManager
+          }),
+          describe: (max) =>
+            `Your organization and its sub-organizations already have the maximum of ${max} Secrets Management project templates. Delete templates you no longer use before creating another.`
         });
-        if (used + 1 > templateCap) {
-          throw new RuleViolationError({
-            name: "ResourceLimitExceeded",
-            message: `Your organization and its sub-organizations already have the maximum of ${templateCap} Secrets Management project templates. Delete templates you no longer use before creating another.`
-          });
-        }
       }
       const stored = await stores.projectTemplateStore.insert(template);
       await stores.projectTemplateStore.replaceMembers(stored.id, members);

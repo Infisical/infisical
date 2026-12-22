@@ -26,7 +26,10 @@ import {
   OrgPermissionActions,
   OrgPermissionSubjects
 } from "@app/context/OrgPermissionContext/types";
-import { getSecretsManagementAccessLevel } from "@app/helpers/oauthAccessLevels";
+import {
+  getCertificateManagerAccessLevel,
+  getSecretsManagementAccessLevel
+} from "@app/helpers/oauthAccessLevels";
 import type { TMcpConnection } from "@app/hooks/api/mcpConnections/types";
 import type { Organization } from "@app/hooks/api/organization/types";
 import { timeAgo } from "@app/lib/fn/date";
@@ -45,6 +48,17 @@ const ACCESS_LEVEL_TONE: Record<string, BadgeTone> = {
   info: "info",
   warning: "warn"
 };
+
+const renderAccessLevel = (
+  level: ReturnType<
+    typeof getSecretsManagementAccessLevel | typeof getCertificateManagerAccessLevel
+  >
+) =>
+  level ? (
+    <Badge tone={ACCESS_LEVEL_TONE[level.badge.variant]}>{level.title}</Badge>
+  ) : (
+    <Badge tone="outline">No access</Badge>
+  );
 
 const memberName = ({ firstName, lastName, username, email }: TMcpConnection["user"]) =>
   [firstName, lastName].filter(Boolean).join(" ") || username || email || "Unknown member";
@@ -85,13 +99,16 @@ const connectionColumns: DataTableColumn<TMcpConnection>[] = [
     secondary: (row) => row.clientId && <Meta truncate>{row.clientId}</Meta>
   },
   {
-    id: "access",
-    header: "Access level",
-    width: 140,
-    render: (row) => {
-      const level = getSecretsManagementAccessLevel(row.scopes);
-      return <Badge tone={ACCESS_LEVEL_TONE[level.badge.variant]}>{level.title}</Badge>;
-    }
+    id: "secretsManagementAccess",
+    header: "Secrets Management",
+    width: 160,
+    render: (row) => renderAccessLevel(getSecretsManagementAccessLevel(row.scopes))
+  },
+  {
+    id: "certificateManagerAccess",
+    header: "Certificate Manager",
+    width: 160,
+    render: (row) => renderAccessLevel(getCertificateManagerAccessLevel(row.scopes))
   },
   {
     id: "authorized",

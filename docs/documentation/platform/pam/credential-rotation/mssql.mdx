@@ -21,7 +21,7 @@ The rotation account needs permission to change the target login's password:
 
 For example, to create a rotation login and a login for it to rotate:
 
-```sql
+```sql inline
 -- the login that Infisical signs in as to rotate passwords
 CREATE LOGIN infisical_rotator WITH PASSWORD = '<temporary-password>';
 GRANT ALTER ANY LOGIN TO infisical_rotator;
@@ -36,6 +36,6 @@ Add both logins to Infisical PAM as Microsoft SQL Server accounts with the same 
 
 Infisical signs in as the rotation account, using the account's connection details and SSL settings, and runs:
 
-```sql
+```sql inline
 ALTER LOGIN "<target-login>" WITH PASSWORD = '<generated-password>';
 ```

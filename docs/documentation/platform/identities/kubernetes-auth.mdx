@@ -3,6 +3,8 @@ title: Kubernetes auth
 description: "Learn how to authenticate with Infisical in Kubernetes"
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 **Kubernetes Auth** is a Kubernetes-native authentication method for applications (e.g. pods) to access Infisical.
 
 ## Diagram
@@ -71,7 +73,7 @@ In the following steps, we explore how to create and use identities for your app
           namespace: default
         ```
 
-        ```
+        ```text inline
         kubectl apply -f infisical-service-account.yaml
         ```
 
@@ -93,7 +95,7 @@ In the following steps, we explore how to create and use identities for your app
             namespace: default
         ```
 
-        ```
+        ```text inline
         kubectl apply -f cluster-role-binding.yaml
         ```
 
@@ -110,19 +112,19 @@ In the following steps, we explore how to create and use identities for your app
         ```
 
 
-        ```
+        ```text inline
         kubectl apply -f service-account-token.yaml
         ```
 
         1.4. Link the secret in step 1.3 to the service account in step 1.1:
 
-        ```bash
+        ```bash inline
         kubectl patch serviceaccount infisical-auth -p '{"secrets": [{"name": "infisical-auth-token"}]}' -n default
         ```
 
         1.5. Finally, retrieve the token reviewer JWT token from the secret.
 
-        ```bash
+        ```bash inline
         kubectl get secret infisical-auth-token -n default -o=jsonpath='{.data.token}' | base64 --decode
         ```
 
@@ -153,7 +155,7 @@ In the following steps, we explore how to create and use identities for your app
             namespace: [your-app-namespace]
         ```
 
-        ```
+        ```text inline
         kubectl apply -f client-role-binding.yaml
         ```
 
@@ -195,7 +197,7 @@ In the following steps, we explore how to create and use identities for your app
                 namespace: default # Replace with your namespace if not default
             ```
 
-            ```bash
+            ```bash inline
             kubectl apply -f gateway-role-binding.yaml
             ```
 
@@ -282,7 +284,7 @@ In the following steps, we explore how to create and use identities for your app
     >
         The shown example uses Node.js but you can use any other language to retrieve the service account JWT token and use it to authenticate with Infisical.
 
-        ```javascript
+        ```javascript inline
         const fs = require("fs");
         try {
             const tokenPath = "/var/run/secrets/kubernetes.io/serviceaccount/token";

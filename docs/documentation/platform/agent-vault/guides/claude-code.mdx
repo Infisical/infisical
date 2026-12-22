@@ -29,13 +29,13 @@ Start the agent with [`infisical agent-vault run`](/cli/reference#agent-vault-ru
   <Tab title="Shell">
     Set `ANTHROPIC_API_KEY` to a placeholder, which the proxy replaces with the key from your access bundle's Anthropic service:
 
-    ```bash
+    ```bash inline
     export ANTHROPIC_API_KEY=agent-vault
     ```
 
     Then paste the command you copied in the previous step. Replace `<proxy-host>` with the address of the proxy's host, and `<agent-command>` with `claude`:
 
-    ```bash
+    ```bash inline
     infisical agent-vault run --session-token <session-token> --proxy <proxy-host>:17323 -- claude
     ```
 
@@ -62,14 +62,14 @@ Start the agent with [`infisical agent-vault run`](/cli/reference#agent-vault-ru
       <Step>
         Build the image:
 
-        ```bash
+        ```bash inline
         docker build -t agent-vault-agent .
         ```
       </Step>
       <Step>
         Start Claude Code in a container. Replace `<session-token>` with the session token from the command you copied, and `<proxy-host>` with the address of the proxy's host:
 
-        ```bash
+        ```bash inline
         docker run -it --rm \
           -v claude-code-home:/home/node \
           -e INFISICAL_AGENT_VAULT_SESSION_TOKEN=<session-token> \

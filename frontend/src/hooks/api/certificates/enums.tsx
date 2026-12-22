@@ -62,6 +62,7 @@ export enum CertExtendedKeyUsage {
   TIMESTAMPING = "time_stamping",
   OCSP_SIGNING = "ocsp_signing",
   SMART_CARD_LOGON = "smart_card_logon",
+  KDC_AUTH = "kdc_auth",
   ANY_PURPOSE = "any_purpose"
 }
 
@@ -93,7 +94,8 @@ export enum CertificateChangeVia {
   CodeSigningCleanup = "code-signing-cleanup",
   Est = "est",
   Scep = "scep",
-  MicrosoftAutoenrollment = "microsoft-autoenrollment"
+  MicrosoftAutoenrollment = "microsoft-autoenrollment",
+  Mcp = "mcp"
 }
 
 export enum CertificateRequestStatus {
