@@ -37,7 +37,7 @@ import type {
 import type { V4Mutation, V4QueryResult } from "../contract";
 
 type Enabled = { enabled?: boolean };
-type Polling = Enabled & { refetchInterval?: number };
+type Polling = Enabled & { refetchInterval?: number | false };
 
 export type TPkiSyncConnectionOption = TAvailableAppConnection & { app: AppConnection };
 

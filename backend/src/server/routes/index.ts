@@ -430,6 +430,8 @@ import { pkiResourceAccessServiceFactory } from "@app/services/pki-resource-acce
 import { pkiSubscriberDALFactory } from "@app/services/pki-subscriber/pki-subscriber-dal";
 import { pkiSubscriberQueueServiceFactory } from "@app/services/pki-subscriber/pki-subscriber-queue";
 import { pkiSubscriberServiceFactory } from "@app/services/pki-subscriber/pki-subscriber-service";
+import { certManagerPkiSyncAlertDALFactory } from "@app/services/pki-sync/cert-manager-pki-sync-alert-dal";
+import { certManagerPkiSyncAlertProviderFactory } from "@app/services/pki-sync/cert-manager-pki-sync-alert-provider";
 import { pkiSyncCleanupQueueServiceFactory } from "@app/services/pki-sync/pki-sync-cleanup-queue";
 import { pkiSyncDALFactory } from "@app/services/pki-sync/pki-sync-dal";
 import { pkiSyncHealthCheckQueueFactory } from "@app/services/pki-sync/pki-sync-health-check-queue";
@@ -907,12 +909,24 @@ export const registerRoutes = async (
   };
   alerting.registerProvider(secretAccessPolicyAlertProviderFactory(secretApprovalPolicyAlertDeps));
   alerting.registerProvider(secretChangePolicyAlertProviderFactory(secretApprovalPolicyAlertDeps));
+  const certManagerPkiSyncAlertDAL = certManagerPkiSyncAlertDALFactory(db);
   alerting.registerProvider(
     certManagerApplicationAlertProviderFactory({
       applicationPermissionService,
       certManagerCertificateAlertDAL,
+      certManagerPkiSyncAlertDAL,
       licenseService,
       alertDispatchService: alerting.alertDispatchService,
+      recordDeliveryFailure: recordAlertDeliveryFailure
+    })
+  );
+  alerting.registerProvider(
+    certManagerPkiSyncAlertProviderFactory({
+      certManagerPkiSyncAlertDAL,
+      certManagerCertificateAlertDAL,
+      projectPermissionService,
+      licenseService,
+      certManagerProjectResolver,
       recordDeliveryFailure: recordAlertDeliveryFailure
     })
   );
@@ -3119,6 +3133,8 @@ export const registerRoutes = async (
     pkiSyncDAL,
     auditLogService,
     inAppNotificationService,
+    alertLifecycleService,
+    eventEmitter,
     pkiApplicationDAL,
     projectDAL,
     certificateDAL,
@@ -3174,6 +3190,7 @@ export const registerRoutes = async (
     certificateSyncDAL,
     auditLogService,
     inAppNotificationService,
+    eventEmitter,
     pkiApplicationDAL,
     gatewayConnectionService,
     gatewayReadService,
@@ -4264,7 +4281,8 @@ export const registerRoutes = async (
     certificateSecretDAL,
     kmsKeyService,
     pkiApplicationProfileDAL,
-    pkiApplicationDAL
+    pkiApplicationDAL,
+    alertLifecycleService
   });
 
   const pkiDiscoveryQueue = pkiDiscoveryQueueFactory({
