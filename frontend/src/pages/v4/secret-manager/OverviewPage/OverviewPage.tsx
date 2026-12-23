@@ -3273,19 +3273,17 @@ const OverviewPageContent = () => {
                   </div>
                 </div>
                 <div className={styles.tableBlock}>
-                  {!unavailableState && (
-                    <div className={styles.notices}>
-                      <DraftsElsewhereLine pending={draftsElsewhere} onOpen={openDrafts} />
-                      {single && (
-                        <RequestAccessLine
-                          orgId={orgId}
-                          projectId={projectId}
-                          environment={activeEnvironment}
-                          secretPath={path}
-                        />
-                      )}
-                    </div>
-                  )}
+                  <div className={styles.notices}>
+                    <DraftsElsewhereLine pending={draftsElsewhere} onOpen={openDrafts} />
+                    {!unavailableState && single && (
+                      <RequestAccessLine
+                        orgId={orgId}
+                        projectId={projectId}
+                        environment={activeEnvironment}
+                        secretPath={path}
+                      />
+                    )}
+                  </div>
                   <div className={styles.tableFrame}>
                     <FolderBreadcrumbBar
                       path={path}
