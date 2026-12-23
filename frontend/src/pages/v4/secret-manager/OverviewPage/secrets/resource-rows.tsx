@@ -662,7 +662,9 @@ function KindRowView({
           />
           <TableCell className={styles.nameCell}>
             <div className={styles.nameLine}>
-              <RowButton onClick={() => setDrawerOpen(true)}>{first.name}</RowButton>
+              <RowButton glyph={false} onClick={() => setDrawerOpen(true)}>
+                {first.name}
+              </RowButton>
               <span className={styles.mobileMarks}>
                 {spec.flag?.(entries)}
                 <RowStateBadges rowKey={rowKey} ctx={ctx} />
@@ -1560,6 +1562,7 @@ export function ImportRow({
           <TableCell className={styles.nameCell}>
             <div className={styles.nameLine}>
               <RowButton
+                glyph={false}
                 onClick={() => {
                   setExpanded(true);
                   setDrawerOpen(true);

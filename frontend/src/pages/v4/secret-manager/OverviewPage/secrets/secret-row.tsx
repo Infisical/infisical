@@ -2118,7 +2118,7 @@ function MobileSecretRow({
       <SelectCell kind="secret" keys={keys} label={name} ctx={ctx} selectable overlay={overlay} />
       <TableCell className={styles.nameCell}>
         <div className={styles.nameLine}>
-          <RowButton onClick={onOpen}>
+          <RowButton glyph={false} onClick={onOpen}>
             <span className={styles.truncate}>{name}</span>
           </RowButton>
           <span className={styles.mobileMarks}>{marks}</span>

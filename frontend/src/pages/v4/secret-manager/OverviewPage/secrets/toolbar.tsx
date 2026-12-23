@@ -1106,7 +1106,9 @@ export function MobileAddRow({ typeMenu, onAdd }: { typeMenu: ReactNode; onAdd: 
       </TableCell>
       <TableCell className={styles.nameCell}>
         <div className={`${styles.nameLine} ${styles.subtle}`}>
-          <RowButton onClick={onAdd}>Add a secret</RowButton>
+          <RowButton glyph={false} onClick={onAdd}>
+            Add a secret
+          </RowButton>
         </div>
       </TableCell>
     </TableRow>
