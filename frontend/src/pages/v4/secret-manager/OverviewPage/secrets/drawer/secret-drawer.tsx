@@ -43,6 +43,14 @@ type NameRules = {
 
 export type LeaveDrawer = (proceed: () => void) => void;
 
+const annotationsOnly = ({
+  comment,
+  tags,
+  metadata,
+  skipMultilineEncoding,
+  ...rest
+}: SecretPatch) => Object.keys(rest).length === 0;
+
 const keepFocus = (event: MouseEvent) => event.preventDefault();
 
 export function SecretDrawer({
@@ -199,7 +207,7 @@ export function SecretDrawer({
             [`${entry.id}.${next.name && message.includes("already exists") ? "key" : "value"}`]:
               message
           }),
-        { immediate: true }
+        { immediate: true, keepDraft: annotationsOnly(next) }
       );
       if (saved) onClose();
     } finally {
