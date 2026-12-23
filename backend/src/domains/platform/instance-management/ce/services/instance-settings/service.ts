@@ -16,7 +16,7 @@ import { crypto } from "@app/lib/crypto/cryptography";
 import { InstanceConfigAudience, TInstanceConfigView, TInstanceRuntime } from "../../models/instance-config-audience";
 import { TUpdateCheckService } from "../update-check/service";
 
-// The runtime values that come from env, fixed at boot.
+// From env, fixed at boot.
 export type TInstanceRuntimeConfig = Pick<
   TInstanceRuntime,
   | "isMigrationModeOn"
@@ -31,10 +31,9 @@ export type TInstanceRuntimeConfig = Pick<
 
 // Callers check the actor is an instance admin.
 export type TInstanceSettingsService = {
-  // Only an instance admin sees everything, since the login and setup pages read this signed out. No principal means
-  // nobody is signed in.
+  // No principal means nobody is signed in, like on the login and setup pages.
   getConfigView(input: { principal: TPrincipal | undefined; isSignedIn: boolean }): Promise<TInstanceConfigView>;
-  // Refuses login methods that would lock out the admin making the change. Returns what getConfigView would.
+  // Refuses login methods that would lock out the admin making the change.
   updateConfig(input: { actor: TActorContext; patch: TInstanceConfigPatch }): Promise<TInstanceConfigView>;
 };
 
@@ -70,7 +69,7 @@ export class InstanceSettingsService implements TInstanceSettingsService {
     actor: TActorContext;
     patch: TInstanceConfigPatch;
   }): Promise<TInstanceConfigView> {
-    // A machine identity admin uses none of the login methods, so it can't be locked out.
+    // Machine identities don't use login methods, so they can't get locked out.
     if (patch.enabledLoginMethods && actor.principal.type === ActorType.USER) {
       const heldByAdmin = await this.federatedAccountService.findSignInMethods(actor.principal.id);
       if (heldByAdmin) {

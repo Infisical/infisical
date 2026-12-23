@@ -26,35 +26,33 @@ export type TInstanceOrganizationConfig = { isCloud: boolean; isDevelopmentMode:
 
 const adminRole = [{ role: OrgMembershipRole.Admin, isTemporary: false }];
 
-// Callers check the actor is an instance admin. Org create is still legacy code, so the legacy caller owns that
-// transaction: authorizeCreate first, within(tx).inviteAdmins after its org create, finishCreate after the commit.
+// Callers check the actor is an instance admin. Org create is still legacy, so its caller owns the transaction:
+// authorizeCreate, then within(tx).inviteAdmins, then finishCreate after the commit.
 export type TInstanceOrganizationService = {
-  // A page of root orgs by name. search matches name or slug. isMember is about viewerUserId.
+  // Root orgs only. isMember is about viewerUserId.
   listOrganizations(input: {
     search?: string;
     limit: number;
     offset: number;
     viewerUserId?: string;
   }): Promise<{ organizations: TAdminOrganization[]; totalCount: number }>;
-  // The org's own user members, ghosts left out.
+  // Ghosts left out.
   listOrganizationMembers(orgId: string): Promise<TAdminOrganizationMember[]>;
-  // Refuses an admin removing their own membership. Returns the membership's role for the response. The removal
-  // itself is still legacy code.
+  // Admins can't remove themselves. Only checks, the removal itself is still legacy.
   authorizeMemberRemoval(input: {
     organizationId: string;
     membershipId: string;
     removedByUserId?: string;
   }): Promise<{ role: string }>;
-  // Refuses on Infisical Cloud and when the instance has no seat left.
+  // Refuses on Infisical Cloud or when there are no seats left.
   authorizeCreate(input: { inviteAdminEmails: string[] }): Promise<AdminOrganizationInvite>;
   within(tx: TTransaction): TInstanceOrganizationTransaction;
-  // Syncs seats and mails each admin, naming the inviter if a user created the org. A failed mail doesn't fail the create.
+  // A failed mail doesn't fail the create.
   finishCreate(input: {
     organization: { id: string; name: string };
     admins: User[];
     inviterUserId?: string;
   }): Promise<void>;
-  // Makes the caller an admin of any org on the instance. Returns the new membership.
   joinOrganization(input: { userId: string; orgId: string }): Promise<TJoinedOrganization>;
 };
 
@@ -65,7 +63,7 @@ export type TInstanceOrganizationTransaction = {
 
 export type TJoinedOrganization = Omit<TMembershipRecord, "roles"> & { role: string; orgId: string };
 
-// Counts cover the org itself, not its sub-orgs. Ghost users are never counted.
+// Counts skip sub-orgs and ghost users.
 export type TAdminOrganization = {
   id: string;
   name: string;
@@ -80,7 +78,7 @@ export type TAdminOrganizationMember = {
   user: { id: string; email: string | null; username: string; firstName: string | null; lastName: string | null };
   membershipId: string;
   status: string | null;
-  // A custom role's name or a built-in role's slug. roleId is set for a custom role only.
+  // A custom role's name or a built-in role's slug. roleId is only set for custom roles.
   role: string;
   roleId: string | null;
 };
@@ -141,7 +139,7 @@ export class InstanceOrganizationService implements TInstanceOrganizationService
           id: org.id,
           name: org.name,
           slug: org.slug,
-          // A ghost user is always an accepted admin of its org, so the admins hold every ghost to leave out.
+          // Ghosts are always accepted admins, so checking the admins finds them all.
           memberCount: Math.max((memberCountByOrg.get(org.id) ?? 0) - ghostCount, 0),
           projectCount: projectCountByOrg.get(org.id) ?? 0,
           hasAcceptedAdmin: adminIds.length > ghostCount,
@@ -199,7 +197,7 @@ export class InstanceOrganizationService implements TInstanceOrganizationService
     const found = await this.membershipService.getMemberById(membershipId);
     const orgScope = { scope: AccessScope.Organization as const, orgId: organizationId.toLowerCase() };
     const membership = found?.isInScope(orgScope) ? found : null;
-    // A user and a machine identity get different not-found messages for a missing membership. Both are API contract.
+    // Frozen: users and machine identities get different not-found messages.
     if (removedByUserId) {
       if (!membership) {
         throw new EntityNotFoundError({
@@ -297,7 +295,7 @@ export class InstanceOrganizationService implements TInstanceOrganizationService
     const org = await this.organizationsService.findAnyOrganization(orgId);
     if (!org) throw new EntityNotFoundError({ message: `Could not organization with ID "${orgId}"` });
 
-    // addUserMember checks for an existing membership and adds the new one in its own transaction.
+    // addUserMember does the existing-membership check in its own transaction.
     const { addedUserIds } = await this.orgUserMembershipService.addUserMember({
       orgId: org.id,
       users: [{ userId: admin.id }],

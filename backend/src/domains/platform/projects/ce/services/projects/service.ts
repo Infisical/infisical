@@ -41,7 +41,7 @@ export type TProjectsService = {
   getProjectIdentityBreakdown(projectType: ProjectType, orgId?: string): Promise<TIdentityOwnership[]>;
   // Live projects of the org by name, any type, member or not.
   listOrgProjects(orgId: string, page: { search?: string; limit?: number; offset?: number }): Promise<TOrgProjectPage>;
-  // Live projects of each org itself, any type, sub-orgs' projects left out. An org with none gets no entry.
+  // Live projects of any type, sub-orgs left out. Orgs with none get no entry.
   countOrgProjects(orgIds: string[]): Promise<TOrgProjectCount[]>;
   // No access check: the caller picks the ids the actor may see.
   listProjectsByIds(input: { projectIds: string[]; orgIds: string[] }, options?: TReadOptions): Promise<Project[]>;

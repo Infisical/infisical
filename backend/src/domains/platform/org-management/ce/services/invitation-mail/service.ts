@@ -28,7 +28,7 @@ export type TInvitationMailService = {
     organizationName: string | undefined;
     callbackUrl: string;
   }): Promise<void>;
-  // Tells someone who already has an account that they were added as an admin.
+  // For someone who already has an account.
   sendOrgAssignment(input: {
     recipient: string;
     inviter: TInviter;

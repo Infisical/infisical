@@ -821,7 +821,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     config: { isCloud: deps.envConfig.isCloud, siteUrl: deps.envConfig.SITE_URL }
   });
 
-  // Built last: the admin console sits on top of every other domain. Nothing depends on it.
+  // Built last: the admin console sits on top of every other domain.
   const instanceManagement = new InstanceManagementModule({
     organizationMails: orgManagement.invitationMailService,
     kmsRootKeyService: kmsCore.kmsRootKeyService,

@@ -21,14 +21,11 @@ export type TPreparedSetup = { plan: InstanceSetupPlan; hashedPassword: string }
 
 export type TInstanceAdminIdentity = { identity: Identity; accessToken: string };
 
-// Sets up a fresh instance: first admin, first org and, for bootstrap, an admin machine identity. Org create is still
-// legacy code, so the legacy caller owns the transaction: prepare first, within(tx) around its org create, finish
-// after the commit.
+// Org create is still legacy, so its caller owns the transaction: prepare, then within(tx) around the org create,
+// then finish after the commit.
 export type TInstanceSetupService = {
-  // Runs the checks and hashes the password before anything is written.
   prepare(plan: InstanceSetupPlan): Promise<TPreparedSetup>;
   within(tx: TTransaction): TInstanceSetupTransaction;
-  // Syncs the seat, refreshes the other pods and binds the license.
   finish(input: { organizationId: string }): Promise<void>;
   signAdminIn(input: { adminUserId: string; client: { ip: string; userAgent: string } }): Promise<TUserTokens>;
 };
@@ -36,9 +33,8 @@ export type TInstanceSetupService = {
 export type TInstanceSetupTransaction = {
   // Claims setup first, so a concurrent one waits and then gets refused.
   createFirstAdmin(prepared: TPreparedSetup): Promise<User>;
-  // Marks the instance set up.
   complete(): Promise<void>;
-  // Same, and creates the admin machine identity with a token that never expires.
+  // Also creates the admin machine identity, with a token that never expires.
   completeWithAdminIdentity(input: { organizationId: string }): Promise<TInstanceAdminIdentity>;
 };
 
@@ -66,14 +62,14 @@ export class InstanceSetupService implements TInstanceSetupService {
     const hashedPassword = await this.credentialService.hashNewPassword(plan.password, {
       checkBreach: plan.checksBreachedPassword
     });
-    // The breach lookup can take seconds, so another setup may have finished meanwhile.
+    // The breach lookup can take seconds, so someone else may have finished setup by now.
     if (plan.checksBreachedPassword) await this.assertNotSetUp(plan);
     return { plan, hashedPassword };
   }
 
   within(tx: TTransaction): TInstanceSetupTransaction {
     const instanceConfig = this.instanceConfigService.within(tx);
-    // Self-hosted closes signup after setup. The admin can reopen it.
+    // The admin can reopen signup later.
     const closeSignUp = !this.isCloud;
     return {
       createFirstAdmin: async ({ plan, hashedPassword }) => {
@@ -99,7 +95,7 @@ export class InstanceSetupService implements TInstanceSetupService {
     await this.usageMeteringService.syncSeats(organizationId);
     this.usageMeteringService.emit(organizationId, Meter.PamIdentities);
     await this.instanceConfigService.refreshSharedCopy();
-    // Not awaited: a slow License Server must not hold up setup.
+    // Not awaited: a slow License Server shouldn't hold up setup.
     void this.licenseService.bindInstanceLicense();
   }
 

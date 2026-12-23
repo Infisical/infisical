@@ -8,10 +8,10 @@ import { CacheInvalidationQueue } from "../helpers/cache-invalidation-queue";
 
 // Callers check the actor is an instance admin.
 export type TCacheInvalidationService = {
-  // Queues the job and returns. isRunning is true from when the job starts until it's done.
+  // Only queues the job. isRunning turns true once it actually starts.
   startInvalidation(type: CacheType): Promise<void>;
   isRunning(): Promise<boolean>;
-  // The queued job. Logs a failure instead of throwing, since the job is never retried.
+  // Logs failures instead of throwing, since the job is never retried.
   invalidate(): Promise<void>;
 };
 
@@ -27,7 +27,7 @@ export class CacheInvalidationService implements TCacheInvalidationService {
       CacheInvalidationQueue.name,
       CacheInvalidationQueue.job,
       { data: { type } },
-      // One job per type: asking again while one is queued does nothing.
+      // One job per type, so asking again while one is queued does nothing.
       { removeOnComplete: true, removeOnFail: true, jobId: `invalidate-cache-${type}` }
     );
   }
@@ -36,7 +36,7 @@ export class CacheInvalidationService implements TCacheInvalidationService {
     return this.cacheInvalidationCache.isRunning();
   }
 
-  // Every type clears the secret reads, the only cache there is.
+  // Secret reads are the only cache there is, so every type clears them.
   async invalidate(): Promise<void> {
     try {
       await this.cacheInvalidationCache.markRunning();

@@ -12,17 +12,14 @@ export type TUpdateCheckConfig = {
   platformVersion?: string;
 };
 
-// Best effort: an air-gapped instance can't reach GitHub, and nothing here may fail the read that asks for it. Every
-// failure is logged at debug and no method throws.
+// Best effort: air-gapped instances can't reach GitHub, so nothing here throws.
 export type TUpdateCheckService = {
   isEnabled(): boolean;
-  // The daily check.
   refresh(): Promise<void>;
-  // At boot, so a fresh instance isn't blind until the next daily check.
+  // Runs at boot, so a fresh instance doesn't wait a day for its first check.
   refreshMissing(): Promise<void>;
-  // The latest platform release when it's newer than this instance, null otherwise.
+  // Null when already up to date.
   getAvailableUpdateVersion(): Promise<string | null>;
-  // The newest CLI releases, which the Gateway routes recommend updates from.
   getCliReleases(): Promise<TCliRelease[]>;
 };
 
@@ -34,8 +31,7 @@ export class UpdateCheckService implements TUpdateCheckService {
     private readonly config: TUpdateCheckConfig
   ) {}
 
-  // CLI releases are checked on Infisical Cloud and dedicated instances too: their customers' gateways run whatever
-  // release the customer installed. An offline license means the instance is air-gapped on purpose.
+  // Cloud and dedicated instances check CLI releases too, since customers run their own gateways.
   isEnabled(): boolean {
     return !this.config.isDisabled && !this.licenseService.hasOfflineLicenseKey();
   }
@@ -78,8 +74,7 @@ export class UpdateCheckService implements TUpdateCheckService {
     }
   }
 
-  // Null when the platform isn't checked: Infisical Cloud deploys continuously, and a dedicated instance's hash version
-  // can't be compared.
+  // Null when there's nothing to compare: Cloud deploys nonstop, and dedicated instances use a commit hash.
   private comparableVersion(): PlatformVersion | null {
     if (!this.isEnabled() || this.config.isCloud || this.config.isInfisicalCloud) return null;
     return PlatformVersion.parse(this.config.platformVersion);

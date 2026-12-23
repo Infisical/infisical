@@ -61,7 +61,7 @@ export type TProjectStore = {
     page: { search?: string; limit?: number; offset?: number },
     options?: TReadOptions
   ): Promise<TOrgProjectPage>;
-  // Live projects of each org itself, any type, sub-orgs' projects left out. An org with none gets no entry.
+  // Live projects of any type, sub-orgs left out. Orgs with none get no entry.
   countOrgProjects(orgIds: string[], options?: TReadOptions): Promise<TOrgProjectCount[]>;
   countWorkspaces(orgId: string, options?: TReadOptions): Promise<number>;
   // Skips projects scheduled for deletion and ids that don't exist.

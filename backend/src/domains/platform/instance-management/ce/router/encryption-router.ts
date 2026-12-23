@@ -184,7 +184,7 @@ export const registerInstanceEncryptionRouter = async (
         name: req.body.name
       });
 
-      // The key is only ever shown here, so nothing along the way may cache it.
+      // The key is only shown here, so nothing may cache it.
       void res.header("Cache-Control", "no-store");
       void res.status(201);
       return { rotation };

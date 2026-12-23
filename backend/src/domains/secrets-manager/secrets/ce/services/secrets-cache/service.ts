@@ -2,7 +2,7 @@ import { TSecretsReadCache } from "../dependencies";
 
 // Callers check who may clear it.
 export type TSecretsCacheService = {
-  // Drops every project's cached secret reads.
+  // Clears every project, not just one.
   clearAll(): Promise<void>;
 };
 

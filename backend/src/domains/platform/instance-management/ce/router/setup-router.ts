@@ -10,8 +10,7 @@ import { SanitizedUserSchema } from "@app/server/routes/sanitizedSchemas";
 import { InstanceSetupPlan } from "../models/instance-setup-plan";
 import { TInstanceSetupRouterDeps } from "./types";
 
-// Mounted at /api/v1/admin. Both routes are open: setup happens before anyone can sign in, and the setup service
-// refuses once the instance is set up. The flow still creates the org with legacy code, through instanceSetup.
+// Mounted at /api/v1/admin. No auth: nobody can sign in before setup, and the service refuses after it.
 export const registerInstanceSetupRouter = async (
   server: FastifyZodProvider,
   { instanceSetup, setupTelemetry, config }: TInstanceSetupRouterDeps

@@ -5,16 +5,14 @@ import { TCliRelease, TReleaseClient } from "../../services/dependencies";
 
 const LATEST_RELEASE_URL = "https://api.github.com/repos/Infisical/infisical/releases/latest";
 const CLI_RELEASES_URL = "https://api.github.com/repos/Infisical/cli/releases";
-// The newest page is enough: it holds months of releases, and a gateway older than all of them is recommended an
-// update either way, since its version was superseded before the oldest release on the page came out.
+// One page is plenty. A gateway older than everything on it needs an update anyway.
 const CLI_RELEASES_PAGE_SIZE = 100;
 const REQUEST_OPTIONS = { headers: { Accept: "application/vnd.github+json" }, timeout: 10_000 };
 
-// The CLI's own update check treats a release whose notes contain this marker as urgent and prompts right away.
+// The CLI's own update check looks for this marker in the release notes too.
 const CLI_URGENT_RELEASE_MARKER = "#urgent";
 
-// Only plain vX.Y.Z tags: a draft, a prerelease or another release line in the repository isn't a CLI release a
-// gateway can update to.
+// Plain vX.Y.Z only: the repo also has drafts, prereleases and other release lines.
 const toCliRelease = (release: unknown): TCliRelease[] => {
   if (!release || typeof release !== "object") return [];
 

@@ -411,7 +411,7 @@ func TestAdminCache_Invalidate(t *testing.T) {
 		// Setup
 		admin := h.InstanceAdmin(t)
 		project := fixture.NewProject(t, h.NewTenant(t), fixture.WithProjectType("secret-manager"))
-		// The job pauses for over a second after deleting keys, so with a cached read its running state can be polled.
+		// With something cached, the job pauses for over a second after deleting it, long enough to poll.
 		secretmanager.CreateSecret(t, project, "dev", "CACHED", "value")
 		secretmanager.ListSecrets(t, project, "dev")
 

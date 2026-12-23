@@ -87,8 +87,6 @@ export type TInstanceManagementDeps = {
   };
 };
 
-// The admin console. Services orchestrate the domains that own the data, and routes check the caller is an instance
-// admin.
 export class InstanceManagementModule {
   readonly instanceSettingsService: TInstanceSettingsService;
 

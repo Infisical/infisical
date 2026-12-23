@@ -7,7 +7,7 @@ import { verifyInstanceAdmin } from "@app/server/plugins/auth/superAdmin";
 
 import { TInstanceEmailDomainRouterDeps } from "./types";
 
-// Mounted at /api/v1/admin. Organizations EE owns the rules, so the routes call it directly.
+// Mounted at /api/v1/admin. Organizations EE owns the rules.
 export const registerInstanceEmailDomainRouter = async (
   server: FastifyZodProvider,
   { instanceEmailDomains }: TInstanceEmailDomainRouterDeps

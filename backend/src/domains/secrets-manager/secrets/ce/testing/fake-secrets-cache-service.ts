@@ -1,6 +1,6 @@
 import { TSecretsCacheService } from "../services/secrets-cache/service";
 
-// Counts clears. Set `failure` to make them throw.
+// Set `failure` to make clears throw.
 export class FakeSecretsCacheService implements TSecretsCacheService {
   clears = 0;
 

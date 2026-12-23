@@ -1,7 +1,7 @@
 import { TInstanceConfigSettings } from "@app/domains/platform/instance-config-core/ce/module";
 import { PASSWORD_POLICY, PKCS12_PASSWORD_POLICY } from "@app/lib/validator/password-policy";
 
-// Values that come from the running instance, not the stored settings.
+// From the running instance, not the stored settings.
 export type TInstanceRuntime = {
   fipsEnabled: boolean;
   isMigrationModeOn: boolean;
@@ -20,8 +20,7 @@ export type TInstanceRuntime = {
 
 type TAudience = "anonymous" | "signed-in" | "instance-admin";
 
-// Who is reading the config. The login and setup pages read it signed out, so each audience only gets what its
-// screens need.
+// The login and setup pages read the config signed out, so each audience only gets what it needs.
 export class InstanceConfigAudience {
   private constructor(private readonly audience: TAudience) {}
 
@@ -55,7 +54,7 @@ export class InstanceConfigAudience {
       isPublicSecretSharingDisabled: runtime.isPublicSecretSharingDisabled,
       v4RolloutPercentage: runtime.v4RolloutPercentage,
       isClickhouseAuditLogEnabled: runtime.isClickhouseAuditLogEnabled,
-      // After setup the token gates nothing.
+      // After setup the token does nothing.
       isInstanceSetupTokenRequired: !settings.initialized && runtime.isSetupTokenConfigured,
       maxSecretsPerBatchRequest: runtime.maxSecretsPerBatchRequest,
       latestAvailableVersion: runtime.latestAvailableVersion

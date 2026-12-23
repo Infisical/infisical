@@ -12,8 +12,7 @@ const DeletedUserSchema = SanitizedUserSchema.extend({
   superAdmin: z.boolean().optional().nullable()
 });
 
-// Mounted at /api/v1/admin. Deleting users still runs a legacy flow, through userDeletion. User Accounts has the
-// other user-management routes.
+// Mounted at /api/v1/admin. User Accounts has the other user routes.
 export const registerInstanceUserRouter = async (
   server: FastifyZodProvider,
   { userDeletion }: TInstanceUserRouterDeps

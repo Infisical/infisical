@@ -2,7 +2,6 @@ import { z } from "zod";
 
 import { PasswordPolicyConfigSchema } from "@app/lib/validator/password-policy";
 
-// What GET and PATCH /api/v1/admin/config return.
 export const SanitizedInstanceConfigSchema = z.object({
   id: z.string().uuid(),
   initialized: z.boolean().default(false).nullable().optional(),
@@ -13,7 +12,6 @@ export const SanitizedInstanceConfigSchema = z.object({
   authConsentContent: z.string().nullable().optional(),
   pageFrameContent: z.string().nullable().optional(),
   allowedStorageHostnames: z.string().array().nullable().optional(),
-  // Set on self-hosted when a newer release exists.
   latestAvailableVersion: z.string().nullable().optional(),
   fipsEnabled: z.boolean().optional(),
   // Instance admin only.

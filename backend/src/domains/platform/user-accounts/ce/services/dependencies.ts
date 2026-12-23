@@ -96,7 +96,6 @@ export type TUserStore = {
   saveEmail(user: User): Promise<User>;
   // Ghost users are left out.
   listByIds(userIds: string[], options?: TReadOptions): Promise<User[]>;
-  // Which of these users are ghosts.
   findGhostIds(userIds: string[], options?: TReadOptions): Promise<string[]>;
   // Exact (case-sensitive) usernames, ghosts included.
   listByUsernames(usernames: string[], options?: TReadOptions): Promise<User[]>;
@@ -154,7 +153,6 @@ export type TUserStore = {
 export type TUserAliasStore = {
   // An alias ties the user to an identity provider's address, which stops being theirs when the email changes.
   deleteByUserId(userId: string): Promise<void>;
-  // Only the aliases these users hold in this org.
   deleteInOrg(input: { userIds: string[]; orgId: string }): Promise<void>;
   // Without orgId, an alias of any org or none matches, as social sign-in has always looked it up.
   findByExternalId(
@@ -170,7 +168,7 @@ export type TUserAliasStore = {
     input: { externalIds: string[]; orgIds: string[] },
     options?: TReadOptions
   ): Promise<UserAlias[]>;
-  // The distinct alias types the user holds, in any org, verified or not.
+  // Any org, verified or not.
   listTypesByUserId(userId: string, options?: TReadOptions): Promise<string[]>;
   // The verified aliases of this type the users hold, of any org or none.
   listVerifiedByUserIds(input: { userIds: string[]; aliasType: string }, options?: TReadOptions): Promise<UserAlias[]>;

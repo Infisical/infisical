@@ -129,8 +129,7 @@ export type TMembershipService = {
     input: { orgId: string; userIds: string[] },
     options?: TReadOptions
   ): Promise<Set<string>>;
-  // Users with an org row of their own in each org, whatever its status, ghosts included. An org with none gets no
-  // entry.
+  // Any status, ghosts included. Orgs with nobody get no entry.
   countUserMembersInOrgs(orgIds: string[]): Promise<TOrgUserMemberCount[]>;
   // Users whose own org row in the org is accepted and active.
   countAcceptedUserMembers(orgId: string): Promise<number>;

@@ -22,8 +22,7 @@ type TInstanceUserServiceFactoryDep = {
 
 export type TInstanceUserServiceFactory = ReturnType<typeof instanceUserServiceFactory>;
 
-// User Accounts decides if the delete is allowed. The transaction lives here because it also ends PAM sessions,
-// which is still legacy code.
+// Owns the transaction because ending PAM sessions is still legacy.
 export const instanceUserServiceFactory = ({
   accountDeletionService,
   userDAL,
@@ -34,12 +33,12 @@ export const instanceUserServiceFactory = ({
   eventBusService,
   usageMeteringService
 }: TInstanceUserServiceFactoryDep) => {
-  // User Accounts words its refusal differently for one user and for several.
+  // Keep the target as is: the refusal is worded differently for one user and for several.
   const deleteUsers = async (target: { userId: string } | { userIds: string[] }) => {
     await accountDeletionService.authorizeAdminDeletion(target);
     const userIds = "userId" in target ? [target.userId] : target.userIds;
 
-    // Read before the delete wipes them: these orgs' seat counts change.
+    // Read before the delete wipes them, to sync these orgs' seats after.
     const orgMemberships = await membershipUserDAL.find({
       scope: AccessScope.Organization,
       $in: { actorUserId: userIds }

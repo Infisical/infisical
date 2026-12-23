@@ -20,14 +20,13 @@ export type TServerAdminService = {
   revokeServerAdmin(userId: string): Promise<User>;
   // For instance-wide alerts (an instance relay gone silent).
   listServerAdminEmails(): Promise<string[]>;
-  // Whether an account already has this address as its username or email.
   isAddressTaken(input: { address: string; matchOn: "username" | "email" }): Promise<boolean>;
   within(tx: TTransaction): TServerAdminTransaction;
 };
 
-// For instance setup, which creates the first admin and its org in one transaction.
+// For instance setup, which owns the transaction.
 export type TServerAdminTransaction = {
-  // withKeyPlaceholder adds the empty key row the bootstrap path expects.
+  // withKeyPlaceholder adds the empty key row bootstrap expects.
   createFirstAdmin(input: {
     email: string;
     firstName: string;

@@ -240,8 +240,7 @@ export type TMembershipStore = {
     input: { orgIds: string[]; role: string },
     options?: TReadOptions
   ): Promise<TOrgRoleAssignee[]>;
-  // Users with an org row of their own in each org, whatever its status, ghosts included. An org with none gets no
-  // entry.
+  // Any status, ghosts included. Orgs with nobody get no entry.
   countUserMembersInOrgs(orgIds: string[], options?: TReadOptions): Promise<TOrgUserMemberCount[]>;
   // Users whose own org row in the org is accepted and active.
   countAcceptedUserMembers(orgId: string, options?: TReadOptions): Promise<number>;

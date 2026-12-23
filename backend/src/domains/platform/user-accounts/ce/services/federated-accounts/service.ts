@@ -108,7 +108,7 @@ export type TFederatedAccountService = {
   findAlias(ref: TExternalAccountRef): Promise<UserAlias | null>;
   resolveExternalAccount(input: TResolveExternalAccountInput): Promise<TExternalAccountResolution>;
   signInWithExternalAccount(input: TSignInWithExternalAccountInput): Promise<TExternalSignIn>;
-  // The login methods the user can sign in with, null when the user doesn't exist.
+  // Null when the user doesn't exist.
   findSignInMethods(userId: string, options?: TReadOptions): Promise<LoginMethod[] | null>;
   // Maps provisioning identifiers (a UPN, say) to the users the org's SSO aliases point at. Call it only once an exact
   // username lookup missed, so an alias never shadows a real account. Sub-orgs usually have no IdP of their own, so a
@@ -124,12 +124,11 @@ export type TFederatedAccountService = {
     input: { userIds: string[]; aliasType: UserAliasType },
     options?: TReadOptions
   ): Promise<TLinkedAccount[]>;
-  // For the removal of org members, which holds the transaction.
   within(tx: TTransaction): TFederatedAccountTransaction;
 };
 
 export type TFederatedAccountTransaction = {
-  // Users leaving an org lose the aliases its identity provider signs them in with.
+  // For users leaving an org.
   unlinkFromOrg(input: { userIds: string[]; orgId: string }): Promise<void>;
 };
 

@@ -73,8 +73,7 @@ func TestSelfHostedAdmin_EncryptionStrategy(t *testing.T) {
 	})
 }
 
-// adminOrgMembers maps each member's email to "<role> <status>" for the org with this exact name as the instance
-// admin lists it, or nil when there is no such org.
+// adminOrgMembers maps each member's email to "<role> <status>", or is nil when no org has this exact name.
 func adminOrgMembers(t *testing.T, h *harness.Stack, name string) map[string]string {
 	t.Helper()
 	admin := h.InstanceAdmin(t).API

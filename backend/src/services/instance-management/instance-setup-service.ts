@@ -15,8 +15,7 @@ type TInstanceSetupServiceFactoryDep = {
 
 export type TInstanceSetupServiceFactory = ReturnType<typeof instanceSetupServiceFactory>;
 
-// Org create is still legacy code and has to run in the setup transaction, so this owns the transaction and Instance
-// Management owns the steps around it.
+// Owns the transaction because org create is still legacy. Instance Management owns the steps around it.
 export const instanceSetupServiceFactory = ({
   instanceSetupService,
   orgService,
@@ -39,7 +38,6 @@ export const instanceSetupServiceFactory = ({
     return result;
   };
 
-  // The setup page: the person who set the instance up is signed in.
   const setUpFromConsole = async ({
     plan,
     client
@@ -52,7 +50,6 @@ export const instanceSetupServiceFactory = ({
     return { user, organization, tokens };
   };
 
-  // Automation: gets an admin machine identity and its token instead of a session.
   const bootstrap = async ({ plan }: { plan: InstanceSetupPlan }) => {
     const { user, organization, completion } = await setUp(plan, (setup, organizationId) =>
       setup.completeWithAdminIdentity({ organizationId })

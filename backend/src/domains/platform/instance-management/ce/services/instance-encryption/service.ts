@@ -4,7 +4,7 @@ import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/m
 
 // Callers check the actor is an instance admin.
 export type TInstanceEncryptionService = {
-  // Needs HSM on the instance's plan. KMS Core refuses a strategy that isn't configured or is already in use.
+  // Needs HSM on the plan.
   changeStrategy(strategy: RootKeyEncryptionStrategy): Promise<void>;
 };
 

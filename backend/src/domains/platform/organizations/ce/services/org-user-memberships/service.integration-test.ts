@@ -6,7 +6,7 @@ import { buildOrganizationsModule } from "@app/domains/platform/organizations/ce
 
 const ROLLBACK = new Error("rollback");
 
-// Callers that own the transaction (the admin console, ghost users) write through within(tx). The writes must share their tx.
+// The admin console and ghost users write through within(tx), so writes must share their tx.
 describe("OrgUserMembershipService.within on Postgres", () => {
   const h = setupIntegration();
 

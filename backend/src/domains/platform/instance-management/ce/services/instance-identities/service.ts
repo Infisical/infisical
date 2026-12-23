@@ -4,14 +4,14 @@ import { Identity, TIdentityService } from "@app/domains/platform/machine-identi
 
 export type TInstanceIdentity = { identity: Identity; isInstanceAdmin: boolean };
 
-// Machine identities across every org. Callers check the actor is an instance admin.
+// Callers check the actor is an instance admin.
 export type TInstanceIdentityService = {
   listIdentities(query: {
     offset: number;
     limit: number;
     searchTerm: string;
   }): Promise<{ identities: TInstanceIdentity[]; total: number }>;
-  // Returns the identity. Refuses one that isn't an instance admin.
+  // Refuses an identity that isn't an instance admin.
   revokeInstanceAdminAccess(identityId: string): Promise<Identity>;
 };
 

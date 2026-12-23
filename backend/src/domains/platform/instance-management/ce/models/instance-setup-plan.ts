@@ -1,7 +1,7 @@
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { EmailAddress } from "@app/domains/platform/user-accounts/ce/module";
 
-// The web app and the CLI match on these names.
+// Frozen: the web app and the CLI match on these.
 export enum InstanceSetupErrorName {
   InvalidSetupToken = "SUPER_ADMIN_INVALID_SETUP_TOKEN",
   AlreadySetUp = "SUPER_ADMIN_INSTANCE_ALREADY_SET_UP"
@@ -21,7 +21,7 @@ type TSetupEntry = {
 
 const CONSOLE: TSetupEntry = {
   signupMethod: "admin_init",
-  // Only a person picking a password on the setup page gets the breach check.
+  // Only a person picking a password gets the breach check.
   checksBreachedPassword: true,
   duplicateMatch: "username",
   needsKeyPlaceholder: false,
@@ -38,7 +38,6 @@ const BOOTSTRAP: TSetupEntry = {
   duplicateAccountName: "Instance initialization"
 };
 
-// The first admin and org of an instance. The setup page and `infisical bootstrap` differ only by their entry above.
 export class InstanceSetupPlan {
   private constructor(
     private readonly entry: TSetupEntry,
@@ -65,7 +64,7 @@ export class InstanceSetupPlan {
     firstName: string;
     lastName?: string;
     organizationName?: string;
-    // INITIAL_ORGANIZATION_NAME, the fallback when no name is given.
+    // INITIAL_ORGANIZATION_NAME.
     defaultOrganizationName?: string;
     setupToken?: string;
   }): InstanceSetupPlan {
@@ -80,7 +79,6 @@ export class InstanceSetupPlan {
     );
   }
 
-  // Bootstrap: automation gets an admin machine identity and its token.
   static forBootstrap({
     email,
     password,

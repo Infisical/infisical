@@ -32,7 +32,7 @@ class FakeDnsClient implements TDnsClient {
   }
 }
 
-// sso is the org's plan, instanceSso the instance's own, which only the instance admin's assign reads.
+// sso is the org's plan. instanceSso is the instance's, only read when an instance admin assigns a domain.
 const arrange = async ({
   role = OrgMembershipRole.Admin,
   sso = true,

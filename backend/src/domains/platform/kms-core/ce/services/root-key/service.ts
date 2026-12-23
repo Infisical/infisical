@@ -62,7 +62,7 @@ export type TKmsRootKeyService = {
   decryptWithRootKey(): (cipherText: Buffer) => Buffer<ArrayBuffer>;
   getCookieSigningKey(): string;
   listEncryptionStrategies(): Promise<{ strategies: TEncryptionStrategyOption[] }>;
-  // Refuses a strategy the environment doesn't offer or that is already in use.
+  // Refuses a strategy that isn't offered or is already in use.
   updateEncryptionStrategy(strategy: RootKeyEncryptionStrategy): Promise<void>;
   getRootKey(): Promise<TRootKeyStatus>;
   listRotations(page: { offset: number; limit: number }): Promise<{

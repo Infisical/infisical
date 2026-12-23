@@ -3,7 +3,7 @@ import type { TDomainCronTrigger } from "@app/domains/lib/jobs";
 
 // Callers check the actor is an instance admin.
 export type TScheduledJobService = {
-  // Refuses unless ALLOW_CRON_JOB_TRIGGER is set.
+  // Needs ALLOW_CRON_JOB_TRIGGER.
   runNow(jobName: string): Promise<void>;
 };
 

@@ -2,7 +2,7 @@ import { RuleViolationError } from "@app/domains/lib/errors";
 import { EmailAddress } from "@app/domains/platform/user-accounts/ce/module";
 import { isDisposableEmail } from "@app/lib/validator";
 
-// The admins an instance admin invites to a new org. Each address is invited once, however it was typed.
+// Each address is invited once, however it was typed.
 export class AdminOrganizationInvite {
   private constructor(readonly emails: readonly string[]) {}
 

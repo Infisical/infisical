@@ -14,8 +14,7 @@ import { TInstanceSettingsService } from "../services/instance-settings/service"
 import type { TInstanceAdminIdentity } from "../services/instance-setup/service";
 import { TScheduledJobService } from "../services/scheduled-jobs/service";
 
-// Email domains across every org, with no org permission or org plan check. Organizations EE implements it. It's
-// passed in at mount, since ce/ never imports ee/.
+// Organizations EE implements this. It's passed in at mount because ce/ can't import ee/.
 export type TInstanceEmailDomains = {
   listEmailDomainsAsInstanceAdmin(query: { offset: number; limit: number; searchTerm?: string }): Promise<{
     emailDomains: (TEmailDomains & { orgName: string | null })[];
@@ -25,23 +24,21 @@ export type TInstanceEmailDomains = {
   deleteEmailDomainAsInstanceAdmin(emailDomainId: string): Promise<TEmailDomains>;
 };
 
-// Resends a pending invite as an instance admin. Org Management implements it, passed in at mount.
+// Org Management implements this.
 export type TInstanceInvitationResends = {
   resendInvitationAsServerAdmin(input: {
     orgId: string;
     membershipId: string;
-    // Unset when a machine identity resends.
     adminUserId?: string;
   }): Promise<Omit<TMembershipRecord, "roles"> & { orgId: string; role: string }>;
 };
 
-// The signed usage report of an offline instance. Legacy code still builds it.
+// Still legacy code.
 export type TOfflineUsageReports = {
   generateUsageReportCSV(): Promise<{ csvContent: string; signature: string; filename: string }>;
 };
 
-// The flows below still hold a transaction around legacy code (see "Legacy orchestrators" in ../../AGENTS.md), so
-// legacy services implement them and they're passed in at mount.
+// Legacy services implement the flows below, see "Legacy orchestrators" in ../../AGENTS.md.
 export type TInstanceSetupFlow = {
   setUpFromConsole(input: {
     plan: InstanceSetupPlan;
@@ -56,11 +53,10 @@ export type TInstanceOrganizationFlows = {
   createOrganization(input: {
     name: string;
     inviteAdminEmails: string[];
-    // Unset when a machine identity creates the org.
     inviterUserId?: string;
   }): Promise<TOrganizations>;
   deleteOrganization(orgId: string): Promise<TOrganizations>;
-  // removedByUserId is the acting admin when it's a user, so they can't remove themselves.
+  // removedByUserId is there so admins can't remove themselves. Unset for a machine identity.
   removeMember(input: {
     organizationId: string;
     membershipId: string;
@@ -72,7 +68,7 @@ export type TInstanceUserDeletion = {
   deleteUsers(target: { userId: string } | { userIds: string[] }): Promise<User[]>;
 };
 
-// Product analytics for a finished setup. Only the first event is awaited.
+// Only waits for the first event.
 export type TInstanceSetupTelemetry = {
   recordSetup(input: {
     signupMethod: InstanceSetupPlan["signupMethod"];
@@ -81,7 +77,6 @@ export type TInstanceSetupTelemetry = {
   }): Promise<void>;
 };
 
-// Passed in at mount. Routes never read from server.services.
 export type TInstanceSettingsRouterDeps = {
   instanceSettingsService: TInstanceSettingsService;
   instanceConfigService: TInstanceConfigService;
@@ -114,7 +109,7 @@ export type TInstanceSetupRouterDeps = {
   instanceSetup: TInstanceSetupFlow;
   setupTelemetry: TInstanceSetupTelemetry;
   config: {
-    // HTTPS_ENABLED: the refresh token cookie is sent over HTTPS only.
+    // HTTPS_ENABLED.
     secureCookies: boolean;
     // INITIAL_ORGANIZATION_NAME.
     defaultOrganizationName?: string;

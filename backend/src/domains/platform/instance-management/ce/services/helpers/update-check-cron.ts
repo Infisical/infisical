@@ -3,7 +3,7 @@ import { CronJobName } from "@app/lib/cron/cron-job";
 
 import { TUpdateCheckService } from "../update-check/service";
 
-// The cron name and schedule are frozen: the previous release registers the same job.
+// Frozen name and schedule: the previous release registers the same job.
 export const registerUpdateCheckCron = (cron: TDomainCron, updateCheckService: TUpdateCheckService): void => {
   cron.register({
     name: CronJobName.InstanceUpdateCheck,

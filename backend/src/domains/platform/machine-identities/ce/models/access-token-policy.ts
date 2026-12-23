@@ -52,7 +52,7 @@ export class AccessTokenPolicy {
     return AccessTokenPolicy.restore(record);
   }
 
-  // Never expires, no use limit, any IP. For the instance admin identity.
+  // For the instance admin identity.
   static nonExpiring(): AccessTokenPolicy {
     return new AccessTokenPolicy(
       0,

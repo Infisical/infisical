@@ -15,7 +15,7 @@ export type TRootKeyWrapping = {
   unwrap(encryptedRootKey: Buffer): Promise<RootKey>;
   // What a boot on this strategy needs before it reads anything.
   assertCanBoot(): void;
-  // Refuses a switch to this offered strategy that this instance cannot serve.
+  // Throws if this instance can't serve the strategy, even though it's offered.
   assertSwitchTarget(): void;
 };
 

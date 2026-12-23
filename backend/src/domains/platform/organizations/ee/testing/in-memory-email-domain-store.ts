@@ -31,7 +31,7 @@ export class InMemoryEmailDomainStore implements TEmailDomainStore {
     return this.all().filter((row) => row.domain === domain);
   }
 
-  // The org names `pageWithOrgNames` joins in; a test names the orgs it uses.
+  // Org names for `pageWithOrgNames`, set by the test.
   readonly orgNames = new Map<string, string>();
 
   async pageWithOrgNames({ offset, limit, searchTerm }: TEmailDomainPageQuery) {

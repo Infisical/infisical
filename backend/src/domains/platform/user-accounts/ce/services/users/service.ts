@@ -21,7 +21,7 @@ export type TUserService = {
   findUser(userId: string, options?: TReadOptions): Promise<User | null>;
   // Missing and ghost users are left out.
   listUsersByIds(userIds: string[], options?: TReadOptions): Promise<User[]>;
-  // Which of these users are ghosts, the accounts that hold project key material and belong to nobody.
+  // Ghosts hold project key material and don't belong to a real person.
   findGhostUserIds(userIds: string[], options?: TReadOptions): Promise<string[]>;
   // Case sensitive, as usernames are stored. Null when nobody holds it.
   findUserByUsername(username: string, options?: TReadOptions): Promise<User | null>;

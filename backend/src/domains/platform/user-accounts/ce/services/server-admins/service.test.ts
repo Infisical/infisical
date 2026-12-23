@@ -22,7 +22,7 @@ describe("ServerAdminService.listUsers", () => {
     const { serverAdminService, userStore } = arrange();
     userStore.add({ username: "ada@example.com", email: "ada@example.com" });
     userStore.add({ username: "adam@example.com", email: "adam@example.com" });
-    // Named, since the default last name is a random id that can contain "ada".
+    // The default last name is a random id that can contain "ada".
     userStore.add({ username: "grace@example.com", email: "grace@example.com", lastName: "Hopper" });
 
     // Action

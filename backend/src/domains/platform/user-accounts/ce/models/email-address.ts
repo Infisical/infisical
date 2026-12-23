@@ -17,7 +17,7 @@ export class EmailAddress {
     return new EmailAddress(address);
   }
 
-  // The addresses parse would refuse, as given, for a caller that names them all in one refusal.
+  // The addresses parse would refuse, so a caller can name them all at once.
   static findMalformed(emails: readonly string[]): string[] {
     return emails.filter((email) => EmailAddress.findProblem(EmailAddress.normalize(email)) !== null);
   }

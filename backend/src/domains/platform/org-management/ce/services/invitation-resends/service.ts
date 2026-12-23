@@ -31,7 +31,7 @@ export type TInvitationResendService = {
   resendInvitationAsServerAdmin(input: {
     orgId: string;
     membershipId: string;
-    // Unset when a machine identity resends: the mail then names no inviter.
+    // Unset for a machine identity: the mail then names no inviter.
     adminUserId?: string;
   }): Promise<TResentMembership>;
 };

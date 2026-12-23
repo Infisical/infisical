@@ -32,7 +32,7 @@ export const registerInstanceOperationsRouter = async (
     handler: async () => usageReports.generateUsageReportCSV()
   });
 
-  // Lets blackbox tests run a scheduled job without waiting for its schedule.
+  // For blackbox tests, so they don't have to wait for the schedule.
   server.route({
     method: "POST",
     url: "/cron-jobs/:jobName/trigger",

@@ -47,7 +47,7 @@ export class LoginPolicy {
     return !this.enabledLoginMethods || this.enabledLoginMethods.includes(method);
   }
 
-  // Refuses a policy that would lock out an admin who signs in with `held`.
+  // Stops an admin who signs in with `held` from locking themselves out.
   assertKeepsAccess(held: readonly LoginMethod[]): void {
     if (!held.some((method) => this.allows(method))) {
       throw new RuleViolationError({

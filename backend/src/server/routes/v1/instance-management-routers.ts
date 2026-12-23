@@ -15,8 +15,7 @@ import { getConfig } from "@app/lib/config/env";
 import { domainTelemetryRecorder } from "@app/server/lib/telemetry";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
-// The admin console, under /api/v1/admin. Legacy services are read per call: routes register before they exist when
-// the OpenAPI spec is generated.
+// Reads legacy services per call: they don't exist yet when the OpenAPI spec is generated.
 export const registerInstanceManagementRouters = async (server: FastifyZodProvider, domains: TDomains) => {
   const { instanceManagement } = domains;
   const appCfg = getConfig();

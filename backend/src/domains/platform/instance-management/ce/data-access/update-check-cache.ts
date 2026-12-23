@@ -4,10 +4,10 @@ import type { TDomainKeyStore } from "@app/domains/lib/key-store";
 
 import { TCliRelease, TUpdateCheckCache } from "../services/dependencies";
 
-// Frozen: older pods read and write these same keys during a rolling deploy.
+// Frozen: older pods use these keys during a rolling deploy.
 const LATEST_VERSION_KEY = "update-check-latest-version";
 const CLI_RELEASES_KEY = "update-check-cli-releases";
-// Both outlive several missed daily checks.
+// Long enough to survive a few missed daily checks.
 const LATEST_VERSION_TTL_SECONDS = 14 * 24 * 60 * 60;
 const CLI_RELEASES_TTL_SECONDS = 7 * 24 * 60 * 60;
 

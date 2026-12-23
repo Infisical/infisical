@@ -5,16 +5,15 @@ import { InstanceSetupErrorName } from "./instance-setup-plan";
 
 const sha256 = (value: string) => crypto.nativeCrypto.createHash("sha256").update(value).digest();
 
-// INSTANCE_SETUP_TOKEN: stops whoever reaches a fresh instance first from claiming it.
+// INSTANCE_SETUP_TOKEN: stops a stranger from claiming a fresh instance first.
 export class SetupToken {
   private constructor(private readonly expected: string | undefined) {}
 
-  // No configured token means setup is open.
   static of(configured: string | undefined): SetupToken {
     return new SetupToken(configured || undefined);
   }
 
-  // Hashes both sides so the constant-time compare can't leak the token's length.
+  // Hash both sides so the compare can't leak the token's length.
   assertMatches(provided: string | undefined): void {
     if (!this.expected) return;
     const matches =

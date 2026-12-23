@@ -22,8 +22,7 @@ type TInstanceOrganizationServiceFactoryDep = {
 
 export type TInstanceOrganizationServiceFactory = ReturnType<typeof instanceOrganizationServiceFactory>;
 
-// Admin console org flows that still run on legacy code: org create bootstraps products, and member removal revokes
-// project access. Instance Management owns the create's rules.
+// Still legacy: org create bootstraps products, and member removal revokes project access.
 export const instanceOrganizationServiceFactory = ({
   instanceOrganizationService,
   orgService,

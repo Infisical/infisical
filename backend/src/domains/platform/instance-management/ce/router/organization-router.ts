@@ -11,7 +11,7 @@ import { verifyInstanceAdmin } from "@app/server/plugins/auth/superAdmin";
 
 import { TInstanceOrganizationRouterDeps } from "./types";
 
-// A machine identity can be an instance admin too, and has no user id.
+// Machine identity admins have no user id.
 const findUserId = ({ type, id }: TPrincipal) => (type === ActorType.USER ? id : undefined);
 
 const toMembershipResponse = <T extends { status?: string | null }>(membership: T) => ({
@@ -19,7 +19,7 @@ const toMembershipResponse = <T extends { status?: string | null }>(membership: 
   status: membership.status || OrgMembershipStatus.Accepted
 });
 
-// Mounted at /api/v1/admin. Create, delete and remove member still run legacy flows, through organizationFlows.
+// Mounted at /api/v1/admin. organizationFlows still runs legacy code.
 export const registerInstanceOrganizationRouter = async (
   server: FastifyZodProvider,
   { instanceOrganizationService, invitationResends, organizationFlows, telemetry }: TInstanceOrganizationRouterDeps
