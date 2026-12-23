@@ -1060,6 +1060,53 @@ describe("the job's scan state belongs to the run named in lastScanJobId", () =>
       ]);
     });
 
+    describe("replaced by a newer run within hours, because its worker died and the queue restarted it", () => {
+      const replaced = async () => {
+        const { w, id: older } = await running(3);
+        await w.db
+          .table(TableName.PkiDiscoveryScanHistory)
+          .where({ id: older })
+          .update({ createdAt: hoursAgo(3) } as never);
+        const newer = await w.start(hoursAgo(2));
+        const page = async (offset: number) => {
+          const { scans } = await w.service.getScanHistory({
+            discoveryId: "job-1",
+            actor: w.actor,
+            offset,
+            limit: 1
+          } as Parameters<typeof w.service.getScanHistory>[0]);
+          return scans;
+        };
+        return { w, older, newer, page };
+      };
+
+      test("is failed as soon as the newer one starts, on its own history page too", async () => {
+        const { w, older, newer, page } = await replaced();
+
+        const { job, latest } = await read(w);
+
+        expect(job).toMatchObject({ lastScanStatus: Running, scanInFlight: true });
+        expect(latest).toMatchObject({ id: newer, status: Running });
+        expect(await page(0)).toMatchObject([{ id: newer, status: Running }]);
+        expect(await page(1)).toMatchObject([{ id: older, ...LOST, completedAt: null }]);
+      });
+
+      test("stays failed after the newer one completes", async () => {
+        const { w, older, newer, page } = await replaced();
+        await finishScanRun({ ...run, discoveryId: "job-1", scanHistoryId: newer }, w.scanDeps);
+
+        expect((await read(w)).job.lastScanStatus).toBe(Completed);
+        expect(await page(1)).toMatchObject([{ id: older, ...LOST }]);
+      });
+
+      test("shows its real result if it finishes after all", async () => {
+        const { w, older, page } = await replaced();
+        await finishScanRun({ ...run, discoveryId: "job-1", scanHistoryId: older }, w.scanDeps);
+
+        expect(await page(1)).toMatchObject([{ id: older, status: Completed, errorMessage: null }]);
+      });
+    });
+
     test("shows its real result if it finishes after all", async () => {
       const { w, id } = await running(21);
       await finishScanRun({ ...run, discoveryId: "job-1", scanHistoryId: id }, w.scanDeps);

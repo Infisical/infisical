@@ -154,13 +154,16 @@ export const settleJobScan = <T extends TScanState & Pick<TPkiDiscoveryConfigs, 
   return { ...job, lastScanStatus: status, lastScanMessage: message };
 };
 
-// The run its job names has the job's age, so the two never disagree about whether the scan was lost.
-export const settleScanRun = <T extends Pick<TPkiDiscoveryScanHistory, "id" | "status" | "startedAt" | "errorMessage">>(
-  run: T,
+// The run its job names has the job's age, so the two never disagree about whether the scan was lost. A run a newer one
+// replaced is lost whatever its age. Only read that way: if its worker is still alive, its real result replaces this.
+export const settleScanRun = <
+  T extends Pick<TPkiDiscoveryScanHistory, "id" | "status" | "startedAt" | "errorMessage"> & { hasNewerRun: boolean }
+>(
+  { hasNewerRun, ...run }: T,
   job: TScanState & Pick<TPkiDiscoveryConfigs, "lastScanJobId">
 ) => {
   const isJobsRun = job.lastScanStatus === PkiDiscoveryScanStatus.Running && job.lastScanJobId === run.id;
-  const inFlight = isJobsRun ? isScanInFlight(job) : run.startedAt > lostScanCutoff();
+  const inFlight = !hasNewerRun && (isJobsRun ? isScanInFlight(job) : run.startedAt > lostScanCutoff());
   const { status, message } = settleScan({ status: run.status, message: run.errorMessage }, inFlight);
   return { ...run, status: status ?? run.status, errorMessage: message };
 };

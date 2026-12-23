@@ -45,7 +45,9 @@ Invariants for `pki-discovery-*` and `pki-installation-*` that the code doesn't 
 - An ACM scan starts no new reads after 16 hours (`ACM_READ_TIME_LIMIT_MS`), which leaves it time to write before the
   20-hour limit (`LONGEST_SCAN_MS`) calls it lost. Change one only with the other.
 - Never return a job or a run with its raw status: pass a job through `$toJobResponse` and a run through `settleScanRun`,
-  which report a lost scan as `failed`, or the two disagree about one scan.
+  which report a lost scan as `failed`, or the two disagree about one scan. `settleScanRun` also reports an unfinished run
+  as lost once the job has a newer one (`hasNewerRun`, which the history DAL reads with the row), since the queue restarts
+  a scan whose worker died as a new run. Never write that to the row: the old worker can still save its real result.
 - `runDiscoveryScan` (`pki-discovery-queue.ts`) owns a queued scan from its claim to its recorded outcome. Put anything new
   that can throw inside its `try`, and let an executor throw a `BadRequestError` a user can read rather than record a
   failure itself. It makes the run's ID before the run starts, so `failScanRun` finds a run whose start committed but whose

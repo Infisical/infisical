@@ -178,6 +178,24 @@ describe("Certificate discovery jobs", async () => {
     expect(scans).toEqual([latest]);
   });
 
+  test("a run a newer one replaced is failed in the history, on whichever page it is", async () => {
+    const id = await createJob();
+    const older = await createRun(id, { status: PkiDiscoveryScanStatus.Running, startedAt: hoursAgo(3) });
+    const newer = await createRun(id, { status: PkiDiscoveryScanStatus.Running, startedAt: hoursAgo(2) });
+    await testDb(TableName.PkiDiscoveryConfig)
+      .where({ id })
+      .update({
+        lastScanStatus: PkiDiscoveryScanStatus.Running,
+        lastScanJobId: newer,
+        lastScanQueuedAt: hoursAgo(2)
+      });
+    const page = async (offset: number) =>
+      (await call("GET", `/${id}/scans?limit=1&offset=${offset}`)).json<{ scans: unknown[] }>().scans;
+
+    expect(await page(0)).toMatchObject([{ id: newer, status: "running" }]);
+    expect(await page(1)).toMatchObject([{ id: older, status: "failed", errorMessage: LOST, completedAt: null }]);
+  });
+
   test.each([
     ["a full scan", PkiDiscoveryScanStatus.Completed, 0, true],
     ["a scan that couldn't read one region", PkiDiscoveryScanStatus.Completed, 1, false],
