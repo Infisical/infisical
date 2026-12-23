@@ -123,6 +123,34 @@ describe("getInfraApplyResults", () => {
     expect(result?.["terraform_data.keep"]).toBe(InfraApplyStatus.Unknown);
   });
 
+  test("should not read an error block a provisioner's command printed as the apply's", () => {
+    // Action
+    const result = statuses(
+      InfraRunStatus.Applied,
+      "terraform_data.bad (local-exec): ╷\nterraform_data.bad (local-exec): │ Error: boom\nterraform_data.bad (local-exec): │   with terraform_data.ok,\nterraform_data.bad (local-exec): ╵\nterraform_data.bad: Creation complete after 0s"
+    );
+
+    // Assert
+    expect(result?.["terraform_data.ok"]).toBe(InfraApplyStatus.Applied);
+    expect(result?.["terraform_data.bad"]).toBe(InfraApplyStatus.Applied);
+  });
+
+  test("should read progress written between the lines of an error block", () => {
+    // Action
+    const results = getInfraApplyResults({
+      status: InfraRunStatus.Errored,
+      applyLog:
+        "STDERR tf: ╷\nSTDERR tf: │ Error: creating Instance (i-1): boom\nSTDOUT tf: terraform_data.ok: Creation complete after 0s\nSTDERR tf: │   with terraform_data.bad,\nSTDERR tf: ╵",
+      resourceChanges
+    });
+
+    // Assert
+    expect(results?.get("terraform_data.ok")?.status).toBe(InfraApplyStatus.Applied);
+    expect(results?.get("terraform_data.bad")?.error).toBe(
+      "Error: creating Instance (i-1): boom\n  with terraform_data.bad,"
+    );
+  });
+
   test("should need both halves of a replacement", () => {
     // Action
     const result = statuses(

@@ -46,32 +46,36 @@ const readApplyLog = (log: string, addresses: Set<string>) => {
   stripAnsi(log)
     .split("\n")
     .forEach((line) => {
-      // A wrapper such as Terragrunt puts its own prefix before each line the engine prints.
-      if (!block) {
-        if (line.trimEnd().endsWith("╷")) block = [];
-        else {
-          const progress = PROGRESS.exec(line);
-          if (progress && !PROVISIONER_OUTPUT.test(progress[1].replace(QUOTED, ""))) {
-            const address = knownAddress(progress[1], addresses);
-            const seen = steps.get(address) ?? new Set<string>();
-            seen.add(progress[2]);
-            steps.set(address, seen);
-          }
+      // A wrapper such as Terragrunt puts its own prefix before each line the engine prints. What a provisioner's
+      // command printed is not the engine's, even where it looks like its progress or its error block.
+      const isEngines = (prefix: string) =>
+        !PROVISIONER_OUTPUT.test(`${prefix.replace(QUOTED, "")} `);
+      const edge = block ? line.indexOf("│") : -1;
+      if (block && edge >= 0) {
+        if (isEngines(line.slice(0, edge))) block.push(line.slice(edge + 1).replace(/^ /, ""));
+        return;
+      }
+      const end = line.trimEnd();
+      if (end.endsWith("╷") || end.endsWith("╵")) {
+        if (!isEngines(end.slice(0, -1))) return;
+        if (end.endsWith("╷")) block = [];
+        else if (block) {
+          const address = block.map((entry) => ERROR_ADDRESS.exec(entry)?.[1]).find(Boolean);
+          const text = block.join("\n").trim();
+          if (address && text.startsWith("Error:"))
+            errors.set(address, [...(errors.get(address) ?? []), text]);
+          block = null;
         }
         return;
       }
-      const edge = line.indexOf("│");
-      if (edge >= 0) {
-        block.push(line.slice(edge + 1).replace(/^ /, ""));
-        return;
-      }
-      if (line.trimEnd().endsWith("╵")) {
-        const address = block.map((entry) => ERROR_ADDRESS.exec(entry)?.[1]).find(Boolean);
-        const text = block.join("\n").trim();
-        if (address && text.startsWith("Error:"))
-          errors.set(address, [...(errors.get(address) ?? []), text]);
-        block = null;
-      } else block.push(line);
+      // Progress can land between the lines of an error block when the two are written to different streams.
+      const progress = PROGRESS.exec(line);
+      if (progress && isEngines(progress[1])) {
+        const address = knownAddress(progress[1], addresses);
+        const seen = steps.get(address) ?? new Set<string>();
+        seen.add(progress[2]);
+        steps.set(address, seen);
+      } else if (block && !progress) block.push(line);
     });
   return { steps, errors };
 };
