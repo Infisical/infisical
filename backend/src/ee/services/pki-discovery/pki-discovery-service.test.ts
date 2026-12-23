@@ -715,12 +715,16 @@ describe("the job list and job page while the replica is behind the primary", ()
     ...fields
   });
   type TRun = { id: string; status: string; startedAt: Date };
-  type TNode = { jobs?: ReturnType<typeof job>[]; connections?: string[]; runs?: TRun[] };
+  type TNode = { jobs?: ReturnType<typeof job>[]; connections?: string[]; runs?: TRun[]; gatewayName?: string };
 
   // A read with no handle goes to the replica; the primary handle and a transaction read the primary.
   const databases = (primary: TNode, replica: TNode, listed: (id: string) => boolean = () => true) => {
     const at = (node?: unknown) => (node ? primary : replica);
     const jobsAt = (node?: unknown) => at(node).jobs ?? [];
+    const namedGateway = (options?: TReadOptions) => {
+      const { gatewayName } = at(options?.readFrom === ReadFrom.Primary);
+      return gatewayName ? { name: gatewayName } : null;
+    };
     const findJob = async (id: string, node?: unknown) => jobsAt(node).find((row) => row.id === id);
     const findInFlightScans = vi.fn(async (_projectId: string, node: unknown) =>
       jobsAt(node).filter(({ lastScanStatus }) => lastScanStatus === Pending || lastScanStatus === Running)
@@ -778,6 +782,10 @@ describe("the job list and job page while the replica is behind the primary", ()
           (at(options?.readFrom === ReadFrom.Primary).connections ?? [])
             .filter((id) => ids.includes(id))
             .map((id) => ({ id, name: `name-${id}`, app: "aws", orgId: "org-1" }))
+      },
+      gatewayReadService: {
+        findGatewayById: async (_input: unknown, options?: TReadOptions) => namedGateway(options),
+        findPoolById: async (_input: unknown, options?: TReadOptions) => namedGateway(options)
       },
       hasQueuedScan: async () => true
     } as unknown as Parameters<typeof pkiDiscoveryServiceFactory>[0]);
@@ -940,6 +948,16 @@ describe("the job list and job page while the replica is behind the primary", ()
     const { save } = databases(node(), node());
 
     expect((await save({ description: "mine" })).connections).toEqual([connection(CONNECTION_A)]);
+  });
+
+  test.each([
+    ["gateway", { gatewayId: "gateway-1" }, "gatewayName"],
+    ["gateway pool", { gatewayPoolId: "pool-1" }, "gatewayPoolName"]
+  ])("the job page shows the name of a %s the replica doesn't have yet", async (_case, attached, field) => {
+    const jobs = [job("job-1", attached)];
+    const { get } = databases({ jobs, gatewayName: "edge" }, { jobs });
+
+    expect(await get("job-1")).toMatchObject({ [field]: "edge" });
   });
 
   test("a finished scan's run is in the history the page refetches once", async () => {

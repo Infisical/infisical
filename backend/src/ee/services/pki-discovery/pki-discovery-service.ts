@@ -763,12 +763,18 @@ export const pkiDiscoveryServiceFactory = ({
     let gatewayName: string | null = null;
     let gatewayPoolName: string | null = null;
     if (discovery.gatewayId) {
-      const gateway = await gatewayReadService.findGatewayById({ gatewayId: discovery.gatewayId });
+      const gateway = await gatewayReadService.findGatewayById(
+        { gatewayId: discovery.gatewayId },
+        { readFrom: ReadFrom.Primary }
+      );
       if (gateway) {
         gatewayName = gateway.name;
       }
     } else if (discovery.gatewayPoolId) {
-      const pool = await gatewayReadService.findPoolById({ poolId: discovery.gatewayPoolId });
+      const pool = await gatewayReadService.findPoolById(
+        { poolId: discovery.gatewayPoolId },
+        { readFrom: ReadFrom.Primary }
+      );
       if (pool) {
         gatewayPoolName = pool.name;
       }

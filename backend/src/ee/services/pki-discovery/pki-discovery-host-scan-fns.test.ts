@@ -519,6 +519,21 @@ describe("upsertInstallationWithLinks", () => {
     expect(result.upsertCertLink).toHaveBeenCalledTimes(2);
     expect(result.deleteLinksNotIn).toHaveBeenCalledWith("installation-1", ["leaf", "standalone-ca"], result.tx);
   });
+
+  test("commits lastCheckedAt together with the links, so rescan-state never says done before they can be read", async () => {
+    const result = await writeOver({ storedLastSeenAt: older, replaceCertificateLinks: false, linksAccumulate: true });
+
+    const [, , update, tx] = result.updateUnlessSeenAfter.mock.calls[0] as [
+      string,
+      Date,
+      { metadata: { lastCheckedAt?: string } },
+      unknown
+    ];
+    expect(update.metadata.lastCheckedAt).toEqual(expect.any(String));
+    expect(tx).toBe(result.tx);
+    expect(result.upsertCertLink.mock.calls.map((call: unknown[]) => call[3])).toEqual([result.tx, result.tx]);
+    expect(result.upsertLink).toHaveBeenCalledWith("job-1", "installation-1", scanTime, result.tx);
+  });
 });
 
 test("importCertificateChain tries a certificate again after a save that failed, and links it once it saves", async () => {

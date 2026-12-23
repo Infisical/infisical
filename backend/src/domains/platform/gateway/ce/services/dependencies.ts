@@ -21,12 +21,12 @@ export type TGatewayPoolMemberFilter = (gateway: TGatewayRecord) => boolean;
 // Internal reads for other domains and legacy services. No permission check: the caller already holds the binding.
 export type TGatewayReadService = {
   // Null when missing, or when orgId is given and the gateway belongs to another org.
-  findGatewayById(input: { gatewayId: string; orgId?: string }): Promise<TGatewayRecord | null>;
+  findGatewayById(input: { gatewayId: string; orgId?: string }, options?: TReadOptions): Promise<TGatewayRecord | null>;
   // Only the org's gateways among ids; unknown ids are dropped.
   listGatewaysByIds(input: { orgId: string; gatewayIds: string[] }): Promise<TGatewayRecord[]>;
   // Legacy getGatewayById: throws EntityNotFoundError `Gateway ${gatewayId} not found`. No org scope.
   getGatewayById(gatewayId: string): Promise<TGatewayWithOrgName>;
-  findPoolById(input: { poolId: string; orgId?: string }): Promise<TGatewayPoolRecord | null>;
+  findPoolById(input: { poolId: string; orgId?: string }, options?: TReadOptions): Promise<TGatewayPoolRecord | null>;
   // A legacy gateway is bound to the machine identity it signs in as.
   findGatewayByIdentity(input: { identityId: string; orgId: string }): Promise<TGatewayRecord | null>;
   listPoolIdsForGateway(gatewayId: string, options?: TReadOptions): Promise<string[]>;

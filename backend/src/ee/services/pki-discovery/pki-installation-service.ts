@@ -1,4 +1,5 @@
 import { ProjectType } from "@app/db/schemas";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import {
@@ -73,9 +74,8 @@ export const pkiInstallationServiceFactory = ({
       subject: ProjectPermissionSub.PkiCertificateInstallations
     });
 
-    // A job's page stops refetching this list once the primary says its scan finished, so it can't come from a replica
-    // that is behind. The other lists don't follow one scan.
-    const tx = discoveryId ? pkiCertificateInstallationDAL.primaryNode() : undefined;
+    // Pages read this once when scan-state or rescan-state changes, so a replica that is behind would leave them stale.
+    const tx = pkiCertificateInstallationDAL.primaryNode();
     const installations = await pkiCertificateInstallationDAL.findByProjectId(projectId, {
       offset,
       limit,
@@ -114,7 +114,9 @@ export const pkiInstallationServiceFactory = ({
     });
 
     const { connectionId } = (installation.locationDetails as TPkiInstallationLocationDetails | null) ?? {};
-    const connection = connectionId ? await connectionAccessService.findById(connectionId) : undefined;
+    const connection = connectionId
+      ? await connectionAccessService.findById(connectionId, { readFrom: ReadFrom.Primary })
+      : undefined;
 
     return {
       ...sanitizePkiInstallation(installation),
