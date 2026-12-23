@@ -1,70 +1,20 @@
-import {
-  isArrayLiteralExpression,
-  isArrowFunction,
-  isAsExpression,
-  isAwaitExpression,
-  isBinaryExpression,
-  isBindingElement,
-  isBlock,
-  isCallExpression,
-  isComputedPropertyName,
-  isConditionalExpression,
-  isElementAccessExpression,
-  isEnumMember,
-  isFunctionDeclaration,
-  isFunctionExpression,
-  isIdentifier,
-  isMethodDeclaration,
-  isNonNullExpression,
-  isNoSubstitutionTemplateLiteral,
-  isNumericLiteral,
-  isObjectLiteralExpression,
-  isOmittedExpression,
-  isParameterDeclaration,
-  isParenthesizedExpression,
-  isPropertyAccessExpression,
-  isPropertyAssignment,
-  isReturnStatement,
-  isSatisfiesExpression,
-  isShorthandPropertyAssignment,
-  isSpreadAssignment,
-  isSpreadElement,
-  isStringLiteral,
-  isTemplateExpression,
-  isVariableDeclaration,
-  SyntaxKind
-} from "typescript/unstable/ast";
-import type {
-  ArrowFunction,
-  BindingElement,
-  BindingPattern,
-  Block,
-  CallExpression,
-  Expression,
-  FunctionDeclaration,
-  FunctionExpression,
-  Identifier,
-  MethodDeclaration,
-  Node,
-  ObjectLiteralExpression,
-  ParameterDeclaration,
-  PropertyName
-} from "typescript/unstable/ast";
+import * as ts from "typescript/unstable/ast";
 import { SymbolFlags } from "typescript/unstable/sync";
 import type { Project, Symbol as TsSymbol, Type } from "typescript/unstable/sync";
 
 export type FunctionNode =
-  | ArrowFunction
-  | FunctionExpression
-  | FunctionDeclaration
-  | MethodDeclaration;
+  | ts.ArrowFunction
+  | ts.FunctionExpression
+  | ts.FunctionDeclaration
+  | ts.MethodDeclaration;
 
 /** A part of a string that is only known when the code runs, with its possible values when its type lists them. */
 export type Hole = { hole: string; options?: readonly string[] };
 export type Parts = readonly (string | Hole)[];
 
-export type Env = ReadonlyMap<Node, readonly Value[]>;
-type Lazy = { node: Node; env: Env } | { values: readonly Value[]; node: Node };
+export type Env = ReadonlyMap<ts.Node, readonly Value[]>;
+/** A property's value, evaluated when something reads it. */
+export type Lazy = { node: ts.Node; env: Env } | { values: readonly Value[]; node: ts.Node };
 
 export type ObjectValue = { kind: "object"; props: ReadonlyMap<string, readonly Lazy[]> };
 export type FunctionValue = { kind: "function"; node: FunctionNode; env: Env };
@@ -79,8 +29,8 @@ export type Value =
   /** A Fastify server, with the prefix its routes are registered under. */
   | { kind: "server"; prefix: Parts }
   /** Chosen by whoever calls the function under analysis. */
-  | { kind: "caller"; node: Node }
-  | { kind: "unknown"; node: Node };
+  | { kind: "caller"; node: ts.Node }
+  | { kind: "unknown"; node: ts.Node };
 
 const MAX_VALUES = 64;
 const MAX_CALL_DEPTH = 24;
@@ -88,34 +38,34 @@ const MAX_NESTING = 200;
 
 export const EMPTY_ENV: Env = new Map();
 
-export const isFunctionNode = (node: Node): node is FunctionNode =>
-  isArrowFunction(node) ||
-  isFunctionExpression(node) ||
-  isFunctionDeclaration(node) ||
-  isMethodDeclaration(node);
+export const isFunctionNode = (node: ts.Node): node is FunctionNode =>
+  ts.isArrowFunction(node) ||
+  ts.isFunctionExpression(node) ||
+  ts.isFunctionDeclaration(node) ||
+  ts.isMethodDeclaration(node);
 
-export const unwrap = (node: Node): Node => {
+export const unwrap = (node: ts.Node): ts.Node => {
   let current = node;
   while (
-    isParenthesizedExpression(current) ||
-    isAsExpression(current) ||
-    isSatisfiesExpression(current) ||
-    isNonNullExpression(current) ||
-    isAwaitExpression(current)
+    ts.isParenthesizedExpression(current) ||
+    ts.isAsExpression(current) ||
+    ts.isSatisfiesExpression(current) ||
+    ts.isNonNullExpression(current) ||
+    ts.isAwaitExpression(current)
   )
     current = current.expression;
   return current;
 };
 
 /** The last name of a call's target: `get` for both `get()` and `client.get()`. */
-export const calleeName = (call: CallExpression) => {
+export const calleeName = (call: ts.CallExpression) => {
   const callee = unwrap(call.expression);
-  if (isIdentifier(callee)) return callee.text;
-  return isPropertyAccessExpression(callee) ? callee.name.text : undefined;
+  if (ts.isIdentifier(callee)) return callee.text;
+  return ts.isPropertyAccessExpression(callee) ? callee.name.text : undefined;
 };
 
 /** Visits every node below and including `root`; returning false skips a node's children. */
-export const walk = (root: Node, visit: (node: Node) => boolean | void) => {
+export const walk = (root: ts.Node, visit: (node: ts.Node) => boolean | void) => {
   if (visit(root) === false) return;
   root.forEachChild((child) => {
     walk(child, visit);
@@ -141,19 +91,19 @@ const isFalsy = (value: Value) =>
   (value.kind === "literal" && !value.value) || textOf(value) === "";
 const UNDEFINED: Value = { kind: "literal", value: undefined };
 
-/** Finds declarations the types alone cannot reach, such as the live side of an adapter. */
+/** Finds what the types alone cannot reach, such as the live side of an adapter. */
 export type FindImplementations = (
   evaluator: Evaluator,
-  declaration: Node,
-  access: Node
-) => readonly Node[];
+  declaration: ts.Node,
+  access: ts.Node
+) => readonly Value[];
 
 /** Arguments for a function that a library calls, so their values are never in the source. */
 export const runtimeArguments = (fn: FunctionValue): Value[][] =>
   fn.node.parameters.map((node) => [{ kind: "unknown", node }]);
 
 export class Evaluator {
-  private readonly symbols = new Map<Node, Node | undefined>();
+  private readonly symbols = new Map<ts.Node, ts.Node | undefined>();
   private readonly active = new Map<FunctionNode, number>();
   private depth = 0;
   private nesting = 0;
@@ -163,10 +113,10 @@ export class Evaluator {
     private readonly findImplementations: FindImplementations
   ) {}
 
-  private resolveSymbol(node: Node): TsSymbol | undefined {
+  private resolveSymbol(node: ts.Node): TsSymbol | undefined {
     const { checker } = this.project;
     const symbol =
-      node.parent && isShorthandPropertyAssignment(node.parent)
+      node.parent && ts.isShorthandPropertyAssignment(node.parent)
         ? checker.getShorthandAssignmentValueSymbol(node.parent)
         : checker.getSymbolAtLocation(node);
     // oxlint-disable-next-line no-bitwise
@@ -174,23 +124,23 @@ export class Evaluator {
     return isAlias ? checker.getAliasedSymbol(symbol) : symbol;
   }
 
-  declarationOfSymbol(symbol: TsSymbol | undefined): Node | undefined {
+  declarationOfSymbol(symbol: TsSymbol | undefined): ts.Node | undefined {
     return (symbol?.valueDeclaration ?? symbol?.declarations[0])?.resolve(this.project);
   }
 
   /** The node that declares what a name refers to, through imports and re-exports. */
-  declarationOf(name: Node): Node | undefined {
+  declarationOf(name: ts.Node): ts.Node | undefined {
     if (!this.symbols.has(name))
       this.symbols.set(name, this.declarationOfSymbol(this.resolveSymbol(name)));
     return this.symbols.get(name);
   }
 
-  typeOf(node: Node): Type | undefined {
+  typeOf(node: ts.Node): Type | undefined {
     return this.project.checker.getTypeAtLocation(node);
   }
 
   /** Whether the type of a spread value lets its author set `name`. */
-  typeAllows(node: Node, name: string) {
+  typeAllows(node: ts.Node, name: string) {
     const type = this.typeOf(node);
     if (!type) return false;
     const { checker } = this.project;
@@ -204,7 +154,7 @@ export class Evaluator {
     });
   }
 
-  private hole(node: Node): Hole {
+  private hole(node: ts.Node): Hole {
     const name =
       node
         .getText()
@@ -221,7 +171,7 @@ export class Evaluator {
   }
 
   /** Reads a value as text, leaving a hole where the code decides it at run time. */
-  toParts(value: Value, node: Node): Parts {
+  toParts(value: Value, node: ts.Node): Parts {
     if (value.kind === "string") return value.parts;
     if (value.kind === "literal") return [String(value.value)];
     return [this.hole(node)];
@@ -231,7 +181,7 @@ export class Evaluator {
     return "values" in lazy ? lazy.values : this.evaluate(lazy.node, lazy.env);
   }
 
-  property(value: Value, name: string, node: Node): readonly Value[] {
+  property(value: Value, name: string, node: ts.Node): readonly Value[] {
     if (value.kind === "object")
       return (
         value.props.get(name)?.flatMap((lazy) => this.force(lazy)) ??
@@ -242,20 +192,20 @@ export class Evaluator {
     return [{ kind: "unknown", node }];
   }
 
-  private propertyName(name: PropertyName, env: Env): string | undefined {
-    if (isComputedPropertyName(name)) {
+  private propertyName(name: ts.PropertyName, env: Env): string | undefined {
+    if (ts.isComputedPropertyName(name)) {
       const [value] = this.evaluate(name.expression, env);
       return value && textOf(value);
     }
     return "text" in name ? String(name.text) : undefined;
   }
 
-  private evaluateObject(node: ObjectLiteralExpression, env: Env): ObjectValue {
+  private evaluateObject(node: ts.ObjectLiteralExpression, env: Env): ObjectValue {
     const props = new Map<string, readonly Lazy[]>();
     const addMaybe = (name: string, lazies: readonly Lazy[]) =>
       props.set(name, [...(props.get(name) ?? []), ...lazies]);
     node.properties.forEach((property) => {
-      if (isSpreadAssignment(property)) {
+      if (ts.isSpreadAssignment(property)) {
         const values = this.evaluate(property.expression, env);
         values.forEach((value) => {
           if (value.kind === "object") {
@@ -278,25 +228,25 @@ export class Evaluator {
       }
       const name = property.name && this.propertyName(property.name, env);
       if (name === undefined) return;
-      if (isPropertyAssignment(property)) props.set(name, [{ node: property.initializer, env }]);
-      else if (isShorthandPropertyAssignment(property))
+      if (ts.isPropertyAssignment(property)) props.set(name, [{ node: property.initializer, env }]);
+      else if (ts.isShorthandPropertyAssignment(property))
         props.set(name, [{ node: property.name, env }]);
-      else if (isMethodDeclaration(property))
+      else if (ts.isMethodDeclaration(property))
         props.set(name, [{ node: property, values: [{ kind: "function", node: property, env }] }]);
     });
     return { kind: "object", props };
   }
 
-  private evaluateBinding(element: BindingElement, env: Env): readonly Value[] {
-    const pattern = element.parent as BindingPattern;
+  private evaluateBinding(element: ts.BindingElement, env: Env): readonly Value[] {
+    const pattern = element.parent as ts.BindingPattern;
     const owner = pattern.parent;
-    const source = isBindingElement(owner)
+    const source = ts.isBindingElement(owner)
       ? this.evaluateBinding(owner, env)
       : this.evaluateDeclaration(owner, env, owner);
     if (element.dotDotDotToken) {
       const taken = new Set(
         pattern.elements.flatMap((sibling) =>
-          sibling !== element && isBindingElement(sibling)
+          sibling !== element && ts.isBindingElement(sibling)
             ? [(sibling.propertyName ?? sibling.name)?.getText() ?? ""]
             : []
         )
@@ -311,7 +261,7 @@ export class Evaluator {
       );
     }
     const values =
-      pattern.kind === SyntaxKind.ArrayBindingPattern
+      pattern.kind === ts.SyntaxKind.ArrayBindingPattern
         ? source.map((value): Value => {
             const index = pattern.elements.findIndex((sibling) => sibling === element);
             return value.kind === "array"
@@ -329,37 +279,33 @@ export class Evaluator {
     return settled ? known : [...known, ...this.evaluate(element.initializer, env)];
   }
 
-  private evaluateDeclaration(declaration: Node, env: Env, access: Node): readonly Value[] {
+  evaluateDeclaration(declaration: ts.Node, env: Env, access: ts.Node): readonly Value[] {
     const bound = env.get(declaration);
     if (bound) return bound;
     if (isFunctionNode(declaration)) return [{ kind: "function", node: declaration, env }];
-    if (isVariableDeclaration(declaration))
+    if (ts.isVariableDeclaration(declaration) || ts.isPropertyDeclaration(declaration))
       return declaration.initializer
         ? this.evaluate(declaration.initializer, env)
         : [{ kind: "unknown", node: access }];
-    if (isParameterDeclaration(declaration))
+    if (ts.isParameterDeclaration(declaration))
       return [
         { kind: "caller", node: access },
         ...(declaration.initializer ? this.evaluate(declaration.initializer, env) : [])
       ];
-    if (isBindingElement(declaration)) return this.evaluateBinding(declaration, env);
-    if (isPropertyAssignment(declaration)) return this.evaluate(declaration.initializer, env);
-    if (isShorthandPropertyAssignment(declaration)) return this.evaluate(declaration.name, env);
-    if (isEnumMember(declaration)) {
+    if (ts.isBindingElement(declaration)) return this.evaluateBinding(declaration, env);
+    if (ts.isPropertyAssignment(declaration)) return this.evaluate(declaration.initializer, env);
+    if (ts.isShorthandPropertyAssignment(declaration)) return this.evaluate(declaration.name, env);
+    if (ts.isEnumMember(declaration)) {
       const [value] = declaration.initializer ? this.evaluate(declaration.initializer, env) : [];
       return value?.kind === "string"
         ? [{ ...value, enumMember: declaration.name.getText() }]
         : [{ kind: "unknown", node: access }];
     }
-    const implementations = this.findImplementations(this, declaration, access).filter(
-      (node) => node !== declaration
-    );
-    return implementations.length
-      ? implementations.flatMap((node) => this.evaluateDeclaration(node, EMPTY_ENV, access))
-      : [{ kind: "unknown", node: access }];
+    const implementations = this.findImplementations(this, declaration, access);
+    return implementations.length ? implementations : [{ kind: "unknown", node: access }];
   }
 
-  private evaluateIdentifier(node: Identifier, env: Env): readonly Value[] {
+  private evaluateIdentifier(node: ts.Identifier, env: Env): readonly Value[] {
     if (node.text === "undefined") return [UNDEFINED];
     const declaration = this.declarationOf(node);
     return declaration
@@ -367,7 +313,7 @@ export class Evaluator {
       : [{ kind: "unknown", node }];
   }
 
-  private evaluateMember(node: Node, object: Node, name: string, env: Env): readonly Value[] {
+  private evaluateMember(node: ts.Node, object: ts.Node, name: string, env: Env): readonly Value[] {
     const known = this.evaluate(object, env).flatMap((value) => {
       const [first, ...rest] = this.property(value, name, node);
       return first && !(value.kind === "unknown" && first.kind === "unknown")
@@ -375,23 +321,22 @@ export class Evaluator {
         : [];
     });
     if (known.length && known.some((value) => value.kind !== "caller")) return known;
-    const declaration = this.declarationOf(isPropertyAccessExpression(node) ? node.name : node);
+    const declaration = this.declarationOf(ts.isPropertyAccessExpression(node) ? node.name : node);
     if (declaration) {
       const values = this.evaluateDeclaration(declaration, EMPTY_ENV, node);
       if (values.some((value) => value.kind !== "unknown")) return values;
     } else {
       const implementations = this.findImplementations(this, node, node);
-      if (implementations.length)
-        return implementations.flatMap((found) => this.evaluateDeclaration(found, EMPTY_ENV, node));
+      if (implementations.length) return implementations;
     }
     return known.length ? known : [{ kind: "unknown", node }];
   }
 
-  private evaluateBuiltIn(node: CallExpression, env: Env): readonly Value[] | undefined {
+  private evaluateBuiltIn(node: ts.CallExpression, env: Env): readonly Value[] | undefined {
     const callee = unwrap(node.expression);
     const name = calleeName(node);
     const [first, second] = node.arguments;
-    if (isPropertyAccessExpression(callee)) {
+    if (ts.isPropertyAccessExpression(callee)) {
       const target = callee.expression.getText();
       if (target === "Object" && first && (name === "entries" || name === "values")) {
         return this.evaluate(first, env).map((value): Value => {
@@ -446,24 +391,24 @@ export class Evaluator {
     return undefined;
   }
 
-  functionsIn(node: Node, env: Env): FunctionValue[] {
+  functionsIn(node: ts.Node, env: Env): FunctionValue[] {
     return this.evaluate(node, env).filter((value) => value.kind === "function");
   }
 
   /** The functions a call can run, when the source shows them. */
-  calledFunctions(node: CallExpression, env: Env): FunctionValue[] {
+  calledFunctions(node: ts.CallExpression, env: Env): FunctionValue[] {
     return this.functionsIn(node.expression, env);
   }
 
-  argumentsOf(node: CallExpression, env: Env): Value[][] {
+  argumentsOf(node: ts.CallExpression, env: Env): Value[][] {
     return node.arguments.map((argument) => [
-      ...this.evaluate(isSpreadElement(argument) ? argument.expression : argument, env)
+      ...this.evaluate(ts.isSpreadElement(argument) ? argument.expression : argument, env)
     ]);
   }
 
   bind(fn: FunctionValue, args: readonly (readonly Value[])[]): Env {
     const env = new Map(fn.env);
-    fn.node.parameters.forEach((parameter: ParameterDeclaration, index: number) => {
+    fn.node.parameters.forEach((parameter: ts.ParameterDeclaration, index: number) => {
       const given = args[index]?.some((v) => v.kind !== "literal" || v.value !== undefined)
         ? args[index]
         : undefined;
@@ -485,12 +430,12 @@ export class Evaluator {
     this.depth += 1;
     try {
       const env = this.bind(fn, args);
-      const body = fn.node.body as Expression | Block;
-      if (!isBlock(body)) return this.evaluate(body, env);
+      const body = fn.node.body as ts.Expression | ts.Block;
+      if (!ts.isBlock(body)) return this.evaluate(body, env);
       const returned: Value[] = [];
       walk(body, (node) => {
         if (isFunctionNode(node)) return false;
-        if (isReturnStatement(node))
+        if (ts.isReturnStatement(node))
           returned.push(...(node.expression ? this.evaluate(node.expression, env) : [UNDEFINED]));
         return undefined;
       });
@@ -501,7 +446,7 @@ export class Evaluator {
     }
   }
 
-  evaluate(expression: Node, env: Env): readonly Value[] {
+  evaluate(expression: ts.Node, env: Env): readonly Value[] {
     const node = unwrap(expression);
     if (this.nesting > MAX_NESTING) return [{ kind: "unknown", node }];
     this.nesting += 1;
@@ -512,30 +457,30 @@ export class Evaluator {
     }
   }
 
-  private evaluateNode(node: Node, env: Env): readonly Value[] {
-    if (isStringLiteral(node) || isNoSubstitutionTemplateLiteral(node))
+  private evaluateNode(node: ts.Node, env: Env): readonly Value[] {
+    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node))
       return [{ kind: "string", parts: [node.text] }];
-    if (isNumericLiteral(node)) return [{ kind: "literal", value: Number(node.text) }];
-    if (node.kind === SyntaxKind.TrueKeyword) return [{ kind: "literal", value: true }];
-    if (node.kind === SyntaxKind.FalseKeyword) return [{ kind: "literal", value: false }];
-    if (node.kind === SyntaxKind.NullKeyword) return [{ kind: "literal", value: null }];
-    if (isIdentifier(node)) return this.evaluateIdentifier(node, env);
+    if (ts.isNumericLiteral(node)) return [{ kind: "literal", value: Number(node.text) }];
+    if (node.kind === ts.SyntaxKind.TrueKeyword) return [{ kind: "literal", value: true }];
+    if (node.kind === ts.SyntaxKind.FalseKeyword) return [{ kind: "literal", value: false }];
+    if (node.kind === ts.SyntaxKind.NullKeyword) return [{ kind: "literal", value: null }];
+    if (ts.isIdentifier(node)) return this.evaluateIdentifier(node, env);
     if (isFunctionNode(node)) return [{ kind: "function", node, env }];
-    if (isObjectLiteralExpression(node)) return [this.evaluateObject(node, env)];
-    if (isArrayLiteralExpression(node))
+    if (ts.isObjectLiteralExpression(node)) return [this.evaluateObject(node, env)];
+    if (ts.isArrayLiteralExpression(node))
       return [
         {
           kind: "array",
           items: node.elements.flatMap((element): readonly Value[] => {
-            if (isOmittedExpression(element)) return [UNDEFINED];
-            if (!isSpreadElement(element)) return this.evaluate(element, env).slice(0, 1);
+            if (ts.isOmittedExpression(element)) return [UNDEFINED];
+            if (!ts.isSpreadElement(element)) return this.evaluate(element, env).slice(0, 1);
             return this.evaluate(element.expression, env).flatMap((value) =>
               value.kind === "array" ? value.items : [value]
             );
           })
         }
       ];
-    if (isTemplateExpression(node))
+    if (ts.isTemplateExpression(node))
       return node.templateSpans.reduce<readonly Value[]>(
         (prefixes, span) => {
           const values = this.evaluate(span.expression, env);
@@ -556,28 +501,28 @@ export class Evaluator {
         },
         [{ kind: "string", parts: [node.head.text] }]
       );
-    if (isConditionalExpression(node))
+    if (ts.isConditionalExpression(node))
       return [...this.evaluate(node.whenTrue, env), ...this.evaluate(node.whenFalse, env)];
-    if (isBinaryExpression(node)) {
+    if (ts.isBinaryExpression(node)) {
       const operator = node.operatorToken.kind;
       if (
-        operator === SyntaxKind.QuestionQuestionToken ||
-        operator === SyntaxKind.BarBarToken ||
-        operator === SyntaxKind.AmpersandAmpersandToken
+        operator === ts.SyntaxKind.QuestionQuestionToken ||
+        operator === ts.SyntaxKind.BarBarToken ||
+        operator === ts.SyntaxKind.AmpersandAmpersandToken
       ) {
         const left = this.evaluate(node.left, env);
-        if (operator === SyntaxKind.AmpersandAmpersandToken)
+        if (operator === ts.SyntaxKind.AmpersandAmpersandToken)
           return left.length && left.every(isFalsy)
             ? left
             : [UNDEFINED, ...this.evaluate(node.right, env)];
-        const skips = operator === SyntaxKind.QuestionQuestionToken ? isNullish : isFalsy;
+        const skips = operator === ts.SyntaxKind.QuestionQuestionToken ? isNullish : isFalsy;
         const kept = left.filter((value) => !skips(value));
         const settled =
           kept.length === left.length &&
           kept.every((value) => value.kind !== "caller" && value.kind !== "unknown");
         return settled ? kept : [...kept, ...this.evaluate(node.right, env)];
       }
-      if (operator === SyntaxKind.PlusToken) {
+      if (operator === ts.SyntaxKind.PlusToken) {
         const left = this.evaluate(node.left, env);
         const right = this.evaluate(node.right, env);
         if ([...left, ...right].some((value) => value.kind === "string"))
@@ -592,9 +537,9 @@ export class Evaluator {
       }
       return [{ kind: "unknown", node }];
     }
-    if (isPropertyAccessExpression(node))
+    if (ts.isPropertyAccessExpression(node))
       return this.evaluateMember(node, node.expression, node.name.text, env);
-    if (isElementAccessExpression(node)) {
+    if (ts.isElementAccessExpression(node)) {
       const keys = this.evaluate(node.argumentExpression, env);
       const key = keys.length === 1 ? textOf(keys[0]) : undefined;
       if (key !== undefined) return this.evaluateMember(node, node.expression, key, env);
@@ -605,7 +550,7 @@ export class Evaluator {
       );
       return entries.length && entries.length <= MAX_VALUES ? entries : [{ kind: "unknown", node }];
     }
-    if (isCallExpression(node)) {
+    if (ts.isCallExpression(node)) {
       const builtIn = this.evaluateBuiltIn(node, env);
       if (builtIn) return builtIn;
       const callees = this.evaluate(node.expression, env);

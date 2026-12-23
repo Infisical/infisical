@@ -1,123 +1,29 @@
-{
-  "audited": {
-    "src/hooks/api/auditReports/queries.tsx#useGetAuditReports": {
-      "polls GET /api/v1/insights/:projectId/secrets/reports": [
-        "GET_AUDIT_REPORTS"
-      ]
-    },
-    "src/hooks/api/auditReports/queries.tsx#useGetOrgAuditReports": {
-      "polls GET /api/v1/insights/secrets/reports": [
-        "GET_ORG_AUDIT_REPORTS"
-      ]
-    },
-    "src/hooks/api/ca/queries.tsx#useGetCaAutoRenewal": {
-      "polls GET /api/v1/cert-manager/ca/internal/:caId/auto-renewal": [
-        "GET_CA_AUTO_RENEWAL_CONFIG"
-      ]
-    },
-    "src/hooks/api/pkiDiscovery/queries.tsx#useGetPkiDiscovery": {
-      "polls GET /api/v1/cert-manager/discovery-jobs/:discoveryId": [
-        "GET_PKI_DISCOVERY"
-      ]
-    },
-    "src/hooks/api/pkiSyncs/queries.tsx#useGetPkiSync": {
-      "polls GET /api/v1/cert-manager/syncs/:syncId": [
-        "GET_PKI_SYNC"
-      ]
-    },
-    "src/hooks/api/pkiSyncs/queries.tsx#useListPkiSyncs": {
-      "polls GET /api/v1/cert-manager/syncs": [
-        "GET_PKI_SYNCS"
-      ]
-    },
-    "src/hooks/api/signers/queries.tsx#useGetSigner": {
-      "polls GET /api/v1/cert-manager/signers/:signerId": [
-        "GET_PKI_SIGNER"
-      ]
-    },
-    "src/hooks/api/signers/queries.tsx#useListSigners": {
-      "polls GET /api/v1/cert-manager/signers": [
-        "GET_PKI_SIGNERS"
-      ]
-    },
-    "src/pages/v4/cert-manager/ApplicationDetailsByIDPage/syncs-tab.tsx#SyncsTab > useSyncs": {
-      "polls GET /api/v1/cert-manager/syncs": [
-        "GET_PKI_SYNCS"
-      ]
-    },
-    "src/pages/v4/cert-manager/DiscoveryDetailsByIDPage/DiscoveryDetailsByIDPage.tsx#FoundInstallations > useInstallations": {
-      "polls GET /api/v1/cert-manager/installations": [
-        "GET_PKI_INSTALLATIONS"
-      ]
-    },
-    "src/pages/v4/cert-manager/DiscoveryPage/installations-tab.tsx#InstallationsTab > useInstallations": {
-      "polls GET /api/v1/cert-manager/installations": [
-        "GET_PKI_INSTALLATIONS"
-      ]
-    },
-    "src/pages/v4/cert-manager/InstallationDetailsByIDPage/InstallationDetailsByIDPage.tsx#Page > useInstallation": {
-      "polls GET /api/v1/cert-manager/installations/:installationId": [
-        "GET_PKI_INSTALLATION"
-      ]
-    },
-    "src/pages/v4/cert-manager/PkiSyncsPage/PkiSyncsPage.tsx#Syncs > useSyncs": {
-      "polls GET /api/v1/cert-manager/syncs": [
-        "GET_PKI_SYNCS"
-      ]
-    },
-    "src/pages/v4/data/secrets/live-managed.ts#secretsManagedLive.useSecretSync > useGetSecretSync": {
-      "polls GET /api/v1/secret-syncs/:destination/:syncId": [
-        "GET_SECRET_SYNC"
-      ]
-    },
-    "src/pages/v4/secret-manager/IntegrationsPage/secret-syncs/secret-syncs-tab.tsx#SecretSyncsTab > useSecretSyncs": {
-      "polls GET /api/v1/secret-syncs": [
-        "GET_SECRET_SYNCS"
-      ]
-    },
-    "src/pages/v4/secret-manager/OverviewPage/OverviewPage.tsx#OverviewPageContent > useOverview": {
-      "polls POST /api/v1/dashboard/secrets-overview": [
-        "DASHBOARD_LIST_SECRETS",
-        "GET_SECRET_IMPORTS",
-        "GET_SECRET_ROTATIONS",
-        "LIST_DYNAMIC_SECRETS"
-      ]
-    },
-    "src/pages/v4/secret-scanning/components/findings.tsx#FindingsTable > useFindings": {
-      "polls GET /api/v2/secret-scanning/findings": [
-        "SECRET_SCANNING_FINDING_LIST"
-      ]
-    },
-    "src/pages/v4/secret-scanning/SecretScanningDataSourceByIdPage/resources.tsx#ResourcesTab > useResourcesWithDetails": {
-      "polls GET /api/v2/secret-scanning/data-sources/:type/:dataSourceId/resources-dashboard": [
-        "SECRET_SCANNING_RESOURCE_LIST"
-      ]
-    },
-    "src/pages/v4/secret-scanning/SecretScanningDataSourceByIdPage/scans.tsx#ScanHistoryTab > useScans": {
-      "polls GET /api/v2/secret-scanning/data-sources/:type/:dataSourceId/scans-dashboard": [
-        "SECRET_SCANNING_SCAN_LIST"
-      ]
-    },
-    "src/pages/v4/secret-scanning/SecretScanningDataSourceByIdPage/SecretScanningDataSourceByIdPage.tsx#DataSource > useFindings": {
-      "polls GET /api/v2/secret-scanning/findings": [
-        "SECRET_SCANNING_FINDING_LIST"
-      ]
-    },
-    "src/pages/v4/secret-scanning/SecretScanningDataSourcesPage/SecretScanningDataSourcesPage.tsx#DataSources > useDashboardDataSources": {
-      "polls GET /api/v2/secret-scanning/data-sources-dashboard": [
-        "SECRET_SCANNING_DATA_SOURCE_LIST"
-      ]
-    }
-  },
-  "unresolved": {
-    "../backend/src/ee/routes/v1/honey-token-router.ts#routes": [
-      "registers routes in a loop over a list this check cannot read"
-    ],
-    "src/helpers/resourcePermissions.ts#createResourcePermissionSuspenseHook.useResourcePermissionSuspense": [
-      "calls opts.fetchFn(), which its caller supplies"
-    ],
-    "src/pages/v4/secret-manager/OverviewPage/secrets/project-upgrade.tsx#ProjectUpgradeState": [
-      "repeats onRefetch on a timer"
-    ]
-  }
-}
+[
+  "backend/src/ee/routes/v1/honey-token-router.ts: registers routes in a loop over an unreadable list",
+  "frontend/src/helpers/resourcePermissions.ts#createResourcePermissionSuspenseHook.useResourcePermissionSuspense: its queryFn calls a function its caller supplies",
+  "frontend/src/hooks/api/auditReports/queries.tsx#useGetAuditReports: polls GET /api/v1/insights/:id/secrets/reports (GET_AUDIT_REPORTS)",
+  "frontend/src/hooks/api/auditReports/queries.tsx#useGetOrgAuditReports: polls GET /api/v1/insights/secrets/reports (GET_ORG_AUDIT_REPORTS)",
+  "frontend/src/hooks/api/ca/queries.tsx#useGetCaAutoRenewal: polls GET /api/v1/cert-manager/ca/internal/:id/auto-renewal (GET_CA_AUTO_RENEWAL_CONFIG)",
+  "frontend/src/hooks/api/pkiDiscovery/queries.tsx#useGetPkiDiscovery: polls GET /api/v1/cert-manager/discovery-jobs/:id (GET_PKI_DISCOVERY)",
+  "frontend/src/hooks/api/pkiSyncs/queries.tsx#useGetPkiSync: polls GET /api/v1/cert-manager/syncs/:id (GET_PKI_SYNC)",
+  "frontend/src/hooks/api/pkiSyncs/queries.tsx#useListPkiSyncs: polls GET /api/v1/cert-manager/syncs (GET_PKI_SYNCS)",
+  "frontend/src/hooks/api/signers/queries.tsx#useGetSigner: polls GET /api/v1/cert-manager/signers/:id (GET_PKI_SIGNER)",
+  "frontend/src/hooks/api/signers/queries.tsx#useListSigners: polls GET /api/v1/cert-manager/signers (GET_PKI_SIGNERS)",
+  "frontend/src/pages/v4/cert-manager/ApplicationDetailsByIDPage/syncs-tab.tsx#SyncsTab > useSyncs: polls GET /api/v1/cert-manager/syncs (GET_PKI_SYNCS)",
+  "frontend/src/pages/v4/cert-manager/DiscoveryDetailsByIDPage/DiscoveryDetailsByIDPage.tsx#FoundInstallations > useInstallations: polls GET /api/v1/cert-manager/installations (GET_PKI_INSTALLATIONS)",
+  "frontend/src/pages/v4/cert-manager/DiscoveryPage/installations-tab.tsx#InstallationsTab > useInstallations: polls GET /api/v1/cert-manager/installations (GET_PKI_INSTALLATIONS)",
+  "frontend/src/pages/v4/cert-manager/InstallationDetailsByIDPage/InstallationDetailsByIDPage.tsx#Page > useInstallation: polls GET /api/v1/cert-manager/installations/:id (GET_PKI_INSTALLATION)",
+  "frontend/src/pages/v4/cert-manager/PkiSyncsPage/PkiSyncsPage.tsx#Syncs > useSyncs: polls GET /api/v1/cert-manager/syncs (GET_PKI_SYNCS)",
+  "frontend/src/pages/v4/data/secrets/live-managed.ts#secretsManagedLive.useSecretSync > useGetSecretSync: polls GET /api/v1/secret-syncs/*/:id (GET_SECRET_SYNC)",
+  "frontend/src/pages/v4/secret-manager/IntegrationsPage/secret-syncs/secret-syncs-tab.tsx#SecretSyncsTab > useSecretSyncs: polls GET /api/v1/secret-syncs (GET_SECRET_SYNCS)",
+  "frontend/src/pages/v4/secret-manager/OverviewPage/OverviewPage.tsx#OverviewPageContent > useOverview: polls POST /api/v1/dashboard/secrets-overview (DASHBOARD_LIST_SECRETS)",
+  "frontend/src/pages/v4/secret-manager/OverviewPage/OverviewPage.tsx#OverviewPageContent > useOverview: polls POST /api/v1/dashboard/secrets-overview (GET_SECRET_IMPORTS)",
+  "frontend/src/pages/v4/secret-manager/OverviewPage/OverviewPage.tsx#OverviewPageContent > useOverview: polls POST /api/v1/dashboard/secrets-overview (GET_SECRET_ROTATIONS)",
+  "frontend/src/pages/v4/secret-manager/OverviewPage/OverviewPage.tsx#OverviewPageContent > useOverview: polls POST /api/v1/dashboard/secrets-overview (LIST_DYNAMIC_SECRETS)",
+  "frontend/src/pages/v4/secret-manager/OverviewPage/secrets/project-upgrade.tsx#ProjectUpgradeState: its timer repeats a function that was not found",
+  "frontend/src/pages/v4/secret-scanning/SecretScanningDataSourceByIdPage/SecretScanningDataSourceByIdPage.tsx#DataSource > useFindings: polls GET /api/v2/secret-scanning/findings (SECRET_SCANNING_FINDING_LIST)",
+  "frontend/src/pages/v4/secret-scanning/SecretScanningDataSourceByIdPage/resources.tsx#ResourcesTab > useResourcesWithDetails: polls GET /api/v2/secret-scanning/data-sources/*/:id/resources-dashboard (SECRET_SCANNING_RESOURCE_LIST)",
+  "frontend/src/pages/v4/secret-scanning/SecretScanningDataSourceByIdPage/scans.tsx#ScanHistoryTab > useScans: polls GET /api/v2/secret-scanning/data-sources/*/:id/scans-dashboard (SECRET_SCANNING_SCAN_LIST)",
+  "frontend/src/pages/v4/secret-scanning/SecretScanningDataSourcesPage/SecretScanningDataSourcesPage.tsx#DataSources > useDashboardDataSources: polls GET /api/v2/secret-scanning/data-sources-dashboard (SECRET_SCANNING_DATA_SOURCE_LIST)",
+  "frontend/src/pages/v4/secret-scanning/components/findings.tsx#FindingsTable > useFindings: polls GET /api/v2/secret-scanning/findings (SECRET_SCANNING_FINDING_LIST)"
+]

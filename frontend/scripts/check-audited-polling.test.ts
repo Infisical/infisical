@@ -1,22 +1,24 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { execFile } from "node:child_process";
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 
-import {
-  adviceFor,
-  type Baseline,
-  checkAuditedPolling,
-  formatFinding
-} from "./check-audited-polling";
-
-const EMPTY: Baseline = { audited: {}, unresolved: {} };
-const TODAY = "2030-01-15";
+const scriptsDir = import.meta.dirname;
 const roots: string[] = [];
 
-afterEach(() => {
-  roots.splice(0).forEach((root) => rmSync(root, { recursive: true, force: true }));
-});
+afterAll(() => roots.forEach((root) => rmSync(root, { recursive: true, force: true })));
 
 const tsconfig = JSON.stringify({
   compilerOptions: {
@@ -32,7 +34,7 @@ const tsconfig = JSON.stringify({
   include: ["src/**/*"]
 });
 
-const reactQuery = `
+const libraries = `
 declare module "@tanstack/react-query" {
   export type UseQueryOptions<T = unknown> = {
     queryKey: readonly unknown[];
@@ -50,17 +52,38 @@ declare module "axios" {
 }
 `;
 
-const routes = `
+const services = `
+import type { TLegacyService } from "../services/legacy";
+declare module "fastify" {
+  interface FastifyServices { legacy: TLegacyService }
+}
+`;
+
+// The check refuses to run when it finds no audit event on these.
+const alwaysAudited = `
+export const registerKnown = async (server: any) => {
+  const handler = async () => {
+    await server.services.auditLog.createAuditLog({ event: { type: "read" } });
+  };
+  server.route({ method: "GET", url: "/v1/app-connections", handler });
+  server.route({ method: "GET", url: "/v1/cert-manager/signers", handler });
+  server.route({ method: "GET", url: "/v4/secrets", handler });
+};
+`;
+
+const apiRoutes = `
+import { registerKnown } from "./known";
 import { registerJobs, registerSyncs } from "./routers";
 enum Destination { GitHub = "github", Vault = "vault" }
 const SYNC_ROUTERS: Record<string, (server: any) => Promise<void>> = {
   [Destination.GitHub]: async (server) => registerSyncs({ server, destination: Destination.GitHub }),
   [Destination.Vault]: async (server) => registerSyncs({ server, destination: Destination.Vault })
 };
-export const registerApiRoutes = async (server: any) => {
+export const registerApiRoutes = async (server: any, { domains }: { domains: any }) => {
+  await server.register(registerKnown, { prefix: "/api" });
   await server.register(
     async (v1: any) => {
-      await v1.register(registerJobs, { prefix: "/jobs" });
+      await v1.register(registerJobs, { prefix: "/jobs", reportsService: domains.reportsService });
       await v1.register(
         async (syncs: any) => {
           for await (const [destination, router] of Object.entries(SYNC_ROUTERS))
@@ -74,11 +97,16 @@ export const registerApiRoutes = async (server: any) => {
 };
 `;
 
-const routers = `
+const ROUTERS = "backend/src/server/routes/routers.ts";
+const routers = (inJobs = "", atEnd = "") => `
+import type { TReportsService } from "../../services/reports";
 enum EventType { GET_JOB = "get-job", GET_JOBS = "get-jobs", GET_SYNC = "get-sync" }
 const recordJobRead = (server: any, type: EventType) =>
   server.services.auditLog.createAuditLog({ event: { type, metadata: {} } });
-export const registerJobs = async (server: any) => {
+export const registerJobs = async (
+  server: any,
+  { reportsService }: { reportsService: TReportsService }
+) => {
   server.route({ method: "GET", url: "/", handler: async () => {
     await recordJobRead(server, EventType.GET_JOBS);
     return [];
@@ -91,48 +119,94 @@ export const registerJobs = async (server: any) => {
   server.route({ method: "DELETE", url: "/:jobId/state", handler: async () => {
     await recordJobRead(server, EventType.GET_JOB);
   } });
+  ${inJobs}
 };
 export const registerSyncs = ({ server, destination }: { server: any; destination: string }) => {
   server.route({ method: "GET", url: "/:syncId", handler: async () => {
     await server.services.auditLog.createAuditLog({ event: { type: EventType.GET_SYNC, metadata: { destination } } });
   } });
 };
+${atEnd}
 `;
 
 const HEAD = `import { queryOptions, useQuery, type UseQueryOptions } from "@tanstack/react-query";
 import { apiRequest } from "@app/request";
 `;
 
-const check = (
-  frontend: Record<string, string>,
-  { baseline = EMPTY, today = TODAY }: { baseline?: Baseline; today?: string } = {}
-) => {
-  const repoRoot = realpathSync(mkdtempSync(path.join(tmpdir(), "audited-polling-")));
-  roots.push(repoRoot);
-  const files: Record<string, string> = {
+/** A small repository that holds the real scripts and an empty baseline. */
+const createProject = (files: Record<string, string>) => {
+  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "audited-polling-")));
+  roots.push(root);
+  const write = (added: Record<string, string>) =>
+    Object.entries(added).forEach(([file, text]) => {
+      const target = path.join(root, file);
+      mkdirSync(path.dirname(target), { recursive: true });
+      writeFileSync(target, text);
+    });
+  /** Frontend files, with the imports that every hook needs. */
+  const writeSource = (added: Record<string, string>) =>
+    write(
+      Object.fromEntries(
+        Object.entries(added).map(([file, text]) => [`frontend/src/${file}`, HEAD + text])
+      )
+    );
+  const run = (...args: string[]) =>
+    new Promise<{ code: number; output: string; found: string[] }>((resolve) => {
+      execFile(
+        process.execPath,
+        ["--no-deprecation", "--import", "tsx", "scripts/check-audited-polling.ts", ...args],
+        { cwd: path.join(root, "frontend") },
+        (error, stdout, stderr) => {
+          const output = stdout + stderr;
+          const lines = output.matchAll(/^\S+:\d+ {2}(.*?)(?: on every read.*)?$/gm);
+          resolve({
+            code: error ? Number(error.code) : 0,
+            output,
+            found: [...lines].map(([, text]) => text)
+          });
+        }
+      );
+    });
+  const baselineFile = path.join(root, "frontend/scripts/check-audited-polling-baseline.json");
+  write({
     "backend/tsconfig.json": tsconfig,
-    "backend/src/server/routes/api-routes.ts": routes,
-    "backend/src/server/routes/routers.ts": routers,
+    "backend/src/@types/fastify.d.ts": services,
+    "backend/src/services/legacy.ts":
+      "export type TLegacyService = { count: () => Promise<number> };",
+    "backend/src/services/reports.ts":
+      "export type TReportsService = { list: () => Promise<string[]> };",
+    "backend/src/server/routes/api-routes.ts": apiRoutes,
+    "backend/src/server/routes/known.ts": alwaysAudited,
+    [ROUTERS]: routers(),
+    "frontend/package.json": `{ "type": "module" }`,
     "frontend/tsconfig.app.json": tsconfig,
-    "frontend/src/modules.d.ts": reactQuery,
+    "frontend/src/libraries.d.ts": libraries,
     "frontend/src/request.ts": `import axios from "axios";\nexport const apiRequest = axios.create({});`,
-    ...Object.fromEntries(
-      Object.entries(frontend).map(([file, text]) => [`frontend/src/${file}`, HEAD + text])
-    )
-  };
-  Object.entries(files).forEach(([file, text]) => {
-    mkdirSync(path.dirname(path.join(repoRoot, file)), { recursive: true });
-    writeFileSync(path.join(repoRoot, file), text);
+    "frontend/scripts/check-audited-polling-baseline.json": "[]"
   });
-  return checkAuditedPolling({ repoRoot, baseline, today });
+  readdirSync(scriptsDir)
+    .filter((file) => /^check-audited-polling[\w-]*\.ts$/.test(file))
+    .forEach((file) =>
+      copyFileSync(path.join(scriptsDir, file), path.join(root, "frontend/scripts", file))
+    );
+  symlinkSync(
+    realpathSync(path.join(scriptsDir, "../node_modules")),
+    path.join(root, "frontend/node_modules")
+  );
+  writeSource(files);
+  return {
+    root,
+    write,
+    writeSource,
+    run,
+    readBaseline: () => readFileSync(baselineFile, "utf8"),
+    /** Accepts everything found so far as known. */
+    record: async () => {
+      rmSync(baselineFile);
+      await run("--update");
+    }
+  };
 };
-
-const cases = ({ added }: ReturnType<typeof check>) =>
-  added.map((finding) => [
-    finding.query,
-    finding.detail,
-    ...(finding.kind === "audited" ? finding.events : ["unresolved"])
-  ]);
 
 const pollingJob = `
 export const useJob = (jobId: string) =>
@@ -141,6 +215,11 @@ export const useJob = (jobId: string) =>
     queryFn: async () => (await apiRequest.get(\`/api/v1/jobs/\${jobId}\`)).data,
     refetchInterval: (query) => (query.state.data ? 5000 : false)
   });
+`;
+
+const pollingUrl = (url: string) => `
+export const usePolled = () =>
+  useQuery({ queryKey: ["polled"], queryFn: () => apiRequest.get("${url}"), refetchInterval: 1000 });
 `;
 
 const jobHooks = `
@@ -152,19 +231,39 @@ export const useJobsSpread = (options?: Omit<UseQueryOptions<unknown>, "queryKey
   useQuery({ queryKey: ["jobs"], queryFn: fetchJobs, ...options });
 `;
 
-describe("audited polling check", { timeout: 30_000 }, () => {
-  it("reports a query that sets its own interval on an audited route", () => {
-    const report = check({ "job.ts": pollingJob });
-    expect(cases(report)).toEqual([["useJob", "polls GET /api/v1/jobs/:jobId", "GET_JOB"]]);
-    expect(formatFinding(report.added[0])).toContain(
-      "src/job.ts:8  useJob polls GET /api/v1/jobs/:jobId, which records GET_JOB on every read (backend/src/server/routes/routers.ts:"
+const pollingPage = (name: string) => `
+import { useJobs } from "./jobs";
+export const ${name} = () => useJobs({ refetchInterval: 1000 });
+`;
+
+const UNREADABLE = "can repeat a read, but this check cannot tell whether it is audited";
+
+describe.concurrent("audited polling check", { timeout: 60_000 }, () => {
+  it("reports a query that sets its own interval on an audited route", async () => {
+    const { code, output } = await createProject({ "job.ts": pollingJob }).run();
+    expect(code).toBe(1);
+    expect(output).toMatch(
+      /^frontend\/src\/job\.ts:8 {2}useJob polls GET \/api\/v1\/jobs\/:id, which records GET_JOB on every read \(backend\/src\/server\/routes\/routers\.ts:\d+\)\.$/m
     );
-    expect(adviceFor(report.added, false)).not.toContain("useWatchPkiDiscoveryScans");
-    expect(adviceFor(report.added, true)).toContain("useWatchPkiDiscoveryScans");
+    expect(output).toContain("frontend/AGENTS.md");
   });
 
-  it("reports the page that passes a hook its interval, not the hook that allows one", () => {
-    const report = check({
+  it("passes a polled route that records nothing", async () => {
+    const { code, output } = await createProject({
+      "state.ts": `
+export const useJobState = (jobId: string) =>
+  useQuery({
+    queryKey: ["state", jobId],
+    queryFn: () => apiRequest.get(\`/api/v1/jobs/\${jobId}/state?\${new URLSearchParams({ a: "1" }).toString()}\`),
+    refetchInterval: 5000
+  });
+`
+    }).run();
+    expect(code, output).toBe(0);
+  });
+
+  it("reports the page that passes a hook its interval, not the hook that allows one", async () => {
+    const { found } = await createProject({
       "jobs.ts": `${jobHooks}
 export const useJobsEvery = (interval: number) =>
   useQuery({ queryKey: ["jobs"], queryFn: fetchJobs, refetchInterval: interval });
@@ -182,16 +281,16 @@ export const Idle = (scanning: boolean) => {
   useJobsSpread({ enabled: scanning });
 };
 `
-    });
-    expect(cases(report)).toEqual([
-      ["Page > useJobs", "polls GET /api/v1/jobs", "GET_JOBS"],
-      ["Page > useJobsSpread", "polls GET /api/v1/jobs", "GET_JOBS"],
-      ["Page > useJobsEvery", "polls GET /api/v1/jobs", "GET_JOBS"]
+    }).run();
+    expect(found).toEqual([
+      "Page > useJobs polls GET /api/v1/jobs, which records GET_JOBS",
+      "Page > useJobsSpread polls GET /api/v1/jobs, which records GET_JOBS",
+      "Page > useJobsEvery polls GET /api/v1/jobs, which records GET_JOBS"
     ]);
   });
 
-  it("reports a page that passes an interval through an adapter", () => {
-    const report = check({
+  it("reports a page that passes an interval through an adapter", async () => {
+    const { found } = await createProject({
       "jobs.ts": jobHooks,
       "data/jobs/contract.ts": `
 type Polling = { refetchInterval?: number };
@@ -216,15 +315,15 @@ export const Page = (adapter: JobsAdapter) => {
 };
 export const Idle = (adapter: JobsAdapter) => adapter.useAllJobs();
 `
-    });
-    expect(cases(report)).toEqual([
-      ["Page > useAllJobs", "polls GET /api/v1/jobs", "GET_JOBS"],
-      ["Page > useSameJobs", "polls GET /api/v1/jobs", "GET_JOBS"]
+    }).run();
+    expect(found).toEqual([
+      "Page > useAllJobs polls GET /api/v1/jobs, which records GET_JOBS",
+      "Page > useSameJobs polls GET /api/v1/jobs, which records GET_JOBS"
     ]);
   });
 
-  it("reports a page that passes its interval as a variable", () => {
-    const report = check({
+  it("reports a page that passes its interval as a variable", async () => {
+    const { found } = await createProject({
       "jobs.ts": jobHooks,
       "polling.ts": "export const SLOW_POLL = { refetchInterval: 30_000 };",
       "page.ts": `
@@ -236,15 +335,15 @@ export const Local = (scanning: boolean) => {
   return useJobs(options);
 };
 `
-    });
-    expect(cases(report)).toEqual([
-      ["Shared > useJobs", "polls GET /api/v1/jobs", "GET_JOBS"],
-      ["Local > useJobs", "polls GET /api/v1/jobs", "GET_JOBS"]
+    }).run();
+    expect(found).toEqual([
+      "Shared > useJobs polls GET /api/v1/jobs, which records GET_JOBS",
+      "Local > useJobs polls GET /api/v1/jobs, which records GET_JOBS"
     ]);
   });
 
-  it("reports an interval it cannot follow to a query", () => {
-    const report = check({
+  it("reports an interval it cannot follow to a query", async () => {
+    const { found } = await createProject({
       "jobs.ts": jobHooks,
       "page.tsx": `
 import { useJobs } from "./jobs";
@@ -256,25 +355,17 @@ export const Tab = ({ every }: { every: number }) => useJobs({ refetchInterval: 
 export const registry = { slow: { refetchInterval: 1000 } };
 export const Computed = () => useJobs(readOptions());
 `
-    });
-    expect(cases(report)).toEqual([
-      [
-        "Hidden > useAny",
-        "sets refetchInterval on useAny(), whose query was not found",
-        "unresolved"
-      ],
-      ["Tab > useJobs", "passes useJobs() an interval from a prop", "unresolved"],
-      ["Computed > useJobs", "polls GET /api/v1/jobs", "GET_JOBS"],
-      [
-        "registry.slow.refetchInterval",
-        "sets a refetchInterval whose query was not found",
-        "unresolved"
-      ]
+    }).run();
+    expect(found).toEqual([
+      `Hidden > useAny ${UNREADABLE}: the query of the hook it gives an interval was not found.`,
+      `Tab > useJobs ${UNREADABLE}: its interval comes from a prop.`,
+      "Computed > useJobs polls GET /api/v1/jobs, which records GET_JOBS",
+      `registry.slow.refetchInterval ${UNREADABLE}: the query that uses its interval was not found.`
     ]);
   });
 
-  it("follows a spread key factory to its URL without blaming the factory", () => {
-    const report = check({
+  it("follows a spread key factory to its URL without blaming the factory", async () => {
+    const { found } = await createProject({
       "keys.ts": `
 export const jobKeys = {
   detail: (jobId: string) =>
@@ -288,12 +379,12 @@ export const useJobOnce = (id: string) => useQuery({ ...jobKeys.detail(id), enab
 export const useStopped = (id: string) =>
   useQuery({ ...jobKeys.detail(id), refetchInterval: 1000, ...{ refetchInterval: false as const } });
 `
-    });
-    expect(cases(report)).toEqual([["usePolledJob", "polls GET /api/v1/jobs/:jobId", "GET_JOB"]]);
+    }).run();
+    expect(found).toEqual(["usePolledJob polls GET /api/v1/jobs/:id, which records GET_JOB"]);
   });
 
-  it("matches a route that a factory registers once per type", () => {
-    const report = check({
+  it("matches a route that a factory registers once per type", async () => {
+    const { found } = await createProject({
       "sync.ts": `
 enum Destination { GitHub = "github", Vault = "vault" }
 export const useSync = (destination: Destination, syncId: string) =>
@@ -303,28 +394,12 @@ export const useSync = (destination: Destination, syncId: string) =>
     refetchInterval: 2000
   });
 `
-    });
-    expect(cases(report)).toEqual([
-      ["useSync", "polls GET /api/v1/syncs/:destination/:syncId", "GET_SYNC"]
-    ]);
+    }).run();
+    expect(found).toEqual(["useSync polls GET /api/v1/syncs/*/:id, which records GET_SYNC"]);
   });
 
-  it("passes a polled route that records nothing", () => {
-    const report = check({
-      "state.ts": `
-export const useJobState = (jobId: string) =>
-  useQuery({
-    queryKey: ["state", jobId],
-    queryFn: () => apiRequest.get(\`/api/v1/jobs/\${jobId}/state?\${new URLSearchParams({ a: "1" }).toString()}\`),
-    refetchInterval: 5000
-  });
-`
-    });
-    expect(report).toEqual({ added: [], brokenExceptions: [], stale: [], current: EMPTY });
-  });
-
-  it("reports a timer that refetches an audited query", () => {
-    const report = check({
+  it("reports a timer that refetches an audited query", async () => {
+    const { found } = await createProject({
       "timer.ts": `
 const useJob = (jobId: string) =>
   useQuery({ queryKey: [jobId], queryFn: () => apiRequest.get(\`/api/v1/jobs/\${jobId}\`) });
@@ -333,72 +408,242 @@ export const Page = (jobId: string) => {
   setInterval(() => refetch(), 5000);
 };
 `
-    });
-    expect(cases(report)).toEqual([["Page", "timer GET /api/v1/jobs/:jobId", "GET_JOB"]]);
+    }).run();
+    expect(found).toEqual(["Page repeats on a timer GET /api/v1/jobs/:id, which records GET_JOB"]);
   });
 
-  it("reports a URL it cannot resolve until the baseline holds it", () => {
-    const files = {
+  it("reports a URL it cannot resolve until the baseline holds it", async () => {
+    const project = createProject({
       "unknown.ts": `
 export const useAnything = (fetcher: () => Promise<unknown>) =>
   useQuery({ queryKey: ["x"], queryFn: () => fetcher(), refetchInterval: 1000 });
-export const useMissing = () =>
-  useQuery({ queryKey: ["y"], queryFn: () => apiRequest.get("/api/v1/gone"), refetchInterval: 1000 });
-`
-    };
-    const report = check(files);
-    expect(cases(report)).toEqual([
-      ["useAnything", "calls fetcher(), which its caller supplies", "unresolved"],
-      ["useMissing", "no backend route was found for GET /api/v1/gone", "unresolved"]
-    ]);
-    expect(check(files, { baseline: report.current }).added).toEqual([]);
+${pollingUrl("/api/v1/gone")}`
+    });
+    expect(await project.run()).toMatchObject({
+      code: 1,
+      found: [
+        `useAnything ${UNREADABLE}: its queryFn calls a function its caller supplies.`,
+        `usePolled ${UNREADABLE}: no backend route was found for GET /api/v1/gone.`
+      ]
+    });
+    await project.record();
+    expect((await project.run()).code).toBe(0);
   });
 
-  it("accepts a dated, approved exception and fails it once it expires", () => {
-    const files = {
-      "job.ts": pollingJob.replace(
-        "    refetchInterval",
-        `    // audited-polling-ignore -- stops after one minute
-    // (expires 2030-02-01, approved by Jane Doe)
-    refetchInterval`
-      )
-    };
-    expect(check(files)).toMatchObject({ added: [], brokenExceptions: [], stale: [] });
+  it("treats a renamed file, component, variable or route parameter as the same case", async () => {
+    const project = createProject({
+      "job.ts": pollingJob,
+      "jobs.ts": jobHooks,
+      "page.ts": pollingPage("Page")
+    });
+    await project.record();
+    project.writeSource({
+      "job.ts": pollingJob.replaceAll("jobId", "id"),
+      "page.ts": pollingPage("RenamedPage")
+    });
+    project.write({ [ROUTERS]: routers().replace('url: "/:jobId",', 'url: "/:anyJobId",') });
+    renameSync(
+      path.join(project.root, "frontend/src/page.ts"),
+      path.join(project.root, "frontend/src/moved.ts")
+    );
 
-    const expired = check(files, { today: "2030-02-02" });
-    expect(expired.brokenExceptions).toEqual([
-      expect.stringContaining("src/job.ts:8  this audited-polling-ignore expired on 2030-02-01")
-    ]);
+    const moved = await project.run();
+    expect(moved.code, moved.output).toBe(0);
+    expect(moved.output).toContain("frontend/src/moved.ts#RenamedPage > useJobs");
+    expect(moved.output).not.toContain("Gone since");
+
+    expect((await project.run("--update")).code).toBe(0);
+    expect(project.readBaseline()).toContain("frontend/src/moved.ts#RenamedPage > useJobs");
+    expect((await project.run()).output).not.toContain("Moved since");
   });
 
-  it("fails an exception with no approver", () => {
-    const report = check({
-      "job.ts": pollingJob.replace(
-        "    refetchInterval",
-        "    // audited-polling-ignore -- it is fine (expires 2030-02-01)\n    refetchInterval"
+  it("fails a second poll of a known route, even when the known one moved", async () => {
+    const project = createProject({ "jobs.ts": jobHooks, "a.ts": pollingPage("A") });
+    await project.record();
+    const before = project.readBaseline();
+    project.writeSource({ "a.ts": pollingPage("Renamed"), "b.ts": pollingPage("B") });
+    expect((await project.run()).found).toHaveLength(1);
+    expect((await project.run("--update")).code).toBe(1);
+    expect(project.readBaseline()).toBe(before);
+  });
+
+  it("lists a case that is gone without failing", async () => {
+    const project = createProject({ "job.ts": pollingJob });
+    await project.record();
+    project.writeSource({ "job.ts": "" });
+    const { code, output } = await project.run();
+    expect(code).toBe(0);
+    expect(output).toContain("Gone since the baseline");
+  });
+
+  it("ignores a backend loop that registers no route", async () => {
+    const project = createProject({});
+    project.write({
+      [ROUTERS]: routers(`
+  for (const key of Object.keys(process.env)) server.log.debug(key);
+  Object.keys(process.env).forEach((key) => server.log.debug(key));`)
+    });
+    const { code, output } = await project.run();
+    expect(code, output).toBe(0);
+  });
+
+  it("reports a backend loop that registers routes, unless an exception covers it", async () => {
+    const loop = "for (const router of loadRouters()) await server.register(router);";
+    const project = createProject({});
+    project.write({ [ROUTERS]: routers(loop) });
+    const { code, output, found } = await project.run();
+    expect(code).toBe(1);
+    expect(found).toEqual([expect.stringContaining("registers routes in a loop over a list")]);
+    expect(output).toContain("literal of routers");
+    expect(output).not.toContain("queryFn");
+
+    project.write({
+      [ROUTERS]: routers(
+        `// audited-polling-ignore -- internal routes (expires 2999-01-01, approved by Jane Doe)\n  ${loop}`
       )
     });
-    expect(report.brokenExceptions).toEqual([expect.stringContaining("an approver")]);
+    expect((await project.run()).code).toBe(0);
   });
 
-  it("keeps known cases quiet, lists stale ones and fails a new event on a known case", () => {
-    const { current } = check({ "job.ts": pollingJob });
-    const stale: Baseline = {
-      audited: {
-        ...current.audited,
-        "src/old.ts#useOld": { "polls GET /api/v1/old": ["GET_OLD"] }
-      },
-      unresolved: {}
-    };
-    expect(check({ "job.ts": pollingJob }, { baseline: stale })).toMatchObject({
-      added: [],
-      stale: ["src/old.ts#useOld: polls GET /api/v1/old (GET_OLD)"]
+  it("follows a handler that is defined elsewhere and reports one it cannot find", async () => {
+    const project = createProject({
+      "hidden.ts": pollingUrl("/api/v1/jobs/hidden/list"),
+      "named.ts": pollingUrl("/api/v1/jobs/named/list")
+    });
+    project.write({
+      [ROUTERS]: routers(
+        `server.route({ method: "GET", url: "/named/list", handler: listNamed });
+  server.route({ method: "GET", url: "/hidden/list", handler: hiddenHandler });`,
+        `const listNamed = async (req: any) => {
+  await auditLogRecorderService.record(req.actor, { event: { type: EventType.GET_JOBS } });
+};
+declare const hiddenHandler: () => Promise<void>;`
+      )
+    });
+    const { code, found } = await project.run();
+    expect(code).toBe(1);
+    expect(found).toEqual([
+      expect.stringContaining("the code behind GET /api/v1/jobs/hidden/list could not be followed"),
+      "usePolled polls GET /api/v1/jobs/named/list, which records GET_JOBS"
+    ]);
+  });
+
+  it.each([
+    [
+      "class",
+      `export class ReportsService implements TReportsService {
+  constructor(private readonly auditLogRecorderService: any) {}
+  async list() {
+    await this.auditLogRecorderService.record({}, { event: { type: "list-reports" } });
+    return [];
+  }
+}`
+    ],
+    [
+      "factory",
+      `export const reportsServiceFactory = ({ auditLogService }: { auditLogService: any }): TReportsService => {
+  const list = async () => {
+    await auditLogService.createAuditLog({ event: { type: "list-reports" } });
+    return [];
+  };
+  return { list };
+};`
+    ]
+  ])("follows a service interface to its %s, or reports the route", async (_, implementation) => {
+    const project = createProject({ "reports.ts": pollingUrl("/api/v1/jobs/all/reports") });
+    project.write({
+      [ROUTERS]: routers(
+        `server.route({ method: "GET", url: "/all/reports", handler: async () => reportsService.list() });`
+      )
+    });
+    expect((await project.run()).found).toEqual([
+      expect.stringContaining("the code behind GET /api/v1/jobs/all/reports could not be followed")
+    ]);
+    project.write({
+      "backend/src/services/reports.ts": `export type TReportsService = { list: () => Promise<string[]> };\n${implementation}`
+    });
+    expect((await project.run()).found).toEqual([
+      "usePolled polls GET /api/v1/jobs/all/reports, which records list-reports"
+    ]);
+  });
+
+  it("follows a service on server.services", async () => {
+    const project = createProject({ "count.ts": pollingUrl("/api/v1/jobs/all/count") });
+    project.write({
+      "backend/src/services/legacy.ts": `
+export const legacyFactory = ({ auditLogService }: { auditLogService: any }) => ({
+  count: async () => {
+    await auditLogService.createAuditLog({ event: { type: "count" } });
+    return 1;
+  }
+});
+export type TLegacyService = ReturnType<typeof legacyFactory>;`,
+      [ROUTERS]: routers(
+        `server.route({ method: "GET", url: "/all/count", handler: async () => server.services.legacy.count() });`
+      )
+    });
+    expect((await project.run()).found).toEqual([
+      "usePolled polls GET /api/v1/jobs/all/count, which records count"
+    ]);
+  });
+
+  it("fails when it can no longer see services or audit events", async () => {
+    const project = createProject({});
+    project.write({
+      "backend/src/@types/fastify.d.ts": services.replace("FastifyServices", "Renamed")
+    });
+    expect(await project.run()).toMatchObject({
+      code: 1,
+      output: expect.stringContaining("FastifyServices was not found")
     });
 
-    const otherEvent: Baseline = {
-      audited: { "src/job.ts#useJob": { "polls GET /api/v1/jobs/:jobId": ["GET_OTHER"] } },
-      unresolved: {}
-    };
-    expect(cases(check({ "job.ts": pollingJob }, { baseline: otherEvent }))).toHaveLength(1);
+    project.write({
+      "backend/src/@types/fastify.d.ts": services,
+      "backend/src/server/routes/known.ts": alwaysAudited.replace("createAuditLog", "writeEvent")
+    });
+    expect(await project.run()).toMatchObject({
+      code: 1,
+      output: expect.stringContaining("No audit event was found on /api/v1/app-connections")
+    });
+  });
+
+  it("explains a break in TypeScript's unstable API", async () => {
+    const project = createProject({});
+    const modules = path.join(project.root, "frontend/node_modules");
+    const installed = realpathSync(modules);
+    rmSync(modules);
+    project.write({
+      "frontend/node_modules/typescript/package.json": `{ "name": "typescript", "exports": { "./unstable/*": "./empty.js" } }`,
+      "frontend/node_modules/typescript/empty.js": ""
+    });
+    symlinkSync(path.join(installed, "tsx"), path.join(modules, "tsx"));
+    const { code, output } = await project.run();
+    expect(code).toBe(1);
+    expect(output).toContain("unstable API");
+    expect(output).toContain("frontend/scripts/check-audited-polling-eval.ts");
+  });
+
+  it("accepts an approved exception, warns once it expires and fails one with no approver", async () => {
+    const withException = (details: string) => ({
+      "job.ts": pollingJob.replace(
+        "    refetchInterval",
+        `    // audited-polling-ignore -- stops after one minute\n    // ${details}\n    refetchInterval`
+      )
+    });
+    const project = createProject(withException("(expires 2999-01-01, approved by Jane Doe)"));
+    const valid = await project.run();
+    expect(valid.code, valid.output).toBe(0);
+    expect(valid.output).not.toContain("Warning");
+
+    project.writeSource(withException("(expires 2020-01-01, approved by Jane Doe)"));
+    const expired = await project.run();
+    expect(expired.code, expired.output).toBe(0);
+    expect(expired.output).toContain("expired on 2020-01-01");
+
+    project.writeSource(withException("(expires 2999-01-01)"));
+    expect(await project.run()).toMatchObject({
+      code: 1,
+      output: expect.stringContaining("approved by <name>")
+    });
   });
 });
