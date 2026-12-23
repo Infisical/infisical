@@ -335,8 +335,7 @@ export class ApprovalsModule {
         deps.gatewayRoutingService,
         deps.aiService,
         AUTO_APPROVAL_AI_TOOL_CATALOG,
-        deps.autoApprovalProviders ?? AUTO_APPROVAL_PROVIDER_REGISTRY,
-        this.legacyPorts
+        deps.autoApprovalProviders ?? AUTO_APPROVAL_PROVIDER_REGISTRY
       );
     const memberDeps = { membershipService: deps.membershipService, organizationsService: deps.organizationsService };
     this.approvalSlackDirectMessageService = new ApprovalSlackDirectMessageService(

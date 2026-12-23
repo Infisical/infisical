@@ -298,9 +298,7 @@ export class AutoApprovalService implements TAutoApprovalService {
     gatewayRoutingService: Pick<TGatewayRoutingService, "runWithPoolFailover">,
     private readonly aiService: Pick<TAiService, "getOrgAiModel" | "runJudge">,
     private readonly aiTools: TAutoApprovalAiToolCatalog,
-    private readonly registry: TAutoApprovalProviderRegistry,
-    // The device posture judge, registered after construction
-    private readonly legacyPorts: { get(): Pick<TApprovalsLegacyPorts, "devicePostureJudge"> }
+    private readonly registry: TAutoApprovalProviderRegistry
   ) {
     this.providerDeps = { gatewayConnectionService, gatewayRoutingService };
     this.apps = Object.keys(registry) as AppConnectionProvider[];
@@ -1076,8 +1074,7 @@ export class AutoApprovalService implements TAutoApprovalService {
       });
     };
 
-    const judgeDevice = this.legacyPorts.get().devicePostureJudge;
-    const deterministic = evaluateAutoApprovalRules(stored.rules, resolved, ctx, judgeDevice);
+    const deterministic = evaluateAutoApprovalRules(stored.rules, resolved, ctx);
     const aiResults = new Map<string, TAiConditionResult>();
     // Rules with AI checks can't pass yet, so this is a rule without AI, and the model isn't called for nothing
     let isApproved = Boolean(deterministic.approvedByRuleId);
@@ -1132,7 +1129,7 @@ export class AutoApprovalService implements TAutoApprovalService {
       }
     }
 
-    const { rules, approvedByRuleId } = evaluateAutoApprovalRules(stored.rules, resolved, ctx, judgeDevice, aiResults);
+    const { rules, approvedByRuleId } = evaluateAutoApprovalRules(stored.rules, resolved, ctx, aiResults);
 
     return {
       version: 1,

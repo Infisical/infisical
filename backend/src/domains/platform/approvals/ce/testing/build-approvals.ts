@@ -109,7 +109,6 @@ export const buildApprovals = ({
     now
   });
   module.registerLegacyPorts({
-    devicePostureJudge: () => ({ checks: [], error: "buildApprovals has no device posture judge" }),
     delegatedApproval: delegatedPorts,
     slackDecisions: slackDecisionPorts
   });

@@ -154,7 +154,7 @@ permission from what Access Control returns.
   notices and Gateway's offline gateway and relay alerts), `findUsersWithActiveOrgMembership` (`findOrgsWithActiveMembership`'s rule for one org and a page of users;
   the OAuth Server's MCP connections), and in a caller's transaction
   `within(tx).countAcceptedUserOrgs` (the one-org-per-creator limit). Return ids and let the caller ask the owning domain about the rest (ghosts, org rows). `groupService.findUserGroupsInOrg` lists the groups a user is in that hold a
-  membership in the org.
+  membership in the org; for several users call `findGroupIdsByUserInOrg` once rather than looping.
 - **Sign-in columns** on the user's own org membership: `membershipService.recordUserLogin` (last login method and
   time) and `acceptUserInvitation` (invited to accepted, or any status to accepted when not `onlyIfInvited`). Both are
   single statements that do nothing without a membership; User Accounts' sign-in calls them, never the table.

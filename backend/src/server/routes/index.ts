@@ -2295,7 +2295,6 @@ export const registerRoutes = async (
   });
 
   const secretAccessApprovalGlobalResource = secretAccessApprovalGlobalResourceFactory({
-    membershipDAL,
     membershipService: domains.accessControl.membershipService,
     groupService: domains.accessControl.groupService,
     privilegeService: domains.accessControl.privilegeService

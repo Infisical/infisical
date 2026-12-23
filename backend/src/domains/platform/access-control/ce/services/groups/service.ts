@@ -19,6 +19,11 @@ export type TGroupService = {
   findGroupMembership(scope: TGroupMembershipScope, groupId: string): Promise<TGroupMembershipView | null>;
   // The groups the user is in that hold a membership in the org, its own or linked from its root.
   findUserGroupsInOrg(input: { orgId: string; userId: string }, options?: TReadOptions): Promise<Group[]>;
+  // The same for several users, as group ids by user id. Users in no such group are left out.
+  findGroupIdsByUserInOrg(
+    input: { orgId: string; userIds: string[] },
+    options?: TReadOptions
+  ): Promise<Map<string, string[]>>;
 };
 
 export class GroupService implements TGroupService {
@@ -41,5 +46,9 @@ export class GroupService implements TGroupService {
 
   findUserGroupsInOrg(input: { orgId: string; userId: string }, options?: TReadOptions) {
     return this.membershipStore.findUserGroupsInOrg(input, options);
+  }
+
+  findGroupIdsByUserInOrg(input: { orgId: string; userIds: string[] }, options?: TReadOptions) {
+    return this.membershipStore.findGroupIdsByUserInOrg(input, options);
   }
 }

@@ -965,6 +965,45 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
     });
   });
 
+  describe(`MembershipStore.findGroupIdsByUserInOrg contract (${name})`, () => {
+    test("should list each user's groups that hold a membership in the org, leaving out users with none", async () => {
+      // Setup
+      const { seed, membershipStore, orgId, newUser } = await arrange();
+      const [inBoth, inOne, inNone, notAsked] = [await newUser(), await newUser(), await newUser(), await newUser()];
+      const [first, second, notInOrg] = [
+        await seed.group({ orgId }),
+        await seed.group({ orgId }),
+        await seed.group({ orgId })
+      ];
+      await seed.membership({ scope: AccessScope.Organization, orgId, actor: { groupId: first.id } });
+      await seed.membership({ scope: AccessScope.Organization, orgId, actor: { groupId: second.id } });
+      await seed.groupMember({ groupId: first.id, userId: inBoth });
+      await seed.groupMember({ groupId: second.id, userId: inBoth });
+      await seed.groupMember({ groupId: second.id, userId: inOne });
+      await seed.groupMember({ groupId: notInOrg.id, userId: inNone });
+      await seed.groupMember({ groupId: first.id, userId: notAsked });
+
+      // Action
+      const groupIds = await membershipStore.findGroupIdsByUserInOrg({ orgId, userIds: [inBoth, inOne, inNone] });
+
+      // Assert
+      expect([...groupIds.keys()].sort()).toEqual([inBoth, inOne].sort());
+      expect(groupIds.get(inBoth)?.sort()).toEqual([first.id, second.id].sort());
+      expect(groupIds.get(inOne)).toEqual([second.id]);
+    });
+
+    test("should return nothing for no users", async () => {
+      // Setup
+      const { membershipStore, orgId } = await arrange();
+
+      // Action
+      const groupIds = await membershipStore.findGroupIdsByUserInOrg({ orgId, userIds: [] });
+
+      // Assert
+      expect(groupIds.size).toBe(0);
+    });
+  });
+
   describe(`MembershipStore.saveProjectFavorites contract (${name})`, () => {
     test("should write only the favorites of the org membership", async () => {
       // Setup

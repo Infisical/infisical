@@ -23,8 +23,8 @@ import {
   AutoApprovalConstraintValue,
   SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY,
   TAutoApprovalContext,
+  TAutoApprovalDeviceCheck,
   TAutoApprovalSubject,
-  TDevicePostureJudge,
   TStoredAutoApproval
 } from "./auto-approval-types";
 import { ApprovalPolicyType } from "./enums";
@@ -32,8 +32,6 @@ import { ApprovalPolicyType } from "./enums";
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 
 type TFacts = { status: string };
-
-const judge: TDevicePostureJudge = () => ({ checks: [], error: null });
 
 const ticket: TAutoApprovalSubject<unknown, TFacts> = {
   label: "Jira ticket",
@@ -87,7 +85,7 @@ describe("evaluateAutoApprovalRules", () => {
   ];
 
   test("approves with the first rule whose conditions all pass", () => {
-    const result = evaluateAutoApprovalRules(rules, resolved("Approved"), ctx, judge);
+    const result = evaluateAutoApprovalRules(rules, resolved("Approved"), ctx);
 
     expect(result.approvedByRuleId).toBe("rule-2");
     expect(result.rules.map((rule) => rule.passed)).toEqual([false, true]);
@@ -108,15 +106,14 @@ describe("evaluateAutoApprovalRules", () => {
         }
       ],
       resolved("Approved"),
-      ctx,
-      judge
+      ctx
     );
 
     expect(result.approvedByRuleId).toBeNull();
   });
 
   test("fails closed when the subject could not be fetched, the check is gone, or the test throws", () => {
-    expect(evaluateAutoApprovalRules(rules, resolved("Approved", "Couldn't reach Jira"), ctx, judge)).toMatchObject({
+    expect(evaluateAutoApprovalRules(rules, resolved("Approved", "Couldn't reach Jira"), ctx)).toMatchObject({
       approvedByRuleId: null,
       rules: [{ conditions: [{ reason: "Couldn't reach Jira" }] }, { conditions: [{ reason: "Couldn't reach Jira" }] }]
     });
@@ -124,8 +121,7 @@ describe("evaluateAutoApprovalRules", () => {
     const missing = evaluateAutoApprovalRules(
       [{ id: "rule-1", name: "Gone", conditions: [condition("c-1", "removed", [])] }],
       resolved("Approved"),
-      ctx,
-      judge
+      ctx
     );
     expect(missing.rules[0].conditions[0]).toMatchObject({
       passed: false,
@@ -135,8 +131,7 @@ describe("evaluateAutoApprovalRules", () => {
     const throwing = evaluateAutoApprovalRules(
       [{ id: "rule-1", name: "Broken", conditions: [condition("c-1", "broken", [])] }],
       resolved("Approved"),
-      ctx,
-      judge
+      ctx
     );
     expect(throwing.approvedByRuleId).toBeNull();
   });
@@ -145,8 +140,7 @@ describe("evaluateAutoApprovalRules", () => {
     const result = evaluateAutoApprovalRules(
       [{ id: "rule-1", name: "Named", conditions: [condition("c-1", "named", ["a", "b"])] }],
       resolved("Approved"),
-      ctx,
-      judge
+      ctx
     );
     expect(result.rules[0].conditions[0]).toMatchObject({
       description: "Jira ticket is named A or B",
@@ -156,7 +150,7 @@ describe("evaluateAutoApprovalRules", () => {
 
   test("never approves with a rule that has no conditions", () => {
     expect(
-      evaluateAutoApprovalRules([{ id: "rule-1", name: "Empty", conditions: [] }], resolved("Approved"), ctx, judge)
+      evaluateAutoApprovalRules([{ id: "rule-1", name: "Empty", conditions: [] }], resolved("Approved"), ctx)
     ).toMatchObject({ approvedByRuleId: null });
   });
 
@@ -172,8 +166,8 @@ describe("evaluateAutoApprovalRules", () => {
         ]
       ]);
 
-    expect(evaluateAutoApprovalRules(unusedRules, subjects(false), ctx, judge).approvedByRuleId).toBe("rule-1");
-    expect(evaluateAutoApprovalRules(unusedRules, subjects(true), ctx, judge).rules[0].conditions[0]).toMatchObject({
+    expect(evaluateAutoApprovalRules(unusedRules, subjects(false), ctx).approvedByRuleId).toBe("rule-1");
+    expect(evaluateAutoApprovalRules(unusedRules, subjects(true), ctx).rules[0].conditions[0]).toMatchObject({
       description: "Jira ticket hasn't been used before",
       passed: false,
       reason: "Jira ticket PAY-123 was already used for another request"
@@ -332,7 +326,7 @@ describe("AI conditions", () => {
   };
 
   test("fails an AI condition the AI didn't review", () => {
-    const result = evaluateAutoApprovalRules(rules, resolved("Scheduled"), ctx, judge);
+    const result = evaluateAutoApprovalRules(rules, resolved("Scheduled"), ctx);
     expect(result.approvedByRuleId).toBeNull();
     expect(result.rules[0].conditions[1]).toMatchObject({
       passed: false,
@@ -346,7 +340,6 @@ describe("AI conditions", () => {
       rules,
       resolved("Scheduled"),
       ctx,
-      judge,
       new Map([["c-ai", { passed: true, reason: null, ai: aiResult }]])
     );
     expect(result.approvedByRuleId).toBe("rule-1");
@@ -363,7 +356,6 @@ describe("AI conditions", () => {
         rules,
         resolved("Scheduled"),
         ctx,
-        judge,
         new Map([["c-ai", { passed: true, reason: null, ai: aiResult }]])
       )
     };
@@ -394,7 +386,6 @@ describe("AI conditions", () => {
         rules,
         resolved("Scheduled"),
         ctx,
-        judge,
         new Map([["c-ai", { passed: false, reason: "INC-1 is closed", ai: declined }]])
       )
     };
@@ -537,47 +528,38 @@ describe("device posture conditions", () => {
       ]
     }
   ];
-  const device: TAutoApprovalContext["device"] = {
-    verificationId: "ver-1",
-    serialNumber: "C02X",
-    policy: { name: "template policy" },
-    facts: { name: "device facts" }
-  };
-  const judgeWith =
-    (result: ReturnType<TDevicePostureJudge>): TDevicePostureJudge =>
-    (policy, facts) => {
-      expect(policy).toBe(device?.policy);
-      expect(facts).toBe(device?.facts);
-      return result;
-    };
+  const deviceWith = (judged: Pick<TAutoApprovalDeviceCheck, "checks" | "error">): TAutoApprovalContext => ({
+    ...ctx,
+    device: { verificationId: "ver-1", serialNumber: "C02X", facts: {}, ...judged }
+  });
 
-  test("judges the device by the policy the resource supplies", () => {
-    const passing = judgeWith({
+  test("passes when every check the product ran passed, and names the first that didn't", () => {
+    const passing = deviceWith({
       checks: [{ provider: "SentinelOne", label: "Disk Encrypted", passed: true, detail: "Encrypted" }],
       error: null
     });
-    expect(evaluateAutoApprovalRules(rules, new Map(), { ...ctx, device }, passing).approvedByRuleId).toBe("rule-1");
+    expect(evaluateAutoApprovalRules(rules, new Map(), passing).approvedByRuleId).toBe("rule-1");
 
-    const failing = judgeWith({
+    const failing = deviceWith({
       checks: [
         { provider: "SentinelOne", label: "Disk Encrypted", passed: true, detail: "Encrypted" },
         { provider: "SentinelOne", label: "Minimum OS Version", passed: false, detail: "14.6 is below 15.0" }
       ],
       error: null
     });
-    const [failed] = evaluateAutoApprovalRules(rules, new Map(), { ...ctx, device }, failing).rules[0].conditions;
+    const [failed] = evaluateAutoApprovalRules(rules, new Map(), failing).rules[0].conditions;
     expect(failed.passed).toBe(false);
     expect(failed.reason).toBe("SentinelOne Minimum OS Version: 14.6 is below 15.0");
   });
 
-  test("fails with the judge's error", () => {
-    const erroring = judgeWith({ checks: [], error: "The device isn't enrolled in SentinelOne" });
-    const [failed] = evaluateAutoApprovalRules(rules, new Map(), { ...ctx, device }, erroring).rules[0].conditions;
+  test("fails with the product's error", () => {
+    const erroring = deviceWith({ checks: [], error: "The device isn't enrolled in SentinelOne" });
+    const [failed] = evaluateAutoApprovalRules(rules, new Map(), erroring).rules[0].conditions;
     expect(failed).toMatchObject({ passed: false, reason: "The device isn't enrolled in SentinelOne" });
   });
 
   test("fails without a device check, as for an account whose template doesn't require device posture", () => {
-    const [failed] = evaluateAutoApprovalRules(rules, new Map(), ctx, judge).rules[0].conditions;
+    const [failed] = evaluateAutoApprovalRules(rules, new Map(), ctx).rules[0].conditions;
     expect(failed.passed).toBe(false);
     expect(failed.reason).toContain("template requires device posture");
   });

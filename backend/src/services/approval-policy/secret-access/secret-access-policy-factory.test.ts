@@ -48,21 +48,18 @@ const issuedGrant = {
 } as unknown as TApprovalGrantView;
 
 const buildResource = ({ isRequesterProjectMember = true }: { isRequesterProjectMember?: boolean } = {}) => {
-  const isUserProjectMember = vi.fn().mockResolvedValue(isRequesterProjectMember);
   const lockUserProjectMemberships = vi.fn().mockResolvedValue(isRequesterProjectMember);
   const createGrantPrivilege = vi.fn().mockResolvedValue({ id: "privilege-1" });
   const membershipWithin = vi.fn().mockReturnValue({ lockUserProjectMemberships });
   const privilegeWithin = vi.fn().mockReturnValue({ createGrantPrivilege });
 
   const resource = secretAccessApprovalGlobalResourceFactory({
-    membershipDAL: { isUserProjectMember },
     membershipService: { within: membershipWithin },
     privilegeService: { within: privilegeWithin }
   } as never);
 
   return {
     resource,
-    isUserProjectMember,
     lockUserProjectMemberships,
     createGrantPrivilege,
     membershipWithin,
@@ -115,12 +112,11 @@ describe("secretAccessApprovalGlobalResource messages.event", () => {
 });
 
 describe("secretAccessApprovalGlobalResource outcome.prepare", () => {
-  test("returns the grant for a requester who is still a member of the project", async () => {
-    const { resource, isUserProjectMember } = buildResource();
+  test("returns the grant the request asked for", async () => {
+    const { resource } = buildResource();
 
     const spec = await resource.outcome.prepare(approvedRequest);
 
-    expect(isUserProjectMember).toHaveBeenCalledWith({ projectId: "project-1", userId: "user-1" });
     expect(spec.attributes).toEqual(approvedRequest.requestData.requestData);
     expect(spec.expiresAt).toBeInstanceOf(Date);
   });
@@ -145,22 +141,6 @@ describe("secretAccessApprovalGlobalResource outcome.prepare", () => {
     const spec = await resource.outcome.prepare(permanentRequest);
 
     expect(spec).toEqual({ attributes: permanentRequestData, expiresAt: null });
-  });
-
-  test("refuses a requester who is no longer a member of the project", async () => {
-    const { resource } = buildResource({ isRequesterProjectMember: false });
-
-    await expect(resource.outcome.prepare(approvedRequest)).rejects.toThrow(
-      "The user who created this access request is no longer a member of this project, so access cannot be granted."
-    );
-  });
-
-  test("refuses a request whose requester was deleted", async () => {
-    const { resource } = buildResource();
-
-    await expect(resource.outcome.prepare({ ...approvedRequest, requesterId: null })).rejects.toThrow(
-      "The user who created this access request no longer exists"
-    );
   });
 });
 

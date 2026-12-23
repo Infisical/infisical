@@ -48,23 +48,18 @@ export type TAutoApprovalContext = {
   };
   request?: Omit<TAiRequestContext, "inputs">;
   changeRequestedAt?: Date | null;
-  // The device check the requester attached, with the account's device posture policy to judge it by
+  // The device check the requester attached, already judged
   device?: TAutoApprovalDeviceCheck | null;
 };
 
-// The resource owns the device's facts and its policy, so both stay opaque here
+// The product that supplies the device owns the posture rules and judges it. The facts are only kept as evidence.
 export type TAutoApprovalDeviceCheck = {
   verificationId: string;
   serialNumber: string;
   facts: unknown;
-  policy: unknown;
+  checks: { provider: string; label: string; passed: boolean; detail: string }[];
+  error: string | null;
 };
-
-// Judges a device's facts against its policy. The resource that supplies the device owns the rules.
-export type TDevicePostureJudge = (
-  policy: unknown,
-  facts: unknown
-) => { checks: { provider: string; label: string; passed: boolean; detail: string }[]; error: string | null };
 
 export type TAutoApprovalTestResult = { pass: boolean; reason?: string };
 

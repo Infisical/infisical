@@ -3,9 +3,8 @@ import type {
   TApprovalSlackDecisionLegacyPorts,
   TDelegatedApprovalLegacyPorts
 } from "@app/domains/platform/approvals/ce/module";
-import { evaluateDevicePosture } from "@app/ee/services/pam-device-posture/pam-device-posture-fns";
 
-// Declared exception: PAM device posture and delegated approval still live in legacy code, so Approvals reaches them
+// Declared exception: what delegated approval and Slack decisions need still lives in legacy code, so Approvals reaches it
 // only through these ports.
 export const buildApprovalsLegacyPorts = ({
   delegatedApproval,
@@ -14,11 +13,6 @@ export const buildApprovalsLegacyPorts = ({
   delegatedApproval: TDelegatedApprovalLegacyPorts;
   slackDecisions: TApprovalSlackDecisionLegacyPorts;
 }): TApprovalsLegacyPorts => ({
-  devicePostureJudge: (policy, facts) =>
-    evaluateDevicePosture(
-      policy as Parameters<typeof evaluateDevicePosture>[0],
-      facts as Parameters<typeof evaluateDevicePosture>[1]
-    ),
   delegatedApproval,
   slackDecisions
 });

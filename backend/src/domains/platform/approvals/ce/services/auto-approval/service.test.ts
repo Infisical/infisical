@@ -115,8 +115,7 @@ const buildService = ({
     {} as never,
     aiService,
     AUTO_APPROVAL_AI_TOOL_CATALOG,
-    registry,
-    { get: () => ({ devicePostureJudge: () => ({ checks: [], error: null }) }) }
+    registry
   );
 
 type TCondition = TStoredAutoApproval["rules"][number]["conditions"][number];

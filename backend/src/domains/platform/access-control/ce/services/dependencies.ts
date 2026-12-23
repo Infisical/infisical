@@ -271,6 +271,11 @@ export type TMembershipStore = {
   ): Promise<string[]>;
   // The groups the user is in that hold a membership in the org (its own groups and those linked from its root).
   findUserGroupsInOrg(input: { orgId: string; userId: string }, options?: TReadOptions): Promise<Group[]>;
+  // The same for several users, as group ids by user id. Users in no such group are left out.
+  findGroupIdsByUserInOrg(
+    input: { orgId: string; userIds: string[] },
+    options?: TReadOptions
+  ): Promise<Map<string, string[]>>;
   saveProjectFavorites(membership: Membership): Promise<void>;
   // Stamps the sign-in on the user's own org membership. Nothing happens without one.
   recordUserLogin(input: { userId: string; orgId: string; authMethod: string; at: Date }): Promise<void>;

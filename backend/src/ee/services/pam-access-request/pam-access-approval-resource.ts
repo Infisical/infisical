@@ -76,7 +76,7 @@ import {
   noRevealableCredentialMessage,
   normalizeCredentialAuthMethod
 } from "../pam-account/pam-account-schemas";
-import { TDevicePostureFacts } from "../pam-device-posture/pam-device-posture-fns";
+import { evaluateDevicePosture, TDevicePostureFacts } from "../pam-device-posture/pam-device-posture-fns";
 import { enforceDevicePosture, getDeviceVerificationMismatch } from "../pam-device-posture/pam-device-posture-service";
 import { TPamDeviceVerificationDALFactory } from "../pam-device-posture/pam-device-verification-dal";
 import { TPamFolderDALFactory } from "../pam-folder/pam-folder-dal";
@@ -542,12 +542,9 @@ export const pamAccessApprovalResourceFactory = ({
       accessType: accessType ?? PamAccessType.Session
     });
     if (mismatch || !row?.deviceSerialNumber) return null;
-    return {
-      verificationId: row.id,
-      serialNumber: row.deviceSerialNumber,
-      facts: (row.facts as TDevicePostureFacts | null) ?? {},
-      policy
-    };
+    const facts = (row.facts as TDevicePostureFacts | null) ?? {};
+    const { checks, error } = evaluateDevicePosture(policy, facts);
+    return { verificationId: row.id, serialNumber: row.deviceSerialNumber, facts, checks, error };
   };
 
   const assertRequestValid = async (request: TApprovalRequestView) => {

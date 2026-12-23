@@ -22,7 +22,6 @@ import {
   TAutoApprovalPolicyResponse,
   TAutoApprovalSubject,
   TAutoApprovalTestResult,
-  TDevicePostureJudge,
   TStoredAutoApproval
 } from "./auto-approval-types";
 import { ApprovalPolicyType } from "./enums";
@@ -65,19 +64,16 @@ export const isAutoApprovalAiAvailable = (availability: TAutoApprovalAvailabilit
 export const isDevicePostureCondition = (condition: { subject: string }) =>
   condition.subject === AUTO_APPROVAL_DEVICE_POSTURE_SUBJECT;
 
-const evaluateDevicePostureCondition = (
-  ctx: TAutoApprovalContext,
-  judgeDevice: TDevicePostureJudge
-): { passed: boolean; reason: string | null } => {
+const evaluateDevicePostureCondition = (ctx: TAutoApprovalContext): { passed: boolean; reason: string | null } => {
   if (!ctx.device) {
     return {
       passed: false,
       reason: "The request has no passed device check. Only accounts whose template requires device posture can pass"
     };
   }
-  const result = judgeDevice(ctx.device.policy, ctx.device.facts);
-  if (result.error) return { passed: false, reason: result.error };
-  const failed = result.checks.find((check) => !check.passed);
+  const { checks, error } = ctx.device;
+  if (error) return { passed: false, reason: error };
+  const failed = checks.find((check) => !check.passed);
   return failed
     ? { passed: false, reason: `${failed.provider} ${failed.label}: ${failed.detail}` }
     : { passed: true, reason: null };
@@ -184,7 +180,6 @@ export const evaluateAutoApprovalRules = (
   rules: TStoredAutoApproval["rules"],
   subjects: Map<string, TResolvedAutoApprovalSubject>,
   ctx: TAutoApprovalContext,
-  judgeDevice: TDevicePostureJudge,
   aiResults: Map<string, TAiConditionResult> = new Map()
 ): Pick<TAutoApprovalEvidence, "rules" | "approvedByRuleId"> => {
   const evaluated = rules.map((rule) => {
@@ -220,7 +215,7 @@ export const evaluateAutoApprovalRules = (
             AUTO_APPROVAL_DEVICE_POSTURE_CONSTRAINT_LABEL,
             []
           ),
-          ...evaluateDevicePostureCondition(ctx, judgeDevice)
+          ...evaluateDevicePostureCondition(ctx)
         };
       }
 

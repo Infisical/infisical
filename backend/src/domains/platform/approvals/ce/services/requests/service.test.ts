@@ -384,7 +384,7 @@ describe("ApprovalRequestService.createRequest", () => {
   test("should hand the engine the request's context", async () => {
     // Setup
     const type = new FakeApprovalType();
-    const device = { verificationId: "v-1", serialNumber: "SN-1", facts: {}, policy: {} };
+    const device = { verificationId: "v-1", serialNumber: "SN-1", facts: {}, checks: [], error: null };
     type.features.autoApproval = { getDevice: async () => device };
     const h = buildApprovals({ types: [type] });
     const policy = await h.seed.policy({ steps: [step([userApprover(randomUUID())])] });

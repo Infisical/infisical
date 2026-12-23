@@ -12,6 +12,8 @@ import {
 import { grantOutcomeOf } from "@app/domains/platform/approvals/ce/testing/outcome-of";
 import { ActorType } from "@app/lib/auth/actor-types";
 
+import { PamDevicePostureCheck, PamDevicePostureProvider } from "../pam-device-posture/pam-device-posture-enums";
+import { toSentinelOneDeviceFacts } from "../pam-device-posture/pam-device-posture-fns";
 import { PamPolicyType } from "../pam/pam-policies";
 import { pamAccessApprovalResourceFactory } from "./pam-access-approval-resource";
 import { TPamAccessRequestData } from "./pam-access-request-types";
@@ -198,6 +200,82 @@ describe("pam access resource: autoApproval.allows", () => {
     );
 
     expect(allowed).toBe(false);
+  });
+});
+
+describe("pam access resource: autoApproval.getDevice", () => {
+  const CONNECTION_ID = "2b1f0c9e-8d7a-4c6b-9a5e-4f3d2c1b0a99";
+  const USER_ID = "user";
+  const facts = {
+    [CONNECTION_ID]: {
+      facts: toSentinelOneDeviceFacts({
+        serial: "C02X",
+        agent: {
+          osType: "macos",
+          osName: "macOS",
+          osRevision: "15.4.1 (24E263)",
+          isActive: true,
+          infected: false,
+          activeThreats: 0,
+          operationalState: "na",
+          encryptedApplications: false
+        } as never
+      })
+    }
+  };
+  const verification = {
+    id: "verification",
+    userId: USER_ID,
+    accountId: ACCOUNT_ID,
+    accessType: "session",
+    deviceSerialNumber: "C02X",
+    facts
+  };
+
+  const getDevice = async ({
+    diskEncrypted = false,
+    row = {}
+  }: { diskEncrypted?: boolean; row?: Record<string, unknown> } = {}) => {
+    const policy = {
+      providers: [
+        {
+          provider: PamDevicePostureProvider.SentinelOne,
+          connectionId: CONNECTION_ID,
+          checks: {
+            [PamDevicePostureCheck.DiskEncrypted]: diskEncrypted,
+            [PamDevicePostureCheck.MinimumOsVersion]: null
+          }
+        }
+      ]
+    };
+    const resource = pamAccessApprovalResourceFactory({
+      pamAccountDAL: {
+        findByIdWithDetails: async () => ({ templatePolicies: { [PamPolicyType.DevicePosture]: policy } })
+      },
+      pamDeviceVerificationDAL: { findById: async () => ({ ...verification, completedAt: new Date(), ...row }) }
+    } as never);
+    return resource.features!.autoApproval!.getDevice!({
+      projectId: "project",
+      requestData: { accountId: ACCOUNT_ID, deviceVerificationId: "verification" },
+      actor: { id: USER_ID } as never
+    });
+  };
+
+  test("should judge the device by the account template's posture policy", async () => {
+    const compliant = await getDevice();
+    const unencrypted = await getDevice({ diskEncrypted: true });
+
+    expect(compliant).toMatchObject({ verificationId: "verification", serialNumber: "C02X", facts, error: null });
+    expect(compliant!.checks.map(({ passed }) => passed)).toEqual([true]);
+    expect(unencrypted!.checks.map(({ passed }) => passed)).toEqual([true, false]);
+  });
+
+  test("should report an error when the device has no facts from the policy's provider", async () => {
+    expect((await getDevice({ row: { facts: null } }))!.error).toBe("The device wasn't checked with this provider.");
+  });
+
+  test("should supply no device for another user's verification", async () => {
+    expect(await getDevice({ row: { userId: "someone-else" } })).toBeNull();
   });
 });
 

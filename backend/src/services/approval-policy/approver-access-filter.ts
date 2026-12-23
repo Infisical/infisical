@@ -28,7 +28,7 @@ export enum ApproverAccessFallback {
 
 export type TApproverAccessFilterDep = {
   membershipService: Pick<TMembershipService, "getMembersByActors" | "within">;
-  groupService: Pick<TGroupService, "findUserGroupsInOrg">;
+  groupService: Pick<TGroupService, "findGroupIdsByUserInOrg">;
 };
 
 export const resourceMembershipScope = (
@@ -52,13 +52,14 @@ export const approverAccessFilterFactory = (
       const memberships = membershipService.within(tx);
       return {
         findMembers: (scope: TMembershipScope, actors: Actor[]) => memberships.findMembersByActors(scope, actors),
-        findUserGroups: (input: { orgId: string; userId: string }) => memberships.findUserGroupsInOrg(input)
+        findGroupIdsByUser: (input: { orgId: string; userIds: string[] }) => memberships.findGroupIdsByUserInOrg(input)
       };
     }
     return {
       findMembers: (scope: TMembershipScope, actors: Actor[]) =>
         membershipService.getMembersByActors(scope, actors, PRIMARY),
-      findUserGroups: (input: { orgId: string; userId: string }) => groupService.findUserGroupsInOrg(input, PRIMARY)
+      findGroupIdsByUser: (input: { orgId: string; userIds: string[] }) =>
+        groupService.findGroupIdsByUserInOrg(input, PRIMARY)
     };
   };
 
@@ -67,7 +68,7 @@ export const approverAccessFilterFactory = (
     if (approvers.length === 0 || rule === ApproverAccessFallback.SavedApprovers) return approvers;
     if (rule === ApproverAccessFallback.Nobody) return [];
     const { scope, isApprovingRole, ignoresExpiredRoles, groupsNeedNoMembership } = rule;
-    const { findMembers, findUserGroups } = readsFor(tx);
+    const { findMembers, findGroupIdsByUser } = readsFor(tx);
 
     const findApprovingIds = async (actors: Actor[]) => {
       const memberships = actors.length ? await findMembers(scope, actors) : [];
@@ -87,17 +88,12 @@ export const approverAccessFilterFactory = (
       approvers.map(({ type, id }) => (type === ApproverType.User ? Actor.user(id) : Actor.group(id)))
     );
 
-    const groupIdsByUserId = new Map<string, string[]>();
-    for (const { type, id } of approvers) {
-      if (type === ApproverType.User && !approvingIds.has(id) && !groupIdsByUserId.has(id)) {
-        // eslint-disable-next-line no-await-in-loop
-        const groups = await findUserGroups({ orgId: target.orgId, userId: id });
-        groupIdsByUserId.set(
-          id,
-          groups.map((group) => group.id)
-        );
-      }
-    }
+    const userIds = approvers.flatMap(({ type, id }) =>
+      type === ApproverType.User && !approvingIds.has(id) ? [id] : []
+    );
+    const groupIdsByUserId = userIds.length
+      ? await findGroupIdsByUser({ orgId: target.orgId, userIds: [...new Set(userIds)] })
+      : new Map<string, string[]>();
     const approvingGroupIds = await findApprovingIds(
       [...new Set([...groupIdsByUserId.values()].flat())].map((id) => Actor.group(id))
     );

@@ -19,7 +19,7 @@ import { ApprovalRequest, TApprovalRequestRecord } from "../models/approval-requ
 import { ApprovalSlackMessage } from "../models/approval-slack-message";
 import { TApproverRecord } from "../models/approver";
 import { AutoApprovalConfig } from "../models/auto-approval-config";
-import { TAutoApprovalDeviceCheck, TDevicePostureJudge } from "../models/auto-approval-types";
+import { TAutoApprovalDeviceCheck } from "../models/auto-approval-types";
 import { TDelegatedApprovalProviderDetails } from "../models/delegated-approval-details";
 import { DelegatedApprovalPolicy, TDelegatedApprovalSupportedPolicyType } from "../models/delegated-approval-policy";
 import { DelegatedApprovalRequest } from "../models/delegated-approval-request";
@@ -575,7 +575,8 @@ export type TApprovalMessages = {
 export type TApprovalFeatures = {
   autoApproval?: {
     allows?(args: { projectId: string; requestData: unknown }): Promise<boolean>;
-    // Without it, the type's rules can't check device posture.
+    // The requester's device, judged by the type's own posture policy. Without it, the type's rules can't check
+    // device posture.
     getDevice?(args: { projectId: string; requestData: unknown; actor: TApprovalActor }): Promise<TAutoApprovalDevice>;
   };
   breakGlass?: {
@@ -709,8 +710,6 @@ export type TApprovalSlackDecisionLegacyPorts = {
 };
 
 export type TApprovalsLegacyPorts = {
-  // PAM device posture isn't a domain yet, and PAM owns the rules a device is judged by.
-  devicePostureJudge: TDevicePostureJudge;
   delegatedApproval: TDelegatedApprovalLegacyPorts;
   slackDecisions: TApprovalSlackDecisionLegacyPorts;
 };

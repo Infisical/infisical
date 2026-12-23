@@ -1226,6 +1226,29 @@ export class MembershipStore implements TMembershipStore {
     }
   }
 
+  async findGroupIdsByUserInOrg(
+    { orgId, userIds }: { orgId: string; userIds: string[] },
+    options?: TReadOptions
+  ): Promise<Map<string, string[]>> {
+    if (!userIds.length) return new Map();
+    try {
+      const knex = this.connection.reader(options);
+      const groupsInOrg = knex(TableName.Membership)
+        .where({ scope: AccessScope.Organization, scopeOrgId: orgId })
+        .whereNotNull("actorGroupId")
+        .select("actorGroupId");
+      const rows = (await knex(TableName.UserGroupMembership)
+        .where(inList(knex, "userId", userIds, "uuid"))
+        .whereIn("groupId", groupsInOrg)
+        .select("userId", "groupId")) as { userId: string; groupId: string }[];
+      const groupIds = new Map<string, string[]>();
+      rows.forEach(({ userId, groupId }) => groupIds.set(userId, [...(groupIds.get(userId) ?? []), groupId]));
+      return groupIds;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find group ids by user in org" });
+    }
+  }
+
   async saveProjectFavorites(membership: Membership): Promise<void> {
     try {
       await this.connection

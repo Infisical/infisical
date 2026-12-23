@@ -144,7 +144,8 @@ incident.io providers in `clients/<name>/client.ts` (`TAutoApprovalProvider`), r
   (`autoApproval`), never `autoApprovalEvidence`.
 - An `ai` condition runs last, only when the rest of its rule passed and no earlier rule approved; anything but a
   clean approval falls through to the approvers. A `device-posture` condition checks the requester's device against
-  the type's own posture policy (`supportsDevicePosture`, `features.autoApproval.getDevice`) and fails closed without one.
+  the type's own posture policy (`supportsDevicePosture`) and fails closed without one. The product judges the device
+  itself: `features.autoApproval.getDevice` returns the result.
 - Tests pass a fake registry through `autoApprovalProviders`, or a whole fake engine through `autoApprovalService`.
 
 **Secret change requests.** Rules only run when the opener asks
@@ -245,8 +246,7 @@ Requests an external system (ServiceNow) reviews live in `delegated_approval_pol
 
 ## Legacy ports
 
-PAM's device posture rules (`devicePostureJudge`, `evaluateDevicePosture`), what delegated approval needs from legacy
-code (`TDelegatedApprovalLegacyPorts`, `services/approval-policy/delegated-approval-legacy-ports.ts`) and what Slack
+What delegated approval needs from legacy code (`TDelegatedApprovalLegacyPorts`, `services/approval-policy/delegated-approval-legacy-ports.ts`) and what Slack
 decisions need (`TApprovalSlackDecisionLegacyPorts`, `services/approval-policy/slack-decision-legacy-ports.ts`) still
 live outside, reached through `registerLegacyPorts` (`services/approval-policy/approvals-legacy-ports.ts`). That's a
 declared exception to "a domain never takes legacy services", and `start()` refuses to run without them. Don't widen

@@ -836,6 +836,26 @@ export class InMemoryMembershipStore implements TMembershipStore {
       .map((group) => Group.restore(group));
   }
 
+  async findGroupIdsByUserInOrg({
+    orgId,
+    userIds
+  }: {
+    orgId: string;
+    userIds: string[];
+  }): Promise<Map<string, string[]>> {
+    const groupIds = new Map<string, string[]>();
+    for (const userId of new Set(userIds)) {
+      // eslint-disable-next-line no-await-in-loop
+      const groups = await this.findUserGroupsInOrg({ orgId, userId });
+      if (groups.length)
+        groupIds.set(
+          userId,
+          groups.map(({ id }) => id)
+        );
+    }
+    return groupIds;
+  }
+
   async saveProjectFavorites(membership: Membership): Promise<void> {
     const row = this.grantStore.rows.memberships.get(membership.id);
     if (row) this.grantStore.rows.memberships.set(row.id, { ...row, projectFavorites: membership.projectFavorites });

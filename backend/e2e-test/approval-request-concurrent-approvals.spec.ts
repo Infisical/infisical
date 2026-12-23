@@ -131,7 +131,6 @@ const buildApprovals = (type: FakeApprovalType, notifier: FakeApprovalNotifier, 
     autoApprovalService: new FakeAutoApprovalService()
   });
   approvals.registerLegacyPorts({
-    devicePostureJudge: () => ({ checks: [], error: "No device posture judge in this test" }),
     delegatedApproval: new FakeDelegatedApprovalLegacyPorts(),
     slackDecisions: new FakeApprovalSlackDecisionPorts()
   });

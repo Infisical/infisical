@@ -238,3 +238,37 @@ describe("Refusals", () => {
     });
   });
 });
+
+test("should look up the groups of every user without a direct role in one read", async () => {
+  // Setup
+  const membershipService = new FakeMembershipService();
+  const { seed, groupService } = membershipService.access;
+  const findGroupIds = vi.spyOn(groupService, "findGroupIdsByUserInOrg");
+  const type = codeSigningApprovalResourceFactory({ membershipService, groupService } as never);
+  const [orgId, projectId, signerId, inGroup, outsider] = Array.from({ length: 5 }, () => randomUUID());
+  const { id: groupId } = await seed.group({ orgId });
+  await seed.membership({ scope: AccessScope.Organization, orgId, actor: { groupId } });
+  await seed.groupMember({ groupId, userId: inGroup });
+  await seed.membership({
+    scope: RESOURCE_SCOPE,
+    orgId,
+    projectId,
+    resourceType: ResourceType.Signer,
+    resourceId: signerId,
+    actor: { groupId },
+    roles: [{ role: "operator" }]
+  });
+
+  // Action
+  const active = await type.approvers.filterActiveApprovers({
+    orgId,
+    projectId,
+    scopeType: ApprovalPolicyScope.Signer,
+    scopeId: signerId,
+    approvers: [inGroup, outsider].map((id) => ({ type: ApproverType.User, id }))
+  });
+
+  // Assert
+  expect(active.map(({ id }) => id)).toEqual([inGroup]);
+  expect(findGroupIds).toHaveBeenCalledOnce();
+});

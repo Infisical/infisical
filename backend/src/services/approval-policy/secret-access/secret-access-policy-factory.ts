@@ -18,7 +18,6 @@ import {
   SecretAccessRequestEvent
 } from "@app/ee/services/access-approval-request/access-approval-request-events";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
-import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
 
 import { approverAccessFilterFactory } from "../approver-access-filter";
 import { buildSecretAccessDispatchDetails } from "./secret-access-delegated-dispatch";
@@ -57,16 +56,14 @@ const requireRequesterId = ({ requesterId }: TApprovalRequestView) => {
 };
 
 type TSecretAccessApprovalGlobalResourceDep = {
-  membershipDAL: Pick<TMembershipDALFactory, "isUserProjectMember">;
   membershipService: Pick<TMembershipService, "getMembersByActors" | "within">;
-  groupService: Pick<TGroupService, "findUserGroupsInOrg">;
+  groupService: Pick<TGroupService, "findGroupIdsByUserInOrg">;
   privilegeService: Pick<TPrivilegeService, "within">;
 };
 
 export type TSecretAccessApprovalGlobalResource = ReturnType<typeof secretAccessApprovalGlobalResourceFactory>;
 
 export const secretAccessApprovalGlobalResourceFactory = ({
-  membershipDAL,
   membershipService,
   groupService,
   privilegeService
@@ -119,18 +116,15 @@ export const secretAccessApprovalGlobalResourceFactory = ({
     },
 
     decision: {
-      assertRequestValid: optOut("prepare refuses a requester who left the project, the only thing that can change")
+      assertRequestValid: optOut(
+        "applyInTransaction refuses a requester who left the project, the only thing that can change"
+      )
     },
 
     outcome: {
       kind: "grant",
 
       prepare: async (request) => {
-        const requesterId = requireRequesterId(request);
-        if (!(await membershipDAL.isUserProjectMember({ projectId: request.projectId, userId: requesterId }))) {
-          throw new BadRequestError({ message: REQUESTER_LEFT_PROJECT_MESSAGE });
-        }
-
         const data = getSecretAccessRequestData(request);
         return { attributes: data, expiresAt: getSecretAccessGrantWindow(data)?.endTime ?? null };
       },
