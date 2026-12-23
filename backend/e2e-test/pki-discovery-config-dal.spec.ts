@@ -160,6 +160,25 @@ describe("when a pki discovery job last scanned (postgres)", { timeout: 60_000 }
     }
   );
 
+  test("the scan-state poll can use the (projectId, name) index", async () => {
+    const tx = await testDb.transaction();
+    try {
+      await tx.raw("SET LOCAL enable_seqscan = off");
+      const statements: { sql: string; bindings: unknown[] }[] = [];
+      tx.on("query", (query: { sql: string; bindings: unknown[] }) => statements.push(query));
+      await dal.findScanStates(seedData1.project.id, tx);
+      const [{ sql, bindings }] = statements;
+      const { rows } = await tx.raw<{ rows: { "QUERY PLAN": string }[] }>(
+        `EXPLAIN ${sql.replace(/\$\d+/g, "?")}`,
+        bindings as never
+      );
+
+      expect(rows.map((row) => row["QUERY PLAN"]).join("\n")).toContain("pki_discovery_configs_projectid_name_unique");
+    } finally {
+      await tx.rollback();
+    }
+  });
+
   test("both reads can use the history's (discoveryConfigId, createdAt) index", async () => {
     const tx = await testDb.transaction();
     try {

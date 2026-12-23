@@ -3,7 +3,11 @@ import { randomUUID } from "node:crypto";
 import { TableName } from "@app/db/schemas";
 import { AWSRegion } from "@app/domains/platform/app-connections/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
-import { PkiDiscoveryScanStatus, PkiDiscoveryType } from "@app/ee/services/pki-discovery/pki-discovery-types";
+import {
+  PkiDiscoveryScanStatus,
+  PkiDiscoveryType,
+  PkiInstallationLocationType
+} from "@app/ee/services/pki-discovery/pki-discovery-types";
 
 import { spyOnAuditLogs } from "../../testUtils/audit-logs";
 import { createActiveCertManagerProject } from "../../testUtils/cert-manager";
@@ -73,6 +77,59 @@ describe("Certificate discovery jobs", async () => {
       expect(audits.events(EventType.GET_PKI_DISCOVERY)).toEqual([]);
     } finally {
       audits.restore();
+    }
+  });
+
+  test("scan-state changes lastFinishedScan when a scan ends between two requests", async () => {
+    const marker = async () =>
+      (await call("GET", "/scan-state")).json<{ lastFinishedScan: string | null }>().lastFinishedScan;
+    const id = await createJob();
+    expect(await marker()).toBeNull();
+
+    // A scheduled run that fails before it starts leaves no run and writes the same status and message each time.
+    const fail = () =>
+      testDb(TableName.PkiDiscoveryConfig)
+        .where({ id })
+        .update({ lastScanStatus: PkiDiscoveryScanStatus.Failed, lastScanMessage: "Access denied." });
+    await fail();
+    const first = await marker();
+    expect(first).toEqual(expect.any(String));
+    expect(await marker()).toBe(first);
+    await fail();
+    expect(await marker()).not.toBe(first);
+  });
+
+  test("an installation's rescan-state follows its last check and records no audit event", async () => {
+    const lastCheckedAt = new Date().toISOString();
+    const [row] = await testDb(TableName.PkiCertificateInstallation)
+      .insert({
+        projectId,
+        locationType: PkiInstallationLocationType.Keystore,
+        locationDetails: JSON.stringify({ hostIdentifier: "web-01", filePath: "/etc/ssl/web.p12" }),
+        locationFingerprint: randomUUID(),
+        metadata: JSON.stringify({ lastCheckedAt }),
+        lastSeenAt: new Date()
+      })
+      .returning("id");
+    const { id } = row as { id: string };
+    const audits = spyOnAuditLogs();
+    try {
+      const get = (installationId: string) =>
+        testServer.inject({
+          method: "GET",
+          url: `/api/v1/cert-manager/installations/${installationId}/rescan-state`,
+          headers: { authorization: `Bearer ${authToken}` }
+        });
+      const res = await get(id);
+
+      expect(res.statusCode, res.payload).toBe(200);
+      expect(res.json()).toEqual({ lastCheckedAt });
+      expect((await get(randomUUID())).statusCode).toBe(404);
+      expect(audits.events(EventType.GET_PKI_INSTALLATION)).toEqual([]);
+      expect(audits.events(EventType.GET_PKI_INSTALLATIONS)).toEqual([]);
+    } finally {
+      audits.restore();
+      await testDb(TableName.PkiCertificateInstallation).where({ id }).delete();
     }
   });
 
