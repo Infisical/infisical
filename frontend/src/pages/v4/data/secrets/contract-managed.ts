@@ -7,6 +7,7 @@ import type {
   TCreateHoneyTokenResponse,
   TDeleteHoneyTokenDTO,
   THoneyTokenEvent,
+  TOpenAIHoneyTokenProject,
   TRevokeHoneyTokenDTO,
   TUpdateHoneyTokenDTO
 } from "@app/hooks/api/honeyTokens/types";
@@ -80,6 +81,11 @@ export type SecretsManagedAdapter = SecretsOptionsAdapter &
       projectId: string;
       enabled?: boolean;
     }) => V4QueryResult<Record<string, string>>;
+    useOpenAIHoneyTokenProjects: (dto: {
+      projectId: string;
+      connectionId: string;
+      enabled?: boolean;
+    }) => V4QueryResult<TOpenAIHoneyTokenProject[]>;
     useHoneyTokenDeploymentOptions: (options?: {
       refetchOnWindowFocus?: "always";
     }) => V4QueryResult<TAwsHoneyTokenDeploymentOption[]> & { refetch: () => unknown };

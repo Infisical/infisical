@@ -72,6 +72,8 @@ import {
   hasScriptLanguages,
   INSTALL_COMMANDS,
   LANGUAGE_NAMES,
+  OWN_SANDBOX,
+  PLATFORM_OPTIONS,
   PLATFORMS,
   resolveScriptLanguage,
   runCommand,
@@ -80,7 +82,9 @@ import {
   scriptLanguagesFor,
   ScriptProvider,
   setupPrompt,
-  SnippetLanguage
+  SnippetLanguage,
+  type TSessionPlatform,
+  type TSessionStart
 } from "./sandbox";
 import {
   currentSiteUrl,
@@ -92,9 +96,6 @@ import {
 
 type TSessionAccessBundle = Pick<TAgentVaultAccessBundleListItem, "id" | "name"> &
   Partial<Pick<TAgentVaultAccessBundleListItem, "servicesRequiringSetup">>;
-
-const START_SESSION_DISABLED_REASON =
-  "Sessions need an access bundle, a service, or a skill you can use";
 
 export const useCanStartSession = (orgId: string, projectId: string) => {
   const { permission } = useProjectPermission(projectId);
@@ -119,33 +120,6 @@ export const useCanStartSession = (orgId: string, projectId: string) => {
     (nameableSkills?.totalCount ?? 0) > 0
   );
 };
-
-export const CreateSessionButton = ({
-  orgId,
-  projectId,
-  variant = "accent",
-  onClick
-}: {
-  orgId: string;
-  projectId: string;
-  variant?: "accent" | "outline";
-  onClick: () => void;
-}) => {
-  const canStartSession = useCanStartSession(orgId, projectId);
-  return (
-    <Button
-      variant={variant}
-      icon="plus"
-      disabledReason={canStartSession ? undefined : START_SESSION_DISABLED_REASON}
-      onClick={onClick}
-    >
-      Create session
-    </Button>
-  );
-};
-
-const OWN_SANDBOX = "own";
-type TPlatform = ScriptProvider | typeof OWN_SANDBOX;
 
 const CREATE_NOW = "create-now";
 type TCreateTab = SnippetLanguage | typeof CREATE_NOW;
@@ -213,15 +187,6 @@ const storeTab = (value: string) => {
 };
 
 type TIdentity = { id: string; name: string; role?: string };
-
-const PLATFORM_OPTIONS: { value: TPlatform; name: string; logo?: string }[] = [
-  ...Object.values(ScriptProvider).map((value) => ({
-    value,
-    name: PLATFORMS[value].name,
-    logo: PLATFORMS[value].logo
-  })),
-  { value: OWN_SANDBOX, name: "Your own sandbox" }
-];
 
 const CopyPromptButton = ({ prompt }: { prompt: string }) => {
   const [, isCopied, setCopied] = useTimedReset<string>({ initialState: "" });
@@ -1129,7 +1094,7 @@ const CreatedSessionCommand = ({
   </Stack>
 );
 
-const PlatformPicker = ({ onPick }: { onPick: (platform: TPlatform) => void }) => (
+const PlatformPicker = ({ onPick }: { onPick: (platform: TSessionPlatform) => void }) => (
   <>
     <SheetHeader>
       <SheetTitle>Create session</SheetTitle>
@@ -1142,7 +1107,7 @@ const PlatformPicker = ({ onPick }: { onPick: (platform: TPlatform) => void }) =
         aria-label="Where your agent runs"
         columns={2}
         value=""
-        onValueChange={(value) => onPick(value as TPlatform)}
+        onValueChange={(value) => onPick(value as TSessionPlatform)}
       >
         {PLATFORM_OPTIONS.map((option) => (
           <RadioGroupCard
@@ -1204,10 +1169,12 @@ const NoProxyAlert = ({ orgId, projectId }: { orgId: string; projectId: string }
 
 const PlatformHeader = ({
   platform,
+  isCli,
   isPending,
   onBack
 }: {
   platform: (typeof PLATFORMS)[ScriptProvider] | null;
+  isCli: boolean;
   isPending: boolean;
   onBack?: () => void;
 }) => {
@@ -1220,8 +1187,12 @@ const PlatformHeader = ({
       }
     >
       <Inline gap={8} align="center" wrap={false}>
-        {platform ? <ProviderIcon icon={platform.logo} alt="" size="sm" /> : <Icon name="server" />}
-        {platform?.name ?? "Your own sandbox"}
+        {platform ? (
+          <ProviderIcon icon={platform.logo} alt="" size="sm" />
+        ) : (
+          <Icon name={isCli ? "terminal" : "server"} />
+        )}
+        {platform?.name ?? (isCli ? "Infisical CLI" : "Your own sandbox")}
       </Inline>
     </SheetTitle>
   );
@@ -1240,7 +1211,9 @@ const PlatformHeader = ({
       )}
       <SheetDescription>
         {platform?.description ??
-          "Create sessions from your own code, wherever your agent runs, or create one here to try it out."}
+          (isCli
+            ? "Create a session here to get a command that starts your agent, or create sessions from your own code."
+            : "Create sessions from your own code, wherever your agent runs, or create one here to try it out.")}
       </SheetDescription>
     </SheetHeader>
   );
@@ -1350,7 +1323,7 @@ const CreateSessionFooter = ({
   prompt,
   onDone
 }: {
-  platform: TPlatform;
+  platform: TSessionPlatform;
   isOwnSandbox: boolean;
   isCreateNow: boolean;
   created: boolean;
@@ -1435,7 +1408,7 @@ const clientIdFor = (
   universalAuth: { identityId: string; clientId: string } | undefined
 ) => (identity && universalAuth?.identityId === identity.id ? universalAuth.clientId : null);
 
-const createView = (platform: TPlatform | null, tab: TCreateTab) => {
+const createView = (platform: TSessionPlatform | null, tab: TCreateTab) => {
   const isOwnSandbox = platform === OWN_SANDBOX;
   const preferredScriptLanguage = SCRIPT_LANGUAGES[tab] ?? ScriptLanguage.TypeScript;
   return {
@@ -1454,11 +1427,14 @@ export const CreateSessionSheet = ({
   orgId,
   projectId,
   open,
+  start,
   onOpenChange
 }: {
   orgId: string;
   projectId: string;
   open: boolean;
+  /** Skips the list of platforms, for a caller who already chose where the agent runs. */
+  start?: TSessionStart;
   onOpenChange: (open: boolean) => void;
 }) => {
   const agentVault = useV4Adapter("agentVault");
@@ -1468,7 +1444,9 @@ export const CreateSessionSheet = ({
     ProjectPermissionAgentVaultProxyActions.Read,
     ProjectPermissionSub.AgentVaultProxies
   );
-  const [platform, setPlatform] = useState<TPlatform | null>(null);
+  const [platform, setPlatform] = useState<TSessionPlatform | null>(null);
+  // Kept past closing, when the caller has already cleared start, so the title doesn't change on the way out.
+  const [openedOn, setOpenedOn] = useState<TSessionStart>();
   const [tab, setTab] = useState<TCreateTab>(readStoredTab);
   const [created, setCreated] = useState<TAgentVaultMintedSession | null>(null);
   const [accessBundle, setAccessBundle] = useState<TSessionAccessBundle | null>(null);
@@ -1484,7 +1462,9 @@ export const CreateSessionSheet = ({
     setWasOpen(open);
     if (open) {
       createNowForm.reset(CREATE_NOW_DEFAULTS);
-      setPlatform(null);
+      setOpenedOn(start);
+      setPlatform(start?.platform ?? null);
+      setTab(start?.isCli ? CREATE_NOW : readStoredTab());
       setCreated(null);
       setAccessBundle(null);
       setIdentity(null);
@@ -1608,8 +1588,9 @@ export const CreateSessionSheet = ({
           <>
             <PlatformHeader
               platform={platformDetails}
+              isCli={Boolean(openedOn?.isCli)}
               isPending={createSession.isPending}
-              onBack={created ? undefined : () => setPlatform(null)}
+              onBack={created || openedOn ? undefined : () => setPlatform(null)}
             />
             <SheetBody>
               <Stack gap={16}>

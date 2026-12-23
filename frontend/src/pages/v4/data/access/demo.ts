@@ -66,6 +66,7 @@ import {
   defaultTokenAuth,
   defaultUniversalAuth,
   type DemoProjectMembership,
+  identityOrgMembershipId,
   type DemoRoleGrant,
   type DemoUser,
   seedAccessState,
@@ -490,7 +491,7 @@ const identityOrgDetail = (
   const customRole =
     membership?.role === "custom" ? orgRoleOf(state, "custom", membership.roleId) : undefined;
   return {
-    id: membership?.id ?? `iom-${identity.id.slice(0, 8)}`,
+    id: membership?.id ?? identityOrgMembershipId(identity.id),
     identity,
     organization: V4_DEMO_ORG_ID,
     lastLoginAuthMethod: membership?.lastLoginAuthMethod,

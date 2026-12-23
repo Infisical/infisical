@@ -1,3 +1,5 @@
+import type { Knex } from "knex";
+
 import { TAcmeCertificateAuthority, TAcmeCertificateAuthorityInput } from "./acme/acme-certificate-authority-types";
 import { TADCSCertificateAuthority, TCreateADCSCertificateAuthorityDTO } from "./adcs/adcs-certificate-authority-types";
 import {
@@ -75,6 +77,9 @@ export type TUpdateCertificateAuthorityDTO = Partial<Omit<TCreateCertificateAuth
   type: CaType;
   id: string;
 };
+
+// Runs in the transaction that saves an external CA, so the CA and its creator's Admin grant commit together.
+export type TGrantCaCreatorAccess = (caId: string, tx: Knex) => Promise<void>;
 
 export type TDeprecatedUpdateCertificateAuthorityDTO = Partial<Omit<TCreateCertificateAuthorityDTO, "projectId">> & {
   type: CaType;

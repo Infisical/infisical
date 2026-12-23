@@ -52,6 +52,7 @@ import { ProjectAccessControlTabs } from "@app/types/project";
 
 import { ProviderLabel } from "../../components/provider-label";
 import { usePageSize } from "../../components/use-page-size";
+import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import { orgHref } from "../../links";
@@ -263,7 +264,7 @@ export const OrgIdentitiesTab = () => {
   const searchPayload = debouncedSearch
     ? { $or: [{ name: { $contains: debouncedSearch } }, { role: { $contains: debouncedSearch } }] }
     : {};
-  const { data, isPending } = access.useSearchOrgIdentities({
+  const { data, isPending, isPlaceholderData } = access.useSearchOrgIdentities({
     orgId,
     offset: (page - 1) * perPage,
     limit: perPage,
@@ -272,6 +273,7 @@ export const OrgIdentitiesTab = () => {
     scope: TAB_TO_SCOPE[scope],
     search: searchPayload
   });
+  const searchPending = useSearchPending(debouncedSearch, isPlaceholderData);
   const { data: counts } = access.useCountOrgIdentities({
     orgId,
     scope: TAB_TO_SCOPE.all,
@@ -474,6 +476,12 @@ export const OrgIdentitiesTab = () => {
               aria-label="Search machine identities by name or role"
               slashShortcut
               value={search}
+              pending={searchPending.search}
+              onClear={() => {
+                setSearch("");
+                setPage(1);
+              }}
+              clearLabel="Clear search"
               onChange={(event) => {
                 setSearch(event.target.value);
                 setPage(1);
@@ -515,6 +523,7 @@ export const OrgIdentitiesTab = () => {
           getRowId={(row) => row.id}
           rowLabel={(row) => row.identity.name}
           loading={isPending}
+          refreshing={searchPending.results}
           loadingRows={perPage}
           sort={sort}
           onSortChange={(next) => {

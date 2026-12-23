@@ -2,11 +2,14 @@ import RE2 from "re2";
 import { describe, expect, it } from "vitest";
 
 import { AgentVaultCredentialType } from "./agent-vault-enums";
+import { isMaskingPatternTooComplex } from "./agent-vault-masking-complexity";
 import {
   AGENT_VAULT_RESPONSE_MASKING_PRESET_PATTERNS,
   AgentVaultResponseMaskingPreset,
   agentVaultResolvedResponseMaskingSchema,
   agentVaultResponseMaskingSchema,
+  agentVaultResponseMaskingUpdateSchema,
+  findTooComplexAddedPattern,
   withResolvedResponseMasking
 } from "./agent-vault-response-masking-schemas";
 
@@ -61,7 +64,13 @@ describe("agent vault response masking schema", () => {
     ["\\p{Script=Latin}", "Write \\p{Latin} instead."],
     ["\\p{Emoji}", "uses \\p{Emoji}, which isn't supported. Use a Unicode category or script"],
     ["SN-\ud83d", "contains invalid text"],
-    ["SN\u0000-\\d+", "contains invalid text"]
+    ["SN\u0000-\\d+", "contains invalid text"],
+    [
+      "\\pL{2,40}\\s\\pL{2,40}",
+      '"\\pL{2,40}\\s\\pL{2,40}" is too complex. Replace counted repeats such as {1,40} with +.'
+    ],
+    ["(?:\\pL{1,32}){1,8}\\d", "is too complex"],
+    ["\\pL{1,200}\\d", "is too complex"]
   ])("refuses the pattern %j", (pattern, message) => {
     const parsed = agentVaultResponseMaskingSchema.safeParse(rules({ patterns: [pattern] }));
     expect(parsed.success ? [] : parsed.error.issues.map((issue) => issue.message)).toEqual([
@@ -69,12 +78,38 @@ describe("agent vault response masking schema", () => {
     ]);
   });
 
-  it.each(["\\pL+", "\\p{Greek}+", "[\\P{Lu}]+", "\\p{^Latin}+", "\\\\u+", "\\x{e9}", "(?i)sn-\\d+"])(
-    "accepts the pattern %j, which the proxy compiles too",
-    (pattern) => {
-      expect(agentVaultResponseMaskingSchema.parse(rules({ patterns: [pattern] }))?.patterns).toEqual([pattern]);
-    }
-  );
+  it("lets an update send a pattern over the complexity cap, which the service checks against the stored ones", () => {
+    const heavy = "\\pL{1,200}\\d";
+    expect(agentVaultResponseMaskingSchema.safeParse(rules({ patterns: [heavy] })).success).toBe(false);
+    expect(agentVaultResponseMaskingUpdateSchema.safeParse(rules({ patterns: [heavy] })).success).toBe(true);
+    // Every other check still runs on an update.
+    expect(agentVaultResponseMaskingUpdateSchema.safeParse(rules({ patterns: ["a*"] })).success).toBe(false);
+  });
+
+  it("refuses only a pattern over the cap that the service doesn't already have", () => {
+    const stored = "\\pL{1,200}\\d";
+    const added = "(?:\\pL{1,32}){1,8}\\d";
+    expect(findTooComplexAddedPattern([stored, "sk-[a-z0-9]+"], [stored])).toBeNull();
+    expect(findTooComplexAddedPattern([stored, added], [stored])).toBe(
+      `"${added}" is too complex. Replace counted repeats such as {1,40} with +.`
+    );
+    expect(findTooComplexAddedPattern([stored], [])).toContain("is too complex");
+  });
+
+  it.each([
+    "\\pL+\\s\\pL+",
+    "[\\s\\S]+?",
+    "sk-[A-Za-z0-9]{20,}",
+    "\\pL+",
+    "\\p{Greek}+",
+    "[\\P{Lu}]+",
+    "\\p{^Latin}+",
+    "\\\\u+",
+    "\\x{e9}",
+    "(?i)sn-\\d+"
+  ])("accepts the pattern %j, which the proxy compiles too", (pattern) => {
+    expect(agentVaultResponseMaskingSchema.parse(rules({ patterns: [pattern] }))?.patterns).toEqual([pattern]);
+  });
 
   it("trims patterns, which a stray space would keep from ever matching", () => {
     expect(agentVaultResponseMaskingSchema.parse(rules({ patterns: [" SN-\\d{6} "] }))?.patterns).toEqual([
@@ -93,6 +128,15 @@ describe("agent vault response masking schema", () => {
       "contains invalid text"
     );
   });
+});
+
+describe("agent vault response masking complexity cap", () => {
+  it.each(Object.entries(AGENT_VAULT_RESPONSE_MASKING_PRESET_PATTERNS))(
+    "passes every %s preset pattern",
+    (_, patterns) => {
+      patterns.forEach((pattern) => expect(isMaskingPatternTooComplex(pattern)).toBe(false));
+    }
+  );
 });
 
 describe("agent vault response masking presets", () => {

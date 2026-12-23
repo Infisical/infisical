@@ -90,8 +90,19 @@ export type AgentVaultAdapter = {
     orgId: string,
     projectId: string,
     params: TListAgentVaultSessionsDTO,
-    options?: { enabled?: boolean; pollUntil?: (data: TAgentVaultSessionList) => boolean }
-  ) => V4QueryResult<TAgentVaultSessionList>;
+    options?: {
+      enabled?: boolean;
+      pollUntil?: (data: TAgentVaultSessionList) => boolean;
+      /** Fetches on mount even when a recent list is cached. */
+      fresh?: boolean;
+    }
+  ) => V4QueryResult<TAgentVaultSessionList> & {
+    /** False while data can still be a list cached before this mounted. */
+    isFetchedAfterMount: boolean;
+    refetch?: (options?: { cancelRefetch?: boolean }) => unknown;
+  };
+  /** Reloads every session list of the project, for a session something outside this page created. */
+  useRefreshSessions: (orgId: string, projectId: string) => () => Promise<unknown>;
   useSession: (
     orgId: string,
     projectId: string,

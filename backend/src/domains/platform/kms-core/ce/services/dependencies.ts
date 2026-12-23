@@ -122,6 +122,9 @@ export type TProjectKeyStore = {
   save(key: ProjectKey): Promise<void>;
   // Includes projects scheduled for deletion.
   referencesKey(kmsKeyId: string, options?: TReadOptions): Promise<boolean>;
+  // The data key of every project whose key this is, as stored (wrapped by that key). Includes projects scheduled
+  // for deletion. Lets a change to an external key prove it still opens them.
+  findWrappedDataKeys(kmsKeyId: string, options?: TReadOptions): Promise<Buffer[]>;
   findOrgIdIncludingPendingDeletion(projectId: string, options?: TReadOptions): Promise<string | null>;
 };
 

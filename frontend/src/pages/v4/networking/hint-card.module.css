@@ -4,7 +4,6 @@
   max-width: 100%;
   padding: 0;
   border: 0;
-  border-radius: var(--cipher-radius-control-sm);
   background: none;
   color: inherit;
   font: inherit;
@@ -23,8 +22,6 @@
   text-underline-offset: var(--cipher-space-3);
   transition: text-decoration-color var(--cipher-duration-fast) var(--cipher-ease-standard);
 }
-.trigger:is(:hover, :focus-visible, [data-state="open"]) .hint,
-a.hint:is(:hover, :focus-visible),
-button.hint:is(:hover, :focus-visible, [data-state="open"]) {
+.trigger:is(:hover, :focus-visible, [data-state="open"]) .hint {
   text-decoration-color: currentColor;
 }

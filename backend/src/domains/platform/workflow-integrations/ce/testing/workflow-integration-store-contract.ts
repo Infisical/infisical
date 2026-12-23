@@ -302,6 +302,32 @@ export const describeWorkflowIntegrationStoreContract = (name: string, setup: TS
       expect((await store.findById(second.id))?.slug).toBe("free");
     });
 
+    test("should list every org's integration with slash commands on for a Slack workspace, oldest first", async () => {
+      // Setup
+      const { store, newOrgId } = await setup();
+      const teamId = `T${randomUUID()}`;
+      const seed = async (slashCommandsEnabled: boolean, workspace = teamId) => {
+        const integration = slackIntegration({
+          orgId: await newOrgId(),
+          installation: slackInstallation({ teamId: workspace, slashCommandsEnabled })
+        });
+        await store.create(integration);
+        return integration.id;
+      };
+      await seed(false);
+      const first = await seed(true);
+      const second = await seed(true);
+      await seed(true, `T${randomUUID()}`);
+
+      // Action
+      const found = await store.listSlackWithSlashCommandsByTeamId(teamId);
+      const missing = await store.listSlackWithSlashCommandsByTeamId(`T${randomUUID()}`);
+
+      // Assert
+      expect(found.map((integration) => integration.id)).toEqual([first, second]);
+      expect(missing).toEqual([]);
+    });
+
     test("should allow the same slug in another org", async () => {
       // Setup
       const { store, newOrgId } = await setup();

@@ -1,6 +1,11 @@
 import { TActorInput } from "@app/lib/types";
 
-import { TExternalKmsGcpSchema, TExternalKmsInputSchema, TExternalKmsInputUpdateSchema } from "./providers/model";
+import {
+  KmsProviders,
+  TExternalKmsGcpSchema,
+  TExternalKmsInputSchema,
+  TExternalKmsInputUpdateSchema
+} from "./providers/model";
 
 export type TCreateExternalKmsDTO = {
   name?: string;
@@ -17,6 +22,8 @@ export type TUpdateExternalKmsDTO = {
 
 export type TDeleteExternalKmsDTO = {
   id: string;
+  // Set by a provider's own route, so the key is refused before it is deleted when it belongs to another provider.
+  expectedProvider?: KmsProviders;
 } & TActorInput;
 
 export type TListExternalKmsDTO = TActorInput;

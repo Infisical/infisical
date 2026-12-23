@@ -4,6 +4,7 @@ import { AttributeValue, CRLNumber, id_ce_cRLNumber, Name as AsnName } from "@pe
 import * as x509 from "@peculiar/x509";
 import RE2 from "re2";
 
+import { ResourceType } from "@app/db/schemas";
 import { DomainError } from "@app/domains/lib/errors";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import type { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
@@ -25,6 +26,7 @@ import {
 import { pick, unique } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
 import { ExecutionError, isLockHeldByAnotherOwner } from "@app/lib/red-lock";
+import type { TPkiResourceAccessService } from "@app/services/pki-resource-access/pki-resource-access-service";
 
 import { CertSubjectAlternativeNameType } from "../certificate-common/certificate-constants";
 import type { TAltNameEntry } from "../certificate-common/certificate-constants";
@@ -513,10 +515,10 @@ export const getCaSigner = async ({
   caSecret: Awaited<ReturnType<typeof getCaCredentials>>["caSecret"];
   signer: TCaSigner;
 }> => {
-  const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId);
+  const ca = prefetched?.ca ?? (await certificateAuthorityDAL.findByIdWithAssociatedCa(caId));
   if (!ca?.internalCa?.id) throw new NotFoundError({ message: `Internal CA with ID '${caId}' not found` });
 
-  const caSecret = await certificateAuthoritySecretDAL.findOne({ caId });
+  const caSecret = prefetched?.caSecret ?? (await certificateAuthoritySecretDAL.findOne({ caId }));
   if (!caSecret) throw new NotFoundError({ message: `CA secret for CA with ID '${caId}' not found` });
 
   const keyAlgorithm = ca.internalCa.keyAlgorithm as CertKeyAlgorithm;
@@ -601,11 +603,12 @@ export const getCaCertChain = async ({
   certificateAuthorityDAL,
   certificateAuthorityCertDAL,
   kmsDataKeyService,
-  kmsKeyService
+  kmsKeyService,
+  tx
 }: TGetCaCertChainDTO) => {
-  const caCert = await certificateAuthorityCertDAL.findById(caCertId);
+  const caCert = await certificateAuthorityCertDAL.findById(caCertId, tx);
   if (!caCert) throw new NotFoundError({ message: "CA certificate not found" });
-  const ca = await certificateAuthorityDAL.findById(caCert.caId);
+  const ca = await certificateAuthorityDAL.findById(caCert.caId, tx);
 
   const keyId = await kmsDataKeyService.getProjectCertificateKmsKeyId(ca.projectId);
 
@@ -867,7 +870,8 @@ export const rebuildCaCrl = async ({
       certificateAuthoritySecretDAL,
       kmsDataKeyService,
       kmsKeyService,
-      caKeySourceService
+      caKeySourceService,
+      prefetched: { ca, caSecret: await certificateAuthoritySecretDAL.findOne({ caId: ca.id }, primary) }
     });
 
     const keyId = await kmsDataKeyService.getProjectCertificateKmsKeyId(ca.projectId);
@@ -1126,14 +1130,17 @@ export const deleteCaAndReleaseExternalKey = async ({
   caId,
   caName,
   projectId,
+  orgId,
   certificateAuthorityDAL,
   certificateAuthoritySecretDAL,
   caKeySourceService,
-  alertLifecycleService
+  alertLifecycleService,
+  pkiResourceAccessService
 }: {
   caId: string;
   caName: string;
   projectId: string;
+  orgId: string;
   certificateAuthorityDAL: Pick<
     TCertificateAuthorityDALFactory,
     "delete" | "find" | "findById" | "primaryNode" | "transaction"
@@ -1141,6 +1148,7 @@ export const deleteCaAndReleaseExternalKey = async ({
   certificateAuthoritySecretDAL: Pick<TCertificateAuthoritySecretDALFactory, "findOne" | "primaryNode">;
   caKeySourceService: Pick<TCaKeySourceServiceFactory, "describeKey" | "prepareKeyReleases">;
   alertLifecycleService: Pick<TAlertLifecycleService, "within">;
+  pkiResourceAccessService: Pick<TPkiResourceAccessService, "deleteAllResourceGrants">;
 }) => {
   const caSecret = await certificateAuthoritySecretDAL.findOne({ caId }, certificateAuthoritySecretDAL.primaryNode());
   const keyDetails = await caKeySourceService.describeKey(caSecret);
@@ -1154,6 +1162,15 @@ export const deleteCaAndReleaseExternalKey = async ({
       .delete({ id: caId, hasDeleteProtection: false }, tx)
       .catch(rethrowCaDeleteError);
     if (deleted) {
+      await pkiResourceAccessService.deleteAllResourceGrants(
+        {
+          orgId,
+          projectId,
+          resourceType: ResourceType.CertificateAuthority,
+          resourceId: caId
+        },
+        tx
+      );
       await deleteAlertsTargetingOnlyResource(alertLifecycleService.within(sealKnexTransaction(tx)), {
         resourceType: CERT_MANAGER_CA_RESOURCE_TYPE,
         projectId,

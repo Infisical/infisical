@@ -33,7 +33,8 @@ const setup = ({
     calls.push("lock gateways");
   });
   const findActiveAppClientIds = vi.fn(async () => connectedClientIds);
-  const revokeActiveByOauthClientIds = vi.fn(async () => 0);
+  const revokeActiveByOauthClientIds = vi.fn(async (): Promise<string[]> => []);
+  const setItemWithExpiry = vi.fn(async () => "OK" as const);
   const assert = vi.fn(({ action, subject }: { action: string; subject: string }) => {
     if (subject === "settings" && action === "edit" && !canEdit) throw new Error("forbidden");
     if (action === "revoke-any" && !canRevokeAny) throw new Error("forbidden");
@@ -48,7 +49,8 @@ const setup = ({
     agentVaultSessionDAL: { findActiveAppClientIds, revokeActiveByOauthClientIds },
     accessBundlePermissionService: {
       getAgentVaultPermission: async () => ({ permission: { assert } }) as never
-    }
+    },
+    keyStore: { setItemWithExpiry }
   });
   const ctx = { principal: { type: "user", id: "user-1" }, org: { id: ORG_ID, rootOrgId } } as never;
   return {
@@ -59,6 +61,7 @@ const setup = ({
     findByProjectId,
     lockMcpGatewaysInProjectForShare,
     revokeActiveByOauthClientIds,
+    setItemWithExpiry,
     get: () => service.getAllowedApps({ projectId: PROJECT_ID, ctx }),
     update: (patch: Record<string, unknown>) => service.updateAllowedApps({ projectId: PROJECT_ID, ctx, ...patch })
   };
@@ -108,13 +111,15 @@ describe("saving allowed apps", () => {
   });
 
   test("revokes every connected app blocked under the new config in one write, and reports how many", async () => {
-    const { update, revokeActiveByOauthClientIds, tx } = setup({
+    const { update, revokeActiveByOauthClientIds, setItemWithExpiry, tx } = setup({
       stored: { apps: { ...ALL_KNOWN, codex: false }, allowOtherApps: true },
       connectedClientIds: [CLAUDE, CHATGPT, CODEX, UNKNOWN]
     });
-    revokeActiveByOauthClientIds.mockResolvedValueOnce(3);
+    revokeActiveByOauthClientIds.mockResolvedValueOnce(["session-1", "session-2", "session-3"]);
     const result = await update({ allowOtherApps: false });
     expect(result.disconnectedAppSessionCount).toBe(3);
+    expect(setItemWithExpiry).toHaveBeenCalledTimes(3);
+    expect(setItemWithExpiry).toHaveBeenCalledWith("agent-vault-mcp-revoked:session-1", 300, "1");
     expect(revokeActiveByOauthClientIds).toHaveBeenCalledTimes(1);
     expect(revokeActiveByOauthClientIds).toHaveBeenCalledWith(
       { projectId: PROJECT_ID, oauthClientIds: [CODEX, UNKNOWN] },

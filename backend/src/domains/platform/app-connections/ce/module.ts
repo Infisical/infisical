@@ -529,6 +529,7 @@ export * from "./clients/ona/client";
 export * from "./clients/ona/lookups";
 export * from "./clients/open-router/client";
 export * from "./clients/open-router/lookups";
+export * from "./clients/openai/errors";
 export * from "./clients/openai/client";
 export * from "./clients/openai/lookups";
 export * from "./clients/ovh/client";

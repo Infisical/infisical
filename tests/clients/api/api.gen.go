@@ -259,6 +259,8 @@ const (
 
 // Defines values for TriggerAdminCronJobParamsJobName.
 const (
+	TriggerAdminCronJobParamsJobNameAgentVaultManagedMcpUsageReport               TriggerAdminCronJobParamsJobName = "agent-vault-managed-mcp-usage-report"
+	TriggerAdminCronJobParamsJobNameAgentVaultSessionLogSweep                     TriggerAdminCronJobParamsJobName = "agent-vault-session-log-sweep"
 	TriggerAdminCronJobParamsJobNameAppConnectionCredentialRotationQueueRotations TriggerAdminCronJobParamsJobName = "app-connection-credential-rotation-queue-rotations"
 	TriggerAdminCronJobParamsJobNameAuditLogStreamOutboxCleanup                   TriggerAdminCronJobParamsJobName = "audit-log-stream-outbox-cleanup"
 	TriggerAdminCronJobParamsJobNameAuditLogStreamOutboxStaleClaimSweeper         TriggerAdminCronJobParamsJobName = "audit-log-stream-outbox-stale-claim-sweeper"
@@ -282,6 +284,7 @@ const (
 	TriggerAdminCronJobParamsJobNameGodaddyOrderPolling                           TriggerAdminCronJobParamsJobName = "godaddy-order-polling"
 	TriggerAdminCronJobParamsJobNameGroupExitCleanupSweep                         TriggerAdminCronJobParamsJobName = "group-exit-cleanup-sweep"
 	TriggerAdminCronJobParamsJobNameHealthAlert                                   TriggerAdminCronJobParamsJobName = "health-alert"
+	TriggerAdminCronJobParamsJobNameHoneyTokenOpenaiPoll                          TriggerAdminCronJobParamsJobName = "honey-token-openai-poll"
 	TriggerAdminCronJobParamsJobNameIacLeaseExpiry                                TriggerAdminCronJobParamsJobName = "iac-lease-expiry"
 	TriggerAdminCronJobParamsJobNameInstanceUpdateCheck                           TriggerAdminCronJobParamsJobName = "instance-update-check"
 	TriggerAdminCronJobParamsJobNameKmsRootKeyCleanup                             TriggerAdminCronJobParamsJobName = "kms-root-key-cleanup"
@@ -7473,6 +7476,12 @@ const (
 	SetPkiApplicationScepEnrollment200JSONResponseBodyScepChallengeTypeStatic          SetPkiApplicationScepEnrollment200JSONResponseBodyScepChallengeType = "static"
 )
 
+// Defines values for ListCertificateAuthoritiesV1GeneralParamsEditableOnly.
+const (
+	ListCertificateAuthoritiesV1GeneralParamsEditableOnlyFalse ListCertificateAuthoritiesV1GeneralParamsEditableOnly = "false"
+	ListCertificateAuthoritiesV1GeneralParamsEditableOnlyTrue  ListCertificateAuthoritiesV1GeneralParamsEditableOnly = "true"
+)
+
 // Defines values for ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm.
 const (
 	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmECPrime256v1            ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "EC_prime256v1"
@@ -9236,6 +9245,12 @@ const (
 	UpdateCertificateInventoryViewJSONBodyColumnsSerialNumber     UpdateCertificateInventoryViewJSONBodyColumns = "serialNumber"
 	UpdateCertificateInventoryViewJSONBodyColumnsSource           UpdateCertificateInventoryViewJSONBodyColumns = "source"
 	UpdateCertificateInventoryViewJSONBodyColumnsStatus           UpdateCertificateInventoryViewJSONBodyColumns = "status"
+)
+
+// Defines values for ListCertificatePoliciesParamsEditableOnly.
+const (
+	ListCertificatePoliciesParamsEditableOnlyFalse ListCertificatePoliciesParamsEditableOnly = "false"
+	ListCertificatePoliciesParamsEditableOnlyTrue  ListCertificatePoliciesParamsEditableOnly = "true"
 )
 
 // Defines values for ListCertificatePolicies200JSONResponseBodyCertificatePoliciesBasicConstraintsIsCA.
@@ -11318,6 +11333,7 @@ const (
 	GetCertificate200JSONResponseBodyCertificateDeletedViaEst                       GetCertificate200JSONResponseBodyCertificateDeletedVia = "est"
 	GetCertificate200JSONResponseBodyCertificateDeletedViaExpiredCertificateCleanup GetCertificate200JSONResponseBodyCertificateDeletedVia = "expired-certificate-cleanup"
 	GetCertificate200JSONResponseBodyCertificateDeletedViaKubernetesOperator        GetCertificate200JSONResponseBodyCertificateDeletedVia = "kubernetes-operator"
+	GetCertificate200JSONResponseBodyCertificateDeletedViaMcp                       GetCertificate200JSONResponseBodyCertificateDeletedVia = "mcp"
 	GetCertificate200JSONResponseBodyCertificateDeletedViaMicrosoftAutoenrollment   GetCertificate200JSONResponseBodyCertificateDeletedVia = "microsoft-autoenrollment"
 	GetCertificate200JSONResponseBodyCertificateDeletedViaMicrosoftIntune           GetCertificate200JSONResponseBodyCertificateDeletedVia = "microsoft-intune"
 	GetCertificate200JSONResponseBodyCertificateDeletedViaScep                      GetCertificate200JSONResponseBodyCertificateDeletedVia = "scep"
@@ -11430,6 +11446,7 @@ const (
 	GetCertificate200JSONResponseBodyCertificateRenewedViaEst                       GetCertificate200JSONResponseBodyCertificateRenewedVia = "est"
 	GetCertificate200JSONResponseBodyCertificateRenewedViaExpiredCertificateCleanup GetCertificate200JSONResponseBodyCertificateRenewedVia = "expired-certificate-cleanup"
 	GetCertificate200JSONResponseBodyCertificateRenewedViaKubernetesOperator        GetCertificate200JSONResponseBodyCertificateRenewedVia = "kubernetes-operator"
+	GetCertificate200JSONResponseBodyCertificateRenewedViaMcp                       GetCertificate200JSONResponseBodyCertificateRenewedVia = "mcp"
 	GetCertificate200JSONResponseBodyCertificateRenewedViaMicrosoftAutoenrollment   GetCertificate200JSONResponseBodyCertificateRenewedVia = "microsoft-autoenrollment"
 	GetCertificate200JSONResponseBodyCertificateRenewedViaMicrosoftIntune           GetCertificate200JSONResponseBodyCertificateRenewedVia = "microsoft-intune"
 	GetCertificate200JSONResponseBodyCertificateRenewedViaScep                      GetCertificate200JSONResponseBodyCertificateRenewedVia = "scep"
@@ -11469,6 +11486,7 @@ const (
 	GetCertificate200JSONResponseBodyCertificateRevokedViaEst                       GetCertificate200JSONResponseBodyCertificateRevokedVia = "est"
 	GetCertificate200JSONResponseBodyCertificateRevokedViaExpiredCertificateCleanup GetCertificate200JSONResponseBodyCertificateRevokedVia = "expired-certificate-cleanup"
 	GetCertificate200JSONResponseBodyCertificateRevokedViaKubernetesOperator        GetCertificate200JSONResponseBodyCertificateRevokedVia = "kubernetes-operator"
+	GetCertificate200JSONResponseBodyCertificateRevokedViaMcp                       GetCertificate200JSONResponseBodyCertificateRevokedVia = "mcp"
 	GetCertificate200JSONResponseBodyCertificateRevokedViaMicrosoftAutoenrollment   GetCertificate200JSONResponseBodyCertificateRevokedVia = "microsoft-autoenrollment"
 	GetCertificate200JSONResponseBodyCertificateRevokedViaMicrosoftIntune           GetCertificate200JSONResponseBodyCertificateRevokedVia = "microsoft-intune"
 	GetCertificate200JSONResponseBodyCertificateRevokedViaScep                      GetCertificate200JSONResponseBodyCertificateRevokedVia = "scep"
@@ -14516,6 +14534,26 @@ const (
 	CreateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1TypeAssumeRole CreateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type = "assume-role"
 )
 
+// Defines values for CreateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType.
+const (
+	CreateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialTypeClientSecret CreateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType = "client-secret"
+)
+
+// Defines values for DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type.
+const (
+	DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0TypeAccessKey DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type = "access-key"
+)
+
+// Defines values for DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type.
+const (
+	DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1TypeAssumeRole DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type = "assume-role"
+)
+
+// Defines values for DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType.
+const (
+	DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialTypeClientSecret DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType = "client-secret"
+)
+
 // Defines values for GetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type.
 const (
 	GetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0TypeAccessKey GetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type = "access-key"
@@ -14524,6 +14562,11 @@ const (
 // Defines values for GetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type.
 const (
 	GetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1TypeAssumeRole GetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type = "assume-role"
+)
+
+// Defines values for GetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType.
+const (
+	GetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialTypeClientSecret GetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType = "client-secret"
 )
 
 // Defines values for UpdateAwsExternalKmsJSONBodyConfigurationCredential0Type.
@@ -14546,6 +14589,96 @@ const (
 	UpdateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1TypeAssumeRole UpdateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type = "assume-role"
 )
 
+// Defines values for UpdateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType.
+const (
+	UpdateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialTypeClientSecret UpdateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType = "client-secret"
+)
+
+// Defines values for CreateAzureExternalKmsJSONBodyConfigurationCredentialType.
+const (
+	CreateAzureExternalKmsJSONBodyConfigurationCredentialTypeClientSecret CreateAzureExternalKmsJSONBodyConfigurationCredentialType = "client-secret"
+)
+
+// Defines values for CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type.
+const (
+	CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0TypeAccessKey CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type = "access-key"
+)
+
+// Defines values for CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type.
+const (
+	CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1TypeAssumeRole CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type = "assume-role"
+)
+
+// Defines values for CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType.
+const (
+	CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialTypeClientSecret CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType = "client-secret"
+)
+
+// Defines values for DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type.
+const (
+	DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0TypeAccessKey DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type = "access-key"
+)
+
+// Defines values for DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type.
+const (
+	DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1TypeAssumeRole DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type = "assume-role"
+)
+
+// Defines values for DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType.
+const (
+	DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialTypeClientSecret DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType = "client-secret"
+)
+
+// Defines values for GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type.
+const (
+	GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0TypeAccessKey GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type = "access-key"
+)
+
+// Defines values for GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type.
+const (
+	GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1TypeAssumeRole GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type = "assume-role"
+)
+
+// Defines values for GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType.
+const (
+	GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialTypeClientSecret GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType = "client-secret"
+)
+
+// Defines values for UpdateAzureExternalKmsJSONBodyConfigurationCredentialType.
+const (
+	UpdateAzureExternalKmsJSONBodyConfigurationCredentialTypeClientSecret UpdateAzureExternalKmsJSONBodyConfigurationCredentialType = "client-secret"
+)
+
+// Defines values for UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type.
+const (
+	UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0TypeAccessKey UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type = "access-key"
+)
+
+// Defines values for UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type.
+const (
+	UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1TypeAssumeRole UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type = "assume-role"
+)
+
+// Defines values for UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType.
+const (
+	UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialTypeClientSecret UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType = "client-secret"
+)
+
+// Defines values for GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential0Type.
+const (
+	GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential0TypeAccessKey GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential0Type = "access-key"
+)
+
+// Defines values for GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential1Type.
+const (
+	GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential1TypeAssumeRole GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential1Type = "assume-role"
+)
+
+// Defines values for GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput2CredentialType.
+const (
+	GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput2CredentialTypeClientSecret GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput2CredentialType = "client-secret"
+)
+
 // Defines values for ListGroupMachineIdentitiesParamsFilter.
 const (
 	ListGroupMachineIdentitiesParamsFilterAssignedMachineIdentities    ListGroupMachineIdentitiesParamsFilter = "assignedMachineIdentities"
@@ -14558,15 +14691,25 @@ const (
 	ListGroupUsersParamsFilterNonMembers      ListGroupUsersParamsFilter = "nonMembers"
 )
 
-// Defines values for CreateHoneyTokenJSONBodyConfigManagedBy.
+// Defines values for CreateHoneyTokenJSONBody0ConfigManagedBy.
 const (
-	CreateHoneyTokenJSONBodyConfigManagedByInstance     CreateHoneyTokenJSONBodyConfigManagedBy = "instance"
-	CreateHoneyTokenJSONBodyConfigManagedByOrganization CreateHoneyTokenJSONBodyConfigManagedBy = "organization"
+	CreateHoneyTokenJSONBody0ConfigManagedByInstance     CreateHoneyTokenJSONBody0ConfigManagedBy = "instance"
+	CreateHoneyTokenJSONBody0ConfigManagedByOrganization CreateHoneyTokenJSONBody0ConfigManagedBy = "organization"
 )
 
-// Defines values for CreateHoneyTokenJSONBodyType.
+// Defines values for CreateHoneyTokenJSONBody0Type.
 const (
-	CreateHoneyTokenJSONBodyTypeAws CreateHoneyTokenJSONBodyType = "aws"
+	CreateHoneyTokenJSONBody0TypeAws CreateHoneyTokenJSONBody0Type = "aws"
+)
+
+// Defines values for CreateHoneyTokenJSONBody1ConfigManagedBy.
+const (
+	CreateHoneyTokenJSONBody1ConfigManagedByOrganization CreateHoneyTokenJSONBody1ConfigManagedBy = "organization"
+)
+
+// Defines values for CreateHoneyTokenJSONBody1Type.
+const (
+	CreateHoneyTokenJSONBody1TypeOpenai CreateHoneyTokenJSONBody1Type = "openai"
 )
 
 // Defines values for CreateHoneyToken200JSONResponseBodyHoneyTokenConfigManagedBy.
@@ -19260,6 +19403,16 @@ const (
 	CreateProjectMachineIdentityJSONBodyRoles1TemporaryModeRelative CreateProjectMachineIdentityJSONBodyRoles1TemporaryMode = "relative"
 )
 
+// Defines values for UpdateProjectKmsKeyJSONBodyKms0Type.
+const (
+	UpdateProjectKmsKeyJSONBodyKms0TypeInternal UpdateProjectKmsKeyJSONBodyKms0Type = "internal"
+)
+
+// Defines values for UpdateProjectKmsKeyJSONBodyKms1Type.
+const (
+	UpdateProjectKmsKeyJSONBodyKms1TypeExternal UpdateProjectKmsKeyJSONBodyKms1Type = "external"
+)
+
 // Defines values for CreateProjectGroupMembershipJSONBodyRoles0IsTemporary.
 const (
 	CreateProjectGroupMembershipJSONBodyRoles0IsTemporaryFalse CreateProjectGroupMembershipJSONBodyRoles0IsTemporary = false
@@ -21739,6 +21892,54 @@ const (
 	ListMicrosoftTeamsIntegrations200JSONResponseBodyStatusPending   ListMicrosoftTeamsIntegrations200JSONResponseBodyStatus = "pending"
 )
 
+// Defines values for ListSlackIntegrations200JSONResponseBodySlashCommandsReadiness.
+const (
+	ListSlackIntegrations200JSONResponseBodySlashCommandsReadinessInstanceNotConfigured ListSlackIntegrations200JSONResponseBodySlashCommandsReadiness = "instance-not-configured"
+	ListSlackIntegrations200JSONResponseBodySlashCommandsReadinessNeedsReconnect        ListSlackIntegrations200JSONResponseBodySlashCommandsReadiness = "needs-reconnect"
+	ListSlackIntegrations200JSONResponseBodySlashCommandsReadinessReady                 ListSlackIntegrations200JSONResponseBodySlashCommandsReadiness = "ready"
+)
+
+// Defines values for ReceiveSlackCommand200JSONResponseBody1ResponseType.
+const (
+	ReceiveSlackCommand200JSONResponseBody1ResponseTypeEphemeral ReceiveSlackCommand200JSONResponseBody1ResponseType = "ephemeral"
+)
+
+// Defines values for ReceiveSlackInteraction200JSONResponseBody1ResponseAction.
+const (
+	ReceiveSlackInteraction200JSONResponseBody1ResponseActionErrors ReceiveSlackInteraction200JSONResponseBody1ResponseAction = "errors"
+)
+
+// Defines values for ReceiveSlackInteraction200JSONResponseBody2ResponseAction.
+const (
+	ReceiveSlackInteraction200JSONResponseBody2ResponseActionUpdate ReceiveSlackInteraction200JSONResponseBody2ResponseAction = "update"
+)
+
+// Defines values for ReceiveSlackInteraction200JSONResponseBody3ResponseAction.
+const (
+	ReceiveSlackInteraction200JSONResponseBody3ResponseActionClear ReceiveSlackInteraction200JSONResponseBody3ResponseAction = "clear"
+)
+
+// Defines values for DeleteSlackIntegration200JSONResponseBodySlashCommandsReadiness.
+const (
+	DeleteSlackIntegration200JSONResponseBodySlashCommandsReadinessInstanceNotConfigured DeleteSlackIntegration200JSONResponseBodySlashCommandsReadiness = "instance-not-configured"
+	DeleteSlackIntegration200JSONResponseBodySlashCommandsReadinessNeedsReconnect        DeleteSlackIntegration200JSONResponseBodySlashCommandsReadiness = "needs-reconnect"
+	DeleteSlackIntegration200JSONResponseBodySlashCommandsReadinessReady                 DeleteSlackIntegration200JSONResponseBodySlashCommandsReadiness = "ready"
+)
+
+// Defines values for GetSlackIntegration200JSONResponseBodySlashCommandsReadiness.
+const (
+	GetSlackIntegration200JSONResponseBodySlashCommandsReadinessInstanceNotConfigured GetSlackIntegration200JSONResponseBodySlashCommandsReadiness = "instance-not-configured"
+	GetSlackIntegration200JSONResponseBodySlashCommandsReadinessNeedsReconnect        GetSlackIntegration200JSONResponseBodySlashCommandsReadiness = "needs-reconnect"
+	GetSlackIntegration200JSONResponseBodySlashCommandsReadinessReady                 GetSlackIntegration200JSONResponseBodySlashCommandsReadiness = "ready"
+)
+
+// Defines values for UpdateSlackIntegration200JSONResponseBodySlashCommandsReadiness.
+const (
+	UpdateSlackIntegration200JSONResponseBodySlashCommandsReadinessInstanceNotConfigured UpdateSlackIntegration200JSONResponseBodySlashCommandsReadiness = "instance-not-configured"
+	UpdateSlackIntegration200JSONResponseBodySlashCommandsReadinessNeedsReconnect        UpdateSlackIntegration200JSONResponseBodySlashCommandsReadiness = "needs-reconnect"
+	UpdateSlackIntegration200JSONResponseBodySlashCommandsReadinessReady                 UpdateSlackIntegration200JSONResponseBodySlashCommandsReadiness = "ready"
+)
+
 // Defines values for VerifyMfaJSONBodyMfaMethod.
 const (
 	VerifyMfaJSONBodyMfaMethodEmail    VerifyMfaJSONBodyMfaMethod = "email"
@@ -23045,8 +23246,11 @@ type UpdateAdminConfigJSONBody struct {
 	PageFrameContent                *string `json:"pageFrameContent,omitempty"`
 	SlackClientId                   *string `json:"slackClientId,omitempty"`
 	SlackClientSecret               *string `json:"slackClientSecret,omitempty"`
-	SlackSigningSecret              *string `json:"slackSigningSecret,omitempty"`
-	TrustLdapEmails                 *bool   `json:"trustLdapEmails,omitempty"`
+
+	// SlackCommandsEnabled Turn on after adding the /infisical slash command to the instance's Slack app. Needs the signing secret.
+	SlackCommandsEnabled *bool   `json:"slackCommandsEnabled,omitempty"`
+	SlackSigningSecret   *string `json:"slackSigningSecret,omitempty"`
+	TrustLdapEmails      *bool   `json:"trustLdapEmails,omitempty"`
 }
 
 // UpdateAdminConfigJSONBodyEnabledLoginMethods defines parameters for UpdateAdminConfig.
@@ -42664,7 +42868,13 @@ type UpdatePkiApplicationUserMemberRoleJSONBody struct {
 // ListCertificateAuthoritiesV1GeneralParams defines parameters for ListCertificateAuthoritiesV1General.
 type ListCertificateAuthoritiesV1GeneralParams struct {
 	ProjectId *string `form:"projectId,omitempty" json:"projectId,omitempty"`
+
+	// EditableOnly When true, return only certificate authorities the caller has Admin or Operator on.
+	EditableOnly *ListCertificateAuthoritiesV1GeneralParamsEditableOnly `form:"editableOnly,omitempty" json:"editableOnly,omitempty"`
 }
+
+// ListCertificateAuthoritiesV1GeneralParamsEditableOnly defines parameters for ListCertificateAuthoritiesV1General.
+type ListCertificateAuthoritiesV1GeneralParamsEditableOnly string
 
 // ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0 defines parameters for ListCertificateAuthoritiesV1General.
 type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0 struct {
@@ -44319,7 +44529,13 @@ type ListCertificatePoliciesParams struct {
 	Limit     *float32            `form:"limit,omitempty" json:"limit,omitempty"`
 	Search    *string             `form:"search,omitempty" json:"search,omitempty"`
 	ProjectId *openapi_types.UUID `form:"projectId,omitempty" json:"projectId,omitempty"`
+
+	// EditableOnly When true, return only certificate policies the caller has Admin or Operator on.
+	EditableOnly *ListCertificatePoliciesParamsEditableOnly `form:"editableOnly,omitempty" json:"editableOnly,omitempty"`
 }
+
+// ListCertificatePoliciesParamsEditableOnly defines parameters for ListCertificatePolicies.
+type ListCertificatePoliciesParamsEditableOnly string
 
 // ListCertificatePolicies200JSONResponseBodyCertificatePoliciesBasicConstraintsIsCA defines parameters for ListCertificatePolicies.
 type ListCertificatePolicies200JSONResponseBodyCertificatePoliciesBasicConstraintsIsCA string
@@ -52103,8 +52319,96 @@ type CreateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration1 struct {
 	KeyName string `json:"keyName"`
 }
 
+// CreateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2 defines parameters for CreateAwsExternalKms.
+type CreateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2 struct {
+	Credential struct {
+		Data struct {
+			ClientId string `json:"clientId"`
+			TenantId string `json:"tenantId"`
+		} `json:"data"`
+		Type CreateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType `json:"type"`
+	} `json:"credential"`
+	KeyName      string `json:"keyName"`
+	VaultBaseUrl string `json:"vaultBaseUrl"`
+}
+
+// CreateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType defines parameters for CreateAwsExternalKms.
+type CreateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType string
+
 // CreateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration defines parameters for CreateAwsExternalKms.
 type CreateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration struct {
+	union json.RawMessage
+}
+
+// DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0 defines parameters for DeleteAwsExternalKms.
+type DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0 struct {
+	// AwsRegion AWS region to connect
+	AwsRegion  string                                                                         `json:"awsRegion"`
+	Credential DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential `json:"credential"`
+
+	// KmsKeyId A pre existing AWS KMS key id to be used for encryption. If not provided a kms key will be generated.
+	KmsKeyId *string `json:"kmsKeyId,omitempty"`
+}
+
+// DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 defines parameters for DeleteAwsExternalKms.
+type DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 struct {
+	Data struct {
+		// AccessKey AWS user account access key
+		AccessKey string `json:"accessKey"`
+	} `json:"data"`
+	Type DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type `json:"type"`
+}
+
+// DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type defines parameters for DeleteAwsExternalKms.
+type DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type string
+
+// DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 defines parameters for DeleteAwsExternalKms.
+type DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 struct {
+	Data struct {
+		// AssumeRoleArn AWS user role to be assumed by infisical
+		AssumeRoleArn string `json:"assumeRoleArn"`
+
+		// ExternalId External ID sent when assuming the role. Must be your organization ID, which is also the default. An external KMS saved with another value keeps it until its credential changes, unless the value is another organization's ID or one of its project IDs.
+		ExternalId *string `json:"externalId,omitempty"`
+	} `json:"data"`
+	Type DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type `json:"type"`
+}
+
+// DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type defines parameters for DeleteAwsExternalKms.
+type DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type string
+
+// DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential defines parameters for DeleteAwsExternalKms.
+type DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential struct {
+	union json.RawMessage
+}
+
+// DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration1 defines parameters for DeleteAwsExternalKms.
+type DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration1 struct {
+	// GcpRegion GCP region where the KMS key is located
+	GcpRegion string `json:"gcpRegion"`
+
+	// KeyName GCP key name
+	KeyName string `json:"keyName"`
+}
+
+// DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2 defines parameters for DeleteAwsExternalKms.
+type DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2 struct {
+	Credential struct {
+		Data struct {
+			ClientId string `json:"clientId"`
+			TenantId string `json:"tenantId"`
+		} `json:"data"`
+		Type DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType `json:"type"`
+	} `json:"credential"`
+	KeyName      string `json:"keyName"`
+	VaultBaseUrl string `json:"vaultBaseUrl"`
+}
+
+// DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType defines parameters for DeleteAwsExternalKms.
+type DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType string
+
+// DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration defines parameters for DeleteAwsExternalKms.
+type DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration struct {
 	union json.RawMessage
 }
 
@@ -52158,6 +52462,22 @@ type GetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration1 struct {
 	// KeyName GCP key name
 	KeyName string `json:"keyName"`
 }
+
+// GetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2 defines parameters for GetAwsExternalKms.
+type GetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2 struct {
+	Credential struct {
+		Data struct {
+			ClientId string `json:"clientId"`
+			TenantId string `json:"tenantId"`
+		} `json:"data"`
+		Type GetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType `json:"type"`
+	} `json:"credential"`
+	KeyName      string `json:"keyName"`
+	VaultBaseUrl string `json:"vaultBaseUrl"`
+}
+
+// GetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType defines parameters for GetAwsExternalKms.
+type GetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType string
 
 // GetAwsExternalKms200JSONResponseBody_ExternalKms_Configuration defines parameters for GetAwsExternalKms.
 type GetAwsExternalKms200JSONResponseBody_ExternalKms_Configuration struct {
@@ -52266,8 +52586,446 @@ type UpdateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration1 struct {
 	KeyName string `json:"keyName"`
 }
 
+// UpdateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2 defines parameters for UpdateAwsExternalKms.
+type UpdateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2 struct {
+	Credential struct {
+		Data struct {
+			ClientId string `json:"clientId"`
+			TenantId string `json:"tenantId"`
+		} `json:"data"`
+		Type UpdateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType `json:"type"`
+	} `json:"credential"`
+	KeyName      string `json:"keyName"`
+	VaultBaseUrl string `json:"vaultBaseUrl"`
+}
+
+// UpdateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType defines parameters for UpdateAwsExternalKms.
+type UpdateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType string
+
 // UpdateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration defines parameters for UpdateAwsExternalKms.
 type UpdateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration struct {
+	union json.RawMessage
+}
+
+// CreateAzureExternalKmsJSONBody defines parameters for CreateAzureExternalKms.
+type CreateAzureExternalKmsJSONBody struct {
+	Configuration struct {
+		// Credential Credential Infisical signs in to Microsoft Entra ID with. To change any part of it, send the whole credential, client secret included.
+		Credential struct {
+			Data struct {
+				// ClientId Application (client) ID of the app registration Infisical signs in as
+				ClientId openapi_types.UUID `json:"clientId"`
+
+				// ClientSecret Value of a client secret of the app registration, not its secret ID
+				ClientSecret string `json:"clientSecret"`
+
+				// TenantId Directory (tenant) ID of the Microsoft Entra ID tenant that holds the app registration
+				TenantId openapi_types.UUID `json:"tenantId"`
+			} `json:"data"`
+			Type CreateAzureExternalKmsJSONBodyConfigurationCredentialType `json:"type"`
+		} `json:"credential"`
+
+		// KeyName Name of an RSA key in the vault, used to wrap and unwrap project keys. Cannot be changed after creation.
+		KeyName string `json:"keyName"`
+
+		// VaultBaseUrl URL of the Azure Key Vault that holds the key, for example https://my-vault.vault.azure.net. Changing it requires sending the credential in the same request.
+		VaultBaseUrl string `json:"vaultBaseUrl"`
+	} `json:"configuration"`
+	Description *string `json:"description,omitempty"`
+	Name        string  `json:"name"`
+}
+
+// CreateAzureExternalKmsJSONBodyConfigurationCredentialType defines parameters for CreateAzureExternalKms.
+type CreateAzureExternalKmsJSONBodyConfigurationCredentialType string
+
+// CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0 defines parameters for CreateAzureExternalKms.
+type CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0 struct {
+	// AwsRegion AWS region to connect
+	AwsRegion  string                                                                           `json:"awsRegion"`
+	Credential CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential `json:"credential"`
+
+	// KmsKeyId A pre existing AWS KMS key id to be used for encryption. If not provided a kms key will be generated.
+	KmsKeyId *string `json:"kmsKeyId,omitempty"`
+}
+
+// CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 defines parameters for CreateAzureExternalKms.
+type CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 struct {
+	Data struct {
+		// AccessKey AWS user account access key
+		AccessKey string `json:"accessKey"`
+	} `json:"data"`
+	Type CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type `json:"type"`
+}
+
+// CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type defines parameters for CreateAzureExternalKms.
+type CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type string
+
+// CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 defines parameters for CreateAzureExternalKms.
+type CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 struct {
+	Data struct {
+		// AssumeRoleArn AWS user role to be assumed by infisical
+		AssumeRoleArn string `json:"assumeRoleArn"`
+
+		// ExternalId External ID sent when assuming the role. Must be your organization ID, which is also the default. An external KMS saved with another value keeps it until its credential changes, unless the value is another organization's ID or one of its project IDs.
+		ExternalId *string `json:"externalId,omitempty"`
+	} `json:"data"`
+	Type CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type `json:"type"`
+}
+
+// CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type defines parameters for CreateAzureExternalKms.
+type CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type string
+
+// CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential defines parameters for CreateAzureExternalKms.
+type CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential struct {
+	union json.RawMessage
+}
+
+// CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1 defines parameters for CreateAzureExternalKms.
+type CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1 struct {
+	// GcpRegion GCP region where the KMS key is located
+	GcpRegion string `json:"gcpRegion"`
+
+	// KeyName GCP key name
+	KeyName string `json:"keyName"`
+}
+
+// CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2 defines parameters for CreateAzureExternalKms.
+type CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2 struct {
+	Credential struct {
+		Data struct {
+			ClientId string `json:"clientId"`
+			TenantId string `json:"tenantId"`
+		} `json:"data"`
+		Type CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType `json:"type"`
+	} `json:"credential"`
+	KeyName      string `json:"keyName"`
+	VaultBaseUrl string `json:"vaultBaseUrl"`
+}
+
+// CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType defines parameters for CreateAzureExternalKms.
+type CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType string
+
+// CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration defines parameters for CreateAzureExternalKms.
+type CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration struct {
+	union json.RawMessage
+}
+
+// DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0 defines parameters for DeleteAzureExternalKms.
+type DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0 struct {
+	// AwsRegion AWS region to connect
+	AwsRegion  string                                                                           `json:"awsRegion"`
+	Credential DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential `json:"credential"`
+
+	// KmsKeyId A pre existing AWS KMS key id to be used for encryption. If not provided a kms key will be generated.
+	KmsKeyId *string `json:"kmsKeyId,omitempty"`
+}
+
+// DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 defines parameters for DeleteAzureExternalKms.
+type DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 struct {
+	Data struct {
+		// AccessKey AWS user account access key
+		AccessKey string `json:"accessKey"`
+	} `json:"data"`
+	Type DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type `json:"type"`
+}
+
+// DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type defines parameters for DeleteAzureExternalKms.
+type DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type string
+
+// DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 defines parameters for DeleteAzureExternalKms.
+type DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 struct {
+	Data struct {
+		// AssumeRoleArn AWS user role to be assumed by infisical
+		AssumeRoleArn string `json:"assumeRoleArn"`
+
+		// ExternalId External ID sent when assuming the role. Must be your organization ID, which is also the default. An external KMS saved with another value keeps it until its credential changes, unless the value is another organization's ID or one of its project IDs.
+		ExternalId *string `json:"externalId,omitempty"`
+	} `json:"data"`
+	Type DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type `json:"type"`
+}
+
+// DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type defines parameters for DeleteAzureExternalKms.
+type DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type string
+
+// DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential defines parameters for DeleteAzureExternalKms.
+type DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential struct {
+	union json.RawMessage
+}
+
+// DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1 defines parameters for DeleteAzureExternalKms.
+type DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1 struct {
+	// GcpRegion GCP region where the KMS key is located
+	GcpRegion string `json:"gcpRegion"`
+
+	// KeyName GCP key name
+	KeyName string `json:"keyName"`
+}
+
+// DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2 defines parameters for DeleteAzureExternalKms.
+type DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2 struct {
+	Credential struct {
+		Data struct {
+			ClientId string `json:"clientId"`
+			TenantId string `json:"tenantId"`
+		} `json:"data"`
+		Type DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType `json:"type"`
+	} `json:"credential"`
+	KeyName      string `json:"keyName"`
+	VaultBaseUrl string `json:"vaultBaseUrl"`
+}
+
+// DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType defines parameters for DeleteAzureExternalKms.
+type DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType string
+
+// DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration defines parameters for DeleteAzureExternalKms.
+type DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration struct {
+	union json.RawMessage
+}
+
+// GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0 defines parameters for GetAzureExternalKms.
+type GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0 struct {
+	// AwsRegion AWS region to connect
+	AwsRegion  string                                                                        `json:"awsRegion"`
+	Credential GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential `json:"credential"`
+
+	// KmsKeyId A pre existing AWS KMS key id to be used for encryption. If not provided a kms key will be generated.
+	KmsKeyId *string `json:"kmsKeyId,omitempty"`
+}
+
+// GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 defines parameters for GetAzureExternalKms.
+type GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 struct {
+	Data struct {
+		// AccessKey AWS user account access key
+		AccessKey string `json:"accessKey"`
+	} `json:"data"`
+	Type GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type `json:"type"`
+}
+
+// GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type defines parameters for GetAzureExternalKms.
+type GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type string
+
+// GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 defines parameters for GetAzureExternalKms.
+type GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 struct {
+	Data struct {
+		// AssumeRoleArn AWS user role to be assumed by infisical
+		AssumeRoleArn string `json:"assumeRoleArn"`
+
+		// ExternalId External ID sent when assuming the role. Must be your organization ID, which is also the default. An external KMS saved with another value keeps it until its credential changes, unless the value is another organization's ID or one of its project IDs.
+		ExternalId *string `json:"externalId,omitempty"`
+	} `json:"data"`
+	Type GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type `json:"type"`
+}
+
+// GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type defines parameters for GetAzureExternalKms.
+type GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type string
+
+// GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential defines parameters for GetAzureExternalKms.
+type GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential struct {
+	union json.RawMessage
+}
+
+// GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1 defines parameters for GetAzureExternalKms.
+type GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1 struct {
+	// GcpRegion GCP region where the KMS key is located
+	GcpRegion string `json:"gcpRegion"`
+
+	// KeyName GCP key name
+	KeyName string `json:"keyName"`
+}
+
+// GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2 defines parameters for GetAzureExternalKms.
+type GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2 struct {
+	Credential struct {
+		Data struct {
+			ClientId string `json:"clientId"`
+			TenantId string `json:"tenantId"`
+		} `json:"data"`
+		Type GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType `json:"type"`
+	} `json:"credential"`
+	KeyName      string `json:"keyName"`
+	VaultBaseUrl string `json:"vaultBaseUrl"`
+}
+
+// GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType defines parameters for GetAzureExternalKms.
+type GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType string
+
+// GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration defines parameters for GetAzureExternalKms.
+type GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration struct {
+	union json.RawMessage
+}
+
+// UpdateAzureExternalKmsJSONBody defines parameters for UpdateAzureExternalKms.
+type UpdateAzureExternalKmsJSONBody struct {
+	Configuration *struct {
+		// Credential Credential Infisical signs in to Microsoft Entra ID with. To change any part of it, send the whole credential, client secret included.
+		Credential *struct {
+			Data struct {
+				// ClientId Application (client) ID of the app registration Infisical signs in as
+				ClientId openapi_types.UUID `json:"clientId"`
+
+				// ClientSecret Value of a client secret of the app registration, not its secret ID
+				ClientSecret string `json:"clientSecret"`
+
+				// TenantId Directory (tenant) ID of the Microsoft Entra ID tenant that holds the app registration
+				TenantId openapi_types.UUID `json:"tenantId"`
+			} `json:"data"`
+			Type UpdateAzureExternalKmsJSONBodyConfigurationCredentialType `json:"type"`
+		} `json:"credential,omitempty"`
+
+		// KeyName Name of an RSA key in the vault, used to wrap and unwrap project keys. Cannot be changed after creation.
+		KeyName *string `json:"keyName,omitempty"`
+
+		// VaultBaseUrl URL of the Azure Key Vault that holds the key, for example https://my-vault.vault.azure.net. Changing it requires sending the credential in the same request.
+		VaultBaseUrl *string `json:"vaultBaseUrl,omitempty"`
+	} `json:"configuration,omitempty"`
+	Description *string `json:"description,omitempty"`
+	Name        *string `json:"name,omitempty"`
+}
+
+// UpdateAzureExternalKmsJSONBodyConfigurationCredentialType defines parameters for UpdateAzureExternalKms.
+type UpdateAzureExternalKmsJSONBodyConfigurationCredentialType string
+
+// UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0 defines parameters for UpdateAzureExternalKms.
+type UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0 struct {
+	// AwsRegion AWS region to connect
+	AwsRegion  string                                                                           `json:"awsRegion"`
+	Credential UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential `json:"credential"`
+
+	// KmsKeyId A pre existing AWS KMS key id to be used for encryption. If not provided a kms key will be generated.
+	KmsKeyId *string `json:"kmsKeyId,omitempty"`
+}
+
+// UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 defines parameters for UpdateAzureExternalKms.
+type UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 struct {
+	Data struct {
+		// AccessKey AWS user account access key
+		AccessKey string `json:"accessKey"`
+	} `json:"data"`
+	Type UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type `json:"type"`
+}
+
+// UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type defines parameters for UpdateAzureExternalKms.
+type UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0Type string
+
+// UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 defines parameters for UpdateAzureExternalKms.
+type UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 struct {
+	Data struct {
+		// AssumeRoleArn AWS user role to be assumed by infisical
+		AssumeRoleArn string `json:"assumeRoleArn"`
+
+		// ExternalId External ID sent when assuming the role. Must be your organization ID, which is also the default. An external KMS saved with another value keeps it until its credential changes, unless the value is another organization's ID or one of its project IDs.
+		ExternalId *string `json:"externalId,omitempty"`
+	} `json:"data"`
+	Type UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type `json:"type"`
+}
+
+// UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type defines parameters for UpdateAzureExternalKms.
+type UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1Type string
+
+// UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential defines parameters for UpdateAzureExternalKms.
+type UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential struct {
+	union json.RawMessage
+}
+
+// UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1 defines parameters for UpdateAzureExternalKms.
+type UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1 struct {
+	// GcpRegion GCP region where the KMS key is located
+	GcpRegion string `json:"gcpRegion"`
+
+	// KeyName GCP key name
+	KeyName string `json:"keyName"`
+}
+
+// UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2 defines parameters for UpdateAzureExternalKms.
+type UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2 struct {
+	Credential struct {
+		Data struct {
+			ClientId string `json:"clientId"`
+			TenantId string `json:"tenantId"`
+		} `json:"data"`
+		Type UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType `json:"type"`
+	} `json:"credential"`
+	KeyName      string `json:"keyName"`
+	VaultBaseUrl string `json:"vaultBaseUrl"`
+}
+
+// UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType defines parameters for UpdateAzureExternalKms.
+type UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2CredentialType string
+
+// UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration defines parameters for UpdateAzureExternalKms.
+type UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration struct {
+	union json.RawMessage
+}
+
+// GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0 defines parameters for GetExternalKmsById.
+type GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0 struct {
+	// AwsRegion AWS region to connect
+	AwsRegion  string                                                                                `json:"awsRegion"`
+	Credential GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput_0_Credential `json:"credential"`
+
+	// KmsKeyId A pre existing AWS KMS key id to be used for encryption. If not provided a kms key will be generated.
+	KmsKeyId *string `json:"kmsKeyId,omitempty"`
+}
+
+// GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential0 defines parameters for GetExternalKmsById.
+type GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential0 struct {
+	Data struct {
+		// AccessKey AWS user account access key
+		AccessKey string `json:"accessKey"`
+	} `json:"data"`
+	Type GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential0Type `json:"type"`
+}
+
+// GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential0Type defines parameters for GetExternalKmsById.
+type GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential0Type string
+
+// GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential1 defines parameters for GetExternalKmsById.
+type GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential1 struct {
+	Data struct {
+		// AssumeRoleArn AWS user role to be assumed by infisical
+		AssumeRoleArn string `json:"assumeRoleArn"`
+
+		// ExternalId External ID sent when assuming the role. Must be your organization ID, which is also the default. An external KMS saved with another value keeps it until its credential changes, unless the value is another organization's ID or one of its project IDs.
+		ExternalId *string `json:"externalId,omitempty"`
+	} `json:"data"`
+	Type GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential1Type `json:"type"`
+}
+
+// GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential1Type defines parameters for GetExternalKmsById.
+type GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential1Type string
+
+// GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput_0_Credential defines parameters for GetExternalKmsById.
+type GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput_0_Credential struct {
+	union json.RawMessage
+}
+
+// GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput1 defines parameters for GetExternalKmsById.
+type GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput1 struct {
+	// GcpRegion GCP region where the KMS key is located
+	GcpRegion string `json:"gcpRegion"`
+
+	// KeyName GCP key name
+	KeyName string `json:"keyName"`
+}
+
+// GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput2 defines parameters for GetExternalKmsById.
+type GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput2 struct {
+	Credential struct {
+		Data struct {
+			ClientId string `json:"clientId"`
+			TenantId string `json:"tenantId"`
+		} `json:"data"`
+		Type GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput2CredentialType `json:"type"`
+	} `json:"credential"`
+	KeyName      string `json:"keyName"`
+	VaultBaseUrl string `json:"vaultBaseUrl"`
+}
+
+// GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput2CredentialType defines parameters for GetExternalKmsById.
+type GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput2CredentialType string
+
+// GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput defines parameters for GetExternalKmsById.
+type GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput struct {
 	union json.RawMessage
 }
 
@@ -52361,25 +53119,61 @@ type ListGroupUsersParamsFilter string
 
 // CreateHoneyTokenJSONBody defines parameters for CreateHoneyToken.
 type CreateHoneyTokenJSONBody struct {
-	// Config Settings that depend on the honey token's type.
-	Config *struct {
-		// ManagedBy Who manages the AWS account that holds the decoy credentials. `instance` uses the AWS account set up for this Infisical instance (Infisical's own account on Infisical Cloud) and needs no organization setup. `organization` uses the AWS account your organization connected in Organization Settings. Defaults to `organization` when creating.
-		ManagedBy *CreateHoneyTokenJSONBodyConfigManagedBy `json:"managedBy,omitempty"`
-	} `json:"config,omitempty"`
-	Description    *string                      `json:"description,omitempty"`
-	Environment    string                       `json:"environment"`
-	Name           string                       `json:"name"`
-	ProjectId      string                       `json:"projectId"`
-	SecretPath     string                       `json:"secretPath"`
-	SecretsMapping map[string]string            `json:"secretsMapping"`
-	Type           CreateHoneyTokenJSONBodyType `json:"type"`
+	union json.RawMessage
 }
 
-// CreateHoneyTokenJSONBodyConfigManagedBy defines parameters for CreateHoneyToken.
-type CreateHoneyTokenJSONBodyConfigManagedBy string
+// CreateHoneyTokenJSONBody0 defines parameters for CreateHoneyToken.
+type CreateHoneyTokenJSONBody0 struct {
+	// Config Settings that depend on the honey token's type.
+	Config *struct {
+		// ManagedBy Who manages the account that holds the decoy credentials. `instance` uses the AWS account set up for this Infisical instance (Infisical's own account on Infisical Cloud) and needs no organization setup; only AWS honey tokens support it. `organization` uses the account your organization connected in Organization Settings. Defaults to `organization` when creating.
+		ManagedBy *CreateHoneyTokenJSONBody0ConfigManagedBy `json:"managedBy,omitempty"`
+	} `json:"config,omitempty"`
+	Description    *string                       `json:"description,omitempty"`
+	Environment    string                        `json:"environment"`
+	Name           string                        `json:"name"`
+	ProjectId      string                        `json:"projectId"`
+	SecretPath     string                        `json:"secretPath"`
+	SecretsMapping map[string]string             `json:"secretsMapping"`
+	Type           CreateHoneyTokenJSONBody0Type `json:"type"`
+}
 
-// CreateHoneyTokenJSONBodyType defines parameters for CreateHoneyToken.
-type CreateHoneyTokenJSONBodyType string
+// CreateHoneyTokenJSONBody0ConfigManagedBy defines parameters for CreateHoneyToken.
+type CreateHoneyTokenJSONBody0ConfigManagedBy string
+
+// CreateHoneyTokenJSONBody0Type defines parameters for CreateHoneyToken.
+type CreateHoneyTokenJSONBody0Type string
+
+// CreateHoneyTokenJSONBody1 defines parameters for CreateHoneyToken.
+type CreateHoneyTokenJSONBody1 struct {
+	// Config Settings that depend on the honey token's type.
+	Config struct {
+		// ConnectionId The ID of the organization-level app connection the honey token's credential is created through. Required for OpenAI honey tokens, which are revoked through the same connection.
+		ConnectionId openapi_types.UUID `json:"connectionId"`
+
+		// ManagedBy Who manages the account that holds the decoy credentials. `instance` uses the AWS account set up for this Infisical instance (Infisical's own account on Infisical Cloud) and needs no organization setup; only AWS honey tokens support it. `organization` uses the account your organization connected in Organization Settings. Defaults to `organization` when creating.
+		ManagedBy *CreateHoneyTokenJSONBody1ConfigManagedBy `json:"managedBy,omitempty"`
+
+		// NewOpenAIProjectName For OpenAI honey tokens, the name of a new OpenAI project to create for the decoy key, instead of openaiProjectId. Infisical creates it with the token and sets every rate limit in it to 0. OpenAI projects can't be deleted, only archived.
+		NewOpenAIProjectName *string `json:"newOpenAIProjectName,omitempty"`
+
+		// OpenaiProjectId The ID of the OpenAI project that holds the decoy key. For OpenAI honey tokens, set this or newOpenAIProjectName. It must be a project another honey token of your organization already uses with the same connection, since a decoy key can read everything in its project. Infisical sets every rate limit in it to 0 so a decoy key cannot run models, and refuses a project that holds API keys honey tokens did not create.
+		OpenaiProjectId *string `json:"openaiProjectId,omitempty"`
+	} `json:"config"`
+	Description    *string                       `json:"description,omitempty"`
+	Environment    string                        `json:"environment"`
+	Name           string                        `json:"name"`
+	ProjectId      string                        `json:"projectId"`
+	SecretPath     string                        `json:"secretPath"`
+	SecretsMapping map[string]string             `json:"secretsMapping"`
+	Type           CreateHoneyTokenJSONBody1Type `json:"type"`
+}
+
+// CreateHoneyTokenJSONBody1ConfigManagedBy defines parameters for CreateHoneyToken.
+type CreateHoneyTokenJSONBody1ConfigManagedBy string
+
+// CreateHoneyTokenJSONBody1Type defines parameters for CreateHoneyToken.
+type CreateHoneyTokenJSONBody1Type string
 
 // CreateHoneyToken200JSONResponseBodyHoneyTokenConfigManagedBy defines parameters for CreateHoneyToken.
 type CreateHoneyToken200JSONResponseBodyHoneyTokenConfigManagedBy string
@@ -61166,6 +61960,33 @@ type CreateProjectMachineIdentityJSONBody_Roles_Item struct {
 	union json.RawMessage
 }
 
+// UpdateProjectKmsKeyJSONBody defines parameters for UpdateProjectKmsKey.
+type UpdateProjectKmsKeyJSONBody struct {
+	Kms UpdateProjectKmsKeyJSONBody_Kms `json:"kms"`
+}
+
+// UpdateProjectKmsKeyJSONBodyKms0 defines parameters for UpdateProjectKmsKey.
+type UpdateProjectKmsKeyJSONBodyKms0 struct {
+	Type UpdateProjectKmsKeyJSONBodyKms0Type `json:"type"`
+}
+
+// UpdateProjectKmsKeyJSONBodyKms0Type defines parameters for UpdateProjectKmsKey.
+type UpdateProjectKmsKeyJSONBodyKms0Type string
+
+// UpdateProjectKmsKeyJSONBodyKms1 defines parameters for UpdateProjectKmsKey.
+type UpdateProjectKmsKeyJSONBodyKms1 struct {
+	KmsId string                              `json:"kmsId"`
+	Type  UpdateProjectKmsKeyJSONBodyKms1Type `json:"type"`
+}
+
+// UpdateProjectKmsKeyJSONBodyKms1Type defines parameters for UpdateProjectKmsKey.
+type UpdateProjectKmsKeyJSONBodyKms1Type string
+
+// UpdateProjectKmsKeyJSONBody_Kms defines parameters for UpdateProjectKmsKey.
+type UpdateProjectKmsKeyJSONBody_Kms struct {
+	union json.RawMessage
+}
+
 // RemoveProjectMembersJSONBody defines parameters for RemoveProjectMembers.
 type RemoveProjectMembersJSONBody struct {
 	// Emails A list of organization member emails to remove from the project.
@@ -65353,10 +66174,92 @@ type CompleteMicrosoftTeamsIntegrationJSONBody struct {
 	TenantId    openapi_types.UUID `json:"tenantId"`
 }
 
+// ListSlackIntegrations200JSONResponseBodySlashCommandsReadiness defines parameters for ListSlackIntegrations.
+type ListSlackIntegrations200JSONResponseBodySlashCommandsReadiness string
+
+// ReceiveSlackCommandJSONBody defines parameters for ReceiveSlackCommand.
+type ReceiveSlackCommandJSONBody = string
+
+// ReceiveSlackCommandParams defines parameters for ReceiveSlackCommand.
+type ReceiveSlackCommandParams struct {
+	XSlackRequestTimestamp *string `json:"x-slack-request-timestamp,omitempty"`
+	XSlackSignature        *string `json:"x-slack-signature,omitempty"`
+}
+
+// ReceiveSlackCommand200JSONResponseBody0 defines parameters for ReceiveSlackCommand.
+type ReceiveSlackCommand200JSONResponseBody0 = string
+
+// ReceiveSlackCommand200JSONResponseBody1 defines parameters for ReceiveSlackCommand.
+type ReceiveSlackCommand200JSONResponseBody1 struct {
+	ResponseType ReceiveSlackCommand200JSONResponseBody1ResponseType `json:"response_type"`
+	Text         string                                              `json:"text"`
+}
+
+// ReceiveSlackCommand200JSONResponseBody1ResponseType defines parameters for ReceiveSlackCommand.
+type ReceiveSlackCommand200JSONResponseBody1ResponseType string
+
+// ReceiveSlackCommand200JSONResponseBody defines parameters for ReceiveSlackCommand.
+type ReceiveSlackCommand200JSONResponseBody struct {
+	union json.RawMessage
+}
+
 // GetSlackInstallUrlParams defines parameters for GetSlackInstallUrl.
 type GetSlackInstallUrlParams struct {
 	Slug        string  `form:"slug" json:"slug"`
 	Description *string `form:"description,omitempty" json:"description,omitempty"`
+}
+
+// ReceiveSlackInteractionJSONBody defines parameters for ReceiveSlackInteraction.
+type ReceiveSlackInteractionJSONBody = string
+
+// ReceiveSlackInteractionParams defines parameters for ReceiveSlackInteraction.
+type ReceiveSlackInteractionParams struct {
+	XSlackRequestTimestamp *string `json:"x-slack-request-timestamp,omitempty"`
+	XSlackSignature        *string `json:"x-slack-signature,omitempty"`
+}
+
+// ReceiveSlackInteraction200JSONResponseBody0 defines parameters for ReceiveSlackInteraction.
+type ReceiveSlackInteraction200JSONResponseBody0 = string
+
+// ReceiveSlackInteraction200JSONResponseBody1 defines parameters for ReceiveSlackInteraction.
+type ReceiveSlackInteraction200JSONResponseBody1 struct {
+	Errors         map[string]string                                         `json:"errors"`
+	ResponseAction ReceiveSlackInteraction200JSONResponseBody1ResponseAction `json:"response_action"`
+}
+
+// ReceiveSlackInteraction200JSONResponseBody1ResponseAction defines parameters for ReceiveSlackInteraction.
+type ReceiveSlackInteraction200JSONResponseBody1ResponseAction string
+
+// ReceiveSlackInteraction200JSONResponseBody2 defines parameters for ReceiveSlackInteraction.
+type ReceiveSlackInteraction200JSONResponseBody2 struct {
+	ResponseAction ReceiveSlackInteraction200JSONResponseBody2ResponseAction `json:"response_action"`
+	View           map[string]interface{}                                    `json:"view"`
+}
+
+// ReceiveSlackInteraction200JSONResponseBody2ResponseAction defines parameters for ReceiveSlackInteraction.
+type ReceiveSlackInteraction200JSONResponseBody2ResponseAction string
+
+// ReceiveSlackInteraction200JSONResponseBody3 defines parameters for ReceiveSlackInteraction.
+type ReceiveSlackInteraction200JSONResponseBody3 struct {
+	ResponseAction ReceiveSlackInteraction200JSONResponseBody3ResponseAction `json:"response_action"`
+}
+
+// ReceiveSlackInteraction200JSONResponseBody3ResponseAction defines parameters for ReceiveSlackInteraction.
+type ReceiveSlackInteraction200JSONResponseBody3ResponseAction string
+
+// ReceiveSlackInteraction200JSONResponseBody4 defines parameters for ReceiveSlackInteraction.
+type ReceiveSlackInteraction200JSONResponseBody4 struct {
+	Options []map[string]interface{} `json:"options"`
+}
+
+// ReceiveSlackInteraction200JSONResponseBody5 defines parameters for ReceiveSlackInteraction.
+type ReceiveSlackInteraction200JSONResponseBody5 struct {
+	OptionGroups []map[string]interface{} `json:"option_groups"`
+}
+
+// ReceiveSlackInteraction200JSONResponseBody defines parameters for ReceiveSlackInteraction.
+type ReceiveSlackInteraction200JSONResponseBody struct {
+	union json.RawMessage
 }
 
 // HandleSlackOAuthCallbackParams defines parameters for HandleSlackOAuthCallback.
@@ -65374,11 +66277,23 @@ type GetSlackReinstallUrlParams struct {
 	ReturnTo *string `form:"returnTo,omitempty" json:"returnTo,omitempty"`
 }
 
+// DeleteSlackIntegration200JSONResponseBodySlashCommandsReadiness defines parameters for DeleteSlackIntegration.
+type DeleteSlackIntegration200JSONResponseBodySlashCommandsReadiness string
+
+// GetSlackIntegration200JSONResponseBodySlashCommandsReadiness defines parameters for GetSlackIntegration.
+type GetSlackIntegration200JSONResponseBodySlashCommandsReadiness string
+
 // UpdateSlackIntegrationJSONBody defines parameters for UpdateSlackIntegration.
 type UpdateSlackIntegrationJSONBody struct {
 	Description *string `json:"description,omitempty"`
-	Slug        *string `json:"slug,omitempty"`
+
+	// SlashCommandsEnabled Answer the /infisical slash command in this Slack workspace.
+	SlashCommandsEnabled *bool   `json:"slashCommandsEnabled,omitempty"`
+	Slug                 *string `json:"slug,omitempty"`
 }
+
+// UpdateSlackIntegration200JSONResponseBodySlashCommandsReadiness defines parameters for UpdateSlackIntegration.
+type UpdateSlackIntegration200JSONResponseBodySlashCommandsReadiness string
 
 // VerifyMfaJSONBody defines parameters for VerifyMfa.
 type VerifyMfaJSONBody struct {
@@ -68114,1544 +69029,1559 @@ type PostScepOperationParams struct {
 }
 
 // CreateAccessApprovalPolicyJSONRequestBody defines body for CreateAccessApprovalPolicy for application/json ContentType.
-type CreateAccessApprovalPolicyJSONRequestBody CreateAccessApprovalPolicyJSONBody
+type CreateAccessApprovalPolicyJSONRequestBody = CreateAccessApprovalPolicyJSONBody
 
 // UpdateAccessApprovalPolicyJSONRequestBody defines body for UpdateAccessApprovalPolicy for application/json ContentType.
-type UpdateAccessApprovalPolicyJSONRequestBody UpdateAccessApprovalPolicyJSONBody
+type UpdateAccessApprovalPolicyJSONRequestBody = UpdateAccessApprovalPolicyJSONBody
 
 // CreateAccessApprovalRequestJSONRequestBody defines body for CreateAccessApprovalRequest for application/json ContentType.
-type CreateAccessApprovalRequestJSONRequestBody CreateAccessApprovalRequestJSONBody
+type CreateAccessApprovalRequestJSONRequestBody = CreateAccessApprovalRequestJSONBody
 
 // UpdateAccessApprovalRequestJSONRequestBody defines body for UpdateAccessApprovalRequest for application/json ContentType.
-type UpdateAccessApprovalRequestJSONRequestBody UpdateAccessApprovalRequestJSONBody
+type UpdateAccessApprovalRequestJSONRequestBody = UpdateAccessApprovalRequestJSONBody
 
 // ReviewAccessApprovalRequestJSONRequestBody defines body for ReviewAccessApprovalRequest for application/json ContentType.
-type ReviewAccessApprovalRequestJSONRequestBody ReviewAccessApprovalRequestJSONBody
+type ReviewAccessApprovalRequestJSONRequestBody = ReviewAccessApprovalRequestJSONBody
 
 // SendAccountRecoveryEmailJSONRequestBody defines body for SendAccountRecoveryEmail for application/json ContentType.
-type SendAccountRecoveryEmailJSONRequestBody SendAccountRecoveryEmailJSONBody
+type SendAccountRecoveryEmailJSONRequestBody = SendAccountRecoveryEmailJSONBody
 
 // VerifyAccountRecoveryEmailJSONRequestBody defines body for VerifyAccountRecoveryEmail for application/json ContentType.
-type VerifyAccountRecoveryEmailJSONRequestBody VerifyAccountRecoveryEmailJSONBody
+type VerifyAccountRecoveryEmailJSONRequestBody = VerifyAccountRecoveryEmailJSONBody
 
 // CreateIdentityProjectPermanentPrivilegeV1JSONRequestBody defines body for CreateIdentityProjectPermanentPrivilegeV1 for application/json ContentType.
-type CreateIdentityProjectPermanentPrivilegeV1JSONRequestBody CreateIdentityProjectPermanentPrivilegeV1JSONBody
+type CreateIdentityProjectPermanentPrivilegeV1JSONRequestBody = CreateIdentityProjectPermanentPrivilegeV1JSONBody
 
 // AdminBootstrapJSONRequestBody defines body for AdminBootstrap for application/json ContentType.
-type AdminBootstrapJSONRequestBody AdminBootstrapJSONBody
+type AdminBootstrapJSONRequestBody = AdminBootstrapJSONBody
 
 // UpdateAdminConfigJSONRequestBody defines body for UpdateAdminConfig for application/json ContentType.
-type UpdateAdminConfigJSONRequestBody UpdateAdminConfigJSONBody
+type UpdateAdminConfigJSONRequestBody = UpdateAdminConfigJSONBody
 
 // CreateAgentVaultProxyJSONRequestBody defines body for CreateAgentVaultProxy for application/json ContentType.
-type CreateAgentVaultProxyJSONRequestBody CreateAgentVaultProxyJSONBody
+type CreateAgentVaultProxyJSONRequestBody = CreateAgentVaultProxyJSONBody
 
 // CreateAlertJSONRequestBody defines body for CreateAlert for application/json ContentType.
-type CreateAlertJSONRequestBody CreateAlertJSONBody
+type CreateAlertJSONRequestBody = CreateAlertJSONBody
 
 // TestAlertChannelJSONRequestBody defines body for TestAlertChannel for application/json ContentType.
-type TestAlertChannelJSONRequestBody TestAlertChannelJSONBody
+type TestAlertChannelJSONRequestBody = TestAlertChannelJSONBody
 
 // UpdateAlertJSONRequestBody defines body for UpdateAlert for application/json ContentType.
-type UpdateAlertJSONRequestBody UpdateAlertJSONBody
+type UpdateAlertJSONRequestBody = UpdateAlertJSONBody
 
 // CreateAnthropicAppConnectionJSONRequestBody defines body for CreateAnthropicAppConnection for application/json ContentType.
-type CreateAnthropicAppConnectionJSONRequestBody CreateAnthropicAppConnectionJSONBody
+type CreateAnthropicAppConnectionJSONRequestBody = CreateAnthropicAppConnectionJSONBody
 
 // CreateAwsAppConnectionJSONRequestBody defines body for CreateAwsAppConnection for application/json ContentType.
-type CreateAwsAppConnectionJSONRequestBody CreateAwsAppConnectionJSONBody
+type CreateAwsAppConnectionJSONRequestBody = CreateAwsAppConnectionJSONBody
 
 // CreateAzureAdcsAppConnectionJSONRequestBody defines body for CreateAzureAdcsAppConnection for application/json ContentType.
-type CreateAzureAdcsAppConnectionJSONRequestBody CreateAzureAdcsAppConnectionJSONBody
+type CreateAzureAdcsAppConnectionJSONRequestBody = CreateAzureAdcsAppConnectionJSONBody
 
 // CreateAzureDnsAppConnectionJSONRequestBody defines body for CreateAzureDnsAppConnection for application/json ContentType.
-type CreateAzureDnsAppConnectionJSONRequestBody CreateAzureDnsAppConnectionJSONBody
+type CreateAzureDnsAppConnectionJSONRequestBody = CreateAzureDnsAppConnectionJSONBody
 
 // CreateAzureKeyVaultAppConnectionJSONRequestBody defines body for CreateAzureKeyVaultAppConnection for application/json ContentType.
-type CreateAzureKeyVaultAppConnectionJSONRequestBody CreateAzureKeyVaultAppConnectionJSONBody
+type CreateAzureKeyVaultAppConnectionJSONRequestBody = CreateAzureKeyVaultAppConnectionJSONBody
 
 // UpdateAzureKeyVaultAppConnectionJSONRequestBody defines body for UpdateAzureKeyVaultAppConnection for application/json ContentType.
-type UpdateAzureKeyVaultAppConnectionJSONRequestBody UpdateAzureKeyVaultAppConnectionJSONBody
+type UpdateAzureKeyVaultAppConnectionJSONRequestBody = UpdateAzureKeyVaultAppConnectionJSONBody
 
 // CreateBuildkiteAppConnectionJSONRequestBody defines body for CreateBuildkiteAppConnection for application/json ContentType.
-type CreateBuildkiteAppConnectionJSONRequestBody CreateBuildkiteAppConnectionJSONBody
+type CreateBuildkiteAppConnectionJSONRequestBody = CreateBuildkiteAppConnectionJSONBody
 
 // CreateChefAppConnectionJSONRequestBody defines body for CreateChefAppConnection for application/json ContentType.
-type CreateChefAppConnectionJSONRequestBody CreateChefAppConnectionJSONBody
+type CreateChefAppConnectionJSONRequestBody = CreateChefAppConnectionJSONBody
 
 // CreateCloudflareAppConnectionJSONRequestBody defines body for CreateCloudflareAppConnection for application/json ContentType.
-type CreateCloudflareAppConnectionJSONRequestBody CreateCloudflareAppConnectionJSONBody
+type CreateCloudflareAppConnectionJSONRequestBody = CreateCloudflareAppConnectionJSONBody
 
 // CreateDigicertAppConnectionJSONRequestBody defines body for CreateDigicertAppConnection for application/json ContentType.
-type CreateDigicertAppConnectionJSONRequestBody CreateDigicertAppConnectionJSONBody
+type CreateDigicertAppConnectionJSONRequestBody = CreateDigicertAppConnectionJSONBody
 
 // UpdateDigicertAppConnectionJSONRequestBody defines body for UpdateDigicertAppConnection for application/json ContentType.
-type UpdateDigicertAppConnectionJSONRequestBody UpdateDigicertAppConnectionJSONBody
+type UpdateDigicertAppConnectionJSONRequestBody = UpdateDigicertAppConnectionJSONBody
 
 // CreateDnsMadeEasyAppConnectionJSONRequestBody defines body for CreateDnsMadeEasyAppConnection for application/json ContentType.
-type CreateDnsMadeEasyAppConnectionJSONRequestBody CreateDnsMadeEasyAppConnectionJSONBody
+type CreateDnsMadeEasyAppConnectionJSONRequestBody = CreateDnsMadeEasyAppConnectionJSONBody
 
 // CreateF5BigIpAppConnectionJSONRequestBody defines body for CreateF5BigIpAppConnection for application/json ContentType.
-type CreateF5BigIpAppConnectionJSONRequestBody CreateF5BigIpAppConnectionJSONBody
+type CreateF5BigIpAppConnectionJSONRequestBody = CreateF5BigIpAppConnectionJSONBody
 
 // CreateGcpAppConnectionJSONRequestBody defines body for CreateGcpAppConnection for application/json ContentType.
-type CreateGcpAppConnectionJSONRequestBody CreateGcpAppConnectionJSONBody
+type CreateGcpAppConnectionJSONRequestBody = CreateGcpAppConnectionJSONBody
 
 // UpdateGcpAppConnectionJSONRequestBody defines body for UpdateGcpAppConnection for application/json ContentType.
-type UpdateGcpAppConnectionJSONRequestBody UpdateGcpAppConnectionJSONBody
+type UpdateGcpAppConnectionJSONRequestBody = UpdateGcpAppConnectionJSONBody
 
 // CreateGitHubAppConnectionJSONRequestBody defines body for CreateGitHubAppConnection for application/json ContentType.
-type CreateGitHubAppConnectionJSONRequestBody CreateGitHubAppConnectionJSONBody
+type CreateGitHubAppConnectionJSONRequestBody = CreateGitHubAppConnectionJSONBody
 
 // CreateGitHubIacAppConnectionJSONRequestBody defines body for CreateGitHubIacAppConnection for application/json ContentType.
-type CreateGitHubIacAppConnectionJSONRequestBody CreateGitHubIacAppConnectionJSONBody
+type CreateGitHubIacAppConnectionJSONRequestBody = CreateGitHubIacAppConnectionJSONBody
 
 // CreateGodaddyAppConnectionJSONRequestBody defines body for CreateGodaddyAppConnection for application/json ContentType.
-type CreateGodaddyAppConnectionJSONRequestBody CreateGodaddyAppConnectionJSONBody
+type CreateGodaddyAppConnectionJSONRequestBody = CreateGodaddyAppConnectionJSONBody
 
 // CreateImpervaAppConnectionJSONRequestBody defines body for CreateImpervaAppConnection for application/json ContentType.
-type CreateImpervaAppConnectionJSONRequestBody CreateImpervaAppConnectionJSONBody
+type CreateImpervaAppConnectionJSONRequestBody = CreateImpervaAppConnectionJSONBody
 
 // CreateIncidentIoAppConnectionJSONRequestBody defines body for CreateIncidentIoAppConnection for application/json ContentType.
-type CreateIncidentIoAppConnectionJSONRequestBody CreateIncidentIoAppConnectionJSONBody
+type CreateIncidentIoAppConnectionJSONRequestBody = CreateIncidentIoAppConnectionJSONBody
 
 // CreateJiraAppConnectionJSONRequestBody defines body for CreateJiraAppConnection for application/json ContentType.
-type CreateJiraAppConnectionJSONRequestBody CreateJiraAppConnectionJSONBody
+type CreateJiraAppConnectionJSONRequestBody = CreateJiraAppConnectionJSONBody
 
 // CreateKempLoadmasterAppConnectionJSONRequestBody defines body for CreateKempLoadmasterAppConnection for application/json ContentType.
-type CreateKempLoadmasterAppConnectionJSONRequestBody CreateKempLoadmasterAppConnectionJSONBody
+type CreateKempLoadmasterAppConnectionJSONRequestBody = CreateKempLoadmasterAppConnectionJSONBody
 
 // CreateNetscalerAppConnectionJSONRequestBody defines body for CreateNetscalerAppConnection for application/json ContentType.
-type CreateNetscalerAppConnectionJSONRequestBody CreateNetscalerAppConnectionJSONBody
+type CreateNetscalerAppConnectionJSONRequestBody = CreateNetscalerAppConnectionJSONBody
 
 // CreateNutanixPrismCentralAppConnectionJSONRequestBody defines body for CreateNutanixPrismCentralAppConnection for application/json ContentType.
-type CreateNutanixPrismCentralAppConnectionJSONRequestBody CreateNutanixPrismCentralAppConnectionJSONBody
+type CreateNutanixPrismCentralAppConnectionJSONRequestBody = CreateNutanixPrismCentralAppConnectionJSONBody
 
 // CreatePaloAltoNetworksAppConnectionJSONRequestBody defines body for CreatePaloAltoNetworksAppConnection for application/json ContentType.
-type CreatePaloAltoNetworksAppConnectionJSONRequestBody CreatePaloAltoNetworksAppConnectionJSONBody
+type CreatePaloAltoNetworksAppConnectionJSONRequestBody = CreatePaloAltoNetworksAppConnectionJSONBody
 
 // CreatePostgresAppConnectionJSONRequestBody defines body for CreatePostgresAppConnection for application/json ContentType.
-type CreatePostgresAppConnectionJSONRequestBody CreatePostgresAppConnectionJSONBody
+type CreatePostgresAppConnectionJSONRequestBody = CreatePostgresAppConnectionJSONBody
 
 // UpdatePostgresAppConnectionJSONRequestBody defines body for UpdatePostgresAppConnection for application/json ContentType.
-type UpdatePostgresAppConnectionJSONRequestBody UpdatePostgresAppConnectionJSONBody
+type UpdatePostgresAppConnectionJSONRequestBody = UpdatePostgresAppConnectionJSONBody
 
 // CreatePowerdnsAppConnectionJSONRequestBody defines body for CreatePowerdnsAppConnection for application/json ContentType.
-type CreatePowerdnsAppConnectionJSONRequestBody CreatePowerdnsAppConnectionJSONBody
+type CreatePowerdnsAppConnectionJSONRequestBody = CreatePowerdnsAppConnectionJSONBody
 
 // CreateServiceNowAppConnectionJSONRequestBody defines body for CreateServiceNowAppConnection for application/json ContentType.
-type CreateServiceNowAppConnectionJSONRequestBody CreateServiceNowAppConnectionJSONBody
+type CreateServiceNowAppConnectionJSONRequestBody = CreateServiceNowAppConnectionJSONBody
 
 // CreateSshAppConnectionJSONRequestBody defines body for CreateSshAppConnection for application/json ContentType.
-type CreateSshAppConnectionJSONRequestBody CreateSshAppConnectionJSONBody
+type CreateSshAppConnectionJSONRequestBody = CreateSshAppConnectionJSONBody
 
 // CreateUltradnsAppConnectionJSONRequestBody defines body for CreateUltradnsAppConnection for application/json ContentType.
-type CreateUltradnsAppConnectionJSONRequestBody CreateUltradnsAppConnectionJSONBody
+type CreateUltradnsAppConnectionJSONRequestBody = CreateUltradnsAppConnectionJSONBody
 
 // CreateVenafiAppConnectionJSONRequestBody defines body for CreateVenafiAppConnection for application/json ContentType.
-type CreateVenafiAppConnectionJSONRequestBody CreateVenafiAppConnectionJSONBody
+type CreateVenafiAppConnectionJSONRequestBody = CreateVenafiAppConnectionJSONBody
 
 // CreateVenafiTppAppConnectionJSONRequestBody defines body for CreateVenafiTppAppConnection for application/json ContentType.
-type CreateVenafiTppAppConnectionJSONRequestBody CreateVenafiTppAppConnectionJSONBody
+type CreateVenafiTppAppConnectionJSONRequestBody = CreateVenafiTppAppConnectionJSONBody
 
 // CreateVercelAppConnectionJSONRequestBody defines body for CreateVercelAppConnection for application/json ContentType.
-type CreateVercelAppConnectionJSONRequestBody CreateVercelAppConnectionJSONBody
+type CreateVercelAppConnectionJSONRequestBody = CreateVercelAppConnectionJSONBody
 
 // ApproveCertCodeSigningApprovalRequestJSONRequestBody defines body for ApproveCertCodeSigningApprovalRequest for application/json ContentType.
-type ApproveCertCodeSigningApprovalRequestJSONRequestBody ApproveCertCodeSigningApprovalRequestJSONBody
+type ApproveCertCodeSigningApprovalRequestJSONRequestBody = ApproveCertCodeSigningApprovalRequestJSONBody
 
 // CreateCertRequestApprovalPolicyJSONRequestBody defines body for CreateCertRequestApprovalPolicy for application/json ContentType.
-type CreateCertRequestApprovalPolicyJSONRequestBody CreateCertRequestApprovalPolicyJSONBody
+type CreateCertRequestApprovalPolicyJSONRequestBody = CreateCertRequestApprovalPolicyJSONBody
 
 // ApproveCertRequestApprovalRequestJSONRequestBody defines body for ApproveCertRequestApprovalRequest for application/json ContentType.
-type ApproveCertRequestApprovalRequestJSONRequestBody ApproveCertRequestApprovalRequestJSONBody
+type ApproveCertRequestApprovalRequestJSONRequestBody = ApproveCertRequestApprovalRequestJSONBody
 
 // BreakGlassCertRequestApprovalRequestJSONRequestBody defines body for BreakGlassCertRequestApprovalRequest for application/json ContentType.
-type BreakGlassCertRequestApprovalRequestJSONRequestBody BreakGlassCertRequestApprovalRequestJSONBody
+type BreakGlassCertRequestApprovalRequestJSONRequestBody = BreakGlassCertRequestApprovalRequestJSONBody
 
 // RejectCertRequestApprovalRequestJSONRequestBody defines body for RejectCertRequestApprovalRequest for application/json ContentType.
-type RejectCertRequestApprovalRequestJSONRequestBody RejectCertRequestApprovalRequestJSONBody
+type RejectCertRequestApprovalRequestJSONRequestBody = RejectCertRequestApprovalRequestJSONBody
 
 // UpdateCertRequestApprovalPolicyJSONRequestBody defines body for UpdateCertRequestApprovalPolicy for application/json ContentType.
-type UpdateCertRequestApprovalPolicyJSONRequestBody UpdateCertRequestApprovalPolicyJSONBody
+type UpdateCertRequestApprovalPolicyJSONRequestBody = UpdateCertRequestApprovalPolicyJSONBody
 
 // CreatePamAccessApprovalPolicyJSONRequestBody defines body for CreatePamAccessApprovalPolicy for application/json ContentType.
-type CreatePamAccessApprovalPolicyJSONRequestBody CreatePamAccessApprovalPolicyJSONBody
+type CreatePamAccessApprovalPolicyJSONRequestBody = CreatePamAccessApprovalPolicyJSONBody
 
 // CheckPamAccessPolicyMatchJSONRequestBody defines body for CheckPamAccessPolicyMatch for application/json ContentType.
-type CheckPamAccessPolicyMatchJSONRequestBody CheckPamAccessPolicyMatchJSONBody
+type CheckPamAccessPolicyMatchJSONRequestBody = CheckPamAccessPolicyMatchJSONBody
 
 // RevokePamAccessApprovalGrantJSONRequestBody defines body for RevokePamAccessApprovalGrant for application/json ContentType.
-type RevokePamAccessApprovalGrantJSONRequestBody RevokePamAccessApprovalGrantJSONBody
+type RevokePamAccessApprovalGrantJSONRequestBody = RevokePamAccessApprovalGrantJSONBody
 
 // CreatePamAccessApprovalRequestJSONRequestBody defines body for CreatePamAccessApprovalRequest for application/json ContentType.
-type CreatePamAccessApprovalRequestJSONRequestBody CreatePamAccessApprovalRequestJSONBody
+type CreatePamAccessApprovalRequestJSONRequestBody = CreatePamAccessApprovalRequestJSONBody
 
 // ApprovePamAccessApprovalRequestJSONRequestBody defines body for ApprovePamAccessApprovalRequest for application/json ContentType.
-type ApprovePamAccessApprovalRequestJSONRequestBody ApprovePamAccessApprovalRequestJSONBody
+type ApprovePamAccessApprovalRequestJSONRequestBody = ApprovePamAccessApprovalRequestJSONBody
 
 // BreakGlassPamAccessApprovalRequestJSONRequestBody defines body for BreakGlassPamAccessApprovalRequest for application/json ContentType.
-type BreakGlassPamAccessApprovalRequestJSONRequestBody BreakGlassPamAccessApprovalRequestJSONBody
+type BreakGlassPamAccessApprovalRequestJSONRequestBody = BreakGlassPamAccessApprovalRequestJSONBody
 
 // RejectPamAccessApprovalRequestJSONRequestBody defines body for RejectPamAccessApprovalRequest for application/json ContentType.
-type RejectPamAccessApprovalRequestJSONRequestBody RejectPamAccessApprovalRequestJSONBody
+type RejectPamAccessApprovalRequestJSONRequestBody = RejectPamAccessApprovalRequestJSONBody
 
 // UpdatePamAccessApprovalPolicyJSONRequestBody defines body for UpdatePamAccessApprovalPolicy for application/json ContentType.
-type UpdatePamAccessApprovalPolicyJSONRequestBody UpdatePamAccessApprovalPolicyJSONBody
+type UpdatePamAccessApprovalPolicyJSONRequestBody = UpdatePamAccessApprovalPolicyJSONBody
 
 // CreateAzureAuditLogStreamJSONRequestBody defines body for CreateAzureAuditLogStream for application/json ContentType.
-type CreateAzureAuditLogStreamJSONRequestBody CreateAzureAuditLogStreamJSONBody
+type CreateAzureAuditLogStreamJSONRequestBody = CreateAzureAuditLogStreamJSONBody
 
 // CreateCriblAuditLogStreamJSONRequestBody defines body for CreateCriblAuditLogStream for application/json ContentType.
-type CreateCriblAuditLogStreamJSONRequestBody CreateCriblAuditLogStreamJSONBody
+type CreateCriblAuditLogStreamJSONRequestBody = CreateCriblAuditLogStreamJSONBody
 
 // CreateCustomAuditLogStreamJSONRequestBody defines body for CreateCustomAuditLogStream for application/json ContentType.
-type CreateCustomAuditLogStreamJSONRequestBody CreateCustomAuditLogStreamJSONBody
+type CreateCustomAuditLogStreamJSONRequestBody = CreateCustomAuditLogStreamJSONBody
 
 // UpdateCustomAuditLogStreamJSONRequestBody defines body for UpdateCustomAuditLogStream for application/json ContentType.
-type UpdateCustomAuditLogStreamJSONRequestBody UpdateCustomAuditLogStreamJSONBody
+type UpdateCustomAuditLogStreamJSONRequestBody = UpdateCustomAuditLogStreamJSONBody
 
 // CreateDatadogAuditLogStreamJSONRequestBody defines body for CreateDatadogAuditLogStream for application/json ContentType.
-type CreateDatadogAuditLogStreamJSONRequestBody CreateDatadogAuditLogStreamJSONBody
+type CreateDatadogAuditLogStreamJSONRequestBody = CreateDatadogAuditLogStreamJSONBody
 
 // CreateSplunkAuditLogStreamJSONRequestBody defines body for CreateSplunkAuditLogStream for application/json ContentType.
-type CreateSplunkAuditLogStreamJSONRequestBody CreateSplunkAuditLogStreamJSONBody
+type CreateSplunkAuditLogStreamJSONRequestBody = CreateSplunkAuditLogStreamJSONBody
 
 // CreateSumoLogicAuditLogStreamJSONRequestBody defines body for CreateSumoLogicAuditLogStream for application/json ContentType.
-type CreateSumoLogicAuditLogStreamJSONRequestBody CreateSumoLogicAuditLogStreamJSONBody
+type CreateSumoLogicAuditLogStreamJSONRequestBody = CreateSumoLogicAuditLogStreamJSONBody
 
 // AttachAlicloudAuthJSONRequestBody defines body for AttachAlicloudAuth for application/json ContentType.
-type AttachAlicloudAuthJSONRequestBody AttachAlicloudAuthJSONBody
+type AttachAlicloudAuthJSONRequestBody = AttachAlicloudAuthJSONBody
 
 // LoginWithAlicloudAuthJSONRequestBody defines body for LoginWithAlicloudAuth for application/json ContentType.
-type LoginWithAlicloudAuthJSONRequestBody LoginWithAlicloudAuthJSONBody
+type LoginWithAlicloudAuthJSONRequestBody = LoginWithAlicloudAuthJSONBody
 
 // AttachAwsAuthJSONRequestBody defines body for AttachAwsAuth for application/json ContentType.
-type AttachAwsAuthJSONRequestBody AttachAwsAuthJSONBody
+type AttachAwsAuthJSONRequestBody = AttachAwsAuthJSONBody
 
 // LoginWithAwsAuthJSONRequestBody defines body for LoginWithAwsAuth for application/json ContentType.
-type LoginWithAwsAuthJSONRequestBody LoginWithAwsAuthJSONBody
+type LoginWithAwsAuthJSONRequestBody = LoginWithAwsAuthJSONBody
 
 // AttachAzureAuthJSONRequestBody defines body for AttachAzureAuth for application/json ContentType.
-type AttachAzureAuthJSONRequestBody AttachAzureAuthJSONBody
+type AttachAzureAuthJSONRequestBody = AttachAzureAuthJSONBody
 
 // LoginWithAzureAuthJSONRequestBody defines body for LoginWithAzureAuth for application/json ContentType.
-type LoginWithAzureAuthJSONRequestBody LoginWithAzureAuthJSONBody
+type LoginWithAzureAuthJSONRequestBody = LoginWithAzureAuthJSONBody
 
 // AttachGcpAuthJSONRequestBody defines body for AttachGcpAuth for application/json ContentType.
-type AttachGcpAuthJSONRequestBody AttachGcpAuthJSONBody
+type AttachGcpAuthJSONRequestBody = AttachGcpAuthJSONBody
 
 // LoginWithGcpAuthJSONRequestBody defines body for LoginWithGcpAuth for application/json ContentType.
-type LoginWithGcpAuthJSONRequestBody LoginWithGcpAuthJSONBody
+type LoginWithGcpAuthJSONRequestBody = LoginWithGcpAuthJSONBody
 
 // UpdateJwtAuthJSONRequestBody defines body for UpdateJwtAuth for application/json ContentType.
-type UpdateJwtAuthJSONRequestBody UpdateJwtAuthJSONBody
+type UpdateJwtAuthJSONRequestBody = UpdateJwtAuthJSONBody
 
 // AttachJwtAuthJSONRequestBody defines body for AttachJwtAuth for application/json ContentType.
-type AttachJwtAuthJSONRequestBody AttachJwtAuthJSONBody
+type AttachJwtAuthJSONRequestBody = AttachJwtAuthJSONBody
 
 // LoginWithJwtAuthJSONRequestBody defines body for LoginWithJwtAuth for application/json ContentType.
-type LoginWithJwtAuthJSONRequestBody LoginWithJwtAuthJSONBody
+type LoginWithJwtAuthJSONRequestBody = LoginWithJwtAuthJSONBody
 
 // AttachKubernetesAuthJSONRequestBody defines body for AttachKubernetesAuth for application/json ContentType.
-type AttachKubernetesAuthJSONRequestBody AttachKubernetesAuthJSONBody
+type AttachKubernetesAuthJSONRequestBody = AttachKubernetesAuthJSONBody
 
 // LoginWithKubernetesAuthJSONRequestBody defines body for LoginWithKubernetesAuth for application/json ContentType.
-type LoginWithKubernetesAuthJSONRequestBody LoginWithKubernetesAuthJSONBody
+type LoginWithKubernetesAuthJSONRequestBody = LoginWithKubernetesAuthJSONBody
 
 // AttachLdapAuthJSONRequestBody defines body for AttachLdapAuth for application/json ContentType.
-type AttachLdapAuthJSONRequestBody AttachLdapAuthJSONBody
+type AttachLdapAuthJSONRequestBody = AttachLdapAuthJSONBody
 
 // LoginWithLdapAuthJSONRequestBody defines body for LoginWithLdapAuth for application/json ContentType.
-type LoginWithLdapAuthJSONRequestBody LoginWithLdapAuthJSONBody
+type LoginWithLdapAuthJSONRequestBody = LoginWithLdapAuthJSONBody
 
 // AttachOciAuthJSONRequestBody defines body for AttachOciAuth for application/json ContentType.
-type AttachOciAuthJSONRequestBody AttachOciAuthJSONBody
+type AttachOciAuthJSONRequestBody = AttachOciAuthJSONBody
 
 // LoginWithOciAuthJSONRequestBody defines body for LoginWithOciAuth for application/json ContentType.
-type LoginWithOciAuthJSONRequestBody LoginWithOciAuthJSONBody
+type LoginWithOciAuthJSONRequestBody = LoginWithOciAuthJSONBody
 
 // AttachOidcAuthJSONRequestBody defines body for AttachOidcAuth for application/json ContentType.
-type AttachOidcAuthJSONRequestBody AttachOidcAuthJSONBody
+type AttachOidcAuthJSONRequestBody = AttachOidcAuthJSONBody
 
 // LoginWithOidcAuthJSONRequestBody defines body for LoginWithOidcAuth for application/json ContentType.
-type LoginWithOidcAuthJSONRequestBody LoginWithOidcAuthJSONBody
+type LoginWithOidcAuthJSONRequestBody = LoginWithOidcAuthJSONBody
 
 // AttachSpiffeAuthJSONRequestBody defines body for AttachSpiffeAuth for application/json ContentType.
-type AttachSpiffeAuthJSONRequestBody AttachSpiffeAuthJSONBody
+type AttachSpiffeAuthJSONRequestBody = AttachSpiffeAuthJSONBody
 
 // LoginWithSpiffeAuthJSONRequestBody defines body for LoginWithSpiffeAuth for application/json ContentType.
-type LoginWithSpiffeAuthJSONRequestBody LoginWithSpiffeAuthJSONBody
+type LoginWithSpiffeAuthJSONRequestBody = LoginWithSpiffeAuthJSONBody
 
 // AttachTlsCertAuthJSONRequestBody defines body for AttachTlsCertAuth for application/json ContentType.
-type AttachTlsCertAuthJSONRequestBody AttachTlsCertAuthJSONBody
+type AttachTlsCertAuthJSONRequestBody = AttachTlsCertAuthJSONBody
 
 // LoginWithTlsCertAuthJSONRequestBody defines body for LoginWithTlsCertAuth for application/json ContentType.
-type LoginWithTlsCertAuthJSONRequestBody LoginWithTlsCertAuthJSONBody
+type LoginWithTlsCertAuthJSONRequestBody = LoginWithTlsCertAuthJSONBody
 
 // UpdateTokenAuthJSONRequestBody defines body for UpdateTokenAuth for application/json ContentType.
-type UpdateTokenAuthJSONRequestBody UpdateTokenAuthJSONBody
+type UpdateTokenAuthJSONRequestBody = UpdateTokenAuthJSONBody
 
 // AttachTokenAuthJSONRequestBody defines body for AttachTokenAuth for application/json ContentType.
-type AttachTokenAuthJSONRequestBody AttachTokenAuthJSONBody
+type AttachTokenAuthJSONRequestBody = AttachTokenAuthJSONBody
 
 // CreateTokenAuthTokenJSONRequestBody defines body for CreateTokenAuthToken for application/json ContentType.
-type CreateTokenAuthTokenJSONRequestBody CreateTokenAuthTokenJSONBody
+type CreateTokenAuthTokenJSONRequestBody = CreateTokenAuthTokenJSONBody
 
 // RenewIdentityAccessTokenJSONRequestBody defines body for RenewIdentityAccessToken for application/json ContentType.
-type RenewIdentityAccessTokenJSONRequestBody RenewIdentityAccessTokenJSONBody
+type RenewIdentityAccessTokenJSONRequestBody = RenewIdentityAccessTokenJSONBody
 
 // RevokeIdentityAccessTokenJSONRequestBody defines body for RevokeIdentityAccessToken for application/json ContentType.
-type RevokeIdentityAccessTokenJSONRequestBody RevokeIdentityAccessTokenJSONBody
+type RevokeIdentityAccessTokenJSONRequestBody = RevokeIdentityAccessTokenJSONBody
 
 // UpdateUniversalAuthJSONRequestBody defines body for UpdateUniversalAuth for application/json ContentType.
-type UpdateUniversalAuthJSONRequestBody UpdateUniversalAuthJSONBody
+type UpdateUniversalAuthJSONRequestBody = UpdateUniversalAuthJSONBody
 
 // AttachUniversalAuthJSONRequestBody defines body for AttachUniversalAuth for application/json ContentType.
-type AttachUniversalAuthJSONRequestBody AttachUniversalAuthJSONBody
+type AttachUniversalAuthJSONRequestBody = AttachUniversalAuthJSONBody
 
 // CreateUniversalAuthClientSecretJSONRequestBody defines body for CreateUniversalAuthClientSecret for application/json ContentType.
-type CreateUniversalAuthClientSecretJSONRequestBody CreateUniversalAuthClientSecretJSONBody
+type CreateUniversalAuthClientSecretJSONRequestBody = CreateUniversalAuthClientSecretJSONBody
 
 // LoginWithUniversalAuthJSONRequestBody defines body for LoginWithUniversalAuth for application/json ContentType.
-type LoginWithUniversalAuthJSONRequestBody LoginWithUniversalAuthJSONBody
+type LoginWithUniversalAuthJSONRequestBody = LoginWithUniversalAuthJSONBody
 
 // UpdateCertManagerGroupJSONRequestBody defines body for UpdateCertManagerGroup for application/json ContentType.
-type UpdateCertManagerGroupJSONRequestBody UpdateCertManagerGroupJSONBody
+type UpdateCertManagerGroupJSONRequestBody = UpdateCertManagerGroupJSONBody
 
 // AddCertManagerGroupJSONRequestBody defines body for AddCertManagerGroup for application/json ContentType.
-type AddCertManagerGroupJSONRequestBody AddCertManagerGroupJSONBody
+type AddCertManagerGroupJSONRequestBody = AddCertManagerGroupJSONBody
 
 // UpdateCertManagerIdentityJSONRequestBody defines body for UpdateCertManagerIdentity for application/json ContentType.
-type UpdateCertManagerIdentityJSONRequestBody UpdateCertManagerIdentityJSONBody
+type UpdateCertManagerIdentityJSONRequestBody = UpdateCertManagerIdentityJSONBody
 
 // AddCertManagerIdentityJSONRequestBody defines body for AddCertManagerIdentity for application/json ContentType.
-type AddCertManagerIdentityJSONRequestBody AddCertManagerIdentityJSONBody
+type AddCertManagerIdentityJSONRequestBody = AddCertManagerIdentityJSONBody
 
 // InviteCertManagerUsersJSONRequestBody defines body for InviteCertManagerUsers for application/json ContentType.
-type InviteCertManagerUsersJSONRequestBody InviteCertManagerUsersJSONBody
+type InviteCertManagerUsersJSONRequestBody = InviteCertManagerUsersJSONBody
 
 // UpdateCertManagerUserJSONRequestBody defines body for UpdateCertManagerUser for application/json ContentType.
-type UpdateCertManagerUserJSONRequestBody UpdateCertManagerUserJSONBody
+type UpdateCertManagerUserJSONRequestBody = UpdateCertManagerUserJSONBody
 
 // CreateAcmeApplicationAccountJSONRequestBody defines body for CreateAcmeApplicationAccount for application/json ContentType.
-type CreateAcmeApplicationAccountJSONRequestBody CreateAcmeApplicationAccountJSONBody
+type CreateAcmeApplicationAccountJSONRequestBody = CreateAcmeApplicationAccountJSONBody
 
 // ListAcmeOrdersJSONRequestBody defines body for ListAcmeOrders for application/json ContentType.
-type ListAcmeOrdersJSONRequestBody ListAcmeOrdersJSONBody
+type ListAcmeOrdersJSONRequestBody = ListAcmeOrdersJSONBody
 
 // GetAcmeAuthorizationJSONRequestBody defines body for GetAcmeAuthorization for application/json ContentType.
-type GetAcmeAuthorizationJSONRequestBody GetAcmeAuthorizationJSONBody
+type GetAcmeAuthorizationJSONRequestBody = GetAcmeAuthorizationJSONBody
 
 // RespondToAcmeChallengeJSONRequestBody defines body for RespondToAcmeChallenge for application/json ContentType.
-type RespondToAcmeChallengeJSONRequestBody RespondToAcmeChallengeJSONBody
+type RespondToAcmeChallengeJSONRequestBody = RespondToAcmeChallengeJSONBody
 
 // CreateAcmeOrderJSONRequestBody defines body for CreateAcmeOrder for application/json ContentType.
-type CreateAcmeOrderJSONRequestBody CreateAcmeOrderJSONBody
+type CreateAcmeOrderJSONRequestBody = CreateAcmeOrderJSONBody
 
 // GetAcmeOrderJSONRequestBody defines body for GetAcmeOrder for application/json ContentType.
-type GetAcmeOrderJSONRequestBody GetAcmeOrderJSONBody
+type GetAcmeOrderJSONRequestBody = GetAcmeOrderJSONBody
 
 // DownloadAcmeCertificateJSONRequestBody defines body for DownloadAcmeCertificate for application/json ContentType.
-type DownloadAcmeCertificateJSONRequestBody DownloadAcmeCertificateJSONBody
+type DownloadAcmeCertificateJSONRequestBody = DownloadAcmeCertificateJSONBody
 
 // FinalizeAcmeOrderJSONRequestBody defines body for FinalizeAcmeOrder for application/json ContentType.
-type FinalizeAcmeOrderJSONRequestBody FinalizeAcmeOrderJSONBody
+type FinalizeAcmeOrderJSONRequestBody = FinalizeAcmeOrderJSONBody
 
 // PreviewPkiAlertCertificatesV1JSONRequestBody defines body for PreviewPkiAlertCertificatesV1 for application/json ContentType.
-type PreviewPkiAlertCertificatesV1JSONRequestBody PreviewPkiAlertCertificatesV1JSONBody
+type PreviewPkiAlertCertificatesV1JSONRequestBody = PreviewPkiAlertCertificatesV1JSONBody
 
 // CreatePkiApplicationJSONRequestBody defines body for CreatePkiApplication for application/json ContentType.
-type CreatePkiApplicationJSONRequestBody CreatePkiApplicationJSONBody
+type CreatePkiApplicationJSONRequestBody = CreatePkiApplicationJSONBody
 
 // UpdatePkiApplicationJSONRequestBody defines body for UpdatePkiApplication for application/json ContentType.
-type UpdatePkiApplicationJSONRequestBody UpdatePkiApplicationJSONBody
+type UpdatePkiApplicationJSONRequestBody = UpdatePkiApplicationJSONBody
 
 // UpdatePkiApplicationGroupMemberRoleJSONRequestBody defines body for UpdatePkiApplicationGroupMemberRole for application/json ContentType.
-type UpdatePkiApplicationGroupMemberRoleJSONRequestBody UpdatePkiApplicationGroupMemberRoleJSONBody
+type UpdatePkiApplicationGroupMemberRoleJSONRequestBody = UpdatePkiApplicationGroupMemberRoleJSONBody
 
 // AddPkiApplicationGroupMemberJSONRequestBody defines body for AddPkiApplicationGroupMember for application/json ContentType.
-type AddPkiApplicationGroupMemberJSONRequestBody AddPkiApplicationGroupMemberJSONBody
+type AddPkiApplicationGroupMemberJSONRequestBody = AddPkiApplicationGroupMemberJSONBody
 
 // UpdatePkiApplicationIdentityMemberRoleJSONRequestBody defines body for UpdatePkiApplicationIdentityMemberRole for application/json ContentType.
-type UpdatePkiApplicationIdentityMemberRoleJSONRequestBody UpdatePkiApplicationIdentityMemberRoleJSONBody
+type UpdatePkiApplicationIdentityMemberRoleJSONRequestBody = UpdatePkiApplicationIdentityMemberRoleJSONBody
 
 // AddPkiApplicationIdentityMemberJSONRequestBody defines body for AddPkiApplicationIdentityMember for application/json ContentType.
-type AddPkiApplicationIdentityMemberJSONRequestBody AddPkiApplicationIdentityMemberJSONBody
+type AddPkiApplicationIdentityMemberJSONRequestBody = AddPkiApplicationIdentityMemberJSONBody
 
 // AttachPkiApplicationProfilesJSONRequestBody defines body for AttachPkiApplicationProfiles for application/json ContentType.
-type AttachPkiApplicationProfilesJSONRequestBody AttachPkiApplicationProfilesJSONBody
+type AttachPkiApplicationProfilesJSONRequestBody = AttachPkiApplicationProfilesJSONBody
 
 // SetPkiApplicationAcmeEnrollmentJSONRequestBody defines body for SetPkiApplicationAcmeEnrollment for application/json ContentType.
-type SetPkiApplicationAcmeEnrollmentJSONRequestBody SetPkiApplicationAcmeEnrollmentJSONBody
+type SetPkiApplicationAcmeEnrollmentJSONRequestBody = SetPkiApplicationAcmeEnrollmentJSONBody
 
 // SetPkiApplicationApiEnrollmentJSONRequestBody defines body for SetPkiApplicationApiEnrollment for application/json ContentType.
-type SetPkiApplicationApiEnrollmentJSONRequestBody SetPkiApplicationApiEnrollmentJSONBody
+type SetPkiApplicationApiEnrollmentJSONRequestBody = SetPkiApplicationApiEnrollmentJSONBody
 
 // SetPkiApplicationEstEnrollmentJSONRequestBody defines body for SetPkiApplicationEstEnrollment for application/json ContentType.
-type SetPkiApplicationEstEnrollmentJSONRequestBody SetPkiApplicationEstEnrollmentJSONBody
+type SetPkiApplicationEstEnrollmentJSONRequestBody = SetPkiApplicationEstEnrollmentJSONBody
 
 // SetPkiApplicationScepEnrollmentJSONRequestBody defines body for SetPkiApplicationScepEnrollment for application/json ContentType.
-type SetPkiApplicationScepEnrollmentJSONRequestBody SetPkiApplicationScepEnrollmentJSONBody
+type SetPkiApplicationScepEnrollmentJSONRequestBody = SetPkiApplicationScepEnrollmentJSONBody
 
 // AddPkiApplicationUserMembersJSONRequestBody defines body for AddPkiApplicationUserMembers for application/json ContentType.
-type AddPkiApplicationUserMembersJSONRequestBody AddPkiApplicationUserMembersJSONBody
+type AddPkiApplicationUserMembersJSONRequestBody = AddPkiApplicationUserMembersJSONBody
 
 // UpdatePkiApplicationUserMemberRoleJSONRequestBody defines body for UpdatePkiApplicationUserMemberRole for application/json ContentType.
-type UpdatePkiApplicationUserMemberRoleJSONRequestBody UpdatePkiApplicationUserMemberRoleJSONBody
+type UpdatePkiApplicationUserMemberRoleJSONRequestBody = UpdatePkiApplicationUserMemberRoleJSONBody
 
 // CreateAcmeCertificateAuthorityV1JSONRequestBody defines body for CreateAcmeCertificateAuthorityV1 for application/json ContentType.
-type CreateAcmeCertificateAuthorityV1JSONRequestBody CreateAcmeCertificateAuthorityV1JSONBody
+type CreateAcmeCertificateAuthorityV1JSONRequestBody = CreateAcmeCertificateAuthorityV1JSONBody
 
 // CreateAwsAcmPublicCaCertificateAuthorityV1JSONRequestBody defines body for CreateAwsAcmPublicCaCertificateAuthorityV1 for application/json ContentType.
-type CreateAwsAcmPublicCaCertificateAuthorityV1JSONRequestBody CreateAwsAcmPublicCaCertificateAuthorityV1JSONBody
+type CreateAwsAcmPublicCaCertificateAuthorityV1JSONRequestBody = CreateAwsAcmPublicCaCertificateAuthorityV1JSONBody
 
 // UpdateAwsAcmPublicCaCertificateAuthorityV1JSONRequestBody defines body for UpdateAwsAcmPublicCaCertificateAuthorityV1 for application/json ContentType.
-type UpdateAwsAcmPublicCaCertificateAuthorityV1JSONRequestBody UpdateAwsAcmPublicCaCertificateAuthorityV1JSONBody
+type UpdateAwsAcmPublicCaCertificateAuthorityV1JSONRequestBody = UpdateAwsAcmPublicCaCertificateAuthorityV1JSONBody
 
 // CreateAwsPcaCertificateAuthorityV1JSONRequestBody defines body for CreateAwsPcaCertificateAuthorityV1 for application/json ContentType.
-type CreateAwsPcaCertificateAuthorityV1JSONRequestBody CreateAwsPcaCertificateAuthorityV1JSONBody
+type CreateAwsPcaCertificateAuthorityV1JSONRequestBody = CreateAwsPcaCertificateAuthorityV1JSONBody
 
 // UpdateAwsPcaCertificateAuthorityV1JSONRequestBody defines body for UpdateAwsPcaCertificateAuthorityV1 for application/json ContentType.
-type UpdateAwsPcaCertificateAuthorityV1JSONRequestBody UpdateAwsPcaCertificateAuthorityV1JSONBody
+type UpdateAwsPcaCertificateAuthorityV1JSONRequestBody = UpdateAwsPcaCertificateAuthorityV1JSONBody
 
 // CreateAzureAdCsCertificateAuthorityV1JSONRequestBody defines body for CreateAzureAdCsCertificateAuthorityV1 for application/json ContentType.
-type CreateAzureAdCsCertificateAuthorityV1JSONRequestBody CreateAzureAdCsCertificateAuthorityV1JSONBody
+type CreateAzureAdCsCertificateAuthorityV1JSONRequestBody = CreateAzureAdCsCertificateAuthorityV1JSONBody
 
 // CreateDigicertCertificateAuthorityV1JSONRequestBody defines body for CreateDigicertCertificateAuthorityV1 for application/json ContentType.
-type CreateDigicertCertificateAuthorityV1JSONRequestBody CreateDigicertCertificateAuthorityV1JSONBody
+type CreateDigicertCertificateAuthorityV1JSONRequestBody = CreateDigicertCertificateAuthorityV1JSONBody
 
 // UpdateDigicertCertificateAuthorityV1JSONRequestBody defines body for UpdateDigicertCertificateAuthorityV1 for application/json ContentType.
-type UpdateDigicertCertificateAuthorityV1JSONRequestBody UpdateDigicertCertificateAuthorityV1JSONBody
+type UpdateDigicertCertificateAuthorityV1JSONRequestBody = UpdateDigicertCertificateAuthorityV1JSONBody
 
 // CreateGcpCasCertificateAuthorityV1JSONRequestBody defines body for CreateGcpCasCertificateAuthorityV1 for application/json ContentType.
-type CreateGcpCasCertificateAuthorityV1JSONRequestBody CreateGcpCasCertificateAuthorityV1JSONBody
+type CreateGcpCasCertificateAuthorityV1JSONRequestBody = CreateGcpCasCertificateAuthorityV1JSONBody
 
 // UpdateGcpCasCertificateAuthorityV1JSONRequestBody defines body for UpdateGcpCasCertificateAuthorityV1 for application/json ContentType.
-type UpdateGcpCasCertificateAuthorityV1JSONRequestBody UpdateGcpCasCertificateAuthorityV1JSONBody
+type UpdateGcpCasCertificateAuthorityV1JSONRequestBody = UpdateGcpCasCertificateAuthorityV1JSONBody
 
 // CreateGodaddyCertificateAuthorityV1JSONRequestBody defines body for CreateGodaddyCertificateAuthorityV1 for application/json ContentType.
-type CreateGodaddyCertificateAuthorityV1JSONRequestBody CreateGodaddyCertificateAuthorityV1JSONBody
+type CreateGodaddyCertificateAuthorityV1JSONRequestBody = CreateGodaddyCertificateAuthorityV1JSONBody
 
 // CreateInternalCertificateAuthorityV1JSONRequestBody defines body for CreateInternalCertificateAuthorityV1 for application/json ContentType.
-type CreateInternalCertificateAuthorityV1JSONRequestBody CreateInternalCertificateAuthorityV1JSONBody
+type CreateInternalCertificateAuthorityV1JSONRequestBody = CreateInternalCertificateAuthorityV1JSONBody
 
 // UpdateCaAutoRenewalConfigJSONRequestBody defines body for UpdateCaAutoRenewalConfig for application/json ContentType.
-type UpdateCaAutoRenewalConfigJSONRequestBody UpdateCaAutoRenewalConfigJSONBody
+type UpdateCaAutoRenewalConfigJSONRequestBody = UpdateCaAutoRenewalConfigJSONBody
 
 // GenerateCaCertificateJSONRequestBody defines body for GenerateCaCertificate for application/json ContentType.
-type GenerateCaCertificateJSONRequestBody GenerateCaCertificateJSONBody
+type GenerateCaCertificateJSONRequestBody = GenerateCaCertificateJSONBody
 
 // ImportCaCrossSignedCertificateJSONRequestBody defines body for ImportCaCrossSignedCertificate for application/json ContentType.
-type ImportCaCrossSignedCertificateJSONRequestBody ImportCaCrossSignedCertificateJSONBody
+type ImportCaCrossSignedCertificateJSONRequestBody = ImportCaCrossSignedCertificateJSONBody
 
 // ImportCaCertificateJSONRequestBody defines body for ImportCaCertificate for application/json ContentType.
-type ImportCaCertificateJSONRequestBody ImportCaCertificateJSONBody
+type ImportCaCertificateJSONRequestBody = ImportCaCertificateJSONBody
 
 // InstallCaCertificateAdcsJSONRequestBody defines body for InstallCaCertificateAdcs for application/json ContentType.
-type InstallCaCertificateAdcsJSONRequestBody InstallCaCertificateAdcsJSONBody
+type InstallCaCertificateAdcsJSONRequestBody = InstallCaCertificateAdcsJSONBody
 
 // InstallCaCertificateVenafiJSONRequestBody defines body for InstallCaCertificateVenafi for application/json ContentType.
-type InstallCaCertificateVenafiJSONRequestBody InstallCaCertificateVenafiJSONBody
+type InstallCaCertificateVenafiJSONRequestBody = InstallCaCertificateVenafiJSONBody
 
 // RenewCaCertificateJSONRequestBody defines body for RenewCaCertificate for application/json ContentType.
-type RenewCaCertificateJSONRequestBody RenewCaCertificateJSONBody
+type RenewCaCertificateJSONRequestBody = RenewCaCertificateJSONBody
 
 // SignIntermediateCaJSONRequestBody defines body for SignIntermediateCa for application/json ContentType.
-type SignIntermediateCaJSONRequestBody SignIntermediateCaJSONBody
+type SignIntermediateCaJSONRequestBody = SignIntermediateCaJSONBody
 
 // UpdateCaSigningConfigJSONRequestBody defines body for UpdateCaSigningConfig for application/json ContentType.
-type UpdateCaSigningConfigJSONRequestBody UpdateCaSigningConfigJSONBody
+type UpdateCaSigningConfigJSONRequestBody = UpdateCaSigningConfigJSONBody
 
 // CreateCaSigningConfigJSONRequestBody defines body for CreateCaSigningConfig for application/json ContentType.
-type CreateCaSigningConfigJSONRequestBody CreateCaSigningConfigJSONBody
+type CreateCaSigningConfigJSONRequestBody = CreateCaSigningConfigJSONBody
 
 // UpdateInternalCertificateAuthorityV1JSONRequestBody defines body for UpdateInternalCertificateAuthorityV1 for application/json ContentType.
-type UpdateInternalCertificateAuthorityV1JSONRequestBody UpdateInternalCertificateAuthorityV1JSONBody
+type UpdateInternalCertificateAuthorityV1JSONRequestBody = UpdateInternalCertificateAuthorityV1JSONBody
 
 // CreateVenafiTppCertificateAuthorityV1JSONRequestBody defines body for CreateVenafiTppCertificateAuthorityV1 for application/json ContentType.
-type CreateVenafiTppCertificateAuthorityV1JSONRequestBody CreateVenafiTppCertificateAuthorityV1JSONBody
+type CreateVenafiTppCertificateAuthorityV1JSONRequestBody = CreateVenafiTppCertificateAuthorityV1JSONBody
 
 // UpdateCertificateCleanupConfigJSONRequestBody defines body for UpdateCertificateCleanupConfig for application/json ContentType.
-type UpdateCertificateCleanupConfigJSONRequestBody UpdateCertificateCleanupConfigJSONBody
+type UpdateCertificateCleanupConfigJSONRequestBody = UpdateCertificateCleanupConfigJSONBody
 
 // CreateCertificateInventoryViewJSONRequestBody defines body for CreateCertificateInventoryView for application/json ContentType.
-type CreateCertificateInventoryViewJSONRequestBody CreateCertificateInventoryViewJSONBody
+type CreateCertificateInventoryViewJSONRequestBody = CreateCertificateInventoryViewJSONBody
 
 // UpdateCertificateInventoryViewJSONRequestBody defines body for UpdateCertificateInventoryView for application/json ContentType.
-type UpdateCertificateInventoryViewJSONRequestBody UpdateCertificateInventoryViewJSONBody
+type UpdateCertificateInventoryViewJSONRequestBody = UpdateCertificateInventoryViewJSONBody
 
 // CreateCertificatePolicyJSONRequestBody defines body for CreateCertificatePolicy for application/json ContentType.
-type CreateCertificatePolicyJSONRequestBody CreateCertificatePolicyJSONBody
+type CreateCertificatePolicyJSONRequestBody = CreateCertificatePolicyJSONBody
 
 // UpdateCertificatePolicyJSONRequestBody defines body for UpdateCertificatePolicy for application/json ContentType.
-type UpdateCertificatePolicyJSONRequestBody UpdateCertificatePolicyJSONBody
+type UpdateCertificatePolicyJSONRequestBody = UpdateCertificatePolicyJSONBody
 
 // CreateCertificateProfileJSONRequestBody defines body for CreateCertificateProfile for application/json ContentType.
-type CreateCertificateProfileJSONRequestBody CreateCertificateProfileJSONBody
+type CreateCertificateProfileJSONRequestBody = CreateCertificateProfileJSONBody
 
 // UpdateCertificateProfileJSONRequestBody defines body for UpdateCertificateProfile for application/json ContentType.
-type UpdateCertificateProfileJSONRequestBody UpdateCertificateProfileJSONBody
+type UpdateCertificateProfileJSONRequestBody = UpdateCertificateProfileJSONBody
 
 // CreateCertificateJSONRequestBody defines body for CreateCertificate for application/json ContentType.
-type CreateCertificateJSONRequestBody CreateCertificateJSONBody
+type CreateCertificateJSONRequestBody = CreateCertificateJSONBody
 
 // SearchCertificateRequestsJSONRequestBody defines body for SearchCertificateRequests for application/json ContentType.
-type SearchCertificateRequestsJSONRequestBody SearchCertificateRequestsJSONBody
+type SearchCertificateRequestsJSONRequestBody = SearchCertificateRequestsJSONBody
 
 // ImportCertificateJSONRequestBody defines body for ImportCertificate for application/json ContentType.
-type ImportCertificateJSONRequestBody ImportCertificateJSONBody
+type ImportCertificateJSONRequestBody = ImportCertificateJSONBody
 
 // SearchCertificatesJSONRequestBody defines body for SearchCertificates for application/json ContentType.
-type SearchCertificatesJSONRequestBody SearchCertificatesJSONBody
+type SearchCertificatesJSONRequestBody = SearchCertificatesJSONBody
 
 // UpdateCertificateJSONRequestBody defines body for UpdateCertificate for application/json ContentType.
-type UpdateCertificateJSONRequestBody UpdateCertificateJSONBody
+type UpdateCertificateJSONRequestBody = UpdateCertificateJSONBody
 
 // UpdateCertificateRenewalConfigJSONRequestBody defines body for UpdateCertificateRenewalConfig for application/json ContentType.
-type UpdateCertificateRenewalConfigJSONRequestBody UpdateCertificateRenewalConfigJSONBody
+type UpdateCertificateRenewalConfigJSONRequestBody = UpdateCertificateRenewalConfigJSONBody
 
 // ExportCertificatePkcs12JSONRequestBody defines body for ExportCertificatePkcs12 for application/json ContentType.
-type ExportCertificatePkcs12JSONRequestBody ExportCertificatePkcs12JSONBody
+type ExportCertificatePkcs12JSONRequestBody = ExportCertificatePkcs12JSONBody
 
 // RenewCertificateJSONRequestBody defines body for RenewCertificate for application/json ContentType.
-type RenewCertificateJSONRequestBody RenewCertificateJSONBody
+type RenewCertificateJSONRequestBody = RenewCertificateJSONBody
 
 // RevokeCertificateJSONRequestBody defines body for RevokeCertificate for application/json ContentType.
-type RevokeCertificateJSONRequestBody RevokeCertificateJSONBody
+type RevokeCertificateJSONRequestBody = RevokeCertificateJSONBody
 
 // CreatePkiDiscoveryJSONRequestBody defines body for CreatePkiDiscovery for application/json ContentType.
-type CreatePkiDiscoveryJSONRequestBody CreatePkiDiscoveryJSONBody
+type CreatePkiDiscoveryJSONRequestBody = CreatePkiDiscoveryJSONBody
 
 // UpdatePkiDiscoveryJSONRequestBody defines body for UpdatePkiDiscovery for application/json ContentType.
-type UpdatePkiDiscoveryJSONRequestBody UpdatePkiDiscoveryJSONBody
+type UpdatePkiDiscoveryJSONRequestBody = UpdatePkiDiscoveryJSONBody
 
 // UpdatePkiInstallationJSONRequestBody defines body for UpdatePkiInstallation for application/json ContentType.
-type UpdatePkiInstallationJSONRequestBody UpdatePkiInstallationJSONBody
+type UpdatePkiInstallationJSONRequestBody = UpdatePkiInstallationJSONBody
 
 // CreateSignerJSONRequestBody defines body for CreateSigner for application/json ContentType.
-type CreateSignerJSONRequestBody CreateSignerJSONBody
+type CreateSignerJSONRequestBody = CreateSignerJSONBody
 
 // UpdateSignerJSONRequestBody defines body for UpdateSigner for application/json ContentType.
-type UpdateSignerJSONRequestBody UpdateSignerJSONBody
+type UpdateSignerJSONRequestBody = UpdateSignerJSONBody
 
 // UpdateSignerApprovalPolicyJSONRequestBody defines body for UpdateSignerApprovalPolicy for application/json ContentType.
-type UpdateSignerApprovalPolicyJSONRequestBody UpdateSignerApprovalPolicyJSONBody
+type UpdateSignerApprovalPolicyJSONRequestBody = UpdateSignerApprovalPolicyJSONBody
 
 // ReissueSignerCertificateJSONRequestBody defines body for ReissueSignerCertificate for application/json ContentType.
-type ReissueSignerCertificateJSONRequestBody ReissueSignerCertificateJSONBody
+type ReissueSignerCertificateJSONRequestBody = ReissueSignerCertificateJSONBody
 
 // RevokeSignerCertificateJSONRequestBody defines body for RevokeSignerCertificate for application/json ContentType.
-type RevokeSignerCertificateJSONRequestBody RevokeSignerCertificateJSONBody
+type RevokeSignerCertificateJSONRequestBody = RevokeSignerCertificateJSONBody
 
 // AddSignerGroupMemberJSONRequestBody defines body for AddSignerGroupMember for application/json ContentType.
-type AddSignerGroupMemberJSONRequestBody AddSignerGroupMemberJSONBody
+type AddSignerGroupMemberJSONRequestBody = AddSignerGroupMemberJSONBody
 
 // UpdateSignerGroupRoleJSONRequestBody defines body for UpdateSignerGroupRole for application/json ContentType.
-type UpdateSignerGroupRoleJSONRequestBody UpdateSignerGroupRoleJSONBody
+type UpdateSignerGroupRoleJSONRequestBody = UpdateSignerGroupRoleJSONBody
 
 // AddSignerIdentityMemberJSONRequestBody defines body for AddSignerIdentityMember for application/json ContentType.
-type AddSignerIdentityMemberJSONRequestBody AddSignerIdentityMemberJSONBody
+type AddSignerIdentityMemberJSONRequestBody = AddSignerIdentityMemberJSONBody
 
 // UpdateSignerIdentityRoleJSONRequestBody defines body for UpdateSignerIdentityRole for application/json ContentType.
-type UpdateSignerIdentityRoleJSONRequestBody UpdateSignerIdentityRoleJSONBody
+type UpdateSignerIdentityRoleJSONRequestBody = UpdateSignerIdentityRoleJSONBody
 
 // RequestToSignJSONRequestBody defines body for RequestToSign for application/json ContentType.
-type RequestToSignJSONRequestBody RequestToSignJSONBody
+type RequestToSignJSONRequestBody = RequestToSignJSONBody
 
 // PreApproveSigningJSONRequestBody defines body for PreApproveSigning for application/json ContentType.
-type PreApproveSigningJSONRequestBody PreApproveSigningJSONBody
+type PreApproveSigningJSONRequestBody = PreApproveSigningJSONBody
 
 // SignDataJSONRequestBody defines body for SignData for application/json ContentType.
-type SignDataJSONRequestBody SignDataJSONBody
+type SignDataJSONRequestBody = SignDataJSONBody
 
 // UpdateSignerStatusJSONRequestBody defines body for UpdateSignerStatus for application/json ContentType.
-type UpdateSignerStatusJSONRequestBody UpdateSignerStatusJSONBody
+type UpdateSignerStatusJSONRequestBody = UpdateSignerStatusJSONBody
 
 // AddSignerUserMembersJSONRequestBody defines body for AddSignerUserMembers for application/json ContentType.
-type AddSignerUserMembersJSONRequestBody AddSignerUserMembersJSONBody
+type AddSignerUserMembersJSONRequestBody = AddSignerUserMembersJSONBody
 
 // UpdateSignerUserRoleJSONRequestBody defines body for UpdateSignerUserRole for application/json ContentType.
-type UpdateSignerUserRoleJSONRequestBody UpdateSignerUserRoleJSONBody
+type UpdateSignerUserRoleJSONRequestBody = UpdateSignerUserRoleJSONBody
 
 // CreateAwsCertificateManagerPkiSyncJSONRequestBody defines body for CreateAwsCertificateManagerPkiSync for application/json ContentType.
-type CreateAwsCertificateManagerPkiSyncJSONRequestBody CreateAwsCertificateManagerPkiSyncJSONBody
+type CreateAwsCertificateManagerPkiSyncJSONRequestBody = CreateAwsCertificateManagerPkiSyncJSONBody
 
 // UpdateAwsCertificateManagerPkiSyncJSONRequestBody defines body for UpdateAwsCertificateManagerPkiSync for application/json ContentType.
-type UpdateAwsCertificateManagerPkiSyncJSONRequestBody UpdateAwsCertificateManagerPkiSyncJSONBody
+type UpdateAwsCertificateManagerPkiSyncJSONRequestBody = UpdateAwsCertificateManagerPkiSyncJSONBody
 
 // CreateAwsElasticLoadBalancerPkiSyncJSONRequestBody defines body for CreateAwsElasticLoadBalancerPkiSync for application/json ContentType.
-type CreateAwsElasticLoadBalancerPkiSyncJSONRequestBody CreateAwsElasticLoadBalancerPkiSyncJSONBody
+type CreateAwsElasticLoadBalancerPkiSyncJSONRequestBody = CreateAwsElasticLoadBalancerPkiSyncJSONBody
 
 // CreateAwsSecretsManagerPkiSyncJSONRequestBody defines body for CreateAwsSecretsManagerPkiSync for application/json ContentType.
-type CreateAwsSecretsManagerPkiSyncJSONRequestBody CreateAwsSecretsManagerPkiSyncJSONBody
+type CreateAwsSecretsManagerPkiSyncJSONRequestBody = CreateAwsSecretsManagerPkiSyncJSONBody
 
 // CreateAzureKeyVaultPkiSyncJSONRequestBody defines body for CreateAzureKeyVaultPkiSync for application/json ContentType.
-type CreateAzureKeyVaultPkiSyncJSONRequestBody CreateAzureKeyVaultPkiSyncJSONBody
+type CreateAzureKeyVaultPkiSyncJSONRequestBody = CreateAzureKeyVaultPkiSyncJSONBody
 
 // CreateChefPkiSyncJSONRequestBody defines body for CreateChefPkiSync for application/json ContentType.
-type CreateChefPkiSyncJSONRequestBody CreateChefPkiSyncJSONBody
+type CreateChefPkiSyncJSONRequestBody = CreateChefPkiSyncJSONBody
 
 // CreateCloudflareCustomCertificatePkiSyncJSONRequestBody defines body for CreateCloudflareCustomCertificatePkiSync for application/json ContentType.
-type CreateCloudflareCustomCertificatePkiSyncJSONRequestBody CreateCloudflareCustomCertificatePkiSyncJSONBody
+type CreateCloudflareCustomCertificatePkiSyncJSONRequestBody = CreateCloudflareCustomCertificatePkiSyncJSONBody
 
 // CreateF5BigIpPkiSyncJSONRequestBody defines body for CreateF5BigIpPkiSync for application/json ContentType.
-type CreateF5BigIpPkiSyncJSONRequestBody CreateF5BigIpPkiSyncJSONBody
+type CreateF5BigIpPkiSyncJSONRequestBody = CreateF5BigIpPkiSyncJSONBody
 
 // CreateGcpCertificateManagerPkiSyncJSONRequestBody defines body for CreateGcpCertificateManagerPkiSync for application/json ContentType.
-type CreateGcpCertificateManagerPkiSyncJSONRequestBody CreateGcpCertificateManagerPkiSyncJSONBody
+type CreateGcpCertificateManagerPkiSyncJSONRequestBody = CreateGcpCertificateManagerPkiSyncJSONBody
 
 // CreateImpervaPkiSyncJSONRequestBody defines body for CreateImpervaPkiSync for application/json ContentType.
-type CreateImpervaPkiSyncJSONRequestBody CreateImpervaPkiSyncJSONBody
+type CreateImpervaPkiSyncJSONRequestBody = CreateImpervaPkiSyncJSONBody
 
 // CreateKempLoadmasterPkiSyncJSONRequestBody defines body for CreateKempLoadmasterPkiSync for application/json ContentType.
-type CreateKempLoadmasterPkiSyncJSONRequestBody CreateKempLoadmasterPkiSyncJSONBody
+type CreateKempLoadmasterPkiSyncJSONRequestBody = CreateKempLoadmasterPkiSyncJSONBody
 
 // CreateLinuxServerPkiSyncJSONRequestBody defines body for CreateLinuxServerPkiSync for application/json ContentType.
-type CreateLinuxServerPkiSyncJSONRequestBody CreateLinuxServerPkiSyncJSONBody
+type CreateLinuxServerPkiSyncJSONRequestBody = CreateLinuxServerPkiSyncJSONBody
 
 // TestLinuxServerPkiSyncHealthCheckJSONRequestBody defines body for TestLinuxServerPkiSyncHealthCheck for application/json ContentType.
-type TestLinuxServerPkiSyncHealthCheckJSONRequestBody TestLinuxServerPkiSyncHealthCheckJSONBody
+type TestLinuxServerPkiSyncHealthCheckJSONRequestBody = TestLinuxServerPkiSyncHealthCheckJSONBody
 
 // CreateNetscalerPkiSyncJSONRequestBody defines body for CreateNetscalerPkiSync for application/json ContentType.
-type CreateNetscalerPkiSyncJSONRequestBody CreateNetscalerPkiSyncJSONBody
+type CreateNetscalerPkiSyncJSONRequestBody = CreateNetscalerPkiSyncJSONBody
 
 // CreateNutanixPrismCentralPkiSyncJSONRequestBody defines body for CreateNutanixPrismCentralPkiSync for application/json ContentType.
-type CreateNutanixPrismCentralPkiSyncJSONRequestBody CreateNutanixPrismCentralPkiSyncJSONBody
+type CreateNutanixPrismCentralPkiSyncJSONRequestBody = CreateNutanixPrismCentralPkiSyncJSONBody
 
 // CreatePaloAltoNetworksPkiSyncJSONRequestBody defines body for CreatePaloAltoNetworksPkiSync for application/json ContentType.
-type CreatePaloAltoNetworksPkiSyncJSONRequestBody CreatePaloAltoNetworksPkiSyncJSONBody
+type CreatePaloAltoNetworksPkiSyncJSONRequestBody = CreatePaloAltoNetworksPkiSyncJSONBody
 
 // CreatePaloAltoNetworksSslTlsProfilePkiSyncJSONRequestBody defines body for CreatePaloAltoNetworksSslTlsProfilePkiSync for application/json ContentType.
-type CreatePaloAltoNetworksSslTlsProfilePkiSyncJSONRequestBody CreatePaloAltoNetworksSslTlsProfilePkiSyncJSONBody
+type CreatePaloAltoNetworksSslTlsProfilePkiSyncJSONRequestBody = CreatePaloAltoNetworksSslTlsProfilePkiSyncJSONBody
 
 // RemovePaloAltoNetworksSslTlsProfilePkiSyncCertificatesJSONRequestBody defines body for RemovePaloAltoNetworksSslTlsProfilePkiSyncCertificates for application/json ContentType.
-type RemovePaloAltoNetworksSslTlsProfilePkiSyncCertificatesJSONRequestBody RemovePaloAltoNetworksSslTlsProfilePkiSyncCertificatesJSONBody
+type RemovePaloAltoNetworksSslTlsProfilePkiSyncCertificatesJSONRequestBody = RemovePaloAltoNetworksSslTlsProfilePkiSyncCertificatesJSONBody
 
 // UpdatePaloAltoNetworksPkiSyncJSONRequestBody defines body for UpdatePaloAltoNetworksPkiSync for application/json ContentType.
-type UpdatePaloAltoNetworksPkiSyncJSONRequestBody UpdatePaloAltoNetworksPkiSyncJSONBody
+type UpdatePaloAltoNetworksPkiSyncJSONRequestBody = UpdatePaloAltoNetworksPkiSyncJSONBody
 
 // AddCertificatesToPkiSyncJSONRequestBody defines body for AddCertificatesToPkiSync for application/json ContentType.
-type AddCertificatesToPkiSyncJSONRequestBody AddCertificatesToPkiSyncJSONBody
+type AddCertificatesToPkiSyncJSONRequestBody = AddCertificatesToPkiSyncJSONBody
 
 // SearchSecretsByMetadataJSONRequestBody defines body for SearchSecretsByMetadata for application/json ContentType.
-type SearchSecretsByMetadataJSONRequestBody SearchSecretsByMetadataJSONBody
+type SearchSecretsByMetadataJSONRequestBody = SearchSecretsByMetadataJSONBody
 
 // ListProjectSecretsDetailsJSONRequestBody defines body for ListProjectSecretsDetails for application/json ContentType.
-type ListProjectSecretsDetailsJSONRequestBody ListProjectSecretsDetailsJSONBody
+type ListProjectSecretsDetailsJSONRequestBody = ListProjectSecretsDetailsJSONBody
 
 // HandleDelegatedApprovalCallbackJSONRequestBody defines body for HandleDelegatedApprovalCallback for application/json ContentType.
-type HandleDelegatedApprovalCallbackJSONRequestBody HandleDelegatedApprovalCallbackJSONBody
+type HandleDelegatedApprovalCallbackJSONRequestBody = HandleDelegatedApprovalCallbackJSONBody
 
 // CreateDynamicSecretJSONRequestBody defines body for CreateDynamicSecret for application/json ContentType.
-type CreateDynamicSecretJSONRequestBody CreateDynamicSecretJSONBody
+type CreateDynamicSecretJSONRequestBody = CreateDynamicSecretJSONBody
 
 // CreateDynamicSecretLeaseJSONRequestBody defines body for CreateDynamicSecretLease for application/json ContentType.
-type CreateDynamicSecretLeaseJSONRequestBody CreateDynamicSecretLeaseJSONBody
+type CreateDynamicSecretLeaseJSONRequestBody = CreateDynamicSecretLeaseJSONBody
 
 // RevokeDynamicSecretLeaseJSONRequestBody defines body for RevokeDynamicSecretLease for application/json ContentType.
-type RevokeDynamicSecretLeaseJSONRequestBody RevokeDynamicSecretLeaseJSONBody
+type RevokeDynamicSecretLeaseJSONRequestBody = RevokeDynamicSecretLeaseJSONBody
 
 // RenewDynamicSecretLeaseJSONRequestBody defines body for RenewDynamicSecretLease for application/json ContentType.
-type RenewDynamicSecretLeaseJSONRequestBody RenewDynamicSecretLeaseJSONBody
+type RenewDynamicSecretLeaseJSONRequestBody = RenewDynamicSecretLeaseJSONBody
 
 // DeleteDynamicSecretJSONRequestBody defines body for DeleteDynamicSecret for application/json ContentType.
-type DeleteDynamicSecretJSONRequestBody DeleteDynamicSecretJSONBody
+type DeleteDynamicSecretJSONRequestBody = DeleteDynamicSecretJSONBody
 
 // UpdateDynamicSecretJSONRequestBody defines body for UpdateDynamicSecret for application/json ContentType.
-type UpdateDynamicSecretJSONRequestBody UpdateDynamicSecretJSONBody
+type UpdateDynamicSecretJSONRequestBody = UpdateDynamicSecretJSONBody
 
 // CreateEmailDomainJSONRequestBody defines body for CreateEmailDomain for application/json ContentType.
-type CreateEmailDomainJSONRequestBody CreateEmailDomainJSONBody
+type CreateEmailDomainJSONRequestBody = CreateEmailDomainJSONBody
 
 // SubscribeToProjectEventsJSONRequestBody defines body for SubscribeToProjectEvents for application/json ContentType.
-type SubscribeToProjectEventsJSONRequestBody SubscribeToProjectEventsJSONBody
+type SubscribeToProjectEventsJSONRequestBody = SubscribeToProjectEventsJSONBody
 
 // CreateAwsExternalKmsJSONRequestBody defines body for CreateAwsExternalKms for application/json ContentType.
-type CreateAwsExternalKmsJSONRequestBody CreateAwsExternalKmsJSONBody
+type CreateAwsExternalKmsJSONRequestBody = CreateAwsExternalKmsJSONBody
 
 // UpdateAwsExternalKmsJSONRequestBody defines body for UpdateAwsExternalKms for application/json ContentType.
-type UpdateAwsExternalKmsJSONRequestBody UpdateAwsExternalKmsJSONBody
+type UpdateAwsExternalKmsJSONRequestBody = UpdateAwsExternalKmsJSONBody
+
+// CreateAzureExternalKmsJSONRequestBody defines body for CreateAzureExternalKms for application/json ContentType.
+type CreateAzureExternalKmsJSONRequestBody = CreateAzureExternalKmsJSONBody
+
+// UpdateAzureExternalKmsJSONRequestBody defines body for UpdateAzureExternalKms for application/json ContentType.
+type UpdateAzureExternalKmsJSONRequestBody = UpdateAzureExternalKmsJSONBody
 
 // CreateGatewayPoolJSONRequestBody defines body for CreateGatewayPool for application/json ContentType.
-type CreateGatewayPoolJSONRequestBody CreateGatewayPoolJSONBody
+type CreateGatewayPoolJSONRequestBody = CreateGatewayPoolJSONBody
 
 // UpdateGatewayPoolJSONRequestBody defines body for UpdateGatewayPool for application/json ContentType.
-type UpdateGatewayPoolJSONRequestBody UpdateGatewayPoolJSONBody
+type UpdateGatewayPoolJSONRequestBody = UpdateGatewayPoolJSONBody
 
 // AddGatewayToPoolJSONRequestBody defines body for AddGatewayToPool for application/json ContentType.
-type AddGatewayToPoolJSONRequestBody AddGatewayToPoolJSONBody
+type AddGatewayToPoolJSONRequestBody = AddGatewayToPoolJSONBody
 
 // CreateGithubOrgSyncConfigJSONRequestBody defines body for CreateGithubOrgSyncConfig for application/json ContentType.
-type CreateGithubOrgSyncConfigJSONRequestBody CreateGithubOrgSyncConfigJSONBody
+type CreateGithubOrgSyncConfigJSONRequestBody = CreateGithubOrgSyncConfigJSONBody
 
 // CreateGroupJSONRequestBody defines body for CreateGroup for application/json ContentType.
-type CreateGroupJSONRequestBody CreateGroupJSONBody
+type CreateGroupJSONRequestBody = CreateGroupJSONBody
 
 // UpdateGroupJSONRequestBody defines body for UpdateGroup for application/json ContentType.
-type UpdateGroupJSONRequestBody UpdateGroupJSONBody
+type UpdateGroupJSONRequestBody = UpdateGroupJSONBody
 
 // CreateHoneyTokenJSONRequestBody defines body for CreateHoneyToken for application/json ContentType.
-type CreateHoneyTokenJSONRequestBody CreateHoneyTokenJSONBody
+type CreateHoneyTokenJSONRequestBody = CreateHoneyTokenJSONBody
 
 // UpsertAwsHoneyTokenConfigJSONRequestBody defines body for UpsertAwsHoneyTokenConfig for application/json ContentType.
-type UpsertAwsHoneyTokenConfigJSONRequestBody UpsertAwsHoneyTokenConfigJSONBody
+type UpsertAwsHoneyTokenConfigJSONRequestBody = UpsertAwsHoneyTokenConfigJSONBody
 
 // AppendIacJobLogsJSONRequestBody defines body for AppendIacJobLogs for application/json ContentType.
 type AppendIacJobLogsJSONRequestBody = AppendIacJobLogsJSONBody
 
 // UploadIacJobPlanJSONRequestBody defines body for UploadIacJobPlan for application/json ContentType.
-type UploadIacJobPlanJSONRequestBody UploadIacJobPlanJSONBody
+type UploadIacJobPlanJSONRequestBody = UploadIacJobPlanJSONBody
 
 // ReportIacJobResultJSONRequestBody defines body for ReportIacJobResult for application/json ContentType.
-type ReportIacJobResultJSONRequestBody ReportIacJobResultJSONBody
+type ReportIacJobResultJSONRequestBody = ReportIacJobResultJSONBody
 
 // WriteIacJobStateJSONRequestBody defines body for WriteIacJobState for application/json ContentType.
 type WriteIacJobStateJSONRequestBody = WriteIacJobStateJSONBody
 
 // LockIacJobStateJSONRequestBody defines body for LockIacJobState for application/json ContentType.
-type LockIacJobStateJSONRequestBody LockIacJobStateJSONBody
+type LockIacJobStateJSONRequestBody = LockIacJobStateJSONBody
 
 // UpdateIacSettingsJSONRequestBody defines body for UpdateIacSettings for application/json ContentType.
-type UpdateIacSettingsJSONRequestBody UpdateIacSettingsJSONBody
+type UpdateIacSettingsJSONRequestBody = UpdateIacSettingsJSONBody
 
 // CreateIacStackJSONRequestBody defines body for CreateIacStack for application/json ContentType.
-type CreateIacStackJSONRequestBody CreateIacStackJSONBody
+type CreateIacStackJSONRequestBody = CreateIacStackJSONBody
 
 // UpdateIacStackJSONRequestBody defines body for UpdateIacStack for application/json ContentType.
-type UpdateIacStackJSONRequestBody UpdateIacStackJSONBody
+type UpdateIacStackJSONRequestBody = UpdateIacStackJSONBody
 
 // CreateIacRunJSONRequestBody defines body for CreateIacRun for application/json ContentType.
-type CreateIacRunJSONRequestBody CreateIacRunJSONBody
+type CreateIacRunJSONRequestBody = CreateIacRunJSONBody
 
 // ImportIacStateJSONRequestBody defines body for ImportIacState for application/json ContentType.
 type ImportIacStateJSONRequestBody = ImportIacStateJSONBody
 
 // LockIacStateJSONRequestBody defines body for LockIacState for application/json ContentType.
-type LockIacStateJSONRequestBody LockIacStateJSONBody
+type LockIacStateJSONRequestBody = LockIacStateJSONBody
 
 // UnlockIacStateJSONRequestBody defines body for UnlockIacState for application/json ContentType.
-type UnlockIacStateJSONRequestBody UnlockIacStateJSONBody
+type UnlockIacStateJSONRequestBody = UnlockIacStateJSONBody
 
 // CreateIacStackVariableJSONRequestBody defines body for CreateIacStackVariable for application/json ContentType.
-type CreateIacStackVariableJSONRequestBody CreateIacStackVariableJSONBody
+type CreateIacStackVariableJSONRequestBody = CreateIacStackVariableJSONBody
 
 // UpdateIacStackVariableJSONRequestBody defines body for UpdateIacStackVariable for application/json ContentType.
-type UpdateIacStackVariableJSONRequestBody UpdateIacStackVariableJSONBody
+type UpdateIacStackVariableJSONRequestBody = UpdateIacStackVariableJSONBody
 
 // CreateIacVariableJSONRequestBody defines body for CreateIacVariable for application/json ContentType.
-type CreateIacVariableJSONRequestBody CreateIacVariableJSONBody
+type CreateIacVariableJSONRequestBody = CreateIacVariableJSONBody
 
 // UpdateIacVariableJSONRequestBody defines body for UpdateIacVariable for application/json ContentType.
-type UpdateIacVariableJSONRequestBody UpdateIacVariableJSONBody
+type UpdateIacVariableJSONRequestBody = UpdateIacVariableJSONBody
 
 // SaveIacVcsConnectionJSONRequestBody defines body for SaveIacVcsConnection for application/json ContentType.
-type SaveIacVcsConnectionJSONRequestBody SaveIacVcsConnectionJSONBody
+type SaveIacVcsConnectionJSONRequestBody = SaveIacVcsConnectionJSONBody
 
 // ReceiveIacGitHubWebhookJSONRequestBody defines body for ReceiveIacGitHubWebhook for application/json ContentType.
 type ReceiveIacGitHubWebhookJSONRequestBody = ReceiveIacGitHubWebhookJSONBody
 
 // CreateMachineIdentityJSONRequestBody defines body for CreateMachineIdentity for application/json ContentType.
-type CreateMachineIdentityJSONRequestBody CreateMachineIdentityJSONBody
+type CreateMachineIdentityJSONRequestBody = CreateMachineIdentityJSONBody
 
 // UpdateMachineIdentityJSONRequestBody defines body for UpdateMachineIdentity for application/json ContentType.
-type UpdateMachineIdentityJSONRequestBody UpdateMachineIdentityJSONBody
+type UpdateMachineIdentityJSONRequestBody = UpdateMachineIdentityJSONBody
 
 // CreateIdentityAuthTemplateJSONRequestBody defines body for CreateIdentityAuthTemplate for application/json ContentType.
-type CreateIdentityAuthTemplateJSONRequestBody CreateIdentityAuthTemplateJSONBody
+type CreateIdentityAuthTemplateJSONRequestBody = CreateIdentityAuthTemplateJSONBody
 
 // UpdateIdentityAuthTemplateJSONRequestBody defines body for UpdateIdentityAuthTemplate for application/json ContentType.
-type UpdateIdentityAuthTemplateJSONRequestBody UpdateIdentityAuthTemplateJSONBody
+type UpdateIdentityAuthTemplateJSONRequestBody = UpdateIdentityAuthTemplateJSONBody
 
 // SearchOrgInsightsSecretsByValueJSONRequestBody defines body for SearchOrgInsightsSecretsByValue for application/json ContentType.
-type SearchOrgInsightsSecretsByValueJSONRequestBody SearchOrgInsightsSecretsByValueJSONBody
+type SearchOrgInsightsSecretsByValueJSONRequestBody = SearchOrgInsightsSecretsByValueJSONBody
 
 // InviteUsersToOrganizationJSONRequestBody defines body for InviteUsersToOrganization for application/json ContentType.
-type InviteUsersToOrganizationJSONRequestBody InviteUsersToOrganizationJSONBody
+type InviteUsersToOrganizationJSONRequestBody = InviteUsersToOrganizationJSONBody
 
 // ResendOrganizationMemberInvitationJSONRequestBody defines body for ResendOrganizationMemberInvitation for application/json ContentType.
-type ResendOrganizationMemberInvitationJSONRequestBody ResendOrganizationMemberInvitationJSONBody
+type ResendOrganizationMemberInvitationJSONRequestBody = ResendOrganizationMemberInvitationJSONBody
 
 // VerifyUserToOrganizationJSONRequestBody defines body for VerifyUserToOrganization for application/json ContentType.
-type VerifyUserToOrganizationJSONRequestBody VerifyUserToOrganizationJSONBody
+type VerifyUserToOrganizationJSONRequestBody = VerifyUserToOrganizationJSONBody
 
 // CreateKmipClientJSONRequestBody defines body for CreateKmipClient for application/json ContentType.
-type CreateKmipClientJSONRequestBody CreateKmipClientJSONBody
+type CreateKmipClientJSONRequestBody = CreateKmipClientJSONBody
 
 // UpdateKmipClientJSONRequestBody defines body for UpdateKmipClient for application/json ContentType.
-type UpdateKmipClientJSONRequestBody UpdateKmipClientJSONBody
+type UpdateKmipClientJSONRequestBody = UpdateKmipClientJSONBody
 
 // CreateKmipClientCertificateJSONRequestBody defines body for CreateKmipClientCertificate for application/json ContentType.
-type CreateKmipClientCertificateJSONRequestBody CreateKmipClientCertificateJSONBody
+type CreateKmipClientCertificateJSONRequestBody = CreateKmipClientCertificateJSONBody
 
 // CreateKmipServerJSONRequestBody defines body for CreateKmipServer for application/json ContentType.
-type CreateKmipServerJSONRequestBody CreateKmipServerJSONBody
+type CreateKmipServerJSONRequestBody = CreateKmipServerJSONBody
 
 // LoginKmipServerJSONRequestBody defines body for LoginKmipServer for application/json ContentType.
-type LoginKmipServerJSONRequestBody LoginKmipServerJSONBody
+type LoginKmipServerJSONRequestBody = LoginKmipServerJSONBody
 
 // UpdateKmipServerJSONRequestBody defines body for UpdateKmipServer for application/json ContentType.
-type UpdateKmipServerJSONRequestBody UpdateKmipServerJSONBody
+type UpdateKmipServerJSONRequestBody = UpdateKmipServerJSONBody
 
 // KmipActivateJSONRequestBody defines body for KmipActivate for application/json ContentType.
-type KmipActivateJSONRequestBody KmipActivateJSONBody
+type KmipActivateJSONRequestBody = KmipActivateJSONBody
 
 // KmipCreateJSONRequestBody defines body for KmipCreate for application/json ContentType.
-type KmipCreateJSONRequestBody KmipCreateJSONBody
+type KmipCreateJSONRequestBody = KmipCreateJSONBody
 
 // KmipDestroyJSONRequestBody defines body for KmipDestroy for application/json ContentType.
-type KmipDestroyJSONRequestBody KmipDestroyJSONBody
+type KmipDestroyJSONRequestBody = KmipDestroyJSONBody
 
 // KmipGetJSONRequestBody defines body for KmipGet for application/json ContentType.
-type KmipGetJSONRequestBody KmipGetJSONBody
+type KmipGetJSONRequestBody = KmipGetJSONBody
 
 // KmipGetAttributesJSONRequestBody defines body for KmipGetAttributes for application/json ContentType.
-type KmipGetAttributesJSONRequestBody KmipGetAttributesJSONBody
+type KmipGetAttributesJSONRequestBody = KmipGetAttributesJSONBody
 
 // KmipRegisterJSONRequestBody defines body for KmipRegister for application/json ContentType.
-type KmipRegisterJSONRequestBody KmipRegisterJSONBody
+type KmipRegisterJSONRequestBody = KmipRegisterJSONBody
 
 // KmipRevokeJSONRequestBody defines body for KmipRevoke for application/json ContentType.
-type KmipRevokeJSONRequestBody KmipRevokeJSONBody
+type KmipRevokeJSONRequestBody = KmipRevokeJSONBody
 
 // CreateKmsKeyJSONRequestBody defines body for CreateKmsKey for application/json ContentType.
-type CreateKmsKeyJSONRequestBody CreateKmsKeyJSONBody
+type CreateKmsKeyJSONRequestBody = CreateKmsKeyJSONBody
 
 // BulkExportKmsKeyPrivateKeysJSONRequestBody defines body for BulkExportKmsKeyPrivateKeys for application/json ContentType.
-type BulkExportKmsKeyPrivateKeysJSONRequestBody BulkExportKmsKeyPrivateKeysJSONBody
+type BulkExportKmsKeyPrivateKeysJSONRequestBody = BulkExportKmsKeyPrivateKeysJSONBody
 
 // BulkImportKmsKeysJSONRequestBody defines body for BulkImportKmsKeys for application/json ContentType.
-type BulkImportKmsKeysJSONRequestBody BulkImportKmsKeysJSONBody
+type BulkImportKmsKeysJSONRequestBody = BulkImportKmsKeysJSONBody
 
 // UpdateKmsKeyJSONRequestBody defines body for UpdateKmsKey for application/json ContentType.
-type UpdateKmsKeyJSONRequestBody UpdateKmsKeyJSONBody
+type UpdateKmsKeyJSONRequestBody = UpdateKmsKeyJSONBody
 
 // DecryptWithKmsKeyJSONRequestBody defines body for DecryptWithKmsKey for application/json ContentType.
-type DecryptWithKmsKeyJSONRequestBody DecryptWithKmsKeyJSONBody
+type DecryptWithKmsKeyJSONRequestBody = DecryptWithKmsKeyJSONBody
 
 // EncryptWithKmsKeyJSONRequestBody defines body for EncryptWithKmsKey for application/json ContentType.
-type EncryptWithKmsKeyJSONRequestBody EncryptWithKmsKeyJSONBody
+type EncryptWithKmsKeyJSONRequestBody = EncryptWithKmsKeyJSONBody
 
 // GenerateMacWithKmsKeyJSONRequestBody defines body for GenerateMacWithKmsKey for application/json ContentType.
-type GenerateMacWithKmsKeyJSONRequestBody GenerateMacWithKmsKeyJSONBody
+type GenerateMacWithKmsKeyJSONRequestBody = GenerateMacWithKmsKeyJSONBody
 
 // SignWithKmsKeyJSONRequestBody defines body for SignWithKmsKey for application/json ContentType.
-type SignWithKmsKeyJSONRequestBody SignWithKmsKeyJSONBody
+type SignWithKmsKeyJSONRequestBody = SignWithKmsKeyJSONBody
 
 // VerifyWithKmsKeyJSONRequestBody defines body for VerifyWithKmsKey for application/json ContentType.
-type VerifyWithKmsKeyJSONRequestBody VerifyWithKmsKeyJSONBody
+type VerifyWithKmsKeyJSONRequestBody = VerifyWithKmsKeyJSONBody
 
 // VerifyMacWithKmsKeyJSONRequestBody defines body for VerifyMacWithKmsKey for application/json ContentType.
-type VerifyMacWithKmsKeyJSONRequestBody VerifyMacWithKmsKeyJSONBody
+type VerifyMacWithKmsKeyJSONRequestBody = VerifyMacWithKmsKeyJSONBody
 
 // UpdateUserNotificationJSONRequestBody defines body for UpdateUserNotification for application/json ContentType.
-type UpdateUserNotificationJSONRequestBody UpdateUserNotificationJSONBody
+type UpdateUserNotificationJSONRequestBody = UpdateUserNotificationJSONBody
 
 // UpdateOrganizationAiConfigJSONRequestBody defines body for UpdateOrganizationAiConfig for application/json ContentType.
-type UpdateOrganizationAiConfigJSONRequestBody UpdateOrganizationAiConfigJSONBody
+type UpdateOrganizationAiConfigJSONRequestBody = UpdateOrganizationAiConfigJSONBody
 
 // UpdateOrganizationAuditLogSettingsJSONRequestBody defines body for UpdateOrganizationAuditLogSettings for application/json ContentType.
-type UpdateOrganizationAuditLogSettingsJSONRequestBody UpdateOrganizationAuditLogSettingsJSONBody
+type UpdateOrganizationAuditLogSettingsJSONRequestBody = UpdateOrganizationAuditLogSettingsJSONBody
 
 // UpdateOrganizationIdentityMembershipJSONRequestBody defines body for UpdateOrganizationIdentityMembership for application/json ContentType.
-type UpdateOrganizationIdentityMembershipJSONRequestBody UpdateOrganizationIdentityMembershipJSONBody
+type UpdateOrganizationIdentityMembershipJSONRequestBody = UpdateOrganizationIdentityMembershipJSONBody
 
 // CreateOrganizationIdentityMembershipJSONRequestBody defines body for CreateOrganizationIdentityMembership for application/json ContentType.
-type CreateOrganizationIdentityMembershipJSONRequestBody CreateOrganizationIdentityMembershipJSONBody
+type CreateOrganizationIdentityMembershipJSONRequestBody = CreateOrganizationIdentityMembershipJSONBody
 
 // CreateOrganizationRoleJSONRequestBody defines body for CreateOrganizationRole for application/json ContentType.
-type CreateOrganizationRoleJSONRequestBody CreateOrganizationRoleJSONBody
+type CreateOrganizationRoleJSONRequestBody = CreateOrganizationRoleJSONBody
 
 // UpdateOrganizationRoleJSONRequestBody defines body for UpdateOrganizationRole for application/json ContentType.
-type UpdateOrganizationRoleJSONRequestBody UpdateOrganizationRoleJSONBody
+type UpdateOrganizationRoleJSONRequestBody = UpdateOrganizationRoleJSONBody
 
 // UpdateOrganizationSsoSettingsJSONRequestBody defines body for UpdateOrganizationSsoSettings for application/json ContentType.
-type UpdateOrganizationSsoSettingsJSONRequestBody UpdateOrganizationSsoSettingsJSONBody
+type UpdateOrganizationSsoSettingsJSONRequestBody = UpdateOrganizationSsoSettingsJSONBody
 
 // UpdateOrganizationJSONRequestBody defines body for UpdateOrganization for application/json ContentType.
-type UpdateOrganizationJSONRequestBody UpdateOrganizationJSONBody
+type UpdateOrganizationJSONRequestBody = UpdateOrganizationJSONBody
 
 // CreateOrganizationIncidentContactJSONRequestBody defines body for CreateOrganizationIncidentContact for application/json ContentType.
-type CreateOrganizationIncidentContactJSONRequestBody CreateOrganizationIncidentContactJSONBody
+type CreateOrganizationIncidentContactJSONRequestBody = CreateOrganizationIncidentContactJSONBody
 
 // UpdateOrganizationGroupMembershipJSONRequestBody defines body for UpdateOrganizationGroupMembership for application/json ContentType.
-type UpdateOrganizationGroupMembershipJSONRequestBody UpdateOrganizationGroupMembershipJSONBody
+type UpdateOrganizationGroupMembershipJSONRequestBody = UpdateOrganizationGroupMembershipJSONBody
 
 // CreateOrganizationGroupMembershipJSONRequestBody defines body for CreateOrganizationGroupMembership for application/json ContentType.
-type CreateOrganizationGroupMembershipJSONRequestBody CreateOrganizationGroupMembershipJSONBody
+type CreateOrganizationGroupMembershipJSONRequestBody = CreateOrganizationGroupMembershipJSONBody
 
 // CreateBillingPaymentMethodSessionJSONRequestBody defines body for CreateBillingPaymentMethodSession for application/json ContentType.
-type CreateBillingPaymentMethodSessionJSONRequestBody CreateBillingPaymentMethodSessionJSONBody
+type CreateBillingPaymentMethodSessionJSONRequestBody = CreateBillingPaymentMethodSessionJSONBody
 
 // CreateBillingPortalSessionJSONRequestBody defines body for CreateBillingPortalSession for application/json ContentType.
-type CreateBillingPortalSessionJSONRequestBody CreateBillingPortalSessionJSONBody
+type CreateBillingPortalSessionJSONRequestBody = CreateBillingPortalSessionJSONBody
 
 // ChangeBillingCommitmentsJSONRequestBody defines body for ChangeBillingCommitments for application/json ContentType.
-type ChangeBillingCommitmentsJSONRequestBody ChangeBillingCommitmentsJSONBody
+type ChangeBillingCommitmentsJSONRequestBody = ChangeBillingCommitmentsJSONBody
 
 // PreviewBillingSubscriptionChangeJSONRequestBody defines body for PreviewBillingSubscriptionChange for application/json ContentType.
-type PreviewBillingSubscriptionChangeJSONRequestBody PreviewBillingSubscriptionChangeJSONBody
+type PreviewBillingSubscriptionChangeJSONRequestBody = PreviewBillingSubscriptionChangeJSONBody
 
 // BuyBillingProductJSONRequestBody defines body for BuyBillingProduct for application/json ContentType.
-type BuyBillingProductJSONRequestBody BuyBillingProductJSONBody
+type BuyBillingProductJSONRequestBody = BuyBillingProductJSONBody
 
 // UpgradeBillingProductJSONRequestBody defines body for UpgradeBillingProduct for application/json ContentType.
-type UpgradeBillingProductJSONRequestBody UpgradeBillingProductJSONBody
+type UpgradeBillingProductJSONRequestBody = UpgradeBillingProductJSONBody
 
 // StartBillingTrialJSONRequestBody defines body for StartBillingTrial for application/json ContentType.
-type StartBillingTrialJSONRequestBody StartBillingTrialJSONBody
+type StartBillingTrialJSONRequestBody = StartBillingTrialJSONBody
 
 // CancelBillingTrialJSONRequestBody defines body for CancelBillingTrial for application/json ContentType.
-type CancelBillingTrialJSONRequestBody CancelBillingTrialJSONBody
+type CancelBillingTrialJSONRequestBody = CancelBillingTrialJSONBody
 
 // ConfirmBillingTrialPaymentJSONRequestBody defines body for ConfirmBillingTrialPayment for application/json ContentType.
-type ConfirmBillingTrialPaymentJSONRequestBody ConfirmBillingTrialPaymentJSONBody
+type ConfirmBillingTrialPaymentJSONRequestBody = ConfirmBillingTrialPaymentJSONBody
 
 // CreatePamAccessRequestJSONRequestBody defines body for CreatePamAccessRequest for application/json ContentType.
-type CreatePamAccessRequestJSONRequestBody CreatePamAccessRequestJSONBody
+type CreatePamAccessRequestJSONRequestBody = CreatePamAccessRequestJSONBody
 
 // CreatePamAccountTemplateJSONRequestBody defines body for CreatePamAccountTemplate for application/json ContentType.
-type CreatePamAccountTemplateJSONRequestBody CreatePamAccountTemplateJSONBody
+type CreatePamAccountTemplateJSONRequestBody = CreatePamAccountTemplateJSONBody
 
 // UpdatePamAccountTemplateJSONRequestBody defines body for UpdatePamAccountTemplate for application/json ContentType.
-type UpdatePamAccountTemplateJSONRequestBody UpdatePamAccountTemplateJSONBody
+type UpdatePamAccountTemplateJSONRequestBody = UpdatePamAccountTemplateJSONBody
 
 // PamAccountAccessJSONRequestBody defines body for PamAccountAccess for application/json ContentType.
-type PamAccountAccessJSONRequestBody PamAccountAccessJSONBody
+type PamAccountAccessJSONRequestBody = PamAccountAccessJSONBody
 
 // CreateAwsIamPamAccountJSONRequestBody defines body for CreateAwsIamPamAccount for application/json ContentType.
-type CreateAwsIamPamAccountJSONRequestBody CreateAwsIamPamAccountJSONBody
+type CreateAwsIamPamAccountJSONRequestBody = CreateAwsIamPamAccountJSONBody
 
 // UpdateAwsIamPamAccountJSONRequestBody defines body for UpdateAwsIamPamAccount for application/json ContentType.
-type UpdateAwsIamPamAccountJSONRequestBody UpdateAwsIamPamAccountJSONBody
+type UpdateAwsIamPamAccountJSONRequestBody = UpdateAwsIamPamAccountJSONBody
 
 // CreateAzureCliPamAccountJSONRequestBody defines body for CreateAzureCliPamAccount for application/json ContentType.
-type CreateAzureCliPamAccountJSONRequestBody CreateAzureCliPamAccountJSONBody
+type CreateAzureCliPamAccountJSONRequestBody = CreateAzureCliPamAccountJSONBody
 
 // UpdateAzureCliPamAccountJSONRequestBody defines body for UpdateAzureCliPamAccount for application/json ContentType.
-type UpdateAzureCliPamAccountJSONRequestBody UpdateAzureCliPamAccountJSONBody
+type UpdateAzureCliPamAccountJSONRequestBody = UpdateAzureCliPamAccountJSONBody
 
 // CreateClickhousePamAccountJSONRequestBody defines body for CreateClickhousePamAccount for application/json ContentType.
-type CreateClickhousePamAccountJSONRequestBody CreateClickhousePamAccountJSONBody
+type CreateClickhousePamAccountJSONRequestBody = CreateClickhousePamAccountJSONBody
 
 // UpdateClickhousePamAccountJSONRequestBody defines body for UpdateClickhousePamAccount for application/json ContentType.
-type UpdateClickhousePamAccountJSONRequestBody UpdateClickhousePamAccountJSONBody
+type UpdateClickhousePamAccountJSONRequestBody = UpdateClickhousePamAccountJSONBody
 
 // CreateCockroachdbPamAccountJSONRequestBody defines body for CreateCockroachdbPamAccount for application/json ContentType.
-type CreateCockroachdbPamAccountJSONRequestBody CreateCockroachdbPamAccountJSONBody
+type CreateCockroachdbPamAccountJSONRequestBody = CreateCockroachdbPamAccountJSONBody
 
 // UpdateCockroachdbPamAccountJSONRequestBody defines body for UpdateCockroachdbPamAccount for application/json ContentType.
-type UpdateCockroachdbPamAccountJSONRequestBody UpdateCockroachdbPamAccountJSONBody
+type UpdateCockroachdbPamAccountJSONRequestBody = UpdateCockroachdbPamAccountJSONBody
 
 // CreateGcpServiceAccountPamAccountJSONRequestBody defines body for CreateGcpServiceAccountPamAccount for application/json ContentType.
-type CreateGcpServiceAccountPamAccountJSONRequestBody CreateGcpServiceAccountPamAccountJSONBody
+type CreateGcpServiceAccountPamAccountJSONRequestBody = CreateGcpServiceAccountPamAccountJSONBody
 
 // UpdateGcpServiceAccountPamAccountJSONRequestBody defines body for UpdateGcpServiceAccountPamAccount for application/json ContentType.
-type UpdateGcpServiceAccountPamAccountJSONRequestBody UpdateGcpServiceAccountPamAccountJSONBody
+type UpdateGcpServiceAccountPamAccountJSONRequestBody = UpdateGcpServiceAccountPamAccountJSONBody
 
 // CreateKubernetesPamAccountJSONRequestBody defines body for CreateKubernetesPamAccount for application/json ContentType.
-type CreateKubernetesPamAccountJSONRequestBody CreateKubernetesPamAccountJSONBody
+type CreateKubernetesPamAccountJSONRequestBody = CreateKubernetesPamAccountJSONBody
 
 // UpdateKubernetesPamAccountJSONRequestBody defines body for UpdateKubernetesPamAccount for application/json ContentType.
-type UpdateKubernetesPamAccountJSONRequestBody UpdateKubernetesPamAccountJSONBody
+type UpdateKubernetesPamAccountJSONRequestBody = UpdateKubernetesPamAccountJSONBody
 
 // CreateMongodbPamAccountJSONRequestBody defines body for CreateMongodbPamAccount for application/json ContentType.
-type CreateMongodbPamAccountJSONRequestBody CreateMongodbPamAccountJSONBody
+type CreateMongodbPamAccountJSONRequestBody = CreateMongodbPamAccountJSONBody
 
 // UpdateMongodbPamAccountJSONRequestBody defines body for UpdateMongodbPamAccount for application/json ContentType.
-type UpdateMongodbPamAccountJSONRequestBody UpdateMongodbPamAccountJSONBody
+type UpdateMongodbPamAccountJSONRequestBody = UpdateMongodbPamAccountJSONBody
 
 // CreateMssqlPamAccountJSONRequestBody defines body for CreateMssqlPamAccount for application/json ContentType.
-type CreateMssqlPamAccountJSONRequestBody CreateMssqlPamAccountJSONBody
+type CreateMssqlPamAccountJSONRequestBody = CreateMssqlPamAccountJSONBody
 
 // UpdateMssqlPamAccountJSONRequestBody defines body for UpdateMssqlPamAccount for application/json ContentType.
-type UpdateMssqlPamAccountJSONRequestBody UpdateMssqlPamAccountJSONBody
+type UpdateMssqlPamAccountJSONRequestBody = UpdateMssqlPamAccountJSONBody
 
 // CreateMysqlPamAccountJSONRequestBody defines body for CreateMysqlPamAccount for application/json ContentType.
-type CreateMysqlPamAccountJSONRequestBody CreateMysqlPamAccountJSONBody
+type CreateMysqlPamAccountJSONRequestBody = CreateMysqlPamAccountJSONBody
 
 // UpdateMysqlPamAccountJSONRequestBody defines body for UpdateMysqlPamAccount for application/json ContentType.
-type UpdateMysqlPamAccountJSONRequestBody UpdateMysqlPamAccountJSONBody
+type UpdateMysqlPamAccountJSONRequestBody = UpdateMysqlPamAccountJSONBody
 
 // CreateOracledbPamAccountJSONRequestBody defines body for CreateOracledbPamAccount for application/json ContentType.
-type CreateOracledbPamAccountJSONRequestBody CreateOracledbPamAccountJSONBody
+type CreateOracledbPamAccountJSONRequestBody = CreateOracledbPamAccountJSONBody
 
 // UpdateOracledbPamAccountJSONRequestBody defines body for UpdateOracledbPamAccount for application/json ContentType.
-type UpdateOracledbPamAccountJSONRequestBody UpdateOracledbPamAccountJSONBody
+type UpdateOracledbPamAccountJSONRequestBody = UpdateOracledbPamAccountJSONBody
 
 // CreatePostgresPamAccountJSONRequestBody defines body for CreatePostgresPamAccount for application/json ContentType.
-type CreatePostgresPamAccountJSONRequestBody CreatePostgresPamAccountJSONBody
+type CreatePostgresPamAccountJSONRequestBody = CreatePostgresPamAccountJSONBody
 
 // UpdatePostgresPamAccountJSONRequestBody defines body for UpdatePostgresPamAccount for application/json ContentType.
-type UpdatePostgresPamAccountJSONRequestBody UpdatePostgresPamAccountJSONBody
+type UpdatePostgresPamAccountJSONRequestBody = UpdatePostgresPamAccountJSONBody
 
 // CreateRedisPamAccountJSONRequestBody defines body for CreateRedisPamAccount for application/json ContentType.
-type CreateRedisPamAccountJSONRequestBody CreateRedisPamAccountJSONBody
+type CreateRedisPamAccountJSONRequestBody = CreateRedisPamAccountJSONBody
 
 // UpdateRedisPamAccountJSONRequestBody defines body for UpdateRedisPamAccount for application/json ContentType.
-type UpdateRedisPamAccountJSONRequestBody UpdateRedisPamAccountJSONBody
+type UpdateRedisPamAccountJSONRequestBody = UpdateRedisPamAccountJSONBody
 
 // CreateSnowflakePamAccountJSONRequestBody defines body for CreateSnowflakePamAccount for application/json ContentType.
-type CreateSnowflakePamAccountJSONRequestBody CreateSnowflakePamAccountJSONBody
+type CreateSnowflakePamAccountJSONRequestBody = CreateSnowflakePamAccountJSONBody
 
 // UpdateSnowflakePamAccountJSONRequestBody defines body for UpdateSnowflakePamAccount for application/json ContentType.
-type UpdateSnowflakePamAccountJSONRequestBody UpdateSnowflakePamAccountJSONBody
+type UpdateSnowflakePamAccountJSONRequestBody = UpdateSnowflakePamAccountJSONBody
 
 // CreateSshPamAccountJSONRequestBody defines body for CreateSshPamAccount for application/json ContentType.
-type CreateSshPamAccountJSONRequestBody CreateSshPamAccountJSONBody
+type CreateSshPamAccountJSONRequestBody = CreateSshPamAccountJSONBody
 
 // UpdateSshPamAccountJSONRequestBody defines body for UpdateSshPamAccount for application/json ContentType.
-type UpdateSshPamAccountJSONRequestBody UpdateSshPamAccountJSONBody
+type UpdateSshPamAccountJSONRequestBody = UpdateSshPamAccountJSONBody
 
 // CreateWindowsPamAccountJSONRequestBody defines body for CreateWindowsPamAccount for application/json ContentType.
-type CreateWindowsPamAccountJSONRequestBody CreateWindowsPamAccountJSONBody
+type CreateWindowsPamAccountJSONRequestBody = CreateWindowsPamAccountJSONBody
 
 // CreateWindowsAdPamAccountJSONRequestBody defines body for CreateWindowsAdPamAccount for application/json ContentType.
-type CreateWindowsAdPamAccountJSONRequestBody CreateWindowsAdPamAccountJSONBody
+type CreateWindowsAdPamAccountJSONRequestBody = CreateWindowsAdPamAccountJSONBody
 
 // UpdateWindowsAdPamAccountJSONRequestBody defines body for UpdateWindowsAdPamAccount for application/json ContentType.
-type UpdateWindowsAdPamAccountJSONRequestBody UpdateWindowsAdPamAccountJSONBody
+type UpdateWindowsAdPamAccountJSONRequestBody = UpdateWindowsAdPamAccountJSONBody
 
 // UpdateWindowsPamAccountJSONRequestBody defines body for UpdateWindowsPamAccount for application/json ContentType.
-type UpdateWindowsPamAccountJSONRequestBody UpdateWindowsPamAccountJSONBody
+type UpdateWindowsPamAccountJSONRequestBody = UpdateWindowsPamAccountJSONBody
 
 // GetPamAccountCredentialsJSONRequestBody defines body for GetPamAccountCredentials for application/json ContentType.
-type GetPamAccountCredentialsJSONRequestBody GetPamAccountCredentialsJSONBody
+type GetPamAccountCredentialsJSONRequestBody = GetPamAccountCredentialsJSONBody
 
 // UpdatePamAccountGroupMemberRoleJSONRequestBody defines body for UpdatePamAccountGroupMemberRole for application/json ContentType.
-type UpdatePamAccountGroupMemberRoleJSONRequestBody UpdatePamAccountGroupMemberRoleJSONBody
+type UpdatePamAccountGroupMemberRoleJSONRequestBody = UpdatePamAccountGroupMemberRoleJSONBody
 
 // AddPamAccountGroupMemberJSONRequestBody defines body for AddPamAccountGroupMember for application/json ContentType.
-type AddPamAccountGroupMemberJSONRequestBody AddPamAccountGroupMemberJSONBody
+type AddPamAccountGroupMemberJSONRequestBody = AddPamAccountGroupMemberJSONBody
 
 // UpdatePamAccountIdentityMemberRoleJSONRequestBody defines body for UpdatePamAccountIdentityMemberRole for application/json ContentType.
-type UpdatePamAccountIdentityMemberRoleJSONRequestBody UpdatePamAccountIdentityMemberRoleJSONBody
+type UpdatePamAccountIdentityMemberRoleJSONRequestBody = UpdatePamAccountIdentityMemberRoleJSONBody
 
 // AddPamAccountIdentityMemberJSONRequestBody defines body for AddPamAccountIdentityMember for application/json ContentType.
-type AddPamAccountIdentityMemberJSONRequestBody AddPamAccountIdentityMemberJSONBody
+type AddPamAccountIdentityMemberJSONRequestBody = AddPamAccountIdentityMemberJSONBody
 
 // SetPamAccountRotationAccountJSONRequestBody defines body for SetPamAccountRotationAccount for application/json ContentType.
-type SetPamAccountRotationAccountJSONRequestBody SetPamAccountRotationAccountJSONBody
+type SetPamAccountRotationAccountJSONRequestBody = SetPamAccountRotationAccountJSONBody
 
 // UpdatePamAccountUserMemberRoleJSONRequestBody defines body for UpdatePamAccountUserMemberRole for application/json ContentType.
-type UpdatePamAccountUserMemberRoleJSONRequestBody UpdatePamAccountUserMemberRoleJSONBody
+type UpdatePamAccountUserMemberRoleJSONRequestBody = UpdatePamAccountUserMemberRoleJSONBody
 
 // AddPamAccountUserMemberJSONRequestBody defines body for AddPamAccountUserMember for application/json ContentType.
-type AddPamAccountUserMemberJSONRequestBody AddPamAccountUserMemberJSONBody
+type AddPamAccountUserMemberJSONRequestBody = AddPamAccountUserMemberJSONBody
 
 // PamSessionWebAccessTicketJSONRequestBody defines body for PamSessionWebAccessTicket for application/json ContentType.
-type PamSessionWebAccessTicketJSONRequestBody PamSessionWebAccessTicketJSONBody
+type PamSessionWebAccessTicketJSONRequestBody = PamSessionWebAccessTicketJSONBody
 
 // CreateActiveDirectoryPamDiscoverySourceJSONRequestBody defines body for CreateActiveDirectoryPamDiscoverySource for application/json ContentType.
-type CreateActiveDirectoryPamDiscoverySourceJSONRequestBody CreateActiveDirectoryPamDiscoverySourceJSONBody
+type CreateActiveDirectoryPamDiscoverySourceJSONRequestBody = CreateActiveDirectoryPamDiscoverySourceJSONBody
 
 // UpdateActiveDirectoryPamDiscoverySourceJSONRequestBody defines body for UpdateActiveDirectoryPamDiscoverySource for application/json ContentType.
-type UpdateActiveDirectoryPamDiscoverySourceJSONRequestBody UpdateActiveDirectoryPamDiscoverySourceJSONBody
+type UpdateActiveDirectoryPamDiscoverySourceJSONRequestBody = UpdateActiveDirectoryPamDiscoverySourceJSONBody
 
 // CreateMssqlPamDiscoverySourceJSONRequestBody defines body for CreateMssqlPamDiscoverySource for application/json ContentType.
-type CreateMssqlPamDiscoverySourceJSONRequestBody CreateMssqlPamDiscoverySourceJSONBody
+type CreateMssqlPamDiscoverySourceJSONRequestBody = CreateMssqlPamDiscoverySourceJSONBody
 
 // UpdateMssqlPamDiscoverySourceJSONRequestBody defines body for UpdateMssqlPamDiscoverySource for application/json ContentType.
-type UpdateMssqlPamDiscoverySourceJSONRequestBody UpdateMssqlPamDiscoverySourceJSONBody
+type UpdateMssqlPamDiscoverySourceJSONRequestBody = UpdateMssqlPamDiscoverySourceJSONBody
 
 // CreatePostgresPamDiscoverySourceJSONRequestBody defines body for CreatePostgresPamDiscoverySource for application/json ContentType.
-type CreatePostgresPamDiscoverySourceJSONRequestBody CreatePostgresPamDiscoverySourceJSONBody
+type CreatePostgresPamDiscoverySourceJSONRequestBody = CreatePostgresPamDiscoverySourceJSONBody
 
 // UpdatePostgresPamDiscoverySourceJSONRequestBody defines body for UpdatePostgresPamDiscoverySource for application/json ContentType.
-type UpdatePostgresPamDiscoverySourceJSONRequestBody UpdatePostgresPamDiscoverySourceJSONBody
+type UpdatePostgresPamDiscoverySourceJSONRequestBody = UpdatePostgresPamDiscoverySourceJSONBody
 
 // CreateUnixPamDiscoverySourceJSONRequestBody defines body for CreateUnixPamDiscoverySource for application/json ContentType.
-type CreateUnixPamDiscoverySourceJSONRequestBody CreateUnixPamDiscoverySourceJSONBody
+type CreateUnixPamDiscoverySourceJSONRequestBody = CreateUnixPamDiscoverySourceJSONBody
 
 // UpdateUnixPamDiscoverySourceJSONRequestBody defines body for UpdateUnixPamDiscoverySource for application/json ContentType.
-type UpdateUnixPamDiscoverySourceJSONRequestBody UpdateUnixPamDiscoverySourceJSONBody
+type UpdateUnixPamDiscoverySourceJSONRequestBody = UpdateUnixPamDiscoverySourceJSONBody
 
 // ImportPamDiscoveredAccountsJSONRequestBody defines body for ImportPamDiscoveredAccounts for application/json ContentType.
-type ImportPamDiscoveredAccountsJSONRequestBody ImportPamDiscoveredAccountsJSONBody
+type ImportPamDiscoveredAccountsJSONRequestBody = ImportPamDiscoveredAccountsJSONBody
 
 // CreatePamFolderJSONRequestBody defines body for CreatePamFolder for application/json ContentType.
-type CreatePamFolderJSONRequestBody CreatePamFolderJSONBody
+type CreatePamFolderJSONRequestBody = CreatePamFolderJSONBody
 
 // UpdatePamFolderJSONRequestBody defines body for UpdatePamFolder for application/json ContentType.
-type UpdatePamFolderJSONRequestBody UpdatePamFolderJSONBody
+type UpdatePamFolderJSONRequestBody = UpdatePamFolderJSONBody
 
 // UpdatePamFolderApprovalConfigurationJSONRequestBody defines body for UpdatePamFolderApprovalConfiguration for application/json ContentType.
-type UpdatePamFolderApprovalConfigurationJSONRequestBody UpdatePamFolderApprovalConfigurationJSONBody
+type UpdatePamFolderApprovalConfigurationJSONRequestBody = UpdatePamFolderApprovalConfigurationJSONBody
 
 // UpdatePamFolderGroupMemberRoleJSONRequestBody defines body for UpdatePamFolderGroupMemberRole for application/json ContentType.
-type UpdatePamFolderGroupMemberRoleJSONRequestBody UpdatePamFolderGroupMemberRoleJSONBody
+type UpdatePamFolderGroupMemberRoleJSONRequestBody = UpdatePamFolderGroupMemberRoleJSONBody
 
 // AddPamFolderGroupMemberJSONRequestBody defines body for AddPamFolderGroupMember for application/json ContentType.
-type AddPamFolderGroupMemberJSONRequestBody AddPamFolderGroupMemberJSONBody
+type AddPamFolderGroupMemberJSONRequestBody = AddPamFolderGroupMemberJSONBody
 
 // UpdatePamFolderIdentityMemberRoleJSONRequestBody defines body for UpdatePamFolderIdentityMemberRole for application/json ContentType.
-type UpdatePamFolderIdentityMemberRoleJSONRequestBody UpdatePamFolderIdentityMemberRoleJSONBody
+type UpdatePamFolderIdentityMemberRoleJSONRequestBody = UpdatePamFolderIdentityMemberRoleJSONBody
 
 // AddPamFolderIdentityMemberJSONRequestBody defines body for AddPamFolderIdentityMember for application/json ContentType.
-type AddPamFolderIdentityMemberJSONRequestBody AddPamFolderIdentityMemberJSONBody
+type AddPamFolderIdentityMemberJSONRequestBody = AddPamFolderIdentityMemberJSONBody
 
 // UpdatePamFolderUserMemberRoleJSONRequestBody defines body for UpdatePamFolderUserMemberRole for application/json ContentType.
-type UpdatePamFolderUserMemberRoleJSONRequestBody UpdatePamFolderUserMemberRoleJSONBody
+type UpdatePamFolderUserMemberRoleJSONRequestBody = UpdatePamFolderUserMemberRoleJSONBody
 
 // AddPamFolderUserMemberJSONRequestBody defines body for AddPamFolderUserMember for application/json ContentType.
-type AddPamFolderUserMemberJSONRequestBody AddPamFolderUserMemberJSONBody
+type AddPamFolderUserMemberJSONRequestBody = AddPamFolderUserMemberJSONBody
 
 // UpdatePamProductGroupMemberRoleJSONRequestBody defines body for UpdatePamProductGroupMemberRole for application/json ContentType.
-type UpdatePamProductGroupMemberRoleJSONRequestBody UpdatePamProductGroupMemberRoleJSONBody
+type UpdatePamProductGroupMemberRoleJSONRequestBody = UpdatePamProductGroupMemberRoleJSONBody
 
 // AddPamProductGroupMemberJSONRequestBody defines body for AddPamProductGroupMember for application/json ContentType.
-type AddPamProductGroupMemberJSONRequestBody AddPamProductGroupMemberJSONBody
+type AddPamProductGroupMemberJSONRequestBody = AddPamProductGroupMemberJSONBody
 
 // UpdatePamProductIdentityMemberRoleJSONRequestBody defines body for UpdatePamProductIdentityMemberRole for application/json ContentType.
-type UpdatePamProductIdentityMemberRoleJSONRequestBody UpdatePamProductIdentityMemberRoleJSONBody
+type UpdatePamProductIdentityMemberRoleJSONRequestBody = UpdatePamProductIdentityMemberRoleJSONBody
 
 // AddPamProductIdentityMemberJSONRequestBody defines body for AddPamProductIdentityMember for application/json ContentType.
-type AddPamProductIdentityMemberJSONRequestBody AddPamProductIdentityMemberJSONBody
+type AddPamProductIdentityMemberJSONRequestBody = AddPamProductIdentityMemberJSONBody
 
 // AddPamProductUserMembersJSONRequestBody defines body for AddPamProductUserMembers for application/json ContentType.
-type AddPamProductUserMembersJSONRequestBody AddPamProductUserMembersJSONBody
+type AddPamProductUserMembersJSONRequestBody = AddPamProductUserMembersJSONBody
 
 // UpdatePamProductUserMemberRoleJSONRequestBody defines body for UpdatePamProductUserMemberRole for application/json ContentType.
-type UpdatePamProductUserMemberRoleJSONRequestBody UpdatePamProductUserMemberRoleJSONBody
+type UpdatePamProductUserMemberRoleJSONRequestBody = UpdatePamProductUserMemberRoleJSONBody
 
 // PamSessionRecordChunkJSONRequestBody defines body for PamSessionRecordChunk for application/json ContentType.
-type PamSessionRecordChunkJSONRequestBody PamSessionRecordChunkJSONBody
+type PamSessionRecordChunkJSONRequestBody = PamSessionRecordChunkJSONBody
 
 // PamSessionChunkPresignedPutJSONRequestBody defines body for PamSessionChunkPresignedPut for application/json ContentType.
-type PamSessionChunkPresignedPutJSONRequestBody PamSessionChunkPresignedPutJSONBody
+type PamSessionChunkPresignedPutJSONRequestBody = PamSessionChunkPresignedPutJSONBody
 
 // SetupPasswordJSONRequestBody defines body for SetupPassword for application/json ContentType.
-type SetupPasswordJSONRequestBody SetupPasswordJSONBody
+type SetupPasswordJSONRequestBody = SetupPasswordJSONBody
 
 // CreateBatchFolderCommitJSONRequestBody defines body for CreateBatchFolderCommit for application/json ContentType.
-type CreateBatchFolderCommitJSONRequestBody CreateBatchFolderCommitJSONBody
+type CreateBatchFolderCommitJSONRequestBody = CreateBatchFolderCommitJSONBody
 
 // RevertFolderCommitJSONRequestBody defines body for RevertFolderCommit for application/json ContentType.
-type RevertFolderCommitJSONRequestBody RevertFolderCommitJSONBody
+type RevertFolderCommitJSONRequestBody = RevertFolderCommitJSONBody
 
 // RollbackFolderCommitJSONRequestBody defines body for RollbackFolderCommit for application/json ContentType.
-type RollbackFolderCommitJSONRequestBody RollbackFolderCommitJSONBody
+type RollbackFolderCommitJSONRequestBody = RollbackFolderCommitJSONBody
 
 // CreateProjectFolderGrantJSONRequestBody defines body for CreateProjectFolderGrant for application/json ContentType.
-type CreateProjectFolderGrantJSONRequestBody CreateProjectFolderGrantJSONBody
+type CreateProjectFolderGrantJSONRequestBody = CreateProjectFolderGrantJSONBody
 
 // CreateProjectTemplateJSONRequestBody defines body for CreateProjectTemplate for application/json ContentType.
-type CreateProjectTemplateJSONRequestBody CreateProjectTemplateJSONBody
+type CreateProjectTemplateJSONRequestBody = CreateProjectTemplateJSONBody
 
 // UpdateProjectTemplateJSONRequestBody defines body for UpdateProjectTemplate for application/json ContentType.
-type UpdateProjectTemplateJSONRequestBody UpdateProjectTemplateJSONBody
+type UpdateProjectTemplateJSONRequestBody = UpdateProjectTemplateJSONBody
 
 // CreateProjectJSONRequestBody defines body for CreateProject for application/json ContentType.
-type CreateProjectJSONRequestBody CreateProjectJSONBody
+type CreateProjectJSONRequestBody = CreateProjectJSONBody
 
 // UpdateProjectJSONRequestBody defines body for UpdateProject for application/json ContentType.
-type UpdateProjectJSONRequestBody UpdateProjectJSONBody
+type UpdateProjectJSONRequestBody = UpdateProjectJSONBody
 
 // AssumeProjectPrivilegesJSONRequestBody defines body for AssumeProjectPrivileges for application/json ContentType.
-type AssumeProjectPrivilegesJSONRequestBody AssumeProjectPrivilegesJSONBody
+type AssumeProjectPrivilegesJSONRequestBody = AssumeProjectPrivilegesJSONBody
 
 // UpdateProjectAuditLogSettingsJSONRequestBody defines body for UpdateProjectAuditLogSettings for application/json ContentType.
-type UpdateProjectAuditLogSettingsJSONRequestBody UpdateProjectAuditLogSettingsJSONBody
+type UpdateProjectAuditLogSettingsJSONRequestBody = UpdateProjectAuditLogSettingsJSONBody
 
 // UpdateProjectAuditLogsRetentionJSONRequestBody defines body for UpdateProjectAuditLogsRetention for application/json ContentType.
-type UpdateProjectAuditLogsRetentionJSONRequestBody UpdateProjectAuditLogsRetentionJSONBody
+type UpdateProjectAuditLogsRetentionJSONRequestBody = UpdateProjectAuditLogsRetentionJSONBody
 
 // SearchProjectCertificatesJSONRequestBody defines body for SearchProjectCertificates for application/json ContentType.
 //
 // Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
-type SearchProjectCertificatesJSONRequestBody SearchProjectCertificatesJSONBody
+type SearchProjectCertificatesJSONRequestBody = SearchProjectCertificatesJSONBody
 
 // CreateEnvironmentJSONRequestBody defines body for CreateEnvironment for application/json ContentType.
-type CreateEnvironmentJSONRequestBody CreateEnvironmentJSONBody
+type CreateEnvironmentJSONRequestBody = CreateEnvironmentJSONBody
 
 // UpdateEnvironmentJSONRequestBody defines body for UpdateEnvironment for application/json ContentType.
-type UpdateEnvironmentJSONRequestBody UpdateEnvironmentJSONBody
+type UpdateEnvironmentJSONRequestBody = UpdateEnvironmentJSONBody
 
 // AddGroupToProjectJSONRequestBody defines body for AddGroupToProject for application/json ContentType.
 //
 // Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
-type AddGroupToProjectJSONRequestBody AddGroupToProjectJSONBody
+type AddGroupToProjectJSONRequestBody = AddGroupToProjectJSONBody
 
 // CreateProjectMachineIdentityJSONRequestBody defines body for CreateProjectMachineIdentity for application/json ContentType.
-type CreateProjectMachineIdentityJSONRequestBody CreateProjectMachineIdentityJSONBody
+type CreateProjectMachineIdentityJSONRequestBody = CreateProjectMachineIdentityJSONBody
+
+// UpdateProjectKmsKeyJSONRequestBody defines body for UpdateProjectKmsKey for application/json ContentType.
+type UpdateProjectKmsKeyJSONRequestBody = UpdateProjectKmsKeyJSONBody
 
 // RemoveProjectMembersJSONRequestBody defines body for RemoveProjectMembers for application/json ContentType.
-type RemoveProjectMembersJSONRequestBody RemoveProjectMembersJSONBody
+type RemoveProjectMembersJSONRequestBody = RemoveProjectMembersJSONBody
 
 // InviteProjectMembersJSONRequestBody defines body for InviteProjectMembers for application/json ContentType.
-type InviteProjectMembersJSONRequestBody InviteProjectMembersJSONBody
+type InviteProjectMembersJSONRequestBody = InviteProjectMembersJSONBody
 
 // CreateProjectGroupMembershipJSONRequestBody defines body for CreateProjectGroupMembership for application/json ContentType.
-type CreateProjectGroupMembershipJSONRequestBody CreateProjectGroupMembershipJSONBody
+type CreateProjectGroupMembershipJSONRequestBody = CreateProjectGroupMembershipJSONBody
 
 // UpdateProjectIdentityMembershipJSONRequestBody defines body for UpdateProjectIdentityMembership for application/json ContentType.
-type UpdateProjectIdentityMembershipJSONRequestBody UpdateProjectIdentityMembershipJSONBody
+type UpdateProjectIdentityMembershipJSONRequestBody = UpdateProjectIdentityMembershipJSONBody
 
 // CreateProjectIdentityMembershipJSONRequestBody defines body for CreateProjectIdentityMembership for application/json ContentType.
-type CreateProjectIdentityMembershipJSONRequestBody CreateProjectIdentityMembershipJSONBody
+type CreateProjectIdentityMembershipJSONRequestBody = CreateProjectIdentityMembershipJSONBody
 
 // DeleteIdentityFolderAccessJSONRequestBody defines body for DeleteIdentityFolderAccess for application/json ContentType.
-type DeleteIdentityFolderAccessJSONRequestBody DeleteIdentityFolderAccessJSONBody
+type DeleteIdentityFolderAccessJSONRequestBody = DeleteIdentityFolderAccessJSONBody
 
 // UpdateIdentityFolderAccessJSONRequestBody defines body for UpdateIdentityFolderAccess for application/json ContentType.
-type UpdateIdentityFolderAccessJSONRequestBody UpdateIdentityFolderAccessJSONBody
+type UpdateIdentityFolderAccessJSONRequestBody = UpdateIdentityFolderAccessJSONBody
 
 // CreateIdentityFolderAccessJSONRequestBody defines body for CreateIdentityFolderAccess for application/json ContentType.
-type CreateIdentityFolderAccessJSONRequestBody CreateIdentityFolderAccessJSONBody
+type CreateIdentityFolderAccessJSONRequestBody = CreateIdentityFolderAccessJSONBody
 
 // UpdateProjectMembershipJSONRequestBody defines body for UpdateProjectMembership for application/json ContentType.
-type UpdateProjectMembershipJSONRequestBody UpdateProjectMembershipJSONBody
+type UpdateProjectMembershipJSONRequestBody = UpdateProjectMembershipJSONBody
 
 // CreateProjectRoleV1JSONRequestBody defines body for CreateProjectRoleV1 for application/json ContentType.
-type CreateProjectRoleV1JSONRequestBody CreateProjectRoleV1JSONBody
+type CreateProjectRoleV1JSONRequestBody = CreateProjectRoleV1JSONBody
 
 // UpdateProjectRoleV1JSONRequestBody defines body for UpdateProjectRoleV1 for application/json ContentType.
-type UpdateProjectRoleV1JSONRequestBody UpdateProjectRoleV1JSONBody
+type UpdateProjectRoleV1JSONRequestBody = UpdateProjectRoleV1JSONBody
 
 // CreateSecretTagJSONRequestBody defines body for CreateSecretTag for application/json ContentType.
-type CreateSecretTagJSONRequestBody CreateSecretTagJSONBody
+type CreateSecretTagJSONRequestBody = CreateSecretTagJSONBody
 
 // UpdateSecretTagJSONRequestBody defines body for UpdateSecretTag for application/json ContentType.
-type UpdateSecretTagJSONRequestBody UpdateSecretTagJSONBody
+type UpdateSecretTagJSONRequestBody = UpdateSecretTagJSONBody
 
 // AddTrustedIpJSONRequestBody defines body for AddTrustedIp for application/json ContentType.
-type AddTrustedIpJSONRequestBody AddTrustedIpJSONBody
+type AddTrustedIpJSONRequestBody = AddTrustedIpJSONBody
 
 // UpdateTrustedIpJSONRequestBody defines body for UpdateTrustedIp for application/json ContentType.
-type UpdateTrustedIpJSONRequestBody UpdateTrustedIpJSONBody
+type UpdateTrustedIpJSONRequestBody = UpdateTrustedIpJSONBody
 
 // DeleteUserFolderAccessJSONRequestBody defines body for DeleteUserFolderAccess for application/json ContentType.
-type DeleteUserFolderAccessJSONRequestBody DeleteUserFolderAccessJSONBody
+type DeleteUserFolderAccessJSONRequestBody = DeleteUserFolderAccessJSONBody
 
 // UpdateUserFolderAccessJSONRequestBody defines body for UpdateUserFolderAccess for application/json ContentType.
-type UpdateUserFolderAccessJSONRequestBody UpdateUserFolderAccessJSONBody
+type UpdateUserFolderAccessJSONRequestBody = UpdateUserFolderAccessJSONBody
 
 // CreateUserFolderAccessJSONRequestBody defines body for CreateUserFolderAccess for application/json ContentType.
-type CreateUserFolderAccessJSONRequestBody CreateUserFolderAccessJSONBody
+type CreateUserFolderAccessJSONRequestBody = CreateUserFolderAccessJSONBody
 
 // UpdateProjectWorkflowIntegrationJSONRequestBody defines body for UpdateProjectWorkflowIntegration for application/json ContentType.
-type UpdateProjectWorkflowIntegrationJSONRequestBody UpdateProjectWorkflowIntegrationJSONBody
+type UpdateProjectWorkflowIntegrationJSONRequestBody = UpdateProjectWorkflowIntegrationJSONBody
 
 // RegisterInstanceRelayJSONRequestBody defines body for RegisterInstanceRelay for application/json ContentType.
-type RegisterInstanceRelayJSONRequestBody RegisterInstanceRelayJSONBody
+type RegisterInstanceRelayJSONRequestBody = RegisterInstanceRelayJSONBody
 
 // CreateSecretReminderJSONRequestBody defines body for CreateSecretReminder for application/json ContentType.
-type CreateSecretReminderJSONRequestBody CreateSecretReminderJSONBody
+type CreateSecretReminderJSONRequestBody = CreateSecretReminderJSONBody
 
 // CreateScimGroupJSONRequestBody defines body for CreateScimGroup for application/json ContentType.
-type CreateScimGroupJSONRequestBody CreateScimGroupJSONBody
+type CreateScimGroupJSONRequestBody = CreateScimGroupJSONBody
 
 // PatchScimGroupJSONRequestBody defines body for PatchScimGroup for application/json ContentType.
-type PatchScimGroupJSONRequestBody PatchScimGroupJSONBody
+type PatchScimGroupJSONRequestBody = PatchScimGroupJSONBody
 
 // ReplaceScimGroupJSONRequestBody defines body for ReplaceScimGroup for application/json ContentType.
-type ReplaceScimGroupJSONRequestBody ReplaceScimGroupJSONBody
+type ReplaceScimGroupJSONRequestBody = ReplaceScimGroupJSONBody
 
 // CreateScimUserJSONRequestBody defines body for CreateScimUser for application/json ContentType.
-type CreateScimUserJSONRequestBody CreateScimUserJSONBody
+type CreateScimUserJSONRequestBody = CreateScimUserJSONBody
 
 // PatchScimUserJSONRequestBody defines body for PatchScimUser for application/json ContentType.
-type PatchScimUserJSONRequestBody PatchScimUserJSONBody
+type PatchScimUserJSONRequestBody = PatchScimUserJSONBody
 
 // ReplaceScimUserJSONRequestBody defines body for ReplaceScimUser for application/json ContentType.
-type ReplaceScimUserJSONRequestBody ReplaceScimUserJSONBody
+type ReplaceScimUserJSONRequestBody = ReplaceScimUserJSONBody
 
 // UpdateExternalGroupOrgRoleMappingsJSONRequestBody defines body for UpdateExternalGroupOrgRoleMappings for application/json ContentType.
-type UpdateExternalGroupOrgRoleMappingsJSONRequestBody UpdateExternalGroupOrgRoleMappingsJSONBody
+type UpdateExternalGroupOrgRoleMappingsJSONRequestBody = UpdateExternalGroupOrgRoleMappingsJSONBody
 
 // CreateScimTokenJSONRequestBody defines body for CreateScimToken for application/json ContentType.
-type CreateScimTokenJSONRequestBody CreateScimTokenJSONBody
+type CreateScimTokenJSONRequestBody = CreateScimTokenJSONBody
 
 // BatchMergeSecretApprovalRequestsJSONRequestBody defines body for BatchMergeSecretApprovalRequests for application/json ContentType.
-type BatchMergeSecretApprovalRequestsJSONRequestBody BatchMergeSecretApprovalRequestsJSONBody
+type BatchMergeSecretApprovalRequestsJSONRequestBody = BatchMergeSecretApprovalRequestsJSONBody
 
 // BatchReviewSecretApprovalRequestsJSONRequestBody defines body for BatchReviewSecretApprovalRequests for application/json ContentType.
-type BatchReviewSecretApprovalRequestsJSONRequestBody BatchReviewSecretApprovalRequestsJSONBody
+type BatchReviewSecretApprovalRequestsJSONRequestBody = BatchReviewSecretApprovalRequestsJSONBody
 
 // SubmitSecretApprovalRequestAutoApprovalJSONRequestBody defines body for SubmitSecretApprovalRequestAutoApproval for application/json ContentType.
-type SubmitSecretApprovalRequestAutoApprovalJSONRequestBody SubmitSecretApprovalRequestAutoApprovalJSONBody
+type SubmitSecretApprovalRequestAutoApprovalJSONRequestBody = SubmitSecretApprovalRequestAutoApprovalJSONBody
 
 // MergeSecretApprovalRequestJSONRequestBody defines body for MergeSecretApprovalRequest for application/json ContentType.
-type MergeSecretApprovalRequestJSONRequestBody MergeSecretApprovalRequestJSONBody
+type MergeSecretApprovalRequestJSONRequestBody = MergeSecretApprovalRequestJSONBody
 
 // ReviewSecretApprovalRequestJSONRequestBody defines body for ReviewSecretApprovalRequest for application/json ContentType.
-type ReviewSecretApprovalRequestJSONRequestBody ReviewSecretApprovalRequestJSONBody
+type ReviewSecretApprovalRequestJSONRequestBody = ReviewSecretApprovalRequestJSONBody
 
 // UpdateSecretApprovalRequestStatusJSONRequestBody defines body for UpdateSecretApprovalRequestStatus for application/json ContentType.
-type UpdateSecretApprovalRequestStatusJSONRequestBody UpdateSecretApprovalRequestStatusJSONBody
+type UpdateSecretApprovalRequestStatusJSONRequestBody = UpdateSecretApprovalRequestStatusJSONBody
 
 // CreateAwsParameterStoreSecretSyncJSONRequestBody defines body for CreateAwsParameterStoreSecretSync for application/json ContentType.
-type CreateAwsParameterStoreSecretSyncJSONRequestBody CreateAwsParameterStoreSecretSyncJSONBody
+type CreateAwsParameterStoreSecretSyncJSONRequestBody = CreateAwsParameterStoreSecretSyncJSONBody
 
 // UpdateAwsParameterStoreSecretSyncJSONRequestBody defines body for UpdateAwsParameterStoreSecretSync for application/json ContentType.
-type UpdateAwsParameterStoreSecretSyncJSONRequestBody UpdateAwsParameterStoreSecretSyncJSONBody
+type UpdateAwsParameterStoreSecretSyncJSONRequestBody = UpdateAwsParameterStoreSecretSyncJSONBody
 
 // CreateAwsSecretsManagerSecretSyncJSONRequestBody defines body for CreateAwsSecretsManagerSecretSync for application/json ContentType.
-type CreateAwsSecretsManagerSecretSyncJSONRequestBody CreateAwsSecretsManagerSecretSyncJSONBody
+type CreateAwsSecretsManagerSecretSyncJSONRequestBody = CreateAwsSecretsManagerSecretSyncJSONBody
 
 // UpdateAwsSecretsManagerSecretSyncJSONRequestBody defines body for UpdateAwsSecretsManagerSecretSync for application/json ContentType.
-type UpdateAwsSecretsManagerSecretSyncJSONRequestBody UpdateAwsSecretsManagerSecretSyncJSONBody
+type UpdateAwsSecretsManagerSecretSyncJSONRequestBody = UpdateAwsSecretsManagerSecretSyncJSONBody
 
 // CreateBuildkiteSecretSyncJSONRequestBody defines body for CreateBuildkiteSecretSync for application/json ContentType.
-type CreateBuildkiteSecretSyncJSONRequestBody CreateBuildkiteSecretSyncJSONBody
+type CreateBuildkiteSecretSyncJSONRequestBody = CreateBuildkiteSecretSyncJSONBody
 
 // CreateChefSecretSyncJSONRequestBody defines body for CreateChefSecretSync for application/json ContentType.
-type CreateChefSecretSyncJSONRequestBody CreateChefSecretSyncJSONBody
+type CreateChefSecretSyncJSONRequestBody = CreateChefSecretSyncJSONBody
 
 // CreateGitHubSecretSyncJSONRequestBody defines body for CreateGitHubSecretSync for application/json ContentType.
-type CreateGitHubSecretSyncJSONRequestBody CreateGitHubSecretSyncJSONBody
+type CreateGitHubSecretSyncJSONRequestBody = CreateGitHubSecretSyncJSONBody
 
 // CheckGitHubSecretSyncDestinationJSONRequestBody defines body for CheckGitHubSecretSyncDestination for application/json ContentType.
-type CheckGitHubSecretSyncDestinationJSONRequestBody CheckGitHubSecretSyncDestinationJSONBody
+type CheckGitHubSecretSyncDestinationJSONRequestBody = CheckGitHubSecretSyncDestinationJSONBody
 
 // CheckGitHubSecretSyncRecursiveConflictsJSONRequestBody defines body for CheckGitHubSecretSyncRecursiveConflicts for application/json ContentType.
-type CheckGitHubSecretSyncRecursiveConflictsJSONRequestBody CheckGitHubSecretSyncRecursiveConflictsJSONBody
+type CheckGitHubSecretSyncRecursiveConflictsJSONRequestBody = CheckGitHubSecretSyncRecursiveConflictsJSONBody
 
 // UpdateGitHubSecretSyncJSONRequestBody defines body for UpdateGitHubSecretSync for application/json ContentType.
-type UpdateGitHubSecretSyncJSONRequestBody UpdateGitHubSecretSyncJSONBody
+type UpdateGitHubSecretSyncJSONRequestBody = UpdateGitHubSecretSyncJSONBody
 
 // CreateOciVaultSecretSyncJSONRequestBody defines body for CreateOciVaultSecretSync for application/json ContentType.
-type CreateOciVaultSecretSyncJSONRequestBody CreateOciVaultSecretSyncJSONBody
+type CreateOciVaultSecretSyncJSONRequestBody = CreateOciVaultSecretSyncJSONBody
 
 // CreateVercelSecretSyncJSONRequestBody defines body for CreateVercelSecretSync for application/json ContentType.
-type CreateVercelSecretSyncJSONRequestBody CreateVercelSecretSyncJSONBody
+type CreateVercelSecretSyncJSONRequestBody = CreateVercelSecretSyncJSONBody
 
 // CreateStaticSecretsValidationRuleJSONRequestBody defines body for CreateStaticSecretsValidationRule for application/json ContentType.
-type CreateStaticSecretsValidationRuleJSONRequestBody CreateStaticSecretsValidationRuleJSONBody
+type CreateStaticSecretsValidationRuleJSONRequestBody = CreateStaticSecretsValidationRuleJSONBody
 
 // CreateSharedSecretJSONRequestBody defines body for CreateSharedSecret for application/json ContentType.
-type CreateSharedSecretJSONRequestBody CreateSharedSecretJSONBody
+type CreateSharedSecretJSONRequestBody = CreateSharedSecretJSONBody
 
 // CreatePublicSharedSecretJSONRequestBody defines body for CreatePublicSharedSecret for application/json ContentType.
-type CreatePublicSharedSecretJSONRequestBody CreatePublicSharedSecretJSONBody
+type CreatePublicSharedSecretJSONRequestBody = CreatePublicSharedSecretJSONBody
 
 // CreateSecretRequestJSONRequestBody defines body for CreateSecretRequest for application/json ContentType.
-type CreateSecretRequestJSONRequestBody CreateSecretRequestJSONBody
+type CreateSecretRequestJSONRequestBody = CreateSecretRequestJSONBody
 
 // SetSecretRequestValueJSONRequestBody defines body for SetSecretRequestValue for application/json ContentType.
-type SetSecretRequestValueJSONRequestBody SetSecretRequestValueJSONBody
+type SetSecretRequestValueJSONRequestBody = SetSecretRequestValueJSONBody
 
 // AccessSharedSecretJSONRequestBody defines body for AccessSharedSecret for application/json ContentType.
-type AccessSharedSecretJSONRequestBody AccessSharedSecretJSONBody
+type AccessSharedSecretJSONRequestBody = AccessSharedSecretJSONBody
 
 // UpdateLdapConfigJSONRequestBody defines body for UpdateLdapConfig for application/json ContentType.
-type UpdateLdapConfigJSONRequestBody UpdateLdapConfigJSONBody
+type UpdateLdapConfigJSONRequestBody = UpdateLdapConfigJSONBody
 
 // CreateLdapConfigJSONRequestBody defines body for CreateLdapConfig for application/json ContentType.
-type CreateLdapConfigJSONRequestBody CreateLdapConfigJSONBody
+type CreateLdapConfigJSONRequestBody = CreateLdapConfigJSONBody
 
 // TestLdapConnectionJSONRequestBody defines body for TestLdapConnection for application/json ContentType.
-type TestLdapConnectionJSONRequestBody TestLdapConnectionJSONBody
+type TestLdapConnectionJSONRequestBody = TestLdapConnectionJSONBody
 
 // CreateLdapGroupMapJSONRequestBody defines body for CreateLdapGroupMap for application/json ContentType.
-type CreateLdapGroupMapJSONRequestBody CreateLdapGroupMapJSONBody
+type CreateLdapGroupMapJSONRequestBody = CreateLdapGroupMapJSONBody
 
 // LoginWithLdapSsoJSONRequestBody defines body for LoginWithLdapSso for application/json ContentType.
-type LoginWithLdapSsoJSONRequestBody LoginWithLdapSsoJSONBody
+type LoginWithLdapSsoJSONRequestBody = LoginWithLdapSsoJSONBody
 
 // UpdateOidcConfigJSONRequestBody defines body for UpdateOidcConfig for application/json ContentType.
-type UpdateOidcConfigJSONRequestBody UpdateOidcConfigJSONBody
+type UpdateOidcConfigJSONRequestBody = UpdateOidcConfigJSONBody
 
 // CreateOidcConfigJSONRequestBody defines body for CreateOidcConfig for application/json ContentType.
-type CreateOidcConfigJSONRequestBody CreateOidcConfigJSONBody
+type CreateOidcConfigJSONRequestBody = CreateOidcConfigJSONBody
 
 // UpdateSamlConfigJSONRequestBody defines body for UpdateSamlConfig for application/json ContentType.
-type UpdateSamlConfigJSONRequestBody UpdateSamlConfigJSONBody
+type UpdateSamlConfigJSONRequestBody = UpdateSamlConfigJSONBody
 
 // CreateSamlConfigJSONRequestBody defines body for CreateSamlConfig for application/json ContentType.
-type CreateSamlConfigJSONRequestBody CreateSamlConfigJSONBody
+type CreateSamlConfigJSONRequestBody = CreateSamlConfigJSONBody
 
 // SamlAcsFormdataRequestBody defines body for SamlAcs for application/x-www-form-urlencoded ContentType.
-type SamlAcsFormdataRequestBody SamlAcsFormdataBody
+type SamlAcsFormdataRequestBody = SamlAcsFormdataBody
 
 // CreateSubOrganizationJSONRequestBody defines body for CreateSubOrganization for application/json ContentType.
-type CreateSubOrganizationJSONRequestBody CreateSubOrganizationJSONBody
+type CreateSubOrganizationJSONRequestBody = CreateSubOrganizationJSONBody
 
 // UpdateSubOrganizationJSONRequestBody defines body for UpdateSubOrganization for application/json ContentType.
-type UpdateSubOrganizationJSONRequestBody UpdateSubOrganizationJSONBody
+type UpdateSubOrganizationJSONRequestBody = UpdateSubOrganizationJSONBody
 
 // CreateUserProjectAdditionalPrivilegeJSONRequestBody defines body for CreateUserProjectAdditionalPrivilege for application/json ContentType.
-type CreateUserProjectAdditionalPrivilegeJSONRequestBody CreateUserProjectAdditionalPrivilegeJSONBody
+type CreateUserProjectAdditionalPrivilegeJSONRequestBody = CreateUserProjectAdditionalPrivilegeJSONBody
 
 // UpdateUserProjectAdditionalPrivilegeJSONRequestBody defines body for UpdateUserProjectAdditionalPrivilege for application/json ContentType.
-type UpdateUserProjectAdditionalPrivilegeJSONRequestBody UpdateUserProjectAdditionalPrivilegeJSONBody
+type UpdateUserProjectAdditionalPrivilegeJSONRequestBody = UpdateUserProjectAdditionalPrivilegeJSONBody
 
 // VerifyUserTotpConfigJSONRequestBody defines body for VerifyUserTotpConfig for application/json ContentType.
-type VerifyUserTotpConfigJSONRequestBody VerifyUserTotpConfigJSONBody
+type VerifyUserTotpConfigJSONRequestBody = VerifyUserTotpConfigJSONBody
 
 // CreateWebhookJSONRequestBody defines body for CreateWebhook for application/json ContentType.
-type CreateWebhookJSONRequestBody CreateWebhookJSONBody
+type CreateWebhookJSONRequestBody = CreateWebhookJSONBody
 
 // UpdateWebhookJSONRequestBody defines body for UpdateWebhook for application/json ContentType.
-type UpdateWebhookJSONRequestBody UpdateWebhookJSONBody
+type UpdateWebhookJSONRequestBody = UpdateWebhookJSONBody
 
 // CompleteMicrosoftTeamsIntegrationJSONRequestBody defines body for CompleteMicrosoftTeamsIntegration for application/json ContentType.
-type CompleteMicrosoftTeamsIntegrationJSONRequestBody CompleteMicrosoftTeamsIntegrationJSONBody
+type CompleteMicrosoftTeamsIntegrationJSONRequestBody = CompleteMicrosoftTeamsIntegrationJSONBody
+
+// ReceiveSlackCommandJSONRequestBody defines body for ReceiveSlackCommand for application/json ContentType.
+type ReceiveSlackCommandJSONRequestBody = ReceiveSlackCommandJSONBody
+
+// ReceiveSlackInteractionJSONRequestBody defines body for ReceiveSlackInteraction for application/json ContentType.
+type ReceiveSlackInteractionJSONRequestBody = ReceiveSlackInteractionJSONBody
 
 // UpdateSlackIntegrationJSONRequestBody defines body for UpdateSlackIntegration for application/json ContentType.
-type UpdateSlackIntegrationJSONRequestBody UpdateSlackIntegrationJSONBody
+type UpdateSlackIntegrationJSONRequestBody = UpdateSlackIntegrationJSONBody
 
 // VerifyMfaJSONRequestBody defines body for VerifyMfa for application/json ContentType.
-type VerifyMfaJSONRequestBody VerifyMfaJSONBody
+type VerifyMfaJSONRequestBody = VerifyMfaJSONBody
 
 // VerifyMfaRecoveryCodeJSONRequestBody defines body for VerifyMfaRecoveryCode for application/json ContentType.
-type VerifyMfaRecoveryCodeJSONRequestBody VerifyMfaRecoveryCodeJSONBody
+type VerifyMfaRecoveryCodeJSONRequestBody = VerifyMfaRecoveryCodeJSONBody
 
 // CreateSecretFolderJSONRequestBody defines body for CreateSecretFolder for application/json ContentType.
-type CreateSecretFolderJSONRequestBody CreateSecretFolderJSONBody
+type CreateSecretFolderJSONRequestBody = CreateSecretFolderJSONBody
 
 // UpdateSecretFoldersBatchJSONRequestBody defines body for UpdateSecretFoldersBatch for application/json ContentType.
-type UpdateSecretFoldersBatchJSONRequestBody UpdateSecretFoldersBatchJSONBody
+type UpdateSecretFoldersBatchJSONRequestBody = UpdateSecretFoldersBatchJSONBody
 
 // MoveSecretFolderJSONRequestBody defines body for MoveSecretFolder for application/json ContentType.
-type MoveSecretFolderJSONRequestBody MoveSecretFolderJSONBody
+type MoveSecretFolderJSONRequestBody = MoveSecretFolderJSONBody
 
 // DeleteSecretFolderJSONRequestBody defines body for DeleteSecretFolder for application/json ContentType.
-type DeleteSecretFolderJSONRequestBody DeleteSecretFolderJSONBody
+type DeleteSecretFolderJSONRequestBody = DeleteSecretFolderJSONBody
 
 // UpdateSecretFolderJSONRequestBody defines body for UpdateSecretFolder for application/json ContentType.
-type UpdateSecretFolderJSONRequestBody UpdateSecretFolderJSONBody
+type UpdateSecretFolderJSONRequestBody = UpdateSecretFolderJSONBody
 
 // RegisterGatewayJSONRequestBody defines body for RegisterGateway for application/json ContentType.
-type RegisterGatewayJSONRequestBody RegisterGatewayJSONBody
+type RegisterGatewayJSONRequestBody = RegisterGatewayJSONBody
 
 // GatewayHeartbeatJSONRequestBody defines body for GatewayHeartbeat for application/json ContentType.
-type GatewayHeartbeatJSONRequestBody GatewayHeartbeatJSONBody
+type GatewayHeartbeatJSONRequestBody = GatewayHeartbeatJSONBody
 
 // CreateIdentityProjectAdditionalPrivilegeJSONRequestBody defines body for CreateIdentityProjectAdditionalPrivilege for application/json ContentType.
-type CreateIdentityProjectAdditionalPrivilegeJSONRequestBody CreateIdentityProjectAdditionalPrivilegeJSONBody
+type CreateIdentityProjectAdditionalPrivilegeJSONRequestBody = CreateIdentityProjectAdditionalPrivilegeJSONBody
 
 // VerifyMfaSessionJSONRequestBody defines body for VerifyMfaSession for application/json ContentType.
-type VerifyMfaSessionJSONRequestBody VerifyMfaSessionJSONBody
+type VerifyMfaSessionJSONRequestBody = VerifyMfaSessionJSONBody
 
 // CreateOrganizationJSONRequestBody defines body for CreateOrganization for application/json ContentType.
-type CreateOrganizationJSONRequestBody CreateOrganizationJSONBody
+type CreateOrganizationJSONRequestBody = CreateOrganizationJSONBody
 
 // BulkDeleteOrgMembershipsJSONRequestBody defines body for BulkDeleteOrgMemberships for application/json ContentType.
-type BulkDeleteOrgMembershipsJSONRequestBody BulkDeleteOrgMembershipsJSONBody
+type BulkDeleteOrgMembershipsJSONRequestBody = BulkDeleteOrgMembershipsJSONBody
 
 // UpdateOrgMembershipJSONRequestBody defines body for UpdateOrgMembership for application/json ContentType.
-type UpdateOrgMembershipJSONRequestBody UpdateOrgMembershipJSONBody
+type UpdateOrgMembershipJSONRequestBody = UpdateOrgMembershipJSONBody
 
 // ResetPasswordJSONRequestBody defines body for ResetPassword for application/json ContentType.
-type ResetPasswordJSONRequestBody ResetPasswordJSONBody
+type ResetPasswordJSONRequestBody = ResetPasswordJSONBody
 
 // ResetUserPasswordJSONRequestBody defines body for ResetUserPassword for application/json ContentType.
-type ResetUserPasswordJSONRequestBody ResetUserPasswordJSONBody
+type ResetUserPasswordJSONRequestBody = ResetUserPasswordJSONBody
 
 // CreateRelayJSONRequestBody defines body for CreateRelay for application/json ContentType.
-type CreateRelayJSONRequestBody CreateRelayJSONBody
+type CreateRelayJSONRequestBody = CreateRelayJSONBody
 
 // LoginRelayJSONRequestBody defines body for LoginRelay for application/json ContentType.
-type LoginRelayJSONRequestBody LoginRelayJSONBody
+type LoginRelayJSONRequestBody = LoginRelayJSONBody
 
 // CreateSecretApprovalPolicyJSONRequestBody defines body for CreateSecretApprovalPolicy for application/json ContentType.
-type CreateSecretApprovalPolicyJSONRequestBody CreateSecretApprovalPolicyJSONBody
+type CreateSecretApprovalPolicyJSONRequestBody = CreateSecretApprovalPolicyJSONBody
 
 // UpdateSecretApprovalPolicyJSONRequestBody defines body for UpdateSecretApprovalPolicy for application/json ContentType.
-type UpdateSecretApprovalPolicyJSONRequestBody UpdateSecretApprovalPolicyJSONBody
+type UpdateSecretApprovalPolicyJSONRequestBody = UpdateSecretApprovalPolicyJSONBody
 
 // CreateSecretImportJSONRequestBody defines body for CreateSecretImport for application/json ContentType.
-type CreateSecretImportJSONRequestBody CreateSecretImportJSONBody
+type CreateSecretImportJSONRequestBody = CreateSecretImportJSONBody
 
 // DeleteSecretImportJSONRequestBody defines body for DeleteSecretImport for application/json ContentType.
-type DeleteSecretImportJSONRequestBody DeleteSecretImportJSONBody
+type DeleteSecretImportJSONRequestBody = DeleteSecretImportJSONBody
 
 // UpdateSecretImportJSONRequestBody defines body for UpdateSecretImport for application/json ContentType.
-type UpdateSecretImportJSONRequestBody UpdateSecretImportJSONBody
+type UpdateSecretImportJSONRequestBody = UpdateSecretImportJSONBody
 
 // ResyncSecretImportReplicationJSONRequestBody defines body for ResyncSecretImportReplication for application/json ContentType.
-type ResyncSecretImportReplicationJSONRequestBody ResyncSecretImportReplicationJSONBody
+type ResyncSecretImportReplicationJSONRequestBody = ResyncSecretImportReplicationJSONBody
 
 // CreateAWSIAMUserSecretRotationJSONRequestBody defines body for CreateAWSIAMUserSecretRotation for application/json ContentType.
-type CreateAWSIAMUserSecretRotationJSONRequestBody CreateAWSIAMUserSecretRotationJSONBody
+type CreateAWSIAMUserSecretRotationJSONRequestBody = CreateAWSIAMUserSecretRotationJSONBody
 
 // CreatePostgreSQLCredentialsRotationJSONRequestBody defines body for CreatePostgreSQLCredentialsRotation for application/json ContentType.
-type CreatePostgreSQLCredentialsRotationJSONRequestBody CreatePostgreSQLCredentialsRotationJSONBody
+type CreatePostgreSQLCredentialsRotationJSONRequestBody = CreatePostgreSQLCredentialsRotationJSONBody
 
 // UpdatePostgreSQLCredentialsRotationJSONRequestBody defines body for UpdatePostgreSQLCredentialsRotation for application/json ContentType.
-type UpdatePostgreSQLCredentialsRotationJSONRequestBody UpdatePostgreSQLCredentialsRotationJSONBody
+type UpdatePostgreSQLCredentialsRotationJSONRequestBody = UpdatePostgreSQLCredentialsRotationJSONBody
 
 // MovePostgreSQLCredentialsRotationJSONRequestBody defines body for MovePostgreSQLCredentialsRotation for application/json ContentType.
-type MovePostgreSQLCredentialsRotationJSONRequestBody MovePostgreSQLCredentialsRotationJSONBody
+type MovePostgreSQLCredentialsRotationJSONRequestBody = MovePostgreSQLCredentialsRotationJSONBody
 
 // CreateServiceTokenJSONRequestBody defines body for CreateServiceToken for application/json ContentType.
-type CreateServiceTokenJSONRequestBody CreateServiceTokenJSONBody
+type CreateServiceTokenJSONRequestBody = CreateServiceTokenJSONBody
 
 // UpdateUserAuthMethodsJSONRequestBody defines body for UpdateUserAuthMethods for application/json ContentType.
-type UpdateUserAuthMethodsJSONRequestBody UpdateUserAuthMethodsJSONBody
+type UpdateUserAuthMethodsJSONRequestBody = UpdateUserAuthMethodsJSONBody
 
 // UpdateUserEmailJSONRequestBody defines body for UpdateUserEmail for application/json ContentType.
-type UpdateUserEmailJSONRequestBody UpdateUserEmailJSONBody
+type UpdateUserEmailJSONRequestBody = UpdateUserEmailJSONBody
 
 // RequestEmailChangeOtpJSONRequestBody defines body for RequestEmailChangeOtp for application/json ContentType.
-type RequestEmailChangeOtpJSONRequestBody RequestEmailChangeOtpJSONBody
+type RequestEmailChangeOtpJSONRequestBody = RequestEmailChangeOtpJSONBody
 
 // VerifyCurrentEmailOtpJSONRequestBody defines body for VerifyCurrentEmailOtp for application/json ContentType.
-type VerifyCurrentEmailOtpJSONRequestBody VerifyCurrentEmailOtpJSONBody
+type VerifyCurrentEmailOtpJSONRequestBody = VerifyCurrentEmailOtpJSONBody
 
 // ActivateUserMfaJSONRequestBody defines body for ActivateUserMfa for application/json ContentType.
-type ActivateUserMfaJSONRequestBody ActivateUserMfaJSONBody
+type ActivateUserMfaJSONRequestBody = ActivateUserMfaJSONBody
 
 // DeactivateUserMfaJSONRequestBody defines body for DeactivateUserMfa for application/json ContentType.
-type DeactivateUserMfaJSONRequestBody DeactivateUserMfaJSONBody
+type DeactivateUserMfaJSONRequestBody = DeactivateUserMfaJSONBody
 
 // CreateProjectRoleJSONRequestBody defines body for CreateProjectRole for application/json ContentType.
-type CreateProjectRoleJSONRequestBody CreateProjectRoleJSONBody
+type CreateProjectRoleJSONRequestBody = CreateProjectRoleJSONBody
 
 // UpdateProjectRoleJSONRequestBody defines body for UpdateProjectRole for application/json ContentType.
-type UpdateProjectRoleJSONRequestBody UpdateProjectRoleJSONBody
+type UpdateProjectRoleJSONRequestBody = UpdateProjectRoleJSONBody
 
 // LoginV3JSONRequestBody defines body for LoginV3 for application/json ContentType.
-type LoginV3JSONRequestBody LoginV3JSONBody
+type LoginV3JSONRequestBody = LoginV3JSONBody
 
 // SelectOrganizationV3JSONRequestBody defines body for SelectOrganizationV3 for application/json ContentType.
-type SelectOrganizationV3JSONRequestBody SelectOrganizationV3JSONBody
+type SelectOrganizationV3JSONRequestBody = SelectOrganizationV3JSONBody
 
 // CreateGatewayJSONRequestBody defines body for CreateGateway for application/json ContentType.
-type CreateGatewayJSONRequestBody CreateGatewayJSONBody
+type CreateGatewayJSONRequestBody = CreateGatewayJSONBody
 
 // ConnectGatewayJSONRequestBody defines body for ConnectGateway for application/json ContentType.
-type ConnectGatewayJSONRequestBody ConnectGatewayJSONBody
+type ConnectGatewayJSONRequestBody = ConnectGatewayJSONBody
 
 // LoginGatewayJSONRequestBody defines body for LoginGateway for application/json ContentType.
-type LoginGatewayJSONRequestBody LoginGatewayJSONBody
+type LoginGatewayJSONRequestBody = LoginGatewayJSONBody
 
 // UpdateGatewayJSONRequestBody defines body for UpdateGateway for application/json ContentType.
-type UpdateGatewayJSONRequestBody UpdateGatewayJSONBody
+type UpdateGatewayJSONRequestBody = UpdateGatewayJSONBody
 
 // CompleteAccountSignupV3JSONRequestBody defines body for CompleteAccountSignupV3 for application/json ContentType.
-type CompleteAccountSignupV3JSONRequestBody CompleteAccountSignupV3JSONBody
+type CompleteAccountSignupV3JSONRequestBody = CompleteAccountSignupV3JSONBody
 
 // BeginEmailSignupV3JSONRequestBody defines body for BeginEmailSignupV3 for application/json ContentType.
-type BeginEmailSignupV3JSONRequestBody BeginEmailSignupV3JSONBody
+type BeginEmailSignupV3JSONRequestBody = BeginEmailSignupV3JSONBody
 
 // VerifyEmailSignupV3JSONRequestBody defines body for VerifyEmailSignupV3 for application/json ContentType.
-type VerifyEmailSignupV3JSONRequestBody VerifyEmailSignupV3JSONBody
+type VerifyEmailSignupV3JSONRequestBody = VerifyEmailSignupV3JSONBody
 
 // DeleteManySecretsV4JSONRequestBody defines body for DeleteManySecretsV4 for application/json ContentType.
-type DeleteManySecretsV4JSONRequestBody DeleteManySecretsV4JSONBody
+type DeleteManySecretsV4JSONRequestBody = DeleteManySecretsV4JSONBody
 
 // UpdateManySecretsV4JSONRequestBody defines body for UpdateManySecretsV4 for application/json ContentType.
-type UpdateManySecretsV4JSONRequestBody UpdateManySecretsV4JSONBody
+type UpdateManySecretsV4JSONRequestBody = UpdateManySecretsV4JSONBody
 
 // CreateManySecretsV4JSONRequestBody defines body for CreateManySecretsV4 for application/json ContentType.
-type CreateManySecretsV4JSONRequestBody CreateManySecretsV4JSONBody
+type CreateManySecretsV4JSONRequestBody = CreateManySecretsV4JSONBody
 
 // DuplicateSecretV4JSONRequestBody defines body for DuplicateSecretV4 for application/json ContentType.
-type DuplicateSecretV4JSONRequestBody DuplicateSecretV4JSONBody
+type DuplicateSecretV4JSONRequestBody = DuplicateSecretV4JSONBody
 
 // MoveSecretsV4JSONRequestBody defines body for MoveSecretsV4 for application/json ContentType.
-type MoveSecretsV4JSONRequestBody MoveSecretsV4JSONBody
+type MoveSecretsV4JSONRequestBody = MoveSecretsV4JSONBody
 
 // DeleteSecretV4JSONRequestBody defines body for DeleteSecretV4 for application/json ContentType.
-type DeleteSecretV4JSONRequestBody DeleteSecretV4JSONBody
+type DeleteSecretV4JSONRequestBody = DeleteSecretV4JSONBody
 
 // UpdateSecretV4JSONRequestBody defines body for UpdateSecretV4 for application/json ContentType.
-type UpdateSecretV4JSONRequestBody UpdateSecretV4JSONBody
+type UpdateSecretV4JSONRequestBody = UpdateSecretV4JSONBody
 
 // CreateSecretV4JSONRequestBody defines body for CreateSecretV4 for application/json ContentType.
-type CreateSecretV4JSONRequestBody CreateSecretV4JSONBody
+type CreateSecretV4JSONRequestBody = CreateSecretV4JSONBody
 
 // Getter for additional properties for ListPkiSyncCertificates200JSONResponseBody_Certificates_SyncMetadata. Returns the specified
 // element and whether it was found
@@ -95302,12 +96232,188 @@ func (t *CreateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) Merg
 	return err
 }
 
+// AsCreateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2 returns the union data inside the CreateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration as a CreateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2
+func (t CreateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) AsCreateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2() (CreateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2, error) {
+	var body CreateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2 overwrites any union data inside the CreateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration as the provided CreateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2
+func (t *CreateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) FromCreateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2(v CreateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2 performs a merge with any union data inside the CreateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration, using the provided CreateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2
+func (t *CreateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) MergeCreateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2(v CreateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t CreateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
 }
 
 func (t *CreateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 returns the union data inside the DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential as a DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0
+func (t DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) AsDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0() (DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0, error) {
+	var body DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 overwrites any union data inside the DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential as the provided DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0
+func (t *DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) FromDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0(v DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 performs a merge with any union data inside the DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential, using the provided DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0
+func (t *DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) MergeDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0(v DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 returns the union data inside the DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential as a DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1
+func (t DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) AsDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1() (DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1, error) {
+	var body DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 overwrites any union data inside the DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential as the provided DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1
+func (t *DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) FromDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1(v DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 performs a merge with any union data inside the DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential, using the provided DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1
+func (t *DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) MergeDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1(v DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0 returns the union data inside the DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration as a DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0
+func (t DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) AsDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0() (DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0, error) {
+	var body DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0 overwrites any union data inside the DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration as the provided DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0
+func (t *DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) FromDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0(v DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0 performs a merge with any union data inside the DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration, using the provided DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0
+func (t *DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) MergeDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0(v DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration1 returns the union data inside the DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration as a DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration1
+func (t DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) AsDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration1() (DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration1, error) {
+	var body DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration1 overwrites any union data inside the DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration as the provided DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration1
+func (t *DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) FromDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration1(v DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration1 performs a merge with any union data inside the DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration, using the provided DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration1
+func (t *DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) MergeDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration1(v DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2 returns the union data inside the DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration as a DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2
+func (t DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) AsDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2() (DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2, error) {
+	var body DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2 overwrites any union data inside the DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration as the provided DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2
+func (t *DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) FromDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2(v DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2 performs a merge with any union data inside the DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration, using the provided DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2
+func (t *DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) MergeDeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2(v DeleteAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
@@ -95416,6 +96522,32 @@ func (t *GetAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) FromGet
 
 // MergeGetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration1 performs a merge with any union data inside the GetAwsExternalKms200JSONResponseBody_ExternalKms_Configuration, using the provided GetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration1
 func (t *GetAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) MergeGetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration1(v GetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2 returns the union data inside the GetAwsExternalKms200JSONResponseBody_ExternalKms_Configuration as a GetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2
+func (t GetAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) AsGetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2() (GetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2, error) {
+	var body GetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2 overwrites any union data inside the GetAwsExternalKms200JSONResponseBody_ExternalKms_Configuration as the provided GetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2
+func (t *GetAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) FromGetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2(v GetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2 performs a merge with any union data inside the GetAwsExternalKms200JSONResponseBody_ExternalKms_Configuration, using the provided GetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2
+func (t *GetAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) MergeGetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2(v GetAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -95612,12 +96744,850 @@ func (t *UpdateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) Merg
 	return err
 }
 
+// AsUpdateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2 returns the union data inside the UpdateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration as a UpdateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2
+func (t UpdateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) AsUpdateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2() (UpdateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2, error) {
+	var body UpdateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2 overwrites any union data inside the UpdateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration as the provided UpdateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2
+func (t *UpdateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) FromUpdateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2(v UpdateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2 performs a merge with any union data inside the UpdateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration, using the provided UpdateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2
+func (t *UpdateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) MergeUpdateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2(v UpdateAwsExternalKms200JSONResponseBodyExternalKmsConfiguration2) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t UpdateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
 }
 
 func (t *UpdateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 returns the union data inside the CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential as a CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0
+func (t CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) AsCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0() (CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0, error) {
+	var body CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 overwrites any union data inside the CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential as the provided CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0
+func (t *CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) FromCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0(v CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 performs a merge with any union data inside the CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential, using the provided CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0
+func (t *CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) MergeCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0(v CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 returns the union data inside the CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential as a CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1
+func (t CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) AsCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1() (CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1, error) {
+	var body CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 overwrites any union data inside the CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential as the provided CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1
+func (t *CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) FromCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1(v CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 performs a merge with any union data inside the CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential, using the provided CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1
+func (t *CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) MergeCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1(v CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0 returns the union data inside the CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration as a CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0
+func (t CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) AsCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0() (CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0, error) {
+	var body CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0 overwrites any union data inside the CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration as the provided CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0
+func (t *CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) FromCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0(v CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0 performs a merge with any union data inside the CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration, using the provided CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0
+func (t *CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) MergeCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0(v CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1 returns the union data inside the CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration as a CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1
+func (t CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) AsCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1() (CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1, error) {
+	var body CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1 overwrites any union data inside the CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration as the provided CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1
+func (t *CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) FromCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1(v CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1 performs a merge with any union data inside the CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration, using the provided CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1
+func (t *CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) MergeCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1(v CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2 returns the union data inside the CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration as a CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2
+func (t CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) AsCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2() (CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2, error) {
+	var body CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2 overwrites any union data inside the CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration as the provided CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2
+func (t *CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) FromCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2(v CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2 performs a merge with any union data inside the CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration, using the provided CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2
+func (t *CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) MergeCreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2(v CreateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 returns the union data inside the DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential as a DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0
+func (t DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) AsDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0() (DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0, error) {
+	var body DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 overwrites any union data inside the DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential as the provided DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0
+func (t *DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) FromDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0(v DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 performs a merge with any union data inside the DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential, using the provided DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0
+func (t *DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) MergeDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0(v DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 returns the union data inside the DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential as a DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1
+func (t DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) AsDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1() (DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1, error) {
+	var body DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 overwrites any union data inside the DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential as the provided DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1
+func (t *DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) FromDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1(v DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 performs a merge with any union data inside the DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential, using the provided DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1
+func (t *DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) MergeDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1(v DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0 returns the union data inside the DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration as a DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0
+func (t DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) AsDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0() (DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0, error) {
+	var body DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0 overwrites any union data inside the DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration as the provided DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0
+func (t *DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) FromDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0(v DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0 performs a merge with any union data inside the DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration, using the provided DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0
+func (t *DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) MergeDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0(v DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1 returns the union data inside the DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration as a DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1
+func (t DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) AsDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1() (DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1, error) {
+	var body DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1 overwrites any union data inside the DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration as the provided DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1
+func (t *DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) FromDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1(v DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1 performs a merge with any union data inside the DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration, using the provided DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1
+func (t *DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) MergeDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1(v DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2 returns the union data inside the DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration as a DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2
+func (t DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) AsDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2() (DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2, error) {
+	var body DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2 overwrites any union data inside the DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration as the provided DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2
+func (t *DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) FromDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2(v DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2 performs a merge with any union data inside the DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration, using the provided DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2
+func (t *DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) MergeDeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2(v DeleteAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 returns the union data inside the GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential as a GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0
+func (t GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) AsGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0() (GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0, error) {
+	var body GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 overwrites any union data inside the GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential as the provided GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0
+func (t *GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) FromGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0(v GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 performs a merge with any union data inside the GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential, using the provided GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0
+func (t *GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) MergeGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0(v GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 returns the union data inside the GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential as a GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1
+func (t GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) AsGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1() (GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1, error) {
+	var body GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 overwrites any union data inside the GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential as the provided GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1
+func (t *GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) FromGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1(v GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 performs a merge with any union data inside the GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential, using the provided GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1
+func (t *GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) MergeGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1(v GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0 returns the union data inside the GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration as a GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0
+func (t GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) AsGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0() (GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0, error) {
+	var body GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0 overwrites any union data inside the GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration as the provided GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0
+func (t *GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) FromGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0(v GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0 performs a merge with any union data inside the GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration, using the provided GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0
+func (t *GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) MergeGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0(v GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1 returns the union data inside the GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration as a GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1
+func (t GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) AsGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1() (GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1, error) {
+	var body GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1 overwrites any union data inside the GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration as the provided GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1
+func (t *GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) FromGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1(v GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1 performs a merge with any union data inside the GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration, using the provided GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1
+func (t *GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) MergeGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1(v GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2 returns the union data inside the GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration as a GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2
+func (t GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) AsGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2() (GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2, error) {
+	var body GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2 overwrites any union data inside the GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration as the provided GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2
+func (t *GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) FromGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2(v GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2 performs a merge with any union data inside the GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration, using the provided GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2
+func (t *GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) MergeGetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2(v GetAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 returns the union data inside the UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential as a UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0
+func (t UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) AsUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0() (UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0, error) {
+	var body UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 overwrites any union data inside the UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential as the provided UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0
+func (t *UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) FromUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0(v UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0 performs a merge with any union data inside the UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential, using the provided UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0
+func (t *UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) MergeUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0(v UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 returns the union data inside the UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential as a UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1
+func (t UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) AsUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1() (UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1, error) {
+	var body UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 overwrites any union data inside the UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential as the provided UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1
+func (t *UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) FromUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1(v UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1 performs a merge with any union data inside the UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential, using the provided UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1
+func (t *UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) MergeUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1(v UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0Credential1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration_0_Credential) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0 returns the union data inside the UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration as a UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0
+func (t UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) AsUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0() (UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0, error) {
+	var body UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0 overwrites any union data inside the UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration as the provided UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0
+func (t *UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) FromUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0(v UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0 performs a merge with any union data inside the UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration, using the provided UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0
+func (t *UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) MergeUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0(v UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1 returns the union data inside the UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration as a UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1
+func (t UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) AsUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1() (UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1, error) {
+	var body UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1 overwrites any union data inside the UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration as the provided UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1
+func (t *UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) FromUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1(v UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1 performs a merge with any union data inside the UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration, using the provided UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1
+func (t *UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) MergeUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1(v UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2 returns the union data inside the UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration as a UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2
+func (t UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) AsUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2() (UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2, error) {
+	var body UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2 overwrites any union data inside the UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration as the provided UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2
+func (t *UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) FromUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2(v UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2 performs a merge with any union data inside the UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration, using the provided UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2
+func (t *UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) MergeUpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2(v UpdateAzureExternalKms200JSONResponseBodyExternalKmsConfiguration2) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential0 returns the union data inside the GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput_0_Credential as a GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential0
+func (t GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput_0_Credential) AsGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential0() (GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential0, error) {
+	var body GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential0 overwrites any union data inside the GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput_0_Credential as the provided GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential0
+func (t *GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput_0_Credential) FromGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential0(v GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential0 performs a merge with any union data inside the GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput_0_Credential, using the provided GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential0
+func (t *GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput_0_Credential) MergeGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential0(v GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential1 returns the union data inside the GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput_0_Credential as a GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential1
+func (t GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput_0_Credential) AsGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential1() (GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential1, error) {
+	var body GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential1 overwrites any union data inside the GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput_0_Credential as the provided GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential1
+func (t *GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput_0_Credential) FromGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential1(v GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential1 performs a merge with any union data inside the GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput_0_Credential, using the provided GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential1
+func (t *GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput_0_Credential) MergeGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential1(v GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0Credential1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput_0_Credential) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput_0_Credential) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0 returns the union data inside the GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput as a GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0
+func (t GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput) AsGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0() (GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0, error) {
+	var body GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0 overwrites any union data inside the GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput as the provided GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0
+func (t *GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput) FromGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0(v GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0 performs a merge with any union data inside the GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput, using the provided GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0
+func (t *GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput) MergeGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0(v GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput1 returns the union data inside the GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput as a GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput1
+func (t GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput) AsGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput1() (GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput1, error) {
+	var body GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput1 overwrites any union data inside the GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput as the provided GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput1
+func (t *GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput) FromGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput1(v GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput1 performs a merge with any union data inside the GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput, using the provided GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput1
+func (t *GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput) MergeGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput1(v GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput2 returns the union data inside the GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput as a GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput2
+func (t GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput) AsGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput2() (GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput2, error) {
+	var body GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput2
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput2 overwrites any union data inside the GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput as the provided GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput2
+func (t *GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput) FromGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput2(v GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput2) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput2 performs a merge with any union data inside the GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput, using the provided GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput2
+func (t *GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput) MergeGetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput2(v GetExternalKmsById200JSONResponseBodyExternalKmsExternalProviderInput2) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsCreateHoneyTokenJSONBody0 returns the union data inside the CreateHoneyTokenJSONBody as a CreateHoneyTokenJSONBody0
+func (t CreateHoneyTokenJSONBody) AsCreateHoneyTokenJSONBody0() (CreateHoneyTokenJSONBody0, error) {
+	var body CreateHoneyTokenJSONBody0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateHoneyTokenJSONBody0 overwrites any union data inside the CreateHoneyTokenJSONBody as the provided CreateHoneyTokenJSONBody0
+func (t *CreateHoneyTokenJSONBody) FromCreateHoneyTokenJSONBody0(v CreateHoneyTokenJSONBody0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateHoneyTokenJSONBody0 performs a merge with any union data inside the CreateHoneyTokenJSONBody, using the provided CreateHoneyTokenJSONBody0
+func (t *CreateHoneyTokenJSONBody) MergeCreateHoneyTokenJSONBody0(v CreateHoneyTokenJSONBody0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateHoneyTokenJSONBody1 returns the union data inside the CreateHoneyTokenJSONBody as a CreateHoneyTokenJSONBody1
+func (t CreateHoneyTokenJSONBody) AsCreateHoneyTokenJSONBody1() (CreateHoneyTokenJSONBody1, error) {
+	var body CreateHoneyTokenJSONBody1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateHoneyTokenJSONBody1 overwrites any union data inside the CreateHoneyTokenJSONBody as the provided CreateHoneyTokenJSONBody1
+func (t *CreateHoneyTokenJSONBody) FromCreateHoneyTokenJSONBody1(v CreateHoneyTokenJSONBody1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateHoneyTokenJSONBody1 performs a merge with any union data inside the CreateHoneyTokenJSONBody, using the provided CreateHoneyTokenJSONBody1
+func (t *CreateHoneyTokenJSONBody) MergeCreateHoneyTokenJSONBody1(v CreateHoneyTokenJSONBody1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateHoneyTokenJSONBody) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreateHoneyTokenJSONBody) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
@@ -103112,6 +105082,68 @@ func (t *CreateProjectMachineIdentityJSONBody_Roles_Item) UnmarshalJSON(b []byte
 	return err
 }
 
+// AsUpdateProjectKmsKeyJSONBodyKms0 returns the union data inside the UpdateProjectKmsKeyJSONBody_Kms as a UpdateProjectKmsKeyJSONBodyKms0
+func (t UpdateProjectKmsKeyJSONBody_Kms) AsUpdateProjectKmsKeyJSONBodyKms0() (UpdateProjectKmsKeyJSONBodyKms0, error) {
+	var body UpdateProjectKmsKeyJSONBodyKms0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateProjectKmsKeyJSONBodyKms0 overwrites any union data inside the UpdateProjectKmsKeyJSONBody_Kms as the provided UpdateProjectKmsKeyJSONBodyKms0
+func (t *UpdateProjectKmsKeyJSONBody_Kms) FromUpdateProjectKmsKeyJSONBodyKms0(v UpdateProjectKmsKeyJSONBodyKms0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateProjectKmsKeyJSONBodyKms0 performs a merge with any union data inside the UpdateProjectKmsKeyJSONBody_Kms, using the provided UpdateProjectKmsKeyJSONBodyKms0
+func (t *UpdateProjectKmsKeyJSONBody_Kms) MergeUpdateProjectKmsKeyJSONBodyKms0(v UpdateProjectKmsKeyJSONBodyKms0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsUpdateProjectKmsKeyJSONBodyKms1 returns the union data inside the UpdateProjectKmsKeyJSONBody_Kms as a UpdateProjectKmsKeyJSONBodyKms1
+func (t UpdateProjectKmsKeyJSONBody_Kms) AsUpdateProjectKmsKeyJSONBodyKms1() (UpdateProjectKmsKeyJSONBodyKms1, error) {
+	var body UpdateProjectKmsKeyJSONBodyKms1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateProjectKmsKeyJSONBodyKms1 overwrites any union data inside the UpdateProjectKmsKeyJSONBody_Kms as the provided UpdateProjectKmsKeyJSONBodyKms1
+func (t *UpdateProjectKmsKeyJSONBody_Kms) FromUpdateProjectKmsKeyJSONBodyKms1(v UpdateProjectKmsKeyJSONBodyKms1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateProjectKmsKeyJSONBodyKms1 performs a merge with any union data inside the UpdateProjectKmsKeyJSONBody_Kms, using the provided UpdateProjectKmsKeyJSONBodyKms1
+func (t *UpdateProjectKmsKeyJSONBody_Kms) MergeUpdateProjectKmsKeyJSONBodyKms1(v UpdateProjectKmsKeyJSONBodyKms1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t UpdateProjectKmsKeyJSONBody_Kms) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *UpdateProjectKmsKeyJSONBody_Kms) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
 // AsCreateProjectGroupMembershipJSONBodyRoles0 returns the union data inside the CreateProjectGroupMembershipJSONBody_Roles_Item as a CreateProjectGroupMembershipJSONBodyRoles0
 func (t CreateProjectGroupMembershipJSONBody_Roles_Item) AsCreateProjectGroupMembershipJSONBodyRoles0() (CreateProjectGroupMembershipJSONBodyRoles0, error) {
 	var body CreateProjectGroupMembershipJSONBodyRoles0
@@ -107737,6 +109769,234 @@ func (t UpdateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permis
 }
 
 func (t *UpdateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsReceiveSlackCommand200JSONResponseBody0 returns the union data inside the ReceiveSlackCommand200JSONResponseBody as a ReceiveSlackCommand200JSONResponseBody0
+func (t ReceiveSlackCommand200JSONResponseBody) AsReceiveSlackCommand200JSONResponseBody0() (ReceiveSlackCommand200JSONResponseBody0, error) {
+	var body ReceiveSlackCommand200JSONResponseBody0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromReceiveSlackCommand200JSONResponseBody0 overwrites any union data inside the ReceiveSlackCommand200JSONResponseBody as the provided ReceiveSlackCommand200JSONResponseBody0
+func (t *ReceiveSlackCommand200JSONResponseBody) FromReceiveSlackCommand200JSONResponseBody0(v ReceiveSlackCommand200JSONResponseBody0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeReceiveSlackCommand200JSONResponseBody0 performs a merge with any union data inside the ReceiveSlackCommand200JSONResponseBody, using the provided ReceiveSlackCommand200JSONResponseBody0
+func (t *ReceiveSlackCommand200JSONResponseBody) MergeReceiveSlackCommand200JSONResponseBody0(v ReceiveSlackCommand200JSONResponseBody0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsReceiveSlackCommand200JSONResponseBody1 returns the union data inside the ReceiveSlackCommand200JSONResponseBody as a ReceiveSlackCommand200JSONResponseBody1
+func (t ReceiveSlackCommand200JSONResponseBody) AsReceiveSlackCommand200JSONResponseBody1() (ReceiveSlackCommand200JSONResponseBody1, error) {
+	var body ReceiveSlackCommand200JSONResponseBody1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromReceiveSlackCommand200JSONResponseBody1 overwrites any union data inside the ReceiveSlackCommand200JSONResponseBody as the provided ReceiveSlackCommand200JSONResponseBody1
+func (t *ReceiveSlackCommand200JSONResponseBody) FromReceiveSlackCommand200JSONResponseBody1(v ReceiveSlackCommand200JSONResponseBody1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeReceiveSlackCommand200JSONResponseBody1 performs a merge with any union data inside the ReceiveSlackCommand200JSONResponseBody, using the provided ReceiveSlackCommand200JSONResponseBody1
+func (t *ReceiveSlackCommand200JSONResponseBody) MergeReceiveSlackCommand200JSONResponseBody1(v ReceiveSlackCommand200JSONResponseBody1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t ReceiveSlackCommand200JSONResponseBody) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *ReceiveSlackCommand200JSONResponseBody) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsReceiveSlackInteraction200JSONResponseBody0 returns the union data inside the ReceiveSlackInteraction200JSONResponseBody as a ReceiveSlackInteraction200JSONResponseBody0
+func (t ReceiveSlackInteraction200JSONResponseBody) AsReceiveSlackInteraction200JSONResponseBody0() (ReceiveSlackInteraction200JSONResponseBody0, error) {
+	var body ReceiveSlackInteraction200JSONResponseBody0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromReceiveSlackInteraction200JSONResponseBody0 overwrites any union data inside the ReceiveSlackInteraction200JSONResponseBody as the provided ReceiveSlackInteraction200JSONResponseBody0
+func (t *ReceiveSlackInteraction200JSONResponseBody) FromReceiveSlackInteraction200JSONResponseBody0(v ReceiveSlackInteraction200JSONResponseBody0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeReceiveSlackInteraction200JSONResponseBody0 performs a merge with any union data inside the ReceiveSlackInteraction200JSONResponseBody, using the provided ReceiveSlackInteraction200JSONResponseBody0
+func (t *ReceiveSlackInteraction200JSONResponseBody) MergeReceiveSlackInteraction200JSONResponseBody0(v ReceiveSlackInteraction200JSONResponseBody0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsReceiveSlackInteraction200JSONResponseBody1 returns the union data inside the ReceiveSlackInteraction200JSONResponseBody as a ReceiveSlackInteraction200JSONResponseBody1
+func (t ReceiveSlackInteraction200JSONResponseBody) AsReceiveSlackInteraction200JSONResponseBody1() (ReceiveSlackInteraction200JSONResponseBody1, error) {
+	var body ReceiveSlackInteraction200JSONResponseBody1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromReceiveSlackInteraction200JSONResponseBody1 overwrites any union data inside the ReceiveSlackInteraction200JSONResponseBody as the provided ReceiveSlackInteraction200JSONResponseBody1
+func (t *ReceiveSlackInteraction200JSONResponseBody) FromReceiveSlackInteraction200JSONResponseBody1(v ReceiveSlackInteraction200JSONResponseBody1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeReceiveSlackInteraction200JSONResponseBody1 performs a merge with any union data inside the ReceiveSlackInteraction200JSONResponseBody, using the provided ReceiveSlackInteraction200JSONResponseBody1
+func (t *ReceiveSlackInteraction200JSONResponseBody) MergeReceiveSlackInteraction200JSONResponseBody1(v ReceiveSlackInteraction200JSONResponseBody1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsReceiveSlackInteraction200JSONResponseBody2 returns the union data inside the ReceiveSlackInteraction200JSONResponseBody as a ReceiveSlackInteraction200JSONResponseBody2
+func (t ReceiveSlackInteraction200JSONResponseBody) AsReceiveSlackInteraction200JSONResponseBody2() (ReceiveSlackInteraction200JSONResponseBody2, error) {
+	var body ReceiveSlackInteraction200JSONResponseBody2
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromReceiveSlackInteraction200JSONResponseBody2 overwrites any union data inside the ReceiveSlackInteraction200JSONResponseBody as the provided ReceiveSlackInteraction200JSONResponseBody2
+func (t *ReceiveSlackInteraction200JSONResponseBody) FromReceiveSlackInteraction200JSONResponseBody2(v ReceiveSlackInteraction200JSONResponseBody2) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeReceiveSlackInteraction200JSONResponseBody2 performs a merge with any union data inside the ReceiveSlackInteraction200JSONResponseBody, using the provided ReceiveSlackInteraction200JSONResponseBody2
+func (t *ReceiveSlackInteraction200JSONResponseBody) MergeReceiveSlackInteraction200JSONResponseBody2(v ReceiveSlackInteraction200JSONResponseBody2) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsReceiveSlackInteraction200JSONResponseBody3 returns the union data inside the ReceiveSlackInteraction200JSONResponseBody as a ReceiveSlackInteraction200JSONResponseBody3
+func (t ReceiveSlackInteraction200JSONResponseBody) AsReceiveSlackInteraction200JSONResponseBody3() (ReceiveSlackInteraction200JSONResponseBody3, error) {
+	var body ReceiveSlackInteraction200JSONResponseBody3
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromReceiveSlackInteraction200JSONResponseBody3 overwrites any union data inside the ReceiveSlackInteraction200JSONResponseBody as the provided ReceiveSlackInteraction200JSONResponseBody3
+func (t *ReceiveSlackInteraction200JSONResponseBody) FromReceiveSlackInteraction200JSONResponseBody3(v ReceiveSlackInteraction200JSONResponseBody3) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeReceiveSlackInteraction200JSONResponseBody3 performs a merge with any union data inside the ReceiveSlackInteraction200JSONResponseBody, using the provided ReceiveSlackInteraction200JSONResponseBody3
+func (t *ReceiveSlackInteraction200JSONResponseBody) MergeReceiveSlackInteraction200JSONResponseBody3(v ReceiveSlackInteraction200JSONResponseBody3) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsReceiveSlackInteraction200JSONResponseBody4 returns the union data inside the ReceiveSlackInteraction200JSONResponseBody as a ReceiveSlackInteraction200JSONResponseBody4
+func (t ReceiveSlackInteraction200JSONResponseBody) AsReceiveSlackInteraction200JSONResponseBody4() (ReceiveSlackInteraction200JSONResponseBody4, error) {
+	var body ReceiveSlackInteraction200JSONResponseBody4
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromReceiveSlackInteraction200JSONResponseBody4 overwrites any union data inside the ReceiveSlackInteraction200JSONResponseBody as the provided ReceiveSlackInteraction200JSONResponseBody4
+func (t *ReceiveSlackInteraction200JSONResponseBody) FromReceiveSlackInteraction200JSONResponseBody4(v ReceiveSlackInteraction200JSONResponseBody4) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeReceiveSlackInteraction200JSONResponseBody4 performs a merge with any union data inside the ReceiveSlackInteraction200JSONResponseBody, using the provided ReceiveSlackInteraction200JSONResponseBody4
+func (t *ReceiveSlackInteraction200JSONResponseBody) MergeReceiveSlackInteraction200JSONResponseBody4(v ReceiveSlackInteraction200JSONResponseBody4) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsReceiveSlackInteraction200JSONResponseBody5 returns the union data inside the ReceiveSlackInteraction200JSONResponseBody as a ReceiveSlackInteraction200JSONResponseBody5
+func (t ReceiveSlackInteraction200JSONResponseBody) AsReceiveSlackInteraction200JSONResponseBody5() (ReceiveSlackInteraction200JSONResponseBody5, error) {
+	var body ReceiveSlackInteraction200JSONResponseBody5
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromReceiveSlackInteraction200JSONResponseBody5 overwrites any union data inside the ReceiveSlackInteraction200JSONResponseBody as the provided ReceiveSlackInteraction200JSONResponseBody5
+func (t *ReceiveSlackInteraction200JSONResponseBody) FromReceiveSlackInteraction200JSONResponseBody5(v ReceiveSlackInteraction200JSONResponseBody5) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeReceiveSlackInteraction200JSONResponseBody5 performs a merge with any union data inside the ReceiveSlackInteraction200JSONResponseBody, using the provided ReceiveSlackInteraction200JSONResponseBody5
+func (t *ReceiveSlackInteraction200JSONResponseBody) MergeReceiveSlackInteraction200JSONResponseBody5(v ReceiveSlackInteraction200JSONResponseBody5) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t ReceiveSlackInteraction200JSONResponseBody) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *ReceiveSlackInteraction200JSONResponseBody) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
@@ -119865,6 +122125,7 @@ func (c *ClientWithResponses) ListCertificateAuthoritiesV1GeneralWithResponse(ct
 	req := c.newRequest(http.MethodGet, "/api/v1/cert-manager/ca")
 	if params != nil {
 		req.queryParam("projectId", params.ProjectId)
+		req.queryParam("editableOnly", params.EditableOnly)
 	}
 	res := new(ListCertificateAuthoritiesV1GeneralResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
@@ -122180,6 +124441,7 @@ func (c *ClientWithResponses) ListCertificatePoliciesWithResponse(ctx context.Co
 		req.queryParam("limit", params.Limit)
 		req.queryParam("search", params.Search)
 		req.queryParam("projectId", params.ProjectId)
+		req.queryParam("editableOnly", params.EditableOnly)
 	}
 	res := new(ListCertificatePoliciesResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
@@ -123528,7 +125790,7 @@ type GetCertificateResponse struct {
 			// DeletedByActorType Who deleted this certificate: 'user' or 'identity', or 'platform' when Infisical's expired certificate cleanup deleted it.
 			DeletedByActorType *GetCertificate200JSONResponseBodyCertificateDeletedByActorType `json:"deletedByActorType,omitempty"`
 
-			// DeletedVia How the deletion reached Infisical: the client that sent the request ('ui', 'api', 'terraform', 'cli', 'sdk', 'kubernetes-operator'), 'approval-request' when a deletion approval request was approved, or 'expired-certificate-cleanup'. The client is read from the request's User-Agent header. Null for certificates deleted before this was recorded.
+			// DeletedVia How the deletion reached Infisical: the client that sent the request ('ui', 'api', 'terraform', 'cli', 'sdk', 'kubernetes-operator', 'mcp'), 'approval-request' when a deletion approval request was approved, or 'expired-certificate-cleanup'. The client is read from the request's User-Agent header, except 'mcp', which marks a change made through the MCP server. Null for certificates deleted before this was recorded.
 			DeletedVia        *GetCertificate200JSONResponseBodyCertificateDeletedVia `json:"deletedVia,omitempty"`
 			DiscoveryMetadata interface{}                                             `json:"discoveryMetadata,omitempty"`
 
@@ -123592,7 +125854,7 @@ type GetCertificateResponse struct {
 			RenewedByCertificateId   *openapi_types.UUID                                             `json:"renewedByCertificateId,omitempty"`
 			RenewedFromCertificateId *openapi_types.UUID                                             `json:"renewedFromCertificateId,omitempty"`
 
-			// RenewedVia How the renewal reached Infisical: the client that sent the request ('ui', 'api', 'terraform', 'cli', 'sdk', 'kubernetes-operator'), 'approval-request' when a renewal approval request was approved, 'auto-renewal', or the enrollment protocol whose client renewed it ('est', 'scep', 'microsoft-autoenrollment'). Null when this certificate hasn't been renewed or was renewed before this was recorded.
+			// RenewedVia How the renewal reached Infisical: the client that sent the request ('ui', 'api', 'terraform', 'cli', 'sdk', 'kubernetes-operator', 'mcp'), 'approval-request' when a renewal approval request was approved, 'auto-renewal', or the enrollment protocol whose client renewed it ('est', 'scep', 'microsoft-autoenrollment'). Null when this certificate hasn't been renewed or was renewed before this was recorded.
 			RenewedVia       *GetCertificate200JSONResponseBodyCertificateRenewedVia `json:"renewedVia,omitempty"`
 			RevocationReason *float32                                                `json:"revocationReason,omitempty"`
 			RevokedAt        *time.Time                                              `json:"revokedAt,omitempty"`
@@ -123606,7 +125868,7 @@ type GetCertificateResponse struct {
 			// RevokedByActorType Who revoked this certificate: 'user' or 'identity', or 'platform' when Infisical revoked it on behalf of another system (see revokedVia). Null when the certificate isn't revoked or was revoked before this was recorded.
 			RevokedByActorType *GetCertificate200JSONResponseBodyCertificateRevokedByActorType `json:"revokedByActorType,omitempty"`
 
-			// RevokedVia How the revocation reached Infisical: the client that sent the request ('ui', 'api', 'terraform', 'cli', 'sdk', 'kubernetes-operator'), 'approval-request' when a revocation approval request was approved, 'microsoft-intune' for a revocation Intune asked for, 'certificate-authority' when the certificate authority had revoked it outside Infisical, or 'code-signing-cleanup' for a certificate issued for a code signing signer that never took it. The client is read from the request's User-Agent header. Null when the certificate isn't revoked or was revoked before this was recorded.
+			// RevokedVia How the revocation reached Infisical: the client that sent the request ('ui', 'api', 'terraform', 'cli', 'sdk', 'kubernetes-operator', 'mcp'), 'approval-request' when a revocation approval request was approved, 'microsoft-intune' for a revocation Intune asked for, 'certificate-authority' when the certificate authority had revoked it outside Infisical, or 'code-signing-cleanup' for a certificate issued for a code signing signer that never took it. The client is read from the request's User-Agent header, except 'mcp', which marks a change made through the MCP server. Null when the certificate isn't revoked or was revoked before this was recorded.
 			RevokedVia         *GetCertificate200JSONResponseBodyCertificateRevokedVia `json:"revokedVia,omitempty"`
 			SerialNumber       string                                                  `json:"serialNumber"`
 			SignatureAlgorithm *string                                                 `json:"signatureAlgorithm,omitempty"`
@@ -128082,8 +130344,14 @@ type ListProjectSecretsDetailsResponse struct {
 		} `json:"folders,omitempty"`
 		HoneyTokens *[]struct {
 			Config struct {
-				// ManagedBy Who manages the AWS account that holds the decoy credentials. `instance` uses the AWS account set up for this Infisical instance (Infisical's own account on Infisical Cloud) and needs no organization setup. `organization` uses the AWS account your organization connected in Organization Settings. Defaults to `organization` when creating.
+				// ConnectionId The ID of the organization-level app connection the honey token's credential is created through. Required for OpenAI honey tokens, which are revoked through the same connection.
+				ConnectionId *openapi_types.UUID `json:"connectionId,omitempty"`
+
+				// ManagedBy Who manages the account that holds the decoy credentials. `instance` uses the AWS account set up for this Infisical instance (Infisical's own account on Infisical Cloud) and needs no organization setup; only AWS honey tokens support it. `organization` uses the account your organization connected in Organization Settings. Defaults to `organization` when creating.
 				ManagedBy ListProjectSecretsDetails200JSONResponseBodyHoneyTokensConfigManagedBy `json:"managedBy"`
+
+				// OpenaiProjectId The ID of the OpenAI project that holds the decoy key. For OpenAI honey tokens, set this or newOpenAIProjectName. It must be a project another honey token of your organization already uses with the same connection, since a decoy key can read everything in its project. Infisical sets every rate limit in it to 0 so a decoy key cannot run models, and refuses a project that holds API keys honey tokens did not create.
+				OpenaiProjectId *string `json:"openaiProjectId,omitempty"`
 			} `json:"config"`
 			CreatedAt   time.Time `json:"createdAt"`
 			Description *string   `json:"description,omitempty"`
@@ -128097,6 +130365,7 @@ type ListProjectSecretsDetailsResponse struct {
 			} `json:"folder"`
 			FolderId       openapi_types.UUID `json:"folderId"`
 			Id             openapi_types.UUID `json:"id"`
+			LastCheckError *string            `json:"lastCheckError,omitempty"`
 			Name           string             `json:"name"`
 			ProjectId      string             `json:"projectId"`
 			SecretsMapping interface{}        `json:"secretsMapping,omitempty"`
@@ -128926,6 +131195,46 @@ func (c *ClientWithResponses) CreateAwsExternalKmsWithBodyWithResponse(ctx conte
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
+// DeleteAwsExternalKmsResponse is the answer to DeleteAwsExternalKms.
+type DeleteAwsExternalKmsResponse struct {
+	Response
+	JSON200 *struct {
+		CreatedAt   time.Time `json:"createdAt"`
+		Description *string   `json:"description,omitempty"`
+		ExternalKms struct {
+			Configuration   DeleteAwsExternalKms200JSONResponseBody_ExternalKms_Configuration `json:"configuration"`
+			CredentialsHash *string                                                           `json:"credentialsHash,omitempty"`
+
+			// HasLegacyExternalId Whether the AWS assume-role external ID was saved before external IDs had to be the organization ID, and is not the organization ID. It keeps working until the credential is changed.
+			HasLegacyExternalId *bool              `json:"hasLegacyExternalId,omitempty"`
+			Id                  openapi_types.UUID `json:"id"`
+			Provider            string             `json:"provider"`
+			Status              *string            `json:"status,omitempty"`
+			StatusDetails       *string            `json:"statusDetails,omitempty"`
+		} `json:"externalKms"`
+		HasDeleteProtection  *bool              `json:"hasDeleteProtection,omitempty"`
+		Id                   openapi_types.UUID `json:"id"`
+		IsDisabled           *bool              `json:"isDisabled,omitempty"`
+		IsExportable         *bool              `json:"isExportable,omitempty"`
+		IsPublicKeyPublished *bool              `json:"isPublicKeyPublished,omitempty"`
+		IsReserved           *bool              `json:"isReserved,omitempty"`
+		KeyUsage             *string            `json:"keyUsage,omitempty"`
+		KmipMetadata         interface{}        `json:"kmipMetadata,omitempty"`
+		Name                 string             `json:"name"`
+		OrgId                openapi_types.UUID `json:"orgId"`
+		ProjectId            *string            `json:"projectId,omitempty"`
+		UpdatedAt            time.Time          `json:"updatedAt"`
+	}
+}
+
+// DeleteAwsExternalKmsWithResponse calls DELETE /api/v1/external-kms/aws/{id}.
+func (c *ClientWithResponses) DeleteAwsExternalKmsWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*DeleteAwsExternalKmsResponse, error) {
+	req := c.newRequest(http.MethodDelete, "/api/v1/external-kms/aws/{id}")
+	req.pathParam("id", id)
+	res := new(DeleteAwsExternalKmsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
 // GetAwsExternalKmsResponse is the answer to GetAwsExternalKms.
 type GetAwsExternalKmsResponse struct {
 	Response
@@ -129009,6 +131318,215 @@ func (c *ClientWithResponses) UpdateAwsExternalKmsWithBodyWithResponse(ctx conte
 	req.pathParam("id", id)
 	req.setBody(contentType, body)
 	res := new(UpdateAwsExternalKmsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// CreateAzureExternalKmsResponse is the answer to CreateAzureExternalKms.
+type CreateAzureExternalKmsResponse struct {
+	Response
+	JSON200 *struct {
+		CreatedAt   time.Time `json:"createdAt"`
+		Description *string   `json:"description,omitempty"`
+		ExternalKms struct {
+			Configuration   CreateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration `json:"configuration"`
+			CredentialsHash *string                                                             `json:"credentialsHash,omitempty"`
+
+			// HasLegacyExternalId Whether the AWS assume-role external ID was saved before external IDs had to be the organization ID, and is not the organization ID. It keeps working until the credential is changed.
+			HasLegacyExternalId *bool              `json:"hasLegacyExternalId,omitempty"`
+			Id                  openapi_types.UUID `json:"id"`
+			Provider            string             `json:"provider"`
+			Status              *string            `json:"status,omitempty"`
+			StatusDetails       *string            `json:"statusDetails,omitempty"`
+		} `json:"externalKms"`
+		HasDeleteProtection  *bool              `json:"hasDeleteProtection,omitempty"`
+		Id                   openapi_types.UUID `json:"id"`
+		IsDisabled           *bool              `json:"isDisabled,omitempty"`
+		IsExportable         *bool              `json:"isExportable,omitempty"`
+		IsPublicKeyPublished *bool              `json:"isPublicKeyPublished,omitempty"`
+		IsReserved           *bool              `json:"isReserved,omitempty"`
+		KeyUsage             *string            `json:"keyUsage,omitempty"`
+		KmipMetadata         interface{}        `json:"kmipMetadata,omitempty"`
+		Name                 string             `json:"name"`
+		OrgId                openapi_types.UUID `json:"orgId"`
+		ProjectId            *string            `json:"projectId,omitempty"`
+		UpdatedAt            time.Time          `json:"updatedAt"`
+	}
+}
+
+// CreateAzureExternalKmsWithResponse calls POST /api/v1/external-kms/azure with a typed body.
+func (c *ClientWithResponses) CreateAzureExternalKmsWithResponse(ctx context.Context, body CreateAzureExternalKmsJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAzureExternalKmsResponse, error) {
+	return c.CreateAzureExternalKmsWithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
+}
+
+// CreateAzureExternalKmsWithBodyWithResponse calls POST /api/v1/external-kms/azure.
+func (c *ClientWithResponses) CreateAzureExternalKmsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAzureExternalKmsResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/external-kms/azure")
+	req.setBody(contentType, body)
+	res := new(CreateAzureExternalKmsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// DeleteAzureExternalKmsResponse is the answer to DeleteAzureExternalKms.
+type DeleteAzureExternalKmsResponse struct {
+	Response
+	JSON200 *struct {
+		CreatedAt   time.Time `json:"createdAt"`
+		Description *string   `json:"description,omitempty"`
+		ExternalKms struct {
+			Configuration   DeleteAzureExternalKms200JSONResponseBody_ExternalKms_Configuration `json:"configuration"`
+			CredentialsHash *string                                                             `json:"credentialsHash,omitempty"`
+
+			// HasLegacyExternalId Whether the AWS assume-role external ID was saved before external IDs had to be the organization ID, and is not the organization ID. It keeps working until the credential is changed.
+			HasLegacyExternalId *bool              `json:"hasLegacyExternalId,omitempty"`
+			Id                  openapi_types.UUID `json:"id"`
+			Provider            string             `json:"provider"`
+			Status              *string            `json:"status,omitempty"`
+			StatusDetails       *string            `json:"statusDetails,omitempty"`
+		} `json:"externalKms"`
+		HasDeleteProtection  *bool              `json:"hasDeleteProtection,omitempty"`
+		Id                   openapi_types.UUID `json:"id"`
+		IsDisabled           *bool              `json:"isDisabled,omitempty"`
+		IsExportable         *bool              `json:"isExportable,omitempty"`
+		IsPublicKeyPublished *bool              `json:"isPublicKeyPublished,omitempty"`
+		IsReserved           *bool              `json:"isReserved,omitempty"`
+		KeyUsage             *string            `json:"keyUsage,omitempty"`
+		KmipMetadata         interface{}        `json:"kmipMetadata,omitempty"`
+		Name                 string             `json:"name"`
+		OrgId                openapi_types.UUID `json:"orgId"`
+		ProjectId            *string            `json:"projectId,omitempty"`
+		UpdatedAt            time.Time          `json:"updatedAt"`
+	}
+}
+
+// DeleteAzureExternalKmsWithResponse calls DELETE /api/v1/external-kms/azure/{id}.
+func (c *ClientWithResponses) DeleteAzureExternalKmsWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*DeleteAzureExternalKmsResponse, error) {
+	req := c.newRequest(http.MethodDelete, "/api/v1/external-kms/azure/{id}")
+	req.pathParam("id", id)
+	res := new(DeleteAzureExternalKmsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetAzureExternalKmsResponse is the answer to GetAzureExternalKms.
+type GetAzureExternalKmsResponse struct {
+	Response
+	JSON200 *struct {
+		CreatedAt   time.Time `json:"createdAt"`
+		Description *string   `json:"description,omitempty"`
+		ExternalKms struct {
+			Configuration   GetAzureExternalKms200JSONResponseBody_ExternalKms_Configuration `json:"configuration"`
+			CredentialsHash *string                                                          `json:"credentialsHash,omitempty"`
+
+			// HasLegacyExternalId Whether the AWS assume-role external ID was saved before external IDs had to be the organization ID, and is not the organization ID. It keeps working until the credential is changed.
+			HasLegacyExternalId *bool              `json:"hasLegacyExternalId,omitempty"`
+			Id                  openapi_types.UUID `json:"id"`
+			Provider            string             `json:"provider"`
+			Status              *string            `json:"status,omitempty"`
+			StatusDetails       *string            `json:"statusDetails,omitempty"`
+		} `json:"externalKms"`
+		HasDeleteProtection  *bool              `json:"hasDeleteProtection,omitempty"`
+		Id                   openapi_types.UUID `json:"id"`
+		IsDisabled           *bool              `json:"isDisabled,omitempty"`
+		IsExportable         *bool              `json:"isExportable,omitempty"`
+		IsPublicKeyPublished *bool              `json:"isPublicKeyPublished,omitempty"`
+		IsReserved           *bool              `json:"isReserved,omitempty"`
+		KeyUsage             *string            `json:"keyUsage,omitempty"`
+		KmipMetadata         interface{}        `json:"kmipMetadata,omitempty"`
+		Name                 string             `json:"name"`
+		OrgId                openapi_types.UUID `json:"orgId"`
+		ProjectId            *string            `json:"projectId,omitempty"`
+		UpdatedAt            time.Time          `json:"updatedAt"`
+	}
+}
+
+// GetAzureExternalKmsWithResponse calls GET /api/v1/external-kms/azure/{id}.
+func (c *ClientWithResponses) GetAzureExternalKmsWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetAzureExternalKmsResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/external-kms/azure/{id}")
+	req.pathParam("id", id)
+	res := new(GetAzureExternalKmsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// UpdateAzureExternalKmsResponse is the answer to UpdateAzureExternalKms.
+type UpdateAzureExternalKmsResponse struct {
+	Response
+	JSON200 *struct {
+		CreatedAt   time.Time `json:"createdAt"`
+		Description *string   `json:"description,omitempty"`
+		ExternalKms struct {
+			Configuration   UpdateAzureExternalKms200JSONResponseBody_ExternalKms_Configuration `json:"configuration"`
+			CredentialsHash *string                                                             `json:"credentialsHash,omitempty"`
+
+			// HasLegacyExternalId Whether the AWS assume-role external ID was saved before external IDs had to be the organization ID, and is not the organization ID. It keeps working until the credential is changed.
+			HasLegacyExternalId *bool              `json:"hasLegacyExternalId,omitempty"`
+			Id                  openapi_types.UUID `json:"id"`
+			Provider            string             `json:"provider"`
+			Status              *string            `json:"status,omitempty"`
+			StatusDetails       *string            `json:"statusDetails,omitempty"`
+		} `json:"externalKms"`
+		HasDeleteProtection  *bool              `json:"hasDeleteProtection,omitempty"`
+		Id                   openapi_types.UUID `json:"id"`
+		IsDisabled           *bool              `json:"isDisabled,omitempty"`
+		IsExportable         *bool              `json:"isExportable,omitempty"`
+		IsPublicKeyPublished *bool              `json:"isPublicKeyPublished,omitempty"`
+		IsReserved           *bool              `json:"isReserved,omitempty"`
+		KeyUsage             *string            `json:"keyUsage,omitempty"`
+		KmipMetadata         interface{}        `json:"kmipMetadata,omitempty"`
+		Name                 string             `json:"name"`
+		OrgId                openapi_types.UUID `json:"orgId"`
+		ProjectId            *string            `json:"projectId,omitempty"`
+		UpdatedAt            time.Time          `json:"updatedAt"`
+	}
+}
+
+// UpdateAzureExternalKmsWithResponse calls PATCH /api/v1/external-kms/azure/{id} with a typed body.
+func (c *ClientWithResponses) UpdateAzureExternalKmsWithResponse(ctx context.Context, id string, body UpdateAzureExternalKmsJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateAzureExternalKmsResponse, error) {
+	return c.UpdateAzureExternalKmsWithBodyWithResponse(ctx, id, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UpdateAzureExternalKmsWithBodyWithResponse calls PATCH /api/v1/external-kms/azure/{id}.
+func (c *ClientWithResponses) UpdateAzureExternalKmsWithBodyWithResponse(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateAzureExternalKmsResponse, error) {
+	req := c.newRequest(http.MethodPatch, "/api/v1/external-kms/azure/{id}")
+	req.pathParam("id", id)
+	req.setBody(contentType, body)
+	res := new(UpdateAzureExternalKmsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetExternalKmsByIdResponse is the answer to GetExternalKmsById.
+type GetExternalKmsByIdResponse struct {
+	Response
+	JSON200 *struct {
+		ExternalKms struct {
+			CreatedAt   time.Time `json:"createdAt"`
+			Description *string   `json:"description,omitempty"`
+			External    struct {
+				Id            openapi_types.UUID                                                       `json:"id"`
+				Provider      string                                                                   `json:"provider"`
+				ProviderInput GetExternalKmsById200JSONResponseBody_ExternalKms_External_ProviderInput `json:"providerInput"`
+				Status        *string                                                                  `json:"status,omitempty"`
+				StatusDetails *string                                                                  `json:"statusDetails,omitempty"`
+			} `json:"external"`
+			HasDeleteProtection  *bool              `json:"hasDeleteProtection,omitempty"`
+			Id                   openapi_types.UUID `json:"id"`
+			IsDisabled           *bool              `json:"isDisabled,omitempty"`
+			IsExportable         *bool              `json:"isExportable,omitempty"`
+			IsPublicKeyPublished *bool              `json:"isPublicKeyPublished,omitempty"`
+			IsReserved           *bool              `json:"isReserved,omitempty"`
+			KeyUsage             *string            `json:"keyUsage,omitempty"`
+			KmipMetadata         interface{}        `json:"kmipMetadata,omitempty"`
+			Name                 string             `json:"name"`
+			OrgId                openapi_types.UUID `json:"orgId"`
+			ProjectId            *string            `json:"projectId,omitempty"`
+			UpdatedAt            time.Time          `json:"updatedAt"`
+		} `json:"externalKms"`
+	}
+}
+
+// GetExternalKmsByIdWithResponse calls GET /api/v1/external-kms/{id}.
+func (c *ClientWithResponses) GetExternalKmsByIdWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetExternalKmsByIdResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/external-kms/{id}")
+	req.pathParam("id", id)
+	res := new(GetExternalKmsByIdResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
@@ -129539,18 +132057,27 @@ type CreateHoneyTokenResponse struct {
 		HoneyToken struct {
 			// Config Settings that depend on the honey token's type.
 			Config struct {
-				// ManagedBy Who manages the AWS account that holds the decoy credentials. `instance` uses the AWS account set up for this Infisical instance (Infisical's own account on Infisical Cloud) and needs no organization setup. `organization` uses the AWS account your organization connected in Organization Settings. Defaults to `organization` when creating.
+				// ConnectionId The ID of the organization-level app connection the honey token's credential is created through. Required for OpenAI honey tokens, which are revoked through the same connection.
+				ConnectionId *openapi_types.UUID `json:"connectionId,omitempty"`
+
+				// ManagedBy Who manages the account that holds the decoy credentials. `instance` uses the AWS account set up for this Infisical instance (Infisical's own account on Infisical Cloud) and needs no organization setup; only AWS honey tokens support it. `organization` uses the account your organization connected in Organization Settings. Defaults to `organization` when creating.
 				ManagedBy CreateHoneyToken200JSONResponseBodyHoneyTokenConfigManagedBy `json:"managedBy"`
+
+				// OpenaiProjectId The ID of the OpenAI project that holds the decoy key. For OpenAI honey tokens, set this or newOpenAIProjectName. It must be a project another honey token of your organization already uses with the same connection, since a decoy key can read everything in its project. Infisical sets every rate limit in it to 0 so a decoy key cannot run models, and refuses a project that holds API keys honey tokens did not create.
+				OpenaiProjectId *string `json:"openaiProjectId,omitempty"`
 			} `json:"config"`
-			CreatedAt      time.Time          `json:"createdAt"`
-			Description    *string            `json:"description,omitempty"`
-			Id             openapi_types.UUID `json:"id"`
-			Name           string             `json:"name"`
-			ProjectId      string             `json:"projectId"`
-			SecretsMapping interface{}        `json:"secretsMapping,omitempty"`
-			Status         *string            `json:"status,omitempty"`
-			Type           string             `json:"type"`
-			UpdatedAt      time.Time          `json:"updatedAt"`
+			CreatedAt   time.Time          `json:"createdAt"`
+			Description *string            `json:"description,omitempty"`
+			Id          openapi_types.UUID `json:"id"`
+
+			// LastCheckError Why Infisical could not check the honey token's credential with its provider on the last check, or null when the check succeeded.
+			LastCheckError *string     `json:"lastCheckError,omitempty"`
+			Name           string      `json:"name"`
+			ProjectId      string      `json:"projectId"`
+			SecretsMapping interface{} `json:"secretsMapping,omitempty"`
+			Status         *string     `json:"status,omitempty"`
+			Type           string      `json:"type"`
+			UpdatedAt      time.Time   `json:"updatedAt"`
 		} `json:"honeyToken"`
 		StackDeployment *struct {
 			Deployed bool    `json:"deployed"`
@@ -129623,18 +132150,27 @@ type DeleteHoneyTokenResponse struct {
 		HoneyToken struct {
 			// Config Settings that depend on the honey token's type.
 			Config struct {
-				// ManagedBy Who manages the AWS account that holds the decoy credentials. `instance` uses the AWS account set up for this Infisical instance (Infisical's own account on Infisical Cloud) and needs no organization setup. `organization` uses the AWS account your organization connected in Organization Settings. Defaults to `organization` when creating.
+				// ConnectionId The ID of the organization-level app connection the honey token's credential is created through. Required for OpenAI honey tokens, which are revoked through the same connection.
+				ConnectionId *openapi_types.UUID `json:"connectionId,omitempty"`
+
+				// ManagedBy Who manages the account that holds the decoy credentials. `instance` uses the AWS account set up for this Infisical instance (Infisical's own account on Infisical Cloud) and needs no organization setup; only AWS honey tokens support it. `organization` uses the account your organization connected in Organization Settings. Defaults to `organization` when creating.
 				ManagedBy DeleteHoneyToken200JSONResponseBodyHoneyTokenConfigManagedBy `json:"managedBy"`
+
+				// OpenaiProjectId The ID of the OpenAI project that holds the decoy key. For OpenAI honey tokens, set this or newOpenAIProjectName. It must be a project another honey token of your organization already uses with the same connection, since a decoy key can read everything in its project. Infisical sets every rate limit in it to 0 so a decoy key cannot run models, and refuses a project that holds API keys honey tokens did not create.
+				OpenaiProjectId *string `json:"openaiProjectId,omitempty"`
 			} `json:"config"`
-			CreatedAt      time.Time          `json:"createdAt"`
-			Description    *string            `json:"description,omitempty"`
-			Id             openapi_types.UUID `json:"id"`
-			Name           string             `json:"name"`
-			ProjectId      string             `json:"projectId"`
-			SecretsMapping interface{}        `json:"secretsMapping,omitempty"`
-			Status         *string            `json:"status,omitempty"`
-			Type           string             `json:"type"`
-			UpdatedAt      time.Time          `json:"updatedAt"`
+			CreatedAt   time.Time          `json:"createdAt"`
+			Description *string            `json:"description,omitempty"`
+			Id          openapi_types.UUID `json:"id"`
+
+			// LastCheckError Why Infisical could not check the honey token's credential with its provider on the last check, or null when the check succeeded.
+			LastCheckError *string     `json:"lastCheckError,omitempty"`
+			Name           string      `json:"name"`
+			ProjectId      string      `json:"projectId"`
+			SecretsMapping interface{} `json:"secretsMapping,omitempty"`
+			Status         *string     `json:"status,omitempty"`
+			Type           string      `json:"type"`
+			UpdatedAt      time.Time   `json:"updatedAt"`
 		} `json:"honeyToken"`
 	}
 }
@@ -129654,8 +132190,14 @@ type GetHoneyTokenResponse struct {
 		HoneyToken struct {
 			// Config Settings that depend on the honey token's type.
 			Config struct {
-				// ManagedBy Who manages the AWS account that holds the decoy credentials. `instance` uses the AWS account set up for this Infisical instance (Infisical's own account on Infisical Cloud) and needs no organization setup. `organization` uses the AWS account your organization connected in Organization Settings. Defaults to `organization` when creating.
+				// ConnectionId The ID of the organization-level app connection the honey token's credential is created through. Required for OpenAI honey tokens, which are revoked through the same connection.
+				ConnectionId *openapi_types.UUID `json:"connectionId,omitempty"`
+
+				// ManagedBy Who manages the account that holds the decoy credentials. `instance` uses the AWS account set up for this Infisical instance (Infisical's own account on Infisical Cloud) and needs no organization setup; only AWS honey tokens support it. `organization` uses the account your organization connected in Organization Settings. Defaults to `organization` when creating.
 				ManagedBy GetHoneyToken200JSONResponseBodyHoneyTokenConfigManagedBy `json:"managedBy"`
+
+				// OpenaiProjectId The ID of the OpenAI project that holds the decoy key. For OpenAI honey tokens, set this or newOpenAIProjectName. It must be a project another honey token of your organization already uses with the same connection, since a decoy key can read everything in its project. Infisical sets every rate limit in it to 0 so a decoy key cannot run models, and refuses a project that holds API keys honey tokens did not create.
+				OpenaiProjectId *string `json:"openaiProjectId,omitempty"`
 			} `json:"config"`
 			CreatedAt   time.Time `json:"createdAt"`
 			Description *string   `json:"description,omitempty"`
@@ -129667,15 +132209,18 @@ type GetHoneyTokenResponse struct {
 			Folder *struct {
 				Path string `json:"path"`
 			} `json:"folder"`
-			FolderId       openapi_types.UUID `json:"folderId"`
-			Id             openapi_types.UUID `json:"id"`
-			Name           string             `json:"name"`
-			OpenEvents     float32            `json:"openEvents"`
-			ProjectId      string             `json:"projectId"`
-			SecretsMapping interface{}        `json:"secretsMapping,omitempty"`
-			Status         *string            `json:"status,omitempty"`
-			Type           string             `json:"type"`
-			UpdatedAt      time.Time          `json:"updatedAt"`
+			FolderId openapi_types.UUID `json:"folderId"`
+			Id       openapi_types.UUID `json:"id"`
+
+			// LastCheckError Why Infisical could not check the honey token's credential with its provider on the last check, or null when the check succeeded.
+			LastCheckError *string     `json:"lastCheckError,omitempty"`
+			Name           string      `json:"name"`
+			OpenEvents     float32     `json:"openEvents"`
+			ProjectId      string      `json:"projectId"`
+			SecretsMapping interface{} `json:"secretsMapping,omitempty"`
+			Status         *string     `json:"status,omitempty"`
+			Type           string      `json:"type"`
+			UpdatedAt      time.Time   `json:"updatedAt"`
 		} `json:"honeyToken"`
 	}
 }
@@ -142731,6 +145276,52 @@ func (c *ClientWithResponses) GetProjectMachineIdentityByIdWithResponse(ctx cont
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
+// GetProjectKmsKeyResponse is the answer to GetProjectKmsKey.
+type GetProjectKmsKeyResponse struct {
+	Response
+	JSON200 *struct {
+		SecretManagerKmsKey struct {
+			Id         string `json:"id"`
+			IsExternal bool   `json:"isExternal"`
+			Name       string `json:"name"`
+		} `json:"secretManagerKmsKey"`
+	}
+}
+
+// GetProjectKmsKeyWithResponse calls GET /api/v1/projects/{projectId}/kms.
+func (c *ClientWithResponses) GetProjectKmsKeyWithResponse(ctx context.Context, projectId string, reqEditors ...RequestEditorFn) (*GetProjectKmsKeyResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/projects/{projectId}/kms")
+	req.pathParam("projectId", projectId)
+	res := new(GetProjectKmsKeyResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// UpdateProjectKmsKeyResponse is the answer to UpdateProjectKmsKey.
+type UpdateProjectKmsKeyResponse struct {
+	Response
+	JSON200 *struct {
+		SecretManagerKmsKey struct {
+			Id         string `json:"id"`
+			IsExternal bool   `json:"isExternal"`
+			Name       string `json:"name"`
+		} `json:"secretManagerKmsKey"`
+	}
+}
+
+// UpdateProjectKmsKeyWithResponse calls PATCH /api/v1/projects/{projectId}/kms with a typed body.
+func (c *ClientWithResponses) UpdateProjectKmsKeyWithResponse(ctx context.Context, projectId string, body UpdateProjectKmsKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateProjectKmsKeyResponse, error) {
+	return c.UpdateProjectKmsKeyWithBodyWithResponse(ctx, projectId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UpdateProjectKmsKeyWithBodyWithResponse calls PATCH /api/v1/projects/{projectId}/kms.
+func (c *ClientWithResponses) UpdateProjectKmsKeyWithBodyWithResponse(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateProjectKmsKeyResponse, error) {
+	req := c.newRequest(http.MethodPatch, "/api/v1/projects/{projectId}/kms")
+	req.pathParam("projectId", projectId)
+	req.setBody(contentType, body)
+	res := new(UpdateProjectKmsKeyResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
 // LeaveProjectResponse is the answer to LeaveProject.
 type LeaveProjectResponse struct {
 	Response
@@ -150190,8 +152781,14 @@ type ListSlackIntegrationsResponse struct {
 		Description *string            `json:"description,omitempty"`
 		Id          openapi_types.UUID `json:"id"`
 		Integration string             `json:"integration"`
-		Slug        string             `json:"slug"`
-		TeamName    string             `json:"teamName"`
+
+		// SlashCommandsEnabled Whether this integration answers the /infisical slash command
+		SlashCommandsEnabled bool `json:"slashCommandsEnabled"`
+
+		// SlashCommandsReadiness Whether this integration can answer /infisical: ready, needs-reconnect (installed before Infisical asked for the commands permission) or instance-not-configured (the instance's Slack app has no /infisical command yet)
+		SlashCommandsReadiness ListSlackIntegrations200JSONResponseBodySlashCommandsReadiness `json:"slashCommandsReadiness"`
+		Slug                   string                                                         `json:"slug"`
+		TeamName               string                                                         `json:"teamName"`
 	}
 }
 
@@ -150199,6 +152796,29 @@ type ListSlackIntegrationsResponse struct {
 func (c *ClientWithResponses) ListSlackIntegrationsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListSlackIntegrationsResponse, error) {
 	req := c.newRequest(http.MethodGet, "/api/v1/workflow-integrations/slack")
 	res := new(ListSlackIntegrationsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ReceiveSlackCommandResponse is the answer to ReceiveSlackCommand.
+type ReceiveSlackCommandResponse struct {
+	Response
+	JSON200 *ReceiveSlackCommand200JSONResponseBody
+}
+
+// ReceiveSlackCommandWithResponse calls POST /api/v1/workflow-integrations/slack/commands with a typed body.
+func (c *ClientWithResponses) ReceiveSlackCommandWithResponse(ctx context.Context, params *ReceiveSlackCommandParams, body ReceiveSlackCommandJSONRequestBody, reqEditors ...RequestEditorFn) (*ReceiveSlackCommandResponse, error) {
+	return c.ReceiveSlackCommandWithBodyWithResponse(ctx, params, "application/json", jsonBody(body), reqEditors...)
+}
+
+// ReceiveSlackCommandWithBodyWithResponse calls POST /api/v1/workflow-integrations/slack/commands.
+func (c *ClientWithResponses) ReceiveSlackCommandWithBodyWithResponse(ctx context.Context, params *ReceiveSlackCommandParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReceiveSlackCommandResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/workflow-integrations/slack/commands")
+	if params != nil {
+		req.headerParam("x-slack-request-timestamp", params.XSlackRequestTimestamp)
+		req.headerParam("x-slack-signature", params.XSlackSignature)
+	}
+	req.setBody(contentType, body)
+	res := new(ReceiveSlackCommandResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
@@ -150216,6 +152836,29 @@ func (c *ClientWithResponses) GetSlackInstallUrlWithResponse(ctx context.Context
 		req.queryParam("description", params.Description)
 	}
 	res := new(GetSlackInstallUrlResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ReceiveSlackInteractionResponse is the answer to ReceiveSlackInteraction.
+type ReceiveSlackInteractionResponse struct {
+	Response
+	JSON200 *ReceiveSlackInteraction200JSONResponseBody
+}
+
+// ReceiveSlackInteractionWithResponse calls POST /api/v1/workflow-integrations/slack/interactions with a typed body.
+func (c *ClientWithResponses) ReceiveSlackInteractionWithResponse(ctx context.Context, params *ReceiveSlackInteractionParams, body ReceiveSlackInteractionJSONRequestBody, reqEditors ...RequestEditorFn) (*ReceiveSlackInteractionResponse, error) {
+	return c.ReceiveSlackInteractionWithBodyWithResponse(ctx, params, "application/json", jsonBody(body), reqEditors...)
+}
+
+// ReceiveSlackInteractionWithBodyWithResponse calls POST /api/v1/workflow-integrations/slack/interactions.
+func (c *ClientWithResponses) ReceiveSlackInteractionWithBodyWithResponse(ctx context.Context, params *ReceiveSlackInteractionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReceiveSlackInteractionResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/workflow-integrations/slack/interactions")
+	if params != nil {
+		req.headerParam("x-slack-request-timestamp", params.XSlackRequestTimestamp)
+		req.headerParam("x-slack-signature", params.XSlackSignature)
+	}
+	req.setBody(contentType, body)
+	res := new(ReceiveSlackInteractionResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
@@ -150260,8 +152903,14 @@ type DeleteSlackIntegrationResponse struct {
 		Description *string            `json:"description,omitempty"`
 		Id          openapi_types.UUID `json:"id"`
 		Integration string             `json:"integration"`
-		Slug        string             `json:"slug"`
-		TeamName    string             `json:"teamName"`
+
+		// SlashCommandsEnabled Whether this integration answers the /infisical slash command
+		SlashCommandsEnabled bool `json:"slashCommandsEnabled"`
+
+		// SlashCommandsReadiness Whether this integration can answer /infisical: ready, needs-reconnect (installed before Infisical asked for the commands permission) or instance-not-configured (the instance's Slack app has no /infisical command yet)
+		SlashCommandsReadiness DeleteSlackIntegration200JSONResponseBodySlashCommandsReadiness `json:"slashCommandsReadiness"`
+		Slug                   string                                                          `json:"slug"`
+		TeamName               string                                                          `json:"teamName"`
 	}
 }
 
@@ -150280,8 +152929,14 @@ type GetSlackIntegrationResponse struct {
 		Description *string            `json:"description,omitempty"`
 		Id          openapi_types.UUID `json:"id"`
 		Integration string             `json:"integration"`
-		Slug        string             `json:"slug"`
-		TeamName    string             `json:"teamName"`
+
+		// SlashCommandsEnabled Whether this integration answers the /infisical slash command
+		SlashCommandsEnabled bool `json:"slashCommandsEnabled"`
+
+		// SlashCommandsReadiness Whether this integration can answer /infisical: ready, needs-reconnect (installed before Infisical asked for the commands permission) or instance-not-configured (the instance's Slack app has no /infisical command yet)
+		SlashCommandsReadiness GetSlackIntegration200JSONResponseBodySlashCommandsReadiness `json:"slashCommandsReadiness"`
+		Slug                   string                                                       `json:"slug"`
+		TeamName               string                                                       `json:"teamName"`
 	}
 }
 
@@ -150300,8 +152955,14 @@ type UpdateSlackIntegrationResponse struct {
 		Description *string            `json:"description,omitempty"`
 		Id          openapi_types.UUID `json:"id"`
 		Integration string             `json:"integration"`
-		Slug        string             `json:"slug"`
-		TeamName    string             `json:"teamName"`
+
+		// SlashCommandsEnabled Whether this integration answers the /infisical slash command
+		SlashCommandsEnabled bool `json:"slashCommandsEnabled"`
+
+		// SlashCommandsReadiness Whether this integration can answer /infisical: ready, needs-reconnect (installed before Infisical asked for the commands permission) or instance-not-configured (the instance's Slack app has no /infisical command yet)
+		SlashCommandsReadiness UpdateSlackIntegration200JSONResponseBodySlashCommandsReadiness `json:"slashCommandsReadiness"`
+		Slug                   string                                                          `json:"slug"`
+		TeamName               string                                                          `json:"teamName"`
 	}
 }
 

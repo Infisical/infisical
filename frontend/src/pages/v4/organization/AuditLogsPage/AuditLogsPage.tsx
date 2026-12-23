@@ -941,6 +941,7 @@ const LogsTable = ({
       rows={rows}
       columns={columns}
       loading={isPending && !onUpgrade}
+      refreshing={Boolean(isPlaceholderData) && !onUpgrade}
       getRowId={(row) => row.id}
       rowLabel={(row) => `${row.event.type} by ${actorName(row.actor)}`}
       virtual={!actorId}

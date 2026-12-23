@@ -35,6 +35,7 @@ import { formatDate } from "../../access/roles";
 import { failed, saved } from "../../access/toast";
 import { ListToolbar, RESTRICTED } from "../../access/ui";
 import { usePageSize } from "../../components/use-page-size";
+import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref, useGo } from "../../links";
 import { type Editing, SubOrgDialog } from "./sub-org-dialog";
@@ -197,13 +198,14 @@ export const SubOrgsTab = () => {
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = usePageSize("subOrgsTable", 20);
   const [direction, setDirection] = useState<"asc" | "desc">("asc");
-  const { data, isPending } = adapter.useSubOrganizations({
+  const { data, isPending, isPlaceholderData } = adapter.useSubOrganizations({
     search: debounced || undefined,
     orderBy: SubOrgOrderBy.Name,
     orderDirection: direction === "asc" ? OrderByDirection.ASC : OrderByDirection.DESC,
     limit: perPage,
     offset: (page - 1) * perPage
   });
+  const searchPending = useSearchPending(debounced, isPlaceholderData);
   const { data: accessible } = adapter.useSubOrganizations({ isAccessible: true });
   const [editing, setEditing] = useState<Editing>();
   const [removing, setRemoving] = useState<TSubOrganization>();
@@ -249,6 +251,7 @@ export const SubOrgsTab = () => {
           <Inline gap={8} wrap={false}>
             <ListToolbar
               search={search}
+              pending={searchPending.search}
               onSearch={(value) => {
                 setSearch(value);
                 setPage(1);
@@ -272,6 +275,7 @@ export const SubOrgsTab = () => {
             rows={rows}
             columns={columns}
             loading={isPending}
+            refreshing={searchPending.results}
             getRowId={(row) => row.id}
             rowLabel={(row) => row.name}
             sort={{ columnId: "name", direction }}

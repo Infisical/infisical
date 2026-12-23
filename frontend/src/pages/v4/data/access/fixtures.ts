@@ -361,6 +361,9 @@ const MESH_WORKLOAD = "2c7e9a14-6d3b-4f8a-91c5-b0e7d3a6f412";
 const FEDERATION_BROKER = "8a3d6f20-1c9e-4b75-a4d8-6e2f0b9c3a57";
 const SETTLEMENT_BROKER = "f04b7d19-3e6a-4c82-b1d5-9a7e2c6f8d30";
 const LEDGER_EXPORTER = "6c1e8f42-b7d3-4a95-8e20-5f3a9d1c7b64";
+const PKI_PAYMENTS_DEPLOYER = "identity-payments-deployer";
+const PKI_CERT_MANAGER_AGENT = "identity-cert-manager-agent";
+const PKI_K8S_ISSUER = "identity-k8s-issuer";
 
 const groupMembers: DemoGroupMember[] = [
   { groupId: "g-platform", userId: "u-sarah", joinedGroupAt: day("2025-02-01") },
@@ -451,6 +454,13 @@ const identities: Identity[] = [
     { projectId: "payments-api", activeLockoutAuthMethods: [IdentityAuthMethod.UNIVERSAL_AUTH] }
   ),
   identity(LEDGER_EXPORTER, "ledger-exporter", "2026-11-02", [], { projectId: "payments-api" }),
+  identity(PKI_PAYMENTS_DEPLOYER, "payments-deployer", "2026-02-03", [
+    IdentityAuthMethod.UNIVERSAL_AUTH
+  ]),
+  identity(PKI_CERT_MANAGER_AGENT, "cert-manager-agent", "2026-02-18", [
+    IdentityAuthMethod.UNIVERSAL_AUTH
+  ]),
+  identity(PKI_K8S_ISSUER, "k8s-cluster-issuer", "2026-04-07", [IdentityAuthMethod.UNIVERSAL_AUTH]),
   identity(
     FEDERATION_BROKER,
     "federated-workload-broker-us-east-1-production-fleet",
@@ -473,6 +483,8 @@ const identities: Identity[] = [
 
 const minutesAgo = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
 
+export const identityOrgMembershipId = (identityId: string) => `iom-${identityId}`;
+
 const identityOrgMembership = (
   identityId: string,
   roleSlug: string,
@@ -481,7 +493,7 @@ const identityOrgMembership = (
 ): DemoIdentityOrgMembership => {
   const ref = orgRoleRef(roleSlug);
   return {
-    id: `iom-${identityId.slice(0, 8)}`,
+    id: identityOrgMembershipId(identityId),
     identityId,
     role: ref.role,
     roleId: ref.role === "custom" ? ref.roleId : undefined,
@@ -510,7 +522,10 @@ const identityOrgMemberships: DemoIdentityOrgMembership[] = [
   identityOrgMembership("7b2d6e81-5f3a-4b9c-8e07-1a4c9d2f6b58", "member"),
   identityOrgMembership(EDGE_FLEET, "member", 45, IdentityAuthMethod.GCP_AUTH),
   identityOrgMembership(DIRECTORY_SYNC, "member", 300, IdentityAuthMethod.LDAP_AUTH),
-  identityOrgMembership(FEDERATION_BROKER, "member", 2, IdentityAuthMethod.AWS_AUTH)
+  identityOrgMembership(FEDERATION_BROKER, "member", 2, IdentityAuthMethod.AWS_AUTH),
+  identityOrgMembership(PKI_PAYMENTS_DEPLOYER, "member", 15),
+  identityOrgMembership(PKI_CERT_MANAGER_AGENT, "member", 6),
+  identityOrgMembership(PKI_K8S_ISSUER, "member", 9)
 ];
 
 const ip = (ipAddress: string, type: "ipv4" | "ipv6", prefix: number) => ({
@@ -971,7 +986,9 @@ const projects: DemoProject[] = [
   },
   { id: DEMO_PAM_PROJECT_ID, name: "pam", type: ProjectType.PAM, environments: [] },
   { id: "agent-platform", name: "agent-platform", type: ProjectType.AgentVault, environments: [] },
-  { id: "support-agents", name: "support-agents", type: ProjectType.AgentVault, environments: [] }
+  { id: "support-agents", name: "support-agents", type: ProjectType.AgentVault, environments: [] },
+  { id: "design-agents", name: "design-agents", type: ProjectType.AgentVault, environments: [] },
+  { id: "sales-agents", name: "sales-agents", type: ProjectType.AgentVault, environments: [] }
 ];
 
 const secretSubjects = [
@@ -1621,6 +1638,33 @@ const projectMemberships: DemoProjectMembership[] = [
     lastLoginTime: minutesAgo(30)
   },
   {
+    kind: "identity",
+    id: "ipmi-2",
+    projectId: "internal-pki",
+    identityId: PKI_PAYMENTS_DEPLOYER,
+    roles: [grant("ipmi-2", "member")],
+    createdAt: day("2026-02-03"),
+    lastLoginTime: minutesAgo(15)
+  },
+  {
+    kind: "identity",
+    id: "ipmi-3",
+    projectId: "internal-pki",
+    identityId: PKI_CERT_MANAGER_AGENT,
+    roles: [grant("ipmi-3", "member")],
+    createdAt: day("2026-02-18"),
+    lastLoginTime: minutesAgo(6)
+  },
+  {
+    kind: "identity",
+    id: "ipmi-4",
+    projectId: "internal-pki",
+    identityId: PKI_K8S_ISSUER,
+    roles: [grant("ipmi-4", "member")],
+    createdAt: day("2026-04-07"),
+    lastLoginTime: minutesAgo(9)
+  },
+  {
     kind: "user",
     id: "ssm-sarah",
     projectId: "secret-scanning",
@@ -1795,6 +1839,15 @@ const serviceTokens: ServiceToken[] = [
     day("2026-11-30")
   )
 ];
+
+export const demoProjectIdentities = (projectId: string) =>
+  projectMemberships.flatMap((member) =>
+    member.kind === "identity" && member.projectId === projectId
+      ? identities
+          .filter((entry) => entry.id === member.identityId)
+          .map(({ id, name }) => ({ id, name }))
+      : []
+  );
 
 export const seedAccessState = (): AccessState => ({
   defaultMembershipRole: "member",
@@ -1980,7 +2033,7 @@ export const seedStressedAccessState = (): AccessState => {
     identityOrgMemberships: [
       ...seed.identityOrgMemberships,
       ...extraIdentities.map((entry) => ({
-        id: `iom-${entry.id.slice(-8)}`,
+        id: identityOrgMembershipId(entry.id),
         identityId: entry.id,
         role: "member",
         createdAt: entry.createdAt

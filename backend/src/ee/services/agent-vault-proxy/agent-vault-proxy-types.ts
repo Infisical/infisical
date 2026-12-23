@@ -8,6 +8,7 @@ import {
   AgentVaultTrafficPolicy
 } from "../agent-vault/agent-vault-enums";
 import { TAgentVaultResolvedResponseMasking } from "../agent-vault/agent-vault-response-masking-schemas";
+import type { TAgentVaultLiveMcpGateway } from "./agent-vault-proxy-dal";
 
 export type TAgentVaultProxyScoped = { projectId: string; ctx: TActorContext };
 
@@ -73,10 +74,17 @@ export type TAgentVaultSessionSelector = {
   accessToken?: string;
 };
 
-export type TAuthorizeSessionDTO = TAgentVaultSessionSelector & {
-  proxyId: string;
-  orgId: string;
+// The managed MCP gateway's row as its route read it on this request. Never set from a CLI's request: a proxy token
+// can't authenticate as a managed MCP gateway, so this is the only way one reaches the access token path.
+export type TManagedMcpGatewaySelector = {
+  managedMcpGateway?: TAgentVaultLiveMcpGateway;
 };
+
+export type TAuthorizeSessionDTO = TAgentVaultSessionSelector &
+  TManagedMcpGatewaySelector & {
+    proxyId: string;
+    orgId: string;
+  };
 
 export type TGetSessionSkillsDTO = {
   sessionToken: string;
@@ -103,14 +111,15 @@ export type TResolveSessionDTO = TAuthorizeSessionDTO & {
   supportsResponseMasking?: boolean;
 };
 
-export type TRefreshCredentialDTO = TAgentVaultSessionSelector & {
-  proxyId: string;
-  orgId: string;
-  serviceId: string;
-  // The host pattern of the cached service the proxy injected the rejected token into.
-  hostPattern: string;
-  rejectedTokenHash: string;
-};
+export type TRefreshCredentialDTO = TAgentVaultSessionSelector &
+  TManagedMcpGatewaySelector & {
+    proxyId: string;
+    orgId: string;
+    serviceId: string;
+    // The host pattern of the cached service the proxy injected the rejected token into.
+    hostPattern: string;
+    rejectedTokenHash: string;
+  };
 
 export type TReportMissingScopesDTO = TRefreshCredentialDTO & {
   requiredScopes: string[];

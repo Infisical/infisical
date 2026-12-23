@@ -113,6 +113,9 @@ import {
   TApprovalRequestSlackMessages,
   TApprovalRequestSlackMessagesInsert,
   TApprovalRequestSlackMessagesUpdate,
+  TPamAccessRequestSlackMessages,
+  TPamAccessRequestSlackMessagesInsert,
+  TPamAccessRequestSlackMessagesUpdate,
   TAlerts,
   TAlertsInsert,
   TAlertsUpdate,
@@ -1688,6 +1691,11 @@ declare module "knex/types/tables" {
       TApprovalRequestSlackMessages,
       TApprovalRequestSlackMessagesInsert,
       TApprovalRequestSlackMessagesUpdate
+    >;
+    [TableName.PamAccessRequestSlackMessage]: KnexOriginal.CompositeTableType<
+      TPamAccessRequestSlackMessages,
+      TPamAccessRequestSlackMessagesInsert,
+      TPamAccessRequestSlackMessagesUpdate
     >;
     [TableName.AppConnection]: KnexOriginal.CompositeTableType<
       TAppConnections,

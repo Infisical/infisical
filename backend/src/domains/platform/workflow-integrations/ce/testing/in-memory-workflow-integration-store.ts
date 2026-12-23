@@ -100,6 +100,15 @@ export class InMemoryWorkflowIntegrationStore implements TWorkflowIntegrationSto
     ).map(toModel);
   }
 
+  async listSlackWithSlashCommandsByTeamId(teamId: string) {
+    return this.oldestFirst(
+      (candidate) =>
+        candidate.record.provider === WorkflowIntegrationProvider.Slack &&
+        candidate.record.slack.teamId === teamId &&
+        candidate.record.slack.slashCommandsEnabled
+    ).map(toModel);
+  }
+
   async create(integration: WorkflowIntegration) {
     const record = integration.toJSON();
     const duplicate = [...this.rows.values()].some(

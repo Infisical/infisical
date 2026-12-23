@@ -2,15 +2,15 @@
 title: "Infisical MCP server"
 sidebarTitle: "MCP server"
 icon: "/images/integrations/logos/mcp.png"
-description: "Let AI agents in Claude, Codex, VS Code, and other MCP clients read and manage your secrets as you."
+description: "Let AI agents in Claude, Codex, VS Code, and other MCP clients manage your secrets and certificates as you."
 ---
 
-The Infisical MCP server lets an AI agent list, read, and change secrets in Infisical while acting as you. Because it's a [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server, MCP clients such as Claude, Claude Code, VS Code, and Codex can connect to it.
+The Infisical MCP server lets an AI agent work with your secrets and certificates in Infisical while acting as you. Because it's a [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server, MCP clients such as Claude, Claude Code, VS Code, and Codex can connect to it.
 
 When you connect a client, you sign in to Infisical and choose an [access level](#access-levels) for the agent. Whichever level you choose, the agent can never do more than your own [role](/documentation/platform/access-controls/role-based-access-controls) allows.
 
 <Note>
-  This server gives agents access to your secrets. To let an agent search the Infisical documentation instead, connect the [documentation MCP server](/documentation/getting-started/set-up-with-ai#mcp-server).
+  This server gives agents access to your secrets and certificates. To let an agent search the Infisical documentation instead, connect the [documentation MCP server](/documentation/getting-started/set-up-with-ai#mcp-server).
 </Note>
 
 <Visibility for="agents">
@@ -19,7 +19,7 @@ When you connect a client, you sign in to Infisical and choose an [access level]
 
 ## Prerequisites
 
-- An Infisical user account with access to the projects you want the agent to work in
+- An Infisical user account with access to the Secrets Management projects or the Certificate Manager resources you want the agent to work in
 - An [MCP client](https://modelcontextprotocol.io/clients) that can connect to remote MCP servers, such as Claude, Claude Code, VS Code, or Codex
 
 ## Server URL
@@ -126,7 +126,9 @@ The connection only works in the organization you're signed in to when you selec
 
 ## Access levels
 
-On the **Authorize Application** page, choose one of these access levels:
+On the **Authorize Application** page, choose an access level for each product the client asks for. Every product starts at **No Access**, so choose a level for at least one product before you select **Authorize**. The list next to the products shows what the agent can do at the level you chose. To change a client's access levels later, [disconnect the client](#disconnect-a-client) and connect it again. A client you connected before Certificate Manager access was available has no Certificate Manager tools until you connect it again.
+
+### Secrets Management
 
 | Access level | What the agent can do | Tools |
 | --- | --- | --- |
@@ -155,7 +157,26 @@ The access level only limits what your role already allows. For example, if your
   With Read Only or Full Access, every secret value the agent reads goes to the MCP client and to the AI model the client uses. With Full Access, the credentials of each lease the agent creates go to them too, and so do the admin credentials the agent sends to create or update a dynamic secret.
 </Warning>
 
-To change a client's access level, [disconnect the client](#disconnect-a-client) and connect it again.
+### Certificate Manager
+
+The agent can do what your [Certificate Manager access](/documentation/platform/pki/concepts/access-control) allows. Certificate authorities, certificate policies, and certificate profiles follow your Certificate Manager role. `certificate-manager.list-profiles` given an Application, and `certificate-manager.list-application-profiles`, list that Application's profiles to anyone who can see it. Certificates and certificate syncs follow your Certificate Manager role or your role in their [Application](/documentation/platform/pki/applications/overview). With only a role in an Application, the agent passes its ID to `certificate-manager.search-certificates` and `certificate-manager.list-syncs`.
+
+| Access level | What the agent can do | Tools |
+| --- | --- | --- |
+| **Read Only** | Search certificates and see which are expiring, and see Applications, certificate details and chains, certificate requests, certificate authorities, certificate profiles, certificate policies, and certificate syncs, without private keys | `certificate-manager.list-applications`, `certificate-manager.get-application`, `certificate-manager.search-certificates`, `certificate-manager.get-certificate`, `certificate-manager.get-request`, `certificate-manager.list-authorities`, `certificate-manager.list-profiles`, `certificate-manager.list-application-profiles`, `certificate-manager.list-policies`, `certificate-manager.list-syncs` |
+| **Full Access** | Everything in Read Only, plus read certificate private keys; request, renew, revoke, and delete certificates; create, change, and delete Applications; create certificate authorities, certificate policies, certificate profiles, and certificate syncs; and delete certificate authorities, certificate policies, certificate profiles, and certificate syncs | Also `certificate-manager.get-private-key`, `certificate-manager.request-certificate`, `certificate-manager.renew-certificate`, `certificate-manager.revoke-certificate`, `certificate-manager.delete-certificate`, `certificate-manager.create-application`, `certificate-manager.update-application`, `certificate-manager.delete-application`, `certificate-manager.create-authority`, `certificate-manager.delete-authority`, `certificate-manager.create-policy`, `certificate-manager.delete-policy`, `certificate-manager.create-profile`, `certificate-manager.delete-profile`, `certificate-manager.create-sync`, `certificate-manager.delete-sync` |
+
+`certificate-manager.get-certificate` returns a certificate's details, the certificate, and its chain when known, without its private key. For a deleted certificate still in the inventory, it returns only the details, with the status `deleted`. With Full Access, `certificate-manager.get-private-key` returns a certificate's private key when Certificate Manager holds one: it generated the key pair, or the key was supplied when the certificate was imported. `certificate-manager.request-certificate` and `certificate-manager.renew-certificate` return the issued certificate and its chain, or, while the request waits for approval or for an external certificate authority, its status and a certificate request ID that `certificate-manager.get-request` checks.
+
+If an [approval policy](/documentation/platform/pki/applications/approvals) covers a request, renewal, revocation, or deletion the agent makes, the agent gets a pending approval request instead.
+
+<Warning>
+  With Full Access, the private key of each certificate the agent reads with `certificate-manager.get-private-key` goes to the MCP client and to the AI model the client uses. So do the external account binding (EAB) key the agent sends to create an ACME certificate authority and the keystore password it sends to create a certificate sync.
+</Warning>
+
+#### Request certificates
+
+`certificate-manager.request-certificate` issues from a certificate profile once the profile is attached to an Application and API enrollment is turned on for it there. `certificate-manager.create-application` does both for the profiles it attaches. To use a profile in an existing Application, [configure API enrollment](/documentation/platform/pki/applications/enrollment-methods/api) for it in Certificate Manager.
 
 <Visibility for="agents">
 ## Notes for agents on using the server
@@ -232,6 +253,8 @@ When an admin revokes a connection, Infisical records a **Revoke MCP Connection*
 <AccordionGroup>
   <Accordion title="Why didn't a change the agent made take effect?">
     If a [change policy](/documentation/platform/pr-workflows) covers the folder, the change creates an approval request instead. The change applies once the request is approved and merged.
+
+    In Certificate Manager, an [approval policy](/documentation/platform/pki/applications/approvals) can hold a certificate request, renewal, revocation, or deletion the same way. Approving it starts the operation, which can still fail. If it does, a requester who is still in the organization gets a notification with the reason. The agent can follow a request or renewal with `certificate-manager.get-request`.
   </Accordion>
   <Accordion title="Can a machine identity connect to the MCP server?">
     No. Only users can connect, by signing in when the client asks. To give an application or pipeline access to secrets, use a [machine identity](/documentation/platform/identities/machine-identities) with the CLI, an SDK, or the API.

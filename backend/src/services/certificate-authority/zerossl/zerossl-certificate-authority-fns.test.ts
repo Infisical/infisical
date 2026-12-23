@@ -803,7 +803,8 @@ describe("ZeroSSL CA order, attach, cancel, and revoke", () => {
       },
       actor: { type: "user", id: "user-1", orgId: "org-1" } as unknown as Parameters<
         typeof fns.createCertificateAuthority
-      >[0]["actor"]
+      >[0]["actor"],
+      grantCreatorAccess: vi.fn()
     });
 
     expect(ca.configuration.dnsZones).toEqual([
@@ -852,7 +853,8 @@ describe("ZeroSSL CA order, attach, cancel, and revoke", () => {
         },
         actor: { type: "user", id: "user-1", orgId: "org-1" } as unknown as Parameters<
           typeof fns.createCertificateAuthority
-        >[0]["actor"]
+        >[0]["actor"],
+        grantCreatorAccess: vi.fn()
       })
     ).rejects.toThrow(/linked more than once/i);
   });
@@ -882,7 +884,8 @@ describe("ZeroSSL CA order, attach, cancel, and revoke", () => {
       },
       actor: { type: "user", id: "user-1", orgId: "org-1" } as unknown as Parameters<
         typeof fns.createCertificateAuthority
-      >[0]["actor"]
+      >[0]["actor"],
+      grantCreatorAccess: vi.fn()
     });
 
     const kept = await fns.updateCertificateAuthority({

@@ -3,9 +3,17 @@ import { OauthScope } from "@app/lib/auth/oauth-scopes";
 
 import {
   ProjectPermissionActions,
+  ProjectPermissionAppConnectionActions,
+  ProjectPermissionApplicationActions,
   ProjectPermissionAuditLogsActions,
+  ProjectPermissionCertificateActions,
+  ProjectPermissionCertificateAuthorityActions,
+  ProjectPermissionCertificatePolicyActions,
+  ProjectPermissionCertificateProfileActions,
   ProjectPermissionDynamicSecretActions,
+  ProjectPermissionHsmConnectorActions,
   ProjectPermissionInsightsActions,
+  ProjectPermissionPkiSyncActions,
   ProjectPermissionSecretActions,
   ProjectPermissionSub
 } from "./project-permission-set";
@@ -77,6 +85,53 @@ export const PROJECT_OAUTH_SCOPE_RULES: Record<OauthScope, { subject: ProjectPer
         ProjectPermissionDynamicSecretActions.Lease
       ]
     }
+  ],
+  [OauthScope.CertificateManagerRead]: [
+    { subject: ProjectPermissionSub.Certificates, actions: [ProjectPermissionCertificateActions.Read] },
+    {
+      subject: ProjectPermissionSub.CertificateAuthorities,
+      actions: [ProjectPermissionCertificateAuthorityActions.Read]
+    },
+    { subject: ProjectPermissionSub.CertificateProfiles, actions: [ProjectPermissionCertificateProfileActions.Read] },
+    { subject: ProjectPermissionSub.CertificatePolicies, actions: [ProjectPermissionCertificatePolicyActions.Read] },
+    { subject: ProjectPermissionSub.PkiSyncs, actions: [ProjectPermissionPkiSyncActions.Read] },
+    { subject: ProjectPermissionSub.Application, actions: [ProjectPermissionApplicationActions.List] }
+  ],
+  [OauthScope.CertificateManagerWrite]: [
+    {
+      subject: ProjectPermissionSub.Certificates,
+      actions: [
+        ProjectPermissionCertificateActions.Edit,
+        ProjectPermissionCertificateActions.Delete,
+        ProjectPermissionCertificateActions.ReadPrivateKey
+      ]
+    },
+    {
+      subject: ProjectPermissionSub.CertificateProfiles,
+      actions: [
+        ProjectPermissionCertificateProfileActions.Create,
+        ProjectPermissionCertificateProfileActions.Delete,
+        ProjectPermissionCertificateProfileActions.IssueCert,
+        ProjectPermissionCertificateProfileActions.ManageApplicationAttachments
+      ]
+    },
+    {
+      subject: ProjectPermissionSub.CertificateAuthorities,
+      actions: [
+        ProjectPermissionCertificateAuthorityActions.Create,
+        ProjectPermissionCertificateAuthorityActions.Delete,
+        ProjectPermissionCertificateAuthorityActions.IssueCACertificate,
+        ProjectPermissionCertificateAuthorityActions.SignIntermediate
+      ]
+    },
+    {
+      subject: ProjectPermissionSub.CertificatePolicies,
+      actions: [ProjectPermissionCertificatePolicyActions.Create, ProjectPermissionCertificatePolicyActions.Delete]
+    },
+    { subject: ProjectPermissionSub.PkiSyncs, actions: [ProjectPermissionPkiSyncActions.Delete] },
+    { subject: ProjectPermissionSub.Application, actions: [ProjectPermissionApplicationActions.Create] },
+    { subject: ProjectPermissionSub.AppConnections, actions: [ProjectPermissionAppConnectionActions.Connect] },
+    { subject: ProjectPermissionSub.HsmConnectors, actions: [ProjectPermissionHsmConnectorActions.Attach] }
   ]
 };
 

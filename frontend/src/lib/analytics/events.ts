@@ -115,6 +115,8 @@ export type OverviewFlowProperties = {
   provenance?: "committed" | "pending";
   destination?: "clipboard" | "download" | "environment";
   commitKind?: "single" | "batch";
+  copyTarget?: "name" | "value";
+  copyEntryPoint?: "cell-icon" | "row-menu";
 };
 
 export type OverviewAnnotationType = "comment" | "tags" | "reminder" | "metadata";
@@ -332,7 +334,7 @@ export type V4SwitchedProperties = {
 };
 
 export type ThemePreferenceChangedProperties = {
-  source: "command-menu" | "navbar-toggle" | "profile-menu";
+  source: "command-menu" | "navbar-toggle" | "personal-settings" | "profile-menu";
   theme: "dark" | "light" | "system";
   resolvedTheme: "dark" | "light";
 };

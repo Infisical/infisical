@@ -14,6 +14,7 @@ import {
 } from "@app/domains/platform/machine-identities/ce/module";
 import type { TSessionService } from "@app/domains/platform/user-accounts/ce/module";
 import { AuthModeJwtTokenPayload } from "@app/domains/platform/user-accounts/ce/module";
+import { isManagedMcpGatewayPath } from "@app/ee/services/agent-vault-mcp-endpoint/agent-vault-mcp-endpoint-fns";
 import { TScimTokenJwtPayload } from "@app/ee/services/scim/scim-types";
 import { ActorType, AuthMethod, AuthMode, AuthTokenType, MfaMethod } from "@app/lib/auth/actor-types";
 import { MCP_ENDPOINT_PATH, OauthDelegationMode } from "@app/lib/auth/oauth";
@@ -342,6 +343,12 @@ export const injectIdentity = fp(
         pathname === "/api/v1/agent-vault/session/revoke" ||
         pathname === "/api/v1/agent-vault/session/proxy-ca-fingerprints"
       ) {
+        return;
+      }
+
+      // The managed MCP gateway checks an app's OAuth access token itself, for the gateway its URL names. Only that one
+      // route: anything else added under the prefix keeps the ordinary authentication.
+      if (isManagedMcpGatewayPath(pathname)) {
         return;
       }
 

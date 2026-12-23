@@ -65,6 +65,32 @@ describe("OauthScopeRequest.assertGrantable", () => {
     );
   });
 
+  test("should refuse the Certificate Manager scopes to a token that is not bound to the MCP server", () => {
+    // Action
+    const assert = () =>
+      OauthScopeRequest.parse("certificate-manager:read certificate-manager:write").assertGrantable({
+        isBoundToMcp: false
+      });
+
+    // Assert
+    expect(assert).toThrow(RuleViolationError);
+    expect(assert).toThrow(
+      "The certificate-manager:read, certificate-manager:write scope(s) can only be granted to clients of the Infisical MCP server."
+    );
+  });
+
+  test("should refuse certificate-manager:write without certificate-manager:read", () => {
+    // Action
+    const assert = () =>
+      OauthScopeRequest.parse("secrets:read certificate-manager:write").assertGrantable({ isBoundToMcp: true });
+
+    // Assert
+    expect(assert).toThrow(RuleViolationError);
+    expect(assert).toThrow(
+      "The certificate-manager:write scope can only be granted with certificate-manager:read. Request both for Certificate Manager Full Access."
+    );
+  });
+
   test("should grant every scope to a token bound to the MCP server", () => {
     expect(() =>
       OauthScopeRequest.parse("secrets:read secrets:describe secrets:write").assertGrantable({ isBoundToMcp: true })
@@ -88,7 +114,7 @@ describe("OauthScopeRequest.assertGrantsMcpAccess", () => {
     // Assert
     expect(assert).toThrow(RuleViolationError);
     expect(assert).toThrow(
-      "The Infisical MCP server needs at least one scope. Request secrets:describe, secrets:read or secrets:write."
+      "The Infisical MCP server needs at least one scope. Request secrets:describe, secrets:read or secrets:write for Secrets Management, or certificate-manager:read, alone or with certificate-manager:write, for Certificate Manager."
     );
   });
 

@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { subject } from "@casl/ability";
 import { Button } from "@infisical/cipher/ui/button";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
 import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
@@ -19,9 +18,11 @@ import {
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 import { IssuerType, type TCertificateProfile } from "@app/hooks/api/certificateProfiles/types";
+import { canManagePkiAccess, resolvePkiRowGate } from "@app/hooks/api/pkiResourceAccess/gates";
+import { PkiResourceType } from "@app/hooks/api/pkiResourceAccess/types";
 
 import { useProjectPermission } from "../../access/permissions";
-import { saved } from "../../access/toast";
+import { loadFailureMessage, saved } from "../../access/toast";
 import { AccessRestricted, Muted, projectPermission, RESTRICTED } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { usePageSize } from "../../components/use-page-size";
@@ -31,6 +32,10 @@ import { CertManagerNotSetUp, useCertManagerProjectId } from "../components/cert
 import { DeleteProfileDialog } from "../components/delete-dialogs";
 import { PROFILE_DOCS } from "../components/policy-model";
 import { CertificateProfileSheet } from "../components/profile-sheet";
+import {
+  PkiResourceAccessSheetModal,
+  PkiResourceRoleCell
+} from "../components/resource-access-card";
 
 const routeId = v4Path("/organizations/$orgId/cert-manager/certificate-profiles/");
 
@@ -54,11 +59,17 @@ const ProfileList = ({ orgId, projectId }: { orgId: string; projectId: string })
   const [pageSize, setPageSize, showPagination] = usePageSize("pkiCertificateProfilesTable", 20);
   const [editing, setEditing] = useState<Editing>();
   const [deleting, setDeleting] = useState<TCertificateProfile>();
+  const [managingAccess, setManagingAccess] = useState<TCertificateProfile>();
   const { data, isPending, error } = pki.useProfiles({
     limit: pageSize,
     offset: (page - 1) * pageSize,
     includeConfigs: true
   });
+  const {
+    data: myRoles,
+    isPending: isLoadingRoles,
+    error: rolesError
+  } = pki.useMyResourceRoles(PkiResourceType.CertificateProfile);
   const { data: authorities = [] } = useV4Adapter("certificates").useCertificateAuthorities();
   const rows = data?.certificateProfiles ?? [];
   const total = data?.totalCount ?? 0;
@@ -66,16 +77,6 @@ const ProfileList = ({ orgId, projectId }: { orgId: string; projectId: string })
     ProjectPermissionCertificateProfileActions.Create,
     ProjectPermissionSub.CertificateProfiles
   );
-  const blocked = (
-    action: ProjectPermissionCertificateProfileActions,
-    profile: TCertificateProfile
-  ) =>
-    permission.can(
-      action,
-      subject(ProjectPermissionSub.CertificateProfiles, { slug: profile.slug })
-    )
-      ? undefined
-      : RESTRICTED;
   const issuerName = (profile: TCertificateProfile) => {
     if (profile.issuerType === IssuerType.SELF_SIGNED) return "Self-signed";
     return (
@@ -117,6 +118,22 @@ const ProfileList = ({ orgId, projectId }: { orgId: string; projectId: string })
       header: "Certificate policy",
       width: 240,
       render: (profile) => <PolicyCell orgId={orgId} policyId={profile.certificatePolicyId} />
+    },
+    {
+      id: "access",
+      header: "Access",
+      width: 160,
+      align: "end",
+      render: (profile) => (
+        <PkiResourceRoleCell
+          resourceType={PkiResourceType.CertificateProfile}
+          resourceId={profile.id}
+          role={myRoles?.rolesByResourceId[profile.id]}
+          isProjectAdmin={Boolean(myRoles?.isProjectAdmin)}
+          isLoading={isLoadingRoles}
+          isError={Boolean(rolesError) || (!isLoadingRoles && !myRoles)}
+        />
+      )
     }
   ];
 
@@ -126,7 +143,7 @@ const ProfileList = ({ orgId, projectId }: { orgId: string; projectId: string })
       size="sm"
       icon="alert-c"
       title="Couldn't load certificate profiles"
-      description={error instanceof Error ? error.message : undefined}
+      description={loadFailureMessage(error)}
     />
   ) : (
     <EmptyState
@@ -172,13 +189,22 @@ const ProfileList = ({ orgId, projectId }: { orgId: string; projectId: string })
         persistentStatus={total ? `${total} ${total === 1 ? "profile" : "profiles"}` : undefined}
         rowActions={{
           renderMenu: (profile) => {
-            const editBlocked = blocked(ProjectPermissionCertificateProfileActions.Edit, profile);
-            const deleteBlocked = blocked(
-              ProjectPermissionCertificateProfileActions.Delete,
-              profile
-            );
+            const role = myRoles?.rolesByResourceId[profile.id];
+            const isProjectAdmin = Boolean(myRoles?.isProjectAdmin);
+            const { editReason: editBlocked, deleteReason: deleteBlocked } = resolvePkiRowGate({
+              resourceType: PkiResourceType.CertificateProfile,
+              role,
+              isProjectAdmin,
+              isLoading: isLoadingRoles,
+              isError: Boolean(rolesError),
+              hasData: Boolean(myRoles)
+            });
             return (
               <>
+                <DropdownMenuItem onSelect={() => setManagingAccess(profile)}>
+                  <Icon name="users" />
+                  {canManagePkiAccess({ role, isProjectAdmin }) ? "Manage access" : "View access"}
+                </DropdownMenuItem>
                 <DropdownMenuItem
                   onSelect={async () => {
                     if (await copyText(profile.id)) saved("Profile ID copied");
@@ -247,6 +273,16 @@ const ProfileList = ({ orgId, projectId }: { orgId: string; projectId: string })
           if (rows.length === 1 && page > 1) setPage(page - 1);
         }}
       />
+      {managingAccess && (
+        <PkiResourceAccessSheetModal
+          open
+          onOpenChange={(open) => !open && setManagingAccess(undefined)}
+          orgId={orgId}
+          resourceType={PkiResourceType.CertificateProfile}
+          resourceId={managingAccess.id}
+          resourceName={managingAccess.slug}
+        />
+      )}
     </Stack>
   );
 };
