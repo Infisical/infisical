@@ -17,7 +17,14 @@ declare module "pg-cursor" {
       rowCount: number | null;
     };
 
+    // eslint-disable-next-line @typescript-eslint/naming-convention
+    _cb: ((error: Error | null, rows?: TRow[]) => void) | null;
+
+    state: "initialized" | "submitted" | "idle" | "busy" | "error" | "done";
+
     constructor(text: string, values?: unknown[] | null, config?: CursorConfig);
+
+    handleError(error: Error): void;
 
     submit(connection: Connection): void;
 

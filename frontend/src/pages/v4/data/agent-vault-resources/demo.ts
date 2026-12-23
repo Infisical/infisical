@@ -1599,7 +1599,10 @@ const createdService = (
     port: dto.port ?? AGENT_VAULT_NATIVE_DEFAULT_PORTS[dto.type],
     database: dto.database,
     tls,
-    credential
+    credential,
+    ...(dto.type === AgentVaultServiceType.Mysql
+      ? {}
+      : { availableThroughMcpGateways: dto.availableThroughMcpGateways ?? true })
   };
 };
 

@@ -42,7 +42,9 @@ export const describePostgresTool = (svc: TDatabaseService): TMcpTool => {
       "inputSchema",
       JSON.stringify({
         type: "object",
-        properties: { sql: { type: "string", description: MCP_TEXT.databaseSqlDescription } },
+        properties: {
+          sql: { type: "string", description: MCP_TEXT.databaseSqlDescription, maxLength: MCP_LIMITS.dbMaxSqlBytes }
+        },
         required: ["sql"],
         additionalProperties: false
       })
@@ -100,7 +102,8 @@ export const errorLogSummary = (message: string, code: string) =>
 
 /**
  * The tool result for rows: structuredContent for clients that read it, and the same JSON as text inside a boundary no
- * value can guess, after a line telling the model it is data. The size cap counts both copies.
+ * value can guess, after a line telling the model it is data, laid out as the CLI lays it out. The reply cap
+ * (readCursorRows) counts both copies, the text one as escaped inside the text string.
  */
 export const postgresRowsResult = (result: TPostgresRows) => {
   const data = {
@@ -115,7 +118,6 @@ export const postgresRowsResult = (result: TPostgresRows) => {
   const text = [
     MCP_TEXT.databaseResultIsData,
     ...(result.truncated ? [MCP_TEXT.databaseResultCut] : []),
-    "",
     `<${boundary}>`,
     json,
     `</${boundary}>`

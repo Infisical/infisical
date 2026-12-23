@@ -118,7 +118,7 @@ For a database that the managed MCP gateway can't reach, [run your own MCP gatew
 - **One statement per query:** Each query runs on its own connection, so a transaction or a `SET` doesn't carry over to the next query
 - **Time:** A query stops after 35 seconds, and the statement may still have been applied
 - **Result size:** The app gets at most 1,000 rows and 100 KiB (values longer than 4 KiB are shortened, and the result says it was cut)
-- **No `COPY`:** The MCP gateway refuses `COPY` statements
+- **No `COPY` to or from the app:** `COPY ... FROM STDIN` and `COPY ... TO STDOUT` aren't supported (the database user's grants decide what else a statement can do)
 
 ## Limitations
 

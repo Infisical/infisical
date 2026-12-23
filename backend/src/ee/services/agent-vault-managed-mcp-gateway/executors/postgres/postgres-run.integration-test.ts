@@ -99,11 +99,68 @@ describe.each([
     expect(result).toMatchObject({ command: "DELETE", rowCount: 10, truncated: false });
   });
 
+  test("should count every row of a result read in several batches", async () => {
+    // Act
+    const selected = await rowsOf("SELECT id FROM items WHERE id <= 25");
+    const updated = await rowsOf("UPDATE items SET touched = true WHERE id <= 40 RETURNING id");
+    const one = await rowsOf("SELECT 1");
+
+    // Assert
+    expect(selected).toMatchObject({ command: "SELECT", rowCount: 25 });
+    expect(updated).toMatchObject({ command: "UPDATE", rowCount: 40 });
+    expect(one).toMatchObject({ command: "SELECT", rowCount: 1 });
+  });
+
   test("should refuse two statements in one call", async () => {
     // Act
     const outcome = await query("SELECT 1; SELECT 2");
 
     // Assert
     expect(outcome).toMatchObject({ kind: "sql-error", loggedIn: true });
+  });
+});
+
+describe("a write whose commit PostgreSQL refuses", () => {
+  let server: TServer;
+  beforeAll(async () => {
+    server = await startOnce("pg-executor-postgres", startPostgres);
+  });
+
+  const query = (sql: string) =>
+    runPostgresQuery(
+      {
+        connectHost: server.host === "localhost" ? "127.0.0.1" : server.host,
+        hostname: server.host,
+        port: server.port,
+        user: server.user,
+        password: server.password,
+        database: server.database,
+        tls: { enabled: false, verify: false, ca: null }
+      },
+      sql,
+      { signal: AbortSignal.timeout(20_000), limits: { ...MCP_LIMITS } }
+    );
+
+  beforeEach(async () => {
+    await query("DROP TABLE IF EXISTS children");
+    await query("DROP TABLE IF EXISTS parents");
+    await query("CREATE TABLE parents (id INT PRIMARY KEY)");
+    await query(
+      "CREATE TABLE children (id INT PRIMARY KEY, parent_id INT REFERENCES parents (id) DEFERRABLE INITIALLY DEFERRED)"
+    );
+  });
+
+  test.each([
+    ["past the row cap", 1_500],
+    ["within the first batch", 3]
+  ])("should report the deferred constraint's error, not the rows, %s", async (_label, count) => {
+    // Act
+    const outcome = await query(
+      `INSERT INTO children SELECT g, 999999 FROM generate_series(1, ${count}) g RETURNING id`
+    );
+
+    // Assert
+    expect(outcome).toMatchObject({ kind: "sql-error", code: "23503", loggedIn: true });
+    expect(await query("SELECT count(*) FROM children")).toMatchObject({ kind: "rows", result: { rows: [["0"]] } });
   });
 });

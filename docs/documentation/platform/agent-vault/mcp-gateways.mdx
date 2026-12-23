@@ -211,7 +211,7 @@ Claude Code, Codex, and VS Code finish signing in on the member's own computer, 
 
 ## Services apps can use
 
-An app connected through an MCP gateway gets one list with the tools of all the member's MCP services and [databases](#databases). The list includes the services in every [access bundle](/documentation/platform/agent-vault/access-bundles) granted to the member, directly or through a group, and services the member gets access to later. For a member with the **Admin** role, the list has every MCP, PostgreSQL, and CockroachDB service in the project. Each tool's name is the service's name and the tool's name, joined by two underscores, such as `linear__list_issues`.
+An app connected through an MCP gateway gets one list with the tools of all the member's MCP services and [databases](#databases). The list includes the services in every [access bundle](/documentation/platform/agent-vault/access-bundles) granted to the member, directly or through a group, and services the member gets access to later. For a member with the **Admin** role, the list has every MCP, PostgreSQL, and CockroachDB service in the project that apps can use (see [Services you can't use](#services-you-cant-use)). Each tool's name is the service's name and the tool's name, joined by two underscores, such as `linear__list_issues`.
 
 Each service's settings still apply:
 

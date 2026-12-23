@@ -15,7 +15,12 @@ import { MCP_SESSION_LOG_MAX_ROW_BYTES } from "../../session-logs/mcp-session-lo
 import { MCP_TEXT } from "../../texts";
 import { callPostgresTool, TPostgresCallDeps } from "./postgres-call";
 import { runPostgresQuery, TPostgresRunLimits, TPostgresTarget } from "./postgres-run";
-import { describePostgresTool, parsePostgresArguments, POSTGRES_LOGGED_STATEMENT_BYTES } from "./postgres-tool";
+import {
+  describePostgresTool,
+  parsePostgresArguments,
+  POSTGRES_LOGGED_STATEMENT_BYTES,
+  postgresRowsResult
+} from "./postgres-tool";
 
 const config = vi.hoisted(() => ({
   isDevelopmentMode: false,
@@ -313,7 +318,82 @@ describe("reading a result", () => {
     expect(outcome.result.rows.length).toBeGreaterThan(0);
     expect(outcome.result.rows.length).toBeLessThan(300);
     expect(outcome.result.rows[0][0]).toBe(`${"w".repeat(MCP_LIMITS.dbMaxCellBytes)}...[truncated]`);
-    expect(Buffer.byteLength(JSON.stringify(outcome.result.rows))).toBeLessThanOrEqual(MCP_LIMITS.dbMaxReplyBytes / 2);
+    expect(Buffer.byteLength(postgresRowsResult(outcome.result))).toBeLessThanOrEqual(MCP_LIMITS.dbMaxReplyBytes);
+  });
+
+  test.each([
+    ["40 rows of 80 KiB", 40, 80],
+    ["20 rows of 300 KiB", 20, 300]
+  ])("%s come back truncated instead of tripping the socket budget", async (_name, count, kib) => {
+    const wide = "y".repeat(kib * 1024);
+    const server = await fake({ rows: Array.from({ length: count }, () => [wide]) });
+    const outcome = await run(server.port, "SELECT doc FROM docs");
+    if (outcome.kind !== "rows") throw new Error(`expected rows, got ${JSON.stringify(outcome)}`);
+    expect(outcome.result.truncated).toBe(true);
+    expect(outcome.result.rows.length).toBeGreaterThan(0);
+    expect(outcome.result.rows.length).toBeLessThan(count);
+    expect(outcome.result.rowCount).toBeNull();
+    expect(Buffer.byteLength(postgresRowsResult(outcome.result))).toBeLessThanOrEqual(MCP_LIMITS.dbMaxReplyBytes);
+    expect(server.state.cancels).toEqual([]);
+  });
+
+  test("values full of quotes keep the whole reply within its cap, escaped copy included", async () => {
+    const quotes = '"'.repeat(MCP_LIMITS.dbMaxCellBytes);
+    const server = await fake({
+      columns: ["q", "b"],
+      rows: Array.from({ length: 50 }, () => [quotes, "\\".repeat(1024)])
+    });
+    const outcome = await run(server.port, "SELECT q FROM t");
+    if (outcome.kind !== "rows") throw new Error(`expected rows, got ${outcome.kind}`);
+    expect(outcome.result.truncated).toBe(true);
+    expect(outcome.result.rows.length).toBeGreaterThan(0);
+    expect(Buffer.byteLength(postgresRowsResult(outcome.result))).toBeLessThanOrEqual(MCP_LIMITS.dbMaxReplyBytes);
+  });
+
+  test("column names count against the reply even with no rows", async () => {
+    const columns = Array.from({ length: 1_600 }, (_, i) => `c${i}_${"n".repeat(58)}`);
+    const server = await fake({ columns, rows: [] });
+    const outcome = await run(server.port, "SELECT * FROM very_wide");
+    if (outcome.kind !== "rows") throw new Error(`expected rows, got ${outcome.kind}`);
+    expect(outcome.result.truncated).toBe(true);
+    expect(outcome.result.columns.length).toBeGreaterThan(0);
+    expect(outcome.result.columns.length).toBeLessThan(columns.length);
+    expect(outcome.result.columns).toEqual(columns.slice(0, outcome.result.columns.length));
+    expect(Buffer.byteLength(postgresRowsResult(outcome.result))).toBeLessThanOrEqual(MCP_LIMITS.dbMaxReplyBytes);
+  });
+
+  test("rows are not kept when their column names don't all fit", async () => {
+    const columns = Array.from({ length: 1_600 }, (_, i) => `c${i}_${"n".repeat(58)}`);
+    const server = await fake({ columns, rows: [columns.map(() => "v")] });
+    const outcome = await run(server.port, "SELECT * FROM very_wide");
+    if (outcome.kind !== "rows") throw new Error(`expected rows, got ${outcome.kind}`);
+    expect(outcome.result.truncated).toBe(true);
+    expect(outcome.result.rows).toEqual([]);
+    expect(Buffer.byteLength(postgresRowsResult(outcome.result))).toBeLessThanOrEqual(MCP_LIMITS.dbMaxReplyBytes);
+  });
+
+  test("counts every row of a result read in several batches, not only the last batch's", async () => {
+    const rows = Array.from({ length: 25 }, (_, i) => [String(i)]);
+    const server = await fake({
+      rows,
+      tag: "UPDATE 25",
+      onMessage: (type, body, c) => {
+        if (type !== "E") return false;
+        const maxRows = body.readInt32BE(body.indexOf(0) + 1);
+        const end = Math.min(rows.length, c.position + maxRows);
+        const out = rows.slice(c.position, end).map(dataRow);
+        const fetched = end - c.position;
+        // eslint-disable-next-line no-param-reassign
+        c.position = end;
+        // As PostgreSQL does, a resumed portal's tag counts only the rows of its last Execute.
+        c.send(...out, end < rows.length ? message("s") : commandComplete(`UPDATE ${fetched}`));
+        return true;
+      }
+    });
+    const outcome = await run(server.port, "UPDATE t SET x = 1 RETURNING id");
+    if (outcome.kind !== "rows") throw new Error(`expected rows, got ${outcome.kind}`);
+    expect(outcome.result).toMatchObject({ command: "UPDATE", rowCount: 25, truncated: false });
+    expect(outcome.result.rows).toHaveLength(25);
   });
 
   test("stops at 1,000 rows and closes the portal rather than cancelling", async () => {
@@ -433,6 +513,46 @@ describe("a server that doesn't follow the protocol", () => {
       kind: "cut",
       cut: "lost"
     });
+  });
+
+  test("a commit refused at Sync after the row cap is the SQL error, never the rows", async () => {
+    const server = await fake({
+      rows: Array.from({ length: 1_500 }, (_, i) => [String(i)]),
+      tag: "UPDATE 1500",
+      onMessage: (type, _body, c) => {
+        if (type !== "S") return false;
+        c.send(errorResponse("40001", "could not serialize access due to concurrent update"), ready());
+        return true;
+      }
+    });
+    expect(await run(server.port, "UPDATE t SET x = 1 RETURNING id")).toEqual({
+      loggedIn: true,
+      kind: "sql-error",
+      code: "40001",
+      message: "could not serialize access due to concurrent update"
+    });
+  });
+
+  test("a small write whose commit is refused at Sync is the SQL error, without waiting for the deadline", async () => {
+    const server = await fake({
+      columns: ["id"],
+      rows: [["1"], ["2"], ["3"]],
+      tag: "INSERT 0 3",
+      onMessage: (type, _body, c) => {
+        if (type !== "S") return false;
+        c.send(errorResponse("23503", "insert or update violates foreign key constraint"), ready());
+        return true;
+      }
+    });
+    const started = Date.now();
+    expect(await run(server.port, "INSERT INTO t VALUES (1), (2), (3) RETURNING id", { timeoutMs: 3_000 })).toEqual({
+      loggedIn: true,
+      kind: "sql-error",
+      code: "23503",
+      message: "insert or update violates foreign key constraint"
+    });
+    expect(Date.now() - started).toBeLessThan(1_000);
+    expect(server.state.cancels).toEqual([]);
   });
 
   test("success is reported only once the database answered the close", async () => {
@@ -631,7 +751,7 @@ describe("a query tool call", () => {
     const { text } = reply.result.content[0];
     const boundary = /<(untrusted-data-[0-9a-f-]{36})>/.exec(text)![1];
     expect(text).toBe(
-      `${MCP_TEXT.databaseResultIsData}\n\n<${boundary}>\n${JSON.stringify(reply.result.structuredContent)}\n</${boundary}>`
+      `${MCP_TEXT.databaseResultIsData}\n<${boundary}>\n${JSON.stringify(reply.result.structuredContent)}\n</${boundary}>`
     );
     expect(recordToolCall).toHaveBeenCalledTimes(1);
   });
@@ -819,9 +939,15 @@ describe("the tool's definition", () => {
     );
     expect(JSON.parse(tool.members.get("inputSchema")!)).toEqual({
       type: "object",
-      properties: { sql: { type: "string", description: "One SQL statement." } },
+      properties: { sql: { type: "string", description: "One SQL statement.", maxLength: 65536 } },
       required: ["sql"],
       additionalProperties: false
+    });
+    expect(JSON.parse(tool.members.get("annotations")!)).toEqual({
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: false,
+      openWorldHint: false
     });
   });
 

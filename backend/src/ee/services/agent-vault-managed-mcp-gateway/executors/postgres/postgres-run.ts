@@ -7,8 +7,12 @@ import { GuardedPostgresClient, postgresSslConfig, sendPostgresCancel, TPostgres
 
 export const POSTGRES_CELL_TRUNCATED_MARKER = "...[truncated]";
 const MAX_COMMAND_LENGTH = 64;
-// What the reply adds around the result's JSON, which it carries twice: as structuredContent and in the text block.
+// What the reply adds around the columns and rows in both of its copies: the tool result's members, the lines above the
+// data, the boundary tags, and the result's own keys, command and counts.
 const REPLY_OVERHEAD_BYTES = 1024;
+// Received bytes kept free after the last batch for the database's answer to the close: its tag, ReadyForQuery or an
+// error.
+const SOCKET_RESERVE_BYTES = 16 * 1024;
 
 export type TPostgresRunLimits = Record<
   | "dbSocketBudgetBytes"
@@ -68,6 +72,10 @@ const LOGIN_REJECTED_CODES = new Set(["28000", "28P01"]);
 
 /** pg-cursor reading text rows as arrays, which refuses COPY by closing the connection: it has no COPY handlers. */
 class GuardedCursor extends Cursor<(string | null)[]> {
+  private errorAfterDone: Error | null = null;
+
+  private failClose: ((error: Error) => void) | null = null;
+
   constructor(
     text: string,
     private readonly onCopy: () => void
@@ -81,6 +89,32 @@ class GuardedCursor extends Cursor<(string | null)[]> {
 
   handleCopyData() {
     this.onCopy();
+  }
+
+  // pg-cursor ignores an error once it has sent Close and Sync, and pg then hands the ReadyForQuery after it to no one.
+  // A commit the database refuses at Sync (a serialization failure, a deferred constraint) would otherwise read as
+  // success after the row cap, or leave a read waiting until the deadline.
+  handleError(error: Error) {
+    if (this.state !== "done") {
+      super.handleError(error);
+      return;
+    }
+    this.errorAfterDone ??= error;
+    // eslint-disable-next-line no-underscore-dangle
+    const pending = this._cb;
+    // eslint-disable-next-line no-underscore-dangle
+    this._cb = null;
+    pending?.(error);
+    this.failClose?.(error);
+  }
+
+  /** Closes the portal and resolves once the database answered, or rejects with the error it answered with. */
+  async closeConfirmed() {
+    await new Promise<void>((resolve, reject) => {
+      this.failClose = reject;
+      this.close().then(resolve, reject);
+    });
+    if (this.errorAfterDone) throw this.errorAfterDone;
   }
 }
 
@@ -108,29 +142,62 @@ const connectErrorClass = (error: unknown) => {
   return "connection";
 };
 
+// What a value adds to the reply, which carries it twice: as structuredContent, and in the text block, where its JSON
+// is escaped again as part of a string. The second copy's quotes stand in for the comma each copy adds.
+const replyBytes = (value: unknown) => {
+  const json = JSON.stringify(value);
+  return Buffer.byteLength(json) + Buffer.byteLength(JSON.stringify(json));
+};
+
+// A DataRow's size on the wire: its type, length and value count, then each value's length and bytes.
+const dataRowBytes = (row: (string | null)[]) =>
+  row.reduce((sum, cell) => sum + 4 + (cell === null ? 0 : Buffer.byteLength(String(cell))), 7);
+
 /**
- * Reads up to the row and size caps, in batches that grow from the first to the most, as PAM's data explorer does.
- * Rows past a cap still cross the network until the batch ends, so they are emptied as they arrive rather than kept.
+ * Reads up to the row and reply caps, one row first and then in batches that grow toward the most, as PAM's data
+ * explorer does. Rows past a cap still cross the network until the batch ends, so they are emptied as they arrive, and
+ * each batch is sized to what the socket budget has left for rows as wide as the widest so far, so wide rows end the
+ * read as truncated rather than tripping the budget. Only one row larger than the budget has left still trips it.
  */
-const readCursorRows = async (cursor: GuardedCursor, limits: TPostgresRunLimits) => {
+const readCursorRows = async (cursor: GuardedCursor, limits: TPostgresRunLimits, received: () => number) => {
   const rows: (string | null)[][] = [];
+  let sent = 0;
   let dropped = false;
   let cellsCut = false;
-  let bytes = 0;
-  let budget: number | null = null;
-  const columnNames = () =>
+  let widestRow = 0;
+  let header: { columns: string[]; replyLeft: number } | null = null;
+
+  // The column names count against the reply even with no rows. Names that don't all fit are cut to those that do, and
+  // then no row is kept, since its values would no longer line up with them.
+  const fitHeader = () => {
+    if (header) return header;
+    let replyLeft = limits.dbMaxReplyBytes - REPLY_OVERHEAD_BYTES;
+    const columns: string[] = [];
     // eslint-disable-next-line no-underscore-dangle
-    cursor._result.fields.map((field) => capPostgresText(String(field.name), limits.dbMaxCellBytes).value);
+    for (const field of cursor._result.fields) {
+      const name = capPostgresText(String(field.name), limits.dbMaxCellBytes).value;
+      const size = replyBytes(name);
+      if (size > replyLeft) {
+        dropped = true;
+        break;
+      }
+      replyLeft -= size;
+      columns.push(name);
+    }
+    header = { columns, replyLeft };
+    return header;
+  };
 
   cursor.on("row", (row) => {
-    budget ??=
-      Math.floor(limits.dbMaxReplyBytes / 2) - REPLY_OVERHEAD_BYTES - Buffer.byteLength(JSON.stringify(columnNames()));
+    sent += 1;
+    const fitted = fitHeader();
     if (dropped || rows.length >= limits.dbMaxRows) {
       dropped = true;
       // eslint-disable-next-line no-param-reassign
       row.length = 0;
       return;
     }
+    widestRow = Math.max(widestRow, dataRowBytes(row));
     for (let i = 0; i < row.length; i += 1) {
       const cell = row[i];
       if (cell !== null) {
@@ -140,34 +207,45 @@ const readCursorRows = async (cursor: GuardedCursor, limits: TPostgresRunLimits)
         if (capped.cut) cellsCut = true;
       }
     }
-    const size = Buffer.byteLength(JSON.stringify(row)) + 1;
-    if (bytes + size > budget) {
+    const size = replyBytes(row);
+    if (size > fitted.replyLeft) {
       dropped = true;
       // eslint-disable-next-line no-param-reassign
       row.length = 0;
       return;
     }
-    bytes += size;
+    fitted.replyLeft -= size;
     rows.push(row);
   });
 
-  let batchSize = limits.dbFirstBatchRows;
+  let batchSize = 1;
+  let growth = limits.dbFirstBatchRows;
   for (;;) {
+    const before = received();
     // eslint-disable-next-line no-await-in-loop
     const batch = await cursor.read(batchSize);
     if (dropped || batch.length < batchSize) break;
-    // Grows rather than guessing from earlier rows, which can be much narrower or wider than the rest.
-    batchSize = Math.min(batchSize * 2, limits.dbMaxBatchRows, limits.dbMaxRows + 1 - rows.length);
+    // The socket's own count also covers what the rows alone don't: TLS framing and notices.
+    const widest = Math.max(widestRow, (received() - before) / batch.length);
+    const fits = Math.floor((limits.dbSocketBudgetBytes - SOCKET_RESERVE_BYTES - received()) / widest);
+    if (fits < 1) {
+      dropped = true;
+      break;
+    }
+    batchSize = Math.min(growth, fits, limits.dbMaxBatchRows, limits.dbMaxRows + 1 - rows.length);
+    growth = Math.min(growth * 2, limits.dbMaxBatchRows);
   }
-  return { rows, truncated: dropped || cellsCut, columns: columnNames() };
+  const { columns } = fitHeader();
+  return { rows, sent, truncated: dropped || cellsCut, columns };
 };
 
 /**
  * Runs one statement on its own connection and reports a result only once the database confirmed it: rows only
- * after the cursor's Close and Sync are answered with ReadyForQuery, which is when an implicit transaction has
- * committed. Anything that cuts the connection before then is reported as a cut, since a write may or may not have
- * been applied. Settles when the signal aborts whatever pg is still waiting on (a promise pg-cursor never settles
- * once the socket is gone), sending the database a cancel request for a statement it may still be running.
+ * after the cursor's Close and Sync are answered with ReadyForQuery and no error came before it, which is when an
+ * implicit transaction has committed. An error there (the commit refused) is the statement's SQL error. Anything
+ * that cuts the connection before then is reported as a cut, since a write may or may not have been applied. Settles
+ * when the signal aborts whatever pg is still waiting on (a promise pg-cursor never settles once the socket is gone),
+ * sending the database a cancel request for a statement it may still be running.
  */
 export const runPostgresQuery = async (
   target: TPostgresTarget,
@@ -232,14 +310,18 @@ export const runPostgresQuery = async (
     if (!state.settled) onLoggedIn?.();
     const cursor = client.query(new GuardedCursor(sql, () => kill("copy")));
     state.sent = true;
-    const read = await readCursorRows(cursor, limits);
-    await cursor.close();
+    const read = await readCursorRows(cursor, limits, () => state.socket?.received ?? 0);
+    await cursor.closeConfirmed();
     // eslint-disable-next-line no-underscore-dangle
-    const { command, rowCount } = cursor._result;
+    const { command, rowCount, fields } = cursor._result;
+    let count: number | null = null;
+    // A portal read in several batches is tagged with the last batch's rows only, so a statement that returns rows is
+    // counted by every row it sent, which the tag says it finished sending.
+    if (typeof rowCount === "number") count = fields.length > 0 ? read.sent : rowCount;
     return {
       columns: read.columns,
       rows: read.rows,
-      rowCount: typeof rowCount === "number" ? rowCount : null,
+      rowCount: count,
       command: command ? command.slice(0, MAX_COMMAND_LENGTH) : "",
       truncated: read.truncated
     };

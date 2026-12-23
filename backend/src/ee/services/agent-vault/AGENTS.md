@@ -837,12 +837,17 @@ changes no stored value; a value in any other shape is ignored, never guessed at
   uncaught exception otherwise); COPY closes the connection; one `AbortSignal` deadline (`dbCallTimeoutMs`) covers
   host check, hook, connect, statement and close, sends Postgres a cancel request and settles the call whatever pg
   is still waiting on, since a pg-cursor promise can stay pending forever once its socket is gone. Report rows only
-  after `cursor.close()` resolves (Close and Sync answered, so an implicit transaction committed); any cut before
-  that says the outcome is unknown, and the row cap closes the portal, never cancels (a cancel rolls back an
-  `UPDATE ... RETURNING`). Never send `statement_timeout`, `lock_timeout` or other timeout startup parameters
-  (`getStartupConf` is fixed): PgBouncer refuses any it doesn't track. Pass pg every field and the password as a
-  function, so it never reads the pod's `PG*` environment or `~/.pgpass`. The hook is asked once per query with the
-  CLI's `connection` payload, before connecting, and fails closed. A query that logged in is billed once.
+  after `closeConfirmed()` resolves with no error stored: pg-cursor drops an error that arrives after its Sync (a
+  commit refused by a serialization failure or a deferred constraint), so `GuardedCursor.handleError` keeps it and
+  the call reports it as the SQL error, never as rows. Any cut before ReadyForQuery says the outcome is unknown, and
+  the row cap closes the portal, never cancels (a cancel rolls back an `UPDATE ... RETURNING`). `readCursorRows`
+  sizes each batch from the socket budget left and the widest row so far, so wide rows end as truncated rather
+  than cut; keep it off a fixed batch size. A resumed portal's tag counts only its last batch, so `rowCount` for a
+  statement that returns rows is the rows it sent. Never send `statement_timeout`, `lock_timeout` or other timeout
+  startup parameters (`getStartupConf` is fixed): PgBouncer refuses any it doesn't track. Pass pg every field and the
+  password as a function, so it never reads the pod's `PG*` environment or `~/.pgpass`. The hook is asked once per
+  query with the CLI's `connection` payload, before connecting, and fails closed. A query that logged in is billed
+  once.
 - **The CLI's cases are the tests.** `masking/mcp-masker.test.ts` ports `mask_test.go` and `hooks/mcp-hook.test.ts` the
   cases of `hook_test.go` (CLI repo, `packages/agentvault/` on origin/main). When the CLI changes either, port its new
   cases, keeping the bar at "never masks less, never allows more".
