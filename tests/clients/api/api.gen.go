@@ -125542,15 +125542,18 @@ type UpdatePkiInstallationResponse struct {
 		// HasKeystorePassword Whether a keystore password is saved for this installation
 		HasKeystorePassword bool               `json:"hasKeystorePassword"`
 		Id                  openapi_types.UUID `json:"id"`
-		LastSeenAt          time.Time          `json:"lastSeenAt"`
-		LocationDetails     interface{}        `json:"locationDetails,omitempty"`
-		LocationFingerprint string             `json:"locationFingerprint"`
-		LocationType        string             `json:"locationType"`
-		Metadata            interface{}        `json:"metadata,omitempty"`
-		Name                *string            `json:"name,omitempty"`
-		ProjectId           string             `json:"projectId"`
-		Type                *string            `json:"type,omitempty"`
-		UpdatedAt           time.Time          `json:"updatedAt"`
+
+		// IsRescanQueued Whether the rescan that setting a password starts was queued. Only returned when a password is set. When false, the password is saved but the file isn't rescanned.
+		IsRescanQueued      *bool       `json:"isRescanQueued,omitempty"`
+		LastSeenAt          time.Time   `json:"lastSeenAt"`
+		LocationDetails     interface{} `json:"locationDetails,omitempty"`
+		LocationFingerprint string      `json:"locationFingerprint"`
+		LocationType        string      `json:"locationType"`
+		Metadata            interface{} `json:"metadata,omitempty"`
+		Name                *string     `json:"name,omitempty"`
+		ProjectId           string      `json:"projectId"`
+		Type                *string     `json:"type,omitempty"`
+		UpdatedAt           time.Time   `json:"updatedAt"`
 	}
 }
 
