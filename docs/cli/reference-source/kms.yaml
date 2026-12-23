@@ -25,9 +25,9 @@ commands:
       Pass a key's ID, or its name together with the project's ID in `--project-id` or `INFISICAL_KMS_PROJECT_ID`. The commands never read `INFISICAL_PROJECT_ID` or `.infisical.yaml`, which name Secrets Management projects. [`kms keys delete`](/cli/reference#kms-keys-delete) by name needs `--project-id` and never reads the variable. A key ID passed with `--project-id` is refused when the key is in another project. Find a project's ID with [`infisical kms projects get`](/cli/reference#kms-projects-get).
 
       <br />
-      <h3 id="kms-domain">Which Infisical the commands use</h3>
+      <h3 id="kms-domain">Infisical instance</h3>
 
-      Encrypt and sign send your data, [`kms kmip`](/cli/reference#kms-kmip) can send an enrollment token, and every command sends your token, so the commands don't take the domain from `.infisical.yaml`. Pass `--domain`, or set `INFISICAL_DOMAIN` or `INFISICAL_API_URL`. Without either, a command stops when `.infisical.yaml` names an Infisical other than the one your CLI profile uses, or US Cloud when the profile names none. `kms kmip` first uses the domain a server saved when it enrolled, then the profile's, then the variables, so pass `--domain` to both [`kms kmip install`](/cli/reference#kms-kmip-install) and [`kms kmip start`](/cli/reference#kms-kmip-start).
+      The commands don't take the domain from `.infisical.yaml`. This is because every command sends your token, encrypt and sign also send your data, and [`kms kmip`](/cli/reference#kms-kmip) can send an enrollment token. Pass `--domain`, or set `INFISICAL_DOMAIN` or `INFISICAL_API_URL`. Without either, a command stops when `.infisical.yaml` names an Infisical other than the one your CLI profile uses, or US Cloud when the profile names none. `kms kmip` first uses the domain a server saved when it enrolled, then the profile's, then the variables. To make sure it uses the Infisical you mean, pass `--domain` to both [`kms kmip install`](/cli/reference#kms-kmip-install) and [`kms kmip start`](/cli/reference#kms-kmip-start).
 
       <br />
       <h3 id="kms-output">Output for scripts</h3>
