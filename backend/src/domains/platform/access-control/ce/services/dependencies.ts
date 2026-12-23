@@ -106,6 +106,8 @@ export type TRoleStore = {
   listByProjects(projectIds: string[], options?: TReadOptions): Promise<Role[]>;
   // Any scope.
   countAssignments(roleId: string, options?: TReadOptions): Promise<number>;
+  countOrgRolesInOrgTree(rootOrgId: string, options?: TReadOptions): Promise<number>;
+  countProjectRoles(projectId: string, options?: TReadOptions): Promise<number>;
   // insert and save refuse a slug the owner already uses. delete refuses a role still referenced.
   insert(role: Role): Promise<Role>;
   save(role: Role): Promise<Role>;
@@ -130,7 +132,7 @@ export type TActorGrantsCache = {
 // Frozen advisory locks (see data-access/access-control-locks.ts). Only on the stores a `run` hands out.
 export type TAccessControlLocks = {
   // Serializes admin changes in one org or project, so two removals can't both pass the last-admin count.
-  lastAdmin(scope: "org" | "project", scopeId: string): Promise<void>;
+  lastAdmin(scope: "org" | "project" | "resource", scopeId: string): Promise<void>;
   // Tenant lock, then each actor's in sorted order. Grants and the org-access reconcile both take it, so one of them
   // catches access removed at the same time.
   orgAccess(input: { rootOrgId: string; actorIds: string[] }): Promise<void>;
@@ -326,7 +328,10 @@ export type TProjectResourceActors = {
   groupIds?: string[];
 };
 
-export type TAdminCountScope = { scope: "org"; orgId: string } | { scope: "project"; projectId: string };
+export type TAdminCountScope =
+  | { scope: "org"; orgId: string }
+  | { scope: "project"; projectId: string }
+  | { scope: "resource"; projectId: string; resourceType: string; resourceId: string };
 
 // Who counts as holding a role a scope must keep. The scope's owner decides, not Access Control.
 export type TRoleHolderRule = {
@@ -365,6 +370,8 @@ export type TPrivilegeStore = {
     options?: TReadOptions
   ): Promise<Privilege | null>;
   listForActor(input: TActorPrivilegeScope, options?: TReadOptions): Promise<Privilege[]>;
+  // Skips folder grants, same as listForActor.
+  countForActor(input: TActorPrivilegeScope, options?: TReadOptions): Promise<number>;
   // Declared exception: reads the approval request and policy approvers behind each privilege from approval tables.
   listForActorWithApprovalStatus(
     input: TActorPrivilegeScope,
@@ -516,8 +523,17 @@ export type TOwnGroupsQuery = { orgId: string; name?: string; id?: string };
 // customRoleId is null for a built-in slug.
 export type TGroupRoleInput = { slug: string; customRoleId: string | null };
 
+// Runs inside the create's tx.
+export type TGroupCountCap = { rootOrgId: string; assertWithin: (used: number) => void };
+
 // Without a slug the group derives one from its name.
-export type TCreateGroupInput = { orgId: string; name: string; slug?: string; role: TGroupRoleInput };
+export type TCreateGroupInput = {
+  orgId: string;
+  name: string;
+  slug?: string;
+  role: TGroupRoleInput;
+  countCap?: TGroupCountCap;
+};
 
 // EE. Implemented in ee/ and wired in domains.ts. The scope owner authorizes first.
 export type TGroupManagementService = {

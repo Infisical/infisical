@@ -12,6 +12,7 @@ describe("RelayStore", () => {
   describeRelayStoreContract("postgres", async () => ({
     relayStore: new RelayStore(poolStoreConnection(h.db, () => h.db)),
     newOrg: async () => (await h.factories.organization()).id,
+    newSubOrg: async (rootOrgId) => (await h.factories.organization({ rootOrgId, parentOrgId: rootOrgId })).id,
     newIdentity: async (orgId) => {
       const [identity] = await h
         .db(TableName.Identity)

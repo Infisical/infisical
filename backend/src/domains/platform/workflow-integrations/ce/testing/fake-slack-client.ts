@@ -12,7 +12,13 @@ import {
 } from "../services/dependencies";
 
 export class FakeSlackClient implements TSlackClient {
-  readonly posted: { botToken: string; channelId: string; message: TSlackMessage; limits?: TChatPostLimits }[] = [];
+  readonly posted: {
+    botToken: string;
+    channelId: string;
+    message: TSlackMessage;
+    threadId?: string;
+    limits?: TChatPostLimits;
+  }[] = [];
 
   readonly updated: {
     botToken: string;
@@ -25,6 +31,10 @@ export class FakeSlackClient implements TSlackClient {
   readonly ephemerals: { botToken: string; channelId: string; slackUserId: string; text: string }[] = [];
 
   readonly modals: { botToken: string; triggerId: string; view: Record<string, unknown> }[] = [];
+
+  readonly modalUpdates: { botToken: string; viewId: string; view: Record<string, unknown> }[] = [];
+
+  private readonly emailsBySlackUserId = new Map<string, string>();
 
   readonly lookups: { botToken: string; email: string; limits?: TChatPostLimits }[] = [];
 
@@ -55,6 +65,7 @@ export class FakeSlackClient implements TSlackClient {
 
   addMember = (email: string, slackUserId: string) => {
     this.slackUserIdsByEmail.set(email, slackUserId);
+    this.emailsBySlackUserId.set(slackUserId, email);
   };
 
   refuseLookups = (refusal: TChatPostRefusal | null) => {
@@ -111,12 +122,14 @@ export class FakeSlackClient implements TSlackClient {
     botToken: string;
     channelId: string;
     message: TSlackMessage;
+    threadId?: string;
     limits?: TChatPostLimits;
   }) => {
     this.posted.push({
       botToken: input.botToken,
       channelId: input.channelId,
       message: input.message,
+      threadId: input.threadId,
       limits: input.limits
     });
     const refusal = this.refusals.get(input.channelId);
@@ -144,6 +157,11 @@ export class FakeSlackClient implements TSlackClient {
     return { slackUserId: this.slackUserIdsByEmail.get(input.email) ?? null };
   };
 
+  findUserEmail = async (input: { botToken: string; slackUserId: string }) => {
+    if (this.lookupRefusal) return { refused: this.lookupRefusal };
+    return { email: this.emailsBySlackUserId.get(input.slackUserId) ?? null };
+  };
+
   openDirectMessage = async (input: { botToken: string; slackUserId: string }) => ({
     channelId: FakeSlackClient.directMessageChannel(input.slackUserId)
   });
@@ -161,7 +179,16 @@ export class FakeSlackClient implements TSlackClient {
   };
 
   openModal = async (input: { botToken: string; triggerId: string; view: Record<string, unknown> }) => {
+    const refusal = this.refusals.get(input.triggerId);
+    if (refusal) return { refused: refusal };
     this.modals.push({ botToken: input.botToken, triggerId: input.triggerId, view: input.view });
+    return { viewId: `V${this.modals.length}` };
+  };
+
+  updateModal = async (input: { botToken: string; viewId: string; view: Record<string, unknown> }) => {
+    const refusal = this.refusals.get(input.viewId);
+    if (refusal) return refusal;
+    this.modalUpdates.push(input);
     return null;
   };
 }

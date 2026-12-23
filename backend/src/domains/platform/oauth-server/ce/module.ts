@@ -4,6 +4,7 @@ import { poolStoreConnection, singleStoreConnection } from "@app/domains/lib/dat
 import type { TDomainKeyStore } from "@app/domains/lib/key-store";
 import { TransactionRunner } from "@app/domains/lib/transactions";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   TActorContextService,
   TOrganizationSettings,
@@ -33,6 +34,7 @@ import { OauthResourceService, TOauthResourceService } from "./services/oauth-re
 import { OauthTokenExchangeService, TOauthTokenExchangeService } from "./services/oauth-token-exchange/service";
 import { OauthTokenService, TOauthTokenService } from "./services/oauth-tokens/service";
 
+export { OauthResourceUnavailableError } from "./models/oauth-resource-unavailable-error";
 export { registerMcpConnectionRouter } from "./router/mcp-connection-router";
 export { registerOauthRouter, registerOauthServerMetadataRouter } from "./router/oauth-router";
 export { OauthTokenError, OauthTokenErrorCode, toErrorDescription } from "./router/oauth-token-error";
@@ -59,6 +61,7 @@ export type TOauthServerDeps = {
   sessionService: TSessionService;
   // User Federation EE's OIDC service; the OIDC config is EE.
   subjectTokenVerifier: TSubjectTokenVerifier;
+  licenseService: TLicenseService;
   config: {
     siteUrl?: string;
     mcpServerUrl?: string;
@@ -102,6 +105,7 @@ export class OauthServerModule {
       deps.organizationsService,
       deps.subjectTokenVerifier,
       deps.sessionService,
+      deps.licenseService,
       { accessTokenLifetime: deps.config.accessTokenLifetime, saltRounds: deps.config.saltRounds }
     );
     const tokenLifetimes = {

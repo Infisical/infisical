@@ -25,6 +25,7 @@ import { useDebounce } from "@app/hooks/useDebounce";
 import { useProjectPermission } from "../../access/permissions";
 import { RESTRICTED } from "../../access/ui";
 import { usePageSize } from "../../components/use-page-size";
+import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
 import { useUpgradeGate } from "../../license";
 import { orgHref, useGo, v4Path } from "../../links";
@@ -54,12 +55,13 @@ const SignersList = ({ orgId, projectId }: { orgId: string; projectId: string })
     SIGNERS_PAGE_SIZE
   );
   const [creating, setCreating] = useState(false);
-  const { data, isPending, error } = adapter.useSigners({
+  const { data, isPending, error, isPlaceholderData } = adapter.useSigners({
     projectId,
     offset: (page - 1) * pageSize,
     limit: pageSize,
     search: debouncedSearch || undefined
   });
+  const searchPending = useSearchPending(debouncedSearch, isPlaceholderData);
   const rows = data?.signers ?? [];
   const total = data?.totalCount ?? 0;
   const createReason = permission.can(
@@ -153,6 +155,12 @@ const SignersList = ({ orgId, projectId }: { orgId: string; projectId: string })
           aria-label="Search signers"
           placeholder="Search signers by name"
           value={search}
+          pending={searchPending.search}
+          onClear={() => {
+            setSearch("");
+            setPage(1);
+          }}
+          clearLabel="Clear search"
           onChange={(event) => {
             setSearch(event.target.value);
             setPage(1);
@@ -167,6 +175,7 @@ const SignersList = ({ orgId, projectId }: { orgId: string; projectId: string })
         rows={rows}
         columns={columns}
         loading={isPending && !error}
+        refreshing={searchPending.results}
         getRowId={(signer) => signer.id}
         rowLabel={(signer) => signer.name}
         empty={empty}

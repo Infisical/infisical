@@ -4,6 +4,8 @@ sidebarTitle: "What is Infisical?"
 description: "The open source platform for managing secrets, certificates, and secure infrastructure access."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 [Infisical](https://infisical.com) is the [open source](https://github.com/Infisical/infisical), all-in-one platform for secrets, certificates, privileged access, and AI agent access.
 
 It provides modern security workflows — including secrets rotation, dynamic credentials, access approvals, privileged access management, and credential-free access for AI agents — all within one platform designed for developers, infrastructure, and security teams.
@@ -36,7 +38,7 @@ Infisical is designed to integrate cleanly into your stack—improving security 
 
 Infisical consists of six integrated products, each addressing a specific aspect of infrastructure security. The cards below link to an introduction to each product and the tasks it can be used for.
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Manage secrets" icon="key" href="/documentation/getting-started/choose-a-product/secrets-management/overview">
     Store, deliver, and rotate credentials used by applications, and broker access to services for AI agents.
   </Card>
@@ -55,13 +57,13 @@ Infisical consists of six integrated products, each addressing a specific aspect
   <Card title="Run AI agents securely" icon="vault" href="/documentation/getting-started/choose-a-product/agent-vault">
     Broker outbound API access for AI agents so they call services under stored credentials they never see.
   </Card>
-</CardGroup>
+</Columns>
 
 ## How the platform fits together
 
 All six products share the same underlying platform. This platform includes organizations, projects, identities, deployment configuration, and integrations with external services.
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Account structure" icon="building" href="/documentation/getting-started/concepts/platform-hierarchy">
     How organizations, projects, and members are structured within Infisical.
   </Card>
@@ -83,4 +85,4 @@ All six products share the same underlying platform. This platform includes orga
   <Card title="Contributing" icon="git-pull-request" href="/documentation/getting-started/concepts/contributing">
     How to propose a change to Infisical, run the platform locally, and open a pull request.
   </Card>
-</CardGroup>
+</Columns>

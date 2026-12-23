@@ -19,7 +19,7 @@
 
         The following statements create a network policy and attach it to a user named `INFISICAL`. Replace `INFISICAL` with the username you entered.
 
-        ```SQL
+        ```SQL inline
         CREATE NETWORK POLICY INFISICAL_SYNC_POLICY
             ALLOWED_IP_LIST = ('0.0.0.0/0')
             COMMENT = 'Allow access from any IP';
@@ -44,7 +44,7 @@
             <Tab title="Secret syncs">
                 The role needs access to the database and schema the sync writes to, and ownership of every secret in that schema that the sync manages. The following statements grant those privileges on the `PUBLIC` schema of a database named `SECRET_SYNC_TEST`:
 
-                ```SQL
+                ```SQL inline
                 CREATE ROLE IF NOT EXISTS INFISICAL_ROLE;
                 GRANT ROLE INFISICAL_ROLE TO USER INFISICAL;
 
@@ -63,7 +63,7 @@
             <Tab title="Secret rotations">
                 For [Snowflake user key pair rotation](/documentation/platform/secret-rotation/snowflake-user-key-pair), the role needs to be able to change the key pair of the user you're rotating. The following statements grant that to a role, assign the role to the `INFISICAL` user, and make it the user's default role:
 
-                ```SQL
+                ```SQL inline
                 CREATE ROLE IF NOT EXISTS INFISICAL_ROTATION_ROLE;
 
                 GRANT OWNERSHIP ON USER MY_TARGET_USER TO ROLE INFISICAL_ROTATION_ROLE;

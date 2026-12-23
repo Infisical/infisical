@@ -19,20 +19,14 @@ import {
 import { PageTitle } from "@app/components/PageTitle";
 import { canManageAgentVaultServices } from "@app/helpers/agentVaultPermissions";
 import { allResourcesSearch } from "@app/helpers/agentVaultResourceView";
-import { useAgentVaultCreateIntent } from "@app/hooks/useAgentVaultCreateIntent";
 import { useDebounce } from "@app/hooks/useDebounce";
 
 import { useProjectPermission } from "../../access/permissions";
+import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
-import {
-  CreateSessionButton,
-  CreateSessionSheet,
-  useCanStartSession
-} from "../AgentVaultSessionsPage/create-session-sheet";
-import { AgentVaultIntro } from "../intro";
 import { AgentVaultDocs } from "../resources/agent-vault-utils";
-import { ConnectAppButton, useAgentVaultMcpEndpoints } from "../resources/connect-app-button";
+import { useAgentVaultMcpEndpoints } from "../resources/mcp-endpoints";
 import { MyServicesTable, useConnectService } from "../resources/my-services-table";
 import { PersonalValuesDialog } from "../resources/personal-values-dialog";
 
@@ -65,10 +59,6 @@ export const MyServices = ({ orgId, projectId }: { orgId: string; projectId: str
   const [search, setSearch] = useState("");
   const [debouncedSearch] = useDebounce(search);
   const { connect, signIn, settingUp, setSettingUp } = useConnectService(projectId);
-  const [isStartingSession, setIsStartingSession] = useState(false);
-  const canStartSession = useCanStartSession(orgId, projectId);
-  // In My Services a create link starts a session, as All Services' adds a service.
-  useAgentVaultCreateIntent(() => setIsStartingSession(true), canStartSession);
   const mcpEndpoints = useAgentVaultMcpEndpoints(projectId);
 
   const setStatusFilter = (next: boolean | undefined) =>
@@ -88,12 +78,10 @@ export const MyServices = ({ orgId, projectId }: { orgId: string; projectId: str
   } as const;
   const ready = resources.useServices(projectId, { ...listParams, requiresSetup: false });
   const pending = resources.useServices(projectId, { ...listParams, requiresSetup: true });
-  // Unfiltered, so a search doesn't change which action the page leads with.
-  const { data: requiringSetup } = resources.useServices(projectId, {
-    requiresSetup: true,
-    granted: true,
-    limit: 1
-  });
+  const searchPending = useSearchPending(
+    debouncedSearch,
+    ready.isPlaceholderData || pending.isPlaceholderData
+  );
 
   // A shared sign-in only an admin can renew needs nothing from the caller, so the server counts the service as set
   // up. Their sessions still can't use it, so it lists with the ones that aren't connected.
@@ -129,8 +117,8 @@ export const MyServices = ({ orgId, projectId }: { orgId: string; projectId: str
       size="sm"
       media="bare"
       icon="proxy"
-      title="No services granted to you"
-      description="Ask an admin to grant you the services you need, directly or through an access bundle."
+      title="No services granted to you yet"
+      description="Services show up here once a project admin grants them to you."
     />
   );
   if (canManageServices)
@@ -139,8 +127,8 @@ export const MyServices = ({ orgId, projectId }: { orgId: string; projectId: str
         size="sm"
         media="bare"
         icon="proxy"
-        title="No services granted to you"
-        description="Services granted to you, directly or through an access bundle, show up here."
+        title="No services granted to you yet"
+        description="As a project admin you can already use every service. The ones granted to you by name show up here."
         actions={
           <Button
             variant="outline"
@@ -193,19 +181,7 @@ export const MyServices = ({ orgId, projectId }: { orgId: string; projectId: str
           title="Services"
           description="The services your agents can use."
           badges={<DocumentationLink href={AgentVaultDocs.services} subject="services" />}
-          actions={
-            <>
-              <ConnectAppButton {...mcpEndpoints} orgId={orgId} projectId={projectId} />
-              <CreateSessionButton
-                orgId={orgId}
-                projectId={projectId}
-                variant={requiringSetup?.totalCount ? "outline" : "accent"}
-                onClick={() => setIsStartingSession(true)}
-              />
-            </>
-          }
         />
-        <AgentVaultIntro />
         <Stack gap={12}>
           <FilterBar
             label="Service filters"
@@ -229,6 +205,9 @@ export const MyServices = ({ orgId, projectId }: { orgId: string; projectId: str
                 slashShortcut
                 maxLength={255}
                 value={search}
+                pending={searchPending.search}
+                onClear={() => setSearch("")}
+                clearLabel="Clear search"
                 onChange={(event) => setSearch(event.target.value)}
               />
             }
@@ -247,6 +226,7 @@ export const MyServices = ({ orgId, projectId }: { orgId: string; projectId: str
             canManage={canManageServices}
             marksAppAvailability={mcpEndpoints.endpoints.length > 0}
             loading={isLoading}
+            refreshing={searchPending.results}
             empty={empty}
             persistentStatus={
               isTruncated ? "Not every service is shown. Search to find the rest." : undefined
@@ -265,12 +245,6 @@ export const MyServices = ({ orgId, projectId }: { orgId: string; projectId: str
             settingUp)
         }
         onOpenChange={(open) => !open && setSettingUp(undefined)}
-      />
-      <CreateSessionSheet
-        orgId={orgId}
-        projectId={projectId}
-        open={isStartingSession}
-        onOpenChange={setIsStartingSession}
       />
     </TooltipProvider>
   );

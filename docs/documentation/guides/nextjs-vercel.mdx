@@ -29,13 +29,13 @@ We can use `create-next-app` to initialize an app called `infisical-nextjs`.
 
 <Tabs>
     <Tab title="JavaScript">
-        ```console
+        ```console inline
         npx create-next-app@latest --use-npm infisical-nextjs
         cd infisical-nextjs
         ```
     </Tab>
     <Tab title="TypeScript">
-        ```console
+        ```console inline
         npx create-next-app@latest --ts --use-npm infisical-nextjs
         cd infisical-nextjs
         ```
@@ -46,7 +46,7 @@ Next, inside `pages/_app.js`, lets add a `console.log()` to print out the enviro
 
 <Tabs>
     <Tab title="JavaScript">
-    ```js
+    ```js inline
     import '@/styles/globals.css'
 
     export default function App({ Component, pageProps }) {
@@ -56,7 +56,7 @@ Next, inside `pages/_app.js`, lets add a `console.log()` to print out the enviro
     ```
     </Tab>
     <Tab title="TypeScript">
-    ```tsx
+    ```tsx inline
     import '@/styles/globals.css'
     import type { AppProps } from 'next/app'
 
@@ -80,48 +80,48 @@ Follow the instructions for your operating system to install the Infisical CLI.
    <Tab title="MacOS">
   	Use [brew](https://brew.sh/) package manager
 
-    	```console
+    	```console inline
     	brew install infisical/get-cli/infisical
     	```
    </Tab>
    <Tab title="Windows">
       Use [Scoop](https://scoop.sh/) package manager
 
-        ```console
+        ```console inline
         scoop bucket add org https://github.com/Infisical/scoop-infisical.git
         ```
 
-        ```console
+        ```console inline
         scoop install infisical
         ```
    </Tab>
 	 <Tab title="Alpine">
 	 Install prerequisite
-		```console
+		```console inline
 		apk add --no-cache bash sudo wget
 		```
 
     	Add Infisical repository
-    	```console
+    	```console inline
     	wget -qO- 'https://artifacts-cli.infisical.com/setup.apk.sh' | sudo sh
     	```
 
     	Then install CLI
-    	```console
+    	```console inline
     	apk update && sudo apk add infisical
     	```
 
    </Tab>
 	 <Tab title="RedHat/CentOs/Amazon">
 	 Add Infisical repository
-		```console
+		```console inline
 		curl -1sLf \
 		'https://artifacts-cli.infisical.com/setup.rpm.sh' \
 		| sudo -E bash
 		```
 
     	Then install CLI
-    	```console
+    	```console inline
     	sudo yum install infisical
     	```
 
@@ -129,14 +129,14 @@ Follow the instructions for your operating system to install the Infisical CLI.
 	 <Tab title="Debian/Ubuntu">
 	 	Add Infisical repository
 
-		```console
+		```console inline
 		curl -1sLf \
 		'https://artifacts-cli.infisical.com/setup.deb.sh' \
 		| sudo -E bash
 		```
 
     	Then install CLI
-    	```console
+    	```console inline
     	sudo apt-get update && sudo apt-get install -y infisical
     	```
 
@@ -144,7 +144,7 @@ Follow the instructions for your operating system to install the Infisical CLI.
 	<Tab title="Arch Linux">
 		Use the `yay` package manager to install from the [Arch User Repository](https://aur.archlinux.org/packages/infisical-bin)
 
-		```console
+		```console inline
 		yay -S infisical-bin
 		```
 
@@ -155,7 +155,7 @@ Follow the instructions for your operating system to install the Infisical CLI.
 
 Authenticate the CLI with the Infisical platform using your email and password.
 
-```console
+```console inline
 infisical login
 ```
 
@@ -163,13 +163,13 @@ infisical login
 
 Run the `init` command at the root of the Next.js app. This step connects your local project to the project on the Infisical platform and creates a `.infisical.yaml` file containing a reference to that latter project.
 
-```console
+```console inline
 infisical init
 ```
 
 ### Start the Next.js app with secrets injected as environment variables
 
-```console
+```console inline
 infisical secrets-manager run -- npm run dev
 ```
 

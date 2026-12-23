@@ -1,14 +1,12 @@
 import * as x509 from "@peculiar/x509";
 
-import { TCertificateAuthorityCrossSignedCerts, ProjectType } from "@app/db/schemas";
+import { TCertificateAuthorityCrossSignedCerts, ResourceType } from "@app/db/schemas";
+import {
+  PkiResourcePermissionActions,
+  TPkiResourcePermissionService
+} from "@app/domains/certificates/cert-manager/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
-import {
-  ProjectPermissionCertificateAuthorityActions,
-  ProjectPermissionSub,
-  ProjectPermission,
-  TProjectPermissionService
-} from "@app/domains/platform/projects/ce/module";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { TCertificateAuthorityCertDALFactory } from "@app/services/certificate-authority/certificate-authority-cert-dal";
 import { TCertificateAuthorityDALFactory } from "@app/services/certificate-authority/certificate-authority-dal";
@@ -19,6 +17,7 @@ import {
   getCaCertChain,
   getPublicKeyFingerprint
 } from "@app/services/certificate-authority/certificate-authority-fns";
+import { assertPkiResourceAccess } from "@app/services/pki-resource-access/assert-pki-resource-access";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 
 import { TCertificateAuthorityCrossSignedCertDALFactory } from "./certificate-authority-cross-signed-cert-dal";
@@ -42,7 +41,7 @@ type TCertificateAuthorityCrossSignedCertServiceFactoryDep = {
   projectDAL: Pick<TProjectDALFactory, "findById">;
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
-  projectPermissionService: TProjectPermissionService;
+  pkiResourcePermissionService: TPkiResourcePermissionService;
   licenseService: TLicenseService;
 };
 
@@ -57,7 +56,7 @@ export const certificateAuthorityCrossSignedCertServiceFactory = ({
   projectDAL,
   kmsDataKeyService,
   kmsKeyService,
-  projectPermissionService,
+  pkiResourcePermissionService,
   licenseService
 }: TCertificateAuthorityCrossSignedCertServiceFactoryDep) => {
   const $toCrossSignedCertMetadata = (crossSignedCert: TCertificateAuthorityCrossSignedCerts) => ({
@@ -96,20 +95,6 @@ export const certificateAuthorityCrossSignedCertServiceFactory = ({
     return { ...ca, internalCa: ca.internalCa };
   };
 
-  const $assertCanManageCrossSignedCert = (permission: ProjectPermission, caName: string) => {
-    const caSubject = { name: caName };
-    permission.assert({
-      action: ProjectPermissionCertificateAuthorityActions.IssueCACertificate,
-      subject: ProjectPermissionSub.CertificateAuthorities,
-      fields: caSubject
-    });
-    permission.assert({
-      action: ProjectPermissionCertificateAuthorityActions.Edit,
-      subject: ProjectPermissionSub.CertificateAuthorities,
-      fields: caSubject
-    });
-  };
-
   const importCaCrossSignedCert = async ({
     caId,
     certificate,
@@ -118,13 +103,15 @@ export const certificateAuthorityCrossSignedCertServiceFactory = ({
   }: TImportCaCrossSignedCertDTO) => {
     const ca = await $getInternalCaInActorOrg(caId, actor.org.id);
 
-    const permission = await projectPermissionService.getProjectPermission({
+    await assertPkiResourceAccess({
+      pkiResourcePermissionService,
       actor,
       projectId: ca.projectId,
-      type: ProjectType.CertificateManager
+      resourceType: ResourceType.CertificateAuthority,
+      resourceId: ca.id,
+      resourceName: ca.name,
+      action: PkiResourcePermissionActions.Edit
     });
-
-    $assertCanManageCrossSignedCert(permission, ca.name);
 
     const plan = await licenseService.getPlan(actor.org.id);
     if (!plan.has(PlanFeature.PkiCrossSignedCa)) {
@@ -220,16 +207,14 @@ export const certificateAuthorityCrossSignedCertServiceFactory = ({
   const getCaCrossSignedCert = async ({ caId, actor }: TGetCaCrossSignedCertDTO) => {
     const ca = await $getInternalCaInActorOrg(caId, actor.org.id);
 
-    const permission = await projectPermissionService.getProjectPermission({
+    await assertPkiResourceAccess({
+      pkiResourcePermissionService,
       actor,
       projectId: ca.projectId,
-      type: ProjectType.CertificateManager
-    });
-
-    permission.assert({
-      action: ProjectPermissionCertificateAuthorityActions.Read,
-      subject: ProjectPermissionSub.CertificateAuthorities,
-      fields: { name: ca.name }
+      resourceType: ResourceType.CertificateAuthority,
+      resourceId: ca.id,
+      resourceName: ca.name,
+      action: PkiResourcePermissionActions.Read
     });
 
     const crossSignedCert = await certificateAuthorityCrossSignedCertDAL.findOne({ caId: ca.id });
@@ -243,13 +228,15 @@ export const certificateAuthorityCrossSignedCertServiceFactory = ({
   const deleteCaCrossSignedCert = async ({ caId, actor }: TDeleteCaCrossSignedCertDTO) => {
     const ca = await $getInternalCaInActorOrg(caId, actor.org.id);
 
-    const permission = await projectPermissionService.getProjectPermission({
+    await assertPkiResourceAccess({
+      pkiResourcePermissionService,
       actor,
       projectId: ca.projectId,
-      type: ProjectType.CertificateManager
+      resourceType: ResourceType.CertificateAuthority,
+      resourceId: ca.id,
+      resourceName: ca.name,
+      action: PkiResourcePermissionActions.Edit
     });
-
-    $assertCanManageCrossSignedCert(permission, ca.name);
 
     const [deletedCrossSignedCert] = await certificateAuthorityCrossSignedCertDAL.transaction((tx) =>
       certificateAuthorityCrossSignedCertDAL.delete({ caId: ca.id }, tx)

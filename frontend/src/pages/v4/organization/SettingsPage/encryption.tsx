@@ -46,14 +46,36 @@ import { ProviderLabel } from "../../components/provider-label";
 import { useV4Adapter } from "../../data/adapters";
 import { useUpgradeGate } from "../../license";
 import { useOrgPageScope } from "../../shell/page-scope";
-import { AwsKmsForm, GcpKmsForm, type KmsFormHandle, type KmsFormMode } from "./kms-forms";
+import {
+  AwsKmsForm,
+  AzureKmsForm,
+  GcpKmsForm,
+  type KmsFormHandle,
+  type KmsFormMode,
+  type KmsFormProps
+} from "./kms-forms";
 import { KMS_PROVIDERS } from "./kms-providers";
+
+const KMS_FORMS: Record<ExternalKmsProvider, React.ComponentType<KmsFormProps>> = {
+  [ExternalKmsProvider.Aws]: AwsKmsForm,
+  [ExternalKmsProvider.Gcp]: GcpKmsForm,
+  [ExternalKmsProvider.Azure]: AzureKmsForm
+};
 
 type SheetState =
   | { mode: "create" }
   | { mode: Exclude<KmsFormMode, "create">; entry: KmsListEntry };
 
 const providerOf = (entry: KmsListEntry) => entry.externalKms.provider as ExternalKmsProvider;
+
+// A newer server can list a provider this bundle has no form for. Deleting needs no form, only the
+// provider's route, which the server that listed the row has, so Delete is not blocked by this.
+const editBlock = (canEdit: boolean, entry: KmsListEntry) => {
+  if (!canEdit) return RESTRICTED;
+  return providerOf(entry) in KMS_FORMS
+    ? undefined
+    : "This version of Infisical can't edit this KMS provider";
+};
 
 const EditForm = ({
   state,
@@ -106,7 +128,7 @@ const EditForm = ({
         </SheetBody>
       </SheetSections>
     );
-  const Form = provider === ExternalKmsProvider.Aws ? AwsKmsForm : GcpKmsForm;
+  const Form = KMS_FORMS[provider];
   return <Form ref={formRef} kms={kms} mode={state.mode} {...props} />;
 };
 
@@ -131,13 +153,13 @@ const KmsSheet = ({ state, onClose }: { state?: SheetState; onClose: () => void 
     onPendingChange: setPending
   };
 
+  const CreateForm = picked && KMS_FORMS[picked];
+
   let body: React.ReactNode;
   if (state && state.mode !== "create")
     body = <EditForm state={state} formRef={form} {...formProps} />;
-  else if (picked === ExternalKmsProvider.Aws)
-    body = <AwsKmsForm ref={form} mode="create" onBack={() => request("back")} {...formProps} />;
-  else if (picked === ExternalKmsProvider.Gcp)
-    body = <GcpKmsForm ref={form} mode="create" onBack={() => request("back")} {...formProps} />;
+  else if (CreateForm)
+    body = <CreateForm ref={form} mode="create" onBack={() => request("back")} {...formProps} />;
   else
     body = (
       <SheetSections
@@ -215,12 +237,16 @@ export const EncryptionTab = () => {
       id: "provider",
       header: "Provider",
       width: 160,
-      render: (row) => (
-        <Inline gap={8} align="center" wrap={false}>
-          <ProviderIcon icon={KMS_PROVIDERS[providerOf(row)].icon} alt="" size="sm" />
-          {KMS_PROVIDERS[providerOf(row)]?.label ?? row.externalKms.provider.toUpperCase()}
-        </Inline>
-      )
+      render: (row) => {
+        const known: (typeof KMS_PROVIDERS)[ExternalKmsProvider] | undefined =
+          KMS_PROVIDERS[providerOf(row)];
+        return (
+          <Inline gap={8} align="center" wrap={false}>
+            {known ? <ProviderIcon icon={known.icon} alt="" size="sm" /> : <Icon name="key" />}
+            {known?.label ?? row.externalKms.provider.toUpperCase()}
+          </Inline>
+        );
+      }
     },
     {
       id: "alias",
@@ -287,14 +313,14 @@ export const EncryptionTab = () => {
                 renderMenu: (row) => (
                   <>
                     <DropdownMenuItem
-                      disabledReason={canEdit ? undefined : RESTRICTED}
+                      disabledReason={editBlock(canEdit, row)}
                       onSelect={() => entitled(() => setSheet({ mode: "details", entry: row }))}
                     >
                       <Icon name="pencil" />
                       Edit details
                     </DropdownMenuItem>
                     <DropdownMenuItem
-                      disabledReason={canEdit ? undefined : RESTRICTED}
+                      disabledReason={editBlock(canEdit, row)}
                       onSelect={() => entitled(() => setSheet({ mode: "credentials", entry: row }))}
                     >
                       <Icon name="key" />

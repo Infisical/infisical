@@ -2,6 +2,7 @@ import { IdentityAuthMethod } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom, TReadOptions } from "@app/domains/lib/data-access";
 import { AuthenticationRefusedError, EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
+import { ResourceLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { OrgPermissionIdentityActions } from "@app/domains/platform/organizations/ce/module";
 import { logger } from "@app/lib/logger";
 
@@ -37,6 +38,7 @@ export type TUniversalAuthServiceDeps = {
   identityLoginService: Pick<TIdentityLoginService, "login">;
   authMethodAdminService: TAuthMethodAdminService;
   accessTokenService: Pick<TAccessTokenService, "revokeAllForClientSecret">;
+  licenseService: Pick<TLicenseService, "getResourceLimits">;
   config: { saltRounds: number };
 };
 
@@ -265,12 +267,23 @@ export class UniversalAuthService implements TUniversalAuthService {
       ttlSeconds: ttl,
       saltRounds: this.deps.config.saltRounds
     });
+    const limits = await this.deps.licenseService.getResourceLimits(managed.orgId);
     const stored = await authMethodAdminService.runChange(
       {
         ...changeOf(managed, actor, IdentityAuthMethodChange.CredentialAdded),
         credential: { id: clientSecret.id, name: clientSecret.displayName }
       },
-      ({ stores }) => stores.clientSecretStore.insert(clientSecret)
+      async ({ stores }) => {
+        if (limits.max(ResourceLimit.UniversalAuthClientSecretsPerIdentity) !== null) {
+          limits.assertWithin({
+            limit: ResourceLimit.UniversalAuthClientSecretsPerIdentity,
+            used: await stores.clientSecretStore.countLive({ universalAuthId: universalAuth.id }),
+            describe: (max) =>
+              `Machine identity '${managed.identity.name}' already has the maximum of ${max} client secrets. Revoke client secrets you no longer use before creating another.`
+          });
+        }
+        return stores.clientSecretStore.insert(clientSecret);
+      }
     );
     return { clientSecret: secret, clientSecretData: stored.toJSON(), orgId: managed.orgId };
   }

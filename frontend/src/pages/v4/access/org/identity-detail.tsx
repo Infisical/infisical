@@ -51,6 +51,7 @@ import { useV4Session } from "../../data/session/contract";
 import { TruncatedValue } from "../../networking/truncated-value";
 import { useOrgPageScope } from "../../shell/page-scope";
 import { UniversalAuthClientId } from "../identity-auth/credentials";
+import { DisabledIdentityBadge, SetIdentityDisabledDialog } from "../identity-disable";
 import { accessLinks } from "../links";
 import { useGo } from "../navigation";
 import { useOrgId, useOrgPermission } from "../permissions";
@@ -197,13 +198,16 @@ const IdentityHeaderActions = ({
   showAlerts,
   canEdit,
   canDelete,
+  onSetDisabled,
   onDelete
 }: {
-  identity: { id: string; hasDeleteProtection: boolean };
+  identity: { id: string; hasDeleteProtection: boolean; isDisabled: boolean };
   owned: boolean;
   showAlerts: boolean;
   canEdit: boolean;
   canDelete: boolean;
+  // Absent when this organization does not own the identity: only its owner can disable or enable it.
+  onSetDisabled?: () => void;
   onDelete: () => void;
 }) => (
   <Inline gap={8} wrap={false}>
@@ -230,6 +234,15 @@ const IdentityHeaderActions = ({
           <Icon name="copy" />
           Copy machine ID
         </DropdownMenuItem>
+        {onSetDisabled && (
+          <DropdownMenuItem
+            disabledReason={canEdit ? undefined : RESTRICTED}
+            onSelect={onSetDisabled}
+          >
+            <Icon name={identity.isDisabled ? "check" : "pause"} />
+            {identity.isDisabled ? "Enable machine identity" : "Disable machine identity"}
+          </DropdownMenuItem>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem
           variant="destructive"
@@ -259,6 +272,8 @@ export const OrgIdentityDetail = () => {
   const isSubOrg = useV4Session().organization.isSubOrganization;
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [settingDisabled, setSettingDisabled] = useState(false);
+  const setIdentityDisabled = access.useSetOrgIdentityDisabled();
   const [authForm, setAuthForm] = useState<{ method?: IdentityAuthMethod }>();
   const [authView, setAuthView] = useState<IdentityAuthMethod>();
   const [removingAuth, setRemovingAuth] = useState<IdentityAuthMethod>();
@@ -394,6 +409,9 @@ export const OrgIdentityDetail = () => {
               showAlerts={isOwnIdentity && !identity.projectId}
               canEdit={canEdit}
               canDelete={canDelete}
+              onSetDisabled={
+                isOwnIdentity && !identity.projectId ? () => setSettingDisabled(true) : undefined
+              }
               onDelete={() => setDeleting(true)}
             />
           }
@@ -424,6 +442,17 @@ export const OrgIdentityDetail = () => {
                       value={identity.id}
                       copyLabel="Copy machine ID to clipboard"
                     />
+                  ],
+                  [
+                    "Status",
+                    identity.isDisabled ? (
+                      <DisabledIdentityBadge key="status" />
+                    ) : (
+                      <Badge key="status" tone="ok">
+                        <Icon name="check" />
+                        Active
+                      </Badge>
+                    )
                   ],
                   [
                     "Managed by",
@@ -542,6 +571,17 @@ export const OrgIdentityDetail = () => {
         identity={authIdentity}
         method={removingAuth}
         onClose={() => setRemovingAuth(undefined)}
+      />
+      <SetIdentityDisabledDialog
+        identity={settingDisabled ? identity : undefined}
+        onClose={() => setSettingDisabled(false)}
+        onConfirm={(isDisabled) =>
+          setIdentityDisabled.mutateAsync({
+            identityId: identity.id,
+            organizationId: orgId,
+            isDisabled
+          })
+        }
       />
       <RemoveIdentityDialog
         identity={deleting ? identity : undefined}

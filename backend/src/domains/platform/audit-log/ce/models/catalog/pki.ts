@@ -1172,6 +1172,56 @@ export type TAuditLogRenewalChange = {
   to: string;
 };
 
+type ListPkiResourceAccessEvent = {
+  type: EventType.LIST_PKI_RESOURCE_ACCESS;
+  metadata: {
+    resourceType: string;
+    resourceId: string;
+    resourceName: string;
+  };
+};
+
+type GrantPkiResourceAccessEvent = {
+  type: EventType.GRANT_PKI_RESOURCE_ACCESS;
+  metadata: {
+    resourceType: string;
+    resourceId: string;
+    resourceName: string;
+    membershipId: string;
+    targetType: string;
+    targetId: string;
+    targetLabel: string;
+    role: string;
+  };
+};
+
+type UpdatePkiResourceAccessEvent = {
+  type: EventType.UPDATE_PKI_RESOURCE_ACCESS;
+  metadata: {
+    resourceType: string;
+    resourceId: string;
+    resourceName: string;
+    membershipId: string;
+    targetType: string;
+    targetId: string;
+    targetLabel: string;
+    role: string;
+  };
+};
+
+type RevokePkiResourceAccessEvent = {
+  type: EventType.REVOKE_PKI_RESOURCE_ACCESS;
+  metadata: {
+    resourceType: string;
+    resourceId: string;
+    resourceName: string;
+    membershipId: string;
+    targetType: string;
+    targetId: string;
+    targetLabel: string;
+  };
+};
+
 export type TPkiAuditLogEvent =
   | LoginIdentityTlsCertAuthEvent
   | LoginIdentityTlsCertAuthFailedEvent
@@ -1275,4 +1325,8 @@ export type TPkiAuditLogEvent =
   | GetCertificateFromRequestEvent
   | TriggerCertificateRequestValidationEvent
   | CancelCertificateRequestEvent
-  | ListCertificateRequestsEvent;
+  | ListCertificateRequestsEvent
+  | ListPkiResourceAccessEvent
+  | GrantPkiResourceAccessEvent
+  | UpdatePkiResourceAccessEvent
+  | RevokePkiResourceAccessEvent;

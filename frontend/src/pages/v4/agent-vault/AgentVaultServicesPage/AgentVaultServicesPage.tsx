@@ -36,12 +36,13 @@ import { useResetPageHelper } from "@app/hooks/useResetPageHelper";
 
 import { useProjectPermission } from "../../access/permissions";
 import { usePageSize } from "../../components/use-page-size";
+import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { PageLoader } from "../../shell/project-gate";
 import { AgentVaultDocs } from "../resources/agent-vault-utils";
-import { useAgentVaultMcpEndpoints } from "../resources/connect-app-button";
 import { ManageHooksDialog } from "../resources/hooks";
+import { useAgentVaultMcpEndpoints } from "../resources/mcp-endpoints";
 import { ServiceDetailsSheet, ServiceDetailsTab } from "../resources/service-details-sheet";
 import { ServiceSheet } from "../resources/service-sheet";
 import { ServicesTable } from "../resources/services-table";
@@ -84,6 +85,7 @@ const AllServices = ({ orgId, projectId }: { orgId: string; projectId: string })
     });
 
   const {
+    isPlaceholderData,
     data,
     isPending,
     error: loadError,
@@ -95,6 +97,7 @@ const AllServices = ({ orgId, projectId }: { orgId: string; projectId: string })
     limit: perPage,
     offset: (page - 1) * perPage
   });
+  const searchPending = useSearchPending(debouncedSearch, isPlaceholderData);
   const services = data?.services ?? [];
   const totalCount = data?.totalCount ?? 0;
   useResetPageHelper({ totalCount, offset: (page - 1) * perPage, setPage });
@@ -175,6 +178,12 @@ const AllServices = ({ orgId, projectId }: { orgId: string; projectId: string })
               slashShortcut
               maxLength={255}
               value={search}
+              pending={searchPending.search}
+              onClear={() => {
+                setSearch("");
+                setPage(1);
+              }}
+              clearLabel="Clear search"
               onChange={(event) => {
                 setSearch(event.target.value);
                 setPage(1);
@@ -188,6 +197,7 @@ const AllServices = ({ orgId, projectId }: { orgId: string; projectId: string })
           canManage={canManageServices}
           marksAppAvailability={mcpEndpoints.endpoints.length > 0}
           loading={isPending}
+          refreshing={searchPending.results}
           sort={sort}
           onSortChange={(next) => {
             setSort(next.columnId in ORDER_BY ? next : DEFAULT_SORT);

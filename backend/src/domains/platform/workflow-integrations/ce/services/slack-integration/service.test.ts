@@ -4,9 +4,10 @@ import { OrgMembershipRole } from "@app/db/schemas";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { OrgPermissionActions, OrgPermissionSubjects } from "@app/domains/platform/organizations/ce/module";
 
-import { WorkflowIntegrationProvider, WorkflowIntegrationStatus } from "../../models/enums";
+import { SlackSlashCommandReadiness, WorkflowIntegrationProvider, WorkflowIntegrationStatus } from "../../models/enums";
 import {
   SLACK_CHANNEL_BOT_SCOPES,
+  SLACK_COMMAND_BOT_SCOPES,
   SLACK_DIRECT_MESSAGE_BOT_SCOPES,
   SlackInstallation
 } from "../../models/slack-installation";
@@ -273,6 +274,116 @@ describe("SlackIntegrationService.handleOAuthCallback", () => {
   });
 });
 
+describe("SlackIntegrationService workflow integrations per org cap", () => {
+  const CAP_MESSAGE =
+    "Your organization and its sub-organizations already have the maximum of 2 Slack and Microsoft Teams integrations. Delete integrations you no longer use before adding another.";
+
+  // Slack in the org + Teams in a sub-org, cap of 2.
+  const atCap = async () => {
+    const h = await build();
+    const actor = await h.member();
+    const subOrgId = randomUUID();
+    h.licenseService.setPlan(actor.org.id, { platformWorkflowIntegrationsPerOrgLimit: 2 });
+    h.licenseService.setPlan(subOrgId, { platformWorkflowIntegrationsPerOrgLimit: 2 });
+    h.memory.workflowIntegrationStore.placeOrg(subOrgId, actor.org.id);
+    await h.seed(slackIntegration({ orgId: actor.org.id, slug: "existing" }));
+    await h.seed(microsoftTeamsIntegration({ orgId: subOrgId, slug: "teams" }));
+    return { h, actor, subOrgId };
+  };
+
+  test("should refuse an install URL past the cap counted across the org tree and both providers", async () => {
+    // Setup
+    const { h, actor } = await atCap();
+
+    // Action
+    const result = h.module.slackIntegrationService.getInstallUrl({ actor, slug: "alerts" });
+
+    // Assert
+    await expect(result).rejects.toMatchObject({ name: "ResourceLimitExceeded", message: CAP_MESSAGE });
+  });
+
+  test("should allow an install URL up to the cap", async () => {
+    // Setup
+    const h = await build();
+    const actor = await h.member();
+    h.licenseService.setPlan(actor.org.id, { platformWorkflowIntegrationsPerOrgLimit: 2 });
+    await h.seed(slackIntegration({ orgId: actor.org.id, slug: "existing" }));
+    await h.seed(slackIntegration({ orgId: randomUUID(), slug: "elsewhere" }));
+
+    // Action
+    const url = await h.module.slackIntegrationService.getInstallUrl({ actor, slug: "alerts" });
+
+    // Assert
+    expect(url).toContain("metadata");
+  });
+
+  test("should keep an install Slack already completed when the cap filled during consent", async () => {
+    // Setup
+    const { h, subOrgId } = await atCap();
+    h.slackClient.nextInstall = { metadata: JSON.stringify({ slug: "alerts", orgId: subOrgId }) };
+
+    // Action
+    const outcome = await runCallback(h);
+
+    // Assert
+    expect(outcome.url).toBe(settingsUrl(subOrgId));
+    expect((await h.memory.workflowIntegrationStore.listByOrg(subOrgId)).map(({ slug }) => slug).sort()).toEqual([
+      "alerts",
+      "teams"
+    ]);
+  });
+
+  test("should not store an install past one over the cap, so install URLs minted under the cap can't pile up", async () => {
+    // Setup
+    const { h, subOrgId } = await atCap();
+    h.slackClient.nextInstall = { metadata: JSON.stringify({ slug: "first", orgId: subOrgId }) };
+    await runCallback(h);
+    h.slackClient.nextInstall = { metadata: JSON.stringify({ slug: "second", orgId: subOrgId }) };
+
+    // Action
+    const outcome = await runCallback(h);
+
+    // Assert
+    expect(outcome.url).toBe(SITE_URL);
+    expect((await h.memory.workflowIntegrationStore.listByOrg(subOrgId)).map(({ slug }) => slug).sort()).toEqual([
+      "first",
+      "teams"
+    ]);
+  });
+
+  test("should still reinstall an existing integration at the cap", async () => {
+    // Setup
+    const { h, actor } = await atCap();
+    const [existing] = await h.memory.workflowIntegrationStore.listByOrg(actor.org.id);
+    h.slackClient.nextInstall = {
+      metadata: JSON.stringify({ id: existing.id, orgId: actor.org.id }),
+      botAccessToken: "xoxb-new"
+    };
+
+    // Action
+    const outcome = await runCallback(h);
+
+    // Assert
+    expect(outcome.url).toBe(settingsUrl(actor.org.id));
+  });
+
+  test("should skip the count when the plan has no cap", async () => {
+    // Setup
+    const h = await build();
+    const actor = await h.member();
+    const count = vi.spyOn(h.memory.workflowIntegrationStore, "countInOrgTreeOf");
+    h.slackClient.nextInstall = { metadata: JSON.stringify({ slug: "alerts", orgId: actor.org.id }) };
+
+    // Action
+    await h.module.slackIntegrationService.getInstallUrl({ actor, slug: "alerts" });
+    await runCallback(h);
+
+    // Assert
+    expect(count).not.toHaveBeenCalled();
+    expect(await h.memory.workflowIntegrationStore.listByOrg(actor.org.id)).toHaveLength(1);
+  });
+});
+
 describe("SlackIntegrationService.getReinstallUrl", () => {
   test("should carry the id and the integration's org in the metadata", async () => {
     // Setup
@@ -374,6 +485,153 @@ describe("SlackIntegrationService install scopes", () => {
     // Assert
     const everyScope = [...SLACK_CHANNEL_BOT_SCOPES, ...SLACK_DIRECT_MESSAGE_BOT_SCOPES];
     expect(h.slackClient.installUrls.map(({ scopes }) => scopes)).toEqual([everyScope, everyScope]);
+  });
+
+  test("should also ask for the commands scope once the instance admin turns on the slash command", async () => {
+    // Setup
+    const h = await build({ slack: { ...SLACK, signingSecret: "signing-secret", commandsEnabled: true } });
+    const actor = await h.member();
+
+    // Action
+    await h.module.slackIntegrationService.getInstallUrl({ actor, slug: "alerts" });
+
+    // Assert
+    expect(h.slackClient.installUrls.map(({ scopes }) => scopes)).toEqual([
+      [...SLACK_CHANNEL_BOT_SCOPES, ...SLACK_DIRECT_MESSAGE_BOT_SCOPES, ...SLACK_COMMAND_BOT_SCOPES]
+    ]);
+  });
+});
+
+const COMMAND_SCOPES = [...SLACK_CHANNEL_BOT_SCOPES, ...SLACK_DIRECT_MESSAGE_BOT_SCOPES, ...SLACK_COMMAND_BOT_SCOPES];
+const COMMANDS_READY = { slack: { ...SLACK, signingSecret: "signing-secret", commandsEnabled: true } };
+
+describe("SlackIntegrationService slash commands", () => {
+  test("should turn slash commands on and off for an install with the commands scope", async () => {
+    // Setup
+    const h = await build(COMMANDS_READY);
+    const actor = await h.member();
+    const integration = await h.seed(
+      slackIntegration({ orgId: actor.org.id, installation: slackInstallation({ botScopes: COMMAND_SCOPES }) })
+    );
+
+    // Action
+    const on = await h.module.slackIntegrationService.update({ actor, id: integration.id, slashCommandsEnabled: true });
+    const storedOn = await h.memory.workflowIntegrationStore.findById(integration.id);
+    const off = await h.module.slackIntegrationService.update({
+      actor,
+      id: integration.id,
+      slashCommandsEnabled: false
+    });
+
+    // Assert
+    expect(on.slackInstallation().slashCommandsEnabled).toBe(true);
+    expect(storedOn?.slackInstallation().slashCommandsEnabled).toBe(true);
+    expect(off.slackInstallation().slashCommandsEnabled).toBe(false);
+  });
+
+  test("should ask for a reconnect when the install predates the commands scope", async () => {
+    // Setup
+    const h = await build(COMMANDS_READY);
+    const actor = await h.member();
+    const integration = await h.seed(slackIntegration({ orgId: actor.org.id }));
+
+    // Action
+    const result = h.module.slackIntegrationService.update({ actor, id: integration.id, slashCommandsEnabled: true });
+
+    // Assert
+    await expect(result).rejects.toThrow(RuleViolationError);
+    await expect(result).rejects.toThrow("Reconnect");
+  });
+
+  test("should refuse slash commands until the instance admin turns them on", async () => {
+    // Setup
+    const h = await build({ slack: { ...SLACK, signingSecret: "signing-secret" } });
+    const actor = await h.member();
+    const integration = await h.seed(
+      slackIntegration({ orgId: actor.org.id, installation: slackInstallation({ botScopes: COMMAND_SCOPES }) })
+    );
+
+    // Action
+    const result = h.module.slackIntegrationService.update({ actor, id: integration.id, slashCommandsEnabled: true });
+
+    // Assert
+    await expect(result).rejects.toThrow("instance admin");
+  });
+
+  test("should let several orgs turn on slash commands for the same Slack workspace", async () => {
+    // Setup
+    const h = await build(COMMANDS_READY);
+    const [actor, otherActor] = [await h.member(), await h.member()];
+    const installation = () => slackInstallation({ teamId: "T-shared", botScopes: COMMAND_SCOPES });
+    const mine = await h.seed(slackIntegration({ orgId: actor.org.id, installation: installation() }));
+    const theirs = await h.seed(slackIntegration({ orgId: otherActor.org.id, installation: installation() }));
+    await h.module.slackIntegrationService.update({ actor: otherActor, id: theirs.id, slashCommandsEnabled: true });
+
+    // Action
+    await h.module.slackIntegrationService.update({ actor, id: mine.id, slashCommandsEnabled: true });
+
+    // Assert
+    const answering = await h.memory.workflowIntegrationStore.listSlackWithSlashCommandsByTeamId("T-shared");
+    expect(answering.map((integration) => integration.id)).toEqual([mine.id, theirs.id]);
+  });
+
+  test.each([
+    ["the same workspace", "T1", true],
+    ["another workspace", "T2", false]
+  ])("should keep slash commands on across a reinstall into %s only", async (_, teamId, expected) => {
+    // Setup
+    const h = await build(COMMANDS_READY);
+    const actor = await h.member();
+    const integration = await h.seed(
+      slackIntegration({
+        orgId: actor.org.id,
+        installation: slackInstallation({ teamId: "T1", botScopes: COMMAND_SCOPES })
+      })
+    );
+    await h.module.slackIntegrationService.update({ actor, id: integration.id, slashCommandsEnabled: true });
+    h.slackClient.nextInstall = {
+      metadata: JSON.stringify({ id: integration.id, orgId: actor.org.id }),
+      teamId,
+      botScopes: COMMAND_SCOPES
+    };
+
+    // Action
+    await runCallback(h);
+
+    // Assert
+    const stored = await h.memory.workflowIntegrationStore.findById(integration.id);
+    expect(stored?.slackInstallation().slashCommandsEnabled).toBe(expected);
+  });
+
+  test("should say what each integration needs before it can answer slash commands", async () => {
+    // Setup
+    const ready = await build(COMMANDS_READY);
+    const notConfigured = await build({ slack: { ...SLACK, signingSecret: "signing-secret" } });
+    const withScope = slackIntegration({
+      orgId: randomUUID(),
+      installation: slackInstallation({ botScopes: COMMAND_SCOPES })
+    });
+    const withoutScope = slackIntegration({ orgId: randomUUID() });
+
+    // Action
+    const readyMap = await ready.module.slackIntegrationService.slashCommandsReadiness([withScope, withoutScope]);
+    const notConfiguredMap = await notConfigured.module.slackIntegrationService.slashCommandsReadiness([
+      withScope,
+      withoutScope
+    ]);
+
+    // Assert
+    expect([
+      readyMap.get(withScope.id),
+      readyMap.get(withoutScope.id),
+      notConfiguredMap.get(withScope.id),
+      notConfiguredMap.get(withoutScope.id)
+    ]).toEqual([
+      SlackSlashCommandReadiness.Ready,
+      SlackSlashCommandReadiness.NeedsReconnect,
+      SlackSlashCommandReadiness.InstanceNotConfigured,
+      SlackSlashCommandReadiness.InstanceNotConfigured
+    ]);
   });
 });
 

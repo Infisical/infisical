@@ -9,6 +9,7 @@ import { buildAccessControl } from "@app/domains/platform/access-control/ce/test
 import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
 import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
 import { FakeKmsCore } from "@app/domains/platform/kms-core/ce/testing/fake-kms-core";
+import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { OrgPermissionSet } from "@app/domains/platform/organizations/ce/module";
 import {
   actorContext,
@@ -32,7 +33,7 @@ type TBuildOptions = {
   isCloud?: boolean;
   // Instance credentials; omit a provider to leave it unconfigured.
   // A signing secret marks the instance's Slack app as set up for approver DMs.
-  slack?: { clientId: string; clientSecret: string; signingSecret?: string };
+  slack?: { clientId: string; clientSecret: string; signingSecret?: string; commandsEnabled?: boolean };
   microsoftTeams?: typeof TEAMS_CREDENTIALS;
   now?: () => Date;
 };
@@ -46,6 +47,7 @@ export const buildWorkflowIntegrations = async ({
   now
 }: TBuildOptions = {}) => {
   const memory = new InMemoryWorkflowIntegrationsStores();
+  const licenseService = new FakeLicenseService();
   const kmsCore = new FakeKmsCore();
   const instanceConfigService = new FakeInstanceConfigService();
   if (slack || microsoftTeams) {
@@ -53,6 +55,7 @@ export const buildWorkflowIntegrations = async ({
       slackClientId: slack?.clientId,
       slackClientSecret: slack?.clientSecret,
       slackSigningSecret: slack?.signingSecret,
+      slackCommandsEnabled: slack?.commandsEnabled,
       microsoftTeamsAppId: microsoftTeams?.appId,
       microsoftTeamsClientSecret: microsoftTeams?.clientSecret,
       microsoftTeamsBotId: microsoftTeams?.botId
@@ -71,6 +74,7 @@ export const buildWorkflowIntegrations = async ({
     orgPermissionService,
     kmsDataKeyService: kmsCore.kmsDataKeyService,
     instanceConfigService,
+    licenseService,
     siteUrl: SITE_URL,
     authSecret: "auth-secret",
     isCloud,
@@ -145,6 +149,7 @@ export const buildWorkflowIntegrations = async ({
   return {
     module,
     memory,
+    licenseService,
     instanceConfigService,
     slackClient,
     microsoftTeamsClient,

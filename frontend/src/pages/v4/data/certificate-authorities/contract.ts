@@ -99,6 +99,7 @@ export type TGenerateCaCertificateDTO = {
 
 export type CertificateAuthoritiesAdapter = {
   useCasByType: (type: CaType) => V4QueryResult<TUnifiedCertificateAuthority[]>;
+  useEditableCas: () => V4QueryResult<TUnifiedCertificateAuthority[]>;
   useExternalCas: () => V4QueryResult<TUnifiedCertificateAuthority[]>;
   useProjectCas: (dto: {
     projectId: string;

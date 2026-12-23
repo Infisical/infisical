@@ -39,12 +39,12 @@ Connect Infisical to Microsoft Active Directory Certificate Services (ADCS) for 
     **Getting the SSL Certificate**: If your ADCS server uses a self-signed certificate or a certificate from a custom CA, you can obtain the certificate using OpenSSL or PowerShell:
     
     **Using OpenSSL:**
-    ```bash
+    ```bash inline
     openssl s_client -connect your-adcs-server:443 -showcerts
     ```
     
     **Using PowerShell (from inside your ADCS Server):**
-    ```powershell
+    ```powershell inline
     Import-Module WebAdministration -ErrorAction SilentlyContinue
     $binding = Get-WebBinding -Protocol https -Port 443
     if ($binding -and $binding.certificateHash) {

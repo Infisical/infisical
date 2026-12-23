@@ -1,8 +1,8 @@
+import { TAiJudgeResult, TAiRequestContext } from "@app/domains/platform/ai/ce/module";
 import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import type { TDevicePostureFacts } from "@app/ee/services/pam-device-posture/pam-device-posture-fns";
 import type { TPamDevicePosturePolicy } from "@app/ee/services/pam-device-posture/pam-device-posture-schemas";
-import { TAiJudgeResult, TAiRequestContext } from "@app/services/ai/ai-types";
 import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 
 import { IncidentIoRequesterConstraint } from "./providers/incident-io-auto-approval-constants";

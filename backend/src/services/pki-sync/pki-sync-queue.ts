@@ -3,6 +3,7 @@ import { AxiosError } from "axios";
 import { Job } from "bullmq";
 import { randomUUID } from "crypto";
 
+import { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
 import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import {
   TGatewayConnectionService,
@@ -16,6 +17,7 @@ import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/a
 import { KeyStorePrefixes, TKeyStoreFactory, TKeyStoreLock } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
+import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
 import { highCardinalityMeter } from "@app/lib/telemetry/metrics";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
@@ -33,9 +35,11 @@ import { CertificateSyncStatus } from "../certificate-sync/certificate-sync-enum
 import { TCertificateBodyDALFactory } from "../certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "../certificate/certificate-dal";
 import { TCertificateSecretDALFactory } from "../certificate/certificate-secret-dal";
+import { deletePkiSyncWithAlertCleanup } from "./cert-manager-pki-sync-alert-fns";
+import { emitPkiSyncFailed } from "./pki-sync-alert-events";
 import { buildCertificateMap } from "./pki-sync-certificate-map-fns";
 import { TPkiSyncDALFactory } from "./pki-sync-dal";
-import { PKI_SYNC_CONNECTION_LOCK_RETRY, PkiSyncFailureKind, PkiSyncStatus } from "./pki-sync-enums";
+import { PKI_SYNC_CONNECTION_LOCK_RETRY, PkiSyncAction, PkiSyncFailureKind, PkiSyncStatus } from "./pki-sync-enums";
 import { PkiSyncError } from "./pki-sync-errors";
 import { notifyPkiSyncFailure } from "./pki-sync-failure-notification-fns";
 import { withPkiSyncFilterLock } from "./pki-sync-filter-reconcile-fns";
@@ -88,6 +92,7 @@ type TPkiSyncQueueFactoryDep = {
     TPkiSyncDALFactory,
     | "findById"
     | "find"
+    | "findByScope"
     | "findByDestinationAndOrgId"
     | "findWindowsCertificateStoreSyncsHoldingCertificates"
     | "updateDestinationState"
@@ -96,9 +101,12 @@ type TPkiSyncQueueFactoryDep = {
     | "update"
     | "findFailureNotificationRecipients"
     | "primaryNode"
+    | "transaction"
   >;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
+  alertLifecycleService: Pick<TAlertLifecycleService, "within">;
+  eventEmitter: TEventEmitter;
   pkiApplicationDAL: Pick<TPkiApplicationDALFactory, "findById">;
   projectDAL: TProjectDALFactory;
   certificateDAL: TCertificateDALFactory;
@@ -128,6 +136,8 @@ const PKI_SYNC_LOCK_TTL_MS = 5 * 60 * 1000;
 
 const REQUEUE_MS = 30 * 1000;
 const REQUEUE_LIMIT = 30;
+const LOCK_FAILURE_MESSAGE =
+  "Failed to run job. This typically happens when a sync is already in progress. Please try again.";
 
 const getRequeueDelay = (failureCount?: number) => {
   const jitter = Math.random() * JITTER_MS;
@@ -144,6 +154,8 @@ export const pkiSyncQueueFactory = ({
   pkiSyncDAL,
   auditLogService,
   inAppNotificationService,
+  alertLifecycleService,
+  eventEmitter,
   pkiApplicationDAL,
   projectDAL,
   certificateDAL,
@@ -248,6 +260,45 @@ export const pkiSyncQueueFactory = ({
       removeOnFail: true
     });
 
+  const $recordFailure = async ({
+    syncId,
+    statusPatch,
+    action,
+    failureKind,
+    failureMessage,
+    attemptedAt,
+    jobId
+  }: {
+    syncId: string;
+    statusPatch: Parameters<TPkiSyncDALFactory["update"]>[1];
+    action: PkiSyncAction;
+    failureKind: PkiSyncFailureKind;
+    failureMessage: string | null;
+    attemptedAt: Date;
+    jobId?: string;
+  }) => {
+    await pkiSyncDAL.transaction(async (tx) => {
+      const [updated] = await pkiSyncDAL.update({ id: syncId }, statusPatch, tx);
+      if (updated) {
+        await emitPkiSyncFailed(
+          eventEmitter,
+          projectDAL,
+          {
+            projectId: updated.projectId,
+            applicationId: updated.applicationId,
+            syncId: updated.id,
+            action,
+            failureKind,
+            failureMessage,
+            attemptedAt,
+            dedupKey: jobId ? `${action}:${jobId}` : undefined
+          },
+          tx
+        );
+      }
+    });
+  };
+
   const $importCertificates = async (): Promise<TCertificateMap> => {
     throw new Error("Certificate import functionality is not implemented");
   };
@@ -271,7 +322,7 @@ export const pkiSyncQueueFactory = ({
     let partialFailure = false;
     let postSyncCommandResult: TPostSyncCommandResult | undefined;
     let healthCheckResult: THealthCheckCommandResult | undefined;
-    let isFinalAttempt = job.attemptsStarted === job.opts.attempts;
+    let isFinalAttempt = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
 
     const configuredPostSyncCommand = getPostSyncCommand(pkiSync.syncOptions);
     const configuredHealthCheckCommand = getHealthCheckCommand(pkiSync.syncOptions);
@@ -516,18 +567,11 @@ export const pkiSyncQueueFactory = ({
       });
 
       if (isSynced || isFinalAttempt) {
-        if (!fullySynced) {
-          let failureKind = PkiSyncFailureKind.Sync;
-          if (didHealthCheckFail(healthCheckResult)) failureKind = PkiSyncFailureKind.HealthCheck;
-          else if (postSyncCommandFailed) failureKind = PkiSyncFailureKind.PostSyncCommand;
+        let failureKind = PkiSyncFailureKind.Sync;
+        if (didHealthCheckFail(healthCheckResult)) failureKind = PkiSyncFailureKind.HealthCheck;
+        else if (postSyncCommandFailed) failureKind = PkiSyncFailureKind.PostSyncCommand;
 
-          await notifyPkiSyncFailure(
-            { pkiSync, kind: failureKind, message: syncMessage ?? "The sync did not complete." },
-            { pkiSyncDAL, projectDAL, pkiApplicationDAL, inAppNotificationService }
-          );
-        }
-
-        await pkiSyncDAL.updateById(pkiSync.id, {
+        const statusUpdate = {
           syncStatus,
           lastSyncJobId: job.id,
           lastSyncMessage: syncMessage,
@@ -543,19 +587,42 @@ export const pkiSyncQueueFactory = ({
                   : null
               }
             : {})
-        });
+        };
 
-        await telemetryService.sendPostHogEvents({
-          event: PostHogEventTypes.PkiSyncExecuted,
-          distinctId: `platform/${pkiSync.projectId}`,
-          organizationId: pkiSync.connection.orgId,
-          properties: {
-            orgId: pkiSync.connection.orgId,
-            projectId: pkiSync.projectId,
-            destination: pkiSync.destination,
-            success: fullySynced
-          }
-        });
+        if (!fullySynced) {
+          await $recordFailure({
+            syncId: pkiSync.id,
+            statusPatch: statusUpdate,
+            action: PkiSyncAction.SyncCertificates,
+            failureKind,
+            failureMessage: syncMessage,
+            attemptedAt: ranAt,
+            jobId: job.id
+          });
+
+          await notifyPkiSyncFailure(
+            { pkiSync, kind: failureKind, message: syncMessage ?? "The sync did not complete." },
+            { pkiSyncDAL, projectDAL, pkiApplicationDAL, inAppNotificationService }
+          );
+        } else {
+          await pkiSyncDAL.updateById(pkiSync.id, statusUpdate);
+        }
+
+        try {
+          await telemetryService.sendPostHogEvents({
+            event: PostHogEventTypes.PkiSyncExecuted,
+            distinctId: `platform/${pkiSync.projectId}`,
+            organizationId: pkiSync.connection.orgId,
+            properties: {
+              orgId: pkiSync.connection.orgId,
+              projectId: pkiSync.projectId,
+              destination: pkiSync.destination,
+              success: fullySynced
+            }
+          });
+        } catch (err) {
+          logger.warn(err, `Failed to send PKI sync telemetry [syncId=${pkiSync.id}]`);
+        }
       }
     }
   };
@@ -575,7 +642,7 @@ export const pkiSyncQueueFactory = ({
 
     let isSuccess = false;
     let importMessage: string | null = null;
-    let isFinalAttempt = job.attemptsStarted === job.opts.attempts;
+    let isFinalAttempt = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
 
     try {
       await $importCertificates();
@@ -630,12 +697,26 @@ export const pkiSyncQueueFactory = ({
       });
 
       if (isSuccess || isFinalAttempt) {
-        await pkiSyncDAL.updateById(pkiSync.id, {
+        const importUpdate = {
           importStatus,
           lastImportJobId: job.id,
           lastImportMessage: importMessage,
           lastImportedAt: isSuccess ? ranAt : undefined
-        });
+        };
+
+        if (!isSuccess) {
+          await $recordFailure({
+            syncId: pkiSync.id,
+            statusPatch: importUpdate,
+            action: PkiSyncAction.ImportCertificates,
+            failureKind: PkiSyncFailureKind.Sync,
+            failureMessage: importMessage,
+            attemptedAt: ranAt,
+            jobId: job.id
+          });
+        } else {
+          await pkiSyncDAL.updateById(pkiSync.id, importUpdate);
+        }
       }
     }
   };
@@ -655,7 +736,7 @@ export const pkiSyncQueueFactory = ({
 
     let isSuccess = false;
     let removeMessage: string | null = null;
-    let isFinalAttempt = job.attemptsStarted === job.opts.attempts;
+    let isFinalAttempt = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
 
     try {
       const pkiSyncWithCredentials = await hydratePkiSyncCredentials({
@@ -742,15 +823,30 @@ export const pkiSyncQueueFactory = ({
       });
 
       if (isSuccess || isFinalAttempt) {
+        const removeUpdate = {
+          removeStatus,
+          lastRemoveJobId: job.id,
+          lastRemoveMessage: removeMessage,
+          lastRemovedAt: isSuccess ? ranAt : undefined
+        };
+
         if (isSuccess && deleteSyncOnComplete) {
-          await pkiSyncDAL.deleteById(pkiSync.id);
-        } else {
-          await pkiSyncDAL.updateById(pkiSync.id, {
-            removeStatus,
-            lastRemoveJobId: job.id,
-            lastRemoveMessage: removeMessage,
-            lastRemovedAt: isSuccess ? ranAt : undefined
+          await deletePkiSyncWithAlertCleanup(
+            { pkiSyncId: pkiSync.id, projectId: pkiSync.projectId },
+            { pkiSyncDAL, alertLifecycleService }
+          );
+        } else if (!isSuccess) {
+          await $recordFailure({
+            syncId: pkiSync.id,
+            statusPatch: removeUpdate,
+            action: PkiSyncAction.RemoveCertificates,
+            failureKind: PkiSyncFailureKind.Sync,
+            failureMessage: removeMessage,
+            attemptedAt: ranAt,
+            jobId: job.id
           });
+        } else {
+          await pkiSyncDAL.updateById(pkiSync.id, removeUpdate);
         }
       }
     }
@@ -791,21 +887,35 @@ export const pkiSyncQueueFactory = ({
           return;
         }
 
-        await pkiSyncDAL.updateById(syncId, {
-          syncStatus: PkiSyncStatus.Failed,
-          lastSyncMessage:
-            "Failed to run job. This typically happens when a sync is already in progress. Please try again.",
-          lastSyncJobId: job.id
+        await $recordFailure({
+          syncId,
+          statusPatch: {
+            syncStatus: PkiSyncStatus.Failed,
+            lastSyncMessage: LOCK_FAILURE_MESSAGE,
+            lastSyncJobId: job.id
+          },
+          action: PkiSyncAction.SyncCertificates,
+          failureKind: PkiSyncFailureKind.Sync,
+          failureMessage: LOCK_FAILURE_MESSAGE,
+          attemptedAt: new Date(),
+          jobId: job.id
         });
 
         break;
       }
       case QueueJobs.PkiSyncImportCertificates: {
-        await pkiSyncDAL.updateById(syncId, {
-          importStatus: PkiSyncStatus.Failed,
-          lastImportMessage:
-            "Failed to run job. This typically happens when a sync is already in progress. Please try again.",
-          lastImportJobId: job.id
+        await $recordFailure({
+          syncId,
+          statusPatch: {
+            importStatus: PkiSyncStatus.Failed,
+            lastImportMessage: LOCK_FAILURE_MESSAGE,
+            lastImportJobId: job.id
+          },
+          action: PkiSyncAction.ImportCertificates,
+          failureKind: PkiSyncFailureKind.Sync,
+          failureMessage: LOCK_FAILURE_MESSAGE,
+          attemptedAt: new Date(),
+          jobId: job.id
         });
 
         break;
@@ -821,11 +931,18 @@ export const pkiSyncQueueFactory = ({
           return;
         }
 
-        await pkiSyncDAL.updateById(syncId, {
-          removeStatus: PkiSyncStatus.Failed,
-          lastRemoveMessage:
-            "Failed to run job. This typically happens when a sync is already in progress. Please try again.",
-          lastRemoveJobId: job.id
+        await $recordFailure({
+          syncId,
+          statusPatch: {
+            removeStatus: PkiSyncStatus.Failed,
+            lastRemoveMessage: LOCK_FAILURE_MESSAGE,
+            lastRemoveJobId: job.id
+          },
+          action: PkiSyncAction.RemoveCertificates,
+          failureKind: PkiSyncFailureKind.Sync,
+          failureMessage: LOCK_FAILURE_MESSAGE,
+          attemptedAt: new Date(),
+          jobId: job.id
         });
 
         break;

@@ -64,6 +64,7 @@ const buildService = (hasDeleteProtection: boolean, overrides: Record<string, un
       encryptWithKmsKey: vi.fn(async () => ({ plainText }: { plainText: Buffer }) => ({ cipherTextBlob: plainText }))
     },
     orgPermissionService: { getOrgPermission: vi.fn(async () => ({ hasRole: () => true })) },
+    pkiResourceAccessService: { grantCreatorFullAccess: vi.fn(async () => undefined) },
     licenseService: new FakeLicenseService(),
     ...overrides
   } as never);

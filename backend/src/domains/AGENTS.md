@@ -30,6 +30,7 @@ src/domains/
 │   ├── resource-auth/          # login for gateways, relays, KMIP servers and Agent Vault proxies
 │   ├── gateway/                # gateways, pools, relays, tunnels and the gateway agent
 │   ├── app-connections/
+│   ├── ai/                     # the org's AI model config and the judge and structured-output calls; above App Connections and Organizations
 │   ├── workflow-integrations/  # Slack and Microsoft Teams installs, and posting to their channels
 │   ├── alerting/               # alerts on other products' resources: channels, recipients, dispatch, history
 │   ├── machine-identities/     # machine identities, their 13 auth methods and identity access tokens
@@ -49,7 +50,7 @@ Read a domain's `AGENTS.md` before changing it: [license](platform/license/AGENT
 [cert-manager](certificates/cert-manager/AGENTS.md), [kms-core](platform/kms-core/AGENTS.md),
 [events](platform/events/AGENTS.md), [audit-log](platform/audit-log/AGENTS.md), [instance-config-core](platform/instance-config-core/AGENTS.md), [code-signing](certificates/code-signing/AGENTS.md),
 [kms](kms/kms/AGENTS.md), [in-app-notifications](platform/in-app-notifications/AGENTS.md), [resource-auth](platform/resource-auth/AGENTS.md), [gateway](platform/gateway/AGENTS.md),
-[app-connections](platform/app-connections/AGENTS.md), [workflow-integrations](platform/workflow-integrations/AGENTS.md), [alerting](platform/alerting/AGENTS.md),
+[app-connections](platform/app-connections/AGENTS.md), [ai](platform/ai/AGENTS.md), [workflow-integrations](platform/workflow-integrations/AGENTS.md), [alerting](platform/alerting/AGENTS.md),
 [machine-identities](platform/machine-identities/AGENTS.md).
 
 `lib/` holds infrastructure every domain uses, one folder per concern. Each folder exports its public API from
@@ -314,7 +315,7 @@ cannot see a project the transaction has just created.
   decrypt, `getKmsById`). Root key, rotation and external KMS management never join.
 - First use creates the org or project key under KMS Core's frozen advisory locks, held until the caller commits.
   Keep the transaction short and take locks in KMS Core's order (root key, org, project).
-- For a project whose key is in an external KMS (AWS, GCP), the provider call runs inside the caller's transaction,
+- For a project whose key is in an external KMS (AWS, GCP, Azure), the provider call runs inside the caller's transaction,
   as it did before KMS Core was a domain. This is not a precedent for other network calls inside a transaction.
 - A joined call never reads or writes KMS Core's Redis cache, so a rollback cannot leave a cache entry naming a key
   that does not exist.

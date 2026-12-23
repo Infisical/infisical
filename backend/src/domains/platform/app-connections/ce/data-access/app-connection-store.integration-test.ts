@@ -22,13 +22,13 @@ describeAppConnectionStoreContract("AppConnectionStore", async () => ({
   newProject: async (orgId) => (await h.factories.project({ orgId, environments: [] })).project.id
 }));
 
-const insertConnection = async (orgId: string) =>
+const insertConnection = async (orgId: string, projectId?: string) =>
   new AppConnectionStore(poolStoreConnection(h.db)).insert(
     AppConnection.create({
       name: `connection-${randomUUID()}`,
       provider: AppConnectionProvider.Anthropic,
       method: "api-key",
-      scope: ConnectionScope.of({ orgId }),
+      scope: ConnectionScope.of({ orgId, projectId }),
       route: GatewayRoute.of({}),
       encryptedCredentials: Buffer.from("{}"),
       encryptedConfiguration: null
@@ -63,5 +63,32 @@ describe("AppConnectionStore.linkGitHubApp", () => {
 
     // Assert
     await expect(linking).rejects.toThrow("The selected GitHub App no longer exists. Please try again.");
+  });
+});
+
+describe("AppConnectionStore.countInOrgTree", () => {
+  test("should count the org tree's connections and skip projects waiting out their deletion grace period", async () => {
+    // Setup
+    const store = new AppConnectionStore(poolStoreConnection(h.db));
+    const root = await h.factories.organization();
+    const subOrg = await h.factories.organization({ rootOrgId: root.id, parentOrgId: root.id });
+    const { project } = await h.factories.project({ orgId: root.id, environments: [] });
+    await insertConnection(root.id);
+    await insertConnection(subOrg.id);
+    await insertConnection(root.id, project.id);
+    await insertConnection((await h.factories.organization()).id);
+    const beforeDelete = await store.countInOrgTree(root.id);
+    await h
+      .db(TableName.Project)
+      .where({ id: project.id })
+      .update({ deleteAfter: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000) });
+
+    // Action
+    const afterDelete = await store.countInOrgTree(root.id);
+
+    // Assert
+    expect(beforeDelete).toBe(3);
+    expect(afterDelete).toBe(2);
+    expect(await store.countByProject(project.id)).toBe(1);
   });
 });

@@ -45,7 +45,6 @@ import {
   RowActions,
   RowContextMenu,
   TableActionsCell,
-  TableActionsHead,
   TableRow,
   TableRowIndicators
 } from "@infisical/cipher/ui/table";
@@ -59,6 +58,7 @@ import {
   EyeOffIcon,
   ForwardIcon,
   GitBranchIcon,
+  Link2Icon,
   MessageSquareIcon,
   PencilLineIcon,
   TagsIcon,
@@ -93,7 +93,12 @@ import { environmentLabel } from "./flows/shared";
 import { KeyAnnotateDialog, type KeyAnnotation } from "./key-scope/key-annotate-dialog";
 import { eligibleTargets, keyTargets } from "./key-scope/targets";
 import { useKeyEntries } from "./key-scope/use-key-entries";
-import { annotationChange, type FlowSession, useOverviewAnalytics } from "./overview-analytics";
+import {
+  annotationChange,
+  type FlowFinish,
+  type FlowSession,
+  useOverviewAnalytics
+} from "./overview-analytics";
 import {
   ChildSelectCell,
   ChildSelectHead,
@@ -110,7 +115,11 @@ import {
   sameRow
 } from "./overview-cells";
 import { usePlanGates } from "./plan-gates";
+import { useReferenceCheck } from "./reference-check";
+import { referenceSources, type ReferenceSourceOption } from "./reference-shortcut";
+import { ReferenceSourcePicker } from "./reference-source-picker";
 import { AccessInsightsSheet } from "./row-actions/access-insights-sheet";
+import { AddValueSheet } from "./row-actions/add-value-sheet";
 import { CommentForm, MetadataForm, ReminderSheet, TagForm } from "./row-actions/annotations";
 import { ConfirmDependentsDialog } from "./row-actions/confirm-dependents-dialog";
 import { EditSecretSheet } from "./row-actions/edit-secret-sheet";
@@ -131,6 +140,7 @@ const overlayOf = (secret: Secret): KindOverlay | undefined => {
 };
 export type SecretRowHandlers = {
   onCreateIn: (environment: string, key: string) => void;
+  onSearchCommits: (environment: string, key: string) => void;
   onAddValue: (
     environment: string,
     key: string,
@@ -144,7 +154,6 @@ export type SecretRowHandlers = {
   copySecretBlock?: string;
   onNavigate: (environment: string, path: string, key: string) => void;
   onRefresh: () => void;
-  importedFrom: (environment: string, key: string) => string | undefined;
   tagOptions: string[];
   tagFiltered: boolean;
   autoCapitalize: boolean;
@@ -177,10 +186,83 @@ const copy = async (
   value: string,
   done: string,
   failure: string,
-  report: (message: string, tone: "ok" | "bad") => void
+  report: (message: string, tone: "ok" | "bad") => void,
+  finish?: FlowFinish
 ) => {
-  if (await copyText(value, failure)) report(done, "ok");
+  if (await copyText(value, failure)) {
+    finish?.("clipboard-written");
+    report(done, "ok");
+  } else finish?.("failed");
 };
+
+type CopyTarget = "name" | "value";
+type CopyEntryPoint = "cell-icon" | "row-menu";
+
+function useTrackedCopy(ctx: RowContext) {
+  const overviewAnalytics = useOverviewAnalytics();
+  return (secret: Secret, target: CopyTarget, entryPoint: CopyEntryPoint, value: string) => {
+    const pendingType = ctx.pending?.[secret.id];
+    const finish = overviewAnalytics.start(
+      { action: "copy", resourceType: "secret", source: "row" },
+      {
+        destination: "clipboard",
+        countBucket: "1",
+        provenance: pendingType === "create" || pendingType === "update" ? "pending" : "committed",
+        copyTarget: target,
+        copyEntryPoint: entryPoint
+      }
+    );
+    return target === "name"
+      ? copy(
+          value,
+          `Copied the name ${value}.`,
+          "Could not copy the name. Check clipboard permissions.",
+          ctx.report,
+          finish
+        )
+      : copy(
+          value,
+          `Copied ${secret.name}.`,
+          `Could not copy ${secret.name}. Check clipboard permissions.`,
+          ctx.report,
+          finish
+        );
+  };
+}
+
+function CopyCellButton({
+  label,
+  tooltip,
+  onCopy
+}: {
+  label: string;
+  tooltip: string;
+  onCopy: () => void;
+}) {
+  return (
+    <span className={styles.copySlot}>
+      <Tooltip content={tooltip}>
+        <Button
+          variant="ghost"
+          size="icon-row"
+          iconOnly
+          tabIndex={-1}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={(event) => {
+            event.stopPropagation();
+            onCopy();
+          }}
+        >
+          <Icon name="copy" />
+          <span className="sr-only">{label}</span>
+        </Button>
+      </Tooltip>
+    </span>
+  );
+}
+
+const copyableValue = (secret: Secret) =>
+  secret.value.status !== "unreadable" && readableValue(secret) !== "";
 
 export function SecretValue({ secret, visible }: { secret?: Secret; visible: boolean }) {
   const [focused, setFocused] = useState(false);
@@ -252,6 +334,9 @@ function InlineEditor({
   onSave,
   onCancel,
   idle,
+  sources,
+  compact,
+  focusRequest,
   ignoreCleanEnter
 }: {
   label: string;
@@ -271,6 +356,9 @@ function InlineEditor({
   onSave: InlineSave;
   onCancel: () => void;
   idle?: ReactNode;
+  sources?: ReferenceSourceOption[];
+  compact?: boolean;
+  focusRequest?: number;
   ignoreCleanEnter?: boolean;
 }) {
   useRequestBreadth(Boolean(multiline));
@@ -287,6 +375,9 @@ function InlineEditor({
     };
   }, []);
   const registry = useUnsavedEditsState()?.registry;
+  useEffect(() => {
+    if (focusRequest) field.current?.focus();
+  }, [focusRequest]);
   const dirty = dirtyFromStart || draft !== initial;
   const { committing, release } = useUnsavedEdit(unsaved?.key, dirty && !saving, {
     getChanges: () => (unsaved ? [unsaved.change(draft)] : []),
@@ -315,6 +406,11 @@ function InlineEditor({
       })
       .finally(() => setSaving(false));
   };
+  const pick = (value: string) => {
+    setDraft(value);
+    setError("");
+    requestAnimationFrame(() => field.current?.focus());
+  };
   const control = {
     readOnly: saving || committing,
     className: styles.inlineInput,
@@ -325,7 +421,12 @@ function InlineEditor({
     spellCheck: false
   };
   return (
-    <div ref={root} className={styles.inlineEdit} data-invalid={error ? "" : undefined}>
+    <div
+      ref={root}
+      className={styles.inlineEdit}
+      data-invalid={error ? "" : undefined}
+      data-stacked={compact || undefined}
+    >
       <ReferenceEditor
         ref={field}
         value={draft}
@@ -347,7 +448,9 @@ function InlineEditor({
           }
         }}
         onBlur={(event) => {
-          if (!dirty && !root.current?.contains(event.relatedTarget as Node)) onCancel();
+          const next = event.relatedTarget as HTMLElement | null;
+          if (dirty || root.current?.contains(next) || next?.closest("[role=menu]")) return;
+          onCancel();
         }}
       >
         {(editor) =>
@@ -378,7 +481,15 @@ function InlineEditor({
           </Button>
         </span>
       ) : (
-        idle
+        (idle ??
+        (sources?.length ? (
+          <ReferenceSourcePicker
+            sources={sources}
+            compact={compact}
+            onPick={pick}
+            onEscape={cancel}
+          />
+        ) : undefined))
       )}
       {error && (
         <span role="alert" className={styles.fieldError}>
@@ -449,7 +560,7 @@ export function Annotations({
         <Tooltip key={mark.overlay} content={mark.hint}>
           <Button
             variant="ghost"
-            size="icon-xs"
+            size="icon-row"
             iconOnly
             data-annotation={mark.overlay}
             onClick={(event) => {
@@ -457,7 +568,7 @@ export function Annotations({
               onOpen(mark.overlay, event.currentTarget);
             }}
           >
-            <Icon icon={mark.icon} size="var(--cipher-size-icon-caption)" />
+            <Icon icon={mark.icon} />
             <span className="sr-only">{`${mark.label} for ${secret.name}`}</span>
           </Button>
         </Tooltip>
@@ -511,7 +622,7 @@ export function AnnotateMenu({
             <Button
               ref={trigger}
               variant="ghost"
-              size="icon-xs"
+              size="icon-row"
               iconOnly
               tabIndex={-1}
               onClick={(event) => event.stopPropagation()}
@@ -835,6 +946,7 @@ function SecretActionsRow({
   const [seen, setSeen] = useState<Overlay[]>([]);
   if (open && !seen.includes(open)) setSeen([...seen, open]);
   const overviewAnalytics = useOverviewAnalytics();
+  const trackedCopy = useTrackedCopy(ctx);
   const editSession = useRef<FlowSession>(undefined);
   useEffect(() => {
     const session = editSession;
@@ -1035,20 +1147,17 @@ function SecretActionsRow({
         <DropdownMenuItem
           disabledReason={copyBlock}
 
-          onSelect={() =>
-            withValue((loaded) =>
-              copy(
-                loaded,
-                `Copied ${secret.name}.`,
-                `Could not copy ${secret.name}. Check clipboard permissions.`,
-                ctx.report
-              )
-            )
-          }
+          onSelect={() => withValue((loaded) => trackedCopy(secret, "value", "row-menu", loaded))}
         >
           <Icon name="copy" />
           Copy value
         </DropdownMenuItem>
+        {ctx.single && (
+          <DropdownMenuItem onSelect={() => trackedCopy(secret, "name", "row-menu", secret.name)}>
+            <Icon name="copy" />
+            Copy secret name
+          </DropdownMenuItem>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>
@@ -1338,7 +1447,7 @@ function SecretActionsRow({
               onCopy={(version) =>
                 copy(
                   version,
-                  "Version value copied to clipboard.",
+                  "Version value copied to clipboard",
                   "Could not copy the value. Check clipboard permissions.",
                   ctx.report
                 )
@@ -1479,22 +1588,29 @@ function EnvironmentValueCell({
   label,
   visible,
   ctx,
-  onUpdate
+  onUpdate,
+  onOpenSheet
 }: {
   secret: Secret;
   label: string;
   visible: boolean;
   ctx: RowContext;
   onUpdate: SecretUpdate;
+  onOpenSheet?: () => void;
 }) {
   const [editing, setEditing] = useState<{ initial: string; draft?: string }>();
   const loader = useValueLoader();
+  const trackedCopy = useTrackedCopy(ctx);
   const canEdit = canEditInline(secret, ctx);
   useHeldDraft(draftKey(secret.project, secret.environment, secret.path, secret.name), ([held]) => {
     if (held) setEditing({ initial: held.originalValue, draft: held.secretValue });
   });
   const begin = async () => {
     if (!canEdit || editing) return;
+    if (onOpenSheet) {
+      onOpenSheet();
+      return;
+    }
     const current = readableValue(secret);
     if (current !== undefined || secret.value.status === "unreadable") {
       setEditing({ initial: current ?? "" });
@@ -1506,6 +1622,20 @@ function EnvironmentValueCell({
         valueKey(secret.environment, secret.path, secret.name, false, secret.version, secret.id)
       ];
     if (typeof loaded === "string") setEditing({ initial: loaded });
+    else ctx.report(`Could not read ${secret.name}.`, "bad");
+  };
+  const copyValue = async () => {
+    const current = readableValue(secret);
+    if (current !== undefined) {
+      trackedCopy(secret, "value", "cell-icon", current);
+      return;
+    }
+    const values = await loader.ensure([secret]);
+    const loaded =
+      values[
+        valueKey(secret.environment, secret.path, secret.name, false, secret.version, secret.id)
+      ];
+    if (typeof loaded === "string") trackedCopy(secret, "value", "cell-icon", loaded);
     else ctx.report(`Could not read ${secret.name}.`, "bad");
   };
   return (
@@ -1536,6 +1666,13 @@ function EnvironmentValueCell({
         ) : (
           <>
             <SecretValue secret={secret} visible={visible} />
+            {copyableValue(secret) && (
+              <CopyCellButton
+                label={`Copy the value of ${secret.name} in ${label}`}
+                tooltip="Copy value"
+                onCopy={copyValue}
+              />
+            )}
             <Indicators secret={secret} />
           </>
         )}
@@ -1550,7 +1687,12 @@ function MissingValueCell({
   environment,
   block,
   editing,
+  sources,
+  seed,
+  focus,
+  compact,
   onEditingChange,
+  onOpenSheet,
   onAdd
 }: {
   scope: Scope;
@@ -1558,9 +1700,15 @@ function MissingValueCell({
   environment: { value: string; label: string };
   block?: string;
   editing: boolean;
+  sources: ReferenceSourceOption[];
+  seed?: { reference?: string; nonce: number };
+  focus?: number;
+  compact?: boolean;
   onEditingChange: (editing: boolean) => void;
+  onOpenSheet?: () => void;
   onAdd: SecretRowHandlers["onAddValue"];
 }) {
+  const checkReference = useReferenceCheck();
   const [restored, setRestored] = useState<string>();
   const key = draftKey(scope.project, environment.value, scope.path, name);
   useHeldDraft(key, ([held]) => {
@@ -1574,7 +1722,9 @@ function MissingValueCell({
   };
   const canAdd = !block;
   const begin = () => {
-    if (canAdd && !editing) onEditingChange(true);
+    if (!canAdd || editing) return;
+    if (onOpenSheet) onOpenSheet();
+    else onEditingChange(true);
   };
   return (
     <TableCell
@@ -1596,12 +1746,16 @@ function MissingValueCell({
       <div className={styles.nameLine}>
         {editing ? (
           <InlineEditor
+            key={seed?.nonce}
             multiline
+            focusRequest={focus}
             label={`Value of ${name} in ${environment.label}`}
             scope={{ ...scope, environment: environment.value }}
             initial=""
-            draft={restored}
+            draft={restored ?? seed?.reference}
             ignoreCleanEnter
+            compact={compact}
+            sources={sources}
             placeholder={`Value in ${environment.label}`}
             saveLabel="Save"
             undoLabel="Discard"
@@ -1621,12 +1775,20 @@ function MissingValueCell({
               }
             }}
             onCancel={stop}
-            onSave={(value, onFieldError) =>
-              onAdd(environment.value, name, value, onFieldError).then((ok) => {
-                if (ok) stop();
-                return ok;
-              })
-            }
+            onSave={async (value, onFieldError) => {
+              const problem = await checkReference(value, {
+                ...scope,
+                environment: environment.value,
+                key: name
+              });
+              if (problem) {
+                onFieldError(problem);
+                return false;
+              }
+              const ok = await onAdd(environment.value, name, value, onFieldError);
+              if (ok) stop();
+              return ok;
+            }}
           />
         ) : (
           <SecretValue visible={false} />
@@ -1747,7 +1909,7 @@ function OverrideRow({
               ];
             return copy(
               typeof loaded === "string" ? loaded : (secret.override ?? ""),
-              "Personal override copied to clipboard.",
+              "Personal override copied to clipboard",
               "Could not copy the override. Check clipboard permissions.",
               ctx.report
             );
@@ -1810,6 +1972,7 @@ function SingleSecretRowView({
     setOpened(overlay && { overlay, origin });
   const [creatingOverride, setCreatingOverride] = useState(false);
   const loader = useValueLoader();
+  const trackedCopy = useTrackedCopy(ctx);
   const first = entries[0];
   const { name } = first;
   const showOverride = first.override !== undefined || creatingOverride;
@@ -1908,6 +2071,11 @@ function SingleSecretRowView({
           </span>
           <Annotations secret={first} onOpen={setOverlay} />
           <RowStateBadges rowKey={rowKey} resource={first} ctx={ctx} />
+          <CopyCellButton
+            label={`Copy the name ${name}`}
+            tooltip="Copy name"
+            onCopy={() => trackedCopy(first, "name", "cell-icon", name)}
+          />
         </EditableCell>
         <EditableCell
           className={styles.valueCell}
@@ -1924,6 +2092,17 @@ function SingleSecretRowView({
           }}
         >
           <SecretValue secret={first} visible={revealAll} />
+          {copyableValue(first) && (
+            <CopyCellButton
+              label={`Copy the value of ${name}`}
+              tooltip="Copy value"
+              onCopy={() =>
+                loadValue().then((value) => {
+                  if (value !== undefined) trackedCopy(first, "value", "cell-icon", value);
+                })
+              }
+            />
+          )}
           <Indicators secret={first} />
         </EditableCell>
       </SecretActionsRow>
@@ -1968,12 +2147,14 @@ function KeyAnnotate({
   entries,
   ctx,
   handlers,
+  importedIn,
   onClose
 }: {
   kind: KeyAnnotation;
   entries: Secret[];
   ctx: RowContext;
   handlers: SecretRowHandlers;
+  importedIn: Record<string, string>;
   onClose: () => void;
 }) {
   const first = entries[0];
@@ -1997,7 +2178,7 @@ function KeyAnnotate({
         environments: ctx.columns,
         action: kind,
         ctx,
-        importedFrom: (environment) => handlers.importedFrom(environment, first.name)
+        importedFrom: (environment) => importedIn[environment]
       })}
       tagOptions={handlers.tagOptions}
       canCreateTags={
@@ -2020,13 +2201,15 @@ function SecretRowView({
   entries,
   ctx,
   revealAll,
-  handlers
+  handlers,
+  importedIn
 }: {
   rowKey: string;
   entries: Secret[];
   ctx: RowContext;
   revealAll: boolean;
   handlers: SecretRowHandlers;
+  importedIn: Record<string, string>;
 }) {
   const expanded = ctx.expanded.includes(rowKey);
   const setExpanded = (open: boolean) => ctx.onExpand(rowKey, open);
@@ -2040,8 +2223,18 @@ function SecretRowView({
     setOverlays((current) => ({ ...current, [environment]: next && { overlay: next, origin } }));
   const [renaming, setRenaming] = useState(false);
   const [annotating, setAnnotating] = useState<KeyAnnotation>();
+  const trackedCopy = useTrackedCopy(ctx);
   const [creatingOverride, setCreatingOverride] = useState<string[]>([]);
   const [adding, setAdding] = useState<string[]>([]);
+  const [focus, setFocus] = useState<Record<string, number>>({});
+  const [seeds, setSeeds] = useState<Record<string, { reference?: string; nonce: number }>>({});
+  const [addSheet, setAddSheet] = useState<{ environment: string; reference?: string }>();
+  const loader = useValueLoader();
+  const setSeed = (environment: string, reference: string | undefined) =>
+    setSeeds((current) => ({
+      ...current,
+      [environment]: { reference, nonce: (current[environment]?.nonce ?? 0) + 1 }
+    }));
   const setAddingIn = (environment: string, next: boolean) =>
     setAdding((current) =>
       next
@@ -2064,7 +2257,7 @@ function SecretRowView({
     const secret = entries.find((entry) => entry.environment === environment);
     if (secret && readableValue(secret) === "") return "empty";
     if (secret) return "present";
-    if (handlers.importedFrom(environment, name)) return "imported";
+    if (importedIn[environment]) return "imported";
     return "missing";
   };
   const editDeniedIn = entries
@@ -2093,7 +2286,7 @@ function SecretRowView({
     environments: ctx.columns,
     action: "delete",
     ctx,
-    importedFrom: (environment) => handlers.importedFrom(environment, name)
+    importedFrom: (environment) => importedIn[environment]
   });
   const deleteKeyBlock =
     handlers.tagFiltered || eligibleTargets(visibleDeleteTargets).length
@@ -2104,16 +2297,7 @@ function SecretRowView({
     label: name,
     menu: (
       <>
-        <DropdownMenuItem
-          onSelect={() =>
-            copy(
-              name,
-              `Copied the name ${name}.`,
-              "Could not copy the name. Check clipboard permissions.",
-              ctx.report
-            )
-          }
-        >
+        <DropdownMenuItem onSelect={() => trackedCopy(entries[0], "name", "row-menu", name)}>
           <Icon name="copy" />
           Copy secret name
         </DropdownMenuItem>
@@ -2182,15 +2366,19 @@ function SecretRowView({
               <span className={styles.name} title={name}>
                 {name}
               </span>
+              <RowStateBadges rowKey={rowKey} ctx={ctx} />
+              <CopyCellButton
+                label={`Copy the name ${name}`}
+                tooltip="Copy name"
+                onCopy={() => trackedCopy(entries[0], "name", "cell-icon", name)}
+              />
               <span className={styles.expandTrail}>
                 <ExpandToggle
-                  size="icon-xs"
                   expanded={expanded}
                   label={name}
                   onToggle={() => setExpanded(!expanded)}
                 />
               </span>
-              <RowStateBadges rowKey={rowKey} ctx={ctx} />
             </div>
           </TableCell>
           {ctx.columns.map((environment) => {
@@ -2200,6 +2388,7 @@ function SecretRowView({
               <StatusCell
                 key={environment.value}
                 status={status(environment.value)}
+                label={secret ? undefined : importedIn[environment.value]}
                 hasOverride={secret?.override !== undefined}
                 pending={pendingIn(environment.value, Boolean(secret))}
                 annotations={
@@ -2225,12 +2414,19 @@ function SecretRowView({
         <TableRow className={styles.nestedRow}>
           <TableCell pin="viewport" colSpan={ctx.columns.length + 3} className={styles.nestedCell}>
             <Table className={styles.nestedTable}>
+              <colgroup>
+                <col className={styles.colIcon} />
+                <col className={styles.envName} />
+                <col />
+                <col className={styles.colReveal} />
+                <col className={styles.colNestedActions} />
+              </colgroup>
               <TableHeader>
                 <TableRow>
                   <ChildSelectHead resources={entries} label={name} ctx={ctx} />
                   <TableHead className={styles.envName}>Environment</TableHead>
                   <TableHead>Value</TableHead>
-                  <TableHead className={styles.revealHead}>
+                  <TableHead colSpan={2} className={styles.revealHead}>
                     <Button
                       variant="ghost"
                       size="xs"
@@ -2239,14 +2435,22 @@ function SecretRowView({
                     >
                       {rowVisible ? "Hide values" : "Reveal values"}
                     </Button>
+                    <span className="sr-only">Actions</span>
                   </TableHead>
-                  <TableActionsHead slots={ROW_ACTION_SLOTS} />
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {ctx.environments.flatMap((environment) => {
                   const secret = entries.find((entry) => entry.environment === environment.value);
-                  const imported = handlers.importedFrom(environment.value, name);
+                  const imported = importedIn[environment.value];
+                  const isAdding = adding.includes(environment.value);
+                  const sources = secret
+                    ? []
+                    : referenceSources({
+                        target: { ...first, environment: environment.value, key: name },
+                        entries,
+                        environments: ctx.environments
+                      });
                   const addBlock =
                     ctx.writeBlock ??
                     (ctx.blockFor?.(
@@ -2279,26 +2483,23 @@ function SecretRowView({
                             <Annotations secret={secret} onOpen={overlayFor(environment.value)} />
                           )}
                           {!secret && imported && (
-                            <Tooltip content={`Imported from ${imported}`}>
+                            <Tooltip content={imported}>
                               <span className={styles.hint}>
-                                <ResourceKindIcon
-                                  kind="import"
-                                  label={`Imported from ${imported}`}
-                                />
+                                <ResourceKindIcon kind="import" label={imported} />
                               </span>
                             </Tooltip>
                           )}
                           {secret?.managedBy && (
                             <ResourceKindIcon
                               kind="rotation"
-                              size="var(--cipher-size-icon-caption)"
+                              size="var(--cipher-size-icon)"
                               label="Rotated secret"
                             />
                           )}
                           {secret?.honeyToken && (
                             <ResourceKindIcon
                               kind="honey"
-                              size="var(--cipher-size-icon-caption)"
+                              size="var(--cipher-size-icon)"
                               label="Honey token secret"
                             />
                           )}
@@ -2312,6 +2513,14 @@ function SecretRowView({
                           visible={rowVisible}
                           ctx={ctx}
                           onUpdate={handlers.onUpdate}
+                          onOpenSheet={
+                            ctx.narrow
+                              ? () =>
+                                  loader
+                                    .ensure([secret])
+                                    .then(() => overlayFor(environment.value)("edit"))
+                              : undefined
+                          }
                         />
                       ) : (
                         <MissingValueCell
@@ -2319,23 +2528,107 @@ function SecretRowView({
                           name={name}
                           environment={environment}
                           block={addBlock}
-                          editing={adding.includes(environment.value)}
-                          onEditingChange={(next) => setAddingIn(environment.value, next)}
+                          editing={isAdding}
+                          sources={sources}
+                          seed={seeds[environment.value]}
+                          focus={focus[environment.value]}
+                          compact={ctx.narrow}
+                          onEditingChange={(next) => {
+                            setAddingIn(environment.value, next);
+                            if (!next && seeds[environment.value]?.reference)
+                              setSeed(environment.value, undefined);
+                          }}
+                          onOpenSheet={
+                            ctx.narrow
+                              ? () => setAddSheet({ environment: environment.value })
+                              : undefined
+                          }
                           onAdd={handlers.onAddValue}
                         />
                       )}
                     </>
                   );
+                  const typed = Boolean(pendingIn(environment.value, false));
+                  const historyBlock = ctx.blockFor?.(
+                    ProjectPermissionSub.Commits,
+                    ProjectPermissionActions.Read,
+                    { environment: environment.value, secretPath: ctx.path },
+                    "view history"
+                  )
+                    ? "You need permission to view commit history"
+                    : undefined;
+                  let referenceBlock = addBlock;
+                  if (!referenceBlock && !sources.length)
+                    referenceBlock = `No other environment has ${name}`;
+                  else if (!referenceBlock && typed)
+                    referenceBlock = "Discard the typed value first";
+                  const open = (reference?: string) => {
+                    if (ctx.narrow) {
+                      setAddSheet({ environment: environment.value, reference });
+                      return;
+                    }
+                    if (reference || !isAdding) setSeed(environment.value, reference);
+                    else
+                      setFocus((current) => ({
+                        ...current,
+                        [environment.value]: (current[environment.value] ?? 0) + 1
+                      }));
+                    setAddingIn(environment.value, true);
+                  };
                   const addValue: RowActionProps = {
                     label: `${name} in ${environment.label}`,
                     inline: [
                       {
-                        label: "Add value",
+                        label: "Add a value",
                         icon: EditIcon,
                         disabledReason: addBlock,
-                        onSelect: () => setAddingIn(environment.value, true)
+                        onSelect: () => open()
                       }
-                    ]
+                    ],
+                    menu: (
+                      <>
+                        <DropdownMenuItem disabledReason={addBlock} onSelect={() => open()}>
+                          <Icon name="plus" />
+                          Add a value
+                        </DropdownMenuItem>
+                        {referenceBlock ? (
+                          <DropdownMenuItem disabledReason={referenceBlock}>
+                            <Icon icon={Link2Icon} />
+                            Reference a value
+                          </DropdownMenuItem>
+                        ) : (
+                          <DropdownMenuSub
+                            onOpenChange={(next) => {
+                              if (next) loader.request(sources.map((option) => option.secret));
+                            }}
+                          >
+                            <DropdownMenuSubTrigger>
+                              <Icon icon={Link2Icon} />
+                              Reference a value
+                            </DropdownMenuSubTrigger>
+                            <DropdownMenuSubContent>
+                              {sources.map((option) => (
+                                <DropdownMenuItem
+                                  key={option.environment}
+                                  disabledReason={option.block}
+                                  onSelect={() => open(option.reference)}
+                                >
+                                  {option.label}
+                                </DropdownMenuItem>
+                              ))}
+                            </DropdownMenuSubContent>
+                          </DropdownMenuSub>
+                        )}
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          disabledReason={historyBlock}
+                          onSelect={() => handlers.onSearchCommits(environment.value, name)}
+                        >
+                          <Icon name="history" />
+                          Search commit history
+                        </DropdownMenuItem>
+                      </>
+                    )
                   };
                   const rows = [
                     secret ? (
@@ -2357,7 +2650,14 @@ function SecretRowView({
                         <TableRow className={styles.row}>
                           {cells}
                           <TableActionsCell slots={ROW_ACTION_SLOTS}>
-                            <RowActions lazy {...addValue} />
+                            <RowActions
+                              lazy
+                              {...addValue}
+                              menuLabel="More secret actions"
+                              onMenuCloseAutoFocus={(event) => {
+                                if (isAdding) event.preventDefault();
+                              }}
+                            />
                           </TableActionsCell>
                         </TableRow>
                       </RowContextMenu>
@@ -2399,6 +2699,29 @@ function SecretRowView({
           </TableCell>
         </TableRow>
       )}
+      {addSheet && (
+        <AddValueSheet
+          key={`${addSheet.environment}:${addSheet.reference ?? ""}`}
+          scope={first}
+          name={name}
+          environment={
+            ctx.environments.find((option) => option.value === addSheet.environment) ?? {
+              value: addSheet.environment,
+              label: addSheet.environment
+            }
+          }
+          sources={referenceSources({
+            target: { ...first, environment: addSheet.environment, key: name },
+            entries,
+            environments: ctx.environments
+          })}
+          reference={addSheet.reference}
+          onAdd={(value, onFieldError) =>
+            handlers.onAddValue(addSheet.environment, name, value, onFieldError)
+          }
+          onClose={() => setAddSheet(undefined)}
+        />
+      )}
       {renaming && (
         <RenameSecretDialog
           name={name}
@@ -2414,6 +2737,7 @@ function SecretRowView({
           entries={entries}
           ctx={ctx}
           handlers={handlers}
+          importedIn={importedIn}
           onClose={() => setAnnotating(undefined)}
         />
       )}

@@ -39,7 +39,7 @@ $sdk = new InfisicalSDK('<your-instance-url>');
 
 Log in with the client ID and client secret of the machine identity's [Universal Auth](/documentation/platform/identities/universal-auth) method. After the client logs in, it sends the access token it got with every request.
 
-```php
+```php inline
 $credential = $sdk->auth()->universalAuth()->login('<client-id>', '<client-secret>');
 ```
 

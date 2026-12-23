@@ -58,7 +58,18 @@ const arrange = async ({
     );
     return { ...created.toJSON(), rootOrgId: root.id, parentOrgId: root.id };
   };
-  return { ...accessControl, service, organizationStore, licenseService, root, userId, principal, inRoot, subOrg };
+  return {
+    ...accessControl,
+    service,
+    organizationStore,
+    organizationsService: organizationsService!,
+    licenseService,
+    root,
+    userId,
+    principal,
+    inRoot,
+    subOrg
+  };
 };
 
 describe("SubOrgService.authorizeCreate and within(tx).createSubOrg", () => {
@@ -138,6 +149,52 @@ describe("SubOrgService.authorizeCreate and within(tx).createSubOrg", () => {
       Actor.identity(identity.id)
     );
     expect(membership).not.toBeNull();
+  });
+});
+
+describe("SubOrgService.authorizeCreate sub-org cap", () => {
+  test("should refuse a sub-org past the plan's cap, counting the root's sub-orgs", async () => {
+    // Setup
+    const { service, inRoot, subOrg, licenseService, root } = await arrange();
+    licenseService.setPlan(root.id, { subOrganization: true, platformSubOrgsPerOrgLimit: 2 });
+    await subOrg("Alpha");
+    await subOrg("Beta");
+
+    // Action
+    const result = service.authorizeCreate({ actor: inRoot(), name: "Gamma" });
+
+    // Assert
+    await expect(result).rejects.toMatchObject({
+      name: "ResourceLimitExceeded",
+      message:
+        "Your organization already has the maximum of 2 sub-organizations. Delete sub-organizations you no longer use before creating another.",
+      details: { max: 2, used: 2 }
+    });
+  });
+
+  test("should allow a sub-org up to the cap", async () => {
+    // Setup
+    const { service, inRoot, subOrg, licenseService, root } = await arrange();
+    licenseService.setPlan(root.id, { subOrganization: true, platformSubOrgsPerOrgLimit: 2 });
+    await subOrg("Alpha");
+
+    // Action
+    const planned = await service.authorizeCreate({ actor: inRoot(), name: "Beta" });
+
+    // Assert
+    expect(planned.toJSON().name).toBe("Beta");
+  });
+
+  test("should not count sub-orgs when the plan has no cap", async () => {
+    // Setup
+    const { service, inRoot, organizationsService } = await arrange();
+    const count = vi.spyOn(organizationsService, "countSubOrganizations");
+
+    // Action
+    await service.authorizeCreate({ actor: inRoot(), name: "Alpha" });
+
+    // Assert
+    expect(count).not.toHaveBeenCalled();
   });
 });
 

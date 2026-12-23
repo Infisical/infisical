@@ -25,7 +25,7 @@ runs:
   using: "composite"
   steps:
       - name: 🔍 Scan the image
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0, Apr 22, 2026
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         env:
             # Trivy already defaults to the GCR mirror then GHCR, falling back between
             # them on rate limits and 5xx. ECR goes in front of both; they stay behind it

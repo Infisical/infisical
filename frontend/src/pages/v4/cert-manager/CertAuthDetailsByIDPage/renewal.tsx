@@ -120,14 +120,19 @@ const RenewalDaysField = ({
 
 export const RenewalCard = ({
   ca,
-  renewal
+  renewal,
+  editBlock: editBlockOverride
 }: {
   ca: TInternalCertificateAuthority;
   renewal: TCaAutoRenewalConfig;
+  editBlock?: string;
 }) => {
   const { permission } = useCaScope();
   const update = useV4Adapter("certificateAuthorities").useUpdateCaAutoRenewal();
-  const editBlock = caBlock(permission, ProjectPermissionCertificateAuthorityActions.Edit, ca.name);
+  const editBlock =
+    editBlockOverride !== undefined
+      ? editBlockOverride || undefined
+      : caBlock(permission, ProjectPermissionCertificateAuthorityActions.Edit, ca.name);
   const savedDays = renewal.autoRenewalDaysBeforeExpiry ?? 30;
   const history = historyItems(renewal);
 

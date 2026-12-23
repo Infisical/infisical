@@ -1,10 +1,11 @@
 ---
 title: "Agent Vault with the OpenClaw gateway"
-sidebarTitle: "With a gateway"
+sidebarTitle: "From a messaging platform"
 description: "Learn how to run the OpenClaw gateway through Agent Vault so OpenClaw can make authenticated API requests from a messaging platform without ever seeing your credentials."
 ---
 
 import SeparateMachinesNote from "/snippets/agent-vault/SeparateMachinesNote.mdx";
+import { Tip } from "/snippets/Tip.jsx";
 
 This guide walks you through running the [OpenClaw](https://docs.openclaw.ai/) [gateway](https://docs.openclaw.ai/gateway) through Agent Vault, so OpenClaw can make authenticated API calls without holding any real credentials. The gateway connects OpenClaw to a messaging platform such as Telegram.
 
@@ -52,7 +53,6 @@ This guide walks you through running the [OpenClaw](https://docs.openclaw.ai/) [
 ## Prerequisites
 
 - An [Agent Vault project](/documentation/platform/agent-vault/projects) where you have the [**Admin** role](/documentation/platform/agent-vault/access-control#product-membership)
-- An [access bundle](/documentation/platform/agent-vault/access-bundles) for OpenClaw (see the [quickstart](/documentation/platform/agent-vault/quickstart))
 - Two machines on the same private network, one for the Agent Vault proxy and one for OpenClaw (physical machines, virtual machines, or containers)
 - [OpenClaw](https://docs.openclaw.ai/start/getting-started) installed on the OpenClaw machine, with the gateway installed as a service (`openclaw onboard --install-daemon`) and a messaging platform set up and working with your real API keys
 - The [Infisical CLI](/cli/install) 0.43.133 or later installed on the Agent Vault machine (earlier versions don't apply [substitutions](/documentation/platform/agent-vault/http-apis#substitutions))
@@ -68,7 +68,7 @@ OpenClaw can keep API keys in three places. Check each one on the OpenClaw machi
 - **Channel tokens in OpenClaw's config:** such as `channels.telegram.botToken` for Telegram
 - **`~/.openclaw/.env`:** if you added keys to this file yourself, list their names without printing their values by running `grep -o '^[A-Za-z_][A-Za-z0-9_]*=' ~/.openclaw/.env | tr -d '='`
 
-Take note of each key whose value is a credential for an API. In [Step 2](#step-2-set-up-agent-vault), you'll make sure your access bundle has a [service](/documentation/platform/agent-vault/services) for each of these keys.
+Take note of each key whose value is a credential for an API. In [Step 2](#step-2-set-up-agent-vault), you'll make sure your Agent Vault project has a [service](/documentation/platform/agent-vault/services) for each of these keys.
 
 <Accordion title="How do I know which keys to use?">
 Most OpenClaw setups have three kinds of API keys:
@@ -86,13 +86,13 @@ Settings that hold non-sensitive information don't need services in your Agent V
 
 ## Step 2: Set up Agent Vault
 
-### Add the keys to your access bundle
+### Add a service for each key
 
-Open your access bundle in your Agent Vault project and check that it has a service for each key from [Step 1](#step-1-list-the-api-keys-openclaw-uses). For each key that's missing:
+In your Agent Vault project, go to **All resources** > **Services** and check that the project has a service for each key from [Step 1](#step-1-list-the-api-keys-openclaw-uses). For each key that's missing:
 
 <Steps>
   <Step>
-    In the access bundle, select **Add Service**. In the **Services** list, select **Create New Service**.
+    Select **Add service**.
   </Step>
   <Step>
     On the **Choose a template** panel, pick the template for the API, or select **Custom HTTP API**. On the **Details** step, check the hosts, or enter the API's host for a **Custom HTTP API** service, then select **Continue**.
@@ -104,23 +104,23 @@ Open your access bundle in your Agent Vault project and check that it has a serv
     [Add a substitution](/documentation/platform/agent-vault/http-apis#add-a-substitution) for each key instead if either of these is true:
 
     - The API expects the key outside a header, such as in the URL path. For example, Telegram's bot token goes in the URL of every request: `https://api.telegram.org/bot<token>/getUpdates`
-    - The API uses more than one key (one service can hold a substitution for each key, and an access bundle can't have two services for the same host)
+    - The API uses more than one key (one service can hold a substitution for each key, and a session can't have two services for the same host)
 
     Note the placeholder you enter in **Replace**, because you'll give it to OpenClaw in [Step 3](#replace-the-api-keys-with-placeholders).
     </Note>
   </Step>
   <Step>
-    On the **Review** step, select **Add Service**.
+    On the **Review** step, select **Add service**.
   </Step>
 </Steps>
 
 ### Create a proxy
 
-Next, create a [proxy](/documentation/platform/agent-vault/proxies) on the Agent Vault machine. Every request OpenClaw makes will go through this proxy first. The proxy gets the real credential from your access bundle. It attaches the credential to the request, then forwards the request to the API.
+Next, create a [proxy](/documentation/platform/agent-vault/proxies) on the Agent Vault machine. Every request OpenClaw makes will go through this proxy first. The proxy gets the real credential from the matching service. It attaches the credential to the request, then forwards the request to the API.
 
 <Steps>
   <Step>
-    In the project that holds your access bundle, go to **Proxies** and select **Create Proxy**. An agent can only use a proxy in the same project as its session.
+    In the project that holds your services, go to **Proxies** and select **Create Proxy**. An agent can only use a proxy in the same project as its session.
   </Step>
   <Step>
     Give the proxy a **Name**.
@@ -143,13 +143,13 @@ The gateway runs all the time, so run the proxy as a service that starts again w
   <Tab title="systemd">
     Save the proxy token in `/etc/infisical/agent-vault-proxy.env`:
 
-    ```bash
+    ```bash inline
     INFISICAL_AGENT_VAULT_PROXY_TOKEN=<proxy-token>
     ```
 
     Run `sudo chmod 600 /etc/infisical/agent-vault-proxy.env` so that only root can read the file. Then save this unit as `/etc/systemd/system/agent-vault-proxy.service`, replacing `<your-instance-url>` with your Infisical instance URL:
 
-    ```ini
+    ```ini inline
     [Unit]
     Description=Infisical Agent Vault proxy
     After=network-online.target
@@ -166,7 +166,7 @@ The gateway runs all the time, so run the proxy as a service that starts again w
 
     Enable and start the proxy:
 
-    ```bash
+    ```bash inline
     sudo systemctl daemon-reload
     sudo systemctl enable --now agent-vault-proxy
     ```
@@ -176,7 +176,7 @@ The gateway runs all the time, so run the proxy as a service that starts again w
   <Tab title="Docker">
     Run the following command, replacing `<private-ip>` with the Agent Vault machine's private address, `<proxy-token>` with the proxy token, and `<your-instance-url>` with your Infisical instance URL:
 
-    ```bash
+    ```bash inline
     docker run -d --restart unless-stopped --name agent-vault-proxy \
       -p <private-ip>:17323:17323 \
       -v agent-vault-proxy:/etc/infisical/agent-vault \
@@ -192,7 +192,7 @@ The gateway runs all the time, so run the proxy as a service that starts again w
 The proxy listens on port `17323`. Make sure the OpenClaw machine can reach that port on the Agent Vault machine's private address.
 
 <Warning>
-  Don't let anything outside your private network reach port `17323`. OpenClaw proves its identity to the proxy with a token it sends unencrypted on every request, so anyone who can see that traffic and reach the proxy can use the token to call every API in your access bundle.
+  Don't let anything outside your private network reach port `17323`. OpenClaw proves its identity to the proxy with a token it sends unencrypted on every request, so anyone who can see that traffic and reach the proxy can use the token to call every one of the session's services.
 </Warning>
 
 ### Create a session
@@ -201,15 +201,20 @@ Finally, create a [session](/documentation/platform/agent-vault/sessions) for th
 
 <Steps>
   <Step>
-    In the same project, go to **My resources** > **Services** and select **Create session**.
+    In the same project, go to **Home**. If the page has a **Connect an agent** button, select it.
   </Step>
   <Step>
-    Pick your access bundle, set **Expires** to **Never**, then select **Create Session**.
+    Open the **Infisical CLI** tab and select **Get the command**.
   </Step>
   <Step>
-    Copy the session token from the command in the dialog. It's the value after `--session-token`. The token appears once and can't be retrieved again.
+    In **Services**, pick the services from [Step 2](#add-a-service-for-each-key). Set **Expires** to **Never**, then select **Create session**.
+  </Step>
+  <Step>
+    Copy the session token from the command under **Run an agent with it**. It's the value after `--session-token`. Infisical shows the command only once.
   </Step>
 </Steps>
+
+To let an admin change the session's services later without creating a new session, pick an [access bundle](/documentation/platform/agent-vault/access-bundles) in **Access bundle** instead.
 
 <Tip>
   A session that never expires keeps working until you revoke it. Create a session for this gateway alone, so that revoking it doesn't affect your other agents.
@@ -223,14 +228,14 @@ Run the commands in this step on the OpenClaw machine. In each command, replace 
 
 To attach the real credentials, the proxy decrypts the HTTPS requests OpenClaw sends, so OpenClaw has to trust the proxy's certificate authority. Download the certificate from the proxy:
 
-```bash
+```bash inline
 mkdir -p ~/.openclaw/agent-vault
 curl -fsS http://<proxy-host>:17323/_agent-vault/ca | jq -er .certificate > ~/.openclaw/agent-vault/ca.pem
 ```
 
 The certificate travels over plain HTTP, so check that it came from your proxy before you trust it. Print its fingerprint:
 
-```bash
+```bash inline
 openssl x509 -in ~/.openclaw/agent-vault/ca.pem -noout -fingerprint -sha256
 ```
 
@@ -242,7 +247,7 @@ OpenClaw's gateway runs on Node.js, which only reads its trusted certificates wh
   <Tab title="macOS">
     On macOS, the gateway service uses the system's trusted certificates. Add the certificate to your login keychain:
 
-    ```bash
+    ```bash inline
     security add-trusted-cert -r trustRoot -k ~/Library/Keychains/login.keychain-db ~/.openclaw/agent-vault/ca.pem
     ```
 
@@ -251,13 +256,13 @@ OpenClaw's gateway runs on Node.js, which only reads its trusted certificates wh
   <Tab title="Linux">
     On Linux, point the gateway service at the certificate with a systemd drop-in:
 
-    ```bash
+    ```bash inline
     systemctl --user edit openclaw-gateway.service
     ```
 
     In the editor that opens, add these lines, replacing `<path-to-ca.pem>` with the absolute path of the certificate you downloaded, such as `/home/openclaw/.openclaw/agent-vault/ca.pem`:
 
-    ```ini
+    ```ini inline
     [Service]
     Environment=NODE_EXTRA_CA_CERTS=<path-to-ca.pem>
     ```
@@ -268,20 +273,20 @@ OpenClaw's gateway runs on Node.js, which only reads its trusted certificates wh
 
 ### Replace the API keys with placeholders
 
-Replace each API key that has a service in your [access bundle](#add-the-keys-to-your-access-bundle) with a placeholder, wherever OpenClaw keeps it:
+Replace each API key that has a [service](#add-a-service-for-each-key) in the session with a placeholder, wherever OpenClaw keeps it:
 
 - **For a service that attaches the credential to a header:** use any value (the proxy replaces the header with the real credential)
 - **For a service with a substitution:** use the exact placeholder you entered in **Replace**
 
 For model provider keys saved during onboarding, run `openclaw models auth list` to find the saved profile, then remove it with `openclaw models auth logout <profile-id>`. Then create `~/.openclaw/.env`, or add to it if it already exists, with the provider's placeholder. If you added keys to that file yourself, replace their values there too. For example:
 
-```bash
+```bash inline
 OPENROUTER_API_KEY=agent-vault-openrouter
 ```
 
 For channel tokens in OpenClaw's config, set the placeholder with `openclaw config set`. For example:
 
-```bash
+```bash inline
 openclaw config set channels.telegram.botToken __TELEGRAM_BOT_TOKEN__
 ```
 
@@ -295,7 +300,7 @@ The real values are now stored in Infisical, so you don't need to keep them on t
 
 Set OpenClaw's proxy URL, replacing `<session-token>` with the token from [Step 2](#create-a-session):
 
-```bash
+```bash inline
 openclaw config set proxy.proxyUrl http://x-agent-vault:<session-token>@<proxy-host>:17323
 ```
 
@@ -307,7 +312,7 @@ The proxy doesn't carry [WebSocket connections](/documentation/platform/agent-va
 
 Then reinstall the gateway service so it picks up the new settings. This also restarts the gateway.
 
-```bash
+```bash inline
 openclaw gateway install --force
 ```
 
@@ -317,12 +322,12 @@ On the Agent Vault machine, follow the proxy's logs:
 
 <Tabs>
   <Tab title="systemd">
-    ```bash
+    ```bash inline
     sudo journalctl -u agent-vault-proxy -f
     ```
   </Tab>
   <Tab title="Docker">
-    ```bash
+    ```bash inline
     docker logs -f agent-vault-proxy
     ```
   </Tab>
@@ -334,7 +339,7 @@ Send OpenClaw a message through your messaging platform. If OpenClaw replies, bo
 
 ### Check API calls
 
-To check the credential for another API in your access bundle, ask OpenClaw to call that API. For example, if your access bundle has a GitHub service:
+To check the credential for another of the session's services, ask OpenClaw to call that service's API. For example, if the session has a GitHub service:
 
 > Run `curl -sS https://api.github.com/user` and show me the output.
 
@@ -366,7 +371,7 @@ To follow the gateway's logs, run `openclaw logs --follow`. To check the gateway
 
     Run `which infisical` to find your CLI's path. In `/etc/systemd/system/agent-vault-proxy.service`, replace `/usr/local/bin/infisical` at the start of the `ExecStart=` line with that path, then reload and restart the proxy:
 
-    ```bash
+    ```bash inline
     sudo systemctl daemon-reload
     sudo systemctl restart agent-vault-proxy
     ```
@@ -381,7 +386,7 @@ To follow the gateway's logs, run `openclaw logs --follow`. To check the gateway
 
     If the proxy still logs nothing from OpenClaw, the gateway isn't using the proxy. `openclaw config get proxy` hides the proxy URL because it contains your session token, so check the value in OpenClaw's config file instead. This command prints the URL with the session token removed:
 
-    ```bash
+    ```bash inline
     jq -r '.proxy.proxyUrl' ~/.openclaw/openclaw.json | sed -E 's#//[^@]*@#//#'
     ```
 
@@ -404,7 +409,7 @@ To follow the gateway's logs, run `openclaw logs --follow`. To check the gateway
     This could be for a few reasons:
 
     - The session was revoked or has expired (check the **Sessions** page in Infisical, and [replace the session](#revoke-or-replace-the-session) if needed)
-    - Under the proxy's [strict traffic policy](/documentation/platform/agent-vault/proxies#traffic-policy), no service in the bundle covers the host OpenClaw called (add a service that does, or use a pass-through service)
+    - Under the proxy's [strict traffic policy](/documentation/platform/agent-vault/proxies#traffic-policy), no service in the session covers the host OpenClaw called (add a service that does, or use a pass-through service)
     - The service covers the host, but doesn't allow the request's method or path (check the service's [methods and paths](/documentation/platform/agent-vault/http-apis#methods-and-paths))
   </Accordion>
 </AccordionGroup>
@@ -416,7 +421,7 @@ To follow the gateway's logs, run `openclaw logs --follow`. To check the gateway
     OpenClaw doesn't trust the proxy's certificate. On macOS, check that the certificate is in your login keychain. On Linux, check that the drop-in sets `NODE_EXTRA_CA_CERTS` to an absolute path and that `ca.pem` isn't empty, then run `systemctl --user daemon-reload` and `openclaw gateway restart`.
   </Accordion>
   <Accordion title="Authentication error from an upstream API">
-    The credential wasn't applied. Open your access bundle and confirm a service covers the host OpenClaw called. If one does, the stored credential is likely wrong. If the service uses a substitution, check that OpenClaw's placeholder matches **Replace** exactly.
+    The credential wasn't applied. Check that one of the session's services covers the host OpenClaw called. If one does, the stored credential is likely wrong. If the service uses a substitution, check that OpenClaw's placeholder matches **Replace** exactly.
   </Accordion>
   <Accordion title="OpenClaw still uses a real key">
     A key saved during onboarding can take priority over the placeholder in `~/.openclaw/.env`. Run `openclaw models auth list`, remove any saved profile for that provider with `openclaw models auth logout <profile-id>`, then run `openclaw gateway restart`.
@@ -426,14 +431,14 @@ To follow the gateway's logs, run `openclaw logs --follow`. To check the gateway
 
     After a rejected token, OpenClaw stops the channel and doesn't start it again on its own. Once the placeholder matches, start the channel, replacing `<channel>` with its name, such as `telegram`:
 
-    ```bash
+    ```bash inline
     openclaw gateway call channels.start --params '{"channel":"<channel>"}'
     ```
   </Accordion>
   <Accordion title="Channels don't start after several gateway restarts">
     If the gateway restarts several times within five minutes, OpenClaw stops starting channels automatically, and its logs mention a crash-loop breaker. Start each channel yourself, replacing `<channel>` with its name:
 
-    ```bash
+    ```bash inline
     openclaw gateway call channels.start --params '{"channel":"<channel>"}'
     ```
   </Accordion>
@@ -447,7 +452,7 @@ To follow the gateway's logs, run `openclaw logs --follow`. To check the gateway
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Services" icon="plug" href="/documentation/platform/agent-vault/services">
     Credential types, substitutions, and limits on the methods and paths an agent can use.
   </Card>
@@ -460,4 +465,4 @@ To follow the gateway's logs, run `openclaw logs --follow`. To check the gateway
   <Card title="Session logs" icon="scroll-text" href="/documentation/platform/agent-vault/session-logs">
     Every request an agent makes during a session.
   </Card>
-</CardGroup>
+</Columns>

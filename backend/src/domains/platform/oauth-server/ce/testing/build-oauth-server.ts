@@ -3,6 +3,7 @@ import { ActorContextMemo } from "@app/domains/lib/actor-context";
 import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-key-store";
 import { InMemoryTransactionRunner } from "@app/domains/lib/transactions/testing/in-memory-transaction-runner";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
+import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { TOrganizationSettings } from "@app/domains/platform/organizations/ce/module";
 import { actorOrg } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
 import { buildOrganizations } from "@app/domains/platform/organizations/ce/testing/build-organizations";
@@ -51,6 +52,7 @@ export const buildOauthServer = ({
     keyStore
   });
   const oauthClientStore = new InMemoryOauthClientStore();
+  const licenseService = new FakeLicenseService();
   const oauthAuthorizationStore = new InMemoryOauthAuthorizationStore({
     findSession: async (sessionId) => {
       const row = accounts.sessionStore.findRow(sessionId);
@@ -103,6 +105,7 @@ export const buildOauthServer = ({
     organizationsService,
     subjectTokenVerifier,
     accounts.sessionService,
+    licenseService,
     { accessTokenLifetime: resolvedConfig.accessTokenLifetime, saltRounds: 4 }
   );
   const oauthAuthorizationService = new OauthAuthorizationService(
@@ -210,6 +213,7 @@ export const buildOauthServer = ({
     orgPermissionService,
     actorContextService,
     oauthClientStore,
+    licenseService,
     oauthAuthorizationStore,
     authorizationCodeCache,
     clientMetadataDocumentClient,

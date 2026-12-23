@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { type ComponentType, useMemo, useState } from "react";
 import { Button } from "@infisical/cipher/ui/button";
 import { Combobox, type ComboboxOption } from "@infisical/cipher/ui/combobox";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
@@ -15,12 +15,15 @@ import { Pagination } from "@infisical/cipher/ui/pagination";
 import { Heading, SmallText } from "@infisical/cipher/ui/text";
 
 import { getCertSourceLabel } from "@app/helpers/certificateTable";
+import { PKI_SYNC_MAP } from "@app/helpers/pkiSyncs";
 import { MAX_CERTIFICATE_ALERT_FILTER_IDS } from "@app/hooks/api/alerts/types";
 import { CaStatus, CaType } from "@app/hooks/api/ca/enums";
 import { CertStatus } from "@app/hooks/api/certificates/enums";
 import type { TCertificate } from "@app/hooks/api/certificates/types";
 import { SignerStatus, signerStatusLabels } from "@app/hooks/api/signers/types";
 
+import { errorMessage } from "../../access/toast";
+import { providerMedia } from "../../components/provider-label";
 import { useV4Adapter } from "../../data/adapters";
 import { caStatusLabel } from "../CertificateAuthoritiesPage/shared";
 import { certificateName, ExpiryBadge, shortDate } from "../components/certificate";
@@ -28,77 +31,56 @@ import {
   ALERT_SUBJECT_DEFINITIONS,
   AlertSubject,
   CERTIFICATE_FILTER_KINDS,
+  CertificateAlertScopeKind,
   CertificateFilterKind,
   FILTER_DEFINITIONS,
-  getFilterKinds,
   getAlertSubject,
+  getFilterKinds,
   getFilterName,
   getNoFiltersDescription,
+  getSyncApplicationFilterConflict,
   pluralize,
   SOURCE_OPTIONS,
   type TAlertDraft,
   type TAlertForm,
+  type TCertificateAlertScope,
   type TFieldErrors
 } from "./alert-model";
 
 const MATCHED_PAGE_SIZE = 20;
 
-const useFilterOptions = (kind: CertificateFilterKind, projectId: string): ComboboxOption[] => {
-  const certificates = useV4Adapter("certificates");
-  const settings = useV4Adapter("certManagerSettings");
-  const limit = MAX_CERTIFICATE_ALERT_FILTER_IDS;
-  const applications = settings.useAlertApplications({ limit }).data;
-  const profiles = certificates.useCertificateProfiles({ limit }).data;
-  const signers = certificates.useSigners({ projectId, limit }).data;
-  const cas = useV4Adapter("certificateAuthorities").useCasByType(CaType.INTERNAL).data;
-  return useMemo(() => {
-    const optionsByKind: Record<CertificateFilterKind, () => ComboboxOption[]> = {
-      [CertificateFilterKind.Applications]: () =>
-        (applications?.applications ?? []).map(({ id, name }) => ({
-          value: id,
-          label: name
-        })),
-      [CertificateFilterKind.Profiles]: () =>
-        (profiles?.certificateProfiles ?? []).map(({ id, slug }) => ({
-          value: id,
-          label: slug
-        })),
-      [CertificateFilterKind.Sources]: () => SOURCE_OPTIONS,
-      [CertificateFilterKind.Signers]: () =>
-        (signers?.signers ?? []).map(({ id, name, status }) => ({
-          value: id,
-          label: name,
-          meta: status !== SignerStatus.Active ? signerStatusLabels[status] : undefined
-        })),
-      [CertificateFilterKind.CertificateAuthorities]: () =>
-        (cas ?? []).map(({ id, name, status }) => ({
-          value: id,
-          label: name,
-          meta: status !== CaStatus.ACTIVE ? caStatusLabel(status) : undefined
-        }))
-    };
-    return optionsByKind[kind]();
-  }, [kind, applications, profiles, signers, cas]);
-};
-
-const FilterSelect = ({
-  kind,
-  projectId,
-  value,
-  conditionNames,
-  error,
-  onChange,
-  onRemove
-}: {
+type TFilterSelectProps = {
   kind: CertificateFilterKind;
   projectId: string;
+  scope: TCertificateAlertScope;
+  selectedApplicationIds?: string[];
   value: string[];
   conditionNames: Record<string, string>;
   error?: string;
   onChange: (selected: ComboboxOption[]) => void;
   onRemove: () => void;
-}) => {
-  const loaded = useFilterOptions(kind, projectId);
+};
+
+type TFilterSelectFieldProps = Omit<
+  TFilterSelectProps,
+  "projectId" | "scope" | "selectedApplicationIds"
+> & {
+  loaded: ComboboxOption[];
+  loading?: boolean;
+  loadError?: string;
+};
+
+const FilterSelectField = ({
+  kind,
+  loaded,
+  loading,
+  loadError,
+  value,
+  conditionNames,
+  error,
+  onChange,
+  onRemove
+}: TFilterSelectFieldProps) => {
   const options = [
     ...loaded,
     ...value
@@ -106,17 +88,19 @@ const FilterSelect = ({
       .map((id) => ({ value: id, label: getFilterName(kind, id, conditionNames) }))
   ];
   const { label, noun } = FILTER_DEFINITIONS[kind];
+  const fieldError = error ?? loadError;
   return (
     <Inline gap={8} align="end" wrap={false}>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <Field wide label={label} error={error}>
+        <Field wide label={label} error={fieldError}>
           <Combobox
             multiple
             clearable
             label={label}
             options={options}
             value={value}
-            invalid={Boolean(error)}
+            loading={loading}
+            invalid={Boolean(fieldError)}
             placeholder={`Select ${noun}s`}
             onChange={(ids) => {
               const selected = new Set(ids);
@@ -130,6 +114,148 @@ const FilterSelect = ({
       </Button>
     </Inline>
   );
+};
+
+const ApplicationFilterSelect = (props: TFilterSelectProps) => {
+  const applications = useV4Adapter("certManagerSettings").useAlertApplications({
+    limit: MAX_CERTIFICATE_ALERT_FILTER_IDS
+  });
+  const loaded = useMemo(
+    () =>
+      (applications.data?.applications ?? []).map(({ id, name }) => ({ value: id, label: name })),
+    [applications.data]
+  );
+  const loadError = applications.error ? errorMessage(applications.error) : undefined;
+  return (
+    <FilterSelectField
+      {...props}
+      loaded={loaded}
+      loading={applications.isPending}
+      loadError={loadError}
+    />
+  );
+};
+
+const ProfileFilterSelect = (props: TFilterSelectProps) => {
+  const profiles = useV4Adapter("certificates").useCertificateProfiles({
+    limit: MAX_CERTIFICATE_ALERT_FILTER_IDS
+  });
+  const loaded = useMemo(
+    () =>
+      (profiles.data?.certificateProfiles ?? []).map(({ id, slug }) => ({
+        value: id,
+        label: slug
+      })),
+    [profiles.data]
+  );
+  const loadError = profiles.error ? errorMessage(profiles.error) : undefined;
+  return (
+    <FilterSelectField
+      {...props}
+      loaded={loaded}
+      loading={profiles.isPending}
+      loadError={loadError}
+    />
+  );
+};
+
+const SourceFilterSelect = (props: TFilterSelectProps) => (
+  <FilterSelectField {...props} loaded={SOURCE_OPTIONS} />
+);
+
+const SignerFilterSelect = (props: TFilterSelectProps) => {
+  const signers = useV4Adapter("certificates").useSigners({
+    projectId: props.projectId,
+    limit: MAX_CERTIFICATE_ALERT_FILTER_IDS
+  });
+  const loaded = useMemo(
+    () =>
+      (signers.data?.signers ?? []).map(({ id, name, status }) => ({
+        value: id,
+        label: name,
+        meta: status !== SignerStatus.Active ? signerStatusLabels[status] : undefined
+      })),
+    [signers.data]
+  );
+  const loadError = signers.error ? errorMessage(signers.error) : undefined;
+  return (
+    <FilterSelectField
+      {...props}
+      loaded={loaded}
+      loading={signers.isPending}
+      loadError={loadError}
+    />
+  );
+};
+
+const CaFilterSelect = (props: TFilterSelectProps) => {
+  const cas = useV4Adapter("certificateAuthorities").useCasByType(CaType.INTERNAL);
+  const loaded = useMemo(
+    () =>
+      (cas.data ?? []).map(({ id, name, status }) => ({
+        value: id,
+        label: name,
+        meta: status !== CaStatus.ACTIVE ? caStatusLabel(status) : undefined
+      })),
+    [cas.data]
+  );
+  const loadError = cas.error ? errorMessage(cas.error) : undefined;
+  return (
+    <FilterSelectField {...props} loaded={loaded} loading={cas.isPending} loadError={loadError} />
+  );
+};
+
+const SyncFilterSelect = (props: TFilterSelectProps) => {
+  const applicationId =
+    props.scope.kind === CertificateAlertScopeKind.Application
+      ? props.scope.applicationId
+      : undefined;
+  const syncs = useV4Adapter("pkiSyncs").useSyncs(props.projectId, {
+    applicationId,
+    refetchInterval: false
+  });
+  const selectedAppIds = applicationId ? undefined : props.selectedApplicationIds;
+  const loaded = useMemo(() => {
+    const allowedApps = selectedAppIds?.length
+      ? new Set(selectedAppIds.map((id) => id.toLowerCase()))
+      : null;
+    return (syncs.data ?? [])
+      .filter(
+        (sync) =>
+          !allowedApps || (sync.applicationId && allowedApps.has(sync.applicationId.toLowerCase()))
+      )
+      .map(({ id, name, destination }) => ({
+        value: id,
+        label: name,
+        meta: PKI_SYNC_MAP[destination]?.name,
+        media: providerMedia("pki-sync", destination)
+      }));
+  }, [syncs.data, selectedAppIds]);
+  const conflictError = getSyncApplicationFilterConflict(syncs.data, selectedAppIds, props.value);
+  const loadError = syncs.error ? errorMessage(syncs.error) : undefined;
+  return (
+    <FilterSelectField
+      {...props}
+      loaded={loaded}
+      loading={syncs.isPending}
+      error={props.error ?? conflictError}
+      loadError={loadError}
+    />
+  );
+};
+
+const FILTER_SELECT_BY_KIND: Record<CertificateFilterKind, ComponentType<TFilterSelectProps>> = {
+  [CertificateFilterKind.Applications]: ApplicationFilterSelect,
+  [CertificateFilterKind.Profiles]: ProfileFilterSelect,
+  [CertificateFilterKind.Sources]: SourceFilterSelect,
+  [CertificateFilterKind.Signers]: SignerFilterSelect,
+  [CertificateFilterKind.CertificateAuthorities]: CaFilterSelect,
+  [CertificateFilterKind.CertificateSyncs]: SyncFilterSelect
+};
+
+const FilterSelect = (props: TFilterSelectProps) => {
+  const Component = FILTER_SELECT_BY_KIND[props.kind];
+  return <Component {...props} />;
 };
 
 type TCertificateFilters = Pick<
@@ -258,20 +384,30 @@ const MatchedCertificatesPreview = ({
 
 export const FiltersStep = ({
   projectId,
+  scope,
   draft,
   errors,
   onChange
 }: {
   projectId: string;
+  scope: TCertificateAlertScope;
   draft: TAlertDraft;
   errors: TFieldErrors;
   onChange: (patch: Partial<TAlertDraft>) => void;
 }) => {
-  const { eventType, applicationIds, profileIds, sources, signerIds, caIds, conditionNames } =
-    draft;
-  const filters = { applicationIds, profileIds, sources, signerIds, caIds };
+  const {
+    eventType,
+    applicationIds,
+    profileIds,
+    sources,
+    signerIds,
+    caIds,
+    syncIds,
+    conditionNames
+  } = draft;
+  const filters = { applicationIds, profileIds, sources, signerIds, caIds, syncIds };
   const subject = getAlertSubject(eventType);
-  const filterKinds = getFilterKinds(eventType);
+  const filterKinds = getFilterKinds(eventType, scope);
   const presentKinds = filterKinds.filter((kind) => filters[kind] !== undefined);
   const addableKinds = filterKinds.filter((kind) => filters[kind] === undefined);
 
@@ -285,6 +421,8 @@ export const FiltersStep = ({
               key={kind}
               kind={kind}
               projectId={projectId}
+              scope={scope}
+              selectedApplicationIds={applicationIds}
               value={filters[kind] ?? []}
               conditionNames={conditionNames}
               error={errors[kind]}
@@ -307,7 +445,7 @@ export const FiltersStep = ({
             size="sm"
             icon="search"
             title="No filters"
-            description={`${getNoFiltersDescription(eventType)} Add a filter to narrow it.`}
+            description={`${getNoFiltersDescription(eventType, scope)} Add a filter to narrow it.`}
           />
         )}
         {addableKinds.length > 0 && (

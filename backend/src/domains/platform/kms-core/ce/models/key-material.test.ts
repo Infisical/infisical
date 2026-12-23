@@ -6,9 +6,12 @@ import { RuleViolationError } from "@app/domains/lib/errors";
 import { SymmetricKeyAlgorithm } from "@app/lib/crypto/cipher";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { HmacAlgorithm } from "@app/lib/crypto/hmac";
+import { KemAlgorithm } from "@app/lib/crypto/kem";
+import { verifyPqcOpenSSLAvailability } from "@app/lib/crypto/pqc/pqc-openssl";
 import { AsymmetricKeyAlgorithm, SigningAlgorithm } from "@app/lib/crypto/sign";
 
 import { KeyMaterial, KmsKeyUsage } from "./key-material";
+import { KmsWrappedKeyInvalidError } from "./kms-wrapped-key-invalid-error";
 import { RootKey } from "./root-key";
 
 const ed25519Pem = () => KeyMaterial.generate(KmsKeyUsage.SIGN_VERIFY, AsymmetricKeyAlgorithm.ED25519);
@@ -21,6 +24,16 @@ describe("KeyMaterial.assertAlgorithmFits", () => {
       KmsKeyUsage.GENERATE_VERIFY_MAC,
       "aes-256-gcm",
       "Unsupported HMAC algorithm for generate/verify MAC key: aes-256-gcm"
+    ],
+    [
+      KmsKeyUsage.ENCAPSULATE_DECAPSULATE,
+      "aes-256-gcm",
+      "Unsupported KEM algorithm for encapsulate/decapsulate key: aes-256-gcm"
+    ],
+    [
+      KmsKeyUsage.SIGN_VERIFY,
+      KemAlgorithm.ML_KEM_768,
+      "Unsupported sign/verify algorithm for sign/verify key: ML_KEM_768"
     ],
     ["nonsense", "aes-256-gcm", "Unsupported key type: nonsense"]
   ])("should refuse %s with %s", (usage, algorithm, message) => {
@@ -280,5 +293,41 @@ describe("KeyMaterial operations", () => {
     // Assert
     expect(restored.decrypt(material.encrypt(Buffer.from("x"))).toString()).toBe("x");
     expect(() => RootKey.generate().decrypt(wrapped)).toThrow();
+  });
+
+  test("should generate, import, encapsulate, decapsulate, wrap, and unwrap with ML-KEM", async ({ skip }) => {
+    if (!(await verifyPqcOpenSSLAvailability())) skip();
+
+    const material = await KeyMaterial.generate(KmsKeyUsage.ENCAPSULATE_DECAPSULATE, KemAlgorithm.ML_KEM_768);
+    const publicKey = await material.publicKey();
+    expect(publicKey.length).toBeGreaterThan(0);
+
+    const { ciphertext, sharedSecret } = await material.encapsulate();
+    const decapsulated = await material.decapsulate(ciphertext);
+    expect(decapsulated.equals(sharedSecret)).toBe(true);
+
+    const plaintext = Buffer.from("0123456789abcdef0123456789abcdef");
+    const wrapped = await material.wrapKey(plaintext);
+    const unwrapped = await material.unwrapKey(wrapped);
+    expect(unwrapped.equals(plaintext)).toBe(true);
+
+    const tampered = Buffer.from(wrapped);
+    tampered[tampered.length - 1] = (tampered[tampered.length - 1] + 1) % 256;
+    await expect(material.unwrapKey(tampered)).rejects.toThrow(KmsWrappedKeyInvalidError);
+
+    const reimported = await KeyMaterial.import(
+      material.exportBytes(),
+      KmsKeyUsage.ENCAPSULATE_DECAPSULATE,
+      KemAlgorithm.ML_KEM_768
+    );
+    expect((await reimported.decapsulate(ciphertext)).equals(sharedSecret)).toBe(true);
+
+    await expect(
+      KeyMaterial.import(material.exportBytes(), KmsKeyUsage.ENCAPSULATE_DECAPSULATE, KemAlgorithm.ML_KEM_512)
+    ).rejects.toThrow(RuleViolationError);
+
+    await expect(
+      KeyMaterial.import(Buffer.from("invalid-der"), KmsKeyUsage.ENCAPSULATE_DECAPSULATE, KemAlgorithm.ML_KEM_768)
+    ).rejects.toThrow(RuleViolationError);
   });
 });

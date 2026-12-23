@@ -1,3 +1,4 @@
+import { ChatMessage } from "../models/chat-message";
 import { SlackDirectMessageReadiness } from "../models/enums";
 import {
   TChatDeliveryService,
@@ -7,6 +8,9 @@ import {
   TSlackActionResult,
   TSlackDirectMessageInput,
   TSlackDirectMessageResult,
+  TSlackModalResult,
+  TSlackUserDirectMessageResult,
+  TSlackUserEmailResult,
   TSlackUserLookupResult,
   TUpdateChatMessageInput
 } from "../services/chat-delivery/service";
@@ -30,6 +34,18 @@ export class FakeChatDeliveryService implements TChatDeliveryService {
   }[] = [];
 
   readonly modals: { orgId: string; integrationId: string; triggerId: string; view: Record<string, unknown> }[] = [];
+
+  readonly modalUpdates: { orgId: string; integrationId: string; viewId: string; view: Record<string, unknown> }[] = [];
+
+  readonly userDirectMessages: {
+    orgId: string;
+    integrationId: string;
+    slackUserId: string;
+    message: ChatMessage;
+    threadMessageId?: string;
+    channelId: string;
+    messageId: string;
+  }[] = [];
 
   readonly lookups: { orgId: string; integrationId: string; email: string }[] = [];
 
@@ -144,11 +160,53 @@ export class FakeChatDeliveryService implements TChatDeliveryService {
     integrationId: string;
     triggerId: string;
     view: Record<string, unknown>;
-  }): Promise<TSlackActionResult> => {
+  }): Promise<TSlackModalResult> => {
     if (this.missing.has(input.integrationId)) return { integrationMissing: true };
     const refusal = this.refusals.get(input.triggerId);
-    if (refusal) return { integrationMissing: false, refusal };
+    if (refusal) return { integrationMissing: false, refusal, viewId: null };
     this.modals.push(input);
+    return { integrationMissing: false, refusal: null, viewId: `V${this.modals.length}` };
+  };
+
+  updateSlackModal = async (input: {
+    orgId: string;
+    integrationId: string;
+    viewId: string;
+    view: Record<string, unknown>;
+  }): Promise<TSlackActionResult> => {
+    if (this.missing.has(input.integrationId)) return { integrationMissing: true };
+    const refusal = this.refusals.get(input.viewId);
+    if (refusal) return { integrationMissing: false, refusal };
+    this.modalUpdates.push(input);
     return { integrationMissing: false, refusal: null };
+  };
+
+  findSlackUserEmail = async (input: {
+    orgId: string;
+    integrationId: string;
+    slackUserId: string;
+  }): Promise<TSlackUserEmailResult> => {
+    if (this.missing.has(input.integrationId)) return { status: "integration-missing" };
+    if (this.lookupRefusal) return { status: "refused", refusal: this.lookupRefusal };
+    const entry = [...this.slackUserIdsByEmail.entries()].find(([, slackUserId]) => slackUserId === input.slackUserId);
+    return entry ? { status: "found", email: entry[0] } : { status: "not-found" };
+  };
+
+  sendSlackDirectMessageToUser = async (input: {
+    orgId: string;
+    integrationId: string;
+    slackUserId: string;
+    message: ChatMessage;
+    threadMessageId?: string;
+  }): Promise<TSlackUserDirectMessageResult> => {
+    if (this.missing.has(input.integrationId)) return { status: "integration-missing" };
+    if (this.readiness !== SlackDirectMessageReadiness.Ready) return { status: "needs-reconnect" };
+    const channelId = `D${input.slackUserId}`;
+    const refusal = this.refusals.get(channelId);
+    if (refusal) return { status: "refused", refusal };
+    this.nextMessageId += 1;
+    const messageId = `${this.nextMessageId}.000100`;
+    this.userDirectMessages.push({ ...input, channelId, messageId });
+    return { status: "sent", message: { channelId, messageId } };
   };
 }

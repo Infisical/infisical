@@ -1,5 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 
+import { PkiResourcePermissionActions } from "@app/domains/certificates/cert-manager/ce/module";
+import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { PgSqlLock } from "@app/keystore/keystore";
 import { BadRequestError } from "@app/lib/errors";
 
@@ -22,13 +24,15 @@ const ORG_ID = "org-1";
 const actor = { org: { id: ORG_ID } } as never;
 
 const updateCaById = vi.fn();
+const updateInternalCa = vi.fn();
 const PRIMARY = { primary: true };
 const findCaById = vi.fn();
 const findCaByName = vi.fn();
 
-const buildService = (hasDeleteProtection: boolean) => {
+const buildService = (hasDeleteProtection: boolean, { canManageDeleteProtection = true, isExternal = false } = {}) => {
   vi.mocked(deleteCaAndReleaseExternalKey).mockClear();
   updateCaById.mockClear();
+  updateInternalCa.mockReset();
   findCaById.mockReset();
   findCaByName.mockReset();
   const ca = {
@@ -38,9 +42,10 @@ const buildService = (hasDeleteProtection: boolean) => {
     status: CaStatus.ACTIVE,
     enableDirectIssuance: true,
     hasDeleteProtection,
-    internalCa: { id: "internal-1" },
-    externalCa: undefined
+    internalCa: isExternal ? undefined : { id: "internal-1" },
+    externalCa: isExternal ? { id: "external-1", type: CaType.ACME, configuration: {} } : undefined
   };
+  updateInternalCa.mockImplementation(async () => ca);
 
   return certificateAuthorityServiceFactory({
     certificateAuthorityDAL: {
@@ -53,8 +58,20 @@ const buildService = (hasDeleteProtection: boolean) => {
     },
     projectDAL: { findById: vi.fn(async () => ({ id: PROJECT_ID, orgId: ORG_ID })) },
     projectPermissionService: { getProjectPermission: vi.fn(async () => ({ assert: vi.fn() })) },
+    pkiResourcePermissionService: {
+      getResourcePermission: vi.fn(async () => ({
+        can: () => true,
+        assert: ({ action }: { action: PkiResourcePermissionActions }) => {
+          if (action === PkiResourcePermissionActions.ManageDeleteProtection && !canManageDeleteProtection) {
+            throw new PermissionDeniedError({ message: "denied" });
+          }
+        }
+      }))
+    },
+    pkiResourceAccessService: { grantCreatorFullAccess: vi.fn(), deleteAllResourceGrants: vi.fn() },
     certificateProfileDAL: { findByCaId: vi.fn(async () => []) },
-    usageMeteringService: { emit: vi.fn() }
+    usageMeteringService: { emit: vi.fn() },
+    internalCertificateAuthorityService: { updateCaById: updateInternalCa }
   } as never);
 };
 
@@ -100,6 +117,88 @@ describe("certificate authority delete protection", () => {
   });
 });
 
+describe("updating a CA's delete protection", () => {
+  const operator = { canManageDeleteProtection: false };
+
+  test.each([true, false])(
+    "does not ask the write to set an internal CA's unchanged protection (%s) for an Operator",
+    async (stored) => {
+      const service = buildService(stored, operator);
+
+      const updated = await service.updateCertificateAuthority(
+        { id: CA_ID, type: CaType.INTERNAL, hasDeleteProtection: stored, name: "renamed" },
+        actor
+      );
+
+      expect(updateInternalCa).toHaveBeenCalledTimes(1);
+      expect(updateInternalCa.mock.calls[0][0]).toMatchObject({ name: "renamed" });
+      expect(
+        (updateInternalCa.mock.calls[0][0] as { hasDeleteProtection?: boolean }).hasDeleteProtection
+      ).toBeUndefined();
+      expect(updated.hasDeleteProtection).toBe(stored);
+    }
+  );
+
+  test.each([true, false])(
+    "does not write an external CA's unchanged protection (%s) for an Operator",
+    async (stored) => {
+      const service = buildService(stored, { ...operator, isExternal: true });
+
+      const updated = await service.updateCertificateAuthority(
+        { id: CA_ID, type: CaType.ACME, hasDeleteProtection: stored, name: "renamed" },
+        actor
+      );
+
+      expect(updateCaById).toHaveBeenCalledTimes(1);
+      expect(updateCaById.mock.calls[0][1]).toMatchObject({ name: "renamed" });
+      expect((updateCaById.mock.calls[0][1] as { hasDeleteProtection?: boolean }).hasDeleteProtection).toBeUndefined();
+      expect(updated.hasDeleteProtection).toBe(stored);
+    }
+  );
+
+  test.each([false, true])("refuses an Operator who changes the protection (isExternal %s)", async (isExternal) => {
+    const service = buildService(false, { ...operator, isExternal });
+
+    await expect(
+      service.updateCertificateAuthority(
+        { id: CA_ID, type: isExternal ? CaType.ACME : CaType.INTERNAL, hasDeleteProtection: true },
+        actor
+      )
+    ).rejects.toThrow("change its delete protection");
+    expect(updateInternalCa).not.toHaveBeenCalled();
+    expect(updateCaById).not.toHaveBeenCalled();
+  });
+
+  test("writes an internal CA's protection change for an Admin", async () => {
+    const service = buildService(false);
+
+    await service.updateCertificateAuthority({ id: CA_ID, type: CaType.INTERNAL, hasDeleteProtection: true }, actor);
+
+    expect(updateInternalCa).toHaveBeenCalledWith(expect.objectContaining({ hasDeleteProtection: true }));
+  });
+
+  test("writes an external CA's protection change for an Admin", async () => {
+    const service = buildService(false, { isExternal: true });
+
+    await service.updateCertificateAuthority({ id: CA_ID, type: CaType.ACME, hasDeleteProtection: true }, actor);
+
+    expect(updateCaById).toHaveBeenCalledWith(
+      CA_ID,
+      expect.objectContaining({ hasDeleteProtection: true }),
+      expect.anything()
+    );
+  });
+
+  test("lets an Operator update other fields without the protection flag", async () => {
+    const service = buildService(true, { ...operator, isExternal: true });
+
+    await service.updateCertificateAuthority({ id: CA_ID, type: CaType.ACME, status: CaStatus.DISABLED }, actor);
+
+    expect(updateCaById.mock.calls[0][1]).toMatchObject({ status: CaStatus.DISABLED });
+    expect((updateCaById.mock.calls[0][1] as { hasDeleteProtection?: boolean }).hasDeleteProtection).toBeUndefined();
+  });
+});
+
 describe("listing internal certificate authorities", () => {
   test("returns the post-quantum external key id with the classical one", async () => {
     const service = certificateAuthorityServiceFactory({
@@ -128,7 +227,11 @@ describe("listing internal certificate authorities", () => {
       },
       projectPermissionService: {
         getProjectPermission: vi.fn(async () => ({ assert: vi.fn(), toAbility: () => ({ rules: [] }) }))
-      }
+      },
+      pkiResourcePermissionService: {
+        getResourcePermission: vi.fn(async () => ({ can: () => true, assert: vi.fn() }))
+      },
+      pkiResourceAccessService: { grantCreatorFullAccess: vi.fn(), deleteAllResourceGrants: vi.fn() }
     } as never);
 
     const [ca] = await service.listCertificateAuthoritiesByProjectId(
@@ -173,7 +276,9 @@ describe("deleteCaAndReleaseExternalKey", () => {
       },
       certificateAuthoritySecretDAL: { findOne: vi.fn(async () => undefined), primaryNode: vi.fn() },
       caKeySourceService: { describeKey: vi.fn(async () => ({})), prepareKeyReleases: vi.fn(async () => releaseKeys) },
-      alertLifecycleService: { within }
+      alertLifecycleService: { within },
+      orgId: "org-1",
+      pkiResourceAccessService: { deleteAllResourceGrants: vi.fn(async () => undefined) }
     } as never);
     return { result, releaseKeys, deleteCa, findCas, within, listAlertsForResourceTypeForUpdate, deleteAlertsByIds };
   };

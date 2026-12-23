@@ -48,13 +48,13 @@ You switch between GCP and Infisical during setup, because each one needs a valu
 
 The workload identity pool and its provider live in an existing GCP project, and Infisical identifies them by that project's number. Pick the project, then look up its number. To find the project's ID, list the projects your account can access:
 
-```bash
+```bash inline
 gcloud projects list --format="table(projectId, projectNumber, name)"
 ```
 
 The `PROJECT_NUMBER` column has the number you need. If you already know the project's ID, you can look up the number directly:
 
-```bash
+```bash inline
 gcloud projects describe <GCP_PROJECT_ID> --format="value(projectNumber)"
 ```
 
@@ -99,7 +99,7 @@ The pool and provider don't need to exist yet. When you create the connection in
     <Tab title="API">
         Call the GCP Connections [Create](/api-reference/endpoints/app-connections/gcp/create) endpoint with `method` set to `workload-identity-federation`. Set `credentials.workloadIdentityProvider` to the provider's full resource name, which uses the project number, not the project ID:
 
-        ```
+        ```text inline
         projects/<GCP_PROJECT_NUMBER>/locations/global/workloadIdentityPools/<POOL_ID>/providers/<PROVIDER_ID>
         ```
 
@@ -129,21 +129,21 @@ In GCP, create the workload identity pool and a provider that trusts Infisical's
     <Step>
         Enable the IAM, IAM Service Account Credentials, and Security Token Service APIs:
 
-        ```bash
+        ```bash inline
         gcloud services enable iam.googleapis.com iamcredentials.googleapis.com sts.googleapis.com --project <GCP_PROJECT_ID>
         ```
     </Step>
     <Step>
         Create the workload identity pool (skip this step if you're reusing a pool):
 
-        ```bash
+        ```bash inline
         gcloud iam workload-identity-pools create <POOL_ID> --project <GCP_PROJECT_ID> --location global --display-name "Infisical"
         ```
     </Step>
     <Step>
         Create an OIDC provider in the pool with the **Issuer** from Infisical (skip this step if you're reusing a provider):
 
-        ```bash
+        ```bash inline
         gcloud iam workload-identity-pools providers create-oidc <PROVIDER_ID> \
           --project <GCP_PROJECT_ID> --location global --workload-identity-pool <POOL_ID> \
           --issuer-uri "<ISSUER_URL>" \
@@ -159,7 +159,7 @@ In GCP, create the workload identity pool and a provider that trusts Infisical's
             <Tab title="One connection">
                 To grant access to this connection only, use the connection's **Subject Identifier** from Infisical. The connection's form shows this member as **Principal**:
 
-                ```
+                ```text inline
                 principal://iam.googleapis.com/projects/<GCP_PROJECT_NUMBER>/locations/global/workloadIdentityPools/<POOL_ID>/subject/app-connection:<CONNECTION_ID>
                 ```
             </Tab>
@@ -168,7 +168,7 @@ In GCP, create the workload identity pool and a provider that trusts Infisical's
 
                 To grant access to every connection in one Infisical project, use the project's ID, which you can copy from the **Project ID** field in the project's settings:
 
-                ```
+                ```text inline
                 principalSet://iam.googleapis.com/projects/<GCP_PROJECT_NUMBER>/locations/global/workloadIdentityPools/<POOL_ID>/attribute.project_id/<INFISICAL_PROJECT_ID>
                 ```
 
@@ -187,7 +187,7 @@ In GCP, create the workload identity pool and a provider that trusts Infisical's
             <Tab title="Through a service account">
                 If you entered a **Service Account Email**, let the member impersonate that service account:
 
-                ```bash
+                ```bash inline
                 gcloud iam service-accounts add-iam-policy-binding <SERVICE_ACCOUNT_EMAIL> \
                   --project <GCP_PROJECT_ID> \
                   --role roles/iam.workloadIdentityUser \
@@ -199,7 +199,7 @@ In GCP, create the workload identity pool and a provider that trusts Infisical's
             <Tab title="Directly">
                 If you left **Service Account Email** empty, grant the roles your integrations need to the member itself. Run this command once for each role, replacing `<ROLE>` with the role. The connection's **Setup Commands** show the same command with your member filled in:
 
-                ```bash
+                ```bash inline
                 gcloud projects add-iam-policy-binding <GCP_PROJECT_ID> \
                   --role <ROLE> \
                   --member "<MEMBER>"
@@ -268,12 +268,12 @@ With service account impersonation, Infisical's own service account impersonates
             ![Service Account API](/images/app-connections/gcp/service-account-credentials-api.png)
             
             To enable via command line, run the following command, replacing `projectId` with your GCP project ID:
-            ```bash
+            ```bash inline
             gcloud services enable iamcredentials.googleapis.com --project=projectId
             ```
             
             Verify the API is enabled by running:
-            ```bash
+            ```bash inline
             gcloud services list --enabled --project=projectId | grep iamcredentials
             ```
         </Step>
@@ -347,7 +347,7 @@ With service account impersonation, Infisical's own service account impersonates
 
                 Grant these roles on the project that holds your certificates, and enable the three APIs Infisical calls on that same project:
 
-                ```bash
+                ```bash inline
                 gcloud services enable \
                     certificatemanager.googleapis.com \
                     cloudresourcemanager.googleapis.com \
@@ -364,7 +364,7 @@ With service account impersonation, Infisical's own service account impersonates
 
                 Then enable the Google Cloud APIs that Infisical uses on that same project:
 
-                ```bash
+                ```bash inline
                 gcloud services enable \
                     dns.googleapis.com \
                     cloudresourcemanager.googleapis.com \
@@ -379,7 +379,7 @@ With service account impersonation, Infisical's own service account impersonates
 
                 Then enable the Certificate Authority Service API on that same project:
 
-                ```bash
+                ```bash inline
                 gcloud services enable privateca.googleapis.com --project=PROJECT_ID
                 ```
             </Tab>
@@ -418,7 +418,7 @@ With service account impersonation, Infisical's own service account impersonates
             2. Search for and open the **Domain restricted sharing** (`iam.allowedPolicyMemberDomains`) policy.
             3. Under **Custom values**, add a new allowed value containing Infisical's Google Cloud Customer ID:
 
-                ```
+                ```text inline
                 C03rsjmyl
                 ```
 
@@ -444,7 +444,7 @@ With service account impersonation, Infisical's own service account impersonates
     Connection](/images/app-connections/gcp/select-gcp-connection.png)
   </Step>
   <Step title="Authorize Connection">
-    Select the **Service Account Impersonation** method and click **Connect to
+    Select the **Service Account Impersonation** method, then select **Connect to
     GCP**. ![Connect via GCP
     impersonation](/images/app-connections/gcp/create-gcp-impersonation-method.png)
   </Step>

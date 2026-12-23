@@ -12,6 +12,12 @@ import { Card } from "@infisical/cipher/ui/card";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
 import { DateRangePicker } from "@infisical/cipher/ui/date-range-picker";
 import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger
+} from "@infisical/cipher/ui/dropdown-menu";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Json, type JsonValue } from "@infisical/cipher/ui/json";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
@@ -33,6 +39,7 @@ import { Heading, Meta } from "@infisical/cipher/ui/text";
 import { ToggleGroup, ToggleGroupItem } from "@infisical/cipher/ui/toggle-group";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { endOfMinute } from "date-fns";
+import FileSaver from "file-saver";
 
 import { AuditLogsUpgradeIntent } from "@app/components/license/UpgradeGate/capability-upgrade-intents";
 import { PageTitle } from "@app/components/PageTitle";
@@ -46,7 +53,12 @@ import {
   projectToEventsMap,
   userAgentTypeToNameMap
 } from "@app/hooks/api/auditLogs/constants";
-import { ActorType, EventType, UserAgentType } from "@app/hooks/api/auditLogs/enums";
+import {
+  ActorType,
+  AuditLogExportFormat,
+  EventType,
+  UserAgentType
+} from "@app/hooks/api/auditLogs/enums";
 import type {
   Actor,
   AuditLog,
@@ -63,6 +75,7 @@ import { ProjectType } from "@app/hooks/api/projects/types";
 
 import { useDebounced } from "../../access/org/use-debounced";
 import { useOrgId, useOrgPermission } from "../../access/permissions";
+import { failed, saved, warned } from "../../access/toast";
 import { AccessRestricted, orgPermission } from "../../access/ui";
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
@@ -173,7 +186,12 @@ const stringField = (log: AuditLog, keys: string[]) => {
   const found = keys.map((key) => metadata[key]).find((value) => typeof value === "string");
   return typeof found === "string" && found ? found : undefined;
 };
-const environmentOf = (log: AuditLog) => stringField(log, ["environment"]);
+const environmentOf = (log: AuditLog) =>
+  stringField(log, ["environment"])
+    ?.split(",")
+    .map((environment) => environment.trim())
+    .filter(Boolean)
+    .join(", ") || undefined;
 const targetOf = (log: AuditLog) =>
   stringField(log, ["secretKey", "dn", "keyName", "email", "name"]);
 const sourceOf = (log: AuditLog) =>
@@ -188,14 +206,14 @@ const truncate = {
 
 const makeColumns = (
   onOpen: (log: AuditLog) => void,
-  showProject: boolean,
   showActor: boolean,
+  showEnvironment: boolean,
   timezone: Timezone
 ): DataTableColumn<AuditLog>[] => [
   {
     id: "time",
     header: `Time (${timezone === Timezone.UTC ? "UTC" : "Local"})`,
-    width: 184,
+    width: 160,
     mono: true,
     render: (row) => formatTime(row.createdAt, timezone)
   },
@@ -204,8 +222,7 @@ const makeColumns = (
         {
           id: "actor",
           header: "Actor",
-          width: 264,
-          maxWidth: 264,
+          width: 200,
           text: (row: AuditLog) => actorName(row.actor),
           render: (row: AuditLog) => <MiddleTruncate text={actorName(row.actor)} />
         }
@@ -215,45 +232,28 @@ const makeColumns = (
     id: "event",
     header: "Event",
     grow: true,
-    minWidth: showActor ? undefined : 240,
-    maxWidth: 380,
+    minWidth: 252,
     primary: true,
     mono: true,
     text: (row) => row.event.type,
-    render: (row) => {
-      const detail = [showProject && row.projectName, environmentOf(row), targetOf(row)]
-        .filter(Boolean)
-        .join(", ");
-      return (
-        <Inline
-          gap={12}
-          align="baseline"
-          wrap={false}
-          style={{ minWidth: 0, overflow: "hidden" }}
-          title={[row.event.type, detail].filter(Boolean).join(", ")}
-        >
-          <RowButton
-            onClick={() => onOpen(row)}
-            style={{ minWidth: 0, flexShrink: 1, font: "inherit" }}
-          >
-            <code style={truncate}>{row.event.type}</code>
-          </RowButton>
-          {detail && (
-            <Meta
-              mono={false}
-              style={{ ...truncate, flex: "1 1 0", minWidth: "var(--cipher-space-48)" }}
-            >
-              {detail}
-            </Meta>
-          )}
-        </Inline>
-      );
-    }
+    render: (row) => <RowButton onClick={() => onOpen(row)}>{row.event.type}</RowButton>
   },
+  ...(showEnvironment
+    ? [
+        {
+          id: "environment",
+          header: "Environment",
+          width: 136,
+          dropFirst: true,
+          stack: "hidden" as const,
+          text: (row: AuditLog) => environmentOf(row) ?? ""
+        }
+      ]
+    : []),
   {
     id: "source",
     header: "Source",
-    width: showActor ? 280 : 200,
+    width: showActor ? 256 : 196,
     render: (row) => (
       <Inline gap={8} align="baseline" wrap={false} style={{ minWidth: 0, overflow: "hidden" }}>
         {sourceOf(row)}
@@ -402,6 +402,49 @@ const DateRangeControls = ({
   );
 };
 
+const ExportAuditLogsMenu = ({
+  isExporting,
+  disabledReason,
+  onUpgrade,
+  onExport
+}: {
+  isExporting: boolean;
+  disabledReason?: string;
+  onUpgrade?: () => void;
+  onExport: (format: AuditLogExportFormat) => void;
+}) => {
+  if (onUpgrade) {
+    return (
+      <Button variant="outline" size="sm" icon="download" onClick={onUpgrade}>
+        Export
+      </Button>
+    );
+  }
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="outline"
+          size="sm"
+          icon="download"
+          loading={isExporting}
+          disabledReason={isExporting ? undefined : disabledReason}
+        >
+          Export
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem onSelect={() => onExport(AuditLogExportFormat.Json)}>
+          Export as JSON
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => onExport(AuditLogExportFormat.Csv)}>
+          Export as CSV
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+};
+
 const LogsTable = ({
   project,
   actorId,
@@ -414,7 +457,9 @@ const LogsTable = ({
   const { projects } = useV4Session();
   const org = useV4Adapter("org");
   const access = useV4Adapter("access");
-  const { data: storage } = useV4Adapter("auditLogs").useStorage();
+  const auditLogsAdapter = useV4Adapter("auditLogs");
+  const { data: storage } = auditLogsAdapter.useStorage();
+  const [isExporting, setIsExporting] = useState(false);
   const [range, setRange] = useState<string>(DEFAULT_AUDIT_LOG_RANGE.value);
   const [custom, setCustom] = useState<DateRange>();
   const [anchor, setAnchor] = useState(() => Date.now());
@@ -430,10 +475,6 @@ const LogsTable = ({
   const [aiActor, setAiActor] = useState<FilterBarOption>();
   const canAskAi = !actorId && (!project || project.type === ProjectType.SecretManager);
   const utc = timezone === Timezone.UTC;
-  const columns = useMemo(
-    () => makeColumns(setOpened, !project, !actorId, timezone),
-    [project, actorId, timezone]
-  );
   const pageSize = actorId ? EMBEDDED_PAGE_SIZE : PAGE_SIZE;
   const preset = AUDIT_LOG_RANGE_PRESETS.find((item) => item.value === range);
   const active =
@@ -453,6 +494,10 @@ const LogsTable = ({
   const projectId = project?.id ?? value("project")[0] ?? null;
   const projectType = project?.type ?? projects.find((entry) => entry.id === projectId)?.type;
   const hasSecrets = !projectType || !productsWithoutSecrets.has(projectType);
+  const columns = useMemo(
+    () => makeColumns(setOpened, !actorId, hasSecrets, timezone),
+    [actorId, hasSecrets, timezone]
+  );
   const hasCertificates = !projectType || projectType === ProjectType.CertificateManager;
   // The AI answers inside a project only for Secrets Management, and at the organization level otherwise
   const aiProjectId = (projectType === ProjectType.SecretManager && projectId) || undefined;
@@ -538,12 +583,61 @@ const LogsTable = ({
     certificate: (hasCertificates && value("certificate")[0]) || undefined,
     projectId: projectId ?? undefined
   };
-  const { data, isPending, error, hasNextPage, isFetchingNextPage, fetchNextPage, refetch } =
-    org.useAuditLogs(query, projectId, { enabled: !onUpgrade });
+  const {
+    data,
+    isPending,
+    isPlaceholderData,
+    error,
+    hasNextPage,
+    isFetchingNextPage,
+    fetchNextPage,
+    refetch
+  } = org.useAuditLogs(query, projectId, { enabled: !onUpgrade });
   const pages = error || onUpgrade ? [] : (data?.pages ?? []);
   const rows = pages.flat();
   const canLoadMore = hasNextPage && pages[pages.length - 1]?.length === pageSize;
   const filtered = filters.some((filter) => filter.values.length > 0);
+  const loadingLogs = isPending || Boolean(isPlaceholderData);
+
+  let exportDisabledReason: string | undefined;
+  if (error) exportDisabledReason = "Audit logs couldn't be loaded";
+  else if (loadingLogs) exportDisabledReason = "Loading audit logs";
+  else if (rows.length === 0) exportDisabledReason = "No audit logs match the current filters";
+
+  const handleExport = async (format: AuditLogExportFormat) => {
+    if (isExporting || exportDisabledReason) return;
+    setIsExporting(true);
+    try {
+      const { limit: _limit, ...exportFilters } = query;
+      const result = await auditLogsAdapter.exportAuditLogs({ filters: exportFilters, format });
+      FileSaver.saveAs(result.blob, result.filename);
+      if (result.truncated) {
+        warned(
+          `Exported the newest ${result.exportedCount.toLocaleString("en-US")} events`,
+          "Narrow your filters or date range to export the rest."
+        );
+      } else {
+        saved(
+          `Exported ${result.exportedCount.toLocaleString("en-US")} ${result.exportedCount === 1 ? "event" : "events"} as ${format.toUpperCase()}`
+        );
+      }
+    } catch (err) {
+      if (!(err instanceof Error && "handledByInterceptor" in err)) {
+        failed("Couldn't export audit logs", err);
+      }
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const exportMenu = (
+    <ExportAuditLogsMenu
+      isExporting={isExporting}
+      disabledReason={exportDisabledReason}
+      onUpgrade={onUpgrade}
+      onExport={handleExport}
+    />
+  );
 
   const fields: FilterBarField[] = [
     {
@@ -834,9 +928,11 @@ const LogsTable = ({
       rows={rows}
       columns={columns}
       loading={isPending && !onUpgrade}
+      refreshing={Boolean(isPlaceholderData) && !onUpgrade}
       getRowId={(row) => row.id}
       rowLabel={(row) => `${row.event.type} by ${actorName(row.actor)}`}
       virtual={!actorId}
+      stackBelow={actorId ? 608 : 868}
       persistentStatus={
         rows.length > 0
           ? `Showing ${rows.length.toLocaleString("en-US")}${canLoadMore ? "+" : ""} events`
@@ -878,16 +974,26 @@ const LogsTable = ({
         </Alert>
       )}
       {actorId ? (
-        <Card variant="framed" title="Audit logs" flush footerPlacement="frame" toolbar={filterBar}>
+        <Card
+          variant="framed"
+          title="Audit logs"
+          action={exportMenu}
+          flush
+          footerPlacement="frame"
+          toolbar={filterBar}
+        >
           {table}
         </Card>
       ) : (
         <>
           {filterBar}
           <Stack gap={12}>
-            <Heading level={2} size="subsection">
-              Audit log, {active.title}
-            </Heading>
+            <Inline gap={12} justify="between" align="center">
+              <Heading level={2} size="subsection">
+                Audit log, {active.title}
+              </Heading>
+              {exportMenu}
+            </Inline>
             {table}
           </Stack>
         </>

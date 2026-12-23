@@ -28,7 +28,8 @@ export const HoneyTokensSchema = z.object({
   revokedByUserId: z.string().uuid().nullable().optional(),
   createdAt: z.date(),
   updatedAt: z.date(),
-  config: z.unknown()
+  config: z.unknown(),
+  lastCheckError: z.string().nullable().optional()
 });
 
 export type THoneyTokens = z.infer<typeof HoneyTokensSchema>;

@@ -41,6 +41,7 @@ export type TOrgIdentityMembership = {
     id: string;
     name: string;
     hasDeleteProtection: boolean;
+    isDisabled: boolean;
     orgId: string;
     authMethods: IdentityAuthMethod[];
   };
@@ -77,6 +78,7 @@ export type TScopedIdentityMembership = {
     id: string;
     name: string;
     hasDeleteProtection: boolean;
+    isDisabled: boolean;
     orgId: string;
     authMethods: IdentityAuthMethod[];
   };
@@ -95,7 +97,13 @@ export type TIdentityProjectMembership = {
   identityId: string;
   createdAt: Date;
   updatedAt: Date;
-  identity: { id: string; name: string; hasDeleteProtection: boolean; authMethods: IdentityAuthMethod[] };
+  identity: {
+    id: string;
+    name: string;
+    hasDeleteProtection: boolean;
+    isDisabled: boolean;
+    authMethods: IdentityAuthMethod[];
+  };
   project: { id: string; name: string; type: string };
   roles: Omit<TScopedIdentityRole, "customRoleDescription">[];
 };

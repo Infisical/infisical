@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { RevocationDenyReason, RevocationMarker } from "./revocation-marker";
+import { IDENTITY_DISABLED_SCOPE, RevocationDenyReason, RevocationMarker } from "./revocation-marker";
 
 const now = new Date("2026-01-01T00:00:00Z");
 const before = now.getTime() - 1000;
@@ -56,6 +56,19 @@ describe("RevocationMarker.denyReasonFor", () => {
       null
     ]);
   });
+
+  test("should refuse every token of a disabled identity, whenever it was issued", () => {
+    // Setup
+    const identityId = randomUUID();
+    const marker = RevocationMarker.forDisabledIdentity({ identityId, maxTokenAgeSeconds: 60 }, now);
+
+    // Action
+    const reasons = [before, after].map((issuedAtMs) => marker.denyReasonFor({ tokenId: "t", identityId, issuedAtMs }));
+
+    // Assert
+    expect(reasons).toEqual([RevocationDenyReason.IdentityDisabled, RevocationDenyReason.IdentityDisabled]);
+    expect(marker.scope).toBe(IDENTITY_DISABLED_SCOPE);
+  });
 });
 
 describe("RevocationMarker.firstDenyReason", () => {
@@ -93,6 +106,23 @@ describe("RevocationMarker.isMembershipReason", () => {
   });
 });
 
+describe("RevocationMarker.isReversibleReason", () => {
+  test("should mark the membership reasons and a disabled identity as reversible", () => {
+    // Setup
+    const reasons = Object.values(RevocationDenyReason);
+
+    // Action
+    const reversible = reasons.filter((reason) => RevocationMarker.isReversibleReason(reason));
+
+    // Assert
+    expect(reversible).toEqual([
+      RevocationDenyReason.OrgMembership,
+      RevocationDenyReason.OrgMembershipInactive,
+      RevocationDenyReason.IdentityDisabled
+    ]);
+  });
+});
+
 describe("RevocationMarker.denyMessage", () => {
   test("should keep the legacy messages", () => {
     // Setup
@@ -108,7 +138,8 @@ describe("RevocationMarker.denyMessage", () => {
       "client-secret",
       "auth-method",
       "org-membership",
-      "org-membership-inactive"
+      "org-membership-inactive",
+      "identity-disabled"
     ]);
     expect(messages).toEqual([
       "Cannot renew: token has been revoked",
@@ -116,7 +147,8 @@ describe("RevocationMarker.denyMessage", () => {
       "Cannot renew: client secret has been revoked",
       "Cannot renew: auth method has been revoked",
       "Cannot renew: Identity is not a member of the organization",
-      "Cannot renew: Identity organization membership is inactive"
+      "Cannot renew: Identity organization membership is inactive",
+      "Cannot renew: this machine identity is disabled. Ask an admin to enable it."
     ]);
   });
 });

@@ -8,11 +8,13 @@ import { MFA_FAILED, mfaSessionIdOf } from "../web-access";
 import type {
   DataExplorerClientMessage,
   DataExplorerServerMessage,
+  GenerateSqlRequest,
   QueryResult,
   SchemaInfo,
   TableDetail,
   TableInfo
 } from "./protocol";
+import { AiQueryAssistAccess, aiRequestTooLargeMessage, fitAiRequest } from "./protocol";
 
 type PendingRequest = {
   resolve: (message: DataExplorerServerMessage) => void;
@@ -24,6 +26,8 @@ type PendingRequest = {
 type MfaState = { sessionId: string; verifying: boolean };
 
 const REQUEST_TIMEOUT_MS = 30_000;
+// Longer than the server's AI request limit
+const GENERATE_SQL_TIMEOUT_MS = 75_000;
 // The server's idle timer is 10 minutes, so a minute leaves room for a dropped heartbeat
 const ACTIVITY_PING_INTERVAL_MS = 60_000;
 
@@ -51,6 +55,8 @@ export const useDataExplorerSession = ({
   const [isConnecting, setIsConnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [mfa, setMfa] = useState<MfaState | null>(null);
+  const [isAiAvailable, setIsAiAvailable] = useState(false);
+  const [hasNoAiAccess, setHasNoAiAccess] = useState(false);
 
   const channelRef = useRef<TWebAccessChannel | null>(null);
   const pendingRef = useRef(new Map<string, PendingRequest>());
@@ -97,6 +103,8 @@ export const useDataExplorerSession = ({
       if (message.type === "ready") {
         setIsConnected(true);
         setIsConnecting(false);
+        setIsAiAvailable(Boolean(message.aiQueryAssist));
+        setHasNoAiAccess(message.aiQueryAssistAccess === AiQueryAssistAccess.NoAccess);
         readyRef.current?.resolve();
         if (hasConnectedRef.current) callbacksRef.current.onReconnected();
         hasConnectedRef.current = true;
@@ -194,10 +202,10 @@ export const useDataExplorerSession = ({
     async <T extends DataExplorerServerMessage>(
       message: Record<string, unknown>,
       connectionId?: string,
-      timeoutMs: number | null = REQUEST_TIMEOUT_MS
+      timeoutMs: number | null = REQUEST_TIMEOUT_MS,
+      id: string = crypto.randomUUID()
     ): Promise<T> => {
       await readyRef.current?.promise;
-      const id = crypto.randomUUID();
       return new Promise<T>((resolve, reject) => {
         const timer =
           timeoutMs === null
@@ -305,6 +313,34 @@ export const useDataExplorerSession = ({
     [fireAndForget]
   );
 
+  const generateSql = useCallback(
+    (fullRequest: GenerateSqlRequest) => {
+      const request = fitAiRequest(fullRequest);
+      if (!request)
+        return {
+          promise: Promise.reject(new Error(aiRequestTooLargeMessage(fullRequest.mode))),
+          cancel: () => {}
+        };
+      const id = crypto.randomUUID();
+      const promise = send<Reply<"generated-sql">>(
+        { type: "generate-sql", ...request },
+        undefined,
+        GENERATE_SQL_TIMEOUT_MS,
+        id
+      ).then(({ sql, explanation }) => ({ sql, explanation }));
+      const cancel = () => {
+        const pending = pendingRef.current.get(id);
+        if (!pending) return;
+        pendingRef.current.delete(id);
+        clearTimeout(pending.timer);
+        pending.reject(Object.assign(new Error("Stopped"), { cancelled: true }));
+        fireAndForget({ type: "cancel-generate-sql", id });
+      };
+      return { promise, cancel };
+    },
+    [send, fireAndForget]
+  );
+
   useEffect(() => {
     if (!isConnected) return undefined;
     const ping = () => {
@@ -334,7 +370,10 @@ export const useDataExplorerSession = ({
     fetchTables,
     fetchTableDetail,
     executeQuery,
-    cancelQuery
+    cancelQuery,
+    isAiAvailable,
+    hasNoAiAccess,
+    generateSql
   };
 };
 

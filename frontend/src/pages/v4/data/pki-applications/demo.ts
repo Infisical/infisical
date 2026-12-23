@@ -249,6 +249,7 @@ export const pkiApplicationsDemo: PkiApplicationsAdapter = {
     identities: ready(
       demoMemberSeeds.identities.map(({ id, name }) => ({ value: id, label: name }))
     ),
+    identityGroupMembers: [],
     groups: ready(demoMemberSeeds.groups.map(({ id, name }) => ({ value: id, label: name })))
   }),
   useCertificateRequests: ({
