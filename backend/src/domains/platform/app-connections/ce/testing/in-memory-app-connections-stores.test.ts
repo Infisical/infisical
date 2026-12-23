@@ -53,6 +53,9 @@ describeConnectionUsageStoreContract("InMemoryConnectionUsageStore", async () =>
         const id = randomUUID();
         store.certificateRequests.push({ id, status, dcvConnectionId });
         return id;
+      },
+      honeyToken: async (_project, status, connectionId) => {
+        store.honeyTokens.push({ status, connectionId });
       }
     }
   };

@@ -1,4 +1,4 @@
-import { Suspense, useLayoutEffect } from "react";
+import { useLayoutEffect } from "react";
 import type { QueryClient } from "@tanstack/react-query";
 import {
   createRootRouteWithContext,
@@ -13,6 +13,7 @@ import { authKeys } from "@app/hooks/api/auth/queries";
 import { fetchAuthToken, shouldRetryAuthTokenFetch } from "@app/hooks/api/auth/refresh";
 import { ProjectType } from "@app/hooks/api/projects/types";
 import { useActiveProduct } from "@app/hooks/useActiveProduct";
+import { V4ErrorPage } from "@app/pages/v4/V4ErrorPage";
 import { V4Root, V4Scope } from "@app/pages/v4/V4Root";
 
 type TRouterContext = {
@@ -43,15 +44,12 @@ const RootPage = () => {
   );
 };
 
-const V4ErrorPage = lazyRouteComponent(() => import("./v4/V4ErrorPage"), "V4ErrorPage");
-
 // A failed root beforeLoad replaces RootPage, so the error page brings the theme and Cipher scope RootPage provides.
+// It is bundled with the entry because a root failure is often the network failing, which would also fail a lazy chunk.
 const RootErrorPage = (props: ErrorComponentProps) => (
   <ThemeProvider>
     <V4Scope>
-      <Suspense fallback={null}>
-        <V4ErrorPage {...props} />
-      </Suspense>
+      <V4ErrorPage {...props} />
     </V4Scope>
   </ThemeProvider>
 );

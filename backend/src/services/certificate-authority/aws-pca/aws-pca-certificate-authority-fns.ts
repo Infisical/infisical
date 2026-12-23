@@ -80,6 +80,7 @@ import {
   isAwsTransientError
 } from "../certificate-authority-errors";
 import { createDistinguishedName, extractDnParts, importKeyPairFromPrivateKeyPem } from "../certificate-authority-fns";
+import type { TGrantCaCreatorAccess } from "../certificate-authority-types";
 import { TExternalCertificateAuthorityDALFactory } from "../external-certificate-authority-dal";
 import {
   CA_KEY_ALGORITHM_TO_SIGNING_ALGORITHM_MAP,
@@ -485,6 +486,7 @@ export const AwsPcaCertificateAuthorityFns = ({
     projectId,
     configuration,
     actor,
+    grantCreatorAccess,
     status,
     hasDeleteProtection
   }: {
@@ -494,6 +496,7 @@ export const AwsPcaCertificateAuthorityFns = ({
     projectId: string;
     configuration: TCreateAwsPcaCertificateAuthorityDTO["configuration"];
     actor: TActorContext;
+    grantCreatorAccess: TGrantCaCreatorAccess;
   }) => {
     const { appConnectionId, certificateAuthorityArn, region } = configuration;
 
@@ -547,6 +550,8 @@ export const AwsPcaCertificateAuthorityFns = ({
           },
           tx
         );
+
+        await grantCreatorAccess(ca.id, tx);
 
         return await certificateAuthorityDAL.findByIdWithAssociatedCa(ca.id, tx);
       } catch (error) {

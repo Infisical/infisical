@@ -62,6 +62,7 @@ import {
   importKeyPairFromPrivateKeyPem,
   toValidMicrosoftCaCommonName
 } from "../certificate-authority-fns";
+import type { TGrantCaCreatorAccess } from "../certificate-authority-types";
 import { TExternalCertificateAuthorityDALFactory } from "../external-certificate-authority-dal";
 import {
   TAzureAdCsCertificateAuthority,
@@ -681,6 +682,7 @@ export const AzureAdCsCertificateAuthorityFns = ({
     projectId,
     configuration,
     actor,
+    grantCreatorAccess,
     status,
     hasDeleteProtection
   }: {
@@ -690,6 +692,7 @@ export const AzureAdCsCertificateAuthorityFns = ({
     projectId: string;
     configuration: TCreateAzureAdCsCertificateAuthorityDTO["configuration"];
     actor: TActorContext;
+    grantCreatorAccess: TGrantCaCreatorAccess;
   }) => {
     const { azureAdcsConnectionId } = configuration;
     const appConnection = await connectionAccessService.findById(azureAdcsConnectionId);
@@ -732,6 +735,8 @@ export const AzureAdCsCertificateAuthorityFns = ({
           },
           tx
         );
+
+        await grantCreatorAccess(ca.id, tx);
 
         return await certificateAuthorityDAL.findByIdWithAssociatedCa(ca.id, tx);
       } catch (error) {

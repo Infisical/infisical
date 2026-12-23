@@ -9,9 +9,9 @@ import {
   THoneyTokenConfigRecord,
   THoneyTokenConfigWithDecrypted
 } from "../honey-token/aws/honey-token-aws-config-types";
-import { HoneyTokenType } from "../honey-token/honey-token-enums";
 import {
   THoneyTokenConfigByType,
+  THoneyTokenConfigType,
   THoneyTokenTestConnectionResponseByType
 } from "../honey-token/honey-token-provider-types";
 import { THoneyTokenConfigDALFactory } from "./honey-token-config-dal";
@@ -25,7 +25,7 @@ export type THoneyTokenConfigServiceFactoryDep = {
   connectionAccessService: Pick<TConnectionAccessService, "connectForProject" | "reveal">;
 };
 
-export type THoneyTokenConfigProviderUpsertInput<T extends HoneyTokenType = HoneyTokenType> = {
+export type THoneyTokenConfigProviderUpsertInput<T extends THoneyTokenConfigType = THoneyTokenConfigType> = {
   orgId: string;
   connectionId: string;
   config: THoneyTokenConfigByType[T];
@@ -39,7 +39,7 @@ export type THoneyTokenConfigProviderGetConfigInput = {
   orgId: string;
 };
 
-export type THoneyTokenConfigProvider<T extends HoneyTokenType = HoneyTokenType> = {
+export type THoneyTokenConfigProvider<T extends THoneyTokenConfigType = THoneyTokenConfigType> = {
   upsertConfig: (input: THoneyTokenConfigProviderUpsertInput<T>) => Promise<THoneyTokenConfigRecord>;
   testConnection: (
     input: THoneyTokenConfigProviderTestConnectionInput
@@ -47,12 +47,13 @@ export type THoneyTokenConfigProvider<T extends HoneyTokenType = HoneyTokenType>
   getConfig: (input: THoneyTokenConfigProviderGetConfigInput) => Promise<THoneyTokenConfigWithDecrypted | undefined>;
 };
 
-export type THoneyTokenConfigServiceUpsertInput<T extends HoneyTokenType = HoneyTokenType> = TActorInput & {
-  type: T;
-  connectionId: string;
-  config: THoneyTokenConfigByType[T];
-};
+export type THoneyTokenConfigServiceUpsertInput<T extends THoneyTokenConfigType = THoneyTokenConfigType> =
+  TActorInput & {
+    type: T;
+    connectionId: string;
+    config: THoneyTokenConfigByType[T];
+  };
 
-export type THoneyTokenConfigServiceTypeInput<T extends HoneyTokenType = HoneyTokenType> = TActorInput & {
+export type THoneyTokenConfigServiceTypeInput<T extends THoneyTokenConfigType = THoneyTokenConfigType> = TActorInput & {
   type: T;
 };

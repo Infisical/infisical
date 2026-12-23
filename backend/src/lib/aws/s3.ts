@@ -139,6 +139,41 @@ export const createS3Bucket = ({
     }
   };
 
+  // A server-side upload that never replaces an object already stored under the key: S3 answers 412 instead, which
+  // means a retry of an upload that already went through.
+  const putCreateOnly = async ({
+    key,
+    body,
+    sha256Base64,
+    tagging
+  }: {
+    key: string;
+    body: Buffer;
+    sha256Base64: string;
+    tagging?: string;
+  }): Promise<{ alreadyStored: boolean }> => {
+    try {
+      await client.send(
+        new PutObjectCommand({
+          Bucket: bucket,
+          Key: key,
+          Body: body,
+          ContentLength: body.length,
+          ContentType: "application/octet-stream",
+          IfNoneMatch: "*",
+          ChecksumSHA256: sha256Base64,
+          Tagging: tagging
+        }),
+        sendOptions()
+      );
+      return { alreadyStored: false };
+    } catch (error) {
+      const status = (error as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode;
+      if (status === 412) return { alreadyStored: true };
+      throw error;
+    }
+  };
+
   const writeTestObject = async (key: string, tagging?: string): Promise<TS3Check> => {
     try {
       await client.send(
@@ -157,5 +192,5 @@ export const createS3Bucket = ({
     }
   };
 
-  return { presignCreateOnlyPut, presignGet, listPage, checkListAccess, writeTestObject };
+  return { presignCreateOnlyPut, putCreateOnly, presignGet, listPage, checkListAccess, writeTestObject };
 };

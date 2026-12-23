@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: low
+title: Agent Vault session list puts active sessions first
+description: GET /api/v1/agent-vault/sessions lists active sessions before revoked and expired ones, newest first within each group. The previous version ordered every session by creation time alone.
+action: If a script reads only the first page to find the most recently created sessions, have it read every page and sort by createdAt.

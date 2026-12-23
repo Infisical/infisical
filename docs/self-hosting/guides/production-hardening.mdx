@@ -99,6 +99,7 @@ ALLOW_INTERNAL_IP_CONNECTIONS=false
 # Per feature
 DYNAMIC_SECRET_ALLOW_INTERNAL_IP=false
 AUDIT_LOG_STREAM_ALLOW_INTERNAL_IP=false
+EXTERNAL_KMS_ALLOW_INTERNAL_IP=false
 ```
 
 If your instance doesn't send outbound traffic through a forward proxy, set `SAFE_REQUEST_FORCE_DIRECT_EGRESS`. Requests then ignore `HTTP_PROXY` and `HTTPS_PROXY`, which would resolve the destination again and could reach a different IP address than the validated one. It's `false` by default (Infisical Cloud sets it in its own deployment configuration):
@@ -252,7 +253,7 @@ To set one up, follow [HSM integration](/self-hosting/guides/hsm-integration).
 
 ### External key management service (KMS) integration
 
-An [external KMS](/documentation/platform/kms-configuration/overview), such as [AWS KMS](/documentation/platform/kms-configuration/aws-kms) or [Google Cloud KMS](/documentation/platform/kms-configuration/gcp-kms), protects each project's encryption key with a key in your cloud account. Infisical uses your KMS to encrypt and decrypt the project keys, which in turn encrypt the secrets. Your cloud provider's IAM controls access to the key, and its audit trail logs every operation on it.
+An [external KMS](/documentation/platform/kms-configuration/overview), such as [AWS KMS](/documentation/platform/kms-configuration/aws-kms), [Google Cloud KMS](/documentation/platform/kms-configuration/gcp-kms), or [Azure Key Vault](/documentation/platform/kms-configuration/azure-key-vault), protects each project's encryption key with a key in your cloud account. Infisical uses your KMS to encrypt and decrypt the project keys, which in turn encrypt the secrets. Your cloud provider's IAM controls access to the key, and its audit trail logs every operation on it.
 
 ## Compliance
 

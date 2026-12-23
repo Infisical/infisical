@@ -97,7 +97,7 @@ commands:
       - name: --log-file
         value: <string>
         type: string
-        description: A file to write the service's logs to, such as `/var/log/infisical/relay.log`.
+        description: A file to write the service's logs to, such as `/var/log/infisical/relay.log`. The file is appended to and never rotated, so rotate it with `logrotate` (`copytruncate`).
       - name: --relay-auth-secret
         value: <string>
         type: string

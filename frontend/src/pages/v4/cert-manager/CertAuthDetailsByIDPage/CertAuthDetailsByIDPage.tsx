@@ -34,15 +34,18 @@ import {
 } from "@app/hooks/api/ca/enums";
 import type { TCaAutoRenewalConfig, TCaSigningConfig } from "@app/hooks/api/ca/queries";
 import type { TInternalCertificateAuthority } from "@app/hooks/api/ca/types";
+import { caDeleteReason, resolvePkiDetailGate } from "@app/hooks/api/pkiResourceAccess/gates";
+import { PkiResourceType } from "@app/hooks/api/pkiResourceAccess/types";
 
 import { AccessRestricted, projectPermission } from "../../access/ui";
 import { useV4Adapter } from "../../data/adapters";
 import type { CaPlan, TCaCertificateVersion } from "../../data/certificate-authorities/contract";
 import { orgHref, v4Path } from "../../links";
 import { InstallCaCertificateSheet } from "../CertificateAuthoritiesPage/install/install-certificate-sheet";
-import { CA_DOCS, caBlock, caDeleteBlock, useCaScope } from "../CertificateAuthoritiesPage/scope";
+import { CA_DOCS, caBlock, useCaScope } from "../CertificateAuthoritiesPage/scope";
 import { CaStatusBadge, DeleteCaDialog } from "../CertificateAuthoritiesPage/shared";
 import { CertManagerNotSetUp } from "../components/certificate";
+import { PkiResourceAccessCard } from "../components/resource-access-card";
 import { CrossSignedCertificateCard } from "./cross-signed";
 import { CaDetailsCard, CaSettingsCard } from "./details-card";
 import { GenerateRootCertificateDialog, RenewCaDialog } from "./renew-dialogs";
@@ -353,6 +356,11 @@ const CaDetail = ({
 }) => {
   const { permission } = useCaScope();
   const adapter = useV4Adapter("certificateAuthorities");
+  const pkiAdapter = useV4Adapter("pkiPolicies");
+  const resourceAccess = pkiAdapter.useResourceAccess({
+    resourceType: PkiResourceType.CertificateAuthority,
+    resourceId: ca.id
+  });
   const { parentCaId } = ca.configuration;
   const { data: parent } = adapter.useCa({
     caId: parentCaId ?? "",
@@ -367,7 +375,24 @@ const CaDetail = ({
   const { data: renewal } = adapter.useCaAutoRenewal(ca.id, { enabled: renewable });
   const [popup, setPopup] = useState<Popup>();
   const org = orgHref(orgId, "/cert-manager");
-  const block: Block = (action) => caBlock(permission, action, ca.name);
+  const caps = resourceAccess.data?.callerCapabilities;
+  const detailGate = resolvePkiDetailGate({
+    resourceType: PkiResourceType.CertificateAuthority,
+    caps,
+    isLoading: resourceAccess.isPending
+  });
+  const block: Block = (action) => {
+    if (action === ProjectPermissionCertificateAuthorityActions.Read) {
+      if (!caps) return caBlock(permission, action, ca.name);
+      return caps.canRead
+        ? undefined
+        : "You do not have permission to view this certificate authority.";
+    }
+    if (action === ProjectPermissionCertificateAuthorityActions.Delete) {
+      return detailGate.deleteReason;
+    }
+    return detailGate.editReason;
+  };
 
   return (
     <Stack gap={24}>
@@ -375,33 +400,72 @@ const CaDetail = ({
         ca={ca}
         org={org}
         block={block}
-        deleteBlocked={caDeleteBlock(permission, ca)}
+        deleteBlocked={caDeleteReason({
+          gate: detailGate,
+          caType: ca.type,
+          hasDeleteProtection: ca.hasDeleteProtection
+        })}
         renewal={renewal}
         signingConfig={signingConfig}
         onPopup={setPopup}
       />
       <DetailLayout
         asideLabel="Certificate authority details"
-        aside={<CaDetailsCard ca={ca} org={org} parentName={parent?.name} />}
+        aside={
+          <Stack gap={16}>
+            <CaDetailsCard ca={ca} org={org} parentName={parent?.name} />
+            <PkiResourceAccessCard
+              orgId={orgId}
+              resourceType={PkiResourceType.CertificateAuthority}
+              caType={ca.type}
+              resourceId={ca.id}
+              resourceName={ca.name}
+            />
+          </Stack>
+        }
         secondary={
           signingConfig &&
-          !pendingCertificate && <SigningConfigCard ca={ca} config={signingConfig} />
+          !pendingCertificate && (
+            <SigningConfigCard
+              ca={ca}
+              config={signingConfig}
+              editBlock={block(ProjectPermissionCertificateAuthorityActions.Edit) ?? ""}
+            />
+          )
         }
       >
         <CaCertificatesList
           ca={ca}
           readBlock={block(ProjectPermissionCertificateAuthorityActions.Read)}
         />
-        {renewal && renewable && <RenewalCard ca={ca} renewal={renewal} />}
-        <CaSettingsCard ca={ca} />
+        {renewal && renewable && (
+          <RenewalCard
+            ca={ca}
+            renewal={renewal}
+            editBlock={block(ProjectPermissionCertificateAuthorityActions.Edit) ?? ""}
+          />
+        )}
+        <CaSettingsCard
+          ca={ca}
+          deleteBlock={block(ProjectPermissionCertificateAuthorityActions.Delete)}
+        />
         <CrossSignedCertificateCard
           ca={ca}
           entitled={Boolean(plan?.pkiCrossSignedCa)}
           docs={CA_DOCS.crossSigned}
+          editBlock={block(ProjectPermissionCertificateAuthorityActions.Edit) ?? ""}
         />
         <IssuerUrlCard ca={ca} />
-        <CrlList ca={ca} plan={plan} />
-        <RevocationCard ca={ca} plan={plan} />
+        <CrlList
+          ca={ca}
+          plan={plan}
+          editBlock={block(ProjectPermissionCertificateAuthorityActions.Edit) ?? ""}
+        />
+        <RevocationCard
+          ca={ca}
+          plan={plan}
+          editBlock={block(ProjectPermissionCertificateAuthorityActions.Edit) ?? ""}
+        />
       </DetailLayout>
       <CaPopups
         ca={ca}

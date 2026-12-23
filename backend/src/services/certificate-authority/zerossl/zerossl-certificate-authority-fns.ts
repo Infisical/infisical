@@ -43,6 +43,7 @@ import { copyMetadataFromRequestToCertificate } from "@app/services/resource-met
 import { TCertificateAuthorityDALFactory } from "../certificate-authority-dal";
 import { CaStatus, CaType } from "../certificate-authority-enums";
 import { caNotFoundError, duplicateCaNameError, externalCaNotSavedError } from "../certificate-authority-errors";
+import type { TGrantCaCreatorAccess } from "../certificate-authority-types";
 import { externalCaDnsZoneFns } from "../dns-providers/external-ca-dns-zones";
 import { ExternalCaStoredDnsZoneSchema } from "../dns-providers/external-ca-dns-zones-schemas";
 import { createZeroSslApiClient, TZeroSslApiClient } from "./zerossl-api-client";
@@ -394,6 +395,7 @@ export const ZeroSslCertificateAuthorityFns = ({
     projectId,
     configuration,
     actor,
+    grantCreatorAccess,
     status,
     hasDeleteProtection
   }: {
@@ -403,6 +405,7 @@ export const ZeroSslCertificateAuthorityFns = ({
     projectId: string;
     configuration: TCreateZeroSslCertificateAuthorityDTO["configuration"];
     actor: TActorContext;
+    grantCreatorAccess: TGrantCaCreatorAccess;
   }) => {
     const { appConnectionId, dnsZones } = configuration;
 
@@ -440,6 +443,8 @@ export const ZeroSslCertificateAuthorityFns = ({
           },
           tx
         );
+
+        await grantCreatorAccess(ca.id, tx);
 
         return await certificateAuthorityDAL.findByIdWithAssociatedCa(ca.id, tx);
       } catch (error) {

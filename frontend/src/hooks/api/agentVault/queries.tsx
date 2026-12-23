@@ -215,8 +215,11 @@ export const agentVaultKeys = {
     [...agentVaultKeys.all(orgId, projectId), "services"] as const,
   serviceList: (orgId: string, projectId: string, params: TListAgentVaultServicesDTO) =>
     [...agentVaultKeys.services(orgId, projectId), "list", params] as const,
-  allServicesRequiringSetup: (orgId: string, projectId: string) =>
-    [...agentVaultKeys.services(orgId, projectId), "all-requiring-setup"] as const,
+  allServices: (
+    orgId: string,
+    projectId: string,
+    params: Pick<TListAgentVaultServicesDTO, "granted" | "requiresSetup">
+  ) => [...agentVaultKeys.services(orgId, projectId), "all", params] as const,
   service: (orgId: string, projectId: string, serviceId: string) =>
     [...agentVaultKeys.services(orgId, projectId), "detail", serviceId] as const,
   skills: (orgId: string, projectId: string) =>
@@ -1172,43 +1175,56 @@ export const useListAgentVaultServices = (
   });
 };
 
-const SERVICES_REQUIRING_SETUP_PAGE_SIZE = 100;
+// The most the list endpoint returns at once.
+const SERVICE_PAGE_SIZE = 100;
 
-// Every service that still needs the caller's personal values, a page at a time, for a form that can pick any of the
-// project's services rather than only those on the first page.
-export const useListAllAgentVaultServicesRequiringSetup = (
+export type TListAllAgentVaultServicesDTO = Pick<
+  TListAgentVaultServicesDTO,
+  "granted" | "requiresSetup"
+>;
+
+export const fetchAllAgentVaultServices = async (
   projectId: string,
+  params: TListAllAgentVaultServicesDTO
+) => {
+  const services: TAgentVaultProjectService[] = [];
+  let totalCount = Infinity;
+  while (services.length < totalCount) {
+    // eslint-disable-next-line no-await-in-loop
+    const { data } = await apiRequest.get<{
+      services: TAgentVaultProjectService[];
+      totalCount: number;
+    }>("/api/v1/agent-vault/services", {
+      params: { ...params, projectId, limit: SERVICE_PAGE_SIZE, offset: services.length }
+    });
+    services.push(...data.services);
+    totalCount = data.services.length ? data.totalCount : services.length;
+  }
+  return services;
+};
+
+// Every service by name, a page at a time, for an answer that one page would get wrong in a large project, such as
+// whether any service is an MCP one.
+export const useListAllAgentVaultServices = (
+  projectId: string,
+  params: TListAllAgentVaultServicesDTO = {},
   { enabled = true }: { enabled?: boolean } = {}
 ) => {
   const { currentOrg } = useOrganization();
 
   return useQuery({
-    queryKey: agentVaultKeys.allServicesRequiringSetup(currentOrg.id, projectId),
-    queryFn: async () => {
-      const services: TAgentVaultProjectService[] = [];
-      let totalCount = Infinity;
-      while (services.length < totalCount) {
-        // eslint-disable-next-line no-await-in-loop
-        const { data } = await apiRequest.get<{
-          services: TAgentVaultProjectService[];
-          totalCount: number;
-        }>("/api/v1/agent-vault/services", {
-          params: {
-            projectId,
-            requiresSetup: true,
-            limit: SERVICES_REQUIRING_SETUP_PAGE_SIZE,
-            offset: services.length
-          }
-        });
-        services.push(...data.services);
-        totalCount = data.services.length ? data.totalCount : services.length;
-      }
-      return services;
-    },
+    queryKey: agentVaultKeys.allServices(currentOrg.id, projectId, params),
+    queryFn: () => fetchAllAgentVaultServices(projectId, params),
     placeholderData: keepPreviousInProject(projectId),
     enabled
   });
 };
+
+// Every service that still needs the caller's personal values, for a form that can pick any of the project's services.
+export const useListAllAgentVaultServicesRequiringSetup = (
+  projectId: string,
+  options?: { enabled?: boolean }
+) => useListAllAgentVaultServices(projectId, { requiresSetup: true }, options);
 
 export const useGetAgentVaultService = (projectId: string, serviceId: string) => {
   const { currentOrg } = useOrganization();

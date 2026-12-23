@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { subject } from "@casl/ability";
 import { Button } from "@infisical/cipher/ui/button";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
 import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
@@ -19,10 +18,12 @@ import {
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 import type { TCertificatePolicy } from "@app/hooks/api/certificatePolicies/types";
+import { canManagePkiAccess, resolvePkiRowGate } from "@app/hooks/api/pkiResourceAccess/gates";
+import { PkiResourceType } from "@app/hooks/api/pkiResourceAccess/types";
 
 import { useProjectPermission } from "../../access/permissions";
 import { formatDate } from "../../access/roles";
-import { saved } from "../../access/toast";
+import { loadFailureMessage, saved } from "../../access/toast";
 import { AccessRestricted, projectPermission, RESTRICTED } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { usePageSize } from "../../components/use-page-size";
@@ -32,6 +33,10 @@ import { CertManagerNotSetUp, useCertManagerProjectId } from "../components/cert
 import { DeletePolicyDialog } from "../components/delete-dialogs";
 import { POLICY_DOCS } from "../components/policy-model";
 import { CertificatePolicySheet } from "../components/policy-sheet";
+import {
+  PkiResourceAccessSheetModal,
+  PkiResourceRoleCell
+} from "../components/resource-access-card";
 
 const routeId = v4Path("/organizations/$orgId/cert-manager/certificate-policies/");
 
@@ -43,23 +48,23 @@ const PolicyList = ({ orgId, projectId }: { orgId: string; projectId: string }) 
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<TCertificatePolicy>();
   const [deleting, setDeleting] = useState<TCertificatePolicy>();
-  const { data, isPending, error } = useV4Adapter("pkiPolicies").usePolicies({
+  const [managingAccess, setManagingAccess] = useState<TCertificatePolicy>();
+  const pkiAdapter = useV4Adapter("pkiPolicies");
+  const { data, isPending, error } = pkiAdapter.usePolicies({
     limit: pageSize,
     offset: (page - 1) * pageSize
   });
+  const {
+    data: myRoles,
+    isPending: isLoadingRoles,
+    error: rolesError
+  } = pkiAdapter.useMyResourceRoles(PkiResourceType.CertificatePolicy);
   const rows = data?.certificatePolicies ?? [];
   const total = data?.totalCount ?? 0;
   const canCreate = permission.can(
     ProjectPermissionCertificatePolicyActions.Create,
     ProjectPermissionSub.CertificatePolicies
   );
-  const blocked = (
-    action: ProjectPermissionCertificatePolicyActions,
-    policy: TCertificatePolicy
-  ) =>
-    permission.can(action, subject(ProjectPermissionSub.CertificatePolicies, { name: policy.name }))
-      ? undefined
-      : RESTRICTED;
   const detailHref = (policy: TCertificatePolicy) =>
     orgHref(orgId, `/cert-manager/certificate-policies/${policy.id}`);
 
@@ -78,6 +83,22 @@ const PolicyList = ({ orgId, projectId }: { orgId: string; projectId: string }) 
       header: "Created",
       width: 140,
       render: (policy) => formatDate(policy.createdAt)
+    },
+    {
+      id: "access",
+      header: "Access",
+      width: 160,
+      align: "end",
+      render: (policy) => (
+        <PkiResourceRoleCell
+          resourceType={PkiResourceType.CertificatePolicy}
+          resourceId={policy.id}
+          role={myRoles?.rolesByResourceId[policy.id]}
+          isProjectAdmin={Boolean(myRoles?.isProjectAdmin)}
+          isLoading={isLoadingRoles}
+          isError={Boolean(rolesError) || (!isLoadingRoles && !myRoles)}
+        />
+      )
     }
   ];
 
@@ -87,7 +108,7 @@ const PolicyList = ({ orgId, projectId }: { orgId: string; projectId: string }) 
       size="sm"
       icon="alert-c"
       title="Couldn't load certificate policies"
-      description={error instanceof Error ? error.message : undefined}
+      description={loadFailureMessage(error)}
     />
   ) : (
     <EmptyState
@@ -133,10 +154,23 @@ const PolicyList = ({ orgId, projectId }: { orgId: string; projectId: string }) 
         persistentStatus={total ? `${total} ${total === 1 ? "policy" : "policies"}` : undefined}
         rowActions={{
           renderMenu: (policy) => {
-            const editBlocked = blocked(ProjectPermissionCertificatePolicyActions.Edit, policy);
-            const deleteBlocked = blocked(ProjectPermissionCertificatePolicyActions.Delete, policy);
+            const role = myRoles?.rolesByResourceId[policy.id];
+            const isProjectAdmin = Boolean(myRoles?.isProjectAdmin);
+            const { editReason: editBlocked, deleteReason: deleteBlocked } = resolvePkiRowGate({
+              resourceType: PkiResourceType.CertificatePolicy,
+              role,
+              isProjectAdmin,
+              isLoading: isLoadingRoles,
+              isError: Boolean(rolesError),
+              hasData: Boolean(myRoles)
+            });
+
             return (
               <>
+                <DropdownMenuItem onSelect={() => setManagingAccess(policy)}>
+                  <Icon name="users" />
+                  {canManagePkiAccess({ role, isProjectAdmin }) ? "Manage access" : "View access"}
+                </DropdownMenuItem>
                 <DropdownMenuItem
                   onSelect={async () => {
                     if (await copyText(policy.id)) saved("Policy ID copied");
@@ -197,6 +231,16 @@ const PolicyList = ({ orgId, projectId }: { orgId: string; projectId: string }) 
           if (rows.length === 1 && page > 1) setPage(page - 1);
         }}
       />
+      {managingAccess && (
+        <PkiResourceAccessSheetModal
+          open
+          onOpenChange={(open) => !open && setManagingAccess(undefined)}
+          orgId={orgId}
+          resourceType={PkiResourceType.CertificatePolicy}
+          resourceId={managingAccess.id}
+          resourceName={managingAccess.name}
+        />
+      )}
     </Stack>
   );
 };

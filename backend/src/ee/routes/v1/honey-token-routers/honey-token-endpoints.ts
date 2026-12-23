@@ -1,9 +1,9 @@
 import { z } from "zod";
 
 import { HoneyTokenConfigsSchema } from "@app/db/schemas";
-import { HoneyTokenType } from "@app/ee/services/honey-token/honey-token-enums";
 import {
   THoneyTokenConfigByType,
+  THoneyTokenConfigType,
   THoneyTokenTestConnectionResponseByType
 } from "@app/ee/services/honey-token/honey-token-provider-types";
 import { HoneyTokenWebhookPayloadSchema } from "@app/ee/services/honey-token/honey-token-types";
@@ -22,7 +22,7 @@ const SanitizedHoneyTokenConfigSchema = HoneyTokenConfigsSchema.pick({
   updatedAt: true
 });
 
-export const registerHoneyTokenEndpoints = <TType extends HoneyTokenType>({
+export const registerHoneyTokenEndpoints = <TType extends THoneyTokenConfigType>({
   server,
   type,
   configSchema,

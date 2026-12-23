@@ -339,7 +339,12 @@ export const WorkflowIntegrationsTab = () => {
         }
         persistentStatus={`${visible.length} of ${rows.length} integrations`}
       />
-      <WorkflowSheet state={sheet} canEdit={canEdit} onClose={() => setSheet(undefined)} />
+      <WorkflowSheet
+        state={sheet}
+        canEdit={canEdit}
+        canReinstall={canCreate}
+        onClose={() => setSheet(undefined)}
+      />
       <AlertDialog
         open={Boolean(deleting)}
         onOpenChange={(open) => !open && setDeleting(undefined)}

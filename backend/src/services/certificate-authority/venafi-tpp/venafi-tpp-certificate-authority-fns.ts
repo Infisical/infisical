@@ -56,6 +56,7 @@ import {
   isCaRequestNeverSent
 } from "../certificate-authority-errors";
 import { createDistinguishedName, importKeyPairFromPrivateKeyPem } from "../certificate-authority-fns";
+import type { TGrantCaCreatorAccess } from "../certificate-authority-types";
 import { TExternalCertificateAuthorityDALFactory } from "../external-certificate-authority-dal";
 import {
   TCreateVenafiTppCertificateAuthorityDTO,
@@ -386,6 +387,7 @@ export const VenafiTppCertificateAuthorityFns = ({
     projectId,
     configuration,
     actor,
+    grantCreatorAccess,
     status,
     hasDeleteProtection
   }: {
@@ -395,6 +397,7 @@ export const VenafiTppCertificateAuthorityFns = ({
     projectId: string;
     configuration: TCreateVenafiTppCertificateAuthorityDTO["configuration"];
     actor: TActorContext;
+    grantCreatorAccess: TGrantCaCreatorAccess;
   }) => {
     const { appConnectionId, policyDN } = configuration;
     const appConnection = await connectionAccessService.findById(appConnectionId);
@@ -439,6 +442,8 @@ export const VenafiTppCertificateAuthorityFns = ({
           },
           tx
         );
+
+        await grantCreatorAccess(ca.id, tx);
 
         return await certificateAuthorityDAL.findByIdWithAssociatedCa(ca.id, tx);
       } catch (error) {

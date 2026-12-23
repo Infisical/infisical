@@ -106,11 +106,26 @@ export const destructiveInlineActions = (text: string) => {
   return found;
 };
 
+const commentEnd = (text: string, index: number) => {
+  const opener = text.slice(index, index + 2);
+  if (opener === "//") {
+    const end = text.indexOf("\n", index);
+    return end < 0 ? text.length : end;
+  }
+  if (opener === "/*") {
+    const end = text.indexOf("*/", index + 2);
+    return end < 0 ? text.length : end + 1;
+  }
+  return -1;
+};
+
 const jsxTagEnd = (text: string, from: number) => {
   let depth = 0;
   for (let index = from; index < text.length; index += 1) {
     const char = text[index];
-    if (char === '"' || char === "'" || char === "`") {
+    const comment = depth === 0 ? commentEnd(text, index) : -1;
+    if (comment >= 0) index = comment;
+    else if (char === '"' || char === "'" || char === "`") {
       let end = index + 1;
       while (end < text.length && text[end] !== char) end += text[end] === "\\" ? 2 : 1;
       index = end;
@@ -209,8 +224,11 @@ const tagAttributes = (tag: string) => {
   let word = "";
   for (let index = 0; index < tag.length; index += 1) {
     const char = tag[index];
-    if (depth === 0 && (char === '"' || char === "'")) {
+    const comment = depth === 0 ? commentEnd(tag, index) : -1;
+    if (comment >= 0) index = comment;
+    else if (depth === 0 && (char === '"' || char === "'")) {
       const end = tag.indexOf(char, index + 1);
+      if (end < 0) break;
       if (word.endsWith("=")) values.set(word.slice(0, -1), tag.slice(index + 1, end));
       word = "";
       index = end;

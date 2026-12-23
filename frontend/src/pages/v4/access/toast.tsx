@@ -24,7 +24,7 @@ export const saved = (title: string) => toast({ tone: "ok", title });
 
 type ValidationIssue = { path?: (string | number)[]; message?: unknown };
 
-export const errorMessage = (error: unknown) => {
+export const serverErrorMessage = (error: unknown): string | undefined => {
   const serverMessage: unknown = isAxiosError(error) ? error.response?.data?.message : undefined;
   if (typeof serverMessage === "string" && serverMessage) return serverMessage;
   if (Array.isArray(serverMessage)) {
@@ -34,8 +34,14 @@ export const errorMessage = (error: unknown) => {
     });
     if (issues.length) return issues.join("; ");
   }
-  return error instanceof Error ? error.message : undefined;
+  return undefined;
 };
+
+export const loadFailureMessage = (error: unknown) =>
+  serverErrorMessage(error) ?? "Try again in a moment.";
+
+export const errorMessage = (error: unknown) =>
+  serverErrorMessage(error) ?? (error instanceof Error ? error.message : undefined);
 
 export const readableFailure =
   (fallback: string) =>
