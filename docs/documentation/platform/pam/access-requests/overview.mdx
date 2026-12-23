@@ -103,6 +103,46 @@ While the request waits for an approver, the account shows a clock icon. After a
 
 You can't change the reason or the duration after you submit the request. To change either one, ask an approver to deny the request, then file a new one.
 
+### Request access from Slack
+
+Members can request session access from Slack with the `/infisical pam` command. Before members can use the command, an organization admin has to turn on [slash commands](/documentation/platform/workflow-integrations/slack-integration#turn-on-slash-commands) for your Slack integration.
+
+<Steps>
+  <Step>
+    In any Slack channel or direct message, run `/infisical pam`.
+  </Step>
+  <Step>
+    If the **Request Access** dialog asks for an **Organization**, pick the one the account belongs to. The dialog asks only when you use PAM in more than one organization that has slash commands turned on in this Slack workspace.
+  </Step>
+  <Step>
+    Search for the account under **Account**. Accounts are grouped by folder.
+  </Step>
+  <Step>
+    Choose a **Duration** and enter a **Reason**, then select **Request**.
+  </Step>
+</Steps>
+
+The Infisical app sends you a direct message with the request. The message has the following buttons while the request waits for an approver:
+
+- **View in Infisical**: opens your accounts in Infisical
+- **Cancel Request**: cancels the request
+
+When an approver approves or denies the request, Infisical updates the message and replies in its thread, so Slack notifies you. An approved request shows when your access ends, a **Connect in Browser** button, and the CLI command to connect. A denied request shows the approver's comment and a **Request Again** button, which opens the dialog with the same account. A request that expires before anyone decides also shows **Request Again**.
+
+If you pick an account that doesn't need approval, or one you already have access to, the dialog shows a **Connect** button instead of the form. For an account type that can't be opened in a browser, the dialog and the message show the CLI command instead.
+
+Slack requests have the following limits:
+
+- Infisical matches you by email, so your Slack email has to match a verified email on your Infisical account
+- Slack guests and anyone without an active membership in the organization can't use the command
+- You can request session access only. To request credentials, use Infisical
+- If the account's template has a [device posture](/documentation/platform/pam/templates/device-posture) policy, request access with the [CLI](/cli/reference#pam-access) instead
+- If the folder's auto-approval rules ask for details, such as a Jira ticket, request access in Infisical instead
+
+<Warning>
+Slack requests act as the Infisical member whose verified email matches the Slack member's confirmed email, without Infisical sign-in, SSO, or MFA. Anyone who can change member emails in your Slack workspace, such as a Slack admin, can see that member's PAM accounts and request or cancel access as them.
+</Warning>
+
 ## Review a request
 
 When a member requests access, Infisical notifies the folder's approvers in Infisical and, unless the folder has **Email Approvers** turned off, by email. If the folder has **Slack Approvers** on, approvers also get a Slack direct message.

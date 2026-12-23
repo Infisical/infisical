@@ -13,7 +13,7 @@ import { getUserAgentType } from "@app/server/plugins/audit-log";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { booleanSchema, secretRawSchema } from "@app/server/routes/sanitizedSchemas";
 import { commitChangesResponseSchema, resourceChangeSchema } from "@app/services/folder-commit/folder-commit-schemas";
-import { SecretMetadataInputSchema } from "@app/services/resource-metadata/resource-metadata-schema";
+import { ResourceMetadataWithEncryptionSchema } from "@app/services/resource-metadata/resource-metadata-schema";
 import { limitSecretBatchSize } from "@app/services/secret-v2-bridge/secret-v2-bridge-types";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
@@ -580,7 +580,7 @@ export const registerPITRouter = async (server: FastifyZodProvider) => {
                     .default(""),
                   skipMultilineEncoding: z.boolean().optional(),
                   metadata: z.record(z.string()).optional(),
-                  secretMetadata: SecretMetadataInputSchema.optional(),
+                  secretMetadata: ResourceMetadataWithEncryptionSchema.optional(),
                   tagIds: z.string().array().optional()
                 })
               )
@@ -605,7 +605,7 @@ export const registerPITRouter = async (server: FastifyZodProvider) => {
                     .nullish()
                     .transform((val) => (val === null ? false : val)),
                   metadata: z.record(z.string()).optional(),
-                  secretMetadata: SecretMetadataInputSchema.optional(),
+                  secretMetadata: ResourceMetadataWithEncryptionSchema.optional(),
                   tagIds: z.string().array().optional()
                 })
               )

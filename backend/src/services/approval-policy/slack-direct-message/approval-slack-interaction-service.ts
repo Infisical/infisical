@@ -25,6 +25,7 @@ import { isActiveOrgMember } from "../approval-request-fns";
 import { TApprovalRequestSlackMessageDALFactory } from "./approval-request-slack-message-dal";
 import { SlackApprovalAction } from "./approval-slack-dm-fns";
 
+const APPROVAL_SLACK_ACTION_PREFIX = "approval_";
 const DENY_MODAL_CALLBACK_ID = "approval_deny";
 const DENY_REASON_BLOCK_ID = "reason";
 const DENY_REASON_ACTION_ID = "value";
@@ -345,6 +346,7 @@ export const approvalSlackInteractionServiceFactory = ({
   };
 
   const handler: TSlackInteractionHandler = {
+    prefix: APPROVAL_SLACK_ACTION_PREFIX,
     immediateResponse: getImmediateResponse,
     handle: handleInteraction
   };

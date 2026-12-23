@@ -877,6 +877,10 @@ export const USERS = {
     sessions: "Your browser and CLI sessions on this page, most recently used first.",
     totalCount: "The total number of sessions you have, across all pages."
   },
+  GET_MFA_METHODS: {
+    hasRecoveryCodes:
+      "Whether you have an unused recovery code to sign in with. You can have one even when two-factor authentication is off in your own settings, if you set up an authenticator app because an organization requires it."
+  },
   GET_DELETION_ELIGIBILITY: {
     canDelete:
       "Whether your account can be deleted now. False while you are the only server admin or the only admin of an organization that has other members.",

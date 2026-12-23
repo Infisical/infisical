@@ -1,48 +1,116 @@
 ---
-title: "Agent Vault with OpenCode"
+title: "Connect OpenCode to Agent Vault"
 sidebarTitle: "OpenCode"
 icon: "/images/agent-vault-agents/opencode.svg"
-description: "Launch OpenCode with Agent Vault so it can call HTTP APIs and MCP servers without having access to their credentials."
+description: "Let OpenCode use your Agent Vault services without holding their credentials."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+import AppPrereqs from "/snippets/agent-vault/AppPrereqs.mdx";
+import AppTroubleshooting from "/snippets/agent-vault/AppTroubleshooting.mdx";
+import AppNextSteps from "/snippets/agent-vault/AppNextSteps.mdx";
 import QuickstartPrereqs from "/snippets/agent-vault/QuickstartPrereqs.mdx";
-import QuickstartSetup from "/snippets/agent-vault/QuickstartSetup.mdx";
+import ProxyCreate from "/snippets/agent-vault/ProxyCreate.mdx";
+import ProxySession from "/snippets/agent-vault/ProxySession.mdx";
 import QuickstartShellNotes from "/snippets/agent-vault/QuickstartShellNotes.mdx";
 import QuickstartVerify from "/snippets/agent-vault/QuickstartVerify.mdx";
+import ProxyTroubleshooting from "/snippets/agent-vault/ProxyTroubleshooting.mdx";
+import ProxyNextSteps from "/snippets/agent-vault/ProxyNextSteps.mdx";
 
-This guide walks you through using Agent Vault to launch OpenCode so it can call HTTP APIs and MCP servers without having access to their credentials.
-
-## Prerequisites
-
-<ul>
-  <QuickstartPrereqs />
-  <li>[OpenCode](https://opencode.ai/docs/), with an API key for a model provider</li>
-</ul>
-
-<QuickstartSetup />
-
-## Step 2: Launch your agent
-
-Start the agent with [`infisical agent-vault run`](/cli/reference#agent-vault-run), which sends the agent's HTTP traffic through the proxy. Calls to services in your access bundle leave the proxy with the real credential attached.
+OpenCode can use your Agent Vault [services](/documentation/platform/agent-vault/services) without holding their credentials.
 
 <Tabs>
-  <Tab title="Shell">
-    Set your model provider's key variable to a placeholder, which the proxy replaces with the key from your access bundle. This example uses Anthropic. If you use another model provider, set that provider's variable instead, such as `OPENAI_API_KEY`.
+  <Tab title="MCP gateway (recommended)" id="mcp-gateway">
+    Add the [MCP gateway](/documentation/platform/agent-vault/mcp-gateways) to OpenCode as an MCP server, then sign in to Infisical.
+
+    <Tip>
+      The MCP gateway connects OpenCode to your MCP services only. If OpenCode also needs an HTTP API, a database, or an SSH server, use the [proxy](#proxy) instead.
+    </Tip>
+
+    ## Prerequisites
+
+    <ul>
+      <AppPrereqs />
+      <li>[OpenCode](https://opencode.ai/docs/) installed</li>
+    </ul>
+
+    ## Connect OpenCode
+
+    <Steps>
+      <Step>
+        In your Agent Vault project, go to **Connected apps**, select **Connect an app**, and copy the **MCP URL**.
+      </Step>
+      <Step>
+        Add the MCP gateway to OpenCode as an MCP server named `agent-vault`. Replace `<mcp-url>` with the MCP URL you copied:
+
+        ```bash inline
+        opencode mcp add agent-vault --global --url <mcp-url>
+        ```
+      </Step>
+      <Step>
+        Run `opencode mcp auth agent-vault`. In the browser window that opens, sign in to Infisical and select **Allow**.
+
+        Infisical doesn't recognize OpenCode, so the page shows the host that OpenCode reports with a **Self-reported** badge. Allow it only if you started the sign-in from OpenCode.
+      </Step>
+      <Step>
+        Ask OpenCode to use one of your services, such as listing your Linear issues. Each tool's name starts with the service's name, such as `linear__list_issues`.
+      </Step>
+    </Steps>
+
+    <Check title="Connected">
+      OpenCode now calls your MCP services through Agent Vault. For each tool call, Agent Vault adds the service's credential and records the call in the [session logs](/documentation/platform/agent-vault/session-logs).
+    </Check>
+
+    ## Troubleshooting
+
+    <AppTroubleshooting />
+
+    ## Next steps
+
+    <AppNextSteps />
+  </Tab>
+  <Tab title="Proxy" id="proxy">
+    Run an Agent Vault [proxy](/documentation/platform/agent-vault/proxies), then launch OpenCode through it with a session. The proxy brokers credentials for every kind of service, including HTTP APIs, databases, and SSH servers.
+
+    ## Prerequisites
+
+    <ul>
+      <QuickstartPrereqs />
+      <li>[OpenCode](https://opencode.ai/docs/), with an API key for a model provider</li>
+    </ul>
+
+    ## Step 1: Create a proxy
+
+    <ProxyCreate />
+
+    ## Step 2: Create a session
+
+    <ProxySession />
+
+    ## Step 3: Launch OpenCode
+
+    Start OpenCode with [`infisical agent-vault run`](/cli/reference#agent-vault-run), which sends OpenCode's HTTP traffic through the proxy. When OpenCode calls one of the session's services, the proxy attaches the real credential.
+
+    ### Run in your shell
+
+    Set your model provider's key variable to a placeholder, which the proxy replaces with the key from your model provider's service. This example uses Anthropic. If you use another model provider, set that provider's variable instead, such as `OPENAI_API_KEY`.
 
     ```bash inline
     export ANTHROPIC_API_KEY=agent-vault
     ```
 
-    Then paste the command you copied in the previous step. Replace `<proxy-host>` with the address of the proxy's host, and `<agent-command>` with `opencode`:
+    Then paste the command you copied when you created the session. Replace `<proxy-host>` with the address of the proxy's host, and `<agent-command>` with `opencode`:
 
     ```bash inline
     infisical agent-vault run --session-token <session-token> --proxy <proxy-host>:17323 -- opencode
     ```
 
     <QuickstartShellNotes />
-  </Tab>
-  <Tab title="Docker">
-    Install [Docker](https://docs.docker.com/get-started/get-docker/) on the machine that will run the agent. The image includes the Infisical CLI and OpenCode, so you don't need to install them on that machine.
+
+    ### Run in a Docker container
+
+    Install [Docker](https://docs.docker.com/get-started/get-docker/) on the machine that will run OpenCode. The image includes the Infisical CLI and OpenCode, so you don't need to install them on that machine.
+
     <Steps>
       <Step>
         In a new directory, create a `Dockerfile` with the Infisical CLI and OpenCode. Replace `<cli-version>` with the latest version from the [CLI releases](https://github.com/Infisical/cli/releases).
@@ -76,12 +144,22 @@ Start the agent with [`infisical agent-vault run`](/cli/reference#agent-vault-ru
           agent-vault-agent
         ```
 
-        The proxy replaces the `agent-vault` placeholder with the key from your access bundle's Anthropic service. If you use another model provider, set that provider's variable instead, such as `OPENAI_API_KEY`. OpenCode saves its settings in the `opencode-home` volume, so you keep them between runs.
+        The proxy replaces the `agent-vault` placeholder with the key from your Anthropic service. If you use another model provider, set that provider's variable instead, such as `OPENAI_API_KEY`. OpenCode saves its settings in the `opencode-home` volume, so you keep them between runs.
       </Step>
     </Steps>
 
     The [Docker guide](/documentation/platform/agent-vault/guides/docker) starts a new container for each task instead, with no internet access except through the proxy.
+
+    ## Step 4: Verify it works
+
+    <QuickstartVerify />
+
+    ## Troubleshooting
+
+    <ProxyTroubleshooting />
+
+    ## Next steps
+
+    <ProxyNextSteps />
   </Tab>
 </Tabs>
-
-<QuickstartVerify />

@@ -30,12 +30,23 @@ import { TWorkflowIntegrationService, WorkflowIntegrationService } from "./servi
 
 export { ChatMessage } from "./models/chat-message";
 export type { TMicrosoftTeamsMessage, TSlackMessage } from "./models/chat-message";
-export { ChatPostFailure, SlackDirectMessageReadiness, WorkflowIntegrationProvider } from "./models/enums";
+export {
+  ChatPostFailure,
+  SlackDirectMessageReadiness,
+  SlackSlashCommandReadiness,
+  WorkflowIntegrationProvider
+} from "./models/enums";
 export { WorkflowIntegration } from "./models/workflow-integration";
 export type { TChatDeliveryService, TChatPostResult } from "./services/chat-delivery/service";
 export type { TMicrosoftTeamsIntegrationService } from "./services/microsoft-teams-integration/service";
 export type { TSlackIntegrationService } from "./services/slack-integration/service";
-export type { TSlackInteractionHandler, TSlackInteractionResponse } from "./services/slack-interactions/service";
+export type {
+  TSlackCommandHandler,
+  TSlackCommandInvocation,
+  TSlackInteractionHandler,
+  TSlackInteractionResponse,
+  TSlackOption
+} from "./services/slack-interactions/service";
 export { registerWorkflowIntegrationsRouter } from "./router/workflow-integrations-router";
 export type { TWorkflowIntegrationService } from "./services/workflow-integration/service";
 
@@ -133,7 +144,7 @@ export class WorkflowIntegrationsModule {
       microsoftTeamsBot,
       now
     );
-    this.slackInteractionService = new SlackInteractionService(instanceConfigService, now);
+    this.slackInteractionService = new SlackInteractionService(instanceConfigService, workflowIntegrationStore, now);
   }
 
   // Call once at boot: builds the Teams bot from the instance credentials.

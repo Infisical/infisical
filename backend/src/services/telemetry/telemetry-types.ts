@@ -970,6 +970,7 @@ export type TPamAccessRequestCreatedEvent = {
   properties: {
     accountType: string;
     orgId: string;
+    source?: "slack";
   };
 };
 
