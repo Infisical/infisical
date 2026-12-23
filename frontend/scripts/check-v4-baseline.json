@@ -48,7 +48,7 @@
     "src/pages/v4/secret-manager/OverviewPage/secrets/import-secrets/import-secrets.module.css": 2,
     "src/pages/v4/secret-manager/OverviewPage/secrets/overview.module.css": 1,
     "src/pages/v4/secret-manager/OverviewPage/secrets/row-actions/rotation-actions.module.css": 1,
-    "src/pages/v4/secret-manager/OverviewPage/secrets/row-actions/row-actions.module.css": 8,
+    "src/pages/v4/secret-manager/OverviewPage/secrets/row-actions/row-actions.module.css": 6,
     "src/pages/v4/secret-manager/OverviewPage/secrets/secret-sync/secret-sync.module.css": 1,
     "src/pages/v4/secret-manager/SettingsPage/tags.module.css": 1,
     "src/pages/v4/secret-sharing/public/public.module.css": 1,
