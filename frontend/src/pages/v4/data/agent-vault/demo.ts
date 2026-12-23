@@ -898,8 +898,8 @@ const displayName = (actor: TAgentVaultSessionActor) =>
     ? [actor.firstName, actor.lastName].filter(Boolean).join(" ")
     : actor.name;
 
-const isMine = (session: TAgentVaultSession) =>
-  session.actor.id === sarah.id || session.onBehalfOf?.id === sarah.id;
+// A session on a user's behalf is the machine identity's, as on the server.
+const isMine = (session: TAgentVaultSession) => session.actor.id === sarah.id;
 
 type DemoMember = TAgentVaultProductMember & { projectId: string };
 type DemoUserMember = Extract<TAgentVaultProductMember, { type: AgentVaultMemberType.User }>;

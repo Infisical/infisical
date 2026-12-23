@@ -109,12 +109,13 @@ const statusFilter = (query: Knex.QueryBuilder, status: AgentVaultSessionStatus,
 };
 
 // Sessions are never deleted, so newest first alone buries one that is still in use under every session that has ended
-// since. A list of a single status has nothing to separate, and keeps to the (projectId, createdAt) index.
+// since. A list with no active sessions to separate, or nothing else, keeps to the (projectId, createdAt) index.
 const orderForList = (
   query: Knex.QueryBuilder,
   { conn, statuses, now }: { conn: Knex; statuses?: AgentVaultSessionStatus[]; now: Date }
 ) => {
-  if (statuses?.length !== 1) {
+  const isMixed = !statuses?.length || (statuses.length > 1 && statuses.includes(AgentVaultSessionStatus.Active));
+  if (isMixed) {
     const isActive = conn.select(conn.raw("1"));
     statusFilter(isActive, AgentVaultSessionStatus.Active, now);
     void query.orderByRaw("EXISTS (?) DESC", [isActive]);

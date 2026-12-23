@@ -5,6 +5,7 @@ description: "Let ChatGPT use your Agent Vault MCP services without holding thei
 ---
 
 import AppPrereqs from "/snippets/agent-vault/AppPrereqs.mdx";
+import AppOpenHome from "/snippets/agent-vault/AppOpenHome.mdx";
 import AppTroubleshooting from "/snippets/agent-vault/AppTroubleshooting.mdx";
 import AppNextSteps from "/snippets/agent-vault/AppNextSteps.mdx";
 
@@ -21,10 +22,13 @@ ChatGPT can use your Agent Vault [MCP services](/documentation/platform/agent-va
 
 <Steps>
   <Step>
-    In your Agent Vault project, go to **Connected apps**, select **Connect an app**, and copy the **MCP URL**.
+    <AppOpenHome />
   </Step>
   <Step>
-    In ChatGPT, go to [**Plugins**](https://chatgpt.com/plugins), select **Add**, then select **Add custom MCP server**. Enter a name, such as `agent-vault`, paste the MCP URL as the **Server URL**, and select **OAuth** as the authentication.
+    On the **Apps** tab, select **ChatGPT**. Copy the name and the server URL from the dialog.
+  </Step>
+  <Step>
+    In ChatGPT, go to [**Plugins**](https://chatgpt.com/plugins), select **Add**, then select **Add custom MCP server**. Enter the name, paste the **Server URL**, and select **OAuth** as the authentication.
   </Step>
   <Step>
     Select **I understand and want to continue**, **Create as a plugin**, and **Continue**.

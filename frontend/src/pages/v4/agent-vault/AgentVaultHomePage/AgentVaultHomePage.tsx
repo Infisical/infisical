@@ -59,8 +59,8 @@ import { ConnectionCell, useConnectService } from "../resources/my-services-tabl
 import { PersonalValuesDialog } from "../resources/personal-values-dialog";
 import { ServiceSheet } from "../resources/service-sheet";
 import { ServiceGlyphList, serviceMedia } from "../resources/shared";
-import { ConnectAgent, connectAppBlockerOf, ProxyState } from "./connect-agent";
-import { homeSetupOf } from "./home-setup";
+import { ConnectAgent, connectAppBlockerOf } from "./connect-agent";
+import { canStartSessionWith, HomeStepState, homeSetupOf, proxyStateOf } from "./home-setup";
 import { PathStrip } from "./path-strip";
 import { useAgentVaultSetupProgress } from "./setup-progress";
 import { SetupSteps } from "./setup-steps";
@@ -148,12 +148,16 @@ const ServicesToSignIn = ({
 const YourAgents = ({
   orgId,
   projectId,
-  firstPage
+  firstPage,
+  areOthersConnected,
+  onConnect
 }: {
   orgId: string;
   projectId: string;
   /** What Home already loaded, shown on page 1 until this has its own rows. */
   firstPage?: TAgentVaultSessionList;
+  areOthersConnected: boolean;
+  onConnect: () => void;
 }) => {
   const [page, setPage] = useState(1);
   const offset = (page - 1) * AGENT_ROWS;
@@ -208,8 +212,15 @@ const YourAgents = ({
             size="sm"
             media="bare"
             icon="cable"
-            title="None of the connected agents are yours"
+            title={
+              areOthersConnected ? "None of the connected agents are yours" : "No agents connected"
+            }
             description="Connect one to use these services from Claude, ChatGPT or another app."
+            actions={
+              <Button variant="outline" size="sm" onClick={onConnect}>
+                Connect an agent
+              </Button>
+            }
           />
         )
       }
@@ -417,7 +428,6 @@ const Home = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
   const proxyRows = proxies.data?.proxies ?? [];
   const proxyCount = proxies.data?.totalCount ?? 0;
   const hasProxy = proxyCount > 0;
-  const isProxyConnected = proxyRows.some((proxy) => proxy.heartbeat);
   const { selfHosted } = mcpEndpoints;
   const agentLogos = [
     ...new Map(
@@ -428,8 +438,7 @@ const Home = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
     ).values()
   ].slice(0, AGENT_LOGOS);
 
-  // A member can't renew a shared sign-in, so once their agents run it is left to the Services page.
-  const brokenShared = isLive && !canManageServices ? [] : setup.unavailable;
+  const brokenShared = canManageServices ? setup.unavailable : [];
   const signInRows = [
     ...(isLive && canManageServices ? (granted ?? []) : setup.toSignIn),
     ...brokenShared
@@ -445,12 +454,11 @@ const Home = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
     />
   );
 
+  // Setup keeps a new admin on this page. After it, a service is added where the rest of them are.
+  const addService = () => (isLive ? go(`${servicesHref}&create=true`) : setAddingService({}));
+
   const blocker = connectAppBlockerOf(mcpEndpoints, setup.hasAppService);
-  let proxyState = ProxyState.Unknown;
-  if (proxies.data) {
-    proxyState = hasProxy ? ProxyState.NotStarted : ProxyState.None;
-    if (isProxyConnected) proxyState = ProxyState.Connected;
-  }
+  const proxyState = proxyStateOf(proxies.data?.proxies);
   const connectAgent = (onSelectApp: (guide: TConnectAppGuide) => void) => (
     <ConnectAgent
       projectId={projectId}
@@ -467,7 +475,7 @@ const Home = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
       }}
       onAddService={() => {
         setConnecting(undefined);
-        setAddingService({});
+        addService();
       }}
     />
   );
@@ -547,6 +555,20 @@ const Home = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
     />
   );
 
+  // A member can't renew a shared sign-in, so once their agents run it is left to the Services page.
+  const brokenForMember = !isLive && !canManageServices && setup.unavailable.length > 0 && (
+    <Card title="Some services aren't working" description="Ask a project admin to reconnect them.">
+      <ServicesToSignIn
+        services={setup.unavailable}
+        canManage={false}
+        signIn={signIn}
+        onConnect={connect}
+      />
+    </Card>
+  );
+  // Until one of them works again, there is nothing else on the page to do.
+  const isBrokenFirst = setup.steps.every(({ state }) => state === HomeStepState.Later);
+
   let body;
   if (reachable.error && !reachable.data)
     body = (
@@ -561,7 +583,20 @@ const Home = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
         }
       />
     );
-  else if (!isLive && !serviceCount && !canManageServices)
+  else if (!isLive && own.error && !own.data)
+    body = (
+      <EmptyState
+        ghost={false}
+        icon="alert"
+        title="Couldn't load your agents"
+        actions={
+          <Button variant="outline" onClick={() => own.refetch?.()}>
+            Try again
+          </Button>
+        }
+      />
+    );
+  else if (!isLive && !serviceCount && !hasSkills && !canManageServices)
     body = (
       <Card>
         <EmptyState
@@ -570,7 +605,7 @@ const Home = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
           title="Nothing granted to you yet"
           description="Ask a project admin to grant you the services you need. Once they do, you can connect Claude, ChatGPT or another agent here."
           actions={
-            isProxyConnected &&
+            canStartSessionWith(proxyState) &&
             canStartSession && (
               <Button variant="outline" onClick={() => setStartingSession({})}>
                 Create session
@@ -582,18 +617,22 @@ const Home = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
     );
   else if (!isLive)
     body = (
-      <SetupSteps
-        steps={setup.steps}
-        services={services}
-        onAddService={(template) => setAddingService({ template })}
-        signInDescription={
-          setup.toSignIn.length
-            ? "Your agents act as you in these services, so each one needs your sign-in once."
-            : "The sign-in everyone shares for these services isn't working."
-        }
-        signInList={signInList}
-        connectAgent={connectAgent((guide) => setConnecting({ guide }))}
-      />
+      <>
+        {isBrokenFirst && brokenForMember}
+        <SetupSteps
+          steps={setup.steps}
+          services={services}
+          onAddService={(template) => setAddingService({ template })}
+          signInDescription={
+            setup.toSignIn.length
+              ? "Your agents act as you in these services, so each one needs your sign-in once."
+              : "The sign-in everyone shares for these services isn't working."
+          }
+          signInList={signInList}
+          connectAgent={connectAgent((guide) => setConnecting({ guide }))}
+        />
+        {!isBrokenFirst && brokenForMember}
+      </>
     );
   else
     body = (
@@ -606,7 +645,13 @@ const Home = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
             {signInList}
           </Card>
         )}
-        <YourAgents orgId={orgId} projectId={projectId} firstPage={own.data} />
+        <YourAgents
+          orgId={orgId}
+          projectId={projectId}
+          firstPage={own.data}
+          areOthersConnected={agentCount > 0}
+          onConnect={() => setConnecting({})}
+        />
         {canManageServices && (
           <NextSteps
             projectId={projectId}
@@ -639,7 +684,7 @@ const Home = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
             isLive && (
               <>
                 {canManageServices && (
-                  <Button variant="outline" icon="plus" onClick={() => setAddingService({})}>
+                  <Button variant="outline" icon="plus" onClick={addService}>
                     Add a service
                   </Button>
                 )}

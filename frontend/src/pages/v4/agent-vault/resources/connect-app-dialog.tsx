@@ -15,7 +15,7 @@ import { Field } from "@infisical/cipher/ui/field";
 import { Tile } from "@infisical/cipher/ui/item";
 import { Grid, Inline, Stack } from "@infisical/cipher/ui/layout";
 import { Snippet } from "@infisical/cipher/ui/snippet";
-import { SmallText, StatusText, Text } from "@infisical/cipher/ui/text";
+import { SmallText, Text } from "@infisical/cipher/ui/text";
 
 import { mcpAppLabel } from "@app/helpers/agentVaultMcpApps";
 import type { TMcpGatewayConnectOption } from "@app/helpers/agentVaultMcpGateways";
@@ -28,10 +28,10 @@ import type { TAgentVaultSessionList } from "@app/hooks/api/agentVault/queries";
 
 import { PickerBackTitle } from "../../components/picker-back-title";
 import { useV4Adapter } from "../../data/adapters";
-import { AgentVaultDocs } from "./agent-vault-utils";
 import {
   CONNECT_APP_GUIDES,
   isOtherGuidesApp,
+  mcpServerNameOf,
   OTHER_APP,
   type TConnectAppGuide,
   type TConnectAppStep
@@ -39,10 +39,6 @@ import {
 import { McpAppMedia } from "./mcp-app";
 
 import css from "./connect-app.module.css";
-
-// Frequent enough that finishing the sign-in in another window shows here at about the moment the user looks back.
-const SIGN_IN_POLL_MS = 3_000;
-const TRY_IT_PROMPT = "What tools do you have from agent-vault?";
 
 export const ConnectAppTiles = ({ onSelect }: { onSelect: (guide: TConnectAppGuide) => void }) => (
   // The six apps fill two rows of three.
@@ -66,8 +62,8 @@ export const ConnectAppTiles = ({ onSelect }: { onSelect: (guide: TConnectAppGui
 );
 
 /**
- * The guide's app once it signs in, polled for from the moment this mounts. Mount it per attempt: a sign-in from before
- * then, even one the cached list doesn't have yet, isn't this one.
+ * The guide's app once it signs in. That happens in another window, so this looks when the user comes back to this one.
+ * Mount it per attempt: a sign-in from before then, even one the cached list doesn't have yet, isn't this one.
  */
 const useNewlyConnectedApp = (orgId: string, projectId: string, guide: TConnectAppGuide) => {
   const [knownIds, setKnownIds] = useState<ReadonlySet<string>>();
@@ -77,7 +73,7 @@ const useNewlyConnectedApp = (orgId: string, projectId: string, guide: TConnectA
     newSignIns(list).find(({ client }) => client && !isOtherGuidesApp(guide, client));
   const agentVault = useV4Adapter("agentVault");
   const refreshSessions = agentVault.useRefreshSessions(orgId, projectId);
-  const { data, error, isFetchedAfterMount } = agentVault.useSessions(
+  const { data, error, isFetchedAfterMount, refetch } = agentVault.useSessions(
     orgId,
     projectId,
     {
@@ -88,13 +84,23 @@ const useNewlyConnectedApp = (orgId: string, projectId: string, guide: TConnectA
     },
     {
       fresh: true,
-      pollEvery: SIGN_IN_POLL_MS,
       pollUntil: (list) => Boolean(findConnected(list))
     }
   );
   // A failed fetch also counts as fetched, with the cached list still in data.
   if (data && isFetchedAfterMount && !error && !knownIds)
     setKnownIds(new Set(data.sessions.map((session) => session.id)));
+  useEffect(() => {
+    const onReturn = () => {
+      if (document.visibilityState === "visible") refetch?.({ cancelRefetch: false });
+    };
+    window.addEventListener("focus", onReturn);
+    document.addEventListener("visibilitychange", onReturn);
+    return () => {
+      window.removeEventListener("focus", onReturn);
+      document.removeEventListener("visibilitychange", onReturn);
+    };
+  }, [refetch]);
   const newCount = newSignIns(data).length;
   // The page behind the dialog polls far less often, and would still ask for a first agent once this closes.
   useEffect(() => {
@@ -113,14 +119,23 @@ const GuideStep = ({ step, number }: { step: TConnectAppStep; number: number }) 
         <Text>{step.title}</Text>
         {step.detail && <SmallText muted>{step.detail}</SmallText>}
       </Stack>
-      {step.copy && (
-        <Snippet
-          label={step.copy.label}
-          value={step.copy.value}
-          prompt={step.copy.isCommand ? "$" : undefined}
-          maxLines={step.copy.isCommand ? 4 : undefined}
-        />
-      )}
+      {step.copies?.map(({ label, value, isCommand }) => {
+        const snippet = (
+          <Snippet
+            key={label}
+            label={label}
+            value={value}
+            prompt={isCommand ? "$" : undefined}
+            maxLines={isCommand ? 4 : undefined}
+          />
+        );
+        if (step.copies?.length === 1) return snippet;
+        return (
+          <Field key={label} label={label} wide>
+            {snippet}
+          </Field>
+        );
+      })}
       {step.link && (
         <Inline>
           <Button variant="outline" size="sm" asChild>
@@ -163,6 +178,8 @@ const ConnectAppSteps = ({
   onClose: () => void;
 }) => {
   const connected = useNewlyConnectedApp(orgId, projectId, guide);
+  const { data: project } = useV4Adapter("access").useProject(projectId);
+  const serverName = mcpServerNameOf(project?.slug);
   if (connected)
     return (
       <>
@@ -174,7 +191,7 @@ const ConnectAppSteps = ({
         </DialogHeader>
         <DialogBody>
           <Field label="Try asking it" wide>
-            <Snippet label="prompt" value={TRY_IT_PROMPT} />
+            <Snippet label="prompt" value={`What tools do you have from ${serverName}?`} />
           </Field>
         </DialogBody>
         <DialogFooter>
@@ -189,7 +206,10 @@ const ConnectAppSteps = ({
   const title = (
     <Inline gap={8} align="center">
       <DialogTitle>{isOther ? "Connect another app" : `Connect ${guide.name}`}</DialogTitle>
-      <DocumentationLink href={AgentVaultDocs.appsGuide} subject="connecting apps" />
+      <DocumentationLink
+        href={guide.docsUrl}
+        subject={isOther ? "MCP gateways" : `connecting ${guide.name}`}
+      />
     </Inline>
   );
   return (
@@ -219,7 +239,7 @@ const ConnectAppSteps = ({
             </Field>
           )}
           <ol className={css.steps}>
-            {guide.steps(endpoint.url ?? "").map((step, index) => (
+            {guide.steps({ name: serverName, url: endpoint.url ?? "" }).map((step, index) => (
               <GuideStep key={step.title} step={step} number={index + 1} />
             ))}
           </ol>
@@ -227,14 +247,9 @@ const ConnectAppSteps = ({
         </Stack>
       </DialogBody>
       <DialogFooter>
-        <Inline gap={12} align="center" justify="between" className={css.footer}>
-          <StatusText size="sm" loading>
-            Waiting for you to sign in
-          </StatusText>
-          <Button variant="outline" onClick={onClose}>
-            Close
-          </Button>
-        </Inline>
+        <Button variant="outline" onClick={onClose}>
+          Close
+        </Button>
       </DialogFooter>
     </>
   );

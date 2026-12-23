@@ -1,4 +1,5 @@
 import { type ReactNode, useState } from "react";
+import { Alert } from "@infisical/cipher/ui/alert";
 import { Button } from "@infisical/cipher/ui/button";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Tile } from "@infisical/cipher/ui/item";
@@ -24,6 +25,7 @@ import {
 import { ConnectAppTiles } from "../resources/connect-app-dialog";
 import type { TConnectAppGuide } from "../resources/connect-app-guides";
 import type { TAgentVaultMcpEndpoints } from "../resources/mcp-endpoints";
+import { canStartSessionWith, ProxyState } from "./home-setup";
 
 enum ConnectBlocker {
   CannotRead = "cannot-read",
@@ -46,14 +48,6 @@ export const connectAppBlockerOf = (
     ? ConnectBlocker.GatewayOff
     : ConnectBlocker.NoGateway;
 };
-
-export enum ProxyState {
-  /** The caller's role can't read proxies, so nothing is said about them. */
-  Unknown = "unknown",
-  None = "none",
-  NotStarted = "not-started",
-  Connected = "connected"
-}
 
 enum AgentKind {
   App = "app",
@@ -104,30 +98,43 @@ const OwnAgent = ({
   canManageProxies: boolean;
 }) => {
   const go = useGo();
-  if (proxyState === ProxyState.Connected || proxyState === ProxyState.Unknown)
-    return <SmallText muted>{children}</SmallText>;
+  const about = <SmallText muted>{children}</SmallText>;
+  if (proxyState === ProxyState.Healthy || proxyState === ProxyState.Unknown) return about;
+  if (proxyState !== ProxyState.None)
+    return (
+      <Stack gap={12}>
+        {about}
+        <Alert
+          tone="warn"
+          actions={
+            canManageProxies && (
+              <Button variant="outline" size="sm" onClick={() => go(`${base}/proxies`)}>
+                View proxies
+              </Button>
+            )
+          }
+        >
+          {proxyState === ProxyState.NotStarted
+            ? "No proxy is running in this project yet. You can set up your agent now, but it can't use your services until one is."
+            : "No proxy in this project is responding right now. You can set up your agent now, but it can't use your services until one is back."}
+        </Alert>
+      </Stack>
+    );
   if (!canManageProxies)
     return (
       <SmallText muted>
-        {children} It needs a proxy, and this project has none running yet. Ask a project admin to
-        set one up.
+        {children} It needs a proxy, and this project has none yet. Ask a project admin to set one
+        up.
       </SmallText>
     );
-  const isNone = proxyState === ProxyState.None;
   return (
     <Stack gap={12}>
       <SmallText muted>
-        {children}{" "}
-        {isNone
-          ? "It needs a proxy that you run, and this project has none yet."
-          : "It needs a proxy that you run, and yours hasn't connected yet."}
+        {children} It needs a proxy that you run, and this project has none yet.
       </SmallText>
       <Inline>
-        <Button
-          variant="outline"
-          onClick={() => go(isNone ? `${base}/proxies?create=true` : `${base}/proxies`)}
-        >
-          {isNone ? "Set up a proxy" : "View proxies"}
+        <Button variant="outline" onClick={() => go(`${base}/proxies?create=true`)}>
+          Set up a proxy
         </Button>
       </Inline>
     </Stack>
@@ -162,7 +169,7 @@ export const ConnectAgent = ({
   const go = useGo();
   const [picked, setPicked] = useState<AgentKind>();
   const { options, canRead, isLoaded, isLoadFailed } = mcpEndpoints;
-  const isProxyConnected = proxyState === ProxyState.Connected;
+  const isProxyHealthy = proxyState === ProxyState.Healthy;
   const off = options.find((option) => option.blocked?.kind === "off");
   // The server refuses to create an MCP gateway for the same reason, so there is none to set up instead.
   const unavailableReason = unavailableMcpGatewayOptionReason(options);
@@ -202,7 +209,7 @@ export const ConnectAgent = ({
     apps = (
       <Notice>
         Claude, ChatGPT and other apps use MCP services, and none are granted to you.
-        {isProxyConnected
+        {isProxyHealthy
           ? " You can still use your services with the Infisical CLI or in a sandbox."
           : " Ask a project admin to grant you one."}
       </Notice>
@@ -236,7 +243,7 @@ export const ConnectAgent = ({
       </Notice>
     );
 
-  const canRunAgent = isProxyConnected || proxyState === ProxyState.Unknown;
+  const canStartSession = canStartSessionWith(proxyState);
   const ownAgentProps = { proxyState, base, canManageProxies };
   const cli = (
     <Stack gap={16}>
@@ -244,7 +251,7 @@ export const ConnectAgent = ({
         Start Claude Code, Codex or any command-line agent, on your machine or in CI. It can use
         your APIs and databases as well as MCP services.
       </OwnAgent>
-      {canRunAgent && (
+      {canStartSession && (
         <Inline>
           <Button
             variant="accent"
@@ -262,7 +269,7 @@ export const ConnectAgent = ({
       <OwnAgent {...ownAgentProps}>
         Give each agent its own sandbox. It can use your APIs and databases as well as MCP services.
       </OwnAgent>
-      {(canRunAgent || canManageProxies) && (
+      {(canStartSession || canManageProxies) && (
         <Grid columns={4} min="tile" gap={8}>
           {PLATFORM_OPTIONS.map((option) => (
             <Tile
@@ -285,7 +292,7 @@ export const ConnectAgent = ({
   );
 
   // Apps are the quickest way in, unless they can't be used here and a proxy already can.
-  const suggested = blocker && isProxyConnected ? AgentKind.Cli : AgentKind.App;
+  const suggested = blocker && isProxyHealthy ? AgentKind.Cli : AgentKind.App;
   return (
     <Tabs
       label="Kind of agent"

@@ -6,6 +6,7 @@ description: "Let Codex use your Agent Vault services without holding their cred
 
 import { Tip } from "/snippets/Tip.jsx";
 import AppPrereqs from "/snippets/agent-vault/AppPrereqs.mdx";
+import AppOpenHome from "/snippets/agent-vault/AppOpenHome.mdx";
 import AppTroubleshooting from "/snippets/agent-vault/AppTroubleshooting.mdx";
 import AppNextSteps from "/snippets/agent-vault/AppNextSteps.mdx";
 import QuickstartPrereqs from "/snippets/agent-vault/QuickstartPrereqs.mdx";
@@ -37,17 +38,24 @@ Codex can use your Agent Vault [services](/documentation/platform/agent-vault/se
 
     <Steps>
       <Step>
-        In your Agent Vault project, go to **Connected apps**, select **Connect an app**, and copy the **MCP URL**.
+        <AppOpenHome />
       </Step>
       <Step>
-        Add the MCP gateway to Codex as an MCP server named `agent-vault`. Replace `<mcp-url>` with the MCP URL you copied:
+        On the **Apps** tab, select **Codex**. The dialog shows a command for each of the next two steps.
+      </Step>
+      <Step>
+        Run the first command in your terminal. It adds the MCP gateway to Codex as an MCP server named after your project:
 
         ```bash inline
-        codex mcp add agent-vault --url <mcp-url>
+        codex mcp add agent-vault-<project-slug> --url <mcp-url>
         ```
       </Step>
       <Step>
-        Run `codex mcp login agent-vault`. In the browser window that opens, sign in to Infisical and select **Allow Codex**.
+        Run the second command. In the browser window that opens, sign in to Infisical and select **Allow Codex**.
+
+        ```bash inline
+        codex mcp login agent-vault-<project-slug>
+        ```
       </Step>
       <Step>
         Ask Codex to use one of your services, such as listing your Linear issues. Each tool's name starts with the service's name, such as `linear__list_issues`.

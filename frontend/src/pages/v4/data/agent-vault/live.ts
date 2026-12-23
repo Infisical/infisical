@@ -310,9 +310,7 @@ export const agentVaultLive: AgentVaultAdapter = {
     useQuery({
       enabled: options?.enabled ?? true,
       refetchInterval: (query) =>
-        query.state.data && options?.pollUntil?.(query.state.data)
-          ? false
-          : (options?.pollEvery ?? 30_000),
+        query.state.data && options?.pollUntil?.(query.state.data) ? false : 30_000,
       placeholderData: keepPreviousInProject(projectId),
       ...(options?.fresh && { staleTime: 0 }),
       queryKey: agentVaultKeys.sessionList(orgId, projectId, params),

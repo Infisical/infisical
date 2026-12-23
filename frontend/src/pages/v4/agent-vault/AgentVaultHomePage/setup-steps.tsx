@@ -116,6 +116,9 @@ export const SetupSteps = ({
   signInDescription: string;
   connectAgent: ReactNode;
 }) => {
+  const waitingFor = steps.some(({ step }) => step === HomeStep.SignIn)
+    ? "Connect at least one account first, so your agent has something to use."
+    : "Your agent needs at least one working service first.";
   const stateOf = (step: HomeStep) => steps.find((entry) => entry.step === step)?.state;
   const contents: Record<HomeStep, TStepContent> = {
     [HomeStep.AddService]:
@@ -144,9 +147,7 @@ export const SetupSteps = ({
       stateOf(HomeStep.ConnectAgent) === HomeStepState.Later
         ? {
             title: "Connect an agent",
-            description: services.length
-              ? "Connect at least one account first, so your agent has something to use."
-              : undefined
+            description: services.length ? waitingFor : undefined
           }
         : {
             title: "Connect an agent",

@@ -4,7 +4,7 @@ import {
   serviceConnectionOf
 } from "@app/components/agent-vault/serviceConnection";
 import { AgentVaultServiceType } from "@app/hooks/api/agentVault/enums";
-import type { TAgentVaultService } from "@app/hooks/api/agentVault/types";
+import type { TAgentVaultProxy, TAgentVaultService } from "@app/hooks/api/agentVault/types";
 
 export enum HomeStep {
   AddService = "add-service",
@@ -18,6 +18,26 @@ export enum HomeStepState {
   // Shown by title only: something above it has to happen first.
   Later = "later"
 }
+
+export enum ProxyState {
+  /** The caller's role can't read proxies, so nothing is said about them. */
+  Unknown = "unknown",
+  None = "none",
+  NotStarted = "not-started",
+  Unreachable = "unreachable",
+  Healthy = "healthy"
+}
+
+export const proxyStateOf = (proxies?: Pick<TAgentVaultProxy, "heartbeat" | "isHealthy">[]) => {
+  if (!proxies) return ProxyState.Unknown;
+  if (!proxies.length) return ProxyState.None;
+  if (proxies.some((proxy) => proxy.isHealthy)) return ProxyState.Healthy;
+  // The heartbeat is the last one ever seen, so it only tells a proxy that stopped from one that never started.
+  return proxies.some((proxy) => proxy.heartbeat) ? ProxyState.Unreachable : ProxyState.NotStarted;
+};
+
+/** A session can be created before its proxy runs, so only a project without one holds it back. */
+export const canStartSessionWith = (state: ProxyState) => state !== ProxyState.None;
 
 export type THomeSetupStep = { step: HomeStep; state: HomeStepState };
 
@@ -56,7 +76,8 @@ export const homeSetupOf = ({
       step: HomeStep.AddService,
       state: services.length ? HomeStepState.Done : HomeStepState.Open
     });
-  if (toSignIn.length || unavailable.length)
+  // Only whoever manages services can fix a shared sign-in, so it is no step for anyone else.
+  if (toSignIn.length || (canAddServices && unavailable.length))
     steps.push({ step: HomeStep.SignIn, state: HomeStepState.Open });
   if (canAddServices || services.length || hasSkills)
     steps.push({

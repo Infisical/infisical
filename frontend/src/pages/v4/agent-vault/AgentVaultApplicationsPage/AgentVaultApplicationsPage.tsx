@@ -29,6 +29,7 @@ import {
 import { mcpAppLabel } from "@app/helpers/agentVaultMcpApps";
 import { AgentVaultSessionScope } from "@app/hooks/api/agentVault/enums";
 import type { TAgentVaultSession } from "@app/hooks/api/agentVault/types";
+import { ProjectAccessControlTabs } from "@app/types/project";
 
 import { useProjectPermission } from "../../access/permissions";
 import { failed, saved } from "../../access/toast";
@@ -62,6 +63,11 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
     ProjectPermissionSub.AgentVaultSessions
   );
 
+  const canReadAnySession = permission.can(
+    ProjectPermissionAgentVaultSessionActions.ReadAny,
+    ProjectPermissionSub.AgentVaultSessions
+  );
+
   const rowActions: DataTableRowActions<TAgentVaultSession> = {
     menuLabel: "Connection options",
     renderMenu: (row) => (
@@ -85,14 +91,28 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
           description={
             project.name ? `Apps you connected to ${project.name}.` : "Apps you connected."
           }
-          badges={<DocumentationLink href={AgentVaultDocs.appsGuide} subject="apps" />}
+          badges={<DocumentationLink href={AgentVaultDocs.mcpGateways} subject="MCP gateways" />}
           actions={
-            rows.length > 0 &&
-            mcpEndpoints.endpoints.length > 0 && (
-              <Button variant="accent" onClick={() => setIsConnecting(true)}>
-                Connect an app
-              </Button>
-            )
+            <>
+              {canReadAnySession && (
+                <Button variant="outline" asChild>
+                  <Link
+                    to={v4Path(
+                      "/organizations/$orgId/projects/agent-vault/$projectId/access-management"
+                    )}
+                    params={{ orgId, projectId }}
+                    search={{ selectedTab: ProjectAccessControlTabs.Applications }}
+                  >
+                    All members&apos; apps
+                  </Link>
+                </Button>
+              )}
+              {rows.length > 0 && mcpEndpoints.endpoints.length > 0 && (
+                <Button variant="accent" onClick={() => setIsConnecting(true)}>
+                  Connect an app
+                </Button>
+              )}
+            </>
           }
         />
         <DataTable

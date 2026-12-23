@@ -32,7 +32,11 @@ export const AgentVaultDocs = {
   proxies: `${DOCS}/proxies`,
   mcpGateways: `${DOCS}/mcp-gateways`,
   allowedApps: `${DOCS}/mcp-gateways#choose-which-apps-can-connect`,
-  appsGuide: `${DOCS}/guides/apps`
+  claude: `${DOCS}/guides/claude`,
+  claudeCode: `${DOCS}/guides/claude-code`,
+  chatgpt: `${DOCS}/guides/chatgpt`,
+  codex: `${DOCS}/guides/codex`,
+  vsCode: `${DOCS}/guides/vs-code`
 } as const;
 
 export const formatDay = (value: string) => format(new Date(value), "MMM d, yyyy");

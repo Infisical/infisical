@@ -8,7 +8,7 @@ import {
 } from "@app/hooks/api/agentVault/enums";
 import type { TAgentVaultService } from "@app/hooks/api/agentVault/types";
 
-import { HomeStep, HomeStepState, homeSetupOf } from "./home-setup";
+import { HomeStep, HomeStepState, homeSetupOf, ProxyState, proxyStateOf } from "./home-setup";
 
 const service = (overrides: Record<string, unknown> = {}) =>
   ({
@@ -67,10 +67,18 @@ describe("homeSetupOf", () => {
       [HomeStep.ConnectAgent, HomeStepState.Open]
     ]);
     expect(stepsOf([brokenShared], false, true)).toEqual([
-      [HomeStep.SignIn, HomeStepState.Open],
       [HomeStep.ConnectAgent, HomeStepState.Open]
     ]);
     expect(stepsOf([unsigned], false, true)).toEqual([
+      [HomeStep.SignIn, HomeStepState.Open],
+      [HomeStep.ConnectAgent, HomeStepState.Later]
+    ]);
+  });
+
+  test("a broken shared sign-in is a step only for whoever can fix it", () => {
+    expect(stepsOf([brokenShared], false)).toEqual([[HomeStep.ConnectAgent, HomeStepState.Later]]);
+    expect(stepsOf([brokenShared], true)).toEqual([
+      [HomeStep.AddService, HomeStepState.Done],
       [HomeStep.SignIn, HomeStepState.Open],
       [HomeStep.ConnectAgent, HomeStepState.Later]
     ]);
@@ -92,5 +100,28 @@ describe("homeSetupOf", () => {
     expect(hasAppService(service())).toBe(true);
     expect(hasAppService(service({ transport: AgentVaultMcpTransport.Sse }))).toBe(false);
     expect(hasAppService(service({ type: AgentVaultServiceType.Http }))).toBe(false);
+  });
+});
+
+describe("proxyStateOf", () => {
+  const seen = "2026-01-01T00:00:00.000Z";
+
+  test("a proxy that stopped checking in no longer counts as running", () => {
+    expect(proxyStateOf([{ heartbeat: seen, isHealthy: false }])).toBe(ProxyState.Unreachable);
+    expect(proxyStateOf([{ heartbeat: null, isHealthy: false }])).toBe(ProxyState.NotStarted);
+  });
+
+  test("one healthy proxy is enough", () => {
+    expect(
+      proxyStateOf([
+        { heartbeat: seen, isHealthy: false },
+        { heartbeat: seen, isHealthy: true }
+      ])
+    ).toBe(ProxyState.Healthy);
+  });
+
+  test("no proxies is not the same as proxies the caller can't read", () => {
+    expect(proxyStateOf([])).toBe(ProxyState.None);
+    expect(proxyStateOf(undefined)).toBe(ProxyState.Unknown);
   });
 });

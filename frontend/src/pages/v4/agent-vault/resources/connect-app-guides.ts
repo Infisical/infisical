@@ -1,11 +1,14 @@
+// These steps follow the guides in docs/documentation/platform/agent-vault/guides/. Update them together.
 import type { TAgentVaultMcpApp } from "@app/hooks/api/agentVault/types";
+
+import { AgentVaultDocs } from "./agent-vault-utils";
 
 export type TConnectAppStep = {
   title: string;
   detail?: string;
   /** Opens the app's own page for the step in a new tab. */
   link?: { label: string; href: string };
-  copy?: { label: string; value: string; isCommand?: boolean };
+  copies?: { label: string; value: string; isCommand?: boolean }[];
 };
 
 export type TConnectAppGuide = {
@@ -13,31 +16,41 @@ export type TConnectAppGuide = {
   key: string;
   name: string;
   hint: string;
-  steps: (mcpUrl: string) => TConnectAppStep[];
+  docsUrl: string;
+  steps: (server: { name: string; url: string }) => TConnectAppStep[];
   note?: string;
 };
 
 export const OTHER_APP = "other";
+
 const SERVER_NAME = "agent-vault";
 
-const urlCopy = (value: string) => ({ label: "MCP URL", value });
+/** One name per project, since an app refuses a second MCP server with a name it already has. */
+export const mcpServerNameOf = (projectSlug?: string) => {
+  if (!projectSlug) return SERVER_NAME;
+  return projectSlug.startsWith(SERVER_NAME) ? projectSlug : `${SERVER_NAME}-${projectSlug}`;
+};
 
 export const CONNECT_APP_GUIDES: TConnectAppGuide[] = [
   {
     key: "claude",
     name: "Claude",
     hint: "Web and desktop",
-    steps: (mcpUrl) => [
+    docsUrl: AgentVaultDocs.claude,
+    steps: ({ name, url }) => [
       {
         title: "Add a custom connector",
-        detail: "In Claude, open Customize > Connectors, select +, then Add custom connector."
+        detail: "In Claude, go to Customize > Connectors, select +, then Add custom connector."
       },
       {
-        title: `Name it ${SERVER_NAME} and paste this URL`,
-        detail: "Keep the other options as they are, then select Add.",
-        copy: urlCopy(mcpUrl)
+        title: "Enter this name and MCP URL",
+        copies: [
+          { label: "Name", value: name },
+          { label: "MCP URL", value: url }
+        ]
       },
-      { title: "Select Connect and sign in to Infisical" }
+      { title: "Select Continue on each screen, then Add and Connect" },
+      { title: "Sign in to Infisical and select Allow Claude" }
     ],
     note: "On a Team or Enterprise plan, an owner adds the connector first in Organization settings > Connectors."
   },
@@ -45,18 +58,21 @@ export const CONNECT_APP_GUIDES: TConnectAppGuide[] = [
     key: "claude-code",
     name: "Claude Code",
     hint: "Terminal",
-    steps: (mcpUrl) => [
+    docsUrl: AgentVaultDocs.claudeCode,
+    steps: ({ name, url }) => [
       {
         title: "Run this in your terminal",
-        copy: {
-          label: "command",
-          value: `claude mcp add --transport http ${SERVER_NAME} ${mcpUrl}`,
-          isCommand: true
-        }
+        copies: [
+          {
+            label: "command",
+            value: `claude mcp add --transport http --scope user ${name} ${url}`,
+            isCommand: true
+          }
+        ]
       },
       {
-        title: "Sign in to Infisical",
-        detail: `In Claude Code, run /mcp, select ${SERVER_NAME}, then sign in.`
+        title: "Sign in to Infisical and select Allow Claude Code",
+        detail: `To open the sign-in, start Claude Code, run /mcp and select ${name}.`
       }
     ]
   },
@@ -64,18 +80,23 @@ export const CONNECT_APP_GUIDES: TConnectAppGuide[] = [
     key: "chatgpt",
     name: "ChatGPT",
     hint: "Web and desktop",
-    steps: (mcpUrl) => [
+    docsUrl: AgentVaultDocs.chatgpt,
+    steps: ({ name, url }) => [
       {
         title: "Add a custom MCP server",
         detail: "On the Plugins page, select Add, then Add custom MCP server.",
         link: { label: "Open Plugins", href: "https://chatgpt.com/plugins" }
       },
       {
-        title: `Name it ${SERVER_NAME} and paste this as the Server URL`,
-        detail: "Keep OAuth for authentication, then select Create as a plugin.",
-        copy: urlCopy(mcpUrl)
+        title: "Enter this name and server URL",
+        detail: "Select OAuth as the authentication.",
+        copies: [
+          { label: "Name", value: name },
+          { label: "Server URL", value: url }
+        ]
       },
-      { title: `Continue to ${SERVER_NAME}, sign in to Infisical and allow ChatGPT` }
+      { title: "Select I understand and want to continue, Create as a plugin, then Continue" },
+      { title: "Sign in to Infisical and select Allow ChatGPT" }
     ],
     note: "On a Business, Enterprise or Edu plan, only admins and owners can add it."
   },
@@ -83,23 +104,16 @@ export const CONNECT_APP_GUIDES: TConnectAppGuide[] = [
     key: "codex",
     name: "Codex",
     hint: "Terminal",
-    steps: (mcpUrl) => [
+    docsUrl: AgentVaultDocs.codex,
+    steps: ({ name, url }) => [
       {
         title: "Run this in your terminal",
-        copy: {
-          label: "command",
-          value: `codex mcp add ${SERVER_NAME} --url ${mcpUrl}`,
-          isCommand: true
-        }
+        copies: [{ label: "command", value: `codex mcp add ${name} --url ${url}`, isCommand: true }]
       },
       {
-        title: "Sign in to Infisical",
-        detail: "This opens your browser.",
-        copy: {
-          label: "sign-in command",
-          value: `codex mcp login ${SERVER_NAME}`,
-          isCommand: true
-        }
+        title: "Sign in to Infisical and select Allow Codex",
+        detail: "This opens the sign-in in your browser.",
+        copies: [{ label: "sign-in command", value: `codex mcp login ${name}`, isCommand: true }]
       }
     ]
   },
@@ -107,24 +121,35 @@ export const CONNECT_APP_GUIDES: TConnectAppGuide[] = [
     key: "vscode",
     name: "VS Code",
     hint: "Editor",
-    steps: (mcpUrl) => [
+    docsUrl: AgentVaultDocs.vsCode,
+    steps: ({ name, url }) => [
       {
         title: "Add an MCP server",
-        detail: "In VS Code, open the Command Palette, run MCP: Add Server, then choose HTTP."
+        detail: "In VS Code, open the Command Palette, run MCP: Add Server, then select HTTP."
       },
-      { title: `Paste this URL and name it ${SERVER_NAME}`, copy: urlCopy(mcpUrl) },
-      { title: "Sign in to Infisical when VS Code asks" }
+      {
+        title: "Enter this MCP URL and name",
+        copies: [
+          { label: "MCP URL", value: url },
+          { label: "Name", value: name }
+        ]
+      },
+      {
+        title: "Sign in to Infisical and select Allow VS Code",
+        detail: "VS Code opens the sign-in when it first connects."
+      }
     ]
   },
   {
     key: OTHER_APP,
     name: "Another app",
     hint: "By MCP URL",
-    steps: (mcpUrl) => [
+    docsUrl: AgentVaultDocs.mcpGateways,
+    steps: ({ url }) => [
       {
         title: "Add this URL as a remote MCP server",
         detail: "The app has to support HTTP MCP servers that sign in with OAuth.",
-        copy: urlCopy(mcpUrl)
+        copies: [{ label: "MCP URL", value: url }]
       },
       { title: "Sign in to Infisical when the app asks" }
     ]

@@ -135,17 +135,19 @@ describe("agentVaultSessionDAL.findForList", () => {
     expect(second.labels).toEqual(["revoked", "app signed out", "owner deleted"]);
   });
 
-  test("should list newest first when filtered to one status, and active first when filtered to several", async () => {
+  test("should list newest first unless the filter mixes active sessions with ended ones", async () => {
     // Setup
     const projectId = await seedSessions();
     const page = { limit: 20, offset: 0 };
 
     // Action
     const revoked = await labelsOf(projectId, page, [AgentVaultSessionStatus.Revoked]);
+    const ended = await labelsOf(projectId, page, [AgentVaultSessionStatus.Expired, AgentVaultSessionStatus.Revoked]);
     const mixed = await labelsOf(projectId, page, [AgentVaultSessionStatus.Expired, AgentVaultSessionStatus.Active]);
 
     // Assert
     expect(revoked.labels).toEqual(["revoked", "app signed out", "owner deleted"]);
+    expect(ended.labels).toEqual(["expired", "revoked", "app signed out", "owner deleted"]);
     expect(mixed.labels).toEqual(["active until tomorrow", "active for good", "expired"]);
   });
 });
