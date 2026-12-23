@@ -64,6 +64,7 @@ const server = {
   isListed: true,
   isDeleted: false,
   isForbidden: false,
+  isRouteMissing: false,
   reads: { audited: 0, rescanState: 0 }
 };
 
@@ -81,9 +82,9 @@ const keystore = () => ({
   createdAt: BEFORE
 });
 
-const refused = (status: number) =>
+const refused = (status: number, error: string) =>
   new AxiosError("Refused", "ERR_BAD_REQUEST", undefined, undefined, {
-    data: { message: "Refused" },
+    data: { message: "Refused", error },
     status,
     statusText: "",
     headers: {},
@@ -94,8 +95,10 @@ const answer = (url: string) => {
   const path = url.split("?")[0];
   if (path.endsWith("/rescan-state")) {
     server.reads.rescanState += 1;
-    if (server.isDeleted) throw refused(404);
-    if (server.isForbidden) throw refused(403);
+    // What the server's not-found handler answers for a path it has no route for.
+    if (server.isRouteMissing) throw refused(404, "Not Found");
+    if (server.isDeleted) throw refused(404, "NotFound");
+    if (server.isForbidden) throw refused(403, "PermissionDenied");
     return { isRescanInFlight: server.rescans > 0, lastCheckedAt: server.lastCheckedAt };
   }
   server.reads.audited += 1;
@@ -103,7 +106,7 @@ const answer = (url: string) => {
     const rows = server.isListed && !server.isDeleted ? [keystore()] : [];
     return { installations: rows, totalCount: rows.length };
   }
-  if (server.isDeleted) throw refused(404);
+  if (server.isDeleted) throw refused(404, "NotFound");
   return keystore();
 };
 
@@ -145,6 +148,7 @@ beforeEach(() => {
     isListed: true,
     isDeleted: false,
     isForbidden: false,
+    isRouteMissing: false,
     reads: { audited: 0, rescanState: 0 }
   });
   vi.mocked(apiRequest.get).mockImplementation(async (url: string) => ({ data: answer(url) }));
@@ -337,6 +341,23 @@ describe.each(["installations list", "installation page"] as const)(
       const polls = server.reads.rescanState;
       await pass(10 * MINUTE_MS);
       expect(server.reads.rescanState).toBe(polls);
+      expect(warned).not.toHaveBeenCalled();
+    });
+
+    it("keeps waiting when a pod of the previous release answers, which has no such route", async () => {
+      await savePassword(page);
+      const afterSave = server.reads.audited;
+      server.isRouteMissing = true;
+      await pass(10_000);
+      expect(server.reads.audited).toBe(afterSave);
+
+      server.isRouteMissing = false;
+      server.rescans = 0;
+      server.lastCheckedAt = AFTER;
+      server.status = PkiKeystoreStatus.PasswordFailed;
+      await pass(4000);
+      expect(host.textContent).toContain("Password failed");
+      expect(server.reads.audited).toBe(afterSave + 1);
       expect(warned).not.toHaveBeenCalled();
     });
 

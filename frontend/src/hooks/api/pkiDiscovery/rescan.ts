@@ -10,8 +10,13 @@ import { TPkiInstallation, TPkiInstallationRescanState, TPkiRescanNoResultReason
 const RESCAN_POLL_MS = 3000;
 const RESCAN_WATCH_LIMIT_MS = 2 * 60 * 1000;
 
-const isGone = (error: unknown) =>
-  isAxiosError(error) && [403, 404].includes(error.response?.status ?? 0);
+// Only the server's own "installation not found" counts. A pod of the previous release has no rescan-state route and
+// answers 404 with the error "Not Found", which says nothing about the installation.
+const isGone = (error: unknown) => {
+  if (!isAxiosError<{ error?: string }>(error)) return false;
+  const { status, data } = error.response ?? {};
+  return status === 403 || (status === 404 && data?.error === "NotFound");
+};
 
 /**
  * Returns a function that follows the rescan a saved keystore password starts, and reads the installation and the lists
