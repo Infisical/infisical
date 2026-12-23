@@ -1076,7 +1076,7 @@ describe("product analytics", () => {
     expect(active[0]).toMatchObject({
       distinctId: "ana@acme.com",
       organizationId: ORG_ID,
-      properties: { orgId: ORG_ID, hosting: "managed", clientKey: "claude" },
+      properties: { orgId: ORG_ID, hosting: "managed", clientKey: "claude" }
     });
     expect((active[0] as { dedup?: { key: string } }).dedup?.key).toContain(SESSION_ID);
   });

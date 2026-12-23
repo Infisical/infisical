@@ -22,8 +22,8 @@ import {
   isManagedMcpGatewayServedOnInstance,
   isUuid
 } from "../agent-vault-mcp-endpoint/agent-vault-mcp-endpoint-fns";
-import { TAgentVaultLiveMcpGateway, TAgentVaultProxyDALFactory } from "../agent-vault-proxy/agent-vault-proxy-dal";
 import { mcpSessionActiveEvent } from "../agent-vault-proxy/agent-vault-mcp-usage-telemetry";
+import { TAgentVaultLiveMcpGateway, TAgentVaultProxyDALFactory } from "../agent-vault-proxy/agent-vault-proxy-dal";
 import { TAgentVaultProxyServiceFactory } from "../agent-vault-proxy/agent-vault-proxy-service";
 import { serveToolsCall, serveToolsList } from "./aggregator";
 import { hashManagedMcpToken, managedMcpAuthCacheFactory, TManagedMcpAuth } from "./auth-cache";
