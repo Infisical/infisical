@@ -895,17 +895,14 @@ export const trackConnectionSaves = (
   return {
     // For what the scan read and didn't save, for a reason other than a failed save.
     leaveOut: (issue: string) => leaveOut(`: ${issue}`),
-    // Returns whether the whole item was saved, or holds only certificates no scan can add.
     save: async (item: string, write: () => Promise<TSavedItem>, logContext: string) => {
       try {
         const { installationId, certificateIds, hasUnsaved } = await write();
         if (installationId) run.installationIds.add(installationId);
         certificateIds.forEach((id) => run.certificateIds.add(id));
         if (hasUnsaved) unsavedItems.push(item);
-        return !hasUnsaved;
       } catch (error) {
         leaveOut(` (${item}): ${toHostScanErrorMessage(error, logContext)}`);
-        return false;
       }
     },
     outcome: (): THostScanOutcome => {

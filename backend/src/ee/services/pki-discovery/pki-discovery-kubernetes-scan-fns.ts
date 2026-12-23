@@ -598,7 +598,10 @@ const scanKubernetesConnection = async (
       const scannedCluster: TScannedCluster = { ...cluster, clusterId: response.cluster.id };
       const secrets = response.secrets ?? [];
       const pool = (response.pool ?? []).map((der) => Buffer.from(der, "base64"));
-      const chainBudget = createChainBudget(MAX_KUBERNETES_EXPANDED_CHAIN_BYTES);
+      const chainBudget = createChainBudget(
+        MAX_KUBERNETES_EXPANDED_CHAIN_BYTES,
+        (leaf) => run.ctx.importsByLeaf?.has(leaf) ?? false
+      );
 
       for (const [index, secret] of secrets.entries()) {
         // Read again before each secret, so an edit to the job stops the writes it no longer covers.
@@ -621,12 +624,11 @@ const scanKubernetesConnection = async (
           break;
         }
         // eslint-disable-next-line no-await-in-loop
-        const isSaved = await saves.save(
+        await saves.save(
           kubernetesSecretPath(secret.namespace, secret.name),
           () => writeKubernetesSecret(scannedCluster, secret, chains, run.ctx, deps),
           `Kubernetes discovery secret import failed [discoveryId=${run.discoveryId}] [clusterId=${scannedCluster.clusterId}] [namespace=${secret.namespace}] [secret=${secret.name}]`
         );
-        if (isSaved) chainBudget.markRead(chains);
       }
 
       try {
