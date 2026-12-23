@@ -1,5 +1,8 @@
+import { IncomingHttpHeaders } from "node:http";
+
 import { z } from "zod";
 
+import { readClientCertificateHeader } from "@app/domains/platform/machine-identities/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, NotFoundError, UnauthorizedError } from "@app/lib/errors";
@@ -9,6 +12,10 @@ const EST_CSR_CONTENT_TYPE = "application/pkcs10";
 
 export const registerCertificateEstRouter = async (server: FastifyZodProvider) => {
   const appCfg = getConfig();
+
+  // No chain header: EST only checks the leaf certificate.
+  const readClientCertificate = (headers: IncomingHttpHeaders) =>
+    readClientCertificateHeader(headers, { leafHeaderKey: appCfg.SSL_CLIENT_CERTIFICATE_HEADER_KEY }) as string;
 
   const getIdentifierType = async (identifier: string): Promise<"template" | "profile" | null> => {
     try {
@@ -193,14 +200,14 @@ export const registerCertificateEstRouter = async (server: FastifyZodProvider) =
         return server.services.certificateEstV3.simpleEnrollByProfile({
           csr: req.body,
           profileId: identifier,
-          sslClientCert: req.headers[appCfg.SSL_CLIENT_CERTIFICATE_HEADER_KEY] as string,
+          sslClientCert: readClientCertificate(req.headers),
           auditLogInfo: req.auditLogInfo
         });
       }
       return server.services.certificateEst.simpleEnroll({
         csr: req.body,
         certificateTemplateId: identifier,
-        sslClientCert: req.headers[appCfg.SSL_CLIENT_CERTIFICATE_HEADER_KEY] as string
+        sslClientCert: readClientCertificate(req.headers)
       });
     }
   });
@@ -233,14 +240,14 @@ export const registerCertificateEstRouter = async (server: FastifyZodProvider) =
         return server.services.certificateEstV3.simpleReenrollByProfile({
           csr: req.body,
           profileId: identifier,
-          sslClientCert: req.headers[appCfg.SSL_CLIENT_CERTIFICATE_HEADER_KEY] as string,
+          sslClientCert: readClientCertificate(req.headers),
           auditLogInfo: req.auditLogInfo
         });
       }
       return server.services.certificateEst.simpleReenroll({
         csr: req.body,
         certificateTemplateId: identifier,
-        sslClientCert: req.headers[appCfg.SSL_CLIENT_CERTIFICATE_HEADER_KEY] as string
+        sslClientCert: readClientCertificate(req.headers)
       });
     }
   });
@@ -306,7 +313,7 @@ export const registerCertificateEstRouter = async (server: FastifyZodProvider) =
         csr: req.body,
         profileId,
         applicationId,
-        sslClientCert: req.headers[appCfg.SSL_CLIENT_CERTIFICATE_HEADER_KEY] as string,
+        sslClientCert: readClientCertificate(req.headers),
         auditLogInfo: req.auditLogInfo
       });
     }
@@ -334,7 +341,7 @@ export const registerCertificateEstRouter = async (server: FastifyZodProvider) =
         csr: req.body,
         profileId,
         applicationId,
-        sslClientCert: req.headers[appCfg.SSL_CLIENT_CERTIFICATE_HEADER_KEY] as string,
+        sslClientCert: readClientCertificate(req.headers),
         auditLogInfo: req.auditLogInfo
       });
     }
