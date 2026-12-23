@@ -207,6 +207,8 @@ export type TAgentVaultServiceConfig =
       port: number;
       database: string;
       tls: TAgentVaultNativeTls;
+      // A project's PostgreSQL and CockroachDB services only: whether apps signed in to its MCP gateways can query it.
+      availableThroughMcpGateways?: boolean;
     }
   | {
       type: AgentVaultServiceType.Clickhouse;
@@ -814,6 +816,8 @@ export type TCreateAgentVaultServiceDTO = {
       database: string;
       tls?: TAgentVaultNativeTlsInput;
       credential: TAgentVaultBasicCredentialInput;
+      // PostgreSQL and CockroachDB only. Defaults to true.
+      availableThroughMcpGateways?: boolean;
     }
   | {
       type: AgentVaultServiceType.Clickhouse;
@@ -870,6 +874,8 @@ export type TUpdateAgentVaultServiceDTO = {
   responseMasking?: TAgentVaultResponseMasking | null;
   /** Left out keeps the service's hook; null removes it. */
   hook?: TAgentVaultServiceHookInput | null;
+  // PostgreSQL and CockroachDB only.
+  availableThroughMcpGateways?: boolean;
 };
 
 /** Credential and header values left out fall back to what the saved service stores, as on update. */
@@ -1539,7 +1545,11 @@ export type TAgentVaultMcpAuthorizationService = {
   type: AgentVaultServiceType;
   hostPattern: string | null;
   credentialType: AgentVaultCredentialType;
+  // An MCP service's server. Null for a database.
   serverUrl: string | null;
+  // A database's server and database. Null for an MCP service.
+  host: string | null;
+  database: string | null;
   needsPersonalSetup: boolean;
   personalValuesSet: boolean;
   mcpAvailability: AgentVaultMcpAvailability;

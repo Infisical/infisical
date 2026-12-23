@@ -5073,6 +5073,10 @@ export const AGENT_VAULT = {
       "PEM certificate(s) of the authority that signed the database's certificate, used only while `verify` is on. Send null to remove a stored one.",
     tlsCaRead:
       "PEM certificate(s) of the authority that signed the database's certificate, used only while `verify` is on. Null when none is stored.",
+    availableThroughMcpGateways: "Lets apps signed in to the project's MCP gateways query this service. On by default.",
+    updateAvailableThroughMcpGateways:
+      "Lets apps signed in to the project's MCP gateways query this service. Omit to keep the saved setting.",
+    availableThroughMcpGatewaysRead: "Whether apps signed in to the project's MCP gateways can query this service.",
     databaseCredential: "The account the proxy logs in to the database as, a username and password.",
     redisCredential:
       "The account the proxy logs in to Redis as, a username and password. Leave the username as `default` unless your Redis has named users. A named user needs a password, otherwise the request is refused.",

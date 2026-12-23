@@ -717,6 +717,91 @@ describe("answering", () => {
   });
 });
 
+describe("a PostgreSQL service", () => {
+  const orders = {
+    ...linear,
+    id: "service-orders",
+    name: "orders",
+    type: AgentVaultServiceType.Postgres,
+    hostPattern: null,
+    native: {
+      host: "db.example.com",
+      port: 5432,
+      nativePort: null,
+      database: "app",
+      tls: { enabled: true, verify: true, ca: null }
+    },
+    mcp: null,
+    description: null,
+    credential: { type: AgentVaultCredentialType.Basic, username: "agent", password: "secret" }
+  };
+  const withOrders = (services: unknown[], sessionLogs = false) =>
+    vi.fn(async () => ({
+      resolved: {
+        ...resolvedSession(services as never),
+        sessionLogs: { enabled: sessionLogs, sessionKey: sessionLogs ? Buffer.alloc(32) : null }
+      },
+      signIn: signInFor()
+    }));
+
+  test("is listed as one query tool, built without asking any server", async () => {
+    const { send } = setup({ resolve: withOrders([orders]) });
+    const res = await send({ body: listMessage });
+    expect(res.status).toBe(200);
+    const { tools } = res.json.result as { tools: { name: string; title: string }[] };
+    expect(tools.map((tool) => tool.name)).toEqual(["orders__query"]);
+    expect(tools[0].title).toBe("Query orders");
+    expect(upstream.requests).toHaveLength(0);
+  });
+
+  test("is listed with the MCP services, in name order", async () => {
+    upstream.handler = (_request, sent) => jsonReply(sent.id, `{"tools":[{"name":"search"}]}`);
+    const { send } = setup({ resolve: withOrders([linear, orders]) });
+    const res = await send({ body: listMessage });
+    const { tools } = res.json.result as { tools: { name: string }[] };
+    expect(tools.map((tool) => tool.name)).toEqual(["linear__search", "orders__query"]);
+    expect(upstream.requests).toHaveLength(1);
+  });
+
+  test("is left out while the member's credential isn't set up", async () => {
+    const { send } = setup({ resolve: withOrders([{ ...orders, personalValuesMissing: true }]) });
+    const res = await send({ body: listMessage });
+    expect((res.json.result as { tools: unknown[] }).tools).toEqual([]);
+  });
+
+  test("answers any tool but query as unknown, and logs the refusal as a database row", async () => {
+    const { send, record } = setup({ resolve: withOrders([orders], true) });
+    const res = await send({
+      body: { jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "orders__drop", arguments: {} } }
+    });
+    expect(res.json.error).toEqual({ code: -32602, message: "Unknown tool: orders__drop" });
+    expect(upstream.requests).toHaveLength(0);
+    const { row } = record.mock.calls[0][0] as { row: Record<string, unknown> };
+    expect(row).toMatchObject({
+      method: "POSTGRES",
+      host: "db.example.com",
+      port: "5432",
+      path: "",
+      service: "orders",
+      serviceType: "postgres",
+      decision: "blocked"
+    });
+    expect(row.mcp).toBeUndefined();
+  });
+
+  test("answers arguments that aren't an object without touching the database, logged as a database row", async () => {
+    const { send, record } = setup({ resolve: withOrders([orders], true) });
+    const res = await send({
+      body: { jsonrpc: "2.0", id: 6, method: "tools/call", params: { name: "orders__query", arguments: "SELECT 1" } }
+    });
+    expect(res.json.error?.code).toBe(-32602);
+    expect((record.mock.calls[0][0] as { row: Record<string, unknown> }).row).toMatchObject({
+      serviceType: "postgres",
+      host: "db.example.com"
+    });
+  });
+});
+
 describe("one token sent to two MCP gateways at once", () => {
   const OTHER_PROJECT_ID = "44444444-4444-4444-8444-444444444444";
 
@@ -1052,7 +1137,7 @@ describe("a service the member hasn't connected", () => {
     const { send } = withNotion();
     const res = await send({ body: { jsonrpc: "2.0", id: 1, method: "initialize", params: {} } });
     expect((res.json.result as { instructions: string }).instructions).toBe(
-      "Agent Vault brokers the MCP servers your organization connected for you. Each tool is named <service>__<tool>."
+      "Agent Vault brokers the MCP servers and databases your organization connected for you. Each tool is named <service>__<tool>, and each database has a <service>__query tool that runs one SQL statement."
     );
   });
 

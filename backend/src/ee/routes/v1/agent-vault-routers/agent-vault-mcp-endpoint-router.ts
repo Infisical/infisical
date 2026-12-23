@@ -52,6 +52,9 @@ const AuthorizationRequestSchema = z.object({
       hostPattern: z.string().nullable(),
       credentialType: z.nativeEnum(AgentVaultCredentialType),
       serverUrl: z.string().nullable(),
+      // A database service's server, where an MCP service has serverUrl. Null for an MCP service.
+      host: z.string().nullable(),
+      database: z.string().nullable(),
       needsPersonalSetup: z.boolean(),
       personalValuesSet: z.boolean(),
       mcpAvailability: z.nativeEnum(AgentVaultMcpAvailability)

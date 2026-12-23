@@ -94,12 +94,23 @@ describe("homeSetupOf", () => {
     expect(setup.unavailable).toEqual([brokenShared]);
   });
 
-  test("only an MCP service over streamable HTTP counts as usable by apps", () => {
+  test("an MCP service over streamable HTTP or a database left available through MCP gateways counts as usable by apps", () => {
     const hasAppService = (entry: TAgentVaultService) =>
       homeSetupOf({ services: [entry], hasSkills: false, canAddServices: true }).hasAppService;
     expect(hasAppService(service())).toBe(true);
     expect(hasAppService(service({ transport: AgentVaultMcpTransport.Sse }))).toBe(false);
     expect(hasAppService(service({ type: AgentVaultServiceType.Http }))).toBe(false);
+    expect(
+      hasAppService(
+        service({ type: AgentVaultServiceType.Postgres, availableThroughMcpGateways: true })
+      )
+    ).toBe(true);
+    expect(
+      hasAppService(
+        service({ type: AgentVaultServiceType.Cockroachdb, availableThroughMcpGateways: false })
+      )
+    ).toBe(false);
+    expect(hasAppService(service({ type: AgentVaultServiceType.Mysql }))).toBe(false);
   });
 });
 

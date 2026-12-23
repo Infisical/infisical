@@ -41,6 +41,7 @@ import {
   newOAuthAuthorizationId,
   oauthProviderHostOf,
   serverUrlOf,
+  servesMcpGatewayTools,
   storedMemberFields,
   storedMemberOAuthSettings,
   storedOAuthSettings,
@@ -353,6 +354,14 @@ const buildNativeConnection = (data: TServiceForm, serviceType: TAgentVaultNativ
   ...(hasTls(serviceType) ? { tls: buildNativeTls(data) } : {})
 });
 
+const withMcpGatewayAvailability = (
+  data: TServiceForm,
+  serviceType: TAgentVaultNativeServiceType
+) =>
+  servesMcpGatewayTools(serviceType)
+    ? { availableThroughMcpGateways: data.availableThroughMcpGateways }
+    : {};
+
 const nativePortOf = (data: TServiceForm) =>
   data.nativePort.trim() ? Number(data.nativePort.trim()) : null;
 
@@ -434,6 +443,7 @@ const buildNativeCreateRequest = (
     type: serviceType,
     ...connection,
     database: data.database.trim(),
+    ...withMcpGatewayAvailability(data, serviceType),
     credential: buildBasicCredential(data)
   };
 };
@@ -488,6 +498,7 @@ export const buildUpdateServiceRequest = (
       type: data.serviceType,
       ...buildNativeConnection(data, data.serviceType),
       ...withNativePortChange(service, data),
+      ...withMcpGatewayAvailability(data, data.serviceType),
       description,
       credential: buildNativeCredentialPatch(data),
       ...withHookChange(service, data)

@@ -3,13 +3,13 @@ title: "PostgreSQL"
 description: "Let an AI agent query a PostgreSQL database without holding its password."
 ---
 
-A PostgreSQL service lets an agent reach a PostgreSQL database during a [session](/documentation/platform/agent-vault/sessions), with clients such as `psql`. The agent never holds the password: the [proxy](/documentation/platform/agent-vault/proxies) logs in to the database with the service's account. The agent reaches the service through [`infisical agent-vault connect`](/cli/reference#agent-vault-connect).
+A PostgreSQL service lets an agent reach a PostgreSQL database during a [session](/documentation/platform/agent-vault/sessions), with clients such as `psql`. The agent never holds the password: the [proxy](/documentation/platform/agent-vault/proxies) logs in to the database with the service's account. The agent reaches the service through [`infisical agent-vault connect`](/cli/reference#agent-vault-connect). Members' apps, such as Claude and ChatGPT, can [query the database](#use-the-database-from-apps) through an [MCP gateway](/documentation/platform/agent-vault/mcp-gateways) as well.
 
 ## Prerequisites
 
 - The [Admin role](/documentation/platform/agent-vault/access-control#product-membership) in your Agent Vault project
 - An [access bundle](/documentation/platform/agent-vault/access-bundles) to add the service to
-- A running [proxy](/documentation/platform/agent-vault/proxies#create-a-proxy-and-start-it) that can reach the database, and whose HTTP port the agent can reach
+- For agents that you run: a running [proxy](/documentation/platform/agent-vault/proxies#create-a-proxy-and-start-it) that can reach the database, and whose HTTP port the agent can reach. Apps connected through the [managed MCP gateway](/documentation/platform/agent-vault/mcp-gateways#managed-mcp-gateway) need nothing else, if the database has a public address.
 - An account on the database with only the access your agents need, such as a read-only database role
 
 ## Add a PostgreSQL database
@@ -43,23 +43,82 @@ Next, [connect your agent](/documentation/platform/agent-vault/databases-and-ssh
 - **Host:** The server's host name or IP address, as the proxy reaches it, such as `orders_db` for a Docker Compose service (no scheme, port, path, or variable)
 - **Port:** The server's port (defaults to `5432`)
 - **Database:** The database the proxy logs in to (not a variable)
-- **TLS:** How the proxy connects to the database, described in [TLS to the database](#tls-to-the-database)
+- **TLS:** How the proxy or MCP gateway connects to the database, described in [TLS to the database](#tls-to-the-database)
+- **Available through MCP gateways:** Lets apps [query the database](#use-the-database-from-apps) through an MCP gateway (on by default)
 
 A PostgreSQL service always connects to its database, whichever database the agent's client asks for.
 
 ### TLS to the database
 
-TLS applies only to the connection between the proxy and the database. The connection between the agent's machine and the proxy always uses TLS.
+TLS applies to the connection between the database and the proxy or MCP gateway. The connection between the agent's machine and the proxy always uses TLS.
 
 - **Use TLS** (on by default): The proxy connects to the database over TLS
 - **Verify Certificate** (on by default): The proxy checks the database's certificate against the system's trusted certificate authorities, or against the CA certificate you add
 - **CA Certificate (optional):** The PEM certificate of the authority that signed the database's certificate, if the database uses a private certificate (for AWS RDS, your region's bundle, such as [`us-east-1-bundle.pem`](https://truststore.pki.rds.amazonaws.com/us-east-1/us-east-1-bundle.pem))
 
-If you turn **Use TLS** off, a PostgreSQL service still uses TLS when the database offers it, without checking the certificate.
+If you turn **Use TLS** off, the proxy and your own MCP gateway still use TLS when the database offers it, without checking the certificate. The [managed MCP gateway](/documentation/platform/agent-vault/mcp-gateways#managed-mcp-gateway) connects without TLS, so keep **Use TLS** on if the database requires TLS.
 
 ## Credentials
 
 Enter the account's **Username** and **Password**. To give each member their own account, make the username, the password, or both [member provided](/documentation/platform/agent-vault/http-apis#member-provided-values).
+
+## Use the database from apps
+
+Apps that members connect through an [MCP gateway](/documentation/platform/agent-vault/mcp-gateways) get a tool that runs one SQL statement on the database. The tool's name is the service's name followed by `__query`, such as `analytics__query`. Each member's app gets the tool only if the member can use the service.
+
+The app's queries use the service's settings:
+
+- **Account:** The app's queries run as the service's account, or as the member's own if the credentials are [member provided](#credentials) (for read-only access, give the account only `SELECT` grants)
+- **Description:** The app reads the service's **Description** to pick the right database (describe what the database holds)
+- **Hook:** The MCP gateway asks the service's [hook](/documentation/platform/agent-vault/hooks) before each query
+
+Each query appears as a row in the app session's [logs](/documentation/platform/agent-vault/session-logs#database-and-ssh-connections), with the statement and a summary of its result.
+
+### Turn off access from apps
+
+**Available through MCP gateways** is on by default. If you turn it off, apps can't query the database, and agents that you run can still reach it. The change applies within a minute, or within one [poll interval](/documentation/platform/agent-vault/mcp-gateways#settings) on your own MCP gateway.
+
+<Tabs>
+  <Tab title="In Infisical">
+    <Steps>
+      <Step>
+        Go to **All resources** > **Services**, select the service, then select **Edit service**.
+      </Step>
+      <Step>
+        On the **Details** step, turn off **Available through MCP gateways**.
+      </Step>
+      <Step>
+        Finish the remaining steps, then select **Save**.
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab title="Through the API">
+    Call the [Update service](/api-reference/endpoints/agent-vault-services/update) endpoint with `availableThroughMcpGateways` set to `false`:
+
+    ```bash inline
+    curl -X PATCH https://app.infisical.com/api/v1/agent-vault/services/<service-id> \
+      -H "Authorization: Bearer <access-token>" \
+      -H "Content-Type: application/json" \
+      -d '{"type": "postgres", "availableThroughMcpGateways": false}'
+    ```
+  </Tab>
+</Tabs>
+
+### Connections from the managed MCP gateway
+
+The [managed MCP gateway](/documentation/platform/agent-vault/mcp-gateways#managed-mcp-gateway) connects to the database from Infisical's network:
+
+- On Infisical Cloud, it reaches only databases on the internet, and it connects from [Infisical's IP addresses](/documentation/setup/networking)
+- If you self-host Infisical, it reaches databases on private addresses only if [`ALLOW_INTERNAL_IP_CONNECTIONS`](/self-hosting/configuration/envars#param-allow-internal-ip-connections) is `true`
+
+For a database that the managed MCP gateway can't reach, [run your own MCP gateway](/documentation/platform/agent-vault/mcp-gateways#run-your-own-mcp-gateway) on a network that reaches the database.
+
+### Limits for apps
+
+- **One statement per query:** Each query runs on its own connection, so a transaction or a `SET` doesn't carry over to the next query
+- **Time:** A query stops after 35 seconds (it may already have changed data, so check before you run it again)
+- **Result size:** The app gets at most 1,000 rows and 100 KiB (values longer than 4 KiB are cut, and the result says so)
+- **No `COPY` to or from the app:** `COPY ... FROM STDIN` and `COPY ... TO STDOUT` aren't supported
 
 ## Limitations
 
@@ -78,5 +137,11 @@ Enter the account's **Username** and **Password**. To give each member their own
     The session's log shows the failed connection as an **Error** row with the reason, and so does the proxy's own log.
 
     If `connect` printed a message about the service's hook, the hook server refused the connection or didn't give a usable answer. See the [hook troubleshooting](/documentation/platform/agent-vault/hooks#troubleshooting).
+  </Accordion>
+  <Accordion title="An app can't connect to the database">
+    The app reports one of these messages:
+
+    - **"The analytics database's host is a private or internal address, which the MCP gateway Infisical hosts can't reach.":** [run your own MCP gateway](/documentation/platform/agent-vault/mcp-gateways#run-your-own-mcp-gateway) on a network that reaches the database and connect the app through it, or, if you self-host Infisical, set `ALLOW_INTERNAL_IP_CONNECTIONS` to `true`
+    - **"Couldn't connect to the analytics database. Try again in a moment.":** check that the MCP gateway can reach the service's **Host** and **Port**, and that the TLS settings match the database (on Infisical Cloud, the managed MCP gateway connects from [Infisical's IP addresses](/documentation/setup/networking))
   </Accordion>
 </AccordionGroup>

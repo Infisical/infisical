@@ -49,6 +49,7 @@ const form = (overrides: Partial<TServiceForm> = {}): TServiceForm => ({
   tlsEnabled: true,
   tlsVerify: true,
   tlsCa: "",
+  availableThroughMcpGateways: true,
   sshPrivateKey: "",
   sshCertificate: "",
   sshCertificateRemoved: false,
@@ -840,6 +841,7 @@ describe("native service requests", () => {
       port: 5432,
       database: "orders",
       tls: { enabled: true, verify: true, ca: null },
+      availableThroughMcpGateways: true,
       credential: {
         type: AgentVaultCredentialType.Basic,
         username: "agent",
@@ -934,6 +936,7 @@ describe("native service requests", () => {
       port: 5432,
       database: "orders",
       tls: { enabled: true, verify: true, ca: null },
+      availableThroughMcpGateways: true,
       description: null,
       credential: {
         type: AgentVaultCredentialType.Basic,
@@ -966,6 +969,32 @@ describe("native service requests", () => {
   it("sends a trimmed CA while TLS is on", () => {
     expect(buildCreateServiceRequest("bundle-1", postgresForm({ tlsCa: " PEM " }))).toMatchObject({
       tls: { enabled: true, verify: true, ca: "PEM" }
+    });
+  });
+
+  it("sends availableThroughMcpGateways only for PostgreSQL and CockroachDB services", () => {
+    const turnedOff = { availableThroughMcpGateways: false };
+    expect(buildCreateServiceRequest("bundle-1", postgresForm(turnedOff))).toMatchObject(turnedOff);
+    expect(
+      buildCreateServiceRequest(
+        "bundle-1",
+        postgresForm({ ...turnedOff, serviceType: AgentVaultServiceType.Cockroachdb })
+      )
+    ).toMatchObject(turnedOff);
+    expect(buildUpdateServiceRequest(storedPostgres, postgresForm(turnedOff))).toMatchObject(
+      turnedOff
+    );
+    [
+      AgentVaultServiceType.Mysql,
+      AgentVaultServiceType.Redis,
+      AgentVaultServiceType.Clickhouse
+    ].forEach((serviceType) => {
+      expect(
+        buildCreateServiceRequest(
+          "bundle-1",
+          postgresForm({ ...turnedOff, serviceType, port: "8123" })
+        )
+      ).not.toHaveProperty("availableThroughMcpGateways");
     });
   });
 

@@ -1022,29 +1022,50 @@ const memberName = (member: TAgentVaultProductMember) =>
 const DEMO_MCP_ORG = { id: "demo", name: "Acme" };
 const DEMO_MCP_PROJECT = { id: "agent-platform", name: "Agent Platform" };
 
-// The approval page lists the project's MCP services from the shared store, so Connect on it writes where Services
-// reads, and the row shows the new state without a refetch.
+// The approval page lists the project's services an MCP gateway serves from the shared store, so Connect on it writes
+// where Services reads, and the row shows the new state without a refetch. Same rule as the server: MCP services, and
+// PostgreSQL and CockroachDB services left available through MCP gateways.
 const demoMcpServices = (project: TDemoProject): TAgentVaultMcpAuthorizationService[] =>
-  project.services.flatMap((service) =>
-    service.type === AgentVaultServiceType.Mcp
-      ? [
-          {
-            id: service.id,
-            name: service.name,
-            type: service.type,
-            hostPattern: service.hostPattern,
-            credentialType: service.credential.type,
-            serverUrl: service.serverUrl,
-            needsPersonalSetup: Boolean(service.personalValues),
-            personalValuesSet: service.personalValues?.isConfigured ?? false,
-            mcpAvailability:
-              service.transport === AgentVaultMcpTransport.Sse
-                ? AgentVaultMcpAvailability.UnsupportedTransport
-                : AgentVaultMcpAvailability.Available
-          }
-        ]
-      : []
-  );
+  project.services.flatMap((service): TAgentVaultMcpAuthorizationService[] => {
+    const shared = {
+      id: service.id,
+      name: service.name,
+      type: service.type,
+      credentialType: service.credential.type,
+      needsPersonalSetup: Boolean(service.personalValues),
+      personalValuesSet: service.personalValues?.isConfigured ?? false
+    };
+    if (service.type === AgentVaultServiceType.Mcp)
+      return [
+        {
+          ...shared,
+          hostPattern: service.hostPattern,
+          serverUrl: service.serverUrl,
+          host: null,
+          database: null,
+          mcpAvailability:
+            service.transport === AgentVaultMcpTransport.Sse
+              ? AgentVaultMcpAvailability.UnsupportedTransport
+              : AgentVaultMcpAvailability.Available
+        }
+      ];
+    if (
+      (service.type === AgentVaultServiceType.Postgres ||
+        service.type === AgentVaultServiceType.Cockroachdb) &&
+      service.availableThroughMcpGateways !== false
+    )
+      return [
+        {
+          ...shared,
+          hostPattern: null,
+          serverUrl: null,
+          host: service.host,
+          database: service.database,
+          mcpAvailability: AgentVaultMcpAvailability.Available
+        }
+      ];
+    return [];
+  });
 
 const DEMO_UNRECOGNIZED_APP = { name: "Acme Agent", host: "agent.example.dev" };
 

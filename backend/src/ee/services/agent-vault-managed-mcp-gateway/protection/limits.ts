@@ -86,5 +86,23 @@ export const MCP_LIMITS = {
   maxProgressTokenLength: 256,
   maxTraceparentLength: 128,
   maxBearerLength: 8_192,
-  maxLoggedName: 128
+  maxLoggedName: 128,
+
+  // Queries to PostgreSQL and CockroachDB services. All of them protect the pod, so they hold on every instance. A pod
+  // runs at most dbPodCallSlots at once, one org at most dbOrgPodCallSlots of them where tenants share pods.
+  dbPodCallSlots: 16,
+  dbOrgPodCallSlots: 4,
+  // Bytes one query's connection may receive, TLS included, so one huge row can't be buffered whole.
+  dbSocketBudgetBytes: 2 * 1024 * 1024,
+  // The whole query: host check, hook, connect, the statement and its close.
+  dbCallTimeoutMs: 35_000,
+  dbConnectTimeoutMs: 5_000,
+  // What one reply holds: rows past either cap are dropped as they arrive, and a longer value is cut.
+  dbMaxRows: 1_000,
+  dbMaxReplyBytes: 100 * 1024,
+  dbMaxCellBytes: 4 * 1024,
+  dbMaxSqlBytes: 64 * 1024,
+  // Rows asked for at a time, doubling from the first up to the most, as PAM's data explorer reads them.
+  dbFirstBatchRows: 10,
+  dbMaxBatchRows: 50
 } as const;

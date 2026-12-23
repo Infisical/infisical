@@ -58,6 +58,7 @@ import {
   serviceKindOf,
   ServiceStep,
   serviceHookDraftOf,
+  servesMcpGatewayTools,
   storedMemberFields,
   storedOAuthVariableKey,
   type TServiceForm,
@@ -580,6 +581,7 @@ export const ServiceSheet = ({
         nativePort: ServiceStep.Details,
         database: ServiceStep.Details,
         tls: ServiceStep.Details,
+        availableThroughMcpGateways: ServiceStep.Details,
         allowedMethods: ServiceStep.Details,
         allowedPathPrefixes: ServiceStep.Details,
         allowedTools: ServiceStep.Tools,
@@ -812,6 +814,14 @@ export const ServiceSheet = ({
                 </>
               )}
             </>
+          )}
+          {servesMcpGatewayTools(form.serviceType) && (
+            <Switch
+              label="Available through MCP gateways"
+              description="Apps signed in to this project's MCP gateways can query this database."
+              checked={form.availableThroughMcpGateways}
+              onChange={(checked) => set("availableThroughMcpGateways", checked)}
+            />
           )}
         </Stack>
       );
@@ -1363,6 +1373,14 @@ export const ServiceSheet = ({
       ? [["Native port", form.nativePort.trim() || "Not set"] as [string, string]]
       : []),
     ...(hasTls(form.serviceType) ? [["TLS", tlsSummary] as [string, string]] : []),
+    ...(servesMcpGatewayTools(form.serviceType)
+      ? [
+          ["Available through MCP gateways", form.availableThroughMcpGateways ? "On" : "Off"] as [
+            string,
+            string
+          ]
+        ]
+      : []),
     ...(kind === "http"
       ? ([
           ["Methods", isAllMethods(form.methods) ? "All methods" : form.methods.join(", ")],

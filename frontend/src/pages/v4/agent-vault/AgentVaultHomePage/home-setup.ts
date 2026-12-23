@@ -1,4 +1,5 @@
 import { mcpAppUnavailableReason } from "@app/components/agent-vault/mcpAppAvailability";
+import { servesMcpGatewayTools } from "@app/components/agent-vault/service-sheet/serviceSchema";
 import {
   ServiceConnection,
   serviceConnectionOf
@@ -41,9 +42,11 @@ export const canStartSessionWith = (state: ProxyState) => state !== ProxyState.N
 
 export type THomeSetupStep = { step: HomeStep; state: HomeStepState };
 
-// MCP gateways serve only MCP services, and only over streamable HTTP. Everything else goes through a proxy.
+// MCP gateways serve MCP services over streamable HTTP, and PostgreSQL and CockroachDB services left available
+// through MCP gateways. Everything else goes through a proxy.
 export const isUsableByApps = (service: TAgentVaultService) =>
-  service.type === AgentVaultServiceType.Mcp && mcpAppUnavailableReason(service) === null;
+  (service.type === AgentVaultServiceType.Mcp || servesMcpGatewayTools(service.type)) &&
+  mcpAppUnavailableReason(service) === null;
 
 const needsOwnSignIn = (service: TAgentVaultService) => {
   const connection = serviceConnectionOf(service);

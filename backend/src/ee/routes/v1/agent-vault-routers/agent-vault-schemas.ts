@@ -75,7 +75,10 @@ import {
   agentVaultResponseMaskingSchema,
   agentVaultResponseMaskingUpdateSchema
 } from "@app/ee/services/agent-vault/agent-vault-response-masking-schemas";
-import { agentVaultMcpServerUrlSchema } from "@app/ee/services/agent-vault/agent-vault-service-type-fns";
+import {
+  AGENT_VAULT_MCP_GATEWAY_TOOL_SERVICE_TYPES,
+  agentVaultMcpServerUrlSchema
+} from "@app/ee/services/agent-vault/agent-vault-service-type-fns";
 import { agentVaultAllowedToolsSchema } from "@app/ee/services/agent-vault/agent-vault-tool-name-schemas";
 import {
   acceptsNoVariableReferences,
@@ -799,6 +802,8 @@ const AgentVaultNativeTlsSchema = nativeTlsSchema();
 const nativeHasDatabase = (type: TAgentVaultNativeServiceType) =>
   type !== AgentVaultServiceType.Ssh && type !== AgentVaultServiceType.Redis;
 const nativeHasTls = (type: TAgentVaultNativeServiceType) => type !== AgentVaultServiceType.Ssh;
+const nativeServesMcpGatewayTools = (type: TAgentVaultNativeServiceType) =>
+  AGENT_VAULT_MCP_GATEWAY_TOOL_SERVICE_TYPES.includes(type);
 
 const nativePortDocs: Record<TAgentVaultNativeServiceType, string> = {
   [AgentVaultServiceType.Postgres]: AGENT_VAULT.SERVICE.postgresPort,
@@ -844,6 +849,12 @@ const hiddenNativeUpdateFields = {
   nativePort: AgentVaultNativePortSchema.nullable().optional().describe(openApiHidden()),
   database: AgentVaultNativeDatabaseSchema.nullable().optional().describe(openApiHidden()),
   tls: AgentVaultNativeTlsSchema.nullable().optional().describe(openApiHidden())
+};
+
+// Only a project's PostgreSQL and CockroachDB services take it. The other types accept it hidden so the service
+// refuses it by name; a service sent with a session never takes it, since app sessions have no inline services.
+const hiddenMcpGatewayAvailabilityField = {
+  availableThroughMcpGateways: z.boolean().optional().describe(openApiHidden())
 };
 
 // The database, TLS and native port fields a type takes on create, and the others hidden so the service refuses them.
@@ -907,7 +918,10 @@ const nativeCreateArm = <T extends TAgentVaultNativeServiceType>(type: T) =>
         ssh: type === AgentVaultServiceType.Ssh,
         docs: nativeCredentialDocs(type)
       }),
-      ...hookCreateField
+      ...hookCreateField,
+      availableThroughMcpGateways: nativeServesMcpGatewayTools(type)
+        ? z.boolean().optional().describe(AGENT_VAULT.SERVICE.availableThroughMcpGateways)
+        : hiddenMcpGatewayAvailabilityField.availableThroughMcpGateways
     })
     .describe(JSON.stringify({ title: nativeServiceTitles[type] }));
 
@@ -948,6 +962,9 @@ const nativeUpdateArm = <T extends TAgentVaultNativeServiceType>(type: T) =>
         type === AgentVaultServiceType.Clickhouse
           ? AgentVaultNativePortSchema.nullable().optional().describe(AGENT_VAULT.SERVICE.updateClickhouseNativePort)
           : hiddenNativeUpdateFields.nativePort,
+      availableThroughMcpGateways: nativeServesMcpGatewayTools(type)
+        ? z.boolean().optional().describe(AGENT_VAULT.SERVICE.updateAvailableThroughMcpGateways)
+        : hiddenMcpGatewayAvailabilityField.availableThroughMcpGateways,
       credential: nativeCredentialUpdateSchema({
         ssh: type === AgentVaultServiceType.Ssh,
         docs: nativeCredentialDocs(type)
@@ -975,7 +992,8 @@ export const AgentVaultCreateServiceBodySchema = z.discriminatedUnion("type", [
       serverUrl: AgentVaultServerUrlSchema.optional().describe(openApiHidden()),
       transport: AgentVaultMcpTransportSchema.optional().describe(openApiHidden()),
       allowedTools: AgentVaultAllowedToolsSchema.optional().describe(openApiHidden()),
-      ...hiddenNativeCreateFields
+      ...hiddenNativeCreateFields,
+      ...hiddenMcpGatewayAvailabilityField
     })
     .describe(JSON.stringify({ title: "HTTP" })),
   z
@@ -994,7 +1012,8 @@ export const AgentVaultCreateServiceBodySchema = z.discriminatedUnion("type", [
       allowedMethods: AgentVaultAllowedMethodsSchema.optional().describe(openApiHidden()),
       allowedPathPrefixes: AgentVaultAllowedPathPrefixesSchema.optional().describe(openApiHidden()),
       substitutions: AgentVaultSubstitutionsInputSchema.optional().describe(openApiHidden()),
-      ...hiddenNativeCreateFields
+      ...hiddenNativeCreateFields,
+      ...hiddenMcpGatewayAvailabilityField
     })
     .describe(JSON.stringify({ title: "MCP" })),
   nativeCreateArm(AgentVaultServiceType.Postgres),
@@ -1028,7 +1047,8 @@ export const AgentVaultUpdateServiceBodySchema = z
         serverUrl: AgentVaultServerUrlSchema.nullable().optional().describe(openApiHidden()),
         transport: AgentVaultMcpTransportSchema.nullable().optional().describe(openApiHidden()),
         allowedTools: AgentVaultAllowedToolsSchema.optional().describe(openApiHidden()),
-        ...hiddenNativeUpdateFields
+        ...hiddenNativeUpdateFields,
+        ...hiddenMcpGatewayAvailabilityField
       })
       .describe(JSON.stringify({ title: "HTTP" })),
     z
@@ -1049,7 +1069,8 @@ export const AgentVaultUpdateServiceBodySchema = z
         allowedMethods: AgentVaultAllowedMethodsSchema.optional().describe(openApiHidden()),
         allowedPathPrefixes: AgentVaultAllowedPathPrefixesSchema.optional().describe(openApiHidden()),
         substitutions: AgentVaultSubstitutionsUpdateSchema.optional().describe(openApiHidden()),
-        ...hiddenNativeUpdateFields
+        ...hiddenNativeUpdateFields,
+        ...hiddenMcpGatewayAvailabilityField
       })
       .describe(JSON.stringify({ title: "MCP" })),
     nativeUpdateArm(AgentVaultServiceType.Postgres),
@@ -1708,7 +1729,8 @@ const serviceResponseTypeExtras = <TOptional extends boolean>(optionalReferences
   },
   [AgentVaultServiceType.Postgres]: {
     credential: credentialSummarySchemas[AgentVaultServiceType.Postgres],
-    variableReferences: variableReferencesField(AgentVaultServiceType.Postgres, optionalReferences)
+    variableReferences: variableReferencesField(AgentVaultServiceType.Postgres, optionalReferences),
+    availableThroughMcpGateways: z.boolean().describe(AGENT_VAULT.SERVICE.availableThroughMcpGatewaysRead)
   },
   [AgentVaultServiceType.Mysql]: {
     credential: credentialSummarySchemas[AgentVaultServiceType.Mysql],
@@ -1724,7 +1746,8 @@ const serviceResponseTypeExtras = <TOptional extends boolean>(optionalReferences
   },
   [AgentVaultServiceType.Cockroachdb]: {
     credential: credentialSummarySchemas[AgentVaultServiceType.Cockroachdb],
-    variableReferences: variableReferencesField(AgentVaultServiceType.Cockroachdb, optionalReferences)
+    variableReferences: variableReferencesField(AgentVaultServiceType.Cockroachdb, optionalReferences),
+    availableThroughMcpGateways: z.boolean().describe(AGENT_VAULT.SERVICE.availableThroughMcpGatewaysRead)
   },
   [AgentVaultServiceType.Clickhouse]: {
     credential: credentialSummarySchemas[AgentVaultServiceType.Clickhouse],

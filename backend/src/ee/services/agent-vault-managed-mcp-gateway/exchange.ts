@@ -243,7 +243,7 @@ const hostPortOf = (url: URL) => {
   return { host, port: url.port || (url.protocol === "http:" ? "80" : "443") };
 };
 
-const toHookSession = (auth: TManagedMcpAuth) => {
+export const toHookSession = (auth: TManagedMcpAuth) => {
   const { session, sessionId } = auth.resolved;
   return {
     id: sessionId,

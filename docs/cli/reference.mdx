@@ -320,7 +320,7 @@ INFISICAL_AGENT_VAULT_PROXY_TOKEN=<proxy-token> infisical agent-vault proxy --li
 infisical agent-vault mcp-gateway [flags]
 ```
 
-Run an Agent Vault [MCP gateway](/documentation/platform/agent-vault/mcp-gateways) in the foreground. Apps that you don't run, such as Claude and ChatGPT, connect to it as an MCP server, and each member signs in to Infisical from the app. The MCP gateway attaches each MCP service's credential, so the app never holds it.
+Run an Agent Vault [MCP gateway](/documentation/platform/agent-vault/mcp-gateways) in the foreground. Apps that you don't run, such as Claude and ChatGPT, connect to it as an MCP server, and each member signs in to Infisical from the app. The MCP gateway attaches each service's credential, so the app never holds it.
 
 Start the MCP gateway with its token. Each time it starts, it loads its settings from Infisical. If it can't reach Infisical, it retries for 60 seconds, then starts from the cache in `--data-dir` if there is one, or exits.
 
@@ -4444,7 +4444,7 @@ You set the proxy's traffic policy, exceptions, and poll interval in Infisical, 
   ]}
 >
 
-Run an Agent Vault [MCP gateway](/documentation/platform/agent-vault/mcp-gateways) in the foreground. Apps that you don't run, such as Claude and ChatGPT, connect to it as an MCP server, and each member signs in to Infisical from the app. The MCP gateway attaches each MCP service's credential, so the app never holds it.
+Run an Agent Vault [MCP gateway](/documentation/platform/agent-vault/mcp-gateways) in the foreground. Apps that you don't run, such as Claude and ChatGPT, connect to it as an MCP server, and each member signs in to Infisical from the app. The MCP gateway attaches each service's credential, so the app never holds it.
 
 Start the MCP gateway with its token. Each time it starts, it loads its settings from Infisical. If it can't reach Infisical, it retries for 60 seconds, then starts from the cache in `--data-dir` if there is one, or exits.
 

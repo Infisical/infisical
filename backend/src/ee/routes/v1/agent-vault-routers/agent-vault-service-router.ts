@@ -229,6 +229,8 @@ export const registerAgentVaultServiceRouter = async (server: FastifyZodProvider
             description: service.description,
             serviceType: service.type,
             ...serviceTypeFields,
+            availableThroughMcpGateways:
+              "availableThroughMcpGateways" in service ? service.availableThroughMcpGateways : undefined,
             credentialType: service.credential.type,
             headerName:
               service.credential.type === AgentVaultCredentialType.Bearer ? service.credential.headerName : undefined,
@@ -325,6 +327,7 @@ export const registerAgentVaultServiceRouter = async (server: FastifyZodProvider
             tlsEnabled: update.tlsEnabled,
             tlsVerify: update.tlsVerify,
             tlsCaChanged: update.tlsCaChanged,
+            availableThroughMcpGateways: update.availableThroughMcpGateways,
             // Derived from the server URL for an MCP service, so it is reported whenever that changed.
             hostPattern: update.hostPattern ?? (update.serverUrl ? serviceTypeFields.hostPattern : undefined),
             credentialType: req.body.credential?.type,

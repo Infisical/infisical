@@ -563,3 +563,59 @@ describe("mcpHookRefusalReply", () => {
     });
   });
 });
+
+describe("a database connection", () => {
+  const connectionRequest = () => {
+    const { upstream, ...rest } = request();
+    expect(upstream).toBeDefined();
+    return {
+      ...rest,
+      service: { ...rest.service, name: "orders", type: "postgres" },
+      connection: { host: "db.example.com", port: 5432, database: "app" }
+    };
+  };
+
+  it("is asked about with the CLI's connection payload, whatever the hook's narrowing", async () => {
+    const decision = await ask(hook({ tools: ["create_issue"], methods: ["GET"] }), connectionRequest() as never);
+    expect(decision.allowed).toBe(true);
+    const sent = JSON.parse(onlyHit().body.toString()) as Record<string, unknown>;
+    expect(Object.keys(sent)).toEqual([
+      "version",
+      "deliveryId",
+      "proxy",
+      "hook",
+      "session",
+      "service",
+      "request",
+      "mcp",
+      "connection"
+    ]);
+    expect(sent.service).toEqual({
+      id: "svc-1",
+      name: "orders",
+      type: "postgres",
+      accessBundle: { id: "b-1", name: "support" }
+    });
+    expect(sent.request).toBeNull();
+    expect(sent.mcp).toBeNull();
+    expect(sent.connection).toEqual({ host: "db.example.com", port: "5432", database: "app" });
+  });
+
+  it("is refused with the connection texts, a deny's own message cut to 1 KiB", async () => {
+    answer = answerWith(JSON.stringify({ decision: "deny" }));
+    const denied = await ask(hook(), connectionRequest() as never);
+    expect(!denied.allowed && denied.refusal.message).toBe("Your organization's hook refused this connection.");
+
+    answer = answerWith(JSON.stringify({ decision: "deny", message: "x".repeat(1500) }));
+    const long = await ask(hook(), connectionRequest() as never);
+    expect(!long.allowed && long.refusal.message).toBe("x".repeat(1024));
+
+    answer = answerWith("not json");
+    const failed = await ask(hook(), connectionRequest() as never);
+    expect(!failed.allowed && failed.refusal).toEqual({
+      code: "hook-failed",
+      message: "The hook server for this service didn't give a usable answer, so the connection was not opened.",
+      decision: "error"
+    });
+  });
+});

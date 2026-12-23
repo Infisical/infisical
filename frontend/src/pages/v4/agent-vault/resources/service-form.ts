@@ -80,6 +80,7 @@ export const BLANK_SERVICE_FORM: TServiceForm = {
   tlsEnabled: true,
   tlsVerify: true,
   tlsCa: "",
+  availableThroughMcpGateways: true,
   sshPrivateKey: "",
   sshCertificate: "",
   sshCertificateRemoved: false,
@@ -168,6 +169,10 @@ export const formFromService = (service: TAgentVaultService): TServiceForm => {
       tlsEnabled: tlsService?.tls.enabled ?? true,
       tlsVerify: tlsService?.tls.verify ?? true,
       tlsCa: tlsService?.tls.ca ?? "",
+      // On unless the service says otherwise, which only a PostgreSQL or CockroachDB service does.
+      availableThroughMcpGateways:
+        !("availableThroughMcpGateways" in service) ||
+        service.availableThroughMcpGateways !== false,
       credentialType: credential.type,
       username:
         credential.type === AgentVaultCredentialType.Basic

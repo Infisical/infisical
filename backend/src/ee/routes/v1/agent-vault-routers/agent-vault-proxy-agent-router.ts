@@ -314,6 +314,9 @@ export const registerAgentVaultProxyAgentRouter = async (server: FastifyZodProvi
                 .object({ serverUrl: z.string(), transport: z.nativeEnum(AgentVaultMcpTransport) })
                 .nullable()
                 .optional(),
+              // The admin's description of a PostgreSQL or CockroachDB service, which an MCP gateway uses for the
+              // service's query tool. Absent for every other type.
+              description: z.string().nullable().optional(),
               // Asked before the requests its narrowing picks, or every request without one: each HTTP or MCP request,
               // or each database or SSH connection. Proxies from before narrowing read only url and secret and ask about
               // every request of the service, which checks more, never less.

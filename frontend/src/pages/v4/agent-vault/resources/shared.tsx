@@ -194,7 +194,7 @@ export const AppAvailabilityBadge = ({ service }: { service: TAgentVaultService 
   const reason = mcpAppUnavailableReason(service);
   if (!reason) return null;
   return (
-    <Badge tone="soft" reason={`${reason} Apps connected through an MCP gateway can't use it yet.`}>
+    <Badge tone="soft" reason={reason}>
       Not available to apps
     </Badge>
   );

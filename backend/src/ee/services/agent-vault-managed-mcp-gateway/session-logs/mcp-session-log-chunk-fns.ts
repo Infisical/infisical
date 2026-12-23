@@ -17,6 +17,9 @@ export type TManagedSessionLogRow = {
   accessBundle: string | null;
   serviceType: string | null;
   mcp?: { calls: { method: string; tool?: string }[]; parsed: boolean; truncated?: boolean };
+  // One database statement (native_logger.go `nativeDetail`): what was run, a short summary of what came back, or why
+  // the gateway refused it. Never row data.
+  native?: { statement?: string; result?: string; note?: string; truncated?: boolean };
   hook?: { decision: string; reason?: string; cause?: string; durationMs: number; deliveryId?: string };
   withheld?: boolean;
   via?: string;
@@ -45,6 +48,14 @@ export const serializeManagedSessionLogRow = (proxyId: string, row: TManagedSess
     accessBundle: row.accessBundle,
     serviceType: row.serviceType,
     mcp: row.mcp,
+    native: row.native
+      ? {
+          statement: row.native.statement || undefined,
+          result: row.native.result || undefined,
+          note: row.native.note || undefined,
+          truncated: row.native.truncated || undefined
+        }
+      : undefined,
     hook: row.hook,
     withheld: row.withheld || undefined,
     via: row.via || undefined,

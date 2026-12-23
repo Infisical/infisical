@@ -637,8 +637,9 @@ gateway). Read any gateway's URL through `getMcpGatewayResource`, never `publicU
   (`isEndedOauthSession`, inside `isOrphanedSession`). Every write guard, status filter and the late-chunk window use
   it; a new write to sessions needs the same guard. Core deleting the sign-in (password change, sign out everywhere, a
   refused refresh) ends the session with no Agent Vault audit event.
-- **Reach is `serviceScope`, never the absence of rows**: `all` is every MCP service the owner reaches, read live by
-  `findOwnerMcpServices` (one row per service; empty reach is `[]`), pass-through services included. `selected` is
+- **Reach is `serviceScope`, never the absence of rows**: `all` is every service the owner reaches that an MCP gateway
+  serves (MCP services, and PostgreSQL and CockroachDB services with `availableThroughMcpGateways` on), read live by
+  `findOwnerServices` (one row per service; empty reach is `[]`), pass-through services included. `selected` is
   reserved for a service picker; until resolve reads its list, `$findSessionServices` gives any reach but `all` no
   services, so it never fails open.
 - **Resolve, credential-refresh and missing-scopes** take exactly one selector: `x-infisical-agent-session` or
@@ -750,7 +751,9 @@ changes no stored value; a value in any other shape is ignored, never guessed at
 - **I9 Nothing unmasked reaches the app, and managed never masks less nor allows more than the CLI.** It may refuse more.
 - **I10 Nothing reaches Infisical's own infrastructure.** Every outbound call (MCP servers, hooks) goes through
   `openSafeHttpsStream` (pinned DNS, private-range check, https only, no redirects, no `HTTPS_PROXY`), OAuth refresh
-  through `safeRequest`. Private addresses only under `ALLOW_INTERNAL_IP_CONNECTIONS`.
+  through `safeRequest`. A database connection checks its host once with `validateAndPinUrl` (the org's resolver,
+  `reservedIpsMaxAgeMs`) and pg connects to the checked address, never the name (`checkPostgresHost`). Private
+  addresses only under `ALLOW_INTERNAL_IP_CONNECTIONS`.
 - **I11 No state a later request needs lives only in one pod's memory.** The load balancer sends each request to any of
   40 to 150 pods, so a per-pod cache rarely hits and per-pod state splits a session's view. The auth cache, revoked
   markers, call slots, rate windows, masking budget, version memo, usage counters and session log buffer are in Redis;
@@ -827,6 +830,26 @@ changes no stored value; a value in any other shape is ignored, never guessed at
   at once at 1,000 rows or 1 MiB, well under its 4 MiB cap, and the per-sign-in call slots and rate windows bound how
   fast it writes. The byte counters expire an hour after creation and clamp at 0, so a counter that drifted high can't
   stop logging for long. Never await a log write on the request path.
+- **PostgreSQL and CockroachDB services are one generated `<service>__query` tool** (`executors/postgres/`), run by the
+  gateway itself: `tools/list` builds it from the service with no connection, and `tools/call` routes it after the
+  shared checks (`allowedTools` is MCP only). Any code that reads `svc.mcp` or `serverUrl` branches on the type first,
+  and a refused database call is logged as a database row (`recordInbound`). The rules that keep one tenant's
+  database from hurting a pod: every query has its own connection behind a `BudgetedSocket` (`dbSocketBudgetBytes`)
+  and a `GuardedPostgresClient`, which closes the connection instead of throwing on a message pg can't place (an
+  uncaught exception otherwise); COPY closes the connection; one `AbortSignal` deadline (`dbCallTimeoutMs`) covers
+  host check, hook, connect, statement and close, sends Postgres a cancel request and settles the call whatever pg
+  is still waiting on, since a pg-cursor promise can stay pending forever once its socket is gone. Report rows only
+  after `closeConfirmed()` resolves with no error stored: pg-cursor drops an error that arrives after its Sync (a
+  commit refused by a serialization failure or a deferred constraint), so `GuardedCursor.handleError` keeps it and
+  the call reports it as the SQL error, never as rows. Any cut before ReadyForQuery says the outcome is unknown, and
+  the row cap closes the portal, never cancels (a cancel rolls back an `UPDATE ... RETURNING`). `readCursorRows`
+  sizes each batch from the socket budget left and the widest row so far, so wide rows end as truncated rather
+  than cut; keep it off a fixed batch size. A resumed portal's tag counts only its last batch, so `rowCount` for a
+  statement that returns rows is the rows it sent. Never send `statement_timeout`, `lock_timeout` or other timeout
+  startup parameters (`getStartupConf` is fixed): PgBouncer refuses any it doesn't track. Pass pg every field and the
+  password as a function, so it never reads the pod's `PG*` environment or `~/.pgpass`. The hook is asked once per
+  query with the CLI's `connection` payload, before connecting, and fails closed. A query that logged in is billed
+  once.
 - **The CLI's cases are the tests.** `masking/mcp-masker.test.ts` ports `mask_test.go` and `hooks/mcp-hook.test.ts` the
   cases of `hook_test.go` (CLI repo, `packages/agentvault/` on origin/main). When the CLI changes either, port its new
   cases, keeping the bar at "never masks less, never allows more".

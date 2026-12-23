@@ -407,6 +407,7 @@ const seedServices: TAgentVaultService[] = [
     port: 5432,
     database: "orders",
     tls: { enabled: true, verify: true, ca: null },
+    availableThroughMcpGateways: true,
     credential: {
       type: AgentVaultCredentialType.Basic,
       memberProvidedFields: []
@@ -1632,7 +1633,10 @@ const createdService = (
     port: dto.port ?? AGENT_VAULT_NATIVE_DEFAULT_PORTS[dto.type],
     database: dto.database,
     tls,
-    credential
+    credential,
+    ...(dto.type === AgentVaultServiceType.Mysql
+      ? {}
+      : { availableThroughMcpGateways: dto.availableThroughMcpGateways ?? true })
   };
 };
 

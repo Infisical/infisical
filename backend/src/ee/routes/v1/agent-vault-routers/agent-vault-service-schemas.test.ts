@@ -8,13 +8,20 @@ import {
   AgentVaultMcpTransport,
   AgentVaultServiceType
 } from "@app/ee/services/agent-vault/agent-vault-enums";
-import { toServiceTypeFields } from "@app/ee/services/agent-vault/agent-vault-service-type-fns";
+import {
+  assertMcpGatewayAvailabilitySupported,
+  getAgentVaultServiceType,
+  toServiceTypeFields
+} from "@app/ee/services/agent-vault/agent-vault-service-type-fns";
+import { BadRequestError } from "@app/lib/errors";
+import { openApiHidden } from "@app/server/lib/schemas";
 
 import {
   AGENT_VAULT_SERVICE_DESCRIPTION_MESSAGE,
   AgentVaultCreateServiceBodySchema,
   AgentVaultInlineServiceSchema,
   AgentVaultProjectServiceSchema as AgentVaultServiceSchema,
+  AgentVaultSessionServicesInputSchema,
   AgentVaultUpdateServiceBodySchema
 } from "./agent-vault-schemas";
 
@@ -241,7 +248,7 @@ const STORED_TYPES = [
     allowedPathPrefixes: null,
     credential: BASIC,
     fields: ["host", "port", "database", "tls"],
-    bundleFields: [],
+    bundleFields: ["availableThroughMcpGateways"],
     inlineFields: []
   },
   {
@@ -285,7 +292,7 @@ const STORED_TYPES = [
     allowedPathPrefixes: null,
     credential: BASIC,
     fields: ["host", "port", "database", "tls"],
-    bundleFields: [],
+    bundleFields: ["availableThroughMcpGateways"],
     inlineFields: []
   },
   {
@@ -312,6 +319,8 @@ const bundleService = (extra: Record<string, unknown>) => ({
   customHeaders: [],
   substitutions: [],
   variableReferences: [],
+  // Only a PostgreSQL or CockroachDB service's response keeps it.
+  availableThroughMcpGateways: true,
   createdAt: new Date(),
   updatedAt: new Date(),
   ...extra
@@ -355,6 +364,7 @@ describe("service responses", () => {
           projectId: "project-1",
           sessionId: "session-1",
           position: 0,
+          availableThroughMcpGateways: true,
           allowedTools: null,
           memberProvidedFields: null,
           secretsDeletedAt: null,
@@ -462,6 +472,7 @@ describe("service responses", () => {
         projectId: "project-1",
         sessionId: "session-1",
         position: 0,
+        availableThroughMcpGateways: true,
         allowedTools: null,
         memberProvidedFields: null,
         secretsDeletedAt: null,
@@ -804,5 +815,97 @@ describe("an OAuth credential the service signs in with itself", () => {
     expect(parsed).toMatchObject({
       credential: { status: "not-connected", settings: { serverUrl: "https://accounts.example.com" } }
     });
+  });
+});
+
+describe("a service's availability through MCP gateways", () => {
+  const cockroach = (extra: Record<string, unknown> = {}) => postgres({ type: "cockroachdb", ...extra });
+  const otherTypes = [
+    httpService(),
+    mcpService(),
+    postgres({ type: "mysql" }),
+    postgres({ type: "clickhouse", port: 8123 }),
+    { type: "redis", name: "cache", host: "cache.internal", credential: { type: "basic", username: "default" } },
+    { type: "ssh", name: "bastion", host: "bastion.internal", credential: { type: "basic", username: "agent" } }
+  ];
+  const fieldDocs = (schema: z.ZodTypeAny, type: string, field: string) => {
+    const options = (schema instanceof z.ZodEffects ? schema.innerType() : schema) as z.ZodDiscriminatedUnion<
+      "type",
+      z.ZodDiscriminatedUnionOption<"type">[]
+    >;
+    return (options.optionsMap.get(type)?.shape as z.ZodRawShape | undefined)?.[field]?.description;
+  };
+
+  test.each([postgres, cockroach])(
+    "is taken on create and update by a %# database, and left out by default",
+    (make) => {
+      const { type } = make();
+      expect(AgentVaultCreateServiceBodySchema.parse(make())).not.toHaveProperty("availableThroughMcpGateways");
+      expect(AgentVaultCreateServiceBodySchema.parse(make({ availableThroughMcpGateways: false }))).toHaveProperty(
+        "availableThroughMcpGateways",
+        false
+      );
+      expect(AgentVaultUpdateServiceBodySchema.parse({ type, availableThroughMcpGateways: false })).toHaveProperty(
+        "availableThroughMcpGateways",
+        false
+      );
+      expect(fieldDocs(AgentVaultCreateServiceBodySchema, type, "availableThroughMcpGateways")).not.toBe(
+        openApiHidden()
+      );
+      expect(fieldDocs(AgentVaultUpdateServiceBodySchema, type, "availableThroughMcpGateways")).not.toBe(
+        openApiHidden()
+      );
+    }
+  );
+
+  test.each(otherTypes)("is accepted hidden from a $type service so the service refuses it by name", (body) => {
+    expect(AgentVaultCreateServiceBodySchema.parse({ ...body, availableThroughMcpGateways: false })).toHaveProperty(
+      "availableThroughMcpGateways",
+      false
+    );
+    expect(
+      AgentVaultUpdateServiceBodySchema.parse({ type: body.type, availableThroughMcpGateways: true })
+    ).toHaveProperty("availableThroughMcpGateways", true);
+    expect(fieldDocs(AgentVaultCreateServiceBodySchema, body.type, "availableThroughMcpGateways")).toBe(
+      openApiHidden()
+    );
+    expect(fieldDocs(AgentVaultUpdateServiceBodySchema, body.type, "availableThroughMcpGateways")).toBe(
+      openApiHidden()
+    );
+  });
+
+  test.each(otherTypes.map((body) => body.type))("is refused by name on a %s service", (type) => {
+    const definition = getAgentVaultServiceType(type);
+    expect(() => assertMcpGatewayAvailabilitySupported(definition, false)).toThrow(BadRequestError);
+    expect(() => assertMcpGatewayAvailabilitySupported(definition, true)).toThrow(
+      "doesn't take 'availableThroughMcpGateways'. It applies only to PostgreSQL and CockroachDB services"
+    );
+    expect(() => assertMcpGatewayAvailabilitySupported(definition, undefined)).not.toThrow();
+  });
+
+  test.each([AgentVaultServiceType.Postgres, AgentVaultServiceType.Cockroachdb])(
+    "is not refused on a %s service",
+    (type) => {
+      expect(() => assertMcpGatewayAvailabilitySupported(getAgentVaultServiceType(type), false)).not.toThrow();
+    }
+  );
+
+  test("a service sent with a session never takes it", () => {
+    const [inline] = AgentVaultSessionServicesInputSchema.parse([postgres({ availableThroughMcpGateways: false })]);
+    expect(inline).not.toHaveProperty("availableThroughMcpGateways");
+  });
+
+  test("a read returns it for a PostgreSQL or CockroachDB service only", () => {
+    const read = (type: AgentVaultServiceType) =>
+      AgentVaultServiceSchema.parse(
+        bundleService({
+          ...toServiceTypeFields(STORED_TYPES.find((stored) => stored.type === type)!),
+          credential: { type: AgentVaultCredentialType.Basic, memberProvidedFields: [] },
+          availableThroughMcpGateways: false
+        })
+      );
+    expect(read(AgentVaultServiceType.Postgres)).toHaveProperty("availableThroughMcpGateways", false);
+    expect(read(AgentVaultServiceType.Cockroachdb)).toHaveProperty("availableThroughMcpGateways", false);
+    expect(read(AgentVaultServiceType.Mysql)).not.toHaveProperty("availableThroughMcpGateways");
   });
 });

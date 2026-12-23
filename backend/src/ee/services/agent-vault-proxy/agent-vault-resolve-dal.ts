@@ -13,6 +13,7 @@ import {
   TAgentVaultHostPattern
 } from "../agent-vault/agent-vault-host-pattern-fns";
 import type { TAgentVaultServiceReach } from "../agent-vault/agent-vault-permission";
+import { AGENT_VAULT_MCP_GATEWAY_TOOL_SERVICE_TYPES } from "../agent-vault/agent-vault-service-type-fns";
 
 export type TAgentVaultResolveDALFactory = ReturnType<typeof agentVaultResolveDALFactory>;
 
@@ -481,14 +482,28 @@ export const agentVaultResolveDALFactory = (db: TDbClient) => {
     }
   };
 
+  // What an MCP gateway can serve to an app: every MCP service, and a PostgreSQL or CockroachDB service only while it is
+  // available through MCP gateways. Both queries below apply it, so a service granted directly can't skip the setting.
+  const whereServedThroughMcpGateways = (query: Knex.QueryBuilder) =>
+    query.where(function servedThroughMcpGateways(this: Knex.QueryBuilder) {
+      void this.where(`${TableName.AgentVaultService}.type`, AgentVaultServiceType.Mcp).orWhere(
+        function availableDatabase(this: Knex.QueryBuilder) {
+          void this.whereIn(`${TableName.AgentVaultService}.type`, AGENT_VAULT_MCP_GATEWAY_TOOL_SERVICE_TYPES).where(
+            `${TableName.AgentVaultService}.availableThroughMcpGateways`,
+            true
+          );
+        }
+      );
+    });
+
   /**
-   * What an MCP session with serviceScope 'all' reaches, read live: every MCP service of the project for an owner who
-   * reaches every bundle (accessBundleIds null), with no bundle named, otherwise the MCP services in the bundles they
-   * reach and the ones granted to them directly. One row per service, credited to its first reached bundle by name so
-   * the same service always reports the same bundle; a service reached only by a direct grant names no bundle. Empty
-   * reach is nothing, never everything.
+   * What an MCP session with serviceScope 'all' reaches, read live: every service an MCP gateway can serve
+   * (`whereServedThroughMcpGateways`) of the project for an owner who reaches every bundle (accessBundleIds null), with
+   * no bundle named, otherwise those in the bundles they reach and the ones granted to them directly. One row per
+   * service, credited to its first reached bundle by name so the same service always reports the same bundle; a service
+   * reached only by a direct grant names no bundle. Empty reach is nothing, never everything.
    */
-  const findOwnerMcpServices = async (
+  const findOwnerServices = async (
     {
       projectId,
       accessBundleIds,
@@ -501,10 +516,9 @@ export const agentVaultResolveDALFactory = (db: TDbClient) => {
     if (accessBundleIds?.length === 0 && !grantedServiceIds?.length) return [];
     try {
       const conn = tx || (onPrimary ? db : db.replicaNode());
-      const query = conn(TableName.AgentVaultService)
-        .where(`${TableName.AgentVaultService}.projectId`, projectId)
-        .where(`${TableName.AgentVaultService}.type`, AgentVaultServiceType.Mcp)
-        .whereNull(`${TableName.AgentVaultService}.sessionId`);
+      const query = whereServedThroughMcpGateways(
+        conn(TableName.AgentVaultService).where(`${TableName.AgentVaultService}.projectId`, projectId)
+      ).whereNull(`${TableName.AgentVaultService}.sessionId`);
       if (serviceId) void query.where(`${TableName.AgentVaultService}.id`, serviceId);
       const serviceColumns = SERVICE_COLUMNS.map((column) => db.ref(column).withSchema(TableName.AgentVaultService));
 
@@ -549,9 +563,9 @@ export const agentVaultResolveDALFactory = (db: TDbClient) => {
         ? (grantedServiceIds ?? []).filter((id) => !throughBundleIds.has(id) && (!serviceId || id === serviceId))
         : [];
       const grantedOnly = grantedOnlyIds.length
-        ? ((await conn(TableName.AgentVaultService)
-            .where(`${TableName.AgentVaultService}.projectId`, projectId)
-            .where(`${TableName.AgentVaultService}.type`, AgentVaultServiceType.Mcp)
+        ? ((await whereServedThroughMcpGateways(
+            conn(TableName.AgentVaultService).where(`${TableName.AgentVaultService}.projectId`, projectId)
+          )
             .whereNull(`${TableName.AgentVaultService}.sessionId`)
             .whereIn(`${TableName.AgentVaultService}.id`, grantedOnlyIds)
             .select(
@@ -565,12 +579,12 @@ export const agentVaultResolveDALFactory = (db: TDbClient) => {
         .sort((a, b) => a.name.localeCompare(b.name))
         .map((row, position) => ({ ...row, accessBundleId: row.accessBundleId ?? null, position }));
     } catch (error) {
-      throw new DatabaseError({ error, name: "Find agent vault owner MCP services" });
+      throw new DatabaseError({ error, name: "Find agent vault owner services" });
     }
   };
 
   return {
-    findOwnerMcpServices,
+    findOwnerServices,
     findResolvableServices,
     findServiceOverrides,
     findSessionSkills,

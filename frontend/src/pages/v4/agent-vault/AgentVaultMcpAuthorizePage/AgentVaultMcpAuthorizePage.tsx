@@ -23,7 +23,10 @@ import { isAxiosError } from "axios";
 import { addSeconds, formatISO } from "date-fns";
 
 import { MCP_APP_UNAVAILABLE_REASONS } from "@app/components/agent-vault/mcpAppAvailability";
-import { hostOf } from "@app/components/agent-vault/service-sheet/serviceSchema";
+import {
+  hostOf,
+  SERVICE_TYPE_LABELS
+} from "@app/components/agent-vault/service-sheet/serviceSchema";
 import { SessionStorageKeys } from "@app/const";
 import { isSelfReportedMcpApp, mcpAppLabel } from "@app/helpers/agentVaultMcpApps";
 import {
@@ -169,13 +172,20 @@ const ServiceRow = ({
       </StatusText>
     );
   }
+  // A database names the server and database the app's queries run against. An MCP row shows only its name.
+  const databaseTarget = service.host ? (
+    <Inline gap={6} wrap={false}>
+      <Meta mono={false}>{SERVICE_TYPE_LABELS[service.type]}</Meta>
+      <Meta>{service.database ? `${service.host}/${service.database}` : service.host}</Meta>
+    </Inline>
+  ) : undefined;
   return (
     <ListRow
       value={service.id}
       label={service.name}
       media={<ServiceIcon hostPattern={service.hostPattern} serviceType={service.type} />}
       title={isUnavailable ? <Meta mono={false}>{service.name}</Meta> : service.name}
-      description={problem ? <StatusText tone="bad">{problem}</StatusText> : undefined}
+      description={problem ? <StatusText tone="bad">{problem}</StatusText> : databaseTarget}
       meta={meta}
       actions={actions}
     />
@@ -483,8 +493,8 @@ const McpAuthorize = () => {
               </List>
             ) : (
               <Text muted>
-                No MCP services yet. Once your access bundles include one, {appName} can use it
-                without connecting again.
+                No services yet. Services you get access to later work here without connecting
+                again.
               </Text>
             )}
             {servicesNeedingSetup.length > 0 && (
@@ -496,8 +506,7 @@ const McpAuthorize = () => {
             )}
             {services.length > 0 && (
               <Meta mono={false}>
-                Includes MCP services you get access to later. You can disconnect it in Connected
-                apps.
+                Includes services you get access to later. You can disconnect it in Connected apps.
               </Meta>
             )}
           </Stack>

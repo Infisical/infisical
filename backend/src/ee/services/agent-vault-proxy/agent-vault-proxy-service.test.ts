@@ -183,7 +183,7 @@ const setup = (
     oauthVariables.filter((variable) => variableIds.includes(variable.id))
   );
   const findResolvableServices = vi.fn(async () => rows);
-  const findOwnerMcpServices = vi.fn(async () => rows);
+  const findOwnerServices = vi.fn(async () => rows);
   const findReachableBundles = vi.fn(async () => [{ id: "bundle-1", name: "bundle" }]);
   const findHooks = vi.fn(async ({ hookIds, onPrimary }: { hookIds: string[]; onPrimary?: boolean }) =>
     hooksOnlyOnPrimary && !onPrimary ? [] : hooks.filter((hook) => hookIds.includes(hook.id))
@@ -223,7 +223,7 @@ const setup = (
     } as never,
     agentVaultResolveDAL: {
       findResolvableServices,
-      findOwnerMcpServices,
+      findOwnerServices,
       findSessionSkills: async () => [],
       findReachableBundles,
       findHooks,
@@ -301,7 +301,7 @@ const setup = (
   return {
     service,
     markSessionUsed,
-    findOwnerMcpServices,
+    findOwnerServices,
     findSessionOnPrimary,
     recordHeartbeat,
     refreshServiceToken,
@@ -790,7 +790,7 @@ describe("resolve for a session on a user's behalf", () => {
       } as never,
       agentVaultResolveDAL: {
         findResolvableServices,
-        findOwnerMcpServices: async () => [],
+        findOwnerServices: async () => [],
         findSessionSkills: async () => [],
         findReachableBundles: async () => [],
         findHooks: async () => [],
@@ -1030,6 +1030,7 @@ describe("resolve with inline services", () => {
     projectId: PROJECT_ID,
     sessionId: "session-1",
     position: 0,
+    availableThroughMcpGateways: true,
     name: "inline-api",
     description: null,
     type: AgentVaultServiceType.Http,
@@ -1564,6 +1565,7 @@ describe("OAuth variables on resolve", () => {
     projectId: PROJECT_ID,
     sessionId: "session-1",
     position: 0,
+    availableThroughMcpGateways: true,
     name: "inline-gdrive",
     description: null,
     type: AgentVaultServiceType.Http,
@@ -1855,7 +1857,7 @@ describe("resolve at an MCP gateway", () => {
 
   test("checks the token against this MCP gateway's URL and org, and answers with the owner's MCP services", async () => {
     const verifyResourceAccessToken = signedIn();
-    const { service, findOwnerMcpServices, findResolvableServices } = setup(async () => refreshed, undefined, [], {
+    const { service, findOwnerServices, findResolvableServices } = setup(async () => refreshed, undefined, [], {
       proxy: mcpProxy(),
       session: mcpSession,
       verifyResourceAccessToken
@@ -1868,7 +1870,7 @@ describe("resolve at an MCP gateway", () => {
       orgId: "org-1",
       resourceUrl: `${PUBLIC_URL}/mcp`
     });
-    expect(findOwnerMcpServices).toHaveBeenCalled();
+    expect(findOwnerServices).toHaveBeenCalled();
     expect(findResolvableServices).not.toHaveBeenCalled();
     expect(result.expiresAt).toEqual(TOKEN_EXPIRES_AT);
     expect(result.session.source).toBe("app");
@@ -1877,14 +1879,14 @@ describe("resolve at an MCP gateway", () => {
   });
 
   test("a session whose reach isn't 'all' reaches no services", async () => {
-    const { service, findOwnerMcpServices } = setup(async () => refreshed, undefined, [], {
+    const { service, findOwnerServices } = setup(async () => refreshed, undefined, [], {
       proxy: mcpProxy(),
       session: { ...mcpSession, serviceScope: "selected" },
       verifyResourceAccessToken: signedIn()
     });
     const result = await resolveWithToken(service);
 
-    expect(findOwnerMcpServices).not.toHaveBeenCalled();
+    expect(findOwnerServices).not.toHaveBeenCalled();
     expect(result.services).toEqual([]);
   });
 
@@ -1983,12 +1985,12 @@ describe("resolve at an MCP gateway", () => {
   });
 
   test("a token core refuses stays a plain 401 and checks nothing else", async () => {
-    const { service, findOwnerMcpServices } = setup(async () => refreshed, undefined, [], {
+    const { service, findOwnerServices } = setup(async () => refreshed, undefined, [], {
       proxy: mcpProxy(),
       session: mcpSession
     });
     await expect(resolveWithToken(service)).rejects.toMatchObject({ name: "UnauthorizedError" });
-    expect(findOwnerMcpServices).not.toHaveBeenCalled();
+    expect(findOwnerServices).not.toHaveBeenCalled();
   });
 
   test("marks the app's sign-in used, with what the token check read", async () => {
@@ -2006,7 +2008,7 @@ describe("resolve at an MCP gateway", () => {
     { scope: "organization", name: "OrganizationBlocked" }
   ])("refuses a blocked $scope's token with the API's $name refusal, before reading the session", async (block) => {
     const findBlock = vi.fn(() => ({ scope: block.scope, message: "This account is blocked." }));
-    const { service, findOwnerMcpServices } = setup(async () => refreshed, undefined, [], {
+    const { service, findOwnerServices } = setup(async () => refreshed, undefined, [], {
       proxy: mcpProxy(),
       session: mcpSession,
       verifyResourceAccessToken: signedIn(),
@@ -2021,11 +2023,11 @@ describe("resolve at an MCP gateway", () => {
       userId: "user-1",
       email: "user-1@acme.com"
     });
-    expect(findOwnerMcpServices).not.toHaveBeenCalled();
+    expect(findOwnerServices).not.toHaveBeenCalled();
   });
 
   test("an app session reaches the MCP services granted to its owner directly, as well as through bundles", async () => {
-    const { service, findOwnerMcpServices } = setup(async () => refreshed, undefined, [], {
+    const { service, findOwnerServices } = setup(async () => refreshed, undefined, [], {
       proxy: mcpProxy(),
       session: mcpSession,
       verifyResourceAccessToken: signedIn(),
@@ -2033,7 +2035,7 @@ describe("resolve at an MCP gateway", () => {
       ownerServiceGrants: [SERVICE_ID]
     });
     await resolveWithToken(service);
-    expect(findOwnerMcpServices).toHaveBeenCalledWith(
+    expect(findOwnerServices).toHaveBeenCalledWith(
       expect.objectContaining({ accessBundleIds: [], grantedServiceIds: [SERVICE_ID] })
     );
   });
@@ -2049,7 +2051,7 @@ describe("resolve at an MCP gateway", () => {
   });
 
   test("credential refresh for an MCP session reads the service from the owner's MCP services", async () => {
-    const { service, findOwnerMcpServices, refreshServiceToken } = setup(async () => refreshed, undefined, [], {
+    const { service, findOwnerServices, refreshServiceToken } = setup(async () => refreshed, undefined, [], {
       proxy: mcpProxy(),
       session: mcpSession,
       verifyResourceAccessToken: signedIn()
@@ -2062,7 +2064,7 @@ describe("resolve at an MCP gateway", () => {
         hostPattern: "mcp.linear.app"
       })
     ).resolves.toEqual(refreshed);
-    expect(findOwnerMcpServices).toHaveBeenCalledWith(expect.objectContaining({ serviceId: SERVICE_ID }));
+    expect(findOwnerServices).toHaveBeenCalledWith(expect.objectContaining({ serviceId: SERVICE_ID }));
     expect(refreshServiceToken).toHaveBeenCalled();
   });
 

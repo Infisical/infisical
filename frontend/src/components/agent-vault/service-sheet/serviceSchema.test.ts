@@ -65,6 +65,7 @@ const mcpForm = (overrides: Partial<TServiceForm> = {}): TServiceForm => ({
   tlsEnabled: true,
   tlsVerify: true,
   tlsCa: "",
+  availableThroughMcpGateways: true,
   sshPrivateKey: "",
   sshCertificate: "",
   sshCertificateRemoved: false,

@@ -214,6 +214,12 @@ export const hasDatabase = (serviceType: AgentVaultServiceType) =>
 export const hasTls = (serviceType: AgentVaultServiceType) =>
   hasDatabase(serviceType) || serviceType === AgentVaultServiceType.Redis;
 
+// The database types apps signed in to an MCP gateway can query, each only while its switch is on. The API refuses
+// availableThroughMcpGateways on every other type.
+export const servesMcpGatewayTools = (serviceType: AgentVaultServiceType) =>
+  serviceType === AgentVaultServiceType.Postgres ||
+  serviceType === AgentVaultServiceType.Cockroachdb;
+
 // ClickHouse serves TLS on other ports than plain HTTP and TCP, so its defaults follow the TLS setting.
 const CLICKHOUSE_PORTS = {
   plain: { port: "8123", nativePort: "9000" },
@@ -522,7 +528,8 @@ export const NATIVE_SERVICE_STEP_FIELDS: Record<ServiceStep, string[]> = {
     "database",
     "tlsEnabled",
     "tlsVerify",
-    "tlsCa"
+    "tlsCa",
+    "availableThroughMcpGateways"
   ],
   [ServiceStep.Credential]: [
     "credentialType",
@@ -927,6 +934,9 @@ export const buildServiceSchema = (
       tlsEnabled: z.boolean(),
       tlsVerify: z.boolean(),
       tlsCa: z.string(),
+      // Only a PostgreSQL or CockroachDB service sends it: whether apps signed in to the project's MCP gateways can
+      // query it.
+      availableThroughMcpGateways: z.boolean(),
       sshPrivateKey: z.string(),
       sshCertificate: z.string(),
       // Set only by Remove Certificate: an emptied box keeps the stored certificate, as every other stored value does.
