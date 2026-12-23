@@ -47,23 +47,14 @@ export const validateVercelConnectionCredentials = async (config: TVercelConnect
       }
     });
   } catch (error: unknown) {
-    if (error instanceof AxiosError) {
-      if (error.response?.status === 401 || error.response?.status === 403) {
-        throw new BadRequestError({
-          message:
-            "Failed to validate the Vercel API token. Verify that the token is valid, has not expired, and has access to the projects you want to sync."
-        });
-      }
-
+    if (isAxiosError(error) && (error.response?.status === 401 || error.response?.status === 403)) {
       throw new BadRequestError({
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
-        message: `Failed to validate credentials: ${
-          error.response?.data ? JSON.stringify(error.response?.data) : error.message || "Unknown error"
-        }`
+        message:
+          "Failed to validate the Vercel API token. Verify that the token is valid, has not expired, and has access to the projects you want to sync."
       });
     }
     throw new BadRequestError({
-      message: `Unable to validate connection: ${(error as Error).message || "Verify credentials"}`
+      message: "Could not validate the Vercel API token. Try again later."
     });
   }
 

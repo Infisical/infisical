@@ -22,8 +22,20 @@ vi.mock("@app/services/app-connection/app-connection-fns", () => ({ decryptAppCo
 const findById = vi.fn<TPreSaveTransformDeps["appConnectionDAL"]["findById"]>();
 const deps: TPreSaveTransformDeps = {
   appConnectionDAL: { findById, updateById: vi.fn() },
-  kmsService: { createCipherPairWithDataKey: vi.fn() },
-  secretV2BridgeDAL: { findOne: vi.fn() }
+  kmsDataKeyService: {
+    createCipherPairWithDataKey: vi.fn(),
+    getProjectSecretManagerKmsKeyId: vi.fn(),
+    getProjectCertificateKmsKeyId: vi.fn(),
+    wrapKey: vi.fn(),
+    unwrapKey: vi.fn(),
+    updateProjectSecretManagerKmsKey: vi.fn(),
+    getProjectKeyBackup: vi.fn(),
+    loadProjectKeyBackup: vi.fn(),
+    deleteProjectKeys: vi.fn(),
+    within: vi.fn()
+  },
+  secretV2BridgeDAL: { findOne: vi.fn() },
+  oidcIssuerService: { signToken: vi.fn() }
 };
 const connection = {
   id: "connection-id",
@@ -69,15 +81,16 @@ describe("Vercel Team sync access validation", () => {
     expect(VercelSyncSchema.shape.destinationConfig.parse(destinationConfig)).toEqual(destinationConfig);
     await expect(vercelPreSaveTransformDestinationConfig(params, deps)).resolves.toBe(destinationConfig);
 
+    expect(findById).toHaveBeenCalledExactlyOnceWith(connection.id);
     expect(getMock).toHaveBeenCalledExactlyOnceWith("https://api.vercel.com/v1/env", {
       params: { teamId: destinationConfig.teamId },
       headers: { Authorization: `Bearer ${credentials.apiToken}` }
     });
-    expect(decryptAppConnectionCredentials).toHaveBeenCalledWith({
+    expect(decryptAppConnectionCredentials).toHaveBeenCalledExactlyOnceWith({
       orgId: connection.orgId,
       projectId: connection.projectId,
       encryptedCredentials: connection.encryptedCredentials,
-      kmsService: deps.kmsService
+      kmsDataKeyService: deps.kmsDataKeyService
     });
   });
 
@@ -255,6 +268,28 @@ describe("Vercel Team sync access validation", () => {
 
     await expect(vercelPreSaveTransformDestinationConfig(params, deps)).rejects.toMatchObject({ name: "NotFound" });
     expect(decryptAppConnectionCredentials).not.toHaveBeenCalled();
+    expect(getMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects a missing connection before using its credentials", async () => {
+    findById.mockResolvedValueOnce(undefined);
+
+    await expect(vercelPreSaveTransformDestinationConfig(params, deps)).rejects.toMatchObject({ name: "NotFound" });
+    expect(decryptAppConnectionCredentials).not.toHaveBeenCalled();
+    expect(getMock).not.toHaveBeenCalled();
+  });
+
+  it.each([undefined, ""])("rejects a Team sync without a team ID (%s)", async (teamId) => {
+    const result = vercelPreSaveTransformDestinationConfig(
+      { ...params, destinationConfig: { ...destinationConfig, teamId } },
+      deps
+    );
+
+    await expect(result).rejects.toMatchObject({
+      name: "BadRequest",
+      message: "A Vercel team ID is required for a Team sync."
+    });
+    expect(findById).not.toHaveBeenCalled();
     expect(getMock).not.toHaveBeenCalled();
   });
 });

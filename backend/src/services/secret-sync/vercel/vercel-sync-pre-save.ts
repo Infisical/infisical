@@ -12,7 +12,7 @@ import { VercelSyncScope } from "./vercel-sync-enums";
 
 export const vercelPreSaveTransformDestinationConfig: TPreSaveTransformDestinationConfigFn = async (
   { destinationConfig, existingDestinationConfig, connectionId, existingConnectionId },
-  { appConnectionDAL, kmsService }
+  { appConnectionDAL, kmsDataKeyService }
 ) => {
   const config = destinationConfig ?? existingDestinationConfig;
   if (config?.scope !== VercelSyncScope.Team) return destinationConfig;
@@ -37,7 +37,7 @@ export const vercelPreSaveTransformDestinationConfig: TPreSaveTransformDestinati
     orgId: connection.orgId,
     projectId: connection.projectId,
     encryptedCredentials: connection.encryptedCredentials,
-    kmsService
+    kmsDataKeyService
   });
   const { apiToken } = credentials as TVercelConnection["credentials"];
 

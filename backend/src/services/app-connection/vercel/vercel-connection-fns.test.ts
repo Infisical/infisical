@@ -1,7 +1,10 @@
 import { AxiosError, AxiosHeaders } from "axios";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ActorType, AuthMethod } from "@app/services/auth/auth-type";
+import { TActorContext } from "@app/domains/lib/actor-context";
+import { FakeActorAuditConfig } from "@app/domains/lib/actor-context/testing/fake-actor-audit-config";
+import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
+import { NotFoundError } from "@app/lib/errors";
 
 import { AppConnection } from "../app-connection-enums";
 import { VercelConnectionMethod } from "./vercel-connection-enums";
@@ -35,13 +38,24 @@ const connection: TVercelConnection = {
 };
 const project = { id: "prj_123", name: "my-project", accountId: "team_123" };
 const team = { id: "team_123", name: "My Team", slug: "my-team" };
-const actor = {
-  type: ActorType.USER,
-  id: "user-id",
-  authMethod: AuthMethod.EMAIL,
-  orgId: config.orgId,
-  rootOrgId: config.orgId,
-  parentOrgId: config.orgId
+const actor: TActorContext = {
+  principal: {
+    type: ActorType.USER,
+    id: "user-id",
+    username: "test-user",
+    email: null,
+    authMethod: AuthMethod.EMAIL,
+    isSuperAdmin: false
+  },
+  org: {
+    id: config.orgId,
+    name: "Test organization",
+    rootOrgId: config.orgId,
+    parentOrgId: config.orgId,
+    shouldUseNewPrivilegeSystem: true,
+    ssoPolicy: { authEnforced: false, googleSsoAuthEnforced: false, bypassOrgAuthEnabled: false }
+  },
+  audit: new FakeActorAuditConfig()
 };
 
 const vercelError = (status: number, code: string, message: string) =>
@@ -87,16 +101,20 @@ describe("validateVercelConnectionCredentials", () => {
     expect(getMock).toHaveBeenCalledTimes(1);
   });
 
+  const providerDetails = `Request failed for https://api.vercel.com/v10/projects with token ${config.credentials.apiToken}`;
+
   it.each([
-    [404, "unknown_error"],
-    [429, "rate_limited"],
-    [500, "internal_server_error"]
-  ])("preserves other Vercel failures (%s, %s)", async (status, code) => {
-    getMock.mockRejectedValueOnce(vercelError(status, code, "Vercel request failed"));
+    { reason: "a missing resource", error: vercelError(404, "unknown_error", providerDetails) },
+    { reason: "a rate limit", error: vercelError(429, "rate_limited", providerDetails) },
+    { reason: "a provider outage", error: vercelError(500, "internal_server_error", providerDetails) },
+    { reason: "a network failure", error: new AxiosError(providerDetails, "ECONNRESET") },
+    { reason: "an unexpected failure", error: new Error(providerDetails) }
+  ])("reports $reason without exposing a request URL or token", async ({ error }) => {
+    getMock.mockRejectedValueOnce(error);
 
     await expect(validateVercelConnectionCredentials(config)).rejects.toMatchObject({
       name: "BadRequest",
-      message: `Failed to validate credentials: ${JSON.stringify({ error: { code, message: "Vercel request failed" } })}`
+      message: "Could not validate the Vercel API token. Try again later."
     });
     expect(getMock).toHaveBeenCalledTimes(1);
   });
@@ -210,6 +228,36 @@ describe("listProjects", () => {
     expect(result[0].apps[0].id).toBe(project.id);
   });
 
+  it("follows the project cursor with the search filter and stops after a full set of results", async () => {
+    const projects = Array.from({ length: 10 }, (_, index) => ({ ...project, id: `prj_${index}` }));
+    getMock
+      .mockRejectedValueOnce(vercelError(404, "not_found", "Teams unavailable"))
+      .mockResolvedValueOnce({ data: { projects: projects.slice(0, 4), pagination: { next: 1000 } } })
+      .mockResolvedValueOnce({ data: { projects: projects.slice(4), pagination: { next: 500 } } })
+      .mockImplementation(async (url) => {
+        if (url.includes("/custom-environments")) return { data: { environments: [] } };
+        if (url.endsWith("/git-branches")) return { data: [] };
+        throw new Error(`Unexpected request: ${url}`);
+      });
+
+    const result = await listProjects(connection, "my-project");
+
+    expect(result).toEqual([
+      {
+        id: project.accountId,
+        name: project.accountId,
+        slug: project.accountId,
+        apps: projects.map(({ id, name }) => ({ id, name, envs: [], previewBranches: [] }))
+      }
+    ]);
+    expect(
+      getMock.mock.calls.filter(([url]) => url.endsWith("/v10/projects")).map(([, options]) => options?.params)
+    ).toEqual([
+      { limit: 10, search: "my-project" },
+      { limit: 10, search: "my-project", until: 1000 }
+    ]);
+  });
+
   it("rejects scoped projects without an owning account instead of guessing the team", async () => {
     getMock
       .mockRejectedValueOnce(vercelError(403, "forbidden", "Team access denied"))
@@ -244,7 +292,21 @@ describe("listProjects", () => {
 });
 
 describe("Vercel connection project discovery service", () => {
-  const service = vercelConnectionService(async () => connection);
+  const getAppConnection = vi.fn<Parameters<typeof vercelConnectionService>[0]>();
+  const service = vercelConnectionService(getAppConnection);
+
+  beforeEach(() => {
+    getAppConnection.mockReset().mockResolvedValue(connection);
+  });
+
+  it("passes the request actor to the connection lookup and stops if the connection is unavailable", async () => {
+    const error = new NotFoundError({ message: "Connection not found" });
+    getAppConnection.mockRejectedValueOnce(error);
+
+    await expect(service.listProjects(connection.id, actor)).rejects.toBe(error);
+    expect(getAppConnection).toHaveBeenCalledExactlyOnceWith(AppConnection.Vercel, connection.id, actor);
+    expect(getMock).not.toHaveBeenCalled();
+  });
 
   it("returns an empty list only when project discovery succeeds without any projects", async () => {
     getMock

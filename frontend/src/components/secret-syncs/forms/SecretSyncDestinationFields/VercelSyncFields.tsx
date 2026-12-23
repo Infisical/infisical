@@ -25,6 +25,7 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
+import { VERCEL_DISCOVERY_ERROR } from "@app/helpers/vercelSync";
 import { useDebounce } from "@app/hooks";
 import { useVercelConnectionListOrganizations } from "@app/hooks/api/appConnections/vercel";
 import { SecretSync } from "@app/hooks/api/secretSyncs";
@@ -77,12 +78,7 @@ export const VercelSyncFields = () => {
     enabled: Boolean(connectionId)
   });
 
-  const projectsError = teamsError
-    ? {
-        message:
-          "Unable to load Vercel teams and projects. Check the connection's API token or try again later."
-      }
-    : undefined;
+  const projectsError = teamsError ? { message: VERCEL_DISCOVERY_ERROR } : undefined;
 
   const allApps = useMemo(
     () =>

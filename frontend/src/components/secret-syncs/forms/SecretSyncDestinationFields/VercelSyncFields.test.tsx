@@ -45,9 +45,15 @@ beforeEach(() => {
 });
 
 describe("Vercel destination discovery errors", () => {
-  it.each([VercelSyncScope.Project, VercelSyncScope.Team])(
-    "shows a loading failure in %s scope without exposing provider details",
-    (scope) => {
+  it.each([
+    { scope: VercelSyncScope.Project, errorIds: ["secret-sync-vercel-app-error"] },
+    {
+      scope: VercelSyncScope.Team,
+      errorIds: ["secret-sync-vercel-team-id-error", "secret-sync-vercel-target-projects-error"]
+    }
+  ])(
+    "shows a loading failure on the $scope destination pickers without exposing provider details",
+    ({ scope, errorIds }) => {
       queryMock.mockReturnValue({
         data: undefined,
         isLoading: false,
@@ -59,6 +65,10 @@ describe("Vercel destination discovery errors", () => {
       expect(markup).toContain("Unable to load Vercel teams and projects.");
       expect(markup).toContain('aria-invalid="true"');
       expect(markup).not.toContain("private-token");
+      errorIds.forEach((id) => {
+        expect(markup).toContain(`aria-describedby="${id}"`);
+        expect(markup).toContain(`id="${id}">`);
+      });
     }
   );
 
