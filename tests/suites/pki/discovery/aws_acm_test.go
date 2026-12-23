@@ -17,7 +17,6 @@ import (
 	"github.com/Infisical/infisical/tests/infra/fakenet"
 	"github.com/Infisical/infisical/tests/internal/apierr"
 	"github.com/Infisical/infisical/tests/internal/spec"
-	"github.com/Infisical/infisical/tests/internal/wait"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
@@ -904,8 +903,7 @@ func TestPkiDiscoveryAwsAcm_Faults(t *testing.T) {
 		spec.Why(t, `Infisical paces ACM at its documented quotas (8 lists, 10 describes and 10 downloads
 			a second). The fake allows 2 lists and 5 describes and downloads a second, so only the
 			SDK's adaptive retry gets every call through. The fake returns at most 100 certificates
-			a page, so 105 need two listing pages and at least 21 seconds at that rate, and the
-			wait is 60 seconds.`)
+			a page, so 105 need two listing pages and at least 21 seconds at that rate.`)
 
 		// Setup
 		tn := h.NewTenant(t)
@@ -918,7 +916,7 @@ func TestPkiDiscoveryAwsAcm_Faults(t *testing.T) {
 
 		// Action
 		triggerScan(t, tn, discovery)
-		got := pki.ScanFinished(t, tn.Admin, discovery, wait.Timeout(60*time.Second))
+		got := pki.ScanFinished(t, tn.Admin, discovery)
 
 		// Assert
 		require.Equal(t, "completed", got.JSON200.Status, scanMessage(got))

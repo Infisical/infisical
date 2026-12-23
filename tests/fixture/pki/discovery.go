@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Infisical/infisical/tests/clients/api"
 	"github.com/Infisical/infisical/tests/harness"
@@ -18,8 +19,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// scanTimeout covers the wait for a worker too: a server runs three discovery scans at a
+// time, and the throttled one alone holds a worker for over 20 seconds.
+const scanTimeout = 60 * time.Second
+
 // ScanFinished waits, reading as `as`, for the discovery's latest scan to complete or fail.
-func ScanFinished(tt *testing.T, as *harness.Principal, discoveryID uuid.UUID, opts ...wait.Option) *api.GetPkiDiscoveryLatestScanResponse {
+func ScanFinished(tt *testing.T, as *harness.Principal, discoveryID uuid.UUID) *api.GetPkiDiscoveryLatestScanResponse {
 	tt.Helper()
 	return Poll(tt, "reading the latest scan", func(ctx context.Context) (*api.GetPkiDiscoveryLatestScanResponse, int, []byte, error) {
 		res, status, body, err := ReadResponse(ctx, func(ctx context.Context) (*api.GetPkiDiscoveryLatestScanResponse, error) {
@@ -34,7 +39,7 @@ func ScanFinished(tt *testing.T, as *harness.Principal, discoveryID uuid.UUID, o
 		return res, status, body, err
 	}, func(res *api.GetPkiDiscoveryLatestScanResponse) bool {
 		return res.JSON200 != nil && (res.JSON200.Status == "completed" || res.JSON200.Status == "failed")
-	}, opts...)
+	}, wait.Timeout(scanTimeout))
 }
 
 // NewACMDiscovery creates an AWS Certificate Manager discovery job, as `as`, reading the
