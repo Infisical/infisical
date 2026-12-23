@@ -121,6 +121,13 @@ const setup = (
           $in.id.map((id) => ({ id, name: `${id} name` }))
         )
     },
+    membershipService: {
+      getMembersByActors: vi.fn(async (_scope: unknown, actors: { id: string }[]) =>
+        withIds
+          .filter((m) => actors.some((actor) => actor.id === (m.actorUserId ?? m.actorGroupId)))
+          .map((m) => ({ isActive: m.isActive, viaGroupId: m.actorGroupId, roles: [{ role: m.role ?? "operator" }] }))
+      )
+    },
     membershipRoleDAL: {
       find: vi
         .fn()
@@ -608,9 +615,10 @@ describe("certRevocationApprovalResourceFactory live approver checks", () => {
         stepApprovers: namedUser
       })
     ).resolves.toBeUndefined();
-    expect(deps.membershipDAL.find).toHaveBeenLastCalledWith(
-      expect.objectContaining({ scopeProjectId: "project", scopeResourceId: applicationId }),
-      { tx: primaryDb }
+    expect(deps.membershipService.getMembersByActors).toHaveBeenLastCalledWith(
+      expect.objectContaining({ projectId: "project", resourceId: applicationId }),
+      expect.anything(),
+      { readFrom: ReadFrom.Primary }
     );
   });
 

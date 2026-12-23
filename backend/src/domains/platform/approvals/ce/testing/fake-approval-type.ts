@@ -44,6 +44,8 @@ export class FakeApprovalType implements TApprovalType {
 
   assertCanReview?: TApprovalType["assertCanReview"];
 
+  assertCanReviewWithin?: TApprovalType["assertCanReviewWithin"];
+
   allowsSlackDecisions?: TApprovalType["allowsSlackDecisions"];
 
   allowsAutoApproval?: TApprovalType["allowsAutoApproval"];

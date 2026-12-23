@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: medium
+title: Removed approvers can't decide certificate issuance and code signing requests
+description: Approving or rejecting a pending certificate issuance, renewal, or code signing request now returns a 403 when the approver has been removed from the Application or signer, or is an Auditor on the signer. They could decide requests that were already pending before.
+action: After upgrading, check pending issuance, renewal, and code signing requests. If too few of a request's approvers still have access, give them access again, or cancel the request and submit a new one.

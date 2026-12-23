@@ -1,3 +1,5 @@
+import { AccessScope, ResourceType } from "@app/db/schemas";
+import { ProjectMembershipRole, RESOURCE_SCOPE } from "@app/db/schemas/models";
 import {
   ApprovalNotificationEvent,
   isApprovalDecisionEvent,
@@ -33,6 +35,10 @@ import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 import { getApprovalRequestAuditLabel } from "../approval-request-fns";
 import { findLiveApproverEntries, PKI_APPROVER_RULES } from "../pki-approvers/application-approver-checks";
 import {
+  approverMembershipCheckFactory,
+  TApproverMembershipCheckDep
+} from "../pki-approvers/approver-membership-check";
+import {
   buildCertificateApprovalPlanGate,
   buildPkiApprovalPolicyCap
 } from "../pki-approvers/certificate-action-policy-fns";
@@ -54,7 +60,7 @@ import {
   TCertRequestRequestData
 } from "./cert-request-policy-types";
 
-type TCertRequestApprovalResourceDep = {
+type TCertRequestApprovalResourceDep = TApproverMembershipCheckDep & {
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   certificateApprovalService: TCertificateApprovalService;
   certificateRequestDAL: Pick<TCertificateRequestDALFactory, "updateById" | "findById" | "transitionFromPending">;
@@ -78,6 +84,7 @@ export const certRequestApprovalResourceFactory = ({
   certificateRequestService,
   certificateRenewalService,
   telemetryService,
+  membershipService,
   membershipDAL,
   membershipRoleDAL,
   userGroupMembershipDAL,
@@ -130,6 +137,37 @@ export const certRequestApprovalResourceFactory = ({
     }
     return { ...(stored as TCertRequestPolicyConstraints | undefined), ...(update as TCertRequestPolicyConstraints) };
   },
+
+  // Any Application role can approve issuance. A request from before Applications is judged against Certificate
+  // Manager members, and its group approvers were never checked for membership when the policy was saved.
+  ...approverMembershipCheckFactory(
+    { membershipService },
+    ({ organizationId: orgId, projectId, scopeType, scopeId }) =>
+      scopeType === ApprovalPolicyScope.PkiApplication && scopeId
+        ? {
+            scope: {
+              scope: RESOURCE_SCOPE,
+              orgId,
+              projectId,
+              resourceType: ResourceType.CertificateApplication,
+              resourceId: scopeId
+            },
+            refusals: {
+              noAccess: "You can't review this request because you're no longer a member of its Application.",
+              groupLostAccess:
+                "You can't review this request because the group that names you as an approver is no longer in its Application."
+            }
+          }
+        : {
+            scope: { scope: AccessScope.Project, orgId, projectId },
+            isApprovingRole: (role) => role !== ProjectMembershipRole.NoAccess,
+            groupsNeedNoMembership: true,
+            refusals: {
+              noAccess: "You can't review this request because you no longer have access to Certificate Manager.",
+              groupLostAccess: "You can't review this request because you're no longer one of its approvers."
+            }
+          }
+  ),
 
   // A request saves its approvers when it is raised, so someone removed from the Application since then (or, for a
   // policy without one, from Certificate Management) would still get its notices, including a failure's reason.

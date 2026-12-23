@@ -440,6 +440,24 @@ describe("MembershipService.within", () => {
     expect(closedPrivilegeGrants).toEqual([[grantId]]);
   });
 
+  test("should read actors' memberships as its transaction left them", async () => {
+    // Setup
+    const { membershipService, transactionRunner, seed, orgId, projectId } = arrange();
+    const [removed, kept] = [randomUUID(), randomUUID()];
+    const scope = { scope: AccessScope.Project, orgId, projectId } as const;
+    await seed.membership({ ...scope, actor: { userId: removed } });
+    await seed.membership({ ...scope, actor: { userId: kept } });
+
+    // Action
+    const members = await transactionRunner.run(async ({ tx }) => {
+      await membershipService.within(tx).removeMembers({ scope, actors: [Actor.user(removed)] });
+      return membershipService.within(tx).findMembersByActors(scope, [Actor.user(removed), Actor.user(kept)]);
+    });
+
+    // Assert
+    expect(members.map((member) => member.actor.id)).toEqual([kept]);
+  });
+
   test("should lock a user's project rows, their own and their groups', and say whether they still reach it", async () => {
     // Setup
     const { membershipService, transactionRunner, seed, orgId, projectId } = arrange();

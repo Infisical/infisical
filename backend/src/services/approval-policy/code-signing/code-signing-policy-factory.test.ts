@@ -154,6 +154,7 @@ describe("codeSigningApprovalResourceFactory.assertCanManagePolicy", () => {
         getProjectPermission: vi.fn().mockResolvedValue({ hasRole: () => isAdmin })
       } as never,
       licenseService: {} as never,
+      membershipService: {} as never,
       orgDAL: {} as never
     });
 
@@ -207,6 +208,7 @@ describe("codeSigningApprovalResourceFactory request rules", () => {
     codeSigningApprovalResourceFactory({
       projectPermissionService: { getProjectPermission: vi.fn().mockResolvedValue(permission) } as never,
       licenseService: {} as never,
+      membershipService: {} as never,
       orgDAL: {} as never
     });
   const policy = (constraints: { maxWindowDuration?: string | null; maxSignings?: number | null }) =>

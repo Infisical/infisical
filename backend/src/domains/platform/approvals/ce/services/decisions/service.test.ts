@@ -357,6 +357,42 @@ describe("ApprovalDecisionService review checks", () => {
   );
 
   test.each(decisions)(
+    "should refuse the %s when the approver loses access after the first check but before the lock",
+    async (_label, method) => {
+      // Setup
+      const { h, type, policy, approvers } = await setup();
+      const request = await h.seed.request(policy);
+      const checks: string[] = [];
+      type.assertCanReview = async () => {
+        checks.push("before the lock");
+      };
+      type.assertCanReviewWithin = async (_tx, { request: locked, decision, actor, stepApprovers }) => {
+        checks.push("under the lock");
+        expect([locked.id, decision, actor.id, stepApprovers]).toEqual([
+          request.id,
+          method === "approveRequest"
+            ? ApprovalRequestApprovalDecision.Approved
+            : ApprovalRequestApprovalDecision.Rejected,
+          approvers[0].id,
+          [userApprover(approvers[0].id)]
+        ]);
+        throw new PermissionDeniedError({ message: "You no longer have access" });
+      };
+
+      // Action
+      const decided = h.decisions[method](request.id, {}, approvers[0], ApprovalPolicyType.PamAccess);
+
+      // Assert
+      await expect(decided).rejects.toThrow("You no longer have access");
+      expect(checks).toEqual(["before the lock", "under the lock"]);
+      const stored = await h.stores.approvalRequestStore.findById(request.id);
+      expect([stored?.status, stored?.steps[0].approvals]).toEqual([ApprovalRequestStatus.Pending, []]);
+      expect(await grantsFor(h, request.id)).toEqual([]);
+      expect(h.events.emittedInTransaction).toEqual([]);
+    }
+  );
+
+  test.each(decisions)(
     "should refuse the %s from an approver named only on a later step while an earlier step is in progress",
     async (_label, method) => {
       // Setup

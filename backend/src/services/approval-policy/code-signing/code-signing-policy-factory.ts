@@ -1,8 +1,10 @@
-import { ProjectMembershipRole } from "@app/db/schemas/models";
+import { ResourceType } from "@app/db/schemas";
+import { ProjectMembershipRole, RESOURCE_SCOPE, ResourceMembershipRole } from "@app/db/schemas/models";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import {
   ApprovalNotificationEvent,
   isApprovalDecisionEvent,
+  ApprovalPolicyScope,
   ApprovalPolicyType,
   PolicyManagementAction,
   TApprovalType
@@ -18,6 +20,10 @@ import { ms } from "@app/lib/ms";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { isSignerRequestRevocable } from "@app/services/signer/signer-request-fns";
 
+import {
+  approverMembershipCheckFactory,
+  TApproverMembershipCheckDep
+} from "../pki-approvers/approver-membership-check";
 import { buildPkiApprovalPolicyCap } from "../pki-approvers/certificate-action-policy-fns";
 import {
   buildPkiDecisionNotification,
@@ -32,7 +38,7 @@ import {
   TCodeSigningRequestData
 } from "./code-signing-policy-types";
 
-type TCodeSigningApprovalResourceDep = {
+type TCodeSigningApprovalResourceDep = TApproverMembershipCheckDep & {
   projectPermissionService: Pick<TProjectPermissionService, "getProjectPermission">;
   licenseService: Pick<TLicenseService, "getPlan">;
   orgDAL: Pick<TOrgDALFactory, "primaryNode">;
@@ -40,6 +46,7 @@ type TCodeSigningApprovalResourceDep = {
 
 export const codeSigningApprovalResourceFactory = ({
   projectPermissionService,
+  membershipService,
   licenseService,
   orgDAL
 }: TCodeSigningApprovalResourceDep): TApprovalType => ({
@@ -154,6 +161,28 @@ export const codeSigningApprovalResourceFactory = ({
       });
     }
   },
+
+  // A signer's approvers are its members, Auditors excluded. A policy with no signer has only its saved approvers.
+  ...approverMembershipCheckFactory({ membershipService }, ({ organizationId, projectId, scopeType, scopeId }) =>
+    scopeType === ApprovalPolicyScope.Signer && scopeId
+      ? {
+          scope: {
+            scope: RESOURCE_SCOPE,
+            orgId: organizationId,
+            projectId,
+            resourceType: ResourceType.Signer,
+            resourceId: scopeId
+          },
+          isApprovingRole: (role) => role !== ResourceMembershipRole.Auditor,
+          refusals: {
+            noAccess:
+              "You can't review this request because you no longer have a role on its signer that can approve requests.",
+            groupLostAccess:
+              "You can't review this request because the group that names you as an approver no longer has a role on its signer that can approve requests."
+          }
+        }
+      : null
+  ),
 
   selfApprovalMessage: "You cannot approve your own signing request",
 

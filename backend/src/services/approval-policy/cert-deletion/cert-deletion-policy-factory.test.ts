@@ -35,6 +35,13 @@ const setup = (policies: unknown[] = [], memberships: TTestMembership[] = []) =>
             : withIds
         )
     },
+    membershipService: {
+      getMembersByActors: vi.fn(async (_scope: unknown, actors: { id: string }[]) =>
+        withIds
+          .filter((m) => actors.some((actor) => actor.id === (m.actorUserId ?? m.actorGroupId)))
+          .map((m) => ({ isActive: true, viaGroupId: m.actorGroupId, roles: [{ role: m.role ?? "operator" }] }))
+      )
+    },
     membershipRoleDAL: {
       find: vi
         .fn()

@@ -57,9 +57,9 @@ const EXPIRED = "Request has expired";
 const STEP_ADVANCED =
   "This request moved to its next approval step while you were reviewing it. Reload it and try again.";
 
-// A type's own review check (PKI's live Application roles) runs only before the lock, against the step read then.
-// If another reviewer advanced the request meanwhile, that check never saw the locked step, so refuse rather than
-// decide a step it didn't cover.
+// A type's assertCanReview runs only before the lock, against the step read then, and not every type repeats its rule
+// in assertCanReviewWithin. If another reviewer advanced the request meanwhile, refuse rather than decide a step that
+// check never covered.
 const assertSameStepWhenTypeChecks = (
   type: TApprovalType | undefined,
   locked: ApprovalRequest,
@@ -193,7 +193,8 @@ export class ApprovalDecisionService implements TApprovalDecisionService {
       locked.assertDecidable(this.context.now());
       assertSameStepWhenTypeChecks(type, locked, currentStep);
 
-      const reviewOutcome = locked.approve(await this.identityWithin(tx, actor), comment, this.context.now());
+      const reviewer = await this.reviewerWithin(tx, type, locked, actor, ApprovalRequestApprovalDecision.Approved);
+      const reviewOutcome = locked.approve(reviewer, comment, this.context.now());
       if (reviewOutcome.completesRequest && grantSpec === undefined) throw new CompletedConcurrentlyError();
 
       const saved = await stores.approvalRequestStore.save(locked);
@@ -278,8 +279,16 @@ export class ApprovalDecisionService implements TApprovalDecisionService {
       if (isSelfRejection) {
         locked.rejectAsRequester(actor.id, comment, this.context.now());
       } else {
-        assertSameStepWhenTypeChecks(this.context.findType(policyType), locked, currentStep);
-        locked.reject(await this.identityWithin(tx, actor), comment, this.context.now());
+        const reviewType = this.context.findType(policyType);
+        assertSameStepWhenTypeChecks(reviewType, locked, currentStep);
+        const reviewer = await this.reviewerWithin(
+          tx,
+          reviewType,
+          locked,
+          actor,
+          ApprovalRequestApprovalDecision.Rejected
+        );
+        locked.reject(reviewer, comment, this.context.now());
       }
       const saved = await stores.approvalRequestStore.save(locked);
       await this.context.emitWithin(tx, ApprovalNotificationEvent.Rejected, [saved]);
@@ -299,11 +308,27 @@ export class ApprovalDecisionService implements TApprovalDecisionService {
     return { request: await this.decorator.decorate(rejectedRecord, actor) };
   }
 
-  // The pre-transaction check only refuses early: a concurrent approval or group removal can land before the lock,
-  // so the step is re-checked here with groups read through tx. The type's own check isn't repeated, since it would
-  // take a second connection while this transaction holds one.
-  private async identityWithin(tx: TTransaction, actor: TApprovalActor): Promise<ApproverIdentity> {
-    return ApproverIdentity.of(actor.id, await this.context.userGroupIdsWithin(tx, actor));
+  // The pre-transaction check only refuses early: a concurrent approval, removal or demotion can land before the lock,
+  // so who may decide the locked step is checked again here, reading only through tx.
+  private async reviewerWithin(
+    tx: TTransaction,
+    type: TApprovalType | undefined,
+    locked: ApprovalRequest,
+    actor: TApprovalActor,
+    decision: ApprovalRequestApprovalDecision
+  ): Promise<ApproverIdentity> {
+    const userGroupIds = await this.context.userGroupIdsWithin(tx, actor);
+    const reviewer = ApproverIdentity.of(actor.id, userGroupIds);
+    const lockedStep = locked.stepInProgress();
+    lockedStep.assertNamesApprover(reviewer);
+    await type?.assertCanReviewWithin?.(tx, {
+      request: locked.toJSON(),
+      decision,
+      actor,
+      userGroupIds,
+      stepApprovers: lockedStep.approvers
+    });
+    return reviewer;
   }
 
   private async loadForDecision(

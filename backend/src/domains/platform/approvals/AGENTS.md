@@ -43,10 +43,13 @@ An approval only prepares a grant when its pre-read predicts it completes the re
 between that read and the lock, `CompletedConcurrentlyError` makes `approveRequest` retry once. Keep the retry, or
 the approver gets an error on a request that was one approval from done.
 
-A type's `assertCanReview` runs only before the lock, on the step read then. If another reviewer advanced the
-request before the lock, approve and reject refuse instead of deciding a step that check never saw
-(`assertSameStepWhenTypeChecks`). Don't drop it: PKI's live Application role check would otherwise be skipped for
-the new step.
+A request keeps the approvers it was raised with, so removing or demoting one leaves them named on it. A type whose
+approvers can lose access refuses them in `assertCanReview` (before the lock) and again in `assertCanReviewWithin`
+(under it, on the locked step), or a removal landing between the two still lets them decide. The certificate types and
+code signing get both from `approverMembershipCheckFactory` (`services/approval-policy/pki-approvers/`).
+`assertCanReviewWithin` reads only through a domain's `within(tx)`; PAM's check reads legacy DALs, so it has no
+under-lock half. `assertSameStepWhenTypeChecks` covers that: approve and reject refuse when another reviewer advanced
+the request before the lock, since `assertCanReview` never saw the new step. Don't drop it.
 
 ## After approval
 

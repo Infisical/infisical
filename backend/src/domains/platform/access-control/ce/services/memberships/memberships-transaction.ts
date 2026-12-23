@@ -37,6 +37,8 @@ export type TOrgAccessCheckInput = { orgId: string; rootOrgId: string; userIds: 
 export type TMembershipsTransaction = {
   // Reads in the transaction, so it sees the caller's own writes.
   findMember(scope: TMembershipScope, actor: Actor): Promise<Membership | null>;
+  // As membershipService.getMembersByActors, read in the transaction.
+  findMembersByActors(scope: TMembershipScope, actors: Actor[]): Promise<Membership[]>;
   // Takes the same locks a removal does, held until commit. False when the user no longer reaches the project. Call
   // it before writing access so a concurrent removal either commits first (and we see it) or waits and deletes what
   // we wrote.
@@ -98,6 +100,10 @@ export class MembershipsTransaction implements TMembershipsTransaction {
       const [membership] = await stores.membershipStore.findByActors(scope, [actor]);
       return membership ?? null;
     });
+  }
+
+  findMembersByActors(scope: TMembershipScope, actors: Actor[]) {
+    return this.transactionRunner.run(({ stores }) => stores.membershipStore.findByActors(scope, actors));
   }
 
   lockUserProjectMemberships(input: { projectId: string; userId: string }) {

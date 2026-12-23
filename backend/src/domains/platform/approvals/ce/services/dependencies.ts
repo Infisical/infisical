@@ -381,7 +381,7 @@ export type TAutoApprovalDevice = TAutoApprovalDeviceCheck | null;
 export type TReportApprovedActionFailure = (failureReason: string) => Promise<void>;
 
 // The one extension point: register it with approvals.registerType before approvals.start(). Optional hooks fall
-// back to shared behavior. Hooks run outside the approval transaction, except onGrantIssuedWithin and buildEvent.
+// back to shared behavior. Hooks run outside the approval transaction, except the *Within hooks and buildEvent.
 export type TApprovalType = {
   type: ApprovalPolicyType;
 
@@ -522,7 +522,7 @@ export type TApprovalType = {
     actor: TApprovalActor;
     skipsApproverNotification: boolean;
   }): Promise<void>;
-  // Runs before the decision's transaction. Under the lock, only the step's approver list is re-checked.
+  // Runs before the decision's transaction, so it can read freely. assertCanReviewWithin closes the gap to the lock.
   assertCanReview?(args: {
     reads: TApprovalReads;
     request: TApprovalRequestView;
@@ -531,6 +531,18 @@ export type TApprovalType = {
     userGroupIds: Set<string>;
     stepApprovers: TApprovalApprover[];
   }): Promise<void>;
+  // The same rule under the request's lock, so access lost since assertCanReview still refuses the decision. Read only
+  // through the owning domain's within(tx): any other read takes a second connection while this one is held.
+  assertCanReviewWithin?(
+    tx: TTransaction,
+    args: {
+      request: TApprovalRequestView;
+      decision: ApprovalRequestApprovalDecision;
+      actor: TApprovalActor;
+      userGroupIds: Set<string>;
+      stepApprovers: TApprovalApprover[];
+    }
+  ): Promise<void>;
   // Without it, an empty bypasser list means everybody can break glass.
   isBreakGlassEligible?(args: {
     request: TApprovalRequestView;

@@ -3175,7 +3175,12 @@ export const registerRoutes = async (
 
   domains.approvals.registerType(pamAccessApprovalResource);
   domains.approvals.registerType(
-    codeSigningApprovalResourceFactory({ projectPermissionService, licenseService, orgDAL })
+    codeSigningApprovalResourceFactory({
+      projectPermissionService,
+      membershipService: domains.accessControl.membershipService,
+      licenseService,
+      orgDAL
+    })
   );
 
   const auditLogAiFilterService = auditLogAiFilterServiceFactory({
@@ -3775,6 +3780,7 @@ export const registerRoutes = async (
       certificateRequestService,
       certificateRenewalService: certificateV3Service,
       telemetryService,
+      membershipService: domains.accessControl.membershipService,
       membershipDAL,
       membershipRoleDAL,
       userGroupMembershipDAL,
@@ -3786,6 +3792,7 @@ export const registerRoutes = async (
   domains.approvals.registerType(
     certRevocationApprovalResourceFactory({
       certificateService,
+      membershipService: domains.accessControl.membershipService,
       membershipDAL,
       membershipRoleDAL,
       userGroupMembershipDAL,
@@ -3799,6 +3806,7 @@ export const registerRoutes = async (
   domains.approvals.registerType(
     certDeletionApprovalResourceFactory({
       certificateService,
+      membershipService: domains.accessControl.membershipService,
       membershipDAL,
       membershipRoleDAL,
       userGroupMembershipDAL,

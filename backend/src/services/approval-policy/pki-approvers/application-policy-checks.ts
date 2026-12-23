@@ -23,6 +23,7 @@ import {
   resolveApprovingPeople,
   TPkiApprovingPeopleDeps
 } from "./application-approver-checks";
+import { approverMembershipCheckFactory, TApproverMembershipCheckDep } from "./approver-membership-check";
 import {
   buildCertificateApprovalPlanGate,
   buildPkiApprovalPolicyCap,
@@ -33,11 +34,12 @@ import {
 } from "./certificate-action-policy-fns";
 import { buildPkiReviewTelemetryEvent } from "./pki-decision-notification";
 
-export type TApplicationApproverChecksDep = TPkiApprovingPeopleDeps & {
-  orgDAL: Pick<TOrgDALFactory, "primaryNode">;
-  groupDAL: Pick<TGroupDALFactory, "find">;
-  licenseService: Pick<TLicenseService, "getPlan">;
-};
+export type TApplicationApproverChecksDep = TPkiApprovingPeopleDeps &
+  TApproverMembershipCheckDep & {
+    orgDAL: Pick<TOrgDALFactory, "primaryNode">;
+    groupDAL: Pick<TGroupDALFactory, "find">;
+    licenseService: Pick<TLicenseService, "getPlan">;
+  };
 
 type TApplicationProfilePolicy = {
   isActive?: boolean | null;
@@ -60,6 +62,7 @@ type TApplicationApproverChecks = Required<
     | "validateConstraints"
     | "isLiveApprover"
     | "assertCanReview"
+    | "assertCanReviewWithin"
     | "verifyPolicyActors"
     | "filterActiveApprovers"
     | "buildTelemetryEvent"
@@ -184,41 +187,29 @@ export const applicationApproverChecksFactory = (
         orgDAL.primaryNode()
       ),
 
-    // Primary, since a lagging replica could still let a removed or demoted member decide.
-    assertCanReview: async ({ request, actor, userGroupIds, stepApprovers }) => {
-      const { projectId, scopeId } = request;
+    ...approverMembershipCheckFactory(deps, ({ organizationId, projectId, scopeId }) => {
       if (!scopeId) {
         throw new ForbiddenRequestError({
           message: "You can't review this request because it isn't attached to an Application."
         });
       }
-      const primaryDb = orgDAL.primaryNode();
-      const liveEntries = await findLiveApproverEntries(
-        deps,
-        approverRule,
-        { projectId, applicationId: scopeId },
-        stepApprovers,
-        primaryDb
-      );
-      const namesActor = (approver: TApproverEntry) =>
-        approver.type === ApproverType.User ? approver.id === actor.id : userGroupIds.has(approver.id);
-      if (liveEntries.some(namesActor)) return;
-
-      // A user entry is live whenever its user holds an approving role, so an actor who still holds one was named
-      // only through groups that lost theirs.
-      const stillHoldsRole = await holdsApprovingMembership(
-        deps,
-        approverRule,
-        { projectId, applicationId: scopeId },
-        { userId: actor.id, userGroupIds },
-        primaryDb
-      );
-      throw new ForbiddenRequestError({
-        message: stillHoldsRole
-          ? "You can't review this request because the group that names you as an approver no longer has a role in its Application that can approve requests."
-          : "You can't review this request because you no longer have a role in its Application that can approve requests."
-      });
-    },
+      return {
+        scope: {
+          scope: RESOURCE_SCOPE,
+          orgId: organizationId,
+          projectId,
+          resourceType: ResourceType.CertificateApplication,
+          resourceId: scopeId
+        },
+        isApprovingRole: approverRule.isApprovingApplicationRole,
+        refusals: {
+          noAccess:
+            "You can't review this request because you no longer have a role in its Application that can approve requests.",
+          groupLostAccess:
+            "You can't review this request because the group that names you as an approver no longer has a role in its Application that can approve requests."
+        }
+      };
+    }),
 
     verifyPolicyActors: async ({ projectId, scopeId, approvers }) => {
       if (!scopeId || approvers.length === 0) return;
