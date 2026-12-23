@@ -1329,6 +1329,27 @@ timezone, so pin day grouping and bound parameters to `'UTC'` or they follow the
 the table is a `ReplacingMergeTree`: a retried batch inserts the same `id` twice and the copy goes away
 only at some later merge, so read with `FINAL` when an exact count matters.
 
+### Secret Imports
+
+Read `src/services/secret-import-version/AGENTS.md` before touching secret import create, update, delete or reorder, anything that writes `secret_import_versions` or locks a folder for it, the replication worker, or a read that resolves imports (`fnSecretsV2FromImports` and its callers). New replicated imports are pinned imports (`secret_imports.isPinned`) with no reserved row, so `isReplication` alone no longer means an import replicates through a reserved folder; check `isPinned` to tell the two apart.
+
+### Secret Versions Are Append-Only
+
+A `secret_versions_v2` row records what a secret was at one version, in the folder it was written in. Folder commits,
+point-in-time rollback, change request lines and pinned imports (`secret_import_versions`) hold its id and read it as
+the past, so **never update an existing row**: not its `folderId`, `secretId`, `version`, key, value, comment or
+metadata. A change inserts a new row (`fnSecretBulkInsert`, `fnSecretBulkUpdate`).
+
+- **A move creates a new secret at the destination and deletes the old one** (`fnSecretMove`, `moveSecretRotation`),
+  so the secret gets a new id and its history starts over there. Never re-folder a secret or its versions in place: the
+  source folder's history would point at rows in another folder, and whatever holds the secret id, such as a pinned
+  import of the source, would follow it to a folder its readers were never checked against.
+- **The only updates are redaction and the project upgrade.** `redactSecretVersionValue` blanks a version's value on
+  purpose, and the project upgrade job re-encrypts rows in place (`bulkUpdateNoVersionIncrement`). Don't add a third.
+- **Rows are deleted only by retention and hard delete** (`pruneExcessVersions`, `pruneOrphanedVersions`,
+  `hardDeleteSecretVersionsInBatches`). `src/services/secret-import-version/AGENTS.md` says which rows those must
+  leave alone.
+
 ### Secret Read Activity
 
 `ee/services/secret-read-activity/` answers "who has read this secret" from its own month-partitioned

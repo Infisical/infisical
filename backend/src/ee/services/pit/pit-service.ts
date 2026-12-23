@@ -21,12 +21,14 @@ import { summarizeCommitChanges } from "@app/services/folder-commit/folder-commi
 import {
   ResourceType,
   TCommitResourceChangeDTO,
-  TFolderCommitServiceFactory
+  TFolderCommitServiceFactory,
+  TReconcilePinnedImports
 } from "@app/services/folder-commit/folder-commit-service";
 import { TProjectEnvDALFactory } from "@app/services/project-env/project-env-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-folder-dal";
 import { TSecretFolderServiceFactory } from "@app/services/secret-folder/secret-folder-service";
+import { TSecretImportVersionServiceFactory } from "@app/services/secret-import-version/secret-import-version-service";
 import { startDeferredFolderSizeCheck } from "@app/services/secret-v2-bridge/secret-size-limit-fns";
 import { TSecretV2BridgeDALFactory } from "@app/services/secret-v2-bridge/secret-v2-bridge-dal";
 import { queueDeferredReferenceSyncs } from "@app/services/secret-v2-bridge/secret-v2-bridge-fns";
@@ -62,6 +64,10 @@ type TPitServiceFactoryDep = {
   secretV2BridgeDAL: Pick<TSecretV2BridgeDALFactory, "sumSecretBytesInFolder">;
   folderCommitDAL: Pick<TFolderCommitDALFactory, "transaction">;
   secretQueueService: Pick<TSecretQueueFactory, "syncSecrets">;
+  secretImportVersionService: Pick<
+    TSecretImportVersionServiceFactory,
+    "syncPinnedImportDestinations" | "reconcilePinsOfSourcePaths"
+  >;
   licenseService: Pick<TLicenseService, "getPlan">;
 };
 
@@ -81,8 +87,14 @@ export const pitServiceFactory = ({
   secretV2BridgeDAL,
   folderCommitDAL,
   secretQueueService,
+  secretImportVersionService,
   licenseService
 }: TPitServiceFactoryDep) => {
+  const $reconcilePinnedImportsAs =
+    (projectId: string, actor: TActorContext): TReconcilePinnedImports =>
+    (sourcePaths, tx) =>
+      secretImportVersionService.reconcilePinsOfSourcePaths({ sourcePaths, projectId, actor }, tx);
+
   const getCommitsCount = async ({
     actor,
     projectId,
@@ -402,14 +414,20 @@ export const pitServiceFactory = ({
     }
 
     if (deepRollback) {
-      const { affectedFolderIds } = await folderCommitService.deepRollbackFolder(
+      const { affectedFolderIds, changedPinnedImportIds } = await folderCommitService.deepRollbackFolder(
         commitId,
         env.id,
         actor.principal.id,
         actor.principal.type,
         projectId,
+        $reconcilePinnedImportsAs(projectId, actor),
         message
       );
+      await secretImportVersionService.syncPinnedImportDestinations({
+        projectId,
+        actor,
+        secretImportIds: changedPinnedImportIds
+      });
 
       // Trigger secret syncs for all affected folders in the deep rollback
       const folderPaths = await folderDAL.findSecretPathByFolderIds(projectId, affectedFolderIds);
@@ -446,7 +464,13 @@ export const pitServiceFactory = ({
       },
       folderId,
       projectId,
-      reconstructNewFolders: deepRollback
+      reconstructNewFolders: deepRollback,
+      reconcilePinnedImports: $reconcilePinnedImportsAs(projectId, actor)
+    });
+    await secretImportVersionService.syncPinnedImportDestinations({
+      projectId,
+      actor,
+      secretImportIds: response.changedPinnedImportIds
     });
 
     // Trigger secret sync for the rolled-back folder if changes were made
@@ -486,7 +510,13 @@ export const pitServiceFactory = ({
     const response = await folderCommitService.revertCommitChanges({
       commitId,
       actor,
-      projectId
+      projectId,
+      reconcilePinnedImports: $reconcilePinnedImportsAs(projectId, actor)
+    });
+    await secretImportVersionService.syncPinnedImportDestinations({
+      projectId,
+      actor,
+      secretImportIds: response.changedPinnedImportIds
     });
 
     // Trigger secret sync for the reverted folder
@@ -625,6 +655,7 @@ export const pitServiceFactory = ({
     let approvalSideEffects: TCreateSecretApprovalSideEffectsDTO | undefined;
     let environmentName = environment;
     const deferredReferenceSyncs: Parameters<TSecretQueueFactory["syncSecrets"]>[0][] = [];
+    const deferredPinnedImportSyncs: string[] = [];
     const resourceLimits = await getResourceLimits(licenseService, actor.org.id);
     const response = await folderCommitDAL.transaction(async (trx) => {
       const targetFolder = await folderDAL.findBySecretPath(projectId, environment, secretPath, trx);
@@ -687,7 +718,8 @@ export const pitServiceFactory = ({
               description: folder.description
             })) ?? [],
           tx: trx,
-          commitChanges
+          commitChanges,
+          deferredPinnedImportSyncs
         });
 
         const updatedFolderEvents = updatedFolders.newFolders.map(
@@ -718,7 +750,8 @@ export const pitServiceFactory = ({
               idOrName: folder.id
             })) ?? [],
           tx: trx,
-          commitChanges
+          commitChanges,
+          deferredPinnedImportSyncs
         });
         const deletedFolderEvents = deletedFolders.folders.map(
           (folder) =>
@@ -856,6 +889,7 @@ export const pitServiceFactory = ({
           tx: trx,
           skipPostProcessing: true,
           deferFolderSizeCheck: true,
+          deferredPinnedImportSyncs,
           commitChanges
         });
         secrets.created = newSecrets;
@@ -890,6 +924,7 @@ export const pitServiceFactory = ({
           skipPostProcessing: true,
           deferFolderSizeCheck: true,
           deferredReferenceSyncs,
+          deferredPinnedImportSyncs,
           commitChanges
         });
         secrets.updated = updatedSecrets;
@@ -921,6 +956,7 @@ export const pitServiceFactory = ({
           secrets: changes.secrets?.delete ?? [],
           tx: trx,
           skipPostProcessing: true,
+          deferredPinnedImportSyncs,
           commitChanges
         });
         secrets.deleted = deletedSecrets;
@@ -1004,6 +1040,12 @@ export const pitServiceFactory = ({
     }
 
     await queueDeferredReferenceSyncs(secretQueueService, deferredReferenceSyncs);
+
+    await secretImportVersionService.syncPinnedImportDestinations({
+      projectId,
+      actor,
+      secretImportIds: deferredPinnedImportSyncs
+    });
 
     if (approvalSideEffects) {
       try {

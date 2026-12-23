@@ -806,6 +806,7 @@ export const createSecretsFixtures = (large: boolean): SecretsFixtures => {
               path: "/load-testing/k6-scenarios/regional-traffic-profiles",
               extra: {
                 isReplication: true,
+                isPinned: true,
                 isReplicationSuccess: true,
                 replicationStatus: "succeeded",
                 lastReplicated: "2026-11-17T21:40:00Z"

@@ -10,6 +10,7 @@ import (
 
 	"github.com/Infisical/infisical/tests/clients/api"
 	"github.com/Infisical/infisical/tests/fixture"
+	"github.com/Infisical/infisical/tests/fixture/secretmanager"
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/internal/apierr"
 	"github.com/google/uuid"
@@ -205,17 +206,12 @@ func newProtectedProject(t *testing.T, configs ...policyConfig) protectedProject
 
 func approve(t *testing.T, reviewer *harness.Principal, id uuid.UUID) {
 	t.Helper()
-	res, err := reviewer.API.ReviewSecretApprovalRequestWithResponse(t.Context(), id,
-		api.ReviewSecretApprovalRequestJSONRequestBody{Status: api.ReviewSecretApprovalRequestJSONBodyStatusApproved})
-	require.NoError(t, err)
-	require.Equalf(t, http.StatusOK, res.StatusCode(), "approving %s returned %s", id, apierr.Body(res.Body))
+	secretmanager.ApproveRequest(t, reviewer, id)
 }
 
 func merge(t *testing.T, actor *harness.Principal, id uuid.UUID) {
 	t.Helper()
-	res, err := actor.API.MergeSecretApprovalRequestWithResponse(t.Context(), id, api.MergeSecretApprovalRequestJSONRequestBody{})
-	require.NoError(t, err)
-	require.Equalf(t, http.StatusOK, res.StatusCode(), "merging %s returned %s", id, apierr.Body(res.Body))
+	secretmanager.MergeRequest(t, actor, id)
 }
 
 // replaceApprovers swaps the policy's approvers, keeping one required approval.

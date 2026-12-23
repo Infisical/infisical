@@ -130393,10 +130393,11 @@ type ListProjectSecretsDetailsResponse struct {
 			} `json:"project,omitempty"`
 		} `json:"importedBy,omitempty"`
 		Imports *[]struct {
-			CreatedAt time.Time          `json:"createdAt"`
-			FolderId  openapi_types.UUID `json:"folderId"`
-			Id        openapi_types.UUID `json:"id"`
-			ImportEnv struct {
+			CreatedAt          time.Time          `json:"createdAt"`
+			FolderId           openapi_types.UUID `json:"folderId"`
+			Id                 openapi_types.UUID `json:"id"`
+			IgnoreChangePolicy *bool              `json:"ignoreChangePolicy,omitempty"`
+			ImportEnv          struct {
 				Id        string  `json:"id"`
 				Name      string  `json:"name"`
 				ProjectId *string `json:"projectId,omitempty"`
@@ -130404,6 +130405,7 @@ type ListProjectSecretsDetailsResponse struct {
 			} `json:"importEnv"`
 			ImportPath           string     `json:"importPath"`
 			IsAccessRevoked      bool       `json:"isAccessRevoked"`
+			IsPinned             *bool      `json:"isPinned,omitempty"`
 			IsReplication        *bool      `json:"isReplication,omitempty"`
 			IsReplicationSuccess *bool      `json:"isReplicationSuccess,omitempty"`
 			IsReserved           *bool      `json:"isReserved,omitempty"`
@@ -147749,6 +147751,9 @@ type ListSecretApprovalRequestsResponse struct {
 				Status string `json:"status"`
 				UserId string `json:"userId"`
 			} `json:"reviewers"`
+
+			// SecretImportId The secret import whose imported secret versions this request updates, or null when the request changes the folder's own secrets. Merging such a request makes the import serve the listed versions.
+			SecretImportId        *openapi_types.UUID `json:"secretImportId,omitempty"`
 			SecretPath            string              `json:"secretPath"`
 			Slug                  string              `json:"slug"`
 			Status                *string             `json:"status,omitempty"`
@@ -148052,9 +148057,12 @@ type GetSecretApprovalRequestResponse struct {
 				UserId                *string   `json:"userId,omitempty"`
 				Username              string    `json:"username"`
 			} `json:"reviewers"`
-			SecretPath          string  `json:"secretPath"`
-			Slug                string  `json:"slug"`
-			Status              *string `json:"status,omitempty"`
+
+			// SecretImportId The secret import whose imported secret versions this request updates, or null when the request changes the folder's own secrets. Merging such a request makes the import serve the listed versions.
+			SecretImportId      *openapi_types.UUID `json:"secretImportId,omitempty"`
+			SecretPath          string              `json:"secretPath"`
+			Slug                string              `json:"slug"`
+			Status              *string             `json:"status,omitempty"`
 			StatusChangedByUser *struct {
 				Email     *string `json:"email,omitempty"`
 				FirstName *string `json:"firstName,omitempty"`
@@ -154620,10 +154628,11 @@ type ListSecretImportsResponse struct {
 	JSON200 *struct {
 		Message       string `json:"message"`
 		SecretImports []struct {
-			CreatedAt time.Time          `json:"createdAt"`
-			FolderId  openapi_types.UUID `json:"folderId"`
-			Id        openapi_types.UUID `json:"id"`
-			ImportEnv struct {
+			CreatedAt          time.Time          `json:"createdAt"`
+			FolderId           openapi_types.UUID `json:"folderId"`
+			Id                 openapi_types.UUID `json:"id"`
+			IgnoreChangePolicy *bool              `json:"ignoreChangePolicy,omitempty"`
+			ImportEnv          struct {
 				// Id The ID of the environment the secret import reads secrets from.
 				Id string `json:"id"`
 
@@ -154637,6 +154646,7 @@ type ListSecretImportsResponse struct {
 				Slug string `json:"slug"`
 			} `json:"importEnv"`
 			ImportPath           string     `json:"importPath"`
+			IsPinned             *bool      `json:"isPinned,omitempty"`
 			IsReplication        *bool      `json:"isReplication,omitempty"`
 			IsReplicationSuccess *bool      `json:"isReplicationSuccess,omitempty"`
 			IsReserved           *bool      `json:"isReserved,omitempty"`
@@ -154668,10 +154678,11 @@ type CreateSecretImportResponse struct {
 	JSON200 *struct {
 		Message      string `json:"message"`
 		SecretImport struct {
-			CreatedAt time.Time          `json:"createdAt"`
-			FolderId  openapi_types.UUID `json:"folderId"`
-			Id        openapi_types.UUID `json:"id"`
-			ImportEnv struct {
+			CreatedAt          time.Time          `json:"createdAt"`
+			FolderId           openapi_types.UUID `json:"folderId"`
+			Id                 openapi_types.UUID `json:"id"`
+			IgnoreChangePolicy *bool              `json:"ignoreChangePolicy,omitempty"`
+			ImportEnv          struct {
 				// Id The ID of the environment the secret import reads secrets from.
 				Id string `json:"id"`
 
@@ -154685,6 +154696,7 @@ type CreateSecretImportResponse struct {
 				Slug string `json:"slug"`
 			} `json:"importEnv"`
 			ImportPath           string     `json:"importPath"`
+			IsPinned             *bool      `json:"isPinned,omitempty"`
 			IsReplication        *bool      `json:"isReplication,omitempty"`
 			IsReplicationSuccess *bool      `json:"isReplicationSuccess,omitempty"`
 			IsReserved           *bool      `json:"isReserved,omitempty"`
@@ -154716,10 +154728,11 @@ type DeleteSecretImportResponse struct {
 	JSON200 *struct {
 		Message      string `json:"message"`
 		SecretImport struct {
-			CreatedAt time.Time          `json:"createdAt"`
-			FolderId  openapi_types.UUID `json:"folderId"`
-			Id        openapi_types.UUID `json:"id"`
-			ImportEnv struct {
+			CreatedAt          time.Time          `json:"createdAt"`
+			FolderId           openapi_types.UUID `json:"folderId"`
+			Id                 openapi_types.UUID `json:"id"`
+			IgnoreChangePolicy *bool              `json:"ignoreChangePolicy,omitempty"`
+			ImportEnv          struct {
 				// Id The ID of the environment the secret import reads secrets from.
 				Id string `json:"id"`
 
@@ -154733,6 +154746,7 @@ type DeleteSecretImportResponse struct {
 				Slug string `json:"slug"`
 			} `json:"importEnv"`
 			ImportPath           string     `json:"importPath"`
+			IsPinned             *bool      `json:"isPinned,omitempty"`
 			IsReplication        *bool      `json:"isReplication,omitempty"`
 			IsReplicationSuccess *bool      `json:"isReplicationSuccess,omitempty"`
 			IsReserved           *bool      `json:"isReserved,omitempty"`
@@ -154770,9 +154784,10 @@ type GetSecretImportResponse struct {
 				Name string `json:"name"`
 				Slug string `json:"slug"`
 			} `json:"environment"`
-			FolderId  openapi_types.UUID `json:"folderId"`
-			Id        openapi_types.UUID `json:"id"`
-			ImportEnv struct {
+			FolderId           openapi_types.UUID `json:"folderId"`
+			Id                 openapi_types.UUID `json:"id"`
+			IgnoreChangePolicy *bool              `json:"ignoreChangePolicy,omitempty"`
+			ImportEnv          struct {
 				// Id The ID of the environment the secret import reads secrets from.
 				Id string `json:"id"`
 
@@ -154786,6 +154801,7 @@ type GetSecretImportResponse struct {
 				Slug string `json:"slug"`
 			} `json:"importEnv"`
 			ImportPath           string     `json:"importPath"`
+			IsPinned             *bool      `json:"isPinned,omitempty"`
 			IsReplication        *bool      `json:"isReplication,omitempty"`
 			IsReplicationSuccess *bool      `json:"isReplicationSuccess,omitempty"`
 			IsReserved           *bool      `json:"isReserved,omitempty"`
@@ -154814,10 +154830,11 @@ type UpdateSecretImportResponse struct {
 	JSON200 *struct {
 		Message      string `json:"message"`
 		SecretImport struct {
-			CreatedAt time.Time          `json:"createdAt"`
-			FolderId  openapi_types.UUID `json:"folderId"`
-			Id        openapi_types.UUID `json:"id"`
-			ImportEnv struct {
+			CreatedAt          time.Time          `json:"createdAt"`
+			FolderId           openapi_types.UUID `json:"folderId"`
+			Id                 openapi_types.UUID `json:"id"`
+			IgnoreChangePolicy *bool              `json:"ignoreChangePolicy,omitempty"`
+			ImportEnv          struct {
 				// Id The ID of the environment the secret import reads secrets from.
 				Id string `json:"id"`
 
@@ -154831,6 +154848,7 @@ type UpdateSecretImportResponse struct {
 				Slug string `json:"slug"`
 			} `json:"importEnv"`
 			ImportPath           string     `json:"importPath"`
+			IsPinned             *bool      `json:"isPinned,omitempty"`
 			IsReplication        *bool      `json:"isReplication,omitempty"`
 			IsReplicationSuccess *bool      `json:"isReplicationSuccess,omitempty"`
 			IsReserved           *bool      `json:"isReserved,omitempty"`

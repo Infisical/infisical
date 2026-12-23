@@ -21,6 +21,7 @@ import { TResourceMetadataDALFactory } from "@app/services/resource-metadata/res
 import { ResourceMetadataWithEncryptionDTO } from "@app/services/resource-metadata/resource-metadata-schema";
 import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-folder-dal";
 import { FolderModifiedEventV1 } from "@app/services/secret-folder/secret-folder-events";
+import { TPinnedImportReader } from "@app/services/secret-import-version/secret-import-version-fns";
 import { TSecretImportDALFactory } from "@app/services/secret-import/secret-import-dal";
 import { fnSecretsFromImports, fnSecretsV2FromImports } from "@app/services/secret-import/secret-import-fns";
 import { TSecretTagDALFactory } from "@app/services/secret-tag/secret-tag-dal";
@@ -99,6 +100,7 @@ type TSecretReplicationServiceFactoryDep = {
   eventEmitter: TEventEmitter;
   projectFolderGrantDAL: Pick<TProjectFolderGrantDALFactory, "find">;
   orgDAL: Pick<TOrgDALFactory, "findOrgById">;
+  secretImportVersionService: TPinnedImportReader;
 };
 
 export type TSecretReplicationServiceFactory = ReturnType<typeof secretReplicationServiceFactory>;
@@ -147,7 +149,8 @@ export const secretReplicationServiceFactory = ({
   eventEmitter,
   projectFolderGrantDAL,
   orgDAL,
-  resourceMetadataDAL
+  resourceMetadataDAL,
+  secretImportVersionService
 }: TSecretReplicationServiceFactoryDep) => {
   const $getReplicatedSecrets = (
     botKey: string,
@@ -274,8 +277,8 @@ export const secretReplicationServiceFactory = ({
       );
     }
 
-    let destinationReplicatedSecretImports = destinationSecretImports.filter(({ isReplication }) =>
-      Boolean(isReplication)
+    let destinationReplicatedSecretImports = destinationSecretImports.filter(
+      ({ isReplication, isPinned }) => Boolean(isReplication) && !isPinned
     );
     destinationReplicatedSecretImports = pickOnlyImportIds
       ? destinationReplicatedSecretImports.filter(({ id }) => pickOnlyImportIds?.includes(id))
@@ -307,9 +310,15 @@ export const secretReplicationServiceFactory = ({
 
       // these are the secrets to be added in replicated folders
       const sourceLocalSecrets = await secretV2BridgeDAL.find({ folderId: folder.id, type: SecretType.Shared });
-      const sourceSecretImports = await secretImportDAL.find({ folderId: folder.id });
+      // A pinned import in the source folder serves its pins, which can hold back changes waiting for approval, so it
+      // replicates from them rather than resolving its source live
+      const sourceSecretImports = (await secretImportDAL.find({ folderId: folder.id })).filter(
+        ({ isPinned }) => !isPinned
+      );
       const sourceImportedSecrets = await fnSecretsV2FromImports({
         secretImports: sourceSecretImports,
+        secretImportVersionService,
+        folderIds: [folder.id],
         secretDAL: secretV2BridgeDAL,
         folderDAL,
         secretImportDAL,

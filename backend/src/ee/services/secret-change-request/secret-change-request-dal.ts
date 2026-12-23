@@ -5,6 +5,7 @@ import {
   SecretApprovalRequestsSecretsV2Schema,
   TableName,
   TApprovalRequests,
+  TSecretChangeRequestImportVersionsInsert,
   TSecretChangeRequests,
   TSecretTags
 } from "@app/db/schemas";
@@ -13,6 +14,7 @@ import { sanitizeSqlLikeString } from "@app/lib/fn";
 import { ormify, selectAllTableCols, sqlNestRelationships } from "@app/lib/knex";
 import { OrderByDirection } from "@app/lib/types";
 import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
+import { toCommitOperation } from "@app/services/secret-import-version/secret-import-version-fns";
 
 import {
   RequestState,
@@ -33,6 +35,7 @@ export type TSecretChangeRequestListRow = TApprovalRequests &
     | "bypassReason"
     | "isReplicated"
     | "statusChangedByUserId"
+    | "secretImportId"
   > & {
     secretChangeId: string;
     environment: string;
@@ -47,6 +50,34 @@ export type TSecretChangeRequestListRow = TApprovalRequests &
     committerUserLastName: string | null;
     committerIdentityName: string | null;
   };
+
+type TImportVersionLineRow = {
+  id: string;
+  secretChangeId: string;
+  op: string;
+  fromSecretVersionId?: string | null;
+  toSecretVersionId?: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+  toSecretId: string | null;
+  toVersion: number | null;
+  toKey: string | null;
+  toEncryptedValue: Buffer | null;
+  toEncryptedComment: Buffer | null;
+  toSkipMultilineEncoding: boolean | null;
+  toFolderId: string | null;
+  fromSecretId: string | null;
+  fromVersion: number | null;
+  fromKey: string | null;
+  fromEncryptedValue: Buffer | null;
+  fromEncryptedComment: Buffer | null;
+  fromSkipMultilineEncoding: boolean | null;
+  fromFolderId: string | null;
+};
+
+export type TSecretChangeRequestImportVersionLine = Awaited<
+  ReturnType<TSecretChangeRequestDALFactory["findImportVersionsBySecretChangeIds"]>
+>[number];
 
 const getOrderExpression = (orderBy = SecretApprovalRequestOrderBy.CreatedAt) => {
   switch (orderBy) {
@@ -125,6 +156,7 @@ export const secretChangeRequestDALFactory = (db: TDbClient) => {
   const orm = ormify(db, TableName.SecretChangeRequests);
   const commitOrm = ormify(db, TableName.SecretApprovalRequestSecretV2);
   const commitTagOrm = ormify(db, TableName.SecretApprovalRequestSecretTagV2);
+  const importVersionOrm = ormify(db, TableName.SecretChangeRequestImportVersion);
 
   const queryBridgeSecretV2 = (tx?: Knex) =>
     (tx || db.replicaNode())({
@@ -361,6 +393,7 @@ export const secretChangeRequestDALFactory = (db: TDbClient) => {
           db.ref("bypassReason").withSchema(TableName.SecretChangeRequests),
           db.ref("isReplicated").withSchema(TableName.SecretChangeRequests),
           db.ref("statusChangedByUserId").withSchema(TableName.SecretChangeRequests),
+          db.ref("secretImportId").withSchema(TableName.SecretChangeRequests),
           db.ref("slug").withSchema(TableName.Environment).as("environment"),
           db.ref("name").withSchema(TableName.Environment).as("environmentName"),
           db.ref("name").withSchema(TableName.ApprovalPolicies).as("policyName"),
@@ -434,6 +467,24 @@ export const secretChangeRequestDALFactory = (db: TDbClient) => {
                   "inner.secretChangeId"
                 ])
                 .whereILike(`${TableName.SecretApprovalRequestSecretV2}.key`, pattern)
+            )
+            .orWhereExists(
+              dbInstance(TableName.SecretChangeRequestImportVersion)
+                .select(dbInstance.raw("1"))
+                .join(TableName.SecretVersionV2, (bd) => {
+                  bd.on(
+                    `${TableName.SecretVersionV2}.id`,
+                    `${TableName.SecretChangeRequestImportVersion}.toSecretVersionId`
+                  ).orOn(
+                    `${TableName.SecretVersionV2}.id`,
+                    `${TableName.SecretChangeRequestImportVersion}.fromSecretVersionId`
+                  );
+                })
+                .whereRaw("?? = ??", [
+                  `${TableName.SecretChangeRequestImportVersion}.secretChangeId`,
+                  "inner.secretChangeId"
+                ])
+                .whereILike(`${TableName.SecretVersionV2}.key`, pattern)
             );
         });
       }
@@ -496,9 +547,147 @@ export const secretChangeRequestDALFactory = (db: TDbClient) => {
     }
   };
 
+  const findImportVersionsBySecretChangeIds = async (secretChangeIds: string[], tx?: Knex) => {
+    if (!secretChangeIds.length) return [];
+    try {
+      const rows = await (tx || db.replicaNode())(TableName.SecretChangeRequestImportVersion)
+        .whereIn(`${TableName.SecretChangeRequestImportVersion}.secretChangeId`, secretChangeIds)
+        .leftJoin(
+          { toVersion: TableName.SecretVersionV2 },
+          "toVersion.id",
+          `${TableName.SecretChangeRequestImportVersion}.toSecretVersionId`
+        )
+        .leftJoin(
+          { fromVersion: TableName.SecretVersionV2 },
+          "fromVersion.id",
+          `${TableName.SecretChangeRequestImportVersion}.fromSecretVersionId`
+        )
+        .select(selectAllTableCols(TableName.SecretChangeRequestImportVersion))
+        .select(
+          db.ref("secretId").withSchema("toVersion").as("toSecretId"),
+          db.ref("version").withSchema("toVersion").as("toVersion"),
+          db.ref("key").withSchema("toVersion").as("toKey"),
+          db.ref("encryptedValue").withSchema("toVersion").as("toEncryptedValue"),
+          db.ref("encryptedComment").withSchema("toVersion").as("toEncryptedComment"),
+          db.ref("skipMultilineEncoding").withSchema("toVersion").as("toSkipMultilineEncoding"),
+          db.ref("folderId").withSchema("toVersion").as("toFolderId"),
+          db.ref("secretId").withSchema("fromVersion").as("fromSecretId"),
+          db.ref("version").withSchema("fromVersion").as("fromVersion"),
+          db.ref("key").withSchema("fromVersion").as("fromKey"),
+          db.ref("encryptedValue").withSchema("fromVersion").as("fromEncryptedValue"),
+          db.ref("encryptedComment").withSchema("fromVersion").as("fromEncryptedComment"),
+          db.ref("skipMultilineEncoding").withSchema("fromVersion").as("fromSkipMultilineEncoding"),
+          db.ref("folderId").withSchema("fromVersion").as("fromFolderId")
+        )
+        .orderBy(`${TableName.SecretChangeRequestImportVersion}.id`, "asc");
+
+      return (rows as TImportVersionLineRow[]).map((row) => ({
+        id: row.id,
+        secretChangeId: row.secretChangeId,
+        op: row.op,
+        fromSecretVersionId: row.fromSecretVersionId ?? null,
+        toSecretVersionId: row.toSecretVersionId ?? null,
+        createdAt: row.createdAt,
+        updatedAt: row.updatedAt,
+        secretId: row.toSecretId ?? row.fromSecretId ?? null,
+        secretKey: row.toKey ?? row.fromKey ?? null,
+        toVersion:
+          row.toSecretVersionId && row.toKey !== null
+            ? {
+                id: row.toSecretVersionId,
+                version: row.toVersion as number,
+                key: row.toKey,
+                encryptedValue: row.toEncryptedValue,
+                encryptedComment: row.toEncryptedComment,
+                skipMultilineEncoding: row.toSkipMultilineEncoding,
+                folderId: row.toFolderId as string
+              }
+            : undefined,
+        fromVersion:
+          row.fromSecretVersionId && row.fromKey !== null
+            ? {
+                id: row.fromSecretVersionId,
+                version: row.fromVersion as number,
+                key: row.fromKey,
+                encryptedValue: row.fromEncryptedValue,
+                encryptedComment: row.fromEncryptedComment,
+                skipMultilineEncoding: row.fromSkipMultilineEncoding,
+                folderId: row.fromFolderId as string
+              }
+            : undefined
+      }));
+    } catch (error) {
+      throw new DatabaseError({ error, name: "FindImportVersionsBySecretChangeIds" });
+    }
+  };
+
+  const findImportVersionSummariesBySecretChangeIds = async (secretChangeIds: string[], tx?: Knex) => {
+    if (!secretChangeIds.length) return [];
+    try {
+      const rows = (await (tx || db.replicaNode())(TableName.SecretChangeRequestImportVersion)
+        .whereIn(`${TableName.SecretChangeRequestImportVersion}.secretChangeId`, secretChangeIds)
+        .leftJoin(
+          { toVersion: TableName.SecretVersionV2 },
+          "toVersion.id",
+          `${TableName.SecretChangeRequestImportVersion}.toSecretVersionId`
+        )
+        .leftJoin(
+          { fromVersion: TableName.SecretVersionV2 },
+          "fromVersion.id",
+          `${TableName.SecretChangeRequestImportVersion}.fromSecretVersionId`
+        )
+        .select(
+          db.ref("secretChangeId").withSchema(TableName.SecretChangeRequestImportVersion),
+          db.ref("op").withSchema(TableName.SecretChangeRequestImportVersion),
+          db.ref("fromSecretVersionId").withSchema(TableName.SecretChangeRequestImportVersion),
+          db.ref("toSecretVersionId").withSchema(TableName.SecretChangeRequestImportVersion),
+          db.raw(`COALESCE("toVersion"."secretId", "fromVersion"."secretId") as "secretId"`),
+          db.raw(`COALESCE("toVersion"."key", "fromVersion"."key") as "secretKey"`)
+        )
+        .orderBy(`${TableName.SecretChangeRequestImportVersion}.id`, "asc")) as {
+        secretChangeId: string;
+        op: string;
+        fromSecretVersionId: string | null;
+        toSecretVersionId: string | null;
+        secretId: string | null;
+        secretKey: string | null;
+      }[];
+      return rows;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "FindImportVersionSummariesBySecretChangeIds" });
+    }
+  };
+
+  const findOpenBySecretImportId = async (secretImportId: string, tx: Knex) => {
+    try {
+      const rows = (await tx(TableName.SecretChangeRequests)
+        .join(
+          TableName.ApprovalRequests,
+          `${TableName.SecretChangeRequests}.approvalRequestId`,
+          `${TableName.ApprovalRequests}.id`
+        )
+        .where(`${TableName.SecretChangeRequests}.secretImportId`, secretImportId)
+        .where(`${TableName.ApprovalRequests}.status`, RequestState.Open)
+        .forUpdate(TableName.ApprovalRequests)
+        .select(
+          db.ref("id").withSchema(TableName.SecretChangeRequests).as("secretChangeId"),
+          db.ref("approvalRequestId").withSchema(TableName.SecretChangeRequests)
+        )) as { secretChangeId: string; approvalRequestId: string }[];
+      return rows;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "FindOpenSecretChangeRequestsBySecretImportId" });
+    }
+  };
+
   const findCommitSummariesBySecretChangeId = async (secretChangeId: string, tx?: Knex) => {
     const rows = await commitOrm.find({ secretChangeId }, { tx });
-    return rows.map(({ key, op }) => ({ secretKey: key, operation: op }));
+    const importVersions = await findImportVersionSummariesBySecretChangeIds([secretChangeId], tx);
+    return [
+      ...rows.map(({ key, op }) => ({ secretKey: key, operation: op })),
+      ...importVersions.flatMap(({ op, secretKey }) =>
+        secretKey ? [{ secretKey, operation: toCommitOperation(op) }] : []
+      )
+    ];
   };
 
   const primaryNode = () => db.primaryNode();
@@ -514,6 +703,11 @@ export const secretChangeRequestDALFactory = (db: TDbClient) => {
     updateV2ById: commitOrm.updateById,
     insertApprovalSecretV2Tags: commitTagOrm.insertMany,
     findBySecretChangeIdBridgeSecretV2,
-    findCommitsBySecretChangeIds
+    findCommitsBySecretChangeIds,
+    insertImportVersions: (lines: TSecretChangeRequestImportVersionsInsert[], tx: Knex) =>
+      importVersionOrm.batchInsert(lines, tx),
+    findImportVersionsBySecretChangeIds,
+    findImportVersionSummariesBySecretChangeIds,
+    findOpenBySecretImportId
   };
 };

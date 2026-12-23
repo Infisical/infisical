@@ -39,6 +39,8 @@ vi.mock("@app/lib/logger", () => ({
   }
 }));
 
+const reconcilePinnedImports = vi.fn().mockResolvedValue([]);
+
 describe("folderCommitServiceFactory", () => {
   // Properly type the mock functions
   type TransactionCallback<T> = (trx: Knex) => Promise<T>;
@@ -688,7 +690,14 @@ describe("folderCommitServiceFactory", () => {
 
       // Act & Assert
       await expect(
-        folderCommitService.deepRollbackFolder(targetCommitId, envId, actorId, actorType, projectId)
+        folderCommitService.deepRollbackFolder(
+          targetCommitId,
+          envId,
+          actorId,
+          actorType,
+          projectId,
+          reconcilePinnedImports
+        )
       ).rejects.toThrow(NotFoundError);
     });
   });
@@ -726,7 +735,14 @@ describe("folderCommitServiceFactory", () => {
       mockFolderDAL.findFoldersByRootAndIds.mockResolvedValue([]);
 
       // Action
-      await folderCommitService.deepRollbackFolder("target", "env-id", "user-id", ActorType.USER, "project-id");
+      await folderCommitService.deepRollbackFolder(
+        "target",
+        "env-id",
+        "user-id",
+        ActorType.USER,
+        "project-id",
+        reconcilePinnedImports
+      );
 
       // Assert
       expect(mockKmsService.createCipherPairWithDataKey).toHaveBeenCalledTimes(1);
@@ -875,6 +891,7 @@ describe("folderCommitServiceFactory", () => {
 
       // Act
       const result = await folderCommitService.applyFolderStateDifferences({
+        reconcilePinnedImports,
         differences,
         actorInfo: {
           actorType,
@@ -939,6 +956,7 @@ describe("folderCommitServiceFactory", () => {
 
       const rollBack = () =>
         folderCommitService.applyFolderStateDifferences({
+          reconcilePinnedImports,
           differences: restoreAndDelete,
           actorInfo: { actorType: ActorType.USER, actorId: "user-id", message: "Rollback" },
           folderId,
@@ -1004,6 +1022,7 @@ describe("folderCommitServiceFactory", () => {
       mockFolderCheckpointDAL.findLatestByFolderId.mockResolvedValue(null);
 
       await folderCommitService.applyFolderStateDifferences({
+        reconcilePinnedImports,
         differences: [
           { id: "secret-1", versionId: "sv-1", changeType: ChangeType.DELETE, type: ResourceType.SECRET },
           { id: "folder-1", versionId: "fv-1", changeType: ChangeType.UPDATE, type: ResourceType.FOLDER },

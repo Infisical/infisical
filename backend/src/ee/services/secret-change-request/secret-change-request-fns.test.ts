@@ -6,6 +6,7 @@ import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/
 import { FakeSecretsChatNotificationService } from "@app/domains/secrets-manager/secrets/ce/testing/fake-secrets-chat-notification-service";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
+import { controlledTx } from "@app/lib/knex/controlled-tx.test-utils";
 import { EnforcementLevel } from "@app/lib/types";
 import { QueueJobs, QueueName } from "@app/queue";
 import {
@@ -27,17 +28,6 @@ vi.mock("@app/lib/config/env", () => ({ getConfig: () => ({ SITE_URL: "https://a
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 
 const TX = { isTransaction: true, executionPromise: new Promise(() => {}) } as unknown as Knex;
-
-// A caller's transaction the test commits or rolls back.
-const controlledTx = () => {
-  let commit = () => {};
-  let rollback = () => {};
-  const executionPromise = new Promise<void>((resolve, reject) => {
-    commit = () => resolve();
-    rollback = () => reject(new Error("rolled back"));
-  });
-  return { tx: { isTx: true, executionPromise } as unknown as Knex, commit, rollback };
-};
 const CREATED_AT = new Date("2026-01-01T00:00:00.000Z");
 
 const approvalRequest = (overrides: Partial<TApprovalRequests> = {}): TApprovalRequests => ({
@@ -104,6 +94,7 @@ describe("toSecretChangeRequest", () => {
       statusChangedByUserId: null,
       bypassReason: null,
       commitMessage: "msg",
+      secretImportId: null,
       commits
     });
   });

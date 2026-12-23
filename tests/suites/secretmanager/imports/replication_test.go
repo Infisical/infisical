@@ -16,8 +16,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const planRestriction = "Failed to create secret replication due to plan restriction. Upgrade plan to create replication."
-
 func TestSecretReplication_Copy(t *testing.T) {
 	t.Parallel()
 	h := harness.From(t)
@@ -40,14 +38,13 @@ func TestSecretReplication_Copy(t *testing.T) {
 			tn := h.NewTenant(t)
 			proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
 			inEveryEnv(t, proj, folderPath)
-			devImport := secretmanager.CreateImport(t, proj, "dev", secretmanager.Location{Env: "staging", Path: folderPath},
+			secretmanager.CreateImport(t, proj, "dev", secretmanager.Location{Env: "staging", Path: folderPath},
 				secretmanager.IntoPath(folderPath), secretmanager.Replicated())
 
 			// Action
 			secretmanager.CreateSecret(t, proj, "staging", "STAGING_KEY", "stage-value", secretmanager.WithPath(folderPath))
 
 			// Assert
-			waitReplicated(t, proj, "dev", folderPath, devImport, time.Time{})
 			require.Equal(t, "stage-value", secretmanager.GetSecret(t, proj, "dev", "STAGING_KEY", secretmanager.WithPath(folderPath)).Value)
 			require.Equal(t, map[string][]string{"STAGING_KEY": {"stage-value"}},
 				importedValues(importedSecrets(t, tn.Admin, proj, "dev", folderPath)))
@@ -62,15 +59,16 @@ func TestSecretReplication_Copy(t *testing.T) {
 			inEveryEnv(t, proj, folderPath)
 			devImport := secretmanager.CreateImport(t, proj, "dev", secretmanager.Location{Env: "staging", Path: folderPath},
 				secretmanager.IntoPath(folderPath), secretmanager.Replicated())
-			stagingImport := secretmanager.CreateImport(t, proj, "staging", secretmanager.Location{Env: "prod", Path: folderPath},
+			secretmanager.CreateImport(t, proj, "staging", secretmanager.Location{Env: "prod", Path: folderPath},
 				secretmanager.IntoPath(folderPath), secretmanager.Replicated())
+			devRun := importRun(t, proj, "dev", folderPath, devImport)
 
 			// Action
 			secretmanager.CreateSecret(t, proj, "prod", "PROD_KEY", "prod-value", secretmanager.WithPath(folderPath))
 
 			// Assert
-			waitReplicated(t, proj, "staging", folderPath, stagingImport, time.Time{})
-			waitReplicated(t, proj, "dev", folderPath, devImport, time.Time{})
+			require.Equal(t, "prod-value", secretmanager.GetSecret(t, proj, "staging", "PROD_KEY", secretmanager.WithPath(folderPath)).Value)
+			waitReplicated(t, proj, "dev", folderPath, devImport, devRun)
 			require.Equal(t, "prod-value", secretmanager.GetSecret(t, proj, "dev", "PROD_KEY", secretmanager.WithPath(folderPath)).Value)
 			require.Equal(t, []string{"prod-value"}, importedValues(importedSecrets(t, tn.Admin, proj, "dev", folderPath))["PROD_KEY"])
 		})
@@ -82,9 +80,9 @@ func TestSecretReplication_Copy(t *testing.T) {
 			tn := h.NewTenant(t)
 			proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
 			inEveryEnv(t, proj, folderPath)
-			fromStaging := secretmanager.CreateImport(t, proj, "dev", secretmanager.Location{Env: "staging", Path: folderPath},
+			secretmanager.CreateImport(t, proj, "dev", secretmanager.Location{Env: "staging", Path: folderPath},
 				secretmanager.IntoPath(folderPath), secretmanager.Replicated())
-			fromProd := secretmanager.CreateImport(t, proj, "dev", secretmanager.Location{Env: "prod", Path: folderPath},
+			secretmanager.CreateImport(t, proj, "dev", secretmanager.Location{Env: "prod", Path: folderPath},
 				secretmanager.IntoPath(folderPath), secretmanager.Replicated())
 
 			// Action
@@ -92,8 +90,6 @@ func TestSecretReplication_Copy(t *testing.T) {
 			secretmanager.CreateSecret(t, proj, "prod", "PROD_KEY", "prod-value", secretmanager.WithPath(folderPath))
 
 			// Assert
-			waitReplicated(t, proj, "dev", folderPath, fromStaging, time.Time{})
-			waitReplicated(t, proj, "dev", folderPath, fromProd, time.Time{})
 			require.Equal(t, map[string][]string{"STAGING_KEY": {"stage-value"}, "PROD_KEY": {"prod-value"}},
 				importedValues(importedSecrets(t, tn.Admin, proj, "dev", folderPath)))
 		})
@@ -120,14 +116,12 @@ func TestSecretReplication_Copy(t *testing.T) {
 		// Setup
 		proj := fixture.NewProject(t, h.NewTenant(t), fixture.WithProjectType("secret-manager"))
 		secretmanager.CreateSecret(t, proj, "staging", "KEY", "before")
-		devImport := secretmanager.CreateImport(t, proj, "dev", secretmanager.Location{Env: "staging", Path: "/"}, secretmanager.Replicated())
-		first := waitReplicated(t, proj, "dev", "/", devImport, time.Time{})
+		secretmanager.CreateImport(t, proj, "dev", secretmanager.Location{Env: "staging", Path: "/"}, secretmanager.Replicated())
 
 		// Action
 		secretmanager.UpdateSecret(t, proj, "staging", "KEY", "after")
 
 		// Assert
-		waitReplicated(t, proj, "dev", "/", devImport, first)
 		require.Equal(t, "after", secretmanager.GetSecret(t, proj, "dev", "KEY").Value)
 	})
 
@@ -139,14 +133,12 @@ func TestSecretReplication_Copy(t *testing.T) {
 		proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
 		secretmanager.CreateSecret(t, proj, "staging", "KEY", "value")
 		secretmanager.CreateSecret(t, proj, "staging", "KEPT", "value")
-		devImport := secretmanager.CreateImport(t, proj, "dev", secretmanager.Location{Env: "staging", Path: "/"}, secretmanager.Replicated())
-		first := waitReplicated(t, proj, "dev", "/", devImport, time.Time{})
+		secretmanager.CreateImport(t, proj, "dev", secretmanager.Location{Env: "staging", Path: "/"}, secretmanager.Replicated())
 
 		// Action
 		secretmanager.DeleteSecret(t, proj, "staging", "KEY")
 
 		// Assert
-		waitReplicated(t, proj, "dev", "/", devImport, first)
 		require.Equal(t, map[string][]string{"KEPT": {"value"}}, importedValues(importedSecrets(t, tn.Admin, proj, "dev", "/")))
 	})
 
@@ -210,33 +202,46 @@ func TestSecretReplication_Copy(t *testing.T) {
 		}, importedValues(importedSecrets(t, tn.Admin, proj, "dev", "/replica")))
 	})
 
-	t.Run("should open a change request instead of writing when the replica path has a policy", func(t *testing.T) {
-		t.Parallel()
-		spec.Why(t, `Creating the source secret and creating the import each queue a replication
-			run, and each run that finds the replica unwritten opens its own request, so the
-			claim is that at least one is open, not exactly one.`)
+	for _, change := range []struct {
+		name  string
+		write func(t *testing.T, proj *fixture.Project)
+		want  map[string][]string
+	}{
+		{
+			name:  "an update",
+			write: func(t *testing.T, proj *fixture.Project) { secretmanager.UpdateSecret(t, proj, "prod", "KEY", "after") },
+			want:  map[string][]string{"KEY": {"after"}, "KEPT": {"kept-value"}},
+		},
+		{
+			name:  "a delete",
+			write: func(t *testing.T, proj *fixture.Project) { secretmanager.DeleteSecret(t, proj, "prod", "KEY") },
+			want:  map[string][]string{"KEPT": {"kept-value"}},
+		},
+	} {
+		t.Run(fmt.Sprintf("should carry %s two replications deep as soon as the write returns", change.name), func(t *testing.T) {
+			t.Parallel()
+			spec.Why(t, `A secret write moves the versions pinned imports hold in its own transaction, so
+				both folders are read right after the write returns, with no wait. The job that
+				reconciles pins starts seconds later and would hide a write that stopped doing it.`)
 
-		// Setup
-		tn := h.NewTenant(t)
-		proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
-		secretmanager.CreateApprovalPolicy(t, proj, secretmanager.Location{Env: "dev", Path: "/"}, tn.Admin)
-		secretmanager.CreateSecret(t, proj, "staging", "KEY", "value")
+			// Setup
+			c := newChain(t, nil, "KEY", "before", "KEPT", "kept-value")
 
-		// Action
-		devImport := secretmanager.CreateImport(t, proj, "dev", secretmanager.Location{Env: "staging", Path: "/"}, secretmanager.Replicated())
+			// Action
+			change.write(t, c.proj)
 
-		// Assert
-		waitReplicated(t, proj, "dev", "/", devImport, time.Time{})
-		require.GreaterOrEqual(t, openRequests(t, proj), 1)
-		require.Empty(t, importedValues(importedSecrets(t, tn.Admin, proj, "dev", "/")))
-	})
+			// Assert
+			require.Equal(t, change.want, served(t, c.proj, "staging"))
+			require.Equal(t, change.want, served(t, c.proj, "dev"))
+		})
+	}
 }
 
 func TestSecretReplication_Delete(t *testing.T) {
 	t.Parallel()
 	h := harness.From(t)
 
-	t.Run("should remove the reserved import and its folder when the replication import is deleted", func(t *testing.T) {
+	t.Run("should stop serving the source's secrets once the replication import is deleted", func(t *testing.T) {
 		t.Parallel()
 
 		// Setup
@@ -244,9 +249,7 @@ func TestSecretReplication_Delete(t *testing.T) {
 		proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
 		secretmanager.CreateSecret(t, proj, "staging", "KEY", "value")
 		devImport := secretmanager.CreateImport(t, proj, "dev", secretmanager.Location{Env: "staging", Path: "/"}, secretmanager.Replicated())
-		waitReplicated(t, proj, "dev", "/", devImport, time.Time{})
-		reserved := "/__reserve_replication_" + devImport
-		require.Equal(t, http.StatusOK, listAt(t, tn.Admin, proj, "dev", reserved).StatusCode())
+		require.Equal(t, map[string][]string{"KEY": {"value"}}, importedValues(importedSecrets(t, tn.Admin, proj, "dev", "/")))
 
 		// Action
 		res, err := tn.Admin.API.DeleteSecretImportWithResponse(t.Context(), devImport,
@@ -256,7 +259,7 @@ func TestSecretReplication_Delete(t *testing.T) {
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusOK, res.StatusCode(), "deleting returned %s", apierr.Body(res.Body))
 		require.Empty(t, listImports(t, proj, "dev", "/"))
-		require.Equal(t, http.StatusNotFound, listAt(t, tn.Admin, proj, "dev", reserved).StatusCode())
+		require.Empty(t, importedValues(importedSecrets(t, tn.Admin, proj, "dev", "/")))
 	})
 }
 
@@ -280,7 +283,7 @@ func TestSecretReplication_Resync(t *testing.T) {
 		require.Equal(t, "Import is not in replication mode", res.JSON400.Message)
 	})
 
-	t.Run("should refuse a resync after the plan loses secret approval, and keep the replica", func(t *testing.T) {
+	t.Run("should resync after the plan loses secret approval, and keep the replica", func(t *testing.T) {
 		t.Parallel()
 
 		// Setup
@@ -288,41 +291,17 @@ func TestSecretReplication_Resync(t *testing.T) {
 		proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
 		secretmanager.CreateSecret(t, proj, "staging", "KEY", "value")
 		devImport := secretmanager.CreateImport(t, proj, "dev", secretmanager.Location{Env: "staging", Path: "/"}, secretmanager.Replicated())
-		waitReplicated(t, proj, "dev", "/", devImport, time.Time{})
+		created := waitReplicated(t, proj, "dev", "/", devImport, time.Time{})
 		tn.SetPlan(t, license.Enterprise().Without(license.SecretApproval))
 
 		// Action
 		res := resync(t, tn.Admin, proj, "dev", devImport)
 
 		// Assert
-		require.Equal(t, http.StatusBadRequest, res.StatusCode(), "[LICENSE] today the resync is gated on the plan")
-		require.Equal(t, planRestriction, res.JSON400.Message)
+		require.NotNilf(t, res.JSON200, "resyncing returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
+		require.Equal(t, "replication started", res.JSON200.Message)
+		waitReplicated(t, proj, "dev", "/", devImport, created)
 		require.Equal(t, "value", secretmanager.GetSecret(t, proj, "dev", "KEY").Value)
-	})
-}
-
-func TestSecretReplication_License(t *testing.T) {
-	t.Parallel()
-	h := harness.From(t)
-
-	t.Run("should refuse a replication import when the plan does not include secret approval", func(t *testing.T) {
-		t.Parallel()
-
-		// Setup
-		tn := h.NewTenant(t, harness.WithPlan(license.Enterprise().Without(license.SecretApproval)))
-		proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
-		body := api.CreateSecretImportJSONRequestBody{ProjectId: proj.ID, Environment: "dev", IsReplication: new(true)}
-		body.Import.Environment = "staging"
-		body.Import.Path = "/"
-
-		// Action
-		res, err := tn.Admin.API.CreateSecretImportWithResponse(t.Context(), body)
-
-		// Assert
-		require.NoError(t, err)
-		require.Equal(t, http.StatusBadRequest, res.StatusCode())
-		require.Equal(t, planRestriction, res.JSON400.Message)
-		require.Empty(t, listImports(t, proj, "dev", "/"))
 	})
 }
 
@@ -330,15 +309,6 @@ func resync(t *testing.T, actor *harness.Principal, proj *fixture.Project, env, 
 	t.Helper()
 	res, err := actor.API.ResyncSecretImportReplicationWithResponse(t.Context(), importID,
 		api.ResyncSecretImportReplicationJSONRequestBody{ProjectId: proj.ID, Environment: env})
-	require.NoError(t, err)
-	return res
-}
-
-func listAt(t *testing.T, actor *harness.Principal, proj *fixture.Project, env, folderPath string) *api.ListSecretsV4Response {
-	t.Helper()
-	res, err := actor.API.ListSecretsV4WithResponse(t.Context(), &api.ListSecretsV4Params{
-		ProjectId: &proj.ID, Environment: &env, SecretPath: &folderPath,
-	})
 	require.NoError(t, err)
 	return res
 }

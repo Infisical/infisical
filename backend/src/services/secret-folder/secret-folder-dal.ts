@@ -565,6 +565,30 @@ export const secretFolderDALFactory = (db: TDbClient) => {
     }
   };
 
+  const $lockFolders = async (
+    folderIds: string[],
+    tx: Knex,
+    { mode, skipLocked, name }: { mode: "noKeyUpdate" | "share"; skipLocked: boolean; name: string }
+  ) => {
+    if (!folderIds.length) return [];
+    try {
+      const query = tx(TableName.SecretFolder).whereIn("id", folderIds).orderBy("id");
+      const locked = mode === "share" ? query.forShare() : query.forNoKeyUpdate();
+      return await (skipLocked ? locked.skipLocked() : locked).select(selectAllTableCols(TableName.SecretFolder));
+    } catch (error) {
+      throw new DatabaseError({ error, name });
+    }
+  };
+
+  const lockFoldersForNoKeyUpdate = (folderIds: string[], tx: Knex) =>
+    $lockFolders(folderIds, tx, { mode: "noKeyUpdate", skipLocked: false, name: "lockFoldersForNoKeyUpdate" });
+
+  const tryLockFoldersForNoKeyUpdate = (folderIds: string[], tx: Knex) =>
+    $lockFolders(folderIds, tx, { mode: "noKeyUpdate", skipLocked: true, name: "tryLockFoldersForNoKeyUpdate" });
+
+  const tryLockFoldersForShare = (folderIds: string[], tx: Knex) =>
+    $lockFolders(folderIds, tx, { mode: "share", skipLocked: true, name: "tryLockFoldersForShare" });
+
   // Folders the user created. The root is created with the environment, and a reserved replication folder
   // is hidden and already bounded by the imports-per-folder cap, so neither counts. Null isReserved is a
   // folder from before that column. idx_secret_folders_env_id serves the envId lookup.
@@ -621,6 +645,9 @@ export const secretFolderDALFactory = (db: TDbClient) => {
     findByEnvId,
     findFoldersByRootAndIds,
     lockFoldersForUpdate,
+    lockFoldersForNoKeyUpdate,
+    tryLockFoldersForNoKeyUpdate,
+    tryLockFoldersForShare,
     countByEnvId,
     countByProject
   };

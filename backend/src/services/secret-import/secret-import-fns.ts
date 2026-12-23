@@ -1,21 +1,34 @@
+import { Knex } from "knex";
 import RE2 from "re2";
 
 import { SecretType, TSecretImports, TSecrets, TSecretsV2 } from "@app/db/schemas";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { generateCacheKeyFromData } from "@app/lib/crypto/cache";
-import { throwIfAnySettledClientClosed, throwIfClientDisconnected } from "@app/lib/errors";
-import { groupBy, unique } from "@app/lib/fn";
+import { ConflictError, throwIfAnySettledClientClosed, throwIfClientDisconnected } from "@app/lib/errors";
+import { canonicalizeSecretPath, groupBy, unique } from "@app/lib/fn";
+import { TEventEmitter } from "@app/lib/knex/event-emitter";
+import { ResourceLimit, TResourceLimits } from "@app/lib/resource-limits";
 
 import { TOrgDALFactory } from "../org/org-dal";
 import { TProjectFolderGrantDALFactory } from "../project-folder-grant/project-folder-grant-dal";
 import { ResourceMetadataWithEncryptionDTO } from "../resource-metadata/resource-metadata-schema";
 import { TSecretFolderDALFactory } from "../secret-folder/secret-folder-dal";
+import { TPinnedImportReader } from "../secret-import-version/secret-import-version-fns";
+import { TSecretAccessCheck, TUnpinnedImport } from "../secret-import-version/secret-import-version-types";
 import { throwIfAnySettledExpansionTooLarge } from "../secret-v2-bridge/secret-reference-fns";
 import { TSecretV2BridgeDALFactory } from "../secret-v2-bridge/secret-v2-bridge-dal";
 import { TSecretDALFactory } from "../secret/secret-dal";
 import { INFISICAL_SECRET_VALUE_HIDDEN_MASK } from "../secret/secret-fns";
 import { PersonalOverridesBehavior, SecretsOrderBy } from "../secret/secret-types";
 import { TSecretImportDALFactory } from "./secret-import-dal";
+import { SecretImportModifiedEventV1 } from "./secret-import-events";
+import {
+  TDirectImportPinSlot,
+  TFnAddPinnedImportSecrets,
+  TFnAddUnpinnedImportSecretsInPinnedChains,
+  TPinnedSecretList
+} from "./secret-import-types";
 
 type TSecretImportSecrets = {
   secretPath: string;
@@ -30,7 +43,7 @@ type TSecretImportSecrets = {
   secrets: (TSecrets & { workspace: string; environment: string; _id: string })[];
 };
 
-type TSecretImportSecretsV2 = {
+export type TSecretImportSecretsV2 = {
   secretPath: string;
   environment: string;
   accessScope: {
@@ -68,6 +81,108 @@ type TSecretImportSecretsV2 = {
 };
 
 export const LEVEL_BREAK = 10;
+
+export const emitSecretImportModified = (
+  eventEmitter: TEventEmitter,
+  event: Parameters<typeof SecretImportModifiedEventV1.build>[0],
+  tx: Knex
+) => eventEmitter.emit([SecretImportModifiedEventV1.build(event)], tx);
+
+export const assertImportsPerFolderWithinLimit = async (
+  {
+    resourceLimits,
+    secretImportDAL
+  }: { resourceLimits: TResourceLimits; secretImportDAL: Pick<TSecretImportDALFactory, "countByFolderId"> },
+  { folderId, folderPath }: { folderId: string; folderPath: string },
+  tx: Knex
+) => {
+  if (resourceLimits.max(ResourceLimit.ImportsPerFolder) === null) return;
+  resourceLimits.assertWithin({
+    limit: ResourceLimit.ImportsPerFolder,
+    used: await secretImportDAL.countByFolderId(folderId, tx),
+    describe: (max) =>
+      `Folder '${folderPath}' already has the maximum of ${max} secret imports. Remove imports you no longer use before adding another.`
+  });
+};
+
+export const toImportedSecretFields = (
+  item: {
+    id: string;
+    key: string;
+    encryptedValue?: Buffer | null;
+    encryptedComment?: Buffer | null;
+    tags: TSecretImportSecretsV2["secrets"][number]["secretTags"];
+    secretMetadata: { key: string; value?: string | null; encryptedValue?: Buffer | null }[];
+  },
+  {
+    decryptor,
+    viewSecretValue,
+    environment,
+    secretPath
+  }: { decryptor: (value?: Buffer | null) => string; viewSecretValue: boolean; environment: string; secretPath: string }
+) => ({
+  secretKey: item.key,
+  secretMetadata: item.secretMetadata.map((metadata) => ({
+    key: metadata.key,
+    value: metadata.encryptedValue ? decryptor(metadata.encryptedValue) : metadata.value || "",
+    isEncrypted: Boolean(metadata.encryptedValue)
+  })),
+  secretValue: viewSecretValue ? decryptor(item.encryptedValue) : INFISICAL_SECRET_VALUE_HIDDEN_MASK,
+  secretValueHidden: !viewSecretValue,
+  secretTags: item.tags,
+  secretComment: decryptor(item.encryptedComment),
+  environment,
+  secretPath,
+  workspace: "", // This field should not be used, it's only here to keep the older Python SDK versions backwards compatible with the new Postgres backend.
+  _id: item.id // The old Python SDK depends on the _id field being returned. We return this to keep the older Python SDK versions backwards compatible with the new Postgres backend.
+});
+
+// A second import of the same source adds nothing the first does not. A direct and a replicated import of one source
+// may coexist: replacing a direct import with a replicated one under a change policy adds the replicated import
+// before the direct one is removed. The folder lock serializes creates and repoints in the folder, so two concurrent
+// requests cannot both pass; rows written before this rule stay as they are.
+export const assertSourceNotImported = async (
+  {
+    folderDAL,
+    secretImportDAL
+  }: {
+    folderDAL: Pick<TSecretFolderDALFactory, "lockFoldersForUpdate">;
+    secretImportDAL: Pick<TSecretImportDALFactory, "findIncludingExpired">;
+  },
+  {
+    folderId,
+    folderPath,
+    sourceEnv,
+    sourcePath,
+    isReplication,
+    excludeImportId
+  }: {
+    folderId: string;
+    folderPath: string;
+    sourceEnv: { id: string; slug: string };
+    sourcePath: string;
+    isReplication: boolean;
+    excludeImportId?: string;
+  },
+  tx: Knex
+) => {
+  await folderDAL.lockFoldersForUpdate([folderId], tx);
+  const canonicalSourcePath = canonicalizeSecretPath(sourcePath);
+  const imports = await secretImportDAL.findIncludingExpired(folderId, tx);
+  const duplicate = imports.some(
+    (imp) =>
+      !imp.isReserved &&
+      imp.id !== excludeImportId &&
+      Boolean(imp.isReplication) === isReplication &&
+      imp.importEnv === sourceEnv.id &&
+      canonicalizeSecretPath(imp.importPath) === canonicalSourcePath
+  );
+  if (duplicate) {
+    throw new ConflictError({
+      message: `Folder '${folderPath}' already ${isReplication ? "replicates" : "imports"} secrets from '${canonicalSourcePath}' in environment '${sourceEnv.slug}'. Use the existing import instead of adding another.`
+    });
+  }
+};
 const getImportUniqKey = (envSlug: string, path: string) => `${envSlug}=${path}`;
 const RESERVED_IMPORT_REGEX = new RE2("/__reserve_replication_([a-f0-9-]{36})");
 
@@ -260,6 +375,110 @@ export const fnSecretsFromImports = async ({
   return secrets;
 };
 
+const addPinnedImportSecrets = async ({
+  processedImports,
+  rootSecretImports,
+  folderIds,
+  directImportPinSlots,
+  secretImportVersionService,
+  importAccessScopeByFolderId,
+  ...pinnedReadOptions
+}: TFnAddPinnedImportSecrets) => {
+  const readFolderIds = new Set(folderIds);
+  const getReadSecretPath = (importFolderId: string) =>
+    importAccessScopeByFolderId?.get(importFolderId)?.secretPath ?? "";
+  const pinSlotsBySourceFolderId = groupBy(directImportPinSlots, (slot) => slot.sourceFolderId);
+  const pinnedImports = await secretImportVersionService.getSecretsFromPinnedImports({
+    ...pinnedReadOptions,
+    importAccessScopeByFolderId,
+    folderIds: unique([...readFolderIds, ...Object.keys(pinSlotsBySourceFolderId)])
+  });
+
+  const positionByImportId = new Map(rootSecretImports.map(({ id, position }) => [id, position]));
+  const pinnedSecretLists: TPinnedSecretList[] = [];
+  pinnedImports.forEach(({ position, ...pinnedImport }) => {
+    const pinnedList = {
+      secretImportId: pinnedImport.id,
+      importFolderId: pinnedImport.importFolderId,
+      pinnedSourceFolderId: pinnedImport.folderId
+    };
+    pinSlotsBySourceFolderId[pinnedImport.importFolderId]?.forEach(({ secrets, secretPath }) => {
+      secrets.push(...pinnedImport.secrets.map((pinnedSecret) => ({ ...pinnedSecret, secretPath })));
+      pinnedSecretLists.push({ ...pinnedList, secrets, secretPath });
+    });
+    if (readFolderIds.has(pinnedImport.importFolderId)) {
+      positionByImportId.set(pinnedImport.id, position);
+      processedImports.push(pinnedImport);
+      pinnedSecretLists.push({
+        ...pinnedList,
+        secrets: pinnedImport.secrets,
+        secretPath: getReadSecretPath(pinnedImport.importFolderId)
+      });
+    }
+  });
+  processedImports.sort((a, b) => (positionByImportId.get(a.id) ?? 0) - (positionByImportId.get(b.id) ?? 0));
+
+  return pinnedSecretLists;
+};
+
+// TODO: remove once direct imports are converted to pinned imports, together with its call and the
+// `resolveUnpinnedImportsInPinnedChains` parameter of fnSecretsV2FromImports. Until then a pinned import can sit over a
+// folder, or a chain of pinned imports, that holds imports that are not pinned. Their secrets are not in the pins, so
+// they are resolved live here and added after the pinned secrets, like the nested imports of a direct import.
+const addUnpinnedImportSecretsInPinnedChains = async ({
+  pinnedSecretLists,
+  projectId,
+  secretImportVersionService,
+  resolveUnpinnedImports
+}: TFnAddUnpinnedImportSecretsInPinnedChains) => {
+  if (!pinnedSecretLists.length || !projectId) return;
+  const unpinnedImportsBySourceFolderId = await secretImportVersionService.findUnpinnedImportsInPinnedChains(
+    unique(pinnedSecretLists.flatMap(({ pinnedSourceFolderId }) => pinnedSourceFolderId ?? [])),
+    projectId
+  );
+  if (!Object.keys(unpinnedImportsBySourceFolderId).length) return;
+
+  // TODO: goes away with this function once direct imports are converted to pinned imports. A pinned import whose
+  // folder is under a change policy serves its pins alone, since a live value would change there with no request. So
+  // with prod (under a policy) pinning staging, and staging importing dev directly, prod never serves dev's secrets and
+  // no change request lists them, until the import of dev is pinned and they chain into prod's pins.
+  const heldImports = await secretImportVersionService.findImportsHeldByChangePolicy(
+    unique(pinnedSecretLists, ({ secretImportId }) => secretImportId).map(({ secretImportId, importFolderId }) => ({
+      id: secretImportId,
+      folderId: importFolderId,
+      ignoreChangePolicy: false
+    })),
+    { projectId, actor: ActorType.USER }
+  );
+  const liveSecretLists = pinnedSecretLists.filter(({ secretImportId }) => !heldImports.has(secretImportId));
+  const getUnpinnedImportKey = ({ importEnv, importPath }: TUnpinnedImport) =>
+    getImportUniqKey(importEnv.slug, importPath);
+  const unpinnedImports = unique(
+    liveSecretLists.flatMap(
+      ({ pinnedSourceFolderId }) => unpinnedImportsBySourceFolderId[pinnedSourceFolderId ?? ""] ?? []
+    ),
+    getUnpinnedImportKey
+  );
+  if (!unpinnedImports.length) return;
+
+  const resolvedUnpinnedImports = await resolveUnpinnedImports(unpinnedImports);
+  const unpinnedImportKeyById = new Map(unpinnedImports.map((imp) => [imp.id, getUnpinnedImportKey(imp)]));
+  const resolvedSecretsByImportKey = new Map(
+    resolvedUnpinnedImports.map(({ id, secrets }) => [unpinnedImportKeyById.get(id), secrets])
+  );
+  liveSecretLists.forEach(({ pinnedSourceFolderId, secrets, secretPath }) => {
+    (unpinnedImportsBySourceFolderId[pinnedSourceFolderId ?? ""] ?? []).forEach((unpinnedImport) => {
+      const resolvedSecrets = resolvedSecretsByImportKey.get(getUnpinnedImportKey(unpinnedImport)) ?? [];
+      const servedKeys = new Set(secrets.map(({ key }) => key));
+      const newSecrets = unique(
+        resolvedSecrets.filter(({ key }) => !servedKeys.has(key)),
+        ({ type, key }) => `${type}:${key}`
+      );
+      secrets.push(...newSecrets.map((newSecret) => ({ ...newSecret, secretPath })));
+    });
+  });
+};
+
 /* eslint-disable no-await-in-loop, no-continue */
 export const fnSecretsV2FromImports = async ({
   secretImports: rootSecretImports,
@@ -269,6 +488,7 @@ export const fnSecretsV2FromImports = async ({
   decryptor,
   expandSecretReferences,
   hasSecretAccess,
+  hasPinnedSecretValueAccess,
   importAccessScopeByFolderId,
   viewSecretValue,
   userId,
@@ -279,11 +499,17 @@ export const fnSecretsV2FromImports = async ({
   actorOrgId,
   orgDAL,
   abortSignal,
-  onSecretsLoaded
+  onSecretsLoaded,
+  secretImportVersionService,
+  folderIds,
+  resolveUnpinnedImportsInPinnedChains = true
 }: {
   secretImports: (Omit<TSecretImports, "importEnv"> & {
     importEnv: { id: string; slug: string; name: string; projectId?: string };
   })[];
+  secretImportVersionService?: TPinnedImportReader;
+  folderIds?: string[];
+  resolveUnpinnedImportsInPinnedChains?: boolean;
   folderDAL: Pick<TSecretFolderDALFactory, "findByManySecretPath">;
   viewSecretValue: boolean;
   secretDAL: Pick<TSecretV2BridgeDALFactory, "find" | "findByFolderIds">;
@@ -297,7 +523,8 @@ export const fnSecretsV2FromImports = async ({
     environment: string;
     secretKey: string;
   }) => Promise<string | undefined>;
-  hasSecretAccess: (environment: string, secretPath: string, secretName: string, secretTagSlugs: string[]) => boolean;
+  hasSecretAccess: TSecretAccessCheck;
+  hasPinnedSecretValueAccess?: TSecretAccessCheck;
   importAccessScopeByFolderId?: Map<string, { environment: string; secretPath: string }>;
   userId?: string;
   personalOverridesBehavior?: PersonalOverridesBehavior;
@@ -308,7 +535,7 @@ export const fnSecretsV2FromImports = async ({
   abortSignal?: AbortSignal;
   // Called with the running total of rows loaded, after each import level loads and before it is decrypted
   onSecretsLoaded?: (loadedSecretCount: number) => void;
-}) => {
+}): Promise<TSecretImportSecretsV2[]> => {
   const cyclicDetector = new Set();
   let loadedSecretCount = 0;
   // Cache decryptors per source project to avoid redundant KMS calls across loop iterations
@@ -323,14 +550,12 @@ export const fnSecretsV2FromImports = async ({
   const stack: {
     secretImports: typeof rootSecretImports;
     depth: number;
-    parentImportedSecrets: (TSecretsV2 & {
-      secretValueHidden: boolean;
-      secretTags: { slug: string; name: string; id: string; color?: string | null }[];
-    })[];
+    rootImportedSecrets?: TSecretImportSecretsV2["secrets"];
     inheritedSecretPath?: string;
-  }[] = [{ secretImports: rootSecretImports, depth: 0, parentImportedSecrets: [] }];
+  }[] = [{ secretImports: rootSecretImports, depth: 0 }];
 
   const processedImports: TSecretImportSecretsV2[] = [];
+  const directImportPinSlots: TDirectImportPinSlot[] = [];
 
   // `find` returns `projectId` and `findByFolderIds` does not. Imports never read it, so a common
   // base type without it lets either result be assigned without unsafe casts.
@@ -338,7 +563,7 @@ export const fnSecretsV2FromImports = async ({
 
   while (stack.length) {
     throwIfClientDisconnected(abortSignal);
-    const { secretImports, depth, parentImportedSecrets, inheritedSecretPath } = stack.pop()!;
+    const { secretImports, depth, rootImportedSecrets, inheritedSecretPath } = stack.pop()!;
 
     if (depth > LEVEL_BREAK) continue;
     const sanitizedImports = secretImports.filter(
@@ -463,7 +688,6 @@ export const fnSecretsV2FromImports = async ({
     const deeperImports = await secretImportDAL.findByFolderIds(importedFolderIds);
     const deeperImportsGroupByFolderId = groupBy(deeperImports, (i) => i.folderId);
 
-    const isFirstIteration = !processedImports.length;
     processedBatchImports.forEach(({ importPath, importEnv, id, folderId, isReserved, replicationImportId }, i) => {
       const sourceImportFolder = importedFolderGroupBySourceImport[`${importEnv.id}-${importPath}`]?.[0];
 
@@ -473,6 +697,7 @@ export const fnSecretsV2FromImports = async ({
         isCrossProject && importAccessScopeByFolderId?.get(folderId)
           ? importAccessScopeByFolderId.get(folderId)!
           : { environment: importEnv.slug, secretPath: importPath };
+      const readSecretPath = importAccessScopeByFolderId?.get(folderId)?.secretPath ?? inheritedSecretPath ?? "";
 
       // Skip cross-project imports that have no corresponding ProjectFolderGrant
       if (isCrossProject && !grantedFolderIds.has(sourceImportFolder?.id || "")) {
@@ -496,21 +721,15 @@ export const fnSecretsV2FromImports = async ({
         )
         .map((item) => ({
           ...item,
-          secretKey: item.key,
-          secretMetadata: item.secretMetadata.map((metadata) => ({
-            key: metadata.key,
-            value: metadata.encryptedValue ? activeDecryptor(metadata.encryptedValue) : metadata.value || "",
-            isEncrypted: Boolean(metadata.encryptedValue)
-          })),
-          secretValue: viewSecretValue ? activeDecryptor(item.encryptedValue) : INFISICAL_SECRET_VALUE_HIDDEN_MASK,
-          secretValueHidden: !viewSecretValue,
-          secretTags: item.tags,
-          secretComment: activeDecryptor(item.encryptedComment),
-          environment: importEnv.slug,
-          secretPath: importAccessScopeByFolderId?.get(folderId)?.secretPath ?? inheritedSecretPath ?? "",
-          workspace: "", // This field should not be used, it's only here to keep the older Python SDK versions backwards compatible with the new Postgres backend.
-          _id: item.id // The old Python SDK depends on the _id field being returned. We return this to keep the older Python SDK versions backwards compatible with the new Postgres backend.
+          ...toImportedSecretFields(item, {
+            decryptor: activeDecryptor,
+            viewSecretValue,
+            environment: importEnv.slug,
+            secretPath: readSecretPath
+          })
         }));
+
+      const targetSecrets = rootImportedSecrets ?? secretsWithDuplicate;
 
       if (!isCrossProject && deeperImportsGroupByFolderId?.[sourceImportFolder?.id || ""]) {
         const deeperImportsForFolder = deeperImportsGroupByFolderId[sourceImportFolder?.id || ""];
@@ -520,13 +739,21 @@ export const fnSecretsV2FromImports = async ({
           stack.push({
             secretImports: deeperImportsForFolder,
             depth: depth + 1,
-            parentImportedSecrets: secretsWithDuplicate,
+            rootImportedSecrets: targetSecrets,
             inheritedSecretPath: resolvedSecretPath
           });
         }
       }
 
-      if (isFirstIteration) {
+      if (secretImportVersionService && !isCrossProject && sourceImportFolder?.id) {
+        directImportPinSlots.push({
+          sourceFolderId: sourceImportFolder.id,
+          secrets: targetSecrets,
+          secretPath: readSecretPath
+        });
+      }
+
+      if (!rootImportedSecrets) {
         processedImports.push({
           secretPath: importPath,
           environment: importEnv.slug,
@@ -542,11 +769,61 @@ export const fnSecretsV2FromImports = async ({
           crossProjectImport: isCrossProject
         });
       } else {
-        parentImportedSecrets.push(...secretsWithDuplicate);
+        rootImportedSecrets.push(...secretsWithDuplicate);
       }
     });
   }
   /* eslint-enable */
+  if (secretImportVersionService) {
+    const pinnedSecretLists = await addPinnedImportSecrets({
+      processedImports,
+      rootSecretImports,
+      folderIds,
+      directImportPinSlots,
+      secretImportVersionService,
+      decryptor,
+      viewSecretValue,
+      hasSecretAccess,
+      hasSecretValueAccess: hasPinnedSecretValueAccess,
+      importAccessScopeByFolderId,
+      abortSignal,
+      onSecretsLoaded: (pinnedSecretCount) => {
+        loadedSecretCount += pinnedSecretCount;
+        onSecretsLoaded?.(loadedSecretCount);
+      }
+    });
+    if (resolveUnpinnedImportsInPinnedChains) {
+      await addUnpinnedImportSecretsInPinnedChains({
+        pinnedSecretLists,
+        projectId,
+        secretImportVersionService,
+        resolveUnpinnedImports: (unpinnedImports) =>
+          fnSecretsV2FromImports({
+            secretImports: unpinnedImports,
+            folderDAL,
+            secretDAL,
+            secretImportDAL,
+            decryptor,
+            hasSecretAccess,
+            hasPinnedSecretValueAccess,
+            importAccessScopeByFolderId,
+            viewSecretValue,
+            userId,
+            personalOverridesBehavior,
+            projectId,
+            projectFolderGrantDAL,
+            kmsDataKeyService,
+            actorOrgId,
+            orgDAL,
+            abortSignal,
+            onSecretsLoaded: (unpinnedSecretCount) => onSecretsLoaded?.(loadedSecretCount + unpinnedSecretCount),
+            secretImportVersionService,
+            resolveUnpinnedImportsInPinnedChains: false
+          })
+      });
+    }
+  }
+
   if (expandSecretReferences) {
     throwIfClientDisconnected(abortSignal);
     const settledImports = await Promise.allSettled(

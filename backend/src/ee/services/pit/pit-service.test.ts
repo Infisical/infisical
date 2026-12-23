@@ -135,7 +135,8 @@ describe("processNewCommitRaw", () => {
         createManySecret: vi.fn().mockResolvedValue([]),
         updateManySecret: vi.fn().mockResolvedValue([])
       },
-      secretV2BridgeDAL: { sumSecretBytesInFolder: vi.fn().mockResolvedValue({ shared: 0, personalByUserId: {} }) }
+      secretV2BridgeDAL: { sumSecretBytesInFolder: vi.fn().mockResolvedValue({ shared: 0, personalByUserId: {} }) },
+      secretImportVersionService: { syncPinnedImportDestinations: vi.fn().mockResolvedValue(undefined) }
     };
     const service = pitServiceFactory(deps as unknown as Parameters<typeof pitServiceFactory>[0]);
     const run = (secrets: object) =>
@@ -183,6 +184,31 @@ describe("processNewCommitRaw", () => {
     await run({ update: [{ secretKey: "OTHER", secretValue: "v" }] });
 
     expect(scan).not.toHaveBeenCalled();
+  });
+
+  test("moves pinned import versions in the commit's transaction and syncs their destinations after it commits", async () => {
+    const { deps, run } = build({ withPolicy: false });
+    vi.mocked(scanSecretPolicyViolations).mockReset();
+    deps.secretV2BridgeService.updateManySecret.mockImplementationOnce(
+      async ({ deferredPinnedImportSyncs }: { deferredPinnedImportSyncs: string[] }) => {
+        deferredPinnedImportSyncs.push("import-staging");
+        return [];
+      }
+    );
+
+    await run({ update: [{ secretKey: "OTHER", secretValue: "v" }] });
+
+    expect(deps.secretV2BridgeService.updateManySecret).toHaveBeenCalledWith(
+      expect.objectContaining({ tx: TRX, deferredPinnedImportSyncs: ["import-staging"] })
+    );
+    expect(deps.secretImportVersionService.syncPinnedImportDestinations).toHaveBeenCalledWith({
+      projectId: "project-1",
+      actor,
+      secretImportIds: ["import-staging"]
+    });
+    const syncOrder = deps.secretImportVersionService.syncPinnedImportDestinations.mock.invocationCallOrder[0];
+    const transactionOrder = deps.folderCommitDAL.transaction.mock.invocationCallOrder[0];
+    expect(syncOrder).toBeGreaterThan(transactionOrder);
   });
 
   test("opens the request in the caller's transaction and notifies approvers only after it commits", async () => {

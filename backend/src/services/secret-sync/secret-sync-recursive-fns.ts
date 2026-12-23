@@ -1,10 +1,11 @@
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { BadRequestError, ForbiddenRequestError } from "@app/lib/errors";
-import { groupBy } from "@app/lib/fn";
+import { groupBy, unique } from "@app/lib/fn";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TProjectEnvDALFactory } from "@app/services/project-env/project-env-dal";
 import { TProjectFolderGrantDALFactory } from "@app/services/project-folder-grant/project-folder-grant-dal";
 import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-folder-dal";
+import { TPinnedImportReader } from "@app/services/secret-import-version/secret-import-version-fns";
 import { TSecretImportDALFactory } from "@app/services/secret-import/secret-import-dal";
 import { fnSecretsV2FromImports } from "@app/services/secret-import/secret-import-fns";
 import { SecretSyncError } from "@app/services/secret-sync/secret-sync-errors";
@@ -120,14 +121,22 @@ export const buildSyncPayload = async (
     folderDAL: Pick<TSecretFolderDALFactory, "find" | "findByManySecretPath">;
     projectEnvDAL: Pick<TProjectEnvDALFactory, "findOne">;
     secretV2BridgeDAL: Pick<TSecretV2BridgeDALFactory, "findByFolderIds" | "find">;
-    secretImportDAL: Pick<TSecretImportDALFactory, "findByFolderIds" | "findByIds">;
+    secretImportDAL: Pick<TSecretImportDALFactory, "findByFolderIds" | "findByIds" | "findPinnedByFolderIds">;
+    pinnedImportReader: TPinnedImportReader;
     expandSecretReferences: TExpandSecretReferences;
     decryptSecretValue: (value?: Buffer | null) => string;
     fnSecretsV2FromImportsDeps: TFnSecretsV2FromImportsDeps;
   }
 ): Promise<TSecretSyncPayload> => {
-  const { folderDAL, projectEnvDAL, secretV2BridgeDAL, secretImportDAL, expandSecretReferences, decryptSecretValue } =
-    deps;
+  const {
+    folderDAL,
+    projectEnvDAL,
+    secretV2BridgeDAL,
+    secretImportDAL,
+    pinnedImportReader,
+    expandSecretReferences,
+    decryptSecretValue
+  } = deps;
   const { projectId, environment, sourcePath, sourceFolderId, syncOptions, includeAllSubFolders, includeImports } =
     args;
   const { keySchema } = syncOptions ?? {};
@@ -214,11 +223,16 @@ export const buildSyncPayload = async (
     return createSecretSyncPayload(entries, { environment, keySchema, sourcePath, folderPaths });
   }
 
-  const secretImports = await secretImportDAL.findByFolderIds(folders.map(({ folderId }) => folderId));
+  const syncedFolderIds = folders.map(({ folderId }) => folderId);
+  const [secretImports, pinnedImports] = await Promise.all([
+    secretImportDAL.findByFolderIds(syncedFolderIds),
+    secretImportDAL.findPinnedByFolderIds(syncedFolderIds)
+  ]);
+  const declaringFolderIds = unique([...secretImports, ...pinnedImports].map(({ folderId }) => folderId));
 
   let allEntries = entries;
 
-  if (secretImports.length) {
+  if (declaringFolderIds.length) {
     // fnSecretsV2FromImports dedupes by (importEnv, importPath) across the whole batch it is
     // given, keeping one result row per source. Two folders importing the same source in one
     // batched call would collapse to a single importFolderId, silently dropping the other
@@ -228,14 +242,16 @@ export const buildSyncPayload = async (
 
     const importedSecrets = (
       await Promise.all(
-        Object.values(importsByDeclaringFolder).map((declaringFolderImports) =>
+        declaringFolderIds.map((declaringFolderId) =>
           fnSecretsV2FromImports({
             decryptor: decryptSecretValue,
             folderDAL,
             secretDAL: secretV2BridgeDAL,
             expandSecretReferences,
             secretImportDAL,
-            secretImports: declaringFolderImports,
+            secretImports: importsByDeclaringFolder[declaringFolderId] ?? [],
+            secretImportVersionService: pinnedImportReader,
+            folderIds: [declaringFolderId],
             hasSecretAccess: () => true,
             viewSecretValue: true,
             projectId,

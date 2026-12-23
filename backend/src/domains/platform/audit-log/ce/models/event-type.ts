@@ -5,7 +5,8 @@ export enum SecretApprovalEvent {
   CreateMany = "create-many",
   UpdateMany = "update-many",
   DeleteMany = "delete-many",
-  Commit = "commit"
+  Commit = "commit",
+  ImportUpdate = "import-update"
 }
 
 export enum UserAgentType {

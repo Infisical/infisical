@@ -5,12 +5,10 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/Infisical/infisical/tests/clients/api"
 	"github.com/Infisical/infisical/tests/fixture"
 	"github.com/Infisical/infisical/tests/fixture/secretmanager"
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/internal/apierr"
-	"github.com/Infisical/infisical/tests/internal/spec"
 	"github.com/stretchr/testify/require"
 )
 
@@ -215,9 +213,8 @@ func TestSecretImport_Cycles(t *testing.T) {
 		require.Equal(t, []string{"p"}, values["PROD_KEY"])
 	})
 
-	t.Run("should drop secrets three imports deep, well before the depth limit of 10", func(t *testing.T) {
+	t.Run("should return secrets three imports deep", func(t *testing.T) {
 		t.Parallel()
-		spec.Why(t, "[BUG?] fnSecretsV2FromImports appends a third level to a copy the reply no longer holds; a fix that honours the depth limit updates this claim")
 
 		// Setup
 		tn := h.NewTenant(t)
@@ -238,12 +235,7 @@ func TestSecretImport_Cycles(t *testing.T) {
 
 		// Assert
 		values := importedValues(importedSecrets(t, tn.Admin, proj, "dev", "/"))
-		require.Contains(t, values, "K1")
-		require.Contains(t, values, "K2")
-		require.NotContains(t, values, "K3")
-		res, err := tn.Admin.API.GetSecretByNameV4WithResponse(t.Context(), "K3",
-			&api.GetSecretByNameV4Params{ProjectId: proj.ID, Environment: new("dev")})
-		require.NoError(t, err)
-		require.Equal(t, http.StatusNotFound, res.StatusCode())
+		require.Equal(t, map[string][]string{"K1": {"v"}, "K2": {"v"}, "K3": {"v"}}, values)
+		require.Equal(t, "v", secretmanager.GetSecret(t, proj, "dev", "K3").Value)
 	})
 }

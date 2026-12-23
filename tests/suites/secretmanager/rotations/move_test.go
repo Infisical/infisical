@@ -63,6 +63,30 @@ func TestSecretRotation_Move(t *testing.T) {
 		require.Zero(t, e.openApprovalRequests(t))
 	})
 
+	t.Run("should give a moved secret a new id and a version history that starts over at the destination", func(t *testing.T) {
+		t.Parallel()
+		spec.Why(t, `A move recreates the mapped secrets, as moving any other secret does. Carrying
+			the stored versions over would rewrite the source folder's history, and whatever holds
+			the old secret id, such as a pinned import of the source, would follow the secret.`)
+
+		// Setup
+		e := setup(t)
+		secretmanager.CreateFolder(t, e.proj, "dev", "/services")
+		r := e.newRotation(t)
+		r.mustRotate(t)
+		before := secretmanager.GetSecret(t, e.proj, "dev", passwordKey)
+		require.ElementsMatch(t, []float32{1, 2}, e.versionsOf(t, before.ID))
+
+		// Action
+		res := r.move(t, e.tn.Admin.API, "/services")
+
+		// Assert
+		requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
+		after := secretmanager.GetSecret(t, e.proj, "dev", passwordKey, secretmanager.WithPath("/services"))
+		require.NotEqual(t, before.ID, after.ID)
+		require.Equal(t, []float32{1}, e.versionsOf(t, after.ID))
+	})
+
 	t.Run("should refuse a move to the folder the rotation is already in", func(t *testing.T) {
 		t.Parallel()
 
@@ -135,4 +159,18 @@ func (e env) openApprovalRequests(t *testing.T) int {
 		return 0
 	}
 	return int(*res.JSON200.Approvals.Open)
+}
+
+// versionsOf is the version numbers stored for a secret.
+func (e env) versionsOf(t *testing.T, secretID string) []float32 {
+	t.Helper()
+	res, err := e.tn.Admin.API.ListSecretVersionsByIdWithResponse(t.Context(), secretID,
+		&api.ListSecretVersionsByIdParams{Offset: 0, Limit: 10})
+	require.NoError(t, err)
+	require.NotNilf(t, res.JSON200, "listing versions of %s returned %d: %s", secretID, res.StatusCode(), apierr.Body(res.Body))
+	out := make([]float32, 0, len(res.JSON200.SecretVersions))
+	for _, v := range res.JSON200.SecretVersions {
+		out = append(out, v.Version)
+	}
+	return out
 }

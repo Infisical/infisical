@@ -10,7 +10,8 @@ import {
   hardDeleteApprovalSecretLinksInBatches,
   hardDeleteSecretReferencesInBatches,
   hardDeleteSecretsInBatches,
-  hardDeleteSecretVersionsInBatches
+  hardDeleteSecretVersionsInBatches,
+  versionIdsPinnedOutsideEnvSubquery
 } from "../secret-v2-bridge/secret-tree-hard-delete-fns";
 
 export type TProjectEnvDALFactory = ReturnType<typeof projectEnvDALFactory>;
@@ -155,12 +156,25 @@ export const projectEnvDALFactory = (db: TDbClient) => {
     }
   };
 
+  const findByIdForKeyShare = async (id: string, tx: Knex) => {
+    try {
+      const doc = await tx(TableName.Environment).where({ id }).whereNull("deleteAfter").forKeyShare().first("*");
+      return doc as TProjectEnvironments | undefined;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find by id for key share" });
+    }
+  };
+
+  const lockByProjectId = async (projectId: string, tx?: Knex) => {
+    await (tx || db)(TableName.Environment).where({ projectId }).forUpdate();
+  };
+
   // we are using postion based sorting as its a small list
   // this will return the last value of the position in a folder with secret imports
   const findLastEnvPosition = async (projectId: string, tx?: Knex) => {
     // acquire update lock on project environments.
     // this ensures that concurrent invocations will wait and execute sequentially
-    await (tx || db)(TableName.Environment).where({ projectId }).forUpdate();
+    await lockByProjectId(projectId, tx);
 
     const lastPos = await (tx || db)(TableName.Environment)
       .where({ projectId })
@@ -266,7 +280,8 @@ export const projectEnvDALFactory = (db: TDbClient) => {
     hardDeleteSecretVersionsInBatches(
       db,
       envFolderIdsSubquery(envId),
-      pruneOpts(batchSize, statementTimeoutMs, interBatchSleepMs, onBatchCommitted)
+      pruneOpts(batchSize, statementTimeoutMs, interBatchSleepMs, onBatchCommitted),
+      versionIdsPinnedOutsideEnvSubquery(envId)
     );
 
   const hardDeleteEnvironmentSecretReferencesInBatches = (
@@ -319,6 +334,8 @@ export const projectEnvDALFactory = (db: TDbClient) => {
     findByIdWithOrgIncludingExpired,
     findBySlugIncludingExpired,
     restoreById,
+    findByIdForKeyShare,
+    lockByProjectId,
     findLastEnvPosition,
     updateAllPosition,
     shiftPositions,

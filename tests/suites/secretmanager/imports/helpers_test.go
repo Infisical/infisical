@@ -17,15 +17,17 @@ import (
 // importRow is one import of a folder as the import list returns it, reserved
 // replication imports included.
 type importRow struct {
-	ID                string
-	Env               string
-	Path              string
-	Position          int
-	Replication       bool
-	Reserved          bool
-	LastReplicated    *time.Time
-	ReplicationOK     bool
-	ReplicationStatus string
+	ID                 string
+	Env                string
+	Path               string
+	Position           int
+	Replication        bool
+	Pinned             bool
+	Reserved           bool
+	IgnoreChangePolicy bool
+	LastReplicated     *time.Time
+	ReplicationOK      bool
+	ReplicationStatus  string
 }
 
 func listImports(t *testing.T, proj *fixture.Project, env, folderPath string) []importRow {
@@ -40,14 +42,16 @@ func listImports(t *testing.T, proj *fixture.Project, env, folderPath string) []
 	rows := make([]importRow, 0, len(res.JSON200.SecretImports))
 	for _, imp := range res.JSON200.SecretImports {
 		row := importRow{
-			ID:             imp.Id.String(),
-			Env:            imp.ImportEnv.Slug,
-			Path:           imp.ImportPath,
-			Position:       int(imp.Position),
-			Replication:    imp.IsReplication != nil && *imp.IsReplication,
-			Reserved:       imp.IsReserved != nil && *imp.IsReserved,
-			LastReplicated: imp.LastReplicated,
-			ReplicationOK:  imp.IsReplicationSuccess != nil && *imp.IsReplicationSuccess,
+			ID:                 imp.Id.String(),
+			Env:                imp.ImportEnv.Slug,
+			Path:               imp.ImportPath,
+			Position:           int(imp.Position),
+			Replication:        imp.IsReplication != nil && *imp.IsReplication,
+			Pinned:             imp.IsPinned != nil && *imp.IsPinned,
+			Reserved:           imp.IsReserved != nil && *imp.IsReserved,
+			IgnoreChangePolicy: imp.IgnoreChangePolicy != nil && *imp.IgnoreChangePolicy,
+			LastReplicated:     imp.LastReplicated,
+			ReplicationOK:      imp.IsReplicationSuccess != nil && *imp.IsReplicationSuccess,
 		}
 		if imp.ReplicationStatus != nil {
 			row.ReplicationStatus = *imp.ReplicationStatus
@@ -63,6 +67,37 @@ func importIDs(rows []importRow) []string {
 		ids = append(ids, r.ID)
 	}
 	return ids
+}
+
+// importRowsWithoutRun drops the replication run fields so two lists can be compared
+// on identity. A successful pinned create now records lastReplicated at once, and that
+// timestamp is not part of the identity those comparisons check.
+func importRowsWithoutRun(rows []importRow) []importRow {
+	out := make([]importRow, len(rows))
+	for i, row := range rows {
+		row.LastReplicated = nil
+		row.ReplicationOK = false
+		row.ReplicationStatus = ""
+		out[i] = row
+	}
+	return out
+}
+
+func importRun(t *testing.T, proj *fixture.Project, env, folderPath, importID string) time.Time {
+	t.Helper()
+	row := importRowByID(t, proj, env, folderPath, importID)
+	if row.LastReplicated == nil {
+		return time.Time{}
+	}
+	return *row.LastReplicated
+}
+
+func requirePinnedImportSucceeded(t *testing.T, proj *fixture.Project, env, folderPath, importID string) {
+	t.Helper()
+	row := importRowByID(t, proj, env, folderPath, importID)
+	require.NotNilf(t, row.LastReplicated, "pinned import %s has not recorded a successful pin", importID)
+	require.Truef(t, row.ReplicationOK, "pinned import %s is not marked successful: %s", importID, row.ReplicationStatus)
+	require.Empty(t, row.ReplicationStatus)
 }
 
 func positions(rows []importRow) []int {
@@ -157,8 +192,10 @@ var replicationBudget = wait.Timeout(60 * time.Second)
 // waitReplicated waits until a replication import records a run newer than after, then
 // requires that run to have succeeded. It returns the run's time, for the next wait.
 //
-// The replicator records a run only when it changed something, so a wait after a no-op
-// times out rather than passing on a stale timestamp.
+// A pinned import records a run when it is created or repointed. A later wait must pass
+// that stamp as after, or it returns on the create run before a chained reconcile has
+// moved the pins. Direct source writes move pins in the write itself and do not record
+// another run.
 func waitReplicated(t *testing.T, proj *fixture.Project, env, folderPath, importID string, after time.Time) time.Time {
 	t.Helper()
 	var last importRow

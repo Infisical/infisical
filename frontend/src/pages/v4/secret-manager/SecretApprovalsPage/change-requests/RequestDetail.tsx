@@ -13,7 +13,7 @@ import { format, formatDistanceToNowStrict } from "date-fns";
 import { EnforcementLevel } from "@app/hooks/api/policies/enums";
 import { ProjectMembershipRole } from "@app/hooks/api/roles/types";
 import { ApprovalStatus } from "@app/hooks/api/secretApprovalRequest/types";
-import { parsePathFromReplicatedPath } from "@app/lib/fn/string";
+import { getImportRequestDestinationPath, isImportChangeRequest } from "@app/lib/fn/string";
 
 import { AutoApprovalOutcome } from "../../../components/auto-approval-outcome";
 import { useV4Adapter } from "../../../data/adapters";
@@ -65,8 +65,8 @@ export const RequestDetail = ({
   const { data: imports } = secrets.useSecretImports({
     projectId,
     environment: request?.environment ?? "",
-    path: parsePathFromReplicatedPath(request?.secretPath ?? ""),
-    enabled: Boolean(request?.isReplicated)
+    path: getImportRequestDestinationPath(request),
+    enabled: isImportChangeRequest(request)
   });
 
   const go = useGo();
@@ -128,10 +128,14 @@ export const RequestDetail = ({
     mergeBlocked = "Only policy bypassers can merge without approval";
   else if (isMergeable && !canMerge) mergeBlocked = mergeRoleReason;
 
+  const isImportRequest = isImportChangeRequest(request);
   const importSource = (() => {
-    const found = request.isReplicated
+    const legacyReplicated = request.isReplicated
       ? imports?.find((entry) => request.secretPath.includes(entry.id) && entry.isReplication)
       : undefined;
+    const found = request.secretImportId
+      ? imports?.find((entry) => entry.id === request.secretImportId)
+      : legacyReplicated;
     return `${found?.importEnv?.slug ?? ""} ${found?.importPath ?? ""}`.trim();
   })();
 
@@ -157,7 +161,7 @@ export const RequestDetail = ({
       <Alert tone="ok" title="Change request merged">
         {[
           changedBy && `Merged by ${changedBy}.`,
-          request.isReplicated
+          isImportRequest
             ? `These changes were added to the secret import from ${importSource || "its source"}.`
             : "These secret changes were applied to the target environment and path."
         ]
@@ -170,11 +174,15 @@ export const RequestDetail = ({
       <Alert
         tone="bad"
         title="Change request closed"
-        actions={<ReopenButton request={request} projectId={projectId} />}
+        actions={
+          request.secretImportId ? undefined : (
+            <ReopenButton request={request} projectId={projectId} />
+          )
+        }
       >
         {[
           changedBy && `Closed by ${changedBy}.`,
-          request.isReplicated
+          isImportRequest
             ? "These changes were not added to the secret import."
             : "These secret changes were not applied to the target environment and path."
         ]
@@ -336,7 +344,7 @@ export const RequestDetail = ({
                   <ChangeSummary
                     key="changes"
                     commits={request.commits}
-                    isReplicated={request.isReplicated}
+                    isReplicated={isImportRequest}
                   />,
                   { span: "half" }
                 ],

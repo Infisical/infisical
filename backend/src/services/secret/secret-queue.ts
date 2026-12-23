@@ -568,6 +568,19 @@ export const secretQueueFactory = ({
     });
   };
 
+  const reconcileSecretImportPins = async (dto: TSyncSecretsDTO) => {
+    await queueService.queue(QueueName.SecretImportPinReconcile, QueueJobs.SecretImportPinReconcile, dto, {
+      attempts: 5,
+      backoff: {
+        type: "exponential",
+        delay: 3000
+      },
+      removeOnComplete: true,
+      removeOnFail: true,
+      jobId: randomUUID()
+    });
+  };
+
   const syncSecrets = async <T extends boolean = false>({
     // seperate de-dupe queue for integration sync and replication sync
     _deDupeQueue: deDupeQueue = {},
@@ -703,6 +716,27 @@ export const secretQueueFactory = ({
         environmentSlug: environment,
         environmentName
       });
+      const pinnedImports = await secretImportDAL.find({
+        importEnv: folder.envId,
+        importPath: folder.path,
+        isPinned: true,
+        limit: 1
+      });
+      if (pinnedImports.length) {
+        await reconcileSecretImportPins({
+          _deDupeReplicationQueue: deDupeReplicationQueue,
+          _deDupeQueue: deDupeQueue,
+          _depth: depth,
+          projectId,
+          orgId,
+          secretPath,
+          actorId,
+          actor,
+          excludeReplication,
+          environmentSlug: environment,
+          environmentName
+        });
+      }
     }
   });
 
@@ -1600,6 +1634,7 @@ export const secretQueueFactory = ({
     syncIntegrations,
     removeSecretReminder,
     handleSecretReminder,
-    replicateSecrets
+    replicateSecrets,
+    reconcileSecretImportPins
   };
 };

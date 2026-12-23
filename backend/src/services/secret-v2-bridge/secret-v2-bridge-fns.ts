@@ -338,7 +338,6 @@ export const fnSecretBulkUpdate = async ({
     );
   const folderBytesBefore = changesFolderSize ? await secretDAL.sumSecretBytesInFolder(folderId, tx) : undefined;
 
-  // const allHaveIds = sanitizedInputSecrets.every((s): s is typeof s & { filter: { id: string } } => !!s.filter.id);
   const newSecrets = await secretDAL.bulkUpdate(sanitizedInputSecrets, tx);
 
   const versionData = newSecrets.map(

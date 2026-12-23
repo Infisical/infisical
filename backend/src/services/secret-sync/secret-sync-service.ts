@@ -60,6 +60,7 @@ import {
 } from "@app/services/secret-sync/secret-sync-types";
 import { expandSecretReferencesFactory } from "@app/services/secret-v2-bridge/secret-reference-fns";
 
+import { TPinnedImportReader } from "../secret-import-version/secret-import-version-fns";
 import { TSecretImportDALFactory } from "../secret-import/secret-import-dal";
 import { TSecretV2BridgeDALFactory } from "../secret-v2-bridge/secret-v2-bridge-dal";
 import { TSecretSyncDALFactory } from "./secret-sync-dal";
@@ -76,6 +77,7 @@ import { TSecretSyncQueueFactory } from "./secret-sync-queue";
 type TSecretSyncServiceFactoryDep = {
   secretSyncDAL: TSecretSyncDALFactory;
   secretImportDAL: TSecretImportDALFactory;
+  pinnedImportReader: TPinnedImportReader;
   secretV2BridgeDAL: Pick<TSecretV2BridgeDALFactory, "findOne" | "find" | "findByFolderId" | "findByFolderIds">;
   connectionAccessService: Pick<
     TConnectionAccessService,
@@ -112,6 +114,7 @@ export const secretSyncServiceFactory = ({
   projectDAL,
   projectFolderGrantDAL,
   secretImportDAL,
+  pinnedImportReader,
   secretV2BridgeDAL,
   connectionAccessService,
   kmsDataKeyService,
@@ -256,6 +259,7 @@ export const secretSyncServiceFactory = ({
           projectEnvDAL,
           secretV2BridgeDAL,
           secretImportDAL,
+          pinnedImportReader,
           expandSecretReferences,
           decryptSecretValue,
           fnSecretsV2FromImportsDeps: {

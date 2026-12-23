@@ -3,8 +3,10 @@ import { describe, expect, test, vi } from "vitest";
 import { ProjectPermissionSecretActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { INFISICAL_SECRET_VALUE_HIDDEN_MASK } from "@app/services/secret/secret-fns";
 
+import { TSecretChangeRequestImportVersionLine } from "./secret-change-request-dal";
 import {
   buildSecretApprovalCommitValueAccess,
+  formatImportPinLinesAsCommits,
   formatSecretApprovalCommitsV2Bridge
 } from "./secret-change-request-details-fns";
 import { TSecretApprovalBridgeCommit } from "./secret-change-request-merge-fns";
@@ -165,5 +167,112 @@ describe("buildSecretApprovalCommitValueAccess", () => {
       subject: ProjectPermissionSub.Secrets,
       fields: { environment: "dev", secretPath: "/", secretTags: ["t"] }
     });
+  });
+
+  test("asks the permission about the secret name too when it is given one", () => {
+    const permission = { can: vi.fn().mockReturnValue(true) };
+    const canRead = buildSecretApprovalCommitValueAccess({
+      permission: permission as never,
+      isReviewer: false,
+      isRequestOpen: true,
+      environment: "dev",
+      secretPath: "/app"
+    });
+    expect(canRead([], "API_KEY")).toBe(true);
+    expect(permission.can).toHaveBeenCalledWith({
+      action: ProjectPermissionSecretActions.ReadValue,
+      subject: ProjectPermissionSub.Secrets,
+      fields: { environment: "dev", secretPath: "/app", secretTags: [], secretName: "API_KEY" }
+    });
+  });
+});
+
+describe("listing the lines of a secret import's change request as commits", () => {
+  const version = (id: string, versionNumber: number, value: string, folderId = "folder-source", key = "API_KEY") => ({
+    id,
+    version: versionNumber,
+    key,
+    encryptedValue: Buffer.from(value),
+    encryptedComment: null,
+    skipMultilineEncoding: null,
+    folderId
+  });
+  const line = (overrides: Partial<TSecretChangeRequestImportVersionLine>): TSecretChangeRequestImportVersionLine => ({
+    id: "line-1",
+    secretChangeId: "change-1",
+    op: "update",
+    fromSecretVersionId: null,
+    toSecretVersionId: null,
+    createdAt: new Date("2026-01-01"),
+    updatedAt: new Date("2026-01-01"),
+    secretId: "secret-a",
+    secretKey: "API_KEY",
+    toVersion: undefined,
+    fromVersion: undefined,
+    ...overrides
+  });
+  const format = (lines: TSecretChangeRequestImportVersionLine[], canRead = true) =>
+    formatImportPinLinesAsCommits({
+      lines,
+      decryptor,
+      canReadSecretValue: () => canRead
+    });
+
+  test("reports a new pin as a create with the approved value and nothing to compare it to", () => {
+    const [formatted] = format([line({ op: "add", toSecretVersionId: "v-1", toVersion: version("v-1", 1, "new") })]);
+
+    expect(formatted).toMatchObject({ id: "line-1", op: "create", secretKey: "API_KEY", secretValue: "plain:new" });
+    expect(formatted.secret).toBeUndefined();
+    expect(formatted.secretVersion).toBeUndefined();
+  });
+
+  test("reports a removed pin as a delete that shows only the version being dropped", () => {
+    const [formatted] = format([
+      line({ op: "delete", fromSecretVersionId: "v-2", fromVersion: version("v-2", 2, "old") })
+    ]);
+
+    expect(formatted).toMatchObject({ op: "delete", secretKey: "API_KEY", secretValue: undefined });
+    expect(formatted.secretVersion).toMatchObject({ id: "v-2", version: 2, secretValue: "plain:old" });
+  });
+
+  test("masks a line when either of its versions sits in a folder the caller may not read", () => {
+    const [formatted] = formatImportPinLinesAsCommits({
+      lines: [
+        line({
+          fromSecretVersionId: "v-2",
+          toSecretVersionId: "v-3",
+          fromVersion: version("v-2", 2, "old", "folder-restricted"),
+          toVersion: version("v-3", 3, "new", "folder-public")
+        })
+      ],
+      decryptor,
+      canReadSecretValue: (folderId) => folderId === "folder-public"
+    });
+
+    expect(formatted.secretValueHidden).toBe(true);
+    expect(formatted.secretValue).toBe(INFISICAL_SECRET_VALUE_HIDDEN_MASK);
+    expect(formatted.secretVersion?.secretValue).toBe(INFISICAL_SECRET_VALUE_HIDDEN_MASK);
+    expect(formatted.secret?.secretValue).toBe(INFISICAL_SECRET_VALUE_HIDDEN_MASK);
+  });
+
+  test("masks a line when the caller may not read the key of either of its versions", () => {
+    const canReadSecretValue = vi.fn((_folderId: string, secretName: string) => secretName !== "PRIVATE_KEY");
+    const [formatted] = formatImportPinLinesAsCommits({
+      lines: [
+        line({
+          fromSecretVersionId: "v-2",
+          toSecretVersionId: "v-3",
+          fromVersion: version("v-2", 2, "old", "folder-source", "PRIVATE_KEY"),
+          toVersion: version("v-3", 3, "new", "folder-source", "API_KEY")
+        })
+      ],
+      decryptor,
+      canReadSecretValue
+    });
+
+    expect(canReadSecretValue).toHaveBeenCalledWith("folder-source", "PRIVATE_KEY");
+    expect(formatted.secretValueHidden).toBe(true);
+    expect(formatted.secretValue).toBe(INFISICAL_SECRET_VALUE_HIDDEN_MASK);
+    expect(formatted.secretVersion?.secretValue).toBe(INFISICAL_SECRET_VALUE_HIDDEN_MASK);
   });
 });

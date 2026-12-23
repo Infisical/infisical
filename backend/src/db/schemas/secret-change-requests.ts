@@ -19,7 +19,8 @@ export const SecretChangeRequestsSchema = z.object({
   bypassReason: z.string().nullable().optional(),
   isReplicated: z.boolean().nullable().optional(),
   createdAt: z.date(),
-  updatedAt: z.date()
+  updatedAt: z.date(),
+  secretImportId: z.string().uuid().nullable().optional()
 });
 
 export type TSecretChangeRequests = z.infer<typeof SecretChangeRequestsSchema>;

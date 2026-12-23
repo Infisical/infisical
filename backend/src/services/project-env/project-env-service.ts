@@ -14,6 +14,7 @@ import { TApprovalPolicySecretEnvironmentDALFactory } from "@app/services/approv
 import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 
 import { TSecretFolderDALFactory } from "../secret-folder/secret-folder-dal";
+import { TSecretImportVersionServiceFactory } from "../secret-import-version/secret-import-version-service";
 import { TSecretImportDALFactory } from "../secret-import/secret-import-dal";
 import { TWebhookDALFactory } from "../webhook/webhook-dal";
 import { TProjectEnvDALFactory } from "./project-env-dal";
@@ -37,6 +38,10 @@ type TProjectEnvServiceFactoryDep = {
   licenseService: TLicenseService;
   keyStore: Pick<TKeyStoreFactory, "acquireLock" | "setItemWithExpiry" | "getItem" | "waitTillReady" | "deleteItem">;
   approvalPolicySecretEnvironmentDAL: Pick<TApprovalPolicySecretEnvironmentDALFactory, "findPolicyByEnvId">;
+  secretImportVersionService: Pick<
+    TSecretImportVersionServiceFactory,
+    "softDeletePinsOfEnvironment" | "restorePinsOfEnvironment" | "releasePinsOfDeletedEnvironment"
+  >;
 };
 
 export type TProjectEnvServiceFactory = ReturnType<typeof projectEnvServiceFactory>;
@@ -50,7 +55,8 @@ export const projectEnvServiceFactory = ({
   licenseService,
   keyStore,
   folderDAL,
-  approvalPolicySecretEnvironmentDAL
+  approvalPolicySecretEnvironmentDAL,
+  secretImportVersionService
 }: TProjectEnvServiceFactoryDep) => {
   const createEnvironment = async ({ projectId, actor, position, name, slug }: TCreateEnvDTO) => {
     const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
@@ -237,6 +243,17 @@ export const projectEnvServiceFactory = ({
           });
         }
         if (hardDelete) {
+          await secretImportVersionService.releasePinsOfDeletedEnvironment(
+            {
+              projectId,
+              orgId: actor.org.id,
+              envId: id,
+              actor: actor.principal.type,
+              actorId: actor.principal.id,
+              closedByUserId: actor.principal.type === ActorType.USER ? actor.principal.id : null
+            },
+            tx
+          );
           const [doc] = await projectEnvDAL.delete({ id, projectId }, tx);
           if (!doc)
             throw new NotFoundError({
@@ -258,6 +275,17 @@ export const projectEnvServiceFactory = ({
             message: `Environment with id '${id}' in project with ID '${projectId}' not found`,
             name: "DeleteEnvironment"
           });
+
+        await secretImportVersionService.softDeletePinsOfEnvironment(
+          {
+            projectId,
+            orgId: actor.org.id,
+            envId: id,
+            actor: actor.principal.type,
+            actorId: actor.principal.id
+          },
+          tx
+        );
 
         const maxPos = await projectEnvDAL.findLastEnvPosition(projectId, tx);
         // Shift active rows first (closes the gap at oldPos), then place the
@@ -409,6 +437,16 @@ export const projectEnvServiceFactory = ({
           });
         }
         await $assertRestoreWithinLimits({ resourceLimits, projectId, envId: id, envSlug: target.slug }, tx);
+        await secretImportVersionService.restorePinsOfEnvironment(
+          {
+            projectId,
+            orgId: actor.org.id,
+            environment: { id, slug: target.slug, name: target.name },
+            actor: actor.principal.type,
+            actorId: actor.principal.id
+          },
+          tx
+        );
         const lastPos = await projectEnvDAL.findLastEnvPosition(projectId, tx);
         const doc = await projectEnvDAL.restoreById(id, projectId, lastPos + 1, tx);
         if (!doc)

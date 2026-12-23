@@ -33,6 +33,7 @@ import { TSecretFolderDALFactory } from "../secret-folder/secret-folder-dal";
 import { FolderModifiedEventV1, previousSecretLocation } from "../secret-folder/secret-folder-events";
 import { assertEnvironmentFolderCapacity } from "../secret-folder/secret-folder-limit";
 import { TSecretFolderVersionDALFactory } from "../secret-folder/secret-folder-version-dal";
+import { TPinnedImportSourcePath } from "../secret-import-version/secret-import-version-types";
 import { TSecretTagDALFactory } from "../secret-tag/secret-tag-dal";
 import { secretModifiedEvents } from "../secret-v2-bridge/secret-events";
 import {
@@ -1387,6 +1388,7 @@ export const folderCommitServiceFactory = ({
     step = 0,
     resourceLimits,
     folderDeleteCredit,
+    pinnedSourcePaths,
     tx
   }: {
     differences: ResourceChange[];
@@ -1399,6 +1401,7 @@ export const folderCommitServiceFactory = ({
     step: number;
     resourceLimits: TResourceLimits;
     folderDeleteCredit: TFolderDeleteCredit;
+    pinnedSourcePaths: TPinnedImportSourcePath[];
     tx: Knex;
   }): Promise<StateChangeResult> => {
     /**
@@ -1459,6 +1462,10 @@ export const folderCommitServiceFactory = ({
                     modificationType: EventModificationType.Created
                   })
                 );
+                pinnedSourcePaths.push({
+                  envId: folderVersion.envId,
+                  secretPath: posixPath.join(parentLocation.path, folderVersion.name)
+                });
               }
 
               const newFolderVersion = await folderVersionDAL.create(
@@ -1495,6 +1502,7 @@ export const folderCommitServiceFactory = ({
                       step: step + 1,
                       resourceLimits,
                       folderDeleteCredit,
+                      pinnedSourcePaths,
                       tx
                     });
                   }
@@ -1523,6 +1531,8 @@ export const folderCommitServiceFactory = ({
                     secretPath: posixPath.join(parentLocation.path, versionDetails.name)
                   };
                   const before = existingLocationById.get(change.id);
+                  pinnedSourcePaths.push({ envId: versionDetails.envId, secretPath: location.secretPath });
+                  if (before) pinnedSourcePaths.push({ envId: before.envId, secretPath: before.path });
                   folderEvents.push(
                     FolderModifiedEventV1.build({
                       folderId: change.id,
@@ -1584,6 +1594,7 @@ export const folderCommitServiceFactory = ({
                   modificationType: EventModificationType.Deleted
                 })
               );
+              pinnedSourcePaths.push({ envId: before.envId, secretPath: before.path });
             }
 
             commitChanges.push({
@@ -1702,8 +1713,9 @@ export const folderCommitServiceFactory = ({
     reconstructUpToCommit?: string;
     resourceLimits?: TResourceLimits;
     folderDeleteCredit?: TFolderDeleteCredit;
+    reconcilePinnedImports: TReconcilePinnedImports;
     tx?: Knex;
-  }): Promise<StateChangeResult> => {
+  }): Promise<StateChangeResult & { changedPinnedImportIds: string[] }> => {
     const { resourceLimits: providedLimits, projectId, tx: providedTx } = params;
     const folderDeleteCredit = params.folderDeleteCredit ?? {
       pending: new Map<string, number>(),
@@ -1722,16 +1734,22 @@ export const folderCommitServiceFactory = ({
     const repairBlindIndexes = await $buildBlindIndexRepairer(projectId, providedTx);
 
     const run = async (tx: Knex) => {
+      const pinnedSourcePaths: TPinnedImportSourcePath[] = [];
       const apply = () =>
         applyFolderStateDifferencesFn({
           ...params,
           resourceLimits,
           folderDeleteCredit,
           repairBlindIndexes,
+          pinnedSourcePaths,
           tx,
           step: 0
         });
-      if (params.folderDeleteCredit) return apply();
+      const reconcilePins = async (result: StateChangeResult) => ({
+        ...result,
+        changedPinnedImportIds: await params.reconcilePinnedImports(pinnedSourcePaths, tx)
+      });
+      if (params.folderDeleteCredit) return reconcilePins(await apply());
       const folder = await folderDAL.findById(params.folderId, tx);
       const finishFolderCountCheck = folder
         ? await $startRollbackFolderCountCheck({
@@ -1744,7 +1762,7 @@ export const folderCommitServiceFactory = ({
         : async () => {};
       const result = await apply();
       await finishFolderCountCheck();
-      return result;
+      return reconcilePins(result);
     };
 
     return providedTx ? run(providedTx) : folderCommitDAL.transaction(run);
@@ -2274,9 +2292,11 @@ export const folderCommitServiceFactory = ({
     actorId: string,
     actorType: ActorType,
     projectId: string,
+    reconcilePinnedImports: TReconcilePinnedImports,
     message?: string
-  ): Promise<{ affectedFolderIds: string[] }> => {
+  ): Promise<{ affectedFolderIds: string[]; changedPinnedImportIds: string[] }> => {
     const affectedFolderIds: string[] = [];
+    const changedPinnedImportIds: string[] = [];
     const project = await projectDAL.findById(projectId);
     if (!project) {
       throw new NotFoundError({ message: `Project with ID '${projectId}' not found` });
@@ -2392,7 +2412,7 @@ export const folderCommitServiceFactory = ({
       for (const folder of sortedFolders) {
         const diff = folderDiffs.get(folder.id);
         if (diff) {
-          await applyFolderStateDifferences({
+          const { changedPinnedImportIds: folderPinnedImportIds } = await applyFolderStateDifferences({
             differences: diff,
             actorInfo: {
               actorType,
@@ -2405,15 +2425,17 @@ export const folderCommitServiceFactory = ({
             reconstructUpToCommit: targetCommit.commitId.toString(),
             resourceLimits,
             folderDeleteCredit,
+            reconcilePinnedImports,
             tx
           });
           affectedFolderIds.push(folder.id);
+          changedPinnedImportIds.push(...folderPinnedImportIds);
         }
       }
       await finishFolderCountCheck();
     });
 
-    return { affectedFolderIds };
+    return { affectedFolderIds, changedPinnedImportIds };
   };
 
   const getLatestCommit = async ({
@@ -2447,11 +2469,13 @@ export const folderCommitServiceFactory = ({
     commitId,
     actor,
     projectId,
+    reconcilePinnedImports,
     message = "Revert commit changes"
   }: {
     commitId: string;
     actor: TActorContext;
     projectId: string;
+    reconcilePinnedImports: TReconcilePinnedImports;
     message?: string;
   }) => {
     // Get the commit to revert first to get folder info for permission check
@@ -2514,7 +2538,8 @@ export const folderCommitServiceFactory = ({
       return {
         success: true,
         message: "No changes to revert",
-        originalCommitId: commitId
+        originalCommitId: commitId,
+        changedPinnedImportIds: [] as string[]
       };
     }
 
@@ -2529,7 +2554,8 @@ export const folderCommitServiceFactory = ({
       folderId: commitToRevert.folderId,
       projectId,
       reconstructNewFolders: true,
-      reconstructUpToCommit: commitToRevert.commitId.toString()
+      reconstructUpToCommit: commitToRevert.commitId.toString(),
+      reconcilePinnedImports
     });
 
     return {
@@ -2538,7 +2564,8 @@ export const folderCommitServiceFactory = ({
       originalCommitId: commitId,
       revertCommitId: latestCommit?.id,
       changesReverted: revertResult.totalChanges,
-      folderId: commitToRevert.folderId
+      folderId: commitToRevert.folderId,
+      changedPinnedImportIds: revertResult.changedPinnedImportIds
     };
   };
 
@@ -2565,5 +2592,7 @@ export const folderCommitServiceFactory = ({
     revertCommitChanges
   };
 };
+
+export type TReconcilePinnedImports = (sourcePaths: TPinnedImportSourcePath[], tx: Knex) => Promise<string[]>;
 
 export type TFolderCommitServiceFactory = ReturnType<typeof folderCommitServiceFactory>;

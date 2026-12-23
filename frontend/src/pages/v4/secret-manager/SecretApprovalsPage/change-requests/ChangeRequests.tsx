@@ -28,6 +28,7 @@ import {
   type TBulkChangeRequestResult
 } from "@app/hooks/api/secretApprovalRequest/types";
 import { useDebounce } from "@app/hooks/useDebounce";
+import { isImportChangeRequest } from "@app/lib/fn/string";
 
 import { useProjectPermission } from "../../../access/permissions";
 import { failed, toast } from "../../../access/toast";
@@ -249,7 +250,7 @@ export const ChangeRequests = ({
       text: (row) => row.commits.map((commit) => commit.secretKey).join(", "),
       render: (row) => (
         <RowLink link={go.link(hrefFor(row.id, canAutoApprove(row)))}>
-          <ChangeSummary commits={row.commits} isReplicated={row.isReplicated} />
+          <ChangeSummary commits={row.commits} isReplicated={isImportChangeRequest(row)} />
         </RowLink>
       )
     },

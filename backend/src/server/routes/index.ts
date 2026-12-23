@@ -468,6 +468,10 @@ import { secretBlindIndexDALFactory } from "@app/services/secret-blind-index/sec
 import { secretFolderDALFactory } from "@app/services/secret-folder/secret-folder-dal";
 import { secretFolderServiceFactory } from "@app/services/secret-folder/secret-folder-service";
 import { secretFolderVersionDALFactory } from "@app/services/secret-folder/secret-folder-version-dal";
+import { secretImportVersionDALFactory } from "@app/services/secret-import-version/secret-import-version-dal";
+import { pinnedImportReaderFactory } from "@app/services/secret-import-version/secret-import-version-fns";
+import { secretImportVersionQueueFactory } from "@app/services/secret-import-version/secret-import-version-queue";
+import { secretImportVersionServiceFactory } from "@app/services/secret-import-version/secret-import-version-service";
 import { secretImportDALFactory } from "@app/services/secret-import/secret-import-dal";
 import { secretImportServiceFactory } from "@app/services/secret-import/secret-import-service";
 import { secretReminderRecipientsDALFactory } from "@app/services/secret-reminder-recipients/secret-reminder-recipients-dal";
@@ -641,6 +645,7 @@ export const registerRoutes = async (
   const folderDAL = secretFolderDALFactory(db);
   const folderVersionDAL = secretFolderVersionDALFactory(db);
   const secretImportDAL = secretImportDALFactory(db);
+  const secretImportVersionDAL = secretImportVersionDALFactory(db);
   const projectFolderGrantDAL = projectFolderGrantDALFactory(db);
   const secretVersionDAL = secretVersionDALFactory(db);
   const secretVersionTagDAL = secretVersionTagDALFactory(db);
@@ -2022,6 +2027,13 @@ export const registerRoutes = async (
     gatewayConnectionService
   });
 
+  const pinnedImportReader = pinnedImportReaderFactory({
+    secretImportDAL,
+    secretImportVersionDAL,
+    folderDAL,
+    secretChangePolicyService
+  });
+
   const secretSyncQueue = secretSyncQueueFactory({
     eventEmitter,
     alertLifecycleService,
@@ -2031,6 +2043,7 @@ export const registerRoutes = async (
     folderDAL,
     projectEnvDAL,
     secretImportDAL,
+    pinnedImportReader,
     secretV2BridgeDAL,
     kmsDataKeyService,
     keyStore,
@@ -2190,26 +2203,6 @@ export const registerRoutes = async (
     appConnectionsService: domains.appConnections.appConnectionsService
   });
 
-  const projectEnvQueue = projectEnvQueueFactory({
-    cronJob,
-    queueService,
-    projectEnvDAL,
-    keyStore,
-    auditLogService
-  });
-
-  const projectEnvService = projectEnvServiceFactory({
-    secretsPermissionService,
-    projectEnvDAL,
-    webhookDAL,
-    secretRotationV2DAL,
-    secretImportDAL,
-    keyStore,
-    licenseService,
-    folderDAL,
-    approvalPolicySecretEnvironmentDAL
-  });
-
   const secretTagService = secretTagServiceFactory({
     secretTagDAL,
     secretsPermissionService,
@@ -2226,24 +2219,6 @@ export const registerRoutes = async (
     secretVersionV2BridgeDAL,
     projectDAL,
     licenseService
-  });
-  const secretImportService = secretImportServiceFactory({
-    secretsPermissionService,
-    eventEmitter,
-    secretChangePolicyService,
-    licenseService,
-    projectBotService,
-    projectFolderGrantDAL,
-    orgDAL,
-    projectEnvDAL,
-    folderDAL,
-    secretImportDAL,
-    projectDAL,
-    secretDAL,
-    secretQueueService,
-    secretV2BridgeDAL,
-    kmsDataKeyService,
-    keyStore
   });
   const projectFolderGrantService = projectFolderGrantServiceFactory({
     secretsPermissionService,
@@ -2285,7 +2260,81 @@ export const registerRoutes = async (
     secretsChatNotificationService: domains.secrets.secretsChatNotificationService,
     inAppNotificationService,
     queueService,
-    telemetryService
+    telemetryService,
+    secretImportDAL,
+    secretImportVersionDAL,
+    auditLogService
+  });
+  const secretImportVersionService = secretImportVersionServiceFactory({
+    secretImportDAL,
+    secretImportVersionDAL,
+    secretVersionV2BridgeDAL,
+    folderDAL,
+    projectEnvDAL,
+    projectDAL,
+    secretsPermissionService,
+    licenseService,
+    eventEmitter,
+    secretQueueService,
+    secretV2BridgeDAL,
+    secretChangePolicyService,
+    secretChangeRequestService,
+    keyStore
+  });
+
+  const projectEnvQueue = projectEnvQueueFactory({
+    cronJob,
+    queueService,
+    projectEnvDAL,
+    secretImportVersionService,
+    keyStore,
+    auditLogService
+  });
+
+  const projectEnvService = projectEnvServiceFactory({
+    secretsPermissionService,
+    projectEnvDAL,
+    webhookDAL,
+    secretRotationV2DAL,
+    secretImportDAL,
+    keyStore,
+    licenseService,
+    folderDAL,
+    approvalPolicySecretEnvironmentDAL,
+    secretImportVersionService
+  });
+
+  secretImportVersionQueueFactory({
+    queueService,
+    folderDAL,
+    projectEnvDAL,
+    secretImportDAL,
+    secretImportVersionDAL,
+    secretVersionV2BridgeDAL,
+    secretImportVersionService,
+    secretQueueService,
+    secretV2BridgeDAL,
+    keyStore
+  });
+  const secretImportService = secretImportServiceFactory({
+    secretsPermissionService,
+    eventEmitter,
+    secretChangePolicyService,
+    licenseService,
+    projectBotService,
+    projectFolderGrantDAL,
+    orgDAL,
+    projectEnvDAL,
+    folderDAL,
+    secretImportDAL,
+    projectDAL,
+    secretDAL,
+    secretQueueService,
+    secretV2BridgeDAL,
+    kmsDataKeyService,
+    keyStore,
+    secretImportVersionService,
+    secretImportVersionDAL
   });
 
   const secretV2BridgeService = secretV2BridgeServiceFactory({
@@ -2301,6 +2350,7 @@ export const registerRoutes = async (
     secretTagDAL,
     projectEnvDAL,
     secretImportDAL,
+    secretImportVersionService,
     secretChangePolicyService,
     secretChangeRequestService,
     kmsDataKeyService,
@@ -2363,6 +2413,7 @@ export const registerRoutes = async (
     honeyTokenDAL,
     secretImportDAL,
     secretV2BridgeService,
+    secretImportVersionService,
     secretValidationRuleService,
     reminderService,
     keyStore,
@@ -2409,7 +2460,8 @@ export const registerRoutes = async (
     resourceMetadataDAL,
     folderCommitService,
     projectFolderGrantDAL,
-    orgDAL
+    orgDAL,
+    secretImportVersionService
   });
 
   const integrationService = integrationServiceFactory({
@@ -2460,6 +2512,7 @@ export const registerRoutes = async (
     secretV2BridgeDAL,
     folderCommitDAL,
     secretQueueService,
+    secretImportVersionService,
     licenseService
   });
 
@@ -2972,6 +3025,7 @@ export const registerRoutes = async (
     secretsPermissionService,
     secretSyncDAL,
     secretImportDAL,
+    pinnedImportReader,
     secretV2BridgeDAL,
     connectionAccessService,
     kmsDataKeyService,
@@ -3027,6 +3081,7 @@ export const registerRoutes = async (
     keyStore,
     resourceMetadataDAL,
     secretQueueService,
+    reminderService,
     queueService,
     telemetryService,
     secretValidationRuleService,

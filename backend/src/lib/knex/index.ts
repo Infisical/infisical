@@ -8,6 +8,7 @@ import { DatabaseError } from "../errors";
 import { sanitizeSqlLikeString } from "../fn";
 import { buildDynamicKnexQuery, TKnexDynamicOperator } from "./dynamic";
 
+export * from "./after-commit";
 export * from "./connection";
 export * from "./join";
 export * from "./org-tree";

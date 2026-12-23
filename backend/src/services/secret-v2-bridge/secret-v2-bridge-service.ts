@@ -29,7 +29,7 @@ import {
   ServerBusyError,
   throwIfClientDisconnected
 } from "@app/lib/errors";
-import { diff, groupBy, takeDistinctKeyScanWindow, unique } from "@app/lib/fn";
+import { canonicalizeSecretPath, diff, groupBy, takeDistinctKeyScanWindow, unique } from "@app/lib/fn";
 import { setKnexStringValue } from "@app/lib/knex";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { dataKeysOn } from "@app/lib/knex/kms-core-tx";
@@ -56,6 +56,7 @@ import { TReminderServiceFactory } from "../reminder/reminder-types";
 import { TResourceMetadataDALFactory } from "../resource-metadata/resource-metadata-dal";
 import { ResourceMetadataWithEncryptionDTO } from "../resource-metadata/resource-metadata-schema";
 import { TSecretFolderDALFactory } from "../secret-folder/secret-folder-dal";
+import { TSecretImportVersionServiceFactory } from "../secret-import-version/secret-import-version-service";
 import { TSecretImportDALFactory } from "../secret-import/secret-import-dal";
 import {
   countImportedSecrets,
@@ -130,6 +131,9 @@ import { TSecretVersionV2DALFactory } from "./secret-version-dal";
 import { TSecretVersionV2TagDALFactory } from "./secret-version-tag-dal";
 import { prepareSecretWriteCiphers } from "./secret-write-cipher-fns";
 
+const toSharedSecretIds = (secrets: { id: string; type: string }[]) =>
+  secrets.filter((el) => el.type === SecretType.Shared).map((el) => el.id);
+
 type SecretMetricOp = {
   duration: "read" | "write";
   write?: "create" | "update" | "delete";
@@ -174,6 +178,16 @@ type TSecretV2BridgeServiceFactoryDep = {
     | "findSecretPathByFolderIds"
   >;
   secretImportDAL: Pick<TSecretImportDALFactory, "find" | "findByFolderIds" | "findByIds">;
+  secretImportVersionService: Pick<
+    TSecretImportVersionServiceFactory,
+    | "getSecretsFromPinnedImports"
+    | "findUnpinnedImportsInPinnedChains"
+    | "findImportsHeldByChangePolicy"
+    | "pinCreatedSecrets"
+    | "movePinsOfUpdatedSecrets"
+    | "removePinsOfDeletedSecrets"
+    | "syncPinnedImportDestinations"
+  >;
   secretQueueService: Pick<TSecretQueueFactory, "syncSecrets" | "handleSecretReminder" | "removeSecretReminder">;
   secretChangePolicyService: Pick<TSecretChangePolicyServiceFactory, "getSecretApprovalPolicy">;
   secretChangeRequestService: Pick<TSecretChangeRequestServiceFactory, "createSecretApprovalRequestV2Bridge">;
@@ -216,6 +230,7 @@ export const secretV2BridgeServiceFactory = ({
   secretsPermissionService,
   secretQueueService,
   secretImportDAL,
+  secretImportVersionService,
   secretVersionTagDAL,
   secretChangePolicyService,
   secretChangeRequestService,
@@ -444,6 +459,7 @@ export const secretV2BridgeServiceFactory = ({
     const blindIndexes = await (inputSecretData.secretValue
       ? blindIndexer.generateBlindIndexes(Buffer.from(inputSecretData.secretValue))
       : null);
+    let pinnedImportIds: string[] = [];
     const secret = await secretDAL.transaction(async (tx) => {
       const [createdSecret] = await fnSecretBulkInsert({
         folderId,
@@ -488,6 +504,18 @@ export const secretV2BridgeServiceFactory = ({
         tx
       });
 
+      if (createdSecret.type === SecretType.Shared) {
+        pinnedImportIds = await secretImportVersionService.pinCreatedSecrets(
+          {
+            sourceFolder: { id: folderId, envId: folder.envId, path: folder.path },
+            secretIds: [createdSecret.id],
+            projectId,
+            actor: actor.principal.type
+          },
+          tx
+        );
+      }
+
       await secretDAL.invalidateSecretCacheByProjectId(projectId, tx);
       return createdSecret;
     });
@@ -521,6 +549,11 @@ export const secretV2BridgeServiceFactory = ({
             secretKeys: [secret.key]
           }
         ]
+      });
+      await secretImportVersionService.syncPinnedImportDestinations({
+        projectId,
+        actor,
+        secretImportIds: pinnedImportIds
       });
     }
 
@@ -760,6 +793,7 @@ export const secretV2BridgeServiceFactory = ({
     // once both ran.
     const isSharedRename = Boolean(inputSecret.newSecretName && inputSecret.type === SecretType.Shared);
     const referenceSyncs: Parameters<TSecretQueueFactory["syncSecrets"]>[0][] = [];
+    let pinnedImportIds: string[] = [];
     const updatedSecret = await secretDAL.transaction(async (tx) => {
       const finishFolderSizeCheck = isSharedRename
         ? await startDeferredFolderSizeCheck(() => secretDAL.sumSecretBytesInFolder(folderId, tx), {
@@ -842,6 +876,16 @@ export const secretV2BridgeServiceFactory = ({
 
       if (preparedReminder) await reminderService.applyReminder(preparedReminder, tx);
 
+      pinnedImportIds = await secretImportVersionService.movePinsOfUpdatedSecrets(
+        {
+          sourceFolderId: folderId,
+          secretIds: toSharedSecretIds(modifiedSecretsInDB),
+          projectId,
+          actor: actor.principal.type
+        },
+        tx
+      );
+
       await secretDAL.invalidateSecretCacheByProjectId(projectId, tx);
       return modifiedSecretsInDB;
     });
@@ -866,6 +910,11 @@ export const secretV2BridgeServiceFactory = ({
             secretKeys: [secret.key]
           }
         ]
+      });
+      await secretImportVersionService.syncPinnedImportDestinations({
+        projectId,
+        actor,
+        secretImportIds: pinnedImportIds
       });
     }
 
@@ -950,6 +999,7 @@ export const secretV2BridgeServiceFactory = ({
       });
 
     try {
+      let pinnedImportIds: string[] = [];
       const deletedSecret = await secretDAL.transaction(async (tx) => {
         const modifiedSecretsInDB = await fnSecretBulkDelete({
           projectId,
@@ -970,6 +1020,14 @@ export const secretV2BridgeServiceFactory = ({
           ],
           tx
         });
+        pinnedImportIds = await secretImportVersionService.removePinsOfDeletedSecrets(
+          {
+            secretIds: toSharedSecretIds(modifiedSecretsInDB),
+            projectId,
+            actor: actor.principal.type
+          },
+          tx
+        );
         await secretDAL.invalidateSecretCacheByProjectId(projectId, tx);
         return modifiedSecretsInDB;
       });
@@ -992,6 +1050,11 @@ export const secretV2BridgeServiceFactory = ({
               secretKeys: [secretToDelete.key]
             }
           ]
+        });
+        await secretImportVersionService.syncPinnedImportDestinations({
+          projectId,
+          actor,
+          secretImportIds: pinnedImportIds
         });
       }
 
@@ -1713,6 +1776,8 @@ export const secretV2BridgeServiceFactory = ({
         secretDAL,
         folderDAL,
         secretImportDAL,
+        secretImportVersionService,
+        folderIds: paths.map((folderPath) => folderPath.folderId),
         userId: expandPersonalOverrides ? actor.principal.id : undefined,
         personalOverridesBehavior,
         expandSecretReferences:
@@ -2013,6 +2078,8 @@ export const secretV2BridgeServiceFactory = ({
           secretDAL,
           folderDAL,
           secretImportDAL,
+          secretImportVersionService,
+          folderIds: [folderId],
           userId: secretType === SecretType.Personal ? actor.principal.id : undefined,
           personalOverridesBehavior:
             secretType === SecretType.Personal ? PersonalOverridesBehavior.Priority : undefined,
@@ -2027,6 +2094,13 @@ export const secretV2BridgeServiceFactory = ({
               secretTags: expandSecretTags
             });
           },
+          hasPinnedSecretValueAccess: (expandEnvironment, expandSecretPath, expandSecretKey, expandSecretTags) =>
+            SecretReadAccess.can(permission, ProjectPermissionSecretActions.ReadValue, {
+              environment: expandEnvironment,
+              secretPath: expandSecretPath,
+              secretName: expandSecretKey,
+              secretTags: expandSecretTags
+            }),
           projectId,
           projectFolderGrantDAL,
           actorOrgId: actor.org.id,
@@ -2057,12 +2131,13 @@ export const secretV2BridgeServiceFactory = ({
 
             if (viewSecretValue) {
               if (
-                !SecretReadAccess.can(permission, ProjectPermissionSecretActions.ReadValue, {
-                  environment: importedSecrets[i].accessScope.environment,
-                  secretPath: importedSecrets[i].accessScope.secretPath,
-                  secretName: importedSecret.key,
-                  secretTags: (importedSecret.secretTags || []).map((el) => el.slug)
-                }) &&
+                (importedSecret.secretValueHidden ||
+                  !SecretReadAccess.can(permission, ProjectPermissionSecretActions.ReadValue, {
+                    environment: importedSecrets[i].accessScope.environment,
+                    secretPath: importedSecrets[i].accessScope.secretPath,
+                    secretName: importedSecret.key,
+                    secretTags: (importedSecret.secretTags || []).map((el) => el.slug)
+                  })) &&
                 secretType !== SecretType.Personal
               ) {
                 throw new ForbiddenRequestError({
@@ -2194,11 +2269,13 @@ export const secretV2BridgeServiceFactory = ({
     tx: providedTx,
     commitChanges,
     skipPostProcessing = false,
-    deferFolderSizeCheck
+    deferFolderSizeCheck,
+    deferredPinnedImportSyncs
   }: TCreateManySecretDTO & {
     tx?: Knex;
     commitChanges?: TCommitResourceChangeDTO[];
     skipPostProcessing?: boolean;
+    deferredPinnedImportSyncs?: string[];
     // See TFnSecretBulkInsert.deferFolderSizeCheck.
     deferFolderSizeCheck?: boolean;
   }) => {
@@ -2317,6 +2394,7 @@ export const secretV2BridgeServiceFactory = ({
     const { encryptor: secretManagerEncryptor, decryptor: secretManagerDecryptor } = ciphers.secretManager;
     const { blindIndexer } = ciphers;
 
+    let pinnedImportIds: string[] = [];
     const executeBulkInsert = async (tx: Knex) => {
       const inputSecretsWithBlindIndex = await Promise.all(
         deduplicatedSecrets.map(async (el) => {
@@ -2370,6 +2448,21 @@ export const secretV2BridgeServiceFactory = ({
         tx,
         deferFolderSizeCheck
       });
+      if (!providedTx || deferredPinnedImportSyncs) {
+        pinnedImportIds = await secretImportVersionService.pinCreatedSecrets(
+          {
+            sourceFolder: {
+              id: folderId,
+              envId: folder.envId,
+              path: canonicalizeSecretPath(secretPath)
+            },
+            secretIds: toSharedSecretIds(modifiedSecretsInDB),
+            projectId,
+            actor: actor.principal.type
+          },
+          tx
+        );
+      }
       await secretDAL.invalidateSecretCacheByProjectId(projectId, tx);
       return modifiedSecretsInDB;
     };
@@ -2377,6 +2470,16 @@ export const secretV2BridgeServiceFactory = ({
     const newSecrets = providedTx
       ? await executeBulkInsert(providedTx)
       : await secretDAL.transaction(executeBulkInsert);
+
+    if (deferredPinnedImportSyncs) {
+      deferredPinnedImportSyncs.push(...pinnedImportIds);
+    } else {
+      await secretImportVersionService.syncPinnedImportDestinations({
+        projectId,
+        actor,
+        secretImportIds: pinnedImportIds
+      });
+    }
 
     if (!skipPostProcessing) {
       await dispatchSecretCreateSideEffects({
@@ -2426,11 +2529,13 @@ export const secretV2BridgeServiceFactory = ({
     commitChanges,
     skipPostProcessing = false,
     deferredReferenceSyncs,
-    deferFolderSizeCheck
+    deferFolderSizeCheck,
+    deferredPinnedImportSyncs
   }: TUpdateManySecretDTO & {
     tx?: Knex;
     commitChanges?: TCommitResourceChangeDTO[];
     skipPostProcessing?: boolean;
+    deferredPinnedImportSyncs?: string[];
     deferredReferenceSyncs?: Parameters<TSecretQueueFactory["syncSecrets"]>[0][];
     // See TFnSecretBulkInsert.deferFolderSizeCheck.
     deferFolderSizeCheck?: boolean;
@@ -2485,7 +2590,9 @@ export const secretV2BridgeServiceFactory = ({
     const ownReferenceSyncs: Parameters<TSecretQueueFactory["syncSecrets"]>[0][] | undefined =
       !deferredReferenceSyncs && !providedTx ? [] : undefined;
     const referenceSyncs = deferredReferenceSyncs ?? ownReferenceSyncs;
+    let pinnedImportIds: string[] = [];
     const executeBulkUpdate = async (tx: Knex) => {
+      const changedPinnedImportIds: string[] = [];
       const updatedSecrets: Array<
         TSecretsV2 & {
           secretPath: string;
@@ -2782,6 +2889,19 @@ export const secretV2BridgeServiceFactory = ({
           resourceMetadataDAL,
           deferFolderSizeCheck: deferFolderSizeCheck || Boolean(finishRenameFolderSizeCheck)
         });
+        if (!providedTx || deferredPinnedImportSyncs) {
+          changedPinnedImportIds.push(
+            ...(await secretImportVersionService.movePinsOfUpdatedSecrets(
+              {
+                sourceFolderId: folderId,
+                secretIds: toSharedSecretIds(bulkUpdatedSecrets),
+                projectId,
+                actor: actor.principal.type
+              },
+              tx
+            ))
+          );
+        }
 
         if (secretKeyUpdates.length) {
           const referenceRewrites = new Map<string, TRewrittenSecret>();
@@ -2876,6 +2996,19 @@ export const secretV2BridgeServiceFactory = ({
             },
             tx
           });
+          if (!providedTx || deferredPinnedImportSyncs) {
+            changedPinnedImportIds.push(
+              ...(await secretImportVersionService.pinCreatedSecrets(
+                {
+                  sourceFolder: { id: folderId, envId: folder.envId, path: folder.path },
+                  secretIds: toSharedSecretIds(bulkInsertedSecrets),
+                  projectId,
+                  actor: actor.principal.type
+                },
+                tx
+              ))
+            );
+          }
 
           updatedSecrets.push(
             ...bulkInsertedSecrets.map((el, i) => ({
@@ -2887,6 +3020,7 @@ export const secretV2BridgeServiceFactory = ({
         }
       }
 
+      pinnedImportIds = changedPinnedImportIds;
       await secretDAL.invalidateSecretCacheByProjectId(projectId, tx);
       return updatedSecrets;
     };
@@ -2896,6 +3030,16 @@ export const secretV2BridgeServiceFactory = ({
       : await secretDAL.transaction(executeBulkUpdate);
 
     if (ownReferenceSyncs) await queueDeferredReferenceSyncs(secretQueueService, ownReferenceSyncs);
+
+    if (deferredPinnedImportSyncs) {
+      deferredPinnedImportSyncs.push(...pinnedImportIds);
+    } else {
+      await secretImportVersionService.syncPinnedImportDestinations({
+        projectId,
+        actor,
+        secretImportIds: pinnedImportIds
+      });
+    }
 
     if (!skipPostProcessing) {
       await Promise.allSettled(
@@ -2959,11 +3103,13 @@ export const secretV2BridgeServiceFactory = ({
     actor,
     tx: providedTx,
     commitChanges,
-    skipPostProcessing = false
+    skipPostProcessing = false,
+    deferredPinnedImportSyncs
   }: TDeleteManySecretDTO & {
     tx?: Knex;
     commitChanges?: TCommitResourceChangeDTO[];
     skipPostProcessing?: boolean;
+    deferredPinnedImportSyncs?: string[];
   }) => {
     const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
 
@@ -3014,6 +3160,7 @@ export const secretV2BridgeServiceFactory = ({
       });
     }
 
+    let pinnedImportIds: string[] = [];
     const executeBulkDelete = async (tx: Knex) => {
       const modifiedSecretsInDB = await fnSecretBulkDelete({
         secretDAL,
@@ -3033,6 +3180,16 @@ export const secretV2BridgeServiceFactory = ({
         commitChanges,
         tx
       });
+      if (!providedTx || deferredPinnedImportSyncs) {
+        pinnedImportIds = await secretImportVersionService.removePinsOfDeletedSecrets(
+          {
+            secretIds: toSharedSecretIds(modifiedSecretsInDB),
+            projectId,
+            actor: actor.principal.type
+          },
+          tx
+        );
+      }
       await secretDAL.invalidateSecretCacheByProjectId(projectId, tx);
       return modifiedSecretsInDB;
     };
@@ -3041,6 +3198,16 @@ export const secretV2BridgeServiceFactory = ({
       const secretsDeleted = providedTx
         ? await executeBulkDelete(providedTx)
         : await secretDAL.transaction(executeBulkDelete);
+
+      if (deferredPinnedImportSyncs) {
+        deferredPinnedImportSyncs.push(...pinnedImportIds);
+      } else {
+        await secretImportVersionService.syncPinnedImportDestinations({
+          projectId,
+          actor,
+          secretImportIds: pinnedImportIds
+        });
+      }
 
       if (!skipPostProcessing) {
         await secretQueueService.syncSecrets({

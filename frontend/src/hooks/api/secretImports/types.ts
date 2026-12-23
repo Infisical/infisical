@@ -12,6 +12,7 @@ export type TSecretImport = {
   isReserved?: boolean;
   isReplication?: boolean;
   isReplicationSuccess?: boolean;
+  isPinned?: boolean;
   replicationStatus?: string;
   lastReplicated?: string;
   environment?: string;
