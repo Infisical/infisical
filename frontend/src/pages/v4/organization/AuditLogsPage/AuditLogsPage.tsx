@@ -82,7 +82,7 @@ import { useV4Session } from "../../data/session/contract";
 import { useUpgradeGate } from "../../license";
 import { v4Path } from "../../links";
 import { useOrgPageScope } from "../../shell/page-scope";
-import { aiFilters, aiRange, AskAiInput } from "./ask-ai";
+import { aiFilters, aiRange, AuditLogSearch } from "./ask-ai";
 import { AUDIT_LOG_RANGE_PRESETS, DEFAULT_AUDIT_LOG_RANGE } from "./date-range-presets";
 import { EventClassesCard } from "./event-classes";
 import { AuditLogStreamsTab } from "./streams/streams";
@@ -889,18 +889,26 @@ const LogsTable = ({
       warnings={warnings}
       baseline={beforeAi?.filters}
       onRevert={beforeAi ? revertAiAnswer : undefined}
-      width={canAskAi ? "fill" : undefined}
+      width="fill"
       search={
-        canAskAi ? (
-          <AskAiInput
-            projectId={aiProjectId}
-            searchKey={JSON.stringify([filters, range, custom])}
-            refining={Boolean(beforeAi)}
-            currentFilters={aiCurrentFilters}
-            timezone={utc ? "UTC" : Intl.DateTimeFormat().resolvedOptions().timeZone}
-            onAnswer={applyAiAnswer}
-          />
-        ) : undefined
+        <AuditLogSearch
+          fields={fields}
+          filters={filters}
+          warnings={warnings}
+          searchKey={JSON.stringify([filters, range, custom])}
+          onFilters={applyFilters}
+          ai={
+            canAskAi
+              ? {
+                  projectId: aiProjectId,
+                  refining: Boolean(beforeAi),
+                  currentFilters: aiCurrentFilters,
+                  timezone: utc ? "UTC" : Intl.DateTimeFormat().resolvedOptions().timeZone,
+                  onAnswer: applyAiAnswer
+                }
+              : undefined
+          }
+        />
       }
       actions={
         <DateRangeControls
