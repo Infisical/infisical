@@ -1116,6 +1116,14 @@ describe("the job's scan state belongs to the run named in lastScanJobId", () =>
         expect(await page(1)).toMatchObject([{ id: older, ...LOST, completedAt: null }]);
       });
 
+      test("is still running when the job names it, because two scans that start together can save in either order", async () => {
+        const { w, older, page } = await replaced();
+        await w.dal.updateById("job-1", { lastScanJobId: older });
+
+        expect((await read(w)).job).toMatchObject({ lastScanStatus: Running, scanInFlight: true });
+        expect(await page(1)).toMatchObject([{ id: older, status: Running }]);
+      });
+
       test("stays failed after the newer one completes", async () => {
         const { w, older, newer, page } = await replaced();
         await finishScanRun({ ...run, discoveryId: "job-1", scanHistoryId: newer }, w.scanDeps);
