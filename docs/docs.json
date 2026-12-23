@@ -793,72 +793,8 @@
                 ]
               },
               {
-                "group": "Guides",
-                "pages": [
-                  "documentation/platform/agent-vault/guides/overview",
-                  "documentation/platform/agent-vault/guides/apps",
-                  {
-                    "group": "Agents",
-                    "icon": "/images/agent-vault-agents/stack-agents.svg",
-                    "pages": [
-                      "documentation/platform/agent-vault/guides/claude-code",
-                      "documentation/platform/agent-vault/guides/codex",
-                      "documentation/platform/agent-vault/guides/opencode",
-                      {
-                        "group": "OpenClaw",
-                        "icon": "/images/agent-vault-agents/openclaw.svg",
-                        "root": "documentation/platform/agent-vault/guides/openclaw",
-                        "pages": [
-                          "documentation/platform/agent-vault/guides/openclaw-gateway",
-                          "documentation/platform/agent-vault/guides/openclaw-droplet"
-                        ]
-                      },
-                      {
-                        "group": "Hermes Agent",
-                        "icon": "/images/agent-vault-agents/hermes.png",
-                        "root": "documentation/platform/agent-vault/guides/hermes",
-                        "pages": [
-                          "documentation/platform/agent-vault/guides/hermes-gateway",
-                          "documentation/platform/agent-vault/guides/hermes-droplet"
-                        ]
-                      },
-                      "documentation/platform/agent-vault/guides/cursor"
-                    ]
-                  },
-                  {
-                    "group": "Compute",
-                    "icon": "/images/agent-vault-agents/stack-compute.svg",
-                    "pages": [
-                      "documentation/platform/agent-vault/guides/docker",
-                      {
-                        "group": "Kubernetes",
-                        "icon": "/images/stack/kubernetes.png",
-                        "root": "documentation/platform/agent-vault/guides/kubernetes",
-                        "pages": [
-                          "documentation/platform/agent-vault/guides/kubernetes-setup"
-                        ]
-                      },
-                      "documentation/platform/agent-vault/guides/aws-nitro-sandboxes",
-                      "documentation/platform/agent-vault/guides/modal",
-                      "documentation/platform/agent-vault/guides/daytona",
-                      "documentation/platform/agent-vault/guides/e2b",
-                      "documentation/platform/agent-vault/guides/vercel"
-                    ]
-                  },
-                  {
-                    "group": "Use cases",
-                    "icon": "/images/agent-vault-agents/stack-use-cases.svg",
-                    "pages": [
-                      "documentation/platform/agent-vault/guides/team-assistant",
-                      "documentation/platform/agent-vault/guides/on-call-slack-agent",
-                      "documentation/platform/agent-vault/guides/coding-slack-agent",
-                      "documentation/platform/agent-vault/guides/recruiting-slack-agent"
-                    ]
-                  }
-                ]
-              },
-              {
                 "group": "Defining resources",
+                "expanded": false,
                 "pages": [
                   {
                     "group": "Services",
@@ -882,12 +818,12 @@
                     ]
                   },
                   "documentation/platform/agent-vault/oauth-variables",
-                  "documentation/platform/agent-vault/moving-off-variables",
                   "documentation/platform/agent-vault/skills"
                 ]
               },
               {
                 "group": "Granting access",
+                "expanded": false,
                 "pages": [
                   {
                     "group": "Access control",
@@ -922,9 +858,75 @@
               },
               {
                 "group": "Monitoring",
+                "expanded": false,
                 "pages": [
                   "documentation/platform/agent-vault/session-logs",
                   "documentation/platform/agent-vault/external-log-storage"
+                ]
+              },
+              {
+                "group": "Agent guides",
+                "expanded": true,
+                "pages": [
+                  {
+                    "group": "Anthropic",
+                    "icon": "/images/agent-vault-agents/claude-code.svg",
+                    "root": "documentation/platform/agent-vault/guides/anthropic",
+                    "pages": [
+                      "documentation/platform/agent-vault/guides/claude-code",
+                      "documentation/platform/agent-vault/guides/claude"
+                    ]
+                  },
+                  {
+                    "group": "Hermes Agent",
+                    "icon": "/images/agent-vault-agents/hermes.png",
+                    "root": "documentation/platform/agent-vault/guides/hermes",
+                    "pages": [
+                      "documentation/platform/agent-vault/guides/hermes-gateway",
+                      "documentation/platform/agent-vault/guides/hermes-droplet"
+                    ]
+                  },
+                  {
+                    "group": "OpenAI",
+                    "icon": "/images/agent-vault-agents/OpenAI.png",
+                    "root": "documentation/platform/agent-vault/guides/openai",
+                    "pages": [
+                      "documentation/platform/agent-vault/guides/codex",
+                      "documentation/platform/agent-vault/guides/chatgpt"
+                    ]
+                  },
+                  {
+                    "group": "OpenClaw",
+                    "icon": "/images/agent-vault-agents/openclaw.svg",
+                    "root": "documentation/platform/agent-vault/guides/openclaw",
+                    "pages": [
+                      "documentation/platform/agent-vault/guides/openclaw-gateway",
+                      "documentation/platform/agent-vault/guides/openclaw-droplet"
+                    ]
+                  },
+                  "documentation/platform/agent-vault/guides/opencode",
+                  "documentation/platform/agent-vault/guides/vs-code"
+                ]
+              },
+              {
+                "group": "Infrastructure guides",
+                "expanded": true,
+                "pages": [
+                  "documentation/platform/agent-vault/guides/aws-nitro-sandboxes",
+                  "documentation/platform/agent-vault/guides/cursor",
+                  "documentation/platform/agent-vault/guides/daytona",
+                  "documentation/platform/agent-vault/guides/docker",
+                  "documentation/platform/agent-vault/guides/e2b",
+                  {
+                    "group": "Kubernetes",
+                    "icon": "/images/stack/kubernetes.png",
+                    "root": "documentation/platform/agent-vault/guides/kubernetes",
+                    "pages": [
+                      "documentation/platform/agent-vault/guides/kubernetes-setup"
+                    ]
+                  },
+                  "documentation/platform/agent-vault/guides/modal",
+                  "documentation/platform/agent-vault/guides/vercel"
                 ]
               }
             ]
@@ -1021,7 +1023,8 @@
                       "documentation/platform/kms-configuration/overview",
                       "documentation/platform/kms-configuration/aws-kms",
                       "documentation/platform/kms-configuration/aws-hsm",
-                      "documentation/platform/kms-configuration/gcp-kms"
+                      "documentation/platform/kms-configuration/gcp-kms",
+                      "documentation/platform/kms-configuration/azure-key-vault"
                     ]
                   }
                 ]
@@ -6126,6 +6129,22 @@
     }
   },
   "redirects": [
+    {
+      "source": "/documentation/platform/agent-vault/guides/apps",
+      "destination": "/documentation/platform/agent-vault/mcp-gateways"
+    },
+    {
+      "source": "/documentation/platform/agent-vault/moving-off-variables",
+      "destination": "/documentation/platform/agent-vault/variables"
+    },
+    {
+      "source": "/documentation/platform/agent-vault/guides/claude-code-proxy",
+      "destination": "/documentation/platform/agent-vault/guides/claude-code"
+    },
+    {
+      "source": "/documentation/platform/agent-vault/guides/codex-proxy",
+      "destination": "/documentation/platform/agent-vault/guides/codex"
+    },
     {
       "source": "/documentation/platform/dynamic-secrets/postgres",
       "destination": "/documentation/platform/dynamic-secrets/postgresql"

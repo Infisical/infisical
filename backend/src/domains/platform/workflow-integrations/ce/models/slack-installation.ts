@@ -3,6 +3,9 @@ export const SLACK_CHANNEL_BOT_SCOPES = ["chat:write.public", "chat:write", "cha
 // Approver DMs need these on top of the channel scopes. Requesting a scope the Slack app lacks fails the install.
 export const SLACK_DIRECT_MESSAGE_BOT_SCOPES = ["im:write", "users:read", "users:read.email"];
 
+// The /infisical slash command. Requested only once the instance admin says the Slack app defines it.
+export const SLACK_COMMAND_BOT_SCOPES = ["commands"];
+
 export type TSlackInstallationRecord = {
   teamId: string;
   teamName: string;
@@ -14,6 +17,8 @@ export type TSlackInstallationRecord = {
   botScopes: string[];
   // Encrypted with the org's data key.
   encryptedBotAccessToken: Buffer;
+  // At most one install per workspace answers /infisical, across orgs.
+  slashCommandsEnabled: boolean;
 };
 
 // What a Slack workspace install gave us. Replaced whole on reinstall.
@@ -26,7 +31,8 @@ export class SlackInstallation {
     private readonly slackBotId: string,
     private readonly slackBotUserId: string,
     private readonly botScopes: string[],
-    readonly encryptedBotAccessToken: Buffer
+    readonly encryptedBotAccessToken: Buffer,
+    readonly slashCommandsEnabled: boolean
   ) {}
 
   static restore(record: TSlackInstallationRecord): SlackInstallation {
@@ -38,8 +44,21 @@ export class SlackInstallation {
       record.slackBotId,
       record.slackBotUserId,
       [...record.botScopes],
-      record.encryptedBotAccessToken
+      record.encryptedBotAccessToken,
+      record.slashCommandsEnabled
     );
+  }
+
+  get appId(): string {
+    return this.slackAppId;
+  }
+
+  canReceiveCommands(): boolean {
+    return SLACK_COMMAND_BOT_SCOPES.every((scope) => this.botScopes.includes(scope)) && this.canSendDirectMessages();
+  }
+
+  withSlashCommands(enabled: boolean): SlackInstallation {
+    return SlackInstallation.restore({ ...this.toJSON(), slashCommandsEnabled: enabled });
   }
 
   // An install from before DMs, or from a Slack app without the DM scopes, has to be reconnected first.
@@ -56,7 +75,8 @@ export class SlackInstallation {
       slackBotId: this.slackBotId,
       slackBotUserId: this.slackBotUserId,
       botScopes: [...this.botScopes],
-      encryptedBotAccessToken: this.encryptedBotAccessToken
+      encryptedBotAccessToken: this.encryptedBotAccessToken,
+      slashCommandsEnabled: this.slashCommandsEnabled
     };
   }
 }

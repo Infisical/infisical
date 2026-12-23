@@ -8,6 +8,7 @@ import {
   TApplicationPermissionService
 } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import type { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
 import { AppConnectionProvider, TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -35,6 +36,7 @@ import { TSyncMetadata } from "../certificate-sync/certificate-sync-schemas";
 import { TCertificateDALFactory } from "../certificate/certificate-dal";
 import { getCertificateDisplayName } from "../certificate/certificate-fns";
 import { CertStatus } from "../certificate/certificate-types";
+import { deletePkiSyncWithAlertCleanup } from "./cert-manager-pki-sync-alert-fns";
 import { encryptPkiSyncCredentials } from "./pki-sync-credentials-fns";
 import { TPkiSyncDALFactory } from "./pki-sync-dal";
 import { HEALTH_CHECK_COMMAND_OPTION_KEY, PkiSync, PkiSyncStatus } from "./pki-sync-enums";
@@ -118,6 +120,7 @@ type TPkiSyncServiceFactoryDep = {
   pkiSyncDAL: Pick<
     TPkiSyncDALFactory,
     | "findById"
+    | "findByScope"
     | "findByProjectIdWithSubscribers"
     | "findByNameAndProjectId"
     | "create"
@@ -171,6 +174,7 @@ type TPkiSyncServiceFactoryDep = {
     TPkiSyncQueueFactory,
     "queuePkiSyncSyncCertificatesById" | "queuePkiSyncImportCertificatesById" | "queuePkiSyncRemoveCertificatesById"
   >;
+  alertLifecycleService: Pick<TAlertLifecycleService, "within">;
 };
 
 const $assertSyncAcceptsFilters = (pkiSync: Pick<TPkiSyncRaw, "applicationId">) => {
@@ -201,7 +205,8 @@ export const pkiSyncServiceFactory = ({
   kmsKeyService,
   pkiSyncQueue,
   pkiSyncHealthCheckQueue,
-  auditLogService
+  auditLogService,
+  alertLifecycleService
 }: TPkiSyncServiceFactoryDep) => {
   const $resourceFallback = async (
     action: ApplicationPkiSyncPermissionActions,
@@ -1166,7 +1171,11 @@ export const pkiSyncServiceFactory = ({
       });
     }
 
-    const deleted = await pkiSyncDAL.deleteById(id);
+    const deleted = await deletePkiSyncWithAlertCleanup(
+      { pkiSyncId: id, projectId: pkiSync.projectId },
+      { pkiSyncDAL, alertLifecycleService }
+    );
+    if (!deleted) throw new NotFoundError({ message: "Certificate sync not found" });
     return { ...deleted, applicationName: pkiSync.applicationName };
   };
 

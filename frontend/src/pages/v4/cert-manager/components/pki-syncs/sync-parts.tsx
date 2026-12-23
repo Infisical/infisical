@@ -443,7 +443,8 @@ export const PkiSyncDialog = ({
           <AlertDialogHeader>
             <AlertDialogTitle>{`Delete ${sync?.name ?? "sync"}?`}</AlertDialogTitle>
             <AlertDialogDescription>
-              This permanently deletes the {name} certificate sync. You can&apos;t undo this.
+              This permanently deletes the {name} certificate sync and any alerts filtered only to
+              it. You can&apos;t undo this.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

@@ -53,11 +53,11 @@ Every proxy starts from the same proxy token, so you set up the proxy once, no m
 ## Prerequisites
 
 - The **Admin** role in an [Agent Vault project](/documentation/platform/agent-vault/access-control#product-membership)
-- An [access bundle](/documentation/platform/agent-vault/access-bundles) with a service for each key the agent uses, including its model provider's key, such as **Anthropic** for Claude Code (see the [quickstart](/documentation/platform/agent-vault/quickstart))
+- A [service](/documentation/platform/agent-vault/services#add-a-service) for each key the agent uses, including its model provider's key, such as **Anthropic** for Claude Code
 - A [Daytona](https://www.daytona.io) organization on [Tier 3 or 4](https://www.daytona.io/docs/en/network-limits/#tier-based-network-restrictions), because on Tiers 1 and 2 you can't limit a sandbox to reaching the proxy, and the proxy can't reach Infisical
 - A [Daytona API key](https://www.daytona.io/docs/en/api-keys/) in the `DAYTONA_API_KEY` environment variable on the machine that runs your code
 - The Daytona SDK for your language: [Python](https://pypi.org/project/daytona/), [TypeScript](https://www.npmjs.com/package/@daytona/sdk), [Go](https://pkg.go.dev/github.com/daytona/clients/sdk-go) (with [`api-client-go`](https://pkg.go.dev/github.com/daytona/clients/api-client-go)), [Ruby](https://rubygems.org/gems/daytona), or [Java](https://central.sonatype.com/artifact/io.daytona/sdk) (with [Jackson](https://github.com/FasterXML/jackson-databind))
-- For Python, the [Infisical Python SDK](/sdks/languages/python), and for TypeScript, the [Infisical Node.js SDK](/sdks/languages/node)
+- For Python, the [Infisical Python SDK](/sdks/languages/python), for TypeScript, the [Infisical Node.js SDK](/sdks/languages/node), and for Go, the [Infisical Go SDK](/sdks/languages/go)
 
 ## Step 1: Set up Agent Vault
 
@@ -205,7 +205,7 @@ public class SandboxImage {
 
 ## Step 4: Run an agent in a sandbox
 
-This function runs one prompt in a new sandbox. At the top, replace `<project-id>` with the ID of your Agent Vault project ([find the project ID](/documentation/platform/agent-vault/projects#find-the-project-id)) and `<access-bundle-name>` with your access bundle's name. If you use EU Cloud or self-host Infisical, also replace `https://app.infisical.com` with the URL of your instance:
+This function runs one prompt in a new sandbox. At the top, replace `<project-id>` with the ID of your Agent Vault project ([find the project ID](/documentation/platform/agent-vault/projects#find-the-project-id)) and `<service-name>` with the name of a service the agent uses. Add an entry to the list for each service, such as `["anthropic", "github"]` in Python, TypeScript, and Ruby, `[]string{"anthropic", "github"}` in Go, or `List.of("anthropic", "github")` in Java. If you use EU Cloud or self-host Infisical, also replace `https://app.infisical.com` with the URL of your instance:
 
 <CodeGroup>
 
@@ -220,7 +220,7 @@ from sandbox_image import SNAPSHOT
 
 INFISICAL_URL = "https://app.infisical.com"
 PROJECT_ID = "<project-id>"
-ACCESS_BUNDLE = "<access-bundle-name>"
+SERVICES = ["<service-name>"]
 
 # Prints the proxy's address on the network it shares with the agent's sandbox.
 # The address appears shortly after the agent's sandbox is linked.
@@ -257,7 +257,7 @@ def run_agent(daytona: Daytona, prompt: str) -> str:
     # One session per run. The ttl outlasts the sandboxes' 15-minute ttl, so the
     # agent can't lose access mid-run.
     session = infisical.agent_vault.sessions.create(
-        project_id=PROJECT_ID, access_bundle=ACCESS_BUNDLE, ttl="20m"
+        project_id=PROJECT_ID, services=SERVICES, ttl="20m"
     )
 
     proxy_sandbox = None
@@ -339,7 +339,7 @@ import { SNAPSHOT } from "./sandboxImage.js";
 
 const INFISICAL_URL = "https://app.infisical.com";
 const PROJECT_ID = "<project-id>";
-const ACCESS_BUNDLE = "<access-bundle-name>";
+const SERVICES = ["<service-name>"];
 
 // Prints the proxy's address on the network it shares with the agent's sandbox.
 // The address appears shortly after the agent's sandbox is linked.
@@ -374,7 +374,7 @@ export async function runAgent(daytona: Daytona, prompt: string): Promise<string
   // agent can't lose access mid-run.
   const session = await infisical.agentVault().sessions.create({
     projectId: PROJECT_ID,
-    accessBundle: ACCESS_BUNDLE,
+    services: SERVICES,
     ttl: "20m",
   });
 
@@ -448,13 +448,9 @@ export async function runAgent(daytona: Daytona, prompt: string): Promise<string
 package main
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"net/http"
 	"os"
 	"strings"
 	"time"
@@ -463,13 +459,15 @@ import (
 	"github.com/daytona/clients/sdk-go/pkg/daytona"
 	"github.com/daytona/clients/sdk-go/pkg/options"
 	"github.com/daytona/clients/sdk-go/pkg/types"
+	infisical "github.com/infisical/go-sdk"
 )
 
 const (
 	infisicalURL = "https://app.infisical.com"
 	projectID    = "<project-id>"
-	accessBundle = "<access-bundle-name>"
 )
+
+var services = []string{"<service-name>"}
 
 // Prints the proxy's address on the network it shares with the agent's sandbox.
 // The address appears shortly after the agent's sandbox is linked.
@@ -490,72 +488,31 @@ var agentEnv = map[string]string{
 	"DISABLE_AUTOUPDATER":                      "1",
 }
 
-func infisical(ctx context.Context, path, token string, body, out any) error {
-	var reader io.Reader
-	if body != nil {
-		encoded, err := json.Marshal(body)
-		if err != nil {
-			return err
-		}
-		reader = bytes.NewReader(encoded)
-	}
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, infisicalURL+path, reader)
-	if err != nil {
-		return err
-	}
-	if token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
-	}
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode >= 300 {
-		text, _ := io.ReadAll(resp.Body)
-		return fmt.Errorf("infisical returned %d: %s", resp.StatusCode, text)
-	}
-	if out == nil {
-		return nil
-	}
-	return json.NewDecoder(resp.Body).Decode(out)
-}
-
 func runAgent(ctx context.Context, client *daytona.Client, prompt string) (output string, err error) {
+	// Cancelling the context stops the Infisical client's token refresh when the run ends.
+	clientCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
 	// The machine identity's credentials stay here and never enter a sandbox.
-	var login struct {
-		AccessToken string `json:"accessToken"`
-	}
-	err = infisical(ctx, "/api/v1/auth/universal-auth/login", "", map[string]string{
-		"clientId":     os.Getenv("INFISICAL_UNIVERSAL_AUTH_CLIENT_ID"),
-		"clientSecret": os.Getenv("INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET"),
-	}, &login)
+	infisicalClient := infisical.NewInfisicalClient(clientCtx, infisical.Config{SiteUrl: infisicalURL})
+	_, err = infisicalClient.Auth().UniversalAuthLogin(
+		os.Getenv("INFISICAL_UNIVERSAL_AUTH_CLIENT_ID"),
+		os.Getenv("INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET"),
+	)
 	if err != nil {
 		return "", err
 	}
 
 	// One session per run. The ttl outlasts the sandboxes' 15-minute ttl, so the
 	// agent can't lose access mid-run.
-	var created struct {
-		Session struct {
-			ID    string `json:"id"`
-			Token string `json:"token"`
-		} `json:"session"`
-	}
-	err = infisical(ctx, "/api/v1/agent-vault/sessions", login.AccessToken, map[string]any{
-		"projectId":    projectID,
-		"accessBundle": accessBundle,
-		"ttl":          "20m",
-	}, &created)
+	session, err := infisicalClient.AgentVault().Sessions().Create(infisical.AgentVaultCreateSessionOptions{
+		ProjectID:    projectID,
+		ServiceNames: services,
+		TTL:          "20m",
+	})
 	if err != nil {
 		return "", err
 	}
-	session := created.Session
 
 	var proxySandbox *daytona.Sandbox
 	// Deferred calls run in reverse order: stop the proxy, revoke the session, then delete the sandbox.
@@ -565,7 +522,7 @@ func runAgent(ctx context.Context, client *daytona.Client, prompt string) (outpu
 		}
 	}()
 	defer func() {
-		revokeErr := infisical(context.Background(), "/api/v1/agent-vault/sessions/"+session.ID+"/revoke", login.AccessToken, nil, nil)
+		_, revokeErr := infisicalClient.AgentVault().Sessions().Revoke(session.ID)
 		err = errors.Join(err, revokeErr)
 	}()
 	defer func() {
@@ -671,7 +628,7 @@ require_relative "sandbox_image"
 
 INFISICAL_URL = "https://app.infisical.com"
 PROJECT_ID = "<project-id>"
-ACCESS_BUNDLE = "<access-bundle-name>"
+SERVICES = ["<service-name>"]
 
 # Prints the proxy's address on the network it shares with the agent's sandbox.
 # The address appears shortly after the agent's sandbox is linked.
@@ -721,7 +678,7 @@ def run_agent(daytona, prompt)
   session = infisical(
     "/api/v1/agent-vault/sessions",
     token: access_token,
-    body: { projectId: PROJECT_ID, accessBundle: ACCESS_BUNDLE, ttl: "20m" }
+    body: { projectId: PROJECT_ID, services: SERVICES, ttl: "20m" }
   )["session"]
 
   proxy_sandbox = nil
@@ -820,7 +777,7 @@ import java.util.UUID;
 public class RunAgent {
     static final String INFISICAL_URL = "https://app.infisical.com";
     static final String PROJECT_ID = "<project-id>";
-    static final String ACCESS_BUNDLE = "<access-bundle-name>";
+    static final List<String> SERVICES = List.of("<service-name>");
 
     // Prints the proxy's address on the network it shares with the agent's sandbox.
     // The address appears shortly after the agent's sandbox is linked.
@@ -894,7 +851,7 @@ public class RunAgent {
         // agent can't lose access mid-run.
         JsonNode session = infisical("/api/v1/agent-vault/sessions", accessToken, Map.of(
             "projectId", PROJECT_ID,
-            "accessBundle", ACCESS_BUNDLE,
+            "services", SERVICES,
             "ttl", "20m")).get("session");
 
         Sandbox proxySandbox = null;
@@ -973,7 +930,7 @@ public class RunAgent {
 
 </CodeGroup>
 
-For more about creating sessions from code, see [Create a session](/documentation/platform/agent-vault/create-a-session). For the flags the agent starts with, see the [`agent-vault run` CLI reference](/cli/reference#agent-vault-run).
+To let an admin change the agent's services without editing your code, create the session with the name of an [access bundle](/documentation/platform/agent-vault/access-bundles) instead of a list of services. For more about creating sessions from code, see [Create a session](/documentation/platform/agent-vault/create-a-session). For the flags the agent starts with, see the [`agent-vault run` CLI reference](/cli/reference#agent-vault-run).
 
 <Note>
 To run a different agent, install it in [the snapshot](#step-3-create-the-snapshot), replace the `claude` command with the agent's non-interactive command, such as `codex exec`, and replace the Claude Code settings in the agent's environment variables.
@@ -983,7 +940,7 @@ For an agent you built yourself, run it the same way, or [set the proxy in its H
 
 ## Step 5: Verify it works
 
-Call the function with a prompt that needs an API in the access bundle:
+Call the function with a prompt that needs one of the session's services:
 
 <CodeGroup>
 
@@ -1077,7 +1034,7 @@ To check which requests the agent made, [view the session's logs](/documentation
 
 ### Network access from the agent's sandbox
 
-The agent's sandbox can only connect to the proxy's address on the network between the two sandboxes. Under the default [traffic policy](/documentation/platform/agent-vault/proxies#traffic-policy), **Any host**, the proxy forwards the agent's requests to any host on the internet. To allow only the hosts of the services in the session's access bundle, set the traffic policy to **Service hosts only**, and add any other hosts the agent needs, such as `registry.npmjs.org`, to the proxy's [exceptions](/documentation/platform/agent-vault/proxies#exceptions).
+The agent's sandbox can only connect to the proxy's address on the network between the two sandboxes. Under the default [traffic policy](/documentation/platform/agent-vault/proxies#traffic-policy), **Any host**, the proxy forwards the agent's requests to any host on the internet. To allow only the hosts of the session's services, set the traffic policy to **Service hosts only**, and add any other hosts the agent needs, such as `registry.npmjs.org`, to the proxy's [exceptions](/documentation/platform/agent-vault/proxies#exceptions).
 
 ### Compromised sandboxes
 
@@ -1101,14 +1058,15 @@ Each proxy's sandbox holds a copy of the proxy token. If you think someone took 
   <Accordion title="Creating the session fails">
     Check the following:
 
-    - `PROJECT_ID` in your code is the ID of the Agent Vault project that holds the access bundle
-    - The machine identity is a member of that project and has a grant on the access bundle
+    - `PROJECT_ID` in your code is the ID of the Agent Vault project that holds the services
+    - The machine identity is a member of that project and is granted each service that your code lists, directly or through an access bundle
+    - Each service name in your code matches a service's name on the project's **Services** page
   </Accordion>
   <Accordion title="Requests fail with a 403 partway through a run">
     The session expired or was revoked. Set the session's `ttl` a few minutes longer than the proxy sandbox's time to live, so the session lasts as long as the sandboxes can run.
   </Accordion>
   <Accordion title="Requests to a host fail with a 403 from the start">
-    If the proxy's traffic policy is **Service hosts only**, the proxy blocks hosts that no service in the access bundle covers. Add a service for the host, or add the host to the proxy's [exceptions](/documentation/platform/agent-vault/proxies#exceptions).
+    If the proxy's traffic policy is **Service hosts only**, the proxy blocks hosts that no service in the session covers. Add a service for the host, or add the host to the proxy's [exceptions](/documentation/platform/agent-vault/proxies#exceptions).
   </Accordion>
 </AccordionGroup>
 

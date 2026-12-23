@@ -67,7 +67,9 @@ export const PgSqlLock = {
   // Serializes application deletes in a project, so each one's alert reaping sees the deletes committed before it.
   DeletePkiApplication: (projectId: string) => pgAdvisoryLockHashText(`delete-pki-application:${projectId}`),
   // Serializes CA deletes in a project, for the same reason: CA alert reaping must see the deletes committed before it.
-  DeleteCertificateAuthority: (projectId: string) => pgAdvisoryLockHashText(`delete-certificate-authority:${projectId}`)
+  DeleteCertificateAuthority: (projectId: string) =>
+    pgAdvisoryLockHashText(`delete-certificate-authority:${projectId}`),
+  DeletePkiSync: (projectId: string) => pgAdvisoryLockHashText(`delete-pki-sync:${projectId}`)
 } as const;
 
 // Shared by the secret list cache keys and the pattern the admin cache wipe deletes, so they cannot drift apart.
@@ -207,6 +209,10 @@ export const KeyStorePrefixes = {
   TelemetryAuditLogsViewed: (orgId: string, distinctId: string) =>
     `telemetry-audit-logs-viewed:${orgId}:${distinctId}` as const,
   TelemetryIdentify: (distinctId: string) => `telemetry-identify:${distinctId}` as const,
+  TelemetryAgentVaultMcpSessionActive: (sessionId: string, day: string) =>
+    `telemetry-agent-vault-mcp-session-active:${sessionId}:${day}` as const,
+  TelemetryAgentVaultProxyUsageReport: (reportId: string) =>
+    `telemetry-agent-vault-proxy-usage-report:${reportId}` as const,
   TelemetryPamOrgUsageReportedOrgs: "telemetry-pam-org-usage-reported-orgs",
   TelemetryGatewayOrgUsageReportedOrgs: "telemetry-gateway-org-usage-reported-orgs",
   SecretDalVersion: (projectId: string) =>
@@ -400,6 +406,10 @@ export const KeyStoreTtls = {
   StepUpMfaLockoutInSeconds: 300, // 5 minutes - temporary lockout after too many failed step-up attempts
   TelemetryGroupIdentifyInSeconds: 3600, // 1 hour
   TelemetryAuditLogsViewedInSeconds: 3600, // 1 hour
+  // Longer than the UTC day the key names, so it outlives every check that day.
+  TelemetryAgentVaultMcpSessionActiveInSeconds: 25 * 60 * 60,
+  // The window billing skips a resent usage report in: a proxy resends one within minutes.
+  TelemetryAgentVaultProxyUsageReportInSeconds: 600,
   SecretEtagInSeconds: 900, // 15 minutes
   PkiAcmeNonceInSeconds: 300, // 5 minutes
   MicrosoftAutoenrollmentReplayInSeconds: 600, // 10 minutes

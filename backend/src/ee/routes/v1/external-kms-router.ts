@@ -3,10 +3,9 @@ import { z } from "zod";
 import { ExternalKmsSchema, KmsKeysSchema } from "@app/db/schemas";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import {
-  ExternalKmsGcpSchema,
   ExternalKmsInputSchema,
   ExternalKmsInputUpdateSchema,
-  SanitizedExternalKmsAwsSchema
+  SanitizedExternalKmsConfigurationSchema
 } from "@app/ee/services/external-kms/providers/model";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
@@ -45,11 +44,7 @@ const sanitizedExternalSchemaForGetById = KmsKeysSchema.extend({
     statusDetails: true,
     provider: true
   }).extend({
-    // neither provider returns sensitive credential material in read responses: AWS via the sanitized schema (access key only, no secret key), GCP via the picked fields only
-    providerInput: z.union([
-      SanitizedExternalKmsAwsSchema,
-      ExternalKmsGcpSchema.pick({ gcpRegion: true, keyName: true })
-    ])
+    providerInput: SanitizedExternalKmsConfigurationSchema
   })
 });
 

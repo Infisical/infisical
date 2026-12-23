@@ -133,6 +133,7 @@ Each incident's PagerDuty severity comes from the alert's event. For expiration 
 | Issuance | `info` |
 | Renewal | `info` |
 | Revocation | `warning` |
+| Certificate sync failure | `error` |
 
 ## Alert description
 
@@ -140,6 +141,6 @@ If the alert has a description, each incident shows it in the incident's custom 
 
 ## Incident grouping
 
-Each certificate gets its own incident. If the same alert fires again for the same certificate, PagerDuty updates the existing incident instead of opening a new one.
+Each certificate (or each certificate sync, for a certificate sync failure alert) gets its own incident key. If the same alert fires again for the same certificate or sync while its incident is open, PagerDuty updates the existing incident instead of opening a new one.
 
 Each PagerDuty channel opens at most 10 incidents per run. If more than 10 certificates are due for an expiration alert, the ones closest to expiry go first and the rest go on the next daily run.

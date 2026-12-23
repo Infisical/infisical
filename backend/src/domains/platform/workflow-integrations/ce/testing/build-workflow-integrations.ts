@@ -33,7 +33,7 @@ type TBuildOptions = {
   isCloud?: boolean;
   // Instance credentials; omit a provider to leave it unconfigured.
   // A signing secret marks the instance's Slack app as set up for approver DMs.
-  slack?: { clientId: string; clientSecret: string; signingSecret?: string };
+  slack?: { clientId: string; clientSecret: string; signingSecret?: string; commandsEnabled?: boolean };
   microsoftTeams?: typeof TEAMS_CREDENTIALS;
   now?: () => Date;
 };
@@ -55,6 +55,7 @@ export const buildWorkflowIntegrations = async ({
       slackClientId: slack?.clientId,
       slackClientSecret: slack?.clientSecret,
       slackSigningSecret: slack?.signingSecret,
+      slackCommandsEnabled: slack?.commandsEnabled,
       microsoftTeamsAppId: microsoftTeams?.appId,
       microsoftTeamsClientSecret: microsoftTeams?.clientSecret,
       microsoftTeamsBotId: microsoftTeams?.botId

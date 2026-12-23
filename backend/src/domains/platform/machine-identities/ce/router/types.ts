@@ -3,6 +3,7 @@ import type { TActorContext } from "@app/domains/lib/actor-context";
 import type { TTelemetryRecorder } from "@app/domains/lib/telemetry";
 import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
 import type { TActorContextService } from "@app/domains/platform/organizations/ce/module";
+import { TClientCertificateHeaderKeys } from "@app/lib/certificates/client-certificate-header";
 
 import type {
   TAliCloudAuthService,
@@ -21,7 +22,6 @@ import type {
   TTokenAuthService,
   TUniversalAuthService
 } from "../services/dependencies";
-import { TClientCertificateHeaderKeys } from "./client-certificate-header";
 
 // Login telemetry is keyed by the identity (`identity-<id>`), not the request's actor. Fire and forget.
 export type TIdentityLoginTelemetry = {

@@ -168,11 +168,11 @@ const Skills = ({ projectId, isAll }: { projectId: string; isAll: boolean }) => 
       size="sm"
       media="bare"
       icon="book"
-      title="No skills granted to you"
+      title="No skills granted to you yet"
       description={
         canManageSkills
           ? "Skills granted to you, directly or through an access bundle, show up here."
-          : "Ask an admin to grant you the skills you need, directly or through an access bundle."
+          : "Skills show up here once a project admin grants them to you."
       }
       actions={
         canManageSkills ? (
