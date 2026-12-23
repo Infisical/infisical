@@ -34,6 +34,15 @@ const externalKms: KmsListEntry[] = [
     createdAt: day("2026-05-18"),
     updatedAt: day("2026-05-18"),
     externalKms: { provider: "gcp", status: "active", statusDetails: "" }
+  },
+  {
+    id: "kms-azure-payments",
+    name: "azure-payments-key-vault",
+    description: "Key Vault key owned by the payments team",
+    isDisabled: false,
+    createdAt: day("2026-09-08"),
+    updatedAt: day("2026-09-08"),
+    externalKms: { provider: "azure", status: "active", statusDetails: "" }
   }
 ];
 

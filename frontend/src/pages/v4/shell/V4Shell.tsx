@@ -20,7 +20,7 @@ import { PageTitle } from "@app/components/PageTitle";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
 import { AccessRestricted, labelledPermission } from "../access/ui";
-import { useAgentVaultSetupSidebar } from "../agent-vault/setup-checklist/SetupChecklist";
+import { useAgentVaultUsageSidebar } from "../agent-vault/free-usage/usage-sidebar";
 import {
   useCertManagerProjectId,
   usePendingRequestCount
@@ -264,7 +264,10 @@ export const V4Shell = ({
     at.projectId ?? "",
     at.stackId ?? null
   );
-  const agentVaultSetup = useAgentVaultSetupSidebar(orgId, { ...at, projectId: loadedProjectId });
+  const agentVaultUsage = useAgentVaultUsageSidebar(
+    orgId,
+    at.level === "agent-vault" && Boolean(loadedProjectId)
+  );
   const blockedProducts = useBlockedProducts(orgId);
   const productUpgradeGate = useProductUpgradeGate(orgId, nav ? undefined : at.product);
   const hidden = useHiddenProducts();
@@ -452,7 +455,7 @@ export const V4Shell = ({
             help={chrome.help}
             announcements={chrome.announcements}
             {...corner}
-            {...agentVaultSetup}
+            {...agentVaultUsage}
           />
           <AppInset>
             <ShellBanners

@@ -1,10 +1,10 @@
 ---
 title: "Certificate alerts"
 sidebarTitle: "Alerts"
-description: "Get notified when certificates expire, are issued, renewed, or revoked, across your organization or in one application."
+description: "Get notified when certificates expire, are issued, renewed, or revoked, or when a certificate sync fails, across your organization or in one application."
 ---
 
-An alert notifies your team when a certificate is about to expire, or when a certificate is issued, renewed, or revoked. Each alert watches for one of these events and sends a notification to up to 10 channels. To create an alert, follow the guide for the channel you want to notify:
+An alert notifies your team when a certificate is about to expire, when a certificate is issued, renewed, or revoked, or when a certificate sync fails. Each alert watches for one of these events and sends a notification to up to 10 channels. To create an alert, follow the guide for the channel you want to notify:
 
 <Columns cols={2}>
   <Card title="Email" icon="mail" href="/documentation/platform/pki/applications/alerting/email-alerts">
@@ -35,10 +35,10 @@ You can create an organization-wide alert, which covers all of Infisical Certifi
 
 | | Organization-wide alert | Application alert |
 | --- | --- | --- |
-| Covers | Every certificate in Infisical Certificate Management, or the ones that match its [filters](#filter-an-organization-wide-alert) | Every certificate in the application |
+| Covers | Every certificate in Infisical Certificate Management, or the ones that match its [filters](#filter-an-organization-wide-alert), and every certificate sync or the ones that match its [filters](#certificate-sync-failure) | Every certificate in the application, and every certificate sync in it or the ones that match its [filters](#certificate-sync-failure) |
 | Created in | **Certificate Manager** > **Settings** > **Alerts** | The application's **Settings** tab |
 | Who can create it | The Certificate Management **Admin** role | The **Admin** [application role](/documentation/platform/pki/applications/overview#application-roles) |
-| Events | Certificate events, plus [signer certificate expiration](#signer-certificate-expiration) for code signing and [CA certificate expiration](#ca-certificate-expiration) | Certificate events |
+| Events | Certificate events, [certificate sync failure](#certificate-sync-failure), [signer certificate expiration](#signer-certificate-expiration) for code signing, and [CA certificate expiration](#ca-certificate-expiration) | Certificate events and [certificate sync failure](#certificate-sync-failure) |
 
 Use an application alert when one team owns the certificates and wants its own notifications. Use an organization-wide alert to cover several applications at once, or certificates that don't belong to an application, such as imported or discovered certificates.
 
@@ -92,3 +92,13 @@ Without filters, the alert covers every internal CA that has a certificate. To c
 - When you renew a CA, the alert follows its new certificate
 
 If you delete the last remaining CA in an alert's **Certificate Authorities** filter, Infisical deletes the alert, even if the filter still lists CAs you deleted earlier. If the filter lists another CA that still exists, the deleted CA stays in the filter. When you edit the alert, the **Filters** step shows it as **Unknown CA**, so you can remove it.
+
+## Certificate sync failure
+
+A **Certificate sync failure** alert, in the **Certificate syncs** group, notifies you when a [certificate sync](/documentation/platform/pki/applications/certificate-syncs/overview) fails a sync, removal, or scheduled health check (after any retries for transient errors). Manual health check runs don't trigger this alert. You can create it as an organization-wide alert or on an individual application.
+
+Without filters, an organization-wide alert covers every certificate sync in Certificate Management, and an application alert covers every sync in that application. You can narrow an organization-wide alert by **Applications** and **Certificate syncs** (up to 100 each; when both are set, a sync must match both), or narrow an application alert by **Certificate syncs** (up to 100).
+
+- Deleting the last remaining matching application or sync in a filter deletes the alert too
+- Deleting one sync or application while a live matching entry still remains leaves the deleted entry as **Unknown certificate sync** or **Unknown application** when you edit the alert
+- Application admins still receive in-app notifications for failed sync executions and failed scheduled health check command results even when no alert is configured, while configured alerts also cover lock exhaustion and pre-command health check errors

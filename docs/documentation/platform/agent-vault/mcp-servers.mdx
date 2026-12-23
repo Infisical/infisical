@@ -5,9 +5,12 @@ description: "Remote MCP servers that an AI agent can use during a session witho
 
 import { Tip } from "/snippets/Tip.jsx";
 
-An MCP service lets an agent use a remote [MCP server](https://modelcontextprotocol.io/) during a [session](/documentation/platform/agent-vault/sessions).
+An MCP service lets an agent use a remote [MCP server](https://modelcontextprotocol.io/) without holding its credential.
 
-You add the MCP server to your agent with its real URL and no credentials. When the agent connects to the server, the [proxy](/documentation/platform/agent-vault/proxies) attaches the service's credential, so the agent can call the server's tools without ever holding the credential.
+Agents connect to MCP services in one of two ways:
+
+- **[MCP gateway](/documentation/platform/agent-vault/mcp-gateways):** the agent connects to the MCP gateway, which lists the tools of every MCP service the member can use and attaches each service's credential.
+- **[Proxy](/documentation/platform/agent-vault/proxies):** you add the MCP server to the agent with its real URL and no credentials, and the proxy attaches the service's credential during a [session](/documentation/platform/agent-vault/sessions).
 
 ## Prerequisites
 
@@ -229,7 +232,7 @@ A service's masking rules can use any combination of the following:
 The proxy replaces every match of a common value or pattern in the text and JSON of the server's responses. In JSON, the proxy checks keys as well as values, including numbers, `true`, `false`, and `null`. A value that matches becomes the string `"[MASKED]"`. Many tools return their results as JSON inside a text field, and the proxy masks that JSON too. If the server streams its responses as Server-Sent Events, the proxy masks each event and sends it on.
 
 <Note>
-Infisical refuses a new pattern with a counted repeat on a broad Unicode class, such as `\pL{1,40}`, because it's too slow to match. Write the pattern with `+` instead, such as `\pL+`. A service that already has such a pattern keeps working through a proxy or your own MCP gateway, but apps can't use the service through the [managed MCP gateway](/documentation/platform/agent-vault/mcp-gateways#managed-mcp-gateway) until you replace the pattern.
+Infisical refuses a new pattern with a counted repeat on a broad Unicode class, such as `\pL{1,40}`, because it's too slow to match. Write the pattern with `+` instead, such as `\pL+`. If a service already has such a pattern, the service keeps working through a proxy or your own MCP gateway. Apps can't use the service through the [managed MCP gateway](/documentation/platform/agent-vault/mcp-gateways#managed-mcp-gateway) until you replace the pattern.
 </Note>
 
 ### Turn on masking
@@ -399,7 +402,7 @@ Then start Claude Code with `--mcp-config` set to `mcp_config`.
 
 Apps that you don't run, such as Claude, ChatGPT, or VS Code, can use MCP services through an [MCP gateway](/documentation/platform/agent-vault/mcp-gateways) instead of a session token. Every Agent Vault project has a [managed MCP gateway](/documentation/platform/agent-vault/mcp-gateways#managed-mcp-gateway) that Infisical runs. Each member adds the MCP gateway's URL to the app and signs in to Infisical, and the app gets every MCP service the member has, with the service's [allowed tools](#allowed-tools) and [hook](/documentation/platform/agent-vault/hooks) still applied. Services with **SSE** as the **Transport** aren't available through an MCP gateway.
 
-To set it up, follow the [Claude, ChatGPT and other apps guide](/documentation/platform/agent-vault/guides/apps).
+To set it up, follow the guide for your app, such as [the Claude app](/documentation/platform/agent-vault/guides/claude).
 
 ## Limitations
 

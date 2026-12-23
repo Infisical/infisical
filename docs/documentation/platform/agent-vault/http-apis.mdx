@@ -443,7 +443,7 @@ The proxy replaces every match of a common value or pattern in text responses, s
 If the API sends Server-Sent Events, the proxy masks each event and sends it on. Other streams, such as newline-delimited JSON, reach the agent all at once when they end. If a stream never ends, such as a Kubernetes watch, the agent gets nothing.
 
 <Note>
-Infisical refuses a new pattern with a counted repeat on a broad Unicode class, such as `\pL{1,40}`, because it's too slow to match. Write the pattern with `+` instead, such as `\pL+`. Patterns that a service already has keep working.
+Infisical refuses a new pattern with a counted repeat on a broad Unicode class, such as `\pL{1,40}`, because it's too slow to match. Write the pattern with `+` instead, such as `\pL+`. If a service already has such a pattern, the pattern keeps working.
 </Note>
 
 ### Turn on masking

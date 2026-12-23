@@ -560,7 +560,8 @@ describe("Auth MFA V3", () => {
       expect(res.json()).toEqual({
         challengeMethod: MfaMethod.TOTP,
         usableMethods: [],
-        enrollableMethods: [MfaMethod.TOTP]
+        enrollableMethods: [MfaMethod.TOTP],
+        hasRecoveryCodes: false
       });
     });
 
@@ -591,7 +592,8 @@ describe("Auth MFA V3", () => {
       expect(res.json()).toEqual({
         challengeMethod: MfaMethod.WEBAUTHN,
         usableMethods: [],
-        enrollableMethods: [MfaMethod.WEBAUTHN, MfaMethod.TOTP]
+        enrollableMethods: [MfaMethod.WEBAUTHN, MfaMethod.TOTP],
+        hasRecoveryCodes: false
       });
     });
 

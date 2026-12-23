@@ -407,7 +407,8 @@ const integrations = createFixtureStore<AdminIntegrationsConfig>({
   slack: {
     clientId: "1234567890.0987654321",
     clientSecret: "demo-slack-secret",
-    signingSecret: ""
+    signingSecret: "",
+    commandsEnabled: false
   },
   microsoftTeams: { appId: "", clientSecret: "", botId: "" },
   gitHubAppConnection: { clientId: "", clientSecret: "", appSlug: "", appId: "", privateKey: "" }
@@ -450,6 +451,7 @@ export const adminDemo: AdminAdapter = {
       slackClientId,
       slackClientSecret,
       slackSigningSecret,
+      slackCommandsEnabled,
       microsoftTeamsAppId,
       microsoftTeamsClientSecret,
       microsoftTeamsBotId,
@@ -484,7 +486,8 @@ export const adminDemo: AdminAdapter = {
       slack: {
         clientId: slackClientId ?? current.slack.clientId,
         clientSecret: slackClientSecret ?? current.slack.clientSecret,
-        signingSecret: slackSigningSecret ?? current.slack.signingSecret
+        signingSecret: slackSigningSecret ?? current.slack.signingSecret,
+        commandsEnabled: slackCommandsEnabled ?? current.slack.commandsEnabled
       },
       microsoftTeams: {
         appId: microsoftTeamsAppId ?? current.microsoftTeams.appId,

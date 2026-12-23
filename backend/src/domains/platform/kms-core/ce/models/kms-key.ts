@@ -292,13 +292,17 @@ export class KmsKey {
 
   replaceProviderInputs(encryptedProviderInputs: Buffer, providerInputsVersion: number, read: KmsKey) {
     if (!this.external) throw new RuleViolationError({ message: `KMS with ID '${this.id}' is not external` });
-    if (!read.external || !this.external.hasSameInputsAs(read.external)) {
+    if (!this.hasSameProviderInputsAs(read)) {
       throw new StateConflictError({
         message: "This external KMS was changed while your update was being saved. Reload it and try again."
       });
     }
     this.external = this.external.withInputs(encryptedProviderInputs, providerInputsVersion);
     this.touch();
+  }
+
+  hasSameProviderInputsAs(read: KmsKey): boolean {
+    return Boolean(this.external && read.external && this.external.hasSameInputsAs(read.external));
   }
 
   // Ciphertext written under the old material stays readable only once the caller stores `archived`.

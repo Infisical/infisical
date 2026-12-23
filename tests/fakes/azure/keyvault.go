@@ -1,11 +1,13 @@
 package azure
 
 import (
+	"bytes"
 	"crypto/sha1"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"fmt"
 	"maps"
 	"net/http"
 	"net/url"
@@ -45,6 +47,7 @@ func (vaultService) New(events fakenet.Emitter) fakenet.Fake {
 	v.mux.HandleFunc("GET /certificates/{name}/{version}", v.get)
 	v.mux.HandleFunc("POST /certificates/{name}/import", v.importCertificate)
 	v.mux.HandleFunc("DELETE /certificates/{name}", v.delete)
+	v.registerKeyRoutes()
 	return v
 }
 
@@ -58,10 +61,13 @@ type Vaults struct {
 }
 
 // Vault holds certificates by name, and the names deleted but still recoverable, which
-// Key Vault's soft delete keeps from being reused.
+// Key Vault's soft delete keeps from being reused. It also holds keys by name, and the
+// key data actions the client's role on the vault lacks (see keyvault_keys.go).
 type Vault struct {
-	Certificates map[string]*VaultCertificate `json:"certificates"`
-	Deleted      []string                     `json:"deleted,omitempty"`
+	Certificates  map[string]*VaultCertificate `json:"certificates"`
+	Deleted       []string                     `json:"deleted,omitempty"`
+	Keys          map[string]*VaultKey         `json:"keys,omitempty"`
+	DeniedActions []string                     `json:"deniedActions,omitempty"`
 }
 
 // VaultCertificate is a certificate object: the latest version's certificate and the
@@ -329,28 +335,65 @@ func (v *Vaults) Snapshot() ([]byte, error) {
 	}{v.Vaults})
 }
 
+// vaultSeed is what a seed may say about one vault. Certificates are taken as given.
+// Keys are named only, since the fake generates their versions and material, and the
+// rest are changes to a key or to the client's role (see the fragments in
+// keyvault_keys.go).
+type vaultSeed struct {
+	Certificates map[string]*VaultCertificate         `json:"certificates"`
+	Deleted      []string                             `json:"deleted"`
+	Keys         map[string]struct{}                  `json:"keys"`
+	RotateKeys   []string                             `json:"rotateKeys"`
+	KeyVersions  map[string]map[string]keyVersionSeed `json:"keyVersions"`
+	DenyActions  []string                             `json:"denyActions"`
+	AllowActions []string                             `json:"allowActions"`
+}
+
+// Seed merges into the vaults field by field, so a fragment about a key leaves a
+// vault's certificates alone and the reverse. A field it does not know is an error
+// rather than dropped, or the test would go on against a vault it did not describe.
 func (v *Vaults) Seed(raw []byte) error {
 	var in struct {
-		Vaults map[string]*Vault `json:"vaults"`
+		Vaults   map[string]*vaultSeed `json:"vaults"`
+		CopyKeys []keyCopy             `json:"copyKeys"`
 	}
-	if err := json.Unmarshal(raw, &in); err != nil {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&in); err != nil {
 		return err
 	}
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	for name, vault := range in.Vaults {
-		if vault.Certificates == nil {
-			vault.Certificates = map[string]*VaultCertificate{}
+	for name, seed := range in.Vaults {
+		if seed == nil {
+			seed = &vaultSeed{}
 		}
-		if existing, ok := v.Vaults[name]; ok {
-			for cn, c := range vault.Certificates {
-				existing.Certificates[cn] = c
+		vault := v.ensureVault(name)
+		maps.Copy(vault.Certificates, seed.Certificates)
+		for _, deleted := range seed.Deleted {
+			if !slices.Contains(vault.Deleted, deleted) {
+				vault.Deleted = append(vault.Deleted, deleted)
 			}
-			continue
 		}
-		v.Vaults[name] = vault
+		if err := vault.seedKeys(seed); err != nil {
+			return fmt.Errorf("vault %s: %w", name, err)
+		}
+	}
+	for _, c := range in.CopyKeys {
+		if err := v.copyKey(c); err != nil {
+			return err
+		}
 	}
 	return nil
+}
+
+func (v *Vaults) ensureVault(name string) *Vault {
+	vault, ok := v.Vaults[name]
+	if !ok {
+		vault = &Vault{Certificates: map[string]*VaultCertificate{}}
+		v.Vaults[name] = vault
+	}
+	return vault
 }
 
 // VaultControlPlane is a test's view of the vaults one client reaches.
