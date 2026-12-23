@@ -434,7 +434,13 @@ const OverviewPageContent = () => {
     source?: ExternalImportSource;
     environment: { value: string; label: string };
   }>();
-  const [pending, setPending] = useState<PendingChange[]>([]);
+  const [pending, setPendingState] = useState<PendingChange[]>([]);
+  const pendingRef = useRef(pending);
+  const setPending = (update: (current: PendingChange[]) => PendingChange[]) => {
+    pendingRef.current = update(pendingRef.current);
+    setPendingState(pendingRef.current);
+  };
+  const nameEdits = useRef(new Map<string, () => Promise<boolean>>());
   const [reviewOpen, setReviewOpen] = useState(false);
   const [discardingPending, setDiscardingPending] = useState(false);
   const unsavedEdits = useUnsavedEdits();
@@ -1395,6 +1401,33 @@ const OverviewPageContent = () => {
         }
       );
   };
+  const savePending = async (
+    changes: PendingChange[],
+    message: string,
+    source: "bulk" | "row" = "bulk"
+  ) => {
+    const edited = changes.flatMap((change) => {
+      const { id, name } = pendingTarget(change);
+      const settle = nameEdits.current.get(id);
+      return settle ? [{ name, settle }] : [];
+    });
+    if (!edited.length) {
+      commitChanges(changes, message, source);
+      return;
+    }
+    const accepted = await Promise.all(edited.map(({ settle }) => settle()));
+    const rejected = edited.find((_, index) => !accepted[index]);
+    if (rejected) {
+      report(`Fix the new name for ${rejected.name} before saving`, "bad");
+      return;
+    }
+    const ids = new Set(changes.map((change) => change.id));
+    commitChanges(
+      pendingRef.current.filter((change) => ids.has(change.id)),
+      message,
+      source
+    );
+  };
   const changeCount = (count: number) => `${count} ${count === 1 ? "change" : "changes"}`;
   const fetchSecretsAt = adapter.useFetchSecretsAt();
   const fetchSecretsExport = adapter.useFetchSecretsExport();
@@ -1697,7 +1730,7 @@ const OverviewPageContent = () => {
     report,
     onAction: startRowAction,
     onSavePending: (id) =>
-      commitChanges(
+      savePending(
         pendingHere.filter((change) => pendingTarget(change).id === id),
         "",
         "row"
@@ -2327,6 +2360,12 @@ const OverviewPageContent = () => {
         (environments) => environments.length > 0,
         () => false
       ),
+    onNameEdit: (secret, settle) => {
+      nameEdits.current.set(secret.id, settle);
+      return () => {
+        if (nameEdits.current.get(secret.id) === settle) nameEdits.current.delete(secret.id);
+      };
+    },
     onSearchCommits: (environment, key) => {
       const option = projectEnvironments.find((entry) => entry.value === environment);
       if (option) viewCommits(option, key);
@@ -2368,19 +2407,28 @@ const OverviewPageContent = () => {
         secrets: [{ id: secret.id, name: secret.name, path: secret.path }]
       }),
     onUpdate: (secret, { value, ...patch }, feedback, onFieldError, options) => {
-      const staged = options?.immediate
-        ? pendingHere.find((change) => pendingTarget(change).id === secret.id)
-        : undefined;
+      const pendingChange = pendingRef.current.find(
+        (change) => pendingTarget(change).id === secret.id
+      );
+      const staged = options?.immediate ? pendingChange : undefined;
       if (
         single &&
         (!options?.immediate || staged?.type === "create") &&
         !("reminder" in patch || "override" in patch || "versions" in patch)
       ) {
+        const shownSecret = pendingChange?.next?.kind === "secret" ? pendingChange.next : secret;
         stage(secret, {
-          ...secret,
+          ...shownSecret,
           ...patch,
           ...(value === undefined ? {} : { value: { status: "present", value } })
         });
+        if (patch.name)
+          setQuickAddedState((current) => ({
+            ...current,
+            keys: current.keys.map((key) =>
+              key === resourceKey(secret) ? `secret:${patch.name}` : key
+            )
+          }));
         overviewAnalytics.flow(
           { action: "update", resourceType: "secret", source: "row" },
           "staged",
@@ -3534,7 +3582,7 @@ const OverviewPageContent = () => {
                               if (first.kind === "secret")
                                 return (
                                   <SecretRow
-                                    key={key}
+                                    key={single ? first.id : key}
                                     rowKey={key}
                                     entries={entries as Secret[]}
                                     ctx={ctx}
@@ -3655,7 +3703,7 @@ const OverviewPageContent = () => {
                       label: commitLabel(pendingHere.length),
                       icon: SaveIcon,
                       disabledReason: writeBlock,
-                      onClick: () => commitChanges(pendingHere, "")
+                      onClick: () => savePending(pendingHere, "")
                     }
                   ]}
                 />
@@ -3983,7 +4031,7 @@ const OverviewPageContent = () => {
             pending={pendingHere}
             onOpenChange={setReviewOpen}
             onDiscard={(change) => discardPending([change], "row")}
-            onCommit={(message) => commitChanges(pendingHere, message)}
+            onCommit={(message) => savePending(pendingHere, message)}
           />
           <ReviewSheet
             open={unsavedReviewOpen && unsavedCount > 0}

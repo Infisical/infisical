@@ -159,6 +159,7 @@ export type SecretRowHandlers = {
   autoCapitalize: boolean;
   secretNames: string[];
   secretNameTaken: (name: string) => Promise<boolean>;
+  onNameEdit: (secret: Secret, settle: () => Promise<boolean>) => () => void;
   onRename: (
     secrets: Secret[],
     name: string,
@@ -692,8 +693,8 @@ function CellEditor({
   transform,
   validate,
   onCommit,
-  onInvalidBlur,
   onDone,
+  onEdit,
   holdCommit,
   onDraftChange
 }: {
@@ -705,8 +706,8 @@ function CellEditor({
   transform?: (value: string) => string;
   validate?: (value: string) => string | undefined | Promise<string | undefined>;
   onCommit: (value: string) => void;
-  onInvalidBlur: (message: string) => void;
   onDone: () => void;
+  onEdit?: (settle: () => Promise<boolean>) => () => void;
   holdCommit?: (value: string) => boolean;
   onDraftChange?: () => void;
 }) {
@@ -715,40 +716,55 @@ function CellEditor({
   const [error, setError] = useState("");
   const field = useFocusAtEnd();
   const attempt = useRef(0);
-  const finish = async (blurred: boolean) => {
+  const settled = useRef<Promise<boolean> | boolean>(true);
+  useEffect(
+    () =>
+      onEdit?.(async () => {
+        const latest = settled.current;
+        const accepted = await latest;
+        return latest === settled.current ? accepted : settled.current;
+      }),
+    [onEdit]
+  );
+  const settle = async () => {
     const next = multiline ? draft : draft.trim();
     if (next === initial) {
       onDone();
-      return;
+      return true;
     }
     attempt.current += 1;
     const { current: started } = attempt;
     const problem = await validate?.(next);
-    if (started !== attempt.current) return;
-    if (problem && !blurred) {
+    if (started !== attempt.current) return false;
+    if (problem) {
       setError(problem);
-      return;
+      return false;
     }
-    if (problem) onInvalidBlur(problem);
-    else if (holdCommit?.(next)) return;
-    else onCommit(next);
+    if (holdCommit?.(next)) return true;
+    onCommit(next);
     onDone();
+    return true;
+  };
+  const finish = () => {
+    settled.current = settle();
   };
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     if (event.nativeEvent.isComposing) return;
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
-      finish(false);
+      finish();
     }
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
       attempt.current += 1;
+      settled.current = true;
       onDone();
     }
   };
   const change = (value: string) => {
     attempt.current += 1;
+    settled.current = false;
     setDraft(transform ? transform(value) : value);
     setError("");
     onDraftChange?.();
@@ -763,7 +779,7 @@ function CellEditor({
           multiline
           onValueChange={change}
           onKeyDown={onKeyDown}
-          onBlur={() => finish(true)}
+          onBlur={finish}
         >
           {(control) => (
             <Textarea
@@ -790,7 +806,7 @@ function CellEditor({
           spellCheck={false}
           onChange={(event) => change(event.target.value)}
           onKeyDown={onKeyDown}
-          onBlur={() => finish(true)}
+          onBlur={finish}
         />
       )}
       {error && (
@@ -2051,7 +2067,7 @@ function SingleSecretRowView({
             },
             onCommit: (next) =>
               handlers.onUpdate(first, { name: next }, { title: `Renamed ${name}` }),
-            onInvalidBlur: (message) => ctx.report(message, "bad")
+            onEdit: (settle) => handlers.onNameEdit(first, settle)
           }}
           trailing={
             pendingType !== "delete" && (
@@ -2093,8 +2109,7 @@ function SingleSecretRowView({
             label: `Value of ${name}`,
             scope: first,
             placeholder: first.value.status === "unreadable" ? "Enter a new value" : "Secret value",
-            onCommit: (value) => handlers.onUpdate(first, { value }, { title: `Updated ${name}` }),
-            onInvalidBlur: (message) => ctx.report(message, "bad")
+            onCommit: (value) => handlers.onUpdate(first, { value }, { title: `Updated ${name}` })
           }}
         >
           <SecretValue secret={first} visible={revealAll} />
