@@ -53,6 +53,7 @@ import { useResetPageHelper } from "@app/hooks/useResetPageHelper";
 import { useProjectPermission } from "../../access/permissions";
 import { failed, saved } from "../../access/toast";
 import { usePageSize } from "../../components/use-page-size";
+import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { PageLoader } from "../../shell/project-gate";
@@ -328,7 +329,7 @@ const Variables = ({ projectId, scope }: { projectId: string; scope: AgentVaultV
   const [revealingId, setRevealingId] = useState<string>();
   const searchTerm = debouncedSearch.trim();
 
-  const { data, isPending } = resources.useVariables(projectId, {
+  const { data, isPending, isPlaceholderData } = resources.useVariables(projectId, {
     scope,
     search: searchTerm || undefined,
     orderBy: sort.columnId === "serviceCount" ? "serviceCount" : "key",
@@ -336,6 +337,7 @@ const Variables = ({ projectId, scope }: { projectId: string; scope: AgentVaultV
     limit: perPage,
     offset: (page - 1) * perPage
   });
+  const searchPending = useSearchPending(debouncedSearch, isPlaceholderData);
   const { data: unfiltered } = resources.useVariables(projectId, {
     scope,
     limit: 1
@@ -557,6 +559,12 @@ const Variables = ({ projectId, scope }: { projectId: string; scope: AgentVaultV
             slashShortcut
             maxLength={255}
             value={search}
+            pending={searchPending.search}
+            onClear={() => {
+              setSearch("");
+              setPage(1);
+            }}
+            clearLabel="Clear search"
             onChange={(event) => {
               setSearch(event.target.value);
               setPage(1);
@@ -569,6 +577,7 @@ const Variables = ({ projectId, scope }: { projectId: string; scope: AgentVaultV
         rows={variables}
         columns={columns}
         loading={isPending}
+        refreshing={searchPending.results}
         getRowId={(variable) => variable.id}
         rowLabel={(variable) => variable.key}
         rowActions={rowActions}

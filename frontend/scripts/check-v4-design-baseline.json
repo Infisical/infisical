@@ -1,7 +1,6 @@
 {
   "no-arbitrary-values": {
     "src/pages/v4/agent-vault/free-usage/free-usage-meter.tsx": 2,
-    "src/pages/v4/agent-vault/setup-checklist/SetupChecklist.tsx": 5,
     "src/pages/v4/organization/BillingPage/components/CommitmentView.tsx": 1,
     "src/pages/v4/organization/BillingPage/components/ProductSheet.tsx": 1,
     "src/pages/v4/secret-manager/OverviewPage/secrets/flows/dynamic-secret/fields.tsx": 2,

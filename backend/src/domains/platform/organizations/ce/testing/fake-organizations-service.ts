@@ -200,6 +200,8 @@ export class FakeOrganizationsService implements TOrganizationsService {
 
   listSubOrganizations: TOrganizationsService["listSubOrganizations"] = async () => ({ subOrgs: [], totalCount: 0 });
 
+  countSubOrganizations: TOrganizationsService["countSubOrganizations"] = async () => 0;
+
   renameSubOrganization: TOrganizationsService["renameSubOrganization"] = async () => {
     throw new Error("FakeOrganizationsService does not rename sub-organizations");
   };

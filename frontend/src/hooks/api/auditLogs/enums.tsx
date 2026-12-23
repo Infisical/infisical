@@ -125,6 +125,10 @@ export enum EventType {
   UPDATE_PKI_APPLICATION_MEMBER_ROLE = "update-pki-application-member-role",
   REMOVE_PKI_APPLICATION_MEMBER = "remove-pki-application-member",
   LIST_PKI_APPLICATION_MEMBERS = "list-pki-application-members",
+  LIST_PKI_RESOURCE_ACCESS = "list-pki-resource-access",
+  GRANT_PKI_RESOURCE_ACCESS = "grant-pki-resource-access",
+  UPDATE_PKI_RESOURCE_ACCESS = "update-pki-resource-access",
+  REVOKE_PKI_RESOURCE_ACCESS = "revoke-pki-resource-access",
   GET_PKI_APPLICATION_ENROLLMENT = "get-pki-application-enrollment",
   SET_PKI_APPLICATION_API_ENROLLMENT = "set-pki-application-api-enrollment",
   CLEAR_PKI_APPLICATION_API_ENROLLMENT = "clear-pki-application-api-enrollment",
@@ -192,6 +196,10 @@ export enum EventType {
   CMEK_VERIFY = "cmek-verify",
   CMEK_GENERATE_MAC = "cmek-generate-mac",
   CMEK_VERIFY_MAC = "cmek-verify-mac",
+  CMEK_ENCAPSULATE = "cmek-encapsulate",
+  CMEK_DECAPSULATE = "cmek-decapsulate",
+  CMEK_WRAP_KEY = "cmek-wrap-key",
+  CMEK_UNWRAP_KEY = "cmek-unwrap-key",
   CMEK_LIST_SIGNING_ALGORITHMS = "cmek-list-signing-algorithms",
   CMEK_GET_PUBLIC_KEY = "cmek-get-public-key",
   CMEK_GET_PRIVATE_KEY = "cmek-get-private-key",
@@ -580,5 +588,11 @@ export enum EventType {
   AGENT_VAULT_SESSION_LOG_SETTINGS_UPDATE = "agent-vault-session-log-settings-update",
   AGENT_VAULT_ALLOWED_APPS_UPDATE = "agent-vault-allowed-apps-update",
   PERMISSION_DENIED = "permission-denied",
-  UPDATE_AUDIT_LOG_SETTINGS = "update-audit-log-settings"
+  UPDATE_AUDIT_LOG_SETTINGS = "update-audit-log-settings",
+  EXPORT_AUDIT_LOGS = "export-audit-logs"
+}
+
+export enum AuditLogExportFormat {
+  Json = "json",
+  Csv = "csv"
 }

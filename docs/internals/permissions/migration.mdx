@@ -44,7 +44,7 @@ For dynamic secrets, the actions need to be mapped differently:
 
 V2 permissions use a different syntax, with actions stored in arrays and an optional `inverted` flag:
 
-```typescript
+```typescript inline
 // V1 format (single action)
 {
   subject: "secrets",
@@ -63,7 +63,7 @@ V2 permissions use a different syntax, with actions stored in arrays and an opti
 
 Here's a complete example showing how to migrate a role from V1 to V2:
 
-```hcl
+```hcl inline
 # Old V1 configuration
 resource "infisical_project_role" "example" {
   name = "example"

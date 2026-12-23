@@ -325,6 +325,20 @@ describe("deleteAppConnection", () => {
       built.appConnectionsService.deleteAppConnection(AppConnectionProvider.SentinelOne, CONNECTION_ID, actor)
     ).rejects.toThrow(/the PAM account templates prod-db, prod-ssh check devices with it/);
   });
+
+  test("refuses an OpenAI connection that unrevoked honey tokens still check and revoke through", async () => {
+    const built = build({ app: AppConnectionProvider.OpenAI }, canDelete);
+    built.stores.connectionUsageStore.honeyTokens.push(
+      { status: "active", connectionId: CONNECTION_ID },
+      { status: "triggered", connectionId: CONNECTION_ID },
+      { status: "revoked", connectionId: CONNECTION_ID }
+    );
+
+    await expect(
+      built.appConnectionsService.deleteAppConnection(AppConnectionProvider.OpenAI, CONNECTION_ID, actor)
+    ).rejects.toThrow("Cannot delete this App Connection because 2 honey tokens still use it.");
+    expect(built.state.connections.has(CONNECTION_ID)).toBe(true);
+  });
 });
 
 const kubernetesOptions = (getPlatformConnectionDetailsByGatewayId = vi.fn(async () => undefined)) => ({

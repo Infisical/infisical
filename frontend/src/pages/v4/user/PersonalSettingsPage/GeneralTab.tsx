@@ -35,6 +35,7 @@ import { copyText } from "../../clipboard";
 import { usePageSize } from "../../components/use-page-size";
 import { usePersonalSettings } from "../../data/personal/contract";
 import { orgHref, v4Path } from "../../links";
+import { AppearanceCard } from "./AppearanceCard";
 
 const SESSION_PAGE_SIZES = [10, 20, 50];
 
@@ -472,6 +473,7 @@ export const GeneralTab = () => {
   return (
     <Stack gap={24}>
       <Profile />
+      <AppearanceCard />
       <Sessions />
       <DeleteAccount />
     </Stack>

@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { ActorPermission } from "@app/domains/platform/access-control/ce/module";
+import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { OrgPermissionRelayActions, OrgPermissionSubjects } from "@app/domains/platform/organizations/ce/module";
 import {
   actorContext,
@@ -53,6 +54,7 @@ const setup = ({ actions = ALL_RELAY_ACTIONS }: { actions?: OrgPermissionRelayAc
   const relayCaService = new FakeRelayCaService(memory.relayStore);
   const relayProbeClient = new FakeRelayProbeClient();
   const hostValidationClient = new FakeHostValidationClient();
+  const licenseService = new FakeLicenseService();
   const relayService = new RelayService(
     memory.transactionRunner,
     memory.relayStore,
@@ -61,7 +63,8 @@ const setup = ({ actions = ALL_RELAY_ACTIONS }: { actions?: OrgPermissionRelayAc
     orgPermissionService,
     resourceAuthMethodService,
     relayProbeClient,
-    hostValidationClient
+    hostValidationClient,
+    licenseService
   );
   const org = actorOrg();
   const user = () => actorContext({ principal: userPrincipal(), org });
@@ -79,6 +82,7 @@ const setup = ({ actions = ALL_RELAY_ACTIONS }: { actions?: OrgPermissionRelayAc
   return {
     ...memory,
     relayService,
+    licenseService,
     relayCaService,
     relayProbeClient,
     hostValidationClient,
@@ -240,6 +244,62 @@ describe("RelayService.createRelay", () => {
 
     // Assert
     await expect(result).rejects.toThrow(PermissionDeniedError);
+  });
+});
+
+describe("RelayService.createRelay resource limit", () => {
+  const create = (relayService: RelayService, actor: ReturnType<ReturnType<typeof setup>["user"]>, name: string) =>
+    relayService.createRelay({
+      name,
+      host: "relay.example.com",
+      authMethod: { method: ResourceAuthMethodType.Token },
+      actor
+    });
+
+  test("should refuse a relay past the plan's cap, counting sub-orgs but not instance relays", async () => {
+    // Setup
+    const { relayService, relayStore, licenseService, resourceAuthMethodService, user, org, addRelay } = setup();
+    licenseService.setPlan(org.id, { platformRelaysPerOrgLimit: 2 });
+    const subOrgId = randomUUID();
+    relayStore.seedSubOrganization(subOrgId, org.id);
+    await addRelay({});
+    await addRelay({ orgId: subOrgId });
+    await addRelay({ orgId: null });
+
+    // Action
+    const result = create(relayService, user(), "one-too-many");
+
+    // Assert
+    await expect(result).rejects.toThrow(
+      "Your organization and its sub-organizations already have the maximum of 2 relays. Delete relays you no longer use before creating another."
+    );
+    expect(await relayStore.findByName({ name: "one-too-many", orgId: org.id })).toBeNull();
+    expect(resourceAuthMethodService.state.listBindings()).toHaveLength(0);
+  });
+
+  test("should allow relays up to the plan's cap", async () => {
+    // Setup
+    const { relayService, relayStore, licenseService, user, org, addRelay } = setup();
+    licenseService.setPlan(org.id, { platformRelaysPerOrgLimit: 2 });
+    await addRelay({});
+
+    // Action
+    await create(relayService, user(), "last-slot");
+
+    // Assert
+    expect(await relayStore.countInOrgTree(org.id)).toBe(2);
+  });
+
+  test("should not count relays when the plan has no cap", async () => {
+    // Setup
+    const { relayService, relayStore, user } = setup();
+    const countSpy = vi.spyOn(relayStore, "countInOrgTree");
+
+    // Action
+    await create(relayService, user(), "uncapped");
+
+    // Assert
+    expect(countSpy).not.toHaveBeenCalled();
   });
 });
 

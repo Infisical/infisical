@@ -14,12 +14,12 @@ The Infisical Secrets Operator exposes a wide range of helper functions to make 
   Encodes a string to a base64-encoded string (e.g. `hello world` becomes `aGVsbG8gd29ybGQ=`).
 
   **Signature**
-  ```go
+  ```go inline
   encodeBase64(plainString string) string
   ```
 
   **Template usage**
-  ```yaml
+  ```yaml inline
   template:
     data:
       ENCODED_SECRET: "{{ .MY_SECRET.Value | encodeBase64 }}"
@@ -30,12 +30,12 @@ The Infisical Secrets Operator exposes a wide range of helper functions to make 
   Decodes a base64-encoded string back to its original value (e.g. `aGVsbG8gd29ybGQ=` becomes `hello world`).
 
   **Signature**
-  ```go
+  ```go inline
   decodeBase64ToBytes(encodedString string) string
   ```
 
   **Template usage**
-  ```yaml
+  ```yaml inline
   template:
     data:
       DECODED_SECRET: "{{ .MY_BASE64_SECRET.Value | decodeBase64ToBytes }}"
@@ -47,12 +47,12 @@ The Infisical Secrets Operator exposes a wide range of helper functions to make 
   The archive must not be password-protected — use `pkcs12keyPass` for password-protected archives.
 
   **Signature**
-  ```go
+  ```go inline
   pkcs12key(input string) string
   ```
 
   **Template usage**
-  ```yaml
+  ```yaml inline
   template:
     data:
       tls.key: "{{ .TLS_CERT_PKCS12.Value | pkcs12key }}"
@@ -63,12 +63,12 @@ The Infisical Secrets Operator exposes a wide range of helper functions to make 
   Same as `pkcs12key`, but uses the provided password to decrypt the PKCS#12 archive.
 
   **Signature**
-  ```go
+  ```go inline
   pkcs12keyPass(password string, input string) string
   ```
 
   **Template usage**
-  ```yaml
+  ```yaml inline
   template:
     data:
       tls.key: '{{ pkcs12keyPass "my-password" .TLS_CERT_PKCS12.Value }}'
@@ -81,12 +81,12 @@ The Infisical Secrets Operator exposes a wide range of helper functions to make 
   The archive must not be password-protected — use `pkcs12certPass` for password-protected archives.
 
   **Signature**
-  ```go
+  ```go inline
   pkcs12cert(input string) string
   ```
 
   **Template usage**
-  ```yaml
+  ```yaml inline
   template:
     data:
       tls.crt: "{{ .TLS_CERT_PKCS12.Value | pkcs12cert }}"
@@ -97,12 +97,12 @@ The Infisical Secrets Operator exposes a wide range of helper functions to make 
   Same as `pkcs12cert`, but uses the provided password to decrypt the PKCS#12 archive.
 
   **Signature**
-  ```go
+  ```go inline
   pkcs12certPass(password string, input string) string
   ```
 
   **Template usage**
-  ```yaml
+  ```yaml inline
   template:
     data:
       tls.crt: '{{ pkcs12certPass "my-password" .TLS_CERT_PKCS12.Value }}'
@@ -114,12 +114,12 @@ The Infisical Secrets Operator exposes a wide range of helper functions to make 
   The output is not password-protected — use `pemToPkcs12Pass` to set a password.
 
   **Signature**
-  ```go
+  ```go inline
   pemToPkcs12(cert string, key string) string
   ```
 
   **Template usage**
-  ```yaml
+  ```yaml inline
   template:
     data:
       keystore.p12: '{{ pemToPkcs12 .TLS_CERT.Value .TLS_KEY.Value }}'
@@ -130,12 +130,12 @@ The Infisical Secrets Operator exposes a wide range of helper functions to make 
   Same as `pemToPkcs12`, but encrypts the PKCS#12 archive with the provided password.
 
   **Signature**
-  ```go
+  ```go inline
   pemToPkcs12Pass(cert string, key string, password string) string
   ```
 
   **Template usage**
-  ```yaml
+  ```yaml inline
   template:
     data:
       keystore.p12: '{{ pemToPkcs12Pass .TLS_CERT.Value .TLS_KEY.Value "my-password" }}'
@@ -147,12 +147,12 @@ The Infisical Secrets Operator exposes a wide range of helper functions to make 
   The output is not password-protected — use `fullPemToPkcs12Pass` to set a password.
 
   **Signature**
-  ```go
+  ```go inline
   fullPemToPkcs12(cert string, key string) string
   ```
 
   **Template usage**
-  ```yaml
+  ```yaml inline
   template:
     data:
       keystore.p12: '{{ fullPemToPkcs12 .TLS_FULL_CHAIN.Value .TLS_KEY.Value }}'
@@ -163,12 +163,12 @@ The Infisical Secrets Operator exposes a wide range of helper functions to make 
   Same as `fullPemToPkcs12`, but encrypts the PKCS#12 archive with the provided password.
 
   **Signature**
-  ```go
+  ```go inline
   fullPemToPkcs12Pass(cert string, key string, password string) string
   ```
 
   **Template usage**
-  ```yaml
+  ```yaml inline
   template:
     data:
       keystore.p12: '{{ fullPemToPkcs12Pass .TLS_FULL_CHAIN.Value .TLS_KEY.Value "my-password" }}'
@@ -180,12 +180,12 @@ The Infisical Secrets Operator exposes a wide range of helper functions to make 
   Common PEM types: `CERTIFICATE`, `PRIVATE KEY`, `PUBLIC KEY`, `RSA PRIVATE KEY`.
 
   **Signature**
-  ```go
+  ```go inline
   filterPEM(pemType string, input string) string
   ```
 
   **Template usage**
-  ```yaml
+  ```yaml inline
   template:
     data:
       ca.crt: '{{ filterPEM "CERTIFICATE" .TLS_BUNDLE.Value }}'
@@ -199,12 +199,12 @@ The Infisical Secrets Operator exposes a wide range of helper functions to make 
   Returns an empty string if the requested type is not present in the chain.
 
   **Signature**
-  ```go
+  ```go inline
   filterCertChain(certType string, input string) string
   ```
 
   **Template usage**
-  ```yaml
+  ```yaml inline
   template:
     data:
       tls.crt: '{{ filterCertChain "leaf" .TLS_CHAIN.Value }}'
@@ -218,12 +218,12 @@ The Infisical Secrets Operator exposes a wide range of helper functions to make 
   Uses [`x509.MarshalPKIXPublicKey`](https://pkg.go.dev/crypto/x509#MarshalPKIXPublicKey) internally.
 
   **Signature**
-  ```go
+  ```go inline
   jwkPublicKeyPem(jwkJson string) string
   ```
 
   **Template usage**
-  ```yaml
+  ```yaml inline
   template:
     data:
       public.pem: "{{ .MY_JWK.Value | jwkPublicKeyPem }}"
@@ -235,12 +235,12 @@ The Infisical Secrets Operator exposes a wide range of helper functions to make 
   Uses [`x509.MarshalPKCS8PrivateKey`](https://pkg.go.dev/crypto/x509#MarshalPKCS8PrivateKey) internally.
 
   **Signature**
-  ```go
+  ```go inline
   jwkPrivateKeyPem(jwkJson string) string
   ```
 
   **Template usage**
-  ```yaml
+  ```yaml inline
   template:
     data:
       private.pem: "{{ .MY_JWK.Value | jwkPrivateKeyPem }}"
@@ -251,12 +251,12 @@ The Infisical Secrets Operator exposes a wide range of helper functions to make 
   Marshals a value to a YAML string. Returns an empty string on marshal error.
 
   **Signature**
-  ```go
+  ```go inline
   toYaml(v any) string
   ```
 
   **Template usage**
-  ```yaml
+  ```yaml inline
   template:
     data:
       config.yaml: "{{ .APP_CONFIG.Value | fromYaml | toYaml }}"
@@ -267,12 +267,12 @@ The Infisical Secrets Operator exposes a wide range of helper functions to make 
   Parses a YAML string into a `map[string]any`, useful for extracting individual fields from a YAML-formatted secret (e.g. `(fromYaml .DB_CONFIG.Value).host` returns the `host` field).
 
   **Signature**
-  ```go
+  ```go inline
   fromYaml(str string) map[string]any
   ```
 
   **Template usage**
-  ```yaml
+  ```yaml inline
   template:
     data:
       DB_HOST: '{{ (fromYaml .DB_CONFIG.Value).host }}'
@@ -294,12 +294,12 @@ The Infisical Secrets Operator exposes a wide range of helper functions to make 
       </Note>
 
       **Signature**
-      ```go
+      ```go inline
       secretFrom(path string, secretName string) string
       ```
 
       **Template usage**
-      ```yaml
+      ```yaml inline
       template:
         data:
           # .Value is implicit when no accessor is specified

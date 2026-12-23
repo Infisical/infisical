@@ -20,6 +20,7 @@ import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { Actor, TActorGrantsService, TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import type { TAppConnectionsService } from "@app/domains/platform/app-connections/ce/module";
 import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import {
@@ -63,6 +64,7 @@ import {
   TProjectChatConfigService,
   TSecretsPermissionService
 } from "@app/domains/secrets-manager/secrets/ce/module";
+import { TAgentVaultMcpGatewayServiceFactory } from "@app/ee/services/agent-vault-mcp-gateway/agent-vault-mcp-gateway-service";
 import { isWithinPlanAuditLogRetention } from "@app/ee/services/audit-log/audit-log-retention-fns";
 import { TDynamicSecretLeaseDALFactory } from "@app/ee/services/dynamic-secret-lease/dynamic-secret-lease-dal";
 import {
@@ -136,6 +138,7 @@ export const DEFAULT_PROJECT_ENVS = [
 ];
 
 type TProjectServiceFactoryDep = {
+  agentVaultMcpGatewayService: Pick<TAgentVaultMcpGatewayServiceFactory, "createManagedMcpGateway">;
   projectDAL: TProjectDALFactory;
   projectsService: TProjectsService;
   projectManagementService: TProjectManagementService;
@@ -194,6 +197,7 @@ type TProjectServiceFactoryDep = {
   secretV2BridgeDAL: Pick<TSecretV2BridgeDALFactory, "invalidateSecretCacheByProjectId">;
   honeyTokenDAL: Pick<THoneyTokenDALFactory, "countByOrgId" | "countByProjectIdIncludingDeletedEnvironments">;
   secretSyncDAL: Pick<TSecretSyncDALFactory, "countByOrgId" | "countByProjectId">;
+  appConnectionsService: Pick<TAppConnectionsService, "within">;
 };
 
 export type TProjectServiceFactory = ReturnType<typeof projectServiceFactory>;
@@ -210,6 +214,7 @@ const PROJECT_ACCESS_REQUEST_PRODUCT_LABELS: Partial<Record<ProjectType, string>
 };
 
 export const projectServiceFactory = ({
+  agentVaultMcpGatewayService,
   projectDAL,
   projectsService,
   projectManagementService,
@@ -251,7 +256,8 @@ export const projectServiceFactory = ({
   dynamicSecretQueueService,
   secretV2BridgeDAL,
   honeyTokenDAL,
-  secretSyncDAL
+  secretSyncDAL,
+  appConnectionsService
 }: TProjectServiceFactoryDep) => {
   // The (orgId, slug) unique index already refuses a taken slug; this only names the cause when the holder is
   // a project pending deletion.
@@ -438,6 +444,33 @@ export const projectServiceFactory = ({
         }
       }
 
+      // Checked here rather than on save, so a template saved before a plan change is held to today's caps too.
+      if (projectTemplate) {
+        const templateRoles = projectTemplate.packedRoles;
+        resourceLimits.assertWithin({
+          limit: ResourceLimit.ProjectRolesPerProject,
+          used: 0,
+          adding: templateRoles.length,
+          describe: (max) =>
+            `Project template '${projectTemplate.name}' has ${templateRoles.length} custom roles, more than the ${max} your plan allows in a project. Remove roles from the template or upgrade your plan.`
+        });
+        // Mirrors project create, which skips members left with no role it knows.
+        const knownRoles = new Set<string>([
+          ...Object.values(ProjectMembershipRole),
+          ...templateRoles.map((role) => role.slug)
+        ]);
+        const templateGroupCount = templateMembers.filter(
+          (member) => member.actor.type === "group" && member.roles.some((role) => knownRoles.has(role))
+        ).length;
+        resourceLimits.assertWithin({
+          limit: ResourceLimit.GroupMembershipsPerProject,
+          used: 0,
+          adding: templateGroupCount,
+          describe: (max) =>
+            `Project template '${projectTemplate.name}' adds ${templateGroupCount} groups, more than the ${max} your plan allows in a project. Remove groups from the template or upgrade your plan.`
+        });
+      }
+
       // The creator becomes the project's admin, unless the template already added it with the roles it gives.
       let creator: Actor | null = null;
       if (actor.principal.type === ActorType.USER && !creatorAddedViaTemplate) {
@@ -474,6 +507,12 @@ export const projectServiceFactory = ({
         template: projectTemplate ? { roles: projectTemplate.packedRoles, members: templateMembers } : null,
         creator
       });
+
+      // Every Agent Vault project has a managed MCP gateway from the start, so apps can connect without anyone
+      // hosting one.
+      if (type === ProjectType.AgentVault) {
+        await agentVaultMcpGatewayService.createManagedMcpGateway(project.id, tx);
+      }
 
       // set default environments and root folder for provided environments
       let envs: TProjectEnvironments[] = [];
@@ -735,6 +774,21 @@ export const projectServiceFactory = ({
               throw new BadRequestError({
                 message:
                   "Failed to restore project due to project limit reached. Upgrade plan or remove an existing project."
+              });
+            }
+          }
+
+          // A deleted project's app connections don't count toward the cap, so restoring it can exceed it.
+          if (resourceLimits.max(ResourceLimit.AppConnectionsPerOrg) !== null) {
+            const appConnections = appConnectionsService.within(sealKnexTransaction(tx));
+            const projectConnectionCount = await appConnections.countByProject(project.id);
+            if (projectConnectionCount) {
+              resourceLimits.assertWithin({
+                limit: ResourceLimit.AppConnectionsPerOrg,
+                used: await appConnections.countInOrgTree(dto.actor.org.rootOrgId),
+                adding: projectConnectionCount,
+                describe: (max) =>
+                  `Restoring this project would bring your organization and its sub-organizations past the maximum of ${max} app connections. Delete app connections you no longer use before restoring it.`
               });
             }
           }

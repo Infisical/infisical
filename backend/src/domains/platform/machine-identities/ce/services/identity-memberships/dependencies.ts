@@ -23,6 +23,7 @@ export type TIdentityMembershipIdentity = {
   id: string;
   name: string;
   hasDeleteProtection: boolean;
+  isDisabled: boolean;
   orgId: string;
   projectId: string | null;
   authMethods: IdentityAuthMethod[];

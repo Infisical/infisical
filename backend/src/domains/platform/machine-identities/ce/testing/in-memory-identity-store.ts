@@ -39,7 +39,7 @@ export class InMemoryIdentityStore implements TIdentityStore {
   }
 
   async update(identity: Identity): Promise<void> {
-    const { name, hasDeleteProtection, version } = identity.toJSON();
+    const { name, hasDeleteProtection, isDisabled, version } = identity.toJSON();
     if (version === null) throw unreadSaveError("Identity");
     const row = this.rows.get(identity.id);
     if (!row) throw goneSaveError("The identity");
@@ -48,6 +48,7 @@ export class InMemoryIdentityStore implements TIdentityStore {
       ...row,
       name,
       hasDeleteProtection,
+      isDisabled,
       version: nextVersion(row.version),
       updatedAt: new Date()
     });

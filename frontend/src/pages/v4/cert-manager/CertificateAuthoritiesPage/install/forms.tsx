@@ -17,6 +17,8 @@ import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import { caTypeToNameMap } from "@app/hooks/api/ca/constants";
 import { CaSigningConfigType, CaStatus, CaType } from "@app/hooks/api/ca/enums";
 import { isCompositeAlgorithm } from "@app/hooks/api/certificates/constants";
+import { parentCaPickerCopy } from "@app/hooks/api/pkiResourceAccess/gates";
+import { pickerOptions, resolvePickerList } from "@app/hooks/api/pkiResourceAccess/pickerList";
 
 import { errorMessage, failed, saved } from "../../../access/toast";
 import { useConnectionCreateAction } from "../../../components/connection-create-action";
@@ -101,25 +103,30 @@ export const InternalInstallForm = ({
 }: InstallFormProps) => {
   const adapter = useV4Adapter("certificateAuthorities");
   const { data: ca } = adapter.useCa({ caId, type: CaType.INTERNAL });
-  const {
-    data: cas = [],
-    isPending,
-    error: loadError
-  } = adapter.useProjectCas({
+  const projectCas = adapter.useProjectCas({
     projectId,
     status: CaStatus.ACTIVE
   });
+  const editableCas = adapter.useEditableCas();
   const generate = adapter.useGenerateCaCertificate();
   const isCompositeCa = Boolean(
     ca?.type === CaType.INTERNAL && isCompositeAlgorithm(ca.configuration.keyAlgorithm)
   );
-  const parents = cas.filter(
-    (entry) =>
-      entry.id !== caId &&
-      entry.status === CaStatus.ACTIVE &&
-      entry.maxPathLength &&
-      (!isCompositeCa || isCompositeAlgorithm(entry.keyAlgorithm))
-  );
+  const parentState = resolvePickerList([projectCas, editableCas], () => {
+    const editableCaIds = new Set((editableCas.data ?? []).map((entry) => entry.id));
+    const all = (projectCas.data ?? []).filter(
+      (entry) =>
+        entry.id !== caId &&
+        entry.status === CaStatus.ACTIVE &&
+        entry.maxPathLength &&
+        (!isCompositeCa || isCompositeAlgorithm(entry.keyAlgorithm))
+    );
+    return { all, usable: all.filter((entry) => editableCaIds.has(entry.id)) };
+  });
+  const parentCopy = parentCaPickerCopy(isCompositeCa);
+  const parents = pickerOptions(parentState);
+  const parentLoadError =
+    parentState.kind === "load-failed" ? parentCopy[parentState.kind] : undefined;
   const [parentCaId, setParentCaId] = useState("");
   const parent = parents.find((entry) => entry.id === parentCaId) ?? parents[0];
   const parentMax = parent?.maxPathLength ?? 0;
@@ -130,10 +137,6 @@ export const InternalInstallForm = ({
   const pathLength = maxPathLength ?? String(parentMax === -1 ? 3 : Math.max(parentMax - 1, 0));
   const pathChoices =
     parentMax === -1 ? PATH_LENGTH_OPTIONS : Array.from({ length: parentMax }, (_, index) => index);
-
-  const emptyParentsDescription = isCompositeCa
-    ? "A composite CA needs a composite parent CA. Create a composite root CA first."
-    : "No active CA can sign this one. Create a root CA first.";
 
   return (
     <form
@@ -166,22 +169,22 @@ export const InternalInstallForm = ({
       <Stack gap={16}>
         <Field
           label="Parent CA"
-          error={
-            errors.parent ??
-            (loadError ? "Couldn't load the CAs that can sign this one" : undefined)
-          }
+          error={parentLoadError ?? errors.parent}
           description={
-            !isPending && !loadError && parents.length === 0 ? emptyParentsDescription : undefined
+            parentState.kind === "none-exist" || parentState.kind === "none-usable"
+              ? parentCopy[parentState.kind]
+              : undefined
           }
         >
-          {isPending ? (
+          {parentState.kind === "loading" ? (
             <Skeleton height={32} />
           ) : (
             <Combobox
               label="Parent CA"
               placeholder="Select a parent CA"
+              emptyText={parentCopy[parentState.kind]}
               value={parent?.id ?? ""}
-              invalid={Boolean(errors.parent)}
+              invalid={Boolean(parentLoadError ?? errors.parent)}
               options={parents.map((entry) => ({
                 value: entry.id,
                 label: entry.name,

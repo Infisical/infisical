@@ -1,0 +1,117 @@
+---
+title: "OpenAI honey tokens"
+sidebarTitle: "OpenAI"
+description: "Plant decoy OpenAI API keys that alert your team the first time anyone uses them."
+---
+
+import { Tip } from "/snippets/Tip.jsx";
+
+An OpenAI honey token is a decoy OpenAI API key that Infisical stores as a secret in your project. If an attacker gets hold of your secrets and tries the key, Infisical alerts your team. Plant one where an attacker would look for OpenAI credentials, such as next to the secrets of an app that calls OpenAI.
+
+Infisical creates each decoy key in a [honey token project](#honey-token-projects) in your own OpenAI organization. Infisical blocks the project's models and caps each key's spending, which limits what an attacker can do with the key.
+
+## Prerequisites
+
+- [Permission](/documentation/platform/honey-tokens/overview#permissions) to create honey tokens in the project, which only project **Admins** have by default
+- An [OpenAI connection](/integrations/app-connections/openai) with an admin API key, created at the organization level (honey tokens can't use a connection created inside a project)
+
+<Tip>
+  For security, create the connection's admin API key in a separate, empty OpenAI organization rather than the one your team uses. An admin API key can manage every project, user, and API key in its organization, and an empty organization keeps the decoy keys away from your real projects and data.
+</Tip>
+
+## Honey token projects
+
+Infisical keeps each decoy key in an OpenAI project that holds only honey token keys:
+
+- Shortly after it creates the honey token, Infisical sets the project's model rate limits to 0 in the background, and sets them again each time it checks the key
+- OpenAI doesn't let Infisical change the rate limits of fine-tuned models, so a decoy key may still run one if the project has any
+- Each decoy key has a monthly spend limit of $1, which caps use before the rate limits apply and of any model they don't cover
+- You can pick a project that another honey token already uses with the same OpenAI connection, or create a new project with the honey token
+- Infisical refuses a project that holds API keys that honey tokens didn't create, because the rate limits would stop those keys too
+
+<Warning>
+  A decoy key can read everything stored in its OpenAI project, such as uploaded files. Don't store data in a honey token project.
+</Warning>
+
+OpenAI doesn't let you delete a project, only archive it. If you archive a honey token project, its honey tokens become [unavailable](#unavailable-honey-tokens).
+
+## Create an OpenAI honey token
+
+<Steps>
+  <Step>
+    Go to your project's secrets overview and open the secret path where you want to plant the honey token.
+  </Step>
+  <Step>
+    Select **Add new** > **Add honey token**, then select **OpenAI**.
+
+    ![Select OpenAI](/images/platform/honey-tokens/openai-select-provider.png)
+  </Step>
+  <Step>
+    In the **Configuration** step, choose the **Environment** to plant the honey token in, then select your organization's **OpenAI connection**.
+  </Step>
+  <Step>
+    Choose the OpenAI project for the decoy key:
+
+    - To use a project your honey tokens already use, select it in **OpenAI project**
+    - To create a project, select **Create a new project** in the **OpenAI project** list and enter a name in **New OpenAI project**
+
+    If no honey token uses the connection yet, Infisical shows only **New OpenAI project**.
+
+    ![Configuration step](/images/platform/honey-tokens/openai-configuration.png)
+  </Step>
+  <Step>
+    In the **Mapping** step, enter the name of the secret that holds the decoy key, such as `OPENAI_API_KEY`.
+
+    ![Mapping step](/images/platform/honey-tokens/openai-mapping.png)
+  </Step>
+  <Step>
+    In the **Details** step, enter a **Name** for the honey token, unique within the folder, and an optional **Description**.
+
+    ![Details step](/images/platform/honey-tokens/openai-details.png)
+  </Step>
+  <Step>
+    In the **Alerts** step, choose the [recipients and channels](/documentation/platform/honey-tokens/overview#get-alerted-when-a-honey-token-is-triggered) that Infisical notifies when someone uses the key.
+  </Step>
+  <Step>
+    Select **Create honey token**.
+
+    ![Alerts step](/images/platform/honey-tokens/openai-alerts.png)
+  </Step>
+</Steps>
+
+Infisical then:
+
+1. Creates the OpenAI project, if you chose a new one
+2. Creates a service account in the project that holds the decoy key
+3. Stores the key as a secret in the selected environment and path
+
+The honey token is now **Active**.
+
+![OpenAI honey token and its decoy secret](/images/platform/honey-tokens/openai-created.png)
+
+## Detecting use
+
+Infisical checks each OpenAI honey token's key every 5 minutes. OpenAI records only the time a key was last used, not who used it or what they called. As a result:
+
+- Infisical detects the first use of the key, usually within 5 minutes
+- The honey token's events show the key ID and the time Infisical detected the use, but no IP address or region
+- The alert names the honey token, its environment and secret path, and the time of the use
+
+After its first use, the honey token stays **Triggered**. You can't reset an OpenAI honey token, because OpenAI never reports a second use. To keep watching for the same leak, revoke the honey token and create a new one.
+
+## Unavailable honey tokens
+
+A honey token becomes **Unavailable** if it can never trigger again:
+
+- Someone deleted its decoy key in OpenAI
+- Someone archived its OpenAI project
+
+Revoke an unavailable honey token and create a new one.
+
+If Infisical can't check a honey token, for example because OpenAI rejects the connection's admin API key, the honey token keeps its status and its details show the error. Infisical checks it again every 5 minutes, so the error clears once you fix the connection.
+
+## Revoke an OpenAI honey token
+
+When you [revoke](/documentation/platform/honey-tokens/overview#revoke-a-honey-token) an OpenAI honey token, Infisical deletes its service account and decoy key in OpenAI and removes the decoy secret from your project. The OpenAI project stays, so other honey tokens can still use it.
+
+You can't delete an OpenAI connection while honey tokens that aren't revoked use it, because Infisical needs the connection to check and revoke them.

@@ -10,7 +10,6 @@ import type {
   TGatewayRoutingService
 } from "@app/domains/platform/gateway/ce/module";
 import type { TKmsDataKeyTransaction } from "@app/domains/platform/kms-core/ce/module";
-import type { TGitHubAppDALFactory } from "@app/services/github-app/github-app-dal";
 import type { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 
 import { AppConnection, TAppConnectionRecord } from "../models/app-connection";
@@ -24,6 +23,8 @@ import type {
   TAppConnectionCredentialRotationStrategyConfig
 } from "../models/credential-rotation/app-connection-credential-rotation-types";
 import { CredentialRotation } from "../models/credential-rotation/credential-rotation";
+import type { GitHubApp, TGitHubAppInstanceType, TRegisteredGitHubApp } from "../models/github-app";
+import type { GitHubManifestState } from "../models/github-manifest-state";
 import type { ProductConnectionCatalog } from "../models/product-connection-catalog";
 
 export type TCipherPairSource = Pick<TKmsDataKeyTransaction, "createCipherPairWithDataKey">;
@@ -80,15 +81,21 @@ export type TAppConnectionStore = {
   lockForUpdate(id: string): Promise<void>;
   lockExistingForKeyShare(ids: string[]): Promise<string[]>;
   linkGitHubApp(connectionId: string, gitHubAppId: string | null): Promise<void>;
+  // Org-wide, keyed by app id. The null key counts GitHub App connections with no link (they use the instance app).
+  countConnectionsPerGitHubApp(orgId: string, options?: TReadOptions): Promise<Map<string | null, number>>;
   listByGateway(target: TGatewayTarget, options?: TReadOptions): Promise<TGatewayConnectionSummary[]>;
   countByGateway(target: TGatewayTarget, options?: TReadOptions): Promise<number>;
+  // Org- and project-scoped connections across the root org and its sub-orgs, skipping projects being deleted.
+  countInOrgTree(rootOrgId: string, options?: TReadOptions): Promise<number>;
+  countByProject(projectId: string, options?: TReadOptions): Promise<number>;
 };
 
 export type TConnectionUsageStore = {
   findDevicePostureTemplateNames(connectionId: string, options?: TReadOptions): Promise<string[]>;
-  // Both read the primary under the delete's lock. Tx only.
+  // These read the primary under the delete's lock. Tx only.
   hasExternalCaValidatingThrough(connectionId: string): Promise<boolean>;
   findPendingCertificateRequestIdsValidatingThrough(connectionId: string, limit: number): Promise<string[]>;
+  countUnrevokedHoneyTokens(connectionId: string): Promise<number>;
 };
 
 // What a rotation run reads from its connection besides the credentials, which it reveals under its lock.
@@ -110,8 +117,100 @@ export type TConnectionJobSlotCache = {
   release(connectionId: string, targetHost?: string): Promise<void>;
 };
 
+export type TGitHubAppStore = {
+  findById(id: string, orgId: string, options?: TReadOptions): Promise<GitHubApp | null>;
+  // A null projectId looks among the org's own apps only.
+  findByName(
+    query: { orgId: string; projectId: string | null; name: string },
+    options?: TReadOptions
+  ): Promise<GitHubApp | null>;
+  listByScope(scope: { orgId: string; projectId: string | null }, options?: TReadOptions): Promise<GitHubApp[]>;
+  // Tx only.
+  lockForUpdate(id: string, orgId: string): Promise<GitHubApp | null>;
+  // Null when the scope already has an app with that name, so a racing registration can say what happened on GitHub.
+  insertIfNameFree(app: GitHubApp): Promise<GitHubApp | null>;
+  // Tx only. Refuses an app a connection still links to.
+  delete(app: GitHubApp): Promise<void>;
+};
+
+// One-use manifest state tokens plus a short lock so a name isn't registered twice at once. Both expire on their own.
+export type TGitHubManifestClaimCache = {
+  claimState(jti: string, ttlSeconds: number): Promise<boolean>;
+  releaseState(jti: string): Promise<void>;
+  claimName(scope: { orgId: string; projectId: string | null }, name: string): Promise<boolean>;
+  releaseName(scope: { orgId: string; projectId: string | null }, name: string): Promise<void>;
+};
+
+export type TGitHubManifestStateSigner = {
+  sign(state: GitHubManifestState): string;
+  // Throws on a malformed, expired or wrongly signed token.
+  verify(token: string): GitHubManifestState;
+};
+
+// What GitHub returns for a manifest code: the new app and its credentials.
+export type TConvertedGitHubAppManifest = TRegisteredGitHubApp & {
+  clientSecret: string;
+  privateKey: string;
+  htmlUrl: string;
+};
+
+// Uses GitHub's field names since the browser posts it to GitHub as is.
+export type TGitHubAppManifest = {
+  name: string;
+  url: string;
+  redirect_url: string;
+  callback_urls: string[];
+  description: string;
+  public: boolean;
+  request_oauth_on_install: boolean;
+  default_permissions: Record<string, string>;
+  default_events: string[];
+};
+
+export type TGitHubAppRegistrationInput = {
+  name: string;
+  instanceType: TGitHubAppInstanceType;
+  githubOrg?: string;
+  githubHost?: string;
+  siteUrl: string;
+};
+
+export type TGitHubAppRegistration = { manifest: TGitHubAppManifest; actionUrl: string };
+
+export type TGitHubAppManifestConversion = {
+  code: string;
+  host: string | null;
+  instanceType: TGitHubAppInstanceType;
+  gatewayId: string | null;
+  gatewayPoolId: string | null;
+  // Only for the failure log.
+  orgId: string;
+  projectId: string | null;
+};
+
+export type TResolvedGitHubAppCredentials = {
+  appId: string;
+  slug: string;
+  clientId: string;
+  clientSecret: string;
+  privateKey: string;
+  host: string | null;
+  // Null for the instance app, whose type follows its host.
+  instanceType: TGitHubAppInstanceType | null;
+};
+
+export type TGitHubAppCredentialsSource = {
+  /** The selected app's credentials, or the instance app's if none. `projectId` works as in `GitHubApp.assertUsableFrom`. */
+  resolveCredentials(selection: {
+    gitHubAppId?: string | null;
+    orgId: string;
+    projectId?: string | null;
+  }): Promise<TResolvedGitHubAppCredentials>;
+};
+
 export type TAppConnectionsStores = {
   appConnectionStore: TAppConnectionStore;
+  gitHubAppStore: TGitHubAppStore;
   connectionUsageStore: TConnectionUsageStore;
   credentialRotationStore: TCredentialRotationStore;
   locks: TStoreLocks;
@@ -129,7 +228,6 @@ export type TRotationFailureRecipients = { emails: string[]; userIds: string[]; 
 
 /** Declared exceptions (see ../../AGENTS.md). Handed in via `registerLegacyPorts` since they're built after the domains. */
 export type TAppConnectionsLegacyPorts = {
-  gitHubAppDAL: Pick<TGitHubAppDALFactory, "findOne">;
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
   // Project admins, or org admins when there's no project.
   findRotationFailureRecipients(scope: {
@@ -160,6 +258,13 @@ export type TConnectionProviderRegistry = {
   ): Promise<TAppConnectionRecord>;
   // Adds the values an admin registers to trust a federated connection. Never stored.
   withFederatedCredential(connection: TAppConnection): TAppConnectionWithFederatedCredential;
+  // Infisical Cloud only talks to github.com with GitHub App and OAuth credentials.
+  assertGitHubHostAllowed(host?: string | null): void;
+  buildGitHubAppRegistration(input: TGitHubAppRegistrationInput): TGitHubAppRegistration;
+  // Swaps the code GitHub returns after the user creates the app for its credentials.
+  convertGitHubAppManifest(input: TGitHubAppManifestConversion): Promise<TConvertedGitHubAppManifest>;
+  // Best effort: logs failures, never throws.
+  uninstallGitHubAppInstallations(credentials: TResolvedGitHubAppCredentials, gitHubAppId: string): Promise<void>;
 };
 
 export type TCredentialRotationIssueInitialCredentials<

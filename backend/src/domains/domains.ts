@@ -32,7 +32,12 @@ import { InAppNotificationsModule } from "./platform/in-app-notifications/ce/mod
 import { InstanceConfigCoreModule } from "./platform/instance-config-core/ce/module";
 import { KmsCoreModule } from "./platform/kms-core/ce/module";
 import { ExternalKmsEeModule } from "./platform/kms-core/ee/external-kms-module";
-import { KmsCoreEeModule } from "./platform/kms-core/ee/module";
+import {
+  defaultExternalKmsProviders,
+  KmsCoreEeModule,
+  standaloneExternalKmsProviders,
+  TExternalKmsProviders
+} from "./platform/kms-core/ee/module";
 import { InstanceFeature, LicenseModule, PlanFeature } from "./platform/license/ce/module";
 import { LicenseEeModule } from "./platform/license/ee/module";
 import { MachineIdentitiesModule } from "./platform/machine-identities/ce/module";
@@ -97,6 +102,7 @@ export type TDomainDeps = {
     | "isSecondaryInstance"
     | "ALERT_WEBHOOK_ALLOW_HTTP"
     | "ALERT_WEBHOOK_ALLOW_INTERNAL_IP"
+    | "EXTERNAL_KMS_ALLOW_INTERNAL_IP"
     | "isGeneralWorkerRunModeEnabled"
     | "OTEL_TELEMETRY_COLLECTION_ENABLED"
     | "CLICKHOUSE_AUDIT_LOG_ENABLED"
@@ -137,6 +143,7 @@ const buildKmsCore = async ({
   readKnex,
   envConfig,
   isHsmEntitled,
+  externalKmsProviders,
   keyStore,
   skipRotationState
 }: {
@@ -144,10 +151,15 @@ const buildKmsCore = async ({
   readKnex: () => Knex;
   envConfig: TKmsCoreEnvConfig;
   isHsmEntitled: () => boolean;
+  externalKmsProviders: TExternalKmsProviders;
   keyStore?: TDomainKeyStore;
   skipRotationState?: boolean;
 }) => {
-  const kmsCoreEe = await KmsCoreEeModule.create({ hsmConfig: envConfig, isHsmEntitled });
+  const kmsCoreEe = await KmsCoreEeModule.create({
+    hsmConfig: envConfig,
+    isHsmEntitled,
+    providers: externalKmsProviders
+  });
   const kmsCore = await KmsCoreModule.create({
     db,
     readKnex,
@@ -175,6 +187,7 @@ export const startStandaloneKmsCore = async ({
     readKnex: () => db,
     envConfig,
     isHsmEntitled: () => true,
+    externalKmsProviders: standaloneExternalKmsProviders(),
     skipRotationState: true
   });
   return kmsCore;
@@ -316,17 +329,23 @@ export const createDomains = async (deps: TDomainDeps) => {
   crypto.verifyFipsLicense(license.licenseService.getInstanceEntitlements().has(InstanceFeature.Fips));
 
   // After License: the EE edition reads the HSM entitlement from it.
+  // One set for both: using an external key and managing it share the Azure token cache inside.
+  const externalKmsProviders = defaultExternalKmsProviders({
+    allowPrivateVaultAddresses: deps.envConfig.EXTERNAL_KMS_ALLOW_INTERNAL_IP
+  });
   const { kmsCoreEe, kmsCore } = await buildKmsCore({
     db: deps.db,
     readKnex: () => deps.db.replicaNode(),
     envConfig: deps.envConfig,
     isHsmEntitled: () => license.licenseService.getInstanceEntitlements().plan().has(PlanFeature.Hsm),
+    externalKmsProviders,
     keyStore: deps.keyStore
   });
   const externalKms = new ExternalKmsEeModule({
     db: deps.db,
     readKnex: () => deps.db.replicaNode(),
-    kmsDataKeyService: kmsCore.kmsDataKeyService
+    kmsDataKeyService: kmsCore.kmsDataKeyService,
+    providers: externalKmsProviders
   });
 
   const resourceAuthEe = new ResourceAuthEeModule({
@@ -526,6 +545,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     orgPermissionService: organizations.orgPermissionService,
     kmsDataKeyService: kmsCore.kmsDataKeyService,
     instanceConfigService: instanceConfigCore.instanceConfigService,
+    licenseService: license.licenseService,
     siteUrl: deps.envConfig.SITE_URL,
     authSecret: deps.envConfig.AUTH_SECRET,
     isCloud: deps.envConfig.isCloud,
@@ -556,7 +576,8 @@ export const createDomains = async (deps: TDomainDeps) => {
     membershipService: accessControl.membershipService,
     groupMemberService: accessControl.groupMemberService,
     projectsService,
-    emailDomainService: organizationsEe.emailDomainService
+    emailDomainService: organizationsEe.emailDomainService,
+    licenseService: license.licenseService
   });
   alerting.registerProvider(gatewayEe.alertProvider);
   const machineIdentities = new MachineIdentitiesModule({
@@ -637,7 +658,12 @@ export const createDomains = async (deps: TDomainDeps) => {
     projectResourcePermissionService,
     actorGrantsService: accessControl.actorGrantsService
   });
-  const certManager = new CertManagerModule({ db: deps.db, organizationsService, projectResourcePermissionService });
+  const certManager = new CertManagerModule({
+    db: deps.db,
+    organizationsService,
+    projectResourcePermissionService,
+    actorGrantsService: accessControl.actorGrantsService
+  });
   const codeSigning = new CodeSigningModule({ projectResourcePermissionService });
   const kms = new KmsModule({ projectPermissionService });
   const agentVault = new AgentVaultEeModule({
@@ -670,6 +696,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     licenseService: license.licenseService,
     universalAuthService: machineIdentities.universalAuthService,
     inAppNotificationService: inAppNotifications.inAppNotificationService,
+    userService: userAccounts.userService,
     gateway: {
       gatewayConnectionService: gatewayEe.gatewayConnectionService,
       gatewayReadService: gatewayEe.gatewayReadService,
@@ -679,7 +706,8 @@ export const createDomains = async (deps: TDomainDeps) => {
     config: {
       isRotationDevelopmentMode: Boolean(deps.envConfig.isRotationDevelopmentMode),
       isTestMode: deps.envConfig.isTestMode,
-      siteUrl: deps.envConfig.SITE_URL
+      siteUrl: deps.envConfig.SITE_URL,
+      authSecret: deps.envConfig.AUTH_SECRET
     }
   });
 
@@ -718,8 +746,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     membershipService: accessControl.membershipService,
     privilegeService: accessControl.privilegeService,
     identityService: machineIdentities.identityService,
-    secretsPermissionService: secrets.secretsPermissionService,
-    isCloud: deps.envConfig.isCloud
+    secretsPermissionService: secrets.secretsPermissionService
   });
 
   // The org admin plane, built last among the platform domains it orchestrates. Nothing depends on it.
@@ -791,6 +818,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     federatedAccountService: userAccounts.federatedAccountService,
     sessionService: userAccounts.sessionService,
     subjectTokenVerifier: userFederationEe.oidcService,
+    licenseService: license.licenseService,
     config: {
       siteUrl: deps.envConfig.SITE_URL,
       mcpServerUrl: deps.envConfig.MCP_SERVER_URL,

@@ -56,7 +56,7 @@ For more details on the production architecture, see:
 
 The gateway lives in the [Infisical CLI repository](https://github.com/Infisical/cli). For local development, run it via `go run main.go` rather than the pre-built binary:
 
-```bash
+```bash inline
 git clone https://github.com/Infisical/cli.git
 cd cli
 ```
@@ -65,7 +65,7 @@ cd cli
 
 From the CLI repository root:
 
-```bash
+```bash inline
 go run main.go gateway start \
   --token=<your-token> \
   --domain=http://localhost:8080 \
@@ -81,7 +81,7 @@ For all available flags, see the [Gateway CLI Reference](/cli/reference#gateway-
 <Accordion title="Using a relay instead">
 Direct listen needs nothing else running, so prefer it unless you're testing relay behaviour itself. For that, start a relay first and point the gateway at it with `--target-relay-name` instead of `--listen-address`:
 
-```bash
+```bash inline
 go run main.go relay start \
   --name=local-relay \
   --token=<your-token> \
@@ -89,7 +89,7 @@ go run main.go relay start \
   --host=host.docker.internal
 ```
 
-```bash
+```bash inline
 go run main.go gateway start \
   --token=<your-token> \
   --domain=http://localhost:8080 \
@@ -113,7 +113,7 @@ Once your relay and gateway are up, you still need actual databases and SSH serv
 
 The [`dev/pam`](https://github.com/infisical/cli/tree/main/dev/pam) dev stack in the Infisical CLI repo does both in one shot: it boots the resources you pick in `.env`, pre-seeded with users and sample data, then registers each one as a PAM resource + account in your local Infisical against the gateway you just started.
 
-```env
+```env inline
 ENABLE_POSTGRES=true
 ENABLE_MYSQL=false
 ENABLE_MSSQL=false
@@ -125,7 +125,7 @@ ENABLE_SSH_KEY=false
 
 After `make up`, you get a connection table along with the CLI command and web access URL for each resource — no need to dig through the Infisical UI to grab them, just copy and use:
 
-```
+```text inline
 PAM dev stack — connection details:
 
 resource              host       port   user       password       extras
@@ -150,7 +150,7 @@ You're not locked into this stack — PAM works against anything reachable from 
 <Accordion title="Gateway cannot connect to Infisical">
 Ensure the backend is fully started before running the gateway. Check logs:
 
-```bash
+```bash inline
 docker compose -f docker-compose.dev.yml logs -f backend
 ```
 </Accordion>

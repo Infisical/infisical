@@ -21,6 +21,8 @@ export type TGetResourcePermissionInput<TSet extends AbilityTuple> = {
   // named in the "not a member" error.
   resources: TResourceRef[];
   roles: TResourceRoles<TSet>;
+  // Replaces the default "not a member of this <resourceType>" refusal, for products whose users never see the type.
+  notMemberMessage?: string;
 };
 
 export type TProjectResourcePermissionService = {
@@ -43,13 +45,13 @@ export class ProjectResourcePermissionService implements TProjectResourcePermiss
   ) {}
 
   async getResourcePermission<TSet extends AbilityTuple>(
-    { actor, projectId, type, resources, roles }: TGetResourcePermissionInput<TSet>,
+    { actor, projectId, type, resources, roles, notMemberMessage }: TGetResourcePermissionInput<TSet>,
     options?: TReadOptions
   ): Promise<ProjectResourcePermission<TSet>> {
     const { principal } = actor;
     const holder = Actor.fromPrincipal(principal);
-    // No OAuth scope covers resource memberships, so delegated tokens get nothing here.
-    if (delegatedOauthScopesOf(principal)) return ProjectResourcePermission.none<TSet>();
+    const oauthScopes = delegatedOauthScopesOf(principal);
+    if (oauthScopes && !roles.oauthScopeRules) return ProjectResourcePermission.none<TSet>();
 
     const access = await this.projectPermissionService.findProjectAccess({ actor, projectId, type });
     // Non-members can still hold a role on a resource, but they must be in the org.
@@ -70,11 +72,21 @@ export class ProjectResourcePermissionService implements TProjectResourcePermiss
     );
     const grants = grantsPerResource.reduce((all, next) => all.merge(next), ActorGrants.empty());
 
-    const project = access?.project ?? null;
+    // A membership row whose roles have all expired, or that only holds NoAccess, is not project membership: the
+    // actor is treated like a non-member, so products that require membership (PKI) refuse its resource grants.
+    const hasActiveProjectRole = Boolean(
+      access?.grants.distinctActiveRoleGrants({ grantsNothing: [ProjectMembershipRole.NoAccess] }).length
+    );
+    const project = hasActiveProjectRole ? (access?.project ?? null) : null;
     if (grants.hasMembership)
-      return ProjectResourcePermission.fromGrants<TSet>({ grants, roles, isProjectAdmin, project });
-    if (isProjectAdmin && project) return ProjectResourcePermission.implicitAdmin<TSet>({ roles, project });
+      return ProjectResourcePermission.fromGrants<TSet>({ grants, roles, isProjectAdmin, project, oauthScopes });
+    if (isProjectAdmin && project)
+      return ProjectResourcePermission.implicitAdmin<TSet>({ roles, project, oauthScopes });
+    if (project && roles.projectMemberRules)
+      return ProjectResourcePermission.implicitMember<TSet>({ roles, project, oauthScopes });
     const last = resources[resources.length - 1];
-    throw new PermissionDeniedError({ message: `You are not a member of this ${last?.resourceType ?? "resource"}.` });
+    throw new PermissionDeniedError({
+      message: notMemberMessage ?? `You are not a member of this ${last?.resourceType ?? "resource"}.`
+    });
   }
 }

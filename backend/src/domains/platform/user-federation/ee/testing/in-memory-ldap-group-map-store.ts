@@ -10,6 +10,10 @@ export class InMemoryLdapGroupMapStore implements TLdapGroupMapStore {
     return this.rows.filter((row) => row.ldapConfigId === ldapConfigId).map((row) => LdapGroupMap.restore(row));
   }
 
+  async countByConfigId(ldapConfigId: string): Promise<number> {
+    return this.rows.filter((row) => row.ldapConfigId === ldapConfigId).length;
+  }
+
   async insert(map: LdapGroupMap): Promise<LdapGroupMap | null> {
     const record = map.toJSON();
     const duplicate = this.rows.some(

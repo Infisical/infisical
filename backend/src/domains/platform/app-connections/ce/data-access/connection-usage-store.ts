@@ -1,5 +1,6 @@
 import { TableName } from "@app/db/schemas";
 import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { HoneyTokenStatus } from "@app/ee/services/honey-token/honey-token-enums";
 import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn/string";
 import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";
@@ -66,6 +67,20 @@ export class ConnectionUsageStore implements TConnectionUsageStore {
         .map(({ id }) => id);
     } catch (error) {
       throw new DatabaseError({ error, name: "ConnectionUsage: findPendingCertificateRequestIdsValidatingThrough" });
+    }
+  }
+
+  // OpenAI honey tokens keep their connection in config with no FK, and checking or revoking them needs it.
+  async countUnrevokedHoneyTokens(connectionId: string): Promise<number> {
+    try {
+      const [{ count }] = await this.connection
+        .writer()(TableName.HoneyToken)
+        .whereRaw(`"config"->>'connectionId' = ?`, [connectionId])
+        .whereNot("status", HoneyTokenStatus.Revoked)
+        .count<{ count: string }[]>("id as count");
+      return Number(count);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "ConnectionUsage: countUnrevokedHoneyTokens" });
     }
   }
 }

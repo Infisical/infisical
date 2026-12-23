@@ -1,13 +1,15 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 import { TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { OrgPermissionActions, TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 
-import { WorkflowIntegrationProvider } from "../../models/enums";
+import { SlackSlashCommandReadiness, WorkflowIntegrationProvider } from "../../models/enums";
 import { SlackInstallation } from "../../models/slack-installation";
 import { WorkflowIntegration } from "../../models/workflow-integration";
 import {
@@ -20,11 +22,12 @@ import {
 } from "../dependencies";
 import {
   assertOrgSettingsPermission,
+  assertWorkflowIntegrationWithinLimit,
   findIntegrationOfProvider,
   renameIntegration
 } from "../helpers/integration-settings";
 import { orgTokenCipher } from "../helpers/org-token-cipher";
-import { isReturnPathInOrg, slackInstallScopes } from "../helpers/slack-direct-messages";
+import { isReturnPathInOrg, isSlackSlashCommandConfigured, slackInstallScopes } from "../helpers/slack-direct-messages";
 
 // Travels through Slack inside the signed OAuth state and comes back with the install.
 type TInstallMetadata = { id?: string; orgId: string; slug: string; description?: string; returnTo?: string };
@@ -71,7 +74,9 @@ export type TSlackIntegrationService = {
     id: string;
     slug?: string;
     description?: string;
+    slashCommandsEnabled?: boolean;
   }): Promise<WorkflowIntegration>;
+  slashCommandsReadiness(integrations: WorkflowIntegration[]): Promise<Map<string, SlackSlashCommandReadiness>>;
   // Returns the integration as it was.
   delete(input: { actor: TActorContext; id: string }): Promise<WorkflowIntegration>;
 };
@@ -84,6 +89,7 @@ export class SlackIntegrationService implements TSlackIntegrationService {
     private readonly kmsDataKeyService: TKmsDataKeyService,
     private readonly instanceConfigService: TInstanceConfigService,
     private readonly slackClient: TSlackClient,
+    private readonly licenseService: Pick<TLicenseService, "getResourceLimits">,
     private readonly config: TSlackIntegrationConfig
   ) {}
 
@@ -97,6 +103,13 @@ export class SlackIntegrationService implements TSlackIntegrationService {
     description?: string;
   }): Promise<string> {
     await assertOrgSettingsPermission(this.orgPermissionService, actor, OrgPermissionActions.Create);
+    // Check here too so admins don't go through Slack consent just to get refused.
+    await assertWorkflowIntegrationWithinLimit(
+      await this.licenseService.getResourceLimits(actor.org.id),
+      this.workflowIntegrationStore,
+      actor.org.id,
+      { readFrom: ReadFrom.Primary }
+    );
     return this.installUrl(JSON.stringify({ slug, description, orgId: actor.org.id }));
   }
 
@@ -171,18 +184,44 @@ export class SlackIntegrationService implements TSlackIntegrationService {
     actor,
     id,
     slug,
-    description
+    description,
+    slashCommandsEnabled
   }: {
     actor: TActorContext;
     id: string;
     slug?: string;
     description?: string;
+    slashCommandsEnabled?: boolean;
   }): Promise<WorkflowIntegration> {
     const integration = await this.findSlack(id, slackNotFound(id));
     await this.assertPermission(actor, integration, OrgPermissionActions.Edit);
 
-    return this.transactionRunner.run(({ stores }) =>
-      renameIntegration(stores, { id, slug, description, notFoundMessage: slackNotFound(id) })
+    if (slashCommandsEnabled && !(await isSlackSlashCommandConfigured(this.instanceConfigService))) {
+      throw new RuleViolationError({
+        message:
+          "Slash commands aren't set up on this instance yet. Ask your instance admin to add the /infisical command to the Slack app."
+      });
+    }
+
+    return this.transactionRunner.run(async ({ stores }) => {
+      const renamed = await renameIntegration(stores, { id, slug, description, notFoundMessage: slackNotFound(id) });
+      if (slashCommandsEnabled === undefined) return renamed;
+      renamed.changeSlashCommands(slashCommandsEnabled);
+      await stores.workflowIntegrationStore.save(renamed);
+      return renamed;
+    });
+  }
+
+  async slashCommandsReadiness(integrations: WorkflowIntegration[]): Promise<Map<string, SlackSlashCommandReadiness>> {
+    const configured = await isSlackSlashCommandConfigured(this.instanceConfigService);
+    return new Map(
+      integrations.map((integration) => {
+        if (!configured) return [integration.id, SlackSlashCommandReadiness.InstanceNotConfigured];
+        if (integration.slackInstallation().canReceiveCommands()) {
+          return [integration.id, SlackSlashCommandReadiness.Ready];
+        }
+        return [integration.id, SlackSlashCommandReadiness.NeedsReconnect];
+      })
     );
   }
 
@@ -210,7 +249,8 @@ export class SlackIntegrationService implements TSlackIntegrationService {
       slackBotId: install.slackBotId,
       slackBotUserId: install.slackBotUserId,
       botScopes: install.botScopes,
-      encryptedBotAccessToken: cipher.encrypt(install.botAccessToken)
+      encryptedBotAccessToken: cipher.encrypt(install.botAccessToken),
+      slashCommandsEnabled: false
     });
 
     const reinstallId = metadata.id;
@@ -232,7 +272,15 @@ export class SlackIntegrationService implements TSlackIntegrationService {
       description: metadata.description,
       installation
     });
-    await this.transactionRunner.run(({ stores }) => stores.workflowIntegrationStore.create(integration));
+    // Slack already installed the app, so allow one over the cap to keep an install that raced in during consent.
+    // Install URLs reserve nothing, so without this check every URL minted under the cap would still be redeemable.
+    const limits = await this.licenseService.getResourceLimits(metadata.orgId);
+    await this.transactionRunner.run(async ({ stores }) => {
+      await assertWorkflowIntegrationWithinLimit(limits, stores.workflowIntegrationStore, metadata.orgId, {
+        allowOneOver: true
+      });
+      await stores.workflowIntegrationStore.create(integration);
+    });
   }
 
   private async installUrl(metadata: string): Promise<string> {

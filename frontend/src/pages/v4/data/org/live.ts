@@ -3,7 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 
 import { apiRequest } from "@app/config/request";
 import { useGetRecentAnnouncements, useMarkAnnouncementSeen } from "@app/hooks/api/announcement";
-import { auditLogKeys } from "@app/hooks/api/auditLogs/queries";
+import { auditLogKeys, serializeAuditLogFilterParams } from "@app/hooks/api/auditLogs/queries";
 import type { AuditLog } from "@app/hooks/api/auditLogs/types";
 import {
   useAddIncidentContact,
@@ -69,24 +69,14 @@ export const orgLive: OrgAdapter = {
       queryKey: [...auditLogKeys.getAuditLogs(projectId, filters), "v4"],
       queryFn: async ({ pageParam }) => {
         try {
+          const { limit, ...rest } = filters;
           const { data } = await apiRequest.get<{ auditLogs: AuditLog[] }>(
             "/api/v1/organization/audit-logs",
             {
               params: {
-                ...filters,
-                offset: pageParam,
-                startDate: filters.startDate.toISOString(),
-                endDate: filters.endDate.toISOString(),
-                ...(filters.eventMetadata && Object.keys(filters.eventMetadata).length
-                  ? {
-                      eventMetadata: Object.entries(filters.eventMetadata)
-                        .map(([key, value]) => `${key}=${value}`)
-                        .join(",")
-                    }
-                  : {}),
-                ...(filters.eventType?.length ? { eventType: filters.eventType.join(",") } : {}),
-                ...(filters.eventClass?.length ? { eventClass: filters.eventClass.join(",") } : {}),
-                ...(projectId ? { projectId } : {})
+                ...serializeAuditLogFilterParams(rest, projectId),
+                limit,
+                offset: pageParam
               }
             }
           );

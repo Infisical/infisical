@@ -71,8 +71,8 @@ const build = () => {
     accessTokenService,
     config: { isTelemetryEnabled: false }
   });
-  const seedIdentity = async (orgId = ROOT_ORG_ID) => {
-    const identity = Identity.create({ name: "ci", orgId });
+  const seedIdentity = async (orgId = ROOT_ORG_ID, { isDisabled = false }: { isDisabled?: boolean } = {}) => {
+    const identity = Identity.create({ name: "ci", orgId, isDisabled });
     await identityStore.insert(identity);
     return identity;
   };
@@ -186,6 +186,30 @@ describe("IdentityLoginService.login", () => {
       message: "Identity not authorized to access sub organization child",
       details: { reasonCode: "sub_org_unauthorized", identityId: identity.id, orgId: ROOT_ORG_ID, identityName: "ci" }
     });
+    expect(onAuthorized).not.toHaveBeenCalled();
+    expect(accessTokenService.issued).toHaveLength(0);
+    expect(membershipService.recordIdentityLogin).not.toHaveBeenCalled();
+    expect(recordAuthAttemptMetric).toHaveBeenLastCalledWith(
+      expect.objectContaining({ result: AuthAttemptAuthResult.FAILURE })
+    );
+  });
+
+  test("should refuse a disabled identity after verify runs and before a use or a login is recorded", async () => {
+    // Setup
+    const { service, membershipService, accessTokenService, seedIdentity } = build();
+    const identity = await seedIdentity(ROOT_ORG_ID, { isDisabled: true });
+    const onAuthorized = vi.fn(async () => {});
+    const verify = vi.fn(async () => ({ onAuthorized }));
+
+    // Action
+    const refused = login(service, identity.id, { verify });
+
+    // Assert
+    await expect(refused).rejects.toMatchObject({
+      message: "Failed to authenticate: this machine identity is disabled. Ask an admin to enable it.",
+      details: { reasonCode: "identity_disabled", identityId: identity.id, orgId: ROOT_ORG_ID, identityName: "ci" }
+    });
+    expect(verify).toHaveBeenCalledTimes(1);
     expect(onAuthorized).not.toHaveBeenCalled();
     expect(accessTokenService.issued).toHaveLength(0);
     expect(membershipService.recordIdentityLogin).not.toHaveBeenCalled();

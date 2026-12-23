@@ -383,8 +383,28 @@ export const secretsManagedDemo: SecretsManagedAdapter = {
       refetch: () => undefined
     };
   },
+  useOpenAIHoneyTokenProjects: ({ connectionId, enabled }) => {
+    const state = useStore().use();
+    if (enabled === false || !connectionId)
+      return { data: undefined, isPending: true, error: null };
+    return {
+      data: state.openaiHoneyTokenProjects
+        .filter((project) => project.connectionId === connectionId)
+        .map(({ id, name }) => ({ id, name })),
+      isPending: false,
+      error: null
+    };
+  },
   useCreateHoneyToken: demoMutation((store, dto) => {
     const timestamp = now();
+    const { newOpenAIProjectName, ...config } = dto.config;
+    const newProject = newOpenAIProjectName
+      ? {
+          id: `proj_demo_${crypto.randomUUID().slice(0, 8)}`,
+          name: newOpenAIProjectName,
+          connectionId: config.connectionId ?? ""
+        }
+      : undefined;
     const honeyToken = {
       id: crypto.randomUUID(),
       name: dto.name,
@@ -395,7 +415,7 @@ export const secretsManagedDemo: SecretsManagedAdapter = {
       createdAt: timestamp,
       updatedAt: timestamp,
       type: dto.type,
-      config: dto.config,
+      config: newProject ? { ...config, openaiProjectId: newProject.id } : config,
       secretsMapping: dto.secretsMapping,
       environment: envOf(dto.environment),
       folder: { path: dto.secretPath }
@@ -404,6 +424,9 @@ export const secretsManagedDemo: SecretsManagedAdapter = {
     store.update((state) => ({
       ...state,
       honeyTokens: [...state.honeyTokens, honeyToken as (typeof state.honeyTokens)[number]],
+      openaiHoneyTokenProjects: newProject
+        ? [newProject, ...state.openaiHoneyTokenProjects]
+        : state.openaiHoneyTokenProjects,
       secrets: [
         ...state.secrets,
         ...Object.values(dto.secretsMapping).map((key) =>

@@ -7,6 +7,7 @@ import {
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
+import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
 
 import {
   TCreateExternalKmsDTO,
@@ -17,7 +18,7 @@ import {
   TListExternalKmsDTO,
   TUpdateExternalKmsDTO
 } from "./external-kms-types";
-import { TExternalKmsAwsSchema, TExternalKmsGcpSchema } from "./providers/model";
+import { TExternalKmsAwsSchema, TExternalKmsAzureSchema, TExternalKmsGcpSchema } from "./providers/model";
 
 type TExternalKmsServiceFactoryDep = {
   kmsKeyService: TKmsKeyService;
@@ -33,7 +34,10 @@ const typed = (details: TExternalKmsDetails) => ({
   ...details,
   external: {
     ...details.external,
-    providerInput: details.external.providerInput as unknown as TExternalKmsAwsSchema | TExternalKmsGcpSchema
+    providerInput: details.external.providerInput as unknown as
+      | TExternalKmsAwsSchema
+      | TExternalKmsGcpSchema
+      | TExternalKmsAzureSchema
   }
 });
 
@@ -65,7 +69,22 @@ export const externalKmsServiceFactory = ({
       });
     }
 
-    return typed(await externalKmsService.create({ orgId: actor.org.id, name, description, provider }));
+    const resourceLimits = await getResourceLimits(licenseService, actor.org.id);
+    const countCap =
+      resourceLimits.max(ResourceLimit.ExternalKmsPerOrg) === null
+        ? undefined
+        : {
+            rootOrgId: actor.org.rootOrgId,
+            assertWithin: (used: number) =>
+              resourceLimits.assertWithin({
+                limit: ResourceLimit.ExternalKmsPerOrg,
+                used,
+                describe: (max) =>
+                  `Your organization and its sub-organizations already have the maximum of ${max} external KMS configurations. Delete external KMS configurations you no longer use before adding another.`
+              })
+          };
+
+    return typed(await externalKmsService.create({ orgId: actor.org.id, name, description, provider, countCap }));
   };
 
   const updateById = async ({ provider, description, actor, id: kmsId, name }: TUpdateExternalKmsDTO) => {
@@ -83,10 +102,20 @@ export const externalKmsServiceFactory = ({
     return typed(await externalKmsService.update(kmsId, { name, description, provider }));
   };
 
-  const deleteById = async ({ actor, id: kmsId }: TDeleteExternalKmsDTO) => {
+  const deleteById = async ({ actor, id: kmsId, expectedProvider }: TDeleteExternalKmsDTO) => {
     const key = await $requireExternalKey(kmsId);
     const permission = await $orgPermission(actor, key.orgId);
     permission.assert({ action: OrgPermissionActions.Delete, subject: OrgPermissionSubjects.Kms });
+
+    // After the permission check, so the refusal doesn't tell a caller without it which provider a key uses.
+    if (expectedProvider) {
+      const { external } = await externalKmsService.getById(kmsId);
+      if (external.provider !== expectedProvider) {
+        throw new BadRequestError({
+          message: `KMS provider mismatch. Expected ${expectedProvider}, got ${external.provider}`
+        });
+      }
+    }
 
     return typed(await externalKmsService.delete(kmsId));
   };

@@ -1,12 +1,14 @@
 import * as x509 from "@peculiar/x509";
 import { Knex } from "knex";
 
-import { ProjectType, TableName } from "@app/db/schemas";
+import { ProjectType, ResourceType, TableName } from "@app/db/schemas";
 import {
   ApplicationCertificatePermissionActions,
   ApplicationPermissionActions,
   ApplicationPermissionSub,
-  TApplicationPermissionService
+  PkiResourcePermissionActions,
+  TApplicationPermissionService,
+  TPkiResourcePermissionService
 } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -39,6 +41,8 @@ import { crypto } from "@app/lib/crypto/cryptography";
 import { isPqcAlgorithm } from "@app/lib/crypto/pqc";
 import { BadRequestError, ConflictError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { ResourceLimit } from "@app/lib/resource-limits";
+import { assertPkiResourceAccess } from "@app/services/pki-resource-access/assert-pki-resource-access";
+import type { TPkiResourceAccessService } from "@app/services/pki-resource-access/pki-resource-access-service";
 
 import { assertCertManagerOrgResourceLimit } from "../cert-manager-instance/cert-manager-resource-limit-fns";
 import type { TCaKeySourceServiceFactory } from "../certificate-authority/ca-key-source/ca-key-source-service";
@@ -59,6 +63,7 @@ import {
 } from "../certificate-common/certificate-constants";
 import {
   describeReservedExtensionOid,
+  findPresetCriticalityError,
   isReservedExtensionOid,
   resolveCustomExtensions,
   TCustomExtensionRule
@@ -254,11 +259,12 @@ const validateCaProjectMatch = async (
   projectId: string,
   certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findById">
 ) => {
-  if (!caId) return;
+  if (!caId) return undefined;
   const ca = await certificateAuthorityDAL.findById(caId);
   if (!ca || ca.projectId !== projectId) {
     throw caNotFoundError(caId);
   }
+  return ca;
 };
 
 const validateExternalConfigs = async (
@@ -406,6 +412,8 @@ type TCertificateProfileServiceFactoryDep = {
   externalCertificateAuthorityDAL: Pick<TExternalCertificateAuthorityDALFactory, "findById" | "findOne">;
   projectPermissionService: TProjectPermissionService;
   applicationPermissionService: TApplicationPermissionService;
+  pkiResourcePermissionService: TPkiResourcePermissionService;
+  pkiResourceAccessService: Pick<TPkiResourceAccessService, "grantCreatorFullAccess" | "deleteAllResourceGrants">;
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
   resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "find">;
@@ -472,20 +480,79 @@ export const certificateProfileServiceFactory = ({
   externalCertificateAuthorityDAL,
   projectPermissionService,
   applicationPermissionService,
+  pkiResourcePermissionService,
+  pkiResourceAccessService,
   kmsDataKeyService,
   kmsKeyService,
   resourceMetadataDAL,
   pkiApplicationProfileDAL,
   licenseService
 }: TCertificateProfileServiceFactoryDep) => {
+  const $assertProfileAccess = ({
+    actor,
+    profile,
+    action
+  }: {
+    actor: TActorContext;
+    profile: { id: string; projectId: string; slug: string };
+    action: PkiResourcePermissionActions;
+  }) =>
+    assertPkiResourceAccess({
+      pkiResourcePermissionService,
+      actor,
+      projectId: profile.projectId,
+      resourceType: ResourceType.CertificateProfile,
+      resourceId: profile.id,
+      resourceName: profile.slug,
+      action
+    });
+
+  const $assertCrossEntityEditAccess = async ({
+    actor,
+    projectId,
+    ca,
+    policy
+  }: {
+    actor: TActorContext;
+    projectId: string;
+    ca?: { id: string; name: string } | null;
+    policy?: { id: string; name: string } | null;
+  }) => {
+    if (ca) {
+      await assertPkiResourceAccess({
+        pkiResourcePermissionService,
+        actor,
+        projectId,
+        resourceType: ResourceType.CertificateAuthority,
+        resourceId: ca.id.toLowerCase(),
+        action: PkiResourcePermissionActions.Edit,
+        deniedMessage: `You need Admin or Operator access on certificate authority '${ca.name}' to use it in a certificate profile. Request access or add yourself through Manage Access on '${ca.name}'.`
+      });
+    }
+    if (policy) {
+      await assertPkiResourceAccess({
+        pkiResourcePermissionService,
+        actor,
+        projectId,
+        resourceType: ResourceType.CertificatePolicy,
+        resourceId: policy.id.toLowerCase(),
+        action: PkiResourcePermissionActions.Edit,
+        deniedMessage: `You need Admin or Operator access on certificate policy '${policy.name}' to use it in a certificate profile. Request access or add yourself through Manage Access on '${policy.name}'.`
+      });
+    }
+  };
+
   const validateProfileCustomExtensions = async ({
     certificatePolicyId,
     caId,
-    defaults
+    defaults,
+    defaultsSubmitted
   }: {
     certificatePolicyId?: string | null;
     caId?: string | null;
     defaults?: TCertificateProfileDefaults | null;
+    // Stored profiles can predate a preset and carry its opposite criticality; they stay editable.
+    defaultsSubmitted: boolean;
   }) => {
     const declarations = defaults?.customExtensions;
     if (!declarations?.length) return;
@@ -507,6 +574,11 @@ export const certificateProfileServiceFactory = ({
 
       if (isReservedExtensionOid(declaration.oid)) {
         throw new BadRequestError({ message: describeReservedExtensionOid(declaration.oid) });
+      }
+
+      const criticalityError = defaultsSubmitted ? findPresetCriticalityError(declaration) : null;
+      if (criticalityError) {
+        throw new BadRequestError({ message: criticalityError });
       }
     }
 
@@ -636,7 +708,14 @@ export const certificateProfileServiceFactory = ({
       throw certificatePolicyNotFoundError(data.certificatePolicyId);
     }
 
-    await validateCaProjectMatch(data.caId, projectId, certificateAuthorityDAL);
+    const ca = await validateCaProjectMatch(data.caId, projectId, certificateAuthorityDAL);
+
+    await $assertCrossEntityEditAccess({
+      actor,
+      projectId,
+      ca: ca ? { id: ca.id, name: ca.name } : null,
+      policy: policy ? { id: policy.id, name: policy.name } : null
+    });
 
     // Check for slug uniqueness within project
     const existingSlugProfile = await certificateProfileDAL.findBySlugAndProjectId(data.slug, projectId);
@@ -672,7 +751,8 @@ export const certificateProfileServiceFactory = ({
     await validateProfileCustomExtensions({
       certificatePolicyId: data.certificatePolicyId,
       caId: data.caId,
-      defaults: data.defaults
+      defaults: data.defaults,
+      defaultsSubmitted: true
     });
 
     await validateDefaultsAgainstCa(
@@ -864,6 +944,17 @@ export const certificateProfileServiceFactory = ({
         tx
       );
 
+      await pkiResourceAccessService.grantCreatorFullAccess(
+        {
+          orgId: actor.org.id,
+          projectId,
+          resourceType: ResourceType.CertificateProfile,
+          resourceId: profileResult.id,
+          actor
+        },
+        tx
+      );
+
       return profileResult;
     });
 
@@ -931,20 +1022,18 @@ export const certificateProfileServiceFactory = ({
       throw certificateProfileNotFoundError(profileId);
     }
 
-    const permission = await projectPermissionService.getProjectPermission({
+    await $assertProfileAccess({
       actor,
-      projectId: existingProfile.projectId,
-      type: ProjectType.CertificateManager
-    });
-    permission.assert({
-      action: ProjectPermissionCertificateProfileActions.Edit,
-      subject: ProjectPermissionSub.CertificateProfiles,
-      fields: {
-        slug: existingProfile.slug
-      }
+      profile: existingProfile,
+      action: PkiResourcePermissionActions.Edit
     });
 
     if (requiresIssueCertForEnrollmentConfig(data)) {
+      const permission = await projectPermissionService.getProjectPermission({
+        actor,
+        projectId: existingProfile.projectId,
+        type: ProjectType.CertificateManager
+      });
       permission.assert({
         action: ProjectPermissionCertificateProfileActions.IssueCert,
         subject: ProjectPermissionSub.CertificateProfiles,
@@ -954,15 +1043,8 @@ export const certificateProfileServiceFactory = ({
       });
     }
 
-    const finalCertificatePolicyId =
-      data.certificatePolicyId !== undefined ? data.certificatePolicyId : existingProfile.certificatePolicyId;
+    const finalCertificatePolicyId = existingProfile.certificatePolicyId;
     const finalCertificatePolicy = await certificatePolicyDAL.findById(finalCertificatePolicyId);
-    if (
-      data.certificatePolicyId &&
-      (!finalCertificatePolicy || finalCertificatePolicy.projectId !== existingProfile.projectId)
-    ) {
-      throw certificatePolicyNotFoundError(data.certificatePolicyId);
-    }
 
     if (data.slug && data.slug !== existingProfile.slug) {
       const conflictingProfile = await certificateProfileDAL.findBySlugAndProjectId(
@@ -978,11 +1060,7 @@ export const certificateProfileServiceFactory = ({
 
     const finalIssuerType = data.issuerType || existingProfile.issuerType;
     const finalEnrollmentType = data.enrollmentType || existingProfile.enrollmentType;
-    const finalCaId = data.caId !== undefined ? data.caId : existingProfile.caId;
-
-    if (data.caId !== undefined) {
-      await validateCaProjectMatch(data.caId, existingProfile.projectId, certificateAuthorityDAL);
-    }
+    const finalCaId = existingProfile.caId;
 
     validateIssuerTypeConstraints(finalIssuerType, finalEnrollmentType, finalCaId ?? null, existingProfile.caId);
 
@@ -990,8 +1068,7 @@ export const certificateProfileServiceFactory = ({
 
     const existingKeyAlgorithm = (existingProfile.defaults as TCertificateProfileDefaults | null)?.keyAlgorithm;
     const finalKeyAlgorithm = data.defaults !== undefined ? data.defaults?.keyAlgorithm : existingKeyAlgorithm;
-    const isWindowsTemplateChange =
-      Boolean(pkiApplicationProfileDAL) && (finalCaId !== existingProfile.caId || data.defaults !== undefined);
+    const isWindowsTemplateChange = Boolean(pkiApplicationProfileDAL) && data.defaults !== undefined;
     const windowsTemplate = {
       profileId,
       profileSlug: data.slug ?? existingProfile.slug,
@@ -1044,16 +1121,12 @@ export const certificateProfileServiceFactory = ({
 
     await validateProfileCustomExtensions({
       certificatePolicyId: finalCertificatePolicyId,
-      caId: data.caId !== undefined ? data.caId : existingProfile.caId,
-      defaults: finalDefaults
+      caId: finalCaId,
+      defaults: finalDefaults,
+      defaultsSubmitted: data.defaults !== undefined
     });
 
-    if (
-      finalCaId !== existingProfile.caId ||
-      finalCertificatePolicyId !== existingProfile.certificatePolicyId ||
-      data.defaults !== undefined ||
-      finalEnrollmentType !== existingProfile.enrollmentType
-    ) {
+    if (data.defaults !== undefined || finalEnrollmentType !== existingProfile.enrollmentType) {
       await validateDefaultsAgainstCa(
         {
           signatureAlgorithm: finalDefaults?.signatureAlgorithm,
@@ -1066,10 +1139,7 @@ export const certificateProfileServiceFactory = ({
       );
     }
 
-    const updatedData =
-      finalIssuerType === IssuerType.SELF_SIGNED && existingProfile.caId ? { ...data, caId: null } : data;
-
-    const { estConfig, apiConfig, acmeConfig, scepConfig, ...profileUpdateData } = updatedData;
+    const { estConfig, apiConfig, acmeConfig, scepConfig, ...profileUpdateData } = data;
 
     let estUpdateData:
       | { disableBootstrapCaValidation: boolean; hashedPassphrase?: string; encryptedCaChain?: Buffer }
@@ -1563,17 +1633,10 @@ export const certificateProfileServiceFactory = ({
       throw certificateProfileNotFoundError(profileId);
     }
 
-    const permission = await projectPermissionService.getProjectPermission({
+    await $assertProfileAccess({
       actor,
-      projectId: profile.projectId,
-      type: ProjectType.CertificateManager
-    });
-    permission.assert({
-      action: ProjectPermissionCertificateProfileActions.Delete,
-      subject: ProjectPermissionSub.CertificateProfiles,
-      fields: {
-        slug: profile.slug
-      }
+      profile,
+      action: PkiResourcePermissionActions.Delete
     });
 
     if (pkiApplicationProfileDAL) {
@@ -1591,7 +1654,18 @@ export const certificateProfileServiceFactory = ({
       }
     }
 
-    const deletedProfile = await certificateProfileDAL.deleteById(profileId);
+    const deletedProfile = await certificateProfileDAL.transaction(async (tx) => {
+      await pkiResourceAccessService.deleteAllResourceGrants(
+        {
+          orgId: actor.org.id,
+          projectId: profile.projectId,
+          resourceType: ResourceType.CertificateProfile,
+          resourceId: profileId
+        },
+        tx
+      );
+      return certificateProfileDAL.deleteById(profileId, tx);
+    });
     if (!deletedProfile) {
       throw new NotFoundError({ message: "Failed to delete certificate profile" });
     }
@@ -1861,17 +1935,10 @@ export const certificateProfileServiceFactory = ({
       throw certificateProfileNotFoundError(profileId);
     }
 
-    const permission = await projectPermissionService.getProjectPermission({
+    await $assertProfileAccess({
       actor,
-      projectId: profile.projectId,
-      type: ProjectType.CertificateManager
-    });
-    permission.assert({
-      action: ProjectPermissionCertificateProfileActions.RevealAcmeEabSecret,
-      subject: ProjectPermissionSub.CertificateProfiles,
-      fields: {
-        slug: profile.slug
-      }
+      profile,
+      action: PkiResourcePermissionActions.Edit
     });
 
     if (profile.enrollmentType !== EnrollmentType.ACME) {

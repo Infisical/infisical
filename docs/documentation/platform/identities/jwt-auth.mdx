@@ -3,6 +3,8 @@ title: JWT auth
 description: "Learn how to authenticate with Infisical using JWT-based authentication."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 **JWT Auth** is a platform-agnostic authentication method that validates JSON Web Tokens (JWTs) issued by your JWT issuer or authentication system, allowing secure authentication from any platform or environment that can obtain valid JWTs.
 
 ## Diagram
@@ -140,7 +142,7 @@ In the following steps, we explore how to create and use identities to access th
     > 
         The shown example uses Node.js but you can use any other language to authenticate with Infisical using your JWT.
         
-        ```javascript   
+        ```javascript inline
         try {
             // Obtain JWT from your issuer
             const jwt = "<your-jwt-token>";

@@ -46,7 +46,7 @@ export const registerIncidentContactRouter = async (
     schema: {
       operationId: "createOrganizationIncidentContact",
       params: z.object({ organizationId: z.string().trim() }),
-      body: z.object({ email: z.string().email().trim() }),
+      body: z.object({ email: z.string().email().trim().max(255) }),
       response: {
         200: z.object({
           incidentContactsOrg: IncidentContactsSchema

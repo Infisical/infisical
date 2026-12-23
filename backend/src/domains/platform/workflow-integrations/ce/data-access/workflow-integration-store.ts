@@ -1,11 +1,12 @@
 import { Knex } from "knex";
 
 import { TableName } from "@app/db/schemas";
-import { inList, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { inList, toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { StateConflictError } from "@app/domains/lib/errors";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
 import { hasPostgresConstraintViolation } from "@app/lib/errors/postgres";
+import { orgTreeIds } from "@app/lib/knex";
 
 import { WorkflowIntegrationProvider, WorkflowIntegrationStatus } from "../models/enums";
 import { WorkflowIntegration } from "../models/workflow-integration";
@@ -26,6 +27,7 @@ type TJoinedRow = {
   slackBotUserId: string | null;
   slackBotScopes: string[] | null;
   slackEncryptedBotAccessToken: Buffer | null;
+  slackSlashCommandsEnabled: boolean | null;
   teamsTenantId: string | null;
   teamsInternalTeamsAppId: string | null;
   teamsEncryptedAccessToken: Buffer | null;
@@ -54,7 +56,8 @@ const toModel = (row: TJoinedRow): WorkflowIntegration => {
         slackBotId: row.slackBotId as string,
         slackBotUserId: row.slackBotUserId as string,
         botScopes: row.slackBotScopes ?? [],
-        encryptedBotAccessToken: row.slackEncryptedBotAccessToken as Buffer
+        encryptedBotAccessToken: row.slackEncryptedBotAccessToken as Buffer,
+        slashCommandsEnabled: Boolean(row.slackSlashCommandsEnabled)
       }
     });
   }
@@ -96,6 +99,7 @@ const joined = (knex: Knex) =>
       knex.ref("slackBotUserId").withSchema(TableName.SlackIntegrations),
       knex.ref("botScopes").withSchema(TableName.SlackIntegrations).as("slackBotScopes"),
       knex.ref("encryptedBotAccessToken").withSchema(TableName.SlackIntegrations).as("slackEncryptedBotAccessToken"),
+      knex.ref("slashCommandsEnabled").withSchema(TableName.SlackIntegrations).as("slackSlashCommandsEnabled"),
       knex.ref("tenantId").withSchema(TableName.MicrosoftTeamsIntegrations).as("teamsTenantId"),
       knex.ref("internalTeamsAppId").withSchema(TableName.MicrosoftTeamsIntegrations).as("teamsInternalTeamsAppId"),
       knex.ref("encryptedAccessToken").withSchema(TableName.MicrosoftTeamsIntegrations).as("teamsEncryptedAccessToken"),
@@ -117,13 +121,15 @@ const oldestFirst = <T extends Knex.QueryBuilder>(query: T): T =>
 
 const SLUG_CONSTRAINT = "workflow_integrations_orgid_slug_unique";
 
-const slugConflictOr = (error: unknown, slug: string, name: string) =>
-  hasPostgresConstraintViolation(error, DatabaseErrorCode.UniqueViolation, SLUG_CONSTRAINT)
-    ? new StateConflictError({
-        message: `A workflow integration with the slug '${slug}' already exists in this organization.`,
-        cause: error
-      })
-    : new DatabaseError({ error, name });
+const slugConflictOr = (error: unknown, slug: string, name: string) => {
+  if (hasPostgresConstraintViolation(error, DatabaseErrorCode.UniqueViolation, SLUG_CONSTRAINT)) {
+    return new StateConflictError({
+      message: `A workflow integration with the slug '${slug}' already exists in this organization.`,
+      cause: error
+    });
+  }
+  return new DatabaseError({ error, name });
+};
 
 export class WorkflowIntegrationStore implements TWorkflowIntegrationStore {
   constructor(private readonly connection: TStoreConnection) {}
@@ -185,6 +191,19 @@ export class WorkflowIntegrationStore implements TWorkflowIntegrationStore {
     }
   }
 
+  async countInOrgTreeOf(orgId: string, options?: TReadOptions): Promise<number> {
+    try {
+      const knex = this.connection.reader(options);
+      const result = await knex(TableName.WorkflowIntegrations)
+        .whereIn("orgId", orgTreeIds(knex, orgId))
+        .count({ count: "id" })
+        .first();
+      return toCount(result?.count);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Count workflow integrations in org tree" });
+    }
+  }
+
   async listMicrosoftTeamsByTenantId(tenantId: string, options?: TReadOptions): Promise<WorkflowIntegration[]> {
     try {
       const rows = (await oldestFirst(
@@ -195,6 +214,20 @@ export class WorkflowIntegrationStore implements TWorkflowIntegrationStore {
       return rows.map(toModel);
     } catch (error) {
       throw new DatabaseError({ error, name: "List Microsoft Teams integrations by tenant" });
+    }
+  }
+
+  async listSlackWithSlashCommandsByTeamId(teamId: string, options?: TReadOptions): Promise<WorkflowIntegration[]> {
+    try {
+      const rows = (await oldestFirst(
+        joined(this.connection.reader(options))
+          .where(`${TableName.WorkflowIntegrations}.integration`, WorkflowIntegrationProvider.Slack)
+          .where(`${TableName.SlackIntegrations}.teamId`, teamId)
+          .where(`${TableName.SlackIntegrations}.slashCommandsEnabled`, true)
+      )) as TJoinedRow[];
+      return rows.map(toModel);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "List Slack integrations answering slash commands" });
     }
   }
 

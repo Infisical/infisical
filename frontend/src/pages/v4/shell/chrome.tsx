@@ -26,7 +26,6 @@ import type { TAnnouncement } from "@app/hooks/api/announcement/types";
 
 import { accessLinks } from "../access/links";
 import { failed, toast } from "../access/toast";
-import { useAgentVaultIntroDismissed } from "../agent-vault/intro";
 import { copyText } from "../clipboard";
 import { useV4Adapter, useV4Mode } from "../data/adapters";
 import { useV4Session } from "../data/session/contract";
@@ -122,7 +121,6 @@ export const useShellChrome = (agentVaultProjectId?: string) => {
     orgId
   });
   const { theme, setTheme } = useV4ThemeChoice("profile-menu");
-  const [, setIntroDismissed] = useAgentVaultIntroDismissed();
   const go = useGo();
   const canInvite = Boolean(
     orgPermission?.permission.can(OrgPermissionMemberActions.Create, OrgPermissionSubjects.Member)
@@ -248,10 +246,8 @@ export const useShellChrome = (agentVaultProjectId?: string) => {
             {
               label: "About Agent Vault",
               icon: Info,
-              onSelect: () => {
-                setIntroDismissed(false);
-                go(orgHref(orgId, `/projects/agent-vault/${agentVaultProjectId}/services`));
-              }
+              onSelect: () =>
+                go(orgHref(orgId, `/projects/agent-vault/${agentVaultProjectId}/home`))
             }
           ]
         : []),

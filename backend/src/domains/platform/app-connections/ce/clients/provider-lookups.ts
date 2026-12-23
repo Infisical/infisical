@@ -8,6 +8,7 @@ import { OciLookups } from "../../ee/clients/oci/lookups";
 import {
   TAppConnectionsLegacyPorts,
   TConnectAppConnection,
+  TGitHubAppCredentialsSource,
   TRefreshedCredentialsWriter,
   TGatewayServices
 } from "../services/dependencies";
@@ -92,7 +93,8 @@ type TProviderLookupsDeps = {
   licenseService: TLicenseService;
   keyStore: TDomainKeyStore;
   gateway: Pick<TGatewayServices, "gatewayConnectionService" | "gatewayReadService" | "gatewayRoutingService">;
-  legacyPorts: Pick<TAppConnectionsLegacyPorts, "gitHubAppDAL" | "oidcIssuerService">;
+  legacyPorts: Pick<TAppConnectionsLegacyPorts, "oidcIssuerService">;
+  gitHubAppCredentials: TGitHubAppCredentialsSource;
 };
 
 export type TProviderLookups = ReturnType<typeof buildProviderLookups>;
@@ -106,17 +108,17 @@ export const buildProviderLookups = ({
   licenseService,
   keyStore,
   gateway,
-  legacyPorts
+  legacyPorts,
+  gitHubAppCredentials
 }: TProviderLookupsDeps) => {
-  const { gitHubAppDAL, oidcIssuerService } = legacyPorts;
+  const { oidcIssuerService } = legacyPorts;
   const { gatewayConnectionService, gatewayReadService, gatewayRoutingService } = gateway;
 
   return {
     github: new GitHubLookups(connect, {
       gatewayConnectionService,
       gatewayRoutingService,
-      gitHubAppDAL,
-      kmsDataKeyService,
+      gitHubAppCredentials,
       instanceConfigService
     }),
     githubRadar: new GitHubRadarLookups(connect, instanceConfigService),

@@ -20,9 +20,15 @@ type Props = {
   methods: MfaMethod[];
   onComplete: (result: TMfaEnrollResult) => void | Promise<void>;
   onUseRecoveryCode?: () => void;
+  recoveryContact?: string;
 };
 
-export const MfaEnrollment = ({ methods, onComplete, onUseRecoveryCode }: Props) => {
+export const MfaEnrollment = ({
+  methods,
+  onComplete,
+  onUseRecoveryCode,
+  recoveryContact
+}: Props) => {
   const hasPrepared = useRef(false);
   const [selectedMethod, setSelectedMethod] = useState<MfaMethod | null>(
     methods.length === 1 ? methods[0] : null
@@ -46,22 +52,27 @@ export const MfaEnrollment = ({ methods, onComplete, onUseRecoveryCode }: Props)
     description = `Set up ${MFA_METHOD_LABELS[selectedMethod].toLowerCase()} to sign in.`;
   }
 
+  let footer: React.ReactNode;
+  if (onUseRecoveryCode) {
+    footer = (
+      <span>
+        Can&apos;t finish setup?{" "}
+        <button type="button" className={styles.link} onClick={onUseRecoveryCode}>
+          Use a recovery code
+        </button>
+      </span>
+    );
+  } else if (recoveryContact) {
+    footer = <span>Can&apos;t finish setup? {recoveryContact}</span>;
+  }
+
   return (
     <AuthPage
       variant="focused"
       pageTitle="Two-Factor Authentication"
       title="Set up two-factor authentication"
       description={description}
-      footer={
-        onUseRecoveryCode ? (
-          <span>
-            Can&apos;t finish setup?{" "}
-            <button type="button" className={styles.link} onClick={onUseRecoveryCode}>
-              Use a recovery code
-            </button>
-          </span>
-        ) : undefined
-      }
+      footer={footer}
     >
       {selectedMethod ? (
         <Stack gap={16}>

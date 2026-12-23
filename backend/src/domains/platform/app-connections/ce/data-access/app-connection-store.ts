@@ -9,10 +9,11 @@ import { RuleViolationError } from "@app/domains/lib/errors";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
 import { hasPostgresConstraintViolation, hasPostgresErrorCode } from "@app/lib/errors/postgres";
-import { selectAllTableCols } from "@app/lib/knex";
+import { orgTreeIds, selectAllTableCols } from "@app/lib/knex";
 
 import { AppConnection } from "../models/app-connection";
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { GitHubConnectionMethod } from "../models/providers/github/github-connection-enums";
 import {
   TAppConnectionListing,
   TAppConnectionStore,
@@ -261,6 +262,71 @@ export class AppConnectionStore implements TAppConnectionStore {
       return toCount(result?.count);
     } catch (error) {
       throw new DatabaseError({ error, name: "AppConnection: countByGateway" });
+    }
+  }
+
+  async countConnectionsPerGitHubApp(orgId: string, options?: TReadOptions): Promise<Map<string | null, number>> {
+    try {
+      const knex = this.connection.reader(options);
+      const linkedRows = (await knex(TableName.GitHubAppConnection)
+        .join(
+          TableName.AppConnection,
+          `${TableName.GitHubAppConnection}.appConnectionId`,
+          `${TableName.AppConnection}.id`
+        )
+        .where(`${TableName.AppConnection}.orgId`, orgId)
+        .groupBy(`${TableName.GitHubAppConnection}.githubAppId`)
+        .select(`${TableName.GitHubAppConnection}.githubAppId`)
+        .count(`${TableName.GitHubAppConnection}.id`)) as { githubAppId: string; count: string | number }[];
+
+      const unlinked = await knex(TableName.AppConnection)
+        .where(`${TableName.AppConnection}.orgId`, orgId)
+        .andWhere(`${TableName.AppConnection}.app`, AppConnectionProvider.GitHub)
+        .andWhere(`${TableName.AppConnection}.method`, GitHubConnectionMethod.App)
+        .whereNotExists((qb) => {
+          void qb
+            .select("id")
+            .from(TableName.GitHubAppConnection)
+            .whereRaw(`"${TableName.GitHubAppConnection}"."appConnectionId" = "${TableName.AppConnection}"."id"`);
+        })
+        .count("id")
+        .first();
+
+      const counts = new Map<string | null, number>(linkedRows.map((row) => [row.githubAppId, toCount(row.count)]));
+      counts.set(null, toCount(unlinked?.count));
+      return counts;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "AppConnection: countConnectionsPerGitHubApp" });
+    }
+  }
+
+  // Connections in a project waiting out its deletion grace period are hidden from the list, so the customer
+  // couldn't delete them to free a slot.
+  async countInOrgTree(rootOrgId: string, options?: TReadOptions): Promise<number> {
+    try {
+      const reader = this.connection.reader(options);
+      const result = await reader(TableName.AppConnection)
+        .leftJoin(TableName.Project, `${TableName.AppConnection}.projectId`, `${TableName.Project}.id`)
+        .whereIn(`${TableName.AppConnection}.orgId`, orgTreeIds(reader, rootOrgId))
+        .whereNull(`${TableName.Project}.deleteAfter`)
+        .count({ count: `${TableName.AppConnection}.id` })
+        .first();
+      return toCount(result?.count);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "AppConnection: countInOrgTree" });
+    }
+  }
+
+  async countByProject(projectId: string, options?: TReadOptions): Promise<number> {
+    try {
+      const result = await this.connection
+        .reader(options)(TableName.AppConnection)
+        .where({ projectId })
+        .count({ count: "id" })
+        .first();
+      return toCount(result?.count);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "AppConnection: countByProject" });
     }
   }
 

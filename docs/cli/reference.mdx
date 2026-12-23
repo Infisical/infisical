@@ -1,7 +1,6 @@
 ---
 title: "CLI reference"
 description: "Every Infisical CLI command, with its flags and examples."
-mode: "frame"
 ---
 
 {/* Generated from cli/reference-source/*.yaml by `make cli-reference`. Edit the YAML, not this file. */}
@@ -1003,7 +1002,15 @@ infisical cert-manager agent [flags]
 
 Run the Infisical Agent in [certificate management mode](/documentation/platform/pki/reference/infisical-agent). The agent authenticates as a machine identity, requests the certificates in its configuration, writes them to disk, and renews them before they expire. It runs until it gets `SIGINT`, `SIGTERM`, or `SIGQUIT`.
 
-On restart, the agent reuses each certificate it already issued instead of requesting a new one. It tracks each certificate in a hidden state file next to it, named `.<certificate-file>.infisical-agent-state.json`. The agent issues a new certificate if that file is missing, the certificate files changed on disk, or the certificate's configuration changed. Certificates configured with `certificate-id`, `csr`, or `csr-path` aren't reused.
+On restart, the agent reuses each certificate it already issued instead of requesting a new one. It tracks each certificate in a hidden state file next to it, named `.<certificate-file>.infisical-agent-state.json`. Certificates configured with `certificate-id` aren't reused. The agent issues a new certificate in any of the following cases:
+
+- The state file is missing, can't be read, or isn't valid
+- The certificate files changed on disk
+- You changed a setting that decides what the agent requests or where it writes, such as the profile, the attributes, the CSR, an output path, or the switch between Infisical and local keys (a change to a file's `permission` alone doesn't count)
+- Infisical reports the certificate as no longer active or already renewed
+- The agent can't check the certificate with Infisical
+
+If a reused certificate is already within its `renew-before-expiry` window, the agent sends a renewal request at once. If the agent can't send that request or Infisical refuses it, the agent issues a new certificate instead. A renewal that Infisical accepts and that fails later, such as one an approver rejects, follows the usual retry rules.
 
 The configuration can't include secret templates. To render secrets as well, use [infisical agent](#agent). To pass the configuration without a file, set `INFISICAL_AGENT_CONFIG_BASE64` to the base64-encoded YAML.
 
@@ -1205,7 +1212,7 @@ Without the file flags, the command prints the certificate's PEM after the table
 - `--common-name <string>`: The subject's common name (CN), such as `app.example.com`.
 - `--country <string>`: The subject's country (C), as a two-letter code such as `US`.
 - `--critical-extension <stringArray>` (repeatable): The OID of a custom extension to mark critical. It sets no value, so for an OID the profile has no default value for, also pass `--custom-extension <oid>=<value>`.
-- `--csr <string>`: The path to a PEM certificate signing request. Infisical issues the certificate for the key in the CSR and returns no private key. Can't be combined with the subject, subject alternative name, key, usage, and extension flags, `--output-private-key-file`, or `--include-private-key`, because the CSR already holds the subject, names, and key.
+- `--csr <string>`: The path to a PEM certificate signing request, in a file that holds only that one CSR. Infisical issues the certificate for the key in the CSR and returns no private key. Can't be combined with the subject, subject alternative name, key, usage, and extension flags, `--output-private-key-file`, or `--include-private-key`, because the CSR already holds the subject, names, and key.
 - `--custom-extension <stringArray>` (repeatable): A [custom extension](/documentation/platform/pki/settings/profiles#custom-extensions), as `<oid>=<value>`, with the value as text that Infisical encodes.
 - `--domain-component <stringArray>` (repeatable): A domain component (DC) of the subject. Only some CAs apply it; see [Issuer limits](#issuer-limits).
 - `--extended-key-usage <stringArray>` (repeatable): An extended key usage: `client_auth`, `server_auth`, `code_signing`, `email_protection`, `ocsp_signing`, `smart_card_logon`, `time_stamping`, or `any_purpose`.
@@ -1274,7 +1281,7 @@ Without `--csr`, Infisical generates a new private key, so save it with `--outpu
 - `--common-name <string>`: A new common name (CN) for the subject.
 - `--country <string>`: A new country (C) for the subject, as a two-letter code such as `US`.
 - `--critical-extension <stringArray>` (repeatable): The OID of a custom extension to mark critical. It sets no value, so also pass `--custom-extension <oid>=<value>` with the value the extension should have, including when you keep its current value. Like `--custom-extension`, it replaces the extensions the certificate was requested with, so pass every one you want to keep.
-- `--csr <string>`: The path to a PEM certificate signing request. The renewed certificate is for the key in the CSR, and its subject and subject alternative names come from the CSR. Infisical returns no private key. Can't be combined with the subject, subject alternative name, key, and usage flags, `--output-private-key-file`, or `--include-private-key`. `--custom-extension` and `--critical-extension` still apply, though on Microsoft ADCS the CSR must already match them (see [Issuer limits](#issuer-limits)).
+- `--csr <string>`: The path to a PEM certificate signing request, in a file that holds only that one CSR. The renewed certificate is for the key in the CSR, and its subject and subject alternative names come from the CSR. Infisical returns no private key. Can't be combined with the subject, subject alternative name, key, and usage flags, `--output-private-key-file`, or `--include-private-key`. `--custom-extension` and `--critical-extension` still apply, though on Microsoft ADCS the CSR must already match them (see [Issuer limits](#issuer-limits)).
 - `--custom-extension <stringArray>` (repeatable): A [custom extension](/documentation/platform/pki/settings/profiles#custom-extensions), as `<oid>=<value>`, with the value as text that Infisical encodes. The extensions you pass with this flag and `--critical-extension` replace the ones the certificate was requested with, so pass every one you want to keep.
 - `--domain-component <stringArray>` (repeatable): A domain component (DC) of the subject. The values you pass replace the certificate's current ones, so pass every one you want to keep. Only some CAs apply it; see [Issuer limits](#issuer-limits).
 - `--extended-key-usage <stringArray>` (repeatable): An extended key usage: `client_auth`, `server_auth`, `code_signing`, `email_protection`, `ocsp_signing`, `smart_card_logon`, `time_stamping`, or `any_purpose`. The values you pass replace the certificate's current ones, so pass every one you want to keep. Some CAs don't apply it; see [Issuer limits](#issuer-limits).
@@ -1427,6 +1434,62 @@ infisical gateway
 
 Run an Infisical [gateway](/documentation/platform/gateways/overview), which lets Infisical reach resources in a private network, such as a database in a private subnet. A gateway either connects out to a relay, so it needs no inbound firewall rules, or listens for Infisical to connect to it directly. Run it in the foreground with [infisical gateway start](#gateway-start), or as a systemd service with [infisical gateway systemd install](#gateway-systemd-install).
 
+## `gateway diagnostics`
+
+```text
+infisical gateway diagnostics [name] [flags]
+```
+
+Write a zip file with the results of [`infisical gateway doctor`](#gateway-doctor), the gateway's recent logs, the running gateway's view of each connection, and host details. The logs come from the log file the gateway keeps (see `--diagnostics-log-max-size` on [infisical gateway start](#gateway-start)), so they cover a gateway that has stopped or restarted. The zip has the last 7 days of logs, at most 10 MB. Tokens, keys, passwords, credentials, and the queries and commands run against resources are removed. Nothing is uploaded. Run it on the gateway's host, or inside its container.
+
+### Arguments
+
+- `name` (optional): The gateway to collect from. Required if more than one gateway runs on the host.
+
+### Flags
+
+- `--output-file <string>`: The path of the zip file to write. Defaults to `infisical-gateway-diagnostics-<name>-<time>.zip` in the current directory.
+- `--relay-host <string>`: The relay host to check, as `host` or `host:port`. It overrides the running gateway's relay.
+
+### Examples
+
+Collect diagnostics from a running gateway
+
+```bash
+sudo infisical gateway diagnostics my-gateway
+```
+
+## `gateway doctor`
+
+```text
+infisical gateway doctor [name] [flags]
+```
+
+Check the host's connection to Infisical and to the gateway's relay, one hop at a time, and print a suggested fix for each failed check. Run it on the gateway's host, or inside its container. If a gateway is running, doctor also prints the gateway's own view of each connection, whether Infisical could connect back to it, and how long its certificates are valid. The Gateway process check warns if doctor can't find the gateway you named, or can't read the running gateway's status without `sudo`. It needs no token and works when the gateway can't reach Infisical. It exits with status 1 if a check fails.
+
+### Arguments
+
+- `name` (optional): The gateway to check. Required if more than one gateway runs on the host.
+
+### Flags
+
+- `--output <string>` (`-o`): The output format: `text` or `json`. Defaults to `text`.
+- `--relay-host <string>`: The relay host to check, as `host` or `host:port`. It overrides the running gateway's relay.
+
+### Examples
+
+Check a running gateway
+
+```bash
+sudo infisical gateway doctor my-gateway
+```
+
+Check a host before you start a gateway
+
+```bash
+infisical gateway doctor --domain=https://infisical.example.com --relay-host=relay.example.com
+```
+
 ## `gateway start`
 
 ```text
@@ -1449,6 +1512,7 @@ With `--auth-method` or `--token`, the gateway logs in as a machine identity ins
 - `--bind <string>`: The local `host:port` to listen on when Infisical connects to the gateway directly. Defaults to all interfaces on the configured direct port. Can also be set with `INFISICAL_GATEWAY_BIND_ADDRESS`.
 - `--client-id <string>`: The machine identity's client ID, for `--auth-method=universal-auth`. Can also be set with `INFISICAL_UNIVERSAL_AUTH_CLIENT_ID`.
 - `--client-secret <string>`: The machine identity's client secret, for `--auth-method=universal-auth`. Can also be set with `INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET`.
+- `--diagnostics-log-max-size <int>` (default `25`): The size in MB at which the gateway rotates the log file that [`infisical gateway diagnostics`](#gateway-diagnostics) reads, in `/var/log/infisical` when it runs as root and `~/.infisical/logs` otherwise. One rotated file is kept, and `0` turns the file off. Can also be set with `INFISICAL_GATEWAY_DIAGNOSTICS_LOG_MAX_SIZE`.
 - `--domain <string>`: The Infisical instance to connect to. Without it, the gateway uses the domain it saved when it enrolled, then your active profile's domain.
 - `--enroll-method <string>`: How the gateway authenticates on its own: `token` for a one-time enrollment token from Infisical, `aws`, `gcp`, or `kubernetes`. Can also be set with `INFISICAL_GATEWAY_ENROLL_METHOD`.
 - `--gateway-id <string>`: The gateway's ID from Infisical. Required with `--enroll-method=aws`, `gcp`, or `kubernetes`, unless the gateway saved it on an earlier start. Can also be set with `INFISICAL_GATEWAY_ID`.
@@ -1520,7 +1584,7 @@ Install and enable a systemd service that runs the gateway. The service is named
 - `--gateway-id <string>`: The gateway's ID from Infisical. Required with `--enroll-method=aws` or `--enroll-method=gcp`.
 - `--gcp-auth-type <string>`: How the gateway proves its GCP identity with `--enroll-method=gcp`: `gce` or `iam`. Defaults to `gce`.
 - `--listen-address <string>`: The stable `host:port` the gateway advertises so Infisical can connect to it directly instead of through a relay.
-- `--log-file <string>`: A file to write the service's logs to, such as `/var/log/infisical/gateway.log`. Without it, logs aren't written to a file.
+- `--log-file <string>`: A file to write the service's logs to, such as `/var/log/infisical/gateway.log`. The file is appended to and never rotated, so rotate it with `logrotate` (`copytruncate`). Without it, logs aren't written to a file.
 - `--name <string>` (deprecated): Deprecated: pass the name as an argument instead, as in `infisical gateway systemd install <name>`.
 - `--pkcs11-module <string>`: The absolute path to a PKCS#11 driver. The service starts the gateway with the driver loaded for HSM operations.
 - `--relay <string>` (deprecated): Deprecated: use `--target-relay-name` instead.
@@ -2547,7 +2611,7 @@ Install and enable a systemd service that runs the relay. Run the command as roo
 - `--domain <string>`: The Infisical instance to connect to.
 - `--enroll-method <string>`: How the relay authenticates: `token` for a one-time enrollment token, or `aws`.
 - `--host <string>`: The IP address or hostname gateways use to reach the relay. Required with `--type=instance`.
-- `--log-file <string>`: A file to write the service's logs to, such as `/var/log/infisical/relay.log`.
+- `--log-file <string>`: A file to write the service's logs to, such as `/var/log/infisical/relay.log`. The file is appended to and never rotated, so rotate it with `logrotate` (`copytruncate`).
 - `--relay-auth-secret <string>`: The secret an instance relay authenticates with. Required with `--type=instance`.
 - `--relay-id <string>`: The relay's ID from Infisical. Required with `--enroll-method=aws`.
 - `--token <string>`: The one-time enrollment token, for `--enroll-method=token`.
@@ -4897,7 +4961,15 @@ Every failure exits with status `1`. For the errors in the table below, the comm
 
 Run the Infisical Agent in [certificate management mode](/documentation/platform/pki/reference/infisical-agent). The agent authenticates as a machine identity, requests the certificates in its configuration, writes them to disk, and renews them before they expire. It runs until it gets `SIGINT`, `SIGTERM`, or `SIGQUIT`.
 
-On restart, the agent reuses each certificate it already issued instead of requesting a new one. It tracks each certificate in a hidden state file next to it, named `.<certificate-file>.infisical-agent-state.json`. The agent issues a new certificate if that file is missing, the certificate files changed on disk, or the certificate's configuration changed. Certificates configured with `certificate-id`, `csr`, or `csr-path` aren't reused.
+On restart, the agent reuses each certificate it already issued instead of requesting a new one. It tracks each certificate in a hidden state file next to it, named `.<certificate-file>.infisical-agent-state.json`. Certificates configured with `certificate-id` aren't reused. The agent issues a new certificate in any of the following cases:
+
+- The state file is missing, can't be read, or isn't valid
+- The certificate files changed on disk
+- You changed a setting that decides what the agent requests or where it writes, such as the profile, the attributes, the CSR, an output path, or the switch between Infisical and local keys (a change to a file's `permission` alone doesn't count)
+- Infisical reports the certificate as no longer active or already renewed
+- The agent can't check the certificate with Infisical
+
+If a reused certificate is already within its `renew-before-expiry` window, the agent sends a renewal request at once. If the agent can't send that request or Infisical refuses it, the agent issues a new certificate instead. A renewal that Infisical accepts and that fails later, such as one an approver rejects, follows the usual retry rules.
 
 The configuration can't include secret templates. To render secrets as well, use [infisical agent](/cli/reference#agent). To pass the configuration without a file, set `INFISICAL_AGENT_CONFIG_BASE64` to the base64-encoded YAML.
 
@@ -5055,7 +5127,7 @@ With a certificate ID, the command shows the certificate and prints its PEM. To 
     { name: "--common-name", value: "<string>", type: "string", description: "The subject's common name (CN), such as `app.example.com`." },
     { name: "--country", value: "<string>", type: "string", description: "The subject's country (C), as a two-letter code such as `US`." },
     { name: "--critical-extension", value: "<stringArray>", type: "stringArray", repeatable: true, description: "The OID of a custom extension to mark critical. It sets no value, so for an OID the profile has no default value for, also pass `--custom-extension <oid>=<value>`." },
-    { name: "--csr", value: "<string>", type: "string", description: "The path to a PEM certificate signing request. Infisical issues the certificate for the key in the CSR and returns no private key. Can't be combined with the subject, subject alternative name, key, usage, and extension flags, `--output-private-key-file`, or `--include-private-key`, because the CSR already holds the subject, names, and key." },
+    { name: "--csr", value: "<string>", type: "string", description: "The path to a PEM certificate signing request, in a file that holds only that one CSR. Infisical issues the certificate for the key in the CSR and returns no private key. Can't be combined with the subject, subject alternative name, key, usage, and extension flags, `--output-private-key-file`, or `--include-private-key`, because the CSR already holds the subject, names, and key." },
     { name: "--custom-extension", value: "<stringArray>", type: "stringArray", repeatable: true, description: "A [custom extension](/documentation/platform/pki/settings/profiles#custom-extensions), as `<oid>=<value>`, with the value as text that Infisical encodes." },
     { name: "--domain-component", value: "<stringArray>", type: "stringArray", repeatable: true, description: "A domain component (DC) of the subject. Only some CAs apply it; see [Issuer limits](#issuer-limits)." },
     { name: "--extended-key-usage", value: "<stringArray>", type: "stringArray", repeatable: true, description: "An extended key usage: `client_auth`, `server_auth`, `code_signing`, `email_protection`, `ocsp_signing`, `smart_card_logon`, `time_stamping`, or `any_purpose`." },
@@ -5111,7 +5183,7 @@ Without the file flags, the command prints the certificate's PEM after the table
     { name: "--common-name", value: "<string>", type: "string", description: "A new common name (CN) for the subject." },
     { name: "--country", value: "<string>", type: "string", description: "A new country (C) for the subject, as a two-letter code such as `US`." },
     { name: "--critical-extension", value: "<stringArray>", type: "stringArray", repeatable: true, description: "The OID of a custom extension to mark critical. It sets no value, so also pass `--custom-extension <oid>=<value>` with the value the extension should have, including when you keep its current value. Like `--custom-extension`, it replaces the extensions the certificate was requested with, so pass every one you want to keep." },
-    { name: "--csr", value: "<string>", type: "string", description: "The path to a PEM certificate signing request. The renewed certificate is for the key in the CSR, and its subject and subject alternative names come from the CSR. Infisical returns no private key. Can't be combined with the subject, subject alternative name, key, and usage flags, `--output-private-key-file`, or `--include-private-key`. `--custom-extension` and `--critical-extension` still apply, though on Microsoft ADCS the CSR must already match them (see [Issuer limits](#issuer-limits))." },
+    { name: "--csr", value: "<string>", type: "string", description: "The path to a PEM certificate signing request, in a file that holds only that one CSR. The renewed certificate is for the key in the CSR, and its subject and subject alternative names come from the CSR. Infisical returns no private key. Can't be combined with the subject, subject alternative name, key, and usage flags, `--output-private-key-file`, or `--include-private-key`. `--custom-extension` and `--critical-extension` still apply, though on Microsoft ADCS the CSR must already match them (see [Issuer limits](#issuer-limits))." },
     { name: "--custom-extension", value: "<stringArray>", type: "stringArray", repeatable: true, description: "A [custom extension](/documentation/platform/pki/settings/profiles#custom-extensions), as `<oid>=<value>`, with the value as text that Infisical encodes. The extensions you pass with this flag and `--critical-extension` replace the ones the certificate was requested with, so pass every one you want to keep." },
     { name: "--domain-component", value: "<stringArray>", type: "stringArray", repeatable: true, description: "A domain component (DC) of the subject. The values you pass replace the certificate's current ones, so pass every one you want to keep. Only some CAs apply it; see [Issuer limits](#issuer-limits)." },
     { name: "--extended-key-usage", value: "<stringArray>", type: "stringArray", repeatable: true, description: "An extended key usage: `client_auth`, `server_auth`, `code_signing`, `email_protection`, `ocsp_signing`, `smart_card_logon`, `time_stamping`, or `any_purpose`. The values you pass replace the certificate's current ones, so pass every one you want to keep. Some CAs don't apply it; see [Issuer limits](#issuer-limits)." },
@@ -5240,6 +5312,47 @@ Run an Infisical [gateway](/documentation/platform/gateways/overview), which let
 </CLICommand>
 
 <CLICommand
+  id="gateway-diagnostics"
+  command="gateway diagnostics"
+  usage="[name] [flags]"
+  args={[
+    { name: "name", usage: "[name]", description: "The gateway to collect from. Required if more than one gateway runs on the host." },
+  ]}
+  flags={[
+    { name: "--output-file", value: "<string>", type: "string", description: "The path of the zip file to write. Defaults to `infisical-gateway-diagnostics-<name>-<time>.zip` in the current directory." },
+    { name: "--relay-host", value: "<string>", type: "string", description: "The relay host to check, as `host` or `host:port`. It overrides the running gateway's relay." },
+  ]}
+  examples={[
+    { title: "Collect diagnostics from a running gateway", code: "sudo infisical gateway diagnostics my-gateway" },
+  ]}
+>
+
+Write a zip file with the results of [`infisical gateway doctor`](/cli/reference#gateway-doctor), the gateway's recent logs, the running gateway's view of each connection, and host details. The logs come from the log file the gateway keeps (see `--diagnostics-log-max-size` on [infisical gateway start](/cli/reference#gateway-start)), so they cover a gateway that has stopped or restarted. The zip has the last 7 days of logs, at most 10 MB. Tokens, keys, passwords, credentials, and the queries and commands run against resources are removed. Nothing is uploaded. Run it on the gateway's host, or inside its container.
+
+</CLICommand>
+
+<CLICommand
+  id="gateway-doctor"
+  command="gateway doctor"
+  usage="[name] [flags]"
+  args={[
+    { name: "name", usage: "[name]", description: "The gateway to check. Required if more than one gateway runs on the host." },
+  ]}
+  flags={[
+    { name: "--output", short: "-o", value: "<string>", type: "string", description: "The output format: `text` or `json`. Defaults to `text`." },
+    { name: "--relay-host", value: "<string>", type: "string", description: "The relay host to check, as `host` or `host:port`. It overrides the running gateway's relay." },
+  ]}
+  examples={[
+    { title: "Check a running gateway", code: "sudo infisical gateway doctor my-gateway" },
+    { title: "Check a host before you start a gateway", code: "infisical gateway doctor --domain=https://infisical.example.com --relay-host=relay.example.com" },
+  ]}
+>
+
+Check the host's connection to Infisical and to the gateway's relay, one hop at a time, and print a suggested fix for each failed check. Run it on the gateway's host, or inside its container. If a gateway is running, doctor also prints the gateway's own view of each connection, whether Infisical could connect back to it, and how long its certificates are valid. The Gateway process check warns if doctor can't find the gateway you named, or can't read the running gateway's status without `sudo`. It needs no token and works when the gateway can't reach Infisical. It exits with status 1 if a check fails.
+
+</CLICommand>
+
+<CLICommand
   id="gateway-start"
   command="gateway start"
   usage={"<name> [flags]"}
@@ -5251,6 +5364,7 @@ Run an Infisical [gateway](/documentation/platform/gateways/overview), which let
     { name: "--bind", value: "<string>", type: "string", description: "The local `host:port` to listen on when Infisical connects to the gateway directly. Defaults to all interfaces on the configured direct port. Can also be set with `INFISICAL_GATEWAY_BIND_ADDRESS`." },
     { name: "--client-id", value: "<string>", type: "string", description: "The machine identity's client ID, for `--auth-method=universal-auth`. Can also be set with `INFISICAL_UNIVERSAL_AUTH_CLIENT_ID`." },
     { name: "--client-secret", value: "<string>", type: "string", description: "The machine identity's client secret, for `--auth-method=universal-auth`. Can also be set with `INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET`." },
+    { name: "--diagnostics-log-max-size", value: "<int>", type: "int", default: "25", description: "The size in MB at which the gateway rotates the log file that [`infisical gateway diagnostics`](/cli/reference#gateway-diagnostics) reads, in `/var/log/infisical` when it runs as root and `~/.infisical/logs` otherwise. One rotated file is kept, and `0` turns the file off. Can also be set with `INFISICAL_GATEWAY_DIAGNOSTICS_LOG_MAX_SIZE`." },
     { name: "--domain", value: "<string>", type: "string", description: "The Infisical instance to connect to. Without it, the gateway uses the domain it saved when it enrolled, then your active profile's domain." },
     { name: "--enroll-method", value: "<string>", type: "string", description: "How the gateway authenticates on its own: `token` for a one-time enrollment token from Infisical, `aws`, `gcp`, or `kubernetes`. Can also be set with `INFISICAL_GATEWAY_ENROLL_METHOD`." },
     { name: "--gateway-id", value: "<string>", type: "string", description: "The gateway's ID from Infisical. Required with `--enroll-method=aws`, `gcp`, or `kubernetes`, unless the gateway saved it on an earlier start. Can also be set with `INFISICAL_GATEWAY_ID`." },
@@ -5307,7 +5421,7 @@ Install or remove a systemd service that runs a gateway. Both commands run only 
     { name: "--gateway-id", value: "<string>", type: "string", description: "The gateway's ID from Infisical. Required with `--enroll-method=aws` or `--enroll-method=gcp`." },
     { name: "--gcp-auth-type", value: "<string>", type: "string", description: "How the gateway proves its GCP identity with `--enroll-method=gcp`: `gce` or `iam`. Defaults to `gce`." },
     { name: "--listen-address", value: "<string>", type: "string", description: "The stable `host:port` the gateway advertises so Infisical can connect to it directly instead of through a relay." },
-    { name: "--log-file", value: "<string>", type: "string", description: "A file to write the service's logs to, such as `/var/log/infisical/gateway.log`. Without it, logs aren't written to a file." },
+    { name: "--log-file", value: "<string>", type: "string", description: "A file to write the service's logs to, such as `/var/log/infisical/gateway.log`. The file is appended to and never rotated, so rotate it with `logrotate` (`copytruncate`). Without it, logs aren't written to a file." },
     { name: "--name", value: "<string>", type: "string", deprecated: true, description: "Deprecated: pass the name as an argument instead, as in `infisical gateway systemd install <name>`." },
     { name: "--pkcs11-module", value: "<string>", type: "string", description: "The absolute path to a PKCS#11 driver. The service starts the gateway with the driver loaded for HSM operations." },
     { name: "--relay", value: "<string>", type: "string", deprecated: true, description: "Deprecated: use `--target-relay-name` instead." },
@@ -6055,7 +6169,7 @@ Install or remove a systemd service that runs a relay. Both commands run only on
     { name: "--domain", value: "<string>", type: "string", description: "The Infisical instance to connect to." },
     { name: "--enroll-method", value: "<string>", type: "string", description: "How the relay authenticates: `token` for a one-time enrollment token, or `aws`." },
     { name: "--host", value: "<string>", type: "string", description: "The IP address or hostname gateways use to reach the relay. Required with `--type=instance`." },
-    { name: "--log-file", value: "<string>", type: "string", description: "A file to write the service's logs to, such as `/var/log/infisical/relay.log`." },
+    { name: "--log-file", value: "<string>", type: "string", description: "A file to write the service's logs to, such as `/var/log/infisical/relay.log`. The file is appended to and never rotated, so rotate it with `logrotate` (`copytruncate`)." },
     { name: "--relay-auth-secret", value: "<string>", type: "string", description: "The secret an instance relay authenticates with. Required with `--type=instance`." },
     { name: "--relay-id", value: "<string>", type: "string", description: "The relay's ID from Infisical. Required with `--enroll-method=aws`." },
     { name: "--token", value: "<string>", type: "string", description: "The one-time enrollment token, for `--enroll-method=token`." },

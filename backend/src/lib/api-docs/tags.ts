@@ -63,6 +63,7 @@ export enum ApiDocsTags {
   KmsKeys = "KMS Keys",
   KmsEncryption = "KMS Encryption",
   KmsSigning = "KMS Signing",
+  KmsKem = "KMS Key Encapsulation",
   SecretScanning = "Secret Scanning",
   SecretSharing = "Secret Sharing",
   OidcSso = "OIDC SSO",

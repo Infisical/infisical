@@ -36,6 +36,13 @@ import { failed, saved } from "../../access/toast";
 import { PickerBackTitle } from "../../components/picker-back-title";
 import { ProviderLabel } from "../../components/provider-label";
 import { useV4Adapter } from "../../data/adapters";
+import {
+  type AzureDraft,
+  azureCredentialInputsOf,
+  azureDraftErrorOf,
+  azureDraftOf,
+  azureInputsOf
+} from "./kms-azure";
 import { AWS_REGIONS, GCP_REGIONS, KMS_PROVIDERS } from "./kms-providers";
 
 export type KmsFormMode = "create" | "details" | "credentials";
@@ -65,6 +72,9 @@ const GCP_CREDENTIAL_MAX_BYTES = 8 * 1024;
 
 const AWS_KMS_DOCS_URL =
   "https://infisical.com/docs/documentation/platform/kms-configuration/aws-kms";
+
+const AZURE_KMS_DOCS_URL =
+  "https://infisical.com/docs/documentation/platform/kms-configuration/azure-key-vault";
 
 const titleOf = (provider: ExternalKmsProvider, mode: KmsFormMode) => {
   const name = KMS_PROVIDERS[provider].title;
@@ -488,6 +498,190 @@ export const AwsKmsForm = ({
                 disabledReason="This organization's data is encrypted with this key, so it can't change here. To use a different key, add a new external KMS."
               />
             </Field>
+          )}
+        </>
+      )}
+    </FormSheet>
+  );
+};
+
+const AZURE_SAVED: Record<KmsFormMode, string> = {
+  create: "Azure external KMS created",
+  details: "Azure external KMS details updated",
+  credentials: "Azure external KMS credentials updated"
+};
+
+export const AzureKmsForm = ({
+  ref,
+  kms,
+  mode,
+  onBack,
+  onCancel,
+  onDone,
+  onPendingChange
+}: KmsFormProps) => {
+  const adapter = useV4Adapter("orgSettings");
+  const add = adapter.useAddExternalKms();
+  const update = adapter.useUpdateExternalKms();
+  const formId = useId();
+  const [initial] = useState(() => azureDraftOf(kms));
+  const [draft, setDraft] = useState(initial);
+  const [errors, setErrors] = useState<Errors>({});
+  const [pending, setPending] = useState(false);
+  const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
+  const showDetails = mode !== "credentials";
+  const showCredentials = mode !== "details";
+
+  useImperativeHandle(ref, () => ({ dirty }), [dirty]);
+
+  const edit = (patch: Partial<AzureDraft>) => {
+    setDraft((current) => ({ ...current, ...patch }));
+    setErrors((current) => ({
+      ...current,
+      ...Object.fromEntries(Object.keys(patch).map((field) => [field, undefined]))
+    }));
+  };
+
+  const submit = async () => {
+    const invalid = azureDraftErrorOf(mode, draft);
+    if (invalid) {
+      setErrors(issuesOf(invalid));
+      return;
+    }
+    setErrors({});
+    setPending(true);
+    onPendingChange(true);
+    try {
+      if (mode === "create")
+        await add.mutateAsync({
+          name: draft.name,
+          description: draft.description,
+          configuration: { type: ExternalKmsProvider.Azure, inputs: azureInputsOf(draft) }
+        });
+      else if (mode === "details" && kms)
+        await update.mutateAsync({
+          kmsId: kms.id,
+          provider: ExternalKmsProvider.Azure,
+          name: draft.name,
+          description: draft.description
+        });
+      else if (kms)
+        await update.mutateAsync({
+          kmsId: kms.id,
+          provider: ExternalKmsProvider.Azure,
+          configuration: {
+            type: ExternalKmsProvider.Azure,
+            inputs: azureCredentialInputsOf(draft)
+          }
+        });
+    } catch (error) {
+      failed(
+        kms ? "Failed to update Azure external KMS" : "Failed to create Azure external KMS",
+        error
+      );
+      return;
+    } finally {
+      setPending(false);
+      onPendingChange(false);
+    }
+    saved(AZURE_SAVED[mode]);
+    onDone();
+  };
+
+  return (
+    <FormSheet
+      provider={ExternalKmsProvider.Azure}
+      mode={mode}
+      formId={formId}
+      pending={pending}
+      dirty={dirty}
+      onBack={onBack}
+      onCancel={onCancel}
+      onSubmit={submit}
+    >
+      {showDetails && (
+        <DetailFields
+          name={draft.name}
+          description={draft.description}
+          errors={errors}
+          onName={(name) => edit({ name })}
+          onDescription={(description) => edit({ description })}
+        />
+      )}
+      {showCredentials && (
+        <>
+          <Field
+            label="Tenant ID"
+            error={errors.tenantId}
+            help={<DocumentationLink href={AZURE_KMS_DOCS_URL} subject="Azure Key Vault KMS" />}
+          >
+            <Input
+              mono
+              value={draft.tenantId}
+              invalid={Boolean(errors.tenantId)}
+              onChange={(event) => edit({ tenantId: event.target.value })}
+            />
+          </Field>
+          <Field label="Client ID" error={errors.clientId}>
+            <Input
+              mono
+              value={draft.clientId}
+              invalid={Boolean(errors.clientId)}
+              onChange={(event) => edit({ clientId: event.target.value })}
+            />
+          </Field>
+          <Field
+            label="Client secret"
+            error={errors.clientSecret}
+            description={
+              mode === "create"
+                ? "The secret's Value, not its Secret ID."
+                : "Enter the new client secret."
+            }
+          >
+            <SecretInput
+              value={draft.clientSecret}
+              invalid={Boolean(errors.clientSecret)}
+              autoComplete="new-password"
+              onChange={(clientSecret) => edit({ clientSecret })}
+            />
+          </Field>
+          {mode === "create" ? (
+            <>
+              <Field label="Vault base URL" error={errors.vaultBaseUrl}>
+                <Input
+                  mono
+                  value={draft.vaultBaseUrl}
+                  invalid={Boolean(errors.vaultBaseUrl)}
+                  placeholder="https://example.vault.azure.net"
+                  onChange={(event) => edit({ vaultBaseUrl: event.target.value })}
+                />
+              </Field>
+              <Field label="Key name" error={errors.keyName}>
+                <Input
+                  value={draft.keyName}
+                  invalid={Boolean(errors.keyName)}
+                  placeholder="infisical-kms"
+                  onChange={(event) => edit({ keyName: event.target.value })}
+                />
+              </Field>
+            </>
+          ) : (
+            <>
+              <Field label="Vault base URL">
+                <Input
+                  mono
+                  value={draft.vaultBaseUrl}
+                  disabledReason="Projects that use this KMS are encrypted with a key in this vault, so it can't change here. To use a different vault, add a new external KMS."
+                />
+              </Field>
+              <Field label="Key name">
+                <Input
+                  value={draft.keyName}
+                  disabledReason="Projects that use this KMS are encrypted with this key, so it can't change here. To use a different key, add a new external KMS."
+                />
+              </Field>
+            </>
           )}
         </>
       )}

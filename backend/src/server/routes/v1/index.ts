@@ -2,7 +2,8 @@ import type { TDomains } from "@app/domains/domains";
 import { registerOrgAiConfigRouter } from "@app/domains/platform/ai/ce/module";
 import {
   APP_CONNECTION_REGISTER_ROUTER_MAP,
-  registerAppConnectionRouter
+  registerAppConnectionRouter,
+  registerGitHubAppRouter
 } from "@app/domains/platform/app-connections/ce/module";
 import {
   registerAliCloudAuthRouter,
@@ -92,7 +93,6 @@ import { registerDeprecatedSecretImportRouter } from "./deprecated-secret-import
 import { registerDeprecatedSecretTagRouter } from "./deprecated-secret-tag-router";
 import { registerEventRouter } from "./event-router";
 import { registerGatewayV1Routers } from "./gateway-routers";
-import { registerGitHubAppRouter } from "./github-app-router";
 import { registerGroupOrgMembershipRouter } from "./group-org-membership-router";
 import { registerGroupProjectRouter } from "./group-project-router";
 import { registerCertManagerHsmConnectorRouter } from "./hsm-connector-router";
@@ -110,6 +110,7 @@ import { registerOrganizationsEeRouters } from "./organizations-ee-routers";
 import { registerPkiAlertRouter } from "./pki-alert-router";
 import { registerPkiApplicationRouter } from "./pki-application-router";
 import { registerPkiCollectionRouter } from "./pki-collection-router";
+import { registerPkiResourceAccessRouter } from "./pki-resource-access-router";
 import { registerPkiSubscriberRouter } from "./pki-subscriber-router";
 import { PKI_SYNC_REGISTER_ROUTER_MAP, registerPkiSyncRouter } from "./pki-sync-routers";
 import { registerProjectEnvRouter } from "./project-env-router";
@@ -282,7 +283,15 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
   await server.register(registerProjectFolderGrantRouter, { prefix: "/project-folder-grants" });
   await server.register(registerDeprecatedSecretFolderRouter, { prefix: "/folders" });
 
-  await server.register(registerGitHubAppRouter, { prefix: "/github-apps" });
+  await server.register(registerGitHubAppRouter, {
+    prefix: "/github-apps",
+    gitHubAppsService: domains.appConnections.gitHubAppsService,
+    auditLogRecorderService: domains.auditLog.auditLogRecorderService,
+    // Read per call: routes register before the services exist when the OpenAPI spec is generated.
+    actorContextService: {
+      forSession: (input) => server.services.actorContextService.forSession(input)
+    }
+  });
 
   await server.register(
     async (projectRouter) => {
@@ -347,6 +356,7 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
         }
       );
       await pkiRouter.register(registerCertificateRouter, { prefix: "/certificates" });
+      await pkiRouter.register(registerPkiResourceAccessRouter, { prefix: "/resource-access" });
       await pkiRouter.register(registerCertificatePolicyRouter, { prefix: "/certificate-policies" });
       await pkiRouter.register(
         async (profilesRouter) => {

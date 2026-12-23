@@ -1090,21 +1090,26 @@ describe("revokeSession, a session an app signed in to", () => {
       if (deleteFails) throw new Error("connection terminated");
       return true;
     });
+    const setItemWithExpiry = vi.fn(async (key: string) => {
+      calls.push(`mark ${key}`);
+      return "OK" as const;
+    });
     const service = agentVaultSessionServiceFactory({
       agentVaultSessionDAL,
       resourceMetadataDAL: { find: vi.fn().mockResolvedValue([]) },
       agentVaultSessionInlineServiceDAL: { deleteSecretsBySessionId: vi.fn() },
       agentVaultSessionInlineSkillDAL: { deleteFilesBySessionId: vi.fn() },
       accessBundlePermissionService: permissionServiceFor({ rules: [{ action: "manage", subject: "all" }] }),
-      sessionService: { revokeSession }
+      sessionService: { revokeSession },
+      keyStore: { setItemWithExpiry }
     } as unknown as Parameters<typeof agentVaultSessionServiceFactory>[0]);
-    return { service, calls, revokeSession, agentVaultSessionDAL };
+    return { service, calls, revokeSession, setItemWithExpiry, agentVaultSessionDAL };
   };
 
   test("marks the session revoked first, then deletes the app's sign-in once that has committed", async () => {
     const { service, calls, revokeSession } = build();
     const result = await service.revokeSession({ projectId: PROJECT_ID, ctx, sessionId: SESSION_ID });
-    expect(calls).toEqual(["revokeIfActive", "commit", "revokeSession"]);
+    expect(calls).toEqual(["revokeIfActive", "commit", `mark agent-vault-mcp-revoked:${SESSION_ID}`, "revokeSession"]);
     expect(revokeSession).toHaveBeenCalledWith({ id: "ts-1", userId: "user-1" });
     expect(result.revokedNow).toBe(true);
     expect(result.session.source).toBe("app");
@@ -1120,9 +1125,10 @@ describe("revokeSession, a session an app signed in to", () => {
   });
 
   test("a sign-in that already ended isn't written over, and the session reads as revoked", async () => {
-    const { service, revokeSession } = build({ link: null });
+    const { service, revokeSession, setItemWithExpiry } = build({ link: null });
     const result = await service.revokeSession({ projectId: PROJECT_ID, ctx, sessionId: SESSION_ID });
     expect(revokeSession).not.toHaveBeenCalled();
+    expect(setItemWithExpiry).not.toHaveBeenCalled();
     expect(result.revokedNow).toBe(false);
     expect(result.session.status).toBe("revoked");
   });

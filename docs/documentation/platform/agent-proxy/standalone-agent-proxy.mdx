@@ -10,7 +10,7 @@ import AgentProxyMovedCallout from "/snippets/agent-proxy-moved-callout.mdx";
 
 A standalone proxy serves agents that run somewhere other than your own computer, and is the setup to use when a team shares one proxy. `agent-proxy start` runs it as one long-lived process on a machine of its own, and `agent-proxy connect` launches each agent behind it. Because the agent is on a different host, it has no access at all to the process holding the real credentials; that separation is the security boundary, and most of what follows exists to keep it intact.
 
-```text
+```text inline
 +---- Your private network -------------------+
 |                                             |
 |  +--------------+                           |
@@ -45,7 +45,7 @@ The Agent Proxy's security boundary is machine **identity**: what an agent can r
 
 `start` runs the proxy, `connect` launches an agent behind it. They live on different hosts and are always used as a pair:
 
-```bash
+```bash inline
 # On the proxy host
 infisical secrets-manager agent-proxy start
 
@@ -91,7 +91,7 @@ Starting the proxy in a shell is fine while you're trying it out, but it dies wi
   <Tab title="CLI (systemd, VM)">
     Install the [CLI](/cli/install) on the host and run `start` under a process supervisor so it restarts on failure:
 
-    ```bash
+    ```bash inline
     export INFISICAL_UNIVERSAL_AUTH_CLIENT_ID=<agent-proxy-client-id>
     export INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET=<agent-proxy-client-secret>
     # export INFISICAL_DOMAIN=https://eu.infisical.com   # EU Cloud or self-hosted
@@ -102,7 +102,7 @@ Starting the proxy in a shell is fine while you're trying it out, but it dies wi
   <Tab title="Docker">
     The CLI ships as the `infisical/cli` image. Pass credentials as environment variables and publish the port:
 
-    ```bash
+    ```bash inline
     docker run -p 17322:17322 \
       -e INFISICAL_UNIVERSAL_AUTH_CLIENT_ID=<agent-proxy-client-id> \
       -e INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET=<agent-proxy-client-secret> \
@@ -234,8 +234,8 @@ Records go to **stderr**, so whatever supervises the proxy collects them, and `-
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Proxied Services" icon="arrow-right-left" href="/documentation/platform/agent-proxy/proxied-services">
     Host patterns, header rewrites, and secret substitution in depth.
   </Card>
-</CardGroup>
+</Columns>

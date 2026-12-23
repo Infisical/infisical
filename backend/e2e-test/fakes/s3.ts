@@ -149,6 +149,12 @@ export const createS3Bucket = ({ bucket }: Parameters<typeof RealS3.createS3Buck
           : { ok: true }
       ),
 
+    putCreateOnly: ({ key, body }: { key: string; body: Buffer }): Promise<{ alreadyStored: boolean }> => {
+      const id = objectId(bucket, key);
+      if (state.objects.has(id)) return Promise.resolve({ alreadyStored: true });
+      state.objects.set(id, body);
+      return Promise.resolve({ alreadyStored: false });
+    },
     writeTestObject: (key: string): Promise<RealS3.TS3Check> => {
       if (state.accessFailure === "unwritable") {
         return Promise.resolve({
@@ -173,6 +179,7 @@ export const assertFakeMatchesRealS3: Pick<typeof RealS3, "createS3Bucket"> = { 
 
 export const assertFakeBucketShapeMatches: { [K in keyof RealS3.TS3Bucket]: unknown } = {
   presignCreateOnlyPut: null,
+  putCreateOnly: null,
   presignGet: null,
   listPage: null,
   checkListAccess: null,

@@ -42,7 +42,7 @@ Windows-based Azure Functions have broader tooling support than Linux. For examp
 
 Once the Function App is ready, add a function with the **HTTP trigger** template and the **function** authorization level. A minimal function looks like:
 
-```csharp
+```csharp inline
 using System.Net;
 
 public static async Task<HttpResponseMessage> Run(HttpRequestMessage req, TraceWriter log)
@@ -62,7 +62,7 @@ Finally, publish the Swagger (API) definitions and enable cross-origin resource 
 
 Add the [Infisical .NET SDK](/sdks/languages/dotnet) to the function so it can fetch secrets:
 
-```csharp
+```csharp inline
 using Infisical.Sdk;
 using Infisical.Sdk.Model;
 
@@ -87,7 +87,7 @@ var secret = await client.Secrets().GetAsync(new GetSecretOptions
 
 With the proxy pattern, the function uses the fetched secret to call the target service and returns only the response:
 
-```csharp
+```csharp inline
 using (var httpClient = new HttpClient())
 {
     httpClient.DefaultRequestHeaders

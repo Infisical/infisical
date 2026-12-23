@@ -58,7 +58,6 @@ import { useManagedBlock } from "./permissions";
 import type { RowActionHostProps } from "./types";
 
 import flowStyles from "../flows/flows.module.css";
-import styles from "./proxy-actions.module.css";
 
 type ProxiedService = Extract<Resource, { kind: "proxy" }>;
 
@@ -281,7 +280,7 @@ function DeleteProxiedServiceDialog({
 }) {
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent tone="danger" className={styles.wideDialog} confirmText="delete">
+      <AlertDialogContent tone="danger" confirmText="delete">
         <AlertDialogHeader>
           <AlertDialogTitle>{`Are you sure you want to delete ${service.name}?`}</AlertDialogTitle>
           <AlertDialogDescription>

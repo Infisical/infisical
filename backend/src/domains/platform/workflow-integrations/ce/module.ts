@@ -3,6 +3,7 @@ import { poolStoreConnection, singleStoreConnection } from "@app/domains/lib/dat
 import { TransactionRunner, TTransactionRunner } from "@app/domains/lib/transactions";
 import type { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import type { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import type { TLicenseService } from "@app/domains/platform/license/ce/module";
 import type { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import type { startLocalRefresh } from "@app/lib/cron/local-refresh";
 import { logger } from "@app/lib/logger";
@@ -29,12 +30,23 @@ import { TWorkflowIntegrationService, WorkflowIntegrationService } from "./servi
 
 export { ChatMessage } from "./models/chat-message";
 export type { TMicrosoftTeamsMessage, TSlackMessage } from "./models/chat-message";
-export { ChatPostFailure, SlackDirectMessageReadiness, WorkflowIntegrationProvider } from "./models/enums";
+export {
+  ChatPostFailure,
+  SlackDirectMessageReadiness,
+  SlackSlashCommandReadiness,
+  WorkflowIntegrationProvider
+} from "./models/enums";
 export { WorkflowIntegration } from "./models/workflow-integration";
 export type { TChatDeliveryService, TChatPostResult } from "./services/chat-delivery/service";
 export type { TMicrosoftTeamsIntegrationService } from "./services/microsoft-teams-integration/service";
 export type { TSlackIntegrationService } from "./services/slack-integration/service";
-export type { TSlackInteractionHandler, TSlackInteractionResponse } from "./services/slack-interactions/service";
+export type {
+  TSlackCommandHandler,
+  TSlackCommandInvocation,
+  TSlackInteractionHandler,
+  TSlackInteractionResponse,
+  TSlackOption
+} from "./services/slack-interactions/service";
 export { registerWorkflowIntegrationsRouter } from "./router/workflow-integrations-router";
 export type { TWorkflowIntegrationService } from "./services/workflow-integration/service";
 
@@ -52,6 +64,7 @@ export type TWorkflowIntegrationsDeps = (
   orgPermissionService: TOrgPermissionService;
   kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
+  licenseService: Pick<TLicenseService, "getResourceLimits">;
   siteUrl: string | undefined;
   // Signs Slack's OAuth state.
   authSecret: string;
@@ -107,6 +120,7 @@ export class WorkflowIntegrationsModule {
       kmsDataKeyService,
       instanceConfigService,
       slackClient,
+      deps.licenseService,
       { siteUrl: deps.siteUrl, isCloud: deps.isCloud }
     );
     this.microsoftTeamsIntegrationService = new MicrosoftTeamsIntegrationService(
@@ -117,6 +131,7 @@ export class WorkflowIntegrationsModule {
       instanceConfigService,
       microsoftTeamsClient,
       microsoftTeamsBot,
+      deps.licenseService,
       now
     );
     this.chatDeliveryService = new ChatDeliveryService(
@@ -129,7 +144,7 @@ export class WorkflowIntegrationsModule {
       microsoftTeamsBot,
       now
     );
-    this.slackInteractionService = new SlackInteractionService(instanceConfigService, now);
+    this.slackInteractionService = new SlackInteractionService(instanceConfigService, workflowIntegrationStore, now);
   }
 
   // Call once at boot: builds the Teams bot from the instance credentials.

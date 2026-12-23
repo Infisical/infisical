@@ -50,6 +50,12 @@ export const INFISICAL_CORE_METER_ATTRIBUTES = [
   "ocsp.cache",
   "ocsp.shed_reason",
   "rate_limit.bucket",
+  // The managed MCP gateway's closed enums: the MCP method (six values) and why a request was refused.
+  "mcp.method",
+  "mcp.refusal_reason",
+  // The managed MCP gateway's masking child process: how a masking job ended and why the child was replaced.
+  "mcp.masking_outcome",
+  "mcp.masking_restart_reason",
   // Which secret size limit a write went over: value or folder.
   "size_limit.name",
   "estimate.source",

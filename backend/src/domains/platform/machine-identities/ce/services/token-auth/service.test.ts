@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import { IdentityAuthMethod } from "@app/db/schemas";
+import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { OrgPermissionIdentityActions } from "@app/domains/platform/organizations/ce/module";
 
 import { AccessToken } from "../../models/access-token";
@@ -23,19 +24,21 @@ const SETTINGS = {
 const PLAN_REFUSAL =
   "Failed to add IP access range to access token due to plan restriction. Upgrade plan to add IP access range.";
 
-const build = async ({ attached = false }: { attached?: boolean } = {}) => {
+const build = async ({ attached = false, isDisabled = false }: { attached?: boolean; isDisabled?: boolean } = {}) => {
   const admin = new FakeAuthMethodAdminService();
   const loginService = new FakeIdentityLoginService(admin.stores.identityStore, admin.accessTokenService);
+  const licenseService = new FakeLicenseService();
   const service = new TokenAuthService({
     tokenAuthStore: admin.stores.tokenAuthStore,
     accessTokenStore: admin.stores.accessTokenStore,
     identityLoginService: loginService,
     authMethodAdminService: admin,
     accessTokenService: admin.accessTokenService,
+    licenseService,
     config: { maxMachineIdentityTokenAgeSeconds: 7_776_000 }
   });
 
-  const identity = Identity.create({ name: "token-identity", orgId: ORG_ID });
+  const identity = Identity.create({ name: "token-identity", orgId: ORG_ID, isDisabled });
   await admin.stores.identityStore.insert(identity);
   loginService.seedOrg({ id: ORG_ID, name: "org", slug: "org", rootOrgId: null, parentOrgId: null });
   if (attached) {
@@ -63,7 +66,7 @@ const build = async ({ attached = false }: { attached?: boolean } = {}) => {
     return token;
   };
 
-  return { service, admin, loginService, identity, seedToken };
+  return { service, admin, loginService, licenseService, identity, seedToken };
 };
 
 describe("TokenAuthService.attach", () => {
@@ -214,6 +217,39 @@ describe("TokenAuthService.createToken", () => {
     expect(loginService.recordedLogins).toEqual([
       { identityId: identity.id, authMethod: IdentityAuthMethod.TOKEN_AUTH }
     ]);
+  });
+
+  test("should refuse a token past the plan's per-identity limit and issue nothing", async () => {
+    // Setup
+    const { service, admin, licenseService, identity, seedToken } = await build({ attached: true });
+    licenseService.setPlan(ORG_ID, { platformTokenAuthTokensPerIdentityLimit: 1 });
+    await seedToken();
+
+    // Action
+    const result = service.createToken({ actor: buildActor(), identityId: identity.id, name: "deploy" });
+
+    // Assert
+    await expect(result).rejects.toThrow(
+      "Machine identity 'token-identity' already has the maximum of 1 tokens. Revoke tokens you no longer use before creating another."
+    );
+    expect(admin.accessTokenService.issued).toHaveLength(0);
+  });
+
+  test("should refuse a disabled identity with a 400 the admin can act on, and issue nothing", async () => {
+    // Setup
+    const { service, admin, loginService, identity } = await build({ attached: true, isDisabled: true });
+
+    // Action
+    const result = service.createToken({ actor: buildActor(), identityId: identity.id, name: "deploy" });
+
+    // Assert
+    await expect(result).rejects.toMatchObject({
+      name: "RuleViolationError",
+      message: "Machine identity 'token-identity' is disabled. Enable it before creating a token."
+    });
+    expect(admin.accessTokenService.issued).toHaveLength(0);
+    expect(admin.emitted).toHaveLength(0);
+    expect(loginService.recordedLogins).toHaveLength(0);
   });
 
   test("should refuse an identity without Token Auth and issue nothing", async () => {

@@ -21,6 +21,7 @@ export type TUpdateMcpGatewayDTO = TAgentVaultProxyScoped & {
   description?: string | null;
   publicUrl?: string;
   pollInterval?: number;
+  enabled?: boolean;
 };
 
 export type TMcpGatewayByIdDTO = TAgentVaultProxyScoped & { mcpGatewayId: string };

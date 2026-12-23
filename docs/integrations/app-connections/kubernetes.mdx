@@ -30,7 +30,7 @@ Infisical acts in the cluster as one service account. The guide for each [integr
   <Tab title="Gateway Service Account">
     Infisical uses the service account that the gateway's pod runs as. To find the service account's name, list the pods in the namespace where you installed the gateway:
 
-    ```bash
+    ```bash inline
     kubectl get pods -n <gateway-namespace> -o custom-columns=POD:.metadata.name,SERVICE_ACCOUNT:.spec.serviceAccountName
     ```
   </Tab>
@@ -39,7 +39,7 @@ Infisical acts in the cluster as one service account. The guide for each [integr
       <Step>
         Create a namespace and a service account for Infisical:
 
-        ```bash
+        ```bash inline
         kubectl create namespace infisical
         kubectl create serviceaccount infisical-connection -n infisical
         ```
@@ -58,14 +58,14 @@ Infisical acts in the cluster as one service account. The guide for each [integr
         type: kubernetes.io/service-account-token
         ```
 
-        ```bash
+        ```bash inline
         kubectl apply -f infisical-connection-token.yaml
         ```
       </Step>
       <Step>
         Copy the token, the cluster's CA certificate, and the address of the API server. You'll enter all three in the connection form.
 
-        ```bash
+        ```bash inline
         kubectl get secret infisical-connection-token -n infisical -o jsonpath='{.data.token}' | base64 --decode
         kubectl get secret infisical-connection-token -n infisical -o jsonpath='{.data.ca\.crt}' | base64 --decode
         kubectl config view --minify -o jsonpath='{.clusters[0].cluster.server}'
@@ -83,16 +83,13 @@ Next, create the app connection in Infisical.
   <Tab title="Infisical UI">
     <Steps>
       <Step>
-        <View title="Organization-level">
-          In the sidebar, select **Integrations**, then open the **App Connections** tab.
+        **Organization-level connection:** In the sidebar, select **Integrations**, then open the **App Connections** tab.
 
-          ![App Connections Tab](/images/app-connections/general/add-connection.png)
-        </View>
-        <View title="Certificate Manager">
-          In Certificate Manager, go to **Settings** > **App Connections**.
+        ![App Connections Tab](/images/app-connections/general/add-connection.png)
 
-          ![App Connections Tab](/images/app-connections/general/cert-manager-app-connections.png)
-        </View>
+        **Certificate Manager connection:** In Certificate Manager, go to **Settings** > **App Connections**.
+
+        ![App Connections Tab](/images/app-connections/general/cert-manager-app-connections.png)
       </Step>
       <Step>
         Select **Add Connection** and choose **Kubernetes**.
