@@ -72,7 +72,7 @@ export type TGatewayEeDeps = {
   licenseService: TLicenseService;
   eventEmitterService: TEventEmitterService;
   inAppNotificationService: TInAppNotificationService;
-  serverAdminService: TServerAdminService;
+  serverAdminService: Pick<TServerAdminService, "listServerAdminEmails">;
   membershipService: Pick<TMembershipService, "listUserRoleAssignmentsInOrgs">;
   userService: Pick<TUserService, "listUsersByIds">;
   resourceAuthMethodService: TResourceAuthMethodService;
