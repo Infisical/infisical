@@ -1150,14 +1150,13 @@ const OverviewPageContent = () => {
     ...new Set(
       adapter
         .useApprovalRequestDetailsList(
-          single
-            ? openRequests
-                .filter(
-                  (request) =>
-                    request.environment === activeEnvironment && request.secretPath === path
-                )
-                .map((request) => request.id)
-            : []
+          openRequests
+            .filter(
+              (request) =>
+                request.secretPath === path &&
+                visibleEnvironments.some((environment) => environment.value === request.environment)
+            )
+            .map((request) => request.id)
         )
         .flatMap(({ data }) =>
           (data?.commits ?? []).flatMap((commit) => [
@@ -1193,8 +1192,14 @@ const OverviewPageContent = () => {
   );
   const sortValue = (entries: Resource[]) => {
     if (sort.field === "name") return entries[0].name;
+    const { field } = sort;
+    if (!single && !sort.environment)
+      return entries.reduce((latest, entry) => {
+        const value = entry[field] ?? "";
+        return value > latest ? value : latest;
+      }, "");
     const environment = sort.environment ?? activeEnvironment;
-    return entries.find((entry) => entry.environment === environment)?.[sort.field] ?? "";
+    return entries.find((entry) => entry.environment === environment)?.[field] ?? "";
   };
   const importPosition = (entries: Resource[]) =>
     entries[0].kind === "import" ? (entries[0].position ?? Infinity) : 0;
@@ -2965,13 +2970,11 @@ const OverviewPageContent = () => {
             setPage(1);
           }}
         >
-          {sortOptions
-            .filter((option) => single || option.field === "name")
-            .map((option) => (
-              <DropdownMenuRadioItem key={option.value} value={option.value}>
-                {option.label}
-              </DropdownMenuRadioItem>
-            ))}
+          {sortOptions.map((option) => (
+            <DropdownMenuRadioItem key={option.value} value={option.value}>
+              {option.label}
+            </DropdownMenuRadioItem>
+          ))}
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -3298,16 +3301,16 @@ const OverviewPageContent = () => {
                                 </Button>
                               </ButtonGroup>
                             )}
+                            <SecretSyncStatusBadge
+                              syncs={syncs}
+                              project={project}
+                              environments={visibleEnvironments.map(
+                                (environment) => environment.value
+                              )}
+                              path={path}
+                            />
                             {single && (
                               <>
-                                <SecretSyncStatusBadge
-                                  syncs={syncs}
-                                  project={project}
-                                  environments={visibleEnvironments.map(
-                                    (environment) => environment.value
-                                  )}
-                                  path={path}
-                                />
                                 {!mobile &&
                                   windowRows.some(([, entries]) =>
                                     ["secret", "import"].includes(entries[0].kind)
@@ -3315,7 +3318,7 @@ const OverviewPageContent = () => {
                                     <Button
                                       variant="ghost"
                                       size="xs"
-                                      icon="eye"
+                                      aria-pressed={revealAll}
                                       onClick={() => {
                                         overviewAnalytics.interaction({
                                           action: revealAll ? "hide" : "reveal",
@@ -3325,7 +3328,10 @@ const OverviewPageContent = () => {
                                         setRevealAll(!revealAll);
                                       }}
                                     >
-                                      {revealAll ? "Hide values" : "Reveal all"}
+                                      <Icon icon={revealAll ? EyeOffIcon : EyeIcon} />
+                                      <span className={styles.bandLabel}>
+                                        {revealAll ? "Hide values" : "Show values"}
+                                      </span>
                                     </Button>
                                   )}
                               </>
