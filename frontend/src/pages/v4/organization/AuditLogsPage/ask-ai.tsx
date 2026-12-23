@@ -89,15 +89,12 @@ export const AuditLogSearch = ({
   const { data: config } = useV4Adapter("orgSettings").useAiConfig();
   const generate = useV4Adapter("auditLogs").useGenerateFilter();
   const [pending, setPending] = useState(false);
-  // Each handled entry clears the field, even when it leaves the filters as they were
+  // Each handled entry remounts the field, which clears and unfocuses it, even when the filters stay as they were
   const [round, setRound] = useState(0);
   // An answer to a question that was replaced or cancelled while it ran is dropped
   const asked = useRef<string | null>(null);
   const canAsk = Boolean(ai) && config !== null;
   const input = useRef<HTMLTextAreaElement>(null);
-  const refocus = useRef(false);
-  // The field keeps focus after a search applies, and its suggestions would cover the new filters and rows until it's used again
-  const [resting, setResting] = useState(false);
   useSlashShortcut(input, { enabled: slashShortcut, onTrigger: () => input.current?.focus() });
 
   const cancel = () => {
@@ -106,19 +103,12 @@ export const AuditLogSearch = ({
   };
 
   const clear = () => {
-    refocus.current = document.activeElement === input.current;
-    setResting(true);
     // The field remounts without reporting that its search ended, which would leave the Actor list narrowed
     fields.forEach((field) => {
       if ("onSearch" in field) field.onSearch?.("");
     });
     setRound((current) => current + 1);
   };
-
-  useEffect(() => {
-    if (refocus.current) input.current?.focus();
-    refocus.current = false;
-  }, [round]);
 
   // A change to the search while the AI answers cancels the question, so its answer can't replace the newer search
   useEffect(() => {
@@ -170,18 +160,15 @@ export const AuditLogSearch = ({
     <div
       role="presentation"
       onChange={() => pending && cancel()}
-      onBlur={() => setResting(false)}
-      onPointerDown={() => setResting(false)}
       onKeyDownCapture={(event) => {
-        if (event.key !== "Escape") setResting(false);
-        else if (pending) cancel();
+        if (event.key === "Escape" && pending) cancel();
       }}
     >
       <QueryInput
         key={round}
         ref={input}
         label={canAsk ? "Search audit logs or ask AI" : "Search audit logs"}
-        fields={resting ? [] : fields}
+        fields={fields}
         value={[]}
         onChange={addFilters}
         warnings={warnings}
