@@ -2075,11 +2075,13 @@ function SingleSecretRowView({
           </span>
           <Annotations secret={first} onOpen={setOverlay} />
           <RowStateBadges rowKey={rowKey} resource={first} ctx={ctx} />
-          <CopyCellButton
-            label={`Copy the name ${name}`}
-            tooltip="Copy name"
-            onCopy={() => trackedCopy(first, "name", "cell-icon", name)}
-          />
+          {pendingType !== "create" && (
+            <CopyCellButton
+              label={`Copy the name ${name}`}
+              tooltip="Copy name"
+              onCopy={() => trackedCopy(first, "name", "cell-icon", name)}
+            />
+          )}
         </EditableCell>
         <EditableCell
           className={styles.valueCell}
@@ -2096,7 +2098,7 @@ function SingleSecretRowView({
           }}
         >
           <SecretValue secret={first} visible={revealAll} />
-          {copyableValue(first) && (
+          {pendingType !== "create" && copyableValue(first) && (
             <CopyCellButton
               label={`Copy the value of ${name}`}
               tooltip="Copy value"
