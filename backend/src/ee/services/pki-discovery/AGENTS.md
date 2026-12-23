@@ -64,8 +64,10 @@ Invariants for `pki-discovery-*` and `pki-installation-*` that the code doesn't 
   completed scan, whatever it missed.
 - Everything a create, update or delete response needs is loaded before the write (`$loadJobContext`), and
   `$toJobResponse` is synchronous, so a saved request is never reported as failed.
-- `GET /scan-state` writes no audit event, because pages poll it. Never poll an audited discovery route: refetch it when
-  scan-state changes.
+- `GET /scan-state` and an installation's `GET /:installationId/rescan-state` write no audit event, because pages poll them.
+  Never poll an audited discovery or installation route: refetch it when the state route changes.
+- scan-state's `lastFinishedScan` is a digest of every scanned job's row, so each recorded outcome has to move its job's
+  `updatedAt`. `recordScanOutcome` does that even when a newer run owns the job and the outcome isn't shown on it.
 - A job's scan state belongs to the run named in `lastScanJobId`, because a scan taken for lost can still be alive beside
   the run that replaced it. Write a scan's outcome to the job only through `recordScanOutcome`, never `updateById`: the
   older run then ends only its own history row.
