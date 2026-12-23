@@ -428,6 +428,7 @@ function InlineEditor({
       className={styles.inlineEdit}
       data-invalid={error ? "" : undefined}
       data-stacked={compact || undefined}
+      data-dirty={dirty || undefined}
     >
       <ReferenceEditor
         ref={field}
