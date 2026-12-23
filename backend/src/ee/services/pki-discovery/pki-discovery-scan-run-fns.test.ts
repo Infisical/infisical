@@ -777,6 +777,31 @@ describe("the job's scan state belongs to the run named in lastScanJobId", () =>
       expect(await getJob(w)).toMatchObject({ scanInFlight: true, lastScanStatus: Pending });
     });
 
+    test("the daily pass scans the job, and a run that dies before it starts still fails the job", async () => {
+      const w = await abandoned();
+      minutesPass(2);
+
+      const scheduled = await w.schedule();
+      expect(scheduled).toMatchObject({ name: QueueJobs.PkiDiscoveryRunScan });
+      expect(await getJob(w)).toMatchObject({ scanInFlight: true });
+
+      await w.die(scheduled);
+      const job = await w.job();
+      expect(job?.lastScanStatus).toBe(Failed);
+      expect(job?.lastScanMessage).toEqual(expect.any(String));
+    });
+
+    test("the daily pass leaves the job alone while its claim's scan is queued or the queue can't be read", async () => {
+      const w = await queued(PkiDiscoveryType.LinuxServer);
+      const own = await w.click();
+      minutesPass(120);
+      expect(await w.schedule()).toBe(own);
+
+      w.queueJobs.clear();
+      w.queueUnreadable.current = true;
+      expect(await w.schedule()).toBe(own);
+    });
+
     test("two takeovers at once start one scan", async () => {
       const w = await abandoned();
       minutesPass(2);

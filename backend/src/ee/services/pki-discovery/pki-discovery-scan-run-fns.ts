@@ -8,7 +8,7 @@ import { retryWithBackoff } from "@app/lib/retry";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
-import { TPkiDiscoveryConfigDALFactory } from "./pki-discovery-config-dal";
+import { TAbandonedClaim, TPkiDiscoveryConfigDALFactory } from "./pki-discovery-config-dal";
 import { TPkiDiscoveryScanHistoryDALFactory } from "./pki-discovery-scan-history-dal";
 import { PkiDiscoveryScanStatus, PkiDiscoveryType } from "./pki-discovery-types";
 
@@ -120,6 +120,43 @@ export const scanQueuedAt = ({ lastScanQueuedAt, updatedAt }: Omit<TScanState, "
 
 export const isScanInFlight = (job: TScanState) =>
   IN_FLIGHT_SCAN_STATUSES.includes(job.lastScanStatus ?? "") && scanQueuedAt(job) > lostScanCutoff();
+
+// Longer than any claim takes to reach the queue.
+const CLAIM_QUEUEING_MS = 60 * 1000;
+
+type THasQueuedScan = (discoveryId: string, claimedAt: Date) => Promise<boolean>;
+
+// Whether no queue job is left to run a job's Pending claim: a process died between the claim and the queue add, or a run
+// couldn't record its failure. Any doubt answers no. The claim's age is counted from updatedAt too, because the previous
+// release claims without writing lastScanQueuedAt; a claim that never had one isn't told apart, so it is never abandoned.
+const findAbandonedClaim = async (
+  job: TScanState & { id: string },
+  hasQueuedScan: THasQueuedScan
+): Promise<TAbandonedClaim | null> => {
+  const claimedAt = job.lastScanQueuedAt;
+  if (job.lastScanStatus !== PkiDiscoveryScanStatus.Pending || !claimedAt) return null;
+  const unchangedSince = new Date(Date.now() - CLAIM_QUEUEING_MS);
+  if (claimedAt > unchangedSince || job.updatedAt > unchangedSince) return null;
+  try {
+    return (await hasQueuedScan(job.id, claimedAt)) ? null : { discoveryId: job.id, claimedAt, unchangedSince };
+  } catch (error) {
+    logger.error(error, `Failed to look up a queued PKI discovery scan [discoveryId=${job.id}]`);
+    return null;
+  }
+};
+
+// The one answer to which scans are in flight, for scan-state, the job responses, Run scan and the daily pass. Takes the
+// jobs isScanInFlight picked. The queue is read only for a claim old enough to be abandoned, so polling stays cheap.
+export const splitAbandonedClaims = async <T extends TScanState & { id: string }>(
+  scans: T[],
+  hasQueuedScan: THasQueuedScan
+) => {
+  const claims = await Promise.all(scans.map((scan) => findAbandonedClaim(scan, hasQueuedScan)));
+  return {
+    inFlight: scans.filter((_scan, index) => !claims[index]),
+    abandonedClaims: claims.filter((claim) => claim !== null)
+  };
+};
 
 // Differs after any scan of these jobs records an outcome, because each one writes to its job. Covers every job rather than
 // the newest updatedAt: Postgres stamps that when a transaction starts, so an outcome can commit after a newer-looking one.

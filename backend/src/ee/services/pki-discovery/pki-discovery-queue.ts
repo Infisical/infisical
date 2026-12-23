@@ -27,7 +27,7 @@ import { rescanInstallation } from "./pki-discovery-rescan-fns";
 import { TRevocationAnnouncementDeps } from "./pki-discovery-revocation-fns";
 import { executeScan } from "./pki-discovery-scan-fns";
 import { TPkiDiscoveryScanHistoryDALFactory } from "./pki-discovery-scan-history-dal";
-import { failScanRun, isScanInFlight } from "./pki-discovery-scan-run-fns";
+import { failScanRun, isScanInFlight, splitAbandonedClaims } from "./pki-discovery-scan-run-fns";
 import { PkiDiscoveryType } from "./pki-discovery-types";
 
 type TPkiDiscoveryQueueFactoryDep = {
@@ -164,6 +164,14 @@ export const pkiDiscoveryQueueFactory = ({
     pkiAlertV2Queue
   };
 
+  // Whether any queue job could still run the job's claim. The exact ID answers for almost every claim; only a claim without
+  // that job reads the queue's IDs, to find one the previous release added. Throws when the queue can't be read.
+  const hasQueuedScan = async (discoveryId: string, claimedAt: Date) => {
+    if (await queueService.getJob(QueueName.PkiDiscoveryScan, claimedScanJobId(discoveryId, claimedAt))) return true;
+    const jobIds = await queueService.getUnfinishedJobIds(QueueName.PkiDiscoveryScan);
+    return jobIds.some((jobId) => jobId.startsWith(scanJobIdPrefix(discoveryId)));
+  };
+
   const startPkiDiscoveryScanQueue = () => {
     queueService.start(
       QueueName.PkiDiscoveryScan,
@@ -178,12 +186,20 @@ export const pkiDiscoveryQueueFactory = ({
           } else if (job.name === QueueJobs.PkiDiscoveryScheduledScan) {
             const dueConfigs = await pkiDiscoveryConfigDAL.findDueForScan(pkiDiscoveryConfigDAL.primaryNode());
 
-            for (const config of dueConfigs.filter((dueConfig) => !isScanInFlight(dueConfig))) {
+            const { inFlight, abandonedClaims } = await splitAbandonedClaims(
+              dueConfigs.filter(isScanInFlight),
+              hasQueuedScan
+            );
+            const inFlightIds = new Set(inFlight.map(({ id }) => id));
+            const claimTimes = new Map(abandonedClaims.map(({ discoveryId, claimedAt }) => [discoveryId, claimedAt]));
+
+            for (const config of dueConfigs.filter(({ id }) => !inFlightIds.has(id))) {
               // eslint-disable-next-line no-await-in-loop
               await queueService.queue(
                 QueueName.PkiDiscoveryScan,
                 QueueJobs.PkiDiscoveryRunScan,
-                { discoveryId: config.id, claimedAt: null },
+                // The run takes over an abandoned claim, so it can fail the job if it dies before it starts.
+                { discoveryId: config.id, claimedAt: claimTimes.get(config.id)?.toISOString() ?? null },
                 { jobId: scanJobIdPrefix(config.id) }
               );
             }
@@ -247,14 +263,6 @@ export const pkiDiscoveryQueueFactory = ({
         removeOnFail: true
       }
     );
-  };
-
-  // Whether any queue job could still run the job's claim. The exact ID answers for almost every claim; only a claim without
-  // that job reads the queue's IDs, to find one the previous release added. Throws when the queue can't be read.
-  const hasQueuedScan = async (discoveryId: string, claimedAt: Date) => {
-    if (await queueService.getJob(QueueName.PkiDiscoveryScan, claimedScanJobId(discoveryId, claimedAt))) return true;
-    const jobIds = await queueService.getUnfinishedJobIds(QueueName.PkiDiscoveryScan);
-    return jobIds.some((jobId) => jobId.startsWith(scanJobIdPrefix(discoveryId)));
   };
 
   // Whether any rescan of the installation is waiting or running. A rescan leaves the queue only after its handler ends, so

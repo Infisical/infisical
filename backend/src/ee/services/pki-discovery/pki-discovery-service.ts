@@ -48,6 +48,7 @@ import {
   manualScanWait,
   settleJobScan,
   settleScanRun,
+  splitAbandonedClaims,
   TScanState
 } from "./pki-discovery-scan-run-fns";
 import {
@@ -97,7 +98,6 @@ const rulesForRefusedObject = (denial: TPermissionDenial): TPermissionDenial => 
 };
 
 // A claim is saved just before its queue job is added, so a missing queue job says nothing about a younger claim.
-const CLAIM_QUEUEING_MS = 60 * 1000;
 const RELEASE_CLAIM_RETRIES = 3;
 const RELEASE_CLAIM_RETRY_BASE_MS = 250;
 const CONNECTION_VALIDATION_CONCURRENCY = 5;
@@ -171,35 +171,10 @@ export const pkiDiscoveryServiceFactory = ({
   queuePkiDiscoveryScan,
   hasQueuedScan
 }: TPkiDiscoveryServiceFactoryDep) => {
-  // Whether no queue job is left to run a job's Pending claim: a process died between the claim and the queue add, or a run
-  // couldn't record its failure. Any doubt answers no. The claim's age is counted from updatedAt too, because the previous
-  // release claims without writing lastScanQueuedAt; a claim that never had one isn't told apart, so it is never abandoned.
-  const $findAbandonedClaim = async (job: TScanState & { id: string }): Promise<TAbandonedClaim | null> => {
-    const claimedAt = job.lastScanQueuedAt;
-    if (job.lastScanStatus !== PkiDiscoveryScanStatus.Pending || !claimedAt) return null;
-    const unchangedSince = new Date(Date.now() - CLAIM_QUEUEING_MS);
-    if (claimedAt > unchangedSince || job.updatedAt > unchangedSince) return null;
-    try {
-      return (await hasQueuedScan(job.id, claimedAt)) ? null : { discoveryId: job.id, claimedAt, unchangedSince };
-    } catch (error) {
-      logger.error(error, `Failed to look up a queued PKI discovery scan [discoveryId=${job.id}]`);
-      return null;
-    }
-  };
-
-  // The one answer to which scans of a project are in flight, for scan-state, the job responses and Run scan. The queue is
-  // read only for a claim old enough to be abandoned, so polling stays cheap.
-  const $splitAbandonedClaims = async <T extends TScanState & { id: string }>(scans: T[]) => {
-    const claims = await Promise.all(scans.map($findAbandonedClaim));
-    return {
-      inFlight: scans.filter((_scan, index) => !claims[index]),
-      abandonedClaims: claims.filter((claim) => claim !== null)
-    };
-  };
-
   const $findScansInFlight = async (projectId: string) =>
-    $splitAbandonedClaims(
-      await pkiDiscoveryConfigDAL.findInFlightScans(projectId, pkiDiscoveryConfigDAL.primaryNode())
+    splitAbandonedClaims(
+      await pkiDiscoveryConfigDAL.findInFlightScans(projectId, pkiDiscoveryConfigDAL.primaryNode()),
+      hasQueuedScan
     );
 
   // Everything a job response needs besides the row. A write loads it before it saves, so a read that fails refuses the
@@ -817,7 +792,7 @@ export const pkiDiscoveryServiceFactory = ({
     });
 
     const scans = await pkiDiscoveryConfigDAL.findScanStates(projectId, pkiDiscoveryConfigDAL.primaryNode());
-    const { inFlight } = await $splitAbandonedClaims(scans.filter(isScanInFlight));
+    const { inFlight } = await splitAbandonedClaims(scans.filter(isScanInFlight), hasQueuedScan);
     const running = inFlight.filter(({ lastScanStatus }) => lastScanStatus === PkiDiscoveryScanStatus.Running);
     return {
       inFlightDiscoveryIds: inFlight.map(({ id }) => id),

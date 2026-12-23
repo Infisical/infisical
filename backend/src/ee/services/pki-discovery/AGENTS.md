@@ -39,7 +39,7 @@ Invariants for `pki-discovery-*` and `pki-installation-*` that the code doesn't 
   problems happen per place (ACM's regions) returns them as `placedIssues`, which `buildHostScanMessage` merges into
   one line per reason across places and connections; `issues` lines are shown as they are.
 - A worker that dies leaves its job Pending or Running, so never decide on `lastScanStatus` alone. A scan is in flight only
-  while it was also queued under 20 hours ago: use `isScanInFlight` for a row in hand, and `IN_FLIGHT_SCAN_STATUSES`,
+  while it was also queued under 20 hours ago: use `isScanInFlight` with `splitAbandonedClaims` for a row in hand, and `IN_FLIGHT_SCAN_STATUSES`,
   `SCAN_QUEUED_AT` and `lostScanCutoff` in SQL. Only a claim, its release and `startScanRun` write `lastScanQueuedAt`.
   Never time a scan by `updatedAt`: every write moves it, even a gateway's deletion clearing `gatewayId`.
 - An ACM scan starts no new reads after 16 hours (`ACM_READ_TIME_LIMIT_MS`), which leaves it time to write before the
@@ -52,8 +52,8 @@ Invariants for `pki-discovery-*` and `pki-installation-*` that the code doesn't 
   that can throw inside its `try`, and let an executor throw a `BadRequestError` a user can read rather than record a
   failure itself. It makes the run's ID before the run starts, so `failScanRun` finds a run whose start committed but whose
   reply was lost.
-- `$findScansInFlight` is the one answer to which scans of a project are in flight, for scan-state, the job responses and
-  Run scan. It leaves out an abandoned claim: a Pending job nothing has written to for a minute, with no queue job left to
+- `splitAbandonedClaims` is the one answer to which scans are in flight, for scan-state, the job responses, Run scan and
+  the daily pass. Never decide on `isScanInFlight` alone, or a job shown as failed isn't scanned. It leaves out an abandoned claim: a Pending job nothing has written to for a minute, with no queue job left to
   run it. `claimScanSlot` takes those as proof and checks them again under its lock. Any doubt (the queue can't be read, or
   the claim never had a time) counts as in flight.
 - `hasQueuedScan` finds a scan's queue job by its ID, so every such ID must keep starting with `scanJobIdPrefix`. The
@@ -83,7 +83,7 @@ Invariants for `pki-discovery-*` and `pki-installation-*` that the code doesn't 
   older run then ends only its own history row.
 - A claim is known by the `lastScanQueuedAt` that `claimScanSlot` returns. It travels in the queued job as `claimedAt` and
   back to `releaseScanClaim`, so a run or release touches only its own Pending job. A scheduled run holds no claim and
-  sends `null`; leaving `claimedAt` out means an earlier release queued the job, which may fail any claim.
+  sends `null`, unless it takes over an abandoned one; leaving `claimedAt` out means an earlier release queued the job, which may fail any claim.
 - Host scans take a per-connection slot (`connectionAccessService.tryClaimJobSlot`), shared with PKI syncs.
 - Nothing raw reaches users: gateway, transport and file errors map to product messages; raw text is logged.
 - Installation identity is `hostIdentifier` (connection host, plus `:port` unless it is the protocol default: 22 for SSH, 5985 or 5986 for WinRM over HTTP or HTTPS) + real path + gateway or
