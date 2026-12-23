@@ -176,6 +176,9 @@ import { pamSessionChunkServiceFactory } from "@app/ee/services/pam-session-reco
 import { pamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
 import { pamSessionExpirationServiceFactory } from "@app/ee/services/pam-session/pam-session-expiration-queue";
 import { pamSessionServiceFactory } from "@app/ee/services/pam-session/pam-session-service";
+import { pamAccessRequestSlackMessageDALFactory } from "@app/ee/services/pam-slack-request/pam-access-request-slack-message-dal";
+import { pamSlackRequestCardConsumerFactory } from "@app/ee/services/pam-slack-request/pam-slack-request-card-consumer";
+import { pamSlackRequestServiceFactory } from "@app/ee/services/pam-slack-request/pam-slack-request-service";
 import { pamWebAccessServiceFactory } from "@app/ee/services/pam-web-access/pam-web-access-service";
 import { pamAuditLogScopeResolverFactory } from "@app/ee/services/pam/pam-audit-log-fns";
 import { pitServiceFactory } from "@app/ee/services/pit/pit-service";
@@ -430,6 +433,8 @@ import { pkiResourceAccessServiceFactory } from "@app/services/pki-resource-acce
 import { pkiSubscriberDALFactory } from "@app/services/pki-subscriber/pki-subscriber-dal";
 import { pkiSubscriberQueueServiceFactory } from "@app/services/pki-subscriber/pki-subscriber-queue";
 import { pkiSubscriberServiceFactory } from "@app/services/pki-subscriber/pki-subscriber-service";
+import { certManagerPkiSyncAlertDALFactory } from "@app/services/pki-sync/cert-manager-pki-sync-alert-dal";
+import { certManagerPkiSyncAlertProviderFactory } from "@app/services/pki-sync/cert-manager-pki-sync-alert-provider";
 import { pkiSyncCleanupQueueServiceFactory } from "@app/services/pki-sync/pki-sync-cleanup-queue";
 import { pkiSyncDALFactory } from "@app/services/pki-sync/pki-sync-dal";
 import { pkiSyncHealthCheckQueueFactory } from "@app/services/pki-sync/pki-sync-health-check-queue";
@@ -905,12 +910,24 @@ export const registerRoutes = async (
   };
   alerting.registerProvider(secretAccessPolicyAlertProviderFactory(secretApprovalPolicyAlertDeps));
   alerting.registerProvider(secretChangePolicyAlertProviderFactory(secretApprovalPolicyAlertDeps));
+  const certManagerPkiSyncAlertDAL = certManagerPkiSyncAlertDALFactory(db);
   alerting.registerProvider(
     certManagerApplicationAlertProviderFactory({
       applicationPermissionService,
       certManagerCertificateAlertDAL,
+      certManagerPkiSyncAlertDAL,
       licenseService,
       alertDispatchService: alerting.alertDispatchService,
+      recordDeliveryFailure: recordAlertDeliveryFailure
+    })
+  );
+  alerting.registerProvider(
+    certManagerPkiSyncAlertProviderFactory({
+      certManagerPkiSyncAlertDAL,
+      certManagerCertificateAlertDAL,
+      projectPermissionService,
+      licenseService,
+      certManagerProjectResolver,
       recordDeliveryFailure: recordAlertDeliveryFailure
     })
   );
@@ -3109,6 +3126,8 @@ export const registerRoutes = async (
     pkiSyncDAL,
     auditLogService,
     inAppNotificationService,
+    alertLifecycleService,
+    eventEmitter,
     pkiApplicationDAL,
     projectDAL,
     certificateDAL,
@@ -3164,6 +3183,7 @@ export const registerRoutes = async (
     certificateSyncDAL,
     auditLogService,
     inAppNotificationService,
+    eventEmitter,
     pkiApplicationDAL,
     gatewayConnectionService,
     gatewayReadService,
@@ -3791,6 +3811,30 @@ export const registerRoutes = async (
     gatewayAttachService
   });
 
+  const pamSlackRequestService = pamSlackRequestServiceFactory({
+    pamAccessRequestSlackMessageDAL: pamAccessRequestSlackMessageDALFactory(db),
+    approvalRequestDAL,
+    approvalRequestGrantsDAL,
+    instanceConfigService,
+    workflowIntegrationService: domains.workflowIntegrations.workflowIntegrationService,
+    chatDeliveryService: domains.workflowIntegrations.chatDeliveryService,
+    userDAL,
+    orgDAL,
+    blocklistService: domains.blocklist.blocklistService,
+    actorContextService,
+    pamProjectResolver,
+    pamAccountService,
+    pamAccountDAL,
+    pamAccessRequestService,
+    approvalPolicyService,
+    auditLogService,
+    telemetryService,
+    siteUrl: appCfg.SITE_URL
+  });
+  domains.workflowIntegrations.slackInteractionService.registerHandler(pamSlackRequestService.interactionHandler);
+  domains.workflowIntegrations.slackInteractionService.registerCommand(pamSlackRequestService.commandHandler);
+  domains.events.registerConsumer(pamSlackRequestCardConsumerFactory({ pamSlackRequestService }));
+
   const pamDiscoverySourceRunDAL = pamDiscoverySourceRunDALFactory(db);
   const pamDiscoveredAccountDAL = pamDiscoveredAccountDALFactory(db);
   const pamAccountDependencyDAL = pamAccountDependencyDALFactory(db);
@@ -4230,7 +4274,8 @@ export const registerRoutes = async (
     certificateSecretDAL,
     kmsKeyService,
     pkiApplicationProfileDAL,
-    pkiApplicationDAL
+    pkiApplicationDAL,
+    alertLifecycleService
   });
 
   const pkiDiscoveryQueue = pkiDiscoveryQueueFactory({

@@ -199,7 +199,7 @@ Project data keys can optionally be managed by an external KMS instead of the In
 <Tip>
 When a project is configured to use an [External KMS](/documentation/platform/kms-configuration/overview), the encryption flow differs slightly:
 
-Instead of the Internal KMS Root Key decrypting the project data key, the encrypted data key is sent to the external KMS provider (e.g., AWS KMS, GCP KMS) for decryption. The external KMS performs the key unwrapping operation and returns the plaintext data key, which is then used for the AES-256-GCM encryption/decryption of the actual data. This approach ensures that the project's root of trust lies with the external KMS, giving organizations full control over key access policies and audit logging at the KMS level.
+Instead of the Internal KMS Root Key decrypting the project data key, the encrypted data key is sent to the external KMS provider (e.g., AWS KMS, GCP KMS, Azure Key Vault) for decryption. The external KMS performs the key unwrapping operation and returns the plaintext data key, which is then used for the AES-256-GCM encryption/decryption of the actual data. This approach ensures that the project's root of trust lies with the external KMS, giving organizations full control over key access policies and audit logging at the KMS level.
 </Tip>
 
 ### Key generation
@@ -214,6 +214,7 @@ Supported external KMS providers include:
 - [AWS KMS](/documentation/platform/kms-configuration/aws-kms)
 - [AWS CloudHSM](/documentation/platform/kms-configuration/aws-hsm)
 - [GCP KMS](/documentation/platform/kms-configuration/gcp-kms)
+- [Azure Key Vault](/documentation/platform/kms-configuration/azure-key-vault)
 
 For detailed configuration instructions, see the [KMS Configuration documentation](/documentation/platform/kms-configuration/overview).
 

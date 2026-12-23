@@ -59,7 +59,7 @@ export const useConnectService = (projectId: string) => {
   return { connect, signIn, settingUp, setSettingUp };
 };
 
-const ConnectionCell = ({
+export const ConnectionCell = ({
   service,
   canManage,
   signIn,

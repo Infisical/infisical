@@ -17,8 +17,10 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/Infisical/infisical/tests/infra/fakenet"
+	"github.com/google/uuid"
 )
 
 var Service = service{host: "login.microsoftonline.com"}
@@ -115,10 +117,7 @@ func (t *Tenant) token(w http.ResponseWriter, r *http.Request) {
 		want, registered := t.Secrets[r.PostForm.Get("client_id")]
 		if registered && want != secret {
 			t.mu.Unlock()
-			writeJSON(w, http.StatusUnauthorized, map[string]string{
-				"error":             "invalid_client",
-				"error_description": "AADSTS7000215: Invalid client secret provided. Ensure the secret being sent in the request is the client secret value, not the client secret ID.",
-			})
+			writeJSON(w, http.StatusUnauthorized, invalidClientSecret())
 			return
 		}
 		t.SecretGrants = append(t.SecretGrants, SecretGrant{ClientID: r.PostForm.Get("client_id"), Scope: r.PostForm.Get("scope")})
@@ -136,6 +135,23 @@ func (t *Tenant) token(w http.ResponseWriter, r *http.Request) {
 	})
 	t.mu.Unlock()
 	writeJSON(w, http.StatusOK, map[string]any{"token_type": "Bearer", "expires_in": 3599, "access_token": "azure-" + r.PostForm.Get("client_id")})
+}
+
+// invalidClientSecret is Entra's AADSTS7000215 body: the reason, then the trace lines it
+// appends to every error_description, and the same ids as fields.
+func invalidClientSecret() map[string]any {
+	traceID, correlationID := uuid.NewString(), uuid.NewString()
+	timestamp := time.Now().UTC().Format("2006-01-02 15:04:05Z")
+	return map[string]any{
+		"error": "invalid_client",
+		"error_description": "AADSTS7000215: Invalid client secret provided. Ensure the secret being sent in the request is the client secret value, not the client secret ID." +
+			"\r\nTrace ID: " + traceID + "\r\nCorrelation ID: " + correlationID + "\r\nTimestamp: " + timestamp,
+		"error_codes":    []int{7000215},
+		"timestamp":      timestamp,
+		"trace_id":       traceID,
+		"correlation_id": correlationID,
+		"error_uri":      "https://login.microsoftonline.com/error?code=7000215",
+	}
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {

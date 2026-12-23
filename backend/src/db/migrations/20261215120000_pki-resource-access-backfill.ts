@@ -11,210 +11,98 @@ import {
 } from "../schemas";
 
 const BATCH_SIZE = 500;
+const STATEMENT_TIMEOUT_MS = 30 * 60 * 1000;
 
+// One statement for every project: nearly every org has a Certificate Manager project with preset policies, so
+// querying per project holds the startup migration lock for longer than the other pods wait for it.
 export async function up(knex: Knex): Promise<void> {
-  const certManagerProjects = (await knex(TableName.Project)
-    .where({ type: ProjectType.CertificateManager })
-    .select("id", "orgId")) as { id: string; orgId: string }[];
+  await knex.raw(`SET LOCAL statement_timeout = ${STATEMENT_TIMEOUT_MS}`);
 
-  if (!certManagerProjects.length) return;
-
-  for (const project of certManagerProjects) {
-    // Active Product Admins (users, machine identities, and groups) with a permanent built-in admin role.
-    // eslint-disable-next-line no-await-in-loop
-    const productAdmins = (await knex(TableName.Membership)
-      .join(TableName.MembershipRole, `${TableName.Membership}.id`, `${TableName.MembershipRole}.membershipId`)
-      .where(`${TableName.Membership}.scope`, AccessScope.Project)
-      .where(`${TableName.Membership}.scopeProjectId`, project.id)
-      .where(`${TableName.Membership}.isActive`, true)
-      .where(`${TableName.MembershipRole}.role`, ProjectMembershipRole.Admin)
-      .whereNull(`${TableName.MembershipRole}.customRoleId`)
-      .where(`${TableName.MembershipRole}.isTemporary`, false)
-      .select(
-        `${TableName.Membership}.actorUserId`,
-        `${TableName.Membership}.actorIdentityId`,
-        `${TableName.Membership}.actorGroupId`
-      )) as {
-      actorUserId: string | null;
-      actorIdentityId: string | null;
-      actorGroupId: string | null;
-    }[];
-
-    if (!productAdmins.length) continue;
-
-    const userIds = [...new Set(productAdmins.map((a) => a.actorUserId).filter(Boolean))] as string[];
-    const identityIds = [...new Set(productAdmins.map((a) => a.actorIdentityId).filter(Boolean))] as string[];
-    const groupIds = [...new Set(productAdmins.map((a) => a.actorGroupId).filter(Boolean))] as string[];
-
-    // Check effective org-level active status so org-deactivated users/identities/groups do not receive permanent grants.
-    const [directUserOrgRows, directIdentityOrgRows, directGroupOrgRows, groupUserOrgRows, groupIdentityOrgRows] =
-      // eslint-disable-next-line no-await-in-loop
-      await Promise.all([
-        userIds.length
-          ? (knex(TableName.Membership)
-              .where({ scope: AccessScope.Organization, scopeOrgId: project.orgId })
-              .whereIn("actorUserId", userIds)
-              .select("actorUserId", "isActive") as Promise<{ actorUserId: string; isActive: boolean }[]>)
-          : Promise.resolve([]),
-        identityIds.length
-          ? (knex(TableName.Membership)
-              .where({ scope: AccessScope.Organization, scopeOrgId: project.orgId })
-              .whereIn("actorIdentityId", identityIds)
-              .select("actorIdentityId", "isActive") as Promise<{ actorIdentityId: string; isActive: boolean }[]>)
-          : Promise.resolve([]),
-        groupIds.length
-          ? (knex(TableName.Membership)
-              .where({ scope: AccessScope.Organization, scopeOrgId: project.orgId })
-              .whereIn("actorGroupId", groupIds)
-              .select("actorGroupId", "isActive") as Promise<{ actorGroupId: string; isActive: boolean }[]>)
-          : Promise.resolve([]),
-        userIds.length
-          ? (knex(TableName.Membership)
-              .join(
-                TableName.UserGroupMembership,
-                `${TableName.UserGroupMembership}.groupId`,
-                `${TableName.Membership}.actorGroupId`
-              )
-              .where(`${TableName.Membership}.scope`, AccessScope.Organization)
-              .where(`${TableName.Membership}.scopeOrgId`, project.orgId)
-              .where(`${TableName.Membership}.isActive`, true)
-              .whereIn(`${TableName.UserGroupMembership}.userId`, userIds)
-              .distinct(`${TableName.UserGroupMembership}.userId as userId`) as Promise<{ userId: string }[]>)
-          : Promise.resolve([]),
-        identityIds.length
-          ? (knex(TableName.Membership)
-              .join(
-                TableName.IdentityGroupMembership,
-                `${TableName.IdentityGroupMembership}.groupId`,
-                `${TableName.Membership}.actorGroupId`
-              )
-              .where(`${TableName.Membership}.scope`, AccessScope.Organization)
-              .where(`${TableName.Membership}.scopeOrgId`, project.orgId)
-              .where(`${TableName.Membership}.isActive`, true)
-              .whereIn(`${TableName.IdentityGroupMembership}.identityId`, identityIds)
-              .distinct(`${TableName.IdentityGroupMembership}.identityId as identityId`) as Promise<
-              { identityId: string }[]
-            >)
-          : Promise.resolve([])
-      ]);
-
-    const directUserActive = new Map(directUserOrgRows.map((r) => [r.actorUserId, r.isActive]));
-    const directIdentityActive = new Map(directIdentityOrgRows.map((r) => [r.actorIdentityId, r.isActive]));
-    const directGroupActive = new Map(directGroupOrgRows.map((r) => [r.actorGroupId, r.isActive]));
-    const activeGroupUsers = new Set(groupUserOrgRows.map((r) => r.userId));
-    const activeGroupIdentities = new Set(groupIdentityOrgRows.map((r) => r.identityId));
-
-    const admins: { actorUserId: string | null; actorIdentityId: string | null; actorGroupId: string | null }[] = [];
-    const seenAdminKeys = new Set<string>();
-    for (const admin of productAdmins) {
-      if (!admin.actorUserId && !admin.actorIdentityId && !admin.actorGroupId) continue;
-      if (admin.actorUserId) {
-        const own = directUserActive.get(admin.actorUserId);
-        if (own === false || (own === undefined && !activeGroupUsers.has(admin.actorUserId))) continue;
-      } else if (admin.actorIdentityId) {
-        const own = directIdentityActive.get(admin.actorIdentityId);
-        if (own === false || (own === undefined && !activeGroupIdentities.has(admin.actorIdentityId))) continue;
-      } else if (admin.actorGroupId) {
-        const own = directGroupActive.get(admin.actorGroupId);
-        if (own === false) continue;
-      }
-      const key = `${admin.actorUserId ?? ""}:${admin.actorIdentityId ?? ""}:${admin.actorGroupId ?? ""}`;
-      if (seenAdminKeys.has(key)) continue;
-      seenAdminKeys.add(key);
-      admins.push(admin);
-    }
-
-    if (!admins.length) continue;
-
-    // eslint-disable-next-line no-await-in-loop
-    const [cas, policies, profiles, existingRows] = await Promise.all([
-      knex(TableName.CertificateAuthority).where({ projectId: project.id }).select("id") as Promise<{ id: string }[]>,
-      knex(TableName.PkiCertificatePolicy).where({ projectId: project.id }).select("id") as Promise<{ id: string }[]>,
-      knex(TableName.PkiCertificateProfile).where({ projectId: project.id }).select("id") as Promise<{ id: string }[]>,
-      knex(TableName.Membership)
-        .where({ scope: RESOURCE_SCOPE, scopeProjectId: project.id })
-        .whereIn("scopeResourceType", [
-          ResourceType.CertificateAuthority,
-          ResourceType.CertificatePolicy,
-          ResourceType.CertificateProfile
-        ])
-        .select("scopeResourceType", "scopeResourceId", "actorUserId", "actorIdentityId", "actorGroupId") as Promise<
-        {
-          scopeResourceType: string;
-          scopeResourceId: string;
-          actorUserId: string | null;
-          actorIdentityId: string | null;
-          actorGroupId: string | null;
-        }[]
-      >
-    ]);
-
-    const resources: { resourceType: ResourceType; resourceId: string }[] = [
-      ...cas.map((r) => ({ resourceType: ResourceType.CertificateAuthority, resourceId: r.id })),
-      ...policies.map((r) => ({ resourceType: ResourceType.CertificatePolicy, resourceId: r.id })),
-      ...profiles.map((r) => ({ resourceType: ResourceType.CertificateProfile, resourceId: r.id }))
-    ];
-
-    if (!resources.length) continue;
-
-    const existingKeys = new Set(
-      existingRows.map(
-        (row) =>
-          `${row.scopeResourceType}:${row.scopeResourceId}:${row.actorUserId ?? ""}:${row.actorIdentityId ?? ""}:${row.actorGroupId ?? ""}`
+  await knex.raw(
+    `
+    WITH product_admins AS MATERIALIZED (
+      SELECT DISTINCT p.id AS "projectId", p."orgId", m."actorUserId", m."actorIdentityId", m."actorGroupId"
+      FROM ${TableName.Project} p
+      JOIN ${TableName.Membership} m ON m."scopeProjectId" = p.id AND m.scope = :projectScope AND m."isActive"
+      JOIN ${TableName.MembershipRole} mr ON mr."membershipId" = m.id
+      WHERE p.type = :projectType
+        AND mr.role = :productAdminRole
+        AND mr."customRoleId" IS NULL
+        AND NOT mr."isTemporary"
+    ),
+    -- An actor deactivated in the org gets no grant. Users and identities may belong to the org only through a group.
+    active_admins AS MATERIALIZED (
+      SELECT a.*
+      FROM product_admins a
+      LEFT JOIN ${TableName.Membership} om
+        ON om.scope = :orgScope
+        AND om."scopeOrgId" = a."orgId"
+        AND (
+          om."actorUserId" = a."actorUserId"
+          OR om."actorIdentityId" = a."actorIdentityId"
+          OR om."actorGroupId" = a."actorGroupId"
+        )
+      WHERE om."isActive"
+        OR (
+          om.id IS NULL
+          AND (
+            a."actorGroupId" IS NOT NULL
+            OR EXISTS (
+              SELECT 1
+              FROM ${TableName.UserGroupMembership} ug
+              JOIN ${TableName.Membership} gm ON gm."actorGroupId" = ug."groupId"
+              WHERE ug."userId" = a."actorUserId"
+                AND gm.scope = :orgScope
+                AND gm."scopeOrgId" = a."orgId"
+                AND gm."isActive"
+            )
+            OR EXISTS (
+              SELECT 1
+              FROM ${TableName.IdentityGroupMembership} ig
+              JOIN ${TableName.Membership} gm ON gm."actorGroupId" = ig."groupId"
+              WHERE ig."identityId" = a."actorIdentityId"
+                AND gm.scope = :orgScope
+                AND gm."scopeOrgId" = a."orgId"
+                AND gm."isActive"
+            )
+          )
+        )
+    ),
+    resources AS (
+      SELECT "projectId", :caType AS type, id::text AS id FROM ${TableName.CertificateAuthority}
+      UNION ALL
+      SELECT "projectId", :policyType, id::text FROM ${TableName.PkiCertificatePolicy}
+      UNION ALL
+      SELECT "projectId", :profileType, id::text FROM ${TableName.PkiCertificateProfile}
+    ),
+    inserted AS (
+      INSERT INTO ${TableName.Membership} (
+        scope, "scopeOrgId", "scopeProjectId", "scopeResourceType", "scopeResourceId",
+        "actorUserId", "actorIdentityId", "actorGroupId", "isActive"
       )
-    );
-
-    const flushBatch = async (
-      batch: {
-        scope: string;
-        scopeOrgId: string;
-        scopeProjectId: string;
-        scopeResourceType: string;
-        scopeResourceId: string;
-        actorUserId: string | null;
-        actorIdentityId: string | null;
-        actorGroupId: string | null;
-        isActive: boolean;
-      }[]
-    ) => {
-      if (!batch.length) return;
-      const inserted = (await knex(TableName.Membership).insert(batch).returning("id")) as { id: string }[];
-      await knex(TableName.MembershipRole).insert(
-        inserted.map((row) => ({
-          membershipId: row.id,
-          role: ResourceMembershipRole.Admin,
-          isTemporary: false
-        }))
-      );
-    };
-
-    let batch: Parameters<typeof flushBatch>[0] = [];
-    for (const resource of resources) {
-      for (const admin of admins) {
-        const key = `${resource.resourceType}:${resource.resourceId}:${admin.actorUserId ?? ""}:${admin.actorIdentityId ?? ""}:${admin.actorGroupId ?? ""}`;
-        if (existingKeys.has(key)) continue;
-        existingKeys.add(key);
-        batch.push({
-          scope: RESOURCE_SCOPE,
-          scopeOrgId: project.orgId,
-          scopeProjectId: project.id,
-          scopeResourceType: resource.resourceType,
-          scopeResourceId: resource.resourceId,
-          actorUserId: admin.actorUserId,
-          actorIdentityId: admin.actorIdentityId,
-          actorGroupId: admin.actorGroupId,
-          isActive: true
-        });
-        if (batch.length >= BATCH_SIZE) {
-          // eslint-disable-next-line no-await-in-loop
-          await flushBatch(batch);
-          batch = [];
-        }
-      }
+      SELECT
+        :resourceScope, a."orgId", a."projectId", r.type, r.id,
+        a."actorUserId", a."actorIdentityId", a."actorGroupId", true
+      FROM active_admins a
+      JOIN resources r ON r."projectId" = a."projectId"
+      ON CONFLICT DO NOTHING
+      RETURNING id
+    )
+    INSERT INTO ${TableName.MembershipRole} ("membershipId", role, "isTemporary")
+    SELECT id, :resourceAdminRole, false FROM inserted
+    `,
+    {
+      projectScope: AccessScope.Project,
+      orgScope: AccessScope.Organization,
+      resourceScope: RESOURCE_SCOPE,
+      projectType: ProjectType.CertificateManager,
+      productAdminRole: ProjectMembershipRole.Admin,
+      resourceAdminRole: ResourceMembershipRole.Admin,
+      caType: ResourceType.CertificateAuthority,
+      policyType: ResourceType.CertificatePolicy,
+      profileType: ResourceType.CertificateProfile
     }
-    // eslint-disable-next-line no-await-in-loop
-    await flushBatch(batch);
-  }
+  );
 }
 
 export async function down(knex: Knex): Promise<void> {

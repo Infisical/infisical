@@ -17,6 +17,7 @@ const settings = (overrides: Partial<TInstanceConfigSettings> = {}): TInstanceCo
   fipsEnabled: false,
   onboardingCompleted: true,
   allowedStorageHostnames: null,
+  slackCommandsEnabled: false,
   createdAt: new Date("2026-01-01T00:00:00Z"),
   updatedAt: new Date("2026-01-01T00:00:00Z"),
   defaultAuthOrgSlug: null,

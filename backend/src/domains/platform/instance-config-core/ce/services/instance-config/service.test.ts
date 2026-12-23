@@ -164,6 +164,41 @@ describe("InstanceConfigService.updateConfig", () => {
     }
   );
 
+  test("should refuse to turn on slash commands without a Slack signing secret", async () => {
+    // Setup
+    const { module } = await buildInstanceConfigCore();
+
+    // Action
+    const result = module.instanceConfigService.updateConfig({ slackCommandsEnabled: true });
+
+    // Assert
+    await expect(result).rejects.toThrow("Add the Slack app's signing secret before turning on");
+    expect(await module.instanceConfigService.getSettings()).toMatchObject({ slackCommandsEnabled: false });
+  });
+
+  test("should turn on slash commands with the signing secret in the same patch", async () => {
+    // Setup
+    const { module } = await buildInstanceConfigCore();
+
+    // Action
+    await module.instanceConfigService.updateConfig({ slackSigningSecret: "secret", slackCommandsEnabled: true });
+
+    // Assert
+    expect(await module.instanceConfigService.getSettings()).toMatchObject({ slackCommandsEnabled: true });
+  });
+
+  test("should turn on slash commands with a signing secret saved earlier", async () => {
+    // Setup
+    const { module } = await buildInstanceConfigCore();
+    await module.instanceConfigService.updateConfig({ slackSigningSecret: "secret" });
+
+    // Action
+    await module.instanceConfigService.updateConfig({ slackCommandsEnabled: true });
+
+    // Assert
+    expect(await module.instanceConfigService.getSettings()).toMatchObject({ slackCommandsEnabled: true });
+  });
+
   test("should drop the env overrides an admin cannot override", async () => {
     // Setup
     const { module, memory, kmsCore } = await buildInstanceConfigCore();

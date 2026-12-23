@@ -329,6 +329,7 @@ export interface UpdateSlackIntegration {
     id: string;
     slug: string;
     description?: string;
+    slashCommandsEnabled?: boolean;
   };
 }
 

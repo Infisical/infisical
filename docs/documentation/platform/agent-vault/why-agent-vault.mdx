@@ -43,7 +43,7 @@ This means that if several agents or people share a credential, you can't tell w
 
 ## Solution
 
-With Agent Vault, the credentials never enter the agent's environment. The agent receives a session token instead, and sends its requests through an Agent Vault [proxy](/documentation/platform/agent-vault/proxies) that runs separately from the agent. The proxy attaches the real credential to each request that the session allows, for both [HTTP APIs](/documentation/platform/agent-vault/http-apis) and [MCP servers](/documentation/platform/agent-vault/mcp-servers).
+With Agent Vault, the credentials never enter the agent's environment. The agent connects through an Agent Vault [proxy](/documentation/platform/agent-vault/proxies) or [MCP gateway](/documentation/platform/agent-vault/mcp-gateways), which attaches the real credential to each request the agent is allowed to make. For example, an agent that you run gets a session token and sends its requests through a proxy:
 
 ```mermaid
 flowchart LR

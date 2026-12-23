@@ -147,6 +147,7 @@ const previousReleaseDalRow = (kmsCore: FakeKmsCore) => {
     encryptedSlackClientId: encrypt(Buffer.from("old-slack-id")),
     encryptedSlackClientSecret: encrypt(Buffer.from("old-slack-secret")),
     encryptedSlackSigningSecret: null,
+    slackCommandsEnabled: false,
     authConsentContent: null,
     pageFrameContent: null,
     adminIdentityIds: ["identity-1"],

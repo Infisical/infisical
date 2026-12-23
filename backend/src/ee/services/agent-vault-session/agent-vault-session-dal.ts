@@ -108,6 +108,21 @@ const statusFilter = (query: Knex.QueryBuilder, status: AgentVaultSessionStatus,
     });
 };
 
+// Sessions are never deleted, so newest first alone buries one that is still in use under every session that has ended
+// since. A list with no active sessions to separate, or nothing else, keeps to the (projectId, createdAt) index.
+const orderForList = (
+  query: Knex.QueryBuilder,
+  { conn, statuses, now }: { conn: Knex; statuses?: AgentVaultSessionStatus[]; now: Date }
+) => {
+  const isMixed = !statuses?.length || (statuses.length > 1 && statuses.includes(AgentVaultSessionStatus.Active));
+  if (isMixed) {
+    const isActive = conn.select(conn.raw("1"));
+    statusFilter(isActive, AgentVaultSessionStatus.Active, now);
+    void query.orderByRaw("EXISTS (?) DESC", [isActive]);
+  }
+  return query.orderBy(`${TableName.AgentVaultSession}.createdAt`, "desc");
+};
+
 type TJoinedUser = {
   id: string | null;
   username: string | null;
@@ -325,19 +340,16 @@ export const agentVaultSessionDALFactory = (db: TDbClient) => {
         .first()) as { count: string } | undefined;
       const totalCount = parseInt(countResult?.count || "0", 10);
 
-      const pageIds = (await applyFilters(conn(TableName.AgentVaultSession))
-        .orderBy(`${TableName.AgentVaultSession}.createdAt`, "desc")
+      const pageIds = (await orderForList(applyFilters(conn(TableName.AgentVaultSession)), { conn, statuses, now })
         .limit(limit)
         .offset(offset)
         .select(`${TableName.AgentVaultSession}.id`)) as { id: string }[];
 
       if (!pageIds.length) return { sessions: [], totalCount };
 
+      const pagePosition = new Map(pageIds.map(({ id }, position) => [id, position]));
       const rows = (await conn(TableName.AgentVaultSession)
-        .whereIn(
-          `${TableName.AgentVaultSession}.id`,
-          pageIds.map((row) => row.id)
-        )
+        .whereIn(`${TableName.AgentVaultSession}.id`, [...pagePosition.keys()])
         .leftJoin(TableName.Users, `${TableName.AgentVaultSession}.userId`, `${TableName.Users}.id`)
         .leftJoin(TableName.Identity, `${TableName.AgentVaultSession}.identityId`, `${TableName.Identity}.id`)
         .leftJoin(
@@ -394,8 +406,7 @@ export const agentVaultSessionDALFactory = (db: TDbClient) => {
           db.ref("name").withSchema(TableName.AgentVaultAccessBundle).as("liveAccessBundleName"),
           db.ref("requests").withSchema(TableName.AgentVaultSessionStats).as("statsRequests"),
           db.ref("brokered").withSchema(TableName.AgentVaultSessionStats).as("statsBrokered")
-        )
-        .orderBy(`${TableName.AgentVaultSession}.createdAt`, "desc")) as {
+        )) as {
         id: string;
         userId: string | null;
         identityId: string | null;
@@ -473,6 +484,7 @@ export const agentVaultSessionDALFactory = (db: TDbClient) => {
         };
       });
 
+      sessions.sort((a, b) => (pagePosition.get(a.id) ?? 0) - (pagePosition.get(b.id) ?? 0));
       return { sessions, totalCount };
     } catch (error) {
       throw new DatabaseError({ error, name: "Find agent vault sessions" });

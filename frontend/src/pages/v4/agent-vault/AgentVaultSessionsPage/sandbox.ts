@@ -224,6 +224,23 @@ export const PLATFORMS: Record<ScriptProvider, TPlatformDetails> = {
   }
 };
 
+export const OWN_SANDBOX = "own";
+export type TSessionPlatform = ScriptProvider | typeof OWN_SANDBOX;
+
+export const PLATFORM_OPTIONS: { value: TSessionPlatform; name: string; logo?: string }[] = [
+  ...Object.values(ScriptProvider).map((value) => ({
+    value,
+    name: PLATFORMS[value].name,
+    logo: PLATFORMS[value].logo
+  })),
+  { value: OWN_SANDBOX, name: "Your own sandbox" }
+];
+
+/** Where the session sheet opens when the caller already chose, instead of on its list of platforms. */
+export type TSessionStart = { platform: TSessionPlatform; isCli?: boolean };
+
+export const CLI_SESSION_START: TSessionStart = { platform: OWN_SANDBOX, isCli: true };
+
 export const LANGUAGE_NAMES: Record<ScriptLanguage, string> = {
   [ScriptLanguage.Bash]: "Bash",
   [ScriptLanguage.TypeScript]: "TypeScript",

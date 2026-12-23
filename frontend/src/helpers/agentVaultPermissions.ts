@@ -58,21 +58,10 @@ export const canManageAgentVaultServices = (permission: MongoAbility<ProjectPerm
     ProjectPermissionSub.AgentVaultAccessBundles
   );
 
-// The setup checklist walks through a proxy, a bundle, a service and the project's first session, and checks the last
-// by listing everyone's sessions, so it is only for someone who can do all of that.
+// Setting a project up is adding a service and connecting the first agent. Whether an agent has connected is read from
+// everyone's sessions, so it takes read-any too.
 export const canSetUpAgentVault = (permission: MongoAbility<ProjectPermissionSet>) =>
-  permission.can(
-    ProjectPermissionAgentVaultProxyActions.Create,
-    ProjectPermissionSub.AgentVaultProxies
-  ) &&
-  permission.can(
-    ProjectPermissionAgentVaultAccessBundleActions.Create,
-    ProjectPermissionSub.AgentVaultAccessBundles
-  ) &&
-  permission.can(
-    ProjectPermissionAgentVaultAccessBundleActions.Edit,
-    ProjectPermissionSub.AgentVaultAccessBundles
-  ) &&
+  canManageAgentVaultServices(permission) &&
   permission.can(
     ProjectPermissionAgentVaultSessionActions.ReadAny,
     ProjectPermissionSub.AgentVaultSessions

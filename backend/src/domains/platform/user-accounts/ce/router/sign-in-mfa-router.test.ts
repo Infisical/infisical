@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, test, vi } from "vitest";
 
+import { MfaMethod } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
 
 import { TMfaFactorService } from "../services/mfa-factors/service";
@@ -75,5 +76,48 @@ describe("GET /mfa/check/totp", () => {
     );
 
     await expect(handler({ mfa: { userId: "user-1" } })).rejects.toBe(failure);
+  });
+});
+
+describe("GET /mfa/methods", () => {
+  beforeAll(async () => {
+    process.env.FIPS_ENABLED = "false";
+    await crypto.initialize(async () => null);
+  });
+
+  const mfaRequest = (userId: string) =>
+    ({
+      mfa: {
+        userId,
+        user: { id: userId, email: "user@example.com", selectedMfaMethod: MfaMethod.TOTP },
+        allowedMfaMethods: [MfaMethod.TOTP]
+      }
+    }) as never;
+
+  test("offers a recovery code to an account that has codes with its own MFA setting off", async () => {
+    const { mfaFactorService, userStore, addUser, addTotp } = arrangeMfa();
+    const user = addUser();
+    await addTotp(user.id);
+    await mfaFactorService.activateMfa({ userId: user.id, selectedMfaMethod: MfaMethod.TOTP });
+    const stored = await userStore.findById(user.id);
+    stored!.disableMfa();
+    await userStore.saveMfaEnabled(stored!);
+    const handler = await getHandler(mfaFactorService, "GET", "/mfa/methods");
+
+    await expect(handler(mfaRequest(user.id))).resolves.toEqual({
+      challengeMethod: MfaMethod.TOTP,
+      usableMethods: [MfaMethod.TOTP],
+      enrollableMethods: [],
+      hasRecoveryCodes: true
+    });
+  });
+
+  test("does not offer a recovery code to an account without codes", async () => {
+    const { mfaFactorService, addUser, addTotp } = arrangeMfa();
+    const user = addUser();
+    await addTotp(user.id);
+    const handler = await getHandler(mfaFactorService, "GET", "/mfa/methods");
+
+    await expect(handler(mfaRequest(user.id))).resolves.toMatchObject({ hasRecoveryCodes: false });
   });
 });

@@ -49,6 +49,7 @@ import type {
   useListAgentVaultAccessBundles,
   useListAgentVaultHooks,
   useListAgentVaultAccessBundleSkills,
+  useListAllAgentVaultServices,
   useListAllAgentVaultServicesRequiringSetup,
   useListAgentVaultMcpGateways,
   useListAgentVaultProxies,
@@ -107,6 +108,7 @@ export type AgentVaultResourcesAdapter = {
   useCreateHook: ProjectMutationOf<typeof useCreateAgentVaultHook>;
   useUpdateHook: ProjectMutationOf<typeof useUpdateAgentVaultHook>;
   useDeleteHook: ProjectMutationOf<typeof useDeleteAgentVaultHook>;
+  useAllServices: QueryOf<typeof useListAllAgentVaultServices>;
   useAllServicesRequiringSetup: QueryOf<typeof useListAllAgentVaultServicesRequiringSetup>;
   useCreateService: ProjectMutationOf<typeof useCreateAgentVaultService>;
   useUpdateService: ProjectMutationOf<typeof useUpdateAgentVaultService>;

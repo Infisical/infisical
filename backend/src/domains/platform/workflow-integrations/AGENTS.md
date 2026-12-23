@@ -13,7 +13,9 @@ channelIds, teamId?, limits? })`. Never add product vocabulary (event names, wor
 
 Slack also offers approver DMs (Approvals is the one caller): `slackDirectMessageReadiness`, `sendSlackDirectMessage`
 (finds the Slack user by email, opens the DM and posts), `findSlackUserByEmail`, `postSlackEphemeral` and
-`openSlackModal` on `chatDeliveryService`, and Slack's interactivity callback at `POST /slack/interactions`.
+`openSlackModal` on `chatDeliveryService`, and Slack's interactivity callback at `POST /slack/interactions`. PAM's
+`/infisical pam` command (`ee/services/pam-slack-request/`) adds `updateSlackModal`, `findSlackUserEmail` and
+`sendSlackDirectMessageToUser`, and Slack's slash command callback at `POST /slack/commands`.
 
 | Piece                                                                  | Holds                                                                                                                                                                                                                    |
 | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -25,7 +27,7 @@ Slack also offers approver DMs (Approvals is the one caller): `slackDirectMessag
 | `services/workflow-integration/`                                       | `listByOrg` for the org's list route; `findInOrg` / `listInOrg` for products checking an id they store                                                                                                                   |
 | `services/slack-integration/`, `services/microsoft-teams-integration/` | Install flows and the integration routes                                                                                                                                                                                 |
 | `services/chat-delivery/`                                              | `post`, `update`, and the Slack DM, lookup, ephemeral and modal calls                                                                                                                                                    |
-| `services/slack-interactions/`                                         | Slack's request signature check and the registered interaction handler                                                                                                                                                   |
+| `services/slack-interactions/`                                         | Slack's request signature check, the registered interaction handlers (routed by `prefix`) and slash command handlers (`registerCommand`)                                                                                  |
 | `router/`                                                              | `/api/v1/workflow-integrations`, `/slack/*` and `/microsoft-teams/*`, taking its services as `TWorkflowIntegrationsRouterDeps`                                                                                           |
 
 ## Rules
@@ -43,7 +45,16 @@ Slack also offers approver DMs (Approvals is the one caller): `slackDirectMessag
 - **`POST /slack/interactions` must keep its path, raw-body parser and signature check.** Operators' Slack apps point
   their Interactivity Request URL at it. `slackInteractionService.acknowledge` answers with the handler's
   `immediateResponse` when it has one (modal field errors) and otherwise runs `handle` after the acknowledgement,
-  because Slack drops a click it hasn't heard back about within 3 seconds. One handler; registering a second throws.
+  because Slack drops a click it hasn't heard back about within 3 seconds. Each handler owns an action and callback id
+  `prefix` (`approval_`, `pam_`); registering one that overlaps another throws. Name every new action and view id with
+  the handler's prefix, or it reaches no handler.
+- **A Slack team belongs to no org, so `POST /slack/commands` never picks one.** Several orgs can turn slash commands on
+  for the same team, and the handler gets one integration per org (`listSlackWithSlashCommandsByTeamId`, only installs
+  holding `SLACK_COMMAND_BOT_SCOPES`). It must route by the Slack user's own memberships, and never act in or name an
+  org the user isn't an active member of. The instance admin's `slackCommandsEnabled` gates asking for the `commands` scope, for
+  the same reason as the DM scopes, and also refuses every command; a handler re-checks both switches on each later
+  click and submission, since either can be turned off while a modal is open. Handlers run after the acknowledgement, so they open modals with the trigger id
+  right away (it expires in 3 seconds) and do slow work after.
 - **A reinstall URL's `returnTo` must be a path in the integration's org** (`isReturnPathInOrg`), checked when the URL
   is made and again when Slack redirects back, so the redirect can't be pointed at another org or site.
 - **Another org's integration reads as missing** in `findInOrg`, `listInOrg` and every `chatDeliveryService` call. The integration routes look an

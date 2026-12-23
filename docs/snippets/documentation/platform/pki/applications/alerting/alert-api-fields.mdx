@@ -6,6 +6,7 @@ Set `resourceType` and `resourceId` to the certificates the alert covers:
 | Application | `cert-manager.application` | The application's ID, from [the list applications endpoint](/api-reference/endpoints/pki/applications/configuration/list) |
 | Signer certificate expiration | `cert-manager.signer` | Leave out |
 | CA certificate expiration | `cert-manager.certificate-authority` | Leave out |
+| Certificate sync failure (organization-wide) | `cert-manager.certificate-sync` | Leave out |
 
 An application can have up to 20 alerts, of any type.
 
@@ -19,6 +20,7 @@ Set `eventType` to the event the alert watches:
 | Revocation | `cert-manager.certificate.revocation` | `cert-manager.application.certificate.revocation` |
 | Signer certificate expiration | `cert-manager.signer.certificate.expiry` | Not available |
 | CA certificate expiration | `cert-manager.certificate-authority.certificate.expiry` | Not available |
+| Certificate sync failure | `cert-manager.certificate-sync.failed` | `cert-manager.application.certificate-sync.failed` |
 
 Set `condition` to the same settings as the **Alert Before** field, the **Repeat daily until expiry** toggle, and the **Filters** step in Infisical:
 
@@ -26,11 +28,12 @@ Set `condition` to the same settings as the **Alert Before** field, the **Repeat
 | --- | --- | --- |
 | `alertBefore` | Expiration alerts (required) | A number and a unit, such as `30d` or `2w`, up to 365 days |
 | `dailyReminder` | Expiration alerts | `true` to [repeat the alert every day](/documentation/platform/pki/applications/alerting/overview#how-often-expiration-alerts-repeat) until the certificate expires |
-| `applicationIds` | Organization-wide alerts | Up to 100 application IDs |
-| `profileIds` | Organization-wide alerts | Up to 100 certificate profile IDs |
-| `sources` | Organization-wide alerts | Any of `issued` (**Managed** in Infisical), `imported`, and `discovered` |
+| `applicationIds` | Organization-wide certificate and sync failure alerts | Up to 100 application IDs |
+| `profileIds` | Organization-wide certificate alerts | Up to 100 certificate profile IDs |
+| `sources` | Organization-wide certificate alerts | Any of `issued` (**Managed** in Infisical), `imported`, and `discovered` |
 | `signerIds` | Signer certificate expiration alerts | Up to 100 signer IDs |
 | `caIds` | CA certificate expiration alerts | Up to 100 internal CA IDs |
+| `syncIds` | Certificate sync failure alerts (organization-wide or application) | Up to 100 certificate sync IDs |
 
 For issuance, renewal, and revocation alerts on an application, leave out `condition`.
 
