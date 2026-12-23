@@ -8,6 +8,7 @@ import {
   useRef,
   useState
 } from "react";
+import { useIsMobile } from "@infisical/cipher/hooks/use-mobile";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -233,6 +234,7 @@ import {
   exportBlockOf,
   FolderBreadcrumbBar,
   type QuickAddAnnotations,
+  MobileAddRow,
   QuickAddRow,
   ResourceCount,
   ResourceFilterMenu
@@ -1752,6 +1754,7 @@ const OverviewPageContent = () => {
     return () => observer.disconnect();
   }, []);
   const columns = visibleEnvironments;
+  const mobile = useIsMobile();
   const narrow = !single && tableNarrow;
   const [columnWidths, setColumnWidths] = useLocalStorageState<{
     single?: number;
@@ -1769,6 +1772,7 @@ const OverviewPageContent = () => {
     environments: visibleEnvironments,
     columns,
     narrow,
+    mobile,
     single,
     path,
     writeBlock,
@@ -2262,7 +2266,10 @@ const OverviewPageContent = () => {
       toast({ tone: "bad", title: "Failed to export secrets. Please try again later" });
     }
   };
-  const colSpan = columns.length + 3;
+  const colSpan = mobile ? 2 : columns.length + 3;
+  const desktopMode = single ? "single" : "multi";
+  const pin = mobile ? undefined : "start";
+  const tableMode = mobile ? "mobile" : desktopMode;
   const createDenied = (environment: string) =>
     Boolean(
       blockFor(
@@ -2565,6 +2572,18 @@ const OverviewPageContent = () => {
   const rotationsSelected = selectedEntries.some((entry) => entry.kind === "rotation");
   const honeySelected = selectedSecrets.some((secret) => secret.honeyToken);
   const managedSelected = selectedSecrets.some((secret) => secret.managedBy || secret.honeyToken);
+  const folderEditBlock =
+    writeBlock ??
+    selectedFolders
+      .map((folder) =>
+        blockFor(
+          ProjectPermissionSub.SecretFolders,
+          ProjectPermissionActions.Edit,
+          { environment: folder.environment, secretPath: childPath(folder.path, folder.name) },
+          "edit this folder"
+        )
+      )
+      .find(Boolean);
   let moveBlock: string | undefined;
   if (honeySelected) moveBlock = "Moving honey tokens is not supported";
   else if (
@@ -3235,28 +3254,29 @@ const OverviewPageContent = () => {
                                   )}
                                   path={path}
                                 />
-                                {windowRows.some(([, entries]) =>
-                                  ["secret", "import"].includes(entries[0].kind)
-                                ) && (
-                                  <Button
-                                    variant="ghost"
-                                    size="xs"
-                                    icon="eye"
-                                    onClick={() => {
-                                      overviewAnalytics.interaction({
-                                        action: revealAll ? "hide" : "reveal",
-                                        source: "header",
-                                        resourceType: "secret"
-                                      });
-                                      setRevealAll(!revealAll);
-                                    }}
-                                  >
-                                    {revealAll ? "Hide values" : "Reveal all"}
-                                  </Button>
-                                )}
+                                {!mobile &&
+                                  windowRows.some(([, entries]) =>
+                                    ["secret", "import"].includes(entries[0].kind)
+                                  ) && (
+                                    <Button
+                                      variant="ghost"
+                                      size="xs"
+                                      icon="eye"
+                                      onClick={() => {
+                                        overviewAnalytics.interaction({
+                                          action: revealAll ? "hide" : "reveal",
+                                          source: "header",
+                                          resourceType: "secret"
+                                        });
+                                        setRevealAll(!revealAll);
+                                      }}
+                                    >
+                                      {revealAll ? "Hide values" : "Reveal all"}
+                                    </Button>
+                                  )}
                               </>
                             )}
-                            {!single && (
+                            {!single && !mobile && (
                               <>
                                 <EnvironmentPager tableRef={tableRef} count={columns.length} />
                                 <Button
@@ -3326,7 +3346,7 @@ const OverviewPageContent = () => {
                         raised
                         refreshing={pendingResults.results}
                         className={styles.table}
-                        data-mode={single ? "single" : "multi"}
+                        data-mode={tableMode}
                         containerRef={measureTable}
                         data-name-resized={nameWidth ? "" : undefined}
                         style={
@@ -3341,29 +3361,37 @@ const OverviewPageContent = () => {
                       >
                         <colgroup>
                           <col className={styles.colIcon} />
-                          <col className={single ? styles.colName : styles.colNameMulti} />
-                          {single ? (
+                          {mobile ? (
                             <col />
                           ) : (
-                            columns.map((environment, index) => {
-                              const width = environmentWidths[index];
-                              return (
-                                <col
-                                  key={environment.value}
-                                  data-env-resized={width ? "" : undefined}
-                                  style={
-                                    width
-                                      ? ({ "--secrets-env-user": `${width}px` } as CSSProperties)
-                                      : undefined
-                                  }
-                                />
-                              );
-                            })
+                            <>
+                              <col className={single ? styles.colName : styles.colNameMulti} />
+                              {single ? (
+                                <col />
+                              ) : (
+                                columns.map((environment, index) => {
+                                  const width = environmentWidths[index];
+                                  return (
+                                    <col
+                                      key={environment.value}
+                                      data-env-resized={width ? "" : undefined}
+                                      style={
+                                        width
+                                          ? ({
+                                              "--secrets-env-user": `${width}px`
+                                            } as CSSProperties)
+                                          : undefined
+                                      }
+                                    />
+                                  );
+                                })
+                              )}
+                            </>
                           )}
                         </colgroup>
                         <TableHeader ground="paper">
                           <TableRow>
-                            <TableHead pin="start" selection divider={false}>
+                            <TableHead pin={pin} selection divider={false}>
                               <span className={styles.iconSlot}>
                                 <Checkbox
                                   aria-label="Select all resources on this page"
@@ -3380,9 +3408,9 @@ const OverviewPageContent = () => {
                                 />
                               </span>
                             </TableHead>
-                            <TableHead pin="start" pinOffset="var(--cipher-size-row)">
+                            <TableHead pin={pin} pinOffset="var(--cipher-size-row)">
                               {sortMenu}
-                              {!tableNarrow && (
+                              {!tableNarrow && !mobile && (
                                 <ColumnResize
                                   label="Name"
                                   onResize={(width) =>
@@ -3394,37 +3422,41 @@ const OverviewPageContent = () => {
                                 />
                               )}
                             </TableHead>
-                            {single ? (
-                              <TableHead>Value</TableHead>
-                            ) : (
-                              columns.map((environment, index) => (
-                                <TableHead key={environment.value}>
-                                  {environmentMenu(environment)}
-                                  {!tableNarrow && index < columns.length - 1 && (
-                                    <ColumnResize
-                                      label={environment.label}
-                                      onResize={(width) =>
-                                        setColumnWidths((current) => ({
-                                          ...current,
-                                          environments: {
-                                            ...current.environments,
-                                            [environment.value]: width
+                            {!mobile && (
+                              <>
+                                {single ? (
+                                  <TableHead>Value</TableHead>
+                                ) : (
+                                  columns.map((environment, index) => (
+                                    <TableHead key={environment.value}>
+                                      {environmentMenu(environment)}
+                                      {!tableNarrow && index < columns.length - 1 && (
+                                        <ColumnResize
+                                          label={environment.label}
+                                          onResize={(width) =>
+                                            setColumnWidths((current) => ({
+                                              ...current,
+                                              environments: {
+                                                ...current.environments,
+                                                [environment.value]: width
+                                              }
+                                            }))
                                           }
-                                        }))
-                                      }
-                                    />
-                                  )}
-                                </TableHead>
-                              ))
+                                        />
+                                      )}
+                                    </TableHead>
+                                  ))
+                                )}
+                                <TableActionsHead slots={narrow ? 1 : ROW_ACTION_SLOTS} />
+                              </>
                             )}
-                            <TableActionsHead slots={narrow ? 1 : ROW_ACTION_SLOTS} />
                           </TableRow>
                         </TableHeader>
                         <TableBody>
                           {(loading || resolvingEmpty) &&
                             Array.from({ length: 8 }, (_, index) => (
                               <TableRow key={`skeleton-${index + 1}`}>
-                                <TableCell pin="start" selection divider={false}>
+                                <TableCell pin={pin} selection divider={false}>
                                   <Skeleton
                                     width="var(--cipher-size-icon)"
                                     height="var(--cipher-size-icon)"
@@ -3447,7 +3479,17 @@ const OverviewPageContent = () => {
                               </TableCell>
                             </TableRow>
                           )}
-                          {canQuickAdd && (
+                          {canQuickAdd && mobile && (
+                            <MobileAddRow
+                              typeMenu={addNewMenu(
+                                <Button variant="ghost" size="icon-row" iconOnly icon="plus">
+                                  Add another resource type
+                                </Button>
+                              )}
+                              onAdd={() => openFlow("secret")}
+                            />
+                          )}
+                          {canQuickAdd && !mobile && (
                             <QuickAddRow
                               typeMenu={addNewMenu(
                                 <Button variant="ghost" size="icon-row" iconOnly icon="plus">
@@ -3563,7 +3605,7 @@ const OverviewPageContent = () => {
                                     ctx={ctx}
                                     source={importSource}
                                     projectId={project}
-                                    revealAll={single ? revealAll : showValues}
+                                    revealAll={!mobile && (single ? revealAll : showValues)}
                                   />
                                 );
                               if (first.kind === "folder")
@@ -3586,7 +3628,7 @@ const OverviewPageContent = () => {
                                     rowKey={key}
                                     entries={entries as Secret[]}
                                     ctx={ctx}
-                                    revealAll={single ? revealAll : showValues}
+                                    revealAll={!mobile && (single ? revealAll : showValues)}
                                     handlers={handlers}
                                     importedIn={importedIn(first.name)}
                                   />
@@ -3723,6 +3765,16 @@ const OverviewPageContent = () => {
                   }}
                   onClear={() => setSelected([])}
                   actions={[
+                    ...(mobile && selectedRowCount === 1 && selectedFolders.length
+                      ? [
+                          {
+                            label: "Edit folder",
+                            icon: "pencil" as const,
+                            disabledReason: folderEditBlock,
+                            onClick: () => setEditingFolder(selectedFolders[0])
+                          }
+                        ]
+                      : []),
                     {
                       label: "Add tags",
                       icon: "plus",
