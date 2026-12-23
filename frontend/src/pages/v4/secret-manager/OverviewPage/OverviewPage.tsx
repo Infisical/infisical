@@ -247,6 +247,7 @@ type Of<K extends ResourceKind> = Extract<Resource, { kind: K }>;
 type Editable = Of<"secret" | "folder">;
 type SortField = "name" | "updatedAt" | "createdAt";
 type Sort = { field: SortField; direction: "asc" | "desc"; environment?: string };
+const LONG_PRESS_MS = 700;
 const overviewOrder: ResourceKind[] = [
   "import",
   "folder",
@@ -458,6 +459,7 @@ const OverviewPageContent = () => {
   }>();
   const revealed = useRef("");
   const root = useRef<HTMLDivElement>(null);
+  const touchedAt = useRef(0);
   const projectEnvironments = (projectQuery.data?.environments ?? []).map((environment) => ({
     value: environment.slug,
     label: environment.name
@@ -3347,6 +3349,13 @@ const OverviewPageContent = () => {
                         refreshing={pendingResults.results}
                         className={styles.table}
                         data-mode={tableMode}
+                        onTouchStartCapture={(event) => {
+                          touchedAt.current = event.timeStamp;
+                        }}
+                        onTouchEndCapture={(event) => {
+                          const held = event.timeStamp - touchedAt.current >= LONG_PRESS_MS;
+                          if (mobile && held && event.cancelable) event.preventDefault();
+                        }}
                         containerRef={measureTable}
                         data-name-resized={nameWidth ? "" : undefined}
                         style={
