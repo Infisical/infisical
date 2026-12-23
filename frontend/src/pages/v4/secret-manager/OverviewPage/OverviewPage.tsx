@@ -1192,14 +1192,8 @@ const OverviewPageContent = () => {
   );
   const sortValue = (entries: Resource[]) => {
     if (sort.field === "name") return entries[0].name;
-    const { field } = sort;
-    if (!single && !sort.environment)
-      return entries.reduce((latest, entry) => {
-        const value = entry[field] ?? "";
-        return value > latest ? value : latest;
-      }, "");
     const environment = sort.environment ?? activeEnvironment;
-    return entries.find((entry) => entry.environment === environment)?.[field] ?? "";
+    return entries.find((entry) => entry.environment === environment)?.[sort.field] ?? "";
   };
   const importPosition = (entries: Resource[]) =>
     entries[0].kind === "import" ? (entries[0].position ?? Infinity) : 0;
@@ -2970,11 +2964,13 @@ const OverviewPageContent = () => {
             setPage(1);
           }}
         >
-          {sortOptions.map((option) => (
-            <DropdownMenuRadioItem key={option.value} value={option.value}>
-              {option.label}
-            </DropdownMenuRadioItem>
-          ))}
+          {sortOptions
+            .filter((option) => single || option.field === "name")
+            .map((option) => (
+              <DropdownMenuRadioItem key={option.value} value={option.value}>
+                {option.label}
+              </DropdownMenuRadioItem>
+            ))}
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
