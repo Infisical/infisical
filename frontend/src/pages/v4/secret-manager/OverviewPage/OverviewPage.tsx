@@ -2366,8 +2366,13 @@ const OverviewPageContent = () => {
         sourcePath: secret.path,
         secrets: [{ id: secret.id, name: secret.name, path: secret.path }]
       }),
-    onUpdate: (secret, { value, ...patch }, feedback, onFieldError) => {
-      if (single && !("reminder" in patch || "override" in patch || "versions" in patch)) {
+    onUpdate: (secret, { value, ...patch }, feedback, onFieldError, options) => {
+      const staged = pendingHere.find((change) => pendingTarget(change).id === secret.id);
+      if (
+        single &&
+        (!options?.immediate || staged?.type === "create") &&
+        !("reminder" in patch || "override" in patch || "versions" in patch)
+      ) {
         stage(secret, {
           ...secret,
           ...patch,
@@ -2380,19 +2385,25 @@ const OverviewPageContent = () => {
         );
         return Promise.resolve(true);
       }
-      return trackedUpdate("secret", "row", 1, (options) =>
+      const base = staged?.type === "update" ? staged.next : undefined;
+      return trackedUpdate("secret", "row", 1, (applyOptions) =>
         setResources(
           (current) =>
             current.map((resource): Resource => {
               if (resource.id !== secret.id || resource.kind !== "secret") return resource;
-              if (value === undefined) return { ...resource, ...patch };
-              return { ...resource, ...patch, value: { status: "present", value } };
+              const merged = { ...resource, ...(base?.kind === "secret" ? base : {}), ...patch };
+              if (value === undefined) return merged;
+              return { ...merged, value: { status: "present", value } };
             }),
           feedback,
-          options,
+          applyOptions,
           onFieldError
         )
-      );
+      ).then((saved) => {
+        if (saved && staged)
+          setPending((current) => current.filter((change) => change.id !== staged.id));
+        return saved;
+      });
     },
     onUpdateTargets: async (updates) => {
       const loaded = new Set(resourcesRef.current.map((resource) => resource.id));
