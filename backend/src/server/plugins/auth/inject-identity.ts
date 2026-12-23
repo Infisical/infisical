@@ -7,9 +7,7 @@ import { TServiceTokens, TUsers } from "@app/db/schemas";
 import type { TScimService } from "@app/domains/domains";
 import type { TActorOrg } from "@app/domains/lib/actor-context";
 import {
-  readClientCertificateHeader,
   type TAccessTokenService,
-  type TClientCertificateHeaderKeys,
   type TIdentityAccessTokenJwtPayload
 } from "@app/domains/platform/machine-identities/ce/module";
 import type { TSessionService } from "@app/domains/platform/user-accounts/ce/module";
@@ -18,6 +16,10 @@ import { isManagedMcpGatewayPath } from "@app/ee/services/agent-vault-mcp-endpoi
 import { TScimTokenJwtPayload } from "@app/ee/services/scim/scim-types";
 import { ActorType, AuthMethod, AuthMode, AuthTokenType, MfaMethod } from "@app/lib/auth/actor-types";
 import { MCP_ENDPOINT_PATH, OauthDelegationMode } from "@app/lib/auth/oauth";
+import {
+  readClientCertificateHeader,
+  TClientCertificateHeaderKeys
+} from "@app/lib/certificates/client-certificate-header";
 import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto";
 import { BadRequestError, NotFoundError, ScimRequestError, UnauthorizedError } from "@app/lib/errors";
