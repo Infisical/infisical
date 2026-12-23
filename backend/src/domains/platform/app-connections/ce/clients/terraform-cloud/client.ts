@@ -14,15 +14,11 @@ import {
   TTerraformCloudWorkspace
 } from "../../models/providers/terraform-cloud/terraform-cloud-connection-types";
 
-export const TERRAFORM_CLOUD_MAX_PAGES = 50;
-
-// Bound even a provider-reported total to 100,000 resources at the requested page size.
-const ABSOLUTE_MAX_PAGES = 1000;
+export const TERRAFORM_CLOUD_MAX_PAGES = 1000;
 
 type TTerraformPage<T> = {
   data: T[];
   links?: { next?: string };
-  meta?: { pagination?: { "total-pages"?: number } };
 };
 
 const TERRAFORM_CLOUD_PERMISSION_HINT =
@@ -211,9 +207,8 @@ export class TerraformCloudClient {
     const initialUrl = new URL(url);
     initialUrl.searchParams.set("page[size]", "100");
     let nextUrl: string | null = initialUrl.href;
-    let pageLimit = TERRAFORM_CLOUD_MAX_PAGES;
 
-    while (nextUrl && visitedUrls.size < pageLimit) {
+    while (nextUrl && visitedUrls.size < TERRAFORM_CLOUD_MAX_PAGES) {
       if (visitedUrls.has(nextUrl)) {
         logger.warn(
           { pagesFetched: visitedUrls.size },
@@ -225,12 +220,6 @@ export class TerraformCloudClient {
 
       // eslint-disable-next-line no-await-in-loop
       const res: AxiosResponse<TTerraformPage<T>> = await request.get(nextUrl, { headers: this.headers });
-      if (visitedUrls.size === 1) {
-        const total = res.data.meta?.pagination?.["total-pages"];
-        if (typeof total === "number" && Number.isSafeInteger(total) && total > 0) {
-          pageLimit = Math.min(total, ABSOLUTE_MAX_PAGES);
-        }
-      }
       results.push(...res.data.data);
       nextUrl = res.data.links?.next || null;
     }
@@ -238,7 +227,7 @@ export class TerraformCloudClient {
     if (nextUrl) {
       logger.warn(
         { pagesFetched: visitedUrls.size, itemsFetched: results.length },
-        `Stopped listing HCP Terraform resources after ${pageLimit} pages; some results were not returned`
+        `Stopped listing HCP Terraform resources after ${TERRAFORM_CLOUD_MAX_PAGES} pages; some results were not returned`
       );
     }
 
