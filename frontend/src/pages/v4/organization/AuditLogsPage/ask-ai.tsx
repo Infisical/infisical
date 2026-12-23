@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { type DateRange } from "react-day-picker";
+import { useSlashShortcut } from "@infisical/cipher/lib/slash-shortcut";
 import { type FilterBarField, type FilterBarFilter } from "@infisical/cipher/patterns/filter-bar";
 import { QueryInput } from "@infisical/cipher/patterns/query-input";
 
 import type { TGeneratedAuditLogFilter } from "@app/hooks/api/auditLogs/types";
 
-import { failed } from "../../access/toast";
+import { failed, warned } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import { AUDIT_LOG_RANGE_PRESETS } from "./date-range-presets";
 
@@ -56,6 +57,8 @@ export const aiRange = ({
   };
 };
 
+const MAX_QUESTION_LENGTH = 500;
+
 export type AskAi = {
   projectId?: string;
   refining: boolean;
@@ -69,6 +72,7 @@ export const AuditLogSearch = ({
   filters,
   warnings,
   searchKey,
+  slashShortcut,
   ai,
   onFilters
 }: {
@@ -76,6 +80,7 @@ export const AuditLogSearch = ({
   filters: FilterBarFilter[];
   warnings: Record<string, string>;
   searchKey: string;
+  slashShortcut: boolean;
   // Left out where the AI can't answer, which leaves field:value terms only
   ai?: AskAi;
   onFilters: (filters: FilterBarFilter[]) => void;
@@ -89,6 +94,31 @@ export const AuditLogSearch = ({
   // An answer to a question that was replaced or cancelled while it ran is dropped
   const asked = useRef<string | null>(null);
   const canAsk = Boolean(ai) && config !== null;
+  const input = useRef<HTMLTextAreaElement>(null);
+  const refocus = useRef(false);
+  // The field keeps focus after a search applies, and its suggestions would cover the new filters and rows until it's used again
+  const [resting, setResting] = useState(false);
+  useSlashShortcut(input, { enabled: slashShortcut, onTrigger: () => input.current?.focus() });
+
+  const cancel = () => {
+    asked.current = null;
+    setPending(false);
+  };
+
+  const clear = () => {
+    refocus.current = document.activeElement === input.current;
+    setResting(true);
+    // The field remounts without reporting that its search ended, which would leave the Actor list narrowed
+    fields.forEach((field) => {
+      if ("onSearch" in field) field.onSearch?.("");
+    });
+    setRound((current) => current + 1);
+  };
+
+  useEffect(() => {
+    if (refocus.current) input.current?.focus();
+    refocus.current = false;
+  }, [round]);
 
   // A change to the search while the AI answers cancels the question, so its answer can't replace the newer search
   useEffect(() => {
@@ -97,7 +127,7 @@ export const AuditLogSearch = ({
   }, [searchKey]);
 
   const addFilters = (added: FilterBarFilter[]) => {
-    setRound((current) => current + 1);
+    clear();
     onFilters([
       ...filters.filter(({ field }) => !added.some((filter) => filter.field === field)),
       ...added
@@ -105,26 +135,30 @@ export const AuditLogSearch = ({
   };
 
   const ask = async (prompt: string) => {
-    if (!ai || !prompt || asked.current === prompt) return;
+    if (!ai || !prompt) return;
+    if (prompt.length > MAX_QUESTION_LENGTH) {
+      warned(
+        "That question is too long",
+        `Shorten it to ${MAX_QUESTION_LENGTH} characters or fewer.`
+      );
+      return;
+    }
     asked.current = prompt;
     setPending(true);
     try {
       const answer = await generate.mutateAsync({
-        prompt: prompt.slice(0, 500),
+        prompt,
         projectId: ai.projectId,
         timezone: ai.timezone,
         currentFilters: ai.currentFilters
       });
       if (asked.current !== prompt) return;
       ai.onAnswer(answer);
-      setRound((current) => current + 1);
+      clear();
     } catch (error) {
       if (asked.current === prompt) failed("Couldn't ask AI", error);
     } finally {
-      if (asked.current === prompt) {
-        asked.current = null;
-        setPending(false);
-      }
+      if (asked.current === prompt) cancel();
     }
   };
 
@@ -133,16 +167,28 @@ export const AuditLogSearch = ({
   if (canAsk && ai?.refining) placeholder = "Add a filter, or refine the search";
 
   return (
-    <QueryInput
-      key={`${searchKey}:${round}`}
-      label={canAsk ? "Search audit logs or ask AI" : "Search audit logs"}
-      fields={fields}
-      value={[]}
-      onChange={addFilters}
-      warnings={warnings}
-      placeholder={placeholder}
-      pending={pending}
-      onText={canAsk ? ask : undefined}
-    />
+    <div
+      role="presentation"
+      onChange={() => pending && cancel()}
+      onBlur={() => setResting(false)}
+      onPointerDown={() => setResting(false)}
+      onKeyDownCapture={(event) => {
+        if (event.key !== "Escape") setResting(false);
+        else if (pending) cancel();
+      }}
+    >
+      <QueryInput
+        key={round}
+        ref={input}
+        label={canAsk ? "Search audit logs or ask AI" : "Search audit logs"}
+        fields={resting ? [] : fields}
+        value={[]}
+        onChange={addFilters}
+        warnings={warnings}
+        placeholder={placeholder}
+        pending={pending}
+        onText={canAsk ? ask : undefined}
+      />
+    </div>
   );
 };

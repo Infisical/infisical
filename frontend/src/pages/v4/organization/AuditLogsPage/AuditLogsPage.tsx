@@ -924,6 +924,7 @@ const LogsTable = ({
           filters={filters}
           warnings={warnings}
           searchKey={JSON.stringify([filters, range, custom])}
+          slashShortcut={!actorId}
           onFilters={applyFilters}
           ai={
             canAskAi
