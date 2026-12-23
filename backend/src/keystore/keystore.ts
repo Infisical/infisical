@@ -209,6 +209,8 @@ export const KeyStorePrefixes = {
   TelemetryAuditLogsViewed: (orgId: string, distinctId: string) =>
     `telemetry-audit-logs-viewed:${orgId}:${distinctId}` as const,
   TelemetryIdentify: (distinctId: string) => `telemetry-identify:${distinctId}` as const,
+  TelemetryAgentVaultMcpSessionActive: (sessionId: string, day: string) =>
+    `telemetry-agent-vault-mcp-session-active:${sessionId}:${day}` as const,
   TelemetryPamOrgUsageReportedOrgs: "telemetry-pam-org-usage-reported-orgs",
   TelemetryGatewayOrgUsageReportedOrgs: "telemetry-gateway-org-usage-reported-orgs",
   SecretDalVersion: (projectId: string) =>
@@ -402,6 +404,8 @@ export const KeyStoreTtls = {
   StepUpMfaLockoutInSeconds: 300, // 5 minutes - temporary lockout after too many failed step-up attempts
   TelemetryGroupIdentifyInSeconds: 3600, // 1 hour
   TelemetryAuditLogsViewedInSeconds: 3600, // 1 hour
+  // Longer than the UTC day the key names, so it outlives every check that day.
+  TelemetryAgentVaultMcpSessionActiveInSeconds: 25 * 60 * 60,
   SecretEtagInSeconds: 900, // 15 minutes
   PkiAcmeNonceInSeconds: 300, // 5 minutes
   MicrosoftAutoenrollmentReplayInSeconds: 600, // 10 minutes

@@ -613,6 +613,44 @@ describe("telemetry aggregated event storage", () => {
     ]);
   });
 
+  test("sums MCP tool calls per member, org, gateway hosting and app", async () => {
+    const { telemetryService, seed } = createHarness();
+    const called = (overrides: Record<string, unknown>) => ({
+      distinctId: "ana@acme.com",
+      event: PostHogEventTypes.AgentVaultMcpToolCalled,
+      properties: { orgId: "org-1", hosting: "managed", clientKey: "claude", calls: 1 },
+      organizationId: "org-1",
+      ...overrides
+    });
+
+    seed(`telemetry-agg-stream:${PostHogEventTypes.AgentVaultMcpToolCalled}:bucket-00`, [
+      called({}),
+      called({}),
+      called({ properties: { orgId: "org-1", hosting: "managed", clientKey: "codex", calls: 1 } }),
+      called({
+        distinctId: "agent-vault-proxy-gw-1",
+        properties: { orgId: "org-1", hosting: "self-hosted", clientKey: "unknown", calls: 40 }
+      })
+    ]);
+
+    await telemetryService.processAggregatedEvents();
+
+    expect(captured().map(({ distinctId, properties }) => ({ distinctId, properties }))).toEqual([
+      {
+        distinctId: "ana@acme.com",
+        properties: { count: 2, orgId: "org-1", hosting: "managed", clientKey: "claude", calls: 2 }
+      },
+      {
+        distinctId: "ana@acme.com",
+        properties: { count: 1, orgId: "org-1", hosting: "managed", clientKey: "codex", calls: 1 }
+      },
+      {
+        distinctId: "agent-vault-proxy-gw-1",
+        properties: { count: 1, orgId: "org-1", hosting: "self-hosted", clientKey: "unknown", calls: 40 }
+      }
+    ]);
+  });
+
   test("keeps draining a backed-up shard past the collection ceiling", async () => {
     const { keyStore, telemetryService, seed, streams } = createHarness();
 

@@ -251,6 +251,7 @@ const setup = ({
   );
   const record = vi.fn();
   const recordToolCall = vi.fn();
+  const sendPostHogEvents = vi.fn(async () => {});
   const service = agentVaultManagedMcpGatewayServiceFactory({
     keyStore,
     agentVaultProxyDAL: { findLiveManagedMcpGatewayByProjectId: findGateway },
@@ -263,6 +264,7 @@ const setup = ({
     blocklistService: { findBlock: vi.fn(() => block) } as never,
     managedMcpSessionLogBuffer: { record },
     managedMcpUsage: { recordToolCall },
+    telemetryService: { sendPostHogEvents },
     enforceTenantLimits
   });
 
@@ -300,7 +302,7 @@ const setup = ({
     });
     return res;
   };
-  return { service, send, keyStore, findGateway, resolve, record, recordToolCall };
+  return { service, send, keyStore, findGateway, resolve, record, recordToolCall, sendPostHogEvents };
 };
 
 const listMessage = { jsonrpc: "2.0", id: 1, method: "tools/list" };
@@ -1018,6 +1020,65 @@ describe("a tool call's time limit", () => {
     } finally {
       timeout.mockRestore();
     }
+  });
+});
+
+describe("product analytics", () => {
+  const callMessage = {
+    jsonrpc: "2.0",
+    id: "call-1",
+    method: "tools/call",
+    params: { name: "linear__search", arguments: {} }
+  };
+  const eventsNamed = (sendPostHogEvents: ReturnType<typeof setup>["sendPostHogEvents"], event: string) =>
+    (sendPostHogEvents.mock.calls as unknown as [{ event: string }][])
+      .map(([sent]) => sent)
+      .filter((sent) => sent.event === event);
+
+  test("a tool call that reached the server is counted for the member, with fixed values only", async () => {
+    const { send, sendPostHogEvents } = setup();
+    upstream.handler = (_request, sent) => jsonReply(sent.id, `{"content":[]}`);
+    await send({ body: callMessage });
+
+    expect(eventsNamed(sendPostHogEvents, "Agent Vault MCP Tool Called")).toEqual([
+      {
+        event: "Agent Vault MCP Tool Called",
+        distinctId: "ana@acme.com",
+        organizationId: ORG_ID,
+        properties: { orgId: ORG_ID, hosting: "managed", clientKey: "claude", calls: 1 }
+      }
+    ]);
+  });
+
+  test("a tool call Infisical refused is not counted, as billing doesn't count it", async () => {
+    const { send, sendPostHogEvents, recordToolCall } = setup({
+      resolve: vi.fn(async () => ({
+        resolved: resolvedSession([{ ...linear, allowedTools: ["create_issue"] } as never]),
+        signIn: signInFor()
+      }))
+    });
+    upstream.handler = (_request, sent) => jsonReply(sent.id, `{"content":[]}`);
+    await send({ body: callMessage });
+
+    expect(upstream.requests).toHaveLength(0);
+    expect(recordToolCall).not.toHaveBeenCalled();
+    expect(eventsNamed(sendPostHogEvents, "Agent Vault MCP Tool Called")).toEqual([]);
+  });
+
+  test("a sign-in checked against the database marks the session active, once a day at most", async () => {
+    const { send, sendPostHogEvents } = setup();
+    await send({ body: { jsonrpc: "2.0", id: 1, method: "ping" } });
+    await send({ body: { jsonrpc: "2.0", id: 2, method: "ping" } });
+
+    const active = eventsNamed(sendPostHogEvents, "Agent Vault MCP Session Active");
+    // The second request is answered from the auth cache, so only the first is checked.
+    expect(active).toHaveLength(1);
+    expect(active[0]).toMatchObject({
+      distinctId: "ana@acme.com",
+      organizationId: ORG_ID,
+      properties: { orgId: ORG_ID, hosting: "managed", clientKey: "claude" },
+    });
+    expect((active[0] as { dedup?: { key: string } }).dedup?.key).toContain(SESSION_ID);
   });
 });
 

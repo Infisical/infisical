@@ -13,6 +13,7 @@ import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { ForbiddenRequestError, NotFoundError, UnauthorizedError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
+import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 
 import {
   AGENT_VAULT_MANAGED_MCP_PATH_PREFIX,
@@ -22,6 +23,7 @@ import {
   isUuid
 } from "../agent-vault-mcp-endpoint/agent-vault-mcp-endpoint-fns";
 import { TAgentVaultLiveMcpGateway, TAgentVaultProxyDALFactory } from "../agent-vault-proxy/agent-vault-proxy-dal";
+import { mcpSessionActiveEvent } from "../agent-vault-proxy/agent-vault-mcp-usage-telemetry";
 import { TAgentVaultProxyServiceFactory } from "../agent-vault-proxy/agent-vault-proxy-service";
 import { serveToolsCall, serveToolsList } from "./aggregator";
 import { hashManagedMcpToken, managedMcpAuthCacheFactory, TManagedMcpAuth } from "./auth-cache";
@@ -101,6 +103,7 @@ type TAgentVaultManagedMcpGatewayServiceFactoryDep = {
   blocklistService: Pick<TBlocklistService, "findBlock">;
   managedMcpSessionLogBuffer: Pick<TManagedSessionLogBuffer, "record">;
   managedMcpUsage: Pick<TManagedMcpUsage, "recordToolCall">;
+  telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
   // Whether the limits that keep tenants on shared pods from crowding each other apply: the rate windows, an org's
   // calls across pods and its masking budget. True where the rate limiter is registered, which is Infisical Cloud.
   // Sizes, timeouts and the per-pod and per-sign-in caps hold everywhere.
@@ -154,6 +157,7 @@ export const agentVaultManagedMcpGatewayServiceFactory = ({
   blocklistService,
   managedMcpSessionLogBuffer,
   managedMcpUsage,
+  telemetryService,
   enforceTenantLimits
 }: TAgentVaultManagedMcpGatewayServiceFactoryDep) => {
   const authCache = managedMcpAuthCacheFactory(keyStore);
@@ -174,7 +178,7 @@ export const agentVaultManagedMcpGatewayServiceFactory = ({
     sessionLogs: managedMcpSessionLogBuffer,
     agentVaultProxyService
   };
-  const aggregatorDeps = { versionMemo, callSlots, rateWindows, usage: managedMcpUsage };
+  const aggregatorDeps = { versionMemo, callSlots, rateWindows, usage: managedMcpUsage, telemetry: telemetryService };
 
   // Resolves on a cache miss share one lookup per MCP gateway and token on this pod, and at most a few run at once, so
   // a burst of new tokens can't take the database pool from the rest of the API. Keyed by the gateway too: a token
@@ -239,6 +243,17 @@ export const agentVaultManagedMcpGatewayServiceFactory = ({
           validUntilMs: Date.now() + MCP_LIMITS.authCacheTtlSeconds * 1000
         };
         void authCache.put(token, auth);
+        void telemetryService
+          .sendPostHogEvents(
+            mcpSessionActiveEvent({
+              sessionId: resolved.sessionId,
+              orgId: gateway.orgId,
+              member: { id: signIn.userId, email: signIn.userEmail },
+              hosting: "managed",
+              clientKey: resolved.session.client?.key
+            })
+          )
+          .catch(() => {});
         return { kind: "ok", auth };
       } catch (error) {
         if (isTokenRefused(error)) return { kind: "invalid" };
