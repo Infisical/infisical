@@ -2367,7 +2367,9 @@ const OverviewPageContent = () => {
         secrets: [{ id: secret.id, name: secret.name, path: secret.path }]
       }),
     onUpdate: (secret, { value, ...patch }, feedback, onFieldError, options) => {
-      const staged = pendingHere.find((change) => pendingTarget(change).id === secret.id);
+      const staged = options?.immediate
+        ? pendingHere.find((change) => pendingTarget(change).id === secret.id)
+        : undefined;
       if (
         single &&
         (!options?.immediate || staged?.type === "create") &&
@@ -2400,8 +2402,7 @@ const OverviewPageContent = () => {
           onFieldError
         )
       ).then((saved) => {
-        if (saved && staged)
-          setPending((current) => current.filter((change) => change.id !== staged.id));
+        if (saved && staged) setPending((current) => current.filter((change) => change !== staged));
         return saved;
       });
     },
