@@ -69,8 +69,10 @@ export class UserService implements TUserService {
   async searchOrgUserMembers(input: TOrgUserMemberSearch): Promise<TUserNameMatch[]> {
     const memberIds = await this.membershipService.listUserMemberIdsHoldingRole({ orgId: input.orgId });
     if ("userId" in input) {
-      if (!memberIds.includes(input.userId)) return [];
-      return this.userStore.searchByIds({ userIds: [input.userId], limit: input.limit });
+      // Postgres returns uuids in lowercase, and a uuid the caller passes may be in either case.
+      const userId = input.userId.toLowerCase();
+      if (!memberIds.includes(userId)) return [];
+      return this.userStore.searchByIds({ userIds: [userId], limit: input.limit });
     }
     return this.userStore.searchByIds({ userIds: memberIds, search: input.search, limit: input.limit });
   }

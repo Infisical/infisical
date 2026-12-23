@@ -283,4 +283,16 @@ describe("UserService.searchOrgUserMembers", () => {
     expect(found.map(({ id }) => id)).toEqual([sarah.id]);
     expect(missing).toEqual([[], [], []]);
   });
+
+  test("should find a member by an id written in uppercase", async () => {
+    // Setup
+    const { userService, org, member } = await arrangeMembers();
+    const sarah = await member({ firstName: "Sarah" });
+
+    // Action
+    const found = await userService.searchOrgUserMembers({ orgId: org.id, userId: sarah.id.toUpperCase(), limit: 20 });
+
+    // Assert
+    expect(found.map(({ id }) => id)).toEqual([sarah.id]);
+  });
 });
