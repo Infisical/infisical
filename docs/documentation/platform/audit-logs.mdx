@@ -381,13 +381,15 @@ Every filter is an exact match, so wildcards like `*` aren't supported.
     | `event`       | One or more event types (for example, `create-secret`, `update-secret`)                        |                                                              |
     | `class`       | One or more [event classes](#event-classes) (for example, `data-access`, `authorization`)      |                                                              |
     | `actor`       | The actor type (for example, `user`, `identity`, `platform`, `kmipClient`, `scimClient`, and so on)         |                                                              |
-    | `actor_id`    | A specific actor ID                                                                            | `actor` set to a type that carries an ID (see below)         |
+    | `actor_id`    | A specific user or machine identity, or any actor whose ID you paste                           |                                                              |
     | `source`      | The client that made the request: `web`, `cli`, `k8-operator`, `terraform`, an SDK, `remote-mcp`, or `other` |                                                              |
     | `project`     | A single project                                                                               |                                                              |
     | `environment` | An environment slug in that project (for example, `prod`)                                      | `project`; applies to secret events only                     |
     | `secret_path` | The folder path a secret event touched (for example, `/db`)                                    | `project`; applies to secret events only                     |
     | `secret_key`  | The exact key name a secret event touched (for example, `DATABASE_URL`)                        | `project`; applies to secret events only                     |
     | `certificate` | A certificate's ID, serial number, thumbprint, or common name. See [Filtering by certificate](#filtering-by-certificate). |                                                              |
+
+    The `actor_id` list shows the users and machine identities you can search by email, username, or name. Paste an actor's ID into the search to match one the list doesn't show, such as a deleted machine identity. To paste the ID of another actor type, such as a gateway, set `actor` to that type first.
   </Tab>
   <Tab title="API">
     Pass filters as query parameters to `GET /api/v1/organization/audit-logs`:
