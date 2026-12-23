@@ -34,7 +34,6 @@ import {
   DropdownMenuTrigger
 } from "@infisical/cipher/ui/dropdown-menu";
 import { Icon } from "@infisical/cipher/ui/icon";
-import { Input } from "@infisical/cipher/ui/input";
 import { Popover, PopoverAnchor, PopoverContent } from "@infisical/cipher/ui/popover";
 import {
   Table,
@@ -93,6 +92,7 @@ import { environmentLabel } from "./flows/shared";
 import { KeyAnnotateDialog, type KeyAnnotation } from "./key-scope/key-annotate-dialog";
 import { eligibleTargets, keyTargets } from "./key-scope/targets";
 import { useKeyEntries } from "./key-scope/use-key-entries";
+import { NameField } from "./name-field";
 import {
   annotationChange,
   type FlowFinish,
@@ -289,12 +289,15 @@ export function SecretValue({ secret, visible }: { secret?: Secret; visible: boo
             <Icon icon={EyeOffIcon} label="Value hidden" />
           </span>
         </Tooltip>
-        <code className={styles.value}>{mask}</code>
+        <code className={styles.value} data-masked>
+          {mask}
+        </code>
       </span>
     );
   return (
     <span
       className={styles.value}
+      data-masked={(value !== "" && (!shown || loading)) || undefined}
       role="textbox"
       aria-readonly
       tabIndex={0}
@@ -329,7 +332,6 @@ function InlineEditor({
   saveLabel,
   undoLabel,
   dirtyFromStart,
-  multiline,
   draft: restored,
   unsaved,
   onSave,
@@ -347,7 +349,6 @@ function InlineEditor({
   saveLabel: string;
   undoLabel: string;
   dirtyFromStart?: boolean;
-  multiline?: boolean;
   draft?: string;
   unsaved?: {
     key: string;
@@ -362,7 +363,7 @@ function InlineEditor({
   focusRequest?: number;
   ignoreCleanEnter?: boolean;
 }) {
-  useRequestBreadth(Boolean(multiline));
+  useRequestBreadth(true);
   const [draft, setDraft] = useState(restored ?? initial);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -432,7 +433,7 @@ function InlineEditor({
         ref={field}
         value={draft}
         scope={scope}
-        multiline={multiline}
+        multiline
         onValueChange={(next) => {
           setDraft(next);
           setError("");
@@ -454,13 +455,7 @@ function InlineEditor({
           onCancel();
         }}
       >
-        {(editor) =>
-          multiline ? (
-            <Textarea {...editor} {...control} rows={1} />
-          ) : (
-            <Input {...editor} {...control} />
-          )
-        }
+        {(editor) => <Textarea {...editor} {...control} rows={1} />}
       </ReferenceEditor>
       {dirty ? (
         <span className={styles.quickActions}>
@@ -795,16 +790,13 @@ function CellEditor({
           )}
         </ReferenceEditor>
       ) : (
-        <Input
+        <NameField
           ref={field}
           value={draft}
-          className={styles.inlineInput}
           aria-invalid={Boolean(error) || undefined}
           aria-label={label}
           placeholder={placeholder}
-          autoComplete="off"
-          spellCheck={false}
-          onChange={(event) => change(event.target.value)}
+          onValueChange={change}
           onKeyDown={onKeyDown}
           onBlur={finish}
         />
@@ -1560,7 +1552,6 @@ function EnvironmentValueEditor({
   return (
     <>
       <InlineEditor
-        multiline
         label={`Value of ${secret.name} in ${label}`}
         scope={secret}
         initial={initial}
@@ -1767,7 +1758,6 @@ function MissingValueCell({
         {editing ? (
           <InlineEditor
             key={seed?.nonce}
-            multiline
             focusRequest={focus}
             label={`Value of ${name} in ${environment.label}`}
             scope={{ ...scope, environment: environment.value }}
@@ -1846,8 +1836,9 @@ function OverrideValue({
         initial={creating ? "" : value}
         placeholder="Enter personal override..."
         dirtyFromStart={creating}
-        saveLabel={creating ? "Create override" : "Save override"}
-        undoLabel={creating ? "Cancel override" : "Undo changes"}
+        ignoreCleanEnter
+        saveLabel={creating ? "Create" : "Save"}
+        undoLabel={creating ? "Cancel" : "Undo"}
         onCancel={() => {
           setEditing(false);
           onStopCreating();
@@ -1871,6 +1862,7 @@ function OverrideValue({
     <div className={`${styles.nameLine} ${styles.overrideValue}`}>
       <span
         className={styles.value}
+        data-masked={!visible || undefined}
         role="textbox"
         tabIndex={0}
         aria-label={`Personal override for ${secret.name}, focus to edit`}
@@ -1939,7 +1931,7 @@ function OverrideRow({
   };
   return (
     <RowContextMenu {...rowActions}>
-      <TableRow className={`${styles.row} ${styles.overrideRow}`}>
+      <TableRow className={`${styles.row} ${styles.topAligned} ${styles.overrideRow}`}>
         {children}
         <TableActionsCell slots={ROW_ACTION_SLOTS}>
           <RowActions lazy {...rowActions} />
@@ -2146,7 +2138,9 @@ function SingleSecretRowView({
             className={styles.nameCell}
             data-override-rule
           >
-            <span className={styles.truncate}>{name}</span>
+            <div className={styles.nameLine}>
+              <span className={styles.truncate}>{name}</span>
+            </div>
           </TableCell>
           <TableCell className={styles.valueCell}>
             <OverrideValue
@@ -2662,13 +2656,13 @@ function SecretRowView({
                         open={overlays[environment.value]?.overlay}
                         origin={overlays[environment.value]?.origin}
                         setOpen={overlayFor(environment.value)}
-                        row={{ className: styles.row }}
+                        row={{ className: `${styles.row} ${styles.topAligned}` }}
                       >
                         {cells}
                       </SecretActionsRow>
                     ) : (
                       <RowContextMenu key={environment.value} {...addValue}>
-                        <TableRow className={styles.row}>
+                        <TableRow className={`${styles.row} ${styles.topAligned}`}>
                           {cells}
                           <TableActionsCell slots={ROW_ACTION_SLOTS}>
                             <RowActions

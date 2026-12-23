@@ -15,7 +15,6 @@ import {
   DropdownMenuTrigger
 } from "@infisical/cipher/ui/dropdown-menu";
 import { Icon, type IconSource } from "@infisical/cipher/ui/icon";
-import { Input } from "@infisical/cipher/ui/input";
 import { Popover, PopoverAnchor, PopoverContent } from "@infisical/cipher/ui/popover";
 import { TableCell, TableRow } from "@infisical/cipher/ui/table";
 import { Textarea } from "@infisical/cipher/ui/textarea";
@@ -38,6 +37,7 @@ import {
   type ExternalImportSource,
   externalImportSources
 } from "./external-import/external-import";
+import { NameField } from "./name-field";
 import { annotationChange, useOverviewAnalytics } from "./overview-analytics";
 import { CommentForm, MetadataForm, TagForm } from "./row-actions/annotations";
 import { ReferenceEditor } from "./secret-references";
@@ -751,7 +751,7 @@ export function QuickAddRow({
   const [overlay, setOverlay] = useState<QuickAddAnnotation>();
   const [saving, setSaving] = useState(false);
   const valueRef = useRef<HTMLTextAreaElement & HTMLInputElement>(null);
-  const keyRef = useRef<HTMLInputElement>(null);
+  const keyRef = useRef<HTMLTextAreaElement>(null);
   const annotating = useRef(false);
   const resume = useRef<HTMLElement | null>(null);
   const annotated = Boolean(
@@ -930,19 +930,16 @@ export function QuickAddRow({
       </TableCell>
       <TableCell pin="start" pinOffset="var(--cipher-size-row)" className={styles.nameCell}>
         <div className={styles.nameLine}>
-          <Input
+          <NameField
             ref={keyRef}
-            className={styles.inlineInput}
             aria-label="New secret name"
             placeholder="Add a secret name or paste a .env"
-            autoComplete="off"
-            spellCheck={false}
             value={key}
             readOnly={committing}
             aria-invalid={Boolean(errors.name) || undefined}
             aria-describedby={errors.name ? `${errorId}-name` : undefined}
-            onChange={(event) => {
-              setKey(event.target.value);
+            onValueChange={(next) => {
+              setKey(next);
               setErrors({});
             }}
             onPaste={(event) => {
