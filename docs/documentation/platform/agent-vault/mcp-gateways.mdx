@@ -23,7 +23,7 @@ Every Agent Vault project has a [managed MCP gateway](#managed-mcp-gateway) that
 
 On the **MCP Gateways** page, the managed MCP gateway is the **Managed by Infisical** row. Its MCP URL works as soon as the project exists. On Infisical Cloud, the MCP URL looks like `https://app.infisical.com/api/agent-vault/projects/<project-id>/mcp`. If you self-host Infisical, the MCP URL starts with your instance's `SITE_URL`.
 
-Members copy the MCP URL by selecting **Connect an app** on the **Connected apps** page, where the dialog picks the managed MCP gateway unless they pick another. To add it to an app, follow the guide for the app, such as [the Claude app](/documentation/platform/agent-vault/guides/claude) or [Claude Code](/documentation/platform/agent-vault/guides/claude-code).
+Members copy the MCP URL by selecting their app on **Home**. If the project has more than one MCP gateway, the dialog has an **MCP gateway** picker. To add the MCP URL to an app, follow the guide for the app, such as [the Claude app](/documentation/platform/agent-vault/guides/claude) or [Claude Code](/documentation/platform/agent-vault/guides/claude-code).
 
 The managed MCP gateway connects to MCP servers from Infisical's own network:
 
@@ -49,7 +49,7 @@ If members should connect apps only through your own MCP gateway, an admin of th
 While the managed MCP gateway is off:
 
 - Apps that members already connected stay connected, but each request from those apps fails with "The MCP gateway for this project is turned off. Ask a project admin to turn it on." (Claude shows "The connector's server returned an error." instead)
-- Members can't connect new apps through it, and **Connect an app** shows no MCP URL for it
+- Members can't connect new apps through it, and **Home** shows no MCP URL for it
 
 To turn it back on, select **Enable** on the same menu. If the managed MCP gateway was off for less than your organization's [**Session Length**](/documentation/platform/agent-vault/sessions#app-sessions), connected apps work again without members connecting them again. If it was off for longer, members sign in from the app again.
 
@@ -100,7 +100,7 @@ Run your own MCP gateway with the Infisical CLI if:
   </Step>
 </Steps>
 
-Members add `<public URL>/mcp`, such as `https://mcp.acme.com/mcp`, to their apps. This is the MCP URL. Once the MCP gateway has connected to Infisical, members can copy the MCP URL by selecting **Connect an app** on the **Connected apps** page and picking the MCP gateway.
+Members add `<public URL>/mcp`, such as `https://mcp.acme.com/mcp`, to their apps. This is the MCP URL. Once the MCP gateway has connected to Infisical, members can copy the MCP URL by selecting their app on **Home** and picking the MCP gateway.
 
 ### Start the MCP gateway
 
@@ -178,7 +178,7 @@ The response names the MCP URL and your Infisical instance:
 ```
 
 <Check>
-  Members of the project can now copy the MCP URL by selecting **Connect an app** on the **Connected apps** page, and picking the MCP gateway. To add it to an app, they follow the guide for the app, such as [Claude Code](/documentation/platform/agent-vault/guides/claude-code).
+  Members of the project can now copy the MCP URL by selecting their app on **Home** and picking the MCP gateway. To add it to an app, they follow the guide for the app, such as [Claude Code](/documentation/platform/agent-vault/guides/claude-code).
 </Check>
 
 ### Settings
@@ -212,7 +212,7 @@ You can choose which apps can connect only in the new UI. To switch, go to **Per
   <Tab title="Dashboard">
     <Steps>
       <Step>
-        In your Agent Vault project, go to **Administration** > **Settings** > **Connected apps** and select **Allowed apps**.
+        In your Agent Vault project, go to **Administration** > **Access control** > **Applications** and select **Allowed apps**.
       </Step>
       <Step>
         Turn each app on or off: Claude, Claude Code, ChatGPT, Codex, VS Code, and **Other apps**, which covers every app that isn't in the list.
@@ -269,10 +269,10 @@ Some MCP servers need a protocol session: they refuse requests until the client 
 
 Each time a member allows an app, Infisical creates an [app session](/documentation/platform/agent-vault/sessions#app-sessions) for it, and the app's requests appear in the session's [logs](/documentation/platform/agent-vault/session-logs). If the member loses access to a service or leaves the project, the app [loses access](/documentation/platform/agent-vault/sessions#access-changes) the same way the member's other sessions do.
 
-To [disconnect an app](/documentation/platform/agent-vault/revoke-a-session#app-sessions), go to **Connected apps** in the new UI, or to **Sessions** in the classic UI:
+To [disconnect an app](/documentation/platform/agent-vault/revoke-a-session#app-sessions), go to **Applications**:
 
-- Members find the apps they connected under **My resources** > **Connected apps**
-- Admins find every member's apps under **Administration** > **Settings** > **Connected apps**
+- Members find the apps they connected under **My resources** > **Applications**
+- Admins find every member's apps under **Administration** > **Access control** > **Applications**
 
 Admins also see each app connection as a session on the **Sessions** page.
 

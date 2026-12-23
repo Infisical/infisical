@@ -7,6 +7,7 @@ description: "Let OpenCode use your Agent Vault services without holding their c
 
 import { Tip } from "/snippets/Tip.jsx";
 import AppPrereqs from "/snippets/agent-vault/AppPrereqs.mdx";
+import AppOpenHome from "/snippets/agent-vault/AppOpenHome.mdx";
 import AppTroubleshooting from "/snippets/agent-vault/AppTroubleshooting.mdx";
 import AppNextSteps from "/snippets/agent-vault/AppNextSteps.mdx";
 import QuickstartPrereqs from "/snippets/agent-vault/QuickstartPrereqs.mdx";
@@ -38,7 +39,10 @@ OpenCode can use your Agent Vault [services](/documentation/platform/agent-vault
 
     <Steps>
       <Step>
-        In your Agent Vault project, go to **Connected apps**, select **Connect an app**, and copy the **MCP URL**.
+        <AppOpenHome />
+      </Step>
+      <Step>
+        On the **Apps** tab, select **Another app**. Copy the MCP URL from the dialog.
       </Step>
       <Step>
         Add the MCP gateway to OpenCode as an MCP server named `agent-vault`. Replace `<mcp-url>` with the MCP URL you copied:

@@ -9,6 +9,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle
 } from "@infisical/cipher/ui/alert-dialog";
+import { Button } from "@infisical/cipher/ui/button";
 import { DataTable, type DataTableRowActions } from "@infisical/cipher/ui/data-table";
 import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
 import { DropdownMenuItem } from "@infisical/cipher/ui/dropdown-menu";
@@ -17,7 +18,7 @@ import { Icon } from "@infisical/cipher/ui/icon";
 import { Stack } from "@infisical/cipher/ui/layout";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
-import { useParams } from "@tanstack/react-router";
+import { Link, useParams } from "@tanstack/react-router";
 import { UnplugIcon } from "lucide-react";
 
 import { PageTitle } from "@app/components/PageTitle";
@@ -26,27 +27,26 @@ import {
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 import { mcpAppLabel } from "@app/helpers/agentVaultMcpApps";
-import {
-  MCP_GATEWAY_OFF_MEMBER_TEXT,
-  unavailableMcpGatewayOptionReason
-} from "@app/helpers/agentVaultMcpGateways";
 import { AgentVaultSessionScope } from "@app/hooks/api/agentVault/enums";
 import type { TAgentVaultSession } from "@app/hooks/api/agentVault/types";
+import { ProjectAccessControlTabs } from "@app/types/project";
 
 import { useProjectPermission } from "../../access/permissions";
 import { failed, saved } from "../../access/toast";
 import { RESTRICTED } from "../../access/ui";
 import { useV4Adapter } from "../../data/adapters";
-import { v4Path } from "../../links";
+import { orgHref, useGo, v4Path } from "../../links";
 import { PageLoader } from "../../shell/project-gate";
 import { useProjectName } from "../../shell/resource-name";
 import { AgentVaultDocs } from "../resources/agent-vault-utils";
-import { ConnectAppButton, useAgentVaultMcpEndpoints } from "../resources/connect-app-button";
+import { ConnectAppDialog } from "../resources/connect-app-dialog";
+import { useAgentVaultMcpEndpoints } from "../resources/mcp-endpoints";
 import { appColumn, appOfRow, connectedColumn, loadFailed, useConnections } from "./connections";
 
-const route = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/connected-apps");
+const route = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/applications");
 
 const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
+  const go = useGo();
   const project = useProjectName(projectId);
   const mcpEndpoints = useAgentVaultMcpEndpoints(projectId);
   const revoke = useV4Adapter("agentVault").useRevokeSession(orgId, projectId);
@@ -57,25 +57,16 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
     AgentVaultSessionScope.Mine
   );
   const [disconnecting, setDisconnecting] = useState<TAgentVaultSession>();
+  const [isConnecting, setIsConnecting] = useState(false);
   const canDisconnect = permission.can(
     ProjectPermissionAgentVaultSessionActions.Revoke,
     ProjectPermissionSub.AgentVaultSessions
   );
-  // Without an MCP gateway that can take sign-ins there's nothing to connect to, unless the viewer can set one up.
-  // A failed load says so, rather than telling the member to ask for a gateway that may already exist.
-  const hasNoGateway =
-    mcpEndpoints.isLoaded &&
-    !mcpEndpoints.isLoadFailed &&
-    mcpEndpoints.endpoints.length === 0 &&
-    !mcpEndpoints.canEditProxies;
-  const isManagedOff = mcpEndpoints.options.some((option) => option.blocked?.kind === "off");
-  const managedUnavailableReason = unavailableMcpGatewayOptionReason(mcpEndpoints.options);
-  let emptyDescription = "Use your services from Claude, ChatGPT and other apps.";
-  if (mcpEndpoints.isLoadFailed)
-    emptyDescription = "Couldn't load your MCP gateways. Refresh the page to try again.";
-  else if (hasNoGateway && isManagedOff) emptyDescription = MCP_GATEWAY_OFF_MEMBER_TEXT;
-  else if (hasNoGateway && managedUnavailableReason) emptyDescription = managedUnavailableReason;
-  else if (hasNoGateway) emptyDescription = "Ask a project admin to set up an MCP gateway.";
+
+  const canReadAnySession = permission.can(
+    ProjectPermissionAgentVaultSessionActions.ReadAny,
+    ProjectPermissionSub.AgentVaultSessions
+  );
 
   const rowActions: DataTableRowActions<TAgentVaultSession> = {
     menuLabel: "Connection options",
@@ -96,22 +87,36 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
     <>
       <Stack gap={24}>
         <PageHeader
-          title="Connected apps"
+          title="Applications"
           description={
             project.name ? `Apps you connected to ${project.name}.` : "Apps you connected."
           }
-          badges={<DocumentationLink href={AgentVaultDocs.appsGuide} subject="apps" />}
+          badges={<DocumentationLink href={AgentVaultDocs.mcpGateways} subject="MCP gateways" />}
           actions={
-            <ConnectAppButton
-              {...mcpEndpoints}
-              orgId={orgId}
-              projectId={projectId}
-              variant="accent"
-            />
+            <>
+              {canReadAnySession && (
+                <Button variant="outline" asChild>
+                  <Link
+                    to={v4Path(
+                      "/organizations/$orgId/projects/agent-vault/$projectId/access-management"
+                    )}
+                    params={{ orgId, projectId }}
+                    search={{ selectedTab: ProjectAccessControlTabs.Applications }}
+                  >
+                    All members&apos; apps
+                  </Link>
+                </Button>
+              )}
+              {rows.length > 0 && mcpEndpoints.endpoints.length > 0 && (
+                <Button variant="accent" onClick={() => setIsConnecting(true)}>
+                  Connect an app
+                </Button>
+              )}
+            </>
           }
         />
         <DataTable
-          label="Connected apps"
+          label="Applications"
           rows={rows}
           columns={[appColumn, connectedColumn]}
           loading={isPending}
@@ -125,16 +130,29 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
               <EmptyState
                 size="sm"
                 media="bare"
-                icon="cable"
+                icon="app-window"
                 title="No apps connected yet"
-                description={emptyDescription}
-                actions={<ConnectAppButton {...mcpEndpoints} orgId={orgId} projectId={projectId} />}
+                description="Connect Claude, ChatGPT or another app from Home and it shows up here."
+                actions={
+                  <Button variant="outline" asChild>
+                    <Link {...go.link(orgHref(orgId, `/projects/agent-vault/${projectId}/home`))}>
+                      Go to Home
+                    </Link>
+                  </Button>
+                }
               />
             )
           }
           pagination={pagination}
         />
       </Stack>
+      <ConnectAppDialog
+        orgId={orgId}
+        projectId={projectId}
+        endpoints={mcpEndpoints.endpoints}
+        open={isConnecting}
+        onOpenChange={setIsConnecting}
+      />
       <AlertDialog
         open={Boolean(disconnecting)}
         onOpenChange={(open) => !open && setDisconnecting(undefined)}
@@ -172,19 +190,19 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
   );
 };
 
-export const AgentVaultConnectedAppsPage = () => {
+export const AgentVaultApplicationsPage = () => {
   const { orgId, projectId } = useParams({ from: route });
   const { isPending } = useProjectPermission(projectId);
   if (isPending)
     return (
       <>
-        <PageTitle title="Connected apps" />
-        <PageLoader label="Loading connected apps" />
+        <PageTitle title="Applications" />
+        <PageLoader label="Loading applications" />
       </>
     );
   return (
     <TooltipProvider>
-      <PageTitle title="Connected apps" />
+      <PageTitle title="Applications" />
       <MemberView key={projectId} orgId={orgId} projectId={projectId} />
     </TooltipProvider>
   );

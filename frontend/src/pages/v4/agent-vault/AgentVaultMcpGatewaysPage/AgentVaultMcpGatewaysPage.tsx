@@ -77,6 +77,7 @@ import type {
 import { useAgentVaultCreateIntent } from "@app/hooks/useAgentVaultCreateIntent";
 import { useResetPageHelper } from "@app/hooks/useResetPageHelper";
 import { slugSchema } from "@app/lib/schemas";
+import { ProjectAccessControlTabs } from "@app/types/project";
 
 import { CopyButton } from "../../access/org/detail-parts";
 import { useProjectPermission } from "../../access/permissions";
@@ -553,7 +554,7 @@ const McpGateways = ({ projectId }: { projectId: string }) => {
   const canRevoke = canProxy(ProjectPermissionAgentVaultProxyActions.Revoke);
   const canDelete = canProxy(ProjectPermissionAgentVaultProxyActions.Delete);
   // Which apps may sign in is a project setting, so only someone who can open it gets the link.
-  const canReadConnectedApps =
+  const canReadApplications =
     permission.can(ProjectPermissionActions.Read, ProjectPermissionSub.Settings) &&
     permission.can(
       ProjectPermissionAgentVaultSessionActions.ReadAny,
@@ -730,18 +731,20 @@ const McpGateways = ({ projectId }: { projectId: string }) => {
           description={
             <>
               Manage the MCP gateways that let agents access your MCP services via one URL.
-              {canReadConnectedApps && (
+              {canReadApplications && (
                 <>
                   {" "}
                   Choose which apps can connect in{" "}
                   <Link
                     link={{
-                      to: v4Path("/organizations/$orgId/projects/agent-vault/$projectId/settings"),
+                      to: v4Path(
+                        "/organizations/$orgId/projects/agent-vault/$projectId/access-management"
+                      ),
                       params: { orgId, projectId },
-                      search: { selectedTab: "tab-connected-apps" }
+                      search: { selectedTab: ProjectAccessControlTabs.Applications }
                     }}
                   >
-                    Connected apps
+                    Applications
                   </Link>
                   .
                 </>

@@ -50,6 +50,7 @@ import type {
   TCreateAgentVaultServiceDTO,
   TCreateAgentVaultVariableDTO,
   TListAgentVaultMcpGatewaysDTO,
+  TListAgentVaultServicesDTO,
   TUpdateAgentVaultHookDTO,
   TUpdateAgentVaultServiceDTO,
   TUpdateAgentVaultVariableDTO
@@ -199,6 +200,7 @@ const memberOauthMcp = (
   { status, allowedTools }: { status: AgentVaultOauthStatus; allowedTools: string[] | null }
 ): TAgentVaultService => {
   const requiredScopes = ["read", "write"];
+  const isNeverConnected = status === AgentVaultOauthStatus.NotConnected;
   return {
     ...base(index, name, description, index - 8),
     type: AgentVaultServiceType.Mcp,
@@ -218,27 +220,33 @@ const memberOauthMcp = (
     customHeaders: [],
     variableReferences: [],
     personalValues: {
-      isConfigured: status !== AgentVaultOauthStatus.NeedsReauthorization,
+      isConfigured: !isNeverConnected && status !== AgentVaultOauthStatus.NeedsReauthorization,
       fields: [
         {
           field: AgentVaultVariableReferenceField.CredentialValue,
-          isSet: true,
-          updatedAt: at(-(index - 8) * DAY),
+          isSet: !isNeverConnected,
+          updatedAt: isNeverConnected ? null : at(-(index - 8) * DAY),
           variableReferences: [],
-          oauth: {
-            status,
-            issuer: `https://${host}`,
-            grantedScopes:
-              status === AgentVaultOauthStatus.NeedsAdditionalScopes ? ["read"] : requiredScopes,
-            requiredScopes,
-            expiresAt:
-              status === AgentVaultOauthStatus.NeedsReauthorization ? at(-1 * DAY) : at(20 * DAY),
-            authorizedAt: at(-(index - 8) * DAY),
-            lastError:
-              status === AgentVaultOauthStatus.NeedsReauthorization
-                ? "The refresh token was revoked. Connect again."
-                : null
-          }
+          oauth: isNeverConnected
+            ? null
+            : {
+                status,
+                issuer: `https://${host}`,
+                grantedScopes:
+                  status === AgentVaultOauthStatus.NeedsAdditionalScopes
+                    ? ["read"]
+                    : requiredScopes,
+                requiredScopes,
+                expiresAt:
+                  status === AgentVaultOauthStatus.NeedsReauthorization
+                    ? at(-1 * DAY)
+                    : at(20 * DAY),
+                authorizedAt: at(-(index - 8) * DAY),
+                lastError:
+                  status === AgentVaultOauthStatus.NeedsReauthorization
+                    ? "The refresh token was revoked. Connect again."
+                    : null
+              }
         }
       ]
     },
@@ -1034,6 +1042,32 @@ seedDemoProject("agent-platform", {
 });
 seedDemoProject("support-agents", { proxies: supportProxies, bundles: supportBundles });
 
+// Set up but not used yet: every service is granted to the current user and one still needs their sign-in. The
+// sales-agents project has no seed, so it renders as a new one.
+const designServices = [
+  memberOauthMcp(40, "linear", "Issues and projects", "mcp.linear.app", {
+    status: AgentVaultOauthStatus.Connected,
+    allowedTools: null
+  }),
+  memberOauthMcp(41, "notion", "Specs and meeting notes", "mcp.notion.com", {
+    status: AgentVaultOauthStatus.NotConnected,
+    allowedTools: null
+  }),
+  memberOauthMcp(42, "figma", "Design files and comments", "mcp.figma.com", {
+    status: AgentVaultOauthStatus.Connected,
+    allowedTools: null
+  })
+];
+seedDemoProject("design-agents", {
+  services: designServices,
+  directGrants: Object.fromEntries(
+    designServices.map(({ id }) => [
+      demoGrantKey({ type: AgentVaultGrantTargetType.Service, id }),
+      [member(actors[0], 2)]
+    ])
+  )
+});
+
 const caches = new WeakMap<object, Map<string, unknown>>();
 const cached = <T>(owner: object, key: string, compute: () => T): T => {
   let map = caches.get(owner);
@@ -1738,6 +1772,42 @@ const listDemoMcpGateways = query(
   }
 );
 
+const listServices = (state: State, params: TListAgentVaultServicesDTO) => {
+  const rows = state.services
+    .filter((service) =>
+      matches(params.search, service.name, service.description, hostPatternsOf(service).join(" "))
+    )
+    .filter(
+      (service) =>
+        params.requiresSetup === undefined || needsSetup(service) === params.requiresSetup
+    )
+    .filter(
+      (service) =>
+        !params.granted ||
+        isGrantedToViewer(state, { type: AgentVaultGrantTargetType.Service, id: service.id }) ||
+        state.bundles.some(
+          (bundle) =>
+            bundle.serviceIds.includes(service.id) &&
+            bundle.members.some((granted) => granted.id === CURRENT_USER_ID)
+        )
+    );
+  const sorted = sortBy(
+    rows,
+    (a, b) => {
+      if (params.orderBy === "type") return a.type.localeCompare(b.type);
+      if (params.orderBy === "createdAt") return a.createdAt.localeCompare(b.createdAt);
+      return a.name.localeCompare(b.name);
+    },
+    params.orderDirection
+  );
+  return {
+    services: page(sorted, params.limit, params.offset).map((service) =>
+      projectService(state, service)
+    ),
+    totalCount: rows.length
+  };
+};
+
 export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
   useAccessBundles: query("accessBundles", (state, _projectId: string, params = {}) => {
     const rows = state.bundles
@@ -1914,47 +1984,20 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
     };
   }),
 
-  useServices: query("services", (state, _projectId: string, params = {}) => {
-    const rows = state.services
-      .filter((service) =>
-        matches(params.search, service.name, service.description, hostPatternsOf(service).join(" "))
-      )
-      .filter(
-        (service) =>
-          params.requiresSetup === undefined || needsSetup(service) === params.requiresSetup
-      )
-      .filter(
-        (service) =>
-          !params.granted ||
-          isGrantedToViewer(state, { type: AgentVaultGrantTargetType.Service, id: service.id }) ||
-          state.bundles.some(
-            (bundle) =>
-              bundle.serviceIds.includes(service.id) &&
-              bundle.members.some((granted) => granted.id === CURRENT_USER_ID)
-          )
-      );
-    const sorted = sortBy(
-      rows,
-      (a, b) => {
-        if (params.orderBy === "type") return a.type.localeCompare(b.type);
-        if (params.orderBy === "createdAt") return a.createdAt.localeCompare(b.createdAt);
-        return a.name.localeCompare(b.name);
-      },
-      params.orderDirection
-    );
-    return {
-      services: page(sorted, params.limit, params.offset).map((service) =>
-        projectService(state, service)
-      ),
-      totalCount: rows.length
-    };
-  }),
+  useServices: query("services", (state, _projectId: string, params = {}) =>
+    listServices(state, params)
+  ),
   useService: query("service", (state, _projectId: string, id: string) => {
     const service = state.services.find((seed) => seed.id === id);
     return (service ? projectService(state, service) : undefined) as NonNullable<
       ReturnType<typeof projectService>
     >;
   }),
+  useAllServices: query(
+    "all-services",
+    (state, _projectId: string, params = {}) =>
+      listServices(state, { ...params, limit: state.services.length }).services
+  ),
   useAllServicesRequiringSetup: query("all-services-requiring-setup", (state) =>
     state.services.filter(needsSetup).map((service) => projectService(state, service))
   ),

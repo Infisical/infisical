@@ -7,8 +7,6 @@ import type {
 } from "@app/hooks/api/agentVault/types";
 
 import {
-  canMcpGatewayTakeSignIns,
-  defaultMcpGatewayConnectOption,
   MANAGED_MCP_GATEWAY_DISABLE_TITLE,
   managedMcpGatewayState,
   managedMcpGatewayUnavailableReason,
@@ -46,31 +44,13 @@ const selfHosted = (
   ...change
 });
 
-describe("canMcpGatewayTakeSignIns", () => {
-  it("counts the managed MCP gateway only while it's on and available", () => {
-    expect(canMcpGatewayTakeSignIns(managed())).toBe(true);
-    expect(canMcpGatewayTakeSignIns(managed({ enabled: false, isHealthy: false }))).toBe(false);
-    expect(
-      canMcpGatewayTakeSignIns(
-        managed({ isAvailable: false, mcpUrl: null, unavailableReason: "Set SITE_URL" })
-      )
-    ).toBe(false);
-  });
-
-  it("counts a self-hosted MCP gateway once it has connected", () => {
-    expect(canMcpGatewayTakeSignIns(selfHosted())).toBe(true);
-    expect(canMcpGatewayTakeSignIns(selfHosted({ heartbeat: null }))).toBe(false);
-  });
-});
-
 describe("mcpGatewayConnectOptions", () => {
-  it("offers the managed MCP gateway first and opens on it while it's on", () => {
+  it("offers the managed MCP gateway first", () => {
     const options = mcpGatewayConnectOptions([managed(), selfHosted()]);
     expect(options.map((option) => option.id)).toEqual(["managed", "self-hosted"]);
-    expect(defaultMcpGatewayConnectOption(options)?.id).toBe("managed");
   });
 
-  it("keeps a managed MCP gateway that's off, without its URL, and opens on one that works", () => {
+  it("keeps a managed MCP gateway that's off, without its URL", () => {
     const options = mcpGatewayConnectOptions([managed({ enabled: false }), selfHosted()]);
     expect(options[0]).toEqual({
       id: "managed",
@@ -78,7 +58,6 @@ describe("mcpGatewayConnectOptions", () => {
       url: null,
       blocked: { kind: "off" }
     });
-    expect(defaultMcpGatewayConnectOption(options)?.id).toBe("self-hosted");
   });
 
   it("says why the managed MCP gateway is unavailable", () => {
@@ -86,7 +65,6 @@ describe("mcpGatewayConnectOptions", () => {
       managed({ isAvailable: false, mcpUrl: null, unavailableReason: "Set SITE_URL." })
     ]);
     expect(options[0].blocked).toEqual({ kind: "unavailable", reason: "Set SITE_URL." });
-    expect(defaultMcpGatewayConnectOption(options)?.id).toBe("managed");
   });
 
   it("leaves out self-hosted MCP gateways that never connected", () => {

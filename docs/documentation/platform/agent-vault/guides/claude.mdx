@@ -5,6 +5,7 @@ description: "Let the Claude app use your Agent Vault MCP services without holdi
 ---
 
 import AppPrereqs from "/snippets/agent-vault/AppPrereqs.mdx";
+import AppOpenHome from "/snippets/agent-vault/AppOpenHome.mdx";
 import AppTroubleshooting from "/snippets/agent-vault/AppTroubleshooting.mdx";
 import AppNextSteps from "/snippets/agent-vault/AppNextSteps.mdx";
 
@@ -21,10 +22,13 @@ The Claude app can use your Agent Vault [MCP services](/documentation/platform/a
 
 <Steps>
   <Step>
-    In your Agent Vault project, go to **Connected apps**, select **Connect an app**, and copy the **MCP URL**.
+    <AppOpenHome />
   </Step>
   <Step>
-    In Claude, go to **Customize** > **Connectors**, select **+**, then select **Add custom connector**. Enter a name, such as `agent-vault`, and paste the MCP URL.
+    On the **Apps** tab, select **Claude**. Copy the name and the MCP URL from the dialog.
+  </Step>
+  <Step>
+    In Claude, go to **Customize** > **Connectors**, select **+**, then select **Add custom connector**. Enter the name and paste the MCP URL.
 
     <Note>
       On a Team or Enterprise plan, an owner adds the connector in **Organization settings** > **Connectors**. Each member then selects **Connect** on the connector.
