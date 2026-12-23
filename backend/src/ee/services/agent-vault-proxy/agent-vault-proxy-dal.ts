@@ -141,6 +141,21 @@ export const agentVaultProxyDALFactory = (db: TDbClient) => {
     }
   };
 
+  // Saving allowed apps revokes app sessions across all of a project's MCP gateways, as deleting one gateway or changing
+  // its URL revokes that gateway's. Both lock gateway rows before they write session rows, so locking every gateway
+  // first, in id order, keeps the two from waiting on each other's sessions.
+  const lockMcpGatewaysInProjectForShare = async (projectId: string, tx: Knex) => {
+    try {
+      await tx(TableName.AgentVaultProxy)
+        .where({ projectId, type: AgentVaultProxyType.McpGateway })
+        .orderBy("id", "asc")
+        .forShare()
+        .select("id");
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Lock agent vault MCP gateways in project" });
+    }
+  };
+
   // Locked before its app sessions are revoked, so no sign-in through it can be recorded until the caller's
   // transaction ends.
   const findMcpGatewayForUpdate = async (id: string, tx: Knex) => {
@@ -298,6 +313,7 @@ export const agentVaultProxyDALFactory = (db: TDbClient) => {
     findMcpGatewaysByPublicUrlInOrgs,
     findLiveMcpGatewayById,
     findMcpGatewayForShare,
+    lockMcpGatewaysInProjectForShare,
     findMcpGatewayForUpdate,
     findMemberRootOrgs,
     findForList,

@@ -32,6 +32,7 @@ import type {
   TUpdatePkiApplicationDTO,
   TUpdatePkiApplicationMemberRoleDTO
 } from "@app/hooks/api/pkiApplications/types";
+import type { PickerListSource } from "@app/hooks/api/pkiResourceAccess/pickerList";
 import type { TPkiSync, TTriggerPkiSyncSyncCertificatesDTO } from "@app/hooks/api/pkiSyncs/types";
 
 import type { TListCertificatesDTO } from "../certificates/contract";
@@ -48,6 +49,7 @@ export type MemberCandidate = { value: string; label: string };
 export type MemberCandidates = {
   users: V4QueryResult<MemberCandidate[]>;
   identities: V4QueryResult<MemberCandidate[]>;
+  identityGroupMembers: readonly PickerListSource[];
   groups: V4QueryResult<MemberCandidate[]>;
 };
 

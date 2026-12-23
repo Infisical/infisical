@@ -39,7 +39,7 @@ Supported events:
 
 Every payload has a top-level `timestamp` field, in epoch milliseconds, set to when Infisical sent the webhook.
 
-```json
+```json inline
 {
 	"event": "secrets.modified",
 	"project": {
@@ -55,7 +55,7 @@ Every payload has a top-level `timestamp` field, in epoch milliseconds, set to w
 ```
 
 
-```json
+```json inline
 {
 	"event": "secrets.rotation-failed",
 	"project": {
@@ -72,7 +72,7 @@ Every payload has a top-level `timestamp` field, in epoch milliseconds, set to w
 }
 ```
 
-```json
+```json inline
 {
 	"event": "honey-token.triggered",
 	"project": {
@@ -84,15 +84,16 @@ Every payload has a top-level `timestamp` field, in epoch milliseconds, set to w
 	},
 	"honeyToken": {
 		"name": "name of the honey token",
-		"eventName": "the AWS event that triggered the honey token",
-		"sourceIp": "IP address of the caller",
-		"awsRegion": "AWS region where the event occurred"
+		"type": "honey token provider (aws or openai)",
+		"eventName": "the action that triggered the honey token, such as the AWS API call",
+		"sourceIp": "IP address of the caller (Unknown for OpenAI honey tokens)",
+		"awsRegion": "AWS region where the event occurred (AWS honey tokens only)"
 	},
 	"timestamp": 1787222520000
 }
 ```
 
-```json
+```json inline
 {
 	"event": "secrets.change-request.modified",
 	"action": "merged",
@@ -132,7 +133,7 @@ Every payload has a top-level `timestamp` field, in epoch milliseconds, set to w
 }
 ```
 
-```json
+```json inline
 {
 	"event": "secrets.access-request.modified",
 	"action": "reviewed",

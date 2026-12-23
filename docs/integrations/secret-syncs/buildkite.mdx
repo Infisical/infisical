@@ -7,6 +7,10 @@ description: "Learn how to configure a Buildkite sync for Infisical."
 
 import CreateApiAccessToken from "/snippets/app-connections/buildkite/create-api-access-token.mdx";
 import ConnectionFormFields from "/snippets/app-connections/buildkite/form-fields.mdx";
+import SyncDeletionAgentNote from "/snippets/integrations/secret-syncs/deletion-agent-note.mdx";
+import { Tip } from "/snippets/Tip.jsx";
+
+<SyncDeletionAgentNote />
 
 A Buildkite Secret Sync pushes secrets from Infisical into the [Buildkite secrets](https://buildkite.com/docs/pipelines/security/secrets/buildkite-secrets) of a cluster, where the cluster's agents read them with `buildkite-agent secret get` or the `secrets` key of a pipeline step. Each Infisical secret becomes a Buildkite secret with the same key, unless you customize key names to add a prefix or suffix. You can also limit the synced secrets to selected pipelines in the cluster.
 
@@ -59,7 +63,7 @@ Infisical needs a Buildkite API access token that can read organizations, cluste
         </Note>
 
         <Tip>
-            If you need to sync secrets from multiple folder locations, use [secret imports](/documentation/platform/secret-reference#secret-imports).
+            The sync sends every secret at the secret path, including secrets the folder imports. To send only some secrets, [give the destination its own folder](/integrations/secret-syncs/overview#secrets-a-sync-sends).
         </Tip>
 
         ![Configure Source](/images/secret-syncs/buildkite/configure-source.png)
@@ -175,11 +179,11 @@ Infisical needs a Buildkite API access token that can read organizations, cluste
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
     <Card title="Buildkite" icon="plug" href="/integrations/app-connections/buildkite">
         Create an organization-level Buildkite connection to share across projects.
     </Card>
     <Card title="Secret syncs" icon="refresh-cw" href="/integrations/secret-syncs/overview">
         Learn how secret syncs work and how to manage them.
     </Card>
-</CardGroup>
+</Columns>

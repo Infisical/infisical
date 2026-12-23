@@ -1,7 +1,7 @@
 import { format } from "date-fns";
 import ms from "ms";
 
-import { getCertificateLabel } from "@app/components/utilities/certificateDisplayUtils";
+import { getCertificateLabel } from "@app/helpers/certificateDisplay";
 import { getCertManagerLink } from "@app/helpers/certManagerLink";
 import {
   ApprovalPolicyType,
@@ -321,6 +321,7 @@ const CERTIFICATE_CHANGE_CLIENT_LABELS: Partial<Record<CertificateChangeVia, str
   [CertificateChangeVia.Cli]: "CLI",
   [CertificateChangeVia.Sdk]: "SDK",
   [CertificateChangeVia.KubernetesOperator]: "Kubernetes Operator",
+  [CertificateChangeVia.Mcp]: "MCP",
   [CertificateChangeVia.ApprovalRequest]: "approval request"
 };
 

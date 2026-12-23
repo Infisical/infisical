@@ -2,6 +2,13 @@ import { useRouterState } from "@tanstack/react-router";
 
 import { ProjectPermissionSecretActions } from "@app/context/ProjectPermissionContext/types";
 import type { TProjectPermission } from "@app/hooks/api/roles/types";
+import {
+  SecretReadNotJudgedReason,
+  SecretReadStatus,
+  type TSecretReadActivity,
+  type TSecretReadActivityActor,
+  UnusedAccessActorType
+} from "@app/hooks/api/secretInsights/types";
 import type { TGetSecretAccessListDTO } from "@app/hooks/api/secrets/types";
 
 import { useDemoAccessState } from "../access/demo";
@@ -184,7 +191,69 @@ export const useDemoSecretAccessList = (dto: TGetSecretAccessListDTO) => {
   return { data: list, isPending: false, error: null };
 };
 
+const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+
+const readActorOf = (
+  actorType: UnusedAccessActorType,
+  entry: { id: string; name: string },
+  index: number
+): TSecretReadActivityActor => {
+  const base = {
+    actorType,
+    actorId: entry.id,
+    name: entry.name,
+    isProjectAdmin: false,
+    lastReadAt: null,
+    accessSince: daysAgo(120)
+  };
+  if (index % 4 === 0)
+    return {
+      ...base,
+      lastReadAt: daysAgo(index % 3),
+      readStatus: SecretReadStatus.Read,
+      notJudgedReason: null
+    };
+  if (index % 4 === 1)
+    return {
+      ...base,
+      lastReadAt: daysAgo(index + 6),
+      readStatus: SecretReadStatus.Read,
+      notJudgedReason: null
+    };
+  if (index % 4 === 2)
+    return { ...base, readStatus: SecretReadStatus.Unused, notJudgedReason: null };
+  return {
+    ...base,
+    accessSince: daysAgo(9),
+    readStatus: SecretReadStatus.NotJudged,
+    notJudgedReason: SecretReadNotJudgedReason.AccessTooNew
+  };
+};
+
 export const secretsAccessInsightsDemo: SecretsAccessInsightsAdapter = {
+  useSecretReadActivity: (dto, options) => {
+    const { data: list } = useDemoSecretAccessList({ ...dto, includeAllEntities: false });
+    if (options?.enabled === false || !list)
+      return { data: undefined, isPending: true, error: null };
+    const reads = (entry: { allowedActions: ProjectPermissionSecretActions[] }) =>
+      entry.allowedActions.includes(ProjectPermissionSecretActions.ReadValue);
+    const groupReaders = list.groups.filter(reads);
+    const readsThroughGroup = (id: string) =>
+      groupReaders.some((group) => group.userIds.includes(id) || group.identityIds.includes(id));
+    const data: TSecretReadActivity = {
+      readsTrackedSince: daysAgo(90),
+      unusedAccessFrom: daysAgo(60),
+      actors: [
+        ...list.users
+          .filter((entry) => reads(entry) || readsThroughGroup(entry.id))
+          .map((entry, index) => readActorOf(UnusedAccessActorType.User, entry, index)),
+        ...list.identities
+          .filter((entry) => reads(entry) || readsThroughGroup(entry.id))
+          .map((entry, index) => readActorOf(UnusedAccessActorType.Identity, entry, index + 2))
+      ]
+    };
+    return { data, isPending: false, error: null };
+  },
   useAvailableParentOrgUsers: (enabled) => ({
     data: enabled
       ? [

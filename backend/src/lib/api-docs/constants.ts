@@ -115,6 +115,8 @@ export const IDENTITIES = {
     organizationId: "The organization ID to which the identity belongs.",
     role: "The role of the identity. Possible values are 'no-access', 'member', and 'admin'.",
     hasDeleteProtection: "Prevents deletion of the identity when enabled.",
+    isDisabled:
+      "Whether to create the machine identity disabled. A disabled identity cannot log in with any auth method.",
     metadata: "An optional array of key-value pairs to attach to the identity."
   },
   UPDATE: {
@@ -123,6 +125,12 @@ export const IDENTITIES = {
     role: "The new role of the identity.",
     hasDeleteProtection: "Prevents deletion of the identity when enabled.",
     metadata: "An optional array of key-value pairs to attach to the identity."
+  },
+  UPDATE_STATUS: {
+    identityId: "The ID of the machine identity to disable or enable.",
+    projectId: "The ID of the project that owns the machine identity.",
+    isDisabled:
+      "Whether the machine identity is disabled. A disabled identity cannot log in with any auth method, and its existing access tokens are refused until it is enabled again."
   },
   DELETE: {
     identityId: "The ID of the machine identity to delete."
@@ -1800,6 +1808,15 @@ export const AUDIT_LOGS = {
     count: `How many audit logs match the filters. This is at most ${AUDIT_LOG_MATCH_COUNT_CAP_LABEL}.`,
     truncated: `Whether more than ${AUDIT_LOG_MATCH_COUNT_CAP_LABEL} audit logs match. When true, count is ${AUDIT_LOG_MATCH_COUNT_CAP_LABEL} and the exact total is higher.`
   },
+  FILE_EXPORT: {
+    format: "The file format for downloaded audit logs.",
+    eventMetadata:
+      "Filter by event metadata key=value pairs (comma-separated). Keys may only contain letters, numbers, and underscores.",
+    countHeader: "Number of audit log events included in the downloaded file.",
+    truncatedHeader: `Whether more than ${AUDIT_LOG_MATCH_COUNT_CAP_LABEL} events matched and the file was truncated to the newest ${AUDIT_LOG_MATCH_COUNT_CAP_LABEL}.`,
+    jsonFile: `JSON array of matching audit log entries, capped at ${AUDIT_LOG_MATCH_COUNT_CAP_LABEL} newest events.`,
+    csvFile: `CSV file of matching audit log entries with headers, capped at ${AUDIT_LOG_MATCH_COUNT_CAP_LABEL} newest events.`
+  },
   GENERATE_FILTER: {
     prompt: "The question about the audit logs, in plain English.",
     projectId:
@@ -2625,14 +2642,14 @@ export const CERTIFICATES = {
     deletedByActorName:
       "The name of the user or machine identity that deleted this certificate, as it was when they deleted it. For a certificate deleted before names were recorded, their current name, or null if they no longer exist.",
     deletedVia:
-      "How the deletion reached Infisical: the client that sent the request ('ui', 'api', 'terraform', 'cli', 'sdk', 'kubernetes-operator'), 'approval-request' when a deletion approval request was approved, or 'expired-certificate-cleanup'. The client is read from the request's User-Agent header. Null for certificates deleted before this was recorded.",
+      "How the deletion reached Infisical: the client that sent the request ('ui', 'api', 'terraform', 'cli', 'sdk', 'kubernetes-operator', 'mcp'), 'approval-request' when a deletion approval request was approved, or 'expired-certificate-cleanup'. The client is read from the request's User-Agent header, except 'mcp', which marks a change made through the MCP server. Null for certificates deleted before this was recorded.",
     revokedByActorType:
       "Who revoked this certificate: 'user' or 'identity', or 'platform' when Infisical revoked it on behalf of another system (see revokedVia). Null when the certificate isn't revoked or was revoked before this was recorded.",
     revokedByActorId: "The ID of the user or machine identity that revoked this certificate.",
     revokedByActorName:
       "The name of the user or machine identity that revoked this certificate, as it was when they revoked it.",
     revokedVia:
-      "How the revocation reached Infisical: the client that sent the request ('ui', 'api', 'terraform', 'cli', 'sdk', 'kubernetes-operator'), 'approval-request' when a revocation approval request was approved, 'microsoft-intune' for a revocation Intune asked for, 'certificate-authority' when the certificate authority had revoked it outside Infisical, or 'code-signing-cleanup' for a certificate issued for a code signing signer that never took it. The client is read from the request's User-Agent header. Null when the certificate isn't revoked or was revoked before this was recorded.",
+      "How the revocation reached Infisical: the client that sent the request ('ui', 'api', 'terraform', 'cli', 'sdk', 'kubernetes-operator', 'mcp'), 'approval-request' when a revocation approval request was approved, 'microsoft-intune' for a revocation Intune asked for, 'certificate-authority' when the certificate authority had revoked it outside Infisical, or 'code-signing-cleanup' for a certificate issued for a code signing signer that never took it. The client is read from the request's User-Agent header, except 'mcp', which marks a change made through the MCP server. Null when the certificate isn't revoked or was revoked before this was recorded.",
     renewedAt:
       "When the certificate that renewed this one was issued, or null if this certificate hasn't been renewed. See renewedByCertificateId for that certificate.",
     renewedByActorType:
@@ -2641,7 +2658,7 @@ export const CERTIFICATES = {
     renewedByActorName:
       "The name of the user or machine identity that renewed this certificate, as it was when they renewed it.",
     renewedVia:
-      "How the renewal reached Infisical: the client that sent the request ('ui', 'api', 'terraform', 'cli', 'sdk', 'kubernetes-operator'), 'approval-request' when a renewal approval request was approved, 'auto-renewal', or the enrollment protocol whose client renewed it ('est', 'scep', 'microsoft-autoenrollment'). Null when this certificate hasn't been renewed or was renewed before this was recorded."
+      "How the renewal reached Infisical: the client that sent the request ('ui', 'api', 'terraform', 'cli', 'sdk', 'kubernetes-operator', 'mcp'), 'approval-request' when a renewal approval request was approved, 'auto-renewal', or the enrollment protocol whose client renewed it ('est', 'scep', 'microsoft-autoenrollment'). Null when this certificate hasn't been renewed or was renewed before this was recorded."
   },
   GET_REQUEST: {
     applicationId:
@@ -2912,7 +2929,7 @@ export const ALERTING = {
     enabled: "Whether the alert is enabled. Defaults to true.",
     projectId: "The ID of the project to create the alert in. Optional when the resource belongs to a project.",
     channels:
-      "The channels the alert notifies. `channelType` is `email`, `slack-app` (posts through a Slack integration; set `config.workflowIntegrationId` and `config.channels`, 1 to 20 `{ id, name }` Slack channels), `slack` (incoming webhook), `microsoft-teams` (incoming webhook), `webhook`, `pagerduty`, or `incident-io` (posts to an incident.io HTTP alert source; set `config.url` to the source URL and `config.token` to the source token)."
+      "The channels the alert notifies. `channelType` is `email`, `slack-app` (posts through a Slack integration; set `config.workflowIntegrationId` and `config.channels`, 1 to 20 `{ id, name }` Slack channels), `slack` (incoming webhook), `microsoft-teams` (incoming webhook), `webhook`, `pagerduty`, or `incident-io` (posts to an incident.io HTTP alert source; set `config.url` to the source URL and `config.token` to the source token). On a Certificate Manager alert, set `config.sendOneEmailToAllRecipients` to true on an `email` channel to send one email to up to 50 recipient addresses at a time, so recipients can see each other's addresses, instead of one email each; it defaults to false."
   },
   TEST_CHANNEL: {
     resourceType: "The type of resource the alert watches.",
@@ -3214,9 +3231,10 @@ export const KMS = {
     projectId: "The ID of the project to create the key in.",
     name: "The name of the key to be created. Must be slug-friendly.",
     description: "An optional description of the key.",
-    algorithm: "The cryptographic algorithm of the key (e.g. aes-256-gcm, RSA_4096, HMAC_SHA_256).",
+    algorithm:
+      "The cryptographic algorithm of the key (e.g. aes-256-gcm, RSA_4096, HMAC_SHA_256, ML_KEM_768). Preferred over encryptionAlgorithm; specify an ML-KEM algorithm in algorithm or encryptionAlgorithm when keyUsage is encapsulate-decapsulate.",
     encryptionAlgorithm: "Deprecated: use 'algorithm' instead. Retained as an alias for backwards compatibility.",
-    type: "The type of key to be created, either encrypt-decrypt or sign-verify, based on your intended use for the key.",
+    type: "The intended usage of the key: encrypt-decrypt, sign-verify, generate-verify-mac, or encapsulate-decapsulate.",
     isExportable:
       "Whether the raw key material can be exported after creation. When set to false, the key can never be exported regardless of permissions. This cannot be changed after creation.",
     hasDeleteProtection: "Prevents deletion of the key when enabled.",
@@ -3267,7 +3285,8 @@ export const KMS = {
   },
 
   GET_PUBLIC_KEY: {
-    keyId: "The ID of the key to get the public key for. The key must be for signing and verifying."
+    keyId:
+      "The ID of the key to get the public key for. The key must be an asymmetric key (sign-verify or encapsulate-decapsulate)."
   },
 
   GET_JWKS: {
@@ -3319,6 +3338,30 @@ export const KMS = {
     keyId: "The ID of the key to verify the MAC with. The key must be for generating and verifying MACs.",
     data: "The data in string format the MAC was generated for (base64 encoded).",
     mac: "The MAC to be verified (base64 encoded)."
+  },
+  ENCAPSULATE: {
+    keyId: "The ID of the ML-KEM key to encapsulate a shared secret with.",
+    ciphertext: "The base64-encoded ML-KEM ciphertext.",
+    sharedSecret: "The base64-encoded 32-byte shared secret.",
+    kemAlgorithm: "The ML-KEM parameter set used for the operation."
+  },
+  DECAPSULATE: {
+    keyId: "The ID of the ML-KEM key to decapsulate the ciphertext with.",
+    ciphertext: "The base64-encoded ML-KEM ciphertext to decapsulate.",
+    sharedSecret: "The base64-encoded 32-byte decapsulated shared secret.",
+    kemAlgorithm: "The ML-KEM parameter set used for the operation."
+  },
+  WRAP_KEY: {
+    keyId: "The ID of the ML-KEM key to wrap the data key with.",
+    plaintext: "The base64-encoded key material to wrap (1 byte to 64 KB).",
+    wrappedKey: "The base64-encoded versioned hybrid wrapped key envelope.",
+    kemAlgorithm: "The ML-KEM parameter set used for the operation."
+  },
+  UNWRAP_KEY: {
+    keyId: "The ID of the ML-KEM key to unwrap the wrapped key with.",
+    wrappedKey: "The base64-encoded hybrid wrapped key envelope to unwrap.",
+    plaintext: "The base64-encoded unwrapped key material.",
+    kemAlgorithm: "The ML-KEM parameter set used for the operation."
   }
 };
 
@@ -4932,7 +4975,7 @@ export const AGENT_VAULT = {
     nativeServices:
       "The access bundle's database and SSH services, by name. They cover no host pattern, so `hostPatterns` leaves them out.",
     nativeServiceName: "The name of the service.",
-    nativeServiceType: "The type of the service: `postgres`, `mysql`, or `ssh`.",
+    nativeServiceType: "The type of the service: `postgres`, `mysql`, `cockroachdb`, `clickhouse`, `redis` or `ssh`.",
     requiresSetup:
       "true lists only the access bundles you can reach that have services still requiring your personal values. false lists the rest of them. Omit to list them all.",
     granted:
@@ -4988,9 +5031,9 @@ export const AGENT_VAULT = {
     updateDescription:
       "What the service is for, such as what an agent can do with it and when to use it. Up to 256 characters, without line breaks or invisible characters. Agents in a session can read it, so never put a credential or any other secret in it. Send null or an empty string to remove it.",
     descriptionRead: "What the service is for, or null if it has no description. Agents in a session can read it.",
-    type: "The service type: `http` for an HTTP API, `mcp` for a remote MCP server, or `postgres`, `mysql` or `ssh` for a database or SSH server the agent reaches with `infisical agent-vault connect`. Can't be changed after the service is created.",
+    type: "The service type: `http` for an HTTP API, `mcp` for a remote MCP server, or `postgres`, `mysql`, `cockroachdb`, `clickhouse`, `redis` or `ssh` for a database or SSH server the agent reaches with `infisical agent-vault connect`. Can't be changed after the service is created.",
     updateType:
-      "The service's type, `http`, `mcp`, `postgres`, `mysql` or `ssh`. Must match the type the service was created with.",
+      "The service's type, `http`, `mcp`, `postgres`, `mysql`, `cockroachdb`, `clickhouse`, `redis` or `ssh`. Must match the type the service was created with.",
     nativeName:
       "The name of the service. The agent connects to it by this name with `infisical agent-vault connect`, so it can be at most 63 characters.",
     host: "The server's host name or IP address, as the Agent Vault proxy reaches it. No scheme, port or path.",
@@ -4998,10 +5041,21 @@ export const AGENT_VAULT = {
     postgresPort: "The PostgreSQL server's port. Defaults to 5432.",
     mysqlPort: "The MySQL server's port. Defaults to 3306.",
     sshPort: "The SSH server's port. Defaults to 22.",
+    redisPort: "The Redis server's port. Defaults to 6379.",
+    cockroachdbPort: "The CockroachDB server's SQL port. Defaults to 26257.",
+    clickhousePort:
+      "The ClickHouse server's HTTP port, which curl, JDBC and most drivers use. Required: usually 8443 with TLS, or 8123 without.",
+    updateClickhousePort: "The ClickHouse server's HTTP port. Must differ from `nativePort`.",
+    clickhouseNativePort:
+      "The ClickHouse server's native TCP port, which clickhouse-client needs. Usually 9000, or 9440 with TLS. Must differ from `port`. Omit it to serve only HTTP.",
+    updateClickhouseNativePort:
+      "The ClickHouse server's native TCP port, which clickhouse-client needs. Must differ from `port`. Send null to remove it, so the service serves only HTTP.",
+    clickhousePortRead: "The ClickHouse server's HTTP port.",
+    clickhouseNativePortRead: "The ClickHouse server's native TCP port, or null when the service serves only HTTP.",
     portRead: "The server's port.",
     postgresDatabase: "The database the proxy logs in to. The agent can only use this database.",
-    mysqlDatabase:
-      "The database the proxy logs in to. It is the agent's default database, and the account's grants decide which others the agent can switch to.",
+    defaultDatabase:
+      "The database the proxy logs in to. It is the agent's default database, and the account's grants decide which others the agent can use.",
     databaseRead: "The database the proxy logs in to.",
     tls: "How the proxy connects to the database. `enabled` (default true) uses TLS, `verify` (default true) checks the server's certificate, and `ca` is a PEM certificate authority to check it against instead of the system's.",
     updateTls:
@@ -5016,6 +5070,8 @@ export const AGENT_VAULT = {
     tlsCaRead:
       "PEM certificate(s) of the authority that signed the database's certificate, used only while `verify` is on. Null when none is stored.",
     databaseCredential: "The account the proxy logs in to the database as, a username and password.",
+    redisCredential:
+      "The account the proxy logs in to Redis as, a username and password. Leave the username as `default` unless your Redis has named users. A named user needs a password, otherwise the request is refused.",
     sshCredential: "The account the proxy logs in to the SSH server as, a username with a password or an SSH key.",
     nativeUsername: `The user the proxy logs in as. ${AGENT_VAULT_VARIABLE_REFERENCES} Never returned once saved.`,
     nativePassword: `The password the proxy logs in with. ${AGENT_VAULT_VARIABLE_REFERENCES} Never returned once saved.`,
@@ -5347,8 +5403,9 @@ export const AGENT_VAULT = {
       "The services that use this variable, across every access bundle, ordered by access bundle name and then service name. For a personal variable, the services whose personal values, as you set them, use it. A variable in use can't be deleted.",
     usedByServiceId: "The ID of a service that uses this variable.",
     usedByServiceName: "The name of the service.",
-    usedByServiceType: "The service's type: `http`, `mcp`, `postgres`, `mysql` or `ssh`.",
-    usedByServiceHostPattern: "The host pattern of the service. Null for a `postgres`, `mysql` or `ssh` service.",
+    usedByServiceType:
+      "The service's type: `http`, `mcp`, `postgres`, `mysql`, `cockroachdb`, `clickhouse`, `redis` or `ssh`.",
+    usedByServiceHostPattern: "The host pattern of the service. Null for a database or SSH service.",
     usedByServiceAccessBundleId: "The ID of the access bundle.",
     usedByServiceAccessBundleName: "The name of the access bundle.",
     usedByServiceAccessBundles:
@@ -5601,6 +5658,18 @@ export const AGENT_VAULT = {
       "The token the MCP gateway starts with, on as many machines as you need. Shown once, and works until it is rotated or the MCP gateway's access is revoked.",
     createdAt: "When the MCP gateway was created.",
     updatedAt: "When the MCP gateway was last changed."
+  },
+  ALLOWED_APPS: {
+    apps: "Each app Infisical recognizes, and whether members can connect it to this project.",
+    key: "The app's key, such as `claude` or `chatgpt`.",
+    name: "The app's name.",
+    allowed: "Whether members can connect the app.",
+    allowOtherApps:
+      "Whether members can connect apps Infisical doesn't recognize, including OAuth applications registered in your organization. An app Infisical starts recognizing later follows this setting until you set it.",
+    updateApps:
+      'The apps to allow or block, by key, such as `{ "chatgpt": false }`. Apps you leave out keep their setting. Blocking an app disconnects every member\'s connection to it.',
+    updateAllowOtherApps:
+      "Whether members can connect apps Infisical doesn't recognize. Turning this off disconnects every connection to those apps."
   },
   SESSION_LOGS: {
     chunkId: "The ID of the chunk.",
@@ -5862,7 +5931,7 @@ export const AGENT_VAULT = {
     serviceName: "The service's name.",
     serviceDescription: "What the service is for, as an admin wrote it, or null if it has no description.",
     serviceType:
-      "http for an HTTP API, mcp for a remote MCP server, or postgres, mysql or ssh for a database or SSH server the agent reaches with `infisical agent-vault connect`.",
+      "http for an HTTP API, mcp for a remote MCP server, or postgres, mysql, cockroachdb, clickhouse, redis or ssh for a database or SSH server the agent reaches with `infisical agent-vault connect`.",
     transport: "The MCP server's transport, streamable-http or sse. Only set for an MCP service.",
     credentialType:
       "The kind of credential the proxy adds: bearer, oauth, basic, login (the account the proxy logs in to a database or SSH server as), or none.",
@@ -6108,7 +6177,23 @@ export const HONEY_TOKENS = {
   CONFIG: {
     config: "Settings that depend on the honey token's type.",
     managedBy:
-      "Who manages the AWS account that holds the decoy credentials. `instance` uses the AWS account set up for this Infisical instance (Infisical's own account on Infisical Cloud) and needs no organization setup. `organization` uses the AWS account your organization connected in Organization Settings. Defaults to `organization` when creating."
+      "Who manages the account that holds the decoy credentials. `instance` uses the AWS account set up for this Infisical instance (Infisical's own account on Infisical Cloud) and needs no organization setup; only AWS honey tokens support it. `organization` uses the account your organization connected in Organization Settings. Defaults to `organization` when creating.",
+    connectionId:
+      "The ID of the organization-level app connection the honey token's credential is created through. Required for OpenAI honey tokens, which are revoked through the same connection.",
+    openaiProjectId:
+      "The ID of the OpenAI project that holds the decoy key. For OpenAI honey tokens, set this or newOpenAIProjectName. It must be a project another honey token of your organization already uses with the same connection, since a decoy key can read everything in its project. Infisical sets every rate limit in it to 0 so a decoy key cannot run models, and refuses a project that holds API keys honey tokens did not create.",
+    newOpenAIProjectName:
+      "For OpenAI honey tokens, the name of a new OpenAI project to create for the decoy key, instead of openaiProjectId. Infisical creates it with the token and sets every rate limit in it to 0. OpenAI projects can't be deleted, only archived."
+  },
+  LIST_OPENAI_PROJECTS: {
+    projectId: "The ID of the Infisical project the honey tokens will be created in.",
+    connectionId: "The ID of the organization-level OpenAI connection to list the projects of.",
+    projects:
+      "The active OpenAI projects of this connection that honey tokens of your organization already use. Only these can be chosen as openaiProjectId."
+  },
+  CHECK: {
+    lastCheckError:
+      "Why Infisical could not check the honey token's credential with its provider on the last check, or null when the check succeeded."
   }
 };
 

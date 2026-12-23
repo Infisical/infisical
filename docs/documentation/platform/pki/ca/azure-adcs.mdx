@@ -135,7 +135,7 @@ Infisical supports two ways to use AD CS: as an **External CA** for direct certi
 
     Enable custom certificate validity periods on your ADCS server:
 
-    ```cmd
+    ```cmd inline
     # Run on ADCS server as Administrator
     certutil -setreg policy\EditFlags +EDITF_ATTRIBUTEENDDATE
     net stop certsvc

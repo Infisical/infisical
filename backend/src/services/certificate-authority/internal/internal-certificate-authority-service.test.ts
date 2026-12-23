@@ -3,12 +3,18 @@ import { webcrypto } from "node:crypto";
 import * as x509 from "@peculiar/x509";
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 
+import type { TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
+import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { getPqcCrypto, initializePqcSupport } from "@app/lib/crypto/pqc";
 import { verifyPqcOpenSSLAvailability } from "@app/lib/crypto/pqc/pqc-openssl";
 import { BadRequestError } from "@app/lib/errors";
+import { buildCertificateQuotaKey } from "@app/services/certificate-common/certificate-quota-key";
 import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
+import { CertKeySource } from "@app/services/signer/signer-enums";
 
 import { CaStatus, InternalCaType } from "../certificate-authority-enums";
 import { deleteCaAndReleaseExternalKey, rebuildCaCrlAfterChange } from "../certificate-authority-fns";
@@ -20,12 +26,18 @@ vi.mock("../certificate-authority-fns", async (importOriginal) => ({
   deleteCaAndReleaseExternalKey: vi.fn(async () => ({}))
 }));
 
+vi.mock("@app/lib/config/env", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/lib/config/env")>()),
+  getConfig: () => ({})
+}));
+
 vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() }
 }));
 
 const CA_ID = "ca-1";
 const PROJECT_ID = "project-1";
+const CREATOR_ACTOR = { org: { id: "org-1" }, principal: { kind: "user", id: "user-1" } } as unknown as TActorContext;
 const STORED_CRL_VALIDITY_DAYS = 7;
 const PRIMARY = { primary: true };
 
@@ -86,6 +98,8 @@ const buildService = ({
     internalCertificateAuthorityDAL,
     projectDAL: { findById: vi.fn(async () => ({ id: PROJECT_ID, orgId: "org-1" })) },
     projectPermissionService: { getProjectPermission: vi.fn(async () => ({ assert: vi.fn() })) },
+    pkiResourcePermissionService: { getResourcePermission: vi.fn(async () => ({ can: () => true, assert: vi.fn() })) },
+    pkiResourceAccessService: { grantCreatorFullAccess: vi.fn(), deleteAllResourceGrants: vi.fn() },
     certificateProfileDAL: { findByCaId: vi.fn(async () => []) },
     licenseService: new FakeLicenseService().setPlan("org-1", {
       caCrl,
@@ -172,6 +186,7 @@ describe("internal CA CRL validity", () => {
       service.createCa({
         isInternal: true,
         projectId: PROJECT_ID,
+        creatorActor: CREATOR_ACTOR,
         type: InternalCaType.ROOT,
         commonName: "Root CA",
         organization: "",
@@ -192,6 +207,7 @@ describe("internal CA CRL validity", () => {
       service.createCa({
         isInternal: true,
         projectId: PROJECT_ID,
+        creatorActor: CREATOR_ACTOR,
         type: InternalCaType.ROOT,
         commonName: "Root CA",
         organization: "",
@@ -212,6 +228,7 @@ describe("internal CA CRL validity", () => {
       service.createCa({
         isInternal: true,
         projectId: PROJECT_ID,
+        creatorActor: CREATOR_ACTOR,
         type: InternalCaType.ROOT,
         commonName: "Root CA",
         organization: "",
@@ -263,6 +280,102 @@ describe("internal CA delete protection updates", () => {
       expect.anything()
     );
   });
+
+  test.each([true, false])(
+    "does not write an unchanged protection (%s) sent by an Operator on the legacy update",
+    async (stored) => {
+      const { service, updateCaRow } = buildService({
+        hasDeleteProtection: stored,
+        extraDeps: {
+          pkiResourcePermissionService: {
+            getResourcePermission: vi.fn(async () => ({
+              can: () => true,
+              assert: ({ action }: { action: string }) => {
+                if (action === "manage-delete-protection") throw new PermissionDeniedError({ message: "denied" });
+              }
+            }))
+          }
+        }
+      });
+
+      await service.updateCaById({
+        isInternal: false,
+        actor: CREATOR_ACTOR,
+        caId: CA_ID,
+        hasDeleteProtection: stored,
+        status: CaStatus.DISABLED
+      });
+
+      expect(updateCaRow).toHaveBeenCalledTimes(1);
+      expect(updateCaRow.mock.calls[0][1]).toMatchObject({ status: CaStatus.DISABLED });
+      expect((updateCaRow.mock.calls[0][1] as { hasDeleteProtection?: boolean }).hasDeleteProtection).toBeUndefined();
+    }
+  );
+});
+
+describe("deprecated CA routes certificate quota", () => {
+  const signing = { name: "ECDSA", hash: "SHA-256" };
+  const allowAll = { getProjectPermission: async () => ({ assert: () => undefined, can: () => true }) };
+  const ca = {
+    id: CA_ID,
+    projectId: PROJECT_ID,
+    status: "active",
+    enableDirectIssuance: true,
+    internalCa: { id: "i-1", activeCaCertId: "cc-1", notAfter: null, keyAlgorithm: "ECDSA_P256" }
+  };
+
+  test.each([
+    ["issueCertFromCa", "a.example.test", "b.example.test", "b.example.test"],
+    ["issueCertFromCa", "a.example.test", "Alpha\tBeta", "Alpha\tBeta"],
+    ["issueCertFromCa", "a.example.test", "Alpha\t\tBeta", "Alpha\t\tBeta"],
+    ["signCertFromCa", "a.example.test", "b.example.test", "a.example.test"],
+    ["signCertFromCa", "Alpha\tBeta", "b.example.test", "Alpha\tBeta"]
+  ] as const)(
+    "%s refuses a Free org at its certificate limit, keyed on the commonName it signs and stores (CSR %j, body %j)",
+    async (method, csrCommonName, bodyCommonName, signedCommonName) => {
+      const storedKey = buildCertificateQuotaKey({ commonName: signedCommonName, altNames: null });
+      const keys = (await webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+        "sign",
+        "verify"
+      ])) as CryptoKeyPair;
+      const caCert = await x509.X509CertificateGenerator.createSelfSigned({
+        name: "CN=ca",
+        notAfter: new Date(Date.now() + 86400000 * 3650),
+        signingAlgorithm: signing,
+        keys
+      });
+      const csr = await x509.Pkcs10CertificateRequestGenerator.create({
+        name: [{ CN: [{ utf8String: csrCommonName }] }, { O: [{ utf8String: "Acme" }] }] as never,
+        signingAlgorithm: signing,
+        keys
+      });
+      const service = internalCertificateAuthorityServiceFactory({
+        certificateAuthorityDAL: { findByIdWithAssociatedCa: async () => ca },
+        certificateAuthorityCertDAL: { findById: async () => ({ encryptedCertificate: Buffer.from("x") }) },
+        certificateAuthoritySecretDAL: { findOne: async () => ({ keySource: CertKeySource.AwsKms }) },
+        certificateAuthorityCrlDAL: { findOne: async () => ({ id: "crl-1" }) },
+        caKeySourceService: { buildSigner: async () => ({}) },
+        kmsDataKeyService: { getProjectCertificateKmsKeyId: async () => "kms" },
+        kmsKeyService: { decryptWithKmsKey: async () => async () => Buffer.from(caCert.rawData) },
+        projectDAL: { findById: async () => ({ id: PROJECT_ID, orgId: "org-1" }) },
+        projectPermissionService: allowAll,
+        licenseService: new FakeLicenseService().setPlan("org-1", { maxCertificates: 5 }),
+        certManagerService: {
+          countActiveCertificateQuota: async () => ({ total: 5, wildcard: 0 }),
+          getCertificateQuotaKeyStatus: async (_orgId: string | undefined, quotaKey: string) => ({
+            isActive: quotaKey !== storedKey,
+            hasWildcard: false
+          }),
+          resolveRootOrgId: async () => "org-1"
+        },
+        keyStore: { getItem: async () => null, setItemWithExpiry: vi.fn(), deleteItem: vi.fn() }
+      } as never);
+      const actor = { principal: { type: ActorType.USER, id: "user-1" }, org: { id: "org-1", rootOrgId: "org-1" } };
+      const dto = { caId: CA_ID, actor, commonName: bodyCommonName, enforceCertificateQuota: true };
+      const csrField = method === "signCertFromCa" && { csr: csr.toString("pem") };
+      await expect(service[method]({ ...dto, ...csrField } as never)).rejects.toThrow("plan limit reached");
+    }
+  );
 });
 
 describe("composite key algorithm guards", () => {
@@ -385,6 +498,7 @@ describe("composite key algorithm guards", () => {
         service.createCa({
           isInternal: true,
           projectId: PROJECT_ID,
+          creatorActor: CREATOR_ACTOR,
           type: InternalCaType.ROOT,
           commonName: "Root CA",
           organization: "",
@@ -1001,5 +1115,272 @@ describe("composite key algorithm guards", () => {
       await expect(result).rejects.toBeInstanceOf(BadRequestError);
       await expect(result).rejects.toThrow("composite");
     });
+  });
+
+  describe("per-resource access on generateIntermediateCaCertificate", () => {
+    test("refuses with an actionable error naming the parent CA when caller lacks Edit on parent CA", async () => {
+      const parentId = "parent-ca-1";
+      const interId = "inter-ca-1";
+      const { service } = buildService({
+        extraDeps: {
+          certificateAuthorityDAL: {
+            primaryNode: vi.fn(() => ({})),
+            findByIdWithAssociatedCa: vi.fn(async (id: string) =>
+              id === interId
+                ? { id: interId, projectId: "project-1", name: "team-inter-ca", internalCa: { id: "ica-1" } }
+                : { id: parentId, projectId: "project-1", name: "corp-root-ca", internalCa: { id: "ica-2" } }
+            )
+          },
+          projectDAL: { findById: vi.fn(async () => ({ id: "project-1", orgId: "org-1" })) },
+          pkiResourcePermissionService: {
+            getResourcePermission: vi.fn(async ({ resourceId }: { resourceId: string }) => ({
+              can: () => resourceId === interId,
+              assert: vi.fn()
+            }))
+          }
+        }
+      });
+
+      await expect(
+        service.generateIntermediateCaCertificate({
+          caId: interId,
+          parentCaId: parentId,
+          notBefore: "2026-01-01",
+          notAfter: "2030-01-01",
+          actor: { org: { id: "org-1" }, principal: { type: "user", id: "u1" } } as never
+        })
+      ).rejects.toThrow(PermissionDeniedError);
+
+      await expect(
+        service.generateIntermediateCaCertificate({
+          caId: interId,
+          parentCaId: parentId,
+          notBefore: "2026-01-01",
+          notAfter: "2030-01-01",
+          actor: { org: { id: "org-1" }, principal: { type: "user", id: "u1" } } as never
+        })
+      ).rejects.toThrow("corp-root-ca");
+    });
+  });
+});
+
+describe("signing a new intermediate CA right after it is created", () => {
+  const intermediate = {
+    type: InternalCaType.INTERMEDIATE,
+    keyAlgorithm: CertKeyAlgorithm.ECDSA_P256,
+    dn: "CN=intermediate",
+    parentCaId: null,
+    activeCaCertId: null
+  };
+
+  test("reads the new CA and its key from the primary", async () => {
+    const findOne = vi.fn(async () => undefined);
+    const { service, findByIdWithAssociatedCa } = buildService({
+      internalCa: intermediate,
+      extraDeps: { certificateAuthoritySecretDAL: { findOne } }
+    });
+
+    await service
+      .generateIntermediateCaCertificate({
+        caId: CA_ID,
+        parentCaId: CA_ID,
+        notBefore: new Date().toISOString(),
+        notAfter: new Date(Date.now() + 86_400_000).toISOString(),
+        actor: { org: { id: "org-1" } } as never
+      })
+      .catch(() => undefined);
+
+    expect(findByIdWithAssociatedCa).toHaveBeenNthCalledWith(1, CA_ID, PRIMARY);
+    expect(findByIdWithAssociatedCa).toHaveBeenNthCalledWith(2, CA_ID, PRIMARY);
+    expect(findOne).toHaveBeenCalledWith({ caId: CA_ID }, PRIMARY);
+  });
+
+  test("signing it reads the parent and the parent's certificate from the primary", async () => {
+    const findById = vi.fn(async () => undefined);
+    const { service, findByIdWithAssociatedCa } = buildService({
+      internalCa: { ...intermediate, activeCaCertId: "ca-cert-1" },
+      extraDeps: { certificateAuthorityCertDAL: { findById } }
+    });
+
+    await service
+      .signIntermediate({
+        isInternal: true,
+        caId: CA_ID,
+        csr: "not a csr",
+        notAfter: new Date(Date.now() + 86_400_000).toISOString(),
+        maxPathLength: -1,
+        readFrom: ReadFrom.Primary
+      })
+      .catch(() => undefined);
+
+    expect(findByIdWithAssociatedCa).toHaveBeenNthCalledWith(1, CA_ID, PRIMARY);
+    expect(findById).toHaveBeenCalledWith("ca-cert-1", PRIMARY);
+  });
+
+  const buildParentPreflight = async (
+    parentPathLength?: number,
+    crossSignedMaxPathLength?: number,
+    extraDeps: Record<string, unknown> = {}
+  ) => {
+    x509.cryptoProvider.set(webcrypto as unknown as Crypto);
+    const keys = (await webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+      "sign",
+      "verify"
+    ])) as CryptoKeyPair;
+    const parentNotAfter = new Date(Date.now() + 2 * 86_400_000);
+    const parentCert = await x509.X509CertificateGenerator.createSelfSigned({
+      serialNumber: "01",
+      name: "CN=parent-ca",
+      notBefore: new Date(Date.now() - 86_400_000),
+      notAfter: parentNotAfter,
+      keys,
+      signingAlgorithm: { name: "ECDSA", hash: "SHA-256" },
+      extensions: [new x509.BasicConstraintsExtension(true, parentPathLength, true)]
+    });
+    const { service } = buildService({
+      internalCa: {
+        ...intermediate,
+        type: InternalCaType.ROOT,
+        activeCaCertId: "ca-cert-1",
+        keyAlgorithm: CertKeyAlgorithm.ECDSA_P256
+      },
+      extraDeps: {
+        certificateAuthorityCertDAL: {
+          findById: vi.fn(async () => ({ id: "ca-cert-1", encryptedCertificate: Buffer.from(parentCert.rawData) })),
+          transaction: vi.fn(async (cb: (tx: unknown) => unknown) => cb({}))
+        },
+        certificateAuthorityCrossSignedCertDAL: {
+          lockCaHierarchyAndFindUnexpired: vi.fn(async () =>
+            crossSignedMaxPathLength === undefined
+              ? []
+              : [{ maxPathLength: crossSignedMaxPathLength, depth: 0, caName: "parent-ca" }]
+          )
+        },
+        kmsDataKeyService: { getProjectCertificateKmsKeyId: vi.fn(async () => "kms-1") },
+        kmsKeyService: {
+          decryptWithKmsKey: vi.fn(
+            async () =>
+              async ({ cipherTextBlob }: { cipherTextBlob: Buffer }) =>
+                cipherTextBlob
+          )
+        },
+        ...extraDeps
+      }
+    });
+    const preflight = {
+      parentCaId: CA_ID,
+      projectId: PROJECT_ID,
+      keyAlgorithm: CertKeyAlgorithm.ECDSA_P256 as string,
+      notAfter: new Date(parentNotAfter.getTime() - 86_400_000).toISOString(),
+      maxPathLength: -1,
+      actor: { org: { id: "org-1" } } as never
+    };
+    return { service, parentNotAfter, preflight };
+  };
+
+  test("refuses before creating it a child whose parent the caller has no role on, whatever their Product role", async () => {
+    const getResourcePermission = vi.fn(async () => ({ can: () => false, assert: vi.fn() }));
+    const { service, preflight } = await buildParentPreflight(undefined, undefined, {
+      pkiResourcePermissionService: { getResourcePermission }
+    });
+
+    await expect(service.assertParentCanSignIntermediate(preflight)).rejects.toThrow(
+      "You need Admin or Operator access on parent certificate authority"
+    );
+    expect(getResourcePermission).toHaveBeenCalledWith(expect.objectContaining({ resourceId: CA_ID }), {
+      readFrom: ReadFrom.Primary
+    });
+  });
+
+  test("refuses before creating it a child whose notAfter is after its parent's", async () => {
+    const { service, parentNotAfter, preflight } = await buildParentPreflight();
+
+    await expect(service.assertParentCanSignIntermediate(preflight)).resolves.toBeUndefined();
+    await expect(
+      service.assertParentCanSignIntermediate({
+        ...preflight,
+        notAfter: new Date(parentNotAfter.getTime() + 86_400_000).toISOString()
+      })
+    ).rejects.toThrow("is after the CA certificate's notAfter");
+  });
+
+  test("refuses before creating it a child whose path length its parent can't allow", async () => {
+    const { service, preflight } = await buildParentPreflight(1);
+
+    await expect(service.assertParentCanSignIntermediate({ ...preflight, maxPathLength: 0 })).resolves.toBeUndefined();
+    await expect(service.assertParentCanSignIntermediate(preflight)).rejects.toThrow(
+      "The requested maxPathLength (-1) must be less than the path length"
+    );
+
+    const { service: pathLengthZeroService, preflight: pathLengthZeroPreflight } = await buildParentPreflight(0);
+    await expect(
+      pathLengthZeroService.assertParentCanSignIntermediate({ ...pathLengthZeroPreflight, maxPathLength: 0 })
+    ).rejects.toThrow("has a path length of 0");
+  });
+
+  test("refuses before creating it a child under a parent whose cross-signed certificate allows no CA below it", async () => {
+    const { service, preflight } = await buildParentPreflight(undefined, 0);
+
+    await expect(service.assertParentCanSignIntermediate(preflight)).rejects.toThrow(
+      "The cross-signed certificate of CA 'parent-ca' doesn't allow another CA level below it"
+    );
+
+    const { service: allowingService, preflight: allowingPreflight } = await buildParentPreflight(undefined, 1);
+    await expect(allowingService.assertParentCanSignIntermediate(allowingPreflight)).resolves.toBeUndefined();
+  });
+
+  test("refuses before creating it a child whose parent is outside the child's Certificate Manager", async () => {
+    const { service, preflight } = await buildParentPreflight();
+
+    await expect(service.assertParentCanSignIntermediate({ ...preflight, projectId: "project-2" })).rejects.toThrow(
+      `Certificate authority with ID '${CA_ID}' not found`
+    );
+  });
+
+  test("refuses before creating it a composite child under a parent that is not composite", async () => {
+    const { service, preflight } = await buildParentPreflight();
+
+    await expect(
+      service.assertParentCanSignIntermediate({
+        ...preflight,
+        keyAlgorithm: CertKeyAlgorithm.MLDSA87_ECDSA_P384_SHA512
+      })
+    ).rejects.toThrow("Only a composite certificate authority can issue");
+  });
+
+  test("installing its certificate reads the CA from the primary when asked to", async () => {
+    const { service, findByIdWithAssociatedCa } = buildService({ internalCa: intermediate });
+
+    await service
+      .importCertToCa({
+        isInternal: true,
+        caId: CA_ID,
+        certificate: "not a certificate",
+        certificateChain: "",
+        readFrom: ReadFrom.Primary
+      })
+      .catch(() => undefined);
+
+    expect(findByIdWithAssociatedCa).toHaveBeenNthCalledWith(1, CA_ID, PRIMARY);
+  });
+
+  test("replacing its certificate reads the current one from the primary when asked to", async () => {
+    const findById = vi.fn(async () => undefined);
+    const { service } = buildService({
+      internalCa: { ...intermediate, activeCaCertId: "ca-cert-1" },
+      extraDeps: { certificateAuthorityCertDAL: { findById } }
+    });
+
+    await service
+      .importCertToCa({
+        isInternal: true,
+        caId: CA_ID,
+        certificate: "not a certificate",
+        certificateChain: "",
+        readFrom: ReadFrom.Primary
+      })
+      .catch(() => undefined);
+
+    expect(findById).toHaveBeenCalledWith("ca-cert-1", PRIMARY);
   });
 });

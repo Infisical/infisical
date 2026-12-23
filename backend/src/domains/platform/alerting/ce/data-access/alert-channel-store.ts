@@ -130,9 +130,18 @@ export class AlertChannelStore implements TAlertChannelStore {
     try {
       const knex = this.connection.reader(options);
       const rows = (await oldestFirst(
-        knex(C).join(M, `${C}.id`, `${M}.channelId`).where(`${M}.alertId`, alertId).select(selectAllTableCols(C))
-      )) as TAlertChannels[];
-      return await withRecipients(knex, rows);
+        knex(C)
+          .join(M, `${C}.id`, `${M}.channelId`)
+          .where(`${M}.alertId`, alertId)
+          .select(selectAllTableCols(C))
+          .select(
+            knex.raw(
+              `coalesce((select json_agg(json_build_object('principalType', r."principalType", 'principalId', r."principalId") order by r."principalType", r."principalId") from ?? r where r."channelId" = ??.id), '[]'::json) as "recipientRows"`,
+              [R, C]
+            )
+          )
+      )) as (TAlertChannels & { recipientRows: TChannelRecipientRecord[] })[];
+      return rows.map(({ recipientRows, ...row }) => toModel(row, recipientRows));
     } catch (error) {
       throw new DatabaseError({ error, name: "List alert channels by alert" });
     }

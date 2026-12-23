@@ -96,6 +96,13 @@ vi.mock("../certificate-authority/certificate-authority-fns", async (importOrigi
   };
 });
 
+const config = vi.hoisted(() => ({ isCloud: false }));
+
+vi.mock("@app/lib/config/env", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@app/lib/config/env")>();
+  return { ...actual, getConfig: () => ({ ...actual.getConfig(), isCloud: config.isCloud }) };
+});
+
 vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }
 }));
@@ -108,6 +115,7 @@ const approvalRequester = {
 
 describe("CertificateV3Service", () => {
   const mockGetRequiredSignatureAlgorithm = vi.fn().mockResolvedValue(undefined);
+  const mockGetProfileById = vi.fn();
   let service: TCertificateV3ServiceFactory;
   let licenseService: FakeLicenseService;
 
@@ -141,6 +149,9 @@ describe("CertificateV3Service", () => {
     | "canRenewFromCsr"
     | "findCertificatesMatchingSyncFilters"
     | "findActiveCertificatesByIds"
+    | "countByApplication"
+    | "countByProfileWithoutApplication"
+    | "primaryNode"
   > = {
     findOne: vi.fn(),
     findById: vi.fn(),
@@ -153,6 +164,9 @@ describe("CertificateV3Service", () => {
     getOriginatingRequestByCertId: vi.fn().mockResolvedValue({ enrollmentType: null, csr: null }),
     hasRenewalAwaitingApproval: vi.fn().mockResolvedValue(false),
     canRenewFromCsr: vi.fn().mockResolvedValue(false),
+    countByApplication: vi.fn().mockResolvedValue(0),
+    countByProfileWithoutApplication: vi.fn().mockResolvedValue(0),
+    primaryNode: vi.fn(),
     create: vi.fn().mockResolvedValue({
       id: "new-cert-id",
       serialNumber: "123456789",
@@ -270,7 +284,8 @@ describe("CertificateV3Service", () => {
     create: vi.fn(),
     transaction: vi.fn(),
     transitionFromPending: vi.fn(),
-    attachCertificate: vi.fn()
+    attachCertificate: vi.fn(),
+    countPendingInOrgTree: vi.fn().mockResolvedValue(0)
   };
 
   const mockApprovalPolicyService = {
@@ -385,6 +400,7 @@ describe("CertificateV3Service", () => {
         }
       },
       certificatePolicyService: mockCertificatePolicyService,
+      certificateProfileService: { getProfileById: mockGetProfileById },
       acmeAccountDAL: mockAcmeAccountDAL,
       internalCaService: mockInternalCaService,
       caKeySourceService: { getRequiredSignatureAlgorithm: mockGetRequiredSignatureAlgorithm },
@@ -3059,6 +3075,24 @@ describe("CertificateV3Service", () => {
         expect(mockCertificateRequestService.createCertificateRequest).toHaveBeenCalledWith(
           expect.objectContaining({ basicConstraints: { isCA: true, pathLength: 1 } })
         );
+      });
+
+      it("refuses a queued order at the pending request cap before writing the request", async () => {
+        setupCa(CaType.AWS_PCA);
+        vi.mocked(mockApprovalPolicyDAL.findByProjectId).mockResolvedValue([]);
+        licenseService.defaultPlan = { ...licenseService.defaultPlan, pkiPendingCertificateRequestsPerOrgLimit: 1 };
+        vi.mocked(mockCertificateRequestDAL.countPendingInOrgTree).mockResolvedValueOnce(1);
+        config.isCloud = true;
+        try {
+          await expect(
+            service.orderCertificate({ profileId, certificateOrder: caOrder, ...mockActorContext })
+          ).rejects.toMatchObject({ name: "ResourceLimitExceeded" });
+        } finally {
+          config.isCloud = false;
+        }
+
+        expect(mockCertificateRequestService.createCertificateRequest).not.toHaveBeenCalled();
+        expect(mockCertificateIssuanceQueue.queueCertificateIssuance).not.toHaveBeenCalled();
       });
 
       // The approval branch writes its own request row, and issuance later reads it back.
@@ -7171,6 +7205,87 @@ describe("CertificateV3Service", () => {
           })
         })
       );
+    });
+  });
+
+  describe("requestCertificate", () => {
+    const profileId = "profile-request";
+
+    const requestHeldForApproval = async (
+      externalCaType: CaType | undefined,
+      request: { csr?: string; attributes?: { commonName: string; ttl: string } }
+    ) => {
+      vi.mocked(mockCertificateProfileDAL.findByIdWithConfigs).mockResolvedValue({
+        id: profileId,
+        projectId: "project-123",
+        caId: "ca-123",
+        certificatePolicyId: "policy-123",
+        slug: "web-servers",
+        enrollmentType: EnrollmentType.API,
+        apiConfigId: "api-config-123",
+        defaults: { ttlDays: 7 }
+      } as any);
+      mockGetProfileById.mockResolvedValue({ id: profileId, caId: "ca-123" });
+      vi.mocked(mockCertificateAuthorityDAL.findByIdWithAssociatedCa).mockResolvedValue({
+        id: "ca-123",
+        projectId: "project-123",
+        status: CaStatus.ACTIVE,
+        externalCa: externalCaType && { id: "ext-ca-1", type: externalCaType },
+        internalCa: externalCaType
+          ? undefined
+          : { id: "internal-ca-123", type: "ROOT", keyAlgorithm: "RSA_2048", activeCaCertId: "cert-123" }
+      } as any);
+      vi.mocked(mockCertificatePolicyService.getPolicyById).mockResolvedValue({
+        id: "policy-123",
+        projectId: "project-123"
+      } as any);
+      vi.mocked(mockCertificatePolicyService.validateCertificateRequest).mockResolvedValue({
+        isValid: true,
+        errors: [],
+        warnings: []
+      });
+      mockApprovalPolicyService.matchPolicy.mockResolvedValue({
+        id: "approval-policy-1",
+        isActive: true,
+        bypassForMachineIdentities: false,
+        maxRequestTtl: null
+      });
+      mockCertificateRequestDAL.transaction.mockImplementation(async (callback: (tx: any) => Promise<unknown>) =>
+        callback({})
+      );
+
+      return service.requestCertificate({ profileId, ...request, ...mockActorContext });
+    };
+
+    it.each([
+      {
+        flow: "signs a CSR on an internal CA",
+        externalCaType: undefined,
+        request: { csr: "-----BEGIN CERTIFICATE REQUEST-----\nMIIC..." },
+        eventType: EventType.SIGN_CERTIFICATE_FROM_PROFILE
+      },
+      {
+        flow: "issues from attributes on an internal CA",
+        externalCaType: undefined,
+        request: { attributes: { commonName: "app.example.com", ttl: "30d" } },
+        eventType: EventType.ISSUE_CERTIFICATE_FROM_PROFILE
+      },
+      {
+        flow: "orders from an external CA",
+        externalCaType: CaType.ADCS,
+        request: { attributes: { commonName: "app.example.com", ttl: "30d" } },
+        eventType: EventType.ORDER_CERTIFICATE_FROM_PROFILE
+      }
+    ])("returns the pending request and issues nothing when it $flow under an approval policy", async (testCase) => {
+      const result = await requestHeldForApproval(testCase.externalCaType, testCase.request);
+
+      expect(result.status).toBe(CertificateRequestStatus.PENDING_APPROVAL);
+      expect(result.certificateRequestId).toBeTruthy();
+      expect(result.certificate).toBeUndefined();
+      expect(result.auditEvent.type).toBe(testCase.eventType);
+      expect(mockInternalCaService.signCertFromCa).not.toHaveBeenCalled();
+      expect(mockInternalCaService.issueCertFromCa).not.toHaveBeenCalled();
+      expect(mockCertificateIssuanceQueue.queueCertificateIssuance).not.toHaveBeenCalled();
     });
   });
 });

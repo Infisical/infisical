@@ -30,6 +30,7 @@ export const AgentVaultDocs = {
   skillDirectGrants: `${DOCS}/skills#grant-a-skill-directly`,
   proxies: `${DOCS}/proxies`,
   mcpGateways: `${DOCS}/mcp-gateways`,
+  allowedApps: `${DOCS}/mcp-gateways#choose-which-apps-can-connect`,
   appsGuide: `${DOCS}/guides/apps`
 } as const;
 
@@ -84,6 +85,27 @@ export const NATIVE_SERVICE_META: Record<
     image: "MySql.png",
     icon: DatabaseIcon,
     aliases: ["database", "db", "sql"]
+  },
+  [AgentVaultServiceType.Cockroachdb]: {
+    label: "CockroachDB",
+    description: "Run SQL against a CockroachDB database.",
+    image: "CockroachDB.png",
+    icon: DatabaseIcon,
+    aliases: ["database", "db", "sql", "cockroach", "crdb", "postgres"]
+  },
+  [AgentVaultServiceType.Clickhouse]: {
+    label: "ClickHouse",
+    description: "Run SQL against a ClickHouse database.",
+    image: "ClickHouse.png",
+    icon: DatabaseIcon,
+    aliases: ["database", "db", "sql", "olap", "analytics"]
+  },
+  [AgentVaultServiceType.Redis]: {
+    label: "Redis",
+    description: "Run commands against a Redis server.",
+    image: "Redis.png",
+    icon: DatabaseIcon,
+    aliases: ["database", "db", "cache", "key-value", "valkey"]
   },
   [AgentVaultServiceType.Ssh]: {
     label: "SSH",

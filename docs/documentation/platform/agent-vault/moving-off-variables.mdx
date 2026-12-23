@@ -60,7 +60,7 @@ To replace a text variable with its value in the services that use it:
 
     For example, to replace the variable in an HTTP service's Bearer token:
 
-    ```bash
+    ```bash inline
     curl -X PATCH https://app.infisical.com/api/v1/agent-vault/services/<service-id> \
       -H "Authorization: Bearer <access-token>" \
       -H "Content-Type: application/json" \
@@ -111,7 +111,7 @@ To replace a personal variable with its value:
 
     Then call the [Set personal values](/api-reference/endpoints/agent-vault-services/set-personal-values) endpoint for each service, with the value in place of the reference:
 
-    ```bash
+    ```bash inline
     curl -X PATCH https://app.infisical.com/api/v1/agent-vault/services/<service-id>/personal-values \
       -H "Authorization: Bearer <access-token>" \
       -H "Content-Type: application/json" \

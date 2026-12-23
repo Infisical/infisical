@@ -34,6 +34,9 @@ export const PgSqlLock = {
   // Taken by every write of an MCP gateway's public URL, so the per-org uniqueness check under it holds. Per org, since a
   // URL only has to be unique within one.
   AgentVaultProxyPublicUrl: (orgId: string) => pgAdvisoryLockHashText(`agent-vault-proxy-public-url:${orgId}`),
+  // Held exclusively while a project's allowed apps are saved and shared while an app's sign-in is recorded, so no
+  // sign-in for an app the save turns off commits after the save revoked that app's sessions.
+  AgentVaultAllowedApps: (projectId: string) => pgAdvisoryLockHashText(`agent-vault-allowed-apps:${projectId}`),
   CreateAgentVaultVariable: (projectId: string) => pgAdvisoryLockHashText(`create-agent-vault-variable:${projectId}`),
   CreateAgentVaultSkill: (projectId: string) => pgAdvisoryLockHashText(`create-agent-vault-skill:${projectId}`),
   // Taken by every write that adds a service name to a bundle or a session, so names checked under it stay unique.
@@ -132,6 +135,8 @@ export const KeyStorePrefixes = {
     `identity-ua-client-secret-usage-debounce:${clientSecretId}` as const,
   IdentityLastLoginDebounce: (identityId: string) => `identity-last-login-debounce:${identityId}` as const,
   IdentityLoginRootOrg: (identityId: string) => `identity-login-root-org:${identityId}` as const,
+  PamAiGenerationsByUser: (userId: string) => `pam-ai-generations:user:${userId}` as const,
+  PamAiGenerationsByOrg: (orgId: string) => `pam-ai-generations:org:${orgId}` as const,
   IdentityLoginRateLimit: (scope: string, route: string, ip: string) =>
     `identity-login-rate-limit:${scope}:${route}:${ip}` as const,
   SpiffeKidMissRefresh: (configId: string) => `spiffe-kid-miss-refresh:${configId}` as const,
@@ -187,9 +192,6 @@ export const KeyStorePrefixes = {
   RecentMfaAuth: (userId: string, tokenVersionId: string) => `recent-mfa-auth:${userId}:${tokenVersionId}` as const,
   UsedTotpCode: (userId: string, code: string) => `used-totp-code:${userId}:${code}` as const,
   UsedAccountRecoveryToken: (userId: string, jti: string) => `used-account-recovery-token:${userId}:${jti}` as const,
-  UsedGitHubManifestState: (jti: string) => `used-github-manifest-state:${jti}` as const,
-  GitHubManifestNameLock: (orgId: string, projectId: string | null, name: string) =>
-    `github-manifest-name-lock:${orgId}:${projectId ?? "org"}:${name}` as const,
 
   // OAuth 2.0 authorization server (Infisical as an OAuth provider)
   OauthAuthorizationCode: (code: string) => `oauth-authorization-code:${code}` as const,

@@ -32,6 +32,7 @@ import { PamSheetTab, usePamSheetState } from "@app/hooks/usePamSheetState";
 import { ProviderIcon } from "@app/pages/v4/components/provider-icon";
 
 import { failed, saved } from "../../access/toast";
+import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
 import { AddSourceSheet } from "./add-source-sheet";
 import { SCHEDULE_LABELS } from "./source-form";
@@ -100,9 +101,14 @@ export const PamDiscoveryPage = () => {
   const sheet = usePamSheetState("discoverySourceId");
   const triggerScan = pam.useTriggerDiscoveryScan();
 
-  const { data: sources = [], isPending } = pam.useDiscoverySources({
+  const {
+    data: sources = [],
+    isPending,
+    isPlaceholderData
+  } = pam.useDiscoverySources({
     search: debouncedSearch.trim() || undefined
   });
+  const searchPending = useSearchPending(debouncedSearch, isPlaceholderData);
   const { data: types = [] } = pam.useDiscoveryTypes();
   const typeMap = useMemo(() => new Map(types.map((entry) => [entry.type, entry])), [types]);
   const query = search.trim().toLowerCase();
@@ -186,6 +192,9 @@ export const PamDiscoveryPage = () => {
               placeholder="Search by name..."
               slashShortcut
               value={search}
+              pending={searchPending.search}
+              onClear={() => setSearch("")}
+              clearLabel="Clear search"
               onChange={(event) => setSearch(event.target.value)}
             />
           }
@@ -195,6 +204,7 @@ export const PamDiscoveryPage = () => {
           rows={rows}
           columns={columns}
           loading={isPending}
+          refreshing={searchPending.results}
           getRowId={(row) => row.id}
           rowLabel={(row) => row.name}
           rowActions={{

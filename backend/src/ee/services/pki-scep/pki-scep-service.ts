@@ -2,21 +2,18 @@ import * as x509 from "@peculiar/x509";
 import { randomBytes } from "crypto";
 import { Knex } from "knex";
 
-import { ProjectType } from "@app/db/schemas";
+import { ResourceType } from "@app/db/schemas";
 import {
   TApplicationPermissionService,
   TCertManagerService,
   ApplicationEnrollmentPermissionActions,
-  ApplicationPermissionSub
+  ApplicationPermissionSub,
+  PkiResourcePermissionActions,
+  TPkiResourcePermissionService
 } from "@app/domains/certificates/cert-manager/ce/module";
 import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
-import {
-  ProjectPermissionCertificateProfileActions,
-  ProjectPermissionSub,
-  TProjectPermissionService
-} from "@app/domains/platform/projects/ce/module";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { extractX509CertFromChain } from "@app/lib/certificates/extract-certificate";
@@ -24,6 +21,7 @@ import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { asNonSharedBuffer } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
+import { getResourceLimits } from "@app/lib/resource-limits";
 import { TApprovalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
 import { CertRequestPolicyOperation } from "@app/services/approval-policy/approval-policy-enums";
 import { TApprovalPolicyServiceFactory } from "@app/services/approval-policy/approval-policy-service";
@@ -49,6 +47,10 @@ import {
 } from "@app/services/certificate-common/certificate-csr-utils";
 import { withAsciiDomainComponents } from "@app/services/certificate-common/certificate-idn-fns";
 import { recordCertificateIssuanceFailure } from "@app/services/certificate-common/certificate-issuance-audit-fns";
+import {
+  assertPendingCertificateRequestsLimit,
+  replacesLiveCertificate
+} from "@app/services/certificate-common/certificate-quota-fns";
 import { validateCertificateRequestLicense } from "@app/services/certificate-common/certificate-utils";
 import { TCertificatePolicyDALFactory } from "@app/services/certificate-policy/certificate-policy-dal";
 import { describePolicyViolations } from "@app/services/certificate-policy/certificate-policy-fns";
@@ -80,6 +82,7 @@ import { CertStatus } from "@app/services/certificate/certificate-types";
 import { TScepEnrollmentConfigDALFactory } from "@app/services/enrollment-config/scep-enrollment-config-dal";
 import { TPkiApplicationDALFactory } from "@app/services/pki-application/pki-application-dal";
 import { TPkiApplicationProfileDALFactory } from "@app/services/pki-application/pki-application-profile-dal";
+import { assertPkiResourceAccess } from "@app/services/pki-resource-access/assert-pki-resource-access";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 
 import { EventType, TAuditLogServiceFactory } from "../audit-log/audit-log-types";
@@ -119,16 +122,22 @@ type TPkiScepServiceFactoryDep = {
   certificateDAL: Pick<
     TCertificateDALFactory,
     | "findOne"
+    | "findById"
     | "findOneLiveFirst"
     | "findByIdForUpdate"
     | "transaction"
     | "primaryNode"
     | "hasRenewalAwaitingApproval"
     | "findCertificateRequestIdsOfRenewalsAwaitingApproval"
+    | "countByApplication"
+    | "countByProfileWithoutApplication"
   >;
   certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findById" | "findByIdWithAssociatedCa">;
   certificateAuthorityCertDAL: Pick<TCertificateAuthorityCertDALFactory, "find" | "findById">;
-  certificateRequestDAL: Pick<TCertificateRequestDALFactory, "findById" | "find" | "updateById" | "transaction">;
+  certificateRequestDAL: Pick<
+    TCertificateRequestDALFactory,
+    "findById" | "find" | "updateById" | "transaction" | "countPendingInOrgTree"
+  >;
   certificateBodyDAL: Pick<TCertificateBodyDALFactory, "findOne">;
   projectDAL: Pick<TProjectDALFactory, "findOne" | "findById">;
   kmsDataKeyService: TKmsDataKeyService;
@@ -142,7 +151,7 @@ type TPkiScepServiceFactoryDep = {
   certificateRequestService: Pick<TCertificateRequestServiceFactory, "createCertificateRequest">;
   certificateIssuanceQueue: Pick<TCertificateIssuanceQueueFactory, "queueCertificateIssuance">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog" | "createCollapsedAuditLog">;
-  projectPermissionService: TProjectPermissionService;
+  pkiResourcePermissionService: TPkiResourcePermissionService;
   applicationPermissionService: TApplicationPermissionService;
   pkiApplicationProfileDAL: Pick<TPkiApplicationProfileDALFactory, "findOneByApplicationAndProfile">;
   pkiApplicationDAL: Pick<TPkiApplicationDALFactory, "findById">;
@@ -180,7 +189,7 @@ export const pkiScepServiceFactory = ({
   certificateRequestService,
   certificateIssuanceQueue,
   auditLogService,
-  projectPermissionService,
+  pkiResourcePermissionService,
   applicationPermissionService,
   pkiApplicationProfileDAL,
   pkiApplicationDAL,
@@ -1069,7 +1078,11 @@ export const pkiScepServiceFactory = ({
       projectId: profile.projectId,
       projectDAL,
       licenseService,
-      quotaDeps: { projectDAL, licenseService, certManagerService, keyStore }
+      quotaDeps: { projectDAL, licenseService, certManagerService, keyStore },
+      applicationId,
+      profileId: profile.id,
+      certificateDAL:
+        isRenewal && (await replacesLiveCertificate(certificateDAL, originalCertificateId)) ? undefined : certificateDAL
     });
 
     const createScepCertificateRequest = (
@@ -1103,6 +1116,8 @@ export const pkiScepServiceFactory = ({
         ...(recordedRequest.basicConstraints && { basicConstraints: recordedRequest.basicConstraints }),
         tx
       });
+
+    const resourceLimits = await getResourceLimits(licenseService, project.orgId);
 
     if (approvalPolicy) {
       const { certificateRequestId, notifyApprovers } = await certificateRequestDAL.transaction(async (tx) => {
@@ -1151,6 +1166,7 @@ export const pkiScepServiceFactory = ({
             },
             justification: `SCEP certificate request for ${certRequestWithDefaults.commonName || profile.slug}`,
             requester: { actor: ActorType.SCEP_ACCOUNT, actorId: profile.id, name: "SCEP Client", email: "" },
+            resourceLimits,
             tx
           }
         );
@@ -1162,6 +1178,7 @@ export const pkiScepServiceFactory = ({
       return { status: ScepIssuanceStatus.Pending };
     }
 
+    await assertPendingCertificateRequestsLimit({ resourceLimits, certificateRequestDAL, orgId: project.orgId });
     const newCertRequest = await createScepCertificateRequest(CertificateRequestStatus.PENDING, certRequest);
 
     await certificateIssuanceQueue.queueCertificateIssuance({
@@ -1513,15 +1530,14 @@ export const pkiScepServiceFactory = ({
       });
     } else {
       resolvedScepConfigId = profile.scepConfigId ?? null;
-      const permission = await projectPermissionService.getProjectPermission({
+      await assertPkiResourceAccess({
+        pkiResourcePermissionService,
         actor,
         projectId: profile.projectId,
-        type: ProjectType.CertificateManager
-      });
-      permission.assert({
-        action: ProjectPermissionCertificateProfileActions.Edit,
-        subject: ProjectPermissionSub.CertificateProfiles,
-        fields: { slug: profile.slug }
+        resourceType: ResourceType.CertificateProfile,
+        resourceId: profile.id,
+        resourceName: profile.slug,
+        action: PkiResourcePermissionActions.Edit
       });
     }
 

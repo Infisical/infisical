@@ -21,7 +21,7 @@ import { ApplicationIdParamsSchema, ApplicationProfileSchema } from "./pki-appli
 
 export { ApplicationProfileSchema };
 
-const ApplicationNameSchema = slugSchema({ min: 1, max: 64, field: "Name" });
+export const ApplicationNameSchema = slugSchema({ min: 1, max: 64, field: "Name" });
 
 const ApplicationListItemSchema = PkiApplicationsSchema.extend({
   profileCount: z.number().int().nonnegative(),
@@ -43,7 +43,7 @@ export const registerPkiApplicationRouter = async (server: FastifyZodProvider) =
       body: z.object({
         name: ApplicationNameSchema,
         description: z.string().max(256).optional(),
-        profileIds: z.array(z.string().uuid()).optional()
+        profileIds: z.array(z.string().uuid()).max(100).optional()
       }),
       response: {
         200: z.object({ application: PkiApplicationsSchema })

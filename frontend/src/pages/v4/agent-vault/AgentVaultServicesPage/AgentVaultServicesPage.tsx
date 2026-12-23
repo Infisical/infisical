@@ -2,14 +2,21 @@ import { useState } from "react";
 import { FilterBar } from "@infisical/cipher/patterns/filter-bar";
 import { Button } from "@infisical/cipher/ui/button";
 import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger
+} from "@infisical/cipher/ui/dropdown-menu";
 import { EmptyState } from "@infisical/cipher/ui/empty";
+import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
-import { Stack } from "@infisical/cipher/ui/layout";
+import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
-import { useParams, useSearch } from "@tanstack/react-router";
+import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 
 import { PageTitle } from "@app/components/PageTitle";
 import {
@@ -18,6 +25,7 @@ import {
 } from "@app/context/ProjectPermissionContext/types";
 import {
   canManageAgentVaultGrants,
+  canManageAgentVaultHooks,
   canManageAgentVaultServices
 } from "@app/helpers/agentVaultPermissions";
 import { isAllResourcesView } from "@app/helpers/agentVaultResourceView";
@@ -28,15 +36,16 @@ import { useResetPageHelper } from "@app/hooks/useResetPageHelper";
 
 import { useProjectPermission } from "../../access/permissions";
 import { usePageSize } from "../../components/use-page-size";
+import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { PageLoader } from "../../shell/project-gate";
 import { AgentVaultDocs } from "../resources/agent-vault-utils";
-import { PersonalValuesDialog } from "../resources/personal-values-dialog";
+import { useAgentVaultMcpEndpoints } from "../resources/connect-app-button";
+import { ManageHooksDialog } from "../resources/hooks";
 import { ServiceDetailsSheet, ServiceDetailsTab } from "../resources/service-details-sheet";
 import { ServiceSheet } from "../resources/service-sheet";
 import { ServicesTable } from "../resources/services-table";
-import { useAgentVaultMcpEndpoints } from "./connect-app-card";
 import { MyServices } from "./my-services";
 
 const route = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/services");
@@ -47,9 +56,12 @@ const DEFAULT_SORT = { columnId: "name", direction: "asc" as "asc" | "desc" };
 // Every service in the project, for whoever manages services. Each member's own list is MyServices.
 const AllServices = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
   const resources = useV4Adapter("agentVaultResources");
+  const navigate = useNavigate();
+  const { manageHooks } = useSearch({ from: route });
   const { permission } = useProjectPermission(projectId);
   const canManageServices = canManageAgentVaultServices(permission);
   const canManageGrants = canManageAgentVaultGrants(permission);
+  const canManageHooks = canManageAgentVaultHooks(permission);
   const canEditBundles = permission.can(
     ProjectPermissionAgentVaultAccessBundleActions.Edit,
     ProjectPermissionSub.AgentVaultAccessBundles
@@ -61,11 +73,19 @@ const AllServices = ({ orgId, projectId }: { orgId: string; projectId: string })
   const [perPage, setPerPage] = usePageSize(TABLE, 20);
   const [sheet, setSheet] = useState<{ service?: TAgentVaultService }>();
   const [opened, setOpened] = useState<{ id: string; tab?: ServiceDetailsTab }>();
-  const [settingUp, setSettingUp] = useState<TAgentVaultService>();
   useAgentVaultCreateIntent(() => setSheet({}), canManageServices);
   const mcpEndpoints = useAgentVaultMcpEndpoints(projectId);
 
+  const setManagingHooks = (next: boolean) =>
+    navigate({
+      to: route,
+      params: { orgId, projectId },
+      search: (prev) => ({ ...prev, manageHooks: next || undefined }),
+      replace: true
+    });
+
   const {
+    isPlaceholderData,
     data,
     isPending,
     error: loadError,
@@ -77,6 +97,7 @@ const AllServices = ({ orgId, projectId }: { orgId: string; projectId: string })
     limit: perPage,
     offset: (page - 1) * perPage
   });
+  const searchPending = useSearchPending(debouncedSearch, isPlaceholderData);
   const services = data?.services ?? [];
   const totalCount = data?.totalCount ?? 0;
   useResetPageHelper({ totalCount, offset: (page - 1) * perPage, setPage });
@@ -124,9 +145,26 @@ const AllServices = ({ orgId, projectId }: { orgId: string; projectId: string })
           description="Define each API, MCP server, database and SSH server once, then add it to the access bundles that need it or grant it to members directly."
           badges={<DocumentationLink href={AgentVaultDocs.services} subject="services" />}
           actions={
-            <Button variant="accent" icon="plus" onClick={() => setSheet({})}>
-              Add service
-            </Button>
+            <Inline gap={8} wrap={false}>
+              <Button variant="accent" icon="plus" onClick={() => setSheet({})}>
+                Add service
+              </Button>
+              {canManageHooks && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="outline" iconRight="more">
+                      Options
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem onSelect={() => setManagingHooks(true)}>
+                      <Icon name="webhook" />
+                      Manage hooks
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+            </Inline>
           }
         />
         <FilterBar
@@ -140,6 +178,12 @@ const AllServices = ({ orgId, projectId }: { orgId: string; projectId: string })
               slashShortcut
               maxLength={255}
               value={search}
+              pending={searchPending.search}
+              onClear={() => {
+                setSearch("");
+                setPage(1);
+              }}
+              clearLabel="Clear search"
               onChange={(event) => {
                 setSearch(event.target.value);
                 setPage(1);
@@ -153,6 +197,7 @@ const AllServices = ({ orgId, projectId }: { orgId: string; projectId: string })
           canManage={canManageServices}
           marksAppAvailability={mcpEndpoints.endpoints.length > 0}
           loading={isPending}
+          refreshing={searchPending.results}
           sort={sort}
           onSortChange={(next) => {
             setSort(next.columnId in ORDER_BY ? next : DEFAULT_SORT);
@@ -177,15 +222,8 @@ const AllServices = ({ orgId, projectId }: { orgId: string; projectId: string })
             ) : undefined
           }
           onEdit={(service) => setSheet({ service })}
-          // Their own Services page lists only what they were granted, so services an admin reaches through their
-          // role alone are set up from here.
-          onSetUp={setSettingUp}
           onOpen={(service) => setOpened({ id: service.id })}
-          onManageAccess={
-            canManageGrants
-              ? (service) => setOpened({ id: service.id, tab: ServiceDetailsTab.DirectAccess })
-              : undefined
-          }
+          canManageAccess={canManageGrants}
         />
       </Stack>
       {canManageServices && sheet && (
@@ -211,11 +249,14 @@ const AllServices = ({ orgId, projectId }: { orgId: string; projectId: string })
         }}
         onOpenChange={(open) => !open && setOpened(undefined)}
       />
-      <PersonalValuesDialog
-        projectId={projectId}
-        service={settingUp && (services.find(({ id }) => id === settingUp.id) ?? settingUp)}
-        onOpenChange={(open) => !open && setSettingUp(undefined)}
-      />
+      {canManageHooks && (
+        <ManageHooksDialog
+          orgId={orgId}
+          projectId={projectId}
+          open={Boolean(manageHooks)}
+          onOpenChange={setManagingHooks}
+        />
+      )}
     </TooltipProvider>
   );
 };

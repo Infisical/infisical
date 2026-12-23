@@ -48,6 +48,7 @@ const dynamicStatusOf = (status?: DynamicSecretStatus) => {
 const honeyStatusOf = (status: HoneyTokenStatus) => {
   if (status === HoneyTokenStatus.Triggered) return "triggered" as const;
   if (status === HoneyTokenStatus.Revoked) return "revoked" as const;
+  if (status === HoneyTokenStatus.Unavailable) return "unavailable" as const;
   return "active" as const;
 };
 
@@ -288,7 +289,10 @@ export const buildResources = ({
       provider: HONEY_TOKEN_MAP[entry.type]?.name ?? entry.type,
       type: entry.type,
       managedBy: entry.config?.managedBy,
+      connectionId: entry.config?.connectionId,
+      openaiProjectId: entry.config?.openaiProjectId,
       status: honeyStatusOf(entry.status),
+      lastCheckError: entry.lastCheckError ?? undefined,
       description: entry.description ?? "",
       mappedKeys: Object.values(entry.secretsMapping),
       createdAt: entry.createdAt,

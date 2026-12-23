@@ -139,7 +139,7 @@ const initialCas = (): TUnifiedCertificateAuthority[] => [
     status: CaStatus.ACTIVE,
     name: "lets-encrypt-production",
     enableDirectIssuance: true,
-    hasDeleteProtection: false,
+    hasDeleteProtection: true,
     configuration: {
       dnsAppConnectionId: "aws-route53-prod",
       dnsProviderConfig: {
@@ -480,6 +480,7 @@ const install = (caId: string, maxPathLength?: number) => {
 
 export const certificateAuthoritiesDemo: CertificateAuthoritiesAdapter = {
   useCasByType: (type) => ready(cas.use().filter((ca) => ca.type === type)),
+  useEditableCas: () => ready(cas.use()),
   useExternalCas: () => ready(cas.use().filter((ca) => ca.type !== CaType.INTERNAL)),
   useProjectCas: ({ status }) =>
     ready(

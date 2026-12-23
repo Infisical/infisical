@@ -6,6 +6,7 @@ description: "Give Cursor Cloud Agents in your Kubernetes cluster access to APIs
 ---
 
 import MachineIdentitySetup from "/snippets/agent-vault/MachineIdentitySetup.mdx";
+import { Tip } from "/snippets/Tip.jsx";
 
 You can run [Cursor Cloud Agents](https://cursor.com/docs/cloud-agent/self-hosted) on your own Kubernetes cluster, where each run gets a worker: a pod that runs Cursor's worker process. Cursor still runs the model and decides what the agent does, while the worker runs the agent's commands and file edits.
 
@@ -237,7 +238,7 @@ spec:
 
 Store the proxy token from [Step 1](#create-a-proxy) in a Secret named `agent-vault-proxy` in the `agent-vault` namespace, replacing `<proxy-token>`:
 
-```bash
+```bash inline
 kubectl -n agent-vault create secret generic agent-vault-proxy \
   --from-literal=INFISICAL_AGENT_VAULT_PROXY_TOKEN=<proxy-token>
 ```
@@ -258,21 +259,21 @@ The proxy decrypts each HTTPS request to attach the credential, so the worker's 
   <Step>
     Forward the proxy's port to your machine:
 
-    ```bash
+    ```bash inline
     kubectl -n agent-vault port-forward svc/agent-vault-proxy 17323:17323
     ```
   </Step>
   <Step>
     In another terminal, download the certificate:
 
-    ```bash
+    ```bash inline
     curl -fsS http://localhost:17323/_agent-vault/ca | jq -er .certificate > worker/agent-vault-ca.pem
     ```
   </Step>
   <Step>
     Print the certificate's fingerprint:
 
-    ```bash
+    ```bash inline
     openssl x509 -in worker/agent-vault-ca.pem -noout -fingerprint -sha256
     ```
 
@@ -288,7 +289,7 @@ To satisfy both of these constraints, the worker starts with no proxy settings, 
 
 Save this script as `worker/agent-vault-env.sh`. It reads the session token and sends the command's requests through the proxy:
 
-```bash
+```bash inline
 # worker/agent-vault-env.sh
 case "${0##*/}" in agent|cursor-agent) return 0 ;; esac
 
@@ -305,7 +306,7 @@ The `agent` command is itself a bash script, so bash runs this script for the wo
 
 Save this script as `worker/entrypoint.sh`. It points `BASH_ENV` at the script, sets the certificate file for the worker and the agent's commands, then starts the worker:
 
-```bash
+```bash inline
 #!/bin/sh
 # worker/entrypoint.sh
 set -eu
@@ -326,7 +327,7 @@ After a run ends, the worker waits `--idle-release-timeout` seconds for a follow
 
 Save this Dockerfile as `worker/Dockerfile`, then build the image from the `worker` directory and push it to your registry:
 
-```dockerfile
+```dockerfile inline
 # worker/Dockerfile
 FROM ubuntu:24.04
 
@@ -363,7 +364,7 @@ If you [rotate the proxy's token](/documentation/platform/agent-vault/proxies#ro
 
 The controller runs Cursor's `agent` CLI and your spawn hook, which uses `kubectl`, `curl`, and `jq`. Save this Dockerfile as `controller/Dockerfile`, then build the image from the `controller` directory and push it to your registry:
 
-```dockerfile
+```dockerfile inline
 # controller/Dockerfile
 FROM ubuntu:24.04
 
@@ -648,7 +649,7 @@ Replace `<access-bundle-name>` with your access bundle's name and `<worker-image
 <Tip>
 To give runs different access, such as by repository or by user, choose the access bundle in the hook using `CURSOR_REPO_NAME`, the repository the run works on, or `CURSOR_USER_ID`, the ID of the Cursor user who started the run. For example, add this before the session request:
 
-```bash
+```bash inline
 case "$CURSOR_REPO_NAME" in
   payments-api) ACCESS_BUNDLE=payments ;;
   *) ACCESS_BUNDLE=<access-bundle-name> ;;
@@ -660,13 +661,13 @@ Then replace `\"<access-bundle-name>\"` in the session request with `\"$ACCESS_B
 
 Then store the hook in the ConfigMap that the controller mounts:
 
-```bash
+```bash inline
 kubectl -n cursor create configmap cursor-spawn-hook --from-file=spawn-worker.sh
 ```
 
 The controller starts once its Secret and ConfigMap exist. Check that it connected to your pool:
 
-```bash
+```bash inline
 kubectl -n cursor logs deploy/cursor-worker-controller
 ```
 
@@ -676,7 +677,7 @@ kubectl -n cursor logs deploy/cursor-worker-controller
 
 When a worker exits, its pod stays in the `Succeeded` state (or `Failed` if the worker exited with an error) until you delete it. To delete finished workers, run these commands, or run them on a schedule:
 
-```bash
+```bash inline
 kubectl -n cursor-workers delete pods --field-selector=status.phase=Succeeded
 kubectl -n cursor-workers delete pods --field-selector=status.phase=Failed
 ```
@@ -685,7 +686,7 @@ kubectl -n cursor-workers delete pods --field-selector=status.phase=Failed
 
 Start a Cloud Agent on your pool and ask it to run these commands:
 
-```bash
+```bash inline
 curl -sS https://api.github.com/user
 curl -sS -o /dev/null -w "%{http_code}\n" https://example.com
 curl -sS --noproxy '*' --max-time 10 https://example.com
@@ -773,11 +774,11 @@ The worker has no Kubernetes service account token, so it can't read the control
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Session logs" icon="list" href="/documentation/platform/agent-vault/session-logs">
     Record every request an agent makes during a session.
   </Card>
   <Card title="Services" icon="plug" href="/documentation/platform/agent-vault/services">
     Limit the methods and paths an agent can use.
   </Card>
-</CardGroup>
+</Columns>

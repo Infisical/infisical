@@ -37,6 +37,8 @@ const versionsOf = (change: DemoCommitChange) =>
     change.after && versionOf(change, change.after, change.before ? 2 : 1)
   ].filter(Boolean);
 
+const actorIdOf = (actor: string) => `demo-actor:${actor}`;
+
 const toCommit = (commit: DemoCommit): Commit => {
   const count = (action: CommitType) =>
     commit.changes.filter((change) => actionOf(change) === action).length;
@@ -145,11 +147,19 @@ export const secretsCommitsDemo: SecretsCommitsAdapter = {
     isPending: false,
     error: null
   }),
-  useCommitHistory: ({ enabled = true, search, sort = "desc", ...scope }) => {
+  useCommitAuthors: ({ enabled = true, ...scope }) => {
+    const state = useStore().use();
+    const actors = [...new Set(state.commits.filter(inFolder(scope)).map((commit) => commit.actor))]
+      .sort((a, b) => a.localeCompare(b))
+      .map((actor) => ({ actorId: actorIdOf(actor), actorType: "user", name: actor }));
+    return { data: enabled ? actors : undefined, isPending: !enabled, error: null };
+  },
+  useCommitHistory: ({ enabled = true, search, sort = "desc", author, ...scope }) => {
     const state = useStore().use();
     const query = search?.trim().toLowerCase();
     const commits = state.commits
       .filter(inFolder(scope))
+      .filter((commit) => !author?.actorId || actorIdOf(commit.actor) === author.actorId)
       .filter(
         (commit) =>
           !query ||

@@ -2,11 +2,13 @@ import * as React from "react";
 
 import { analytics } from "@app/lib/analytics";
 
-import { isDarkAuthPath } from "./auth-theme";
-
 export type Theme = "dark" | "light" | "system";
 export type ResolvedTheme = Exclude<Theme, "system">;
-export type ThemeChangeSource = "command-menu" | "navbar-toggle" | "profile-menu";
+export type ThemeChangeSource =
+  | "command-menu"
+  | "navbar-toggle"
+  | "personal-settings"
+  | "profile-menu";
 
 type ThemeContextValue = {
   theme: Theme;
@@ -36,12 +38,8 @@ const getSystemTheme = (): ResolvedTheme =>
 
 const resolveTheme = (
   theme: Theme,
-  pathname: string,
   systemTheme: ResolvedTheme = getSystemTheme()
-): ResolvedTheme => {
-  if (isDarkAuthPath(pathname)) return "dark";
-  return theme === "system" ? systemTheme : theme;
-};
+): ResolvedTheme => (theme === "system" ? systemTheme : theme);
 
 const applyTheme = (resolvedTheme: ResolvedTheme) => {
   document.documentElement.dataset.theme = resolvedTheme;
@@ -58,19 +56,18 @@ const persistTheme = (theme: Theme) => {
 
 export const initializeTheme = () => {
   const theme = readStoredTheme();
-  applyTheme(resolveTheme(theme, window.location.pathname));
+  applyTheme(resolveTheme(theme));
   return theme;
 };
 
 export const ThemeProvider = ({
   children,
-  pathname,
   forcedTheme
-}: React.PropsWithChildren<{ pathname: string; forcedTheme?: Theme }>) => {
+}: React.PropsWithChildren<{ forcedTheme?: Theme }>) => {
   const [storedTheme, setThemeState] = React.useState<Theme>(readStoredTheme);
   const theme = forcedTheme ?? storedTheme;
   const [systemTheme, setSystemTheme] = React.useState<ResolvedTheme>(getSystemTheme);
-  const resolvedTheme = resolveTheme(theme, pathname, systemTheme);
+  const resolvedTheme = resolveTheme(theme, systemTheme);
 
   React.useLayoutEffect(() => {
     applyTheme(resolvedTheme);
@@ -97,7 +94,7 @@ export const ThemeProvider = ({
 
   const setTheme = React.useCallback(
     (nextTheme: Theme, source: ThemeChangeSource) => {
-      const nextResolvedTheme = resolveTheme(nextTheme, pathname);
+      const nextResolvedTheme = resolveTheme(nextTheme);
       const updateTheme = () => {
         applyTheme(nextResolvedTheme);
         persistTheme(nextTheme);
@@ -135,7 +132,7 @@ export const ThemeProvider = ({
       const transition = document.startViewTransition(updateThemeWithoutTransitions);
       transition.ready.then(restoreTransitions, restoreTransitions);
     },
-    [pathname, resolvedTheme]
+    [resolvedTheme]
   );
 
   const value = React.useMemo(

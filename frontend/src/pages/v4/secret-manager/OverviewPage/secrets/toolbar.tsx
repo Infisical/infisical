@@ -219,15 +219,23 @@ export function EnvironmentMenuItem({
 
 const secretCount = (count: number) => `${count} ${count === 1 ? "secret" : "secrets"}`;
 
+export type ExportCount = { status: "loading" | "loaded" | "failed"; count: number };
+
+export const exportBlockOf = ({ status, count }: ExportCount) => {
+  if (status === "loading") return "Checking for secrets";
+  if (status === "loaded" && !count) return "No secrets in this folder";
+  return undefined;
+};
+
 export function ExportMenu({
   disabledReason,
   environments,
-  secretCountOf,
+  countOf,
   onExport
 }: {
   disabledReason?: string;
   environments: HeaderEnvironment[];
-  secretCountOf: (environment: string) => number;
+  countOf: (environment: string) => ExportCount;
   onExport: (environment: string, action: "clipboard" | "download") => void;
 }) {
   const exportItems = (environment: string) => (
@@ -242,13 +250,20 @@ export function ExportMenu({
       </DropdownMenuItem>
     </>
   );
-  const counted = environments.map((environment) => ({
-    ...environment,
-    count: secretCountOf(environment.value)
-  }));
-  const reason =
-    disabledReason ??
-    (counted.every((environment) => !environment.count) ? "No secrets in this folder" : undefined);
+  const counted = environments.map((environment) => {
+    const result = countOf(environment.value);
+    return { ...environment, ...result, block: exportBlockOf(result) };
+  });
+  const blocks = counted.map((environment) => environment.block);
+  let reason = disabledReason;
+  if (!reason && blocks.every(Boolean))
+    reason = blocks.includes("Checking for secrets")
+      ? "Checking for secrets"
+      : "No secrets in this folder";
+  const countLabel = (environment: (typeof counted)[number]) =>
+    environment.status === "loaded" ? (
+      <DropdownMenuLabel>{secretCount(environment.count)}</DropdownMenuLabel>
+    ) : null;
   return (
     <DropdownMenu>
       {reason ? (
@@ -275,28 +290,25 @@ export function ExportMenu({
       <DropdownMenuContent align="end">
         {counted.length === 1 ? (
           <>
-            <DropdownMenuLabel>{secretCount(counted[0].count)}</DropdownMenuLabel>
+            {countLabel(counted[0])}
             {exportItems(counted[0].value)}
           </>
         ) : (
           <>
             <DropdownMenuLabel>Environment</DropdownMenuLabel>
             {counted.map((environment) =>
-              environment.count ? (
+              environment.block ? (
+                <DropdownMenuItem key={environment.value} disabledReason={environment.block}>
+                  {environment.label}
+                </DropdownMenuItem>
+              ) : (
                 <DropdownMenuSub key={environment.value}>
                   <DropdownMenuSubTrigger>{environment.label}</DropdownMenuSubTrigger>
                   <DropdownMenuSubContent>
-                    <DropdownMenuLabel>{secretCount(environment.count)}</DropdownMenuLabel>
+                    {countLabel(environment)}
                     {exportItems(environment.value)}
                   </DropdownMenuSubContent>
                 </DropdownMenuSub>
-              ) : (
-                <DropdownMenuItem
-                  key={environment.value}
-                  disabledReason="No secrets in this folder"
-                >
-                  {environment.label}
-                </DropdownMenuItem>
               )
             )}
           </>
@@ -514,7 +526,7 @@ export function FolderBreadcrumbBar({
       <DropdownMenuItem
         onSelect={async () => {
           if (await copyText(path, "Failed to copy folder path to clipboard.")) {
-            report("Folder path copied to clipboard.", "ok");
+            report("Folder path copied to clipboard", "ok");
           }
         }}
       >

@@ -123,7 +123,8 @@ export const toStoredChannel = (
   const config = input.config ?? {};
   const before = previous?.config ?? {};
   const stored: Record<AlertChannelType, () => Record<string, unknown>> = {
-    [AlertChannelType.Email]: () => ({}),
+    [AlertChannelType.Email]: () =>
+      config.sendOneEmailToAllRecipients === true ? { sendOneEmailToAllRecipients: true } : {},
     [AlertChannelType.SlackApp]: () => ({
       workflowIntegrationId: config.workflowIntegrationId,
       channels: config.channels ?? []
@@ -644,6 +645,7 @@ export const alertsDemo: CertManagerAlertsAdapter = {
           (!resourceId || entry.resourceId === resourceId)
       ),
     isPending: false,
+    isFetchedAfterMount: true,
     error: null
   }),
   useCreateAlert: fixtureMutation(addDemoAlert),

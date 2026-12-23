@@ -23,20 +23,6 @@ export type V4Check = {
   source?: (text: string, file: string) => readonly { index: number; text: string }[];
 };
 
-/**
- * Modules allowed to spell the /v4 prefix: the v4 link helpers and path registries. Moving v4 to
- * the root changes these, the route definitions and the resolver in src/helpers/v4Bridge.ts, which
- * sits outside the scanned folders.
- */
-const v4PathModules = [
-  "src/pages/v4/links.ts",
-  "src/pages/v4/auth/paths.ts",
-  "src/pages/v4/access/links.ts",
-  "src/pages/v4/liveReady.ts",
-  "src/pages/v4/resolveV4Href.ts"
-];
-const isRouteDefinition = (file: string) =>
-  file.endsWith("/route.tsx") || file === "src/routes.ts" || file === "src/pages/v4/routes.ts";
 const isCss = (file: string) => file.endsWith(".css");
 const isMarkup = (file: string) => /\.tsx?$/.test(file);
 const isAuthored = (file: string) => file.startsWith("src/pages/v4/");
@@ -120,11 +106,26 @@ export const destructiveInlineActions = (text: string) => {
   return found;
 };
 
+const commentEnd = (text: string, index: number) => {
+  const opener = text.slice(index, index + 2);
+  if (opener === "//") {
+    const end = text.indexOf("\n", index);
+    return end < 0 ? text.length : end;
+  }
+  if (opener === "/*") {
+    const end = text.indexOf("*/", index + 2);
+    return end < 0 ? text.length : end + 1;
+  }
+  return -1;
+};
+
 const jsxTagEnd = (text: string, from: number) => {
   let depth = 0;
   for (let index = from; index < text.length; index += 1) {
     const char = text[index];
-    if (char === '"' || char === "'" || char === "`") {
+    const comment = depth === 0 ? commentEnd(text, index) : -1;
+    if (comment >= 0) index = comment;
+    else if (char === '"' || char === "'" || char === "`") {
       let end = index + 1;
       while (end < text.length && text[end] !== char) end += text[end] === "\\" ? 2 : 1;
       index = end;
@@ -223,8 +224,11 @@ const tagAttributes = (tag: string) => {
   let word = "";
   for (let index = 0; index < tag.length; index += 1) {
     const char = tag[index];
-    if (depth === 0 && (char === '"' || char === "'")) {
+    const comment = depth === 0 ? commentEnd(tag, index) : -1;
+    if (comment >= 0) index = comment;
+    else if (depth === 0 && (char === '"' || char === "'")) {
       const end = tag.indexOf(char, index + 1);
+      if (end < 0) break;
       if (word.endsWith("=")) values.set(word.slice(0, -1), tag.slice(index + 1, end));
       word = "";
       index = end;
@@ -696,7 +700,6 @@ export const unscopedSubjects = (selector: string): string[] =>
   });
 
 const routeDeclaration = /createFileRoute\(\s*["'`]([^"'`]+)["'`]\s*\)/;
-const fullReadiness = /readiness:\s*["']full["']/;
 const importSpecifier = /(?:\bfrom\s*|\bimport\s*\(\s*|^\s*import\s*)["']([^"']+)["']/gm;
 const notPortedCall =
   /\bnotPorted\(\s*(?:(["'`])((?:(?!\1)[^\n])*)\1|([^()\n]*(?:\([^()\n]*\)[^()\n]*)*))/g;
@@ -714,7 +717,7 @@ const resolveImport = (from: string, specifier: string, known: Set<string>) => {
 };
 
 let fullRouteOwners: Map<string, string> | undefined;
-/** The first readiness full route whose page imports this file, directly or through other v4 modules. */
+/** The first route whose page imports this file, directly or through other v4 modules. */
 const fullRouteOf = (file: string) => {
   if (!fullRouteOwners) {
     const files = walk("src/pages/v4").filter(isMarkup);
@@ -738,7 +741,7 @@ const fullRouteOf = (file: string) => {
       .forEach((routeFile) => {
         const text = read(routeFile);
         const route = text.match(routeDeclaration)?.[1];
-        if (!route || !fullReadiness.test(text)) return;
+        if (!route) return;
         const seen = new Set([routeFile]);
         const queue = [routeFile];
         while (queue.length) {
@@ -1259,25 +1262,10 @@ export const v4Checks: readonly V4Check[] = [
     source: actionFeedbackInStatus
   },
   {
-    id: "v4-path-literal",
-    rule: "v4-path-helper",
-    message:
-      "Build v4 links through the v4 path helpers, not a literal /v4 path, so moving v4 to the root at launch changes one module. Route definitions and the modules in v4PathModules may spell the prefix.",
-    appliesTo: (file) =>
-      isMarkup(file) &&
-      file.startsWith("src/pages/v4/") &&
-      !isRouteDefinition(file) &&
-      !v4PathModules.includes(file),
-    markup: [
-      /(?<!\bfrom\s*:\s*|\bgetRouteApi\(\s*)(["'`])\/v4(?=\/|\?|#|\$\{|\1)/g,
-      /\/\^?\\\/v4(?![\w-])/g
-    ]
-  },
-  {
     id: "not-ported",
-    rule: "full-readiness-parity",
+    rule: "not-ported-gate",
     message:
-      "A route marked readiness full gates a feature as not ported. Port the feature. notPorted (pages/v4/not-ported.ts) is the only way to express such a gate and every one blocks full readiness; known gates live in the baseline so later batches shrink it.",
+      "A page gates a feature as not ported. Port the feature. notPorted (pages/v4/not-ported.ts) is the only way to express such a gate; known gates live in the baseline so later batches shrink it.",
     appliesTo: (file) =>
       isMarkup(file) && isAuthored(file) && file !== "src/pages/v4/not-ported.ts",
     source: notPortedGates
@@ -1320,7 +1308,7 @@ export const v4Checks: readonly V4Check[] = [
     id: "table-row-lines",
     rule: "table-row-heights",
     message:
-      "A table row is one line (40px) or a value over one secondary line (53px), the same for every row of the table. Do not stack lines inside a column's render or set rowHeight to make room: give the column secondary for the second line and media for a leading icon. rowHeight belongs only to a virtual table whose scroll math needs the number.",
+      "A table row is one line (40px) or a value over one secondary line (53px), the same for every row of the table. Do not stack lines inside a column's render or set rowHeight to make room: give the column secondary for the second line, and put a leading icon on the line it describes (NameLine media in render for a title icon) unless it is large enough to fill both lines, which goes in media. rowHeight belongs only to a virtual table whose scroll math needs the number.",
     appliesTo: (file) => isAuthored(file) && file.endsWith(".tsx"),
     source: stackedTableCells
   }

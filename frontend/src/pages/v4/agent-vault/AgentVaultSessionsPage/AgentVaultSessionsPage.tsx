@@ -20,6 +20,7 @@ import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { List, ListRow } from "@infisical/cipher/ui/list";
+import { NameLine } from "@infisical/cipher/ui/name-line";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Pagination } from "@infisical/cipher/ui/pagination";
@@ -56,24 +57,20 @@ import type {
   TAgentVaultSessionService,
   TAgentVaultSessionSkill
 } from "@app/hooks/api/agentVault/types";
-import { useAgentVaultCreateIntent } from "@app/hooks/useAgentVaultCreateIntent";
 import { useDebounce } from "@app/hooks/useDebounce";
 
 import { useProjectPermission } from "../../access/permissions";
 import { AccessRestricted } from "../../access/ui";
 import { NoExpiry } from "../../components/no-expiry";
 import { usePageSize } from "../../components/use-page-size";
+import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { AgentVaultIntro } from "../intro";
 import { McpAppMedia, SelfReportedBadge } from "../resources/mcp-app";
 import { ServiceIcon } from "../resources/shared";
 import { AppSessionAccess, AppSessionExpiry } from "./app-session";
-import {
-  CreateSessionButton,
-  CreateSessionSheet,
-  useCanStartSession
-} from "./create-session-sheet";
+import { useCanStartSession } from "./create-session-sheet";
 import { RevokeSessionDialog } from "./revoke-session-dialog";
 import { SessionDetailsSheet } from "./session-details-sheet";
 import { SessionLogAlerts } from "./session-log-alerts";
@@ -141,27 +138,32 @@ const useAppliedMetadataFilter = (filters: FilterBarFilter[]) => {
 const route = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/sessions");
 const TABLE = "agentVaultSessionsTable";
 
-const identityMedia = (session: TAgentVaultSession) => {
-  const app = appOf(session);
-  if (app) return <McpAppMedia app={app} />;
-  return (
-    <Icon name={session.actor.type === AgentVaultMemberType.MachineIdentity ? "machine" : "user"} />
-  );
-};
-
 const identityName = (session: TAgentVaultSession) => {
   const app = appOf(session);
-  if (app) return <span title={mcpAppLabel(app)}>{app.name}</span>;
+  if (app) {
+    return (
+      <NameLine
+        title={mcpAppLabel(app)}
+        media={<McpAppMedia app={app} />}
+        badges={isSelfReportedMcpApp(app) ? <SelfReportedBadge /> : undefined}
+      >
+        {app.name}
+      </NameLine>
+    );
+  }
   return (
-    <Tooltip content={describeActor(session.actor)}>
-      <span>{displayName(session.actor)}</span>
-    </Tooltip>
+    <NameLine
+      media={
+        <Icon
+          name={session.actor.type === AgentVaultMemberType.MachineIdentity ? "machine" : "user"}
+        />
+      }
+    >
+      <Tooltip content={describeActor(session.actor)}>
+        <span>{displayName(session.actor)}</span>
+      </Tooltip>
+    </NameLine>
   );
-};
-
-const identityBadges = (session: TAgentVaultSession) => {
-  const app = appOf(session);
-  return app && isSelfReportedMcpApp(app) ? <SelfReportedBadge /> : null;
 };
 
 // An app acts for the user who signed it in, so it leads and the user is who it acts for.
@@ -472,7 +474,17 @@ const SessionsEmpty = ({
         media="bare"
         icon="id-card"
         title="No sessions yet"
-        description="Create a session to get a token an agent can run with."
+        description="Create one from My Services to get a token an agent can run with."
+        actions={
+          <Button variant="outline" asChild>
+            <Link
+              to={v4Path("/organizations/$orgId/projects/agent-vault/$projectId/services")}
+              params={{ orgId, projectId }}
+            >
+              Go to My Services
+            </Link>
+          </Button>
+        }
       />
     );
   if (!canManageServices)
@@ -545,9 +557,7 @@ const sessionColumns = ({
       const app = appOf(row);
       return app ? mcpAppLabel(app) : displayName(row.actor);
     },
-    media: identityMedia,
     render: identityName,
-    badges: identityBadges,
     secondary: identityBehalf
   },
   {
@@ -597,7 +607,6 @@ const Sessions = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
   const { sessionId } = useSearch({ from: route });
   const [focusLabel, setFocusLabel] = useState(false);
   const [sessionToRevoke, setSessionToRevoke] = useState<TAgentVaultSession | null>(null);
-  const [isCreateOpen, setIsCreateOpen] = useState(false);
   const setSessionId = (next: string | undefined, labelIntent = false) => {
     setFocusLabel(labelIntent);
     navigate({
@@ -638,7 +647,7 @@ const Sessions = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
     []) as AgentVaultSessionStatus[];
   const { metadataFilter, metadataFilterError } = useAppliedMetadataFilter(filters);
 
-  const { data, isPending } = agentVault.useSessions(orgId, projectId, {
+  const { data, isPending, isPlaceholderData } = agentVault.useSessions(orgId, projectId, {
     scope: canReadAnySession ? scope : AgentVaultSessionScope.Mine,
     statuses,
     search: debouncedSearch.trim() || undefined,
@@ -646,6 +655,7 @@ const Sessions = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
     limit: perPage,
     offset: (page - 1) * perPage
   });
+  const searchPending = useSearchPending(debouncedSearch, isPlaceholderData);
   const canStartSession = useCanStartSession(orgId, projectId);
 
   const sessions = data?.sessions ?? [];
@@ -658,7 +668,6 @@ const Sessions = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
 
   const isFiltered =
     Boolean(debouncedSearch.trim()) || statuses.length > 0 || Boolean(metadataFilter);
-  useAgentVaultCreateIntent(() => setIsCreateOpen(true), canStartSession);
 
   const columns = sessionColumns({ orgId, projectId, onOpen: (id) => setSessionId(id) });
 
@@ -681,15 +690,8 @@ const Sessions = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
       <Stack gap={24}>
         <PageHeader
           title="Sessions"
-          description="Create sessions that let your agents reach the services they need."
+          description="See the sessions your agents run with, and revoke the ones they no longer need."
           badges={<DocumentationLink href={AGENT_VAULT_DOCS.sessions} subject="sessions" />}
-          actions={
-            <CreateSessionButton
-              orgId={orgId}
-              projectId={projectId}
-              onClick={() => setIsCreateOpen(true)}
-            />
-          }
         />
         <AgentVaultIntro />
         {canReadSessionLogSettings && <SessionLogAlerts orgId={orgId} projectId={projectId} />}
@@ -710,6 +712,12 @@ const Sessions = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
               slashShortcut
               maxLength={255}
               value={search}
+              pending={searchPending.search}
+              onClear={() => {
+                setSearch("");
+                setPage(1);
+              }}
+              clearLabel="Clear search"
               onChange={(event) => {
                 setSearch(event.target.value);
                 setPage(1);
@@ -735,6 +743,7 @@ const Sessions = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
           rows={sessions}
           columns={columns}
           loading={isPending}
+          refreshing={searchPending.results}
           getRowId={(row) => row.id}
           rowLabel={(row) => {
             const app = appOf(row);
@@ -789,18 +798,12 @@ const Sessions = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
           session={sessionToRevoke}
           onClose={() => setSessionToRevoke(null)}
         />
-        <CreateSessionSheet
-          orgId={orgId}
-          projectId={projectId}
-          open={isCreateOpen}
-          onOpenChange={setIsCreateOpen}
-        />
       </Stack>
     </TooltipProvider>
   );
 };
 
-// Sessions are an admin page: members start theirs from My services and My access bundles.
+// Sessions are an admin page: everyone starts their own sessions from My Services.
 export const AgentVaultSessionsPage = () => {
   const { orgId, projectId } = useParams({ from: route });
   const { permission, isPending } = useProjectPermission(projectId);

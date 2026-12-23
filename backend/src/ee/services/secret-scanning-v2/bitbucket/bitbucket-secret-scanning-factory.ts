@@ -1,3 +1,4 @@
+import { AxiosError } from "axios";
 import { join } from "path";
 import RE2 from "re2";
 
@@ -16,6 +17,7 @@ import {
   TSecretScanningFactoryGetDiffScanFindingsPayload,
   TSecretScanningFactoryGetDiffScanResourcePayload,
   TSecretScanningFactoryGetFullScanPath,
+  TSecretScanningFactoryGetResourceName,
   TSecretScanningFactoryInitialize,
   TSecretScanningFactoryListRawResources,
   TSecretScanningFactoryPostInitialization,
@@ -154,6 +156,34 @@ export const BitbucketSecretScanningFactory = () => {
       name: full_name,
       externalId: uuid
     }));
+  };
+
+  const getResourceName: TSecretScanningFactoryGetResourceName<TBitbucketDataSourceWithConnection> = async (
+    {
+      connection: {
+        credentials: { apiToken, email }
+      },
+      config: { workspaceSlug }
+    },
+    externalId
+  ) => {
+    try {
+      // Bitbucket takes a repository's UUID, braces included, where it takes a slug.
+      const { data } = await request.get<{ full_name: string }>(
+        `${IntegrationUrls.BITBUCKET_API_URL}/2.0/repositories/${encodeURIComponent(workspaceSlug)}/${encodeURIComponent(externalId)}`,
+        {
+          headers: {
+            Authorization: `Basic ${Buffer.from(`${email}:${apiToken}`).toString("base64")}`,
+            Accept: "application/json"
+          }
+        }
+      );
+
+      return data.full_name;
+    } catch (error) {
+      if (error instanceof AxiosError && error.response?.status === 404) return undefined;
+      throw error;
+    }
   };
 
   const getFullScanPath: TSecretScanningFactoryGetFullScanPath<TBitbucketDataSourceWithConnection> = async ({
@@ -380,6 +410,7 @@ export const BitbucketSecretScanningFactory = () => {
     initialize,
     postInitialization,
     listRawResources,
+    getResourceName,
     getFullScanPath,
     getDiffScanResourcePayload,
     getDiffScanFindingsPayload,

@@ -312,6 +312,7 @@ export enum TableName {
   AgentVaultDelegationSubject = "agent_vault_delegation_subjects",
   AgentVaultProxy = "agent_vault_proxies",
   AgentVaultSessionLogConfig = "agent_vault_session_log_configs",
+  AgentVaultAllowedAppConfig = "agent_vault_allowed_app_configs",
   AgentVaultSkill = "agent_vault_skills",
   AgentVaultSkillVersion = "agent_vault_skill_versions",
   AgentVaultAccessBundleSkill = "agent_vault_access_bundle_skills",
@@ -467,6 +468,9 @@ export enum SecretFolderRole {
 
 export enum ResourceType {
   CertificateApplication = "certificate-application",
+  CertificateAuthority = "certificate-authority",
+  CertificatePolicy = "certificate-policy",
+  CertificateProfile = "certificate-profile",
   Signer = "pki-signer",
   PamFolder = "pam-folder",
   PamAccount = "pam-account",

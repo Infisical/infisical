@@ -114,6 +114,7 @@ const CrlSettingsDialog = ({
   const [validity, setValidity] = useState(String(currentValidity));
   const [errors, setErrors] = useState<Partial<Record<string, string>>>({});
   const isExpired = expired(ca);
+  const { openUpgradeGate, upgradeGate } = useUpgradeGate();
   const { requestDiscard, discardDialogProps } = useDiscardChangesGuard({
     isDirty:
       JSON.stringify(urls.map((url) => url.value)) !== JSON.stringify(current) ||
@@ -170,6 +171,12 @@ const CrlSettingsDialog = ({
                 urls={urls}
                 errors={errors}
                 locked={!plan?.caCrl}
+                onLockedAdd={() =>
+                  openUpgradeGate({
+                    intent: CertificateRevocationListsUpgradeIntent,
+                    paywallKey: "cert-manager.ca-distribution-points"
+                  })
+                }
                 onChange={(next) => {
                   setUrls(next);
                   setErrors({});
@@ -210,6 +217,7 @@ const CrlSettingsDialog = ({
         {...discardDialogProps}
         description="Your changes to the CRL settings will be lost."
       />
+      {upgradeGate}
     </>
   );
 };
@@ -280,15 +288,20 @@ const CrlDetails = ({
 
 export const RevocationCard = ({
   ca,
-  plan
+  plan,
+  editBlock: editBlockOverride
 }: {
   ca: TInternalCertificateAuthority;
   plan?: CaPlan;
+  editBlock?: string;
 }) => {
   const { permission } = useCaScope();
   const { apply, pending } = useUpdateConfiguration(ca);
   const [editing, setEditing] = useState<CrlSetting>();
-  const editBlock = caBlock(permission, ProjectPermissionCertificateAuthorityActions.Edit, ca.name);
+  const editBlock =
+    editBlockOverride !== undefined
+      ? editBlockOverride || undefined
+      : caBlock(permission, ProjectPermissionCertificateAuthorityActions.Edit, ca.name);
   const saveBlock = editBlock ?? (pending ? "Saving" : undefined);
   const ocspOn = ca.configuration.isOcspEnabled ?? false;
   const ocspLocked = !plan?.pkiOcsp;
@@ -349,15 +362,27 @@ export const RevocationCard = ({
   );
 };
 
-export const CrlList = ({ ca, plan }: { ca: TInternalCertificateAuthority; plan?: CaPlan }) => {
+export const CrlList = ({
+  ca,
+  plan,
+  editBlock: editBlockOverride
+}: {
+  ca: TInternalCertificateAuthority;
+  plan?: CaPlan;
+  editBlock?: string;
+}) => {
   const { permission } = useCaScope();
   const adapter = useV4Adapter("certificateAuthorities");
   const { data: crls = [], isPending } = adapter.useCaCrls(ca.id);
   const regenerate = adapter.useRegenerateCaCrl();
   const { openUpgradeGate, upgradeGate } = useUpgradeGate();
   const [confirming, setConfirming] = useState(false);
+  const editBlock =
+    editBlockOverride !== undefined
+      ? editBlockOverride || undefined
+      : caBlock(permission, ProjectPermissionCertificateAuthorityActions.Edit, ca.name);
   const regenerateBlock =
-    caBlock(permission, ProjectPermissionCertificateAuthorityActions.Edit, ca.name) ??
+    editBlock ??
     (ca.status === CaStatus.PENDING_CERTIFICATE
       ? "This CA has no certificate yet. Add one before regenerating the CRL"
       : undefined) ??

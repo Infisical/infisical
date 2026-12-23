@@ -45,6 +45,8 @@ export type ReferenceSource = {
 
 const ReferenceSourceContext = createContext<ReferenceSource | undefined>(undefined);
 
+export const useReferenceSource = () => useContext(ReferenceSourceContext);
+
 export function ReferenceSourceProvider({
   value,
   children

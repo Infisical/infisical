@@ -9,6 +9,7 @@ import { ForbiddenError } from "@casl/ability";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
@@ -35,6 +36,11 @@ enum CertAttributeRule {
   DENY = "deny",
   REQUIRE = "require"
 }
+
+vi.mock("@app/lib/config/env", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@app/lib/config/env")>();
+  return { ...actual, getConfig: () => ({ ...actual.getConfig(), isCloud: false }) };
+});
 
 describe("CertificatePolicyService", () => {
   let service: TCertificatePolicyServiceFactory;
@@ -162,6 +168,12 @@ describe("CertificatePolicyService", () => {
     findById: vi.fn()
   };
 
+  const mockPkiResourcePermissionService = {
+    getResourcePermission: vi.fn(),
+    getEditableResourceIds: vi.fn(),
+    getMyResourceRoles: vi.fn()
+  };
+
   beforeEach(() => {
     vi.clearAllMocks();
 
@@ -177,11 +189,24 @@ describe("CertificatePolicyService", () => {
     mockCertificatePolicyDAL.findByNameAndProjectId.mockResolvedValue(null);
     mockCertificatePolicyDAL.findBySlugAndProjectId.mockResolvedValue(null);
 
+    mockPkiResourcePermissionService.getResourcePermission.mockResolvedValue(mockPermission);
+    mockPkiResourcePermissionService.getEditableResourceIds.mockResolvedValue(new Set());
+    mockPkiResourcePermissionService.getMyResourceRoles.mockResolvedValue({
+      isProjectAdmin: true,
+      rolesByResourceId: {}
+    });
+
     service = certificatePolicyServiceFactory({
       certificatePolicyDAL: mockCertificatePolicyDAL as TCertificatePolicyDALFactory,
       projectPermissionService: mockProjectPermissionService as never,
       applicationPermissionService: mockCertManagerDomain as never,
-      projectDAL: mockProjectDAL
+      pkiResourcePermissionService: mockPkiResourcePermissionService,
+      pkiResourceAccessService: {
+        grantCreatorFullAccess: vi.fn(),
+        deleteAllResourceGrants: vi.fn()
+      },
+      projectDAL: mockProjectDAL,
+      licenseService: { getPlan: vi.fn() }
     });
   });
 
@@ -254,6 +279,7 @@ describe("CertificatePolicyService", () => {
     });
 
     it("allows signature-only keys with signing usages, and mixed allowlists with encipherment", async () => {
+      mockCertificatePolicyDAL.create.mockResolvedValue(sampleTemplate);
       await expect(
         service.createPolicy({
           ...mockActor,
@@ -284,11 +310,14 @@ describe("CertificatePolicyService", () => {
         data: createData
       });
 
-      expect(mockCertificatePolicyDAL.create).toHaveBeenCalledWith({
-        ...createData,
-        projectId: "project-123",
-        name: expect.any(String)
-      });
+      expect(mockCertificatePolicyDAL.create).toHaveBeenCalledWith(
+        {
+          ...createData,
+          projectId: "project-123",
+          name: expect.any(String)
+        },
+        expect.anything()
+      );
       expect(result).toEqual(sampleTemplate);
     });
 
@@ -378,6 +407,18 @@ describe("CertificatePolicyService", () => {
       await expect(createWith([{ oid: SID_OID, allowed: ["*"], critical: "critical" }])).rejects.toThrow(
         "always emitted as non-critical"
       );
+    });
+
+    it("rejects an application policies rule entry that holds more than one OID", async () => {
+      await expect(
+        createWith([{ oid: "1.3.6.1.4.1.311.21.10", allowed: ["1.3.6.1.5.5.7.3.1,1.3.6.1.5.5.7.3.2"] }])
+      ).rejects.toThrow("each entry in an Application policies rule is a single OID");
+      await expect(createWith([{ oid: "1.3.6.1.4.1.311.21.10", allowed: ["serverAuth"] }])).rejects.toThrow(
+        "'serverAuth', which is not an OID. Each entry in an Application policies rule is a single OID with no spaces, for example 1.3.6.1.5.5.7.3.1."
+      );
+      await expect(
+        createWith([{ oid: "1.3.6.1.4.1.311.21.10", allowed: ["1.3.6.1.5.5.7.3.1", "1.3.6.1.5.5.7.3.2"] }])
+      ).resolves.toBeDefined();
     });
 
     const extensionOnlyPolicy = (value: string) =>
@@ -1385,6 +1426,32 @@ describe("CertificatePolicyService", () => {
     });
   });
 
+  describe("a caller without the item role", () => {
+    beforeEach(() => {
+      mockCertificatePolicyDAL.findById.mockResolvedValue(sampleTemplate);
+      mockPkiResourcePermissionService.getResourcePermission.mockResolvedValue({
+        can: () => false,
+        assert: ({ action, subject }: { action: string; subject: string }) => {
+          throw new PermissionDeniedError({ denial: { action, subject, matchedRules: [] } });
+        }
+      });
+    });
+
+    it("names the policy when refusing an edit", async () => {
+      await expect(
+        service.updatePolicy({ ...mockActor, policyId: "policy-123", data: { description: "changed" } })
+      ).rejects.toThrow(`on certificate policy '${sampleTemplate.name}' to change it`);
+      expect(mockCertificatePolicyDAL.updateById).not.toHaveBeenCalled();
+    });
+
+    it("names the policy when refusing a delete", async () => {
+      await expect(service.deletePolicy({ ...mockActor, policyId: "policy-123" })).rejects.toThrow(
+        `on certificate policy '${sampleTemplate.name}' to delete it`
+      );
+      expect(mockCertificatePolicyDAL.deleteById).not.toHaveBeenCalled();
+    });
+  });
+
   describe("deletePolicy", () => {
     it("should delete policy when not in use", async () => {
       mockCertificatePolicyDAL.findById.mockResolvedValue(sampleTemplate);
@@ -1398,7 +1465,7 @@ describe("CertificatePolicyService", () => {
 
       expect(mockCertificatePolicyDAL.findById).toHaveBeenCalledWith("policy-123");
       expect(mockCertificatePolicyDAL.isPolicyInUse).toHaveBeenCalledWith("policy-123");
-      expect(mockCertificatePolicyDAL.deleteById).toHaveBeenCalledWith("policy-123");
+      expect(mockCertificatePolicyDAL.deleteById).toHaveBeenCalledWith("policy-123", expect.anything());
       expect(result).toEqual(sampleTemplate);
     });
 

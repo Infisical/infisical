@@ -31,9 +31,9 @@ const sanTypeSchema = z.nativeEnum(CertSubjectAlternativeNameType);
 
 const policyKeyUsagesSchema = z
   .object({
-    allowed: z.array(z.nativeEnum(CertKeyUsageType)).optional().describe(CERTIFICATE_POLICIES.usageAllowed),
-    required: z.array(z.nativeEnum(CertKeyUsageType)).optional().describe(CERTIFICATE_POLICIES.usageRequired),
-    denied: z.array(z.nativeEnum(CertKeyUsageType)).optional().describe(CERTIFICATE_POLICIES.usageDenied)
+    allowed: z.array(z.nativeEnum(CertKeyUsageType)).max(100).optional().describe(CERTIFICATE_POLICIES.usageAllowed),
+    required: z.array(z.nativeEnum(CertKeyUsageType)).max(100).optional().describe(CERTIFICATE_POLICIES.usageRequired),
+    denied: z.array(z.nativeEnum(CertKeyUsageType)).max(100).optional().describe(CERTIFICATE_POLICIES.usageDenied)
   })
   .refine(
     (data) => {
@@ -72,9 +72,21 @@ const policyKeyUsagesSchema = z
 
 const policyExtendedKeyUsagesSchema = z
   .object({
-    allowed: z.array(z.nativeEnum(CertExtendedKeyUsageType)).optional().describe(CERTIFICATE_POLICIES.usageAllowed),
-    required: z.array(z.nativeEnum(CertExtendedKeyUsageType)).optional().describe(CERTIFICATE_POLICIES.usageRequired),
-    denied: z.array(z.nativeEnum(CertExtendedKeyUsageType)).optional().describe(CERTIFICATE_POLICIES.usageDenied)
+    allowed: z
+      .array(z.nativeEnum(CertExtendedKeyUsageType))
+      .max(100)
+      .optional()
+      .describe(CERTIFICATE_POLICIES.usageAllowed),
+    required: z
+      .array(z.nativeEnum(CertExtendedKeyUsageType))
+      .max(100)
+      .optional()
+      .describe(CERTIFICATE_POLICIES.usageRequired),
+    denied: z
+      .array(z.nativeEnum(CertExtendedKeyUsageType))
+      .max(100)
+      .optional()
+      .describe(CERTIFICATE_POLICIES.usageDenied)
   })
   .refine(
     (data) => {
@@ -111,14 +123,14 @@ const policyExtendedKeyUsagesSchema = z
     }
   );
 
-const sanRuleValueSchema = z.string().superRefine(refineRequestReference);
+const sanRuleValueSchema = z.string().max(255).superRefine(refineRequestReference);
 
 const policySanSchema = z
   .object({
     type: sanTypeSchema.describe(CERTIFICATE_POLICIES.sanType),
-    allowed: z.array(sanRuleValueSchema).optional().describe(CERTIFICATE_POLICIES.SAN_RULE.allowed),
-    required: z.array(sanRuleValueSchema).optional().describe(CERTIFICATE_POLICIES.SAN_RULE.required),
-    denied: z.array(sanRuleValueSchema).optional().describe(CERTIFICATE_POLICIES.SAN_RULE.denied)
+    allowed: z.array(sanRuleValueSchema).max(100).optional().describe(CERTIFICATE_POLICIES.SAN_RULE.allowed),
+    required: z.array(sanRuleValueSchema).max(100).optional().describe(CERTIFICATE_POLICIES.SAN_RULE.required),
+    denied: z.array(sanRuleValueSchema).max(100).optional().describe(CERTIFICATE_POLICIES.SAN_RULE.denied)
   })
   .refine(
     (data) => {
@@ -218,19 +230,23 @@ const policyBasicConstraintsSchema = z
   })
   .nullable();
 
-const createCertificatePolicySchema = z.object({
+export const createCertificatePolicySchema = z.object({
   projectId: z.string().min(1).optional().describe(openApiHidden()),
   name: slugSchema({ min: 1, max: 255, field: "Name" }).describe(CERTIFICATE_POLICIES.name),
   description: pkiDescriptionSchema.optional().describe(CERTIFICATE_POLICIES.description),
-  subject: z.array(policySubjectSchema).nullish().describe(CERTIFICATE_POLICIES.subject),
-  sans: z.array(policySanSchema).nullish().describe(CERTIFICATE_POLICIES.sans),
+  subject: z.array(policySubjectSchema).max(100).nullish().describe(CERTIFICATE_POLICIES.subject),
+  sans: z.array(policySanSchema).max(100).nullish().describe(CERTIFICATE_POLICIES.sans),
   keyUsages: policyKeyUsagesSchema.nullish().describe(CERTIFICATE_POLICIES.keyUsages),
   extendedKeyUsages: policyExtendedKeyUsagesSchema.nullish().describe(CERTIFICATE_POLICIES.extendedKeyUsages),
   algorithms: policyAlgorithmsSchema.nullish().describe(CERTIFICATE_POLICIES.algorithms),
   validity: policyValiditySchema.nullish().describe(CERTIFICATE_POLICIES.validity),
   basicConstraints: policyBasicConstraintsSchema.optional().describe(CERTIFICATE_POLICIES.basicConstraints),
   allowWildcardCertificates: z.boolean().optional().describe(CERTIFICATE_POLICIES.allowWildcardCertificates),
-  customExtensions: z.array(policyCustomExtensionSchema).nullish().describe(CERTIFICATE_POLICIES.CUSTOM_EXTENSION_RULES)
+  customExtensions: z
+    .array(policyCustomExtensionSchema)
+    .max(100)
+    .nullish()
+    .describe(CERTIFICATE_POLICIES.CUSTOM_EXTENSION_RULES)
 });
 
 const updateCertificatePolicySchema = createCertificatePolicySchema.omit({ projectId: true }).extend({
@@ -314,7 +330,12 @@ export const registerCertificatePolicyRouter = async (server: FastifyZodProvider
         offset: z.coerce.number().min(0).default(0),
         limit: z.coerce.number().min(1).max(100).default(20),
         search: z.string().optional(),
-        projectId: z.string().uuid().optional().describe(openApiHidden())
+        projectId: z.string().uuid().optional().describe(openApiHidden()),
+        editableOnly: z
+          .enum(["true", "false"])
+          .optional()
+          .transform((val) => val === "true")
+          .describe("When true, return only certificate policies the caller has Admin or Operator on.")
       }),
       response: {
         200: z.object({
