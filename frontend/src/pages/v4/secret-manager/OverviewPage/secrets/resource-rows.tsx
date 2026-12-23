@@ -1,10 +1,11 @@
-import { memo, type ReactNode } from "react";
+import { memo, type ReactNode, useState } from "react";
 import { Alert } from "@infisical/cipher/ui/alert";
 import { Badge, type BadgeTone } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@infisical/cipher/ui/dropdown-menu";
 import { Icon } from "@infisical/cipher/ui/icon";
-import { RowLink } from "@infisical/cipher/ui/row-link";
+import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { RowButton, RowLink } from "@infisical/cipher/ui/row-link";
 import {
   type RowActionList,
   RowActions,
@@ -19,7 +20,7 @@ import {
   TableRow,
   TableRowActions
 } from "@infisical/cipher/ui/table";
-import { StatusText } from "@infisical/cipher/ui/text";
+import { SmallText, StatusText } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import { formatDistanceToNow } from "date-fns";
 import {
@@ -66,6 +67,7 @@ import {
   type Secret,
   selectionKey
 } from "../secrets-model";
+import { DrawerMenu, RowDrawer } from "./drawer/row-drawer";
 import { childPath } from "./flows/shared";
 import { useOverviewAnalytics } from "./overview-analytics";
 import {
@@ -629,6 +631,7 @@ function KindRowView({
 }) {
   const expanded = ctx.expanded.includes(rowKey);
   const setExpanded = (open: boolean) => ctx.onExpand(rowKey, open);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const spec = specs[kind];
   const first = entries[0];
   const line = (entry: Resource, withName: boolean) => (
@@ -646,6 +649,50 @@ function KindRowView({
       : `${entry.name} in ${environments.find((environment) => environment.value === entry.environment)?.label ?? entry.environment}`,
     ...spec.actions(entry, ctx)
   });
+  if (ctx.mobile)
+    return (
+      <>
+        <TableRow data-recent={ctx.recent.includes(rowKey) || undefined} className={styles.row}>
+          <SelectCell
+            kind={kind}
+            keys={entries.map(selectionKey)}
+            label={first.name}
+            ctx={ctx}
+            selectable={selectableKinds.includes(kind)}
+          />
+          <TableCell className={styles.nameCell}>
+            <div className={styles.nameLine}>
+              <RowButton glyph={false} onClick={() => setDrawerOpen(true)}>
+                {first.name}
+              </RowButton>
+              <span className={styles.mobileMarks}>
+                {spec.flag?.(entries)}
+                <RowStateBadges rowKey={rowKey} ctx={ctx} />
+              </span>
+            </div>
+          </TableCell>
+        </TableRow>
+        {drawerOpen && (
+          <RowDrawer title={first.name} onClose={() => setDrawerOpen(false)}>
+            <Stack gap={16}>
+              {ctx.environments.flatMap((environment) =>
+                entries
+                  .filter((entry) => entry.environment === environment.value)
+                  .map((entry) => (
+                    <div key={entry.id} className={styles.kindEntry}>
+                      <div className={styles.drawerDetails}>
+                        <Badge tone="outline">{environment.label}</Badge>
+                        {spec.details(entry)}
+                      </div>
+                      <RowActions {...actions(entry)} />
+                    </div>
+                  ))
+              )}
+            </Stack>
+          </RowDrawer>
+        )}
+      </>
+    );
   if (ctx.single) {
     const rowActions = actions(first);
     return (
@@ -879,9 +926,9 @@ function FolderRowView({
           selectable
         />
         <TableCell
-          pin="start"
+          pin={ctx.mobile ? undefined : "start"}
           pinOffset="var(--cipher-size-row)"
-          colSpan={ctx.single ? 2 : undefined}
+          colSpan={ctx.single && !ctx.mobile ? 2 : undefined}
           className={styles.nameCell}
         >
           <div className={styles.nameLine}>
@@ -921,6 +968,7 @@ function FolderRowView({
           </div>
         </TableCell>
         {!ctx.single &&
+          !ctx.mobile &&
           ctx.columns.map((environment) => {
             const status = presenceOf(entries, environment.value);
             return status === "missing" && onCreateIn ? (
@@ -940,9 +988,11 @@ function FolderRowView({
               <StatusCell key={environment.value} status={status} />
             );
           })}
-        <TableActionsCell slots={ctx.narrow ? 1 : ROW_ACTION_SLOTS} onClick={stopRowClick}>
-          <RowActions lazy folded={ctx.narrow} {...rowActions} />
-        </TableActionsCell>
+        {!ctx.mobile && (
+          <TableActionsCell slots={ctx.narrow ? 1 : ROW_ACTION_SLOTS} onClick={stopRowClick}>
+            <RowActions lazy folded={ctx.narrow} {...rowActions} />
+          </TableActionsCell>
+        )}
       </TableRow>
     </RowContextMenu>
   );
@@ -1252,11 +1302,115 @@ function ImportedValue({
   return <FlagText status={blocked} />;
 }
 
+const pendingRequestsText = ({ count }: ImportRequests) =>
+  `There ${count === 1 ? "is 1 change request" : `are ${count} change requests`} pending for this import.`;
+
 const EMPTY_IMPORT_MESSAGES: Record<ScopeState, string> = {
   loading: "Loading secrets…",
   failed: "Couldn't load the secrets in this folder.",
   loaded: "No secrets in this folder."
 };
+
+function ImportDrawer({
+  entries,
+  ctx,
+  source,
+  title,
+  origin,
+  actions,
+  onClose
+}: {
+  entries: Of<"import">[];
+  ctx: RowContext;
+  source: ImportSource;
+  title: string;
+  origin: string;
+  actions?: ReactNode;
+  onClose: () => void;
+}) {
+  const [revealed, setRevealed] = useState(false);
+  const hasSecrets = entries.some((entry) => !entry.revoked && source.secrets(entry).length > 0);
+  return (
+    <RowDrawer
+      title={title}
+      actions={
+        <>
+          {hasSecrets && (
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={revealed ? "eye-off" : "eye"}
+              onClick={() => setRevealed(!revealed)}
+            >
+              {revealed ? "Hide values" : "Reveal values"}
+            </Button>
+          )}
+          {actions}
+        </>
+      }
+      onClose={onClose}
+    >
+      <Stack gap={16}>
+        <SmallText muted>{origin}</SmallText>
+        {entries.map((entry) => {
+          const secrets = entry.revoked ? [] : source.secrets(entry);
+          const ownKeys = source.ownKeys(entry);
+          const requests = entry.revoked ? undefined : ctx.importRequests?.[entry.id];
+          const waiting = Boolean(requests) && !secrets.length && source.state(entry) === "loaded";
+          let empty: string | undefined;
+          if (entry.revoked)
+            empty = "Access to this source was revoked, so its secrets are not shown.";
+          else if (source.missing(entry))
+            empty = `${sourceLabelOf(entry)} no longer exists, so this import adds no secrets.`;
+          else if (!secrets.length && !waiting) empty = EMPTY_IMPORT_MESSAGES[source.state(entry)];
+          return (
+            <div key={entry.id} className={styles.drawerEntry}>
+              {!ctx.single && (
+                <Inline gap={8}>
+                  <Badge tone="outline">{environmentLabel(entry.environment)}</Badge>
+                </Inline>
+              )}
+              {requests && (
+                <Alert
+                  tone="info"
+                  title={waiting ? "Waiting on approval" : "Pending approval"}
+                  actions={
+                    <Button variant="outline" size="xs" asChild>
+                      <a href={requests.href}>Review requests</a>
+                    </Button>
+                  }
+                >
+                  {`${pendingRequestsText(requests)}${waiting ? " Its secrets appear here once it's approved." : ""}`}
+                </Alert>
+              )}
+              {empty && <SmallText muted>{empty}</SmallText>}
+              {secrets.length > 0 && (
+                <dl className={styles.importedList}>
+                  {secrets.map((secret) => (
+                    <div key={secret.id}>
+                      <dt>{secret.name}</dt>
+                      <dd>
+                        <ImportedValue
+                          secret={secret}
+                          overriddenBy={
+                            ownKeys.has(secret.name)
+                              ? `${environmentLabel(entry.environment)} ${entry.path}`
+                              : undefined
+                          }
+                          visible={revealed}
+                        />
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+            </div>
+          );
+        })}
+      </Stack>
+    </RowDrawer>
+  );
+}
 
 export function ImportRow({
   rowKey,
@@ -1275,6 +1429,7 @@ export function ImportRow({
 }) {
   const expanded = ctx.expanded.includes(rowKey);
   const setExpanded = (open: boolean) => ctx.onExpand(rowKey, open);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const first = entries[0];
   const crossProject = first.source.project !== projectId;
   const sourceProject = nameLabel(
@@ -1371,9 +1526,6 @@ export function ImportRow({
   const keys = expanded && !first.revoked ? source.secrets(first) : [];
   const ownKeys = ctx.single && keys.length > 0 ? source.ownKeys(first) : new Set<string>();
   const requests = ctx.single && !first.revoked ? ctx.importRequests?.[first.id] : undefined;
-  const pendingRequestsText = requests
-    ? `There ${requests.count === 1 ? "is 1 change request" : `are ${requests.count} change requests`} pending for this import.`
-    : "";
   const isWaitingOnApproval =
     Boolean(requests) && keys.length === 0 && source.state(first) === "loaded";
   const emptyMessage =
@@ -1396,6 +1548,54 @@ export function ImportRow({
   const multiEmpty = readable.length
     ? EMPTY_IMPORT_MESSAGES[source.state(readable[0])]
     : "Access to this source was revoked, so its secrets are not shown.";
+  if (ctx.mobile)
+    return (
+      <>
+        <TableRow data-recent={ctx.recent.includes(rowKey) || undefined} className={styles.row}>
+          <SelectCell
+            kind="import"
+            keys={[]}
+            label={first.source.path}
+            ctx={ctx}
+            selectable={false}
+          />
+          <TableCell className={styles.nameCell}>
+            <div className={styles.nameLine}>
+              <RowButton
+                glyph={false}
+                onClick={() => {
+                  setExpanded(true);
+                  setDrawerOpen(true);
+                }}
+              >
+                {first.source.path}
+              </RowButton>
+              <span className={styles.mobileMarks}>
+                {first.revoked ? <Badge tone="warn">Revoked</Badge> : replication(first)}
+                <Badge tone="outline">{first.source.environment}</Badge>
+                <RowStateBadges rowKey={rowKey} ctx={ctx} />
+              </span>
+            </div>
+          </TableCell>
+        </TableRow>
+        {drawerOpen && (
+          <ImportDrawer
+            entries={entries}
+            ctx={ctx}
+            source={source}
+            title={first.source.path}
+            origin={`From ${sourceEnvironment}${crossProject ? ` in ${first.sourceProjectName ?? first.source.project}` : ""}`}
+            actions={
+              rowActions.menu && <DrawerMenu label={rowActions.label}>{rowActions.menu}</DrawerMenu>
+            }
+            onClose={() => {
+              setExpanded(false);
+              setDrawerOpen(false);
+            }}
+          />
+        )}
+      </>
+    );
   return (
     <>
       <RowContextMenu {...rowActions}>
@@ -1477,8 +1677,8 @@ export function ImportRow({
               }
             >
               {isWaitingOnApproval
-                ? `${pendingRequestsText} Its secrets appear here once it's approved.`
-                : pendingRequestsText}
+                ? `${pendingRequestsText(requests)} Its secrets appear here once it's approved.`
+                : pendingRequestsText(requests)}
             </Alert>
           </TableCell>
         </TableRow>

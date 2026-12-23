@@ -42,6 +42,7 @@ export type RowContext = {
   environments: EnvironmentOption[];
   columns: EnvironmentOption[];
   narrow: boolean;
+  mobile: boolean;
   single: boolean;
   path: string;
   writeBlock?: string;
@@ -221,7 +222,7 @@ const rowStateBadges: Record<RowState, { tone: BadgeTone; label: string; hint?: 
   new: { tone: "ok", label: "New" }
 };
 
-function StateBadge({ state }: { state: RowState }) {
+export function StateBadge({ state }: { state: RowState }) {
   const { tone, label, hint } = rowStateBadges[state];
   const badge = (
     <Badge size="sm" tone={tone}>
@@ -330,7 +331,7 @@ export function SelectCell({
 }) {
   const { all, some } = selectionState(keys, ctx.selected);
   return (
-    <TableCell pin="start" selection divider={false}>
+    <TableCell pin={ctx.mobile ? undefined : "start"} selection divider={false}>
       <span
         className={styles.iconSlot}
         data-selectable={selectable || undefined}

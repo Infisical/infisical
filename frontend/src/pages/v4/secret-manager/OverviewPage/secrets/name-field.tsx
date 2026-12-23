@@ -8,15 +8,17 @@ const joinLines = (text: string) => text.replace(/\n+$/, "").replace(/\n/g, " ")
 export function NameField({
   onValueChange,
   onKeyDown,
+  boxed,
   ...field
 }: Omit<ComponentProps<typeof Textarea>, "onChange" | "className" | "rows"> & {
+  boxed?: boolean;
   onValueChange: (value: string) => void;
 }) {
   return (
     <Textarea
       {...field}
       rows={1}
-      className={`${styles.inlineInput} ${styles.nameField}`}
+      className={boxed ? styles.boxedName : `${styles.inlineInput} ${styles.nameField}`}
       aria-multiline={false}
       autoComplete="off"
       spellCheck={false}
