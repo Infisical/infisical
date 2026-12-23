@@ -1,5 +1,5 @@
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { SecretRotation } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-enums";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 export const SECRET_ROTATION_NAME_MAP: Record<SecretRotation, string> = {
   [SecretRotation.PostgresCredentials]: "PostgreSQL Credentials",
@@ -38,48 +38,50 @@ export const SECRET_ROTATION_NAME_MAP: Record<SecretRotation, string> = {
   [SecretRotation.HcpTerraformTeamToken]: "HCP Terraform Team Token"
 };
 
-export const SECRET_ROTATION_CONNECTION_MAP: Record<SecretRotation, AppConnection> = {
-  [SecretRotation.PostgresCredentials]: AppConnection.Postgres,
-  [SecretRotation.MsSqlCredentials]: AppConnection.MsSql,
-  [SecretRotation.MySqlCredentials]: AppConnection.MySql,
-  [SecretRotation.OracleDBCredentials]: AppConnection.OracleDB,
-  [SecretRotation.Auth0ClientSecret]: AppConnection.Auth0,
-  [SecretRotation.AzureClientSecret]: AppConnection.AzureClientSecrets,
-  [SecretRotation.AwsIamUserSecret]: AppConnection.AWS,
-  [SecretRotation.LdapPassword]: AppConnection.LDAP,
-  [SecretRotation.OktaClientSecret]: AppConnection.Okta,
-  [SecretRotation.RedisCredentials]: AppConnection.Redis,
-  [SecretRotation.MongoDBCredentials]: AppConnection.MongoDB,
-  [SecretRotation.DatabricksServicePrincipalSecret]: AppConnection.Databricks,
-  [SecretRotation.UnixLinuxLocalAccount]: AppConnection.SSH,
-  [SecretRotation.DbtServiceToken]: AppConnection.Dbt,
-  [SecretRotation.WindowsLocalAccount]: AppConnection.SMB,
-  [SecretRotation.OpenRouterApiKey]: AppConnection.OpenRouter,
-  [SecretRotation.LiteLLMApiKey]: AppConnection.LiteLLM,
-  [SecretRotation.OpenAIServiceAccount]: AppConnection.OpenAI,
-  [SecretRotation.HpIloLocalAccount]: AppConnection.SSH,
-  [SecretRotation.SupabaseApiKey]: AppConnection.Supabase,
-  [SecretRotation.SalesforceOauthCredentials]: AppConnection.Salesforce,
-  [SecretRotation.DatadogApplicationKeySecret]: AppConnection.Datadog,
-  [SecretRotation.DatadogApiKey]: AppConnection.Datadog,
-  [SecretRotation.ConvexAccessKey]: AppConnection.Convex,
-  [SecretRotation.FireworksApiKey]: AppConnection.Fireworks,
-  [SecretRotation.SnowflakeUserKeyPair]: AppConnection.Snowflake,
-  [SecretRotation.CloudflareApiToken]: AppConnection.Cloudflare,
-  [SecretRotation.CloudflareR2AccessKey]: AppConnection.Cloudflare,
-  [SecretRotation.StripeApiKey]: AppConnection.Stripe,
-  [SecretRotation.GcpServiceAccountKey]: AppConnection.GCP,
-  [SecretRotation.ClickHouseCredentials]: AppConnection.ClickHouse,
-  [SecretRotation.GitLabServiceAccountToken]: AppConnection.GitLab,
-  [SecretRotation.GitLabGroupAccessToken]: AppConnection.GitLab,
-  [SecretRotation.HcpTerraformTeamToken]: AppConnection.TerraformCloud
+export const SECRET_ROTATION_CONNECTION_MAP: Record<SecretRotation, AppConnectionProvider> = {
+  [SecretRotation.PostgresCredentials]: AppConnectionProvider.Postgres,
+  [SecretRotation.MsSqlCredentials]: AppConnectionProvider.MsSql,
+  [SecretRotation.MySqlCredentials]: AppConnectionProvider.MySql,
+  [SecretRotation.OracleDBCredentials]: AppConnectionProvider.OracleDB,
+  [SecretRotation.Auth0ClientSecret]: AppConnectionProvider.Auth0,
+  [SecretRotation.AzureClientSecret]: AppConnectionProvider.AzureClientSecrets,
+  [SecretRotation.AwsIamUserSecret]: AppConnectionProvider.AWS,
+  [SecretRotation.LdapPassword]: AppConnectionProvider.LDAP,
+  [SecretRotation.OktaClientSecret]: AppConnectionProvider.Okta,
+  [SecretRotation.RedisCredentials]: AppConnectionProvider.Redis,
+  [SecretRotation.MongoDBCredentials]: AppConnectionProvider.MongoDB,
+  [SecretRotation.DatabricksServicePrincipalSecret]: AppConnectionProvider.Databricks,
+  [SecretRotation.UnixLinuxLocalAccount]: AppConnectionProvider.SSH,
+  [SecretRotation.DbtServiceToken]: AppConnectionProvider.Dbt,
+  [SecretRotation.WindowsLocalAccount]: AppConnectionProvider.SMB,
+  [SecretRotation.OpenRouterApiKey]: AppConnectionProvider.OpenRouter,
+  [SecretRotation.LiteLLMApiKey]: AppConnectionProvider.LiteLLM,
+  [SecretRotation.OpenAIServiceAccount]: AppConnectionProvider.OpenAI,
+  [SecretRotation.HpIloLocalAccount]: AppConnectionProvider.SSH,
+  [SecretRotation.SupabaseApiKey]: AppConnectionProvider.Supabase,
+  [SecretRotation.SalesforceOauthCredentials]: AppConnectionProvider.Salesforce,
+  [SecretRotation.DatadogApplicationKeySecret]: AppConnectionProvider.Datadog,
+  [SecretRotation.DatadogApiKey]: AppConnectionProvider.Datadog,
+  [SecretRotation.ConvexAccessKey]: AppConnectionProvider.Convex,
+  [SecretRotation.FireworksApiKey]: AppConnectionProvider.Fireworks,
+  [SecretRotation.SnowflakeUserKeyPair]: AppConnectionProvider.Snowflake,
+  [SecretRotation.CloudflareApiToken]: AppConnectionProvider.Cloudflare,
+  [SecretRotation.CloudflareR2AccessKey]: AppConnectionProvider.Cloudflare,
+  [SecretRotation.StripeApiKey]: AppConnectionProvider.Stripe,
+  [SecretRotation.GcpServiceAccountKey]: AppConnectionProvider.GCP,
+  [SecretRotation.ClickHouseCredentials]: AppConnectionProvider.ClickHouse,
+  [SecretRotation.GitLabServiceAccountToken]: AppConnectionProvider.GitLab,
+  [SecretRotation.GitLabGroupAccessToken]: AppConnectionProvider.GitLab,
+  [SecretRotation.HcpTerraformTeamToken]: AppConnectionProvider.TerraformCloud
 };
 
-const SECRET_ROTATION_ADDITIONAL_CONNECTION_MAP: Partial<Record<SecretRotation, AppConnection[]>> = {
-  [SecretRotation.HpIloLocalAccount]: [AppConnection.Redfish]
+const SECRET_ROTATION_ADDITIONAL_CONNECTION_MAP: Partial<Record<SecretRotation, AppConnectionProvider[]>> = {
+  [SecretRotation.HpIloLocalAccount]: [AppConnectionProvider.Redfish]
 };
 
-export const getSecretRotationConnectionApps = (type: SecretRotation): [AppConnection, ...AppConnection[]] => [
+export const getSecretRotationConnectionApps = (
+  type: SecretRotation
+): [AppConnectionProvider, ...AppConnectionProvider[]] => [
   SECRET_ROTATION_CONNECTION_MAP[type],
   ...(SECRET_ROTATION_ADDITIONAL_CONNECTION_MAP[type] ?? [])
 ];

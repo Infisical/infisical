@@ -8,7 +8,7 @@ import {
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-schemas";
 import { SecretRotations } from "@app/lib/api-docs";
 import { SecretNameSchema } from "@app/server/lib/schemas";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 
 import { HCP_TERRAFORM_TEAM_TOKEN_DESCRIPTION_PREFIX_MAX_LENGTH } from "./hcp-terraform-team-token-rotation-constants";
 
@@ -81,7 +81,7 @@ export const UpdateHcpTerraformTeamTokenRotationSchema = BaseUpdateSecretRotatio
 
 export const HcpTerraformTeamTokenRotationListItemSchema = z.object({
   name: z.literal("HCP Terraform Team Token"),
-  connection: z.literal(AppConnection.TerraformCloud),
+  connection: z.literal(AppConnectionProvider.TerraformCloud),
   type: z.literal(SecretRotation.HcpTerraformTeamToken),
   template: HcpTerraformTeamTokenRotationTemplateSchema
 });

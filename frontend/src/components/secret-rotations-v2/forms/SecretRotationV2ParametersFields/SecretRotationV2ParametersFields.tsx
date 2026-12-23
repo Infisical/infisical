@@ -17,7 +17,6 @@ import { FireworksApiKeyRotationParametersFields } from "./FireworksApiKeyRotati
 import { GcpServiceAccountKeyRotationParametersFields } from "./GcpServiceAccountKeyRotationParametersFields";
 import { GitLabGroupAccessTokenRotationParametersFields } from "./GitLabGroupAccessTokenRotationParametersFields";
 import { GitLabServiceAccountTokenRotationParametersFields } from "./GitLabServiceAccountTokenRotationParametersFields";
-import { HcpTerraformTeamTokenRotationParametersFields } from "./HcpTerraformTeamTokenRotationParametersFields";
 import { HpIloRotationParametersFields } from "./HpIloRotationParametersFields";
 import { LdapPasswordRotationParametersFields } from "./LdapPasswordRotationParametersFields";
 import { LiteLLMApiKeyRotationParametersFields } from "./LiteLLMApiKeyRotationParametersFields";
@@ -68,8 +67,7 @@ const COMPONENT_MAP: Record<SecretRotation, React.FC> = {
   [SecretRotation.GcpServiceAccountKey]: GcpServiceAccountKeyRotationParametersFields,
   [SecretRotation.ClickHouseCredentials]: MongoRotationParametersFields,
   [SecretRotation.GitLabServiceAccountToken]: GitLabServiceAccountTokenRotationParametersFields,
-  [SecretRotation.GitLabGroupAccessToken]: GitLabGroupAccessTokenRotationParametersFields,
-  [SecretRotation.HcpTerraformTeamToken]: HcpTerraformTeamTokenRotationParametersFields
+  [SecretRotation.GitLabGroupAccessToken]: GitLabGroupAccessTokenRotationParametersFields
 };
 
 export const SecretRotationV2ParametersFields = () => {

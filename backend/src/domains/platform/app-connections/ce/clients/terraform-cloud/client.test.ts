@@ -20,9 +20,9 @@ import { logger } from "@app/lib/logger";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 
 // eslint-disable-next-line import/first
-import { listTeams, TERRAFORM_CLOUD_MAX_PAGES } from "./terraform-cloud-connection-fns";
+import { TerraformCloudClient, TERRAFORM_CLOUD_MAX_PAGES } from "./client";
 // eslint-disable-next-line import/first
-import { TTerraformCloudConnection } from "./terraform-cloud-connection-types";
+import { TTerraformCloudConnection } from "../../models/providers/terraform-cloud/terraform-cloud-connection-types";
 
 const connection = {
   credentials: { apiToken: "atlasv1.connection-api-token" }
@@ -41,7 +41,7 @@ describe("HCP Terraform pagination", () => {
   it("follows links.next until it is absent", async () => {
     getMock.mockResolvedValueOnce(page("team-1", `${teamsUrl}?page[number]=2`)).mockResolvedValueOnce(page("team-2"));
 
-    const teams = await listTeams(connection, "acme");
+    const teams = await new TerraformCloudClient(connection).listTeams("acme");
 
     expect(teams).toEqual([
       { id: "team-1", name: "team-1" },
@@ -57,7 +57,7 @@ describe("HCP Terraform pagination", () => {
       return page(`team-${pageNumber}`, `${teamsUrl}?page[number]=${pageNumber + 1}`);
     });
 
-    const teams = await listTeams(connection, "acme");
+    const teams = await new TerraformCloudClient(connection).listTeams("acme");
 
     expect(getMock).toHaveBeenCalledTimes(TERRAFORM_CLOUD_MAX_PAGES);
     expect(teams).toHaveLength(TERRAFORM_CLOUD_MAX_PAGES);
@@ -71,7 +71,7 @@ describe("HCP Terraform pagination", () => {
     const secondPageUrl = `${teamsUrl}?page[number]=2`;
     getMock.mockResolvedValueOnce(page("team-1", secondPageUrl)).mockResolvedValueOnce(page("team-2", secondPageUrl));
 
-    const teams = await listTeams(connection, "acme");
+    const teams = await new TerraformCloudClient(connection).listTeams("acme");
 
     expect(getMock).toHaveBeenCalledTimes(2);
     expect(teams.map((team) => team.id)).toEqual(["team-1", "team-2"]);
