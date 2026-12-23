@@ -27,8 +27,8 @@ Invariants for `pki-discovery-*` and `pki-installation-*` that the code doesn't 
   type (ACM) calls the cloud API itself, and the service never checks gateways for it and refuses a job gateway.
 - `countTargets` counts a run's targets: each entry of a connection's `scannedTargets`, or one for a connection without
   them. `targetsScannedCount` is the total, `targetsFailedCount` the ones not read and saved completely: marked
-  `failed`, `partial` or `ignored`, or a connection with a `failure` or `isReadInPart`. Something is read in part when it was denied, failed or was
-  cut off by a limit, so a later scan could do better. A certificate no scan can add (withheld by AWS, a duplicate serial
+  `failed`, `partial` or `ignored`, or a connection with a `failure` or `isReadInPart`. Something is read in part when it was denied, failed, couldn't be saved or
+  was cut off by a limit, so a later scan could do better. `network` counts only endpoints with something unsaved. A certificate no scan can add (withheld by AWS, a duplicate serial
   number, deleted from the inventory, unparsable) doesn't count, or the wait below would never start. A scan is Failed only when
   every connection returns a `failure`. A type returns one when it
   read nothing of the connection, or when it dropped what it read because the job changed during the scan, and puts
@@ -38,6 +38,10 @@ Invariants for `pki-discovery-*` and `pki-installation-*` that the code doesn't 
   target completely refuses manual scans for 24 hours. A type whose
   problems happen per place (ACM's regions) returns them as `placedIssues`, which `buildHostScanMessage` merges into
   one line per reason across places and connections; `issues` lines are shown as they are.
+- Never drop something a scan found without counting its target and adding a note. `canSaveLater`
+  (`pki-discovery-scan-fns.ts`) is the only place that decides whether a certificate that wasn't saved counts, and every
+  type asks it. Types without `scannedTargets` save each item through `trackConnectionSaves` and return its `outcome()`;
+  ACM uses `noteUnsaved`, in `writeAcmPair` and in `settleAcmRun`.
 - A worker that dies leaves its job Pending or Running, so never decide on `lastScanStatus` alone. A scan is in flight only
   while it was also queued under 20 hours ago: use `isScanInFlight` with `splitAbandonedClaims` for a row in hand, and `IN_FLIGHT_SCAN_STATUSES`,
   `SCAN_QUEUED_AT` and `lostScanCutoff` in SQL. Only a claim, its release and `startScanRun` write `lastScanQueuedAt`.

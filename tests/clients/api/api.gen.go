@@ -127634,7 +127634,7 @@ type GetPkiDiscoveryLatestScanResponse struct {
 		StartedAt time.Time `json:"startedAt"`
 		Status    string    `json:"status"`
 
-		// TargetsFailedCount How many of the scanned targets weren't read and saved completely, because they failed, something in them was denied, failed or was cut off by a limit, or the job changed during the scan. For AWS Certificate Manager, the targets marked failed, partial or ignored. Always 0 for Network scans, where most addresses serve no certificate.
+		// TargetsFailedCount How many of the scanned targets weren't read and saved completely, because they failed, something in them was denied, failed, couldn't be saved or was cut off by a limit, or the job changed during the scan. For AWS Certificate Manager, the targets marked failed, partial or ignored. For Network, only the targets whose certificates couldn't be saved, because most addresses serve no certificate.
 		TargetsFailedCount float32 `json:"targetsFailedCount"`
 
 		// TargetsScannedCount How many targets the scan covered in total, including the ones that couldn't be read: account and region pairs for AWS Certificate Manager, connections for Linux Server, Windows Server and Kubernetes, and host and port pairs for Network.

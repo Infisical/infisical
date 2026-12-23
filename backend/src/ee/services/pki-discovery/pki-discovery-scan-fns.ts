@@ -27,6 +27,7 @@ import { TPkiDiscoveryConfigDALFactory } from "./pki-discovery-config-dal";
 import {
   computeLocationFingerprint,
   getPrivateIpRangeError,
+  listItems,
   resolveDomain,
   resolveTargets,
   scanEndpoint
@@ -322,6 +323,7 @@ export const executeScan = async (
   let successfulScans = 0;
   let certParseErrors = 0;
   const scanErrors: string[] = [];
+  const unsavedTargets: string[] = [];
   const now = new Date();
 
   const domainCertMap = new Map<string, Set<string>>();
@@ -342,6 +344,7 @@ export const executeScan = async (
         discoveryConfig.gatewayPoolId ?? effectiveGatewayId ?? undefined
       );
 
+      if (processedCertIds.hasUnsaved) unsavedTargets.push(`${result.host}:${result.port}`);
       if (processedCertIds.installationId) {
         uniqueInstallationIds.add(processedCertIds.installationId);
       }
@@ -436,11 +439,11 @@ export const executeScan = async (
 
   const completedAt = new Date();
   const finalStatus = PkiDiscoveryScanStatus.Completed;
-  let errorMessage: string | null = null;
-
-  if (certParseErrors > 0) {
-    errorMessage = `${certParseErrors} certificate(s) could not be parsed: ${scanErrors.join("; ")}`;
-  }
+  const issues = [
+    // eslint-disable-next-line @typescript-eslint/no-use-before-define
+    ...(unsavedTargets.length > 0 ? [unsavedIssue("at these endpoints", [...new Set(unsavedTargets)])] : []),
+    ...(certParseErrors > 0 ? [`${certParseErrors} certificate(s) could not be parsed: ${scanErrors.join("; ")}`] : [])
+  ];
 
   await finishScanRun(
     {
@@ -449,9 +452,10 @@ export const executeScan = async (
       status: finalStatus,
       completedAt,
       targetsScannedCount: targets.length,
+      targetsFailedCount: unsavedTargets.length,
       certificatesFoundCount: uniqueCertificateIds.size,
       installationsFoundCount: uniqueInstallationIds.size,
-      errorMessage
+      errorMessage: issues.length > 0 ? issues.join("; ") : null
     },
     deps
   );
@@ -503,10 +507,11 @@ const processEndpointResult = async (
   gatewayId?: string,
   gatewayName?: string,
   fingerprintGatewayKey?: string
-): Promise<{ installationId?: string; certificateIds: string[]; sniHostname?: string }> => {
+): Promise<TSavedItem & { sniHostname?: string }> => {
   const { pkiDiscoveryInstallationDAL, pkiCertificateInstallationCertDAL, certificateDAL, certificateBodyDAL } = deps;
 
   const certificateIds: string[] = [];
+  let hasUnsaved = false;
 
   let ipAddress: string | null = null;
   const isIp = net.isIP(result.host) !== 0;
@@ -556,6 +561,8 @@ const processEndpointResult = async (
           issuerOrganization: certResult.issuerOrganization
         }
       );
+      // eslint-disable-next-line @typescript-eslint/no-use-before-define
+      if (canSaveLater(outcome)) hasUnsaved = true;
       if (outcome.kind === "imported") {
         certificateIds.push(outcome.certificateId);
       }
@@ -584,17 +591,17 @@ const processEndpointResult = async (
   });
 
   if (!installationId) {
-    return { certificateIds: [] };
+    return { certificateIds: [], hasUnsaved };
   }
 
-  return { installationId, certificateIds, sniHostname: result.sniHostname };
+  return { installationId, certificateIds, hasUnsaved, sniHostname: result.sniHostname };
 };
 
 const refreshDiscoveredAlgorithms = async (
   existingCert: { id: string; keyAlgorithm?: string | null; signatureAlgorithm?: string | null },
   certResult: TScanCertificateResult,
   certificateDAL: TCertificateDALFactory
-) => {
+): Promise<{ refreshFailed?: true }> => {
   const keyAlgorithm = truncateString(certResult.keyAlgorithm, DB_SHORT_VARCHAR_LIMIT);
   const signatureAlgorithm = truncateString(certResult.signatureAlgorithm, DB_SHORT_VARCHAR_LIMIT);
   const update: { keyAlgorithm?: string; signatureAlgorithm?: string } = {};
@@ -602,15 +609,17 @@ const refreshDiscoveredAlgorithms = async (
   if (signatureAlgorithm && signatureAlgorithm !== existingCert.signatureAlgorithm) {
     update.signatureAlgorithm = signatureAlgorithm;
   }
-  if (!update.keyAlgorithm && !update.signatureAlgorithm) return;
+  if (!update.keyAlgorithm && !update.signatureAlgorithm) return {};
 
   try {
     await certificateDAL.updateById(existingCert.id, update);
+    return {};
   } catch (error) {
     logger.error(
       { error, certificateId: existingCert.id },
       `Failed to refresh discovered certificate algorithms [certificateId=${existingCert.id}]`
     );
+    return { refreshFailed: true };
   }
 };
 
@@ -622,6 +631,8 @@ export type TCertificateSaveOutcome =
       kind: "imported";
       certificateId: string;
       insertedStatus: CertStatus.ACTIVE | CertStatus.REVOKED | null;
+      // It was in the inventory, but what this scan read of it couldn't be saved.
+      refreshFailed?: true;
     }
   // Someone deleted this certificate from the inventory. A scan never adds it back: Certificate Cleanup deletes too, and
   // the two would undo each other for good.
@@ -630,6 +641,28 @@ export type TCertificateSaveOutcome =
   | { kind: "duplicateSerial" }
   // KMS or the database refused it; another attempt may succeed.
   | { kind: "notSaved" };
+
+// Whether a later scan could still save what this one couldn't. Such a certificate keeps its target from counting as
+// completely scanned, and a permanent refusal doesn't, or the wait between manual scans would never start. A new kind
+// doesn't compile until it is decided here.
+const SAVED_BY_A_LATER_SCAN: Record<Exclude<TCertificateSaveOutcome["kind"], "imported"> | "unreadable", boolean> = {
+  notSaved: true,
+  duplicateSerial: false,
+  deletedFromInventory: false,
+  unreadable: false
+};
+
+export const canSaveLater = (outcome: TCertificateSaveOutcome | { kind: "unreadable" }) =>
+  outcome.kind === "imported" ? Boolean(outcome.refreshFailed) : SAVED_BY_A_LATER_SCAN[outcome.kind];
+
+// What saving one scanned item (a file, store entry, secret or endpoint) did. hasUnsaved: canSaveLater held for one of
+// its certificates.
+export type TSavedItem = { installationId?: string; certificateIds: string[]; hasUnsaved: boolean };
+
+const MAX_UNSAVED_LISTED = 5;
+
+export const unsavedIssue = (where: string, items: string[]) =>
+  `Infisical could not save everything it found ${where}: ${listItems(items, MAX_UNSAVED_LISTED)}. The next scan reads them again.`;
 
 type TProcessDiscoveredCertDeps = {
   certificateDAL: TCertificateDALFactory;
@@ -655,7 +688,8 @@ export const processDiscoveredCertificate = async (
     if (existingCert) {
       if (existingCert.deletedAt) return { kind: "deletedFromInventory" };
       if (existingCert.source === CertificateSource.Discovered) {
-        await refreshDiscoveredAlgorithms(existingCert, certResult, certificateDAL);
+        const refresh = await refreshDiscoveredAlgorithms(existingCert, certResult, certificateDAL);
+        return { kind: "imported", certificateId: existingCert.id, insertedStatus: null, ...refresh };
       }
       return { kind: "imported", certificateId: existingCert.id, insertedStatus: null };
     }

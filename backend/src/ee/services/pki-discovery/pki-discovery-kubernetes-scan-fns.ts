@@ -36,12 +36,14 @@ import {
   THostScanOutcome,
   THostScanRun,
   toHostScanErrorMessage,
+  trackConnectionSaves,
   TScanGateway,
   TWriteContext,
   upsertInstallationWithLinks,
   withConnectionScanSlot
 } from "./pki-discovery-host-scan-fns";
 import { createChainBudget, resolveStoreChains } from "./pki-discovery-pooled-chain-fns";
+import { TSavedItem } from "./pki-discovery-scan-fns";
 import { DB_SHORT_VARCHAR_LIMIT, truncateString } from "./pki-discovery-scan-run-fns";
 import { KubernetesTargetConfigSchema } from "./pki-discovery-schemas";
 import {
@@ -283,25 +285,23 @@ export const writeKubernetesSecret = async (
   chains: Buffer[][],
   ctx: TWriteContext,
   deps: THostScanDeps
-): Promise<{ installationId?: string; certificateIds: string[] }> => {
-  if (chains.length === 0) return { certificateIds: [] };
+): Promise<TSavedItem> => {
+  if (chains.length === 0) return { certificateIds: [], hasUnsaved: false };
 
-  const certificateIds = [
-    ...new Set(
-      await importCertificateChains(
-        chains,
-        {
-          clusterId: cluster.clusterId,
-          clusterName: cluster.clusterName,
-          namespace: secret.namespace,
-          secretName: secret.name
-        },
-        ctx,
-        deps
-      )
-    )
-  ];
-  if (certificateIds.length === 0) return { certificateIds: [] };
+  const imported = await importCertificateChains(
+    chains,
+    {
+      clusterId: cluster.clusterId,
+      clusterName: cluster.clusterName,
+      namespace: secret.namespace,
+      secretName: secret.name
+    },
+    ctx,
+    deps
+  );
+  const { hasUnsaved } = imported;
+  const certificateIds = [...new Set(imported.certificateIds)];
+  if (certificateIds.length === 0) return { certificateIds, hasUnsaved };
 
   const locationDetails = buildSecretLocationDetails(cluster, secret);
   const installationId = await upsertInstallationWithLinks(
@@ -321,7 +321,7 @@ export const writeKubernetesSecret = async (
     ctx,
     deps
   );
-  return { installationId, certificateIds };
+  return { installationId, certificateIds, hasUnsaved };
 };
 
 const isScopeComplete = (response: TKubernetesCertificateScanResponse, namespace: string) =>
@@ -572,7 +572,28 @@ const scanKubernetesConnection = async (
         return { issues, failure: { label, message: scanIssues[0] ?? "The cluster's secrets could not be listed" } };
       }
       issues.push(...scanIssues.map((issue) => `${cluster.clusterName}: ${issue}`));
-      let isReadInPart = isKubernetesReadInPart(response);
+      const saves = trackConnectionSaves(run, {
+        place: cluster.clusterName,
+        itemsAt: "in these secrets",
+        issues,
+        isReadInPart: isKubernetesReadInPart(response)
+      });
+      const ignoredNamespaces = new Set(
+        (listing.secrets ?? [])
+          .filter(
+            ({ namespace, status }) =>
+              status === HostCertificateFileStatus.Ok && namespaces?.length && !namespaces.includes(namespace)
+          )
+          .map(({ namespace }) => namespace)
+      );
+      const outcome = () => {
+        if (ignoredNamespaces.size > 0) {
+          saves.leaveOut(
+            `The job changed during the scan, so Infisical did not save every secret in these namespaces: ${listItems([...ignoredNamespaces], MAX_LISTED_ITEMS)}`
+          );
+        }
+        return saves.outcome();
+      };
 
       const scannedCluster: TScannedCluster = { ...cluster, clusterId: response.cluster.id };
       const secrets = response.secrets ?? [];
@@ -584,35 +605,28 @@ const scanKubernetesConnection = async (
         // eslint-disable-next-line no-await-in-loop
         const namespacesNow = await readNamespacesStillScanned();
         if (!namespacesNow) {
-          issues.push(
-            `${cluster.clusterName}: The job changed while this cluster's results were being saved, so the rest were ignored.`
-          );
-          return { issues, isReadInPart: true };
+          saves.leaveOut("The job changed while this cluster's results were being saved, so the rest were ignored.");
+          return outcome();
         }
-        if (namespacesNow.length > 0 && !namespacesNow.includes(secret.namespace)) continue;
+        if (namespacesNow.length > 0 && !namespacesNow.includes(secret.namespace)) {
+          if (secret.status === HostCertificateFileStatus.Ok) ignoredNamespaces.add(secret.namespace);
+          continue;
+        }
         const chains = selectKubernetesSecretChains(secret, pool);
         // Secrets past the budget are still in the response, so removal treats them as present and keeps their installations.
         if (!chainBudget.charge(chains)) {
-          issues.push(
-            `${cluster.clusterName}: The certificate chains in this cluster add up to more than one scan can import, so ${(secrets.length - index).toLocaleString("en-US")} secrets were not checked. List namespaces on the job to scan the cluster in smaller parts.`
+          saves.leaveOut(
+            `The certificate chains in this cluster add up to more than one scan can import, so ${(secrets.length - index).toLocaleString("en-US")} secrets were not checked. List namespaces on the job to scan the cluster in smaller parts.`
           );
-          isReadInPart = true;
           break;
         }
-        try {
-          // eslint-disable-next-line no-await-in-loop
-          const result = await writeKubernetesSecret(scannedCluster, secret, chains, run.ctx, deps);
-          chainBudget.markRead(chains);
-          if (result.installationId) run.installationIds.add(result.installationId);
-          result.certificateIds.forEach((id) => run.certificateIds.add(id));
-        } catch (error) {
-          const message = toHostScanErrorMessage(
-            error,
-            `Kubernetes discovery secret import failed [discoveryId=${run.discoveryId}] [clusterId=${scannedCluster.clusterId}] [namespace=${secret.namespace}] [secret=${secret.name}]`
-          );
-          issues.push(`${cluster.clusterName} (${kubernetesSecretPath(secret.namespace, secret.name)}): ${message}`);
-          isReadInPart = true;
-        }
+        // eslint-disable-next-line no-await-in-loop
+        const isSaved = await saves.save(
+          kubernetesSecretPath(secret.namespace, secret.name),
+          () => writeKubernetesSecret(scannedCluster, secret, chains, run.ctx, deps),
+          `Kubernetes discovery secret import failed [discoveryId=${run.discoveryId}] [clusterId=${scannedCluster.clusterId}] [namespace=${secret.namespace}] [secret=${secret.name}]`
+        );
+        if (isSaved) chainBudget.markRead(chains);
       }
 
       try {
@@ -633,10 +647,9 @@ const scanKubernetesConnection = async (
           error,
           `Kubernetes discovery cleanup failed [discoveryId=${run.discoveryId}] [clusterId=${scannedCluster.clusterId}]`
         );
-        issues.push(`${cluster.clusterName}: Secrets that were deleted could not be removed from the list. ${message}`);
-        isReadInPart = true;
+        saves.leaveOut(`Secrets that were deleted could not be removed from the list. ${message}`);
       }
-      return { issues, isReadInPart };
+      return outcome();
     });
   } catch (error) {
     const message = toHostScanErrorMessage(

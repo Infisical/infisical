@@ -580,10 +580,10 @@ test("importCertificateChain tries a certificate again after a save that failed,
     certificateId: "cert-1",
     insertedStatus: "active"
   });
-  await expect(importCertificateChains([[der], [Buffer.from(der)]], {}, ctx, deps)).resolves.toEqual([
-    "cert-1",
-    "cert-1"
-  ]);
+  await expect(importCertificateChains([[der], [Buffer.from(der)]], {}, ctx, deps)).resolves.toEqual({
+    certificateIds: ["cert-1", "cert-1"],
+    hasUnsaved: false
+  });
   expect(findOneLiveFirst).toHaveBeenCalledTimes(2);
 });
 
@@ -607,7 +607,10 @@ describe("importCertificateChains with a serial number held by another live cert
     );
   };
 
-  const run = async (saveError: unknown, copies: "same buffer" | "own buffer" = "same buffer") => {
+  const run = async (
+    saveError: unknown,
+    { copies = "same buffer", hasUnsaved = false }: { copies?: "same buffer" | "own buffer"; hasUnsaved?: boolean } = {}
+  ) => {
     const der = await selfSigned();
     const kmsEncryptor = vi.fn().mockResolvedValue({ cipherTextBlob: Buffer.from("encrypted") });
     const deps = {
@@ -628,7 +631,7 @@ describe("importCertificateChains with a serial number held by another live cert
     };
     // One leaf met in 50 places of one scan: pooled into one buffer, or read separately on each host, secret or region.
     const chains = Array.from({ length: 50 }, () => [copies === "same buffer" ? der : Buffer.from(der)]);
-    await expect(importCertificateChains(chains, {}, ctx, deps)).resolves.toEqual([]);
+    await expect(importCertificateChains(chains, {}, ctx, deps)).resolves.toEqual({ certificateIds: [], hasUnsaved });
     return kmsEncryptor;
   };
 
@@ -642,13 +645,13 @@ describe("importCertificateChains with a serial number held by another live cert
   test("is attempted at most once per run when each place it was met read its own copy", async () => {
     const kmsEncryptor = await run(
       Object.assign(new Error("duplicate key"), { code: "23505", constraint: "certificates_serialnumber_live_unique" }),
-      "own buffer"
+      { copies: "own buffer" }
     );
     expect(kmsEncryptor).toHaveBeenCalledTimes(1);
   });
 
   test("while a temporary save failure is still tried each time the scan meets it", async () => {
-    const kmsEncryptor = await run(new Error("database unavailable"));
+    const kmsEncryptor = await run(new Error("database unavailable"), { hasUnsaved: true });
     expect(kmsEncryptor).toHaveBeenCalledTimes(50);
   });
 });

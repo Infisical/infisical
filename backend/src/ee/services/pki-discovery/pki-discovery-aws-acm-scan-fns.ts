@@ -41,6 +41,7 @@ import {
   revokeDiscoveredCertificate,
   TCertificateRevocation
 } from "./pki-discovery-revocation-fns";
+import { canSaveLater } from "./pki-discovery-scan-fns";
 import { PkiDiscoveryScannedTargetStatus, TPkiDiscoveryScannedTarget } from "./pki-discovery-scan-run-fns";
 import { AwsAcmTargetConfigSchema } from "./pki-discovery-schemas";
 import {
@@ -421,6 +422,11 @@ const IMPORT_FAILURE_ISSUES: Record<TImportFailureKind, (certificates: string[])
   )
 };
 
+const refreshFailureIssue = countedIssue(
+  "Infisical could not update 1 certificate it already had. The next scan reads it again.",
+  "Infisical could not update {count} certificates it already had. The next scan reads them again."
+);
+
 const revocationFailureIssue = (count: number) =>
   count === 1
     ? "Infisical could not save that 1 certificate was revoked in AWS. The next scan reads it again."
@@ -603,12 +609,15 @@ const settleAcmRun = async (run: TAcmRun, deps: THostScanDeps): Promise<THostSca
   const placedIssues: THostScanPlacedIssue[] = [];
   const note = (target: string, place: AWSRegion, reason: string) =>
     placedIssues.push({ target, subject: ACM_SUBJECT, place, reason });
-  const markUnsaved = ({ accountId, region }: TAcmPair) =>
-    scannedTargets.get(`${accountId}:${region}`)?.forEach((target) => {
-      if (target.status === PkiDiscoveryScannedTargetStatus.Complete) {
-        Object.assign(target, { status: PkiDiscoveryScannedTargetStatus.Partial });
+  // The one way to leave something of a region unsaved, so its targets never stay complete and never lack a note.
+  const noteUnsaved = ({ accountId, region }: TAcmPair, target: string, reason: string) => {
+    note(target, region, reason);
+    scannedTargets.get(`${accountId}:${region}`)?.forEach((scanned) => {
+      if (scanned.status === PkiDiscoveryScannedTargetStatus.Complete) {
+        Object.assign(scanned, { status: PkiDiscoveryScannedTargetStatus.Partial });
       }
     });
+  };
 
   let certificateByIdentity: Map<string, TIdentifiedCertificate>;
   try {
@@ -616,15 +625,24 @@ const settleAcmRun = async (run: TAcmRun, deps: THostScanDeps): Promise<THostSca
       run.discoveryId,
       deps.pkiCertificateInstallationDAL.primaryNode()
     );
-    pairs = pairs.filter(({ pair }) => acmPairStillScanned(job, accountConnectionIds(run, pair), pair.region));
+    const isStillScanned = ({ pair }: (typeof pairs)[number]) =>
+      acmPairStillScanned(job, accountConnectionIds(run, pair), pair.region);
+    pairs.forEach((waiting) => {
+      if (waiting.plans.size === 0 || isStillScanned(waiting)) return;
+      noteUnsaved(
+        waiting.pair,
+        waiting.label,
+        "The job changed while this region's results were being saved, so the rest were ignored."
+      );
+    });
+    pairs = pairs.filter(isStillScanned);
     const identities = pairs.flatMap(({ entries }) => [...entries.values()].flatMap(({ identity }) => identity ?? []));
     certificateByIdentity = await findCertificatesByIdentity(identities, run.projectId, deps);
     refusedIdentities.forEach((identityKey) => certificateByIdentity.delete(identityKey));
   } catch (error) {
     toHostScanErrorMessage(error, `AWS ACM discovery settling failed [discoveryId=${run.discoveryId}]`);
     pairs.forEach(({ pair, label, plans }) => {
-      markUnsaved(pair);
-      if (plans.size > 0) note(label, pair.region, installationFailureIssue(plans.size));
+      if (plans.size > 0) noteUnsaved(pair, label, installationFailureIssue(plans.size));
     });
     return placedIssues;
   }
@@ -652,7 +670,7 @@ const settleAcmRun = async (run: TAcmRun, deps: THostScanDeps): Promise<THostSca
       }
     }
     withheldCounts.forEach((count, readBy) => note(readBy, region, withheldBodyIssue(count)));
-    revocationFailures.forEach((count, readBy) => note(readBy, region, revocationFailureIssue(count)));
+    revocationFailures.forEach((count, readBy) => noteUnsaved(pair, readBy, revocationFailureIssue(count)));
     // eslint-disable-next-line no-await-in-loop
     const installationFailures = await saveAcmInstallations(
       [...plans.values()].map((plan) => resolveLinks(plan, certificateIdByIdentity)),
@@ -660,8 +678,7 @@ const settleAcmRun = async (run: TAcmRun, deps: THostScanDeps): Promise<THostSca
       deps,
       logContext
     );
-    if (installationFailures > 0) note(label, region, installationFailureIssue(installationFailures));
-    if (installationFailures > 0 || revocationFailures.size > 0) markUnsaved(pair);
+    if (installationFailures > 0) noteUnsaved(pair, label, installationFailureIssue(installationFailures));
   }
   return placedIssues;
 };
@@ -702,9 +719,13 @@ export const writeAcmPair = async (
   deps: THostScanDeps
 ): Promise<{ issues: string[]; written: boolean; retryable: boolean }> => {
   const issues: string[] = [];
-  // A serial number held elsewhere settles the same way on every attempt, so it alone never makes the region worth
-  // reading again.
+  // Set only for what a later scan could still save. A certificate no scan can add never makes the region worth reading
+  // again.
   let retryable = false;
+  const noteUnsaved = (issue: string) => {
+    issues.push(issue);
+    retryable = true;
+  };
   const logContext = `[discoveryId=${run.discoveryId}] [connectionId=${snapshot.connectionId}] [accountId=${snapshot.accountId}] [region=${snapshot.region}]`;
 
   const job = await deps.pkiDiscoveryConfigDAL.findById(
@@ -720,6 +741,7 @@ export const writeAcmPair = async (
   const { refusedBodies } = runShareOf(run);
   const linkByArn = new Map<string, TAcmLink>();
   const importFailures = new Map<TImportFailureKind, string[]>();
+  const refreshFailures: string[] = [];
   const otherFailures = new Map<string, number>();
   let revocationFailures = 0;
   // Revoked entries first: a new certificate that another entry of the region holds unrevoked is then inserted as
@@ -745,17 +767,16 @@ export const writeAcmPair = async (
             : { kind: "unreadable" };
         if (outcome.kind === "imported") {
           imported = outcome;
+          if (canSaveLater(outcome)) refreshFailures.push(arn);
         } else {
           const { name, suffix } = certificateLabelParts({ arn, domainName });
           const failed = importFailures.get(outcome.kind) ?? [];
           failed.push(`${name}${suffix}`);
           importFailures.set(outcome.kind, failed);
-          if (outcome.kind === "notSaved") retryable = true;
         }
       } catch (error) {
         const reason = toHostScanErrorMessage(error, `AWS ACM discovery certificate import failed ${logContext}`);
         otherFailures.set(reason, (otherFailures.get(reason) ?? 0) + 1);
-        retryable = true;
       }
     }
     if (imported) {
@@ -784,22 +805,25 @@ export const writeAcmPair = async (
       }
     }
   }
-  importFailures.forEach((certificates, kind) => issues.push(IMPORT_FAILURE_ISSUES[kind](certificates)));
+  importFailures.forEach((certificates, kind) => {
+    const issue = IMPORT_FAILURE_ISSUES[kind](certificates);
+    if (canSaveLater({ kind })) noteUnsaved(issue);
+    else issues.push(issue);
+  });
+  if (refreshFailures.length > 0) noteUnsaved(refreshFailureIssue(refreshFailures));
   otherFailures.forEach((count, reason) =>
-    issues.push(
+    noteUnsaved(
       `${count.toLocaleString("en-US")} certificate${count === 1 ? " was" : "s were"} not imported. ${reason}`
     )
   );
 
   if (revocationFailures > 0) {
-    retryable = true;
-    issues.push(revocationFailureIssue(revocationFailures));
+    noteUnsaved(revocationFailureIssue(revocationFailures));
   }
 
   const installationFailures = await savePairInstallations(snapshot, label, linkByArn, run, deps, logContext);
   if (installationFailures > 0) {
-    retryable = true;
-    issues.push(installationFailureIssue(installationFailures));
+    noteUnsaved(installationFailureIssue(installationFailures));
   }
 
   if (isCompleteAcmPair(snapshot)) {
@@ -810,8 +834,7 @@ export const writeAcmPair = async (
       }
     } catch (error) {
       const message = toHostScanErrorMessage(error, `AWS ACM discovery cleanup failed ${logContext}`);
-      issues.push(`Installations that are gone from AWS could not be removed from the list. ${message}`);
-      retryable = true;
+      noteUnsaved(`Installations that are gone from AWS could not be removed from the list. ${message}`);
     }
   }
   return { issues, written: true, retryable };

@@ -95,7 +95,15 @@ describe("a rescan that ends after a newer password was saved", () => {
   const RIGHT = Buffer.from("right");
 
   // Runs one rescan, with `passwordAfter` saved while the server is being read.
-  const rescan = async ({ passwordAfter = WRONG, files }: { passwordAfter?: Buffer | null; files: object[] }) => {
+  const rescan = async ({
+    passwordAfter = WRONG,
+    files,
+    hasUnsaved = false
+  }: {
+    passwordAfter?: Buffer | null;
+    files: object[];
+    hasUnsaved?: boolean;
+  }) => {
     const row = {
       id: "installation-1",
       projectId: "project-1",
@@ -111,7 +119,7 @@ describe("a rescan that ends after a newer password was saved", () => {
     };
     const readAt: { current?: Date } = {};
     vi.mocked(resolveHost).mockResolvedValue(HOST as unknown as Awaited<ReturnType<typeof resolveHost>>);
-    vi.mocked(writeHostFile).mockReset().mockResolvedValue({ installationId: row.id, certificateIds: [] });
+    vi.mocked(writeHostFile).mockReset().mockResolvedValue({ installationId: row.id, certificateIds: [], hasUnsaved });
     vi.mocked(scanHost).mockImplementation(async () => {
       readAt.current = new Date();
       await new Promise((resolve) => {
@@ -163,6 +171,17 @@ describe("a rescan that ends after a newer password was saved", () => {
     const { readAt } = await rescan({ files: found });
 
     expect(vi.mocked(writeHostFile).mock.calls[0][2].scanTime.getTime()).toBeLessThanOrEqual(readAt.getTime());
+  });
+
+  test("says on the installation when a certificate of the file couldn't be saved", async () => {
+    const { updateUnlessSeenAfter } = await rescan({ files: found, hasUnsaved: true });
+
+    expect(updateUnlessSeenAfter).toHaveBeenCalledExactlyOnceWith("installation-1", expect.any(Date), {
+      metadata: {
+        lastCheckedAt: expect.any(String) as unknown,
+        lastError: "Infisical could not save everything it found in this file. The next scan reads it again."
+      }
+    });
   });
 
   test("dates its error the same way", async () => {

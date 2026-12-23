@@ -1096,6 +1096,17 @@ describe("writing a region", () => {
       {}
     ],
     [
+      "a certificate Infisical already had could not be updated",
+      () =>
+        hostScan.importCertificateChain.mockResolvedValue({
+          kind: "imported",
+          certificateId: "certificate-1",
+          insertedStatus: null,
+          refreshFailed: true
+        }),
+      {}
+    ],
+    [
       "an installation could not be saved",
       () => hostScan.upsertInstallationWithLinks.mockRejectedValue(new Error("db blip")),
       {}

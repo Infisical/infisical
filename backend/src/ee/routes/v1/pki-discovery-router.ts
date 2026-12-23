@@ -77,7 +77,7 @@ const ScanHistoryResponseSchema = PkiDiscoveryScanHistorySchema.extend({
   targetsFailedCount: z
     .number()
     .describe(
-      "How many of the scanned targets weren't read and saved completely, because they failed, something in them was denied, failed or was cut off by a limit, or the job changed during the scan. For AWS Certificate Manager, the targets marked failed, partial or ignored. Always 0 for Network scans, where most addresses serve no certificate."
+      "How many of the scanned targets weren't read and saved completely, because they failed, something in them was denied, failed, couldn't be saved or was cut off by a limit, or the job changed during the scan. For AWS Certificate Manager, the targets marked failed, partial or ignored. For Network, only the targets whose certificates couldn't be saved, because most addresses serve no certificate."
     )
 });
 

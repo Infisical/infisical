@@ -51,13 +51,21 @@ const listing = (pool: string[], secrets: ReturnType<typeof tlsSecret>[]): TKube
 
 const scan = async (
   response: TKubernetesCertificateScanResponse,
-  existing: { id: string; secretName: string }[] = []
+  existing: { id: string; secretName: string }[] = [],
+  // The namespaces the job lists at each read of it, the last one from then on. None means every namespace.
+  namespacesAtReads: string[][] = [[]]
 ) => {
   hostScan.runGatewayScan.mockResolvedValue(response);
   const deleteByIds = vi.fn(async (_projectId: string, ids: string[]) => ids.map((id) => ({ id })));
   const targetConfig = { connectionIds: [CONNECTION_ID], namespaces: [] };
+  const readJob = vi.fn();
+  namespacesAtReads.forEach((namespaces, index) => {
+    const job = { isActive: true, targetConfig: { ...targetConfig, namespaces } };
+    if (index < namespacesAtReads.length - 1) readJob.mockResolvedValueOnce(job);
+    else readJob.mockResolvedValue(job);
+  });
   const deps = {
-    pkiDiscoveryConfigDAL: { findById: vi.fn().mockResolvedValue({ isActive: true, targetConfig }) },
+    pkiDiscoveryConfigDAL: { findById: readJob },
     pkiCertificateInstallationDAL: {
       primaryNode: vi.fn().mockReturnValue("primary"),
       findKubernetesSecretsByCluster: vi
@@ -91,7 +99,7 @@ beforeEach(() => {
     credentials: {},
     gateway: { gatewayId: "gateway-1", gatewayName: "gateway-1", fingerprintGatewayKey: "gateway-1" }
   });
-  hostScan.importCertificateChains.mockResolvedValue(["certificate-1"]);
+  hostScan.importCertificateChains.mockResolvedValue({ certificateIds: ["certificate-1"], hasUnsaved: false });
   hostScan.upsertInstallationWithLinks.mockResolvedValue("installation-1");
 });
 
@@ -167,5 +175,27 @@ describe("whether a Kubernetes cluster was read in part", () => {
     const response = listing([OVER_HALF_THE_BUDGET, SMALL], [tlsSecret("a-tls", [0]), tlsSecret("b-tls", [1, 0])]);
 
     expect((await scan(response)).outcome.isReadInPart).toBe(true);
+  });
+});
+
+describe("a Kubernetes scan whose job stops listing a namespace", () => {
+  const secrets = listing([SMALL], [tlsSecret("a-tls", [0]), { ...tlsSecret("b-tls", [0]), namespace: "staging" }]);
+  const NOTE =
+    "prod-cluster: The job changed during the scan, so Infisical did not save every secret in these namespaces: staging";
+
+  test.each([
+    ["before its results are saved", [["prod"]]],
+    ["while its results are being saved", [[], [], ["prod"]]]
+  ])("%s counts the cluster as read in part and names the namespace", async (_when, namespacesAtReads) => {
+    const { outcome } = await scan(secrets, [], namespacesAtReads);
+
+    expect(hostScan.importCertificateChains).toHaveBeenCalledTimes(1);
+    expect(outcome).toEqual({ issues: [NOTE], isReadInPart: true });
+  });
+
+  test("says nothing when the namespace held no certificate", async () => {
+    const { outcome } = await scan(listing([SMALL], [tlsSecret("a-tls", [0])]), [], [["prod"]]);
+
+    expect(outcome).toEqual({ issues: [], isReadInPart: false });
   });
 });

@@ -129,6 +129,14 @@ export const rescanInstallation = async (installationId: string, deps: THostScan
     );
     if (!written.installationId)
       await recordInstallationError(installationId, installation, startedAt, describeHostFileError(file.status), deps);
+    else if (written.hasUnsaved)
+      await recordInstallationError(
+        installationId,
+        installation,
+        startedAt,
+        "Infisical could not save everything it found in this file. The next scan reads it again.",
+        deps
+      );
   } catch (error) {
     const message = toHostScanErrorMessage(error, `Installation rescan failed [installationId=${installationId}]`);
     await retryWithBackoff(

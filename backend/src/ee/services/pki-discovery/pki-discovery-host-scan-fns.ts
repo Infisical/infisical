@@ -62,7 +62,14 @@ import {
 } from "./pki-discovery-host-fns";
 import { TPkiDiscoveryInstallationDALFactory } from "./pki-discovery-installation-dal";
 import { TCertificateRevocation, TRevocationAnnouncementDeps } from "./pki-discovery-revocation-fns";
-import { processDiscoveredCertificate, TCertificateSaveOutcome, TKmsEncryptor } from "./pki-discovery-scan-fns";
+import {
+  canSaveLater,
+  processDiscoveredCertificate,
+  TCertificateSaveOutcome,
+  TKmsEncryptor,
+  TSavedItem,
+  unsavedIssue
+} from "./pki-discovery-scan-fns";
 import { TPkiDiscoveryScanHistoryDALFactory } from "./pki-discovery-scan-history-dal";
 import {
   discardScanRunIfDeleted,
@@ -542,12 +549,14 @@ export const importCertificateChains = async (
   deps: THostScanDeps
 ) => {
   const certificateIds: string[] = [];
+  let hasUnsaved = false;
   for (const chain of chains) {
     // eslint-disable-next-line no-await-in-loop
     const outcome = await importCertificateChain(chain, discoveryMetadata, ctx, deps);
+    if (canSaveLater(outcome)) hasUnsaved = true;
     if (outcome.kind === "imported") certificateIds.push(outcome.certificateId);
   }
-  return certificateIds;
+  return { certificateIds, hasUnsaved };
 };
 
 export const upsertInstallationWithLinks = async (
@@ -684,9 +693,9 @@ export const writeHostFile = async (
   file: TCertificateScanFile,
   ctx: TWriteContext,
   deps: THostScanDeps
-): Promise<{ installationId?: string; certificateIds: string[] }> => {
+): Promise<TSavedItem> => {
   const plan = planHostFileImport(file, { importStandaloneCaCertificates: ctx.importStandaloneCaCertificates });
-  if (plan.action === HostFileImportAction.Skip) return { certificateIds: [] };
+  if (plan.action === HostFileImportAction.Skip) return { certificateIds: [], hasUnsaved: false };
 
   const fingerprint = computeLocationFingerprint(
     plan.locationType,
@@ -694,9 +703,9 @@ export const writeHostFile = async (
     host.fingerprintGatewayKey
   );
 
-  const certificateIds =
+  const { certificateIds, hasUnsaved } =
     plan.action === HostFileImportAction.Refresh
-      ? []
+      ? { certificateIds: [], hasUnsaved: false }
       : await importCertificateChains(
           plan.chainsToImport,
           {
@@ -722,7 +731,7 @@ export const writeHostFile = async (
     deps
   );
 
-  return { installationId, certificateIds };
+  return { installationId, certificateIds, hasUnsaved };
 };
 
 export const buildScanRequest = (
@@ -756,8 +765,8 @@ export type THostScanRun<TConfig> = {
 export type THostScanPlacedIssue = { target: string; subject: string; place: string; reason: string };
 
 // scannedTargets lists the targets the connection stands for, for scan types whose history shows what each run covered. A
-// connection without them is one target, and says itself when it was read only in part: something was denied, failed or was
-// cut off by a limit, so a later scan could read more. A certificate that no scan can add doesn't count.
+// connection without them is one target, and says itself when it was read or saved only in part: something was denied,
+// failed or was cut off by a limit, so a later scan could add more. A certificate that no scan can add doesn't count.
 export type THostScanOutcome = {
   issues: string[];
   placedIssues?: THostScanPlacedIssue[];
@@ -871,6 +880,41 @@ export type THostScanDefinition<TConfig extends THostScanTargetConfig = THostSca
   settleRun?: (run: THostScanRun<TConfig>, deps: THostScanDeps) => Promise<THostScanPlacedIssue[]>;
 };
 
+// Saves what a connection without scannedTargets holds, one item at a time, and builds its outcome. Everything left
+// unsaved goes through here, so nothing can be left out of the outcome's notes or of isReadInPart.
+export const trackConnectionSaves = (
+  run: Pick<THostScanRun<unknown>, "installationIds" | "certificateIds">,
+  { place, itemsAt, issues, isReadInPart }: { place: string; itemsAt: string; issues: string[]; isReadInPart: boolean }
+) => {
+  const unsavedItems: string[] = [];
+  let isPartial = isReadInPart;
+  const leaveOut = (issue: string) => {
+    issues.push(`${place}${issue}`);
+    isPartial = true;
+  };
+  return {
+    // For what the scan read and didn't save, for a reason other than a failed save.
+    leaveOut: (issue: string) => leaveOut(`: ${issue}`),
+    // Returns whether the whole item was saved, or holds only certificates no scan can add.
+    save: async (item: string, write: () => Promise<TSavedItem>, logContext: string) => {
+      try {
+        const { installationId, certificateIds, hasUnsaved } = await write();
+        if (installationId) run.installationIds.add(installationId);
+        certificateIds.forEach((id) => run.certificateIds.add(id));
+        if (hasUnsaved) unsavedItems.push(item);
+        return !hasUnsaved;
+      } catch (error) {
+        leaveOut(` (${item}): ${toHostScanErrorMessage(error, logContext)}`);
+        return false;
+      }
+    },
+    outcome: (): THostScanOutcome => {
+      if (unsavedItems.length > 0) leaveOut(`: ${unsavedIssue(itemsAt, unsavedItems)}`);
+      return { issues, isReadInPart: isPartial };
+    }
+  };
+};
+
 const scanLinuxConnection = async (
   connection: TAppConnectionRow | undefined,
   label: string,
@@ -886,26 +930,24 @@ const scanLinuxConnection = async (
     const response = await scanHost(host, buildScanRequest(run.targetConfig, keystorePasswords), deps);
 
     issues.push(...summarizeHostScanIssues(host.hostIdentifier, response));
-    let isReadInPart = isHostReadInPart(response);
+    const saves = trackConnectionSaves(run, {
+      place: host.hostIdentifier,
+      itemsAt: "in these files",
+      issues,
+      isReadInPart: isHostReadInPart(response)
+    });
 
     await run.writeLimit(async () => {
       for (const file of response.files) {
-        try {
-          // eslint-disable-next-line no-await-in-loop
-          const result = await writeHostFile({ ...host, hostname: response.host.hostname }, file, run.ctx, deps);
-          if (result.installationId) run.installationIds.add(result.installationId);
-          result.certificateIds.forEach((id) => run.certificateIds.add(id));
-        } catch (error) {
-          const message = toHostScanErrorMessage(
-            error,
-            `Linux Server discovery file import failed [discoveryId=${run.discoveryId}] [host=${host.hostIdentifier}] [file=${file.realPath}]`
-          );
-          issues.push(`${host.hostIdentifier} (${file.realPath}): ${message}`);
-          isReadInPart = true;
-        }
+        // eslint-disable-next-line no-await-in-loop
+        await saves.save(
+          file.realPath,
+          () => writeHostFile({ ...host, hostname: response.host.hostname }, file, run.ctx, deps),
+          `Linux Server discovery file import failed [discoveryId=${run.discoveryId}] [host=${host.hostIdentifier}] [file=${file.realPath}]`
+        );
       }
     });
-    return { issues, isReadInPart };
+    return saves.outcome();
   } catch (error) {
     const message = toHostScanErrorMessage(
       error,

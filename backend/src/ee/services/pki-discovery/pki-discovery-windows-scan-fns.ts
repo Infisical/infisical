@@ -20,12 +20,14 @@ import {
   THostScanOutcome,
   THostScanRun,
   toHostScanErrorMessage,
+  trackConnectionSaves,
   TScanGateway,
   TWriteContext,
   upsertInstallationWithLinks,
   withConnectionScanSlot
 } from "./pki-discovery-host-scan-fns";
 import { expandedChainBytes, resolveStoreChains } from "./pki-discovery-pooled-chain-fns";
+import { TSavedItem } from "./pki-discovery-scan-fns";
 import { CA_ONLY_WINDOWS_STORES, WindowsServerTargetConfigSchema } from "./pki-discovery-schemas";
 import {
   HostCertificateChainKind,
@@ -205,12 +207,12 @@ export const writeStoreCertificate = async (
   pool: Buffer[],
   ctx: TWriteContext,
   deps: THostScanDeps
-): Promise<{ installationId?: string; certificateIds: string[] }> => {
+): Promise<TSavedItem> => {
   if (cert.status !== HostCertificateFileStatus.Ok || !isWindowsCertificateStore(cert.store)) {
-    return { certificateIds: [] };
+    return { certificateIds: [], hasUnsaved: false };
   }
   const chains = resolveStoreChains(cert, pool, ctx.importStandaloneCaCertificates);
-  if (chains.length === 0) return { certificateIds: [] };
+  if (chains.length === 0) return { certificateIds: [], hasUnsaved: false };
 
   const path = storeCertificatePath(cert.store, cert.thumbprint);
   const fingerprint = computeLocationFingerprint(
@@ -219,7 +221,7 @@ export const writeStoreCertificate = async (
     host.fingerprintGatewayKey
   );
 
-  const certificateIds = await importCertificateChains(
+  const { certificateIds, hasUnsaved } = await importCertificateChains(
     chains,
     {
       hostIdentifier: host.hostIdentifier,
@@ -244,7 +246,7 @@ export const writeStoreCertificate = async (
     ctx,
     deps
   );
-  return { installationId, certificateIds };
+  return { installationId, certificateIds, hasUnsaved };
 };
 
 const MAX_LISTED_UNREADABLE = 5;
@@ -341,7 +343,12 @@ const scanWindowsConnection = async (
       runWindowsCertificateScan(host, run.targetConfig.certificateStores, deps)
     );
     issues.push(...summarizeWindowsScanIssues(host.hostIdentifier, response, run.ctx.importStandaloneCaCertificates));
-    let isReadInPart = isWindowsReadInPart(response, run.ctx.importStandaloneCaCertificates);
+    const saves = trackConnectionSaves(run, {
+      place: host.hostIdentifier,
+      itemsAt: "in these certificates",
+      issues,
+      isReadInPart: isWindowsReadInPart(response, run.ctx.importStandaloneCaCertificates)
+    });
 
     const scannedHost = { ...host, hostname: response.host.hostname };
     const pool = (response.pool ?? []).map((der) => Buffer.from(der, "base64"));
@@ -352,24 +359,15 @@ const scanWindowsConnection = async (
     }
     await run.writeLimit(async () => {
       for (const cert of response.certificates ?? []) {
-        try {
-          // eslint-disable-next-line no-await-in-loop
-          const result = await writeStoreCertificate(scannedHost, cert, pool, run.ctx, deps);
-          if (result.installationId) run.installationIds.add(result.installationId);
-          result.certificateIds.forEach((id) => run.certificateIds.add(id));
-        } catch (error) {
-          const message = toHostScanErrorMessage(
-            error,
-            `Windows Server discovery certificate import failed [discoveryId=${run.discoveryId}] [host=${host.hostIdentifier}] [store=${cert.store}] [thumbprint=${cert.thumbprint}]`
-          );
-          issues.push(
-            `${host.hostIdentifier} (${STORE_NAMES[cert.store] ?? cert.store} ${cert.thumbprint}): ${message}`
-          );
-          isReadInPart = true;
-        }
+        // eslint-disable-next-line no-await-in-loop
+        await saves.save(
+          `${STORE_NAMES[cert.store] ?? cert.store} ${cert.thumbprint}`,
+          () => writeStoreCertificate(scannedHost, cert, pool, run.ctx, deps),
+          `Windows Server discovery certificate import failed [discoveryId=${run.discoveryId}] [host=${host.hostIdentifier}] [store=${cert.store}] [thumbprint=${cert.thumbprint}]`
+        );
       }
     });
-    return { issues, isReadInPart };
+    return saves.outcome();
   } catch (error) {
     const message = toHostScanErrorMessage(
       error,

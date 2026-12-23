@@ -1116,12 +1116,15 @@ describe("a certificate revoked in ACM", () => {
       const { scan, rows, findJob, upserts } = setup({ stored: [before] });
       findJob.mockImplementationOnce(findJob.getMockImplementation()!).mockResolvedValue(undefined);
 
-      const { message, run } = await scan([withheld("a", { inUseBy: [ALB] })]);
+      const { message, run, outcome } = await scan([withheld("a", { inUseBy: [ALB] })]);
 
       expect(rows).toEqual([before]);
       expect(upserts()).toEqual([]);
       expect(run.installationIds.size).toBe(0);
-      expect(message).toBeNull();
+      expect(outcome.scannedTargets?.[0].status).toBe("partial");
+      expect(message).toBe(
+        "AWS Certificate Manager in us-east-1 (prod-aws): The job changed while this region's results were being saved, so the rest were ignored."
+      );
     });
   });
 

@@ -1,7 +1,7 @@
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
 
-import { findOrCreateNetworkInstallation, processDiscoveredCertificate } from "./pki-discovery-scan-fns";
+import { canSaveLater, findOrCreateNetworkInstallation, processDiscoveredCertificate } from "./pki-discovery-scan-fns";
 
 vi.mock("@app/lib/logger", () => ({ logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 
@@ -182,7 +182,7 @@ describe("processDiscoveredCertificate", () => {
     expect(discovered.updateById).not.toHaveBeenCalled();
   });
 
-  it("skips deleted certificates and still links when the refresh fails", async () => {
+  it("skips deleted certificates, and still links when the refresh fails but says a later scan has to retry it", async () => {
     const deleted = makeExistingCertDAL({
       id: "cert-1",
       source: "discovered",
@@ -195,7 +195,13 @@ describe("processDiscoveredCertificate", () => {
     const failing = makeExistingCertDAL({ id: "cert-2", source: "discovered", keyAlgorithm: "RSA-2048" });
     failing.updateById.mockRejectedValue(new Error("connection reset"));
     const result = await runWithExisting(failing, { ...certResult, keyAlgorithm: "RSA_2048" });
-    expect(result).toEqual({ kind: "imported", certificateId: "cert-2", insertedStatus: null });
+    expect(result).toEqual({
+      kind: "imported",
+      certificateId: "cert-2",
+      insertedStatus: null,
+      refreshFailed: true
+    });
+    expect(canSaveLater(result)).toBe(true);
   });
 });
 
