@@ -111,7 +111,11 @@ import { toResolvedNativeTarget } from "../agent-vault/agent-vault-native-config
 import { TAgentVaultOwner } from "../agent-vault/agent-vault-owner-fns";
 import { agentVaultActorContext } from "../agent-vault/agent-vault-permission";
 import { withResolvedResponseMasking } from "../agent-vault/agent-vault-response-masking-schemas";
-import { getServiceServerUrl, getServiceTransport } from "../agent-vault/agent-vault-service-type-fns";
+import {
+  AGENT_VAULT_MCP_GATEWAY_TOOL_SERVICE_TYPES,
+  getServiceServerUrl,
+  getServiceTransport
+} from "../agent-vault/agent-vault-service-type-fns";
 import { expandStoredVariableReferences, findStoredVariableIds } from "../agent-vault/agent-vault-variable-fns";
 import { generateProxyRootCa, getRootCaFingerprint, parseRootCaCertificate } from "./agent-vault-ca-fns";
 import {
@@ -182,7 +186,7 @@ type TAgentVaultProxyServiceFactoryDep = {
   agentVaultResolveDAL: Pick<
     TAgentVaultResolveDALFactory,
     | "findResolvableServices"
-    | "findOwnerMcpServices"
+    | "findOwnerServices"
     | "findSessionSkills"
     | "findReachableBundles"
     | "findHooks"
@@ -1239,8 +1243,9 @@ export const agentVaultProxyServiceFactory = ({
     return { session, onPrimary, proxy, reach, ownerCanUseInlineServices, accessTokenExpiresAt: null, signIn: null };
   };
 
-  // What a session reaches before inline services: an MCP session every MCP service its owner reaches, read live; any
-  // other session its bundles, the services it lists, and the services granted to its owner directly.
+  // What a session reaches before inline services: an MCP session every service its owner reaches that an MCP gateway
+  // can serve (MCP services, and PostgreSQL and CockroachDB services left available through MCP gateways), read live;
+  // any other session its bundles, the services it lists, and the services granted to its owner directly.
   const $findSessionServices = async (
     session: TAgentVaultSessions,
     { reach, onPrimary, serviceId }: { reach: TAgentVaultReach; onPrimary: boolean; serviceId?: string }
@@ -1257,7 +1262,7 @@ export const agentVaultProxyServiceFactory = ({
     // Only `all` has a meaning yet. Any other reach gets nothing, so a future `selected` row can't reach everything
     // before resolve learns to read its list.
     if (session.serviceScope !== AgentVaultSessionServiceScope.All) return [];
-    return agentVaultResolveDAL.findOwnerMcpServices({
+    return agentVaultResolveDAL.findOwnerServices({
       projectId: session.projectId,
       accessBundleIds: reach.accessBundleIds,
       grantedServiceIds: reach.grantedServiceIds,
@@ -1699,9 +1704,16 @@ export const agentVaultProxyServiceFactory = ({
         });
       }
     });
+    // Only for the types an MCP gateway turns into tools, whose tool description it is; nothing else reads it.
+    const descriptionByServiceId = new Map(
+      rows
+        .filter((row) => (AGENT_VAULT_MCP_GATEWAY_TOOL_SERVICE_TYPES as string[]).includes(row.type))
+        .map((row) => [row.id, row.description ?? null])
+    );
     const withHook = (service: TResolvedService): TResolvedService => ({
       ...service,
       mcp: mcpByServiceId.get(service.id) ?? null,
+      ...(descriptionByServiceId.has(service.id) ? { description: descriptionByServiceId.get(service.id) } : {}),
       hook: hooksByServiceId.get(service.id) ?? null
     });
 

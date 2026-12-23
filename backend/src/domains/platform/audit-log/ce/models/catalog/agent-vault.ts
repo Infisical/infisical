@@ -220,6 +220,8 @@ export interface AgentVaultServiceCreateEvent {
     tlsVerify?: boolean;
     // Whether the proxy checks the server's certificate against a CA stored on the service rather than the system's.
     hasTlsCa?: boolean;
+    // PostgreSQL and CockroachDB services only: whether apps signed in to the project's MCP gateways can query it.
+    availableThroughMcpGateways?: boolean;
     // Absent for a database or SSH service.
     hostPattern?: string;
     credentialType: string;
@@ -277,6 +279,9 @@ export interface AgentVaultServiceUpdateEvent {
     tlsVerify?: boolean;
     // Present only when the update changed the stored CA the proxy checks the server's certificate against.
     tlsCaChanged?: "set" | "removed" | "replaced";
+    // The setting after the update, present only when the update changed whether apps signed in to the project's MCP
+    // gateways can query the service.
+    availableThroughMcpGateways?: boolean;
     // Present only when the update set, changed or removed the service's hook. `hook` is the hook afterwards, null when
     // removed, and `previousHook` the one before, null when there was none.
     hookChanged?: "set" | "removed" | "updated";

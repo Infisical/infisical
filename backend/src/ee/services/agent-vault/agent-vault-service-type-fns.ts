@@ -129,6 +129,9 @@ export type TAgentVaultServiceTypeDefinition = {
   supportsToolRules: boolean;
   supportsTransformations: { customHeaders: boolean; substitutions: boolean };
   supportsResponseMasking: boolean;
+  // Whether apps signed in to an MCP gateway can use the service as generated tools, which an admin can turn off per
+  // service (`availableThroughMcpGateways`). MCP services are served as they are and have no such setting.
+  servesMcpGatewayTools: boolean;
   // Appended to the refusal when a request sends a field this type does not take.
   unsupportedFieldHint: string;
 };
@@ -151,6 +154,7 @@ export const AGENT_VAULT_SERVICE_TYPES: Record<AgentVaultServiceType, TAgentVaul
     supportsToolRules: false,
     supportsTransformations: { customHeaders: true, substitutions: true },
     supportsResponseMasking: true,
+    servesMcpGatewayTools: false,
     unsupportedFieldHint: "A server URL, transport and allowed tools apply only to MCP services."
   },
   [AgentVaultServiceType.Mcp]: {
@@ -164,6 +168,7 @@ export const AGENT_VAULT_SERVICE_TYPES: Record<AgentVaultServiceType, TAgentVaul
     supportsToolRules: true,
     supportsTransformations: { customHeaders: true, substitutions: false },
     supportsResponseMasking: true,
+    servesMcpGatewayTools: false,
     unsupportedFieldHint:
       "Its host comes from 'serverUrl', and method, path and substitution rules apply only to HTTP services."
   },
@@ -178,6 +183,7 @@ export const AGENT_VAULT_SERVICE_TYPES: Record<AgentVaultServiceType, TAgentVaul
     supportsToolRules: false,
     supportsTransformations: { customHeaders: false, substitutions: false },
     supportsResponseMasking: false,
+    servesMcpGatewayTools: true,
     unsupportedFieldHint:
       "Its server is set with 'host', 'port' and 'database', and request rules apply only to HTTP and MCP services."
   },
@@ -192,6 +198,7 @@ export const AGENT_VAULT_SERVICE_TYPES: Record<AgentVaultServiceType, TAgentVaul
     supportsToolRules: false,
     supportsTransformations: { customHeaders: false, substitutions: false },
     supportsResponseMasking: false,
+    servesMcpGatewayTools: false,
     unsupportedFieldHint:
       "Its server is set with 'host', 'port' and 'database', and request rules apply only to HTTP and MCP services."
   },
@@ -206,6 +213,7 @@ export const AGENT_VAULT_SERVICE_TYPES: Record<AgentVaultServiceType, TAgentVaul
     supportsToolRules: false,
     supportsTransformations: { customHeaders: false, substitutions: false },
     supportsResponseMasking: false,
+    servesMcpGatewayTools: false,
     unsupportedFieldHint:
       "Its server is set with 'host' and 'port', and request rules apply only to HTTP and MCP services."
   },
@@ -220,6 +228,7 @@ export const AGENT_VAULT_SERVICE_TYPES: Record<AgentVaultServiceType, TAgentVaul
     supportsToolRules: false,
     supportsTransformations: { customHeaders: false, substitutions: false },
     supportsResponseMasking: false,
+    servesMcpGatewayTools: false,
     unsupportedFieldHint:
       "Its server is set with 'host', 'port' and 'tls', and request rules apply only to HTTP and MCP services."
   },
@@ -234,6 +243,7 @@ export const AGENT_VAULT_SERVICE_TYPES: Record<AgentVaultServiceType, TAgentVaul
     supportsToolRules: false,
     supportsTransformations: { customHeaders: false, substitutions: false },
     supportsResponseMasking: false,
+    servesMcpGatewayTools: true,
     unsupportedFieldHint:
       "Its server is set with 'host', 'port' and 'database', and request rules apply only to HTTP and MCP services."
   },
@@ -252,6 +262,7 @@ export const AGENT_VAULT_SERVICE_TYPES: Record<AgentVaultServiceType, TAgentVaul
     supportsToolRules: false,
     supportsTransformations: { customHeaders: false, substitutions: false },
     supportsResponseMasking: false,
+    servesMcpGatewayTools: false,
     unsupportedFieldHint:
       "Its server is set with 'host', 'port', 'nativePort' and 'database', and request rules apply only to HTTP and MCP services."
   }
@@ -264,6 +275,27 @@ export const getAgentVaultServiceType = (type: string): TAgentVaultServiceTypeDe
   const definition = AGENT_VAULT_SERVICE_TYPES[type as AgentVaultServiceType];
   if (!definition) throw new BadRequestError({ message: `Unknown service type '${type}'` });
   return definition;
+};
+
+// The types an app signed in to an MCP gateway can query as tools, each only while its `availableThroughMcpGateways`
+// is on.
+export const AGENT_VAULT_MCP_GATEWAY_TOOL_SERVICE_TYPES = Object.values(AGENT_VAULT_SERVICE_TYPES)
+  .filter((definition) => definition.servesMcpGatewayTools)
+  .map((definition) => definition.type);
+
+// Refused by name rather than ignored, so a client that expects it to hide an HTTP, MCP or other service learns it
+// doesn't.
+export const assertMcpGatewayAvailabilitySupported = (
+  definition: TAgentVaultServiceTypeDefinition,
+  availableThroughMcpGateways: boolean | undefined
+) => {
+  if (availableThroughMcpGateways === undefined || definition.servesMcpGatewayTools) return;
+  const supportedLabels = Object.values(AGENT_VAULT_SERVICE_TYPES)
+    .filter((candidate) => candidate.servesMcpGatewayTools)
+    .map((candidate) => candidate.label);
+  throw new BadRequestError({
+    message: `${describeServiceType(definition)} doesn't take 'availableThroughMcpGateways'. It applies only to ${supportedLabels.join(" and ")} services, which apps signed in to the project's MCP gateways can query.`
+  });
 };
 
 const CONFIG_FIELDS = [

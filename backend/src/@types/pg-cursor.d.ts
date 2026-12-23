@@ -2,12 +2,13 @@ declare module "pg-cursor" {
   import type { Connection } from "pg";
 
   interface CursorConfig {
+    rowMode?: "array";
     types?: {
       getTypeParser: (oid: number) => (val: string | Buffer) => unknown;
     };
   }
 
-  class Cursor<TRow extends Record<string, unknown> = Record<string, unknown>> {
+  class Cursor<TRow = Record<string, unknown>> {
     // Internal result object populated after read() completes.
     // eslint-disable-next-line @typescript-eslint/naming-convention
     _result: {

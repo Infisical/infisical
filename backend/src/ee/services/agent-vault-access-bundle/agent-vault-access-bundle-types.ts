@@ -191,6 +191,8 @@ export type TAgentVaultServiceSummary = {
     > & {
       credential: TAgentVaultBasicCredentialSummary;
       variableReferences: TAgentVaultCredentialReferenceSummary[];
+      // PostgreSQL and CockroachDB services only, the types an MCP gateway serves as tools.
+      availableThroughMcpGateways?: boolean;
     })
   | (Extract<TAgentVaultServiceTypeFields, { type: AgentVaultServiceType.Ssh }> & {
       credential: TAgentVaultBasicCredentialSummary | TAgentVaultSshKeyCredentialSummary;
@@ -272,6 +274,8 @@ export type TCreateServiceDTO = TAgentVaultProjectScoped & {
   customHeaders?: TAgentVaultCustomHeaderInput[];
   substitutions?: TAgentVaultSubstitutionInput[];
   hook?: TAgentVaultServiceHookInput;
+  // Only PostgreSQL and CockroachDB services take it; the column defaults to true.
+  availableThroughMcpGateways?: boolean;
 };
 
 export type TUpdateServiceDTO = TAgentVaultProjectScoped & {
@@ -301,6 +305,7 @@ export type TUpdateServiceDTO = TAgentVaultProjectScoped & {
   substitutions?: TAgentVaultSubstitutionUpdate[];
   // null removes the hook.
   hook?: TAgentVaultServiceHookInput | null;
+  availableThroughMcpGateways?: boolean;
 };
 
 // What the service sheet would save, so the tools are listed with the credential agents will use. On edit, a value

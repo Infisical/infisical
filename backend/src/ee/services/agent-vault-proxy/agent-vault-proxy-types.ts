@@ -149,6 +149,9 @@ export type TResolvedService = {
   allowedTools: string[] | null;
   // Where an MCP service's server is and how to talk to it, for an MCP gateway. Null for other types.
   mcp?: { serverUrl: string; transport: AgentVaultMcpTransport } | null;
+  // The admin's description of a service an MCP gateway serves as generated tools (PostgreSQL and CockroachDB), for
+  // the tool's description. Absent for every other type.
+  description?: string | null;
   credential:
     | {
         type: AgentVaultCredentialType.Bearer;

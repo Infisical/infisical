@@ -137,6 +137,7 @@ import {
 } from "../agent-vault/agent-vault-response-masking-schemas";
 import {
   assertCredentialTypeSupported,
+  assertMcpGatewayAvailabilitySupported,
   assertServiceFieldsSupported,
   buildServiceConfig,
   dropReadBackServiceFields,
@@ -503,7 +504,15 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
         return { ...base, ...typeFields, variableReferences: references.filter(isCredentialReference), credential };
       default:
         if (!isCredentialOfType(credential, [AgentVaultCredentialType.Basic])) throw unsupportedCredential();
-        return { ...base, ...typeFields, variableReferences: references.filter(isCredentialReference), credential };
+        return {
+          ...base,
+          ...typeFields,
+          variableReferences: references.filter(isCredentialReference),
+          credential,
+          ...(getAgentVaultServiceType(typeFields.type).servesMcpGatewayTools
+            ? { availableThroughMcpGateways: service.availableThroughMcpGateways }
+            : {})
+        };
     }
   };
 
@@ -1456,6 +1465,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     customHeaders,
     substitutions,
     hook,
+    availableThroughMcpGateways,
     ...rest
   }: TCreateServiceDTO) => {
     const permission = await requireServiceWrite(rest);
@@ -1487,6 +1497,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       database,
       tls
     });
+    assertMcpGatewayAvailabilitySupported(serviceType, availableThroughMcpGateways);
     assertCredentialTypeSupported(serviceType, credential.type);
     const serviceConfig = buildServiceConfig(serviceType, {
       serverUrl,
@@ -1631,6 +1642,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
             credentialConfig,
             encryptedCredential,
             memberProvidedFields,
+            ...(availableThroughMcpGateways === undefined ? {} : { availableThroughMcpGateways }),
             ...serviceHook?.columns
           },
           tx
@@ -1743,6 +1755,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     responseMasking: sentResponseMasking,
     substitutions: sentSubstitutions,
     hook,
+    availableThroughMcpGateways,
     ...rest
   }: TUpdateServiceDTO) => {
     const permission = await requireServiceWrite(rest);
@@ -1781,7 +1794,11 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     );
     // The schema's check sees the read-back fields too, so a request holding only those reaches here with nothing to
     // change.
-    if ([name, description, credential, hook, ...Object.values(sentFields)].every((value) => value === undefined)) {
+    if (
+      [name, description, credential, hook, availableThroughMcpGateways, ...Object.values(sentFields)].every(
+        (value) => value === undefined
+      )
+    ) {
       throw new BadRequestError({ message: "Provide at least one field besides 'type' to update" });
     }
     if (hook) {
@@ -1828,6 +1845,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       database,
       tls
     });
+    assertMcpGatewayAvailabilitySupported(serviceType, availableThroughMcpGateways);
     if (credential) assertCredentialTypeSupported(serviceType, credential.type);
 
     // The fields of the type's config this request sent. Ones left out keep their stored value, so the config
@@ -2366,6 +2384,10 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
         const tlsCaChanged = reconciled.serviceConfig
           ? describeNativeTlsCaChange(locked.config, reconciled.serviceConfig)
           : undefined;
+        // The service sheet sends every field on every save, so only a change is worth recording.
+        const mcpGatewayAvailabilityChanged =
+          availableThroughMcpGateways !== undefined &&
+          availableThroughMcpGateways !== locked.availableThroughMcpGateways;
 
         // Only when the pattern actually changes, against the siblings read under the lock.
         if (reconciled.hostPattern && reconciled.hostPattern !== locked.hostPattern) {
@@ -2402,6 +2424,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
           allowedPathPrefixes !== undefined ||
           allowedTools !== undefined ||
           responseMasking !== undefined ||
+          mcpGatewayAvailabilityChanged ||
           Object.keys(reconciled.credentialUpdate).length > 0 ||
           serviceHook !== undefined;
 
@@ -2418,6 +2441,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
                 ...(allowedPathPrefixes === undefined ? {} : { allowedPathPrefixes }),
                 ...(allowedTools === undefined ? {} : { allowedTools }),
                 ...(responseMasking === undefined ? {} : { responseMasking }),
+                ...(mcpGatewayAvailabilityChanged ? { availableThroughMcpGateways } : {}),
                 ...reconciled.credentialUpdate,
                 ...serviceHook?.columns
               },
@@ -2567,6 +2591,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
           variableReferences,
           personalValuesCleared,
           tlsCaChanged,
+          mcpGatewayAvailabilityChanged,
           hookChange
         };
       });
@@ -2624,6 +2649,8 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
         tlsEnabled: tls?.enabled,
         tlsVerify: tls?.verify,
         tlsCaChanged: result.tlsCaChanged,
+        // Set only when the update changed it.
+        availableThroughMcpGateways: result.mcpGatewayAvailabilityChanged ? availableThroughMcpGateways : undefined,
         allowedMethods,
         allowedPathPrefixes,
         allowedTools,

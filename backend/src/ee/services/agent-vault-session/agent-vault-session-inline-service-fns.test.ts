@@ -38,6 +38,7 @@ const storedRow = (
   projectId: "project-1",
   sessionId: "session-1",
   position: 0,
+  availableThroughMcpGateways: true,
   name: null,
   description: null,
   type: AgentVaultServiceType.Http,

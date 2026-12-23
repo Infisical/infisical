@@ -44,6 +44,15 @@ export type TMcpHookRequest = {
   };
 };
 
+/**
+ * A database connection the managed gateway is about to open for one query, asked about before it connects. The CLI
+ * asks once per connection with the same `connection` object (hook.go `hookPayloadConnection`).
+ */
+export type TMcpHookConnectionRequest = Omit<TMcpHookRequest, "upstream"> & {
+  service: TMcpHookRequest["service"] & { type: string };
+  connection: { host: string; port: number; database: string | null };
+};
+
 export type TMcpHookCall = { id?: string | number | null; method: string; tool?: string };
 
 export type TMcpHookPayloadMcp = { calls: TMcpHookCall[]; parsed: boolean };
@@ -230,6 +239,40 @@ const sortedRecord = (record: Record<string, string>) =>
       .map((key) => [key, record[key]])
   );
 
+// What every payload starts with, field for field and in the CLI's order: who is asking, about which service.
+const payloadHead = (
+  hook: Pick<TResolvedServiceHook, "id" | "name">,
+  { proxyId, session, service }: Pick<TMcpHookRequest, "proxyId" | "session" | "service">,
+  serviceType: string
+) => ({
+  version: MCP_HOOK_PAYLOAD_VERSION,
+  deliveryId: "",
+  proxy: { id: proxyId, version: MANAGED_MCP_HOOK_PROXY_VERSION },
+  hook: { id: hook.id, name: hook.name },
+  session: {
+    id: session.id,
+    label: session.label,
+    actor: { type: session.actor.type, id: session.actor.id, name: session.actor.name, email: session.actor.email },
+    onBehalfOf: session.onBehalfOf
+      ? { id: session.onBehalfOf.id, name: session.onBehalfOf.name, email: session.onBehalfOf.email }
+      : null,
+    metadata: sortedRecord(session.metadata ?? {}),
+    source: session.source,
+    client: session.client
+      ? { id: session.client.id, name: session.client.name, host: session.client.host, key: session.client.key }
+      : null
+  },
+  service: {
+    id: service.id,
+    name: service.name,
+    type: serviceType,
+    accessBundle:
+      service.accessBundleId || service.accessBundleName
+        ? { id: service.accessBundleId ?? "", name: service.accessBundleName ?? "" }
+        : null
+  }
+});
+
 export type TMcpHookPayloadParts = {
   payload: Record<string, unknown>;
   mcp: TMcpHookPayloadMcp;
@@ -243,7 +286,7 @@ export const buildMcpHookPayload = (
   hook: Pick<TResolvedServiceHook, "id" | "name" | "tools">,
   request: TMcpHookRequest
 ): TMcpHookPayloadParts | null => {
-  const { upstream, session, service } = request;
+  const { upstream } = request;
   const whole = upstream.body ?? Buffer.alloc(0);
   const truncated = whole.length > MCP_HOOK_MAX_BODY_PREFIX;
   const prefix = truncated ? whole.subarray(0, MCP_HOOK_MAX_BODY_PREFIX) : whole;
@@ -257,32 +300,7 @@ export const buildMcpHookPayload = (
   const scheme = target.protocol.replace(/:$/, "");
 
   const payload = {
-    version: MCP_HOOK_PAYLOAD_VERSION,
-    deliveryId: "",
-    proxy: { id: request.proxyId, version: MANAGED_MCP_HOOK_PROXY_VERSION },
-    hook: { id: hook.id, name: hook.name },
-    session: {
-      id: session.id,
-      label: session.label,
-      actor: { type: session.actor.type, id: session.actor.id, name: session.actor.name, email: session.actor.email },
-      onBehalfOf: session.onBehalfOf
-        ? { id: session.onBehalfOf.id, name: session.onBehalfOf.name, email: session.onBehalfOf.email }
-        : null,
-      metadata: sortedRecord(session.metadata ?? {}),
-      source: session.source,
-      client: session.client
-        ? { id: session.client.id, name: session.client.name, host: session.client.host, key: session.client.key }
-        : null
-    },
-    service: {
-      id: service.id,
-      name: service.name,
-      type: "mcp",
-      accessBundle:
-        service.accessBundleId || service.accessBundleName
-          ? { id: service.accessBundleId ?? "", name: service.accessBundleName ?? "" }
-          : null
-    },
+    ...payloadHead(hook, request, "mcp"),
     request: {
       method: upstream.method,
       scheme,
@@ -306,6 +324,24 @@ export const buildMcpHookPayload = (
   };
   return { payload, mcp };
 };
+
+/**
+ * The payload the CLI sends before it opens a database connection (askNativeHook): no request and no MCP calls, only
+ * where the connection goes. Every connection is asked about, whatever the hook's narrowing, as in the CLI.
+ */
+export const buildConnectionHookPayload = (
+  hook: Pick<TResolvedServiceHook, "id" | "name">,
+  request: TMcpHookConnectionRequest
+): Record<string, unknown> => ({
+  ...payloadHead(hook, request, request.service.type),
+  request: null,
+  mcp: null,
+  connection: {
+    host: request.connection.host,
+    port: String(request.connection.port),
+    database: request.connection.database ?? ""
+  }
+});
 
 // Go's encoder, which the CLI signs with, writes U+2028 and U+2029 escaped; JSON.stringify doesn't.
 export const encodeMcpHookPayload = (payload: Record<string, unknown>) =>

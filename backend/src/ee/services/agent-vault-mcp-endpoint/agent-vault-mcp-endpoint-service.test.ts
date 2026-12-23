@@ -95,7 +95,7 @@ const setup = ({
       createWithId,
       transaction: async (work: (t: unknown) => Promise<unknown>) => work(tx)
     } as never,
-    agentVaultResolveDAL: { findOwnerMcpServices: async () => services } as never,
+    agentVaultResolveDAL: { findOwnerServices: async () => services } as never,
     agentVaultPersonalValueDAL: { findForResolve: async () => [] } as never,
     agentVaultAllowedAppConfigDAL: { findByProjectId } as never,
     accessBundlePermissionService: { getAccessBundlePermission } as never,
@@ -170,6 +170,50 @@ describe("authorization request", () => {
         }
       ]
     });
+  });
+
+  test("lists a database with its host and database rather than a server URL", async () => {
+    const { service: endpoint } = setup({
+      services: [
+        {
+          id: "orders",
+          name: "orders",
+          type: "postgres",
+          hostPattern: null,
+          memberProvidedFields: null,
+          credentialType: "basic",
+          config: { host: "db.internal", port: 5432, database: "app", tls: { enabled: true, verify: true } }
+        },
+        {
+          id: "docs",
+          name: "docs",
+          type: "mcp",
+          hostPattern: "mcp.vendor.com",
+          memberProvidedFields: null,
+          credentialType: "bearer",
+          config: { serverUrl: "https://mcp.vendor.com/mcp", transport: "streamable-http" }
+        }
+      ]
+    });
+    const result = await endpoint.getAuthorizationRequest(request());
+    expect(result).toMatchObject({ refusal: null });
+    expect("services" in result ? result.services : undefined).toEqual([
+      expect.objectContaining({
+        id: "orders",
+        type: "postgres",
+        serverUrl: null,
+        host: "db.internal",
+        database: "app",
+        mcpAvailability: "available"
+      }),
+      expect.objectContaining({
+        id: "docs",
+        type: "mcp",
+        serverUrl: "https://mcp.vendor.com/mcp",
+        host: null,
+        database: null
+      })
+    ]);
   });
 
   test("looks the URL up only in the user's orgs", async () => {

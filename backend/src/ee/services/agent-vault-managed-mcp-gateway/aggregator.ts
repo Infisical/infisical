@@ -2,6 +2,7 @@ import { logger } from "@app/lib/logger";
 
 import { TResolvedService } from "../agent-vault-proxy/agent-vault-proxy-types";
 import { AgentVaultMcpTransport, AgentVaultServiceType } from "../agent-vault/agent-vault-enums";
+import { AGENT_VAULT_MCP_GATEWAY_TOOL_SERVICE_TYPES } from "../agent-vault/agent-vault-service-type-fns";
 import {
   countsAsBrokered,
   DECISION,
@@ -14,6 +15,7 @@ import {
   TMcpCallContext,
   TMcpExchange
 } from "./exchange";
+import { callPostgresTool, describePostgresTool, POSTGRES_QUERY_TOOL, TPostgresCallDeps } from "./executors/postgres";
 import { mcpHookRefusalReply } from "./hooks";
 import {
   eachArrayElement,
@@ -56,7 +58,13 @@ export type TAggregatorDeps = {
   callSlots: TMcpCallSlots;
   rateWindows: TMcpRateWindows;
   usage: { recordToolCall: (orgId: string) => void };
+  dbLimits?: TPostgresCallDeps["dbLimits"];
 };
+
+// A PostgreSQL or CockroachDB service, which the gateway serves as one query tool it runs itself rather than as an
+// MCP server's tools.
+const isDatabaseService = (svc: TResolvedService) =>
+  (AGENT_VAULT_MCP_GATEWAY_TOOL_SERVICE_TYPES as string[]).includes(svc.type);
 
 const byName = (a: { name: string }, b: { name: string }) => {
   if (a.name === b.name) return 0;
@@ -72,10 +80,10 @@ export const endpointServices = (services: TResolvedService[]) => {
   const seenIds = new Set<string>();
   const seenNames = new Set<string>();
   services.forEach((svc) => {
-    if (svc.type !== AgentVaultServiceType.Mcp || seenIds.has(svc.id)) return;
+    if ((svc.type !== AgentVaultServiceType.Mcp && !isDatabaseService(svc)) || seenIds.has(svc.id)) return;
     seenIds.add(svc.id);
     if (!usableServiceName(svc.name) || seenNames.has(svc.name)) return;
-    if (svc.mcp?.transport !== AgentVaultMcpTransport.StreamableHttp) return;
+    if (isDatabaseService(svc) ? !svc.native : svc.mcp?.transport !== AgentVaultMcpTransport.StreamableHttp) return;
     seenNames.add(svc.name);
     usable.push(svc);
   });
@@ -312,6 +320,21 @@ const listAll = async (deps: TAggregatorDeps, req: TMcpRequest, services: TResol
 export const recordInbound = (req: TMcpRequest, svc: TResolvedService | null, name: string, decision: string) => {
   const { call } = req;
   if (!call) return;
+  if (svc && isDatabaseService(svc) && svc.native) {
+    recordSessionLogRow(call, {
+      ts: new Date().toISOString(),
+      method: svc.type.toUpperCase(),
+      host: svc.native.host,
+      port: String(svc.native.port),
+      path: "",
+      status: 0,
+      decision,
+      service: svc.name,
+      accessBundle: svc.accessBundleName,
+      serviceType: svc.type
+    });
+    return;
+  }
   let url = new URL(req.resource);
   let tool = name;
   if (svc?.mcp) {
@@ -377,7 +400,21 @@ export const serveToolsList = async (
   }
   try {
     const { usable } = endpointServices(call.auth.resolved.services);
-    const listings = await listAll(deps, req, usable);
+    const mcpListings = await listAll(
+      deps,
+      req,
+      usable.filter((svc) => !isDatabaseService(svc))
+    );
+    // A database's tool comes from the service alone, in the services' order with the servers' tools. One the member
+    // can't use yet is left out like an MCP service's.
+    const listingById = new Map(mcpListings.map((listing) => [listing.svc.id, listing]));
+    const listings = usable.map((svc): TServiceListing => {
+      if (!isDatabaseService(svc)) return listingById.get(svc.id)!;
+      if (credentialPending(svc)) {
+        return { svc, outcome: memberNotConnected(svc) ? "login-missing" : "admin-broken", tools: [], toolBytes: 0 };
+      }
+      return { svc, outcome: "ok", tools: [describePostgresTool(svc)], toolBytes: 0 };
+    });
     const tools: string[] = [];
     let degraded = false;
     let skippedBusy = false;
@@ -688,8 +725,8 @@ export const serveToolsCall = async (
     return;
   }
   // A service the member can't use yet is answered like one that doesn't exist: the app only ever learns of services
-  // the member can use, never which others the org has, from names it guesses.
-  if (!svc || credentialPending(svc)) {
+  // the member can use, never which others the org has, from names it guesses. A database has one tool.
+  if (!svc || credentialPending(svc) || (isDatabaseService(svc) && tool !== POSTGRES_QUERY_TOOL)) {
     req.log.decision = DECISION.blocked;
     recordInbound(req, svc, name, DECISION.blocked);
     res.error(200, req.msg.id, JSONRPC_INVALID_PARAMS, MCP_TEXT.unknownTool(truncateName(name)));
@@ -698,7 +735,7 @@ export const serveToolsCall = async (
   req.log.service = svc.name;
 
   // The listing already hides the tool, but the app may still offer it from a list it read before the restriction.
-  if (svc.allowedTools && !svc.allowedTools.includes(tool)) {
+  if (!isDatabaseService(svc) && svc.allowedTools && !svc.allowedTools.includes(tool)) {
     toolRefusal(MCP_TEXT.unlistedTool(truncateName(tool), svc.name));
     return;
   }
@@ -723,7 +760,8 @@ export const serveToolsCall = async (
     return;
   }
   try {
-    await callTool(deps, req, res, svc, tool, rawArguments, metadataUrl);
+    if (isDatabaseService(svc)) await callPostgresTool(deps, req, res, svc, rawArguments);
+    else await callTool(deps, req, res, svc, tool, rawArguments, metadataUrl);
   } finally {
     void res.whenSent().then(() => slots.release());
   }

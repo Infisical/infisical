@@ -3,7 +3,7 @@ title: "CockroachDB"
 description: "Let an AI agent query a CockroachDB database without holding its password."
 ---
 
-A CockroachDB service lets an agent reach a CockroachDB database during a [session](/documentation/platform/agent-vault/sessions), with PostgreSQL clients such as `psql`. The agent never holds the password: the [proxy](/documentation/platform/agent-vault/proxies) logs in to the database with the service's account. The agent reaches the service through [`infisical agent-vault connect`](/cli/reference#agent-vault-connect).
+A CockroachDB service lets an agent reach a CockroachDB database during a [session](/documentation/platform/agent-vault/sessions), with PostgreSQL clients such as `psql`. The agent never holds the password: the [proxy](/documentation/platform/agent-vault/proxies) logs in to the database with the service's account. The agent reaches the service through [`infisical agent-vault connect`](/cli/reference#agent-vault-connect). Members' apps, such as Claude and ChatGPT, can [query the database](#use-the-database-from-apps) through an [MCP gateway](/documentation/platform/agent-vault/mcp-gateways) as well.
 
 ## Prerequisites
 
@@ -44,6 +44,7 @@ Next, [connect your agent](/documentation/platform/agent-vault/databases-and-ssh
 - **Port:** The server's port (defaults to `26257`)
 - **Database:** The database the agent starts in (not a variable)
 - **TLS:** The [TLS settings](#tls-to-the-database) for the proxy's connection to the database
+- **Available through MCP gateways:** Whether apps can [query the database](#use-the-database-from-apps) through an MCP gateway (on by default)
 
 The agent can switch to any other database the account can use, such as with `USE`. Limit the account's grants to the databases the agent needs.
 
@@ -55,11 +56,69 @@ TLS applies only to the connection between the proxy and the database. The conne
 - **Verify Certificate** (on by default): The proxy checks the database's certificate against the system's trusted certificate authorities, or against the CA certificate you add
 - **CA Certificate (optional):** The PEM certificate of the authority that signed the database's certificate, if the database uses a private certificate, such as the `ca.crt` of a self-hosted cluster
 
-If you turn **Use TLS** off, a CockroachDB service still uses TLS when the database offers it, without checking the certificate.
+If you turn **Use TLS** off, a CockroachDB service still uses TLS when the database offers it, without checking the certificate. Queries that apps send through the [managed MCP gateway](#connections-from-the-managed-mcp-gateway) don't use TLS while **Use TLS** is off.
 
 ## Credentials
 
 Enter the account's **Username** and **Password**. To give each member their own account, make the username, the password, or both [member provided](/documentation/platform/agent-vault/http-apis#member-provided-values).
+
+## Use the database from apps
+
+Apps that members connect through an [MCP gateway](/documentation/platform/agent-vault/mcp-gateways) get a tool for the service, such as `ledger__query`, that runs one SQL statement on the database. Each member's app gets the tool only if the member can use the service.
+
+The app's queries use the service's settings:
+
+- **Account:** The app's queries run as the service's account (to keep apps from changing data, give the service a SQL user with only `SELECT` grants)
+- **Description:** The app reads the service's **Description** to pick the right database (describe what the database holds)
+- **Hook:** The MCP gateway asks the service's [hook](/documentation/platform/agent-vault/hooks) before each query
+
+Each query is a row in the app session's [logs](/documentation/platform/agent-vault/session-logs#database-and-ssh-connections), with the statement and a summary of its result.
+
+### Turn off access from apps
+
+**Available through MCP gateways** is on by default. If you turn it off, apps can't query the database, and agents that you run can still reach it. The change applies within a minute, or within one [poll interval](/documentation/platform/agent-vault/mcp-gateways#settings) on your own MCP gateway.
+
+<Tabs>
+  <Tab title="In Infisical">
+    <Steps>
+      <Step>
+        Go to **All resources** > **Services**, select the service, then select **Edit service**.
+      </Step>
+      <Step>
+        On the **Details** step, turn off **Available through MCP gateways**.
+      </Step>
+      <Step>
+        Finish the remaining steps, then select **Save**.
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab title="Through the API">
+    Call the [Update service](/api-reference/endpoints/agent-vault-services/update) endpoint with `availableThroughMcpGateways` set to `false`:
+
+    ```bash inline
+    curl -X PATCH https://app.infisical.com/api/v1/agent-vault/services/<service-id> \
+      -H "Authorization: Bearer <access-token>" \
+      -H "Content-Type: application/json" \
+      -d '{"type": "cockroachdb", "availableThroughMcpGateways": false}'
+    ```
+  </Tab>
+</Tabs>
+
+### Connections from the managed MCP gateway
+
+The [managed MCP gateway](/documentation/platform/agent-vault/mcp-gateways#managed-mcp-gateway) connects to the database from Infisical's network:
+
+- On Infisical Cloud, it reaches only databases on the internet, and it connects from [Infisical's IP addresses](/documentation/setup/networking)
+- If you self-host Infisical, it reaches databases on private addresses only if [`ALLOW_INTERNAL_IP_CONNECTIONS`](/self-hosting/configuration/envars#param-allow-internal-ip-connections) is `true`
+
+For a database that the managed MCP gateway can't reach, [run your own MCP gateway](/documentation/platform/agent-vault/mcp-gateways#run-your-own-mcp-gateway) on a network that reaches the database.
+
+### Limits for apps
+
+- **One statement per query:** Each query runs on its own connection, so a transaction, a `SET`, or a `USE` doesn't carry over to the next query
+- **Time:** A query stops after 35 seconds, and the statement may still have been applied
+- **Result size:** The app gets at most 1,000 rows and 100 KiB (values longer than 4 KiB are shortened, and the result says it was cut)
+- **No `COPY`:** The MCP gateway refuses `COPY` statements
 
 ## Limitations
 
@@ -78,5 +137,11 @@ Enter the account's **Username** and **Password**. To give each member their own
     The session's log shows the failed connection as an **Error** row with the reason, and so does the proxy's own log.
 
     If `connect` printed a message about the service's hook, the hook server refused the connection or didn't give a usable answer. See the [hook troubleshooting](/documentation/platform/agent-vault/hooks#troubleshooting).
+  </Accordion>
+  <Accordion title="An app can't connect to the database">
+    The app reports one of these messages:
+
+    - **"The ledger database's host is a private or internal address, which the MCP gateway Infisical hosts can't reach.":** [run your own MCP gateway](/documentation/platform/agent-vault/mcp-gateways#run-your-own-mcp-gateway) on a network that reaches the database, and connect the app through it
+    - **"Couldn't connect to the ledger database. Try again in a moment.":** check that the MCP gateway can reach the service's **Host** and **Port**, and that the TLS settings match the database (on Infisical Cloud, the managed MCP gateway connects from [Infisical's IP addresses](/documentation/setup/networking))
   </Accordion>
 </AccordionGroup>

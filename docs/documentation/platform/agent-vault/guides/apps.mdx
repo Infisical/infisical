@@ -1,19 +1,19 @@
 ---
 title: "Claude, ChatGPT and other apps"
-description: "Use your Agent Vault MCP services from Claude, ChatGPT, VS Code, and Codex without giving the apps their credentials."
+description: "Use your Agent Vault MCP services and databases from Claude, ChatGPT, VS Code, and Codex without giving the apps their credentials."
 icon: "/images/agent-vault-agents/stack-apps.svg"
 ---
 
-Apps that you don't run yourself, such as Claude, ChatGPT, or VS Code, can't send their traffic through an Agent Vault [proxy](/documentation/platform/agent-vault/proxies). Instead, they connect to an [MCP gateway](/documentation/platform/agent-vault/mcp-gateways): one MCP server URL that you add to the app. You sign in to Infisical from the app, and the app can then call the tools of every [MCP service](/documentation/platform/agent-vault/mcp-servers) you have in the project. The MCP gateway attaches each service's credential, so the app never holds it.
+Apps that you don't run yourself, such as Claude, ChatGPT, or VS Code, can't send their traffic through an Agent Vault [proxy](/documentation/platform/agent-vault/proxies). Instead, they connect to an [MCP gateway](/documentation/platform/agent-vault/mcp-gateways): one MCP server URL that you add to the app. You sign in to Infisical from the app, and the app can then call the tools of every [MCP service](/documentation/platform/agent-vault/mcp-servers) you have in the project and [query your PostgreSQL and CockroachDB databases](/documentation/platform/agent-vault/mcp-gateways#databases). The MCP gateway attaches each service's credential, so the app never holds it.
 
-Every Agent Vault project has a [managed MCP gateway](/documentation/platform/agent-vault/mcp-gateways#managed-mcp-gateway) that Infisical runs, so each member can [connect their app](#connect-your-app) right away. If your MCP servers are on a private network, or tool calls shouldn't pass through Infisical, an admin of the project can [run your own MCP gateway](#run-your-own-mcp-gateway) instead.
+Every Agent Vault project has a [managed MCP gateway](/documentation/platform/agent-vault/mcp-gateways#managed-mcp-gateway) that Infisical runs, so each member can [connect their app](#connect-your-app) right away. If your MCP servers or databases are on a private network, or tool calls shouldn't pass through Infisical, an admin of the project can [run your own MCP gateway](#run-your-own-mcp-gateway) instead.
 
 ## Connect your app
 
 ### Prerequisites
 
 - A user account that's a member of the Agent Vault project (machine identities can't connect apps)
-- An [access bundle](/documentation/platform/agent-vault/access-bundles) granted to you that has at least one [MCP service](/documentation/platform/agent-vault/mcp-servers) (admins don't need an access bundle, since they get every MCP service in the project)
+- An [access bundle](/documentation/platform/agent-vault/access-bundles) granted to you that has at least one [MCP service](/documentation/platform/agent-vault/mcp-servers), [PostgreSQL service](/documentation/platform/agent-vault/postgresql), or [CockroachDB service](/documentation/platform/agent-vault/cockroachdb) (admins don't need an access bundle, since they get every one of these services in the project)
 
 ### Step 1: Copy the MCP URL
 
@@ -127,10 +127,10 @@ Cursor isn't supported yet, but you can run [Cursor Cloud Agents on Kubernetes](
   </Step>
 </Steps>
 
-Ask the app to use one of the services, such as listing your Linear issues. Each tool's name starts with the service's name, such as `linear__list_issues`.
+Ask the app to use one of the services, such as listing your Linear issues. Each tool's name starts with the service's name, such as `linear__list_issues`. A database has one tool, such as `orders-db__query`, that runs a SQL statement.
 
 <Check>
-  The app can use every MCP service you have in the project, including services you get access to later. The connection appears under **My resources** > **Connected apps** in the new UI, or as an [app session](/documentation/platform/agent-vault/mcp-gateways#app-sessions) on the **Sessions** page in the classic UI. You can disconnect the app from either page.
+  The app can use every MCP service and database you have in the project that [apps can use](/documentation/platform/agent-vault/mcp-gateways#services-apps-can-use), including services you get access to later. The connection appears under **My resources** > **Connected apps** in the new UI, or as an [app session](/documentation/platform/agent-vault/mcp-gateways#app-sessions) on the **Sessions** page in the classic UI. You can disconnect the app from either page.
 </Check>
 
 ## Run your own MCP gateway
@@ -240,7 +240,7 @@ The response names the MCP URL and your Infisical instance:
     - **"Project Acme doesn't allow apps Infisical doesn't recognize":** ask a project admin to allow apps that Infisical doesn't recognize
   </Accordion>
   <Accordion title="A service is missing from the app">
-    - **The service has a Not Available to Apps badge:** the service uses the older HTTP+SSE transport, which [MCP gateways don't support](/documentation/platform/agent-vault/mcp-gateways#services-you-cant-use)
+    - **The service has a Not available to apps badge:** the service uses the older HTTP+SSE transport, which [MCP gateways don't support](/documentation/platform/agent-vault/mcp-gateways#services-you-cant-use), or it's a database that an admin turned off for apps (hover over the badge to see the reason)
     - **The service's MCP server needs a [protocol session](/documentation/platform/agent-vault/mcp-gateways#services-you-cant-use):** ask an admin of the project to [run your own MCP gateway](#run-your-own-mcp-gateway), and connect the app through it
     - **The service's tools are missing, or the app shows only a `connect` tool for it, such as `linear__connect`:** set up your [personal values](/documentation/platform/agent-vault/access-bundles#set-up-your-personal-values) for the service on the **Services** page, then reconnect the app
   </Accordion>

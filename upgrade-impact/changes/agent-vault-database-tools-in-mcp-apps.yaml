@@ -1,0 +1,5 @@
+category: known-issue
+impactLevel: medium
+title: Agent Vault apps can query PostgreSQL and CockroachDB services
+description: Apps already signed in to an Agent Vault project's MCP gateway get a query tool, which can read and change data, for every PostgreSQL and CockroachDB service their members can use.
+action: After upgrading, turn off "Available through MCP gateways" on the services that apps shouldn't query, or give those services read-only database users.

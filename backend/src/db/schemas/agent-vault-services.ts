@@ -36,7 +36,8 @@ export const AgentVaultServicesSchema = z.object({
   hookMethods: z.string().array().nullable().optional(),
   hookPaths: z.string().array().nullable().optional(),
   hookTools: z.string().array().nullable().optional(),
-  responseMasking: z.unknown().nullable().optional()
+  responseMasking: z.unknown().nullable().optional(),
+  availableThroughMcpGateways: z.boolean().default(true)
 });
 
 export type TAgentVaultServices = z.infer<typeof AgentVaultServicesSchema>;

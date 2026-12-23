@@ -35,6 +35,7 @@ import {
   AgentVaultSessionSource
 } from "../agent-vault/agent-vault-enums";
 import { toMcpAppView } from "../agent-vault/agent-vault-known-mcp-apps";
+import { toResolvedNativeTarget } from "../agent-vault/agent-vault-native-config-schemas";
 import type { TAgentVaultServiceReach } from "../agent-vault/agent-vault-permission";
 import { getServiceServerUrl, getServiceTransport } from "../agent-vault/agent-vault-service-type-fns";
 import {
@@ -99,7 +100,7 @@ type TAgentVaultMcpEndpointServiceFactoryDep = {
     | "findMemberRootOrgs"
   >;
   agentVaultSessionDAL: Pick<TAgentVaultSessionDALFactory, "createWithId" | "transaction">;
-  agentVaultResolveDAL: Pick<TAgentVaultResolveDALFactory, "findOwnerMcpServices">;
+  agentVaultResolveDAL: Pick<TAgentVaultResolveDALFactory, "findOwnerServices">;
   agentVaultPersonalValueDAL: Pick<TAgentVaultPersonalValueDALFactory, "findForResolve">;
   agentVaultAllowedAppConfigDAL: Pick<TAgentVaultAllowedAppConfigDALFactory, "findByProjectId">;
   accessBundlePermissionService: Pick<TAccessBundlePermissionService, "getAccessBundlePermission">;
@@ -176,9 +177,10 @@ export const agentVaultMcpEndpointServiceFactory = ({
     }
   };
 
-  // What the app will be able to use: the MCP services the user reaches, the same set resolve reads.
+  // What the app will be able to use: the services the user reaches that an MCP gateway serves, the same set resolve
+  // reads. A database names its host and database where an MCP service names its server URL.
   const $listServices = async (userId: string, projectId: string, reach: TAgentVaultServiceReach) => {
-    const rows = await agentVaultResolveDAL.findOwnerMcpServices({ projectId, ...reach });
+    const rows = await agentVaultResolveDAL.findOwnerServices({ projectId, ...reach });
     const personalValueRows = await agentVaultPersonalValueDAL.findForResolve({
       serviceIds: rows.filter((row) => row.memberProvidedFields?.length).map((row) => row.id),
       owner: { userId }
@@ -190,6 +192,7 @@ export const agentVaultMcpEndpointServiceFactory = ({
         getServiceTransport(row.config) === AgentVaultMcpTransport.Sse
           ? AgentVaultMcpAvailability.UnsupportedTransport
           : AgentVaultMcpAvailability.Available;
+      const native = toResolvedNativeTarget(row.type, row.config);
       return {
         id: row.id,
         name: row.name,
@@ -197,6 +200,8 @@ export const agentVaultMcpEndpointServiceFactory = ({
         hostPattern: row.hostPattern,
         credentialType: row.credentialType as AgentVaultCredentialType,
         serverUrl: getServiceServerUrl(row.config),
+        host: native?.host ?? null,
+        database: native?.database ?? null,
         needsPersonalSetup: memberFields.length > 0,
         personalValuesSet: memberFields.every((field) => setFields.get(row.id)?.has(field)),
         mcpAvailability

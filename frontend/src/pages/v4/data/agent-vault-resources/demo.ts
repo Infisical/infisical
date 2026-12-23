@@ -399,6 +399,7 @@ const seedServices: TAgentVaultService[] = [
     port: 5432,
     database: "orders",
     tls: { enabled: true, verify: true, ca: null },
+    availableThroughMcpGateways: true,
     credential: {
       type: AgentVaultCredentialType.Basic,
       memberProvidedFields: []

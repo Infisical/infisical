@@ -60,6 +60,7 @@ const sshService = ({ hasCertificate, secret }: { hasCertificate: boolean; secre
   allowedMethods: null,
   allowedPathPrefixes: null,
   allowedTools: null,
+  availableThroughMcpGateways: true,
   createdAt: new Date("2026-01-01T00:00:00Z"),
   updatedAt: new Date("2026-01-01T00:00:00Z")
 });
@@ -373,6 +374,123 @@ describe("updateService, what the audit is told changed", () => {
     const result = await updateSsh(service, { port: 2222, customHeaders: [] });
 
     expect(result.update.customHeaders).toBeUndefined();
+  });
+});
+
+describe("a database's availability through MCP gateways", () => {
+  const postgresService = (availableThroughMcpGateways: boolean): TAgentVaultServices => ({
+    ...sshService({ hasCertificate: false, secret: "key" }),
+    name: "orders",
+    type: AgentVaultServiceType.Postgres,
+    config: { host: "db.internal", port: 5432, database: "app", tls: { enabled: true, verify: true } },
+    credentialType: AgentVaultCredentialType.Basic,
+    credentialConfig: { type: AgentVaultCredentialType.Basic },
+    availableThroughMcpGateways
+  });
+  const updatePostgres = (service: ReturnType<typeof buildService>["service"], fields: Partial<TUpdateServiceInput>) =>
+    service.updateService({
+      projectId: PROJECT_ID,
+      ctx,
+      serviceId: SERVICE_ID,
+      type: AgentVaultServiceType.Postgres,
+      ...fields
+    });
+
+  test("an update that turns it off writes it and reports the change", async () => {
+    const stored = postgresService(true);
+    const { service, agentVaultServiceDAL } = buildService({ firstRead: stored, locked: stored });
+
+    const result = await updatePostgres(service, { availableThroughMcpGateways: false });
+
+    expect(writtenColumns(agentVaultServiceDAL)).toMatchObject({ availableThroughMcpGateways: false });
+    expect(result.update.availableThroughMcpGateways).toBe(false);
+    expect(result.service).toMatchObject({ availableThroughMcpGateways: false });
+  });
+
+  test("an update that sends the stored value, as the service sheet does on every save, reports no change", async () => {
+    const stored = postgresService(false);
+    const { service, agentVaultServiceDAL } = buildService({ firstRead: stored, locked: stored });
+
+    const result = await updatePostgres(service, { port: 6432, availableThroughMcpGateways: false });
+
+    expect(writtenColumns(agentVaultServiceDAL)).not.toHaveProperty("availableThroughMcpGateways");
+    expect(result.update.availableThroughMcpGateways).toBeUndefined();
+    expect(result.service).toMatchObject({ availableThroughMcpGateways: false });
+  });
+
+  test("compares against the row locked in the transaction, not the first read", async () => {
+    const { service, agentVaultServiceDAL } = buildService({
+      firstRead: postgresService(true),
+      locked: postgresService(false)
+    });
+
+    const result = await updatePostgres(service, { availableThroughMcpGateways: false });
+
+    expect(agentVaultServiceDAL.updateById).not.toHaveBeenCalled();
+    expect(result.update.availableThroughMcpGateways).toBeUndefined();
+  });
+
+  test("an update that leaves it out keeps it", async () => {
+    const stored = postgresService(false);
+    const { service, agentVaultServiceDAL } = buildService({ firstRead: stored, locked: stored });
+
+    const result = await updatePostgres(service, { port: 6432 });
+
+    expect(writtenColumns(agentVaultServiceDAL)).not.toHaveProperty("availableThroughMcpGateways");
+    expect(result.update.availableThroughMcpGateways).toBeUndefined();
+    expect(result.service).toMatchObject({ availableThroughMcpGateways: false });
+  });
+
+  test("an update to a type that doesn't take it is refused by name", async () => {
+    const stored = sshService({ hasCertificate: false, secret: "key" });
+    const { service, agentVaultServiceDAL } = buildService({ firstRead: stored, locked: stored });
+
+    await expect(updateSsh(service, { availableThroughMcpGateways: true })).rejects.toThrow(
+      "An SSH service doesn't take 'availableThroughMcpGateways'"
+    );
+    expect(agentVaultServiceDAL.updateById).not.toHaveBeenCalled();
+  });
+
+  test("a create stores it when sent and leaves the database default otherwise", async () => {
+    const stored = postgresService(true);
+    const { service, agentVaultServiceDAL } = buildService({ firstRead: stored, locked: stored });
+    const create = (availableThroughMcpGateways?: boolean) =>
+      service.createService({
+        projectId: PROJECT_ID,
+        ctx,
+        type: AgentVaultServiceType.Postgres,
+        name: "orders",
+        host: "db.internal",
+        database: "app",
+        credential: { type: AgentVaultCredentialType.Basic, username: "agent", password: "p" },
+        availableThroughMcpGateways
+      });
+
+    const turnedOff = await create(false);
+    await create();
+
+    expect(agentVaultServiceDAL.create.mock.calls[0][0]).toMatchObject({ availableThroughMcpGateways: false });
+    expect(turnedOff.service).toMatchObject({ availableThroughMcpGateways: false });
+    expect(agentVaultServiceDAL.create.mock.calls[1][0]).not.toHaveProperty("availableThroughMcpGateways");
+  });
+
+  test("a create of a type that doesn't take it is refused by name", async () => {
+    const stored = sshService({ hasCertificate: false, secret: "key" });
+    const { service, agentVaultServiceDAL } = buildService({ firstRead: stored, locked: stored });
+
+    await expect(
+      service.createService({
+        projectId: PROJECT_ID,
+        ctx,
+        type: AgentVaultServiceType.Mysql,
+        name: "legacy",
+        host: "db.internal",
+        database: "app",
+        credential: { type: AgentVaultCredentialType.Basic, username: "agent", password: "p" },
+        availableThroughMcpGateways: false
+      })
+    ).rejects.toThrow("A MySQL service doesn't take 'availableThroughMcpGateways'");
+    expect(agentVaultServiceDAL.create).not.toHaveBeenCalled();
   });
 });
 

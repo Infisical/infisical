@@ -38,6 +38,22 @@ export const mcpCallSlotsFactory = (keyStore: TSlotKeyStore, { enforce }: { enfo
     return admission.admitted ? { value: admission.value } : null;
   };
 
+  // Database queries on this pod, apart from the upstream slots: each holds a database connection and up to
+  // dbSocketBudgetBytes of its reply for as long as the query runs.
+  const dbSlots = createKeyedConcurrencyLimiter({
+    globalLimit: MCP_LIMITS.dbPodCallSlots,
+    perKeyLimit: enforce ? MCP_LIMITS.dbOrgPodCallSlots : MCP_LIMITS.dbPodCallSlots,
+    maxWaitMs: MCP_LIMITS.podCallSlotWaitMs,
+    maxQueueDepth: 256,
+    maxTrackedKeys: 10_000,
+    maxTotalInFlight: 1_024
+  });
+  // Null when no slot freed up in time, which the caller answers as busy.
+  const runInDbSlot = async <T>(rootOrgId: string, work: () => Promise<T>): Promise<{ value: T } | null> => {
+    const admission = await dbSlots.tryRun(rootOrgId, work);
+    return admission.admitted ? { value: admission.value } : null;
+  };
+
   // The services one sign-in's listings ask at once on this pod. A listing waits here for as long as it may run, so more
   // listings at once from one app finish later rather than come back without tools.
   const listingShare = createKeyedConcurrencyLimiter({
@@ -108,6 +124,7 @@ export const mcpCallSlotsFactory = (keyStore: TSlotKeyStore, { enforce }: { enfo
 
   return {
     runInPodSlot,
+    runInDbSlot,
     // The org first, so a sign-in at its own cap never holds one of the org's slots.
     claimToolCall: async (rootOrgId: string, sessionId: string) => {
       const org = await claimOrg(rootOrgId);

@@ -14,7 +14,15 @@ import { openSafeHttpsStream, SafeStreamConnectTimeoutError } from "@app/lib/val
 
 import { TResolvedServiceHook } from "../../agent-vault-proxy/agent-vault-proxy-types";
 import { MCP_LIMITS } from "../protection";
-import { buildMcpHookPayload, encodeMcpHookPayload, foldCase, signMcpHook, TMcpHookRequest } from "./mcp-hook-payload";
+import {
+  buildConnectionHookPayload,
+  buildMcpHookPayload,
+  encodeMcpHookPayload,
+  foldCase,
+  signMcpHook,
+  TMcpHookConnectionRequest,
+  TMcpHookRequest
+} from "./mcp-hook-payload";
 
 // Covers the whole call once it has a slot: DNS, connect, and the hook's answer, headers and body.
 export const MCP_HOOK_TIMEOUT_MS = 3_000;
@@ -26,6 +34,11 @@ const HOOK_SLOT_WAIT_MS = 500;
 export const MCP_HOOK_DENIED_MESSAGE = "Your organization's hook refused this request.";
 export const MCP_HOOK_FAILED_MESSAGE =
   "The hook server for this service didn't give a usable answer, so the request was not sent.";
+// What a refused database connection says instead (hook.go), with the hook's own message cut shorter, as the CLI does.
+export const MCP_HOOK_DENIED_CONNECTION_MESSAGE = "Your organization's hook refused this connection.";
+export const MCP_HOOK_FAILED_CONNECTION_MESSAGE =
+  "The hook server for this service didn't give a usable answer, so the connection was not opened.";
+const MAX_HOOK_CONNECTION_MESSAGE = 1024;
 // Outside the range JSON-RPC and MCP reserve, as the CLI answers a hook refusal of anything but a tool call.
 export const JSONRPC_HOOK_REFUSED = -31000;
 
@@ -72,7 +85,8 @@ export type TMcpHookDecision =
 
 export type TAskMcpHookInput = {
   hook: TResolvedServiceHook;
-  payload: TMcpHookRequest;
+  // An MCP request, or a database connection about to be opened for one query.
+  payload: TMcpHookRequest | TMcpHookConnectionRequest;
   signal: AbortSignal;
   orgId: string;
   // The gateway's bounded resolver for outbound calls; dns.lookup without one.
@@ -396,10 +410,11 @@ export const askMcpHook = async ({
   const deliveryId = uuidv7();
   let result: TAskResult;
   try {
-    const built = buildMcpHookPayload(hook, request);
-    if (!built) return { allowed: true };
+    const payload =
+      "connection" in request ? buildConnectionHookPayload(hook, request) : buildMcpHookPayload(hook, request)?.payload;
+    if (!payload) return { allowed: true };
 
-    const admission = await hookCallLimiter.tryRun(orgId, () => $ask(hook, built.payload, deliveryId, signal, resolve));
+    const admission = await hookCallLimiter.tryRun(orgId, () => $ask(hook, payload, deliveryId, signal, resolve));
     result = admission.admitted
       ? admission.value
       : { decision: HOOK_FAILED, cause: HookCause.Busy, error: "too many hook calls are in flight" };
@@ -422,10 +437,18 @@ export const askMcpHook = async ({
 
   const logFields = toLogFields(out);
   if (out.decision === HOOK_ALLOW) return { allowed: true, logFields };
+  const isConnection = "connection" in request;
+  const deniedMessage = isConnection
+    ? cleanHookText(out.message, MAX_HOOK_CONNECTION_MESSAGE) || MCP_HOOK_DENIED_CONNECTION_MESSAGE
+    : out.message || MCP_HOOK_DENIED_MESSAGE;
   const refusal: TMcpHookRefusal =
     out.decision === HOOK_DENY
-      ? { code: "hook-denied", message: out.message || MCP_HOOK_DENIED_MESSAGE, decision: "blocked" }
-      : { code: "hook-failed", message: MCP_HOOK_FAILED_MESSAGE, decision: "error" };
+      ? { code: "hook-denied", message: deniedMessage, decision: "blocked" }
+      : {
+          code: "hook-failed",
+          message: isConnection ? MCP_HOOK_FAILED_CONNECTION_MESSAGE : MCP_HOOK_FAILED_MESSAGE,
+          decision: "error"
+        };
   return { allowed: false, refusal, logFields, sessionLogHook: toSessionLogHook(out) };
 };
 

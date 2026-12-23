@@ -1,9 +1,9 @@
 ---
 title: "MCP gateways"
-description: "Let apps that you don't run, such as Claude and ChatGPT, use your members' MCP services without holding their credentials."
+description: "Let apps that you don't run, such as Claude and ChatGPT, use your members' MCP services and databases without holding their credentials."
 ---
 
-An MCP gateway is one MCP server URL that apps such as Claude, ChatGPT, VS Code, and Codex connect to. Each member signs in to Infisical from the app, and the app can then call the tools of every [MCP service](/documentation/platform/agent-vault/mcp-servers) the member has in the project. The MCP gateway attaches each service's credential, so the app never holds it.
+An MCP gateway is one MCP server URL that apps such as Claude, ChatGPT, VS Code, and Codex connect to. Each member signs in to Infisical from the app, and the app can then call the tools of every [MCP service](/documentation/platform/agent-vault/mcp-servers) the member has in the project and [query the member's PostgreSQL and CockroachDB databases](#databases). The MCP gateway attaches each service's credential, so the app never holds it.
 
 Every Agent Vault project has a [managed MCP gateway](#managed-mcp-gateway) that Infisical runs, so members can connect apps without any setup. You can also [run your own MCP gateway](#run-your-own-mcp-gateway), the same way you run a [proxy](/documentation/platform/agent-vault/proxies). An MCP gateway and a proxy do different jobs:
 
@@ -35,10 +35,10 @@ To connect an app through it:
   </Step>
 </Steps>
 
-The managed MCP gateway connects to MCP servers from Infisical's own network:
+The managed MCP gateway connects to MCP servers and databases from Infisical's own network:
 
-- On Infisical Cloud, it reaches only MCP servers on the internet, and its requests come from [Infisical's IP addresses](/documentation/setup/networking)
-- If you self-host Infisical, it reaches MCP servers on private addresses only if [`ALLOW_INTERNAL_IP_CONNECTIONS`](/self-hosting/configuration/envars#param-allow-internal-ip-connections) is `true`
+- On Infisical Cloud, it reaches only MCP servers and databases on the internet, and its requests come from [Infisical's IP addresses](/documentation/setup/networking)
+- If you self-host Infisical, it reaches MCP servers and databases on private addresses only if [`ALLOW_INTERNAL_IP_CONNECTIONS`](/self-hosting/configuration/envars#param-allow-internal-ip-connections) is `true`
 
 ### Turn the managed MCP gateway off
 
@@ -69,7 +69,7 @@ If you self-host Infisical, you can turn the managed MCP gateway off in every pr
 
 ### Limits
 
-The managed MCP gateway limits each tool call:
+The managed MCP gateway limits each call to an MCP server's tool:
 
 - **Reply size:** A tool's reply can be up to 2 MB
 - **Time:** A tool call can run for up to 5 minutes
@@ -80,6 +80,7 @@ If the MCP gateway gets too many calls at once, the app gets one of these messag
 
 - "The MCP gateway is busy. Try again in a moment."
 - "Too many tool calls are running for this sign-in. Try again when one finishes."
+- "The MCP gateway is running as many database queries as it can. Try again in a moment."
 
 On Infisical Cloud, the managed MCP gateway also limits the number of requests it accepts from each organization per minute. If your organization's apps go over that limit, the apps get "Too many requests to this MCP gateway. Try again in a minute."
 
@@ -87,7 +88,7 @@ On Infisical Cloud, the managed MCP gateway also limits the number of requests i
 
 Run your own MCP gateway with the Infisical CLI if:
 
-- An MCP server is on a private network that Infisical can't reach
+- An MCP server or database is on a private network that Infisical can't reach
 - You don't want tool calls and their results to pass through Infisical
 - An MCP server needs a [protocol session](#services-you-cant-use), which the managed MCP gateway doesn't support
 
@@ -210,19 +211,27 @@ Claude Code, Codex, and VS Code finish signing in on the member's own computer, 
 
 ## Services apps can use
 
-An app connected through an MCP gateway gets one list with the tools of all the member's MCP services. The list includes the MCP services in every [access bundle](/documentation/platform/agent-vault/access-bundles) granted to the member, directly or through a group, and services the member gets access to later. For a member with the **Admin** role, the list has every MCP service in the project. Each tool's name is the service's name and the tool's name, joined by two underscores, such as `linear__list_issues`.
+An app connected through an MCP gateway gets one list with the tools of all the member's MCP services and [databases](#databases). The list includes the services in every [access bundle](/documentation/platform/agent-vault/access-bundles) granted to the member, directly or through a group, and services the member gets access to later. For a member with the **Admin** role, the list has every MCP, PostgreSQL, and CockroachDB service in the project. Each tool's name is the service's name and the tool's name, joined by two underscores, such as `linear__list_issues`.
 
 Each service's settings still apply:
 
 - [Allowed tools](/documentation/platform/agent-vault/mcp-servers#allowed-tools): the list leaves out tools you didn't allow, and the MCP gateway refuses calls to them (a change applies within a minute, or within one [poll interval](#settings) on your own MCP gateway)
-- [Hooks](/documentation/platform/agent-vault/hooks): the MCP gateway asks the service's hook about each tool call
+- [Hooks](/documentation/platform/agent-vault/hooks): the MCP gateway asks the service's hook about each tool call, including each database query
 - [Member-provided credentials](/documentation/platform/agent-vault/mcp-servers#member-provided-credentials): the app uses the member's own credential, and until the member sets up the credential on the **Services** page:
   - The managed MCP gateway leaves the service's tools out of the list
   - Your own MCP gateway lists one tool for the service, such as `linear__connect`, that tells the member how to set up the credential
 
+### Databases
+
+For each [PostgreSQL](/documentation/platform/agent-vault/postgresql#use-the-database-from-apps) and [CockroachDB](/documentation/platform/agent-vault/cockroachdb#use-the-database-from-apps) service the member can use, the app gets one tool, such as `orders-db__query`. The tool runs one SQL statement on the service's database and returns up to 1,000 rows. The statement can read or change data, if the service's database account allows it.
+
+- **Hide a database from apps:** turn off **Available through MCP gateways** on the service (it's on by default, and turning it off doesn't affect agents that you run)
+- **Read-only access:** give the service a database account that has only read grants
+- **Private networks:** for a database that the [managed MCP gateway](#managed-mcp-gateway) can't reach, [run your own MCP gateway](#run-your-own-mcp-gateway) on a network that reaches it
+
 ### Services you can't use
 
-MCP services that use the older HTTP+SSE transport (**SSE** in the service's **Transport**) aren't available through an MCP gateway, and the **Services** page marks them **Not Available to Apps**. HTTP API, database, and SSH services aren't available through an MCP gateway either. Agents that you run can still use all of these services through a proxy.
+MCP services that use the older HTTP+SSE transport (**SSE** in the service's **Transport**) aren't available through an MCP gateway, and neither are PostgreSQL and CockroachDB services with **Available through MCP gateways** turned off. The **Services** page marks these services **Not available to apps**. HTTP API, MySQL, ClickHouse, Redis, and SSH services aren't available through an MCP gateway either. Agents that you run can still use all of these services through a proxy.
 
 Some MCP servers need a protocol session: they refuse requests until the client sends `initialize`, then expect the session ID they returned on every request. The managed MCP gateway doesn't support these servers, and apps that connect through it don't get the servers' tools. To use one of these servers from apps, [run your own MCP gateway](#run-your-own-mcp-gateway).
 
