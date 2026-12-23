@@ -129,8 +129,9 @@ Invariants for `pki-discovery-*` and `pki-installation-*` that the code doesn't 
   - An ARN is a place, not a certificate: a renewal or reimport puts another certificate under it. When a read returned an
     entry's body, only that body's fingerprint may link it: if the import refused the body (`duplicateSerial`, `notSaved`,
     `deletedFromInventory`), the entry links nothing in this run, not even through another connection that was denied the
-    body. A refusal is remembered by serial number and validity dates, so a matching entry anywhere in the run links
-    nothing either. Only an entry whose body no read returned falls back to the identity AWS describes. Never carry a certificate ID
+    body. A refusal is remembered for the run by serial number, validity dates and the refused body's fingerprint: an entry
+    without a body that matches the serial number and dates links and revokes nothing either, unless the run imported that
+    same body elsewhere, before or after. Another body's import never clears it. Only an entry whose body no read returned falls back to the identity AWS describes. Never carry a certificate ID
     from one read to another by ARN, and never match on the installation's links.
   - That fallback (`findCertificatesByIdentity`) runs in batches against the project's live certificates, whichever way they
     got there (a discovered one first); anything but exactly one match is no match. Linking needs the serial number and both

@@ -1200,6 +1200,77 @@ describe("a certificate revoked in ACM", () => {
       }
     );
 
+    describe("beside a revoked entry with the same serial number and dates that AWS withholds", () => {
+      const EU = AWSRegion.EU_WEST_1;
+      const WITHHELD = certArn("withheld");
+      const euCert = (overrides: Partial<TAcmCertificate> = {}) => cert("b", { arn: certArn("b", EU), ...overrides });
+      const linksOf = (upserts: ReturnType<ReturnType<typeof setup>["upserts"]>) =>
+        upserts.find(({ locationDetails }) => locationDetails.arn === WITHHELD)?.certificateIds;
+      // Scans both regions at once in one run whose saves go through `encrypt`.
+      const scanBoth = async (
+        harness: ReturnType<typeof setup>,
+        us: TAcmCertificate,
+        eu: TAcmCertificate,
+        encrypt?: () => Promise<{ cipherTextBlob: Buffer }>
+      ) => {
+        const { run } = await harness.scanRun([]);
+        if (encrypt) vi.mocked(run.ctx.kmsEncryptor).mockImplementation(encrypt);
+        return harness.scan({ [REGION]: [us, withheld("withheld")], [EU]: [eu] }, { run });
+      };
+      const saved = { cipherTextBlob: Buffer.from("encrypted") };
+
+      test.each([
+        ["before", async () => {}],
+        ["after", async (rows: TCertificateRow[]) => vi.waitFor(() => expect(rows).toHaveLength(1))]
+      ])(
+        "a failed save %s the same body is imported does not keep that entry from its certificate",
+        async (order, untilFailure) => {
+          const harness = setup({ regions: [REGION, EU] });
+          const failure = Promise.withResolvers<void>();
+          let saves = 0;
+
+          await scanBoth(harness, cert("a"), euCert(), async () => {
+            saves += 1;
+            if (saves > 1) {
+              if (order === "before") await failure.promise;
+              return saved;
+            }
+            await untilFailure(harness.rows);
+            setImmediate(failure.resolve);
+            throw new Error("KMS down");
+          });
+
+          expect(saves).toBe(2);
+          expect(harness.rows).toEqual([expect.objectContaining({ status: CertStatus.REVOKED })]);
+          expect(linksOf(harness.upserts())).toEqual([harness.rows[0].id]);
+        }
+      );
+
+      test("a body that could not be saved twice still keeps that entry from a certificate that looks the same", async () => {
+        const before = storedCertificate();
+        const harness = setup({ stored: [before], regions: [REGION, EU] });
+
+        await scanBoth(harness, twin(), euCert({ pem: TWIN_PEM }), async () => {
+          throw new Error("KMS down");
+        });
+
+        expect(harness.rows).toEqual([before]);
+        expect(harness.announced()).toEqual(SILENT);
+        expect(linksOf(harness.upserts())).toEqual([]);
+      });
+
+      test("another body refused for its serial number still keeps that entry from the body that was imported", async () => {
+        const before = storedCertificate();
+        const harness = setup({ stored: [before], regions: [REGION, EU] });
+
+        await scanBoth(harness, cert("a"), euCert({ pem: TWIN_PEM }));
+
+        expect(harness.rows).toEqual([before]);
+        expect(harness.announced()).toEqual(SILENT);
+        expect(linksOf(harness.upserts())).toEqual([]);
+      });
+    });
+
     test("because it was deleted from the inventory is named, not linked, counted or added again", async () => {
       const before = storedCertificate({ deletedAt: new Date("2026-11-01") });
       const { scan, rows, announced, upserts } = setup({ stored: [before] });

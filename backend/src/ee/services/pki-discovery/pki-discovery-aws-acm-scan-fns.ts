@@ -21,7 +21,7 @@ import {
   TAcmRevocation,
   TCompleteAcmPairSnapshot
 } from "./pki-discovery-aws-acm-reader";
-import { computeLocationFingerprint, listItems } from "./pki-discovery-fns";
+import { computeCertFingerprint, computeLocationFingerprint, listItems } from "./pki-discovery-fns";
 import {
   importCertificateChain,
   TCertificateImportOutcome,
@@ -107,9 +107,9 @@ type TAcmRunShare = {
   // because any other entry, region or connection of the run can still import the certificate of an entry read without
   // its body.
   unsettledPairs: Map<string, TUnsettledPair>;
-  // Identities of the certificates whose body AWS returned and the inventory didn't take. A live certificate with one of
-  // them is known to be another certificate, or can't be told apart from one, so none links or revokes it this run.
-  refusedIdentities: Set<string>;
+  // The bodies AWS returned and the inventory didn't take, by identity. While one stays refused, a live certificate with
+  // its identity can be another certificate, so nothing links or revokes it by identity this run.
+  refusedBodies: Map<string, Set<string>>;
   // What the run reports for each pair, one per connection that covers it, so a write that fails at the end of the run can
   // still take back that the pair was saved.
   scannedTargets: Map<string, TPkiDiscoveryScannedTarget[]>;
@@ -126,7 +126,7 @@ const runShareOf = (run: TAcmRun) => {
       waiters: new Map(),
       connectionIdsByAccount: new Map(),
       unsettledPairs: new Map(),
-      refusedIdentities: new Set(),
+      refusedBodies: new Map(),
       scannedTargets: new Map()
     };
     acmRunShares.set(run, share);
@@ -581,12 +581,24 @@ const savePairInstallations = async (
   return saveAcmInstallations(settled, run, deps, logContext);
 };
 
+// A body one read couldn't save can be imported through another entry, region or connection, before or after. That import
+// settles which certificate it is, so only a body the run never imported keeps its identity refused.
+const findRefusedIdentities = (run: TAcmRun) => {
+  const refused = new Set<string>();
+  runShareOf(run).refusedBodies.forEach((bodies, identityKey) => {
+    const isRefused = [...bodies].some((body) => run.ctx.importsByFingerprint.get(body)?.kind !== "imported");
+    if (isRefused) refused.add(identityKey);
+  });
+  return refused;
+};
+
 // Looks up the certificate of each entry the run couldn't download, now that every import of the run is done, then writes
 // the installations that waited for it. Notes the entries that ACM will never return and nobody knows.
 const settleAcmRun = async (run: TAcmRun, deps: THostScanDeps): Promise<THostScanPlacedIssue[]> => {
-  const { unsettledPairs, refusedIdentities, scannedTargets } = runShareOf(run);
+  const { unsettledPairs, scannedTargets } = runShareOf(run);
   let pairs = [...unsettledPairs.values()];
   if (pairs.length === 0) return [];
+  const refusedIdentities = findRefusedIdentities(run);
 
   const placedIssues: THostScanPlacedIssue[] = [];
   const note = (target: string, place: AWSRegion, reason: string) =>
@@ -705,7 +717,7 @@ export const writeAcmPair = async (
   }
 
   const derChains = derChainsOf(run, `${snapshot.accountId}:${snapshot.region}`);
-  const { refusedIdentities } = runShareOf(run);
+  const { refusedBodies } = runShareOf(run);
   const linkByArn = new Map<string, TAcmLink>();
   const importFailures = new Map<TImportFailureKind, string[]>();
   const otherFailures = new Map<string, number>();
@@ -751,7 +763,13 @@ export const writeAcmPair = async (
       run.certificateIds.add(imported.certificateId);
     } else if (pem) {
       linkByArn.set(arn, { kind: "refused" });
-      if (identity) refusedIdentities.add(identityKeyOf(identity));
+      if (identity) {
+        const identityKey = identityKeyOf(identity);
+        const [leaf] = pemToDerChain(pem, chainPem, derChains);
+        // A body that can't be parsed has no fingerprint and is never imported, so its text stands for it.
+        const bodies = refusedBodies.get(identityKey) ?? new Set<string>();
+        refusedBodies.set(identityKey, bodies.add(leaf ? computeCertFingerprint(leaf) : pem));
+      }
     } else {
       linkByArn.set(arn, { kind: "bodyUnavailable", identity });
     }
