@@ -188,6 +188,25 @@ export const pkiDiscoveryConfigDALFactory = (db: TDbClient) => {
     }
   };
 
+  // Every scanned job of the project. Served by the (projectId, name) unique index, and one row per job however many runs.
+  const findScanStates = async (projectId: string, primary: Knex) => {
+    try {
+      const rows = await primary(TableName.PkiDiscoveryConfig)
+        .where({ projectId })
+        .whereNotNull("lastScanStatus")
+        .select<(TScanState & Pick<TPkiDiscoveryConfigs, "id" | "lastScanJobId">)[]>(
+          "id",
+          "lastScanStatus",
+          "lastScanJobId",
+          "lastScanQueuedAt",
+          "updatedAt"
+        );
+      return rows;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find PKI discovery scan states" });
+    }
+  };
+
   // Returns the lastScanQueuedAt it wrote, which tells this claim from any other of the job, or null when refused. Take it
   // from here, never from a database default: Postgres keeps microseconds that a Date drops, and the two would not match.
   //
@@ -266,6 +285,8 @@ export const pkiDiscoveryConfigDALFactory = (db: TDbClient) => {
   // names it in lastScanJobId, and not once the job is claimed again, when it still names the run before the claim. A run
   // that died before it started has no ID: it writes when no scan is in flight, or over its own claim. One that doesn't
   // know its claim, from an earlier release, writes over any claim, or its own would stay Pending. Returns whether it wrote.
+  //
+  // When it doesn't write, it still moves the job's updatedAt, which is how findScanStates' readers learn that a scan ended.
   const recordScanOutcome = async (
     discoveryId: string,
     run: TScanRunRef,
@@ -294,7 +315,11 @@ export const pkiDiscoveryConfigDALFactory = (db: TDbClient) => {
           }
         })
         .update(outcome);
-      return updatedCount > 0;
+      if (updatedCount > 0) return true;
+      await (tx || db)(TableName.PkiDiscoveryConfig)
+        .where({ id: discoveryId })
+        .update({ updatedAt: new Date() } as TPkiDiscoveryConfigsUpdate);
+      return false;
     } catch (error) {
       throw new DatabaseError({ error, name: "Record PKI discovery scan outcome" });
     }
@@ -388,6 +413,7 @@ export const pkiDiscoveryConfigDALFactory = (db: TDbClient) => {
     findByIdWithInstallationCounts,
     findByName,
     findInFlightScans,
+    findScanStates,
     findScanTimes,
     claimScanSlot,
     releaseScanClaim,

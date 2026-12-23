@@ -43,6 +43,7 @@ import {
 import { TPkiDiscoveryScanHistoryDALFactory } from "./pki-discovery-scan-history-dal";
 import {
   isScanInFlight,
+  scanStatesDigest,
   MANUAL_SCAN_WAIT_HOURS,
   manualScanWait,
   settleJobScan,
@@ -123,6 +124,7 @@ type TPkiDiscoveryServiceFactoryDep = {
     | "transaction"
     | "findByIdForUpdate"
     | "findInFlightScans"
+    | "findScanStates"
     | "findScanTimes"
   >;
   pkiDiscoveryScanHistoryDAL: Pick<
@@ -187,14 +189,18 @@ export const pkiDiscoveryServiceFactory = ({
 
   // The one answer to which scans of a project are in flight, for scan-state, the job responses and Run scan. The queue is
   // read only for a claim old enough to be abandoned, so polling stays cheap.
-  const $findScansInFlight = async (projectId: string) => {
-    const scans = await pkiDiscoveryConfigDAL.findInFlightScans(projectId, pkiDiscoveryConfigDAL.primaryNode());
+  const $splitAbandonedClaims = async <T extends TScanState & { id: string }>(scans: T[]) => {
     const claims = await Promise.all(scans.map($findAbandonedClaim));
     return {
       inFlight: scans.filter((_scan, index) => !claims[index]),
       abandonedClaims: claims.filter((claim) => claim !== null)
     };
   };
+
+  const $findScansInFlight = async (projectId: string) =>
+    $splitAbandonedClaims(
+      await pkiDiscoveryConfigDAL.findInFlightScans(projectId, pkiDiscoveryConfigDAL.primaryNode())
+    );
 
   // Everything a job response needs besides the row. A write loads it before it saves, so a read that fails refuses the
   // request instead of reporting a saved one as failed. The job screens stop refetching once the flags clear and send
@@ -804,9 +810,14 @@ export const pkiDiscoveryServiceFactory = ({
       subject: ProjectPermissionSub.PkiDiscovery
     });
 
-    const { inFlight } = await $findScansInFlight(projectId);
+    const scans = await pkiDiscoveryConfigDAL.findScanStates(projectId, pkiDiscoveryConfigDAL.primaryNode());
+    const { inFlight } = await $splitAbandonedClaims(scans.filter(isScanInFlight));
     const running = inFlight.filter(({ lastScanStatus }) => lastScanStatus === PkiDiscoveryScanStatus.Running);
-    return { inFlightDiscoveryIds: inFlight.map(({ id }) => id), runningDiscoveryIds: running.map(({ id }) => id) };
+    return {
+      inFlightDiscoveryIds: inFlight.map(({ id }) => id),
+      runningDiscoveryIds: running.map(({ id }) => id),
+      lastFinishedScan: scans.length > 0 ? scanStatesDigest(scans) : null
+    };
   };
 
   const triggerScan = async ({ discoveryId, actor }: TTriggerPkiDiscoveryScanDTO) => {

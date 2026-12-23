@@ -129,7 +129,7 @@ export const registerPkiDiscoveryRouter = async (server: FastifyZodProvider) => 
       description: "Create a new PKI discovery configuration",
       body: z
         .object({
-          projectId: z.string().optional().describe(openApiHidden()),
+          projectId: z.string().trim().max(36).optional().describe(openApiHidden()),
           name: slugSchema({ field: "Name", max: 100 }).describe("Name of the discovery configuration"),
           description: pkiDescriptionSchema.optional().describe("Description of the discovery configuration"),
           discoveryType: z
@@ -211,7 +211,7 @@ export const registerPkiDiscoveryRouter = async (server: FastifyZodProvider) => 
       operationId: "listPkiDiscoveries",
       description: "List PKI discovery configurations",
       querystring: z.object({
-        projectId: z.string().optional().describe(openApiHidden()),
+        projectId: z.string().trim().max(36).optional().describe(openApiHidden()),
         offset: z.coerce.number().min(0).optional().default(0).describe("Pagination offset"),
         limit: z.coerce.number().min(1).max(100).optional().default(25).describe("Pagination limit"),
         search: z.string().optional().describe("Search filter for name or description")
@@ -268,7 +268,7 @@ export const registerPkiDiscoveryRouter = async (server: FastifyZodProvider) => 
       operationId: "getPkiDiscoveryScanState",
       description: "Get which PKI discovery configurations have a scan in progress",
       querystring: z.object({
-        projectId: z.string().optional().describe(openApiHidden())
+        projectId: z.string().trim().max(36).optional().describe(openApiHidden())
       }),
       response: {
         200: z.object({
@@ -281,7 +281,13 @@ export const registerPkiDiscoveryRouter = async (server: FastifyZodProvider) => 
             .string()
             .uuid()
             .array()
-            .describe("The discovery jobs from inFlightDiscoveryIds whose scan has started running.")
+            .describe("The discovery jobs from inFlightDiscoveryIds whose scan has started running."),
+          lastFinishedScan: z
+            .string()
+            .nullable()
+            .describe(
+              "An opaque value that changes whenever a scan of any discovery job completes or fails, so a scan that starts and ends between two requests isn't missed. Compare it only for equality: it can also change when a job is edited or a scan starts. Null when no job has been scanned."
+            )
         })
       }
     },

@@ -324,7 +324,7 @@ describe("the job's scan state belongs to the run named in lastScanJobId", () =>
 
       await end(older, world);
 
-      expect(await world.job()).toEqual(before);
+      expect(await world.job()).toEqual({ ...before, updatedAt: expect.any(Date) as Date });
       expect(before).toMatchObject({ lastScanStatus: Running, lastScanJobId: newer });
       expect(await world.dal.claimScanSlot("job-2", "project-1")).toBeNull();
       expect(await world.history(older)).toMatchObject({ status });
@@ -340,7 +340,7 @@ describe("the job's scan state belongs to the run named in lastScanJobId", () =>
 
       await end(older, world);
 
-      expect(await world.job()).toEqual(before);
+      expect(await world.job()).toEqual({ ...before, updatedAt: expect.any(Date) as Date });
       expect(await world.history(older)).toMatchObject({ status });
     });
 
@@ -379,7 +379,7 @@ describe("the job's scan state belongs to the run named in lastScanJobId", () =>
 
       await end(older, world);
 
-      expect(await world.job()).toEqual(before);
+      expect(await world.job()).toEqual({ ...before, updatedAt: expect.any(Date) as Date });
     });
 
     test("writes its result over one the previous release wrote for an older run", async () => {
@@ -436,7 +436,7 @@ describe("the job's scan state belongs to the run named in lastScanJobId", () =>
 
       await die(world);
 
-      expect(await world.job()).toEqual(before);
+      expect(await world.job()).toEqual({ ...before, updatedAt: expect.any(Date) as Date });
     });
 
     test("ends quietly when the job is gone", async () => {
@@ -462,7 +462,7 @@ describe("the job's scan state belongs to the run named in lastScanJobId", () =>
 
       await release();
 
-      expect(await job()).toEqual(before);
+      expect(await job()).toEqual({ ...before, updatedAt: expect.any(Date) as Date });
     });
   });
 
@@ -618,7 +618,7 @@ describe("the job's scan state belongs to the run named in lastScanJobId", () =>
         expect(claimed).toMatchObject({ lastScanStatus: Pending });
 
         await die(scheduled);
-        expect(await job()).toEqual(claimed);
+        expect(await job()).toEqual({ ...claimed, updatedAt: expect.any(Date) as Date });
 
         await die(manual);
         expect(await job()).toMatchObject({ lastScanStatus: Failed });
@@ -651,7 +651,7 @@ describe("the job's scan state belongs to the run named in lastScanJobId", () =>
         reject(new Error("Redis connection lost"));
         await expect(firstClick).rejects.toThrow("Redis connection lost");
 
-        expect(await job()).toEqual(claimed);
+        expect(await job()).toEqual({ ...claimed, updatedAt: expect.any(Date) as Date });
       });
 
       test("a retry of a queued run fails its own claim again, but not a later one", async () => {
@@ -665,7 +665,7 @@ describe("the job's scan state belongs to the run named in lastScanJobId", () =>
 
         await die(first);
 
-        expect(await job()).toEqual(claimed);
+        expect(await job()).toEqual({ ...claimed, updatedAt: expect.any(Date) as Date });
       });
 
       test("a run the previous release queued carries no claim and still fails the Pending job", async () => {
@@ -888,14 +888,14 @@ describe("the job's scan state belongs to the run named in lastScanJobId", () =>
       const query = { discoveryId: "job-2", actor: w.actor };
       const other = () => w.service.getDiscovery(query as Parameters<typeof w.service.getDiscovery>[0]);
 
-      expect(await scanState(w)).toEqual({ inFlightDiscoveryIds: ["job-1"], runningDiscoveryIds: [] });
+      expect(await scanState(w)).toMatchObject({ inFlightDiscoveryIds: ["job-1"], runningDiscoveryIds: [] });
       expect((await other()).otherScanInFlight).toBe(true);
       await expect(w.service.triggerScan(query)).rejects.toThrow(
         "Another discovery job is running or waiting to start a scan."
       );
       minutesPass(2);
 
-      expect(await scanState(w)).toEqual({ inFlightDiscoveryIds: [], runningDiscoveryIds: [] });
+      expect(await scanState(w)).toMatchObject({ inFlightDiscoveryIds: [], runningDiscoveryIds: [] });
       expect((await other()).otherScanInFlight).toBe(false);
       await expect(w.service.triggerScan(query)).resolves.toBeDefined();
     });
@@ -941,6 +941,69 @@ describe("the job's scan state belongs to the run named in lastScanJobId", () =>
       minutesPass(2);
 
       await expect(w.click()).resolves.toBeDefined();
+    });
+  });
+
+  describe("lastFinishedScan in scan-state", () => {
+    useMovableClock();
+    const marker = async (w: Awaited<ReturnType<typeof queued>>) => {
+      const query = { projectId: "project-1", actor: w.actor } as Parameters<typeof w.service.getScanState>[0];
+      return (await w.service.getScanState(query)).lastFinishedScan;
+    };
+
+    test("is null until a job is scanned, and stays the same while nothing happens", async () => {
+      const w = await queued(PkiDiscoveryType.LinuxServer, { kmsWorks: true });
+      expect(await marker(w)).toBeNull();
+
+      await w.work(await w.click());
+      const first = await marker(w);
+      minutesPass(5);
+
+      expect(first).toEqual(expect.any(String));
+      expect(await marker(w)).toBe(first);
+    });
+
+    test.each([
+      ["completed scans", true],
+      ["scans that failed before they started", false]
+    ])("changes for each of two %s that start and end between polls", async (_case, kmsWorks) => {
+      const w = await queued(PkiDiscoveryType.LinuxServer, { kmsWorks });
+      const seen = [await marker(w)];
+      for (let scan = 0; scan < 2; scan += 1) {
+        // eslint-disable-next-line no-await-in-loop
+        const job = await w.schedule();
+        minutesPass(1);
+        // eslint-disable-next-line no-await-in-loop
+        await w.work(job);
+        // eslint-disable-next-line no-await-in-loop
+        seen.push(await marker(w));
+      }
+
+      expect(new Set(seen).size).toBe(3);
+    });
+
+    test("changes when an older run ends beside the newer one its job shows", async () => {
+      const w = await queued(PkiDiscoveryType.LinuxServer);
+      const older = await w.start(hoursAgo(21));
+      await w.start(hoursAgo(1));
+      const before = await marker(w);
+      minutesPass(1);
+
+      await finishScanRun({ ...run, discoveryId: "job-1", scanHistoryId: older }, w.scanDeps);
+
+      expect(await marker(w)).not.toBe(before);
+    });
+
+    test("changes when a job other than the one written last records an outcome with an earlier time", async () => {
+      const w = await queued(PkiDiscoveryType.LinuxServer);
+      await w.seed("job-2", { lastScanStatus: Completed, updatedAt: hoursAgo(-1) });
+      const own = await w.start(hoursAgo(1));
+      const before = await marker(w);
+      minutesPass(1);
+
+      await finishScanRun({ ...run, discoveryId: "job-1", scanHistoryId: own }, w.scanDeps);
+
+      expect(await marker(w)).not.toBe(before);
     });
   });
 

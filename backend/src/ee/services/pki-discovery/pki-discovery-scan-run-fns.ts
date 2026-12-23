@@ -2,6 +2,7 @@ import { Knex } from "knex";
 import { z } from "zod";
 
 import { TPkiDiscoveryConfigs, TPkiDiscoveryScanHistory } from "@app/db/schemas";
+import { crypto } from "@app/lib/crypto/cryptography";
 import { logger } from "@app/lib/logger";
 import { retryWithBackoff } from "@app/lib/retry";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
@@ -119,6 +120,23 @@ export const scanQueuedAt = ({ lastScanQueuedAt, updatedAt }: Omit<TScanState, "
 
 export const isScanInFlight = (job: TScanState) =>
   IN_FLIGHT_SCAN_STATUSES.includes(job.lastScanStatus ?? "") && scanQueuedAt(job) > lostScanCutoff();
+
+// Differs after any scan of these jobs records an outcome, because each one writes to its job. Covers every job rather than
+// the newest updatedAt: Postgres stamps that when a transaction starts, so an outcome can commit after a newer-looking one.
+// It also differs after an edit or a claim, which costs a page one extra refetch.
+export const scanStatesDigest = (
+  jobs: Pick<TPkiDiscoveryConfigs, "id" | "lastScanStatus" | "lastScanJobId" | "lastScanQueuedAt" | "updatedAt">[]
+) =>
+  crypto.nativeCrypto
+    .createHash("sha256")
+    .update(
+      JSON.stringify(
+        jobs
+          .toSorted((left, right) => (left.id < right.id ? -1 : 1))
+          .map((job) => [job.id, job.lastScanStatus, job.lastScanJobId, job.lastScanQueuedAt, job.updatedAt])
+      )
+    )
+    .digest("hex");
 
 const LOST_SCAN_MESSAGE = "The last scan stopped before it finished";
 
