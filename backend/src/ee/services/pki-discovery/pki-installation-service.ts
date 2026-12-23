@@ -17,6 +17,7 @@ import {
   TGetPkiInstallationDTO,
   TListPkiInstallationsDTO,
   TPkiInstallationLocationDetails,
+  TPkiInstallationMetadata,
   TUpdatePkiInstallationDTO
 } from "./pki-discovery-types";
 import { encryptPkiInstallationCredentials } from "./pki-installation-credentials-fns";
@@ -121,6 +122,30 @@ export const pkiInstallationServiceFactory = ({
     };
   };
 
+  const getRescanState = async ({ installationId, actor }: TGetPkiInstallationDTO) => {
+    const installation = await pkiCertificateInstallationDAL.findById(
+      installationId,
+      pkiCertificateInstallationDAL.primaryNode()
+    );
+    if (!installation) {
+      throw new NotFoundError({ message: `Installation with ID '${installationId}' not found` });
+    }
+
+    const permission = await projectPermissionService.getProjectPermission({
+      actor,
+      projectId: installation.projectId,
+      type: ProjectType.CertificateManager
+    });
+
+    permission.assert({
+      action: ProjectPermissionPkiCertificateInstallationActions.Read,
+      subject: ProjectPermissionSub.PkiCertificateInstallations
+    });
+
+    const metadata = installation.metadata as TPkiInstallationMetadata | null | undefined;
+    return { lastCheckedAt: metadata?.lastCheckedAt ?? null };
+  };
+
   const updateInstallation = async ({ installationId, name, keystorePassword, actor }: TUpdatePkiInstallationDTO) => {
     const installation = await pkiCertificateInstallationDAL.findById(
       installationId,
@@ -212,6 +237,7 @@ export const pkiInstallationServiceFactory = ({
   return {
     listInstallations,
     getInstallation,
+    getRescanState,
     updateInstallation,
     deleteInstallation
   };

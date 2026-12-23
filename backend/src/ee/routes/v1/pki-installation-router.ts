@@ -27,7 +27,7 @@ export const registerPkiInstallationRouter = async (server: FastifyZodProvider) 
       operationId: "listPkiInstallations",
       description: "List PKI certificate installations",
       querystring: z.object({
-        projectId: z.string().optional().describe(openApiHidden()),
+        projectId: z.string().trim().max(36).optional().describe(openApiHidden()),
         discoveryId: z.string().uuid().optional().describe("Filter by discovery configuration ID"),
         certificateId: z.string().uuid().optional().describe("Filter by certificate ID"),
         offset: z.coerce.number().min(0).optional().default(0).describe("Pagination offset"),
@@ -143,6 +143,40 @@ export const registerPkiInstallationRouter = async (server: FastifyZodProvider) 
 
       return installation;
     }
+  });
+
+  server.route({
+    method: "GET",
+    url: "/:installationId/rescan-state",
+    config: {
+      rateLimit: readLimit
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
+    schema: {
+      hide: false,
+      tags: [ApiDocsTags.PkiInstallations],
+      operationId: "getPkiInstallationRescanState",
+      description:
+        "Get when a scan last checked a PKI certificate installation, to follow the rescan that setting its password starts. Not recorded in the audit log, because it is meant to be polled and returns nothing about the installation's certificates.",
+      params: z.object({
+        installationId: z.string().uuid().describe("The ID of the installation")
+      }),
+      response: {
+        200: z.object({
+          lastCheckedAt: z
+            .string()
+            .nullable()
+            .describe(
+              "When a scan last checked the installation, or null when none has. It changes when a rescan ends."
+            )
+        })
+      }
+    },
+    handler: async (req) =>
+      server.services.pkiInstallation.getRescanState({
+        installationId: req.params.installationId,
+        actor: req.actor
+      })
   });
 
   server.route({

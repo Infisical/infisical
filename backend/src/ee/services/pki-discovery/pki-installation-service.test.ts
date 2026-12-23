@@ -4,8 +4,8 @@ import { pkiInstallationServiceFactory } from "./pki-installation-service";
 const actor = { org: { id: "org-1" } } as unknown as TListPkiInstallationsDTO["actor"];
 
 // A read with no handle goes to the replica, which has not received the installation yet.
-const setup = () => {
-  const installation = { id: "installation-1", projectId: "project-1", name: "found", locationDetails: null };
+const setup = ({ metadata = null, canRead = true }: { metadata?: object | null; canRead?: boolean } = {}) => {
+  const installation = { id: "installation-1", projectId: "project-1", name: "found", locationDetails: null, metadata };
   const at = (tx?: unknown) => (tx === "primary" ? [installation] : []);
   const deleteById = vi.fn();
   const service = pkiInstallationServiceFactory({
@@ -18,7 +18,13 @@ const setup = () => {
       deleteById,
       primaryNode: () => "primary"
     },
-    projectPermissionService: { getProjectPermission: async () => ({ assert: () => {} }) }
+    projectPermissionService: {
+      getProjectPermission: async () => ({
+        assert: () => {
+          if (!canRead) throw new Error("You can't read this installation.");
+        }
+      })
+    }
   } as unknown as Parameters<typeof pkiInstallationServiceFactory>[0]);
   const list = async (filter: Partial<TListPkiInstallationsDTO>) => {
     const { installations, totalCount } = await service.listInstallations({
@@ -53,5 +59,23 @@ describe("an installation a scan just wrote, while the replica is behind", () =>
     });
     await service.deleteInstallation(target);
     expect(deleteById).toHaveBeenCalledWith("installation-1");
+  });
+});
+
+describe("the rescan state of an installation", () => {
+  const target = { installationId: "installation-1", actor };
+
+  test.each([
+    ["was checked", { lastCheckedAt: "2026-12-22T10:00:00.000Z" }, "2026-12-22T10:00:00.000Z"],
+    ["was never checked", {}, null],
+    ["has no metadata", null, null]
+  ])("says when one that %s was last checked, from the primary", async (_case, metadata, lastCheckedAt) => {
+    await expect(setup({ metadata }).service.getRescanState(target)).resolves.toEqual({ lastCheckedAt });
+  });
+
+  test("needs the permission that reading the installation needs", async () => {
+    await expect(setup({ canRead: false }).service.getRescanState(target)).rejects.toThrow(
+      "You can't read this installation."
+    );
   });
 });
