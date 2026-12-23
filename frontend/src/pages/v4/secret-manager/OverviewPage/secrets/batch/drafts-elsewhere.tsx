@@ -36,7 +36,9 @@ export function DraftsElsewhereLine({
   const locations = draftLocations(pending);
   if (!locations.length) return null;
   const where = (location: Location) =>
-    `${environmentLabel(location.environment)} ${location.path}`;
+    location.path === "/"
+      ? `the root of ${environmentLabel(location.environment)}`
+      : `${environmentLabel(location.environment)} ${location.path}`;
   const [only] = locations;
   return (
     <Alert tone="warn">
@@ -63,7 +65,7 @@ export function DraftsElsewhereLine({
                   key={`${location.environment}:${location.path}`}
                   onSelect={() => onOpen(location.environment, location.path)}
                 >
-                  {where(location)} ({location.count})
+                  {environmentLabel(location.environment)} {location.path} ({location.count})
                 </DropdownMenuItem>
               ))}
             </DropdownMenuContent>
