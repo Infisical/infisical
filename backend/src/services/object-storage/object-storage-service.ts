@@ -132,7 +132,9 @@ export const objectStorageServiceFactory = ({
 
   // Counts an upload against the org's day. Allows it when Redis doesn't answer in time: a missed count only
   // over-allows, while a stuck check would stop every upload.
-  const $admitDailyBytes = async (orgId: string, bytes: number) => {
+  // A link someone else uploads through is counted at no less than MIN_COUNTED_BYTES; an upload the server makes
+  // itself knows its real size.
+  const $admitDailyBytes = async (orgId: string, bytes: number, minCountedBytes = MIN_COUNTED_BYTES) => {
     const day = new Date().toISOString().slice(0, 10);
     let timer: NodeJS.Timeout | undefined;
     let total: number | "timeout";
@@ -140,7 +142,7 @@ export const objectStorageServiceFactory = ({
       total = await Promise.race([
         keyStore.incrementByIfUnderLimitWithFixedExpiry(
           KeyStorePrefixes.ObjectStorageDailyBytes(orgId, day),
-          Math.max(bytes, MIN_COUNTED_BYTES),
+          Math.max(bytes, minCountedBytes),
           DAILY_BYTES_CAP,
           DAILY_COUNTER_TTL_SECONDS
         ),
@@ -361,7 +363,52 @@ export const objectStorageServiceFactory = ({
             }
           };
 
-          return { prefix: folderPrefix, presignPut, list, presignGet };
+          // The server's own upload (the managed MCP gateway's session logs). Counted against the daily cap at its real
+          // size before it is sent, as presignPut counts before it hands out a link.
+          const putCreateOnly = async ({
+            name,
+            body,
+            sha256Base64,
+            retentionDays
+          }: {
+            name: string;
+            body: Buffer;
+            sha256Base64: string;
+            retentionDays?: number | null;
+          }) => {
+            const key = buildObjectKey(folderPrefix, name);
+            try {
+              if (isDefault && getConfig().isCloud) await $admitDailyBytes(orgId, body.length, 0);
+            } catch (error) {
+              if (error instanceof DailyQuotaExceededError) {
+                recordObjectStorageUploadMetric({
+                  storageType,
+                  outcome: ObjectStorageUploadOutcome.Capped,
+                  bytes: body.length
+                });
+              }
+              throw error;
+            }
+            let result: { alreadyStored: boolean };
+            try {
+              result = await s3.putCreateOnly({
+                key,
+                body,
+                sha256Base64,
+                tagging: isDefault ? $retentionTag(retentionDays) : undefined
+              });
+            } catch (error) {
+              throw wrap(error, "write");
+            }
+            recordObjectStorageUploadMetric({
+              storageType,
+              outcome: ObjectStorageUploadOutcome.Admitted,
+              bytes: body.length
+            });
+            return { key, alreadyStored: result.alreadyStored };
+          };
+
+          return { prefix: folderPrefix, presignPut, putCreateOnly, list, presignGet };
         };
 
         return { listAccess, check, presignCorsProbe, folder };

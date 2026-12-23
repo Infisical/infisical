@@ -40,6 +40,7 @@ import { useProjectPermission } from "../../access/permissions";
 import { failed } from "../../access/toast";
 import { AccessRestricted, projectPermission } from "../../access/ui";
 import { usePageSize } from "../../components/use-page-size";
+import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { PageLoader } from "../../shell/project-gate";
@@ -87,12 +88,13 @@ const Skills = ({ projectId, isAll }: { projectId: string; isAll: boolean }) => 
     }
   };
 
-  const { data, isPending } = resources.useSkills(projectId, {
+  const { data, isPending, isPlaceholderData } = resources.useSkills(projectId, {
     search: searchTerm || undefined,
     granted: isAll ? undefined : true,
     limit: perPage,
     offset: (page - 1) * perPage
   });
+  const searchPending = useSearchPending(debouncedSearch, isPlaceholderData);
   const skills = data?.skills ?? [];
   const totalCount = data?.totalCount ?? 0;
   useResetPageHelper({ totalCount, offset: (page - 1) * perPage, setPage });
@@ -166,11 +168,11 @@ const Skills = ({ projectId, isAll }: { projectId: string; isAll: boolean }) => 
       size="sm"
       media="bare"
       icon="book"
-      title="No skills granted to you"
+      title="No skills granted to you yet"
       description={
         canManageSkills
           ? "Skills granted to you, directly or through an access bundle, show up here."
-          : "Ask an admin to grant you the skills you need, directly or through an access bundle."
+          : "Skills show up here once a project admin grants them to you."
       }
       actions={
         canManageSkills ? (
@@ -230,6 +232,12 @@ const Skills = ({ projectId, isAll }: { projectId: string; isAll: boolean }) => 
               slashShortcut
               maxLength={255}
               value={search}
+              pending={searchPending.search}
+              onClear={() => {
+                setSearch("");
+                setPage(1);
+              }}
+              clearLabel="Clear search"
               onChange={(event) => {
                 setSearch(event.target.value);
                 setPage(1);
@@ -242,6 +250,7 @@ const Skills = ({ projectId, isAll }: { projectId: string; isAll: boolean }) => 
           rows={skills}
           columns={columns}
           loading={isPending}
+          refreshing={searchPending.results}
           getRowId={(skill) => skill.id}
           rowLabel={(skill) => skill.name}
           rowActions={rowActions}

@@ -5,6 +5,7 @@ import {
   AgentVaultHttpMethod,
   AgentVaultMcpAuthorizationRefusal,
   AgentVaultMcpAvailability,
+  AgentVaultMcpGatewayHosting,
   AgentVaultMcpTransport,
   AgentVaultMemberType,
   AgentVaultOauthAuthorizationStatus,
@@ -705,28 +706,49 @@ export type TAgentVaultProxyWithToken = TAgentVaultProxyToken & {
 export type TListAgentVaultMcpGatewaysDTO = TListAgentVaultProxiesDTO;
 
 // Members, who can only read, get the id, name, MCP URL and status; the rest is set for those who can edit.
-export type TAgentVaultMcpGateway = {
+type TAgentVaultMcpGatewayBase = {
   id: string;
   name: string;
-  /** The public URL with /mcp, which apps connect to. */
-  mcpUrl: string;
-  heartbeat: string | null;
   isHealthy: boolean;
   projectId?: string;
   description?: string | null;
-  /** An origin only, such as https://mcp.example.com. */
-  publicUrl?: string;
   pollInterval?: number;
   createdAt?: string;
   updatedAt?: string;
 };
+
+export type TAgentVaultSelfHostedMcpGateway = TAgentVaultMcpGatewayBase & {
+  hosting: AgentVaultMcpGatewayHosting.SelfHosted;
+  /** The public URL with /mcp, which apps connect to. */
+  mcpUrl: string;
+  heartbeat: string | null;
+  enabled: true;
+  isAvailable: true;
+  unavailableReason: null;
+  /** An origin only, such as https://mcp.example.com. */
+  publicUrl?: string;
+};
+
+/** The project's MCP gateway that Infisical runs. Admins turn it off and on; it has no heartbeat or public URL. */
+export type TAgentVaultManagedMcpGateway = TAgentVaultMcpGatewayBase & {
+  hosting: AgentVaultMcpGatewayHosting.Managed;
+  /** Null while it can't be served on this instance (see unavailableReason). */
+  mcpUrl: string | null;
+  heartbeat: null;
+  enabled: boolean;
+  isAvailable: boolean;
+  unavailableReason: string | null;
+  publicUrl?: null;
+};
+
+export type TAgentVaultMcpGateway = TAgentVaultSelfHostedMcpGateway | TAgentVaultManagedMcpGateway;
 
 export type TAgentVaultMcpGatewayToken = {
   mcpGatewayToken: string;
 };
 
 export type TAgentVaultMcpGatewayWithToken = TAgentVaultMcpGatewayToken & {
-  mcpGateway: TAgentVaultMcpGateway;
+  mcpGateway: TAgentVaultSelfHostedMcpGateway;
 };
 
 export type TListAgentVaultSessionsDTO = {
@@ -971,6 +993,8 @@ export type TUpdateAgentVaultMcpGatewayDTO = {
   description?: string | null;
   publicUrl?: string;
   pollInterval?: number;
+  /** The managed MCP gateway only. */
+  enabled?: boolean;
 };
 
 export type TAgentVaultSessionLogExternalStorage = {
@@ -1528,7 +1552,7 @@ export type TAgentVaultMcpAuthorizationRequest = {
   organizations?: TAgentVaultMcpOrgRef[];
   refusal: { code: AgentVaultMcpAuthorizationRefusal; message: string } | null;
   project?: { id: string; name: string };
-  mcpGateway?: { name: string; publicUrl: string };
+  mcpGateway?: { name: string; publicUrl: string | null; mcpUrl: string };
   services?: TAgentVaultMcpAuthorizationService[];
 };
 

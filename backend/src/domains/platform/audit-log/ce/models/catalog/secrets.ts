@@ -329,6 +329,7 @@ export interface UpdateSlackIntegration {
     id: string;
     slug: string;
     description?: string;
+    slashCommandsEnabled?: boolean;
   };
 }
 
@@ -735,18 +736,19 @@ export interface DeleteHoneyTokenEvent {
   };
 }
 
+type TTriggerHoneyTokenEventMetadataBase = {
+  honeyTokenId: string;
+  name: string;
+  projectId: string;
+  projectName: string;
+  eventName: string;
+  eventTime: string;
+};
+
 export interface TriggerHoneyTokenEvent {
   type: EventType.TRIGGER_HONEY_TOKEN;
-  metadata: {
-    honeyTokenId: string;
-    name: string;
-    type: TAuditLogHoneyTokenType;
-    projectId: string;
-    eventName: string;
-    eventTime: string;
-    sourceIp: string;
-    awsRegion: string;
-  };
+  metadata: TTriggerHoneyTokenEventMetadataBase &
+    ({ type: "aws"; sourceIp: string; awsRegion: string } | { type: "openai" });
 }
 
 export interface CreateProjectFolderGrantEvent {

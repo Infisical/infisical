@@ -7,6 +7,7 @@ import {
   TApplicationPermissionService
 } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { TConnectionAccessService, AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -227,7 +228,7 @@ export const pkiApplicationEnrollmentServiceFactory = ({
   keyStore
 }: TPkiApplicationEnrollmentServiceFactoryDep) => {
   const $loadJunction = async (applicationId: string, profileId: string, projectId: string, junctionDb?: Knex) => {
-    const application = await pkiApplicationDAL.findById(applicationId);
+    const application = await pkiApplicationDAL.findById(applicationId, junctionDb);
     if (!application || application.projectId !== projectId) {
       throw new NotFoundError({ message: `Application with id '${applicationId}' not found.` });
     }
@@ -254,7 +255,10 @@ export const pkiApplicationEnrollmentServiceFactory = ({
     junctionDb?: Knex
   ) => {
     const { junction, application } = await $loadJunction(applicationId, profileId, projectId, junctionDb);
-    const permission = await applicationPermissionService.getApplicationPermission({ actor, projectId, applicationId });
+    const permission = await applicationPermissionService.getApplicationPermission(
+      { actor, projectId, applicationId },
+      junctionDb ? { readFrom: ReadFrom.Primary } : undefined
+    );
     permission.assert({
       action: ApplicationPermissionActions.Edit,
       subject: ApplicationPermissionSub.Application
@@ -460,7 +464,13 @@ export const pkiApplicationEnrollmentServiceFactory = ({
   };
 
   const setApiEnrollment = async ({ applicationId, profileId, config, projectId, actor }: TSetApiEnrollmentDTO) => {
-    const { junction, application } = await $assertEditEnrollment(applicationId, profileId, projectId, actor);
+    const { junction, application } = await $assertEditEnrollment(
+      applicationId,
+      profileId,
+      projectId,
+      actor,
+      pkiApplicationProfileDAL.primaryNode()
+    );
 
     if (config.autoRenew && (config.renewBeforeDays === undefined || config.renewBeforeDays === null)) {
       throw new BadRequestError({ message: "renewBeforeDays is required when autoRenew is true." });

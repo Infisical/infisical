@@ -7,6 +7,7 @@ import { approvalGrantQuery } from "../approvalGrants/queries";
 import { approvalPolicyQuery } from "../approvalPolicies/queries";
 import { approvalRequestQuery } from "../approvalRequests/queries";
 import { certificateProfileKeys } from "../certificateProfiles/queries";
+import { pkiSyncKeys } from "../pkiSyncs/queries";
 import { pkiApplicationKeys } from "./queries";
 import {
   TAddPkiApplicationMemberDTO,
@@ -87,6 +88,7 @@ export const useDeletePkiApplication = () => {
       invalidateAll(qc);
       // Deleting an application can delete Certificate Manager alerts, so the alert list may be stale.
       qc.invalidateQueries({ queryKey: alertKeys.all });
+      qc.invalidateQueries({ queryKey: pkiSyncKeys.all });
     }
   });
 };

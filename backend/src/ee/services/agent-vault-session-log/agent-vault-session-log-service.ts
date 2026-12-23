@@ -17,19 +17,19 @@ import { TObjectStorageServiceFactory } from "@app/services/object-storage/objec
 import { ObjectStorageType } from "@app/services/object-storage/object-storage-types";
 
 import { TAgentVaultLlmUsageDALFactory } from "../agent-vault-llm-usage/agent-vault-llm-usage-dal";
-import { priceChunkLlmUsage } from "../agent-vault-llm-usage/agent-vault-llm-usage-fns";
 import { TAgentVaultProxyDALFactory } from "../agent-vault-proxy/agent-vault-proxy-dal";
 import { TAgentVaultSessionDALFactory } from "../agent-vault-session/agent-vault-session-dal";
-import { isOrphanedSession, isSessionOwnedBy } from "../agent-vault-session/agent-vault-session-fns";
+import { isSessionOwnedBy } from "../agent-vault-session/agent-vault-session-fns";
 import { TAgentVaultSessionStatsDALFactory } from "../agent-vault-session/agent-vault-session-stats-dal";
-import { AgentVaultProxyType, AgentVaultSessionSource } from "../agent-vault/agent-vault-enums";
+import {
+  addChunkToLiveFeed,
+  addChunkToSessionStats,
+  checkSessionAcceptsLogs
+} from "./agent-vault-session-log-chunk-fns";
 import { TAgentVaultSessionLogConfigDALFactory } from "./agent-vault-session-log-config-dal";
 import {
   AGENT_VAULT_SESSION_LOG_CHUNK_ID_TIME_TOLERANCE_MS,
   AGENT_VAULT_SESSION_LOG_CLOCK_SKEW_MS,
-  AGENT_VAULT_SESSION_LOG_FEED_MAX_ENTRIES,
-  AGENT_VAULT_SESSION_LOG_FEED_TTL_SECONDS,
-  AGENT_VAULT_SESSION_LOG_LATE_CHUNK_GRACE_MS,
   AGENT_VAULT_SESSION_LOG_MAX_CHUNK_AGE_MS,
   AGENT_VAULT_SESSION_LOG_MAX_PAGE_BYTES,
   AGENT_VAULT_SESSION_LOG_MAX_PAGE_CHUNKS,
@@ -85,7 +85,7 @@ type TAgentVaultSessionLogServiceFactoryDep = {
     TAgentVaultSessionLogConfigDALFactory,
     "findOne" | "findByProjectIdFromPrimary" | "upsert"
   >;
-  agentVaultSessionDAL: Pick<TAgentVaultSessionDALFactory, "findOne">;
+  agentVaultSessionDAL: Pick<TAgentVaultSessionDALFactory, "findOne" | "findByIdOnPrimary">;
   agentVaultSessionStatsDAL: Pick<TAgentVaultSessionStatsDALFactory, "transaction" | "claimChunk" | "addChunkCounts">;
   agentVaultLlmUsageDAL: Pick<TAgentVaultLlmUsageDALFactory, "addChunkUsage">;
   agentVaultProxyDAL: Pick<TAgentVaultProxyDALFactory, "findByIdWithOrg">;
@@ -177,46 +177,30 @@ export const agentVaultSessionLogServiceFactory = ({
     const proxy = await agentVaultProxyDAL.findByIdWithOrg(proxyId);
     if (!proxy) throw sessionNotFound();
 
-    const session = await agentVaultSessionDAL.findOne({ id: sessionId, projectId: proxy.projectId });
-    if (!session) throw sessionNotFound();
-    // An MCP gateway only ever carries apps' sessions and a proxy only agents', so any other pairing is a session this
-    // caller never served.
-    const servesSource =
-      proxy.type === AgentVaultProxyType.McpGateway ? AgentVaultSessionSource.App : AgentVaultSessionSource.Token;
-    if (session.source !== servesSource) throw sessionNotFound();
-
     const now = new Date();
-    // Deleting the owner nulls it through the FK, which fires the update trigger, so updatedAt is when it happened.
-    const retirements = [
-      session.revokedAt,
-      session.expiresAt && session.expiresAt <= now ? session.expiresAt : null,
-      isOrphanedSession(session) ? session.updatedAt : null
-    ]
-      .filter((at): at is Date => Boolean(at))
-      .map((at) => at.getTime());
-    const retiredAt = retirements.length ? Math.min(...retirements) : null;
-
-    if (retiredAt !== null && now.getTime() - retiredAt > AGENT_VAULT_SESSION_LOG_LATE_CHUNK_GRACE_MS) {
-      throw new UnauthorizedError({ message: "Session ended too long ago to accept session logs" });
+    const acceptance = await checkSessionAcceptsLogs(
+      { agentVaultSessionDAL, agentVaultSessionLogConfigDAL, licenseService },
+      { proxy, sessionId, now }
+    );
+    if (!acceptance.ok) {
+      switch (acceptance.reason) {
+        case "session-ended":
+          throw new UnauthorizedError({ message: "Session ended too long ago to accept session logs" });
+        case "disabled":
+          throw new BadRequestError({
+            name: AgentVaultSessionLogErrorName.Disabled,
+            message: "Session logs are disabled"
+          });
+        case "not-on-plan":
+          throw new BadRequestError({
+            name: AgentVaultSessionLogErrorName.Disabled,
+            message: getSessionLogNotOnPlanMessage(acceptance.storageType)
+          });
+        default:
+          throw sessionNotFound();
+      }
     }
-
-    const config = await getEffectiveSessionLogConfig({ agentVaultSessionLogConfigDAL }, proxy.projectId, {
-      fromPrimary: true
-    });
-    if (!config?.enabled) {
-      throw new BadRequestError({
-        name: AgentVaultSessionLogErrorName.Disabled,
-        message: "Session logs are disabled"
-      });
-    }
-
-    const { entitlement, plan } = await getSessionLogEntitlement(licenseService, proxy.orgId, config.storage.type);
-    if (entitlement === "unlicensed") {
-      throw new BadRequestError({
-        name: AgentVaultSessionLogErrorName.Disabled,
-        message: getSessionLogNotOnPlanMessage(config.storage.type)
-      });
-    }
+    const { session, config, plan } = acceptance;
 
     const aheadMs = chunk.endedAt.getTime() - now.getTime();
     if (aheadMs > AGENT_VAULT_SESSION_LOG_CLOCK_SKEW_MS) {
@@ -265,41 +249,30 @@ export const agentVaultSessionLogServiceFactory = ({
       });
     }
 
-    // Not awaited: the Redis client queues commands while Redis is down instead of failing, and an upload must
-    // never wait on the live view. Started before returning, so the entry is sent ahead of the response.
-    void keyStore
-      .streamAdd(
-        KeyStorePrefixes.AgentVaultSessionLogFeed(session.id),
-        "*",
-        { key: upload.key, bucket, bytes: String(chunk.ciphertextBytes) },
-        AGENT_VAULT_SESSION_LOG_FEED_MAX_ENTRIES,
-        AGENT_VAULT_SESSION_LOG_FEED_TTL_SECONDS,
-        true
-      )
-      .catch((error) =>
-        logger.warn(error, `agentVaultSessionLog: could not add a chunk to the live feed [sessionId=${session.id}]`)
-      );
+    // Not awaited: an upload must never wait on the live view. Started before returning, so the entry is sent ahead of
+    // the response.
+    void addChunkToLiveFeed(keyStore, {
+      sessionId: session.id,
+      key: upload.key,
+      bucket,
+      bytes: chunk.ciphertextBytes
+    });
 
-    // The proxy's own counts and LLM usage, unchecked, since Infisical never opens a chunk. Usage is priced now, against
-    // today's list prices. A chunk counts once even when the proxy asks for a new upload link for it. Not awaited, for
-    // the same reason as the live feed.
+    // The proxy's own counts and LLM usage, unchecked, since Infisical never opens a chunk. Not awaited, for the same
+    // reason as the live feed.
     const { recordCount, llmUsage } = chunk;
     if (recordCount !== undefined || llmUsage) {
-      void agentVaultSessionStatsDAL
-        .transaction(async (tx) => {
-          if (!(await agentVaultSessionStatsDAL.claimChunk(session.id, proxyId, chunk.chunkId, tx))) return;
-          if (recordCount !== undefined) {
-            await agentVaultSessionStatsDAL.addChunkCounts(
-              session.id,
-              { requests: recordCount, brokered: getChunkDecisionProperties(chunk).brokered ?? null },
-              tx
-            );
-          }
-          if (llmUsage) await agentVaultLlmUsageDAL.addChunkUsage(session.id, priceChunkLlmUsage(llmUsage), tx);
-        })
-        .catch((error) =>
-          logger.warn(error, `agentVaultSessionLog: could not add a chunk's counts [sessionId=${session.id}]`)
-        );
+      void addChunkToSessionStats(
+        { agentVaultSessionStatsDAL, agentVaultLlmUsageDAL },
+        {
+          sessionId: session.id,
+          proxyId,
+          chunkId: chunk.chunkId,
+          recordCount,
+          brokered: getChunkDecisionProperties(chunk).brokered ?? null,
+          llmUsage
+        }
+      );
     }
 
     return {

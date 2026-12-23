@@ -33,6 +33,7 @@ export class InMemoryInstanceConfigStore implements TInstanceConfigStore {
       initialized: record.initialized,
       allowSignUp: record.allowSignUp,
       trustLdapEmails: false,
+      slackCommandsEnabled: false,
       defaultAuthOrgId: record.defaultAuthOrgId,
       fipsEnabled: record.fipsEnabled,
       onboardingCompleted: record.onboardingCompleted,

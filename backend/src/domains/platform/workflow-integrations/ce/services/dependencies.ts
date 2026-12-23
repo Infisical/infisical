@@ -25,6 +25,8 @@ export type TWorkflowIntegrationStore = {
   countInOrgTreeOf(orgId: string, options?: TReadOptions): Promise<number>;
   // Every Teams integration for the tenant, oldest first: several orgs may connect the same tenant.
   listMicrosoftTeamsByTenantId(tenantId: string, options?: TReadOptions): Promise<WorkflowIntegration[]>;
+  // Every Slack integration of the workspace with slash commands on, oldest first: several orgs may use one workspace.
+  listSlackWithSlashCommandsByTeamId(teamId: string, options?: TReadOptions): Promise<WorkflowIntegration[]>;
   // Writes the workflow_integrations row and the provider's row under the same id.
   create(integration: WorkflowIntegration): Promise<void>;
   // Writes every field of both rows.
@@ -94,6 +96,7 @@ export type TSlackClient = {
     botToken: string;
     channelId: string;
     message: TSlackMessage;
+    threadId?: string;
     limits?: TChatPostLimits;
   }): Promise<TSlackPostResult>;
   // Replaces a message the bot posted. null when Slack accepted the edit.
@@ -111,6 +114,12 @@ export type TSlackClient = {
     email: string;
     limits?: TChatPostLimits;
   }): Promise<{ slackUserId: string | null } | { refused: TChatPostRefusal }>;
+  // Null for guests and unconfirmed emails, as in lookupUserByEmail.
+  findUserEmail(input: {
+    botToken: string;
+    slackUserId: string;
+    limits?: TChatPostLimits;
+  }): Promise<{ email: string | null } | { refused: TChatPostRefusal }>;
   // The bot's DM channel with the user, opened if it wasn't.
   openDirectMessage(input: {
     botToken: string;
@@ -125,10 +134,16 @@ export type TSlackClient = {
     text: string;
     limits?: TChatPostLimits;
   }): Promise<TChatPostRefusal | null>;
-  // Opens a modal for the user whose interaction carried the trigger id. null when Slack accepted it.
   openModal(input: {
     botToken: string;
     triggerId: string;
+    view: Record<string, unknown>;
+    limits?: TChatPostLimits;
+  }): Promise<{ viewId: string | null } | { refused: TChatPostRefusal }>;
+  // Replaces an open modal's view. null when Slack accepted it.
+  updateModal(input: {
+    botToken: string;
+    viewId: string;
     view: Record<string, unknown>;
     limits?: TChatPostLimits;
   }): Promise<TChatPostRefusal | null>;

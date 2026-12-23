@@ -72,6 +72,7 @@ import { caAppConnectionNotFoundError } from "../certificate-authority-app-conne
 import { TCertificateAuthorityDALFactory } from "../certificate-authority-dal";
 import { CaStatus, CaType } from "../certificate-authority-enums";
 import { caNotFoundError, duplicateCaNameError, externalCaNotSavedError } from "../certificate-authority-errors";
+import type { TGrantCaCreatorAccess } from "../certificate-authority-types";
 import { DNS_TXT_RECORD_PROVIDERS, TDnsZoneLookupDeps } from "../dns-providers/dns-txt-records";
 import { route53DeleteRecord, route53UpsertRecord } from "../dns-providers/route53";
 import { TExternalCertificateAuthorityDALFactory } from "../external-certificate-authority-dal";
@@ -1108,6 +1109,7 @@ export const AcmeCertificateAuthorityFns = ({
     projectId,
     configuration,
     actor,
+    grantCreatorAccess,
     status,
     hasDeleteProtection
   }: {
@@ -1117,6 +1119,7 @@ export const AcmeCertificateAuthorityFns = ({
     projectId: string;
     configuration: TCreateAcmeCertificateAuthorityDTO["configuration"];
     actor: TActorContext;
+    grantCreatorAccess: TGrantCaCreatorAccess;
   }) => {
     if (crypto.isFipsModeEnabled()) {
       throw new CryptographyError({
@@ -1197,6 +1200,8 @@ export const AcmeCertificateAuthorityFns = ({
           },
           tx
         );
+
+        await grantCreatorAccess(ca.id, tx);
 
         return await certificateAuthorityDAL.findByIdWithAssociatedCa(ca.id, tx);
       } catch (error) {

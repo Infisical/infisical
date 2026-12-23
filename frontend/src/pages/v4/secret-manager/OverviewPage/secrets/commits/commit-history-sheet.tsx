@@ -56,6 +56,7 @@ import { wasErrorReported } from "@app/hooks/api/reactQuery";
 import { errorMessage } from "../../../../access/toast";
 import { copyText } from "../../../../clipboard";
 import { ShowMoreFooter } from "../../../../components/show-more-footer";
+import { useAppliedSearch, useSearchPending } from "../../../../components/use-search-pending";
 import { useV4Adapter } from "../../../../data/adapters";
 import { kindTone } from "../../../resource-kind";
 import type { Scope } from "../../secrets-model";
@@ -382,6 +383,7 @@ const toRestoreFolders = (
 
 function HistoryToolbar({
   search,
+  pending,
   onSearch,
   author,
   authors,
@@ -390,6 +392,7 @@ function HistoryToolbar({
   onSort
 }: {
   search: string;
+  pending: boolean;
   onSearch: (search: string) => void;
   author?: CommitAuthorFilter;
   authors: CommitAuthor[];
@@ -406,16 +409,12 @@ function HistoryToolbar({
         value={search}
         aria-label="Search commits"
         placeholder="Search commits, keys, or folders..."
+        pending={pending}
         onChange={(event) => {
           onSearch(event.target.value);
         }}
-        trailing={
-          search ? (
-            <Button variant="ghost" size="icon-xs" iconOnly icon="x" onClick={() => onSearch("")}>
-              Clear search
-            </Button>
-          ) : undefined
-        }
+        onClear={() => onSearch("")}
+        clearLabel="Clear search"
       />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -808,13 +807,15 @@ export function CommitHistorySheet({
   };
   const changeScope = { project: scope.project, environment: environment.value, path: scope.path };
   const envName = environment.label || environmentLabel(environment.value);
+  const appliedSearch = useAppliedSearch(search.trim());
   const history = adapter.useCommitHistory({
     ...folder,
-    search: search.trim() || undefined,
+    search: appliedSearch || undefined,
     sort,
     author,
     enabled: open
   });
+  const historyPending = useSearchPending(appliedSearch, history.isPlaceholderData);
   const authors = adapter.useCommitAuthors({ ...folder, enabled: open }).data ?? [];
   const { groups, remaining } = historyList(history.data);
 
@@ -897,6 +898,7 @@ export function CommitHistorySheet({
       <SheetSubheader key="subheader" className={styles.toolbar}>
         <HistoryToolbar
           search={search}
+          pending={historyPending.search}
           onSearch={setSearch}
           author={author}
           authors={authors}

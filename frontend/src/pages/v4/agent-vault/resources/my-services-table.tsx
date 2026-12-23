@@ -59,7 +59,7 @@ export const useConnectService = (projectId: string) => {
   return { connect, signIn, settingUp, setSettingUp };
 };
 
-const ConnectionCell = ({
+export const ConnectionCell = ({
   service,
   canManage,
   signIn,
@@ -171,6 +171,7 @@ export const MyServicesTable = ({
   services,
   canManage,
   loading,
+  refreshing,
   empty,
   persistentStatus,
   signIn,
@@ -182,6 +183,7 @@ export const MyServicesTable = ({
   // Words the Unavailable reason for an admin, who can fix it from All services.
   canManage: boolean;
   loading: boolean;
+  refreshing?: boolean;
   empty: ReactNode;
   persistentStatus?: ReactNode;
   signIn?: TActiveSignIn;
@@ -241,6 +243,7 @@ export const MyServicesTable = ({
       rows={services}
       columns={columns}
       loading={loading}
+      refreshing={refreshing}
       getRowId={(service) => service.id}
       rowLabel={(service) => service.name}
       rowActions={rowActions}

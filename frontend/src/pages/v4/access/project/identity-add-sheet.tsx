@@ -8,20 +8,14 @@ import { Stack } from "@infisical/cipher/ui/layout";
 import { MultiStep } from "@infisical/cipher/ui/multi-step";
 import { Tabs } from "@infisical/cipher/ui/tabs";
 
-import {
-  ProjectPermissionIdentityActions,
-  ProjectPermissionSub
-} from "@app/context/ProjectPermissionContext/types";
-import { RoleTemplates } from "@app/helpers/projectRolePermissions";
 import { AGENT_VAULT_PRODUCT_ROLE_OPTIONS } from "@app/helpers/roles";
 import { UNIVERSAL_AUTH_DEFAULTS } from "@app/hooks/api/identities/constants";
 import { ProjectType } from "@app/hooks/api/projects/types";
-import { ProjectMembershipRole, type TProjectPermission } from "@app/hooks/api/roles/types";
+import { ProjectMembershipRole } from "@app/hooks/api/roles/types";
 
 import { useV4Adapter } from "../../data/adapters";
 import { accessLinks } from "../links";
 import { useGo } from "../navigation";
-import { useProjectPermission } from "../permissions";
 import { roleOptions } from "../roles";
 import { readableFailure, saved, toast } from "../toast";
 import { Muted } from "../ui";
@@ -29,24 +23,6 @@ import { accessNoun, accessThis } from "./product";
 import { useProjectScope } from "./scope";
 
 export type AddIdentityMode = "create" | "assign";
-
-const templatePermissions = (projectType: ProjectType, templateIds: readonly string[]) => {
-  const merged = new Map<string, Set<string>>();
-  const selected = new Set(templateIds);
-  (RoleTemplates[projectType] ?? [])
-    .filter((template) => selected.has(template.id))
-    .forEach((template) =>
-      template.permissions.forEach(({ subject, actions }) => {
-        const current = merged.get(subject) ?? new Set<string>();
-        actions.forEach((action) => current.add(action));
-        merged.set(subject, current);
-      })
-    );
-  return [...merged].map(([subject, actions]) => ({
-    subject,
-    action: [...actions]
-  })) as TProjectPermission[];
-};
 
 const AddIdentityFlow = ({ projectId, onClose }: { projectId: string; onClose: () => void }) => {
   const scope = useProjectScope();
@@ -86,20 +62,6 @@ const AddIdentityFlow = ({ projectId, onClose }: { projectId: string; onClose: (
   const updateRoles = access.useUpdateProjectIdentityRoles();
   const addMembership = access.useAddProjectIdentity();
   const addUniversalAuth = access.useAddIdentityUniversalAuth();
-  const createPrivilege = access.useCreateIdentityProjectPrivilege();
-  const project = access.useProject(projectId).data;
-  const { permission } = useProjectPermission(projectId);
-  const canGrantPrivileges =
-    scope.projectType === ProjectType.SecretManager &&
-    Boolean(project?.isLegacyAdditionalPrivilegesEnabled) &&
-    permission.can(ProjectPermissionIdentityActions.Edit, ProjectPermissionSub.Identity) &&
-    permission.can(
-      ProjectPermissionIdentityActions.AssignAdditionalPrivileges,
-      ProjectPermissionSub.Identity
-    );
-  const templates = RoleTemplates[scope.projectType] ?? [];
-  const [templateIds, setTemplateIds] = useState<string[]>([]);
-
   const assignable = useMemo(() => {
     if (isAgentVault) return agentVaultAssignable ?? [];
     const existing = new Set(members?.identityMemberships.map((entry) => entry.identity.id));
@@ -117,9 +79,7 @@ const AddIdentityFlow = ({ projectId, onClose }: { projectId: string; onClose: (
   const [role, setRole] = useState<string>(initialRole);
   const [completed, setCompleted] = useState(false);
   const { requestDiscard, discardDialogProps } = useDiscardChangesGuard({
-    isDirty:
-      !completed &&
-      Boolean(name.trim() || identityId || templateIds.length || role !== initialRole),
+    isDirty: !completed && Boolean(name.trim() || identityId || role !== initialRole),
     onDiscard: onClose
   });
   const finish = () => {
@@ -128,27 +88,6 @@ const AddIdentityFlow = ({ projectId, onClose }: { projectId: string; onClose: (
   };
 
   const submit = async () => {
-    const grantTemplates = async (targetId: string) => {
-      if (!templateIds.length || !canGrantPrivileges) return true;
-      try {
-        await createPrivilege.mutateAsync({
-          identityId: targetId,
-          projectId,
-          permissions: templatePermissions(scope.projectType, templateIds),
-          type: { isTemporary: false }
-        });
-        return true;
-      } catch {
-        return false;
-      }
-    };
-    const grantFailed = (verb: string) =>
-      toast({
-        tone: "bad",
-        title: `Machine identity ${verb}, but applying the policy grant failed`,
-        description: "You can add it from the identity page.",
-        duration: Infinity
-      });
     try {
       if (isAgentVault) {
         if (currentMode === "assign") {
@@ -177,8 +116,7 @@ const AddIdentityFlow = ({ projectId, onClose }: { projectId: string; onClose: (
           identityId,
           role: role || undefined
         });
-        if (await grantTemplates(identityId)) saved("Successfully added machine identity");
-        else grantFailed("added");
+        saved("Successfully added machine identity");
         finish();
         return;
       }
@@ -208,8 +146,7 @@ const AddIdentityFlow = ({ projectId, onClose }: { projectId: string; onClose: (
           duration: Infinity
         });
       }
-      if (await grantTemplates(created.id)) saved("Successfully created machine identity");
-      else grantFailed("created");
+      saved("Successfully created machine identity");
       finish();
       go(accessLinks.projectIdentity(scope, created.id));
     } catch (error) {
@@ -296,22 +233,6 @@ const AddIdentityFlow = ({ projectId, onClose }: { projectId: string; onClose: (
                     onChange={(value) => value && setRole(value)}
                   />
                 </Field>
-                {canGrantPrivileges && templates.length > 0 && (
-                  <Field label="Additional privileges" name="privileges" optional>
-                    <Combobox
-                      multiple
-                      label="Additional privileges"
-                      placeholder="Select additional privileges..."
-                      options={templates.map((template) => ({
-                        value: template.id,
-                        label: template.name,
-                        description: template.description
-                      }))}
-                      value={templateIds}
-                      onChange={setTemplateIds}
-                    />
-                  </Field>
-                )}
               </Stack>
             )
           }

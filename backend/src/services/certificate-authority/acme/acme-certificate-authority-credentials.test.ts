@@ -137,7 +137,8 @@ describe("ACME EAB HMAC key storage", () => {
       projectId: PROJECT_ID,
       status: CaStatus.ACTIVE,
       configuration: configurationInput("hmac-secret"),
-      actor: {} as Parameters<typeof fns.createCertificateAuthority>[0]["actor"]
+      actor: {} as Parameters<typeof fns.createCertificateAuthority>[0]["actor"],
+      grantCreatorAccess: vi.fn()
     });
 
     const [inserted] = externalCertificateAuthorityDAL.create.mock.calls[0] as [

@@ -93,6 +93,7 @@ export const Mfa = ({
     preview === "codes" ? PREVIEW_RECOVERY_CODES : null
   );
   const wasMfaEnabledRef = useRef(true);
+  const [isMfaEnabled, setIsMfaEnabled] = useState(false);
   const [hasRecoveryCodes, setHasRecoveryCodes] = useState(true);
   const mfaTokenRef = useRef(getMfaTempToken());
   const [isRecoveringFromSetup, setIsRecoveringFromSetup] = useState(false);
@@ -114,6 +115,7 @@ export const Mfa = ({
       const methods = await getMfaMethods();
       setUsableMethods(methods.usableMethods);
       setEnrollableMethods(methods.enrollableMethods);
+      setHasRecoveryCodes(methods.hasRecoveryCodes ?? true);
       if (methods.usableMethods.length) {
         setActiveMethod(methods.challengeMethod);
         return methods;
@@ -131,7 +133,7 @@ export const Mfa = ({
     fetchUserDetails()
       .then((user) => {
         wasMfaEnabledRef.current = Boolean(user.isMfaEnabled);
-        setHasRecoveryCodes(Boolean(user.isMfaEnabled));
+        setIsMfaEnabled(Boolean(user.isMfaEnabled));
       })
       .catch(() => {});
 
@@ -392,6 +394,10 @@ export const Mfa = ({
     );
   }
 
+  const recoveryContact = isInfisicalCloud()
+    ? "Contact support@infisical.com with proof of account ownership to start account recovery."
+    : "Contact your instance administrator with proof of account ownership to start account recovery.";
+
   if (showEnrollment) {
     return (
       <MfaEnrollment
@@ -405,6 +411,8 @@ export const Mfa = ({
           }
         }}
         onUseRecoveryCode={hasRecoveryCodes ? switchToRecoveryCode : undefined}
+        // A first-time enrollee has no codes either, but nothing to recover.
+        recoveryContact={isMfaEnabled ? recoveryContact : undefined}
       />
     );
   }
@@ -437,58 +445,60 @@ export const Mfa = ({
 
   const showRecoveryToggle = showRecoveryCodeInput || isRecoveringFromSetup || hasRecoveryCodes;
   const showResend = !showRecoveryCodeInput && activeMethod === MfaMethod.EMAIL;
-  const hasRecoveryActions = showResend || showRecoveryToggle || hasMoreOptions;
-  const recoveryActions = hasRecoveryActions && (
+  const hasActionRow = showResend || showRecoveryToggle || hasMoreOptions;
+  const recoveryActions = (
     <Stack gap={8}>
-      <Inline justify="between">
-        <Inline gap={16}>
-          {showResend && (
-            <Button
-              type="button"
-              variant="link"
-              disabledReason={
-                (isLoadingResend && "Wait for the code to send") ||
-                (remainingResendSeconds > 0 && "Wait before requesting another code") ||
-                undefined
-              }
-              onClick={handleResendMfaCode}
-            >
-              {resendLabel}
-            </Button>
-          )}
-          {showRecoveryToggle && (
-            <Button
-              type="button"
-              variant="link"
-              onClick={() => {
-                setMfaCode("");
-                if (isRecoveringFromSetup) {
-                  SecurityClient.setMfaToken("");
-                  setShowRecoveryCodeInput(false);
-                  setIsRecoveringFromSetup(false);
-                  setShowEnrollment(true);
-                  return;
+      {hasActionRow && (
+        <Inline justify="between">
+          <Inline gap={16}>
+            {showResend && (
+              <Button
+                type="button"
+                variant="link"
+                disabledReason={
+                  (isLoadingResend && "Wait for the code to send") ||
+                  (remainingResendSeconds > 0 && "Wait before requesting another code") ||
+                  undefined
                 }
-                setShowRecoveryCodeInput(!showRecoveryCodeInput);
-              }}
+                onClick={handleResendMfaCode}
+              >
+                {resendLabel}
+              </Button>
+            )}
+            {showRecoveryToggle && (
+              <Button
+                type="button"
+                variant="link"
+                onClick={() => {
+                  setMfaCode("");
+                  if (isRecoveringFromSetup) {
+                    SecurityClient.setMfaToken("");
+                    setShowRecoveryCodeInput(false);
+                    setIsRecoveringFromSetup(false);
+                    setShowEnrollment(true);
+                    return;
+                  }
+                  setShowRecoveryCodeInput(!showRecoveryCodeInput);
+                }}
+              >
+                {recoveryToggleLabel}
+              </Button>
+            )}
+          </Inline>
+          {hasMoreOptions && (
+            <Button
+              type="button"
+              variant="link"
+              aria-controls="mfa-more-options"
+              aria-expanded={showMoreOptions}
+              iconRight={showMoreOptions ? ChevronUpIcon : ChevronDownIcon}
+              onClick={() => setShowMoreOptions(!showMoreOptions)}
             >
-              {recoveryToggleLabel}
+              More options
             </Button>
           )}
         </Inline>
-        {hasMoreOptions && (
-          <Button
-            type="button"
-            variant="link"
-            aria-controls="mfa-more-options"
-            aria-expanded={showMoreOptions}
-            iconRight={showMoreOptions ? ChevronUpIcon : ChevronDownIcon}
-            onClick={() => setShowMoreOptions(!showMoreOptions)}
-          >
-            More options
-          </Button>
-        )}
-      </Inline>
+      )}
       {hasMoreOptions && (
         <AnimatedCollapse id="mfa-more-options" open={showMoreOptions}>
           <Stack gap={8}>
@@ -508,11 +518,10 @@ export const Mfa = ({
           </Stack>
         </AnimatedCollapse>
       )}
-      {showRecoveryCodeInput && (
+      {(showRecoveryCodeInput || !hasRecoveryCodes) && (
         <Text muted>
-          {isInfisicalCloud()
-            ? "Lost your recovery codes? Contact support@infisical.com with proof of account ownership to start account recovery."
-            : "Lost your recovery codes? Contact your instance administrator with proof of account ownership to start account recovery."}
+          {showRecoveryCodeInput ? "Lost your recovery codes?" : "Can't complete this step?"}{" "}
+          {recoveryContact}
         </Text>
       )}
     </Stack>

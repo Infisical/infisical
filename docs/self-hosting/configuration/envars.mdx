@@ -145,7 +145,9 @@ Infisical reads all of its configuration from environment variables. For a minim
   optional
 >
   Lets App Connections, Dynamic Secrets, and PKI Certificate Discovery jobs connect directly to
-  internal and private IP addresses, without a Gateway.
+  internal and private IP addresses, without a Gateway. It also lets the Agent Vault
+  [managed MCP gateway](/documentation/platform/agent-vault/mcp-gateways#managed-mcp-gateway) reach
+  MCP servers and hooks on private addresses.
 
   To reach private resources, use the [Gateway](/documentation/platform/gateways/overview) when you can.
   It tunnels traffic through an agent inside your network, so the instance doesn't need access to any
@@ -156,6 +158,7 @@ Infisical reads all of its configuration from environment variables. For a minim
   - `AUDIT_LOG_STREAM_ALLOW_INTERNAL_IP`
   - `S3_COMPATIBLE_STORAGE_ALLOW_INTERNAL_IP`
   - `ALERT_WEBHOOK_ALLOW_INTERNAL_IP`
+  - `EXTERNAL_KMS_ALLOW_INTERNAL_IP`
 
   <Warning>
     This relaxes the SSRF protection: it allows private IP addresses and turns off DNS rebinding
@@ -197,6 +200,14 @@ Infisical reads all of its configuration from environment variables. For a minim
   </Warning>
 </ParamField>
 
+<ParamField query="EXTERNAL_KMS_ALLOW_INTERNAL_IP" type="bool" default="false" optional>
+  Lets Infisical reach the vault of an [Azure Key Vault external KMS](/documentation/platform/kms-configuration/azure-key-vault#private-endpoints) when the vault's hostname resolves to an internal or private IP address, such as the address of a private endpoint.
+
+  <Warning>
+    Relaxes the SSRF protection for these connections and turns off their DNS-rebinding pin protection. Infisical still connects only to Azure Key Vault hostnames.
+  </Warning>
+</ParamField>
+
 <ParamField
   query="SAFE_REQUEST_FORCE_DIRECT_EGRESS"
   type="bool"
@@ -210,6 +221,16 @@ Infisical reads all of its configuration from environment variables. For a minim
 
   Turn it on only if your instance doesn't send its outbound traffic through a proxy. If it does,
   leave it off, so the proxy keeps working.
+</ParamField>
+
+<ParamField query="AGENT_VAULT_MANAGED_MCP_GATEWAY_ENABLED" type="bool" default="true" optional>
+  Set to `false` to turn off the Agent Vault [managed MCP gateway](/documentation/platform/agent-vault/mcp-gateways#managed-mcp-gateway)
+  in every project on the instance. Projects no longer show it, and apps connected through it stop working until you
+  set the variable back to `true`. If it was `false` for less than the organization's
+  [**Session Length**](/documentation/platform/agent-vault/sessions#app-sessions), apps work again without members
+  connecting them again. If it was `false` for longer, members sign in from the app again.
+
+  The managed MCP gateway connects to MCP servers and hooks directly. It doesn't use `HTTP_PROXY` or `HTTPS_PROXY`.
 </ParamField>
 
 <ParamField

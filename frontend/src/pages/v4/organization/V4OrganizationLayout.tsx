@@ -4,6 +4,7 @@ import { Outlet, useMatches, useParams, useRouteContext } from "@tanstack/react-
 
 import { analytics } from "@app/lib/analytics";
 
+import { V4AppearanceUser } from "../data/session/appearance-user";
 import { V4SessionContext } from "../data/session/contract";
 import { useDemoSession } from "../data/session/demo";
 import { LiveSessionProvider } from "../data/session/live";
@@ -38,6 +39,7 @@ export const V4OrganizationLayout = () => {
   }, [v4Mode]);
   return (
     <SessionProvider>
+      <V4AppearanceUser />
       {v4Mode === "live" && <SecretScanningOpenedTracker orgId={orgId} />}
       {fullScreen ? (
         <>

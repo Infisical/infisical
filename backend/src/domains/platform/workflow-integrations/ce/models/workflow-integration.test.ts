@@ -160,6 +160,23 @@ describe("WorkflowIntegration.reinstallSlack", () => {
     expect([integration.id, integration.orgId, integration.slug]).toEqual([id, orgId, "alerts"]);
   });
 
+  test.each([
+    ["the same workspace", "T1", true],
+    ["another workspace", "T2", false]
+  ])("should keep slash commands on only for %s", (_, teamId, expected) => {
+    // Setup
+    const integration = slackIntegration({
+      orgId: randomUUID(),
+      installation: slackInstallation({ teamId: "T1", slashCommandsEnabled: true })
+    });
+
+    // Action
+    integration.reinstallSlack(slackInstallation({ teamId }));
+
+    // Assert
+    expect(integration.slackInstallation().slashCommandsEnabled).toBe(expected);
+  });
+
   test("should refuse a Teams integration and leave it as it was", () => {
     // Setup
     const integration = microsoftTeamsIntegration({ orgId: randomUUID() });
