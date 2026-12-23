@@ -51,6 +51,40 @@ describe("HCP Terraform pagination", () => {
     expect(logger.warn).not.toHaveBeenCalled();
   });
 
+  it("returns the last team when the reported list exceeds 5000 teams", async () => {
+    getMock.mockImplementation(async (url: string) => {
+      const n = Number(new URL(url).searchParams.get("cursor") ?? 1);
+      expect(url).toBe(n === 1 ? `${teamsUrl}?page%5Bsize%5D=100` : `${teamsUrl}?cursor=${n}`);
+      return {
+        data: {
+          data: Array.from({ length: n === 51 ? 1 : 100 }, (_, i) => ({
+            id: String((n - 1) * 100 + i + 1),
+            attributes: { name: "team" }
+          })),
+          links: { next: n < 51 ? `${teamsUrl}?cursor=${n + 1}` : null },
+          meta: { pagination: { "total-pages": 51 } }
+        }
+      };
+    });
+    const teams = await new TerraformCloudClient(connection).listTeams("acme");
+    expect(teams).toHaveLength(5001);
+    expect(teams[5000].id).toBe("5001");
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it("paginates legacy secret-sync organization resources", async () => {
+    const orgs = `${IntegrationUrls.TERRAFORM_CLOUD_API_URL}/api/v2/organizations`;
+    const responses = new Map<string, ReturnType<typeof page>>([orgs, `${orgs}/acme/workspaces`, `${orgs}/acme/varsets`].flatMap((url) => [
+      [`${url}?page%5Bsize%5D=100`, url === orgs ? page("acme") : page("first", `${url}?cursor=last`)],
+      [`${url}?cursor=last`, page("last")]
+    ] as const));
+    getMock.mockImplementation(async (url: string) => responses.get(url));
+    const [org] = await new TerraformCloudClient(connection).listOrganizations();
+    expect(org.workspaces.map(({ id }) => id)).toEqual(["first", "last"]);
+    expect(org.variableSets.map(({ id }) => id)).toEqual(["first", "last"]);
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
   it("stops at the page cap and logs that results were cut off", async () => {
     getMock.mockImplementation(async (url: string) => {
       const pageNumber = Number(new URL(url).searchParams.get("page[number]") ?? 1);
@@ -69,7 +103,7 @@ describe("HCP Terraform pagination", () => {
 
   it("stops when links.next repeats a page it already fetched", async () => {
     const secondPageUrl = `${teamsUrl}?page[number]=2`;
-    getMock.mockResolvedValueOnce(page("team-1", secondPageUrl)).mockResolvedValueOnce(page("team-2", secondPageUrl));
+    getMock.mockResolvedValueOnce(page("team-1", secondPageUrl)).mockResolvedValueOnce(page("team-2", `${teamsUrl}?page%5Bsize%5D=100`));
 
     const teams = await new TerraformCloudClient(connection).listTeams("acme");
 
