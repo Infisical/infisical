@@ -143,6 +143,15 @@ export const useJob = (jobId: string) =>
   });
 `;
 
+const jobHooks = `
+const JOBS_URL = "/api/v1/jobs";
+const fetchJobs = async () => (await apiRequest.get(JOBS_URL, { params: { limit: 5 } })).data;
+export const useJobs = (options?: { refetchInterval?: number | false }) =>
+  useQuery({ queryKey: ["jobs"], queryFn: fetchJobs, refetchInterval: options?.refetchInterval });
+export const useJobsSpread = (options?: Omit<UseQueryOptions<unknown>, "queryKey" | "queryFn">) =>
+  useQuery({ queryKey: ["jobs"], queryFn: fetchJobs, ...options });
+`;
+
 describe("audited polling check", { timeout: 30_000 }, () => {
   it("reports a query that sets its own interval on an audited route", () => {
     const report = check({ "job.ts": pollingJob });
@@ -154,58 +163,113 @@ describe("audited polling check", { timeout: 30_000 }, () => {
     expect(adviceFor(report.added, true)).toContain("useWatchPkiDiscoveryScans");
   });
 
-  it("reports a hook that takes its interval from the caller, and the page that sets one", () => {
+  it("reports the page that passes a hook its interval, not the hook that allows one", () => {
     const report = check({
-      "jobs.ts": `
-const JOBS_URL = "/api/v1/jobs";
-const fetchJobs = async () => (await apiRequest.get(JOBS_URL, { params: { limit: 5 } })).data;
-export const useJobs = (options?: { refetchInterval?: number | false }) =>
-  useQuery({ queryKey: ["jobs"], queryFn: fetchJobs, refetchInterval: options?.refetchInterval });
-export const useJobsOnce = () => useQuery({ queryKey: ["jobs"], queryFn: fetchJobs });
-export const useJobsSpread = (options?: Omit<UseQueryOptions<unknown>, "queryKey" | "queryFn">) =>
-  useQuery({ queryKey: ["jobs"], queryFn: fetchJobs, ...options });
-export const useJobsEnabled = (options?: { enabled?: boolean }) =>
-  useQuery({ queryKey: ["jobs"], queryFn: fetchJobs, ...options });
+      "jobs.ts": `${jobHooks}
+export const useJobsEvery = (interval: number) =>
+  useQuery({ queryKey: ["jobs"], queryFn: fetchJobs, refetchInterval: interval });
 `,
       "page.ts": `
-import { useJobs, useJobsSpread } from "./jobs";
+import { useJobs, useJobsEvery, useJobsSpread } from "./jobs";
 export const Page = (scanning: boolean) => {
   useJobs({ refetchInterval: scanning ? 3000 : false });
+  useJobsSpread({ enabled: true, ...(scanning && { refetchInterval: 3000 }) });
+  useJobsEvery(3000);
+};
+export const Idle = (scanning: boolean) => {
+  useJobs();
   useJobs({ refetchInterval: false });
   useJobsSpread({ enabled: scanning });
 };
 `
     });
     expect(cases(report)).toEqual([
-      ["useJobs", "accepts GET /api/v1/jobs", "GET_JOBS"],
-      ["useJobsSpread", "accepts GET /api/v1/jobs", "GET_JOBS"],
-      ["Page > useJobs", "polls GET /api/v1/jobs", "GET_JOBS"]
+      ["Page > useJobs", "polls GET /api/v1/jobs", "GET_JOBS"],
+      ["Page > useJobsSpread", "polls GET /api/v1/jobs", "GET_JOBS"],
+      ["Page > useJobsEvery", "polls GET /api/v1/jobs", "GET_JOBS"]
     ]);
   });
 
-  it("follows a page through an adapter contract to the live hook", () => {
+  it("reports a page that passes an interval through an adapter", () => {
     const report = check({
-      "jobs.ts": `
-export const useJobs = (options?: { refetchInterval?: number }) =>
-  useQuery({ queryKey: ["jobs"], queryFn: () => apiRequest.get("/api/v1/jobs"), ...options });
-`,
+      "jobs.ts": jobHooks,
       "data/jobs/contract.ts": `
-export type JobsAdapter = { useAllJobs: (options?: { refetchInterval?: number }) => unknown };
+type Polling = { refetchInterval?: number };
+export type JobsAdapter = {
+  useAllJobs: (options?: Polling) => unknown;
+  useSameJobs: (options?: Polling) => unknown;
+};
 `,
       "data/jobs/live.ts": `
-import { useJobs } from "../../jobs";
+import { useJobs, useJobsSpread } from "../../jobs";
 import type { JobsAdapter } from "./contract";
-export const jobsLive: JobsAdapter = { useAllJobs: (options) => useJobs(options) };
+export const jobsLive: JobsAdapter = {
+  useAllJobs: (options) => useJobs({ refetchInterval: options?.refetchInterval }),
+  useSameJobs: useJobsSpread
+};
 `,
       "page.ts": `
 import type { JobsAdapter } from "./data/jobs/contract";
-export const Page = (adapter: JobsAdapter) => adapter.useAllJobs({ refetchInterval: 30_000 });
+export const Page = (adapter: JobsAdapter) => {
+  adapter.useAllJobs({ refetchInterval: 30_000 });
+  adapter.useSameJobs({ refetchInterval: 30_000 });
+};
+export const Idle = (adapter: JobsAdapter) => adapter.useAllJobs();
 `
     });
-    expect(cases(report)).toContainEqual([
-      "Page > useAllJobs",
-      "polls GET /api/v1/jobs",
-      "GET_JOBS"
+    expect(cases(report)).toEqual([
+      ["Page > useAllJobs", "polls GET /api/v1/jobs", "GET_JOBS"],
+      ["Page > useSameJobs", "polls GET /api/v1/jobs", "GET_JOBS"]
+    ]);
+  });
+
+  it("reports a page that passes its interval as a variable", () => {
+    const report = check({
+      "jobs.ts": jobHooks,
+      "polling.ts": "export const SLOW_POLL = { refetchInterval: 30_000 };",
+      "page.ts": `
+import { useJobs } from "./jobs";
+import { SLOW_POLL } from "./polling";
+export const Shared = () => useJobs(SLOW_POLL);
+export const Local = (scanning: boolean) => {
+  const options = { refetchInterval: scanning ? 3000 : false } as const;
+  return useJobs(options);
+};
+`
+    });
+    expect(cases(report)).toEqual([
+      ["Shared > useJobs", "polls GET /api/v1/jobs", "GET_JOBS"],
+      ["Local > useJobs", "polls GET /api/v1/jobs", "GET_JOBS"]
+    ]);
+  });
+
+  it("reports an interval it cannot follow to a query", () => {
+    const report = check({
+      "jobs.ts": jobHooks,
+      "page.tsx": `
+import { useJobs } from "./jobs";
+type Options = { refetchInterval?: number };
+declare const readOptions: () => Options;
+export const Hidden = ({ useAny }: { useAny: (options: Options) => unknown }) =>
+  useAny({ refetchInterval: 1000 });
+export const Tab = ({ every }: { every: number }) => useJobs({ refetchInterval: every });
+export const registry = { slow: { refetchInterval: 1000 } };
+export const Computed = () => useJobs(readOptions());
+`
+    });
+    expect(cases(report)).toEqual([
+      [
+        "Hidden > useAny",
+        "sets refetchInterval on useAny(), whose query was not found",
+        "unresolved"
+      ],
+      ["Tab > useJobs", "passes useJobs() an interval from a prop", "unresolved"],
+      ["Computed > useJobs", "polls GET /api/v1/jobs", "GET_JOBS"],
+      [
+        "registry.slow.refetchInterval",
+        "sets a refetchInterval whose query was not found",
+        "unresolved"
+      ]
     ]);
   });
 

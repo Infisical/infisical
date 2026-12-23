@@ -154,14 +154,9 @@ const toFindings = (reads: readonly PolledRead[], routes: readonly ReadRoute[]):
 
 const keyOf = (finding: Finding) => `${finding.file}#${finding.query}`;
 
-/** The events of a finding the baseline does not hold. A query that polls may also accept an interval. */
 const newEvents = (finding: Finding & { kind: "audited" }, baseline: Baseline) => {
-  const known = baseline.audited[keyOf(finding)] ?? {};
-  const events = [
-    ...(known[finding.detail] ?? []),
-    ...(finding.mode === "accepts" ? (known[`polls ${finding.endpoint}`] ?? []) : [])
-  ];
-  return finding.events.filter((event) => !events.includes(event));
+  const known = baseline.audited[keyOf(finding)]?.[finding.detail] ?? [];
+  return finding.events.filter((event) => !known.includes(event));
 };
 
 const toBaseline = (findings: readonly Finding[]): Baseline => {
@@ -308,7 +303,6 @@ export const checkAuditedPolling = ({
 
 const EXPLAIN: Record<PollMode, string> = {
   polls: "polls",
-  accepts: "lets any caller set refetchInterval and reads",
   timer: "repeats on a timer"
 };
 
@@ -328,11 +322,6 @@ export const adviceFor = (added: readonly Finding[], hasExample: boolean) => {
     ...(audited.length
       ? [
           `A page left open repeats these reads and floods the customer's audit log. Poll a small state route that records no audit event, and refetch the audited read only when that state changes. That refetch must read from the same database node as the state route (the primary), or a lagging replica answers with old data and nothing refetches again.${example}`
-        ]
-      : []),
-    ...(audited.some((finding) => finding.mode === "accepts")
-      ? [
-          "If no caller needs to poll the hook, leave refetchInterval out of the options it accepts instead."
         ]
       : []),
     ...(audited.length < added.length

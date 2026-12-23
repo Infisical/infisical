@@ -62,7 +62,7 @@ The `QueryClient` sets these global defaults for all queries:
 
 Mutation failures are reported globally by `MutationCache.onError` using the server error message. Do not add another error `createNotification` in a mutation `catch` or `onError`, because it produces duplicate toasts. Local error handling may still restore optimistic state, keep a dialog open, or perform other control flow without displaying a second notification.
 
-Never poll a route that records an audit event, because a page left open floods the customer's audit log: poll a small state route that records none, and refetch the audited read only when the state changes, from the same database node as the state route (the primary), since a lagging replica answers with old data and nothing refetches again. `npm run lint:audited-polling` (`scripts/check-audited-polling.ts`) fails on a new case, including a hook whose options let a caller set `refetchInterval`.
+Never poll a route that records an audit event, because a page left open floods the customer's audit log: poll a small state route that records none, and refetch the audited read only when the state changes, from the same database node as the state route (the primary), since a lagging replica answers with old data and nothing refetches again. `npm run lint:audited-polling` (`scripts/check-audited-polling.ts`) fails on a new case, at the query or at the page that passes a hook its `refetchInterval`; a hook may let its caller set one.
 
 When adding new queries, consider whether the default 60s staleTime is appropriate:
 

@@ -148,6 +148,10 @@ export type FindImplementations = (
   access: Node
 ) => readonly Node[];
 
+/** Arguments for a function that a library calls, so their values are never in the source. */
+export const runtimeArguments = (fn: FunctionValue): Value[][] =>
+  fn.node.parameters.map((node) => [{ kind: "unknown", node }]);
+
 export class Evaluator {
   private readonly symbols = new Map<Node, Node | undefined>();
   private readonly active = new Map<FunctionNode, number>();
@@ -460,13 +464,14 @@ export class Evaluator {
   bind(fn: FunctionValue, args: readonly (readonly Value[])[]): Env {
     const env = new Map(fn.env);
     fn.node.parameters.forEach((parameter: ParameterDeclaration, index: number) => {
-      const given = args[index];
-      const missing =
-        !given?.length || given.every((v) => v.kind === "literal" && v.value === undefined);
-      if (!missing) env.set(parameter, given);
-      else if (parameter.initializer)
-        env.set(parameter, this.evaluate(parameter.initializer, fn.env));
-      else env.set(parameter, [given?.length ? UNDEFINED : { kind: "unknown", node: parameter }]);
+      const given = args[index]?.some((v) => v.kind !== "literal" || v.value !== undefined)
+        ? args[index]
+        : undefined;
+      env.set(
+        parameter,
+        given ??
+          (parameter.initializer ? this.evaluate(parameter.initializer, fn.env) : [UNDEFINED])
+      );
     });
     return env;
   }

@@ -13,7 +13,13 @@ import {
   isSpreadAssignment,
   isVariableDeclaration
 } from "typescript/unstable/ast";
-import type { CallExpression, Node, VariableDeclaration } from "typescript/unstable/ast";
+import type {
+  CallExpression,
+  Node,
+  PropertyAssignment,
+  ShorthandPropertyAssignment,
+  VariableDeclaration
+} from "typescript/unstable/ast";
 import type { Project } from "typescript/unstable/sync";
 
 import {
@@ -26,6 +32,7 @@ import {
   isFunctionNode,
   type ObjectValue,
   type Parts,
+  runtimeArguments,
   unwrap,
   type Value,
   walk
@@ -49,18 +56,19 @@ const READ_CALLS = new Map<string, ReadMethod>([
 ]);
 const REFRESH_BY_KEY = new Set(["invalidateQueries", "refetchQueries", "resetQueries"]);
 const REFRESH_NAME = /refetch|refresh|reload|invalidate|poll/i;
-const SCANNED = new RegExp(`\\b(?:${[...QUERY_CALLS].join("|")}|refetchInterval|setInterval)\\b`);
+const HOOK_NAME = /^use[A-Z]/;
+const COMPONENT_NAME = /^[A-Z]/;
+const SCANNED = /\buse[A-Z]\w*[(<]|queryOptions|refetchInterval|setInterval/i;
 /** A demo adapter answers from fixtures. */
 const DEMO_FILE = /\/demo[\w-]*\.tsx?$/;
 const MAX_REQUEST_DEPTH = 8;
 const MAX_HOOK_DEPTH = 6;
 
 /**
- * - `polls`: the query or page sets an interval itself
- * - `accepts`: the hook lets its caller set one
+ * - `polls`: the query sets an interval, or its caller passes one
  * - `timer`: a setInterval callback repeats the read
  */
-export type PollMode = "polls" | "accepts" | "timer";
+export type PollMode = "polls" | "timer";
 
 export type PolledRead = {
   mode: PollMode;
@@ -229,7 +237,12 @@ export const collectPolledReads = (
   const readsOfFunction = (fn: FunctionValue): Request[] => {
     if (!fn.node.body) return [];
     const opaque: Node[] = [];
-    const requests = readsIn(fn.node.body, evaluator.bind(fn, []), [fn.node], opaque);
+    const requests = readsIn(
+      fn.node.body,
+      evaluator.bind(fn, runtimeArguments(fn)),
+      [fn.node],
+      opaque
+    );
     if (requests.length || DEMO_FILE.test(fn.node.getSourceFile().fileName)) return requests;
     if (!opaque.length) return [{ unresolved: "no request was found in its queryFn" }];
     return [
@@ -254,39 +267,41 @@ export const collectPolledReads = (
       .flatMap((value) => (value.kind === "array" ? value.items : [value]));
   };
 
-  /** Whether an interval value makes the query repeat, and who decides. */
-  const intervalMode = (values: readonly Value[]): "polls" | "accepts" | undefined => {
-    const modes = values.map((value) => {
-      if (value.kind === "literal") return value.value ? "polls" : undefined;
-      if (value.kind === "caller") return "accepts";
-      return value.kind === "function" ? intervalMode(evaluator.call(value, [])) : "polls";
-    });
-    return modes.find((mode) => mode === "polls") ?? modes.find((mode) => mode === "accepts");
-  };
+  /** The values an interval can have, running it when it is a function of the query. */
+  const intervalValues = (values: readonly Value[]): readonly Value[] =>
+    values.flatMap((value) =>
+      value.kind === "function"
+        ? intervalValues(evaluator.call(value, runtimeArguments(value)))
+        : [value]
+    );
 
-  const intervalOf = (options: ObjectValue) => {
-    const sources = (options.props.get("refetchInterval") ?? []).flatMap((lazy) => {
-      const mode = intervalMode(evaluator.force(lazy));
-      return mode ? [{ mode, node: lazy.node }] : [];
+  const intervalsOf = (options: ObjectValue) =>
+    (options.props.get("refetchInterval") ?? []).map((lazy) => {
+      const values = intervalValues(evaluator.force(lazy));
+      return {
+        node: lazy.node,
+        polls: values.some(
+          (value) => value.kind === "unknown" || (value.kind === "literal" && Boolean(value.value))
+        ),
+        fromCaller: values.some(({ kind }) => kind === "caller")
+      };
     });
-    return sources.find(({ mode }) => mode === "polls") ?? sources[0];
-  };
 
   const queriesIn = (
     fn: FunctionValue,
     args: readonly (readonly Value[])[],
     depth = 0
-  ): { options: ObjectValue; node: Node }[] => {
+  ): { options: ObjectValue; node: CallExpression }[] => {
     if (!fn.node.body || depth > MAX_HOOK_DEPTH) return [];
     const env = evaluator.bind(fn, args);
-    const found: { options: ObjectValue; node: Node }[] = [];
+    const found: { options: ObjectValue; node: CallExpression }[] = [];
     walk(fn.node.body, (node) => {
       if (!isCallExpression(node)) return;
       if (isQueryCall(node))
         optionsOf(node, env).forEach((options) => {
           if (options.kind === "object") found.push({ options, node });
         });
-      else if (/^use[A-Z]/.test(calleeName(node) ?? ""))
+      else if (HOOK_NAME.test(calleeName(node) ?? ""))
         evaluator.calledFunctions(node, env).forEach((called) => {
           if (isOwnCode(called.node))
             found.push(...queriesIn(called, evaluator.argumentsOf(node, env), depth + 1));
@@ -298,7 +313,7 @@ export const collectPolledReads = (
   const queriesOfCall = (call: CallExpression) =>
     isQueryCall(call)
       ? optionsOf(call, EMPTY_ENV).flatMap((options) =>
-          options.kind === "object" ? [{ options, node: call as Node }] : []
+          options.kind === "object" ? [{ options, node: call }] : []
         )
       : evaluator
           .calledFunctions(call, EMPTY_ENV)
@@ -316,41 +331,87 @@ export const collectPolledReads = (
       })
     );
 
-  const checkDefinition = (call: CallExpression) => {
-    const [first] = call.arguments;
-    optionsOf(call, EMPTY_ENV).forEach((options) => {
-      if (options.kind === "object") {
-        const interval = intervalOf(options);
-        if (interval) report(interval.mode, interval.node, readsOfOptions(options, call));
-      } else if (first && evaluator.typeAllows(first, "refetchInterval"))
-        report("accepts", call, [{ unresolved: "all of its options come from its caller" }]);
-    });
+  /** Intervals whose query was found. Any other interval in the source is reported as unresolved. */
+  const traced = new Set<Node>();
+  const accepting = new Map<Node, boolean>();
+
+  const acceptsInterval = (fn: FunctionValue) => {
+    const known = accepting.get(fn.node);
+    if (known !== undefined) return known;
+    const args = fn.node.parameters.map((node): Value[] => [{ kind: "caller", node }]);
+    const accepts = queriesIn(fn, args).some(({ options }) =>
+      intervalsOf(options).some(({ fromCaller }) => fromCaller)
+    );
+    accepting.set(fn.node, accepts);
+    return accepts;
   };
 
-  const checkCallSite = (property: Node) => {
-    const literal = property.parent;
-    let owner: Node = literal;
-    while (owner.parent && !isCallExpression(owner.parent) && !isFunctionNode(owner.parent)) {
-      if (isVariableDeclaration(owner.parent)) break;
-      owner = owner.parent;
-    }
-    const call = owner.parent;
-    if (enclosing(literal, isQueryCall) && isCallExpression(call) && isQueryCall(call)) return;
-    const interval = intervalOf(evaluator.evaluate(literal, EMPTY_ENV)[0] as ObjectValue);
-    if (interval?.mode !== "polls") return;
-    if (!isCallExpression(call)) return;
-    const queries = queriesOfCall(call).filter(({ options }) => intervalOf(options));
-    if (queries.length)
+  // A component's props are set in JSX, which is not followed.
+  const isSetByProps = (node: Node) => COMPONENT_NAME.test(nameOf(node).split(".").at(-1) ?? "");
+
+  const checkDefinition = (call: CallExpression) =>
+    optionsOf(call, EMPTY_ENV).forEach((options) => {
+      if (options.kind !== "object") return;
+      const intervals = intervalsOf(options);
+      intervals.forEach(({ node }) => traced.add(node));
+      const polling = intervals.find(({ polls }) => polls);
+      if (polling) report("polls", polling.node, readsOfOptions(options, call));
+      else if (intervals.some(({ fromCaller }) => fromCaller) && isSetByProps(call))
+        report("polls", call, [{ unresolved: "its refetchInterval comes from a prop" }]);
+    });
+
+  const checkHookCall = (call: CallExpression) => {
+    if (!call.arguments.length) return;
+    const args = evaluator.argumentsOf(call, EMPTY_ENV);
+    const passed = args
+      .flat()
+      .flatMap((value) => (value.kind === "object" ? intervalsOf(value) : []))
+      .filter(({ polls }) => polls);
+    const hooks = evaluator.calledFunctions(call, EMPTY_ENV).filter(({ node }) => isOwnCode(node));
+    if (!passed.length && !hooks.some(acceptsInterval)) return;
+
+    const hook = calleeName(call);
+    const name = `${nameOf(call)} > ${hook}`;
+    const queries = hooks.flatMap((fn) => queriesIn(fn, args));
+    const polled = queries.filter(({ options, node }) => {
+      if (!intervalsOf(options).some(({ polls }) => polls)) return false;
+      const pollsAnyway = optionsOf(node, EMPTY_ENV).some(
+        (own) => own.kind === "object" && intervalsOf(own).some(({ polls }) => polls)
+      );
+      return passed.length > 0 || !pollsAnyway;
+    });
+    passed.forEach(({ node }) => traced.add(node));
+    const own = passed.find(({ node }) => node.getSourceFile() === call.getSourceFile());
+    if (polled.length)
       report(
         "polls",
-        property,
-        queries.flatMap(({ options, node }) => readsOfOptions(options, node)),
-        `${nameOf(call)} > ${calleeName(call)}`
+        own?.node ?? call,
+        polled.flatMap(({ options, node }) => readsOfOptions(options, node)),
+        name
       );
-    else
-      report("polls", property, [
-        { unresolved: `sets refetchInterval on ${calleeName(call)}(), whose query was not found` }
-      ]);
+    else if (passed.length)
+      report(
+        "polls",
+        own?.node ?? call,
+        [{ unresolved: `sets refetchInterval on ${hook}(), whose query was not found` }],
+        name
+      );
+    else if (
+      isSetByProps(call) &&
+      queries.some(({ options }) => intervalsOf(options).some(({ fromCaller }) => fromCaller))
+    )
+      report("polls", call, [{ unresolved: `passes ${hook}() an interval from a prop` }], name);
+  };
+
+  const untracedIntervals: Node[] = [];
+  const noteInterval = (property: PropertyAssignment | ShorthandPropertyAssignment) => {
+    const node = isPropertyAssignment(property) ? property.initializer : property.name;
+    const [options] = evaluator.evaluate(property.parent, EMPTY_ENV);
+    if (
+      options.kind === "object" &&
+      intervalsOf(options).some((interval) => interval.node === node && interval.polls)
+    )
+      untracedIntervals.push(node);
   };
 
   const refreshedQueries = (call: CallExpression) => {
@@ -373,7 +434,11 @@ export const collectPolledReads = (
       report("timer", timer, [{ unresolved: `repeats ${callback.getText()} on a timer` }]);
     functions.forEach((fn) => {
       if (!fn.node.body || !isOwnCode(fn.node)) return;
-      report("timer", timer, readsIn(fn.node.body, evaluator.bind(fn, []), [fn.node], []));
+      report(
+        "timer",
+        timer,
+        readsIn(fn.node.body, evaluator.bind(fn, runtimeArguments(fn)), [fn.node], [])
+      );
       walk(fn.node.body, (node) => {
         if (!isCallExpression(node)) return;
         const name = calleeName(node) ?? "";
@@ -395,17 +460,24 @@ export const collectPolledReads = (
   };
 
   files
-    .filter((file) => SCANNED.test(readText(file)))
+    .filter((file) => !DEMO_FILE.test(file) && SCANNED.test(readText(file)))
     .forEach((file) =>
       walk(sourceFile(file), (node) => {
-        if (isQueryCall(node)) checkDefinition(node);
-        else if (isCallExpression(node) && calleeName(node) === "setInterval") checkTimer(node);
-        else if (
+        if (isCallExpression(node)) {
+          if (isQueryCall(node)) checkDefinition(node);
+          else if (calleeName(node) === "setInterval") checkTimer(node);
+          else if (HOOK_NAME.test(calleeName(node) ?? "")) checkHookCall(node);
+        } else if (
           (isPropertyAssignment(node) || isShorthandPropertyAssignment(node)) &&
           node.name.getText() === "refetchInterval"
         )
-          checkCallSite(node);
+          noteInterval(node);
       })
+    );
+  untracedIntervals
+    .filter((node) => !traced.has(node))
+    .forEach((node) =>
+      report("polls", node, [{ unresolved: "sets a refetchInterval whose query was not found" }])
     );
   return reads;
 };
