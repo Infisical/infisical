@@ -884,7 +884,12 @@ export function QuickAddRow({
       return;
     }
     setSaving(true);
-    onCreate(name, value, annotations, (message) => setErrors(quickAddServerErrors(message, name)))
+    const savedFrom = document.activeElement;
+    onCreate(name, value, annotations, (message) => {
+      const failed = quickAddServerErrors(message, name);
+      setErrors(failed);
+      if (failed.name && document.activeElement === savedFrom) keyRef.current?.focus();
+    })
       .then((ok) => {
         if (ok) reset();
       })
