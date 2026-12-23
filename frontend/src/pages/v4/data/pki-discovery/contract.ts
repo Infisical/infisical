@@ -15,6 +15,7 @@ import type {
   TTriggerPkiDiscoveryScanDTO,
   TTriggerPkiDiscoveryScanResponse,
   TUpdatePkiDiscoveryDTO,
+  TPkiRescanNoResultReason,
   TUpdatePkiInstallationDTO
 } from "@app/hooks/api/pkiDiscovery/types";
 import type { SubscriptionPlan } from "@app/hooks/api/subscriptions/types";
@@ -42,11 +43,11 @@ export type PkiDiscoveryAdapter = {
   useInstallation: (dto: { installationId: string }) => V4RefetchableQuery<TPkiInstallation>;
   /**
    * Returns a function that takes a password save's response, and reads the installation and the lists again when the
-   * rescan the save started is done. onLimit runs instead when it takes over two minutes.
+   * rescan the save started is done. onNoResult runs when that rescan saved no result or takes over two minutes.
    */
   useWatchRescan: (
     projectId: string,
-    onLimit: (installation: TPkiInstallation) => void
+    onNoResult: (installation: TPkiInstallation, reason: TPkiRescanNoResultReason) => void
   ) => (saved: TPkiInstallation) => void;
   useHostConnections: (
     apps: AppConnection[],

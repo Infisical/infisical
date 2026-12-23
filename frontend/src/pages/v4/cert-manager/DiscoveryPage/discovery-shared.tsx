@@ -570,11 +570,16 @@ export const EditInstallationDialog = ({
   ) : null;
 
 export const useWatchRescan = (projectId: string) =>
-  useV4Adapter("pkiDiscovery").useWatchRescan(projectId, (installation) =>
-    warned(
-      `The rescan of ${installationName(installation)} hasn't finished`,
-      "What you see is from before the rescan. Reload the page later to check for its result."
-    )
+  useV4Adapter("pkiDiscovery").useWatchRescan(projectId, (installation, reason) =>
+    reason === "stopped"
+      ? warned(
+          `The rescan of ${installationName(installation)} stopped before it finished`,
+          "Save the password again or run its discovery job."
+        )
+      : warned(
+          `The rescan of ${installationName(installation)} hasn't finished`,
+          "What you see is from before the rescan. Reload the page later to check for its result."
+        )
   );
 
 const KeystorePasswordForm = ({

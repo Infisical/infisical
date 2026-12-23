@@ -9,11 +9,13 @@ const actor = { org: { id: "org-1" } } as unknown as TListPkiInstallationsDTO["a
 
 // A read with no handle goes to the replica, which has not received the installation yet.
 const setup = ({
+  metadata = null,
   locationDetails = null,
   canRead = true,
   hasQueuedRescan = async () => false,
   queueInstallationRescan = async () => {}
 }: {
+  metadata?: { lastCheckedAt?: string } | null;
   locationDetails?: object | null;
   canRead?: boolean;
   hasQueuedRescan?: () => Promise<boolean>;
@@ -24,7 +26,8 @@ const setup = ({
     projectId: "project-1",
     name: "found",
     locationType: PkiInstallationLocationType.Keystore,
-    locationDetails
+    locationDetails,
+    metadata
   };
   const at = (tx?: unknown) => (tx === "primary" ? [installation] : []);
   const deleteById = vi.fn();
@@ -33,7 +36,7 @@ const setup = ({
       findByProjectId: async (_projectId: string, { tx }: { tx?: unknown }) => at(tx),
       countByProjectId: async (_projectId: string, { tx }: { tx?: unknown }) => at(tx).length,
       findByIdWithCertificates: async (_id: string, { tx }: { tx?: unknown } = {}) => at(tx)[0],
-      findById: async (_id: string, tx?: unknown) => at(tx)[0],
+      findById: async (_id: string, tx?: unknown) => structuredClone(at(tx)[0]),
       updateById: async (_id: string, update: object) => ({ ...installation, ...update }),
       deleteById,
       primaryNode: () => "primary"
@@ -110,7 +113,26 @@ describe("the rescan state of an installation", () => {
       true
     ]
   ])("is %s", async (_case, hasQueuedRescan, isRescanInFlight) => {
-    await expect(setup({ hasQueuedRescan }).service.getRescanState(target)).resolves.toEqual({ isRescanInFlight });
+    await expect(setup({ hasQueuedRescan }).service.getRescanState(target)).resolves.toEqual({
+      isRescanInFlight,
+      lastCheckedAt: null
+    });
+  });
+
+  test("comes with the check a rescan saved right before it left the queue", async () => {
+    const metadata = { lastCheckedAt: "2026-12-22T10:00:00.000Z" };
+    const { service } = setup({
+      metadata,
+      hasQueuedRescan: async () => {
+        metadata.lastCheckedAt = "2026-12-22T11:00:00.000Z";
+        return false;
+      }
+    });
+
+    await expect(service.getRescanState(target)).resolves.toEqual({
+      isRescanInFlight: false,
+      lastCheckedAt: "2026-12-22T11:00:00.000Z"
+    });
   });
 
   test("is in flight from the moment the password save responds", async () => {
@@ -128,7 +150,7 @@ describe("the rescan state of an installation", () => {
     await expect(service.updateInstallation({ ...target, keystorePassword: "secret" })).resolves.toMatchObject({
       isRescanQueued: true
     });
-    await expect(service.getRescanState(target)).resolves.toEqual({ isRescanInFlight: true });
+    await expect(service.getRescanState(target)).resolves.toMatchObject({ isRescanInFlight: true });
   });
 
   test("a saved password whose rescan couldn't be queued is reported as saved, with no rescan to wait for", async () => {

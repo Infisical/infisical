@@ -250,7 +250,13 @@ export type TPkiDiscoveryScanState = {
   lastFinishedScan: string | null;
 };
 
-export type TPkiInstallationRescanState = { isRescanInFlight: boolean };
+export type TPkiInstallationRescanState = {
+  isRescanInFlight: boolean;
+  lastCheckedAt: string | null;
+};
+
+/** Why a followed rescan has no result to show: it is still going after two minutes, or it ended without saving one. */
+export type TPkiRescanNoResultReason = "unfinished" | "stopped";
 
 // Request/Response types
 export type TListPkiDiscoveriesDTO = {

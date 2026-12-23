@@ -5,7 +5,7 @@ import { isAxiosError } from "axios";
 import { apiRequest } from "@app/config/request";
 
 import { pkiInstallationKeys } from "./queries";
-import { TPkiInstallation, TPkiInstallationRescanState } from "./types";
+import { TPkiInstallation, TPkiInstallationRescanState, TPkiRescanNoResultReason } from "./types";
 
 const RESCAN_POLL_MS = 3000;
 const RESCAN_WATCH_LIMIT_MS = 2 * 60 * 1000;
@@ -16,17 +16,18 @@ const isGone = (error: unknown) =>
 /**
  * Returns a function that follows the rescan a saved keystore password starts, and reads the installation and the lists
  * again once it is done. It polls the unaudited rescan-state route, because reading an installation writes an audit
- * event. `onLimit` runs when the rescan still hasn't finished after two minutes; nothing is followed after that.
+ * event. `onNoResult` runs when the rescan ends without saving a result, or still hasn't finished after two minutes;
+ * nothing is followed after that.
  */
 export const useWatchPkiInstallationRescan = (
   projectId: string,
-  onLimit: (installation: TPkiInstallation) => void
+  onNoResult: (installation: TPkiInstallation, reason: TPkiRescanNoResultReason) => void
 ) => {
   const queryClient = useQueryClient();
-  const latestOnLimit = useRef(onLimit);
+  const latestOnNoResult = useRef(onNoResult);
   useEffect(() => {
-    latestOnLimit.current = onLimit;
-  }, [onLimit]);
+    latestOnNoResult.current = onNoResult;
+  }, [onNoResult]);
   const watches = useRef(new Map<string, AbortController>());
   useEffect(() => {
     const active = watches.current;
@@ -39,6 +40,7 @@ export const useWatchPkiInstallationRescan = (
   return useCallback(
     (saved: TPkiInstallation) => {
       if (saved.isRescanQueued === false) return;
+      const before = saved.metadata?.lastCheckedAt ?? null;
       const endsAt = Date.now() + RESCAN_WATCH_LIMIT_MS;
       const watch = new AbortController();
       watches.current.get(saved.id)?.abort();
@@ -52,22 +54,25 @@ export const useWatchPkiInstallationRescan = (
       const poll = async () => {
         if (watch.signal.aborted) return;
         let isDone = false;
+        let hasStopped = false;
         try {
           const { data } = await apiRequest.get<TPkiInstallationRescanState>(
             `/api/v1/cert-manager/installations/${saved.id}/rescan-state`
           );
           isDone = !data.isRescanInFlight;
+          hasStopped = isDone && data.lastCheckedAt === before;
         } catch (error) {
           isDone = isGone(error);
         }
         if (watch.signal.aborted) return;
         if (isDone) {
           finish();
+          if (hasStopped) latestOnNoResult.current(saved, "stopped");
           return;
         }
         if (Date.now() >= endsAt) {
           watches.current.delete(saved.id);
-          latestOnLimit.current(saved);
+          latestOnNoResult.current(saved, "unfinished");
           return;
         }
         setTimeout(poll, RESCAN_POLL_MS);

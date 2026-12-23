@@ -63,6 +63,7 @@ const server = {
   status: PkiKeystoreStatus.Locked,
   isListed: true,
   isDeleted: false,
+  isForbidden: false,
   reads: { audited: 0, rescanState: 0 }
 };
 
@@ -80,10 +81,10 @@ const keystore = () => ({
   createdAt: BEFORE
 });
 
-const notFound = () =>
-  new AxiosError("Not found", "ERR_BAD_REQUEST", undefined, undefined, {
-    data: { message: "Installation not found" },
-    status: 404,
+const refused = (status: number) =>
+  new AxiosError("Refused", "ERR_BAD_REQUEST", undefined, undefined, {
+    data: { message: "Refused" },
+    status,
     statusText: "",
     headers: {},
     config: { headers: new AxiosHeaders() }
@@ -93,15 +94,16 @@ const answer = (url: string) => {
   const path = url.split("?")[0];
   if (path.endsWith("/rescan-state")) {
     server.reads.rescanState += 1;
-    if (server.isDeleted) throw notFound();
-    return { isRescanInFlight: server.rescans > 0 };
+    if (server.isDeleted) throw refused(404);
+    if (server.isForbidden) throw refused(403);
+    return { isRescanInFlight: server.rescans > 0, lastCheckedAt: server.lastCheckedAt };
   }
   server.reads.audited += 1;
   if (path === INSTALLATIONS) {
     const rows = server.isListed && !server.isDeleted ? [keystore()] : [];
     return { installations: rows, totalCount: rows.length };
   }
-  if (server.isDeleted) throw notFound();
+  if (server.isDeleted) throw refused(404);
   return keystore();
 };
 
@@ -142,6 +144,7 @@ beforeEach(() => {
     status: PkiKeystoreStatus.Locked,
     isListed: true,
     isDeleted: false,
+    isForbidden: false,
     reads: { audited: 0, rescanState: 0 }
   });
   vi.mocked(apiRequest.get).mockImplementation(async (url: string) => ({ data: answer(url) }));
@@ -229,6 +232,7 @@ describe.each(["installations list", "installation page"] as const)(
       expect(host.textContent).toContain("Locked");
 
       server.rescans = 0;
+      server.lastCheckedAt = AFTER;
       server.status = PkiKeystoreStatus.PasswordFailed;
       await pass(4000);
       expect(host.textContent).toContain("Password failed");
@@ -256,6 +260,38 @@ describe.each(["installations list", "installation page"] as const)(
       expect(server.reads.audited).toBe(afterSave + 1);
       expect(host.textContent).not.toContain("Password failed");
       expect(warned).not.toHaveBeenCalled();
+    });
+
+    it("says that the rescan stopped when it ends without saving a result", async () => {
+      await savePassword(page);
+      const afterSave = server.reads.audited;
+      server.rescans = 0;
+      await pass(4000);
+
+      expect(warned.mock.calls).toEqual([
+        [
+          "The rescan of payments-keystore stopped before it finished",
+          "Save the password again or run its discovery job."
+        ]
+      ]);
+      const polls = server.reads.rescanState;
+      await pass(10 * MINUTE_MS);
+      expect(server.reads).toEqual({ audited: afterSave + 1, rescanState: polls });
+      expect(warned).toHaveBeenCalledTimes(1);
+    });
+
+    it("says so about the last of two saves, whatever the first one's rescan saved", async () => {
+      await savePassword(page);
+      await pass(1000);
+      server.lastCheckedAt = AFTER;
+      server.status = PkiKeystoreStatus.PasswordFailed;
+      await submitPassword(page);
+      server.rescans = 0;
+      await pass(4000);
+
+      expect(warned.mock.calls.map(([title]) => title)).toEqual([
+        "The rescan of payments-keystore stopped before it finished"
+      ]);
     });
 
     it("says so and waits for nothing when the save couldn't start a rescan", async () => {
@@ -291,9 +327,12 @@ describe.each(["installations list", "installation page"] as const)(
       expect(warned).toHaveBeenCalledTimes(1);
     });
 
-    it("stops when the installation is deleted, without a warning", async () => {
+    it.each([
+      ["the installation is deleted", "isDeleted"],
+      ["access to the installation is lost", "isForbidden"]
+    ] as const)("stops when %s, without a warning", async (_case, change) => {
       await savePassword(page);
-      server.isDeleted = true;
+      server[change] = true;
       await pass(4000);
       const polls = server.reads.rescanState;
       await pass(10 * MINUTE_MS);

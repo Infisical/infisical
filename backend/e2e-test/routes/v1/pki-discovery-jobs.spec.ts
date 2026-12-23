@@ -137,18 +137,18 @@ describe("Certificate discovery jobs", async () => {
       const rescanState = async () => {
         const res = await get(`/${id}/rescan-state`);
         expect(res.statusCode, res.payload).toBe(200);
-        return res.json<{ isRescanInFlight: boolean }>();
+        return res.json<{ isRescanInFlight: boolean; lastCheckedAt: string | null }>();
       };
-      expect(await rescanState()).toEqual({ isRescanInFlight: false });
+      expect(await rescanState()).toEqual({ isRescanInFlight: false, lastCheckedAt: null });
       await queue().queue(
         QueueName.PkiDiscoveryRescan,
         QueueJobs.PkiDiscoveryRescanInstallation,
         { installationId: id },
         { jobId, delay: 60 * 60 * 1000 }
       );
-      expect(await rescanState()).toEqual({ isRescanInFlight: true });
+      expect(await rescanState()).toEqual({ isRescanInFlight: true, lastCheckedAt: null });
       await queue().stopJobById(QueueName.PkiDiscoveryRescan, jobId);
-      expect(await rescanState()).toEqual({ isRescanInFlight: false });
+      expect(await rescanState()).toEqual({ isRescanInFlight: false, lastCheckedAt: null });
       expect((await get(`/${randomUUID()}/rescan-state`)).statusCode).toBe(404);
       expect(reads()).toEqual([1, 1]);
     } finally {

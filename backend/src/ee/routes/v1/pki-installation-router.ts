@@ -167,6 +167,12 @@ export const registerPkiInstallationRouter = async (server: FastifyZodProvider) 
             .boolean()
             .describe(
               "Whether any rescan of this installation is waiting or running. Once false, reading the installation returns the last rescan's result. Scans of a discovery job don't count."
+            ),
+          lastCheckedAt: z
+            .string()
+            .nullable()
+            .describe(
+              "When a scan or rescan last checked the installation, or null when none has. If it is the same after a rescan as before it, the rescan stopped before it saved a result."
             )
         })
       }

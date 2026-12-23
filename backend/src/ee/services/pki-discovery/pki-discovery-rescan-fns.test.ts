@@ -54,6 +54,40 @@ describe("rescanInstallation", () => {
   });
 });
 
+describe("a rescan whose first read of the installation fails", () => {
+  const recordedAfter = async (failedReads: number) => {
+    const findById = vi.fn().mockResolvedValue({ id: "installation-1", metadata: { keystoreStatus: "locked" } });
+    for (let read = 0; read < failedReads; read += 1)
+      findById.mockRejectedValueOnce(new Error("Connection terminated"));
+    const updateUnlessSeenAfter = vi.fn();
+    vi.useFakeTimers();
+    try {
+      const rescan = rescanInstallation("installation-1", {
+        pkiCertificateInstallationDAL: { findById, primaryNode: () => "primary", updateUnlessSeenAfter }
+      } as unknown as THostScanDeps);
+      await Promise.all([rescan, vi.advanceTimersByTimeAsync(60_000)]);
+    } finally {
+      vi.useRealTimers();
+    }
+    return updateUnlessSeenAfter;
+  };
+
+  test.each([
+    ["once", 1],
+    ["and so does the first try at recording that", 2]
+  ])("%s, still says on the installation that it failed", async (_case, failedReads) => {
+    const updateUnlessSeenAfter = await recordedAfter(failedReads);
+
+    expect(updateUnlessSeenAfter).toHaveBeenCalledExactlyOnceWith("installation-1", expect.any(Date), {
+      metadata: {
+        keystoreStatus: "locked",
+        lastCheckedAt: expect.any(String) as unknown,
+        lastError: "The scan failed unexpectedly. The next scan checks it again."
+      }
+    });
+  });
+});
+
 describe("a rescan that ends after a newer password was saved", () => {
   const FILE = "/etc/ssl/app.p12";
   const HOST = { hostIdentifier: "web-01", fingerprintGatewayKey: "gateway-1" };

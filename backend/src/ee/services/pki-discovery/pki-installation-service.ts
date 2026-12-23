@@ -19,6 +19,7 @@ import {
   TGetPkiInstallationDTO,
   TListPkiInstallationsDTO,
   TPkiInstallationLocationDetails,
+  TPkiInstallationMetadata,
   TUpdatePkiInstallationDTO
 } from "./pki-discovery-types";
 import { encryptPkiInstallationCredentials } from "./pki-installation-credentials-fns";
@@ -127,6 +128,14 @@ export const pkiInstallationServiceFactory = ({
   };
 
   const getRescanState = async ({ installationId, actor }: TGetPkiInstallationDTO) => {
+    // Asked before the row is read, so once no rescan is left, the row already has what the last one saved.
+    const isRescanInFlight = await hasQueuedRescan(installationId).catch((error: unknown) => {
+      logger.warn(
+        error,
+        `Couldn't read the PKI installation rescan queue, so its rescan counts as in flight [installationId=${installationId}]`
+      );
+      return true;
+    });
     const installation = await pkiCertificateInstallationDAL.findById(
       installationId,
       pkiCertificateInstallationDAL.primaryNode()
@@ -146,15 +155,8 @@ export const pkiInstallationServiceFactory = ({
       subject: ProjectPermissionSub.PkiCertificateInstallations
     });
 
-    try {
-      return { isRescanInFlight: await hasQueuedRescan(installationId) };
-    } catch (error) {
-      logger.warn(
-        error,
-        `Couldn't read the PKI installation rescan queue, so its rescan counts as in flight [installationId=${installationId}]`
-      );
-      return { isRescanInFlight: true };
-    }
+    const metadata = installation.metadata as TPkiInstallationMetadata | null | undefined;
+    return { isRescanInFlight, lastCheckedAt: metadata?.lastCheckedAt ?? null };
   };
 
   const updateInstallation = async ({ installationId, name, keystorePassword, actor }: TUpdatePkiInstallationDTO) => {
