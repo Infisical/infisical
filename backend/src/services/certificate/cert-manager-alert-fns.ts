@@ -81,25 +81,39 @@ type TFilterIdLookup = {
   savedIds?: string[];
   findExisting: (ids: string[]) => Promise<string[]>;
   notFound: { one: string; many: string };
+  requireLiveOnChange?: boolean;
 };
 
 // Only IDs the condition adds are looked up, so an edit isn't refused for an ID saved earlier whose resource has
 // since been deleted. Lookups run together; the first filter with a missing ID decides the error.
 export const assertAddedFilterIdsExist = async (lookups: TFilterIdLookup[]): Promise<void> => {
-  const missingByLookup = await Promise.all(
-    lookups.map(async ({ ids = [], savedIds, findExisting }) => {
+  const results = await Promise.all(
+    lookups.map(async ({ ids = [], savedIds, findExisting, requireLiveOnChange }) => {
       const saved = toIdSet(savedIds);
       const added = ids.filter((id) => !saved.has(id.toLowerCase()));
-      if (!added.length) return [];
-      const found = toIdSet(await findExisting(added));
-      return added.filter((id) => !found.has(id.toLowerCase()));
+      const changed =
+        Boolean(requireLiveOnChange) &&
+        ids.length > 0 &&
+        saved.size > 0 &&
+        (ids.length !== saved.size || ids.some((id) => !saved.has(id.toLowerCase())));
+      if (!added.length && !changed) return { missing: [] as string[], allRemoved: false };
+      const found = toIdSet(await findExisting(changed ? ids : added));
+      return {
+        missing: added.filter((id) => !found.has(id.toLowerCase())),
+        allRemoved: changed && found.size === 0
+      };
     })
   );
   lookups.forEach(({ notFound }, index) => {
-    const missing = missingByLookup[index];
+    const { missing, allRemoved } = results[index];
     if (missing.length) {
       throw new NotFoundError({
         message: `${missing.length === 1 ? notFound.one : notFound.many} not found in Certificate Manager: ${formatIds(missing)}`
+      });
+    }
+    if (allRemoved) {
+      throw new BadRequestError({
+        message: `Select at least one existing ${notFound.one.toLowerCase()}, or remove the filter.`
       });
     }
   });
@@ -342,26 +356,27 @@ export const buildCertificateAlertPayload = ({
 };
 
 // The condition fields that name resources an alert is narrowed to, and that a resource's delete reaps alerts by.
-export type TAlertResourceFilterField = "applicationIds" | "caIds";
+export type TAlertResourceFilterField = "applicationIds" | "caIds" | "syncIds";
 
-const conditionResourceIds = (condition: unknown, field: TAlertResourceFilterField): string[] | null => {
+export const conditionResourceIds = (condition: unknown, field: TAlertResourceFilterField): string[] | null => {
   const ids = (condition as Record<string, unknown> | null | undefined)?.[field];
   if (!Array.isArray(ids)) return null;
   return ids.filter((id): id is string => typeof id === "string").map((id) => id.toLowerCase());
 };
 
-// The alerts whose condition[field] names this resource, each with the other IDs it names. Stored IDs are not
-// normalized, so they are compared lowercased.
-export const listAlertsNamingResource = (
+// The alerts whose condition[field] names any of these resources, each with the other IDs it names. Stored IDs are
+// not normalized, so they are compared lowercased.
+export const listAlertsNamingResources = (
   alerts: { id: string; condition: unknown }[],
   field: TAlertResourceFilterField,
-  resourceId: string
+  resourceIds: string[]
 ): { alertId: string; otherResourceIds: string[] }[] => {
-  const target = resourceId.toLowerCase();
+  const targets = toIdSet(resourceIds);
+  if (targets.size === 0) return [];
   return alerts.flatMap((alert) => {
     const ids = conditionResourceIds(alert.condition, field);
-    if (!ids?.includes(target)) return [];
-    return [{ alertId: alert.id, otherResourceIds: ids.filter((id) => id !== target) }];
+    if (!ids?.some((id) => targets.has(id))) return [];
+    return [{ alertId: alert.id, otherResourceIds: ids.filter((id) => !targets.has(id)) }];
   });
 };
 
@@ -396,18 +411,16 @@ export const deleteAlertsTargetingOnlyResource = async (
     findLiveIds: (ids: string[]) => Promise<string[]>;
   }
 ): Promise<number> => {
-  const alertsNamingResource = listAlertsNamingResource(
+  const alertsNamingResource = listAlertsNamingResources(
     await alertLifecycle.listAlertsForResourceTypeForUpdate({ resourceType, projectId }),
     field,
-    resourceId
+    [resourceId]
   );
   const otherResourceIds = [...new Set(alertsNamingResource.flatMap((alert) => alert.otherResourceIds))].filter(
     isUuidV4
   );
   const liveIds = otherResourceIds.length ? await findLiveIds(otherResourceIds) : [];
-  return alertLifecycle.deleteAlertsByIds(
-    selectAlertIdsTargetingOnlyResource(alertsNamingResource, new Set(liveIds.map((id) => id.toLowerCase())))
-  );
+  return alertLifecycle.deleteAlertsByIds(selectAlertIdsTargetingOnlyResource(alertsNamingResource, toIdSet(liveIds)));
 };
 
 // The payload shell shared by organization-wide expiry alerts (signers, CAs); each provider supplies its own items.

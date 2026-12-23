@@ -153,8 +153,8 @@ incident.io providers in `clients/<name>/client.ts` (`TAutoApprovalProvider`), r
 endpoints, which can't wait on an external call.
 
 - Each request is checked once: `$findAutoApprovalBlocker` refuses one that already has evidence, one a machine
-  identity opened (requester and Jira assignee checks only know users) and one with any rejection. A call refused
-  before `evaluate` (bad or missing field) doesn't count.
+  identity opened (requester and Jira assignee checks only know users), one with any rejection, and one whose
+  approvers already met every step. A call refused before `evaluate` (bad or missing field) doesn't count.
 - `canSubmitAutoApproval` and `policy.isAutoApprovalInputRequired` on `GET /api/v1/secret-approval-requests/:id` tell
   the UI whether to offer the check and whether it needs a field.
 - The full `autoApproval` (which rules passed, AI reasoning hidden) only goes to approvers and project admins. Everyone

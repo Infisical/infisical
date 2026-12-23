@@ -17,11 +17,18 @@ import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { CopyButton } from "@infisical/cipher/ui/sensitive-editor";
 import { Snippet } from "@infisical/cipher/ui/snippet";
 import { Switch } from "@infisical/cipher/ui/switch";
-import { StatusText } from "@infisical/cipher/ui/text";
+import { SmallText, StatusText } from "@infisical/cipher/ui/text";
 import { Textarea } from "@infisical/cipher/ui/textarea";
 
-import { getAllowedSigningAlgorithms, getDefaultSigningAlgorithm } from "@app/helpers/kms";
+import {
+  getAllowedSigningAlgorithms,
+  getDefaultSigningAlgorithm,
+  validateKemCiphertext,
+  validateKemWrappedKey,
+  validateKemWrapPlaintext
+} from "@app/helpers/kms";
 import type { SigningAlgorithm, TCmek } from "@app/hooks/api/cmeks/types";
+import { wasErrorReported } from "@app/hooks/api/reactQuery";
 
 import { failed, saved, toast } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
@@ -41,7 +48,7 @@ const useRun = () => {
     try {
       await task();
     } catch (error) {
-      failed(failure, error);
+      if (!wasErrorReported(error)) failed(failure, error);
     } finally {
       setPending(false);
     }
@@ -55,6 +62,7 @@ const OperationDialog = ({
   pending,
   dirty,
   done,
+  blockOutsideClose,
   submitLabel,
   onSubmit,
   onClose,
@@ -65,6 +73,7 @@ const OperationDialog = ({
   pending: boolean;
   dirty: boolean;
   done: boolean;
+  blockOutsideClose?: boolean;
   submitLabel: string;
   onSubmit: () => void;
   onClose: () => void;
@@ -77,7 +86,15 @@ const OperationDialog = ({
   return (
     <>
       <Dialog open onOpenChange={(open) => !open && requestDiscard()}>
-        <DialogContent pending={pending}>
+        <DialogContent
+          pending={pending}
+          onInteractOutside={(event) => {
+            if (blockOutsideClose) event.preventDefault();
+          }}
+          onEscapeKeyDown={(event) => {
+            if (blockOutsideClose) event.preventDefault();
+          }}
+        >
           <form
             autoComplete="off"
             onSubmit={(event: FormEvent) => {
@@ -123,21 +140,32 @@ const OperationDialog = ({
 
 const EncodedSwitch = ({
   checked,
+  disabled,
   onChange
 }: {
   checked: boolean;
+  disabled?: boolean;
   onChange: (checked: boolean) => void;
 }) => (
   <Switch
     label="Data is Base64 encoded"
     description={ENCODED_HINT}
     checked={checked}
+    disabled={disabled}
     onChange={onChange}
   />
 );
 
-const Result = ({ label, value }: { label: string; value: string }) => (
-  <Field label={label} wide>
+const Result = ({
+  label,
+  value,
+  description
+}: {
+  label: string;
+  value: string;
+  description?: string;
+}) => (
+  <Field label={label} description={description} wide>
     <Snippet
       label={label}
       value={value}
@@ -551,6 +579,236 @@ export const VerifyMacDialog = ({ cmek, onClose }: DialogProps) => {
           <EncodedSwitch checked={isBase64Encoded} onChange={setIsBase64Encoded} />
         </>
       )}
+    </OperationDialog>
+  );
+};
+
+const IMPLICIT_REJECTION_HELP =
+  "If the ciphertext was modified or came from a different key pair, ML-KEM returns a pseudorandom fallback secret. Verify it with authenticated encryption.";
+
+export const EncapsulateDialog = ({ cmek, onClose }: DialogProps) => {
+  const encapsulate = useV4Adapter("kms").useEncapsulate();
+  const { pending, run } = useRun();
+  const [result, setResult] = useState<{ ciphertext: string; sharedSecret: string }>();
+  return (
+    <OperationDialog
+      title="Encapsulate"
+      description={`Generates a fresh 32-byte shared secret and ciphertext with ${cmek.name}.`}
+      pending={pending}
+      dirty={false}
+      done={result !== undefined}
+      blockOutsideClose={result !== undefined}
+      submitLabel="Encapsulate"
+      onClose={onClose}
+      onSubmit={() => {
+        run(async () => {
+          const response = await encapsulate.mutateAsync({ keyId: cmek.id });
+          setResult({ ciphertext: response.ciphertext, sharedSecret: response.sharedSecret });
+          saved("Shared secret encapsulated");
+        }, "Failed to encapsulate");
+      }}
+    >
+      {result ? (
+        <Stack gap={16}>
+          <Result label="Ciphertext (Base64)" value={result.ciphertext} />
+          <Result label="Shared secret (Base64)" value={result.sharedSecret} />
+        </Stack>
+      ) : null}
+    </OperationDialog>
+  );
+};
+
+export const DecapsulateDialog = ({ cmek, onClose }: DialogProps) => {
+  const decapsulate = useV4Adapter("kms").useDecapsulate();
+  const { pending, run } = useRun();
+  const [ciphertext, setCiphertext] = useState("");
+  const [error, setError] = useState<string>();
+  const [sharedSecret, setSharedSecret] = useState<string>();
+  return (
+    <OperationDialog
+      title="Decapsulate"
+      description={`Decapsulates a 32-byte shared secret from an ML-KEM ciphertext using ${cmek.name}.`}
+      pending={pending}
+      dirty={Boolean(ciphertext)}
+      done={sharedSecret !== undefined}
+      submitLabel="Decapsulate"
+      onClose={onClose}
+      onSubmit={() => {
+        const nextError = validateKemCiphertext(ciphertext, cmek.algorithm);
+        setError(nextError);
+        if (nextError) return;
+        run(async () => {
+          const response = await decapsulate.mutateAsync({
+            keyId: cmek.id,
+            ciphertext: ciphertext.trim()
+          });
+          setSharedSecret(response.sharedSecret);
+          saved("Decapsulation completed");
+        }, "Failed to decapsulate");
+      }}
+    >
+      {sharedSecret !== undefined ? (
+        <Result
+          label="Shared secret (Base64)"
+          value={sharedSecret}
+          description={IMPLICIT_REJECTION_HELP}
+        />
+      ) : (
+        <Field label="Ciphertext (Base64)" error={error} wide>
+          <Stack gap={4}>
+            <Textarea
+              mono
+              rows={5}
+              disabled={pending}
+              value={ciphertext}
+              onChange={(event) => {
+                setCiphertext(event.target.value);
+                if (error) setError(undefined);
+              }}
+            />
+            <SmallText muted>{IMPLICIT_REJECTION_HELP}</SmallText>
+          </Stack>
+        </Field>
+      )}
+    </OperationDialog>
+  );
+};
+
+export const WrapKeyDialog = ({ cmek, onClose }: DialogProps) => {
+  const wrapKey = useV4Adapter("kms").useWrapKey();
+  const { pending, run } = useRun();
+  const [plaintext, setPlaintext] = useState("");
+  const [isBase64Encoded, setIsBase64Encoded] = useState(false);
+  const [error, setError] = useState<string>();
+  const [wrappedKey, setWrappedKey] = useState<string>();
+  return (
+    <OperationDialog
+      title="Wrap key"
+      description={`Wraps key material with ${cmek.name} using ML-KEM, HKDF-SHA256, and AES-256-GCM.`}
+      pending={pending}
+      dirty={Boolean(plaintext) || isBase64Encoded}
+      done={wrappedKey !== undefined}
+      submitLabel="Wrap key"
+      onClose={onClose}
+      onSubmit={() => {
+        const nextError = validateKemWrapPlaintext(plaintext, isBase64Encoded);
+        setError(nextError);
+        if (nextError) return;
+        run(async () => {
+          const response = await wrapKey.mutateAsync({
+            keyId: cmek.id,
+            plaintext: isBase64Encoded ? plaintext.trim() : plaintext,
+            isBase64Encoded
+          });
+          setWrappedKey(response.wrappedKey);
+          saved("Key material wrapped");
+        }, "Failed to wrap key");
+      }}
+    >
+      {wrappedKey !== undefined ? (
+        <Result label="Wrapped key (Base64)" value={wrappedKey} />
+      ) : (
+        <>
+          <Field label="Key material" error={error} wide>
+            <Stack gap={4}>
+              <Textarea
+                rows={5}
+                disabled={pending}
+                value={plaintext}
+                onChange={(event) => {
+                  setPlaintext(event.target.value);
+                  if (error) setError(undefined);
+                }}
+              />
+              <SmallText muted>1 to 65,536 bytes before Base64 encoding.</SmallText>
+            </Stack>
+          </Field>
+          <EncodedSwitch
+            checked={isBase64Encoded}
+            disabled={pending}
+            onChange={(checked) => {
+              setIsBase64Encoded(checked);
+              if (error) setError(undefined);
+            }}
+          />
+        </>
+      )}
+    </OperationDialog>
+  );
+};
+
+export const UnwrapKeyDialog = ({ cmek, onClose }: DialogProps) => {
+  const unwrapKey = useV4Adapter("kms").useUnwrapKey();
+  const { pending, run } = useRun();
+  const [wrappedKey, setWrappedKey] = useState("");
+  const [shouldDecode, setShouldDecode] = useState(false);
+  const [error, setError] = useState<string>();
+  const [plaintext, setPlaintext] = useState<string>();
+  const shown = plaintext !== undefined && shouldDecode ? decodeBase64Text(plaintext) : plaintext;
+  return (
+    <OperationDialog
+      title="Unwrap key"
+      description={`Unwraps a wrapped data key using ${cmek.name} and returns it in Base64.`}
+      pending={pending}
+      dirty={Boolean(wrappedKey)}
+      done={plaintext !== undefined}
+      submitLabel="Unwrap key"
+      onClose={onClose}
+      onSubmit={() => {
+        const nextError = validateKemWrappedKey(wrappedKey, cmek.algorithm);
+        setError(nextError);
+        if (nextError) return;
+        run(async () => {
+          const response = await unwrapKey.mutateAsync({
+            keyId: cmek.id,
+            wrappedKey: wrappedKey.trim()
+          });
+          setPlaintext(response.plaintext);
+          saved("Key material unwrapped");
+        }, "Failed to unwrap key");
+      }}
+    >
+      {shown === undefined && (
+        <Field label="Wrapped key (Base64)" error={error} wide>
+          <Stack gap={4}>
+            <Textarea
+              mono
+              rows={5}
+              disabled={pending}
+              value={wrappedKey}
+              onChange={(event) => {
+                setWrappedKey(event.target.value);
+                if (error) setError(undefined);
+              }}
+            />
+            <SmallText muted>Base64-encoded hybrid wrapped key envelope.</SmallText>
+          </Stack>
+        </Field>
+      )}
+      {shown !== undefined && shouldDecode && (
+        <Field label="Key material" wide>
+          <Stack gap={8}>
+            <Textarea readOnly rows={5} value={shown} />
+            <Inline justify="end">
+              <CopyButton
+                value={shown}
+                label="Copy key material"
+                onCopy={() => saved("Key material copied")}
+              />
+            </Inline>
+          </Stack>
+        </Field>
+      )}
+      {shown !== undefined && !shouldDecode && (
+        <Result label="Key material (Base64)" value={shown} />
+      )}
+      <Switch
+        label="Decode Base64"
+        description="Turn on if the original data was plain text."
+        checked={shouldDecode}
+        disabled={pending}
+        onChange={setShouldDecode}
+      />
     </OperationDialog>
   );
 };

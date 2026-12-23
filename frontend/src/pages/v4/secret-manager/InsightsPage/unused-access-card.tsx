@@ -19,6 +19,7 @@ import { useDebounce } from "@app/hooks/useDebounce";
 import { formatDate } from "../../access/roles";
 import { errorMessage } from "../../access/toast";
 import { usePageSize } from "../../components/use-page-size";
+import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
 import { updatesIn } from "./insights.utils";
 import { UnusedAccessSheet } from "./unused-access-sheet";
@@ -58,12 +59,15 @@ export const UnusedAccessCard = ({
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = usePageSize("insightsUnusedAccessTable", 10);
   const [selected, setSelected] = useState<TUnusedAccessActor | null>(null);
-  const { data, isPending, error } = useV4Adapter("secretInsights").useUnusedAccess({
+  const { data, isPending, error, isPlaceholderData } = useV4Adapter(
+    "secretInsights"
+  ).useUnusedAccess({
     projectId,
     offset: (page - 1) * perPage,
     limit: perPage,
     search: debouncedSearch || undefined
   });
+  const searchPending = useSearchPending(debouncedSearch, isPlaceholderData);
   const totalCount = data?.totalCount ?? 0;
 
   const isJudging = !data || new Date(data.unusedAccessFrom) <= new Date();
@@ -214,6 +218,12 @@ export const UnusedAccessCard = ({
           placeholder="Search by name..."
           width="md"
           value={search}
+          pending={searchPending.search}
+          onClear={() => {
+            setSearch("");
+            setPage(1);
+          }}
+          clearLabel="Clear search"
           onChange={(event) => {
             setSearch(event.target.value);
             setPage(1);
@@ -226,6 +236,7 @@ export const UnusedAccessCard = ({
         rows={data?.actors ?? []}
         columns={columns}
         loading={isPending}
+        refreshing={searchPending.results}
         loadingRows={5}
         getRowId={(row) => `${row.actorType}-${row.actorId}`}
         rowLabel={(row) => row.name}

@@ -48,8 +48,8 @@ export class FakeMembershipService implements TMembershipService {
 
   pageReachableProjects = (input: TReachableProjectsPage) => this.access.membershipService.pageReachableProjects(input);
 
-  findEffectiveOrgMembership = (input: { actor: TPrincipalActor; orgId: string; anyStatus?: boolean }) =>
-    this.access.membershipService.findEffectiveOrgMembership(input);
+  findEffectiveOrgMembership: TMembershipService["findEffectiveOrgMembership"] = (input, options) =>
+    this.access.membershipService.findEffectiveOrgMembership(input, options);
 
   findOrgsWithActiveMembership = (input: { actor: TPrincipalActor; orgIds: string[] }) =>
     this.access.membershipService.findOrgsWithActiveMembership(input);

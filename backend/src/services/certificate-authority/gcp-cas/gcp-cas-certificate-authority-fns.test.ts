@@ -496,13 +496,17 @@ describe("GcpCasCertificateAuthorityFns.createCertificateAuthority", () => {
     postMock.mockReset();
   });
 
-  const create = (fns: ReturnType<typeof GcpCasCertificateAuthorityFns>) =>
+  const create = (
+    fns: ReturnType<typeof GcpCasCertificateAuthorityFns>,
+    grantCreatorAccess = vi.fn<(caId: string, tx: unknown) => Promise<void>>().mockResolvedValue(undefined)
+  ) =>
     fns.createCertificateAuthority({
       name: "google-ca",
       projectId: "project-1",
       status: CaStatus.ACTIVE,
       configuration: { appConnectionId: CONNECTION_ID, caPoolName: POOL },
-      actor
+      actor,
+      grantCreatorAccess
     });
 
   it("reads the pool and checks for an enabled CA, then stores the tier Google reports", async () => {
@@ -529,6 +533,21 @@ describe("GcpCasCertificateAuthorityFns.createCertificateAuthority", () => {
       "tx"
     );
     expect(ca.configuration).toEqual({ appConnectionId: CONNECTION_ID, caPoolName: POOL, tier: "enterprise" });
+  });
+
+  it("grants the creator Admin in the transaction that saves the CA, so a failed grant saves nothing", async () => {
+    getMock
+      .mockResolvedValueOnce({ data: { name: POOL, tier: "ENTERPRISE" } })
+      .mockResolvedValueOnce({ data: { certificateAuthorities: [{ state: "ENABLED" }] } });
+    const { fns, deps } = buildFns();
+    const grantFailure = new Error("grant failed");
+    const grantCreatorAccess = vi.fn<(caId: string, tx: unknown) => Promise<void>>().mockRejectedValue(grantFailure);
+
+    await expect(create(fns, grantCreatorAccess)).rejects.toBe(grantFailure);
+
+    expect(grantCreatorAccess).toHaveBeenCalledWith(CA_ID, "tx");
+    expect(deps.certificateAuthorityDAL.create).toHaveBeenCalledWith(expect.anything(), "tx");
+    await expect(deps.certificateAuthorityDAL.transaction.mock.results[0].value).rejects.toBe(grantFailure);
   });
 
   it("refuses a pool with no enabled certificate authorities as a 400", async () => {

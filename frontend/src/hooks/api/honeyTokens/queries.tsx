@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { apiRequest } from "@app/config/request";
 
-import { THoneyTokenDetails, THoneyTokenEvent } from "./types";
+import { THoneyTokenDetails, THoneyTokenEvent, TOpenAIHoneyTokenProject } from "./types";
 
 export const honeyTokenKeys = {
   all: ["honeyTokens"] as const,
@@ -10,8 +10,31 @@ export const honeyTokenKeys = {
   byId: (honeyTokenId: string) => [...honeyTokenKeys.all, "byId", honeyTokenId] as const,
   events: (honeyTokenId: string) => [...honeyTokenKeys.all, "events", honeyTokenId] as const,
   credentials: (honeyTokenId: string) =>
-    [...honeyTokenKeys.all, "credentials", honeyTokenId] as const
+    [...honeyTokenKeys.all, "credentials", honeyTokenId] as const,
+  openaiProjects: (projectId: string, connectionId: string) =>
+    [...honeyTokenKeys.all, "openai-projects", projectId, connectionId] as const
 };
+
+export const useListOpenAIHoneyTokenProjects = ({
+  projectId,
+  connectionId,
+  enabled = true
+}: {
+  projectId: string;
+  connectionId: string;
+  enabled?: boolean;
+}) =>
+  useQuery({
+    queryKey: honeyTokenKeys.openaiProjects(projectId, connectionId),
+    queryFn: async () => {
+      const { data } = await apiRequest.get<{ projects: TOpenAIHoneyTokenProject[] }>(
+        "/api/v1/honey-tokens/openai/projects",
+        { params: { projectId, connectionId } }
+      );
+      return data.projects;
+    },
+    enabled: enabled && Boolean(projectId) && Boolean(connectionId)
+  });
 
 export const useGetHoneyTokenById = ({
   honeyTokenId,

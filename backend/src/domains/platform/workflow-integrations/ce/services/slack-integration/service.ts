@@ -9,7 +9,7 @@ import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { OrgPermissionActions, TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 
-import { WorkflowIntegrationProvider } from "../../models/enums";
+import { SlackSlashCommandReadiness, WorkflowIntegrationProvider } from "../../models/enums";
 import { SlackInstallation } from "../../models/slack-installation";
 import { WorkflowIntegration } from "../../models/workflow-integration";
 import {
@@ -27,7 +27,7 @@ import {
   renameIntegration
 } from "../helpers/integration-settings";
 import { orgTokenCipher } from "../helpers/org-token-cipher";
-import { isReturnPathInOrg, slackInstallScopes } from "../helpers/slack-direct-messages";
+import { isReturnPathInOrg, isSlackSlashCommandConfigured, slackInstallScopes } from "../helpers/slack-direct-messages";
 
 // Travels through Slack inside the signed OAuth state and comes back with the install.
 type TInstallMetadata = { id?: string; orgId: string; slug: string; description?: string; returnTo?: string };
@@ -74,7 +74,9 @@ export type TSlackIntegrationService = {
     id: string;
     slug?: string;
     description?: string;
+    slashCommandsEnabled?: boolean;
   }): Promise<WorkflowIntegration>;
+  slashCommandsReadiness(integrations: WorkflowIntegration[]): Promise<Map<string, SlackSlashCommandReadiness>>;
   // Returns the integration as it was.
   delete(input: { actor: TActorContext; id: string }): Promise<WorkflowIntegration>;
 };
@@ -182,18 +184,44 @@ export class SlackIntegrationService implements TSlackIntegrationService {
     actor,
     id,
     slug,
-    description
+    description,
+    slashCommandsEnabled
   }: {
     actor: TActorContext;
     id: string;
     slug?: string;
     description?: string;
+    slashCommandsEnabled?: boolean;
   }): Promise<WorkflowIntegration> {
     const integration = await this.findSlack(id, slackNotFound(id));
     await this.assertPermission(actor, integration, OrgPermissionActions.Edit);
 
-    return this.transactionRunner.run(({ stores }) =>
-      renameIntegration(stores, { id, slug, description, notFoundMessage: slackNotFound(id) })
+    if (slashCommandsEnabled && !(await isSlackSlashCommandConfigured(this.instanceConfigService))) {
+      throw new RuleViolationError({
+        message:
+          "Slash commands aren't set up on this instance yet. Ask your instance admin to add the /infisical command to the Slack app."
+      });
+    }
+
+    return this.transactionRunner.run(async ({ stores }) => {
+      const renamed = await renameIntegration(stores, { id, slug, description, notFoundMessage: slackNotFound(id) });
+      if (slashCommandsEnabled === undefined) return renamed;
+      renamed.changeSlashCommands(slashCommandsEnabled);
+      await stores.workflowIntegrationStore.save(renamed);
+      return renamed;
+    });
+  }
+
+  async slashCommandsReadiness(integrations: WorkflowIntegration[]): Promise<Map<string, SlackSlashCommandReadiness>> {
+    const configured = await isSlackSlashCommandConfigured(this.instanceConfigService);
+    return new Map(
+      integrations.map((integration) => {
+        if (!configured) return [integration.id, SlackSlashCommandReadiness.InstanceNotConfigured];
+        if (integration.slackInstallation().canReceiveCommands()) {
+          return [integration.id, SlackSlashCommandReadiness.Ready];
+        }
+        return [integration.id, SlackSlashCommandReadiness.NeedsReconnect];
+      })
     );
   }
 
@@ -221,7 +249,8 @@ export class SlackIntegrationService implements TSlackIntegrationService {
       slackBotId: install.slackBotId,
       slackBotUserId: install.slackBotUserId,
       botScopes: install.botScopes,
-      encryptedBotAccessToken: cipher.encrypt(install.botAccessToken)
+      encryptedBotAccessToken: cipher.encrypt(install.botAccessToken),
+      slashCommandsEnabled: false
     });
 
     const reinstallId = metadata.id;

@@ -776,6 +776,19 @@ describe("rebuildCaCrl", () => {
     };
   };
 
+  it("reads the CA's key from the primary, so a CA installed moments ago gets its CRL", async () => {
+    const { deps } = await buildRebuildDeps();
+
+    await rebuildCaCrl(deps);
+
+    const { certificateAuthorityDAL, certificateAuthoritySecretDAL } = deps as unknown as {
+      certificateAuthorityDAL: { findByIdWithAssociatedCa: ReturnType<typeof vi.fn> };
+      certificateAuthoritySecretDAL: { findOne: ReturnType<typeof vi.fn> };
+    };
+    expect(certificateAuthoritySecretDAL.findOne.mock.calls).toEqual([[{ caId: CA_ID }, PRIMARY]]);
+    expect(certificateAuthorityDAL.findByIdWithAssociatedCa.mock.calls).toEqual([[CA_ID, PRIMARY]]);
+  });
+
   it("should sign a CRL number from the clock and store exactly what it signed", async () => {
     const { deps, certificateAuthorityCrlDAL } = await buildRebuildDeps({ storedCrlNumber: 41 });
     const nowSeconds = Math.floor(Date.now() / 1000);

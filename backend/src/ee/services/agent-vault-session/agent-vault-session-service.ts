@@ -12,7 +12,7 @@ import {
   ProjectPermissionSub
 } from "@app/domains/platform/projects/ce/module";
 import { TSessionService } from "@app/domains/platform/user-accounts/ce/module";
-import { PgSqlLock } from "@app/keystore/keystore";
+import { PgSqlLock, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
@@ -35,6 +35,7 @@ import {
 } from "../agent-vault-hook/agent-vault-hook-fns";
 import { TAgentVaultLlmUsageDALFactory } from "../agent-vault-llm-usage/agent-vault-llm-usage-dal";
 import { toSessionLlmUsageView } from "../agent-vault-llm-usage/agent-vault-llm-usage-fns";
+import { markManagedMcpSessionsRevoked } from "../agent-vault-managed-mcp-gateway/agent-vault-managed-mcp-revocation";
 import { TAgentVaultResolveDALFactory } from "../agent-vault-proxy/agent-vault-resolve-dal";
 import { generateSessionLogKey, wrapSessionLogKey } from "../agent-vault-session-log/agent-vault-session-log-secrets";
 import { TAgentVaultSkillBundleDALFactory } from "../agent-vault-skill/agent-vault-skill-bundle-dal";
@@ -137,6 +138,7 @@ type TAgentVaultSessionServiceFactoryDep = {
   licenseService: Pick<TLicenseService, "getPlan">;
   agentVaultLlmUsageDAL: Pick<TAgentVaultLlmUsageDALFactory, "findBySessionIds">;
   sessionService: Pick<TSessionService, "revokeSession">;
+  keyStore: Pick<TKeyStoreFactory, "setItemWithExpiry">;
 };
 
 export type TAgentVaultSessionServiceFactory = ReturnType<typeof agentVaultSessionServiceFactory>;
@@ -167,7 +169,8 @@ export const agentVaultSessionServiceFactory = ({
   kmsDataKeyService,
   licenseService,
   agentVaultLlmUsageDAL,
-  sessionService
+  sessionService,
+  keyStore
 }: TAgentVaultSessionServiceFactoryDep) => {
   const requireSessionActor = (ctx: TMintSessionDTO["ctx"]) => {
     if (ctx.principal.type !== ActorType.USER && ctx.principal.type !== ActorType.IDENTITY) {
@@ -1104,6 +1107,7 @@ export const agentVaultSessionServiceFactory = ({
     // outside the transaction, since deleting it sets this row's link to NULL, which would wait on the lock held there.
     // If the delete fails, resolve already refuses the revoked session and its next refresh is refused, which deletes
     // the sign-in then.
+    if (revoked?.source === AgentVaultSessionSource.App) await markManagedMcpSessionsRevoked(keyStore, [revoked.id]);
     if (revoked?.source === AgentVaultSessionSource.App && revoked.oauthTokenSessionId && revoked.userId) {
       await sessionService.revokeSession({ id: revoked.oauthTokenSessionId, userId: revoked.userId }).catch((error) => {
         logger.warn(error, `Failed to end the app sign-in of a revoked Agent Vault session [sessionId=${session.id}]`);

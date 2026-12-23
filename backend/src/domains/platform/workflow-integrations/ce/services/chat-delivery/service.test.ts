@@ -561,7 +561,7 @@ describe("ChatDeliveryService.postSlackEphemeral / openSlackModal", () => {
     // Assert
     expect([replied, opened]).toEqual([
       { integrationMissing: false, refusal: null },
-      { integrationMissing: false, refusal: null }
+      { integrationMissing: false, refusal: null, viewId: "V1" }
     ]);
     expect(h.slackClient.ephemerals).toEqual([
       { botToken: "xoxb-1", channelId: "D1", slackUserId: "U1", text: "Already approved." }

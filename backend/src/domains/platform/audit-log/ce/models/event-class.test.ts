@@ -48,6 +48,7 @@ describe("audit log event classes", () => {
     [EventType.UPDATE_SECRET, AuditLogEventClass.Management],
     [EventType.CREATE_CMEK, AuditLogEventClass.Management],
     [EventType.VIEW_AUDIT_LOGS, AuditLogEventClass.Management],
+    [EventType.EXPORT_AUDIT_LOGS, AuditLogEventClass.Management],
     [EventType.CREATE_CERTIFICATE_INVENTORY_VIEW, AuditLogEventClass.Management],
     [EventType.EXPORT_CERT_MANAGER_PROJECT, AuditLogEventClass.Management],
     [EventType.PAM_SESSION_START, AuditLogEventClass.Management],

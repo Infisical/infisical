@@ -55,11 +55,29 @@ func WithTeam(teamID, name string) any { return Workspace{Team: Team{ID: teamID,
 // WithChannels is a seed fragment adding channels.
 func WithChannels(channels ...Channel) any { return Workspace{Channels: channels} }
 
-// WithUsers is a seed fragment adding members to the workspace.
+// WithUsers is a seed fragment adding members of the workspace.
 func WithUsers(users ...User) any { return Workspace{Users: users} }
 
-// WithDirectMessageScopes is a seed fragment granting DirectMessageScopes on install.
-func WithDirectMessageScopes() any { return Workspace{GrantsDirectMessageScopes: true} }
+// WithGrantedScopes is a seed fragment for an install that grants only these scopes.
+func WithGrantedScopes(scopes string) any { return Workspace{GrantedScopes: scopes} }
+
+// WithMoreInstalls is a seed fragment letting n more organizations redeem the workspace's code.
+func WithMoreInstalls(n int) any { return Workspace{MoreInstalls: n} }
+
+// DirectMessageChannel is the id of the bot's DM with a user, once conversations.open made it.
+func DirectMessageChannel(userID string) string { return "D" + userID }
+
+// View is the modal views.open returned this id for, as last sent.
+func (cp *ControlPlane) View(tt *testing.T, viewID string) View {
+	tt.Helper()
+	for _, v := range cp.State(tt).Views {
+		if v.ID == viewID {
+			return v
+		}
+	}
+	tt.Fatalf("no view %s in the workspace", viewID)
+	return View{}
+}
 
 // WithPageSize is a seed fragment capping conversations.list pages.
 func WithPageSize(n int) any { return Workspace{PageSize: n} }
@@ -69,9 +87,10 @@ type AppInstalled struct {
 }
 
 type MessagePosted struct {
-	Channel string `json:"channel"`
-	Ts      string `json:"ts"`
-	Text    string `json:"text"`
+	Channel  string `json:"channel"`
+	Ts       string `json:"ts"`
+	ThreadTs string `json:"threadTs,omitempty"`
+	Text     string `json:"text"`
 }
 
 type MessageUpdated struct {
@@ -86,14 +105,22 @@ type EphemeralPosted struct {
 	Text    string `json:"text"`
 }
 
-type ModalOpened struct {
+type ViewOpened struct {
+	ViewID          string `json:"viewId"`
 	TriggerID       string `json:"triggerId"`
-	CallbackID      string `json:"callbackId"`
-	PrivateMetadata string `json:"privateMetadata"`
+	CallbackID      string `json:"callbackId,omitempty"`
+	PrivateMetadata string `json:"privateMetadata,omitempty"`
+}
+
+// Updates counts the view's updates so far, so a test can wait for the nth.
+type ViewUpdated struct {
+	ViewID  string `json:"viewId"`
+	Updates int    `json:"updates"`
 }
 
 func (AppInstalled) EventName() string    { return "slack.app-installed" }
 func (MessagePosted) EventName() string   { return "slack.message-posted" }
 func (MessageUpdated) EventName() string  { return "slack.message-updated" }
 func (EphemeralPosted) EventName() string { return "slack.ephemeral-posted" }
-func (ModalOpened) EventName() string     { return "slack.modal-opened" }
+func (ViewOpened) EventName() string      { return "slack.view-opened" }
+func (ViewUpdated) EventName() string     { return "slack.view-updated" }

@@ -383,6 +383,9 @@ Fireworks
 Cohere
 Cursor
 Cursor Cloud Agents
+VS Code
+# ChatGPT plan name
+Edu
 Superserve
 DeepSeek
 Gemini
@@ -475,6 +478,7 @@ AMI(?:s)?
 Auto Mode
 Nitro Sandbox(?:es)?
 Nitro Enclaves
+AWS Nitro
 ELB
 ALB
 EST
@@ -584,6 +588,8 @@ VPN(?:s)?
 vCPU(?:s)?
 
 booleans
+[Dd]ecapsulat(?:e|es|ed|ing|ion)
+[Pp]seudorandom
 walkthrough
 walkthroughs
 
@@ -596,6 +602,7 @@ PKCS#11
 PKCS12
 RSA-PSS
 ML-DSA
+ML-KEM
 SHA-256
 SHA-384
 SHA-512

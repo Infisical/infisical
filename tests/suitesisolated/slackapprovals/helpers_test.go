@@ -46,9 +46,9 @@ func newDMFolder(t *testing.T, h *harness.Stack) dmFolder {
 		approverSlackID: "U" + strings.ToUpper(id.Hex(8)),
 		strangerSlackID: "U" + strings.ToUpper(id.Hex(8)),
 	}
-	f.ws = slack.NewWorkspace(t, fixture.FakenetAdmin(t, tn), slack.WithDirectMessageScopes(), slack.WithUsers(
-		slack.User{ID: f.approverSlackID, Email: f.approver.Email, EmailConfirmed: true},
-		slack.User{ID: f.strangerSlackID, Email: tn.Email("stranger"), EmailConfirmed: true},
+	f.ws = slack.NewWorkspace(t, fixture.FakenetAdmin(t, tn), slack.WithUsers(
+		slack.User{ID: f.approverSlackID, Email: f.approver.Email},
+		slack.User{ID: f.strangerSlackID, Email: tn.Email("stranger")},
 	))
 	integrationID := fixture.InstallSlack(t, tn, "approvals-"+id.Short(), f.ws.Code)
 	res, err := tn.Admin.API.UpdatePamFolderApprovalConfigurationWithBodyWithResponse(t.Context(), folder.ID, "application/json", pam.JSONBody(t, map[string]any{
@@ -86,10 +86,10 @@ func (f dmFolder) requestAccess(t *testing.T) (uuid.UUID, dm) {
 // click gets ignored. Opening the deny dialog is harmless, so click Deny until it opens.
 func (f dmFolder) waitDMStored(t *testing.T, messageID string) {
 	t.Helper()
-	forThisDM := func(e slack.ModalOpened) bool { return e.PrivateMetadata == messageID }
+	forThisDM := func(e slack.ViewOpened) bool { return e.PrivateMetadata == messageID }
 	for range 20 {
 		f.click(t, f.approverSlackID, "approval_deny", messageID)
-		if _, ok := f.ws.AwaitEvent[slack.ModalOpened](t, forThisDM, fakenet.Within(500*time.Millisecond)); ok {
+		if _, ok := f.ws.AwaitEvent[slack.ViewOpened](t, forThisDM, fakenet.Within(500*time.Millisecond)); ok {
 			return
 		}
 	}
@@ -169,12 +169,12 @@ func (f dmFolder) interact(t *testing.T, payload map[string]any) {
 }
 
 // post sends payload to the interactions route signed with secret, as Slack does.
-func (f dmFolder) post(t *testing.T, secret string, payload map[string]any) *api.HandleSlackInteractionResponse {
+func (f dmFolder) post(t *testing.T, secret string, payload map[string]any) *api.ReceiveSlackInteractionResponse {
 	t.Helper()
 	in, err := slack.NewInteraction(secret, payload)
 	require.NoError(t, err)
-	res, err := f.tn.Anonymous(t).HandleSlackInteractionWithBodyWithResponse(t.Context(),
-		&api.HandleSlackInteractionParams{XSlackRequestTimestamp: &in.Timestamp, XSlackSignature: &in.Signature},
+	res, err := f.tn.Anonymous(t).ReceiveSlackInteractionWithBodyWithResponse(t.Context(),
+		&api.ReceiveSlackInteractionParams{XSlackRequestTimestamp: &in.Timestamp, XSlackSignature: &in.Signature},
 		"application/x-www-form-urlencoded", strings.NewReader(in.Body))
 	require.NoError(t, err)
 	return res

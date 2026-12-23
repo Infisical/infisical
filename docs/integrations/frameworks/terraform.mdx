@@ -20,7 +20,7 @@ The Infisical Terraform provider lets your Terraform configuration read secrets 
 
 The provider logs in to Infisical as your machine identity. Declare the provider in your configuration:
 
-```hcl
+```hcl inline
 terraform {
   required_providers {
     infisical = {
@@ -36,7 +36,7 @@ Then pick the auth method that fits where Terraform runs:
   <Tab title="Universal Auth">
     Use [Universal Auth](/documentation/platform/identities/universal-auth) when Terraform runs on a machine with no cloud identity, such as your laptop or a VM. Pass the client ID and secret as variables, and never write them in the configuration:
 
-    ```hcl
+    ```hcl inline
     variable "infisical_client_id" {
       type      = string
       sensitive = true
@@ -63,7 +63,7 @@ Then pick the auth method that fits where Terraform runs:
   <Tab title="OIDC Auth">
     Use [OIDC Auth](/documentation/platform/identities/oidc-auth/general) when Terraform runs in a CI/CD platform that issues OIDC tokens, such as GitHub Actions or GitLab CI. The provider reads the token from the `INFISICAL_AUTH_JWT` environment variable:
 
-    ```hcl
+    ```hcl inline
     provider "infisical" {
       host = "https://app.infisical.com"
       auth = {
@@ -77,11 +77,11 @@ Then pick the auth method that fits where Terraform runs:
   <Tab title="Environment variables">
     Leave the provider block empty and set the auth method and credentials as environment variables:
 
-    ```hcl
+    ```hcl inline
     provider "infisical" {}
     ```
 
-    ```bash
+    ```bash inline
     export INFISICAL_AUTH_METHOD="universal"
     export INFISICAL_UNIVERSAL_AUTH_CLIENT_ID="<machine-identity-client-id>"
     export INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET="<machine-identity-client-secret>"
@@ -99,7 +99,7 @@ Terraform accepts an ephemeral value only in a write-only argument, a provider b
 
 This example sets an RDS database's master password from the `RDS_MASTER_PASSWORD` secret in the `prod` environment:
 
-```hcl
+```hcl inline
 ephemeral "infisical_secret" "db_master_password" {
   name         = "RDS_MASTER_PASSWORD"
   env_slug     = "prod"
@@ -121,7 +121,7 @@ Terraform can't tell when a write-only value changes, because it doesn't store t
 
 If a resource has no write-only argument for the secret, read the secret with the `infisical_secrets` data source instead. The data source returns every secret in a folder:
 
-```hcl
+```hcl inline
 data "infisical_secrets" "prod" {
   env_slug     = "prod"
   workspace_id = "<project-id>"
@@ -139,11 +139,11 @@ resource "example_resource" "main" {
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Machine identities" icon="robot" href="/documentation/platform/identities/machine-identities">
     Create the identity that Terraform logs in as.
   </Card>
   <Card title="OIDC Auth for CI/CD" icon="key" href="/documentation/platform/identities/oidc-auth/general">
     Log in from a pipeline without storing a client secret.
   </Card>
-</CardGroup>
+</Columns>

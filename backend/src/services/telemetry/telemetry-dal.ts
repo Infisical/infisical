@@ -2,7 +2,7 @@ import { TDbClient } from "@app/db";
 import { AccessScope, OrgMembershipRole, ProjectMembershipRole, TableName } from "@app/db/schemas";
 import { ApprovalPolicyType } from "@app/domains/platform/approvals/ce/module";
 import { buildGatewayReachableSql } from "@app/domains/platform/gateway/ce/module";
-import { AgentVaultProxyType } from "@app/ee/services/agent-vault/agent-vault-enums";
+import { AgentVaultProxyHosting, AgentVaultProxyType } from "@app/ee/services/agent-vault/agent-vault-enums";
 import { DatabaseError } from "@app/lib/errors";
 
 const BUILT_IN_ROLE_SLUGS = [...Object.values(OrgMembershipRole), ...Object.values(ProjectMembershipRole)] as string[];
@@ -38,8 +38,9 @@ const countTable = async (db: TDbClient, table: TableName) => {
 };
 
 export const telemetryDALFactory = (db: TDbClient) => {
+  // Self-hosted only, so the counts mean what they did before every project got a managed MCP gateway.
   const countAgentVaultProxiesOfType = async (type: AgentVaultProxyType, { isActive = false } = {}) => {
-    const query = db(TableName.AgentVaultProxy).where({ type });
+    const query = db(TableName.AgentVaultProxy).where({ type, hosting: AgentVaultProxyHosting.SelfHosted });
     if (isActive) {
       void query.whereNotNull("heartbeat").whereRaw(`"heartbeat" > NOW() - make_interval(secs => "pollInterval" * 3)`);
     }
@@ -92,6 +93,7 @@ export const telemetryDALFactory = (db: TDbClient) => {
         activeAgentVaultProxies,
         agentVaultMcpGateways,
         activeAgentVaultMcpGateways,
+        enabledManagedAgentVaultMcpGateways,
         agentVaultAccessBundles,
         agentVaultServices
       ] = await Promise.all([
@@ -175,6 +177,15 @@ export const telemetryDALFactory = (db: TDbClient) => {
         countAgentVaultProxiesOfType(AgentVaultProxyType.Proxy, { isActive: true }),
         countAgentVaultProxiesOfType(AgentVaultProxyType.McpGateway),
         countAgentVaultProxiesOfType(AgentVaultProxyType.McpGateway, { isActive: true }),
+        (async () => {
+          const result = (
+            await db(TableName.AgentVaultProxy)
+              .where({ hosting: AgentVaultProxyHosting.Managed, enabled: true })
+              .count()
+              .first()
+          )?.count as string;
+          return parseInt(result || "0", 10);
+        })(),
         countTable(db, TableName.AgentVaultAccessBundle),
         // A project's own services, not the ones sent with a session, so the count means what it did before they shared
         // a table.
@@ -351,6 +362,7 @@ export const telemetryDALFactory = (db: TDbClient) => {
         activeAgentVaultProxies,
         agentVaultMcpGateways,
         activeAgentVaultMcpGateways,
+        enabledManagedAgentVaultMcpGateways,
         agentVaultAccessBundles,
         agentVaultServices,
         integrationBreakdown,

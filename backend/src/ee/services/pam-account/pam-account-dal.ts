@@ -158,6 +158,7 @@ export const pamAccountDALFactory = (db: TDbClient) => {
       folderId?: string;
       templateId?: string;
       accountType?: string;
+      accountId?: string;
       search?: string;
       onlyAccessible?: boolean;
       offset?: number;
@@ -183,6 +184,9 @@ export const pamAccountDALFactory = (db: TDbClient) => {
     }
     if (filters?.templateId) {
       void baseQuery.where(`${TableName.PamAccount}.templateId`, filters.templateId);
+    }
+    if (filters?.accountId) {
+      void baseQuery.where(`${TableName.PamAccount}.id`, filters.accountId);
     }
     if (filters?.accountType) {
       void baseQuery.where(`${TableName.PamAccountTemplate}.type`, filters.accountType);

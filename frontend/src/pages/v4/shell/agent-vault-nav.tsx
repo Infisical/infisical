@@ -21,6 +21,10 @@ import { isAgentVaultSessionLogBlockedByPlan } from "@app/helpers/agentVaultSess
 import { AgentVaultVariableScope } from "@app/hooks/api/agentVault/enums";
 
 import { useProjectPermission } from "../access/permissions";
+import {
+  SETUP_STEP_COUNT,
+  useAgentVaultSetupProgress
+} from "../agent-vault/AgentVaultHomePage/setup-progress";
 import { useV4Adapter } from "../data/adapters";
 
 const attention = (tone: "warn" | "bad") => (
@@ -97,7 +101,6 @@ export const useAgentVaultNav = (
             [
               ["skills", canReadSkills],
               ["sessions", canReadAnySession],
-              ["connected-apps-settings", canReadSettings && canReadAnySession],
               ["all-resources", canManageBundles || canManageServices || canManageSkills],
               ["all-access-bundles", canManageBundles],
               ["all-services", canManageServices],
@@ -132,6 +135,7 @@ export const useAgentVaultNav = (
       canReadSettings
     ]
   );
+  const { isIncomplete, completedCount } = useAgentVaultSetupProgress(orgId, id);
   if (!enabled) return { hidden, badges: {} };
 
   const settings = sessionLogState?.settings ?? null;
@@ -146,6 +150,12 @@ export const useAgentVaultNav = (
   return {
     hidden,
     badges: {
+      home: isIncomplete ? (
+        <Badge size="sm" tone="soft">
+          <span className="sr-only">Setup: </span>
+          {`${completedCount} of ${SETUP_STEP_COUNT}`}
+        </Badge>
+      ) : undefined,
       settings: canReadSettings ? settingsAlert : undefined
     }
   };

@@ -54,6 +54,7 @@ import { ProjectAccessControlTabs } from "@app/types/project";
 
 import { copyText } from "../../clipboard";
 import { usePageSize } from "../../components/use-page-size";
+import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
 import { PageLoader } from "../../shell/project-gate";
 import { accessLinks } from "../links";
@@ -177,6 +178,7 @@ const GroupMembersCard = ({
     orderDirection: sort.direction === "asc" ? OrderByDirection.ASC : OrderByDirection.DESC,
     memberTypeFilter: typeFilter.length ? typeFilter : undefined
   });
+  const searchPending = useSearchPending(debouncedSearch, query.isPlaceholderData);
   const totalCount = query.data?.totalCount ?? 0;
 
   useEffect(() => {
@@ -269,6 +271,7 @@ const GroupMembersCard = ({
         action={
           <ListToolbar
             search={search}
+            pending={searchPending.search}
             onSearch={(value) => {
               setSearch(value);
               setPage(1);
@@ -302,6 +305,7 @@ const GroupMembersCard = ({
           getRowId={(member) => `${member.type}-${member.id}`}
           rowLabel={(member) => member.email ?? member.name}
           loading={query.isPending}
+          refreshing={searchPending.results}
           loadingRows={5}
           sort={sort}
           onSortChange={(next) => {

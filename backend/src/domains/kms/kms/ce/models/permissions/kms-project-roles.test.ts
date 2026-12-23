@@ -14,6 +14,8 @@ import {
 import { kmsProjectRoles } from "./kms-project-roles";
 
 const encrypt = { action: ProjectPermissionCmekActions.Encrypt, subject: ProjectPermissionSub.Cmek } as const;
+const encapsulate = { action: ProjectPermissionCmekActions.Encapsulate, subject: ProjectPermissionSub.Cmek } as const;
+const decapsulate = { action: ProjectPermissionCmekActions.Decapsulate, subject: ProjectPermissionSub.Cmek } as const;
 
 const permissionOf = (roles: StandardProjectRoles, grant: Grant) =>
   Permission.fromRules<ProjectPermissionSet>({ rules: roles.rulesFor(grant) });
@@ -28,9 +30,24 @@ describe("kmsProjectRoles.rulesFor", () => {
 
     // Assert
     expect(permission.can(encrypt)).toBe(true);
+    expect(permission.can(encapsulate)).toBe(true);
+    expect(permission.can(decapsulate)).toBe(true);
     expect(permission.can({ action: ProjectPermissionCmekActions.Rotate, subject: ProjectPermissionSub.Cmek })).toBe(
       false
     );
+  });
+
+  test("should grant encapsulate and decapsulate to admin and member, not viewer", () => {
+    const admin = permissionOf(kmsProjectRoles, Grant.restore({ slug: ProjectMembershipRole.Admin }));
+    const member = permissionOf(kmsProjectRoles, Grant.restore({ slug: ProjectMembershipRole.Member }));
+    const viewer = permissionOf(kmsProjectRoles, Grant.restore({ slug: ProjectMembershipRole.Viewer }));
+
+    expect(admin.can(encapsulate)).toBe(true);
+    expect(admin.can(decapsulate)).toBe(true);
+    expect(member.can(encapsulate)).toBe(true);
+    expect(member.can(decapsulate)).toBe(true);
+    expect(viewer.can(encapsulate)).toBe(false);
+    expect(viewer.can(decapsulate)).toBe(false);
   });
 
   test("should keep the generic project roles", () => {

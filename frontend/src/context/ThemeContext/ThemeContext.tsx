@@ -4,7 +4,11 @@ import { analytics } from "@app/lib/analytics";
 
 export type Theme = "dark" | "light" | "system";
 export type ResolvedTheme = Exclude<Theme, "system">;
-export type ThemeChangeSource = "command-menu" | "navbar-toggle" | "profile-menu";
+export type ThemeChangeSource =
+  | "command-menu"
+  | "navbar-toggle"
+  | "personal-settings"
+  | "profile-menu";
 
 type ThemeContextValue = {
   theme: Theme;

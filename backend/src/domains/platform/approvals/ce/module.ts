@@ -158,6 +158,8 @@ export {
   AutoApprovalInputValuesSchema,
   AutoApprovalOutcomeSchema
 } from "./router/auto-approval-schemas";
+export { isActiveOrgMember } from "./services/helpers/active-org-member";
+export type { TActiveOrgMemberDeps } from "./services/helpers/active-org-member";
 export { registerApprovalPolicyRouter } from "./router/approval-policy-router";
 export type { TApprovalPolicyRouterConfig } from "./router/approval-policy-router";
 export {

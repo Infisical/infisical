@@ -2,11 +2,11 @@
   "files": [
     {
       "path": "DESIGN.md",
-      "description": "Legacy v3 design system (frontend/src/components/v3): color tokens, typography, component inventory, layout principles, voice and tone for UI copy. v3 is legacy during the move to v4, so v3 UI only needs the parity changes that keep it in step with v4. v4 pages under frontend/src/pages/v4 use Cipher (@infisical/cipher) and the v4 rules in frontend/AGENTS.md instead."
+      "description": "Product voice and content tone for user-visible copy (stance, phrasing shapes, secrets and sensitive values, documentation links), plus the visual system and component inventory of the remaining frontend/src/components/v3 modules. New UI is built on Cipher (@infisical/cipher) under frontend/src/pages/v4 and follows frontend/AGENTS.md, not the components/v3 inventory."
     },
     {
       "path": "frontend/AGENTS.md",
-      "description": "Frontend conventions. v4 pages under frontend/src/pages/v4 use Cipher (@infisical/cipher) and the v4 rules in this file (Cipher usage, import fences, v4 lint and design lint, readiness). v3 (components/v3, DESIGN.md) is legacy and only needs parity changes. Shared rules: navigable table rows, cards, and command items are real links, never onClick navigation; dialogs and sheets own dismissal, focus return, and pending state; mutation errors are toasted globally, so no second error notification; useDiscardChangesGuard instead of window.confirm; one PageTitle per screen; @deprecated lifecycle for shared components. Reference for all frontend/ changes."
+      "description": "Frontend conventions. Every page lives under frontend/src/pages/v4 and is built on Cipher (@infisical/cipher): Cipher usage, import fences, v4:lint and v4:design-lint baselines, data adapters, forms, overlays and readiness. Shared rules: navigable table rows, cards, and command items are real links, never onClick navigation; dialogs and sheets own dismissal, focus return, and pending state; mutation errors are toasted globally, so no second error notification; useDiscardChangesGuard instead of window.confirm; one PageTitle per screen; @deprecated lifecycle for shared components. Reference for all frontend/ changes."
     },
     {
       "path": "docs/STYLE_GUIDE.md",

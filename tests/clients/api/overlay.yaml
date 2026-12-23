@@ -462,19 +462,3 @@ actions:
     update:
       schema:
         $ref: '#/components/schemas/ApiValidationError'
-  # Slack posts interactions form-encoded and signs the raw body, but the route's spec says
-  # JSON. Swap in the form so the suite can sign and send what Slack sends.
-  - target: $.paths['/api/v1/workflow-integrations/slack/interactions'].post
-    update:
-      operationId: handleSlackInteraction
-  - target: $.paths['/api/v1/workflow-integrations/slack/interactions'].post.requestBody.content['application/json']
-    remove: true
-  - target: $.paths['/api/v1/workflow-integrations/slack/interactions'].post.requestBody.content
-    update:
-      application/x-www-form-urlencoded:
-        schema:
-          type: object
-          required: [payload]
-          properties:
-            payload:
-              type: string

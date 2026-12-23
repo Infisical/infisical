@@ -48,6 +48,8 @@ import { copyText } from "../../clipboard";
 import { useV4Adapter } from "../../data/adapters";
 import {
   ALERT_EVENT_LABELS,
+  CERTIFICATE_MANAGER_SCOPE,
+  CertificateAlertScopeKind,
   FILTER_DEFINITIONS,
   formatAlertBefore,
   formatRunTimestamp,
@@ -56,6 +58,7 @@ import {
   getFilterKinds,
   getFilterName,
   LAST_RUN_BADGES,
+  type TCertificateAlertScope,
   toConditionNames,
   toMemberEmails
 } from "./alert-model";
@@ -67,10 +70,20 @@ const CREATE_RESTRICTED = "Only Certificate Management admins can create these a
 
 const FILTER_VALUES_SHOWN = 2;
 
-const FiltersSummary = ({ alert }: { alert: TAlert }) => {
+export const FiltersSummary = ({
+  alert,
+  scope = CERTIFICATE_MANAGER_SCOPE,
+  valuesShown = FILTER_VALUES_SHOWN
+}: {
+  alert: TAlert;
+  scope?: TCertificateAlertScope;
+  valuesShown?: number;
+}) => {
   const eventType = alert.eventType as TCertificateAlertEventType;
+  const filterKinds = getFilterKinds(eventType, scope);
+  if (!filterKinds.length) return <Meta mono={false}>None</Meta>;
   const conditionNames = toConditionNames(alert);
-  const active = getFilterKinds(eventType).flatMap((kind) => {
+  const active = filterKinds.flatMap((kind) => {
     const ids: string[] = alert.condition?.[kind] ?? [];
     return ids.length ? [{ kind, ids }] : [];
   });
@@ -82,15 +95,24 @@ const FiltersSummary = ({ alert }: { alert: TAlert }) => {
     )
     .join(". ");
   const values = active.flatMap(({ kind, ids }) => ids.map((id) => ({ kind, id })));
-  const hidden = values.length - FILTER_VALUES_SHOWN;
+  const hidden = values.length - valuesShown;
+  const fromApplication =
+    scope.kind === CertificateAlertScopeKind.Application ? scope.applicationName : undefined;
   return (
-    <Inline gap={4} align="center" wrap={false}>
-      {values.slice(0, FILTER_VALUES_SHOWN).map(({ kind, id }) => (
-        <FilterValue key={id} kind={kind} id={id} name={conditionNames[id]} linked />
+    <Inline gap={4} align="center" wrap={false} style={{ minWidth: 0 }}>
+      {values.slice(0, valuesShown).map(({ kind, id }) => (
+        <FilterValue
+          key={id}
+          kind={kind}
+          id={id}
+          name={conditionNames[id]}
+          linked
+          fromApplication={fromApplication}
+        />
       ))}
       {hidden > 0 && (
         <Tooltip content={detail}>
-          <Meta tabIndex={0}>{`+${hidden}`}</Meta>
+          <Meta tabIndex={0} style={{ flexShrink: 0 }}>{`+${hidden}`}</Meta>
         </Tooltip>
       )}
     </Inline>
@@ -115,6 +137,10 @@ export const AlertsTab = () => {
   });
   const caAlerts = settings.useAlerts({
     resourceType: CertificateAlertResourceType.CertificateAuthority,
+    projectId
+  });
+  const syncAlerts = settings.useAlerts({
+    resourceType: CertificateAlertResourceType.CertificateSync,
     projectId
   });
   const updateAlert = settings.useUpdateAlert();
@@ -148,13 +174,20 @@ export const AlertsTab = () => {
   const alerts = [
     ...(certificateAlerts.data ?? []),
     ...(signerAlerts.data ?? []),
-    ...(caAlerts.data ?? [])
+    ...(caAlerts.data ?? []),
+    ...(syncAlerts.data ?? [])
   ].map((alert) => ({
     ...alert,
     eventType: fromApiEventType(alert.eventType)
   }));
-  const isLoading = certificateAlerts.isPending || signerAlerts.isPending || caAlerts.isPending;
-  const isError = Boolean(certificateAlerts.error || signerAlerts.error || caAlerts.error);
+  const isLoading =
+    certificateAlerts.isPending ||
+    signerAlerts.isPending ||
+    caAlerts.isPending ||
+    syncAlerts.isPending;
+  const isError = Boolean(
+    certificateAlerts.error || signerAlerts.error || caAlerts.error || syncAlerts.error
+  );
 
   const openWizard = (alert?: TAlert) => {
     setOpened((current) => ({ alert, session: current.session + 1, mode: "edit" }));

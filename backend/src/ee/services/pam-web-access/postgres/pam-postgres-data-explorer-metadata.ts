@@ -77,6 +77,40 @@ const TABLE_TYPES: Record<string, string> = {
 export const toTables = (rows: { name: string; relkind: string }[]) =>
   rows.map((row) => ({ name: row.name, tableType: TABLE_TYPES[row.relkind] ?? "other" }));
 
+export const getTableListQuery = (schema: string, limit: number) => ({
+  text: `
+    SELECT n.nspname AS "schemaName", c.relname AS "tableName"
+    FROM pg_catalog.pg_class c
+    JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+    WHERE c.relkind IN ('r', 'v', 'm', 'f', 'p')
+      AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast', 'crdb_internal', 'pg_extension')
+      AND n.nspname NOT LIKE 'pg_temp_%'
+      AND n.nspname NOT LIKE 'pg_toast_temp_%'
+    ORDER BY n.nspname <> $1, n.nspname, c.relname
+    LIMIT $2
+  `,
+  values: [schema, limit] as unknown[]
+});
+
+export const TABLE_LIST_ORDER = `"schemaName" <> $1, "schemaName", "tableName"`;
+
+export const getColumnsForTablesQuery = (tables: { schemaName: string; tableName: string }[], limit: number) => ({
+  text: `
+    SELECT n.nspname AS "schemaName", c.relname AS "tableName", a.attname AS name, t.typname AS type, a.attnum
+    FROM pg_catalog.pg_attribute a
+    JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
+    JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+    JOIN pg_catalog.pg_type t ON t.oid = a.atttypid
+    WHERE (n.nspname, c.relname) IN (SELECT unnest($1::text[]), unnest($2::text[]))
+      AND a.attnum > 0 AND NOT a.attisdropped
+    ORDER BY n.nspname, c.relname, a.attnum
+    LIMIT $3
+  `,
+  values: [tables.map((t) => t.schemaName), tables.map((t) => t.tableName), limit] as unknown[]
+});
+
+export const COLUMNS_FOR_TABLES_ORDER = `"schemaName", "tableName", attnum`;
+
 export const getTableColumnsQuery = (schema: string, table: string) => ({
   text: `
     SELECT a.attrelid, a.attnum, a.attname, a.attndims, a.attnotnull, a.attidentity,

@@ -18,7 +18,7 @@ import {
 } from "@app/db/schemas";
 import { AutoApprovalConfigResponseSchema } from "@app/domains/platform/approvals/ce/module";
 import { ProjectPermissionActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
-import { AwsHoneyTokenRowConfigSchema } from "@app/ee/services/honey-token/honey-token-types";
+import { HoneyTokenRowConfigSchema } from "@app/ee/services/honey-token/honey-token-types";
 import {
   SanitizedProxiedServiceBaseSchema,
   SanitizedProxiedServiceCredentialSchema
@@ -307,7 +307,8 @@ export const SanitizedHoneyTokenSchema = HoneyTokensSchema.pick({
   createdAt: true,
   updatedAt: true
 }).extend({
-  config: AwsHoneyTokenRowConfigSchema,
+  config: HoneyTokenRowConfigSchema,
+  lastCheckError: z.string().nullable().optional(),
   folderId: z.string().uuid(),
   environment: z.object({
     id: z.string(),

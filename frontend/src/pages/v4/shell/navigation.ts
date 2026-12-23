@@ -157,13 +157,13 @@ export const productHome = (product: ShellProduct) => {
 export const projectBase = (type: ProjectType, projectId: string) =>
   `/projects/${productOf(type).slug}/${projectId}`;
 
-const HOME_PAGE: Partial<Record<ProjectType, string>> = { [ProjectType.InfraManager]: "stacks" };
+const HOME_PAGE: Partial<Record<ProjectType, string>> = {
+  [ProjectType.AgentVault]: "home",
+  [ProjectType.InfraManager]: "stacks"
+};
 
-// Agent Vault's index route picks the page, since members and admins start in different places.
 export const projectHome = (type: ProjectType, projectId: string) =>
-  type === ProjectType.AgentVault
-    ? projectBase(type, projectId)
-    : `${projectBase(type, projectId)}/${HOME_PAGE[type] ?? "overview"}`;
+  `${projectBase(type, projectId)}/${HOME_PAGE[type] ?? "overview"}`;
 
 const access = (path: string): ShellNavItem => ({
   id: "access",
@@ -615,6 +615,7 @@ export const pamSections: readonly ShellNavSection[] = [
 ];
 
 export const agentVaultSections = (base: string): readonly ShellNavSection[] => [
+  { items: [{ id: "home", label: "Home", icon: "home", path: `${base}/home` }] },
   {
     label: "My resources",
     items: [
@@ -628,10 +629,10 @@ export const agentVaultSections = (base: string): readonly ShellNavSection[] => 
         search: { selectedTab: AgentVaultVariableScope.Personal }
       },
       {
-        id: "my-connected-apps",
-        label: "Connected apps",
-        icon: "cable",
-        path: `${base}/connected-apps`
+        id: "my-applications",
+        label: "Applications",
+        icon: "app-window",
+        path: `${base}/applications`
       }
     ]
   },
@@ -708,7 +709,6 @@ export const agentVaultSections = (base: string): readonly ShellNavSection[] => 
       settings(base, (tab) => [
         tab("general", "General", "settings", "tab-project-general"),
         tab("session-logs", "Session logs", "history", "tab-session-logs"),
-        tab("connected-apps-settings", "Connected apps", "cable", "tab-connected-apps"),
         tab("audit-log-settings", "Audit logs", "history", "tab-audit-logs")
       ])
     ]

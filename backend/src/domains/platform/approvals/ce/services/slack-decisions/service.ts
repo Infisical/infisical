@@ -31,6 +31,7 @@ import { isActiveOrgMember, TActiveOrgMemberDeps } from "../helpers/active-org-m
 import { TApprovalsPoolStores } from "../helpers/approval-context";
 import { SlackApprovalAction } from "../helpers/slack-decision-blocks";
 
+const APPROVAL_SLACK_ACTION_PREFIX = "approval_";
 const DENY_MODAL_CALLBACK_ID = "approval_deny";
 const DENY_REASON_BLOCK_ID = "reason";
 const DENY_REASON_ACTION_ID = "value";
@@ -100,6 +101,8 @@ export type TApprovalSlackDecisionService = TSlackInteractionHandler;
 // Approve and Deny clicks on an approver's Slack DM. Workflow Integrations verifies that a request came from Slack,
 // then hands this the form body. A click acts as the approver the DM was sent to.
 export class ApprovalSlackDecisionService implements TApprovalSlackDecisionService {
+  readonly prefix = APPROVAL_SLACK_ACTION_PREFIX;
+
   constructor(
     private readonly stores: Pick<TApprovalsPoolStores, "approvalSlackMessageStore">,
     private readonly reads: Pick<TApprovalReads, "findRequest">,

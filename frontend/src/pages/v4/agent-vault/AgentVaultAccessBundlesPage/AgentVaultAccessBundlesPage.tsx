@@ -34,6 +34,7 @@ import { useResetPageHelper } from "@app/hooks/useResetPageHelper";
 
 import { useProjectPermission } from "../../access/permissions";
 import { usePageSize } from "../../components/use-page-size";
+import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { PageLoader } from "../../shell/project-gate";
@@ -83,13 +84,14 @@ const AccessBundles = ({ orgId, projectId }: { orgId: string; projectId: string 
   const [managing, setManaging] = useState<TAgentVaultAccessBundleListItem>();
   useAgentVaultCreateIntent(() => setCreating(true), canCreateBundles);
 
-  const { data, isPending } = resources.useAccessBundles(projectId, {
+  const { data, isPending, isPlaceholderData } = resources.useAccessBundles(projectId, {
     search: debouncedSearch.trim() || undefined,
     orderBy: sort.columnId,
     orderDirection: sort.direction,
     limit: perPage,
     offset: (page - 1) * perPage
   });
+  const searchPending = useSearchPending(debouncedSearch, isPlaceholderData);
   const bundles = data?.accessBundles ?? [];
   const totalCount = data?.totalCount ?? 0;
   useResetPageHelper({ totalCount, offset: (page - 1) * perPage, setPage });
@@ -251,6 +253,12 @@ const AccessBundles = ({ orgId, projectId }: { orgId: string; projectId: string 
               slashShortcut
               maxLength={255}
               value={search}
+              pending={searchPending.search}
+              onClear={() => {
+                setSearch("");
+                setPage(1);
+              }}
+              clearLabel="Clear search"
               onChange={(event) => {
                 setSearch(event.target.value);
                 setPage(1);
@@ -263,6 +271,7 @@ const AccessBundles = ({ orgId, projectId }: { orgId: string; projectId: string 
           rows={bundles}
           columns={columns}
           loading={isPending}
+          refreshing={searchPending.results}
           getRowId={(bundle) => bundle.id}
           rowLabel={(bundle) => bundle.name}
           rowActions={rowActions}

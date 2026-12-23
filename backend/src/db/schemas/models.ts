@@ -56,6 +56,7 @@ export enum TableName {
   AlertHistoryTarget = "alert_history_target",
   AlertSlackMessage = "alert_slack_messages",
   ApprovalRequestSlackMessage = "approval_request_slack_messages",
+  PamAccessRequestSlackMessage = "pam_access_request_slack_messages",
   EventOutbox = "event_outbox",
   Groups = "groups",
   GroupProjectMembership = "group_project_memberships",
@@ -468,6 +469,9 @@ export enum SecretFolderRole {
 
 export enum ResourceType {
   CertificateApplication = "certificate-application",
+  CertificateAuthority = "certificate-authority",
+  CertificatePolicy = "certificate-policy",
+  CertificateProfile = "certificate-profile",
   Signer = "pki-signer",
   PamFolder = "pam-folder",
   PamAccount = "pam-account",

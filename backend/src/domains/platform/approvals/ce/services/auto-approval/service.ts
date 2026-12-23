@@ -64,7 +64,7 @@ import {
   TStoredAutoApproval
 } from "../../models/auto-approval-types";
 import { ApprovalPolicyType, ApproverType } from "../../models/enums";
-import { TApprovalsLegacyPorts, TApprovalsStores, TAutoApprovalConfigStore } from "../dependencies";
+import { TApprovalsStores, TAutoApprovalConfigStore } from "../dependencies";
 
 const RESOLVE_TIMEOUT_MS = 20_000;
 // Leaves room for the record lookups so the request stays under common 60s proxy timeouts

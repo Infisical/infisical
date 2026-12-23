@@ -2,12 +2,14 @@ import * as x509 from "@peculiar/x509";
 import { randomBytes } from "crypto";
 import { Knex } from "knex";
 
-import { ProjectType } from "@app/db/schemas";
+import { ResourceType } from "@app/db/schemas";
 import {
   TApplicationPermissionService,
   TCertManagerService,
   ApplicationEnrollmentPermissionActions,
-  ApplicationPermissionSub
+  ApplicationPermissionSub,
+  PkiResourcePermissionActions,
+  TPkiResourcePermissionService
 } from "@app/domains/certificates/cert-manager/ce/module";
 import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import {
@@ -17,11 +19,6 @@ import {
 } from "@app/domains/platform/approvals/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
-import {
-  ProjectPermissionCertificateProfileActions,
-  ProjectPermissionSub,
-  TProjectPermissionService
-} from "@app/domains/platform/projects/ce/module";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { extractX509CertFromChain } from "@app/lib/certificates/extract-certificate";
@@ -87,6 +84,7 @@ import { CertStatus } from "@app/services/certificate/certificate-types";
 import { TScepEnrollmentConfigDALFactory } from "@app/services/enrollment-config/scep-enrollment-config-dal";
 import { TPkiApplicationDALFactory } from "@app/services/pki-application/pki-application-dal";
 import { TPkiApplicationProfileDALFactory } from "@app/services/pki-application/pki-application-profile-dal";
+import { assertPkiResourceAccess } from "@app/services/pki-resource-access/assert-pki-resource-access";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 
 import { EventType, TAuditLogServiceFactory } from "../audit-log/audit-log-types";
@@ -155,7 +153,7 @@ type TPkiScepServiceFactoryDep = {
   certificateRequestService: Pick<TCertificateRequestServiceFactory, "createCertificateRequest">;
   certificateIssuanceQueue: Pick<TCertificateIssuanceQueueFactory, "queueCertificateIssuance">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog" | "createCollapsedAuditLog">;
-  projectPermissionService: TProjectPermissionService;
+  pkiResourcePermissionService: TPkiResourcePermissionService;
   applicationPermissionService: TApplicationPermissionService;
   pkiApplicationProfileDAL: Pick<TPkiApplicationProfileDALFactory, "findOneByApplicationAndProfile">;
   pkiApplicationDAL: Pick<TPkiApplicationDALFactory, "findById">;
@@ -193,7 +191,7 @@ export const pkiScepServiceFactory = ({
   certificateRequestService,
   certificateIssuanceQueue,
   auditLogService,
-  projectPermissionService,
+  pkiResourcePermissionService,
   applicationPermissionService,
   pkiApplicationProfileDAL,
   pkiApplicationDAL,
@@ -1534,15 +1532,14 @@ export const pkiScepServiceFactory = ({
       });
     } else {
       resolvedScepConfigId = profile.scepConfigId ?? null;
-      const permission = await projectPermissionService.getProjectPermission({
+      await assertPkiResourceAccess({
+        pkiResourcePermissionService,
         actor,
         projectId: profile.projectId,
-        type: ProjectType.CertificateManager
-      });
-      permission.assert({
-        action: ProjectPermissionCertificateProfileActions.Edit,
-        subject: ProjectPermissionSub.CertificateProfiles,
-        fields: { slug: profile.slug }
+        resourceType: ResourceType.CertificateProfile,
+        resourceId: profile.id,
+        resourceName: profile.slug,
+        action: PkiResourcePermissionActions.Edit
       });
     }
 

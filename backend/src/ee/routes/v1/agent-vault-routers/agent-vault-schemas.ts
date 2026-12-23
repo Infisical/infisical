@@ -72,7 +72,8 @@ import {
 import { agentVaultPathPrefixListSchema } from "@app/ee/services/agent-vault/agent-vault-path-prefix-schemas";
 import {
   AgentVaultResponseMaskingPreset,
-  agentVaultResponseMaskingSchema
+  agentVaultResponseMaskingSchema,
+  agentVaultResponseMaskingUpdateSchema
 } from "@app/ee/services/agent-vault/agent-vault-response-masking-schemas";
 import { agentVaultMcpServerUrlSchema } from "@app/ee/services/agent-vault/agent-vault-service-type-fns";
 import { agentVaultAllowedToolsSchema } from "@app/ee/services/agent-vault/agent-vault-tool-name-schemas";
@@ -712,6 +713,10 @@ export const AgentVaultResponseMaskingSchema = agentVaultResponseMaskingSchema.d
   AGENT_VAULT.SERVICE.responseMasking
 );
 
+const AgentVaultResponseMaskingUpdateSchema = agentVaultResponseMaskingUpdateSchema.describe(
+  AGENT_VAULT.SERVICE.responseMasking
+);
+
 export const AgentVaultResponseMaskingReadSchema = z
   .object({
     presets: z.nativeEnum(AgentVaultResponseMaskingPreset).array().describe(AGENT_VAULT.SERVICE.responseMaskingPresets),
@@ -877,7 +882,7 @@ const hiddenHttpMcpUpdateFields = {
   allowedTools: AgentVaultAllowedToolsSchema.optional().describe(openApiHidden()),
   customHeaders: AgentVaultCustomHeadersUpdateSchema.optional().describe(openApiHidden()),
   substitutions: AgentVaultSubstitutionsUpdateSchema.optional().describe(openApiHidden()),
-  responseMasking: AgentVaultResponseMaskingSchema.optional().describe(openApiHidden())
+  responseMasking: AgentVaultResponseMaskingUpdateSchema.optional().describe(openApiHidden())
 };
 
 const nativeServiceTitles = {
@@ -1018,7 +1023,7 @@ export const AgentVaultUpdateServiceBodySchema = z
         credential: AgentVaultCredentialUpdateSchema.optional().describe(AGENT_VAULT.SERVICE.httpCredential),
         customHeaders: AgentVaultCustomHeadersUpdateSchema.optional(),
         substitutions: AgentVaultSubstitutionsUpdateSchema.optional(),
-        responseMasking: AgentVaultResponseMaskingSchema.optional(),
+        responseMasking: AgentVaultResponseMaskingUpdateSchema.optional(),
         ...hookUpdateField,
         serverUrl: AgentVaultServerUrlSchema.nullable().optional().describe(openApiHidden()),
         transport: AgentVaultMcpTransportSchema.nullable().optional().describe(openApiHidden()),
@@ -1038,7 +1043,7 @@ export const AgentVaultUpdateServiceBodySchema = z
         credential: AgentVaultMcpCredentialUpdateSchema.optional().describe(AGENT_VAULT.SERVICE.mcpCredential),
         allowedTools: AgentVaultAllowedToolsSchema.optional(),
         customHeaders: AgentVaultCustomHeadersUpdateSchema.optional(),
-        responseMasking: AgentVaultResponseMaskingSchema.optional(),
+        responseMasking: AgentVaultResponseMaskingUpdateSchema.optional(),
         ...hookUpdateField,
         hostPattern: AgentVaultHostPatternSchema.optional().describe(openApiHidden()),
         allowedMethods: AgentVaultAllowedMethodsSchema.optional().describe(openApiHidden()),

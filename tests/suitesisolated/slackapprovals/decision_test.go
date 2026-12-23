@@ -37,7 +37,7 @@ func TestSlackApprovalDecision(t *testing.T) {
 		f := newDMFolder(t, h)
 		requestID, msg := f.requestAccess(t)
 		trigger := f.click(t, f.approverSlackID, "approval_deny", msg.messageID)
-		f.ws.ExpectEvent[slack.ModalOpened](t, func(e slack.ModalOpened) bool {
+		f.ws.ExpectEvent[slack.ViewOpened](t, func(e slack.ViewOpened) bool {
 			return e.TriggerID == trigger && e.CallbackID == "approval_deny" && e.PrivateMetadata == msg.messageID
 		})
 		require.Equal(t, "pending", f.request(t, requestID).JSON200.Request.Status)

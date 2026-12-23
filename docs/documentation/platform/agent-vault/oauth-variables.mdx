@@ -4,12 +4,12 @@ description: "Sign in to an OAuth provider once and use the sign-in as the crede
 ---
 
 <Warning>
-  Agent Vault is [retiring variables](/documentation/platform/agent-vault/moving-off-variables). You can create OAuth variables only in a project that already has one. An [HTTP service](/documentation/platform/agent-vault/http-apis#oauth-sign-in) or an [MCP service](/documentation/platform/agent-vault/mcp-servers#oauth) can sign in to the provider without an OAuth variable.
+  Agent Vault is retiring variables. You can create OAuth variables only in a project that already has one. An [HTTP service](/documentation/platform/agent-vault/http-apis#oauth-sign-in) or an [MCP service](/documentation/platform/agent-vault/mcp-servers#oauth) can sign in to the provider without an OAuth variable.
 </Warning>
 
 An OAuth variable is a [global variable](/documentation/platform/agent-vault/variables) that holds an OAuth sign-in instead of a value. You sign in once to a provider, such as Google or the provider behind an MCP server, and any [HTTP API](/documentation/platform/agent-vault/http-apis) or [MCP server](/documentation/platform/agent-vault/mcp-servers) service in the project can use the sign-in as its credential.
 
-Infisical stores the tokens the provider returns and renews the access token before it expires. The [proxy](/documentation/platform/agent-vault/proxies) sends the access token to the service's hosts as `Authorization: Bearer <access-token>`, and the agent never receives any token.
+Infisical stores the tokens the provider returns and renews the access token before it expires. Agent Vault sends the access token to the service's hosts as `Authorization: Bearer <access-token>`, and the agent never receives any token.
 
 Use an OAuth variable when several services need the same sign-in. You can create OAuth variables in the Infisical dashboard or [through the API](#manage-oauth-variables-through-the-api).
 
@@ -148,7 +148,7 @@ Changing the scopes keeps the current sign-in until you select **Save and Reauth
 
 Your backend can create OAuth variables and send people through the provider's sign-in. The person signs in on your OAuth app's consent screen and comes back to a page in your app.
 
-To give each user of your own app their own sign-in, don't create a variable for each user. Store each user's tokens in your app and [send them with the user's sessions](/documentation/platform/agent-vault/moving-off-variables#sign-ins-for-the-users-of-your-app) instead.
+To give each user of your own app their own sign-in, don't create a variable for each user. Store each user's tokens in your app and send them in an [inline service's OAuth credential](/documentation/platform/agent-vault/inline-services#use-oauth-in-an-inline-service) each time you create a session for the user.
 
 You need:
 
@@ -163,7 +163,7 @@ You need:
 
 Call the [Create variable](/api-reference/endpoints/agent-vault-variables/create) endpoint with the provider's settings and `signIn`:
 
-```bash
+```bash inline
 curl -X POST https://app.infisical.com/api/v1/agent-vault/variables \
   -H "Authorization: Bearer <access-token>" \
   -H "Content-Type: application/json" \
@@ -201,7 +201,7 @@ After the person approves access, the provider redirects them to your `redirectU
 2. Take the variable ID from your own records for that person, never from the request
 3. Send the query string's values to the [Complete OAuth sign-in](/api-reference/endpoints/agent-vault-variables/complete-oauth-sign-in) endpoint, with the same machine identity that started the sign-in
 
-```bash
+```bash inline
 curl -X POST https://app.infisical.com/api/v1/agent-vault/variables/<variable-id>/authorizations/complete \
   -H "Authorization: Bearer <access-token>" \
   -H "Content-Type: application/json" \
@@ -216,7 +216,7 @@ The response has the variable with `oauth.status` set to `connected`. If the end
 
 Call the [Create session](/api-reference/endpoints/agent-vault-sessions/create) endpoint, and add an [inline service](/documentation/platform/agent-vault/inline-services#use-oauth-in-an-inline-service) to `services` whose credential names the variable:
 
-```json
+```json inline
 {
   "type": "http",
   "name": "gdrive",
@@ -233,7 +233,7 @@ To check a variable's status, call the [List variables](/api-reference/endpoints
 2. Redirect the person to `authorization.authorizeUrl` from the response
 3. [Complete the sign-in from your callback](#complete-the-sign-in-from-your-callback)
 
-```bash
+```bash inline
 curl -X POST https://app.infisical.com/api/v1/agent-vault/variables/<variable-id>/authorizations \
   -H "Authorization: Bearer <access-token>" \
   -H "Content-Type: application/json" \
@@ -244,7 +244,7 @@ curl -X POST https://app.infisical.com/api/v1/agent-vault/variables/<variable-id
 
 If your app already holds tokens for an account, store them instead of sending the person through the sign-in. Send `tokens` instead of `signIn` to the [Create variable](/api-reference/endpoints/agent-vault-variables/create) endpoint, or send `tokens` to the [Update variable](/api-reference/endpoints/agent-vault-variables/update) endpoint to replace an existing variable's tokens:
 
-```json
+```json inline
 "tokens": {
   "accessToken": "<access-token>",
   "refreshToken": "<refresh-token>",
@@ -264,11 +264,11 @@ The variable needs `authorizationEndpoint`, `tokenEndpoint`, and `clientId` set,
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Create a session" icon="code" href="/documentation/platform/agent-vault/create-a-session">
     Create a session for each agent run from your own code.
   </Card>
   <Card title="Inline services" icon="plug" href="/documentation/platform/agent-vault/inline-services">
     Send a service that uses an OAuth variable with a session.
   </Card>
-</CardGroup>
+</Columns>

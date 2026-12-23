@@ -1,11 +1,13 @@
 import slugify from "@sindresorhus/slugify";
 import RE2 from "re2";
 
-import { ProjectType, TableName } from "@app/db/schemas";
+import { ProjectType, ResourceType, TableName } from "@app/db/schemas";
 import {
   ApplicationPermissionActions,
   ApplicationPermissionSub,
-  TApplicationPermissionService
+  PkiResourcePermissionActions,
+  TApplicationPermissionService,
+  TPkiResourcePermissionService
 } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -22,6 +24,8 @@ import { groupBy } from "@app/lib/fn";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
 import { ResourceLimit } from "@app/lib/resource-limits";
 import { normalizeSubjectValue } from "@app/services/certificate-authority/certificate-authority-fns";
+import { assertPkiResourceAccess } from "@app/services/pki-resource-access/assert-pki-resource-access";
+import type { TPkiResourceAccessService } from "@app/services/pki-resource-access/pki-resource-access-service";
 
 import { assertCertManagerOrgResourceLimit } from "../cert-manager-instance/cert-manager-resource-limit-fns";
 import {
@@ -83,6 +87,8 @@ type TCertificatePolicyServiceFactoryDep = {
   certificatePolicyDAL: TCertificatePolicyDALFactory;
   projectPermissionService: TProjectPermissionService;
   applicationPermissionService: TApplicationPermissionService;
+  pkiResourcePermissionService: TPkiResourcePermissionService;
+  pkiResourceAccessService: Pick<TPkiResourceAccessService, "grantCreatorFullAccess" | "deleteAllResourceGrants">;
   projectDAL: Pick<TProjectDALFactory, "findById">;
   licenseService: Pick<TLicenseService, "getPlan">;
 };
@@ -116,9 +122,29 @@ export const certificatePolicyServiceFactory = ({
   certificatePolicyDAL,
   projectPermissionService,
   applicationPermissionService,
+  pkiResourcePermissionService,
+  pkiResourceAccessService,
   projectDAL,
   licenseService
 }: TCertificatePolicyServiceFactoryDep) => {
+  const $assertPolicyAccess = ({
+    actor,
+    policy,
+    action
+  }: {
+    actor: TActorContext;
+    policy: { id: string; projectId: string; name: string };
+    action: PkiResourcePermissionActions;
+  }) =>
+    assertPkiResourceAccess({
+      pkiResourcePermissionService,
+      actor,
+      projectId: policy.projectId,
+      resourceType: ResourceType.CertificatePolicy,
+      resourceId: policy.id,
+      resourceName: policy.name,
+      action
+    });
   const consolidateAttributeArray = <T extends { type: string }>(attributes: T[]): T[] => {
     const consolidated = new Map<string, T>();
 
@@ -896,10 +922,26 @@ export const certificatePolicyServiceFactory = ({
     const slug = generateTemplateSlug(data.name);
     const uniqueSlug = await ensureUniqueSlug(projectId, slug);
 
-    const template = await certificatePolicyDAL.create({
-      ...consolidatedData,
-      name: uniqueSlug,
-      projectId
+    const template = await certificatePolicyDAL.transaction(async (tx) => {
+      const created = await certificatePolicyDAL.create(
+        {
+          ...consolidatedData,
+          name: uniqueSlug,
+          projectId
+        },
+        tx
+      );
+      await pkiResourceAccessService.grantCreatorFullAccess(
+        {
+          orgId: actor.org.id,
+          projectId,
+          resourceType: ResourceType.CertificatePolicy,
+          resourceId: created.id,
+          actor
+        },
+        tx
+      );
+      return created;
     });
 
     return template;
@@ -925,18 +967,10 @@ export const certificatePolicyServiceFactory = ({
       notFoundError: () => certificatePolicyNotFoundError(policyId)
     });
 
-    const permission = await projectPermissionService.getProjectPermission({
+    await $assertPolicyAccess({
       actor,
-      projectId: existingTemplate.projectId,
-      type: ProjectType.CertificateManager
-    });
-
-    permission.assert({
-      action: ProjectPermissionCertificatePolicyActions.Edit,
-      subject: ProjectPermissionSub.CertificatePolicies,
-      fields: {
-        name: existingTemplate.name
-      }
+      policy: existingTemplate,
+      action: PkiResourcePermissionActions.Edit
     });
 
     const consolidatedData = {
@@ -1166,13 +1200,15 @@ export const certificatePolicyServiceFactory = ({
     projectId,
     offset = 0,
     limit = 20,
-    search
+    search,
+    editableOnly
   }: {
     actor: TActorContext;
     projectId: string;
     offset?: number;
     limit?: number;
     search?: string;
+    editableOnly?: boolean;
   }): Promise<{
     policies: TCertificatePolicy[];
     totalCount: number;
@@ -1188,14 +1224,28 @@ export const certificatePolicyServiceFactory = ({
       subject: ProjectPermissionSub.CertificatePolicies
     });
 
+    const policyIds = editableOnly
+      ? Array.from(
+          await pkiResourcePermissionService.getEditableResourceIds({
+            actor,
+            projectId,
+            resourceType: ResourceType.CertificatePolicy
+          })
+        )
+      : undefined;
+
     const processedRules = getProcessedPermissionRules(
       permission.toAbility(),
       ProjectPermissionCertificatePolicyActions.Read,
       ProjectPermissionSub.CertificatePolicies
     );
-    const policies = await certificatePolicyDAL.findByProjectId(projectId, { offset, limit, search }, processedRules);
+    const policies = await certificatePolicyDAL.findByProjectId(
+      projectId,
+      { offset, limit, search, policyIds },
+      processedRules
+    );
 
-    const totalCount = await certificatePolicyDAL.countByProjectId(projectId, { search }, processedRules);
+    const totalCount = await certificatePolicyDAL.countByProjectId(projectId, { search, policyIds }, processedRules);
 
     return {
       policies,
@@ -1221,18 +1271,10 @@ export const certificatePolicyServiceFactory = ({
       notFoundError: () => certificatePolicyNotFoundError(policyId)
     });
 
-    const permission = await projectPermissionService.getProjectPermission({
+    await $assertPolicyAccess({
       actor,
-      projectId: template.projectId,
-      type: ProjectType.CertificateManager
-    });
-
-    permission.assert({
-      action: ProjectPermissionCertificatePolicyActions.Delete,
-      subject: ProjectPermissionSub.CertificatePolicies,
-      fields: {
-        name: template.name
-      }
+      policy: template,
+      action: PkiResourcePermissionActions.Delete
     });
 
     const isInUse = await certificatePolicyDAL.isPolicyInUse(policyId);
@@ -1250,7 +1292,18 @@ export const certificatePolicyServiceFactory = ({
       });
     }
 
-    const deletedTemplate = await certificatePolicyDAL.deleteById(policyId);
+    const deletedTemplate = await certificatePolicyDAL.transaction(async (tx) => {
+      await pkiResourceAccessService.deleteAllResourceGrants(
+        {
+          orgId: actor.org.id,
+          projectId: template.projectId,
+          resourceType: ResourceType.CertificatePolicy,
+          resourceId: policyId
+        },
+        tx
+      );
+      return certificatePolicyDAL.deleteById(policyId, tx);
+    });
     if (!deletedTemplate) {
       throw new NotFoundError({ message: "Failed to delete certificate policy" });
     }

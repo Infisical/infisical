@@ -27,7 +27,7 @@ Infisical can expose the metrics for Prometheus to scrape, or push them to an Op
       <Step>
         Set these [environment variables](/self-hosting/configuration/envars#observability) on Infisical:
 
-        ```bash
+        ```bash inline
         OTEL_TELEMETRY_COLLECTION_ENABLED=true
         OTEL_EXPORT_TYPE=prometheus
         ```
@@ -152,7 +152,7 @@ Infisical can expose the metrics for Prometheus to scrape, or push them to an Op
       <Step>
         Set these [environment variables](/self-hosting/configuration/envars#observability) on Infisical:
 
-        ```bash
+        ```bash inline
         OTEL_TELEMETRY_COLLECTION_ENABLED=true
         OTEL_EXPORT_TYPE=otlp
         OTEL_EXPORT_OTLP_ENDPOINT=http://otel-collector:4318/v1/metrics

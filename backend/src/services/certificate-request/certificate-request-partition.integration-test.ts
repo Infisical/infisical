@@ -8,7 +8,11 @@ import { delay } from "@app/lib/delay";
 import { logger } from "@app/lib/logger";
 
 import { certificateRequestDALFactory } from "./certificate-request-dal";
-import { certificateRequestPartitionDALFactory, PartitionDropResult } from "./certificate-request-partition-dal";
+import {
+  certificateRequestPartitionDALFactory,
+  PartitionCreateResult,
+  PartitionDropResult
+} from "./certificate-request-partition-dal";
 import { certificateRequestPartitionQueueFactory } from "./certificate-request-partition-queue";
 
 vi.mock("@app/lib/config/env", async (importOriginal) => ({
@@ -247,7 +251,7 @@ describe("certificate request partition maintenance on Postgres", () => {
     expect((await rangePartitions()).some(({ table }) => table === partition.table)).toBe(false);
   });
 
-  test("keeps dropping other empty partitions while one of them is in use, then fails the run so it is retried", async () => {
+  test("keeps dropping other empty partitions while one of them is in use, succeeds while some drop, and fails once none can", async () => {
     const [busyPartition, freePartition] = [311, 310].map((offset) => ({
       offset,
       table: `${TableName.CertificateRequests}_busy_candidate_${offset}`
@@ -260,10 +264,26 @@ describe("certificate request partition maintenance on Postgres", () => {
       );
     }
 
+    const partitionDAL = certificateRequestPartitionDALFactory(h.db);
+    const testTables = [busyPartition.table, freePartition.table];
+    const runOnTestPartitions = () =>
+      runMaintenance({
+        ...partitionDAL,
+        listPartitions: async () =>
+          (await partitionDAL.listPartitions()).filter(
+            ({ from, table }) => !from || from < MONTH_START(4) || testTables.includes(table)
+          )
+      });
+
     const partitionReader = await h.db.transaction();
     try {
       await partitionReader.raw(`SELECT 1 FROM ??`, [busyPartition.table]);
-      await expect(runMaintenance()).rejects.toThrow("partition changes because tables they lock were in use");
+      vi.mocked(logger.warn).mockClear();
+      await expect(runOnTestPartitions()).resolves.toBeUndefined();
+      expect(logger.warn).toHaveBeenCalledTimes(1);
+      vi.mocked(logger.warn).mockClear();
+      await expect(runOnTestPartitions()).rejects.toThrow("partition changes because tables they lock were in use");
+      expect(logger.warn).not.toHaveBeenCalled();
     } finally {
       await partitionReader.rollback();
     }
@@ -271,8 +291,28 @@ describe("certificate request partition maintenance on Postgres", () => {
     expect(tables).toContain(busyPartition.table);
     expect(tables).not.toContain(freePartition.table);
 
-    await runMaintenance();
+    await runOnTestPartitions();
     expect((await rangePartitions()).map(({ table }) => table)).not.toContain(busyPartition.table);
+  });
+
+  test("fails the run when a missing month stays busy, even after dropping other partitions", async () => {
+    const table = `${TableName.CertificateRequests}_create_busy_test`;
+    const partitionDAL = certificateRequestPartitionDALFactory(h.db);
+    try {
+      await removeMonthPartition(2);
+      await h.db.raw(
+        `CREATE TABLE ?? PARTITION OF ?? FOR VALUES FROM ('${MONTH_START(320).toISOString()}') TO ('${MONTH_START(321).toISOString()}')`,
+        [table, TableName.CertificateRequests]
+      );
+
+      await expect(
+        runMaintenance({ ...partitionDAL, createPartition: () => Promise.resolve(PartitionCreateResult.Busy) })
+      ).rejects.toThrow("partition changes because tables they lock were in use");
+      expect((await rangePartitions()).map(({ table: name }) => name)).not.toContain(table);
+    } finally {
+      await runMaintenance();
+    }
+    expect((await rangePartitions()).map(({ from }) => from?.getTime())).toContain(MONTH_START(2).getTime());
   });
 
   test("leaves a missing month for the next run while a table the create must lock is being written", async () => {

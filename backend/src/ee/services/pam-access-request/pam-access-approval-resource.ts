@@ -151,7 +151,7 @@ export type TPamAccessApprovalType = TApprovalType & {
 
 type TAutoApproval = Required<NonNullable<TApprovalFeatures["autoApproval"]>>;
 
-const requestDataOf = (request: { requestData?: unknown }) =>
+export const requestDataOf = (request: { requestData?: unknown }) =>
   (request.requestData as { version: number; requestData: TPamAccessRequestData } | null)?.requestData ?? null;
 
 export const getAutoApprovedDeviceSerialNumber = (evidence: unknown) => {

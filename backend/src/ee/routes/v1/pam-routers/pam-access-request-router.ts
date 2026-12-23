@@ -2,7 +2,6 @@ import z from "zod";
 
 import { ApprovalRequestsSchema } from "@app/db/schemas";
 import {
-  ApprovalAuditAction,
   ApprovalPolicyType,
   ApproverType,
   AutoApprovalInputDetailsSchema,
@@ -10,9 +9,10 @@ import {
   AutoApprovalOutcomeSchema
 } from "@app/domains/platform/approvals/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
+import { auditPamAccessRequestCreated } from "@app/ee/services/pam-access-request/pam-access-request-audit";
 import { PamAccessType } from "@app/ee/services/pam/pam-enums";
 import { MaxAccessDurationSecondsResponseSchema } from "@app/ee/services/pam/pam-policies";
-import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
+import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { auditSafeText } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
@@ -102,26 +102,21 @@ export const registerPamAccessRequestRouter = async (server: FastifyZodProvider)
         actor: req.actor
       });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
-        projectId: req.internalPamProjectId,
-        event: {
-          type: EventType.PAM_ACCESS_REQUEST_CREATE,
-          metadata: {
-            requestId: result.request.id,
-            accountId: result.accountId,
-            accountName: result.accountName,
-            folderId: result.folderId,
-            folderName: result.folderName ?? undefined,
-            requesterName: result.request.requesterName,
-            requesterEmail: result.request.requesterEmail,
-            duration: req.body.duration,
-            accessType: result.accessType,
-            reason: req.body.reason
-          }
+      await auditPamAccessRequestCreated(
+        {
+          auditLogService: server.services.auditLog,
+          approvalAccessService: server.services.approvals.approvalAccessService
+        },
+        {
+          auditLogInfo: req.auditLogInfo,
+          orgId: req.actor.orgId,
+          projectId: req.internalPamProjectId,
+          actorId: req.actor.id,
+          result,
+          duration: req.body.duration,
+          reason: req.body.reason
         }
-      });
+      );
 
       if (result.brokeGlass) {
         const bypass = result.breakGlassMetadata;
@@ -151,24 +146,6 @@ export const registerPamAccessRequestRouter = async (server: FastifyZodProvider)
             }
           }
         });
-      }
-
-      if (result.request.autoApprovedAt) {
-        const autoApprovedEvent = await server.services.approvals.approvalAccessService.buildAuditEvent({
-          action: ApprovalAuditAction.RequestAutoApproved,
-          request: result.request,
-          grantId: result.grantId,
-          actorId: req.actor.id
-        });
-        if (autoApprovedEvent) {
-          await server.services.auditLog.createAuditLog({
-            ...req.auditLogInfo,
-            actor: { type: ActorType.PLATFORM, metadata: {} },
-            orgId: req.actor.orgId,
-            projectId: req.internalPamProjectId,
-            event: autoApprovedEvent
-          });
-        }
       }
 
       void server.services.telemetry

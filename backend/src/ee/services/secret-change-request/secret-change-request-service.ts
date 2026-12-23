@@ -78,6 +78,8 @@ import {
   TSecretChangeRequestServiceFactoryDep
 } from "./secret-change-request-types";
 
+type TReviewState = { hasRejectedReview: boolean; isApprovedByReviewers: boolean };
+
 const POLICY_DELETED_MESSAGE = "The policy associated with this secret approval request has been deleted.";
 
 export type TSecretChangeRequestServiceFactory = ReturnType<typeof secretChangeRequestServiceFactory>;
@@ -855,10 +857,35 @@ export const secretChangeRequestServiceFactory = ({
   const $wasOpenedByUser = (approvalRequest: Pick<TApprovalRequests, "requesterId">, actor: TActorInput["actor"]) =>
     actor.principal.type === ActorType.USER && approvalRequest.requesterId === actor.principal.id;
 
-  const $hasRejectedReview = (approvalRequest: Pick<TApprovalRequestView, "steps">) =>
-    approvalRequest.steps.some((step) =>
-      step.approvals.some((approval) => approval.decision === ApprovalRequestApprovalDecision.Rejected)
+  const $toReviewState = (
+    approvalRequest: TApprovalRequestView,
+    userIdsByGroupId: Record<string, string[]>
+  ): TReviewState => {
+    const { steps } = approvalRequest;
+    const eligibleByStepId = new Map(
+      steps.map((step) => [step.id, new Set(resolveActorUserIds(step.approvers, userIdsByGroupId))])
     );
+    return {
+      hasRejectedReview: steps.some((step) =>
+        step.approvals.some((approval) => approval.decision === ApprovalRequestApprovalDecision.Rejected)
+      ),
+      isApprovedByReviewers:
+        steps.length > 0 && !approvalRevisableReviewService.reviewShortfall(approvalRequest, eligibleByStepId)
+    };
+  };
+
+  const $readReviewState = async (approvalRequest: TApprovalRequestView, tx?: Knex) => {
+    const groupIds = unique(
+      approvalRequest.steps
+        .flatMap((step) => step.approvers)
+        .filter(isGroupActor)
+        .map((actorRef) => actorRef.id)
+    );
+    const groupMembers = groupIds.length
+      ? await userGroupMembershipDAL.find({ $in: { groupId: groupIds } }, { tx })
+      : [];
+    return $toReviewState(approvalRequest, groupUserIdsByGroupId(groupMembers));
+  };
 
   const $findAutoApprovalBlocker = (
     approvalRequest: Pick<
@@ -866,7 +893,7 @@ export const secretChangeRequestServiceFactory = ({
       "status" | "autoApprovedAt" | "autoApprovalEvidence" | "requesterId" | "machineIdentityId"
     >,
     secretChangeRequest: Pick<TSecretChangeRequests, "hasMerged">,
-    hasRejectedReview: boolean
+    { hasRejectedReview, isApprovedByReviewers }: TReviewState
   ) => {
     if (secretChangeRequest.hasMerged) return "This secret approval request has already been merged.";
     if (approvalRequest.status !== ApprovalRequestStatus.Open) {
@@ -874,6 +901,9 @@ export const secretChangeRequestServiceFactory = ({
     }
     if (approvalRequest.autoApprovedAt) {
       return "This secret approval request is already auto-approved. Merge it to apply its changes.";
+    }
+    if (isApprovedByReviewers) {
+      return "This secret approval request already has the approvals it needs. Merge it to apply its changes.";
     }
     if (hasRejectedReview) {
       return "An approver rejected this secret approval request, so it can't be auto-approved. It needs a review from its approvers.";
@@ -954,7 +984,7 @@ export const secretChangeRequestServiceFactory = ({
       }
       if (!lockedPolicy || locked.policyId !== policy.id)
         throw new BadRequestError({ message: POLICY_DELETED_MESSAGE });
-      const blocker = $findAutoApprovalBlocker(locked, lockedChangeRequest, $hasRejectedReview(locked));
+      const blocker = $findAutoApprovalBlocker(locked, lockedChangeRequest, await $readReviewState(locked, tx));
       if (blocker) throw new BadRequestError({ message: blocker });
 
       if (evidence.approvedByRuleId) {
@@ -1004,7 +1034,11 @@ export const secretChangeRequestServiceFactory = ({
       });
     }
 
-    const blocker = $findAutoApprovalBlocker(approvalRequest, secretChangeRequest, $hasRejectedReview(approvalRequest));
+    const blocker = $findAutoApprovalBlocker(
+      approvalRequest,
+      secretChangeRequest,
+      await $readReviewState(approvalRequest)
+    );
     if (blocker) throw new BadRequestError({ message: blocker });
 
     const policy = await $findSecretChangePolicyOrThrow(approvalRequest.policyId);
@@ -1136,11 +1170,7 @@ export const secretChangeRequestServiceFactory = ({
       policy && isOpener ? (await autoApprovalService.findByPolicyIds([policy.id])).get(policy.id) : undefined;
     const canSubmitAutoApproval = Boolean(
       storedAutoApproval?.rules.length &&
-      !$findAutoApprovalBlocker(
-        approvalRequest,
-        secretChangeRequest,
-        reviews.some((review) => review.decision === ApprovalRequestApprovalDecision.Rejected)
-      )
+      !$findAutoApprovalBlocker(approvalRequest, secretChangeRequest, $toReviewState(approvalRequest, userIdsByGroupId))
     );
     const autoApprovalInputs =
       canSubmitAutoApproval && storedAutoApproval ? await autoApprovalService.getInputDetails(storedAutoApproval) : [];
@@ -1243,9 +1273,9 @@ export const secretChangeRequestServiceFactory = ({
         ? autoApprovalService.findByPolicyIds(autoApprovalPolicyIds)
         : new Map<string, TStoredAutoApproval>()
     ]);
-    const stepsByRequestId = Object.fromEntries(approvalRequests.map((request) => [request.id, request.steps]));
+    const requestById = new Map(approvalRequests.map((request) => [request.id, request]));
     const bypassersByPolicyId = Object.fromEntries(approvalPolicies.map((policy) => [policy.id, policy.bypassers]));
-    const steps = Object.values(stepsByRequestId).flat();
+    const steps = approvalRequests.flatMap((request) => request.steps);
     const groupIds = unique(
       [...steps.flatMap((step) => step.approvers), ...Object.values(bypassersByPolicyId).flat()]
         .filter(isGroupActor)
@@ -1256,10 +1286,11 @@ export const secretChangeRequestServiceFactory = ({
     const commitsBySecretChangeId = groupBy(commits, (commit) => commit.secretChangeId);
 
     return {
-      approvals: rows.map((row) =>
-        toSecretChangeRequestListItem({
+      approvals: rows.map((row) => {
+        const request = requestById.get(row.id);
+        return toSecretChangeRequestListItem({
           row,
-          steps: stepsByRequestId[row.id] ?? [],
+          steps: request?.steps ?? [],
           commits: commitsBySecretChangeId[row.secretChangeId] ?? [],
           bypassers: row.policyId ? (bypassersByPolicyId[row.policyId] ?? []) : [],
           userIdsByGroupId,
@@ -1268,16 +1299,11 @@ export const secretChangeRequestServiceFactory = ({
             row.requesterId === viewerUserId &&
             row.policyId &&
             autoApprovalByPolicyId.get(row.policyId)?.rules.length &&
-            !$findAutoApprovalBlocker(
-              row,
-              row,
-              (stepsByRequestId[row.id] ?? []).some((step) =>
-                step.approvals.some((approval) => approval.decision === ApprovalRequestApprovalDecision.Rejected)
-              )
-            )
+            request &&
+            !$findAutoApprovalBlocker(row, row, $toReviewState(request, userIdsByGroupId))
           )
-        })
-      ),
+        });
+      }),
       totalCount
     };
   };

@@ -92,6 +92,21 @@ func TestSlackFake_OAuth(t *testing.T) {
 		require.Equal(t, "invalid_code", res.str("error"))
 	})
 
+	t.Run("should give a second organization the same bot token when the workspace allows another install", func(t *testing.T) {
+		// Setup
+		fakes, cp := newWorkspace(t)
+		cp.Seed(t, slack.WithMoreInstalls(1))
+		installed(t, fakes, cp)
+
+		// Action
+		second := exchange(t, fakes, cp.Code, slack.ClientSecret)
+		third := exchange(t, fakes, cp.Code, slack.ClientSecret)
+
+		// Assert
+		require.Equal(t, cp.BotToken(), second.str("access_token"))
+		require.Equal(t, "invalid_code", third.str("error"))
+	})
+
 	t.Run("should refuse a code no test seeded", func(t *testing.T) {
 		// Setup
 		fakes, _ := newWorkspace(t)
@@ -317,122 +332,6 @@ func TestSlackFake_PostMessage(t *testing.T) {
 	})
 }
 
-func TestSlackFake_DirectMessages(t *testing.T) {
-	alice := slack.User{ID: "UALICE", Email: "alice@acme.test", EmailConfirmed: true}
-	bob := slack.User{ID: "UBOB", Email: "bob@acme.test", EmailConfirmed: true}
-	users := slack.WithUsers(alice, bob)
-
-	openIM := func(t *testing.T, fakes *httptest.Server, token, email string) string {
-		t.Helper()
-		found := call(t, fakes, "users.lookupByEmail", token, url.Values{"email": {email}})
-		require.Equal(t, true, found["ok"], "%v", found)
-		opened := call(t, fakes, "conversations.open", token, url.Values{"users": {found["user"].(map[string]any)["id"].(string)}})
-		require.Equal(t, true, opened["ok"], "%v", opened)
-		return opened["channel"].(map[string]any)["id"].(string)
-	}
-
-	t.Run("should grant the DM scopes on install only when seeded to", func(t *testing.T) {
-		// Setup
-		fakes, plain := newWorkspace(t)
-		fakesDM, withDM := newWorkspace(t, slack.WithDirectMessageScopes())
-
-		// Action
-		got := exchange(t, fakes, plain.Code, slack.ClientSecret)
-		gotDM := exchange(t, fakesDM, withDM.Code, slack.ClientSecret)
-
-		// Assert
-		require.Equal(t, slack.Scopes, got.str("scope"))
-		require.Equal(t, slack.Scopes+","+slack.DirectMessageScopes, gotDM.str("scope"))
-	})
-
-	t.Run("should find a member by email case-insensitively and answer users_not_found for a stranger", func(t *testing.T) {
-		// Setup
-		fakes, cp := newWorkspace(t, users)
-		token := installed(t, fakes, cp)
-
-		// Action
-		found := call(t, fakes, "users.lookupByEmail", token, url.Values{"email": {"Alice@Acme.test"}})
-		missing := call(t, fakes, "users.lookupByEmail", token, url.Values{"email": {"carol@acme.test"}})
-
-		// Assert
-		require.Equal(t, "UALICE", found["user"].(map[string]any)["id"])
-		require.Equal(t, true, found["user"].(map[string]any)["is_email_confirmed"])
-		require.Equal(t, "users_not_found", missing.str("error"))
-	})
-
-	t.Run("should open one DM per user and accept a message posted to it", func(t *testing.T) {
-		// Setup
-		fakes, cp := newWorkspace(t, users)
-		token := installed(t, fakes, cp)
-		im := openIM(t, fakes, token, alice.Email)
-
-		// Action
-		again := openIM(t, fakes, token, alice.Email)
-		res := call(t, fakes, "chat.postMessage", token, url.Values{"channel": {im}, "text": {"approve?"}})
-
-		// Assert
-		require.Equal(t, im, again)
-		require.Equal(t, true, res["ok"], "%v", res)
-		require.Len(t, cp.MessagesIn(t, im), 1)
-		require.Equal(t, []slack.IM{{ID: im, User: alice.ID}}, cp.State(t).IMs)
-	})
-
-	t.Run("should replace a posted message's content on update and publish an event", func(t *testing.T) {
-		// Setup
-		fakes, cp := newWorkspace(t, users)
-		token := installed(t, fakes, cp)
-		im := openIM(t, fakes, token, alice.Email)
-		posted := call(t, fakes, "chat.postMessage", token, url.Values{"channel": {im}, "text": {"pending"}, "blocks": {`[{"type":"actions"}]`}})
-
-		// Action
-		res := call(t, fakes, "chat.update", token, url.Values{"channel": {im}, "ts": {posted.str("ts")}, "text": {"approved"}})
-
-		// Assert
-		require.Equal(t, true, res["ok"], "%v", res)
-		msgs := cp.MessagesIn(t, im)
-		require.Equal(t, "approved", msgs[0].Text)
-		require.Empty(t, msgs[0].Blocks)
-		cp.ExpectEvent[slack.MessageUpdated](t, func(e slack.MessageUpdated) bool { return e.Ts == posted.str("ts") })
-		require.Equal(t, "message_not_found", call(t, fakes, "chat.update", token, url.Values{"channel": {im}, "ts": {"1.000001"}, "text": {"x"}}).str("error"))
-	})
-
-	t.Run("should show an ephemeral only to the DM's own user", func(t *testing.T) {
-		// Setup
-		fakes, cp := newWorkspace(t, users)
-		token := installed(t, fakes, cp)
-		im := openIM(t, fakes, token, alice.Email)
-
-		// Action
-		ok := call(t, fakes, "chat.postEphemeral", token, url.Values{"channel": {im}, "user": {alice.ID}, "text": {"done"}})
-		refused := call(t, fakes, "chat.postEphemeral", token, url.Values{"channel": {im}, "user": {bob.ID}, "text": {"done"}})
-
-		// Assert
-		require.Equal(t, true, ok["ok"], "%v", ok)
-		require.Equal(t, "user_not_in_channel", refused.str("error"))
-		require.Equal(t, []slack.Ephemeral{{Channel: im, User: alice.ID, Text: "done"}}, cp.State(t).Ephemerals)
-		cp.ExpectEvent[slack.EphemeralPosted](t, func(e slack.EphemeralPosted) bool { return e.User == alice.ID })
-	})
-
-	t.Run("should record an opened modal with its callback id and refuse one without a trigger", func(t *testing.T) {
-		// Setup
-		fakes, cp := newWorkspace(t, users)
-		token := installed(t, fakes, cp)
-		view := `{"type":"modal","callback_id":"approval_deny","private_metadata":"m1"}`
-
-		// Action
-		res := call(t, fakes, "views.open", token, url.Values{"trigger_id": {"123.456.abc"}, "view": {view}})
-		refused := call(t, fakes, "views.open", token, url.Values{"view": {view}})
-
-		// Assert
-		require.Equal(t, true, res["ok"], "%v", res)
-		require.Equal(t, "invalid_trigger_id", refused.str("error"))
-		require.Len(t, cp.State(t).Modals, 1)
-		cp.ExpectEvent[slack.ModalOpened](t, func(e slack.ModalOpened) bool {
-			return e.TriggerID == "123.456.abc" && e.CallbackID == "approval_deny" && e.PrivateMetadata == "m1"
-		})
-	})
-}
-
 func TestSlackFake_Sign(t *testing.T) {
 	t.Run("should sign the way Slack's documentation example does", func(t *testing.T) {
 		// Setup
@@ -443,5 +342,125 @@ func TestSlackFake_Sign(t *testing.T) {
 
 		// Assert
 		require.Equal(t, "v0=a2114d57b48eac39b9ad189dd8316235a7b4a8d21a10bd27519666489c69b503", got)
+	})
+}
+
+func TestSlackFake_Users(t *testing.T) {
+	t.Run("should find a member by id and by email, case ignored", func(t *testing.T) {
+		fakes, cp := newWorkspace(t, slack.WithUsers(slack.User{ID: "U1", Email: "Riley@acme.test"}))
+		token := installed(t, fakes, cp)
+
+		byID := call(t, fakes, "users.info", token, url.Values{"user": {"U1"}})
+		byEmail := call(t, fakes, "users.lookupByEmail", token, url.Values{"email": {"riley@ACME.test"}})
+
+		require.Equal(t, true, byID["ok"], "%v", byID)
+		require.Equal(t, "Riley@acme.test", byID["user"].(map[string]any)["profile"].(map[string]any)["email"])
+		require.Equal(t, true, byID["user"].(map[string]any)["is_email_confirmed"])
+		require.Equal(t, "U1", byEmail["user"].(map[string]any)["id"])
+	})
+
+	t.Run("should answer an unknown member the way Slack does", func(t *testing.T) {
+		fakes, cp := newWorkspace(t)
+		token := installed(t, fakes, cp)
+
+		require.Equal(t, "user_not_found", call(t, fakes, "users.info", token, url.Values{"user": {"U404"}}).str("error"))
+		require.Equal(t, "users_not_found", call(t, fakes, "users.lookupByEmail", token, url.Values{"email": {"x@acme.test"}}).str("error"))
+	})
+
+	t.Run("should grant only the seeded scopes when an install predates newer ones", func(t *testing.T) {
+		fakes, cp := newWorkspace(t, slack.WithGrantedScopes("chat:write"))
+
+		res := exchange(t, fakes, cp.Code, slack.ClientSecret)
+
+		require.Equal(t, "chat:write", res.str("scope"))
+	})
+}
+
+func TestSlackFake_DirectMessages(t *testing.T) {
+	t.Run("should post to a DM it opened, reply in its thread and edit it", func(t *testing.T) {
+		fakes, cp := newWorkspace(t, slack.WithUsers(slack.User{ID: "U1", Email: "a@acme.test"}))
+		token := installed(t, fakes, cp)
+
+		opened := call(t, fakes, "conversations.open", token, url.Values{"users": {"U1"}})
+		dm := opened["channel"].(map[string]any)["id"].(string)
+		posted := call(t, fakes, "chat.postMessage", token, url.Values{"channel": {dm}, "text": {"pending"}})
+		call(t, fakes, "chat.postMessage", token, url.Values{"channel": {dm}, "text": {"approved"}, "thread_ts": {posted.str("ts")}})
+		updated := call(t, fakes, "chat.update", token, url.Values{"channel": {dm}, "ts": {posted.str("ts")}, "text": {"done"}})
+
+		require.Equal(t, slack.DirectMessageChannel("U1"), dm)
+		require.Equal(t, true, updated["ok"], "%v", updated)
+		msgs := cp.MessagesIn(t, dm)
+		require.Len(t, msgs, 2)
+		require.Equal(t, "done", msgs[0].Text)
+		require.Equal(t, 1, msgs[0].Edits)
+		require.Equal(t, posted.str("ts"), msgs[1].ThreadTs)
+	})
+
+	t.Run("should refuse to edit a message it never posted", func(t *testing.T) {
+		fakes, cp := newWorkspace(t)
+		token := installed(t, fakes, cp)
+
+		res := call(t, fakes, "chat.update", token, url.Values{"channel": {"C1"}, "ts": {"1.000001"}, "text": {"x"}})
+
+		require.Equal(t, "message_not_found", res.str("error"))
+	})
+
+	t.Run("should replace a posted message's blocks and attachments on update", func(t *testing.T) {
+		fakes, cp := newWorkspace(t, slack.WithUsers(slack.User{ID: "U1", Email: "a@acme.test"}))
+		token := installed(t, fakes, cp)
+		call(t, fakes, "conversations.open", token, url.Values{"users": {"U1"}})
+		dm := slack.DirectMessageChannel("U1")
+		posted := call(t, fakes, "chat.postMessage", token, url.Values{"channel": {dm}, "text": {"pending"}, "blocks": {`[{"type":"actions"}]`}})
+
+		res := call(t, fakes, "chat.update", token, url.Values{"channel": {dm}, "ts": {posted.str("ts")}, "text": {"approved"}, "attachments": {`[{"color":"#fff"}]`}})
+
+		require.Equal(t, true, res["ok"], "%v", res)
+		msgs := cp.MessagesIn(t, dm)
+		require.Equal(t, "approved", msgs[0].Text)
+		require.Empty(t, msgs[0].Blocks)
+		require.JSONEq(t, `[{"color":"#fff"}]`, string(msgs[0].Attachments))
+		cp.ExpectEvent[slack.MessageUpdated](t, func(e slack.MessageUpdated) bool { return e.Ts == posted.str("ts") })
+	})
+
+	t.Run("should show an ephemeral only to the DM's own user", func(t *testing.T) {
+		fakes, cp := newWorkspace(t, slack.WithUsers(slack.User{ID: "U1", Email: "a@acme.test"}, slack.User{ID: "U2", Email: "b@acme.test"}))
+		token := installed(t, fakes, cp)
+		call(t, fakes, "conversations.open", token, url.Values{"users": {"U1"}})
+		dm := slack.DirectMessageChannel("U1")
+
+		ok := call(t, fakes, "chat.postEphemeral", token, url.Values{"channel": {dm}, "user": {"U1"}, "text": {"done"}})
+		refused := call(t, fakes, "chat.postEphemeral", token, url.Values{"channel": {dm}, "user": {"U2"}, "text": {"done"}})
+
+		require.Equal(t, true, ok["ok"], "%v", ok)
+		require.Equal(t, "user_not_in_channel", refused.str("error"))
+		require.Equal(t, []slack.Ephemeral{{Channel: dm, User: "U1", Text: "done"}}, cp.State(t).Ephemerals)
+		cp.ExpectEvent[slack.EphemeralPosted](t, func(e slack.EphemeralPosted) bool { return e.User == "U1" })
+	})
+}
+
+func TestSlackFake_Views(t *testing.T) {
+	t.Run("should keep the last view sent for a modal it opened", func(t *testing.T) {
+		fakes, cp := newWorkspace(t)
+		token := installed(t, fakes, cp)
+
+		opened := call(t, fakes, "views.open", token, url.Values{"trigger_id": {"T.1"}, "view": {`{"type":"modal","title":"one","callback_id":"pick","private_metadata":"m1"}`}})
+		viewID := opened["view"].(map[string]any)["id"].(string)
+		updated := call(t, fakes, "views.update", token, url.Values{"view_id": {viewID}, "view": {`{"type":"modal","title":"two"}`}})
+
+		require.Equal(t, true, updated["ok"], "%v", updated)
+		v := cp.View(t, viewID)
+		require.JSONEq(t, `{"type":"modal","title":"two"}`, string(v.View))
+		require.Equal(t, 1, v.Updates)
+		cp.ExpectEvent[slack.ViewOpened](t, func(e slack.ViewOpened) bool {
+			return e.ViewID == viewID && e.CallbackID == "pick" && e.PrivateMetadata == "m1"
+		})
+	})
+
+	t.Run("should refuse a modal without a trigger and an update to an unknown view", func(t *testing.T) {
+		fakes, cp := newWorkspace(t)
+		token := installed(t, fakes, cp)
+
+		require.Equal(t, "invalid_trigger_id", call(t, fakes, "views.open", token, url.Values{"view": {`{}`}}).str("error"))
+		require.Equal(t, "not_found", call(t, fakes, "views.update", token, url.Values{"view_id": {"V404"}, "view": {`{}`}}).str("error"))
 	})
 }
