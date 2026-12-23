@@ -50,14 +50,12 @@ import {
 } from "@app/hooks/api/pkiDiscovery/types";
 
 import { useProjectPermission } from "../../access/permissions";
-import { failed } from "../../access/toast";
+import { failed, warned } from "../../access/toast";
 import { ProviderIcon } from "../../components/provider-icon";
 import { ProviderLabel } from "../../components/provider-label";
 import { useV4Adapter } from "../../data/adapters";
 import { discoveryStatus } from "./discovery-state";
 
-export const RESCAN_POLL_INTERVAL_MS = 3000;
-export const RESCAN_POLL_TIMEOUT_MS = 2 * 60 * 1000;
 const MAX_PASSWORD_LENGTH = 1024;
 
 export const timestamp = (value: string) => format(new Date(value), "MMM d, yyyy HH:mm");
@@ -571,6 +569,14 @@ export const EditInstallationDialog = ({
     />
   ) : null;
 
+export const useWatchRescan = (projectId: string) =>
+  useV4Adapter("pkiDiscovery").useWatchRescan(projectId, (installation) =>
+    warned(
+      `The rescan of ${installationName(installation)} hasn't finished`,
+      "What you see is from before the rescan. Reload the page later to check for its result."
+    )
+  );
+
 const KeystorePasswordForm = ({
   installation,
   projectId,
@@ -580,7 +586,7 @@ const KeystorePasswordForm = ({
   installation: TPkiInstallation;
   projectId: string;
   onClose: () => void;
-  onSaved?: () => void;
+  onSaved: (installation: TPkiInstallation) => void;
 }) => {
   const update = useV4Adapter("pkiDiscovery").useUpdateInstallation();
   const [password, setPassword] = useState("");
@@ -594,8 +600,9 @@ const KeystorePasswordForm = ({
   const submit = async () => {
     if (!password) return;
     setPending(true);
+    let updated: TPkiInstallation;
     try {
-      await update.mutateAsync({
+      updated = await update.mutateAsync({
         installationId: installation.id,
         keystorePassword: password,
         projectId
@@ -606,7 +613,7 @@ const KeystorePasswordForm = ({
     } finally {
       setPending(false);
     }
-    onSaved?.();
+    onSaved(updated);
     onClose();
   };
   return (
@@ -679,7 +686,7 @@ export const KeystorePasswordDialog = ({
   installation?: TPkiInstallation;
   projectId: string;
   onClose: () => void;
-  onSaved?: () => void;
+  onSaved: (installation: TPkiInstallation) => void;
 }) =>
   installation ? (
     <KeystorePasswordForm

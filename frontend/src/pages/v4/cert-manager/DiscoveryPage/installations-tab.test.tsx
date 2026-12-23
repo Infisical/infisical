@@ -20,6 +20,7 @@ const state = vi.hoisted(() => ({
 
 vi.mock("../../data/adapters", () => ({
   useV4Adapter: () => ({
+    useWatchRescan: () => vi.fn(),
     useInstallations: ({ offset }: { offset: number }) => {
       state.offsets.push(offset);
       return {

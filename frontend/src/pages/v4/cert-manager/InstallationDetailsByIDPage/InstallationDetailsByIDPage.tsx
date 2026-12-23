@@ -59,12 +59,11 @@ import {
   KeystorePasswordDialog,
   KeystoreStatusBadge,
   passwordActionLabel,
-  RESCAN_POLL_INTERVAL_MS,
-  RESCAN_POLL_TIMEOUT_MS,
   storePath,
   timestamp,
   UnattachedBadge,
-  useDiscoveryAccess
+  useDiscoveryAccess,
+  useWatchRescan
 } from "../DiscoveryPage/discovery-shared";
 
 const routeId = v4Path(
@@ -202,16 +201,15 @@ const CertificateStatus = ({ cert }: { cert: TPkiInstallationCert }) => {
 const InstallationDetail = ({
   orgId,
   projectId,
-  installation,
-  onPasswordSaved
+  installation
 }: {
   orgId: string;
   projectId: string;
   installation: TPkiInstallation;
-  onPasswordSaved: () => void;
 }) => {
   const go = useGo();
   const access = useDiscoveryAccess(projectId);
+  const watchRescan = useWatchRescan(projectId);
   const [settingPassword, setSettingPassword] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const listHref = orgHref(orgId, "/cert-manager/discovery?selectedTab=installations");
@@ -376,7 +374,7 @@ const InstallationDetail = ({
         installation={settingPassword ? installation : undefined}
         projectId={projectId}
         onClose={() => setSettingPassword(false)}
-        onSaved={onPasswordSaved}
+        onSaved={watchRescan}
       />
       <DeleteInstallationDialog
         installation={deleting ? installation : undefined}
@@ -392,21 +390,7 @@ const Page = () => {
   const { orgId, installationId } = useParams({ from: routeId });
   const { projectId, isPending: isResolving } = useCertManagerProjectId(orgId);
   const access = useDiscoveryAccess(projectId ?? "");
-  const [pendingRescan, setPendingRescan] = useState<{
-    previousCheckedAt?: string;
-    startedAt: number;
-  } | null>(null);
-  const installationQuery = useV4Adapter("pkiDiscovery").useInstallation(
-    { installationId },
-    {
-      refetchInterval: (current) =>
-        pendingRescan &&
-        current?.metadata?.lastCheckedAt === pendingRescan.previousCheckedAt &&
-        Date.now() - pendingRescan.startedAt < RESCAN_POLL_TIMEOUT_MS
-          ? RESCAN_POLL_INTERVAL_MS
-          : false
-    }
-  );
+  const installationQuery = useV4Adapter("pkiDiscovery").useInstallation({ installationId });
   const installation = installationQuery.data;
   if (isResolving || access.isPending || installationQuery.isPending)
     return <Loader size="page" label="Loading installation" />;
@@ -438,19 +422,7 @@ const Page = () => {
         }
       />
     );
-  return (
-    <InstallationDetail
-      orgId={orgId}
-      projectId={projectId}
-      installation={installation}
-      onPasswordSaved={() =>
-        setPendingRescan({
-          previousCheckedAt: installation.metadata?.lastCheckedAt,
-          startedAt: Date.now()
-        })
-      }
-    />
-  );
+  return <InstallationDetail orgId={orgId} projectId={projectId} installation={installation} />;
 };
 
 export const InstallationDetailsByIDPage = () => (

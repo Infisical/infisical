@@ -15,6 +15,7 @@ import {
   useListPkiInstallations,
   useLoadPkiDiscovery
 } from "@app/hooks/api/pkiDiscovery/queries";
+import { useWatchPkiInstallationRescan } from "@app/hooks/api/pkiDiscovery/rescan";
 import { useWatchPkiDiscoveryScans } from "@app/hooks/api/pkiDiscovery/scan-state";
 import { useGetOrgSubscription } from "@app/hooks/api/subscriptions/queries";
 
@@ -23,12 +24,13 @@ import type { PkiDiscoveryAdapter } from "./contract";
 export const pkiDiscoveryLive: PkiDiscoveryAdapter = {
   useSubscription: (orgId) => useGetOrgSubscription({ orgID: orgId }),
   useDiscoveries: useListPkiDiscoveries,
-  useDiscovery: (discoveryId) => useGetPkiDiscovery({ discoveryId }),
+  useDiscovery: (discoveryId, projectId) => useGetPkiDiscovery({ discoveryId, projectId }),
   useLoadDiscovery: useLoadPkiDiscovery,
   useScanHistory: useGetScanHistory,
   useWatchScans: useWatchPkiDiscoveryScans,
   useInstallations: useListPkiInstallations,
   useInstallation: useGetPkiInstallation,
+  useWatchRescan: useWatchPkiInstallationRescan,
   useHostConnections: useListAvailableAppConnectionsForApps,
   useCreateDiscovery: useCreatePkiDiscovery,
   useUpdateDiscovery: useUpdatePkiDiscovery,

@@ -21,6 +21,7 @@ const query = vi.hoisted(() => ({
 
 vi.mock("../../data/adapters", () => ({
   useV4Adapter: () => ({
+    useWatchRescan: () => vi.fn(),
     useInstallation: () => ({
       data: query.data,
       isPending: false,

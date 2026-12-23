@@ -7,7 +7,8 @@ const now = new Date("2026-12-21T12:00:00Z").getTime();
 
 const state = (...inFlightDiscoveryIds: string[]) => ({
   inFlightDiscoveryIds,
-  runningDiscoveryIds: []
+  runningDiscoveryIds: [],
+  lastFinishedScan: null
 });
 
 describe("scan state polling", () => {

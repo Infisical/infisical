@@ -599,9 +599,9 @@ const Page = () => {
   const { orgId, discoveryId } = useParams({ from: routeId });
   const { projectId, isPending: isResolving } = useCertManagerProjectId(orgId);
   const access = useDiscoveryAccess(projectId ?? "");
-  const discoveryQuery = useV4Adapter("pkiDiscovery").useDiscovery(discoveryId);
+  const discoveryQuery = useV4Adapter("pkiDiscovery").useDiscovery(discoveryId, projectId ?? "");
   const discovery = discoveryQuery.data;
-  if (isResolving || access.isPending || discoveryQuery.isPending)
+  if (isResolving || access.isPending || (projectId && discoveryQuery.isPending))
     return <Loader size="page" label="Loading discovery job" />;
   if (!access.discovery(ProjectPermissionPkiDiscoveryActions.Read))
     return (

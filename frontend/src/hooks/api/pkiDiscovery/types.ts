@@ -244,7 +244,11 @@ export type TPkiDiscoveryScanState = {
   inFlightDiscoveryIds: string[];
   /** The ones among them whose scan is Running. */
   runningDiscoveryIds: string[];
+  /** Changes whenever a scan of any job records its outcome. Only compared, never read. */
+  lastFinishedScan: string | null;
 };
+
+export type TPkiInstallationRescanState = { lastCheckedAt: string | null };
 
 // Request/Response types
 export type TListPkiDiscoveriesDTO = {
@@ -261,6 +265,8 @@ export type TListPkiDiscoveriesResponse = {
 
 export type TGetPkiDiscoveryDTO = {
   discoveryId: string;
+  /** The page waits for it, because the scan state is read first. */
+  projectId: string;
 };
 
 export type TCreatePkiDiscoveryDTO = {

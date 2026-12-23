@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { apiRequest } from "@app/config/request";
 
@@ -15,6 +15,7 @@ import {
   TListPkiInstallationsResponse,
   TPkiDiscovery,
   TPkiDiscoveryScan,
+  TPkiDiscoveryScanState,
   TPkiInstallation
 } from "./types";
 
@@ -42,7 +43,31 @@ export const pkiInstallationKeys = {
     [...pkiInstallationKeys.all, "detail", installationId] as const
 };
 
-type TPollingOptions = { refetchInterval?: number | false };
+export const fetchPkiDiscoveryScanState = async (projectId: string) => {
+  const { data } = await apiRequest.get<TPkiDiscoveryScanState>(
+    "/api/v1/cert-manager/discovery-jobs/scan-state",
+    { params: { projectId } }
+  );
+  return data;
+};
+
+const MAX_SCAN_STATE_WAIT_MS = 2000;
+
+// The jobs are read after the scan state they are later compared with. The other way round, a scan that ended between
+// the two reads would already be in the scan state, so nothing would ever show that the jobs are older than it. A page
+// doesn't wait long for it: useWatchPkiDiscoveryScans reads the jobs again when the scan state arrives after them.
+const waitForScanState = async (queryClient: QueryClient, projectId: string) => {
+  const queryKey = pkiDiscoveryKeys.scanState(projectId);
+  if (queryClient.getQueryData(queryKey)) return;
+  await Promise.race([
+    queryClient
+      .fetchQuery({ queryKey, queryFn: () => fetchPkiDiscoveryScanState(projectId) })
+      .catch(() => undefined),
+    new Promise((resolve) => {
+      setTimeout(resolve, MAX_SCAN_STATE_WAIT_MS);
+    })
+  ]);
+};
 
 export const useListPkiDiscoveries = ({
   projectId,
@@ -50,9 +75,11 @@ export const useListPkiDiscoveries = ({
   limit = 25,
   search
 }: TListPkiDiscoveriesDTO) => {
+  const queryClient = useQueryClient();
   return useQuery({
     queryKey: pkiDiscoveryKeys.listWithOpts({ projectId, offset, limit, search }),
     queryFn: async () => {
+      await waitForScanState(queryClient, projectId);
       const params = new URLSearchParams({
         projectId,
         offset: String(offset),
@@ -78,11 +105,15 @@ const fetchPkiDiscovery = async (discoveryId: string) => {
   return withManualScanTime(data);
 };
 
-export const useGetPkiDiscovery = ({ discoveryId }: TGetPkiDiscoveryDTO) => {
+export const useGetPkiDiscovery = ({ discoveryId, projectId }: TGetPkiDiscoveryDTO) => {
+  const queryClient = useQueryClient();
   return useQuery({
     queryKey: pkiDiscoveryKeys.discovery(discoveryId),
-    queryFn: () => fetchPkiDiscovery(discoveryId),
-    enabled: Boolean(discoveryId)
+    queryFn: async () => {
+      await waitForScanState(queryClient, projectId);
+      return fetchPkiDiscovery(discoveryId);
+    },
+    enabled: Boolean(discoveryId && projectId)
   });
 };
 
@@ -128,17 +159,14 @@ export const useGetScanHistory = ({ discoveryId, offset = 0, limit = 25 }: TGetS
   });
 };
 
-export const useListPkiInstallations = (
-  {
-    projectId,
-    discoveryId,
-    certificateId,
-    offset = 0,
-    limit = 25,
-    search
-  }: TListPkiInstallationsDTO,
-  options?: TPollingOptions
-) => {
+export const useListPkiInstallations = ({
+  projectId,
+  discoveryId,
+  certificateId,
+  offset = 0,
+  limit = 25,
+  search
+}: TListPkiInstallationsDTO) => {
   return useQuery({
     queryKey: pkiInstallationKeys.listWithOpts({
       projectId,
@@ -169,15 +197,11 @@ export const useListPkiInstallations = (
       return data;
     },
     enabled: Boolean(projectId),
-    placeholderData: (previousData) => previousData,
-    refetchInterval: options?.refetchInterval
+    placeholderData: (previousData) => previousData
   });
 };
 
-export const useGetPkiInstallation = (
-  { installationId }: TGetPkiInstallationDTO,
-  options?: { refetchInterval: (installation?: TPkiInstallation) => number | false }
-) => {
+export const useGetPkiInstallation = ({ installationId }: TGetPkiInstallationDTO) => {
   return useQuery({
     queryKey: pkiInstallationKeys.installation(installationId),
     queryFn: async () => {
@@ -186,7 +210,6 @@ export const useGetPkiInstallation = (
       );
       return data;
     },
-    enabled: Boolean(installationId),
-    refetchInterval: (query) => options?.refetchInterval(query.state.data) ?? false
+    enabled: Boolean(installationId)
   });
 };

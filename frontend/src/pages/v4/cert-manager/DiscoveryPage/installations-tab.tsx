@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@infisical/cipher/ui/dropdown-menu";
 import { EmptyState } from "@infisical/cipher/ui/empty";
@@ -31,14 +31,11 @@ import {
   KeystorePasswordDialog,
   KeystoreStatusBadge,
   passwordActionLabel,
-  RESCAN_POLL_INTERVAL_MS,
-  RESCAN_POLL_TIMEOUT_MS,
   timestamp,
-  useDiscoveryAccess
+  useDiscoveryAccess,
+  useWatchRescan
 } from "./discovery-shared";
 import { useClampedPage } from "./use-clamped-page";
-
-type PendingRescan = { installationId: string; previousCheckedAt?: string };
 
 export const InstallationsTab = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
   const go = useGo();
@@ -50,34 +47,18 @@ export const InstallationsTab = ({ orgId, projectId }: { orgId: string; projectI
   const [editing, setEditing] = useState<TPkiInstallation>();
   const [deleting, setDeleting] = useState<TPkiInstallation>();
   const [settingPassword, setSettingPassword] = useState<TPkiInstallation>();
-  const [pendingRescan, setPendingRescan] = useState<PendingRescan | null>(null);
+  const watchRescan = useWatchRescan(projectId);
 
-  useEffect(() => {
-    if (!pendingRescan) return undefined;
-    const timeout = setTimeout(() => setPendingRescan(null), RESCAN_POLL_TIMEOUT_MS);
-    return () => clearTimeout(timeout);
-  }, [pendingRescan]);
-
-  const installations = useV4Adapter("pkiDiscovery").useInstallations(
-    {
-      projectId,
-      offset: (page - 1) * pageSize,
-      limit: pageSize,
-      search: debouncedSearch || undefined
-    },
-    { refetchInterval: pendingRescan ? RESCAN_POLL_INTERVAL_MS : false }
-  );
+  const installations = useV4Adapter("pkiDiscovery").useInstallations({
+    projectId,
+    offset: (page - 1) * pageSize,
+    limit: pageSize,
+    search: debouncedSearch || undefined
+  });
   const searchPending = useSearchPending(debouncedSearch, installations.isPlaceholderData);
   const rows = installations.data?.installations ?? [];
   const total = installations.data?.totalCount ?? 0;
   useClampedPage({ page, setPage, pageSize, total: installations.data?.totalCount });
-
-  const rescanned = pendingRescan
-    ? rows.find((row) => row.id === pendingRescan.installationId)
-    : undefined;
-  const rescanDone =
-    rescanned && rescanned.metadata?.lastCheckedAt !== pendingRescan?.previousCheckedAt;
-  if (rescanDone) setPendingRescan(null);
 
   const can = (action: ProjectPermissionPkiCertificateInstallationActions) =>
     access.installations(action) ? undefined : RESTRICTED;
@@ -223,13 +204,7 @@ export const InstallationsTab = ({ orgId, projectId }: { orgId: string; projectI
         installation={settingPassword}
         projectId={projectId}
         onClose={() => setSettingPassword(undefined)}
-        onSaved={() => {
-          if (!settingPassword) return;
-          setPendingRescan({
-            installationId: settingPassword.id,
-            previousCheckedAt: settingPassword.metadata?.lastCheckedAt
-          });
-        }}
+        onSaved={watchRescan}
       />
       <DeleteInstallationDialog
         installation={deleting}

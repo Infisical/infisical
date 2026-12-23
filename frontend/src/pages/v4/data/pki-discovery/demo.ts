@@ -873,6 +873,8 @@ export const pkiDiscoveryDemo: PkiDiscoveryAdapter = {
       refetch: async () => ({ data: find(installations.get()), error: null })
     };
   },
+  // The sample save finishes its rescan at once.
+  useWatchRescan: () => () => undefined,
   useHostConnections: (apps) => ({
     connections: hostConnections.filter((connection) => apps.includes(connection.app)),
     isPending: false,

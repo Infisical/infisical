@@ -75,6 +75,8 @@ const server = {
   jobs: [] as ServerJob[],
   waitInSeconds: null as number | null,
   lastScannedAt: null as string | null,
+  lastFinishedScan: null as string | null,
+  scanMessage: null as string | null,
   reads: { list: 0, job: 0, installations: 0, runs: 0, scanState: 0 }
 };
 
@@ -97,7 +99,7 @@ const responseFor = ({ id, status }: ServerJob) => {
     isActive: true,
     isAutoScanEnabled: false,
     lastScanStatus: status,
-    lastScanMessage: null,
+    lastScanMessage: server.scanMessage,
     lastScannedAt: server.lastScannedAt,
     scanInFlight: inFlight().some((job) => job.id === id),
     otherScanInFlight: others,
@@ -113,12 +115,16 @@ const answer = (url: string) => {
       inFlightDiscoveryIds: inFlight().map(({ id }) => id),
       runningDiscoveryIds: server.jobs
         .filter(({ status }) => status === PkiDiscoveryScanStatus.Running)
-        .map(({ id }) => id)
+        .map(({ id }) => id),
+      lastFinishedScan: server.lastFinishedScan
     };
   }
   if (path.endsWith("/scans")) {
     server.reads.runs += 1;
-    return { scans: [], totalCount: 0 };
+    return {
+      scans: [{ id: "run-1", startedAt: "2026-12-22T10:00:00Z", errorMessage: server.scanMessage }],
+      totalCount: 1
+    };
   }
   if (path === JOBS) {
     server.reads.list += 1;
@@ -169,6 +175,8 @@ beforeEach(() => {
   server.editVersion = "v1";
   server.waitInSeconds = null;
   server.lastScannedAt = null;
+  server.lastFinishedScan = null;
+  server.scanMessage = null;
   server.reads = { list: 0, job: 0, installations: 0, runs: 0, scanState: 0 };
   vi.mocked(apiRequest.get).mockImplementation(async (url: string) => ({ data: answer(url) }));
 });
@@ -272,6 +280,64 @@ describe.each(["jobs list", "job page"] as const)("reads made by an open %s", (p
     await pass(MINUTE_MS);
     expect(host.textContent).not.toContain("Running");
     expect(jobReads()).toEqual(times(3));
+  });
+
+  const finishShortScan = () => {
+    server.lastFinishedScan = "scan-2";
+    server.lastScannedAt = "2026-03-04T05:06:00";
+    server.scanMessage = "Skipped eu-west-1";
+  };
+  const expectNewResult = () => expect(host.textContent).toContain("Mar 4, 2026 05:06");
+
+  it("happen once more after a scan that started and ended between two polls", async () => {
+    await open(page, { id: "job-1", status: Completed });
+    expect(host.textContent).toContain("Never");
+    finishShortScan();
+    await pass(31_000);
+    expectNewResult();
+    const once = Object.fromEntries(
+      Object.entries(openingReads[page]).map(([key, reads]) => [key, reads * 2])
+    );
+    expect(jobReads()).toEqual(once);
+    await pass(60 * MINUTE_MS);
+    expect(jobReads()).toEqual(once);
+  });
+
+  it("come after the first scan state, so a scan that ends while the page opens isn't missed", async () => {
+    let isJobAnswered = false;
+    vi.mocked(apiRequest.get).mockImplementation(async (url: string) => {
+      const isScanState = url.endsWith("/scan-state");
+      // The scan ends right after the server answers the job, and a scan state asked for before that comes back later.
+      if (isScanState) {
+        await new Promise((resolve) => {
+          setTimeout(resolve, 200);
+        });
+        if (isJobAnswered) finishShortScan();
+        return { data: answer(url) };
+      }
+      const data = answer(url);
+      isJobAnswered = true;
+      return { data };
+    });
+    await open(page, { id: "job-1", status: Completed });
+    await pass(31_000);
+    expectNewResult();
+  });
+
+  it("happen again when the first scan state failed and a scan ended before the next one", async () => {
+    let failures = 0;
+    vi.mocked(apiRequest.get).mockImplementation(async (url: string) => {
+      if (url.endsWith("/scan-state") && failures < 2) {
+        failures += 1;
+        throw new Error("Network Error");
+      }
+      return { data: answer(url) };
+    });
+    await open(page, { id: "job-1", status: Completed });
+    expect(host.textContent).toContain("Never");
+    finishShortScan();
+    await pass(61_000);
+    expectNewResult();
   });
 
   it("pick up a scan started elsewhere", async () => {

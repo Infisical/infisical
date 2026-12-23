@@ -21,15 +21,13 @@ import type { SubscriptionPlan } from "@app/hooks/api/subscriptions/types";
 
 import type { V4Mutation, V4QueryResult, V4RefetchableQuery } from "../contract";
 
-export type TPollingOptions = { refetchInterval?: number | false };
-
 export type THostConnection = TAvailableAppConnection & { app: AppConnection };
 
 /** Every mutation here announces its own success, as main's hooks do. */
 export type PkiDiscoveryAdapter = {
   useSubscription: (orgId: string) => V4QueryResult<SubscriptionPlan>;
   useDiscoveries: (dto: TListPkiDiscoveriesDTO) => V4RefetchableQuery<TListPkiDiscoveriesResponse>;
-  useDiscovery: (discoveryId: string) => V4RefetchableQuery<TPkiDiscovery>;
+  useDiscovery: (discoveryId: string, projectId: string) => V4RefetchableQuery<TPkiDiscovery>;
   /** Reads a job's latest saved version once; rejects when it can't be loaded. */
   useLoadDiscovery: () => (discoveryId: string) => Promise<TPkiDiscovery>;
   useScanHistory: (dto: TGetScanHistoryDTO) => V4RefetchableQuery<TGetScanHistoryResponse>;
@@ -39,13 +37,17 @@ export type PkiDiscoveryAdapter = {
    */
   useWatchScans: (projectId: string, shown: TPkiDiscovery[]) => void;
   useInstallations: (
-    dto: TListPkiInstallationsDTO,
-    options?: TPollingOptions
+    dto: TListPkiInstallationsDTO
   ) => V4RefetchableQuery<TListPkiInstallationsResponse>;
-  useInstallation: (
-    dto: { installationId: string },
-    options?: { refetchInterval: (installation?: TPkiInstallation) => number | false }
-  ) => V4RefetchableQuery<TPkiInstallation>;
+  useInstallation: (dto: { installationId: string }) => V4RefetchableQuery<TPkiInstallation>;
+  /**
+   * Returns a function that takes a password save's response, and reads the installation and the lists again when the
+   * rescan the save started is done. onLimit runs instead when it takes over two minutes.
+   */
+  useWatchRescan: (
+    projectId: string,
+    onLimit: (installation: TPkiInstallation) => void
+  ) => (saved: TPkiInstallation) => void;
   useHostConnections: (
     apps: AppConnection[],
     projectId: string

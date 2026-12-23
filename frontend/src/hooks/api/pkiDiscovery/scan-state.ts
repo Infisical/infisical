@@ -2,18 +2,21 @@ import { useEffect, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
 
-import { apiRequest } from "@app/config/request";
-
 import { getScanStateRefetchInterval, isOwnScanInFlight } from "./polling";
-import { pkiDiscoveryKeys, pkiInstallationKeys } from "./queries";
+import { fetchPkiDiscoveryScanState, pkiDiscoveryKeys, pkiInstallationKeys } from "./queries";
 import { PkiDiscoveryScanStatus, TPkiDiscovery, TPkiDiscoveryScanState } from "./types";
 
 // One poll can land between a scan's end and the job's refetch, so a job that still disagrees is read again, but never
 // on every poll.
 const MAX_REFETCHES_PER_CHANGE = 3;
 
-const signatureOf = ({ inFlightDiscoveryIds, runningDiscoveryIds }: TPkiDiscoveryScanState) =>
-  [[...inFlightDiscoveryIds].sort(), [...runningDiscoveryIds].sort()].join("|");
+// lastFinishedScan shows a scan that started and ended between two polls, which leaves both lists as they were.
+const signatureOf = ({
+  inFlightDiscoveryIds,
+  runningDiscoveryIds,
+  lastFinishedScan
+}: TPkiDiscoveryScanState) =>
+  [[...inFlightDiscoveryIds].sort(), [...runningDiscoveryIds].sort(), lastFinishedScan].join("|");
 
 const isOutdated = (discovery: TPkiDiscovery, state: TPkiDiscoveryScanState) => {
   const isInFlight = state.inFlightDiscoveryIds.includes(discovery.id);
@@ -35,13 +38,7 @@ export const useWatchPkiDiscoveryScans = (projectId: string, shown: TPkiDiscover
   // query-error-handled: a failed poll leaves the shown jobs as they were, and the next poll tries again.
   const { data: state, dataUpdatedAt } = useQuery({
     queryKey: pkiDiscoveryKeys.scanState(projectId),
-    queryFn: async () => {
-      const { data } = await apiRequest.get<TPkiDiscoveryScanState>(
-        "/api/v1/cert-manager/discovery-jobs/scan-state",
-        { params: { projectId } }
-      );
-      return data;
-    },
+    queryFn: () => fetchPkiDiscoveryScanState(projectId),
     enabled: Boolean(projectId),
     staleTime: 0,
     refetchInterval: (query) =>
@@ -50,21 +47,28 @@ export const useWatchPkiDiscoveryScans = (projectId: string, shown: TPkiDiscover
   });
 
   const latestShown = useRef(shown);
+  // The first scan state failed to load or came late, so the shown jobs can be older than the one that arrives next.
+  const isShownWithoutState = useRef(false);
   // Declared before the effect that reads it, so a poll is always compared with the jobs on screen.
   useEffect(() => {
     latestShown.current = shown;
-  }, [shown]);
-  const lastSignature = useRef<string>(undefined);
+    if (!state && shown.length) isShownWithoutState.current = true;
+  }, [shown, state]);
+  const previous = useRef<TPkiDiscoveryScanState>(undefined);
   const refetches = useRef(0);
 
   useEffect(() => {
     if (!state) return;
-    const signature = signatureOf(state);
-    const isChanged = lastSignature.current !== undefined && lastSignature.current !== signature;
-    lastSignature.current = signature;
+    const last = previous.current;
+    const isLate = !last && isShownWithoutState.current;
+    const isChanged = isLate || Boolean(last && signatureOf(last) !== signatureOf(state));
+    const isScanFinished =
+      isLate || Boolean(last && last.lastFinishedScan !== state.lastFinishedScan);
+    previous.current = state;
     const outdated = latestShown.current.some((discovery) => isOutdated(discovery, state));
     if (isChanged || !outdated) refetches.current = 0;
-    const refetchJobs = outdated && refetches.current < MAX_REFETCHES_PER_CHANGE;
+    const refetchJobs =
+      isScanFinished || (outdated && refetches.current < MAX_REFETCHES_PER_CHANGE);
     if (refetchJobs) {
       refetches.current += 1;
       queryClient.invalidateQueries({ queryKey: pkiDiscoveryKeys.list(projectId) });
