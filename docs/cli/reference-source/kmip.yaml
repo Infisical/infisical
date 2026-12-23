@@ -1,7 +1,7 @@
 commands:
   - id: kmip
     command: kmip
-    body: "Deprecated: use [`infisical kms kmip`](/cli/reference#kms-kmip) instead. `infisical kmip` keeps working, so servers and systemd services set up with it don't need to be reinstalled, and CLI releases without the `kms` commands have only `infisical kmip`. It runs a [KMIP](/documentation/platform/kms/kmip) server, which lets clients that use the Key Management Interoperability Protocol (KMIP) use Infisical as their key manager. Run it in the foreground with [`infisical kmip start`](/cli/reference#kmip-start), or as a systemd service with [`infisical kmip systemd install`](/cli/reference#kmip-systemd-install)."
+    body: "Deprecated: use [`infisical kms kmip`](/cli/reference#kms-kmip) instead. `infisical kmip` keeps working, so servers and systemd services set up with it don't need to be reinstalled, the deploy commands copied from a KMIP server's page in Infisical run as they are, and CLI releases without the `kms` commands have only `infisical kmip`. It runs a [KMIP](/documentation/platform/kms/kmip) server, which lets clients that use the Key Management Interoperability Protocol (KMIP) use Infisical as their key manager. Run it in the foreground with [`infisical kmip start`](/cli/reference#kmip-start), or as a systemd service with [`infisical kmip systemd install`](/cli/reference#kmip-systemd-install)."
   - id: kmip-start
     command: kmip start
     usage: <server-name> [flags]
@@ -15,7 +15,7 @@ commands:
       - name: --certificate-ttl
         value: <string>
         type: string
-        description: How long the server's certificate is valid. Defaults to `1y`. Can also be set with `INFISICAL_KMIP_CERTIFICATE_TTL`.
+        description: For a machine identity, how long the server's certificate is valid. Defaults to `1y`. Can also be set with `INFISICAL_KMIP_CERTIFICATE_TTL`. A server enrolled with a token or AWS ignores it and uses the **Certificate configuration** of its KMIP server in Infisical.
       - name: --domain
         value: <string>
         type: string
@@ -27,7 +27,7 @@ commands:
       - name: --hostnames-or-ips
         value: <string>
         type: string
-        description: The hostnames or IP addresses clients use to reach the server, separated by commas. They go into its certificate. Can also be set with `INFISICAL_KMIP_HOSTNAMES_OR_IPS`.
+        description: For a machine identity, the hostnames or IP addresses clients use to reach the server, separated by commas. They go into its certificate. Can also be set with `INFISICAL_KMIP_HOSTNAMES_OR_IPS`. A server enrolled with a token or AWS ignores it and uses the **Certificate configuration** of its KMIP server in Infisical.
       - name: --identity-auth-method
         value: <string>
         type: string
@@ -78,7 +78,7 @@ commands:
       - name: --certificate-ttl
         value: <string>
         type: string
-        description: How long the server's certificate is valid.
+        description: For a machine identity, how long the server's certificate is valid. A server enrolled with a token or AWS ignores it and uses the **Certificate configuration** of its KMIP server in Infisical.
       - name: --domain
         value: <string>
         type: string
@@ -90,7 +90,7 @@ commands:
       - name: --hostnames-or-ips
         value: <string>
         type: string
-        description: The hostnames or IP addresses clients use to reach the server, separated by commas.
+        description: For a machine identity, the hostnames or IP addresses clients use to reach the server, separated by commas. A server enrolled with a token or AWS ignores it and uses the **Certificate configuration** of its KMIP server in Infisical.
       - name: --identity-client-id
         value: <string>
         type: string

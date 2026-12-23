@@ -152,7 +152,7 @@ commands:
       - name: --project-id
         value: <string>
         type: string
-        description: The ID of the KMS project, required to list its keys or to pass a key by its name. A key ID passed with this flag is refused when the key isn't in this project. Defaults to `INFISICAL_KMS_PROJECT_ID`.
+        description: The ID of the KMS project, required to list its keys or to pass a key by its name. A key ID passed with this flag is refused when the key isn't in this project, which takes permission to read the key. Defaults to `INFISICAL_KMS_PROJECT_ID`.
       - name: --token
         value: <string>
         type: string
@@ -270,7 +270,7 @@ commands:
       - name: --project-id
         value: <string>
         type: string
-        description: The ID of the KMS project, required to pass the key by its name. A key ID passed with this flag is refused when the key isn't in this project.
+        description: The ID of the KMS project, required to pass the key by its name. A key ID passed with this flag is refused when the key isn't in this project, which takes permission to read the key.
       - name: --token
         value: <string>
         type: string
@@ -585,7 +585,7 @@ commands:
       - name: --certificate-ttl
         value: <string>
         type: string
-        description: How long the server's certificate is valid. Defaults to `1y`. Can also be set with `INFISICAL_KMIP_CERTIFICATE_TTL`.
+        description: For a machine identity, how long the server's certificate is valid. Defaults to `1y`. Can also be set with `INFISICAL_KMIP_CERTIFICATE_TTL`. A server enrolled with a token or AWS ignores it and uses the **Certificate configuration** of its KMIP server in Infisical.
       - name: --domain
         value: <string>
         type: string
@@ -597,7 +597,7 @@ commands:
       - name: --hostnames-or-ips
         value: <string>
         type: string
-        description: The hostnames or IP addresses clients use to reach the server, separated by commas. They go into its certificate. Can also be set with `INFISICAL_KMIP_HOSTNAMES_OR_IPS`.
+        description: For a machine identity, the hostnames or IP addresses clients use to reach the server, separated by commas. They go into its certificate. Can also be set with `INFISICAL_KMIP_HOSTNAMES_OR_IPS`. A server enrolled with a token or AWS ignores it and uses the **Certificate configuration** of its KMIP server in Infisical.
       - name: --identity-auth-method
         value: <string>
         type: string
@@ -645,7 +645,7 @@ commands:
       - name: --certificate-ttl
         value: <string>
         type: string
-        description: How long the server's certificate is valid.
+        description: For a machine identity, how long the server's certificate is valid. A server enrolled with a token or AWS ignores it and uses the **Certificate configuration** of its KMIP server in Infisical.
       - name: --domain
         value: <string>
         type: string
@@ -657,7 +657,7 @@ commands:
       - name: --hostnames-or-ips
         value: <string>
         type: string
-        description: The hostnames or IP addresses clients use to reach the server, separated by commas.
+        description: For a machine identity, the hostnames or IP addresses clients use to reach the server, separated by commas. A server enrolled with a token or AWS ignores it and uses the **Certificate configuration** of its KMIP server in Infisical.
       - name: --identity-client-id
         value: <string>
         type: string
