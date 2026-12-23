@@ -336,7 +336,8 @@ const productsWithoutSecrets = new Set<ProjectType>([
   ProjectType.KMS
 ]);
 
-const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const actorTypesWithoutId = new Set([ActorType.PLATFORM, ActorType.UNKNOWN_USER]);
 
 const projectScopedFields = new Set(["environment", "secret_path", "secret_key"]);
 
@@ -578,17 +579,17 @@ const LogsTable = ({
 
   // A pasted ID can name an actor the lists don't hold, such as a deleted identity or one past the first 100
   const withActorId = (options: FilterBarOption[]) => {
-    if (
-      !uuidPattern.test(actorQuery) ||
-      options.some(({ value: id }) => id.endsWith(`:${actorQuery}`))
-    )
+    const id = actorQuery.toLowerCase();
+    if (!uuidPattern.test(id) || options.some(({ value: option }) => option.endsWith(`:${id}`)))
       return options;
-    const types = actorType ? [actorType] : [ActorType.USER, ActorType.IDENTITY];
+    const types = actorType
+      ? [actorType].filter((type) => !actorTypesWithoutId.has(type))
+      : [ActorType.USER, ActorType.IDENTITY];
     return [
       ...options,
       ...types.map((type) => ({
-        value: `${type}:${actorQuery}`,
-        label: `${actorTypeLabel[type] ?? type} ${actorQuery}`
+        value: `${type}:${id}`,
+        label: `${actorTypeLabel[type] ?? type} ${id}`
       }))
     ];
   };
