@@ -75,7 +75,7 @@ You create these files on your machine as you go through the guide:
 ## Prerequisites
 
 - An Infisical organization where you're an [Agent Vault admin](/documentation/platform/agent-vault/access-control#product-membership)
-- An [access bundle](/documentation/platform/agent-vault/access-bundles) with a service for each API the agent's commands call, such as GitHub
+- A [service](/documentation/platform/agent-vault/services#add-a-service) for each API the agent's commands call, such as GitHub
 - A Kubernetes cluster that enforces NetworkPolicies, such as Amazon EKS with network policy support turned on in the Amazon VPC CNI add-on, or GKE with Dataplane V2
 - A container registry your cluster can pull from
 - `kubectl`, `docker`, `curl`, `jq`, and `openssl` on your machine
@@ -93,7 +93,7 @@ You create these files on your machine as you go through the guide:
     <Tip>
     Under the default [traffic policy](/documentation/platform/agent-vault/proxies#traffic-policy), **Any host**, the proxy forwards the agent's requests to any public host.
     
-    To allow only the hosts your access bundle covers, expand **Advanced Options** and select **Service hosts only**, then enter the hosts every run needs without a credential in **Exceptions**, such as your package registries (for example, `registry.npmjs.org,pypi.org,files.pythonhosted.org`).
+    To allow only the hosts that the session's services cover, expand **Advanced Options** and select **Service hosts only**, then enter the hosts every run needs without a credential in **Exceptions**, such as your package registries (for example, `registry.npmjs.org,pypi.org,files.pythonhosted.org`).
     </Tip>
   </Step>
   <Step>
@@ -356,7 +356,7 @@ ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 
 - **The certificate file:** `/etc/agent-vault/ca.pem` combines the proxy's certificate with the image's own certificates, because `SSL_CERT_FILE` replaces the certificates a tool trusts instead of adding to them
 - **The `agent` user:** the spawn hook runs the worker as the user ID `2000`, so the image installs Cursor's CLI in that user's home directory
-- **The repository:** unlike Cursor-hosted Cloud Agents, workers start with an empty `/workspace`, so the agent needs to clone the repository during the run, unless you add a clone to the entrypoint. Either way, `git` clones through the proxy, so the GitHub service in your access bundle needs to cover `github.com` as well as `api.github.com`
+- **The repository:** unlike Cursor-hosted Cloud Agents, workers start with an empty `/workspace`, so the agent needs to clone the repository during the run, unless you add a clone to the entrypoint. Either way, `git` clones through the proxy, so the session's GitHub service needs to cover `github.com` as well as `api.github.com`
 
 If you [rotate the proxy's token](/documentation/platform/agent-vault/proxies#rotate-a-proxy’s-token), download the certificate again and rebuild the worker's image.
 
@@ -556,6 +556,7 @@ Save this script as `spawn-worker.sh`:
 set -eu
 
 NAMESPACE=cursor-workers
+SERVICES='["<service-name>"]'
 
 case "$CURSOR_AGENT_WORKER_ID$CURSOR_POOL" in
   *[!a-zA-Z0-9._-]*) echo "Unexpected characters in the worker ID or pool" >&2; exit 1 ;;
@@ -573,7 +574,7 @@ ACCESS_TOKEN=$(curl -fsS -X POST https://app.infisical.com/api/v1/auth/universal
 SESSION_TOKEN=$(curl -fsS -X POST https://app.infisical.com/api/v1/agent-vault/sessions \
   -H "Authorization: Bearer $ACCESS_TOKEN" \
   -H "Content-Type: application/json" \
-  -d "{\"accessBundle\": \"<access-bundle-name>\", \"ttl\": \"24h\", \"label\": \"cursor $POD_NAME\"}" \
+  -d "{\"services\": $SERVICES, \"ttl\": \"24h\", \"label\": \"cursor $POD_NAME\"}" \
   | jq -er .session.token)
 
 POD_UID=$(kubectl create -f - -o 'jsonpath={.metadata.uid}' <<EOF
@@ -644,19 +645,19 @@ then
 fi
 ```
 
-Replace `<access-bundle-name>` with your access bundle's name and `<worker-image>` with the worker's image. If you self-host Infisical, replace `https://app.infisical.com` with the address of your instance. Size the worker's `resources` for the builds and tests your agents run.
+Replace the list in `SERVICES` with the names of the services the agent's commands use, such as `["github"]`, and `<worker-image>` with the worker's image. If you self-host Infisical, replace `https://app.infisical.com` with the address of your instance. Size the worker's `resources` for the builds and tests your agents run.
 
 <Tip>
-To give runs different access, such as by repository or by user, choose the access bundle in the hook using `CURSOR_REPO_NAME`, the repository the run works on, or `CURSOR_USER_ID`, the ID of the Cursor user who started the run. For example, add this before the session request:
+To give runs different access, such as by repository or by user, choose the services in the hook using `CURSOR_REPO_NAME`, the repository the run works on, or `CURSOR_USER_ID`, the ID of the Cursor user who started the run. For example, replace the `SERVICES` line with this:
 
 ```bash inline
 case "$CURSOR_REPO_NAME" in
-  payments-api) ACCESS_BUNDLE=payments ;;
-  *) ACCESS_BUNDLE=<access-bundle-name> ;;
+  payments-api) SERVICES='["github", "stripe"]' ;;
+  *) SERVICES='["<service-name>"]' ;;
 esac
 ```
 
-Then replace `\"<access-bundle-name>\"` in the session request with `\"$ACCESS_BUNDLE\"`. The machine identity needs access to every access bundle that the hook can choose.
+The machine identity needs to be granted every service that the hook can choose, directly or through an access bundle. To let an admin change a run's services without editing the hook, send `accessBundle` with the name of an [access bundle](/documentation/platform/agent-vault/access-bundles) instead of `services`.
 </Tip>
 
 Then store the hook in the ConfigMap that the controller mounts:
@@ -721,7 +722,7 @@ Don't start workers with `--sync-dashboard-secrets`, which passes your Cursor se
 
 ### Sessions that outlive their workers
 
-Cursor doesn't tell the controller when a worker exits, so the session keeps working until its `ttl` runs out. If someone copies the session token during a run, they can use the access bundle's services through the proxy until then, from any pod that can reach the proxy. Keep the `ttl` as short as your conversations allow, and if you think a session token leaked, [revoke the session](/documentation/platform/agent-vault/revoke-a-session) in Agent Vault.
+Cursor doesn't tell the controller when a worker exits, so the session keeps working until its `ttl` runs out. If someone copies the session token during a run, they can use the session's services through the proxy until then, from any pod that can reach the proxy. Keep the `ttl` as short as your conversations allow, and if you think a session token leaked, [revoke the session](/documentation/platform/agent-vault/revoke-a-session) in Agent Vault.
 
 ### Workers' outgoing connections
 
@@ -737,7 +738,7 @@ Without these hosts, artifacts such as screenshots won't appear in pull requests
 
 ### Compromised workers
 
-If an agent takes control of its worker pod, it has the session token and the worker's Cursor token for that run. It can call the access bundle's services through the proxy and [connect to other hosts](#workers’-outgoing-connections).
+If an agent takes control of its worker pod, it has the session token and the worker's Cursor token for that run. It can call the session's services through the proxy and [connect to other hosts](#workers’-outgoing-connections).
 
 <Note>
 The worker has no Kubernetes service account token, so it can't read the controller's Secret in the `cursor` namespace.
@@ -768,7 +769,7 @@ The worker has no Kubernetes service account token, so it can't read the control
     The request reached the proxy without the session token. Check that the worker's Secret has a `session-token` key, and that the session was created.
   </Accordion>
   <Accordion title="The agent's commands fail with a 403 from the proxy">
-    The session ended, or, under **Service hosts only**, no service in the access bundle covers the host. To let every run reach the host without a credential, add the host to the proxy's **Exceptions**. If sessions expire while people are still using their workers, raise the `ttl` in the spawn hook.
+    The session ended, or, under **Service hosts only**, no service in the session covers the host. To let every run reach the host without a credential, add the host to the proxy's **Exceptions**. If sessions expire while people are still using their workers, raise the `ttl` in the spawn hook.
   </Accordion>
 </AccordionGroup>
 
