@@ -516,8 +516,12 @@ describe("a pki discovery run that failed around its start (postgres)", { timeou
     const { rows } = await starting.raw<{ rows: { pid: number }[] }>("select pg_backend_pid() as pid");
 
     const failing = failScanRun(discoveryId, { scanHistoryId, claimedAt }, "The reply was lost.", deps);
-    await waitUntilBlockedBy(rows[0].pid);
-    await starting.commit();
+    // Committed even when nothing blocked: a transaction left open would hold the job's row and hang the cleanup.
+    try {
+      await waitUntilBlockedBy(rows[0].pid);
+    } finally {
+      await starting.commit();
+    }
     await failing;
 
     expect(await dal.findById(discoveryId)).toMatchObject({ lastScanStatus: Failed, lastScanJobId: scanHistoryId });

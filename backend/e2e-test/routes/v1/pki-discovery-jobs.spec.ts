@@ -66,15 +66,21 @@ describe("Certificate discovery jobs", async () => {
     const running = await createJob({ lastScanStatus: PkiDiscoveryScanStatus.Running, lastScanQueuedAt: new Date() });
     await createJob({ lastScanStatus: PkiDiscoveryScanStatus.Running, lastScanQueuedAt: hoursAgo(21) });
     const audits = spyOnAuditLogs();
+    const reads = () =>
+      [EventType.GET_PKI_DISCOVERIES, EventType.GET_PKI_DISCOVERY].map((type) => audits.events(type).length);
     try {
+      // The audited reads first, so the counts below show that the spy would have seen an event.
+      expect((await call("GET", "")).statusCode).toBe(200);
+      expect((await call("GET", `/${pending}`)).statusCode).toBe(200);
+      expect(reads()).toEqual([1, 1]);
+
       const res = await call("GET", "/scan-state");
 
       expect(res.statusCode, res.payload).toBe(200);
       const state = res.json<{ inFlightDiscoveryIds: string[]; runningDiscoveryIds: string[] }>();
       expect(state.inFlightDiscoveryIds.sort()).toEqual([pending, running].sort());
       expect(state.runningDiscoveryIds).toEqual([running]);
-      expect(audits.events(EventType.GET_PKI_DISCOVERIES)).toEqual([]);
-      expect(audits.events(EventType.GET_PKI_DISCOVERY)).toEqual([]);
+      expect(reads()).toEqual([1, 1]);
     } finally {
       audits.restore();
     }
@@ -114,19 +120,25 @@ describe("Certificate discovery jobs", async () => {
     const { id } = row as { id: string };
     const audits = spyOnAuditLogs();
     try {
-      const get = (installationId: string) =>
+      const get = (path: string) =>
         testServer.inject({
           method: "GET",
-          url: `/api/v1/cert-manager/installations/${installationId}/rescan-state`,
+          url: `/api/v1/cert-manager/installations${path}`,
           headers: { authorization: `Bearer ${authToken}` }
         });
-      const res = await get(id);
+      const reads = () =>
+        [EventType.GET_PKI_INSTALLATIONS, EventType.GET_PKI_INSTALLATION].map((type) => audits.events(type).length);
+      // The audited reads first, so the counts below show that the spy would have seen an event.
+      expect((await get("")).statusCode).toBe(200);
+      expect((await get(`/${id}`)).statusCode).toBe(200);
+      expect(reads()).toEqual([1, 1]);
+
+      const res = await get(`/${id}/rescan-state`);
 
       expect(res.statusCode, res.payload).toBe(200);
       expect(res.json()).toEqual({ lastCheckedAt });
-      expect((await get(randomUUID())).statusCode).toBe(404);
-      expect(audits.events(EventType.GET_PKI_INSTALLATION)).toEqual([]);
-      expect(audits.events(EventType.GET_PKI_INSTALLATIONS)).toEqual([]);
+      expect((await get(`/${randomUUID()}/rescan-state`)).statusCode).toBe(404);
+      expect(reads()).toEqual([1, 1]);
     } finally {
       audits.restore();
       await testDb(TableName.PkiCertificateInstallation).where({ id }).delete();
