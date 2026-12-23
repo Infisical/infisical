@@ -399,8 +399,7 @@ export const registerSlackRoutes = async (
           "x-slack-signature": z.string().max(128).optional()
         }),
         response: {
-          200: slackInteractionResponseSchema,
-          401: z.string()
+          200: slackInteractionResponseSchema
         }
       },
       handler: async (req) => {
