@@ -44,6 +44,7 @@ After a job completes a scan, either manual or scheduled, you can't run a manual
 
 - A scan that failed
 - A scan that completed but couldn't read all of its AWS regions or connections completely, such as when it was denied access to a folder, certificate store, or namespace
+- An AWS Certificate Manager scan that completed but ignored some regions because someone edited the job during the scan
 
 If the scan read everything but couldn't add a certificate, such as one that was deleted from your inventory, the wait still starts.
 

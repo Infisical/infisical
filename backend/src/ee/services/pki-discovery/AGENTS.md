@@ -26,8 +26,8 @@ Invariants for `pki-discovery-*` and `pki-installation-*` that the code doesn't 
   `runsOn: { kind: "gateway" }` scans through `resolveScanConnection` and `runGatewayScan`; a `runsOn: { kind: "backend" }`
   type (ACM) calls the cloud API itself, and the service never checks gateways for it and refuses a job gateway.
 - `countTargets` counts a run's targets: each entry of a connection's `scannedTargets`, or one for a connection without
-  them. `targetsScannedCount` is the total, `targetsFailedCount` the ones not read completely: marked `failed` or
-  `partial`, or a connection with a `failure` or `isReadInPart`. Something is read in part when it was denied, failed or was
+  them. `targetsScannedCount` is the total, `targetsFailedCount` the ones not read and saved completely: marked
+  `failed`, `partial` or `ignored`, or a connection with a `failure` or `isReadInPart`. Something is read in part when it was denied, failed or was
   cut off by a limit, so a later scan could do better. A certificate no scan can add (withheld by AWS, a duplicate serial
   number, deleted from the inventory, unparsable) doesn't count, or the wait below would never start. A scan is Failed only when
   every connection returns a `failure`. A type returns one when it

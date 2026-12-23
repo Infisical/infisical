@@ -900,12 +900,12 @@ describe("countTargets", () => {
     ).toEqual({ targetsScannedCount: 4, targetsFailedCount: 2 });
   });
 
-  test("counts the regions marked partial or failed, whatever became of the connection", () => {
+  test("counts every region whose certificates may be missing: partial, failed, or ignored because the job changed", () => {
     expect(
       countTargets([
         { issues: [], scannedTargets: regions(Complete, Partial, Failed, Ignored) },
         { issues: [], failure, scannedTargets: regions(Failed, Failed) }
       ])
-    ).toEqual({ targetsScannedCount: 6, targetsFailedCount: 4 });
+    ).toEqual({ targetsScannedCount: 6, targetsFailedCount: 5 });
   });
 });

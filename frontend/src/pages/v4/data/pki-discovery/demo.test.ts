@@ -104,7 +104,9 @@ describe("running a sample job", () => {
     runsOf(aws.id).forEach((run) => {
       expect(run.scannedTargets).toHaveLength(run.targetsScannedCount);
       expect(run.targetsFailedCount).toBe(
-        run.scannedTargets?.filter(({ status }) => ["failed", "partial"].includes(status)).length
+        run.scannedTargets?.filter(({ status }) =>
+          ["failed", "partial", "ignored"].includes(status)
+        ).length
       );
     });
   });

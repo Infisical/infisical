@@ -57,7 +57,7 @@ const DiscoveryJobStateFields = {
     .number()
     .nullable()
     .describe(
-      "How many seconds until a manual scan of this job is allowed, or null when there is no wait. Only a scan that read every region or connection completely starts the 24-hour wait."
+      "How many seconds until a manual scan of this job is allowed, or null when there is no wait. Only a scan that read and saved every region or connection completely starts the 24-hour wait."
     )
 };
 
@@ -77,7 +77,7 @@ const ScanHistoryResponseSchema = PkiDiscoveryScanHistorySchema.extend({
   targetsFailedCount: z
     .number()
     .describe(
-      "How many of the scanned targets weren't read completely, because they failed or something in them was denied, failed or was cut off by a limit. For AWS Certificate Manager, the targets marked failed or partial. Always 0 for Network scans, where most addresses serve no certificate."
+      "How many of the scanned targets weren't read and saved completely, because they failed, something in them was denied, failed or was cut off by a limit, or the job changed during the scan. For AWS Certificate Manager, the targets marked failed, partial or ignored. Always 0 for Network scans, where most addresses serve no certificate."
     )
 });
 

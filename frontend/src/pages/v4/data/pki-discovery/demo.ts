@@ -299,9 +299,11 @@ const withTargets = (
   scannedTargets,
   targetsScannedCount: scannedTargets.length,
   targetsFailedCount: scannedTargets.filter(({ status }) =>
-    [PkiDiscoveryScannedTargetStatus.Failed, PkiDiscoveryScannedTargetStatus.Partial].includes(
-      status
-    )
+    [
+      PkiDiscoveryScannedTargetStatus.Failed,
+      PkiDiscoveryScannedTargetStatus.Partial,
+      PkiDiscoveryScannedTargetStatus.Ignored
+    ].includes(status)
   ).length
 });
 

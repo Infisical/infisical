@@ -832,16 +832,18 @@ export const collectScannedTargets = (outcomes: THostScanOutcome[]): TPkiDiscove
     ? outcomes.flatMap(({ scannedTargets }) => scannedTargets ?? [])
     : null;
 
-const NOT_FULLY_READ: PkiDiscoveryScannedTargetStatus[] = [
+// An ignored target was read, but nothing from it was saved, so a later scan can still add its certificates.
+const NOT_FULLY_SCANNED: PkiDiscoveryScannedTargetStatus[] = [
   PkiDiscoveryScannedTargetStatus.Failed,
-  PkiDiscoveryScannedTargetStatus.Partial
+  PkiDiscoveryScannedTargetStatus.Partial,
+  PkiDiscoveryScannedTargetStatus.Ignored
 ];
 
 export const countTargets = (outcomes: THostScanOutcome[]) => ({
   targetsScannedCount: outcomes.reduce((total, { scannedTargets }) => total + (scannedTargets?.length ?? 1), 0),
   targetsFailedCount: outcomes.reduce((total, { scannedTargets, failure, isReadInPart }) => {
     if (!scannedTargets) return total + (failure || isReadInPart ? 1 : 0);
-    return total + scannedTargets.filter(({ status }) => NOT_FULLY_READ.includes(status)).length;
+    return total + scannedTargets.filter(({ status }) => NOT_FULLY_SCANNED.includes(status)).length;
   }, 0)
 });
 
