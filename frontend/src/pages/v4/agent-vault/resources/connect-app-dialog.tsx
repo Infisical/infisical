@@ -25,6 +25,7 @@ import {
   AgentVaultSessionStatus
 } from "@app/hooks/api/agentVault/enums";
 import type { TAgentVaultSessionList } from "@app/hooks/api/agentVault/queries";
+import type { TAgentVaultMcpApp } from "@app/hooks/api/agentVault/types";
 
 import { PickerBackTitle } from "../../components/picker-back-title";
 import { useV4Adapter } from "../../data/adapters";
@@ -109,6 +110,25 @@ const useNewlyConnectedApp = (orgId: string, projectId: string, guide: TConnectA
   return findConnected(data)?.client ?? null;
 };
 
+/** Watches for the guide's app to sign in. Give it the guide's key, so that each app starts a new attempt. */
+const SignInCheck = ({
+  orgId,
+  projectId,
+  guide,
+  onConnected
+}: {
+  orgId: string;
+  projectId: string;
+  guide: TConnectAppGuide;
+  onConnected: (app: TAgentVaultMcpApp) => void;
+}) => {
+  const connected = useNewlyConnectedApp(orgId, projectId, guide);
+  useEffect(() => {
+    if (connected) onConnected(connected);
+  }, [connected]);
+  return null;
+};
+
 const GuideStep = ({ step, number }: { step: TConnectAppStep; number: number }) => (
   <li className={css.step}>
     <span className={css.number} aria-hidden>
@@ -160,29 +180,27 @@ type TConnectAppProps = {
   picker?: (onSelectApp: (guide: TConnectAppGuide) => void) => ReactNode;
 };
 
-const ConnectAppSteps = ({
+// The header, body and footer have to be direct children of DialogContent, or a fragment in it: inside a component of
+// their own, Cipher can't tell them apart and scrolls the footer with the body.
+const ConnectAppContent = ({
   orgId,
   projectId,
   endpoints,
-  endpoint,
-  guide,
-  onSelectEndpoint,
-  onBack,
+  guide: initialGuide,
+  picker,
   onClose
-}: Pick<TConnectAppProps, "orgId" | "projectId" | "endpoints"> & {
-  endpoint: TMcpGatewayConnectOption;
-  guide: TConnectAppGuide;
-  onSelectEndpoint: (id?: string) => void;
-  /** Set when the dialog started from the list of apps. */
-  onBack?: () => void;
-  onClose: () => void;
-}) => {
-  const connected = useNewlyConnectedApp(orgId, projectId, guide);
+}: TConnectAppProps & { onClose: () => void }) => {
+  const [guide, setGuide] = useState(initialGuide);
+  const [selectedId, setSelectedId] = useState<string>();
+  const [connected, setConnected] = useState<TAgentVaultMcpApp>();
   const { data: project } = useV4Adapter("access").useProject(projectId);
   const serverName = mcpServerNameOf(project?.slug);
+  const endpoint: TMcpGatewayConnectOption | undefined =
+    endpoints.find((option) => option.id === selectedId) ?? endpoints[0];
+
   if (connected)
     return (
-      <>
+      <DialogContent size="md">
         <DialogHeader>
           <DialogTitle>{mcpAppLabel(connected)} is connected</DialogTitle>
           <DialogDescription>
@@ -199,7 +217,20 @@ const ConnectAppSteps = ({
             Done
           </Button>
         </DialogFooter>
-      </>
+      </DialogContent>
+    );
+
+  if (!guide || !endpoint)
+    return (
+      <DialogContent size="md">
+        <DialogHeader>
+          <DialogTitle>{picker ? "Connect an agent" : "Connect an app"}</DialogTitle>
+          <DialogDescription>Choose where you want to use your services.</DialogDescription>
+        </DialogHeader>
+        <DialogBody>
+          {picker ? picker(setGuide) : <ConnectAppTiles onSelect={setGuide} />}
+        </DialogBody>
+      </DialogContent>
     );
 
   const isOther = guide.key === OTHER_APP;
@@ -213,20 +244,27 @@ const ConnectAppSteps = ({
     </Inline>
   );
   return (
-    <>
+    <DialogContent size="md">
       <DialogHeader>
-        {onBack ? (
-          <PickerBackTitle label="Choose another app" onBack={onBack}>
+        {initialGuide ? (
+          title
+        ) : (
+          <PickerBackTitle label="Choose another app" onBack={() => setGuide(undefined)}>
             {title}
           </PickerBackTitle>
-        ) : (
-          title
         )}
         <DialogDescription>
           {isOther ? "The app" : guide.name} signs in as you and can use only your services.
         </DialogDescription>
       </DialogHeader>
       <DialogBody>
+        <SignInCheck
+          key={guide.key}
+          orgId={orgId}
+          projectId={projectId}
+          guide={guide}
+          onConnected={setConnected}
+        />
         <Stack gap={20}>
           {endpoints.length > 1 && (
             <Field label="MCP gateway" wide>
@@ -234,7 +272,7 @@ const ConnectAppSteps = ({
                 label="MCP gateway"
                 options={endpoints.map((option) => ({ value: option.id, label: option.name }))}
                 value={endpoint.id}
-                onValueChange={(next) => onSelectEndpoint(next ?? undefined)}
+                onValueChange={(next) => setSelectedId(next ?? undefined)}
               />
             </Field>
           )}
@@ -251,47 +289,6 @@ const ConnectAppSteps = ({
           Close
         </Button>
       </DialogFooter>
-    </>
-  );
-};
-
-const ConnectAppContent = ({
-  orgId,
-  projectId,
-  endpoints,
-  guide: initialGuide,
-  picker,
-  onClose
-}: TConnectAppProps & { onClose: () => void }) => {
-  const [guide, setGuide] = useState(initialGuide);
-  const [selectedId, setSelectedId] = useState<string>();
-  const endpoint: TMcpGatewayConnectOption | undefined =
-    endpoints.find((option) => option.id === selectedId) ?? endpoints[0];
-  return (
-    <DialogContent size="md">
-      {guide && endpoint ? (
-        <ConnectAppSteps
-          key={guide.key}
-          orgId={orgId}
-          projectId={projectId}
-          endpoints={endpoints}
-          endpoint={endpoint}
-          guide={guide}
-          onSelectEndpoint={setSelectedId}
-          onBack={initialGuide ? undefined : () => setGuide(undefined)}
-          onClose={onClose}
-        />
-      ) : (
-        <>
-          <DialogHeader>
-            <DialogTitle>{picker ? "Connect an agent" : "Connect an app"}</DialogTitle>
-            <DialogDescription>Choose where you want to use your services.</DialogDescription>
-          </DialogHeader>
-          <DialogBody>
-            {picker ? picker(setGuide) : <ConnectAppTiles onSelect={setGuide} />}
-          </DialogBody>
-        </>
-      )}
     </DialogContent>
   );
 };
