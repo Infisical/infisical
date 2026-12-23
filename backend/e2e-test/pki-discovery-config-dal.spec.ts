@@ -439,13 +439,14 @@ describe("pki discovery manual scan slot (postgres)", { timeout: 60_000 }, () =>
     try {
       const jobs = await testDb(TableName.PkiDiscoveryConfig)
         .insert(
+          // Only the raced job has a scan: a second Pending claim, not named as abandoned, would rightly refuse both.
           ["race-a", "race-b"].map((name) => ({
             projectId,
             name,
             discoveryType: PkiDiscoveryType.Network,
             targetConfig: JSON.stringify({ domains: ["example.com"], ports: "443" }),
-            lastScanStatus,
-            lastScanQueuedAt: queuedAt,
+            lastScanStatus: name === "race-a" ? lastScanStatus : null,
+            lastScanQueuedAt: name === "race-a" ? queuedAt : null,
             updatedAt: queuedAt
           }))
         )
