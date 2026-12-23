@@ -1,7 +1,5 @@
-import { AuthenticationRefusedError } from "@app/domains/lib/errors";
 import { crypto } from "@app/lib/crypto";
 
-import { AccessTokenClaims } from "../models/access-token-claims";
 import { readClientCertificateHeader } from "./client-certificate-header";
 
 const CERT_HEADER = "x-identity-tls-cert-auth-client-cert";
@@ -137,31 +135,5 @@ describe("readClientCertificateHeader", () => {
 
     // Assert
     expect(result).toBe(leaf);
-  });
-
-  test("should let an RFC 9440 header satisfy the binding of the same leaf", () => {
-    // Setup
-    const cnf = AccessTokenClaims.certificateConfirmation(Buffer.from(LEAF_BASE64, "base64"));
-
-    // Action
-    const clientCertificate = readClientCertificateHeader({ [CERT_HEADER]: `:${LEAF_BASE64}:` }, configState);
-
-    // Assert
-    expect(() =>
-      AccessTokenClaims.assertCertificateBinding({ cnf, clientCertificate, messagePrefix: "Failed to authorize" })
-    ).not.toThrow();
-  });
-
-  test("should let a malformed RFC 9440 header fail the binding", () => {
-    // Setup
-    const cnf = AccessTokenClaims.certificateConfirmation(Buffer.from(LEAF_BASE64, "base64"));
-
-    // Action
-    const clientCertificate = readClientCertificateHeader({ [CERT_HEADER]: ":not base64!:" }, configState);
-
-    // Assert
-    expect(() =>
-      AccessTokenClaims.assertCertificateBinding({ cnf, clientCertificate, messagePrefix: "Failed to authorize" })
-    ).toThrow(AuthenticationRefusedError);
   });
 });

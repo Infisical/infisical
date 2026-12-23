@@ -374,7 +374,7 @@ Every filter is an exact match, so wildcards like `*` aren't supported.
 
 <Tabs>
   <Tab title="Infisical UI">
-    Select **Search audit logs** from the audit logs menu and choose the filter you want to add:
+    Select **Search audit logs** at the top of the audit logs page and choose the filter you want to add, or type `field:value` terms such as `event:get-secrets source:cli` and press Enter. Each filter's name is its `field`:
 
     | Filter        | Matches                                                                                        | Requires                                                     |
     | ------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
@@ -389,7 +389,9 @@ Every filter is an exact match, so wildcards like `*` aren't supported.
     | `secret_key`  | The exact key name a secret event touched (for example, `DATABASE_URL`)                        | `project`; applies to secret events only                     |
     | `certificate` | A certificate's ID, serial number, thumbprint, or common name. See [Filtering by certificate](#filtering-by-certificate). |                                                              |
 
-    The `actor_id` list shows the users and machine identities you can search by email, username, or name. Paste an actor's ID into the search to match one the list doesn't show, such as a deleted machine identity. To paste the ID of another actor type, such as a gateway, set `actor` to that type first.
+    The `actor_id` list shows the users and machine identities you can search by email, username, or name. Paste an actor's ID into the search to match one the list doesn't show, such as a deleted machine identity. To paste the ID of another actor type, such as a KMIP client, set `actor` to that type first.
+
+    As you type, the field suggests filter names, then each filter's values. Each term you add replaces any filter already set on the same field, and a term that needs another filter, such as `environment` without `project`, shows a warning. Press `/` to focus the field. Typed terms work whether or not AI is on. When your organization has AI turned on, the field is labeled **Search audit logs or ask AI** and plain words ask AI instead.
   </Tab>
   <Tab title="API">
     Pass filters as query parameters to `GET /api/v1/organization/audit-logs`:

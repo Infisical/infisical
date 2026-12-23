@@ -78,6 +78,21 @@ export const approvalPoliciesLive: ApprovalPoliciesAdapter = {
   useUpdateChangePolicy: useUpdateSecretApprovalPolicy,
   useDirectImports: () => (policyId) =>
     fetchSecretApprovalPolicyImports({ policyId, isReplication: false }),
+  useFetchFolderHasChangePolicy: () => {
+    const queryClient = useQueryClient();
+    return async ({ projectId, environment, secretPath }) =>
+      Boolean(
+        await queryClient.fetchQuery({
+          queryKey: secretApprovalKeys.getApprovalPolicyOfABoard(
+            projectId,
+            environment,
+            secretPath
+          ),
+          queryFn: () => fetchApprovalPolicyOfABoard(projectId, environment, secretPath),
+          staleTime: 0
+        })
+      );
+  },
   useFetchFolderHasAutoApproval: () => {
     const queryClient = useQueryClient();
     return async ({ projectId, environment, secretPath }) => {

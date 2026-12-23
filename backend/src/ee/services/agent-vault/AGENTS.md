@@ -1563,6 +1563,13 @@ input: nothing it sends may erase or hide its own records, so the proxy logs eve
   `getChunkDecisionProperties`), and
   the layer counts links on `infisical.object_storage.upload.*` for operators. The cap counter floors at 16 KiB, mixes
   storage types and stops at the cap, so it isn't a usage number.
+- **MCP gateway and proxy usage reach PostHog from the backend, never from the CLI**, whose events only mark a command
+  starting and name whoever ran it (`agent-vault-mcp-usage-telemetry.ts`). The managed gateway sends `Agent Vault MCP
+  Tool Called` for each call billing counts (`countsAsBrokered`), for the member; a self-hosted gateway's or proxy's
+  `/proxy/usage` report becomes `Agent Vault MCP Tool Called` or `Agent Vault Proxy Requests Brokered`, for the
+  reporter; and an app's session resolved by either gateway sends `Agent Vault MCP Session Active`, once per session per
+  UTC day through `dedup`. A new way to call a tool sends the same event. Only `hosting`, `clientKey` (via
+  `mcpClientKey`, never the client ID) and counts go out: no tool or service name, URL or anything a call carried.
 - **Per-session request counts live in `agent_vault_session_stats`, never on the session row**: every chunk's upload
   link adds the proxy's own unchecked `recordCount` (and `brokered` when its split adds up) through `addChunkCounts`,
   and a write to `agent_vault_sessions` would move the `updatedAt` that retires an orphaned session. `brokered` goes

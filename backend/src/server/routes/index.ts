@@ -2825,6 +2825,7 @@ export const registerRoutes = async (
     blocklistService: domains.blocklist.blocklistService,
     managedMcpSessionLogBuffer,
     managedMcpUsage,
+    telemetryService,
     enforceTenantLimits: enforceManagedMcpTenantLimits
   });
 

@@ -1496,21 +1496,25 @@ export function ImportRow({
       )}
       {ctx.single &&
         keys.map((secret) => (
-          <TableRow key={secret.id} className={styles.importedRow}>
+          <TableRow key={secret.id} className={`${styles.importedRow} ${styles.topAligned}`}>
             <TableCell pin="start" selection divider={false} />
             <TableCell pin="start" pinOffset="var(--cipher-size-row)" className={styles.nameCell}>
-              <div className={styles.truncate}>{secret.name}</div>
+              <div className={styles.nameLine}>
+                <span className={styles.truncate}>{secret.name}</span>
+              </div>
             </TableCell>
             <TableCell colSpan={2} className={styles.valueCell}>
-              <ImportedValue
-                secret={secret}
-                overriddenBy={
-                  ownKeys.has(secret.name)
-                    ? `${environmentLabel(first.environment)} ${first.path}`
-                    : undefined
-                }
-                visible={revealAll}
-              />
+              <div className={styles.nameLine}>
+                <ImportedValue
+                  secret={secret}
+                  overriddenBy={
+                    ownKeys.has(secret.name)
+                      ? `${environmentLabel(first.environment)} ${first.path}`
+                      : undefined
+                  }
+                  visible={revealAll}
+                />
+              </div>
             </TableCell>
           </TableRow>
         ))}
