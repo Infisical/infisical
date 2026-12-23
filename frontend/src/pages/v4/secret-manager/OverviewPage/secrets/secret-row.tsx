@@ -716,8 +716,16 @@ function CellEditor({
   const [error, setError] = useState("");
   const field = useFocusAtEnd();
   const attempt = useRef(0);
-  const settled = useRef<Promise<boolean>>(undefined);
-  useEffect(() => onEdit?.(() => settled.current ?? Promise.resolve(true)), [onEdit]);
+  const settled = useRef<Promise<boolean> | boolean>(true);
+  useEffect(
+    () =>
+      onEdit?.(async () => {
+        const latest = settled.current;
+        const accepted = await latest;
+        return latest === settled.current ? accepted : settled.current;
+      }),
+    [onEdit]
+  );
   const settle = async () => {
     const next = multiline ? draft : draft.trim();
     if (next === initial) {
@@ -727,7 +735,7 @@ function CellEditor({
     attempt.current += 1;
     const { current: started } = attempt;
     const problem = await validate?.(next);
-    if (started !== attempt.current) return true;
+    if (started !== attempt.current) return false;
     if (problem) {
       setError(problem);
       return false;
@@ -750,11 +758,13 @@ function CellEditor({
       event.preventDefault();
       event.stopPropagation();
       attempt.current += 1;
+      settled.current = true;
       onDone();
     }
   };
   const change = (value: string) => {
     attempt.current += 1;
+    settled.current = false;
     setDraft(transform ? transform(value) : value);
     setError("");
     onDraftChange?.();
