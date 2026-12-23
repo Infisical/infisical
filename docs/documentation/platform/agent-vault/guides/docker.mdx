@@ -249,7 +249,7 @@ If you think someone took control of the machine that runs Docker, [rotate the p
     Check the following:
 
     - `AGENT_VAULT_PROJECT_ID` in your script is the ID of the Agent Vault project that holds the services
-    - The machine identity is a member of that project and is granted each service in `SERVICES`
+    - The machine identity is a member of that project and is granted each service in `SERVICES`, directly or through an access bundle
     - Each name in `SERVICES` matches a service's name on the project's **Services** page
   </Accordion>
   <Accordion title="Requests fail with a 403 partway through a run">
