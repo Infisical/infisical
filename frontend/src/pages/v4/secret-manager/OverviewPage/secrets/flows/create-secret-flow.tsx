@@ -62,6 +62,7 @@ const blankEntry = (key = ""): Entry => ({
 export type EntryDetail = {
   name: ReactNode;
   readOnly: boolean;
+  readOnlyReason?: string;
   revealed: boolean;
   valueLocked: boolean;
   valueActions: ReactNode;
@@ -310,7 +311,7 @@ export function SecretEntryFields({
                             <Input
                               aria-label={`Metadata key ${itemIndex + 1}`}
                               value={item.key}
-                              readOnly={readOnly}
+                              disabledReason={detail?.readOnlyReason}
                               placeholder="Enter key"
                               invalid={Boolean(itemError)}
                               onChange={(event) => {
@@ -324,7 +325,7 @@ export function SecretEntryFields({
                             aria-label={`Metadata value ${itemIndex + 1}`}
                             className={styles.grow}
                             value={item.value}
-                            readOnly={readOnly}
+                            disabledReason={detail?.readOnlyReason}
                             placeholder="Enter value"
                             onChange={(event) => update({ value: event.target.value })}
                           />

@@ -1,9 +1,12 @@
 import {
   type MouseEvent,
   type ReactNode,
+  type Ref,
   useEffect,
   useEffectEvent,
+  useImperativeHandle,
   useMemo,
+  useRef,
   useState
 } from "react";
 import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-changes-guard";
@@ -38,9 +41,12 @@ type NameRules = {
   validate: (name: string) => Promise<string | undefined>;
 };
 
+export type LeaveDrawer = (proceed: () => void) => void;
+
 const keepFocus = (event: MouseEvent) => event.preventDefault();
 
 export function SecretDrawer({
+  leaveRef,
   secret,
   environmentLabel,
   badges,
@@ -59,6 +65,7 @@ export function SecretDrawer({
   onUpdate,
   onClose
 }: {
+  leaveRef: Ref<LeaveDrawer>;
   secret: Secret;
   environmentLabel: string;
   badges?: ReactNode;
@@ -161,13 +168,20 @@ export function SecretDrawer({
       onClose();
     }
   });
+  const proceed = useRef<() => void>(undefined);
   const { requestDiscard, discardDialogProps } = useDiscardChangesGuard({
     isDirty: dirty,
     onDiscard: () => {
       release();
       onClose();
+      proceed.current?.();
     }
   });
+  const leave = (next?: () => void) => {
+    proceed.current = next;
+    requestDiscard();
+  };
+  useImperativeHandle(leaveRef, () => leave);
 
   const save = async (next: SecretPatch) => {
     setSaving(true);
@@ -251,11 +265,11 @@ export function SecretDrawer({
         }
         actions={actions}
         pending={saving}
-        onClose={requestDiscard}
+        onClose={() => leave()}
         footer={
           canSave && (
             <>
-              <Button type="button" variant="ghost" onClick={requestDiscard}>
+              <Button type="button" variant="ghost" onClick={() => leave()}>
                 Cancel
               </Button>
               <Button
@@ -296,6 +310,7 @@ export function SecretDrawer({
             editing={{ valueCleared: patch.value !== undefined && !entry.value }}
             detail={{
               readOnly,
+              readOnlyReason,
               valueLocked: loading || loadFailed,
               revealed,
               tagsBlock,
@@ -309,7 +324,10 @@ export function SecretDrawer({
                     size="xs"
                     icon={revealed ? "eye-off" : "eye"}
                     onMouseDown={keepFocus}
-                    onClick={() => setRevealed(!revealed)}
+                    onClick={(event) => {
+                      if (revealed) event.currentTarget.focus();
+                      setRevealed(!revealed);
+                    }}
                   >
                     {revealed ? "Hide" : "Reveal"}
                   </Button>

@@ -92,7 +92,7 @@ import {
   useUnsavedEditsState
 } from "./batch/unsaved-edits";
 import { DrawerMenu, RowDrawer } from "./drawer/row-drawer";
-import { SecretDrawer } from "./drawer/secret-drawer";
+import { type LeaveDrawer, SecretDrawer } from "./drawer/secret-drawer";
 import { environmentLabel } from "./flows/shared";
 import { KeyAnnotateDialog, type KeyAnnotation } from "./key-scope/key-annotate-dialog";
 import { eligibleTargets, keyTargets } from "./key-scope/targets";
@@ -2124,18 +2124,23 @@ function SecretDrawerHost({
   const [creatingOverride, setCreatingOverride] = useState(false);
   const [removing, setRemoving] = useState(false);
   const trackedCopy = useTrackedCopy(ctx);
+  const leaveRef = useRef<LeaveDrawer>(null);
   return (
     <>
       <SecretActionsRow
         secret={secret}
         ctx={ctx}
-        handlers={handlers}
+        handlers={{
+          ...handlers,
+          onNavigate: (...target) => leaveRef.current?.(() => handlers.onNavigate(...target))
+        }}
         onAddOverride={() => setCreatingOverride(true)}
         open={open}
         setOpen={setOpen}
         renderDrawer={(tools) => (
           <SecretDrawer
             {...tools}
+            leaveRef={leaveRef}
             secret={secret}
             environmentLabel={label}
             badges={badges}
