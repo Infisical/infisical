@@ -995,7 +995,11 @@ function SecretActionsRow({
         ? annotationChange(isEmptyAnnotation(session.type), isEmptyAnnotation(session.type, saved))
         : undefined;
     let phase: "submitted" | "staged" | "canceled" = "canceled";
-    if (change) phase = ctx.single && session.type !== "reminder" ? "staged" : "submitted";
+    if (change)
+      phase =
+        ctx.pending?.[secret.id] === "create" && session.type !== "reminder"
+          ? "staged"
+          : "submitted";
     overviewAnalytics.annotation({
       annotationType: session.type,
       entryPoint: session.entryPoint,
@@ -1087,11 +1091,21 @@ function SecretActionsRow({
     pendingType && denied(ProjectPermissionSub.Secrets, pendingSecretActions[pendingType]);
   const overrideBlock =
     secret.override !== undefined ? "Override already exists" : describeDenied(["*"]);
+  const openRef = useRef(open);
+  useEffect(() => {
+    openRef.current = open;
+  }, [open]);
   const update: SecretUpdate = (target, patch, feedback) => {
+    const session = annotationSession.current;
     closeAnnotation(patch);
-    const saved = handlers.onUpdate(target, patch, feedback);
-    setOpen(undefined);
-    return saved;
+    return handlers
+      .onUpdate(target, patch, feedback, undefined, { immediate: true, keepDraft: true })
+      .then((ok) => {
+        if (openRef.current !== open) return ok;
+        if (ok) setOpen(undefined);
+        else annotationSession.current = session;
+        return ok;
+      });
   };
   let editBlock = ctx.writeBlock ?? editDenied;
   if (secret.honeyToken)
@@ -1249,7 +1263,9 @@ function SecretActionsRow({
             handlers.onUpdate(
               secret,
               { skipMultilineEncoding: !secret.skipMultilineEncoding },
-              saved(`Multi-line encoding ${secret.skipMultilineEncoding ? "disabled" : "enabled"}`)
+              saved(`Multi-line encoding ${secret.skipMultilineEncoding ? "disabled" : "enabled"}`),
+              undefined,
+              { immediate: true, keepDraft: true }
             )
           }
         >

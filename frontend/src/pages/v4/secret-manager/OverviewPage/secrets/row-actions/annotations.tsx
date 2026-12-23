@@ -42,6 +42,20 @@ import type { Secret, SecretReminder } from "../../secrets-model";
 
 import styles from "./row-actions.module.css";
 
+const useSaving = <T,>(onSave: (value: T) => unknown) => {
+  const [saving, setSaving] = useState(false);
+  const save = async (value: T) => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await onSave(value);
+    } finally {
+      setSaving(false);
+    }
+  };
+  return { saving, save };
+};
+
 export function CommentForm({
   comment,
   canEdit,
@@ -50,10 +64,11 @@ export function CommentForm({
 }: {
   comment: string;
   canEdit: boolean;
-  onSave: (comment: string) => void;
+  onSave: (comment: string) => unknown;
   onClose: () => void;
 }) {
   const [draft, setDraft] = useState(comment);
+  const { saving, save } = useSaving(onSave);
   if (!canEdit)
     return (
       <Stack gap={12}>
@@ -71,7 +86,7 @@ export function CommentForm({
       className={styles.popoverForm}
       onSubmit={(event) => {
         event.preventDefault();
-        onSave(draft);
+        save(draft);
       }}
     >
       <FieldLabel htmlFor="secret-comment">Comment</FieldLabel>
@@ -90,6 +105,7 @@ export function CommentForm({
         <Button
           type="submit"
           size="xs"
+          loading={saving}
           disabledReason={draft === comment ? "No changes to save" : undefined}
         >
           Save comment
@@ -111,18 +127,19 @@ export function TagForm({
   options: string[];
   canEdit: boolean;
   canCreate: boolean;
-  onSave: (tags: string[]) => void;
+  onSave: (tags: string[]) => unknown;
   onClose: () => void;
 }) {
   const [draft, setDraft] = useState(tags);
   const [created, setCreated] = useState<string[]>([]);
+  const { saving, save } = useSaving(onSave);
   const all = [...new Set([...options, ...created, ...draft])].sort();
   return (
     <form
       className={styles.popoverForm}
       onSubmit={(event) => {
         event.preventDefault();
-        onSave(draft);
+        save(draft);
       }}
     >
       <div className={styles.formLabel}>Tags</div>
@@ -156,6 +173,7 @@ export function TagForm({
           <Button
             type="submit"
             size="xs"
+            loading={saving}
             disabledReason={
               JSON.stringify(draft) === JSON.stringify(tags) ? "No changes to save" : undefined
             }
@@ -285,13 +303,14 @@ export function MetadataForm({
 }: {
   metadata: Secret["metadata"];
   canEdit: boolean;
-  onSave: (metadata: Secret["metadata"]) => void;
+  onSave: (metadata: Secret["metadata"]) => unknown;
   onClose: () => void;
 }) {
   const [entries, setEntries] = useState<MetadataEntry[]>(() =>
     metadata.map((entry) => ({ ...entry, id: crypto.randomUUID() }))
   );
   const [errors, setErrors] = useState<string[]>([]);
+  const { saving, save } = useSaving(onSave);
   const strip = (list: MetadataEntry[]) =>
     list.map(({ key, value, encrypted }) => ({ key, value, encrypted }));
   const dirty = JSON.stringify(strip(entries)) !== JSON.stringify(metadata);
@@ -303,7 +322,7 @@ export function MetadataForm({
         const missing = entries.filter((entry) => !entry.key).map((entry) => entry.id);
         setErrors(missing);
         if (missing.length) return;
-        onSave(strip(entries));
+        save(strip(entries));
       }}
     >
       <div>
@@ -322,7 +341,12 @@ export function MetadataForm({
           Close
         </Button>
         {canEdit && (
-          <Button type="submit" size="xs" disabledReason={dirty ? undefined : "No changes to save"}>
+          <Button
+            type="submit"
+            size="xs"
+            loading={saving}
+            disabledReason={dirty ? undefined : "No changes to save"}
+          >
             Save metadata
           </Button>
         )}

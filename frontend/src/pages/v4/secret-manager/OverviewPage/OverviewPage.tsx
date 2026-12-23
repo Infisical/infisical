@@ -137,10 +137,12 @@ import { SecretsActivationNudge, useSecretsActivationNudge } from "./secrets/act
 import { AgentProxyMovedDialog } from "./secrets/agent-proxy-moved-dialog";
 import { DependentsLookup } from "./secrets/batch/dependents-lookup";
 import {
+  movePending,
   type PendingChange,
   pendingIn,
   pendingMarks,
   pendingTarget,
+  rebasePending,
   stagePending,
   withPending
 } from "./secrets/batch/pending";
@@ -1978,9 +1980,12 @@ const OverviewPageContent = () => {
         resource.name === folder.name &&
         (!single || resource.environment === folder.environment)
     );
-  const updateFolder = (folder: Of<"folder">, name: string, description: string) => {
-    setEditingFolder(undefined);
+  const updateFolder = async (folder: Of<"folder">, name: string, description: string) => {
     const targets = folderTargets(folder);
+    if (targets.every((target) => target.name === name && target.description === description)) {
+      setEditingFolder(undefined);
+      return;
+    }
     const taken = targets.filter((target) =>
       resources.some(
         (resource) =>
@@ -2005,18 +2010,10 @@ const OverviewPageContent = () => {
       });
       return;
     }
-    if (single) {
-      stage(folder, { ...folder, name, description });
-      overviewAnalytics.start(
-        { action: "update", resourceType: "folder", source: "form" },
-        { countBucket: "1" }
-      )("staged");
-      return;
-    }
     const timestamp = new Date().toISOString();
     const prefix = path === "/" ? "" : path;
     const oldPath = `${prefix}/${folder.name}`;
-    trackedUpdate("folder", "form", targets.length, (options) =>
+    const saved = await trackedUpdate("folder", "form", targets.length, (options) =>
       setResources(
         (current) =>
           current.map((resource): Resource => {
@@ -2039,6 +2036,15 @@ const OverviewPageContent = () => {
         options
       )
     );
+    if (!saved) return;
+    setEditingFolder(undefined);
+    if (name !== folder.name)
+      setPending((current) =>
+        targets.reduce(
+          (moved, target) => movePending(moved, target, oldPath, `${prefix}/${name}`),
+          current
+        )
+      );
   };
   const deletedBy = (targets: Editable[]) => (resource: Resource) =>
     targets.some((target) => {
@@ -2410,10 +2416,10 @@ const OverviewPageContent = () => {
       const pendingChange = pendingRef.current.find(
         (change) => pendingTarget(change).id === secret.id
       );
-      const staged = options?.immediate ? pendingChange : undefined;
+      const staged = options?.immediate && !options.keepDraft ? pendingChange : undefined;
       if (
         single &&
-        (!options?.immediate || staged?.type === "create") &&
+        (!options?.immediate || pendingChange?.type === "create") &&
         !("reminder" in patch || "override" in patch || "versions" in patch)
       ) {
         const shownSecret = pendingChange?.next?.kind === "secret" ? pendingChange.next : secret;
@@ -2437,6 +2443,7 @@ const OverviewPageContent = () => {
         return Promise.resolve(true);
       }
       const base = staged?.type === "update" ? staged.next : undefined;
+      let held = false;
       return trackedUpdate("secret", "row", 1, (applyOptions) =>
         setResources(
           (current) =>
@@ -2447,11 +2454,19 @@ const OverviewPageContent = () => {
               return { ...merged, value: { status: "present", value } };
             }),
           feedback,
-          applyOptions,
+          {
+            ...applyOptions,
+            onApplied: (outcome) => {
+              held = outcome.approvalOnly;
+              applyOptions.onApplied?.(outcome);
+            }
+          },
           onFieldError
         )
       ).then((saved) => {
         if (saved && staged) setPending((current) => current.filter((change) => change !== staged));
+        if (saved && options?.keepDraft && !held)
+          setPending((current) => rebasePending(current, secret.id, patch));
         return saved;
       });
     },
