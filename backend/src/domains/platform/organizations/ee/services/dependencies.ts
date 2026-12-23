@@ -1,11 +1,11 @@
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { TStoreLocks } from "@app/domains/lib/transactions";
 
-import { EmailDomain, TEmailDomainRecord } from "../models/email-domain";
+import { EmailDomain } from "../models/email-domain";
 
 // A page of every org's domains with the org name, for the instance admin.
 export type TEmailDomainPage = {
-  emailDomains: (TEmailDomainRecord & { orgName: string | null })[];
+  emailDomains: { emailDomain: EmailDomain; orgName: string | null }[];
   total: number;
 };
 

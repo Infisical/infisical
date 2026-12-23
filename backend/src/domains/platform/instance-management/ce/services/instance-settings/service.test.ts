@@ -131,11 +131,37 @@ describe("InstanceSettingsService.updateConfig", () => {
     const { service, instanceConfigService, asAdmin } = arrange();
 
     // Action
-    const settings = await service.updateConfig({ actor: asAdmin(), patch: { allowSignUp: false } });
+    const settings = await service.updateConfig({
+      actor: asAdmin(),
+      patch: { allowSignUp: false },
+      latestAvailableVersion: null
+    });
 
     // Assert
     expect(settings.allowSignUp).toBe(false);
     expect((await instanceConfigService.getSettings()).allowSignUp).toBe(false);
+  });
+
+  test("should answer an instance admin's view, with the runtime values", async () => {
+    // Setup
+    const { service, asAdmin } = arrange();
+
+    // Action
+    const view = await service.updateConfig({
+      actor: asAdmin(),
+      patch: { allowSignUp: false },
+      latestAvailableVersion: "v1.2.3"
+    });
+
+    // Assert
+    expect(view).toMatchObject({
+      allowSignUp: false,
+      maxSecretsPerBatchRequest: 50,
+      latestAvailableVersion: "v1.2.3",
+      isMigrationModeOn: false
+    });
+    expect(view).toHaveProperty("passwordPolicy");
+    expect(view).toHaveProperty("instanceId");
   });
 
   test("should refuse login methods that leave the admin none of their own, and save nothing", async () => {
@@ -143,7 +169,11 @@ describe("InstanceSettingsService.updateConfig", () => {
     const { service, instanceConfigService, asAdmin } = arrange();
 
     // Action
-    const result = service.updateConfig({ actor: asAdmin(), patch: { enabledLoginMethods: [LoginMethod.SAML] } });
+    const result = service.updateConfig({
+      actor: asAdmin(),
+      patch: { enabledLoginMethods: [LoginMethod.SAML] },
+      latestAvailableVersion: null
+    });
 
     // Assert
     await expect(result).rejects.toThrow(
@@ -163,7 +193,8 @@ describe("InstanceSettingsService.updateConfig", () => {
     // Action
     const settings = await service.updateConfig({
       actor: asAdmin(),
-      patch: { enabledLoginMethods: [LoginMethod.SAML] }
+      patch: { enabledLoginMethods: [LoginMethod.SAML] },
+      latestAvailableVersion: null
     });
 
     // Assert
@@ -176,7 +207,11 @@ describe("InstanceSettingsService.updateConfig", () => {
     const actor = actorContext({ principal: identityPrincipal(), org });
 
     // Action
-    const settings = await service.updateConfig({ actor, patch: { enabledLoginMethods: [LoginMethod.SAML] } });
+    const settings = await service.updateConfig({
+      actor,
+      patch: { enabledLoginMethods: [LoginMethod.SAML] },
+      latestAvailableVersion: null
+    });
 
     // Assert
     expect(settings.enabledLoginMethods).toEqual([LoginMethod.SAML]);
@@ -187,11 +222,16 @@ describe("InstanceSettingsService.updateConfig", () => {
     const { service, teams, asAdmin } = arrange();
 
     // Action
-    await service.updateConfig({ actor: asAdmin(), patch: { microsoftTeamsAppId: "app" } });
+    await service.updateConfig({
+      actor: asAdmin(),
+      patch: { microsoftTeamsAppId: "app" },
+      latestAvailableVersion: null
+    });
     const rebuildsWhileIncomplete = teams.rebuilds.length;
     await service.updateConfig({
       actor: asAdmin(),
-      patch: { microsoftTeamsClientSecret: "secret", microsoftTeamsBotId: "bot" }
+      patch: { microsoftTeamsClientSecret: "secret", microsoftTeamsBotId: "bot" },
+      latestAvailableVersion: null
     });
 
     // Assert
@@ -204,7 +244,7 @@ describe("InstanceSettingsService.updateConfig", () => {
     const { service, teams, asAdmin } = arrange();
 
     // Action
-    await service.updateConfig({ actor: asAdmin(), patch: { allowSignUp: false } });
+    await service.updateConfig({ actor: asAdmin(), patch: { allowSignUp: false }, latestAvailableVersion: null });
 
     // Assert
     expect(teams.rebuilds).toEqual([]);

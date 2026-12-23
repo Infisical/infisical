@@ -5,7 +5,6 @@ import { StorageHostnameSchema } from "@app/domains/platform/app-connections/ce/
 import { LoginMethod, OVERRIDABLE_ENV_KEYS } from "@app/domains/platform/instance-config-core/ce/module";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { AllowedEmailDomainsSchema } from "@app/lib/validator";
-import { PASSWORD_POLICY, PKCS12_PASSWORD_POLICY } from "@app/lib/validator/password-policy";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyInstanceAdmin } from "@app/server/plugins/auth/superAdmin";
 
@@ -105,14 +104,12 @@ export const registerInstanceSettingsRouter = async (
     },
     onRequest: verifyInstanceAdmin([AuthMode.JWT, AuthMode.API_KEY, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
-      const config = await instanceSettingsService.updateConfig({ actor: req.actor, patch: req.body });
-      return {
-        config: {
-          ...config,
-          passwordPolicy: PASSWORD_POLICY,
-          pkcs12PasswordPolicy: PKCS12_PASSWORD_POLICY
-        }
-      };
+      const config = await instanceSettingsService.updateConfig({
+        actor: req.actor,
+        patch: req.body,
+        latestAvailableVersion: await updateCheck.getAvailableUpdateVersion()
+      });
+      return { config };
     }
   });
 

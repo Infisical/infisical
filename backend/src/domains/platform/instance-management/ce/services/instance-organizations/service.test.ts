@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 
 import { AccessScope, OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
-import { SmtpTemplates } from "@app/domains/lib/mail";
 import { Actor } from "@app/domains/platform/access-control/ce/module";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
 import { Meter, SeatUsage } from "@app/domains/platform/license/ce/module";
@@ -16,6 +15,7 @@ import { buildUserAccounts } from "@app/domains/platform/user-accounts/ce/testin
 import { crypto } from "@app/lib/crypto/cryptography";
 
 import { AdminOrganizationInvite } from "../../models/admin-organization-invite";
+import { TOrganizationMails } from "../dependencies";
 import { InstanceOrganizationService } from "./service";
 
 vi.mock("@app/lib/logger", () => ({
@@ -33,6 +33,23 @@ afterAll(() => {
 
 const tx = {} as never;
 
+class FakeOrganizationMails implements TOrganizationMails {
+  readonly invites: Parameters<TOrganizationMails["sendOrgInvite"]>[0][] = [];
+
+  readonly assignments: Parameters<TOrganizationMails["sendOrgAssignment"]>[0][] = [];
+
+  // eslint-disable-next-line class-methods-use-this
+  signupInviteUrl = (token: string, email: string, orgId: string) => `signup:${token}:${email}:${orgId}`;
+
+  sendOrgInvite: TOrganizationMails["sendOrgInvite"] = async (mail) => {
+    this.invites.push(mail);
+  };
+
+  sendOrgAssignment: TOrganizationMails["sendOrgAssignment"] = async (mail) => {
+    this.assignments.push(mail);
+  };
+}
+
 const arrange = ({ isCloud = false, isDevelopmentMode = false } = {}) => {
   const accessControl = buildAccessControl();
   const licenseService = new FakeLicenseService();
@@ -47,6 +64,7 @@ const arrange = ({ isCloud = false, isDevelopmentMode = false } = {}) => {
   });
   const usageMeteringService = new FakeUsageMeteringService();
   const projectsService = new FakeProjectsService();
+  const organizationMails = new FakeOrganizationMails();
   const service = new InstanceOrganizationService(
     organizations.organizationsService!,
     organizations.orgUserMembershipService!,
@@ -57,8 +75,8 @@ const arrange = ({ isCloud = false, isDevelopmentMode = false } = {}) => {
     accounts.oneTimeTokenService,
     licenseService,
     usageMeteringService,
-    accounts.mailer,
-    { isCloud, isDevelopmentMode, siteUrl: "https://app.example.com" }
+    organizationMails,
+    { isCloud, isDevelopmentMode }
   );
   const org = actorOrg({ name: "Acme" });
   organizations.organizationStore.add(org);
@@ -91,6 +109,7 @@ const arrange = ({ isCloud = false, isDevelopmentMode = false } = {}) => {
     licenseService,
     usageMeteringService,
     projectsService,
+    organizationMails,
     service,
     org,
     memberOf,
@@ -424,7 +443,7 @@ describe("InstanceOrganizationService.within.inviteAdmins", () => {
 describe("InstanceOrganizationService.finishCreate", () => {
   test("should count the seats and mail an assignment to an account and an invitation to a new address", async () => {
     // Setup
-    const { service, userStore, usageMeteringService, mailer, org } = arrange();
+    const { service, userStore, usageMeteringService, organizationMails, org } = arrange();
     const inviter = userStore.add({ username: "root@example.com", email: "root@example.com", firstName: "Root" });
     userStore.add({ username: "ada@example.com", email: "ada@example.com", isAccepted: true });
     const invite = AdminOrganizationInvite.create(["ada@example.com", "grace+1@example.com"]);
@@ -436,27 +455,34 @@ describe("InstanceOrganizationService.finishCreate", () => {
     // Assert
     expect(usageMeteringService.seatSyncs).toEqual([org.id]);
     expect(usageMeteringService.emitted).toEqual([[org.id, Meter.PamIdentities]]);
-    const byRecipient = new Map(mailer.sent.map((mail) => [mail.recipients[0], mail]));
-    expect(byRecipient.get("ada@example.com")).toMatchObject({
-      template: SmtpTemplates.OrgAssignment,
-      subjectLine: "You've been added to an Infisical organization",
-      substitutions: {
-        inviterFirstName: "Root",
-        inviterUsername: "root@example.com",
-        organizationName: "Acme",
-        callback_url: `https://app.example.com/login?org_id=${org.id}`
+    expect(organizationMails.assignments).toMatchObject([
+      {
+        recipient: "ada@example.com",
+        inviter: { firstName: "Root", email: "root@example.com" },
+        organization: { id: org.id, name: "Acme" }
       }
-    });
-    const invitation = byRecipient.get("grace+1@example.com");
-    expect(invitation).toMatchObject({
-      template: SmtpTemplates.OrgInvite,
-      subjectLine: "Infisical organization invitation",
-      substitutions: { inviterFirstName: "Root", organizationName: "Acme" }
-    });
-    const { callback_url: callbackUrl } = (invitation?.substitutions ?? {}) as { callback_url?: string };
-    expect(callbackUrl).toMatch("https://app.example.com/signupinvite?token=");
-    expect(callbackUrl).not.toMatch("token=&");
-    expect(callbackUrl).toMatch(`&to=grace%2B1%40example.com&organization_id=${org.id}`);
+    ]);
+    expect(organizationMails.invites).toMatchObject([
+      { recipient: "grace+1@example.com", inviter: { firstName: "Root" }, organizationName: "Acme" }
+    ]);
+    expect(organizationMails.invites[0].callbackUrl).toMatch(/^signup:[^:]+:grace\+1@example\.com:/);
+  });
+
+  test("should name no inviter when a machine identity created the org, and mail the rest when one mail fails", async () => {
+    // Setup
+    const { service, userStore, organizationMails, org } = arrange();
+    userStore.add({ username: "ada@example.com", email: "ada@example.com", isAccepted: true });
+    const invite = AdminOrganizationInvite.create(["ada@example.com", "grace@example.com"]);
+    const admins = await service.within(tx).inviteAdmins({ organizationId: org.id, invite });
+    organizationMails.sendOrgAssignment = async () => {
+      throw new Error("SMTP is down");
+    };
+
+    // Action
+    await service.finishCreate({ organization: { id: org.id, name: "Acme" }, admins });
+
+    // Assert
+    expect(organizationMails.invites).toMatchObject([{ recipient: "grace@example.com", inviter: null }]);
   });
 });
 

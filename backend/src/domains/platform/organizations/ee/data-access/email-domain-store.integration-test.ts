@@ -69,8 +69,8 @@ describe("EmailDomainStore on Postgres", () => {
 
     // Assert
     expect(byDomain.total).toBe(2);
-    expect(byDomain.emailDomains.map((d) => d.domain)).toEqual([`a-${tag}.example.com`]);
-    expect(byOrgName.emailDomains.map((d) => [d.orgId, d.orgName])).toEqual([[other.id, `named-${tag}`]]);
+    expect(byDomain.emailDomains.map((d) => d.emailDomain.domain)).toEqual([`a-${tag}.example.com`]);
+    expect(byOrgName.emailDomains.map((d) => [d.emailDomain.orgId, d.orgName])).toEqual([[other.id, `named-${tag}`]]);
   });
 
   test("should save a verification and count it, and read whether the org enforces SSO", async () => {

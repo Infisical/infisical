@@ -12,13 +12,22 @@ export class EmailAddress {
 
   static parse(raw: string): EmailAddress {
     const address = EmailAddress.normalize(raw);
-    const domain = address.slice(address.indexOf("@") + 1);
-    if (!domain) throw new RuleViolationError({ message: "Missing email domain" });
-    if (!isValidEmailDomain(domain)) throw new RuleViolationError({ message: "Invalid email domain" });
-    if (!address.slice(0, address.indexOf("@"))) {
-      throw new RuleViolationError({ message: "Missing user identifier in email" });
-    }
+    const problem = EmailAddress.findProblem(address);
+    if (problem) throw new RuleViolationError({ message: problem });
     return new EmailAddress(address);
+  }
+
+  // The addresses parse would refuse, as given, for a caller that names them all in one refusal.
+  static findMalformed(emails: readonly string[]): string[] {
+    return emails.filter((email) => EmailAddress.findProblem(EmailAddress.normalize(email)) !== null);
+  }
+
+  private static findProblem(address: string): string | null {
+    const domain = address.slice(address.indexOf("@") + 1);
+    if (!domain) return "Missing email domain";
+    if (!isValidEmailDomain(domain)) return "Invalid email domain";
+    if (!address.slice(0, address.indexOf("@"))) return "Missing user identifier in email";
+    return null;
   }
 
   get value(): string {

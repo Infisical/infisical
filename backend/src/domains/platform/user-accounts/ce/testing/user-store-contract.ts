@@ -381,6 +381,19 @@ export const describeUserAccountsStoreContract = (name: string, setup: () => Pro
       expect(users.map((user) => user.id)).toEqual([real]);
     });
 
+    test("should find which users are ghosts", async () => {
+      // Setup
+      const { userStore, newUser } = await setup();
+      const [real, ghost] = [await newUser(), await newUser({ isGhost: true })];
+
+      // Action
+      const ghostIds = await userStore.findGhostIds([real, ghost, randomUUID()]);
+
+      // Assert
+      expect(ghostIds).toEqual([ghost]);
+      expect(await userStore.findGhostIds([])).toEqual([]);
+    });
+
     test("should list users by more ids than Postgres takes as separate parameters", async () => {
       // Setup
       const { userStore, newUser } = await setup();

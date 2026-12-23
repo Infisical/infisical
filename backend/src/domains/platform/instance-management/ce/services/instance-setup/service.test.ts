@@ -221,23 +221,22 @@ describe("InstanceSetupService.within", () => {
 
   test("should finish a setup page setup with no machine identity and sign-up closed when self-hosted", async () => {
     // Setup
-    const { service, instanceConfigService, identityService, org } = arrange();
+    const { service, instanceConfigService, identityService } = arrange();
 
     // Action
-    const adminIdentity = await service.within(tx).complete({ plan: consolePlan(), organizationId: org.id });
+    await service.within(tx).complete();
 
     // Assert
-    expect(adminIdentity).toBeNull();
     expect(identityService.tokenAuths.size).toBe(0);
     expect(await instanceConfigService.getSettings()).toMatchObject({ initialized: true, allowSignUp: false });
   });
 
   test("should leave sign-up open on Infisical Cloud", async () => {
     // Setup
-    const { service, instanceConfigService, org } = arrange({ isCloud: true });
+    const { service, instanceConfigService } = arrange({ isCloud: true });
 
     // Action
-    await service.within(tx).complete({ plan: consolePlan(), organizationId: org.id });
+    await service.within(tx).complete();
 
     // Assert
     expect(await instanceConfigService.getSettings()).toMatchObject({ initialized: true, allowSignUp: true });
@@ -250,13 +249,13 @@ describe("InstanceSetupService.within", () => {
 
     // Action
     const admin = await service.within(tx).createFirstAdmin(prepared);
-    const adminIdentity = await service.within(tx).complete({ plan: prepared.plan, organizationId: org.id });
+    const adminIdentity = await service.within(tx).completeWithAdminIdentity({ organizationId: org.id });
 
     // Assert
     expect(userStore.hasKeyRow(admin.id)).toBe(true);
-    expect(adminIdentity?.identity.toJSON()).toMatchObject({ name: "Instance Admin Identity", orgId: org.id });
-    expect(typeof adminIdentity?.accessToken).toBe("string");
-    expect(identityService.tokenAuths.get(adminIdentity!.identity.id)).toMatchObject({
+    expect(adminIdentity.identity.toJSON()).toMatchObject({ name: "Instance Admin Identity", orgId: org.id });
+    expect(typeof adminIdentity.accessToken).toBe("string");
+    expect(identityService.tokenAuths.get(adminIdentity.identity.id)).toMatchObject({
       accessTokenTTL: 0,
       accessTokenMaxTTL: 0,
       accessTokenNumUsesLimit: 0,
@@ -268,43 +267,40 @@ describe("InstanceSetupService.within", () => {
     });
     const membership = await accessControl.membershipService.getMember(
       { scope: AccessScope.Organization, orgId: org.id },
-      Actor.identity(adminIdentity!.identity.id)
+      Actor.identity(adminIdentity.identity.id)
     );
     expect(membership?.roles.map(({ role }) => role)).toEqual([OrgMembershipRole.Admin]);
     await instanceConfigService.refreshSharedCopy();
-    expect(await instanceConfigService.isInstanceAdminIdentity(adminIdentity!.identity.id)).toBe(true);
+    expect(await instanceConfigService.isInstanceAdminIdentity(adminIdentity.identity.id)).toBe(true);
   });
 });
 
 describe("InstanceSetupService.finish", () => {
-  test("should count the seat, bind the license and sign the admin in after a setup page setup", async () => {
+  test("should count the seat and bind the license", async () => {
     // Setup
     const { service, usageMeteringService, bindInstanceLicense, org } = arrange();
-    const prepared = await service.prepare(consolePlan());
-    const admin = await service.within(tx).createFirstAdmin(prepared);
 
     // Action
-    const tokens = await service.finish({ plan: prepared.plan, adminUserId: admin.id, organizationId: org.id, client });
+    await service.finish({ organizationId: org.id });
 
     // Assert
-    expect(typeof tokens?.access).toBe("string");
-    expect(typeof tokens?.refresh).toBe("string");
     expect(usageMeteringService.seatSyncs).toEqual([org.id]);
     expect(usageMeteringService.emitted).toEqual([[org.id, Meter.PamIdentities]]);
     expect(bindInstanceLicense).toHaveBeenCalledTimes(1);
   });
+});
 
-  test("should not sign anyone in after a bootstrap", async () => {
+describe("InstanceSetupService.signAdminIn", () => {
+  test("should issue tokens for the first admin", async () => {
     // Setup
-    const { service, usageMeteringService, org } = arrange();
-    const prepared = await service.prepare(bootstrapPlan());
-    const admin = await service.within(tx).createFirstAdmin(prepared);
+    const { service } = arrange();
+    const admin = await service.within(tx).createFirstAdmin(await service.prepare(consolePlan()));
 
     // Action
-    const tokens = await service.finish({ plan: prepared.plan, adminUserId: admin.id, organizationId: org.id, client });
+    const tokens = await service.signAdminIn({ adminUserId: admin.id, client });
 
     // Assert
-    expect(tokens).toBeNull();
-    expect(usageMeteringService.seatSyncs).toEqual([org.id]);
+    expect(typeof tokens.access).toBe("string");
+    expect(typeof tokens.refresh).toBe("string");
   });
 });

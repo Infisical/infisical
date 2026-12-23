@@ -68,7 +68,7 @@ export class EmailDomainStore implements TEmailDomainStore {
             .orWhere(`${TableName.Organization}.name`, "ilike", pattern);
         });
       }
-      const [emailDomains, count] = await Promise.all([
+      const [rows, count] = await Promise.all([
         query
           .clone()
           .select(
@@ -77,13 +77,16 @@ export class EmailDomainStore implements TEmailDomainStore {
           )
           .orderBy(`${TableName.EmailDomains}.domain`, "asc")
           .limit(limit)
-          .offset(offset) as Promise<TEmailDomainPage["emailDomains"]>,
+          .offset(offset) as Promise<(TEmailDomains & { orgName: string | null })[]>,
         query
           .clone()
           .count({ count: `${TableName.EmailDomains}.id` })
           .first() as Promise<{ count?: string | number } | undefined>
       ]);
-      return { emailDomains, total: toCount(count?.count) };
+      return {
+        emailDomains: rows.map(({ orgName, ...row }) => ({ emailDomain: EmailDomain.restore(row), orgName })),
+        total: toCount(count?.count)
+      };
     } catch (error) {
       throw new DatabaseError({ error, name: "PageEmailDomainsWithOrgNames" });
     }

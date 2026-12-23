@@ -1,25 +1,17 @@
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { isDisposableEmail, sanitizeEmail, validateEmail } from "@app/lib/validator";
-
-const isMalformed = (email: string) => {
-  try {
-    validateEmail(email);
-    return false;
-  } catch {
-    return true;
-  }
-};
+import { EmailAddress } from "@app/domains/platform/user-accounts/ce/module";
+import { isDisposableEmail } from "@app/lib/validator";
 
 // The admins an instance admin invites to a new org. Each address is invited once, however it was typed.
 export class AdminOrganizationInvite {
   private constructor(readonly emails: readonly string[]) {}
 
   static create(emails: string[]): AdminOrganizationInvite {
-    const unique = [...new Set(emails.map((email) => sanitizeEmail(email)))];
+    const unique = [...new Set(emails.map((email) => EmailAddress.normalize(email)))];
     if (isDisposableEmail(unique)) {
       throw new RuleViolationError({ name: "InviteUser", message: "Disposable emails are not allowed" });
     }
-    const malformed = unique.filter(isMalformed);
+    const malformed = EmailAddress.findMalformed(unique);
     if (malformed.length > 0) {
       throw new RuleViolationError({
         name: "InviteUser",

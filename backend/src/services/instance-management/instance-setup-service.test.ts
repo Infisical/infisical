@@ -7,7 +7,7 @@ const client = { ip: "127.0.0.1", userAgent: "vitest" };
 const arrange = () => {
   const steps: string[] = [];
   const tx = { executionPromise: Promise.resolve() };
-  const admin = { id: "admin-1", toJSON: () => ({ id: "admin-1", username: "ada@example.com" }) };
+  const admin = { id: "admin-1", username: "ada@example.com" };
   const setup = {
     createFirstAdmin: vi.fn(async () => {
       steps.push("admin");
@@ -15,7 +15,10 @@ const arrange = () => {
     }),
     complete: vi.fn(async () => {
       steps.push("complete");
-      return null;
+    }),
+    completeWithAdminIdentity: vi.fn(async () => {
+      steps.push("complete with identity");
+      return { identity: { id: "identity-1" }, accessToken: "token" };
     })
   };
   const instanceSetupService = {
@@ -26,6 +29,9 @@ const arrange = () => {
     within: vi.fn(() => setup),
     finish: vi.fn(async () => {
       steps.push("finish");
+    }),
+    signAdminIn: vi.fn(async () => {
+      steps.push("sign in");
       return { access: "a", refresh: "r", tokenVersionId: "v" };
     })
   };
@@ -54,32 +60,32 @@ const plan = InstanceSetupPlan.forConsole({
   organizationName: "Analytical"
 });
 
-test("setup creates the admin, the organization and the completion in one transaction, then finishes after it", async () => {
-  const { service, steps, tx, setup, instanceSetupService, orgService } = arrange();
+test("setup from the console runs in one transaction, then finishes and signs the admin in after it", async () => {
+  const { service, steps, tx, instanceSetupService, orgService } = arrange();
 
-  const result = await service.setUp({ plan, client });
+  const result = await service.setUpFromConsole({ plan, client });
 
-  expect(steps).toEqual(["prepare", "begin", "admin", "org", "complete", "commit", "finish"]);
+  expect(steps).toEqual(["prepare", "begin", "admin", "org", "complete", "commit", "finish", "sign in"]);
   expect(orgService.createOrganization).toHaveBeenCalledWith({ userId: "admin-1", orgName: "Analytical" }, tx);
-  expect(setup.complete).toHaveBeenCalledWith({ plan, organizationId: "org-1" });
-  expect(instanceSetupService.finish).toHaveBeenCalledWith({
-    plan,
-    adminUserId: "admin-1",
-    organizationId: "org-1",
-    client
-  });
-  expect(result).toMatchObject({
-    user: { id: "admin-1" },
-    organization: { id: "org-1" },
-    adminIdentity: null,
-    tokens: { access: "a" }
-  });
+  expect(instanceSetupService.finish).toHaveBeenCalledWith({ organizationId: "org-1" });
+  expect(instanceSetupService.signAdminIn).toHaveBeenCalledWith({ adminUserId: "admin-1", client });
+  expect(result).toMatchObject({ user: { id: "admin-1" }, organization: { id: "org-1" }, tokens: { access: "a" } });
+});
+
+test("bootstrap creates the admin identity in the same transaction and signs nobody in", async () => {
+  const { service, steps, setup } = arrange();
+
+  const result = await service.bootstrap({ plan });
+
+  expect(steps).toEqual(["prepare", "begin", "admin", "org", "complete with identity", "commit", "finish"]);
+  expect(setup.completeWithAdminIdentity).toHaveBeenCalledWith({ organizationId: "org-1" });
+  expect(result).toMatchObject({ user: { id: "admin-1" }, adminIdentity: { accessToken: "token" } });
 });
 
 test("setup opens no transaction when it is refused", async () => {
   const { service, instanceSetupService, orgDAL } = arrange();
   instanceSetupService.prepare.mockRejectedValue(new Error("Instance has already been set up"));
 
-  await expect(service.setUp({ plan, client })).rejects.toThrow("Instance has already been set up");
+  await expect(service.setUpFromConsole({ plan, client })).rejects.toThrow("Instance has already been set up");
   expect(orgDAL.transaction).not.toHaveBeenCalled();
 });

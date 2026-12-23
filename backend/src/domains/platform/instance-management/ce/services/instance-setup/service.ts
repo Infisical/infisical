@@ -28,22 +28,18 @@ export type TInstanceSetupService = {
   // Runs the checks and hashes the password before anything is written.
   prepare(plan: InstanceSetupPlan): Promise<TPreparedSetup>;
   within(tx: TTransaction): TInstanceSetupTransaction;
-  // Syncs the seat, refreshes the other pods, binds the license, and signs the admin in if the plan says so (null
-  // otherwise).
-  finish(input: {
-    plan: InstanceSetupPlan;
-    adminUserId: string;
-    organizationId: string;
-    client: { ip: string; userAgent: string };
-  }): Promise<TUserTokens | null>;
+  // Syncs the seat, refreshes the other pods and binds the license.
+  finish(input: { organizationId: string }): Promise<void>;
+  signAdminIn(input: { adminUserId: string; client: { ip: string; userAgent: string } }): Promise<TUserTokens>;
 };
 
 export type TInstanceSetupTransaction = {
   // Claims setup first, so a concurrent one waits and then gets refused.
   createFirstAdmin(prepared: TPreparedSetup): Promise<User>;
-  // Creates the admin identity if the plan asks for one and marks the instance set up. Returns the identity and its
-  // token, or null.
-  complete(input: { plan: InstanceSetupPlan; organizationId: string }): Promise<TInstanceAdminIdentity | null>;
+  // Marks the instance set up.
+  complete(): Promise<void>;
+  // Same, and creates the admin machine identity with a token that never expires.
+  completeWithAdminIdentity(input: { organizationId: string }): Promise<TInstanceAdminIdentity>;
 };
 
 export class InstanceSetupService implements TInstanceSetupService {
@@ -77,6 +73,8 @@ export class InstanceSetupService implements TInstanceSetupService {
 
   within(tx: TTransaction): TInstanceSetupTransaction {
     const instanceConfig = this.instanceConfigService.within(tx);
+    // Self-hosted closes signup after setup. The admin can reopen it.
+    const closeSignUp = !this.isCloud;
     return {
       createFirstAdmin: async ({ plan, hashedPassword }) => {
         await instanceConfig.claimSetup();
@@ -88,36 +86,30 @@ export class InstanceSetupService implements TInstanceSetupService {
           withKeyPlaceholder: plan.needsKeyPlaceholder
         });
       },
-      complete: async ({ plan, organizationId }) => {
-        const adminIdentity = plan.createsAdminIdentity ? await this.createAdminIdentity(tx, organizationId) : null;
-        await instanceConfig.completeSetup({
-          // Self-hosted closes signup after setup. The admin can reopen it.
-          closeSignUp: !this.isCloud,
-          adminIdentityId: adminIdentity?.identity.id
-        });
+      complete: () => instanceConfig.completeSetup({ closeSignUp }),
+      completeWithAdminIdentity: async ({ organizationId }) => {
+        const adminIdentity = await this.createAdminIdentity(tx, organizationId);
+        await instanceConfig.completeSetup({ closeSignUp, adminIdentityId: adminIdentity.identity.id });
         return adminIdentity;
       }
     };
   }
 
-  async finish({
-    plan,
-    adminUserId,
-    organizationId,
-    client
-  }: {
-    plan: InstanceSetupPlan;
-    adminUserId: string;
-    organizationId: string;
-    client: { ip: string; userAgent: string };
-  }): Promise<TUserTokens | null> {
+  async finish({ organizationId }: { organizationId: string }): Promise<void> {
     await this.usageMeteringService.syncSeats(organizationId);
     this.usageMeteringService.emit(organizationId, Meter.PamIdentities);
     await this.instanceConfigService.refreshSharedCopy();
     // Not awaited: a slow License Server must not hold up setup.
     void this.licenseService.bindInstanceLicense();
+  }
 
-    if (!plan.signsAdminIn) return null;
+  signAdminIn({
+    adminUserId,
+    client
+  }: {
+    adminUserId: string;
+    client: { ip: string; userAgent: string };
+  }): Promise<TUserTokens> {
     return this.sessionIssuanceService.issueUserTokens({
       userId: adminUserId,
       authMethod: AuthMethod.EMAIL,

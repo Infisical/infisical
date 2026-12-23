@@ -3,11 +3,20 @@ import { z } from "zod";
 import { OrganizationsSchema, OrgMembershipsSchema, OrgMembershipStatus } from "@app/db/schemas";
 import { PostHogEventTypes } from "@app/domains/lib/telemetry";
 import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
+import { TPrincipal } from "@app/lib/auth/principal";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { GenericResourceNameSchema } from "@app/server/lib/schemas";
 import { verifyInstanceAdmin } from "@app/server/plugins/auth/superAdmin";
 
 import { TInstanceOrganizationRouterDeps } from "./types";
+
+// A machine identity can be an instance admin too, and has no user id.
+const findUserId = ({ type, id }: TPrincipal) => (type === ActorType.USER ? id : undefined);
+
+const toMembershipResponse = <T extends { status?: string | null }>(membership: T) => ({
+  ...membership,
+  status: membership.status || OrgMembershipStatus.Accepted
+});
 
 // Mounted at /api/v1/admin. Create, delete and remove member still run legacy flows, through organizationFlows.
 export const registerInstanceOrganizationRouter = async (
@@ -36,7 +45,7 @@ export const registerInstanceOrganizationRouter = async (
     handler: async (req) => {
       const organization = await organizationFlows.createOrganization({
         ...req.body,
-        inviterUserId: req.actor.principal.id
+        inviterUserId: findUserId(req.actor.principal)
       });
 
       telemetry.record(req, {
@@ -95,15 +104,10 @@ export const registerInstanceOrganizationRouter = async (
       const organizationMembership = await organizationFlows.removeMember({
         organizationId: req.params.organizationId,
         membershipId: req.params.membershipId,
-        removedByUserId: req.actor.principal.type === ActorType.USER ? req.actor.principal.id : undefined
+        removedByUserId: findUserId(req.actor.principal)
       });
 
-      return {
-        organizationMembership: {
-          ...organizationMembership,
-          status: organizationMembership.status || OrgMembershipStatus.Accepted
-        }
-      };
+      return { organizationMembership: toMembershipResponse(organizationMembership) };
     }
   });
 
@@ -143,7 +147,7 @@ export const registerInstanceOrganizationRouter = async (
         search: req.query.searchTerm || undefined,
         offset: req.query.offset,
         limit: req.query.limit,
-        viewerUserId: req.actor.principal.type === ActorType.USER ? req.actor.principal.id : undefined
+        viewerUserId: findUserId(req.actor.principal)
       });
       return { organizations, total: totalCount };
     }
@@ -209,12 +213,7 @@ export const registerInstanceOrganizationRouter = async (
         userId: req.actor.principal.id,
         orgId: req.params.organizationId
       });
-      return {
-        organizationMembership: {
-          ...organizationMembership,
-          status: organizationMembership.status || OrgMembershipStatus.Accepted
-        }
-      };
+      return { organizationMembership: toMembershipResponse(organizationMembership) };
     }
   });
 
@@ -241,15 +240,10 @@ export const registerInstanceOrganizationRouter = async (
       const organizationMembership = await invitationResends.resendInvitationAsServerAdmin({
         orgId: req.params.organizationId,
         membershipId: req.params.membershipId,
-        adminUserId: req.actor.principal.id
+        adminUserId: findUserId(req.actor.principal)
       });
 
-      return {
-        organizationMembership: {
-          ...organizationMembership,
-          status: organizationMembership.status || OrgMembershipStatus.Accepted
-        }
-      };
+      return { organizationMembership: toMembershipResponse(organizationMembership) };
     }
   });
 };

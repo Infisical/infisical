@@ -41,7 +41,7 @@ export const instanceOrganizationServiceFactory = ({
   }: {
     name: string;
     inviteAdminEmails: string[];
-    inviterUserId: string;
+    inviterUserId?: string;
   }) => {
     const invite = await instanceOrganizationService.authorizeCreate({ inviteAdminEmails });
 

@@ -4,7 +4,7 @@ import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/m
 
 // Callers check the actor is an instance admin.
 export type TInstanceEncryptionService = {
-  // Needs HSM on the instance's plan. Refuses a strategy that isn't configured or is already in use.
+  // Needs HSM on the instance's plan. KMS Core refuses a strategy that isn't configured or is already in use.
   changeStrategy(strategy: RootKeyEncryptionStrategy): Promise<void>;
 };
 
@@ -19,13 +19,6 @@ export class InstanceEncryptionService implements TInstanceEncryptionService {
       throw new RuleViolationError({
         message: "Failed to update encryption strategy due to plan restriction. Upgrade to Infisical's Enterprise plan."
       });
-    }
-
-    const { strategies } = await this.kmsRootKeyService.listEncryptionStrategies();
-    const configured = strategies.find((option) => option.strategy === strategy);
-    if (!configured) throw new RuleViolationError({ message: "Invalid encryption strategy" });
-    if (configured.enabled) {
-      throw new RuleViolationError({ message: "The selected encryption strategy is already enabled" });
     }
 
     await this.kmsRootKeyService.updateEncryptionStrategy(strategy);

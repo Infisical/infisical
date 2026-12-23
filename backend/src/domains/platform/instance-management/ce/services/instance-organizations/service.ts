@@ -1,7 +1,6 @@
 import { AccessScope, OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
-import { SmtpTemplates, TDomainMailer } from "@app/domains/lib/mail";
 import { TTransaction } from "@app/domains/lib/transactions";
 import { Actor, TMembershipRecord, TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { Meter, PlanLimit, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
@@ -21,8 +20,9 @@ import {
 import { ActorType } from "@app/lib/auth/actor-types";
 
 import { AdminOrganizationInvite } from "../../models/admin-organization-invite";
+import { TOrganizationMails } from "../dependencies";
 
-export type TInstanceOrganizationConfig = { isCloud: boolean; isDevelopmentMode: boolean; siteUrl?: string };
+export type TInstanceOrganizationConfig = { isCloud: boolean; isDevelopmentMode: boolean };
 
 const adminRole = [{ role: OrgMembershipRole.Admin, isTemporary: false }];
 
@@ -48,11 +48,11 @@ export type TInstanceOrganizationService = {
   // Refuses on Infisical Cloud and when the instance has no seat left.
   authorizeCreate(input: { inviteAdminEmails: string[] }): Promise<AdminOrganizationInvite>;
   within(tx: TTransaction): TInstanceOrganizationTransaction;
-  // Syncs seats and mails each admin. A failed mail doesn't fail the create.
+  // Syncs seats and mails each admin, naming the inviter if a user created the org. A failed mail doesn't fail the create.
   finishCreate(input: {
     organization: { id: string; name: string };
     admins: User[];
-    inviterUserId: string;
+    inviterUserId?: string;
   }): Promise<void>;
   // Makes the caller an admin of any org on the instance. Returns the new membership.
   joinOrganization(input: { userId: string; orgId: string }): Promise<TJoinedOrganization>;
@@ -96,7 +96,7 @@ export class InstanceOrganizationService implements TInstanceOrganizationService
     private readonly oneTimeTokenService: TOneTimeTokenService,
     private readonly licenseService: TLicenseService,
     private readonly usageMeteringService: TUsageMeteringService,
-    private readonly mailer: TDomainMailer,
+    private readonly organizationMails: TOrganizationMails,
     private readonly config: TInstanceOrganizationConfig
   ) {}
 
@@ -123,9 +123,10 @@ export class InstanceOrganizationService implements TInstanceOrganizationService
       this.projectsService.countOrgProjects(orgIds),
       viewerUserId ? this.membershipService.listUserOrgMemberships(viewerUserId) : []
     ]);
-    // listUsersByIds leaves ghosts out, so an admin it doesn't return is one.
-    const realAdminIds = new Set(
-      (await this.userService.listUsersByIds([...new Set(admins.map((admin) => admin.userId))])).map((user) => user.id)
+    const adminIdsByOrg = new Map<string, Set<string>>(orgIds.map((orgId) => [orgId, new Set()]));
+    admins.forEach((admin) => adminIdsByOrg.get(admin.orgId)?.add(admin.userId));
+    const ghostIds = new Set(
+      await this.userService.findGhostUserIds([...new Set(admins.map((admin) => admin.userId))])
     );
     const memberCountByOrg = new Map(memberCounts.map((row) => [row.orgId, row.count]));
     const projectCountByOrg = new Map(projectCounts.map((row) => [row.orgId, row.count]));
@@ -134,8 +135,8 @@ export class InstanceOrganizationService implements TInstanceOrganizationService
     return {
       totalCount,
       organizations: organizations.map((org) => {
-        const adminIds = new Set(admins.filter((admin) => admin.orgId === org.id).map((admin) => admin.userId));
-        const ghostCount = [...adminIds].filter((userId) => !realAdminIds.has(userId)).length;
+        const adminIds = [...(adminIdsByOrg.get(org.id) ?? [])];
+        const ghostCount = adminIds.filter((userId) => ghostIds.has(userId)).length;
         return {
           id: org.id,
           name: org.name,
@@ -143,7 +144,7 @@ export class InstanceOrganizationService implements TInstanceOrganizationService
           // A ghost user is always an accepted admin of its org, so the admins hold every ghost to leave out.
           memberCount: Math.max((memberCountByOrg.get(org.id) ?? 0) - ghostCount, 0),
           projectCount: projectCountByOrg.get(org.id) ?? 0,
-          hasAcceptedAdmin: adminIds.size > ghostCount,
+          hasAcceptedAdmin: adminIds.length > ghostCount,
           isMember: viewerOrgIds.has(org.id)
         };
       })
@@ -196,8 +197,8 @@ export class InstanceOrganizationService implements TInstanceOrganizationService
     removedByUserId?: string;
   }): Promise<{ role: string }> {
     const found = await this.membershipService.getMemberById(membershipId);
-    const membership =
-      found?.scope === AccessScope.Organization && found.orgId === organizationId.toLowerCase() ? found : null;
+    const orgScope = { scope: AccessScope.Organization as const, orgId: organizationId.toLowerCase() };
+    const membership = found?.isInScope(orgScope) ? found : null;
     // A user and a machine identity get different not-found messages for a missing membership. Both are API contract.
     if (removedByUserId) {
       if (!membership) {
@@ -258,31 +259,19 @@ export class InstanceOrganizationService implements TInstanceOrganizationService
   }: {
     organization: { id: string; name: string };
     admins: User[];
-    inviterUserId: string;
+    inviterUserId?: string;
   }): Promise<void> {
     await this.usageMeteringService.syncSeats(organization.id);
     this.usageMeteringService.emit(organization.id, Meter.PamIdentities);
 
-    const inviter = await this.userService.findUser(inviterUserId);
-    const inviterDetails = { inviterFirstName: inviter?.firstName, inviterUsername: inviter?.email };
+    const inviter = inviterUserId ? await this.userService.findUser(inviterUserId) : null;
     await Promise.allSettled(
       admins.map(async (admin) => {
-        const { email } = admin;
-        if (!email) return;
+        const { email: recipient } = admin;
+        if (!recipient) return;
 
         if (admin.isAccepted) {
-          await this.mailer.sendMail({
-            template: SmtpTemplates.OrgAssignment,
-            subjectLine: "You've been added to an Infisical organization",
-            recipients: [email],
-            substitutions: {
-              ...inviterDetails,
-              organizationName: organization.name,
-              email,
-              organizationId: organization.id,
-              callback_url: `${this.config.siteUrl}/login?org_id=${organization.id}`
-            }
-          });
+          await this.organizationMails.sendOrgAssignment({ recipient, inviter, organization });
           return;
         }
 
@@ -291,17 +280,11 @@ export class InstanceOrganizationService implements TInstanceOrganizationService
           userId: admin.id,
           orgId: organization.id
         });
-        await this.mailer.sendMail({
-          template: SmtpTemplates.OrgInvite,
-          subjectLine: "Infisical organization invitation",
-          recipients: [email],
-          substitutions: {
-            ...inviterDetails,
-            organizationName: organization.name,
-            callback_url: `${this.config.siteUrl}/signupinvite?token=${token}&to=${encodeURIComponent(
-              email
-            )}&organization_id=${organization.id}`
-          }
+        await this.organizationMails.sendOrgInvite({
+          recipient,
+          inviter,
+          organizationName: organization.name,
+          callbackUrl: this.organizationMails.signupInviteUrl(token, recipient, organization.id)
         });
       })
     );

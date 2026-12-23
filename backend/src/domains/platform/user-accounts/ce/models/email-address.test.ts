@@ -35,6 +35,16 @@ describe("EmailAddress.parse", () => {
   });
 });
 
+describe("EmailAddress.findMalformed", () => {
+  test("should return the addresses parse refuses, as given", () => {
+    // Action
+    const malformed = EmailAddress.findMalformed([" Ada@Example.com", "Not-An-Email", "ada@", "@example.com"]);
+
+    // Assert
+    expect(malformed).toEqual(["Not-An-Email", "ada@", "@example.com"]);
+  });
+});
+
 describe("EmailAddress.assertNotDisposable", () => {
   test("should refuse a disposable provider, naming the step", () => {
     // Setup

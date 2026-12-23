@@ -28,6 +28,12 @@ export type TInvitationMailService = {
     organizationName: string | undefined;
     callbackUrl: string;
   }): Promise<void>;
+  // Tells someone who already has an account that they were added as an admin.
+  sendOrgAssignment(input: {
+    recipient: string;
+    inviter: TInviter;
+    organization: { id: string; name: string };
+  }): Promise<void>;
   sendSubOrgInvite(subOrg: Organization, recipients: string[]): Promise<void>;
   sendReminder(input: { recipient: string; organizationName: string; callbackUrl: string }): Promise<void>;
 };
@@ -83,6 +89,28 @@ export class InvitationMailService implements TInvitationMailService {
         inviterUsername: inviter?.email,
         organizationName,
         callback_url: callbackUrl
+      }
+    });
+  }
+
+  async sendOrgAssignment({
+    recipient,
+    inviter,
+    organization
+  }: {
+    recipient: string;
+    inviter: TInviter;
+    organization: { id: string; name: string };
+  }): Promise<void> {
+    await this.mailer.sendMail({
+      template: SmtpTemplates.OrgAssignment,
+      subjectLine: "You've been added to an Infisical organization",
+      recipients: [recipient],
+      substitutions: {
+        inviterFirstName: inviter?.firstName,
+        inviterUsername: inviter?.email,
+        organizationName: organization.name,
+        callback_url: `${this.siteUrl}/login?org_id=${organization.id}`
       }
     });
   }

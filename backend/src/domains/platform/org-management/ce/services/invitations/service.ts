@@ -20,7 +20,7 @@ import {
 } from "@app/domains/platform/user-accounts/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { unique } from "@app/lib/fn";
-import { isDisposableEmail, validateEmail } from "@app/lib/validator";
+import { isDisposableEmail } from "@app/lib/validator";
 
 import { InviteQuota } from "../../models/invite-quota";
 import { TEmailDomainOwnership, TOidcEmailPolicy, TOrgSsoSettings } from "../dependencies";
@@ -189,14 +189,7 @@ export class InvitationService implements TInvitationService {
       unmatched.filter((username) => !aliasResolved.includes(username)).map((username) => username.toLowerCase()),
       (email) => email
     );
-    const invalidEmails = newUserEmails.filter((email) => {
-      try {
-        validateEmail(email);
-        return false;
-      } catch {
-        return true;
-      }
-    });
+    const invalidEmails = EmailAddress.findMalformed(newUserEmails);
     if (invalidEmails.length) {
       throw new RuleViolationError({ message: `Invalid emails: ${invalidEmails.join(", ")}` });
     }

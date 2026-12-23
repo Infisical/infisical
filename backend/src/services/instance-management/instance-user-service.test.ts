@@ -7,9 +7,7 @@ vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), erro
 
 const arrange = () => {
   const tx = { executionPromise: Promise.resolve() };
-  const deleteUsers = vi.fn(async (userIds: string[]) =>
-    userIds.map((id) => ({ toJSON: () => ({ id, username: `${id}@example.com` }) }))
-  );
+  const deleteUsers = vi.fn(async (userIds: string[]) => userIds.map((id) => ({ id, username: `${id}@example.com` })));
   const accountDeletionService = {
     authorizeAdminDeletion: vi.fn().mockResolvedValue(undefined),
     within: vi.fn(() => ({ deleteUsers }))

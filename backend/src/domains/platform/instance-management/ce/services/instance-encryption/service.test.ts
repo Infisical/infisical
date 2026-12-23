@@ -6,32 +6,22 @@ import { testFeatures } from "@app/domains/platform/license/ce/testing/test-feat
 
 import { InstanceEncryptionService } from "./service";
 
-const arrange = ({ hsm = true }: { hsm?: boolean } = {}) => {
+const arrange = ({ hsm }: { hsm: boolean }) => {
   const licenseService = new FakeLicenseService();
   licenseService.instance.features = { ...testFeatures(), hsm };
   const changed: RootKeyEncryptionStrategy[] = [];
-  // Software in use, HSM configured, as on an instance that has just been given an HSM.
   const kmsRootKeyService: TKmsRootKeyService = Object.assign(new FakeKmsCore().kmsRootKeyService, {
-    listEncryptionStrategies: async () => ({
-      strategies: [{ strategy: RootKeyEncryptionStrategy.Software, enabled: true }]
-    }),
     updateEncryptionStrategy: async (strategy: RootKeyEncryptionStrategy) => {
       changed.push(strategy);
     }
   });
-  return { service: new InstanceEncryptionService(kmsRootKeyService, licenseService), kmsRootKeyService, changed };
+  return { service: new InstanceEncryptionService(kmsRootKeyService, licenseService), changed };
 };
 
 describe("InstanceEncryptionService.changeStrategy", () => {
-  test("should switch to a configured strategy that is not in use", async () => {
+  test("should switch the strategy when the plan has HSM", async () => {
     // Setup
-    const { service, kmsRootKeyService, changed } = arrange();
-    kmsRootKeyService.listEncryptionStrategies = async () => ({
-      strategies: [
-        { strategy: RootKeyEncryptionStrategy.Software, enabled: true },
-        { strategy: RootKeyEncryptionStrategy.HSM, enabled: false }
-      ]
-    });
+    const { service, changed } = arrange({ hsm: true });
 
     // Action
     await service.changeStrategy(RootKeyEncryptionStrategy.HSM);
@@ -40,29 +30,19 @@ describe("InstanceEncryptionService.changeStrategy", () => {
     expect(changed).toEqual([RootKeyEncryptionStrategy.HSM]);
   });
 
-  test.each([
-    [
-      "the plan has no HSM",
-      { hsm: false },
-      RootKeyEncryptionStrategy.Software,
-      "Failed to update encryption strategy due to plan restriction. Upgrade to Infisical's Enterprise plan."
-    ],
-    ["the strategy is not configured", {}, RootKeyEncryptionStrategy.HSM, "Invalid encryption strategy"],
-    [
-      "the strategy is already in use",
-      {},
-      RootKeyEncryptionStrategy.Software,
-      "The selected encryption strategy is already enabled"
-    ]
-  ])("should refuse and change nothing when %s", async (_label, options, strategy, message) => {
+  test("should refuse any switch, even to software, when the plan has no HSM", async () => {
     // Setup
-    const { service, changed } = arrange(options);
+    const { service, changed } = arrange({ hsm: false });
 
     // Action
-    const result = service.changeStrategy(strategy);
+    const result = service.changeStrategy(RootKeyEncryptionStrategy.Software);
 
     // Assert
-    await expect(result).rejects.toThrow(new RuleViolationError({ message }));
+    await expect(result).rejects.toThrow(
+      new RuleViolationError({
+        message: "Failed to update encryption strategy due to plan restriction. Upgrade to Infisical's Enterprise plan."
+      })
+    );
     expect(changed).toEqual([]);
   });
 });

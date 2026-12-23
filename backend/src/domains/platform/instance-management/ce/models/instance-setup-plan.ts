@@ -1,4 +1,5 @@
 import { RuleViolationError } from "@app/domains/lib/errors";
+import { EmailAddress } from "@app/domains/platform/user-accounts/ce/module";
 
 // The web app and the CLI match on these names.
 export enum InstanceSetupErrorName {
@@ -8,12 +9,39 @@ export enum InstanceSetupErrorName {
 
 const DEFAULT_ORGANIZATION_NAME = "Admin Org";
 
-type TEntry = "console" | "bootstrap";
+type TSetupEntry = {
+  signupMethod: "admin_init" | "admin_bootstrap";
+  checksBreachedPassword: boolean;
+  // Legacy quirk: bootstrap matches existing accounts by email, the setup page by username.
+  duplicateMatch: "username" | "email";
+  needsKeyPlaceholder: boolean;
+  alreadySetUpMessage: string;
+  duplicateAccountName: string;
+};
 
-// The setup page and `infisical bootstrap` run the same flow. This says what differs.
+const CONSOLE: TSetupEntry = {
+  signupMethod: "admin_init",
+  // Only a person picking a password on the setup page gets the breach check.
+  checksBreachedPassword: true,
+  duplicateMatch: "username",
+  needsKeyPlaceholder: false,
+  alreadySetUpMessage: "Admin account has already been set up",
+  duplicateAccountName: "Admin sign up"
+};
+
+const BOOTSTRAP: TSetupEntry = {
+  signupMethod: "admin_bootstrap",
+  checksBreachedPassword: false,
+  duplicateMatch: "email",
+  needsKeyPlaceholder: true,
+  alreadySetUpMessage: "Instance has already been set up",
+  duplicateAccountName: "Instance initialization"
+};
+
+// The first admin and org of an instance. The setup page and `infisical bootstrap` differ only by their entry above.
 export class InstanceSetupPlan {
   private constructor(
-    private readonly entry: TEntry,
+    private readonly entry: TSetupEntry,
     readonly email: string,
     readonly password: string,
     readonly firstName: string,
@@ -42,8 +70,8 @@ export class InstanceSetupPlan {
     setupToken?: string;
   }): InstanceSetupPlan {
     return new InstanceSetupPlan(
-      "console",
-      InstanceSetupPlan.normalizeEmail(email),
+      CONSOLE,
+      EmailAddress.normalize(email),
       password,
       firstName,
       lastName,
@@ -65,8 +93,8 @@ export class InstanceSetupPlan {
     setupToken?: string;
   }): InstanceSetupPlan {
     return new InstanceSetupPlan(
-      "bootstrap",
-      InstanceSetupPlan.normalizeEmail(email),
+      BOOTSTRAP,
+      EmailAddress.normalize(email),
       password,
       "Admin",
       "User",
@@ -75,47 +103,30 @@ export class InstanceSetupPlan {
     );
   }
 
-  private static normalizeEmail(email: string): string {
-    return email.trim().toLowerCase();
+  get signupMethod(): "admin_init" | "admin_bootstrap" {
+    return this.entry.signupMethod;
   }
 
-  get createsAdminIdentity(): boolean {
-    return this.entry === "bootstrap";
-  }
-
-  get signsAdminIn(): boolean {
-    return this.entry === "console";
-  }
-
-  // Only a person picking a password on the setup page gets the breach check.
   get checksBreachedPassword(): boolean {
-    return this.entry === "console";
+    return this.entry.checksBreachedPassword;
   }
 
-  // Legacy quirk: bootstrap matches existing accounts by email, the setup page by username.
   get duplicateMatch(): "username" | "email" {
-    return this.entry === "console" ? "username" : "email";
+    return this.entry.duplicateMatch;
   }
 
   get needsKeyPlaceholder(): boolean {
-    return this.entry === "bootstrap";
-  }
-
-  get signupMethod(): "admin_init" | "admin_bootstrap" {
-    return this.entry === "console" ? "admin_init" : "admin_bootstrap";
+    return this.entry.needsKeyPlaceholder;
   }
 
   alreadySetUp(): RuleViolationError {
     return new RuleViolationError({
       name: InstanceSetupErrorName.AlreadySetUp,
-      message: this.entry === "console" ? "Admin account has already been set up" : "Instance has already been set up"
+      message: this.entry.alreadySetUpMessage
     });
   }
 
   duplicateAccount(): RuleViolationError {
-    return new RuleViolationError({
-      name: this.entry === "console" ? "Admin sign up" : "Instance initialization",
-      message: "User already exists"
-    });
+    return new RuleViolationError({ name: this.entry.duplicateAccountName, message: "User already exists" });
   }
 }

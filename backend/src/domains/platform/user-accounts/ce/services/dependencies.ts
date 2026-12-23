@@ -96,6 +96,8 @@ export type TUserStore = {
   saveEmail(user: User): Promise<User>;
   // Ghost users are left out.
   listByIds(userIds: string[], options?: TReadOptions): Promise<User[]>;
+  // Which of these users are ghosts.
+  findGhostIds(userIds: string[], options?: TReadOptions): Promise<string[]>;
   // Exact (case-sensitive) usernames, ghosts included.
   listByUsernames(usernames: string[], options?: TReadOptions): Promise<User[]>;
   // The name, the password hash and isAccepted, written when an email signup completes.

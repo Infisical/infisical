@@ -36,10 +36,15 @@ export class InMemoryEmailDomainStore implements TEmailDomainStore {
 
   async pageWithOrgNames({ offset, limit, searchTerm }: TEmailDomainPageQuery) {
     const term = searchTerm?.toLowerCase();
-    const matches = [...this.rows.values()]
-      .map((row) => ({ ...structuredClone(row), orgName: this.orgNames.get(row.orgId) ?? null }))
-      .filter((row) => !term || row.domain.toLowerCase().includes(term) || row.orgName?.toLowerCase().includes(term))
-      .sort((a, b) => (a.domain < b.domain ? -1 : Number(a.domain > b.domain)));
+    const matches = this.all()
+      .map((emailDomain) => ({ emailDomain, orgName: this.orgNames.get(emailDomain.orgId) ?? null }))
+      .filter(
+        ({ emailDomain, orgName }) =>
+          !term || emailDomain.domain.toLowerCase().includes(term) || orgName?.toLowerCase().includes(term)
+      )
+      .sort((a, b) =>
+        a.emailDomain.domain < b.emailDomain.domain ? -1 : Number(a.emailDomain.domain > b.emailDomain.domain)
+      );
     return { emailDomains: matches.slice(offset, offset + limit), total: matches.length };
   }
 

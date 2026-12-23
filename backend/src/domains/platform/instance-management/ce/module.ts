@@ -1,6 +1,5 @@
 import type { TDomainCronTrigger, TDomainQueue } from "@app/domains/lib/jobs";
 import { TDomainKeyStore } from "@app/domains/lib/key-store";
-import { TDomainMailer } from "@app/domains/lib/mail";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsRootKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -23,6 +22,7 @@ import { TSecretsCacheService } from "@app/domains/secrets-manager/secrets/ce/mo
 import { CacheInvalidationCache } from "./data-access/cache-invalidation-cache";
 import { SetupToken } from "./models/setup-token";
 import { CacheInvalidationService, TCacheInvalidationService } from "./services/cache-invalidation/service";
+import { TOrganizationMails } from "./services/dependencies";
 import { CacheInvalidationQueue } from "./services/helpers/cache-invalidation-queue";
 import { InstanceEncryptionService, TInstanceEncryptionService } from "./services/instance-encryption/service";
 import { InstanceIdentityService, TInstanceIdentityService } from "./services/instance-identities/service";
@@ -46,12 +46,12 @@ export { registerInstanceOrganizationRouter } from "./router/organization-router
 export { registerInstanceSettingsRouter } from "./router/settings-router";
 export { registerInstanceSetupRouter } from "./router/setup-router";
 export { registerInstanceUserRouter } from "./router/user-router";
-export type { TInstanceSetupTelemetry } from "./services/dependencies";
+export type { TInstanceSetupTelemetry } from "./router/types";
 export type { TInstanceOrganizationService } from "./services/instance-organizations/service";
-export type { TInstanceSetupService } from "./services/instance-setup/service";
+export type { TInstanceSetupService, TInstanceSetupTransaction } from "./services/instance-setup/service";
 
 export type TInstanceManagementDeps = {
-  mailer: TDomainMailer;
+  organizationMails: TOrganizationMails;
   kmsRootKeyService: TKmsRootKeyService;
   membershipService: TMembershipService;
   userService: TUserService;
@@ -76,7 +76,6 @@ export type TInstanceManagementDeps = {
   config: {
     isCloud: boolean;
     isDevelopmentMode: boolean;
-    siteUrl?: string;
     setupToken?: string;
     allowCronJobTrigger: boolean;
     runtime: Omit<TInstanceRuntimeConfig, "isSetupTokenConfigured">;
@@ -136,11 +135,10 @@ export class InstanceManagementModule {
       deps.oneTimeTokenService,
       deps.licenseService,
       deps.usageMeteringService,
-      deps.mailer,
+      deps.organizationMails,
       {
         isCloud: deps.config.isCloud,
-        isDevelopmentMode: deps.config.isDevelopmentMode,
-        siteUrl: deps.config.siteUrl
+        isDevelopmentMode: deps.config.isDevelopmentMode
       }
     );
     this.instanceEncryptionService = new InstanceEncryptionService(deps.kmsRootKeyService, deps.licenseService);

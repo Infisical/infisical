@@ -516,7 +516,9 @@ in-memory stores and lets EE plug in without `ce/` importing it.
   type next) goes through `sendMailOrThrow`, so a failed send is an `ExternalSystemError` instead of a silent success.
 - No HTTP error classes from `@app/lib/errors` in a domain; see Errors.
 - A domain never takes a legacy service or DAL (`src/services/**`, `src/ee/services/**`), and legacy code never
-  feeds one in. If a module needs one, migrate that dependency first. That includes authorization: a module checks permissions through
+  feeds one in. The one exception is a router port filled at mount for a flow that has no owner yet (Instance
+  Management's `router/types.ts`): only the router calls it, never a service. If a module needs one, migrate that
+  dependency first. That includes authorization: a module checks permissions through
   the permission service of the scope it acts in (`orgPermissionService`, `projectPermissionService`, or its
   product's), taking `actor: TActorContext`. Pure helpers from `@app/lib` (`@app/lib/ip`, the crypto primitives) are fine;
   `@app/lib/request-context` is not, since domains also run from queues and crons.

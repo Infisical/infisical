@@ -1,7 +1,6 @@
 import { TActorContext } from "@app/domains/lib/actor-context";
 import {
   InstanceAdminAccess,
-  LoginPolicy,
   ReadFrom,
   TInstanceConfigPatch,
   TInstanceConfigService,
@@ -38,8 +37,12 @@ export type TInstanceSettingsService = {
     isSignedIn: boolean;
     latestAvailableVersion: string | null;
   }): Promise<TInstanceConfigView>;
-  // Refuses login methods that would lock out the admin making the change.
-  updateConfig(input: { actor: TActorContext; patch: TInstanceConfigPatch }): Promise<TInstanceConfigSettings>;
+  // Refuses login methods that would lock out the admin making the change. Returns what getConfigView would.
+  updateConfig(input: {
+    actor: TActorContext;
+    patch: TInstanceConfigPatch;
+    latestAvailableVersion: string | null;
+  }): Promise<TInstanceConfigView>;
 };
 
 export class InstanceSettingsService implements TInstanceSettingsService {
@@ -47,7 +50,7 @@ export class InstanceSettingsService implements TInstanceSettingsService {
     private readonly instanceConfigService: TInstanceConfigService,
     private readonly federatedAccountService: TFederatedAccountService,
     private readonly microsoftTeamsIntegrationService: TMicrosoftTeamsIntegrationService,
-    private readonly licenseService: Pick<TLicenseService, "hasOfflineLicenseKey">,
+    private readonly licenseService: TLicenseService,
     private readonly runtimeConfig: TInstanceRuntimeConfig
   ) {}
 
@@ -61,33 +64,29 @@ export class InstanceSettingsService implements TInstanceSettingsService {
     latestAvailableVersion: string | null;
   }): Promise<TInstanceConfigView> {
     const settings = await this.instanceConfigService.getSettings();
-    const { DISABLE_PUBLIC_SECRET_SHARING, V4_ROLLOUT_PERCENTAGE } =
-      await this.instanceConfigService.getOverridableEnv();
     const audience = InstanceConfigAudience.of({
       isInstanceAdmin: InstanceAdminAccess.of(principal).isHeld,
       isSignedIn
     });
-    return audience.view(settings, {
-      ...this.runtimeConfig,
-      fipsEnabled: crypto.isFipsModeEnabled(),
-      isPublicSecretSharingDisabled: DISABLE_PUBLIC_SECRET_SHARING,
-      v4RolloutPercentage: V4_ROLLOUT_PERCENTAGE,
-      isOfflineUsageReportsEnabled: this.licenseService.hasOfflineLicenseKey(),
-      latestAvailableVersion
-    });
+    return this.viewFor(audience, settings, latestAvailableVersion);
   }
 
   async updateConfig({
     actor,
-    patch
+    patch,
+    latestAvailableVersion
   }: {
     actor: TActorContext;
     patch: TInstanceConfigPatch;
-  }): Promise<TInstanceConfigSettings> {
+    latestAvailableVersion: string | null;
+  }): Promise<TInstanceConfigView> {
     // A machine identity admin uses none of the login methods, so it can't be locked out.
     if (patch.enabledLoginMethods && actor.principal.type === ActorType.USER) {
       const heldByAdmin = await this.federatedAccountService.findSignInMethods(actor.principal.id);
-      if (heldByAdmin) LoginPolicy.assertKeepsAccess(patch.enabledLoginMethods, heldByAdmin);
+      if (heldByAdmin) {
+        const loginPolicy = await this.instanceConfigService.getLoginPolicy();
+        loginPolicy.changeLoginMethods(patch.enabledLoginMethods).assertKeepsAccess(heldByAdmin);
+      }
     }
 
     const settings = await this.instanceConfigService.updateConfig(patch);
@@ -105,6 +104,24 @@ export class InstanceSettingsService implements TInstanceSettingsService {
       }
     }
 
-    return settings;
+    const audience = InstanceConfigAudience.of({ isInstanceAdmin: true, isSignedIn: true });
+    return this.viewFor(audience, settings, latestAvailableVersion);
+  }
+
+  private async viewFor(
+    audience: InstanceConfigAudience,
+    settings: TInstanceConfigSettings,
+    latestAvailableVersion: string | null
+  ): Promise<TInstanceConfigView> {
+    const { DISABLE_PUBLIC_SECRET_SHARING, V4_ROLLOUT_PERCENTAGE } =
+      await this.instanceConfigService.getOverridableEnv();
+    return audience.view(settings, {
+      ...this.runtimeConfig,
+      fipsEnabled: crypto.isFipsModeEnabled(),
+      isPublicSecretSharingDisabled: DISABLE_PUBLIC_SECRET_SHARING,
+      v4RolloutPercentage: V4_ROLLOUT_PERCENTAGE,
+      isOfflineUsageReportsEnabled: this.licenseService.hasOfflineLicenseKey(),
+      latestAvailableVersion
+    });
   }
 }

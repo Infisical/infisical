@@ -145,6 +145,20 @@ export class UserStore implements TUserStore {
     }
   }
 
+  async findGhostIds(userIds: string[], options?: TReadOptions): Promise<string[]> {
+    if (!userIds.length) return [];
+    try {
+      const knex = this.connection.reader(options);
+      const rows = (await knex(TableName.Users)
+        .where(inList(knex, "id", userIds, "uuid"))
+        .where({ isGhost: true })
+        .select("id")) as { id: string }[];
+      return rows.map((row) => row.id);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find ghost user ids" });
+    }
+  }
+
   async listByUsernames(usernames: string[], options?: TReadOptions): Promise<User[]> {
     if (!usernames.length) return [];
     try {

@@ -47,13 +47,11 @@ export const registerInstanceSetupRouter = async (
         ...req.body,
         defaultOrganizationName: config.defaultOrganizationName
       });
-      const { user, organization, tokens } = await instanceSetup.setUp({
+      const { user, organization, tokens } = await instanceSetup.setUpFromConsole({
         plan,
         client: { ip: req.realIp, userAgent: req.headers["user-agent"] || "" }
       });
-      // Can't happen: a console plan always signs the admin in.
-      if (!tokens) throw new Error("Setting up from the console did not sign the admin in");
-      await setupTelemetry.recordSetup({ plan, user, organization });
+      await setupTelemetry.recordSetup({ signupMethod: plan.signupMethod, user, organization });
 
       setRefreshTokenCookie(res, tokens.refresh, config.secureCookies);
 
@@ -61,7 +59,7 @@ export const registerInstanceSetupRouter = async (
 
       return {
         message: "Successfully set up admin account",
-        user,
+        user: user.toJSON(),
         token: tokens.access,
         organization,
         new: "123"
@@ -119,17 +117,12 @@ export const registerInstanceSetupRouter = async (
         organizationName: req.body.organization,
         setupToken: req.body.setupToken
       });
-      const { user, organization, adminIdentity } = await instanceSetup.setUp({
-        plan,
-        client: { ip: req.realIp, userAgent: req.headers["user-agent"] || "" }
-      });
-      // Can't happen: a bootstrap plan always creates the admin identity.
-      if (!adminIdentity) throw new Error("Bootstrapping created no admin identity");
-      await setupTelemetry.recordSetup({ plan, user, organization });
+      const { user, organization, adminIdentity } = await instanceSetup.bootstrap({ plan });
+      await setupTelemetry.recordSetup({ signupMethod: plan.signupMethod, user, organization });
 
       return {
         message: "Successfully bootstrapped instance",
-        user,
+        user: user.toJSON(),
         organization,
         identity: { ...adminIdentity.identity.toJSON(), credentials: { token: adminIdentity.accessToken } }
       };

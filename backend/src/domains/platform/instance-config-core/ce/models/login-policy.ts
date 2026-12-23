@@ -29,16 +29,6 @@ export class LoginPolicy {
     private readonly defaultAuthOrg: DefaultAuthOrg
   ) {}
 
-  // Refuses login methods that would lock out the admin making the change, who signs in with `heldByAdmin`.
-  static assertKeepsAccess(methods: readonly LoginMethod[], heldByAdmin: readonly LoginMethod[]): void {
-    if (!methods.some((method) => heldByAdmin.includes(method))) {
-      throw new RuleViolationError({
-        name: "SUPER_ADMIN_AUTH_METHOD_LOCKOUT",
-        message: "You must configure at least one auth method to prevent account lockout"
-      });
-    }
-  }
-
   static restore(record: TLoginPolicyRecord): LoginPolicy {
     return new LoginPolicy(
       record.enabledLoginMethods ?? null,
@@ -55,6 +45,16 @@ export class LoginPolicy {
   // No list stored means every method is enabled.
   allows(method: LoginMethod): boolean {
     return !this.enabledLoginMethods || this.enabledLoginMethods.includes(method);
+  }
+
+  // Refuses a policy that would lock out an admin who signs in with `held`.
+  assertKeepsAccess(held: readonly LoginMethod[]): void {
+    if (!held.some((method) => this.allows(method))) {
+      throw new RuleViolationError({
+        name: "SUPER_ADMIN_AUTH_METHOD_LOCKOUT",
+        message: "You must configure at least one auth method to prevent account lockout"
+      });
+    }
   }
 
   // Whether an LDAP login skips email verification because the instance admin trusts the directory's emails.

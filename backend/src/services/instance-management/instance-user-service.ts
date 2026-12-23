@@ -52,7 +52,7 @@ export const instanceUserServiceFactory = ({
         { userIds, orgIds: orgMemberships.map((membership) => membership.scopeOrgId), tx }
       );
       sendPamCancellations = deletion.sendPamCancellations;
-      return deletion.deletedUsers.map((deletedUser) => deletedUser.toJSON());
+      return deletion.deletedUsers;
     });
     sendPamCancellations();
 

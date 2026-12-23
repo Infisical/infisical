@@ -163,6 +163,10 @@ export class InMemoryUserStore implements TUserStore {
       .map((row) => User.restore(row));
   }
 
+  async findGhostIds(userIds: string[]): Promise<string[]> {
+    return userIds.filter((id) => this.rows.get(id)?.isGhost);
+  }
+
   async listByUsernames(usernames: string[]): Promise<User[]> {
     return [...this.rows.values()].filter((row) => usernames.includes(row.username)).map((row) => User.restore(row));
   }

@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { EntityNotFoundError } from "@app/domains/lib/errors";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { writeLimit } from "@app/server/config/rateLimiter";
 import { verifyInstanceAdmin } from "@app/server/plugins/auth/superAdmin";
@@ -36,8 +37,9 @@ export const registerInstanceUserRouter = async (
     },
     onRequest: verifyInstanceAdmin([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
-      const [users] = await userDeletion.deleteUsers({ userId: req.params.userId });
-      return { users };
+      const [user] = await userDeletion.deleteUsers({ userId: req.params.userId });
+      if (!user) throw new EntityNotFoundError({ message: `User with ID '${req.params.userId}' not found` });
+      return { users: user.toJSON() };
     }
   });
 
@@ -59,8 +61,9 @@ export const registerInstanceUserRouter = async (
       }
     },
     onRequest: verifyInstanceAdmin([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
-    handler: async (req) => ({
-      users: await userDeletion.deleteUsers({ userIds: req.body.userIds })
-    })
+    handler: async (req) => {
+      const users = await userDeletion.deleteUsers({ userIds: req.body.userIds });
+      return { users: users.map((user) => user.toJSON()) };
+    }
   });
 };

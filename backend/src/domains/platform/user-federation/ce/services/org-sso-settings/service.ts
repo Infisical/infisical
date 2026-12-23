@@ -123,12 +123,7 @@ export class OrgSsoSettingsService implements TOrgSsoSettingsService {
           "Failed to update MFA for SSO logins due to plan restriction. Upgrade plan to trust identity provider MFA."
       });
     }
-    if (
-      change.authEnforced &&
-      !plan.has(PlanFeature.SamlSso) &&
-      !plan.has(PlanFeature.OidcSso) &&
-      !plan.has(PlanFeature.Ldap)
-    ) {
+    if (change.authEnforced && !plan.hasSso()) {
       throw new RuleViolationError({
         message: "Failed to enforce SSO due to plan restriction. Upgrade plan to enforce SSO."
       });

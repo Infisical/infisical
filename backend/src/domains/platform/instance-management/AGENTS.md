@@ -7,14 +7,16 @@ If another domain needs something, put it in the owner, not here.
 ## Rules
 
 - **No domain imports it.** Lint (`.oxlintrc.json`) refuses `@app/domains/platform/instance-management/**` under
-  `src/domains`, except in `domains.ts`. It never imports another domain's `ee/` either: declare a port in
-  `services/dependencies.ts` (like `TInstanceEmailDomains`) and fill it where the router is mounted.
+  `src/domains`, except in `domains.ts`. It never imports another domain's `ee/` or Org Management either: declare a
+  port. One a service calls goes in `services/dependencies.ts` and is filled in `domains.ts` (`TOrganizationMails`,
+  which Org Management's `invitationMailService` implements). One only a router calls goes in `router/types.ts` and is
+  filled where the router is mounted (`TInstanceEmailDomains`).
 - **A service here is a rule or an orchestration.** A route that only reads or writes one owner calls that owner's
   service directly (`instanceConfigService.getIntegrationCredentials`, `kmsRootKeyService.getRootKey`). Never add a
   class that only forwards.
 - **Routers never read `server.services`.** They get their services as register arguments in
   `server/routes/v1/instance-management-routers.ts`, which mounts every admin route under `/admin`. A legacy service
-  goes in as a port (`services/dependencies.ts`) wrapped in a function, so it's read per call: the OpenAPI spec
+  goes in as a port (`router/types.ts`) wrapped in a function, so it's read per call: the OpenAPI spec
   generator, which `npm run build` runs, registers routes before legacy services exist.
 - **Services assume an instance admin.** None checks the actor. Every route's `onRequest` is
   `verifyInstanceAdmin(authModes)` (`server/plugins/auth/superAdmin.ts`). Leave it off and the route is open to every
@@ -30,8 +32,8 @@ If another domain needs something, put it in the owner, not here.
   `InstanceConfigAudience` decides what an anonymous caller, a signed-in user and an instance admin each see. Add a
   field to the narrowest audience that needs it, and to `router/instance-config-schema.ts`, which is the allowlist.
   `PATCH /admin/config` refuses a login method change that would lock the acting admin out
-  (`LoginPolicy.assertKeepsAccess`), and asks Workflow Integrations to rebuild the Teams bot after saving Teams
-  credentials.
+  (`loginPolicy.assertKeepsAccess`), returns the same view as the `GET`, and asks Workflow Integrations to rebuild the
+  Teams bot after saving Teams credentials.
 - **Identities (`instanceIdentityService`).** Ask `instanceConfigService.findInstanceAdminIdentityIds` which
   identities are instance admins. Don't read `adminIdentityIds` yourself: the ids compare without case.
 - **Cache (`cacheInvalidationService`).** Each cache is cleared by its owner (`secretsCacheService.clearAll`). Add a
@@ -40,19 +42,20 @@ If another domain needs something, put it in the owner, not here.
 - **Email domains (`router/email-domain-router.ts`).** No service. The rules live in Organizations EE's
   `...AsInstanceAdmin` methods, so add new ones there.
 - **Setup (`instanceSetupService`).** `POST /admin/signup` and `POST /admin/bootstrap` are one flow. An
-  `InstanceSetupPlan` (`forConsole` / `forBootstrap`) says what differs: setup token, breach check, admin identity,
-  session. Never branch on which route called, add the difference to the plan.
+  `InstanceSetupPlan` (`forConsole` / `forBootstrap`) says how the checks and the account differ: add a difference to
+  its `CONSOLE` and `BOOTSTRAP` entries, never a branch on which route called. What each one ends with is a separate
+  method: `complete` then `signAdminIn` for the setup page, `completeWithAdminIdentity` for bootstrap.
 - **Organizations (`instanceOrganizationService`).** `joinOrganization` runs here end to end. Org create is split
   into `authorizeCreate`, `within(tx).inviteAdmins` and `finishCreate` (seat sync and mails, after the commit).
   `listOrganizations` returns counts and flags per org, never member or project rows: it pages root orgs through
   Organizations and asks Access Control, Projects and User Accounts about that page in a fixed number of queries. Keep
   it that way and put anything per member in `listOrganizationMembers`, which reads one org.
 - **Operations (`router/operations-router.ts`).** The offline usage report and `scheduledJobService.runNow`, which
-  needs `ALLOW_CRON_JOB_TRIGGER`. The usage report, invitation resend and update check are ports filled at mount,
-  because their services are built after `createDomains`.
+  needs `ALLOW_CRON_JOB_TRIGGER`. The usage report and the update check are ports filled at mount, because legacy code
+  builds them after `createDomains`.
 - **Encryption (`router/encryption-router.ts`).** The `/encryption/root-key/*` routes call KMS Core's
-  `kmsRootKeyService` directly. `instanceEncryptionService` only adds the plan check and the "configured and not
-  already in use" rule in front of `updateEncryptionStrategy`.
+  `kmsRootKeyService` directly. `instanceEncryptionService` only adds the plan check in front of
+  `updateEncryptionStrategy`, which refuses a strategy that isn't configured or is already in use.
 
 ## Legacy orchestrators
 

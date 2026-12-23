@@ -119,7 +119,8 @@ describe("LoginPolicy.restore", () => {
 describe("LoginPolicy.assertKeepsAccess", () => {
   test("should accept methods that include one the admin signs in with", () => {
     // Action
-    const check = () => LoginPolicy.assertKeepsAccess([LoginMethod.GOOGLE, LoginMethod.EMAIL], [LoginMethod.EMAIL]);
+    const check = () =>
+      policy().changeLoginMethods([LoginMethod.GOOGLE, LoginMethod.EMAIL]).assertKeepsAccess([LoginMethod.EMAIL]);
 
     // Assert
     expect(check).not.toThrow();
@@ -127,7 +128,8 @@ describe("LoginPolicy.assertKeepsAccess", () => {
 
   test("should refuse methods the admin signs in with none of, under the lockout error name", () => {
     // Action
-    const check = () => LoginPolicy.assertKeepsAccess([LoginMethod.GOOGLE, LoginMethod.SAML], [LoginMethod.EMAIL]);
+    const check = () =>
+      policy().changeLoginMethods([LoginMethod.GOOGLE, LoginMethod.SAML]).assertKeepsAccess([LoginMethod.EMAIL]);
 
     // Assert
     expect(check).toThrow(RuleViolationError);

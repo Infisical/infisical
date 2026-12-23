@@ -23,7 +23,7 @@ export const registerInstanceManagementRouters = async (server: FastifyZodProvid
   const telemetry = domainTelemetryRecorder(() => server.services.telemetry);
 
   const setupTelemetry: TInstanceSetupTelemetry = {
-    recordSetup: async ({ plan, user, organization }) => {
+    recordSetup: async ({ signupMethod, user, organization }) => {
       const telemetryService = server.services.telemetry;
       const distinctId = user.username;
       const email = user.email ?? "";
@@ -36,7 +36,7 @@ export const registerInstanceManagementRouters = async (server: FastifyZodProvid
       void telemetryService.sendPostHogEvents({
         event: PostHogEventTypes.UserSignedUp,
         distinctId,
-        properties: { username: user.username, email, signupMethod: plan.signupMethod }
+        properties: { username: user.username, email, signupMethod }
       });
       void telemetryService.sendPostHogEvents({
         event: PostHogEventTypes.OrganizationCreated,
@@ -63,7 +63,10 @@ export const registerInstanceManagementRouters = async (server: FastifyZodProvid
   await server.register(
     async (adminRouter) => {
       await adminRouter.register(registerInstanceSetupRouter, {
-        instanceSetup: { setUp: (input) => server.services.instanceSetup.setUp(input) },
+        instanceSetup: {
+          setUpFromConsole: (input) => server.services.instanceSetup.setUpFromConsole(input),
+          bootstrap: (input) => server.services.instanceSetup.bootstrap(input)
+        },
         setupTelemetry,
         config: {
           secureCookies: appCfg.HTTPS_ENABLED,
