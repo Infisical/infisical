@@ -120,18 +120,18 @@ An incident.io channel on a certificate [alert](/documentation/platform/pki/appl
 
 ## Alert contents
 
-Each certificate gets its own alert in incident.io:
+Each certificate (or each certificate sync, for a certificate sync failure alert) gets its own alert in incident.io:
 
-- The title is the notification summary, such as which certificate is expiring
-- The description includes the alert's description, when the alert has one, and then the certificate name
+- The title is the notification summary, such as which certificate is expiring or which certificate sync failed
+- The description includes the alert's description, when the alert has one, and then the certificate or sync name
 - The alert links back to Infisical
-- Metadata includes the alert name, the event, and the certificate's details, such as its expiry date
+- Metadata includes the alert name, the event, and the item's details, such as a certificate's expiry date or a sync's error
 
 If you route alerts in incident.io by team or service, map those metadata keys to alert attributes on the HTTP alert source.
 
 ## Repeated alerts
 
-If the same alert fires again for the same certificate, incident.io updates the open alert instead of creating a new one.
+If the same alert fires again for the same certificate or sync, incident.io updates the open alert instead of creating a new one.
 
 Infisical always sends the alert with status `firing`. It doesn't resolve the alert in incident.io, so resolve it there when the certificate no longer needs attention.
 

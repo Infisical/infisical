@@ -26,7 +26,7 @@ You choose how long a session lasts when you create it. After the session expire
 
 ## Session statuses
 
-The **Sessions** page shows each session as **Active**, **Revoked**, or **Expired**. It keeps expired and revoked sessions, so you can still see the access an agent had during each session:
+The **Sessions** page shows each session as **Active**, **Revoked**, or **Expired**, and lists active sessions first. It keeps expired and revoked sessions, so you can still see the access an agent had during each session:
 
 <Frame>
   <img src="/images/platform/agent-vault/sessions-list.png" alt="The Sessions page listing active, revoked, and expired sessions with their label, identity, access bundle, creation time, and expiry, including a release-bot session on behalf of a user and a session with an inline service" />
@@ -50,7 +50,7 @@ To add a label and metadata when you create a session:
 
 <Tabs>
   <Tab title="Dashboard">
-    In the **Create Session** dialog, on the **Create Now** tab, enter a **Label**. To add metadata, select **Add Metadata**, then enter a key and a value. Select **Add Metadata** again for each other key.
+    When you [create the session](/documentation/platform/agent-vault/create-a-session#create-a-session-in-the-dashboard), enter a **Label**. To add metadata, select **Add metadata**, then enter a key and a value. Select **Add metadata** again for each other key.
   </Tab>
   <Tab title="CLI">
     Pass `--label`, and pass `--metadata` once for each key, as `key=value`. The value is everything after the first `=`. Both flags work with `infisical agent-vault sessions create` and with `infisical agent-vault run --access-bundle`:

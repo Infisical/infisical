@@ -6,6 +6,7 @@ description: "Let the agents in VS Code use your Agent Vault MCP services withou
 ---
 
 import AppPrereqs from "/snippets/agent-vault/AppPrereqs.mdx";
+import AppOpenHome from "/snippets/agent-vault/AppOpenHome.mdx";
 import AppTroubleshooting from "/snippets/agent-vault/AppTroubleshooting.mdx";
 import AppNextSteps from "/snippets/agent-vault/AppNextSteps.mdx";
 
@@ -22,22 +23,25 @@ The agents in VS Code can use your Agent Vault [MCP services](/documentation/pla
 
 <Steps>
   <Step>
-    In your Agent Vault project, go to **Connected apps**, select **Connect an app**, and copy the **MCP URL**.
+    <AppOpenHome />
   </Step>
   <Step>
-    Add the MCP gateway to VS Code as an MCP server named `agent-vault`, in one of two ways:
+    On the **Apps** tab, select **VS Code**. Copy the name and the MCP URL from the dialog.
+  </Step>
+  <Step>
+    Add the MCP gateway to VS Code as an MCP server, in one of two ways:
 
     <Tabs>
       <Tab title="Command Palette">
-        Run **MCP: Add Server** from the Command Palette, select **HTTP**, and paste the MCP URL.
+        Run **MCP: Add Server** from the Command Palette, select **HTTP**, paste the MCP URL, and enter the name.
       </Tab>
       <Tab title="mcp.json">
-        Add the server to `.vscode/mcp.json` in your workspace. Replace `<mcp-url>` with the MCP URL you copied:
+        Add the server to `.vscode/mcp.json` in your workspace. Replace `<name>` and `<mcp-url>` with the values you copied:
 
         ```json inline
         {
           "servers": {
-            "agent-vault": { "type": "http", "url": "<mcp-url>" }
+            "<name>": { "type": "http", "url": "<mcp-url>" }
           }
         }
         ```

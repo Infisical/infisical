@@ -27,24 +27,24 @@ import { mcpAppLabel } from "@app/helpers/agentVaultMcpApps";
 import { AgentVaultSessionScope } from "@app/hooks/api/agentVault/enums";
 import type { TAgentVaultSession } from "@app/hooks/api/agentVault/types";
 
-import { useProjectScope } from "../../../access/project/scope";
-import { failed, saved } from "../../../access/toast";
-import { RESTRICTED } from "../../../access/ui";
-import { useV4Adapter } from "../../../data/adapters";
-import { useProjectName } from "../../../shell/resource-name";
 import {
   appColumn,
   appOfRow,
   connectedColumn,
   loadFailed,
   useConnections
-} from "../../AgentVaultConnectedAppsPage/connections";
+} from "../../../agent-vault/AgentVaultApplicationsPage/connections";
 import {
   actorName,
   describeActor,
   useCanActOnSession
-} from "../../AgentVaultSessionsPage/sessions";
-import { AgentVaultDocs } from "../../resources/agent-vault-utils";
+} from "../../../agent-vault/AgentVaultSessionsPage/sessions";
+import { AgentVaultDocs } from "../../../agent-vault/resources/agent-vault-utils";
+import { useV4Adapter } from "../../../data/adapters";
+import { useProjectName } from "../../../shell/resource-name";
+import { useProjectScope } from "../../project/scope";
+import { failed, saved } from "../../toast";
+import { RESTRICTED } from "../../ui";
 import { AllowedAppsSheet } from "./allowed-apps-sheet";
 
 const memberColumn: DataTableColumn<TAgentVaultSession> = {
@@ -59,7 +59,28 @@ const memberColumn: DataTableColumn<TAgentVaultSession> = {
   )
 };
 
-const ConnectedApps = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
+const AllowedAppsButton = () => {
+  const { orgId, projectId } = useProjectScope();
+  const project = useProjectName(projectId);
+  const [isOpen, setIsOpen] = useState(false);
+  return (
+    <>
+      <Button variant="outline" icon="settings" onClick={() => setIsOpen(true)}>
+        Allowed apps
+      </Button>
+      <AllowedAppsSheet
+        key={projectId}
+        orgId={orgId}
+        projectId={projectId}
+        projectName={project.name ?? "this project"}
+        open={isOpen}
+        onOpenChange={setIsOpen}
+      />
+    </>
+  );
+};
+
+const Applications = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
   const revoke = useV4Adapter("agentVault").useRevokeSession(orgId, projectId);
   const canActOn = useCanActOnSession(projectId);
   const { rows, isPending, isLoadFailed, pagination } = useConnections(
@@ -90,7 +111,9 @@ const ConnectedApps = ({ orgId, projectId }: { orgId: string; projectId: string 
       <Card
         variant="framed"
         title="Connections"
-        badges={<DocumentationLink href={AgentVaultDocs.allowedApps} subject="connected apps" />}
+        badges={<DocumentationLink href={AgentVaultDocs.allowedApps} subject="allowed apps" />}
+        hint="Every app a member connected through an MCP gateway."
+        action={<AllowedAppsButton />}
       >
         <DataTable
           label="Connections"
@@ -107,7 +130,7 @@ const ConnectedApps = ({ orgId, projectId }: { orgId: string; projectId: string 
               <EmptyState
                 size="sm"
                 media="bare"
-                icon="cable"
+                icon="app-window"
                 title="No apps connected yet"
                 description="Apps members connect to this project show up here."
               />
@@ -153,28 +176,7 @@ const ConnectedApps = ({ orgId, projectId }: { orgId: string; projectId: string 
   );
 };
 
-export const AllowedAppsButton = () => {
+export const AgentVaultApplicationsTab = () => {
   const { orgId, projectId } = useProjectScope();
-  const project = useProjectName(projectId);
-  const [isOpen, setIsOpen] = useState(false);
-  return (
-    <>
-      <Button variant="outline" icon="settings" onClick={() => setIsOpen(true)}>
-        Allowed apps
-      </Button>
-      <AllowedAppsSheet
-        key={projectId}
-        orgId={orgId}
-        projectId={projectId}
-        projectName={project.name ?? "this project"}
-        open={isOpen}
-        onOpenChange={setIsOpen}
-      />
-    </>
-  );
-};
-
-export const ConnectedAppsTab = () => {
-  const { orgId, projectId } = useProjectScope();
-  return <ConnectedApps key={projectId} orgId={orgId} projectId={projectId} />;
+  return <Applications key={projectId} orgId={orgId} projectId={projectId} />;
 };

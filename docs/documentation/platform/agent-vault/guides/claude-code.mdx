@@ -6,6 +6,7 @@ description: "Let Claude Code use your Agent Vault services without holding thei
 
 import { Tip } from "/snippets/Tip.jsx";
 import AppPrereqs from "/snippets/agent-vault/AppPrereqs.mdx";
+import AppOpenHome from "/snippets/agent-vault/AppOpenHome.mdx";
 import AppTroubleshooting from "/snippets/agent-vault/AppTroubleshooting.mdx";
 import AppNextSteps from "/snippets/agent-vault/AppNextSteps.mdx";
 import QuickstartPrereqs from "/snippets/agent-vault/QuickstartPrereqs.mdx";
@@ -37,17 +38,20 @@ Claude Code can use your Agent Vault [services](/documentation/platform/agent-va
 
     <Steps>
       <Step>
-        In your Agent Vault project, go to **Connected apps**, select **Connect an app**, and copy the **MCP URL**.
+        <AppOpenHome />
       </Step>
       <Step>
-        Add the MCP gateway to Claude Code as an MCP server named `agent-vault`. Replace `<mcp-url>` with the MCP URL you copied:
+        On the **Apps** tab, select **Claude Code**. Copy the command from the dialog.
+      </Step>
+      <Step>
+        Run the command in your terminal. It adds the MCP gateway to Claude Code as an MCP server named after your project:
 
         ```bash inline
-        claude mcp add --transport http --scope user agent-vault <mcp-url>
+        claude mcp add --transport http --scope user agent-vault-<project-slug> <mcp-url>
         ```
       </Step>
       <Step>
-        Start Claude Code, run `/mcp`, and select `agent-vault`. In the browser window that opens, sign in to Infisical and select **Allow Claude Code**.
+        Start Claude Code, run `/mcp`, and select the MCP server. In the browser window that opens, sign in to Infisical and select **Allow Claude Code**.
       </Step>
       <Step>
         Ask Claude Code to use one of your services, such as listing your Linear issues. Each tool's name starts with the service's name, such as `linear__list_issues`.

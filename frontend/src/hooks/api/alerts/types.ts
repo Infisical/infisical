@@ -197,14 +197,16 @@ export enum CertificateAlertResourceType {
   Application = "cert-manager.application",
   CertificateManager = "cert-manager",
   Signer = "cert-manager.signer",
-  CertificateAuthority = "cert-manager.certificate-authority"
+  CertificateAuthority = "cert-manager.certificate-authority",
+  CertificateSync = "cert-manager.certificate-sync"
 }
 
 export enum CertificateApplicationAlertEventType {
   Expiry = "cert-manager.application.certificate.expiry",
   Issuance = "cert-manager.application.certificate.issuance",
   Renewal = "cert-manager.application.certificate.renewal",
-  Revocation = "cert-manager.application.certificate.revocation"
+  Revocation = "cert-manager.application.certificate.revocation",
+  SyncFailed = "cert-manager.application.certificate-sync.failed"
 }
 
 export enum SignerAlertEventType {
@@ -213,6 +215,10 @@ export enum SignerAlertEventType {
 
 export enum CaAlertEventType {
   CertificateExpiry = "cert-manager.certificate-authority.certificate.expiry"
+}
+
+export enum CertificateSyncAlertEventType {
+  Failed = "cert-manager.certificate-sync.failed"
 }
 
 export type TCertificateAlertEventType =
@@ -375,6 +381,7 @@ export type TAlert = {
     sources?: CertSource[];
     signerIds?: string[];
     caIds?: string[];
+    syncIds?: string[];
     scanTriggers?: SecretScanningScanTrigger[];
   } | null;
   enabled: boolean;
