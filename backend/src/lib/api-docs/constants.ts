@@ -4874,6 +4874,37 @@ export const INSTANCE_DEPLOYMENT_AWS_METADATA = {
     "The AWS account ID Infisical acts as when it assumes an IAM role in your AWS account, for example for an AWS App Connection. Name this account as the trusted principal in the role's trust policy. Null when the instance has no AWS identity."
 } as const;
 
+export const ADMIN_ORGANIZATIONS = {
+  LIST: {
+    searchTerm: "Returns only organizations whose name or slug contains this text.",
+    offset: "The number of organizations to skip.",
+    limit: "The maximum number of organizations to return.",
+    organizations: "The organizations on the instance, sorted by name. Sub-organizations are not included.",
+    id: "The ID of the organization.",
+    name: "The name of the organization.",
+    slug: "The slug of the organization.",
+    memberCount: "The number of users in the organization, including invited users. Sub-organizations are not counted.",
+    projectCount: "The number of projects in the organization. Sub-organizations are not counted.",
+    hasAcceptedAdmin: "Whether at least one organization admin has accepted their invitation.",
+    isMember: "Whether the user making the request belongs to the organization. Always false for a machine identity.",
+    total: "The total number of organizations that match the search."
+  },
+  LIST_MEMBERS: {
+    organizationId: "The ID of the organization to list members of. Sub-organizations are not supported.",
+    members: "The users in the organization. Machine identities are not included.",
+    user: "The member's user account.",
+    userId: "The ID of the user.",
+    email: "The email address of the user.",
+    username: "The username of the user.",
+    firstName: "The first name of the user.",
+    lastName: "The last name of the user.",
+    membershipId: "The ID of the user's membership in the organization.",
+    status: "Whether the user has accepted the invitation: `accepted` or `invited`.",
+    role: "The slug of the member's built-in role, or the name of their custom role.",
+    roleId: "The ID of the member's custom role. Null for a built-in role."
+  }
+} as const;
+
 export const CRON_JOB_TRIGGER = {
   description:
     "Run a scheduled job once, now, and wait for its handler to return. Only instance admins can call it, and only when the instance sets ALLOW_CRON_JOB_TRIGGER=true. The instance that serves the request must run general workers, because jobs are registered only there. A 200 means the handler returned; work it queued may still be running.",

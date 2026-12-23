@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { OrganizationsSchema, OrgMembershipsSchema, OrgMembershipStatus } from "@app/db/schemas";
 import { PostHogEventTypes } from "@app/domains/lib/telemetry";
+import { ADMIN_ORGANIZATIONS } from "@app/lib/api-docs";
 import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
 import { TPrincipal } from "@app/lib/auth/principal";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
@@ -120,24 +121,25 @@ export const registerInstanceOrganizationRouter = async (
     schema: {
       operationId: "listAdminOrganizations",
       querystring: z.object({
-        searchTerm: z.string().default(""),
-        offset: z.coerce.number().int().min(0).default(0),
-        limit: z.coerce.number().int().min(1).max(100).default(20)
+        searchTerm: z.string().default("").describe(ADMIN_ORGANIZATIONS.LIST.searchTerm),
+        offset: z.coerce.number().int().min(0).default(0).describe(ADMIN_ORGANIZATIONS.LIST.offset),
+        limit: z.coerce.number().int().min(1).max(100).default(20).describe(ADMIN_ORGANIZATIONS.LIST.limit)
       }),
       response: {
         200: z.object({
           organizations: z
             .object({
-              id: z.string().uuid(),
-              name: z.string(),
-              slug: z.string(),
-              memberCount: z.number().int(),
-              projectCount: z.number().int(),
-              hasAcceptedAdmin: z.boolean(),
-              isMember: z.boolean()
+              id: z.string().uuid().describe(ADMIN_ORGANIZATIONS.LIST.id),
+              name: z.string().describe(ADMIN_ORGANIZATIONS.LIST.name),
+              slug: z.string().describe(ADMIN_ORGANIZATIONS.LIST.slug),
+              memberCount: z.number().int().describe(ADMIN_ORGANIZATIONS.LIST.memberCount),
+              projectCount: z.number().int().describe(ADMIN_ORGANIZATIONS.LIST.projectCount),
+              hasAcceptedAdmin: z.boolean().describe(ADMIN_ORGANIZATIONS.LIST.hasAcceptedAdmin),
+              isMember: z.boolean().describe(ADMIN_ORGANIZATIONS.LIST.isMember)
             })
-            .array(),
-          total: z.number()
+            .array()
+            .describe(ADMIN_ORGANIZATIONS.LIST.organizations),
+          total: z.number().describe(ADMIN_ORGANIZATIONS.LIST.total)
         })
       }
     },
@@ -162,25 +164,28 @@ export const registerInstanceOrganizationRouter = async (
     schema: {
       operationId: "listAdminOrganizationMembers",
       params: z.object({
-        organizationId: z.string().uuid()
+        organizationId: z.string().uuid().describe(ADMIN_ORGANIZATIONS.LIST_MEMBERS.organizationId)
       }),
       response: {
         200: z.object({
           members: z
             .object({
-              user: z.object({
-                id: z.string(),
-                email: z.string().nullable(),
-                username: z.string(),
-                firstName: z.string().nullable(),
-                lastName: z.string().nullable()
-              }),
-              membershipId: z.string(),
-              status: z.string().nullable(),
-              role: z.string(),
-              roleId: z.string().nullable()
+              user: z
+                .object({
+                  id: z.string().describe(ADMIN_ORGANIZATIONS.LIST_MEMBERS.userId),
+                  email: z.string().nullable().describe(ADMIN_ORGANIZATIONS.LIST_MEMBERS.email),
+                  username: z.string().describe(ADMIN_ORGANIZATIONS.LIST_MEMBERS.username),
+                  firstName: z.string().nullable().describe(ADMIN_ORGANIZATIONS.LIST_MEMBERS.firstName),
+                  lastName: z.string().nullable().describe(ADMIN_ORGANIZATIONS.LIST_MEMBERS.lastName)
+                })
+                .describe(ADMIN_ORGANIZATIONS.LIST_MEMBERS.user),
+              membershipId: z.string().describe(ADMIN_ORGANIZATIONS.LIST_MEMBERS.membershipId),
+              status: z.string().nullable().describe(ADMIN_ORGANIZATIONS.LIST_MEMBERS.status),
+              role: z.string().describe(ADMIN_ORGANIZATIONS.LIST_MEMBERS.role),
+              roleId: z.string().nullable().describe(ADMIN_ORGANIZATIONS.LIST_MEMBERS.roleId)
             })
             .array()
+            .describe(ADMIN_ORGANIZATIONS.LIST_MEMBERS.members)
         })
       }
     },

@@ -23309,9 +23309,14 @@ type InvalidateAdminCacheJSONBodyType string
 
 // ListAdminOrganizationsParams defines parameters for ListAdminOrganizations.
 type ListAdminOrganizationsParams struct {
+	// SearchTerm Returns only organizations whose name or slug contains this text.
 	SearchTerm *string `form:"searchTerm,omitempty" json:"searchTerm,omitempty"`
-	Offset     *int    `form:"offset,omitempty" json:"offset,omitempty"`
-	Limit      *int    `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Offset The number of organizations to skip.
+	Offset *int `form:"offset,omitempty" json:"offset,omitempty"`
+
+	// Limit The maximum number of organizations to return.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // CreateAdminOrganizationJSONBody defines parameters for CreateAdminOrganization.
@@ -114104,15 +114109,31 @@ func (c *ClientWithResponses) GetAdminCacheInvalidationStatusWithResponse(ctx co
 type ListAdminOrganizationsResponse struct {
 	Response
 	JSON200 *struct {
+		// Organizations The organizations on the instance, sorted by name. Sub-organizations are not included.
 		Organizations []struct {
-			HasAcceptedAdmin bool               `json:"hasAcceptedAdmin"`
-			Id               openapi_types.UUID `json:"id"`
-			IsMember         bool               `json:"isMember"`
-			MemberCount      int                `json:"memberCount"`
-			Name             string             `json:"name"`
-			ProjectCount     int                `json:"projectCount"`
-			Slug             string             `json:"slug"`
+			// HasAcceptedAdmin Whether at least one organization admin has accepted their invitation.
+			HasAcceptedAdmin bool `json:"hasAcceptedAdmin"`
+
+			// Id The ID of the organization.
+			Id openapi_types.UUID `json:"id"`
+
+			// IsMember Whether the user making the request belongs to the organization. Always false for a machine identity.
+			IsMember bool `json:"isMember"`
+
+			// MemberCount The number of users in the organization, including invited users. Sub-organizations are not counted.
+			MemberCount int `json:"memberCount"`
+
+			// Name The name of the organization.
+			Name string `json:"name"`
+
+			// ProjectCount The number of projects in the organization. Sub-organizations are not counted.
+			ProjectCount int `json:"projectCount"`
+
+			// Slug The slug of the organization.
+			Slug string `json:"slug"`
 		} `json:"organizations"`
+
+		// Total The total number of organizations that match the search.
 		Total float32 `json:"total"`
 	}
 }
@@ -114287,17 +114308,36 @@ func (c *ClientWithResponses) JoinAdminOrganizationWithResponse(ctx context.Cont
 type ListAdminOrganizationMembersResponse struct {
 	Response
 	JSON200 *struct {
+		// Members The users in the organization. Machine identities are not included.
 		Members []struct {
-			MembershipId string  `json:"membershipId"`
-			Role         string  `json:"role"`
-			RoleId       *string `json:"roleId"`
-			Status       *string `json:"status"`
-			User         struct {
-				Email     *string `json:"email"`
+			// MembershipId The ID of the user's membership in the organization.
+			MembershipId string `json:"membershipId"`
+
+			// Role The slug of the member's built-in role, or the name of their custom role.
+			Role string `json:"role"`
+
+			// RoleId The ID of the member's custom role. Null for a built-in role.
+			RoleId *string `json:"roleId"`
+
+			// Status Whether the user has accepted the invitation: `accepted` or `invited`.
+			Status *string `json:"status"`
+
+			// User The member's user account.
+			User struct {
+				// Email The email address of the user.
+				Email *string `json:"email"`
+
+				// FirstName The first name of the user.
 				FirstName *string `json:"firstName"`
-				Id        string  `json:"id"`
-				LastName  *string `json:"lastName"`
-				Username  string  `json:"username"`
+
+				// Id The ID of the user.
+				Id string `json:"id"`
+
+				// LastName The last name of the user.
+				LastName *string `json:"lastName"`
+
+				// Username The username of the user.
+				Username string `json:"username"`
 			} `json:"user"`
 		} `json:"members"`
 	}
