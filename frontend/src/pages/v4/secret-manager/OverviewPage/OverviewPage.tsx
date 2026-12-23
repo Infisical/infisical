@@ -3309,33 +3309,30 @@ const OverviewPageContent = () => {
                               )}
                               path={path}
                             />
-                            {single && (
-                              <>
-                                {!mobile &&
-                                  windowRows.some(([, entries]) =>
-                                    ["secret", "import"].includes(entries[0].kind)
-                                  ) && (
-                                    <Button
-                                      variant="ghost"
-                                      size="xs"
-                                      aria-pressed={revealAll}
-                                      onClick={() => {
-                                        overviewAnalytics.interaction({
-                                          action: revealAll ? "hide" : "reveal",
-                                          source: "header",
-                                          resourceType: "secret"
-                                        });
-                                        setRevealAll(!revealAll);
-                                      }}
-                                    >
-                                      <Icon icon={revealAll ? EyeOffIcon : EyeIcon} />
-                                      <span className={styles.bandLabel}>
-                                        {revealAll ? "Hide values" : "Show values"}
-                                      </span>
-                                    </Button>
-                                  )}
-                              </>
-                            )}
+                            {single &&
+                              !mobile &&
+                              windowRows.some(([, entries]) =>
+                                ["secret", "import"].includes(entries[0].kind)
+                              ) && (
+                                <Button
+                                  variant="ghost"
+                                  size="xs"
+                                  aria-pressed={revealAll}
+                                  onClick={() => {
+                                    overviewAnalytics.interaction({
+                                      action: revealAll ? "hide" : "reveal",
+                                      source: "header",
+                                      resourceType: "secret"
+                                    });
+                                    setRevealAll(!revealAll);
+                                  }}
+                                >
+                                  <Icon icon={revealAll ? EyeOffIcon : EyeIcon} />
+                                  <span className={styles.bandLabel}>
+                                    {revealAll ? "Hide values" : "Show values"}
+                                  </span>
+                                </Button>
+                              )}
                             {!single && !mobile && (
                               <>
                                 <EnvironmentPager tableRef={tableRef} count={columns.length} />
