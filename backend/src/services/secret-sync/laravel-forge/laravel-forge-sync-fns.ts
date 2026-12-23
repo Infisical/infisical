@@ -26,8 +26,9 @@ const getLaravelForgeSecretsRaw = async ({ apiToken, orgSlug, serverId, siteId }
   return data.data.attributes.content;
 };
 
-// Index of the quote that closes a value, or -1. Inside double quotes a backslash escapes the next
-// character, so \" and \\ never close the value.
+// raw is the text of the variable in the file. Variables that are not synced are written back from it unchanged.
+type TForgeEnvEntry = LaravelForgeSecret & { raw?: string };
+
 const findClosingQuote = (str: string, quoteChar: string) => {
   for (let idx = 0; idx < str.length; idx += 1) {
     if (str[idx] === "\\" && quoteChar === '"') {
@@ -39,29 +40,52 @@ const findClosingQuote = (str: string, quoteChar: string) => {
   return -1;
 };
 
-// The escapes Laravel's parser (phpdotenv) decodes inside double quotes. \$ is left as written, because
-// a bare $ there starts ${VAR} interpolation, so decoding it would change the value on the next write.
-const DOUBLE_QUOTED_ESCAPES: Record<string, string> = {
-  '"': '"',
-  "\\": "\\",
-  n: "\n",
-  r: "\r",
-  t: "\t",
-  f: "\f",
-  v: "\v"
-};
+const LARAVEL_ESCAPES: Record<string, string> = { n: "\n", r: "\r", t: "\t", f: "\f", v: "\v" };
 
+// A bare $ can start ${VAR} interpolation, so \$ is left as written
 const unescapeDoubleQuoted = (value: string) =>
-  value.replace(/\\(["\\nrtfv])/g, (_, char: string) => DOUBLE_QUOTED_ESCAPES[char]);
+  value.replace(/\\(["\\nrtfv])/g, (_, char: string) => LARAVEL_ESCAPES[char] ?? char);
 
-// Newlines stay as line breaks, which Laravel reads inside double quotes. A carriage return is escaped
-// because Laravel would read a raw one as a line break.
 const escapeDoubleQuoted = (value: string) =>
   value.replace(/\\(?!\$)|"|\r/g, (match) => (match === "\r" ? "\\r" : `\\${match}`));
 
-// raw is the variable's text as it appears in the file. It is written back unchanged while the value stays the same,
-// because decoding and re-encoding a value cannot always reproduce what was written (\\${VAR} and \${VAR} decode alike).
-type TForgeEnvEntry = LaravelForgeSecret & { raw?: string };
+// Keeps the escapes Laravel decodes, so a private key stored on one line with \n still reads as separate lines.
+// Laravel rejects any other backslash, or it would escape the closing quote.
+const escapeInvalidBackslashes = (value: string) =>
+  value.replace(/\\(["\\$nrtfv])?/g, (match, char?: string) => (char ? match : "\\\\"));
+
+const readQuotedValue = (lines: string[], firstLine: number, quoteChar: string) => {
+  // Read from the untrimmed line to keep spaces inside the quotes at the end of the first line
+  const start = lines[firstLine].slice(lines[firstLine].indexOf(quoteChar, lines[firstLine].indexOf("=")) + 1);
+
+  const readUntil = (findQuote: (line: string) => number) => {
+    const valueLines: string[] = [];
+    for (let lastLine = firstLine; lastLine < lines.length; lastLine += 1) {
+      const line = lastLine === firstLine ? start : lines[lastLine];
+      const quoteIndex = findQuote(line);
+      if (quoteIndex !== -1) {
+        valueLines.push(line.slice(0, quoteIndex));
+        return { value: valueLines.join("\n"), rest: line.slice(quoteIndex + 1), lastLine };
+      }
+      valueLines.push(line);
+    }
+    return null;
+  };
+
+  const quoted = readUntil((line) => findClosingQuote(line, quoteChar));
+  if (
+    quoted &&
+    /^\s*(?:#|$)/.test(quoted.rest) &&
+    (quoteChar === "'" || escapeInvalidBackslashes(quoted.value) === quoted.value)
+  ) {
+    const hasEscapedQuote = quoteChar === '"' && quoted.value.includes('\\"');
+    return { value: hasEscapedQuote ? unescapeDoubleQuoted(quoted.value) : quoted.value, lastLine: quoted.lastLine };
+  }
+
+  // Laravel can't read this value. Earlier syncs wrote some, like KEY="C:\my dir\", so end it at the first quote as they
+  // did rather than lose the variables below it.
+  return readUntil((line) => line.indexOf(quoteChar)) ?? { value: start.trimEnd(), lastLine: firstLine };
+};
 
 const parseEnv = (str: string) => {
   const lines = str.split("\n");
@@ -69,8 +93,7 @@ const parseEnv = (str: string) => {
 
   let i = 0;
   while (i < lines.length) {
-    const line = lines[i];
-    const trimmed = line.trim();
+    const trimmed = lines[i].trim();
 
     // Skip empty lines and comments
     if (trimmed === "" || trimmed.startsWith("#")) {
@@ -90,36 +113,12 @@ const parseEnv = (str: string) => {
 
       if (startsWithDoubleQuote || startsWithSingleQuote) {
         const quoteChar = startsWithDoubleQuote ? '"' : "'";
-        const firstLine = i;
-
-        // The value may continue on the following lines until the closing quote is found. Each line is
-        // scanned once on its own: a backslash at the end of a line escapes the joining newline, which
-        // is never a quote, so no escape state carries over.
-        // Read from the untrimmed line: trimming would drop spaces inside the quotes at the end of the first line
-        const valueLines = [line.slice(line.indexOf(quoteChar, line.indexOf("=")) + 1)];
-        let closingQuoteIndex = findClosingQuote(valueLines[0], quoteChar);
-        i += 1;
-
-        while (closingQuoteIndex === -1 && i < lines.length) {
-          valueLines.push(lines[i]);
-          closingQuoteIndex = findClosingQuote(lines[i], quoteChar);
-          i += 1;
-        }
-
-        // An unterminated quote swallows the rest of the file, so there is no value to keep
-        if (closingQuoteIndex !== -1) {
-          const lastLine = valueLines.length - 1;
-          valueLines[lastLine] = valueLines[lastLine].slice(0, closingQuoteIndex);
-          const value = valueLines.join("\n");
-          parsed.push({
-            key,
-            value: startsWithDoubleQuote ? unescapeDoubleQuoted(value) : value,
-            raw: lines.slice(firstLine, i).join("\n")
-          });
-        }
+        const { value, lastLine } = readQuotedValue(lines, i, quoteChar);
+        parsed.push({ key, value, raw: lines.slice(i, lastLine + 1).join("\n") });
+        i = lastLine + 1;
       } else {
         // Unquoted value
-        parsed.push({ key, value: valueRaw, raw: line });
+        parsed.push({ key, value: valueRaw, raw: lines[i] });
         i += 1;
       }
     } else {
@@ -158,14 +157,13 @@ const buildEnvString = (secrets: TForgeEnvEntry[]) => {
         return raw;
       }
 
-      // Laravel only reads a value across lines when it is double quoted
-      if (value.includes(`"`) && !value.includes(`'`) && !/[\r\n]/.test(value)) {
-        return `${secret.key}='${value}'`;
+      if (value.includes(`"`)) {
+        // Single quotes can't hold a single quote or a line break
+        return /['\r\n]/.test(value) ? `${secret.key}="${escapeDoubleQuoted(value)}"` : `${secret.key}='${value}'`;
       }
 
-      // Neither quote style can hold a value with both kinds of quote unescaped, so it is double quoted
-      if (/\s/.test(value) || value.includes(`'`) || value.includes(`"`)) {
-        return `${secret.key}="${escapeDoubleQuoted(value)}"`;
+      if (/[ \t\r\n]/.test(value) || value.includes(`'`)) {
+        return `${secret.key}="${escapeInvalidBackslashes(value)}"`;
       }
       return `${secret.key}=${value}`;
     })
@@ -210,10 +208,8 @@ export const LaravelForgeSyncFns = {
     const updatedSecretsMap = new Map(secrets.map((secret) => [secret.key, secret]));
 
     for (const [key, { value }] of Object.entries(secretMap)) {
-      // Add the new secrets to the map, keeping the existing text of a variable whose value is unchanged
-      if (updatedSecretsMap.get(key)?.value !== value) {
-        updatedSecretsMap.set(key, { key, value });
-      }
+      // Add the new secrets to the map
+      updatedSecretsMap.set(key, { key, value });
     }
 
     if (!disableSecretDeletion) {

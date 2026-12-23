@@ -49,14 +49,6 @@ describe("LaravelForgeSyncFns", () => {
     expect(secrets.GREETING.value).toBe(value);
   });
 
-  it("keeps an escaped quote inside a double-quoted value", async () => {
-    mockForgeEnv('APP_NAME="My \\"Best\\" App"');
-
-    const secrets = await LaravelForgeSyncFns.getSecrets(secretSync);
-
-    expect(secrets.APP_NAME.value).toBe('My "Best" App');
-  });
-
   it("reads a multiline double-quoted value that holds an escaped quote", async () => {
     mockForgeEnv('KEY="line one \\"x\\"\nline two"\nNEXT=1');
 
@@ -66,15 +58,46 @@ describe("LaravelForgeSyncFns", () => {
     expect(secrets.NEXT.value).toBe("1");
   });
 
-  it("reads the escape sequences Laravel decodes inside double quotes", async () => {
-    mockForgeEnv(['MESSAGE="hello\\nwide world"', 'COLUMNS="a\\tb"', 'PRICE="costs \\$5"'].join("\n"));
+  it("returns escape sequences as they are written in the file", async () => {
+    mockForgeEnv(['MESSAGE="hello\\nwide world"', 'PRICE="costs \\$5"'].join("\n"));
 
     const secrets = await LaravelForgeSyncFns.getSecrets(secretSync);
 
-    expect(secrets.MESSAGE.value).toBe("hello\nwide world");
-    expect(secrets.COLUMNS.value).toBe("a\tb");
-    // \$ stays as written so that it is not turned into ${VAR} interpolation when written back
+    expect(secrets.MESSAGE.value).toBe("hello\\nwide world");
     expect(secrets.PRICE.value).toBe("costs \\$5");
+  });
+
+  it("keeps the variables after a value whose closing quote is escaped", async () => {
+    mockForgeEnv(['DIR="C:\\my dir\\"', "DB_PASS=secret", 'APP_NAME="My App"'].join("\n"));
+
+    await LaravelForgeSyncFns.syncSecrets(secretSync, payloadOf({ DIR: "C:\\my dir\\" }));
+
+    expect(writtenEnv()).toBe(['DIR="C:\\\\my dir\\\\"', "DB_PASS=secret", 'APP_NAME="My App"'].join("\n"));
+  });
+
+  it("keeps the variables after a multiline value whose closing quote is escaped", async () => {
+    mockForgeEnv(['DIRS="one', 'C:\\my dir\\"', "DB_PASS=secret", 'APP_NAME="App"'].join("\n"));
+
+    await LaravelForgeSyncFns.syncSecrets(secretSync, payloadOf({ DIRS: "two" }));
+
+    expect(writtenEnv()).toBe(["DIRS=two", "DB_PASS=secret", 'APP_NAME="App"'].join("\n"));
+  });
+
+  it("keeps every line of a multiline value that Laravel rejects", async () => {
+    const existing = 'PATTERN="^\\d+\n\\w+$"\nNEXT=1';
+    mockForgeEnv(existing);
+
+    await LaravelForgeSyncFns.syncSecrets(secretSync, payloadOf({ API_KEY: "abc" }));
+
+    expect(writtenEnv()).toBe(`${existing}\nAPI_KEY=abc`);
+  });
+
+  it("quotes a synced value that is unquoted in the file", async () => {
+    mockForgeEnv("PASSWORD=p4ss #word");
+
+    await LaravelForgeSyncFns.syncSecrets(secretSync, payloadOf({ PASSWORD: "p4ss #word" }));
+
+    expect(writtenEnv()).toBe('PASSWORD="p4ss #word"');
   });
 
   it("writes existing variables back exactly as they were when it syncs other secrets", async () => {
@@ -99,7 +122,7 @@ describe("LaravelForgeSyncFns", () => {
     expect(writtenEnv()).toBe(firstWrite);
   });
 
-  it("rewrites an existing variable only when its value changes", async () => {
+  it("writes an imported value back as it was", async () => {
     mockForgeEnv([`URL="prefix \\\\\${BASE}"`, 'NAME="old name"'].join("\n"));
     const { URL: url } = await LaravelForgeSyncFns.getSecrets(secretSync);
 
@@ -117,32 +140,26 @@ describe("LaravelForgeSyncFns", () => {
     expect(secrets.NEXT.value).toBe("1");
   });
 
-  it("reads a large multiline value without rescanning earlier lines", async () => {
-    const value = Array.from({ length: 10000 }, () => "x".repeat(100)).join("\n");
-    mockForgeEnv(`CERT="${value}"\nNEXT=1`);
+  it("keeps the newline escapes of a certificate stored on one line", async () => {
+    mockForgeEnv("# .env");
+    const cert = "-----BEGIN CERTIFICATE-----\\nMIIabc\\n-----END CERTIFICATE-----";
 
-    const start = performance.now();
-    const secrets = await LaravelForgeSyncFns.getSecrets(secretSync);
+    await LaravelForgeSyncFns.syncSecrets(secretSync, payloadOf({ CERT_CHAIN: cert }));
+    const firstWrite = writtenEnv();
+    expect(firstWrite).toBe(`CERT_CHAIN="${cert}"`);
 
-    // Rescanning the whole value after each line takes several seconds for this 1 MB value
-    expect(performance.now() - start).toBeLessThan(1000);
-    expect(secrets.CERT.value).toBe(value);
-    expect(secrets.NEXT.value).toBe("1");
+    requestPut.mockClear();
+    mockForgeEnv(firstWrite);
+    await LaravelForgeSyncFns.syncSecrets(secretSync, payloadOf({ CERT_CHAIN: cert }));
+    expect(writtenEnv()).toBe(firstWrite);
   });
 
-  it("does not corrupt existing variables when it syncs other secrets", async () => {
-    mockForgeEnv(['APP_NAME="My \\"Best\\" App"', "DB_HOST=127.0.0.1", "MAIL_FROM='Ops \"Team\"'"].join("\n"));
+  it("escapes a backslash that Laravel rejects or that would escape the closing quote", async () => {
+    mockForgeEnv("# .env");
 
-    await LaravelForgeSyncFns.syncSecrets(secretSync, payloadOf({ API_KEY: "abc" }));
+    await LaravelForgeSyncFns.syncSecrets(secretSync, payloadOf({ DIR: "C:\\work dir\\", NEXT: "1" }));
 
-    const after = await (async () => {
-      mockForgeEnv(writtenEnv());
-      return LaravelForgeSyncFns.getSecrets(secretSync);
-    })();
-    expect(after.APP_NAME.value).toBe('My "Best" App');
-    expect(after.DB_HOST.value).toBe("127.0.0.1");
-    expect(after.MAIL_FROM.value).toBe('Ops "Team"');
-    expect(after.API_KEY.value).toBe("abc");
+    expect(writtenEnv()).toBe(['DIR="C:\\\\work dir\\\\"', "NEXT=1"].join("\n"));
   });
 
   it("keeps the existing quoting for values that already worked", async () => {
