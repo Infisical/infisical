@@ -1,4 +1,4 @@
-import { type ReactNode, type Ref, useRef, useState } from "react";
+import { type ReactNode, type Ref, useId, useRef, useState } from "react";
 import { Count } from "@infisical/cipher/ui/badge";
 import { Breadcrumb } from "@infisical/cipher/ui/breadcrumb";
 import { Button } from "@infisical/cipher/ui/button";
@@ -633,6 +633,23 @@ export type QuickAddAnnotations = Pick<Secret, "comment" | "tags" | "metadata">;
 type QuickAddAnnotation = "comment" | "tags" | "metadata";
 const noAnnotations: QuickAddAnnotations = { comment: "", tags: [], metadata: [] };
 const validName = /^[A-Za-z_][A-Za-z0-9_]*$/;
+type QuickAddErrors = { name?: string; value?: string };
+const ruleFailureHeading = "Secret validation failed:\n";
+
+const quickAddServerErrors = (message: string, name: string): QuickAddErrors => {
+  if (!message.startsWith(ruleFailureHeading))
+    return message.includes("already exists") && message.includes(`'${name}'`)
+      ? { name: message }
+      : { value: message };
+  const failures = message.slice(ruleFailureHeading.length).split("\n\n");
+  const isNameFailure = (failure: string) => failure.startsWith(`Secret "${name}": key `);
+  const describe = (matching: string[]) =>
+    matching.length ? `${ruleFailureHeading}${matching.join("\n\n")}` : undefined;
+  return {
+    name: describe(failures.filter(isNameFailure)),
+    value: describe(failures.filter((failure) => !isNameFailure(failure)))
+  };
+};
 
 function QuickAddValue({
   ref,
@@ -640,6 +657,7 @@ function QuickAddValue({
   multiple,
   readOnly,
   value,
+  errorId,
   onChange,
   onSave,
   onReset
@@ -649,6 +667,7 @@ function QuickAddValue({
   multiple: boolean;
   readOnly: boolean;
   value: string;
+  errorId?: string;
   onChange: (value: string) => void;
   onSave: () => void;
   onReset: () => void;
@@ -681,6 +700,8 @@ function QuickAddValue({
           rows={1}
           className={styles.inlineInput}
           aria-label="New secret value"
+          aria-invalid={Boolean(errorId) || undefined}
+          aria-describedby={errorId}
           placeholder={multiple ? "Add a secret value (applies to all)" : "Add a secret value"}
           autoComplete="off"
           spellCheck={false}
@@ -724,7 +745,8 @@ export function QuickAddRow({
 }) {
   const [key, setKey] = useState("");
   const [value, setValue] = useState("");
-  const [error, setError] = useState("");
+  const [errors, setErrors] = useState<QuickAddErrors>({});
+  const errorId = useId();
   const [annotations, setAnnotations] = useState(noAnnotations);
   const [overlay, setOverlay] = useState<QuickAddAnnotation>();
   const [saving, setSaving] = useState(false);
@@ -739,7 +761,7 @@ export function QuickAddRow({
   const reset = () => {
     setKey("");
     setValue("");
-    setError("");
+    setErrors({});
     setAnnotations(noAnnotations);
   };
   const [draftPath, setDraftPath] = useState(scope.path);
@@ -842,17 +864,18 @@ export function QuickAddRow({
     setAnnotations((current) => ({ ...current, ...patch }));
     finishAnnotating();
   };
+  const nameProblem = () => {
+    if (!name) return "Secret name is required";
+    if (!validName.test(name))
+      return "Use letters, numbers and underscores, starting with a letter or underscore";
+    if (existing.includes(name)) return "A secret with this name already exists";
+    return undefined;
+  };
   const save = (queue = false) => {
-    if (!name) {
-      setError("Secret name is required");
-      return;
-    }
-    if (!validName.test(name)) {
-      setError("Use letters, numbers and underscores, starting with a letter or underscore");
-      return;
-    }
-    if (existing.includes(name)) {
-      setError("A secret with this name already exists");
+    const problem = nameProblem();
+    setErrors({ name: problem });
+    if (problem) {
+      if (!queue) keyRef.current?.focus();
       return;
     }
     if (queue && onQueue) {
@@ -861,7 +884,12 @@ export function QuickAddRow({
       return;
     }
     setSaving(true);
-    onCreate(name, value, annotations, setError)
+    const savedFrom = document.activeElement;
+    onCreate(name, value, annotations, (message) => {
+      const failed = quickAddServerErrors(message, name);
+      setErrors(failed);
+      if (failed.name && document.activeElement === savedFrom) keyRef.current?.focus();
+    })
       .then((ok) => {
         if (ok) reset();
       })
@@ -911,11 +939,11 @@ export function QuickAddRow({
             spellCheck={false}
             value={key}
             readOnly={committing}
-            aria-invalid={Boolean(error) || undefined}
-            title={error || undefined}
+            aria-invalid={Boolean(errors.name) || undefined}
+            aria-describedby={errors.name ? `${errorId}-name` : undefined}
             onChange={(event) => {
               setKey(event.target.value);
-              setError("");
+              setErrors({});
             }}
             onPaste={(event) => {
               const { selectionStart, selectionEnd, value: current } = event.currentTarget;
@@ -929,7 +957,7 @@ export function QuickAddRow({
               }
               setKey(entries[0][0]);
               setValue(entries[0][1].value);
-              setError("");
+              setErrors({});
               setTimeout(() => valueRef.current?.focus(), 0);
             }}
             onKeyDown={(event) => {
@@ -1015,6 +1043,11 @@ export function QuickAddRow({
             </Popover>
           )}
         </div>
+        {errors.name && (
+          <span id={`${errorId}-name`} role="alert" className={styles.fieldError}>
+            {errors.name}
+          </span>
+        )}
       </TableCell>
       <TableCell
         pin={multiple ? "viewport" : undefined}
@@ -1028,7 +1061,11 @@ export function QuickAddRow({
             multiple={multiple}
             readOnly={committing}
             value={value}
-            onChange={setValue}
+            errorId={errors.value && `${errorId}-value`}
+            onChange={(next) => {
+              setValue(next);
+              setErrors((current) => ({ ...current, value: undefined }));
+            }}
             onSave={save}
             onReset={reset}
           />
@@ -1053,9 +1090,9 @@ export function QuickAddRow({
             </span>
           )}
         </div>
-        {error && (
-          <span role="alert" className={styles.fieldError}>
-            {error}
+        {errors.value && (
+          <span id={`${errorId}-value`} role="alert" className={styles.fieldError}>
+            {errors.value}
           </span>
         )}
       </TableCell>
