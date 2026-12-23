@@ -3,7 +3,7 @@ title: "Create a session"
 description: "Create an Agent Vault session with the Node.js SDK."
 ---
 
-`client.agentVault().sessions.create()` creates a [session](/documentation/platform/agent-vault/sessions), which lets an AI agent use the services in an access bundle, the inline services sent with the session, or both. Admins can create sessions with any access bundle, and members with the access bundles [granted](/documentation/platform/agent-vault/access-bundles#grant-access) to them.
+`client.agentVault().sessions.create()` creates a [session](/documentation/platform/agent-vault/sessions), which lets an AI agent use the project's services that the session names, the services in an access bundle, inline services sent with the session, or a mix of them. Admins can create sessions with any service or access bundle, and members with the services and access bundles granted to them, [directly](/documentation/platform/agent-vault/services#grant-a-service-directly) or [through an access bundle](/documentation/platform/agent-vault/access-bundles#grant-access).
 
 ## Parameters
 
@@ -15,8 +15,8 @@ description: "Create an Agent Vault session with the Node.js SDK."
     <ResponseField name="accessBundle" type="string">
       The name of the access bundle that the agent can use during the session (pass `accessBundle`, `services`, or both).
     </ResponseField>
-    <ResponseField name="services" type="AgentVaultInlineServiceInput[]">
-      [Inline services](#create-a-session-with-inline-services) to send with the session (Agent Vault admins only, up to 30).
+    <ResponseField name="services" type="(string | AgentVaultInlineServiceInput)[]">
+      The services that the agent can use during the session. Each entry is either the name of one of the project's [services](/documentation/platform/agent-vault/services), such as `"github"` (up to 50), or an [inline service](#create-a-session-with-inline-services) (Agent Vault admins only, up to 30).
     </ResponseField>
     <ResponseField name="ttl" type="string">
       How long the session lasts, as a duration of at least one minute such as `30m`, `8h`, or `7d`, or as `never` for a session that doesn't expire (defaults to `7d`, or to `1h` for a session on behalf of a user).
@@ -49,6 +49,7 @@ To pass `session.token` to the agent, follow the steps in [Start the agent](/doc
 If the client logs in as a machine identity with a [delegation](/documentation/platform/agent-vault/sessions-on-behalf-of-users#set-up-a-delegation), the client can create sessions on behalf of the users that the delegation covers. For each of those sessions, the proxy uses the user's [personal values](/documentation/platform/agent-vault/http-apis#member-provided-values) instead of the machine identity's.
 
 - The session can use an access bundle only if both the user and the machine identity [can use the bundle](/documentation/platform/agent-vault/sessions-on-behalf-of-users#access-bundles-and-personal-values)
+- The session can name a service only if both the user and the machine identity are granted it the same way: both directly, or both through the same access bundle
 - The session belongs to the machine identity, so the user can't see the session unless they're an Agent Vault admin
 - In each session that the `get`, `list`, `update`, and `revoke` methods return, `onBehalfOf` is the user, or `null` if the session is the machine identity's own
 
@@ -62,11 +63,19 @@ If the client logs in as a user or machine identity with the **Admin** role in t
 - Credentials, custom header values, and substitution values can't contain text in double braces, such as `{{GITHUB_TOKEN}}`, because inline services can't use [variables](/documentation/platform/agent-vault/variables)
 - A session can have up to 30 inline services, and no two of its services can have the same name or host pattern, including the services in its access bundle
 - If a machine identity creates the session on behalf of a user, the machine identity needs the **Admin** role and the user doesn't, and the inline services don't use the user's personal values
-- In each session that the `create`, `get`, `list`, and `update` methods return, `services` lists the inline services without their secrets
+- In each session that the `create`, `get`, `list`, and `update` methods return, `services` lists the session's services without their secrets. Check `isInline` before reading a service's other fields: it's `false` for one of the project's services, which has only `id`, `name`, `description`, `type`, and `hostPattern`
 
 For the fields that each type of service takes, and for when Infisical deletes the services' secrets, see [Inline services](/documentation/platform/agent-vault/inline-services).
 
 <RequestExample>
+
+```typescript Services
+const session = await client.agentVault().sessions.create({
+  projectId: "<project-id>",
+  services: ["github", "linear"],
+  ttl: "1h" // Optional
+});
+```
 
 ```typescript Access bundle
 const session = await client.agentVault().sessions.create({

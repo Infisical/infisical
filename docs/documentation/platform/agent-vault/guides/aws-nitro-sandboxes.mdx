@@ -51,7 +51,7 @@ The proxy runs without a sandbox, because it runs no code that a prompt can infl
 ## Prerequisites
 
 - The **Admin** role in an [Agent Vault project](/documentation/platform/agent-vault/access-control#product-membership)
-- An [access bundle](/documentation/platform/agent-vault/access-bundles) with a service for each key the agent uses, including its model provider's key, such as **Anthropic** for Claude Code (see the [quickstart](/documentation/platform/agent-vault/quickstart))
+- A [service](/documentation/platform/agent-vault/services#add-a-service) for each key the agent uses, including its model provider's key, such as **Anthropic** for Claude Code
 - An AWS account on a [paid plan](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html) where you can create EKS clusters (on the free plan, AWS only launches instance types that can't run Nitro Sandboxes)
 - The [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html), [`eksctl`](https://eksctl.io/installation/), [`kubectl`](https://kubernetes.io/docs/tasks/tools/), and [`jq`](https://jqlang.org)
 - [`curl`](https://curl.se) and [`openssl`](https://openssl-library.org) on the machine where you run the script in Step 7, if you use the Bash version
@@ -451,7 +451,7 @@ Remove the real API keys from your agent's configuration. If your agent or a too
 
 ### Start the agent with a new session
 
-Each of these scripts is a minimal orchestrator that runs one agent with its own session. Run it in the folder with `agent-pod.yaml`. Replace `<project-id>` with the ID of your Agent Vault project ([find the project ID](/documentation/platform/agent-vault/projects#find-the-project-id)), `<access-bundle-name>` with your access bundle's name, and `https://app.infisical.com` with your instance's URL if you don't use US Cloud:
+Each of these scripts is a minimal orchestrator that runs one agent with its own session. Run it in the folder with `agent-pod.yaml`. Replace `<project-id>` with the ID of your Agent Vault project ([find the project ID](/documentation/platform/agent-vault/projects#find-the-project-id)), `<service-name>` with the name of a service the agent uses, and `https://app.infisical.com` with your instance's URL if you don't use US Cloud. Add an entry to the list of services for each service the agent uses, such as `["anthropic", "github"]`:
 
 <Tabs>
   <Tab title="Bash">
@@ -461,6 +461,7 @@ Each of these scripts is a minimal orchestrator that runs one agent with its own
     set -euo pipefail
 
     INFISICAL_URL=https://app.infisical.com
+    SERVICES='["<service-name>"]'
     ACCESS_TOKEN=$(curl -fsS -X POST "$INFISICAL_URL/api/v1/auth/universal-auth/login" \
       -H "Content-Type: application/json" \
       -d "{\"clientId\": \"$INFISICAL_UNIVERSAL_AUTH_CLIENT_ID\", \"clientSecret\": \"$INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET\"}" \
@@ -474,7 +475,7 @@ Each of these scripts is a minimal orchestrator that runs one agent with its own
     SESSION=$(curl -fsS -X POST "$INFISICAL_URL/api/v1/agent-vault/sessions" \
       -H "Authorization: Bearer $ACCESS_TOKEN" \
       -H "Content-Type: application/json" \
-      -d "{\"projectId\": \"<project-id>\", \"accessBundle\": \"<access-bundle-name>\", \"ttl\": \"35m\", \"label\": \"eks run $RUN_ID\"}")
+      -d "{\"projectId\": \"<project-id>\", \"services\": $SERVICES, \"ttl\": \"35m\", \"label\": \"eks run $RUN_ID\"}")
     SESSION_ID=$(echo "$SESSION" | jq -r .session.id)
 
     cleanup() {
@@ -571,7 +572,7 @@ Each of these scripts is a minimal orchestrator that runs one agent with its own
     # One session per run. The ttl outlasts the pod's 30-minute deadline.
     session = infisical.agent_vault.sessions.create(
         project_id="<project-id>",
-        access_bundle="<access-bundle-name>",
+        services=["<service-name>"],
         ttl="35m",
         label=f"eks run {run_id}",
     )
@@ -678,7 +679,7 @@ Each of these scripts is a minimal orchestrator that runs one agent with its own
     // One session per run. The ttl outlasts the pod's 30-minute deadline.
     const session = await infisical.agentVault().sessions.create({
       projectId: "<project-id>",
-      accessBundle: "<access-bundle-name>",
+      services: ["<service-name>"],
       ttl: "35m",
       label: `eks run ${runId}`
     });
@@ -759,6 +760,8 @@ Each of these scripts is a minimal orchestrator that runs one agent with its own
   </Tab>
 </Tabs>
 
+To let an admin change the agent's services without editing the script, create the session with the name of an [access bundle](/documentation/platform/agent-vault/access-bundles) instead of a list of services.
+
 If your orchestrator is written in another language, have it do what these scripts do:
 
 1. Log in with the Universal Auth [Login](/api-reference/endpoints/universal-auth/login) endpoint
@@ -774,14 +777,14 @@ A short task can finish before you can check its pod, so start a test run whose 
 1. In `agent-pod.yaml`, replace the `args` list with `["sleep", "600"]`. The image's entrypoint still starts the command with `infisical agent-vault run`, so the pod gets its session the same way an agent does.
 2. Run your script from [Step 7](#start-the-agent-with-a-new-session).
 
-While the pod waits, run these checks as a cluster admin in another terminal. Replace `<run-id>` with the run ID the script printed, and `<api-host>` with a host in your access bundle:
+While the pod waits, run these checks as a cluster admin in another terminal. Replace `<run-id>` with the run ID the script printed, and `<api-host>` with a host that one of the session's services covers:
 
 ```bash inline
 # Through the proxy: returns the API's own status code, such as 200 or 401
 kubectl -n agents exec agent-<run-id> -- infisical agent-vault run -- \
   curl -s -o /dev/null -w '%{http_code}\n' https://<api-host>
 
-# Not in the access bundle: returns 200 without a credential, or 403 under Service hosts only
+# Not in the session's services: returns 200 without a credential, or 403 under Service hosts only
 kubectl -n agents exec agent-<run-id> -- infisical agent-vault run -- \
   curl -s -o /dev/null -w '%{http_code}\n' https://example.com
 
@@ -805,7 +808,7 @@ When you're done, press Ctrl+C in the script's terminal. The script revokes the 
 
 ## Security considerations
 
-- **Hosts through the proxy:** agent pods can only connect to the proxy and DNS, but under the default [traffic policy](/documentation/platform/agent-vault/proxies#traffic-policy), **Any host**, the proxy forwards their requests to any host its network policy allows (to allow only the hosts that services in the session's access bundle cover, set the traffic policy to **Service hosts only** and add any other hosts the agents need to the proxy's [exceptions](/documentation/platform/agent-vault/proxies#exceptions))
+- **Hosts through the proxy:** agent pods can only connect to the proxy and DNS, but under the default [traffic policy](/documentation/platform/agent-vault/proxies#traffic-policy), **Any host**, the proxy forwards their requests to any host its network policy allows (to allow only the hosts that the session's services cover, set the traffic policy to **Service hosts only** and add any other hosts the agents need to the proxy's [exceptions](/documentation/platform/agent-vault/proxies#exceptions))
 - **DNS:** agent pods still need DNS to find the proxy, and DNS lookups can carry data out of the pod, so a network policy doesn't close every channel
 - **The node:** in isolated mode, the node can read the agent pod's files and its traffic to the proxy, so limit who can access your nodes
 - **APIs that echo requests:** if an endpoint returns the request's headers in its response, such as an echo or debug endpoint, the response exposes the credential that the proxy attached, so limit each service to the [methods and paths](/documentation/platform/agent-vault/http-apis#methods-and-paths) the agent needs
@@ -861,7 +864,7 @@ When you're done, press Ctrl+C in the script's terminal. The script revokes the 
     The agent's HTTP client doesn't trust the proxy's certificate. Check that the agent starts through [`infisical agent-vault run`](/cli/reference#agent-vault-run), as the [image's entrypoint](#step-6-build-the-agents-image) does, and that its HTTP client reads one of the [certificate trust](/documentation/platform/agent-vault/certificate-trust) variables.
   </Accordion>
   <Accordion title="The proxy returns 403 with &quot;host blocked by policy&quot;">
-    The proxy's traffic policy blocks hosts that no service in the access bundle covers. Add a service for the host, or add the host to the proxy's [exceptions](/documentation/platform/agent-vault/proxies#exceptions).
+    The proxy's traffic policy blocks hosts that no service in the session covers. Add a service for the host, or add the host to the proxy's [exceptions](/documentation/platform/agent-vault/proxies#exceptions).
   </Accordion>
 </AccordionGroup>
 
