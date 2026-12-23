@@ -2033,18 +2033,14 @@ const OverviewPageContent = () => {
         {
           title: single ? `Folder "${name}" updated` : "Folder renamed across environments"
         },
-        options
+        {
+          ...options,
+          onFolderUpdated: (updated) =>
+            setPending((current) => movePending(current, updated, oldPath, `${prefix}/${name}`))
+        }
       )
     );
-    if (!saved) return;
-    setEditingFolder(undefined);
-    if (name !== folder.name)
-      setPending((current) =>
-        targets.reduce(
-          (moved, target) => movePending(moved, target, oldPath, `${prefix}/${name}`),
-          current
-        )
-      );
+    if (saved) setEditingFolder(undefined);
   };
   const deletedBy = (targets: Editable[]) => (resource: Resource) =>
     targets.some((target) => {
