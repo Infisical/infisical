@@ -336,6 +336,8 @@ const productsWithoutSecrets = new Set<ProjectType>([
   ProjectType.KMS
 ]);
 
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 const projectScopedFields = new Set(["environment", "secret_path", "secret_key"]);
 
 const DateRangeControls = ({
@@ -510,15 +512,15 @@ const LogsTable = ({
   const pickedEvents = new Set(value("event"));
   const everyEvent = eventTypes.every((type) => pickedEvents.has(type));
 
+  const [actorSearch, setActorSearch] = useState("");
+  const actorQuery = useDebounced(actorSearch.trim());
   const users = access.useProjectUsers(projectId ?? "", false, [], { enabled: Boolean(projectId) });
   const identities = access.useProjectIdentities(
-    { projectId: projectId ?? "", limit: 100 },
+    { projectId: projectId ?? "", limit: 100, search: actorQuery },
     { enabled: Boolean(projectId) }
   );
   const orgId = useOrgId();
   const orgActors = !projectId && !actorId;
-  const [actorSearch, setActorSearch] = useState("");
-  const actorQuery = useDebounced(actorSearch.trim());
   const orgUsers = access.useOrgUsers(orgId, { enabled: orgActors });
   const orgIdentities = access.useSearchOrgIdentities(
     {
@@ -555,10 +557,16 @@ const LogsTable = ({
       ? [...options, aiActor]
       : options;
   const actorOptions = [
-    ...(actorType && actorType !== ActorType.USER ? [] : (users.data ?? [])).map((member) => ({
-      value: `${ActorType.USER}:${member.user.id}`,
-      label: member.user.email || member.user.username
-    })),
+    ...(actorType && actorType !== ActorType.USER ? [] : (users.data ?? []))
+      .filter(({ user }) =>
+        [user.email, user.username].some((text) =>
+          text?.toLowerCase().includes(actorQuery.toLowerCase())
+        )
+      )
+      .map((member) => ({
+        value: `${ActorType.USER}:${member.user.id}`,
+        label: member.user.email || member.user.username
+      })),
     ...(actorType && actorType !== ActorType.IDENTITY
       ? []
       : (identities.data?.identityMemberships ?? [])
@@ -567,6 +575,23 @@ const LogsTable = ({
       label: membership.identity.name
     }))
   ];
+
+  // A pasted ID can name an actor the lists don't hold, such as a deleted identity or one past the first 100
+  const withActorId = (options: FilterBarOption[]) => {
+    if (
+      !uuidPattern.test(actorQuery) ||
+      options.some(({ value: id }) => id.endsWith(`:${actorQuery}`))
+    )
+      return options;
+    const types = actorType ? [actorType] : [ActorType.USER, ActorType.IDENTITY];
+    return [
+      ...options,
+      ...types.map((type) => ({
+        value: `${type}:${actorQuery}`,
+        label: `${actorTypeLabel[type] ?? type} ${actorQuery}`
+      }))
+    ];
+  };
 
   const query: TGetAuditLogsFilter = {
     startDate: new Date(active.from),
@@ -642,7 +667,7 @@ const LogsTable = ({
   const fields: FilterBarField[] = [
     {
       key: "event",
-      label: "Event type",
+      label: "Event",
       type: "multi-select",
       searchable: true,
       options: eventTypes.map((type) => ({
@@ -679,7 +704,9 @@ const LogsTable = ({
             label: "Actor",
             type: "select" as const,
             searchable: true,
-            options: withAiActor(actorOptions)
+            options: withActorId(withAiActor(actorOptions)),
+            onSearch: setActorSearch,
+            loading: actorSearch.trim() !== actorQuery || identities.isPending
           }
         ]
       : []),
@@ -690,7 +717,7 @@ const LogsTable = ({
             label: "Actor",
             type: "select" as const,
             searchable: true,
-            options: withAiActor(orgActorOptions),
+            options: withActorId(withAiActor(orgActorOptions)),
             onSearch: setActorSearch,
             loading: actorSearch.trim() !== actorQuery || orgIdentities.isPending
           }
