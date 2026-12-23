@@ -100,6 +100,7 @@ const APPLY_STATUS_DISPLAY: Record<
   [InfraApplyStatus.Applied]: { label: "Applied", tone: "ok" },
   [InfraApplyStatus.Failed]: { label: "Failed", tone: "bad" },
   [InfraApplyStatus.NotApplied]: { label: "Not applied", tone: "outline" },
+  [InfraApplyStatus.Unknown]: { label: "Unknown", tone: "outline" },
   [InfraApplyStatus.Applying]: { label: "Applying", tone: "info", isRunning: true },
   [InfraApplyStatus.Waiting]: { label: "Waiting", tone: "outline" }
 };

@@ -26,8 +26,8 @@ const resourceChanges = [
   change('terraform_data.each["a b"]', InfraChangeAction.Create)
 ];
 
-const statuses = (status: InfraRunStatus, applyLog?: string) => {
-  const results = getInfraApplyResults({ status, applyLog, resourceChanges });
+const statuses = (status: InfraRunStatus, applyLog?: string, isLogComplete?: boolean) => {
+  const results = getInfraApplyResults({ status, applyLog, isLogComplete, resourceChanges });
   return (
     results && Object.fromEntries([...results].map(([address, result]) => [address, result.status]))
   );
@@ -81,6 +81,46 @@ describe("getInfraApplyResults", () => {
     expect(result?.["terraform_data.ok"]).toBe(InfraApplyStatus.Applied);
     expect(result?.['terraform_data.each["a b"]']).toBe(InfraApplyStatus.Applied);
     expect(result?.["terraform_data.keep"]).toBe(InfraApplyStatus.NotApplied);
+  });
+
+  test("should read an error block a wrapper prefixed", () => {
+    // Action
+    const results = getInfraApplyResults({
+      status: InfraRunStatus.Errored,
+      applyLog:
+        "12:00:01 STDERR terraform: ╷\n12:00:01 STDERR terraform: │ Error: boom\n12:00:01 STDERR terraform: │ \n12:00:01 STDERR terraform: │   with terraform_data.bad,\n12:00:01 STDERR terraform: ╵",
+      resourceChanges
+    });
+
+    // Assert
+    expect(results?.get("terraform_data.bad")).toEqual({
+      status: InfraApplyStatus.Failed,
+      error: "Error: boom\n\n  with terraform_data.bad,"
+    });
+  });
+
+  test("should ignore progress a provisioner's command printed", () => {
+    // Action
+    const result = statuses(
+      InfraRunStatus.Errored,
+      "terraform_data.bad (local-exec): terraform_data.ok: Creation complete after 0s"
+    );
+
+    // Assert
+    expect(result?.["terraform_data.ok"]).toBe(InfraApplyStatus.NotApplied);
+  });
+
+  test("should not call a change skipped while the log is still loading", () => {
+    // Action
+    const result = statuses(
+      InfraRunStatus.Errored,
+      "terraform_data.ok: Creation complete after 0s",
+      false
+    );
+
+    // Assert
+    expect(result?.["terraform_data.ok"]).toBe(InfraApplyStatus.Applied);
+    expect(result?.["terraform_data.keep"]).toBe(InfraApplyStatus.Unknown);
   });
 
   test("should need both halves of a replacement", () => {

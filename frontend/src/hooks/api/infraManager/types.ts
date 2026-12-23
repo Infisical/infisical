@@ -75,6 +75,8 @@ export type TInfraRun = {
   changeCounts?: { add: number; change: number; destroy: number };
   planLog: string;
   applyLog?: string;
+  // False while lines of the run's log are still to be loaded.
+  isLogComplete?: boolean;
   errorMessage?: string;
 };
 

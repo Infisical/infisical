@@ -63,6 +63,20 @@ const toReplacePaths = (paths: unknown): (string | number)[][] | undefined => {
   return kept.length ? kept : undefined;
 };
 
+// A step below a value the engine marked sensitive is a key or an index inside that value, so the path ends at it.
+const withoutSensitiveSteps = (path: (string | number)[], marks: unknown[]) => {
+  let cursors = marks;
+  const kept: (string | number)[] = [];
+  for (const step of path) {
+    kept.push(step);
+    cursors = cursors.map((mark) =>
+      mark && typeof mark === "object" ? (mark as Record<string | number, unknown>)[step] : undefined
+    );
+    if (cursors.some((mark) => mark === true)) break;
+  }
+  return kept;
+};
+
 // `marks` mirrors the shape of `value`, with `true` wherever the engine marked a value sensitive.
 const redact = (value: unknown, marks: unknown): unknown => {
   if (marks === true) return value === null || value === undefined ? value : IAC_REDACTED_VALUE;
@@ -183,7 +197,11 @@ export class IacPlanDocument {
             action_reason: toActionReason(resource.action_reason),
             // Map keys can hold a secret the same way values do.
             replace_paths: values
-              ? (mask(toReplacePaths(change.replace_paths)) as (string | number)[][] | undefined)
+              ? (mask(
+                  toReplacePaths(change.replace_paths)?.map((path) =>
+                    withoutSensitiveSteps(path, [change.before_sensitive, change.after_sensitive])
+                  )
+                ) as (string | number)[][] | undefined)
               : undefined,
             ...(values ? {} : { values_omitted: true as const }),
             change: {

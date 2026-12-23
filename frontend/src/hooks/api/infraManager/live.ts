@@ -791,7 +791,8 @@ export const useInfraProject = (
         planOmissions: detail.omissions,
         planPending: false,
         planLog,
-        applyLog: applyLog === undefined ? undefined : APPLY_LOG_MARKER + applyLog
+        applyLog: applyLog === undefined ? undefined : APPLY_LOG_MARKER + applyLog,
+        isLogComplete: detail.isLogComplete
       };
       runs = runs.some((run) => run.id === detailed.id)
         ? runs.map((run) => (run.id === detailed.id ? detailed : run))

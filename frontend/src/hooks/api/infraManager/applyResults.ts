@@ -5,6 +5,8 @@ export enum InfraApplyStatus {
   Applied = "applied",
   Failed = "failed",
   NotApplied = "not-applied",
+  // The log that would say is not all here.
+  Unknown = "unknown",
   Applying = "applying",
   Waiting = "waiting"
 }
@@ -18,6 +20,9 @@ export type TInfraApplyResult = {
 const PROGRESS =
   /^(.+?)(?: \(deposed object \w+\))?: (Creating\.\.\.|Modifying\.\.\.|Destroying\.\.\.|Creation complete|Modifications complete|Destruction complete)/;
 const ERROR_ADDRESS = /^\s*with (.+?),?\s*$/;
+// `address (local-exec): ` starts each line a provisioner's command printed, which can itself look like progress.
+const PROVISIONER_OUTPUT = / \([\w-]+\): /;
+const QUOTED = /"(?:[^"\\]|\\.)*"/g;
 
 const FINISHING_STEP: Record<InfraChangeAction, string> = {
   [InfraChangeAction.Create]: "Creation complete",
@@ -41,24 +46,32 @@ const readApplyLog = (log: string, addresses: Set<string>) => {
   stripAnsi(log)
     .split("\n")
     .forEach((line) => {
-      if (line.startsWith("╷")) block = [];
-      else if (line.startsWith("╵")) {
-        const address = block?.map((entry) => ERROR_ADDRESS.exec(entry)?.[1]).find(Boolean);
-        const text = block?.join("\n").trim();
-        if (address && text?.startsWith("Error:"))
+      // A wrapper such as Terragrunt puts its own prefix before each line the engine prints.
+      if (!block) {
+        if (line.trimEnd().endsWith("╷")) block = [];
+        else {
+          const progress = PROGRESS.exec(line);
+          if (progress && !PROVISIONER_OUTPUT.test(progress[1].replace(QUOTED, ""))) {
+            const address = knownAddress(progress[1], addresses);
+            const seen = steps.get(address) ?? new Set<string>();
+            seen.add(progress[2]);
+            steps.set(address, seen);
+          }
+        }
+        return;
+      }
+      const edge = line.indexOf("│");
+      if (edge >= 0) {
+        block.push(line.slice(edge + 1).replace(/^ /, ""));
+        return;
+      }
+      if (line.trimEnd().endsWith("╵")) {
+        const address = block.map((entry) => ERROR_ADDRESS.exec(entry)?.[1]).find(Boolean);
+        const text = block.join("\n").trim();
+        if (address && text.startsWith("Error:"))
           errors.set(address, [...(errors.get(address) ?? []), text]);
         block = null;
-      } else if (block) block.push(line.replace(/^│ ?/, ""));
-      else {
-        const progress = PROGRESS.exec(line);
-        if (progress) {
-          // A wrapper such as Terragrunt puts its own prefix before each line the engine prints.
-          const address = knownAddress(progress[1], addresses);
-          const seen = steps.get(address) ?? new Set<string>();
-          seen.add(progress[2]);
-          steps.set(address, seen);
-        }
-      }
+      } else block.push(line);
     });
   return { steps, errors };
 };
@@ -68,7 +81,7 @@ const readApplyLog = (log: string, addresses: Set<string>) => {
  * reached its apply.
  */
 export const getInfraApplyResults = (
-  run: Pick<TInfraRun, "status" | "applyLog" | "resourceChanges">
+  run: Pick<TInfraRun, "status" | "applyLog" | "isLogComplete" | "resourceChanges">
 ): Map<string, TInfraApplyResult> | null => {
   const isApplying = run.status === InfraRunStatus.Applying;
   if (!run.applyLog && !isApplying) return null;
@@ -94,6 +107,9 @@ export const getInfraApplyResults = (
           change.address,
           { status: seen ? InfraApplyStatus.Applying : InfraApplyStatus.Waiting }
         ];
+      // Lines still loading cannot show that a change never ran.
+      if (run.isLogComplete === false)
+        return [change.address, { status: InfraApplyStatus.Unknown }];
       return [change.address, { status: InfraApplyStatus.NotApplied }];
     })
   );

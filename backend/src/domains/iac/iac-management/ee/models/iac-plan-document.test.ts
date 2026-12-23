@@ -250,6 +250,30 @@ describe("IacPlanDocument", () => {
     expect(odd.action_reason).toBeUndefined();
   });
 
+  test("should end a replacement path at a value the engine marked sensitive", () => {
+    const [resource] = plan({
+      resource_changes: [
+        {
+          address: "terraform_data.replaced",
+          change: {
+            actions: ["delete", "create"],
+            before: { credentials: { "provider-token": "a" }, tags: { team: "x" } },
+            after: { credentials: { "provider-token": "b" }, tags: { team: "y" } },
+            before_sensitive: { credentials: true },
+            after_sensitive: { tags: { team: true } },
+            replace_paths: [
+              ["credentials", "provider-token"],
+              ["tags", "team", "inner"],
+              ["tags", "other"]
+            ]
+          }
+        }
+      ]
+    }).review([]).resourceChanges;
+
+    expect(resource.replace_paths).toEqual([["credentials"], ["tags", "team"], ["tags", "other"]]);
+  });
+
   test("should mask a sensitive variable's value in addresses, keys, marks and numbers the engine did not mark", () => {
     const [resource] = plan({
       resource_changes: [
