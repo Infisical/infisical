@@ -520,7 +520,7 @@ describe("upsertInstallationWithLinks", () => {
     expect(result.deleteLinksNotIn).toHaveBeenCalledWith("installation-1", ["leaf", "standalone-ca"], result.tx);
   });
 
-  test("commits lastCheckedAt together with the links, so rescan-state never says done before they can be read", async () => {
+  test("commits lastCheckedAt together with the links, so neither can be read without the other", async () => {
     const result = await writeOver({ storedLastSeenAt: older, replaceCertificateLinks: false, linksAccumulate: true });
 
     const [, , update, tx] = result.updateUnlessSeenAfter.mock.calls[0] as [

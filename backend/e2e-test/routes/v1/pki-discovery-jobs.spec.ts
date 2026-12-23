@@ -8,12 +8,14 @@ import {
   PkiDiscoveryType,
   PkiInstallationLocationType
 } from "@app/ee/services/pki-discovery/pki-discovery-types";
+import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue/queue-service";
 
 import { spyOnAuditLogs } from "../../testUtils/audit-logs";
 import { createActiveCertManagerProject } from "../../testUtils/cert-manager";
 import { createIsolatedOrgAndProject } from "../../testUtils/fixtures";
 
 const BASE = "/api/v1/cert-manager/discovery-jobs";
+const queue = () => (globalThis as unknown as { testQueue: TQueueServiceFactory }).testQueue;
 const LOST = "The last scan stopped before it finished";
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * 60 * 60 * 1000);
 
@@ -105,20 +107,19 @@ describe("Certificate discovery jobs", async () => {
     expect(await marker()).not.toBe(first);
   });
 
-  test("an installation's rescan-state follows its last check and records no audit event", async () => {
-    const lastCheckedAt = new Date().toISOString();
+  test("an installation's rescan-state follows its queued rescans and records no audit event", async () => {
     const [row] = await testDb(TableName.PkiCertificateInstallation)
       .insert({
         projectId,
         locationType: PkiInstallationLocationType.Keystore,
         locationDetails: JSON.stringify({ hostIdentifier: "web-01", filePath: "/etc/ssl/web.p12" }),
         locationFingerprint: randomUUID(),
-        metadata: JSON.stringify({ lastCheckedAt }),
         lastSeenAt: new Date()
       })
       .returning("id");
     const { id } = row as { id: string };
     const audits = spyOnAuditLogs();
+    const jobId = `pki-installation-rescan-${id}-${Date.now()}`;
     try {
       const get = (path: string) =>
         testServer.inject({
@@ -133,14 +134,26 @@ describe("Certificate discovery jobs", async () => {
       expect((await get(`/${id}`)).statusCode).toBe(200);
       expect(reads()).toEqual([1, 1]);
 
-      const res = await get(`/${id}/rescan-state`);
-
-      expect(res.statusCode, res.payload).toBe(200);
-      expect(res.json()).toEqual({ lastCheckedAt });
+      const rescanState = async () => {
+        const res = await get(`/${id}/rescan-state`);
+        expect(res.statusCode, res.payload).toBe(200);
+        return res.json<{ isRescanInFlight: boolean }>();
+      };
+      expect(await rescanState()).toEqual({ isRescanInFlight: false });
+      await queue().queue(
+        QueueName.PkiDiscoveryRescan,
+        QueueJobs.PkiDiscoveryRescanInstallation,
+        { installationId: id },
+        { jobId, delay: 60 * 60 * 1000 }
+      );
+      expect(await rescanState()).toEqual({ isRescanInFlight: true });
+      await queue().stopJobById(QueueName.PkiDiscoveryRescan, jobId);
+      expect(await rescanState()).toEqual({ isRescanInFlight: false });
       expect((await get(`/${randomUUID()}/rescan-state`)).statusCode).toBe(404);
       expect(reads()).toEqual([1, 1]);
     } finally {
       audits.restore();
+      await queue().stopJobById(QueueName.PkiDiscoveryRescan, jobId);
       await testDb(TableName.PkiCertificateInstallation).where({ id }).delete();
     }
   });

@@ -1,17 +1,31 @@
 import { ReadFrom, TReadOptions } from "@app/domains/lib/data-access";
 
-import { TListPkiInstallationsDTO } from "./pki-discovery-types";
+import { PkiInstallationLocationType, TListPkiInstallationsDTO } from "./pki-discovery-types";
 import { pkiInstallationServiceFactory } from "./pki-installation-service";
+
+vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 
 const actor = { org: { id: "org-1" } } as unknown as TListPkiInstallationsDTO["actor"];
 
 // A read with no handle goes to the replica, which has not received the installation yet.
 const setup = ({
-  metadata = null,
   locationDetails = null,
-  canRead = true
-}: { metadata?: object | null; locationDetails?: object | null; canRead?: boolean } = {}) => {
-  const installation = { id: "installation-1", projectId: "project-1", name: "found", locationDetails, metadata };
+  canRead = true,
+  hasQueuedRescan = async () => false,
+  queueInstallationRescan = async () => {}
+}: {
+  locationDetails?: object | null;
+  canRead?: boolean;
+  hasQueuedRescan?: () => Promise<boolean>;
+  queueInstallationRescan?: () => Promise<void>;
+} = {}) => {
+  const installation = {
+    id: "installation-1",
+    projectId: "project-1",
+    name: "found",
+    locationType: PkiInstallationLocationType.Keystore,
+    locationDetails
+  };
   const at = (tx?: unknown) => (tx === "primary" ? [installation] : []);
   const deleteById = vi.fn();
   const service = pkiInstallationServiceFactory({
@@ -34,7 +48,12 @@ const setup = ({
     connectionAccessService: {
       findById: async (id: string, options?: TReadOptions) =>
         options?.readFrom === ReadFrom.Primary ? { id, name: "web-01", orgId: "org-1" } : undefined
-    }
+    },
+    kmsDataKeyService: {
+      createCipherPairWithDataKey: async () => ({ encryptor: () => ({ cipherTextBlob: Buffer.from("encrypted") }) })
+    },
+    hasQueuedRescan,
+    queueInstallationRescan
   } as unknown as Parameters<typeof pkiInstallationServiceFactory>[0]);
   const list = async (filter: Partial<TListPkiInstallationsDTO>) => {
     const { installations, totalCount } = await service.listInstallations({
@@ -81,11 +100,48 @@ describe("the rescan state of an installation", () => {
   const target = { installationId: "installation-1", actor };
 
   test.each([
-    ["was checked", { lastCheckedAt: "2026-12-22T10:00:00.000Z" }, "2026-12-22T10:00:00.000Z"],
-    ["was never checked", {}, null],
-    ["has no metadata", null, null]
-  ])("says when one that %s was last checked, from the primary", async (_case, metadata, lastCheckedAt) => {
-    await expect(setup({ metadata }).service.getRescanState(target)).resolves.toEqual({ lastCheckedAt });
+    ["in flight while a rescan is queued", async () => true, true],
+    ["done once none is", async () => false, false],
+    [
+      "in flight when the queue can't be read, never done",
+      async () => {
+        throw new Error("Redis connection lost");
+      },
+      true
+    ]
+  ])("is %s", async (_case, hasQueuedRescan, isRescanInFlight) => {
+    await expect(setup({ hasQueuedRescan }).service.getRescanState(target)).resolves.toEqual({ isRescanInFlight });
+  });
+
+  test("is in flight from the moment the password save responds", async () => {
+    let isQueued = false;
+    const { service } = setup({
+      hasQueuedRescan: async () => isQueued,
+      queueInstallationRescan: async () => {
+        await new Promise((resolve) => {
+          setTimeout(resolve, 5);
+        });
+        isQueued = true;
+      }
+    });
+
+    await expect(service.updateInstallation({ ...target, keystorePassword: "secret" })).resolves.toMatchObject({
+      isRescanQueued: true
+    });
+    await expect(service.getRescanState(target)).resolves.toEqual({ isRescanInFlight: true });
+  });
+
+  test("a saved password whose rescan couldn't be queued is reported as saved, with no rescan to wait for", async () => {
+    const { service } = setup({
+      queueInstallationRescan: async () => {
+        throw new Error("Redis connection lost");
+      }
+    });
+
+    await expect(service.updateInstallation({ ...target, keystorePassword: "secret" })).resolves.toMatchObject({
+      hasKeystorePassword: true,
+      isRescanQueued: false
+    });
   });
 
   test("needs the permission that reading the installation needs", async () => {

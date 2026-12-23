@@ -9,6 +9,7 @@ import {
   TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
+import { logger } from "@app/lib/logger";
 
 import { TPkiCertificateInstallationDALFactory } from "./pki-certificate-installation-dal";
 import {
@@ -18,7 +19,6 @@ import {
   TGetPkiInstallationDTO,
   TListPkiInstallationsDTO,
   TPkiInstallationLocationDetails,
-  TPkiInstallationMetadata,
   TUpdatePkiInstallationDTO
 } from "./pki-discovery-types";
 import { encryptPkiInstallationCredentials } from "./pki-installation-credentials-fns";
@@ -43,6 +43,7 @@ type TPkiInstallationServiceFactoryDep = {
   kmsDataKeyService: TKmsDataKeyService;
   connectionAccessService: Pick<TConnectionAccessService, "findById">;
   queueInstallationRescan: (installationId: string) => Promise<void>;
+  hasQueuedRescan: (installationId: string) => Promise<boolean>;
 };
 
 export type TPkiInstallationServiceFactory = ReturnType<typeof pkiInstallationServiceFactory>;
@@ -52,7 +53,8 @@ export const pkiInstallationServiceFactory = ({
   projectPermissionService,
   kmsDataKeyService,
   connectionAccessService,
-  queueInstallationRescan
+  queueInstallationRescan,
+  hasQueuedRescan
 }: TPkiInstallationServiceFactoryDep) => {
   const listInstallations = async ({
     projectId,
@@ -144,8 +146,15 @@ export const pkiInstallationServiceFactory = ({
       subject: ProjectPermissionSub.PkiCertificateInstallations
     });
 
-    const metadata = installation.metadata as TPkiInstallationMetadata | null | undefined;
-    return { lastCheckedAt: metadata?.lastCheckedAt ?? null };
+    try {
+      return { isRescanInFlight: await hasQueuedRescan(installationId) };
+    } catch (error) {
+      logger.warn(
+        error,
+        `Couldn't read the PKI installation rescan queue, so its rescan counts as in flight [installationId=${installationId}]`
+      );
+      return { isRescanInFlight: true };
+    }
   };
 
   const updateInstallation = async ({ installationId, name, keystorePassword, actor }: TUpdatePkiInstallationDTO) => {
@@ -204,11 +213,17 @@ export const pkiInstallationServiceFactory = ({
 
     const updatedInstallation = await pkiCertificateInstallationDAL.updateById(installationId, updateData);
 
-    if (isSettingPassword) {
-      await queueInstallationRescan(installationId);
-    }
+    const response = sanitizePkiInstallation(updatedInstallation);
+    if (!isSettingPassword) return response;
 
-    return sanitizePkiInstallation(updatedInstallation);
+    // The password is saved by now, so a rescan that can't be queued is reported beside it, not as a failed save.
+    try {
+      await queueInstallationRescan(installationId);
+      return { ...response, isRescanQueued: true };
+    } catch (error) {
+      logger.error(error, `Failed to queue a PKI installation rescan [installationId=${installationId}]`);
+      return { ...response, isRescanQueued: false };
+    }
   };
 
   const deleteInstallation = async ({ installationId, actor }: TDeletePkiInstallationDTO) => {

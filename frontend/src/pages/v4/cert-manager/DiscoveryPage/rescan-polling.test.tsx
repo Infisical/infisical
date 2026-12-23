@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AxiosError, AxiosHeaders, type AxiosResponse } from "axios";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { createNotification } from "@app/components/notifications";
 import { apiRequest } from "@app/config/request";
 import { PkiInstallationLocationType, PkiKeystoreStatus } from "@app/hooks/api/pkiDiscovery/types";
 
@@ -57,6 +58,7 @@ const BEFORE = "2026-12-22T10:00:00.000Z";
 const AFTER = "2026-12-22T11:00:00.000Z";
 
 const server = {
+  rescans: 0,
   lastCheckedAt: BEFORE,
   status: PkiKeystoreStatus.Locked,
   isListed: true,
@@ -92,7 +94,7 @@ const answer = (url: string) => {
   if (path.endsWith("/rescan-state")) {
     server.reads.rescanState += 1;
     if (server.isDeleted) throw notFound();
-    return { lastCheckedAt: server.lastCheckedAt };
+    return { isRescanInFlight: server.rescans > 0 };
   }
   server.reads.audited += 1;
   if (path === INSTALLATIONS) {
@@ -133,7 +135,9 @@ beforeEach(() => {
   document.body.append(host);
   root = createRoot(host);
   warned.mockReset();
+  vi.mocked(createNotification).mockReset();
   Object.assign(server, {
+    rescans: 0,
     lastCheckedAt: BEFORE,
     status: PkiKeystoreStatus.Locked,
     isListed: true,
@@ -141,7 +145,10 @@ beforeEach(() => {
     reads: { audited: 0, rescanState: 0 }
   });
   vi.mocked(apiRequest.get).mockImplementation(async (url: string) => ({ data: answer(url) }));
-  vi.mocked(apiRequest.patch).mockImplementation(async () => ({ data: keystore() }));
+  vi.mocked(apiRequest.patch).mockImplementation(async () => {
+    server.rescans += 1;
+    return { data: { ...keystore(), isRescanQueued: true } };
+  });
 });
 afterEach(() => {
   React.act(() => root.unmount());
@@ -166,28 +173,11 @@ const openMenu = {
   }
 };
 
-const savePassword = async (page: keyof typeof openMenu) => {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false, staleTime: 60_000 } }
-  });
-  await React.act(async () =>
-    root.render(
-      <QueryClientProvider client={queryClient}>
-        <TooltipProvider>
-          {page === "installations list" ? (
-            <InstallationsTab orgId="org-1" projectId="project-1" />
-          ) : (
-            <InstallationDetailsByIDPage />
-          )}
-        </TooltipProvider>
-      </QueryClientProvider>
-    )
-  );
-  await pass(500);
+const submitPassword = async (page: keyof typeof openMenu) => {
   await React.act(async () => openMenu[page]());
   await pass(500);
   const item = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find((entry) =>
-    entry.textContent?.includes("Set password")
+    /(Set|Change) password/.test(entry.textContent ?? "")
   );
   expect(item, "Missing Set password").toBeDefined();
   await React.act(async () => item!.click());
@@ -206,6 +196,27 @@ const savePassword = async (page: keyof typeof openMenu) => {
   expect(apiRequest.patch).toHaveBeenCalled();
 };
 
+const savePassword = async (page: keyof typeof openMenu) => {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false, staleTime: 60_000 } }
+  });
+  await React.act(async () =>
+    root.render(
+      <QueryClientProvider client={queryClient}>
+        <TooltipProvider>
+          {page === "installations list" ? (
+            <InstallationsTab orgId="org-1" projectId="project-1" />
+          ) : (
+            <InstallationDetailsByIDPage />
+          )}
+        </TooltipProvider>
+      </QueryClientProvider>
+    )
+  );
+  await pass(500);
+  await submitPassword(page);
+};
+
 describe.each(["installations list", "installation page"] as const)(
   "a rescan started from the %s",
   (page) => {
@@ -217,7 +228,7 @@ describe.each(["installations list", "installation page"] as const)(
       expect(server.reads.rescanState).toBeGreaterThan(10);
       expect(host.textContent).toContain("Locked");
 
-      server.lastCheckedAt = AFTER;
+      server.rescans = 0;
       server.status = PkiKeystoreStatus.PasswordFailed;
       await pass(4000);
       expect(host.textContent).toContain("Password failed");
@@ -225,6 +236,45 @@ describe.each(["installations list", "installation page"] as const)(
       await pass(10 * MINUTE_MS);
       expect(server.reads).toEqual({ audited: afterSave + 1, rescanState: polls });
       expect(warned).not.toHaveBeenCalled();
+    });
+
+    it("keeps waiting when an earlier rescan or a job's scan checks the installation meanwhile", async () => {
+      await savePassword(page);
+      await pass(1000);
+      await submitPassword(page);
+      const afterSave = server.reads.audited;
+
+      server.rescans = 1;
+      server.lastCheckedAt = AFTER;
+      server.status = PkiKeystoreStatus.PasswordFailed;
+      await pass(10_000);
+      expect(server.reads.audited).toBe(afterSave);
+
+      server.rescans = 0;
+      server.status = PkiKeystoreStatus.Readable;
+      await pass(4000);
+      expect(server.reads.audited).toBe(afterSave + 1);
+      expect(host.textContent).not.toContain("Password failed");
+      expect(warned).not.toHaveBeenCalled();
+    });
+
+    it("says so and waits for nothing when the save couldn't start a rescan", async () => {
+      vi.mocked(apiRequest.patch).mockImplementation(async () => ({
+        data: { ...keystore(), isRescanQueued: false }
+      }));
+      await savePassword(page);
+      await pass(10 * MINUTE_MS);
+
+      expect(server.reads.rescanState).toBe(0);
+      expect(warned).not.toHaveBeenCalled();
+      expect(
+        vi.mocked(createNotification).mock.calls.map(([{ type, text }]) => [type, text])
+      ).toEqual([
+        [
+          "warning",
+          "The password was saved, but this file couldn't be rescanned. Save the password again or run its discovery job."
+        ]
+      ]);
     });
 
     it("stops after two minutes and says that the result isn't in", async () => {

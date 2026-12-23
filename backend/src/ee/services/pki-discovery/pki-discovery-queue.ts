@@ -111,6 +111,9 @@ const scanJobIdPrefix = (discoveryId: string) => `pki-discovery-scan-${discovery
 const claimedScanJobId = (discoveryId: string, claimedAt: Date) =>
   `${scanJobIdPrefix(discoveryId)}-${claimedAt.getTime()}`;
 
+// Unchanged since earlier releases, so a rescan any of them queued is found too.
+const rescanJobIdPrefix = (installationId: string) => `pki-installation-rescan-${installationId}-`;
+
 const SCAN_WORKER_CONCURRENCY = 3;
 const RESCAN_WORKER_CONCURRENCY = 3;
 
@@ -224,7 +227,7 @@ export const pkiDiscoveryQueueFactory = ({
       QueueJobs.PkiDiscoveryRescanInstallation,
       { installationId },
       {
-        jobId: `pki-installation-rescan-${installationId}-${Date.now()}`,
+        jobId: `${rescanJobIdPrefix(installationId)}${Date.now()}`,
         attempts: 1,
         removeOnComplete: true,
         removeOnFail: true
@@ -254,10 +257,18 @@ export const pkiDiscoveryQueueFactory = ({
     return jobIds.some((jobId) => jobId.startsWith(scanJobIdPrefix(discoveryId)));
   };
 
+  // Whether any rescan of the installation is waiting or running. A rescan leaves the queue only after its handler ends, so
+  // what it wrote is committed by then. Throws when the queue can't be read.
+  const hasQueuedRescan = async (installationId: string) => {
+    const jobIds = await queueService.getUnfinishedJobIds(QueueName.PkiDiscoveryRescan);
+    return jobIds.some((jobId) => jobId.startsWith(rescanJobIdPrefix(installationId)));
+  };
+
   return {
     startPkiDiscoveryScanQueue,
     queuePkiDiscoveryScan,
     hasQueuedScan,
-    queueInstallationRescan
+    queueInstallationRescan,
+    hasQueuedRescan
   };
 };

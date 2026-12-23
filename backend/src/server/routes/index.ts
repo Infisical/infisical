@@ -4201,7 +4201,8 @@ export const registerRoutes = async (
     pkiCertificateInstallationDAL,
     kmsDataKeyService,
     connectionAccessService,
-    queueInstallationRescan: pkiDiscoveryQueue.queueInstallationRescan
+    queueInstallationRescan: pkiDiscoveryQueue.queueInstallationRescan,
+    hasQueuedRescan: pkiDiscoveryQueue.hasQueuedRescan
   });
 
   const signerIssuanceService = signerIssuanceServiceFactory({

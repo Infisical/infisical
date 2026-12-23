@@ -18,18 +18,31 @@ import {
   TPkiInstallationMetadata
 } from "./pki-discovery-types";
 
-const recordInstallationError = async (installationId: string, message: string, deps: THostScanDeps) => {
-  const installation = await deps.pkiCertificateInstallationDAL.findById(
-    installationId,
-    deps.pkiCertificateInstallationDAL.primaryNode()
-  );
-  if (!installation) return;
+type TRescannedInstallation = { id: string; encryptedCredentials?: Buffer | null };
+
+const readInstallation = (installationId: string, deps: THostScanDeps) =>
+  deps.pkiCertificateInstallationDAL.findById(installationId, deps.pkiCertificateInstallationDAL.primaryNode());
+
+// Every password save queues its own rescan and rescans run side by side, so one that read an older password can end last
+// and must leave the installation to the newer one. Clearing the password queues none.
+const isPasswordNewer = (current: TRescannedInstallation, rescanned: TRescannedInstallation) =>
+  Boolean(current.encryptedCredentials) &&
+  !(rescanned.encryptedCredentials && current.encryptedCredentials?.equals(rescanned.encryptedCredentials));
+
+const recordInstallationError = async (
+  rescanned: TRescannedInstallation,
+  startedAt: Date,
+  message: string,
+  deps: THostScanDeps
+) => {
+  const installation = await readInstallation(rescanned.id, deps);
+  if (!installation || isPasswordNewer(installation, rescanned)) return;
   const metadata = {
     ...((installation.metadata as TPkiInstallationMetadata | null) ?? {}),
     lastCheckedAt: new Date().toISOString(),
     lastError: truncateString(message, DB_SHORT_VARCHAR_LIMIT) ?? undefined
   };
-  await deps.pkiCertificateInstallationDAL.updateById(installation.id, { metadata });
+  await deps.pkiCertificateInstallationDAL.updateUnlessSeenAfter(installation.id, startedAt, { metadata });
 };
 
 const buildFallbackTargetConfig = (connectionId: string): TLinuxServerTargetConfig => ({
@@ -39,10 +52,8 @@ const buildFallbackTargetConfig = (connectionId: string): TLinuxServerTargetConf
 });
 
 export const rescanInstallation = async (installationId: string, deps: THostScanDeps): Promise<void> => {
-  const installation = await deps.pkiCertificateInstallationDAL.findById(
-    installationId,
-    deps.pkiCertificateInstallationDAL.primaryNode()
-  );
+  const startedAt = new Date();
+  const installation = await readInstallation(installationId, deps);
   if (!installation) return;
 
   const details = installation.locationDetails as { connectionId: string; filePath: string };
@@ -64,7 +75,8 @@ export const rescanInstallation = async (installationId: string, deps: THostScan
     );
     if (currentFingerprint !== installation.locationFingerprint) {
       await recordInstallationError(
-        installation.id,
+        installation,
+        startedAt,
         "The SSH connection now points to a different server or gateway. Run the discovery job again to scan this file.",
         deps
       );
@@ -75,12 +87,20 @@ export const rescanInstallation = async (installationId: string, deps: THostScan
     const response = await scanHost(host, buildScanRequest(targetConfig, keystorePasswords, [details.filePath]), deps);
     const file = response.files.find((f) => f.path === details.filePath || f.realPath === details.filePath);
     if (!file) {
-      await recordInstallationError(installation.id, describeHostFileError(HostCertificateFileStatus.NotFound), deps);
+      await recordInstallationError(
+        installation,
+        startedAt,
+        describeHostFileError(HostCertificateFileStatus.NotFound),
+        deps
+      );
       return;
     }
 
     const certificateKmsKeyId = await deps.kmsDataKeyService.getProjectCertificateKmsKeyId(installation.projectId);
     const kmsEncryptor = await deps.kmsKeyService.encryptWithKmsKey({ kmsId: certificateKmsKeyId });
+
+    const current = await readInstallation(installationId, deps);
+    if (current && isPasswordNewer(current, installation)) return;
 
     const written = await writeHostFile(
       { ...host, hostname: response.host.hostname },
@@ -88,7 +108,7 @@ export const rescanInstallation = async (installationId: string, deps: THostScan
       {
         projectId: installation.projectId,
         discoveryId: discoveryConfig?.id,
-        scanTime: new Date(),
+        scanTime: startedAt,
         importStandaloneCaCertificates: targetConfig.importStandaloneCaCertificates,
         kmsEncryptor,
         importsByFingerprint: new Map(),
@@ -97,9 +117,9 @@ export const rescanInstallation = async (installationId: string, deps: THostScan
       deps
     );
     if (!written.installationId)
-      await recordInstallationError(installation.id, describeHostFileError(file.status), deps);
+      await recordInstallationError(installation, startedAt, describeHostFileError(file.status), deps);
   } catch (error) {
     const message = toHostScanErrorMessage(error, `Installation rescan failed [installationId=${installationId}]`);
-    await recordInstallationError(installation.id, message, deps);
+    await recordInstallationError(installation, startedAt, message, deps);
   }
 };

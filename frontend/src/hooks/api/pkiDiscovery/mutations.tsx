@@ -223,6 +223,13 @@ export const useUpdatePkiInstallation = () => {
       queryClient.invalidateQueries({
         queryKey: pkiInstallationKeys.installation(installation.id)
       });
+      if (installation.isRescanQueued === false) {
+        createNotification({
+          text: "The password was saved, but this file couldn't be rescanned. Save the password again or run its discovery job.",
+          type: "warning"
+        });
+        return;
+      }
       createNotification({
         text:
           keystorePassword === undefined

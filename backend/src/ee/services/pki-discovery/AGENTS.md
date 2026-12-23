@@ -66,6 +66,11 @@ Invariants for `pki-discovery-*` and `pki-installation-*` that the code doesn't 
   `$toJobResponse` is synchronous, so a saved request is never reported as failed.
 - `GET /scan-state` and an installation's `GET /:installationId/rescan-state` write no audit event, because pages poll them.
   Never poll an audited discovery or installation route: refetch it when the state route changes.
+- rescan-state answers from the rescan queue (`hasQueuedRescan`), never from `lastCheckedAt`: any scan of the installation
+  moves that, so it would end the wait on another scan's result. Keep `rescanJobIdPrefix` unchanged, or a rescan another
+  release queued isn't found, and count a queue that can't be read as in flight.
+- Rescans of one installation can run side by side and end in any order. A rescan dates its writes from before it read the
+  installation, and writes nothing once a newer password is saved (`isPasswordNewer`), so the newest one's result stays.
 - A read that a polled state route triggers once must come from the same node as that route, the primary, names and counts
   from other tables or services included. The page doesn't ask again, so a replica that is behind leaves it stale.
 - scan-state's `lastFinishedScan` is a digest of every scanned job's row, so each recorded outcome has to move its job's

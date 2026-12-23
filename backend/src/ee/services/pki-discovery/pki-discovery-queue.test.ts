@@ -136,3 +136,75 @@ describe("a queued scan", () => {
     );
   });
 });
+
+describe("the rescans of an installation", () => {
+  const INSTALLATION = "8d3b0b0e-6a1f-4f4e-9c55-2f1f7a0b6c10";
+  const queueWith = (jobIds: string[], findById = vi.fn()) => {
+    const start =
+      vi.fn<(name: QueueName, handler: (job: { name: QueueJobs; data?: unknown }) => Promise<void>) => void>();
+    const factory = pkiDiscoveryQueueFactory({
+      pkiCertificateInstallationDAL: { findById, primaryNode: () => "primary" },
+      queueService: {
+        start,
+        queue: async (_name: QueueName, _job: QueueJobs, _data: unknown, { jobId }: { jobId: string }) => {
+          jobIds.push(jobId);
+        },
+        getUnfinishedJobIds: async (name: QueueName) => (name === QueueName.PkiDiscoveryRescan ? jobIds : [])
+      },
+      cronJob: { register: vi.fn() }
+    } as unknown as Parameters<typeof pkiDiscoveryQueueFactory>[0]);
+    factory.startPkiDiscoveryScanQueue();
+    const [, work] = start.mock.calls.find(([name]) => name === QueueName.PkiDiscoveryRescan) ?? [];
+    return { factory, work };
+  };
+
+  test("are found by the installation's ID, until the last of them has left the queue", async () => {
+    const jobIds: string[] = [];
+    const { factory } = queueWith(jobIds);
+    expect(await factory.hasQueuedRescan(INSTALLATION)).toBe(false);
+
+    await factory.queueInstallationRescan("another-installation");
+    expect(await factory.hasQueuedRescan(INSTALLATION)).toBe(false);
+
+    jobIds.push(`pki-installation-rescan-${INSTALLATION}-1`);
+    await factory.queueInstallationRescan(INSTALLATION);
+    expect(await factory.hasQueuedRescan(INSTALLATION)).toBe(true);
+    jobIds.splice(jobIds.indexOf(`pki-installation-rescan-${INSTALLATION}-1`), 1);
+    expect(await factory.hasQueuedRescan(INSTALLATION)).toBe(true);
+    jobIds.length = 0;
+    expect(await factory.hasQueuedRescan(INSTALLATION)).toBe(false);
+  });
+
+  test("recognizes a rescan the previous release queued", async () => {
+    const { factory } = queueWith([`pki-installation-rescan-${INSTALLATION}-1766397600000`]);
+
+    expect(await factory.hasQueuedRescan(INSTALLATION)).toBe(true);
+  });
+
+  test("leave the queue only after they end, so what they wrote can be read", async () => {
+    let end: (row?: unknown) => void = () => {};
+    const { work } = queueWith(
+      [],
+      vi.fn(
+        () =>
+          new Promise((resolve) => {
+            end = resolve;
+          })
+      )
+    );
+    let hasLeft = false;
+    const job = work?.({ name: QueueJobs.PkiDiscoveryRescanInstallation, data: { installationId: INSTALLATION } }).then(
+      () => {
+        hasLeft = true;
+      }
+    );
+    await new Promise((resolve) => {
+      setTimeout(resolve, 5);
+    });
+    expect(hasLeft).toBe(false);
+
+    end();
+    await job;
+    expect(hasLeft).toBe(true);
+  });
+});

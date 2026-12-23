@@ -178,6 +178,8 @@ export type TPkiInstallation = {
     lastError?: string;
   } | null;
   hasKeystorePassword?: boolean;
+  /** Only on the response to a password save. False when the password is saved but no rescan will follow. */
+  isRescanQueued?: boolean;
   connection?: { id: string; name: string } | null;
   lastSeenAt: string;
   createdAt: string;
@@ -248,7 +250,7 @@ export type TPkiDiscoveryScanState = {
   lastFinishedScan: string | null;
 };
 
-export type TPkiInstallationRescanState = { lastCheckedAt: string | null };
+export type TPkiInstallationRescanState = { isRescanInFlight: boolean };
 
 // Request/Response types
 export type TListPkiDiscoveriesDTO = {

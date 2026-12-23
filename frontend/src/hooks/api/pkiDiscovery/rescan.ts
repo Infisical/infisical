@@ -36,10 +36,9 @@ export const useWatchPkiInstallationRescan = (
     };
   }, []);
 
-  /** `saved` is the response to the save, so its lastCheckedAt is the one from before the rescan. */
   return useCallback(
     (saved: TPkiInstallation) => {
-      const before = saved.metadata?.lastCheckedAt ?? null;
+      if (saved.isRescanQueued === false) return;
       const endsAt = Date.now() + RESCAN_WATCH_LIMIT_MS;
       const watch = new AbortController();
       watches.current.get(saved.id)?.abort();
@@ -57,7 +56,7 @@ export const useWatchPkiInstallationRescan = (
           const { data } = await apiRequest.get<TPkiInstallationRescanState>(
             `/api/v1/cert-manager/installations/${saved.id}/rescan-state`
           );
-          isDone = data.lastCheckedAt !== before;
+          isDone = !data.isRescanInFlight;
         } catch (error) {
           isDone = isGone(error);
         }
