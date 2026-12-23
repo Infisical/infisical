@@ -29,7 +29,7 @@ export type AddFlowProps = {
   scope: FlowScope;
   resources: readonly Resource[];
   initial?: { environments?: string[]; name?: string };
-  onCreate: (created: NewResource[], feedback: FlowFeedback) => void;
+  onCreate: (created: NewResource[], feedback: FlowFeedback) => Promise<boolean>;
   onError: (feedback: FlowFeedback) => void;
   onNotice: (feedback: FlowFeedback) => void;
   onUploadSecrets: () => void;

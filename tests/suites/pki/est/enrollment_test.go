@@ -188,6 +188,29 @@ func TestEstEnrollment_SimpleEnroll(t *testing.T) {
 		require.NoError(t, leaf.CheckSignatureFrom(pki.CACertificate(t, tn.Admin, p.CA.ID)))
 	})
 
+	t.Run("should accept a bootstrap certificate forwarded in RFC 9440 form and refuse one from another CA", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		trusted, trustedKey := selfSignedCA(t)
+		other, otherKey := selfSignedCA(t)
+		p := newEstProfile(t, tn, api.SetPkiApplicationEstEnrollmentJSONRequestBody{CaChain: new(certPEM(trusted)), DisableBootstrapCaValidation: new(false)}, pki.AllowAll(t))
+		key, name := newKey(t), id.Short()+".est.test"
+
+		// Action
+		refused := p.enroll(t, newCSR(t, key, name), enrollOpts{clientCert: leafFrom(t, other, otherKey, newKey(t), name), rfc9440: true})
+		requestsAfterRefusal := pki.Requests(t, p.Project, p.Profile)
+		res := p.enroll(t, newCSR(t, key, name), enrollOpts{clientCert: leafFrom(t, trusted, trustedKey, newKey(t), name), rfc9440: true})
+
+		// Assert
+		require.Equal(t, http.StatusBadRequest, refused.StatusCode())
+		require.Equal(t, "Invalid certificate chain", apierr.Message(refused.Body))
+		require.Zero(t, requestsAfterRefusal)
+		require.Equalf(t, http.StatusOK, res.StatusCode(), "enrolling: %s", apierr.Body(res.Body))
+		require.Equal(t, name, certsOf(t, res.Body)[0].Subject.CommonName)
+	})
+
 	t.Run("should refuse a client certificate outside the bootstrap CA chain when validation is on", func(t *testing.T) {
 		t.Parallel()
 
@@ -265,6 +288,25 @@ func TestEstEnrollment_SimpleReenroll(t *testing.T) {
 
 		// Action
 		res := p.reenroll(t, newCSR(t, key, name), enrollOpts{clientCert: issued})
+
+		// Assert
+		require.Equalf(t, http.StatusOK, res.StatusCode(), "re-enrolling: %s", apierr.Body(res.Body))
+		renewed := certsOf(t, res.Body)[0]
+		require.Equal(t, issued.Subject.String(), renewed.Subject.String())
+		require.NotEqual(t, issued.SerialNumber, renewed.SerialNumber)
+	})
+
+	t.Run("should re-enroll with an issued certificate forwarded in RFC 9440 form", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		p := newEstProfile(t, tn, api.SetPkiApplicationEstEnrollmentJSONRequestBody{}, pki.AllowAll(t))
+		key, name := newKey(t), id.Short()+".est.test"
+		issued := p.mustEnroll(t, key, name)
+
+		// Action
+		res := p.reenroll(t, newCSR(t, key, name), enrollOpts{clientCert: issued, rfc9440: true})
 
 		// Assert
 		require.Equalf(t, http.StatusOK, res.StatusCode(), "re-enrolling: %s", apierr.Body(res.Body))

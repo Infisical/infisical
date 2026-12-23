@@ -34,7 +34,6 @@ import {
   DropdownMenuTrigger
 } from "@infisical/cipher/ui/dropdown-menu";
 import { Icon } from "@infisical/cipher/ui/icon";
-import { Input } from "@infisical/cipher/ui/input";
 import { Popover, PopoverAnchor, PopoverContent } from "@infisical/cipher/ui/popover";
 import {
   Table,
@@ -93,6 +92,7 @@ import { environmentLabel } from "./flows/shared";
 import { KeyAnnotateDialog, type KeyAnnotation } from "./key-scope/key-annotate-dialog";
 import { eligibleTargets, keyTargets } from "./key-scope/targets";
 import { useKeyEntries } from "./key-scope/use-key-entries";
+import { NameField } from "./name-field";
 import {
   annotationChange,
   type FlowFinish,
@@ -159,6 +159,7 @@ export type SecretRowHandlers = {
   autoCapitalize: boolean;
   secretNames: string[];
   secretNameTaken: (name: string) => Promise<boolean>;
+  onNameEdit: (secret: Secret, settle: () => Promise<boolean>) => () => void;
   onRename: (
     secrets: Secret[],
     name: string,
@@ -288,12 +289,15 @@ export function SecretValue({ secret, visible }: { secret?: Secret; visible: boo
             <Icon icon={EyeOffIcon} label="Value hidden" />
           </span>
         </Tooltip>
-        <code className={styles.value}>{mask}</code>
+        <code className={styles.value} data-masked>
+          {mask}
+        </code>
       </span>
     );
   return (
     <span
       className={styles.value}
+      data-masked={(value !== "" && (!shown || loading)) || undefined}
       role="textbox"
       aria-readonly
       tabIndex={0}
@@ -328,7 +332,6 @@ function InlineEditor({
   saveLabel,
   undoLabel,
   dirtyFromStart,
-  multiline,
   draft: restored,
   unsaved,
   onSave,
@@ -346,7 +349,6 @@ function InlineEditor({
   saveLabel: string;
   undoLabel: string;
   dirtyFromStart?: boolean;
-  multiline?: boolean;
   draft?: string;
   unsaved?: {
     key: string;
@@ -361,7 +363,7 @@ function InlineEditor({
   focusRequest?: number;
   ignoreCleanEnter?: boolean;
 }) {
-  useRequestBreadth(Boolean(multiline));
+  useRequestBreadth(true);
   const [draft, setDraft] = useState(restored ?? initial);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -426,12 +428,13 @@ function InlineEditor({
       className={styles.inlineEdit}
       data-invalid={error ? "" : undefined}
       data-stacked={compact || undefined}
+      data-dirty={dirty || undefined}
     >
       <ReferenceEditor
         ref={field}
         value={draft}
         scope={scope}
-        multiline={multiline}
+        multiline
         onValueChange={(next) => {
           setDraft(next);
           setError("");
@@ -453,13 +456,7 @@ function InlineEditor({
           onCancel();
         }}
       >
-        {(editor) =>
-          multiline ? (
-            <Textarea {...editor} {...control} rows={1} />
-          ) : (
-            <Input {...editor} {...control} />
-          )
-        }
+        {(editor) => <Textarea {...editor} {...control} rows={1} />}
       </ReferenceEditor>
       {dirty ? (
         <span className={styles.quickActions}>
@@ -692,8 +689,8 @@ function CellEditor({
   transform,
   validate,
   onCommit,
-  onInvalidBlur,
   onDone,
+  onEdit,
   holdCommit,
   onDraftChange
 }: {
@@ -705,8 +702,8 @@ function CellEditor({
   transform?: (value: string) => string;
   validate?: (value: string) => string | undefined | Promise<string | undefined>;
   onCommit: (value: string) => void;
-  onInvalidBlur: (message: string) => void;
   onDone: () => void;
+  onEdit?: (settle: () => Promise<boolean>) => () => void;
   holdCommit?: (value: string) => boolean;
   onDraftChange?: () => void;
 }) {
@@ -715,40 +712,55 @@ function CellEditor({
   const [error, setError] = useState("");
   const field = useFocusAtEnd();
   const attempt = useRef(0);
-  const finish = async (blurred: boolean) => {
+  const settled = useRef<Promise<boolean> | boolean>(true);
+  useEffect(
+    () =>
+      onEdit?.(async () => {
+        const latest = settled.current;
+        const accepted = await latest;
+        return latest === settled.current ? accepted : settled.current;
+      }),
+    [onEdit]
+  );
+  const settle = async () => {
     const next = multiline ? draft : draft.trim();
     if (next === initial) {
       onDone();
-      return;
+      return true;
     }
     attempt.current += 1;
     const { current: started } = attempt;
     const problem = await validate?.(next);
-    if (started !== attempt.current) return;
-    if (problem && !blurred) {
+    if (started !== attempt.current) return false;
+    if (problem) {
       setError(problem);
-      return;
+      return false;
     }
-    if (problem) onInvalidBlur(problem);
-    else if (holdCommit?.(next)) return;
-    else onCommit(next);
+    if (holdCommit?.(next)) return true;
+    onCommit(next);
     onDone();
+    return true;
+  };
+  const finish = () => {
+    settled.current = settle();
   };
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     if (event.nativeEvent.isComposing) return;
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
-      finish(false);
+      finish();
     }
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
       attempt.current += 1;
+      settled.current = true;
       onDone();
     }
   };
   const change = (value: string) => {
     attempt.current += 1;
+    settled.current = false;
     setDraft(transform ? transform(value) : value);
     setError("");
     onDraftChange?.();
@@ -763,7 +775,7 @@ function CellEditor({
           multiline
           onValueChange={change}
           onKeyDown={onKeyDown}
-          onBlur={() => finish(true)}
+          onBlur={finish}
         >
           {(control) => (
             <Textarea
@@ -779,18 +791,15 @@ function CellEditor({
           )}
         </ReferenceEditor>
       ) : (
-        <Input
+        <NameField
           ref={field}
           value={draft}
-          className={styles.inlineInput}
           aria-invalid={Boolean(error) || undefined}
           aria-label={label}
           placeholder={placeholder}
-          autoComplete="off"
-          spellCheck={false}
-          onChange={(event) => change(event.target.value)}
+          onValueChange={change}
           onKeyDown={onKeyDown}
-          onBlur={() => finish(true)}
+          onBlur={finish}
         />
       )}
       {error && (
@@ -1377,7 +1386,9 @@ function SecretActionsRow({
                     patch,
                     saved(
                       ctx.single ? `Updated ${secret.name}` : `Updated ${secret.name} in ${label}`
-                    )
+                    ),
+                    undefined,
+                    { immediate: true }
                   )
                   .then((ok) => {
                     if (ok) setOpen(undefined);
@@ -1456,7 +1467,9 @@ function SecretActionsRow({
                 handlers.onUpdate(
                   secret,
                   { value: version.redacted ? "" : restored },
-                  saved(`Restored ${secret.name} to version ${version.version}`)
+                  saved(`Restored ${secret.name} to version ${version.version}`),
+                  undefined,
+                  { immediate: true }
                 )
               }
               onRedact={(version) =>
@@ -1540,7 +1553,6 @@ function EnvironmentValueEditor({
   return (
     <>
       <InlineEditor
-        multiline
         label={`Value of ${secret.name} in ${label}`}
         scope={secret}
         initial={initial}
@@ -1747,7 +1759,6 @@ function MissingValueCell({
         {editing ? (
           <InlineEditor
             key={seed?.nonce}
-            multiline
             focusRequest={focus}
             label={`Value of ${name} in ${environment.label}`}
             scope={{ ...scope, environment: environment.value }}
@@ -1826,8 +1837,9 @@ function OverrideValue({
         initial={creating ? "" : value}
         placeholder="Enter personal override..."
         dirtyFromStart={creating}
-        saveLabel={creating ? "Create override" : "Save override"}
-        undoLabel={creating ? "Cancel override" : "Undo changes"}
+        ignoreCleanEnter
+        saveLabel={creating ? "Create" : "Save"}
+        undoLabel={creating ? "Cancel" : "Undo"}
         onCancel={() => {
           setEditing(false);
           onStopCreating();
@@ -1851,6 +1863,7 @@ function OverrideValue({
     <div className={`${styles.nameLine} ${styles.overrideValue}`}>
       <span
         className={styles.value}
+        data-masked={!visible || undefined}
         role="textbox"
         tabIndex={0}
         aria-label={`Personal override for ${secret.name}, focus to edit`}
@@ -1919,7 +1932,7 @@ function OverrideRow({
   };
   return (
     <RowContextMenu {...rowActions}>
-      <TableRow className={`${styles.row} ${styles.overrideRow}`}>
+      <TableRow className={`${styles.row} ${styles.topAligned} ${styles.overrideRow}`}>
         {children}
         <TableActionsCell slots={ROW_ACTION_SLOTS}>
           <RowActions lazy {...rowActions} />
@@ -2047,7 +2060,7 @@ function SingleSecretRowView({
             },
             onCommit: (next) =>
               handlers.onUpdate(first, { name: next }, { title: `Renamed ${name}` }),
-            onInvalidBlur: (message) => ctx.report(message, "bad")
+            onEdit: (settle) => handlers.onNameEdit(first, settle)
           }}
           trailing={
             pendingType !== "delete" && (
@@ -2071,11 +2084,13 @@ function SingleSecretRowView({
           </span>
           <Annotations secret={first} onOpen={setOverlay} />
           <RowStateBadges rowKey={rowKey} resource={first} ctx={ctx} />
-          <CopyCellButton
-            label={`Copy the name ${name}`}
-            tooltip="Copy name"
-            onCopy={() => trackedCopy(first, "name", "cell-icon", name)}
-          />
+          {pendingType !== "create" && (
+            <CopyCellButton
+              label={`Copy the name ${name}`}
+              tooltip="Copy name"
+              onCopy={() => trackedCopy(first, "name", "cell-icon", name)}
+            />
+          )}
         </EditableCell>
         <EditableCell
           className={styles.valueCell}
@@ -2087,12 +2102,11 @@ function SingleSecretRowView({
             label: `Value of ${name}`,
             scope: first,
             placeholder: first.value.status === "unreadable" ? "Enter a new value" : "Secret value",
-            onCommit: (value) => handlers.onUpdate(first, { value }, { title: `Updated ${name}` }),
-            onInvalidBlur: (message) => ctx.report(message, "bad")
+            onCommit: (value) => handlers.onUpdate(first, { value }, { title: `Updated ${name}` })
           }}
         >
           <SecretValue secret={first} visible={revealAll} />
-          {copyableValue(first) && (
+          {pendingType !== "create" && copyableValue(first) && (
             <CopyCellButton
               label={`Copy the value of ${name}`}
               tooltip="Copy value"
@@ -2125,7 +2139,9 @@ function SingleSecretRowView({
             className={styles.nameCell}
             data-override-rule
           >
-            <span className={styles.truncate}>{name}</span>
+            <div className={styles.nameLine}>
+              <span className={styles.truncate}>{name}</span>
+            </div>
           </TableCell>
           <TableCell className={styles.valueCell}>
             <OverrideValue
@@ -2641,13 +2657,13 @@ function SecretRowView({
                         open={overlays[environment.value]?.overlay}
                         origin={overlays[environment.value]?.origin}
                         setOpen={overlayFor(environment.value)}
-                        row={{ className: styles.row }}
+                        row={{ className: `${styles.row} ${styles.topAligned}` }}
                       >
                         {cells}
                       </SecretActionsRow>
                     ) : (
                       <RowContextMenu key={environment.value} {...addValue}>
-                        <TableRow className={styles.row}>
+                        <TableRow className={`${styles.row} ${styles.topAligned}`}>
                           {cells}
                           <TableActionsCell slots={ROW_ACTION_SLOTS}>
                             <RowActions
