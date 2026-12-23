@@ -37,9 +37,9 @@ export const pkiDiscoveryScanHistoryDALFactory = (db: TDbClient) => {
       const doc = await selectRuns(tx || db.replicaNode())
         .where({ discoveryConfigId })
         .orderBy("startedAt", "desc")
-        .first();
+        .first<TScanHistoryRow | undefined>();
 
-      return doc as TScanHistoryRow | undefined;
+      return doc;
     } catch (error) {
       throw new DatabaseError({ error, name: "Find latest PKI discovery scan history by discovery ID" });
     }
