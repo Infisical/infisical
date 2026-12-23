@@ -898,8 +898,8 @@ const displayName = (actor: TAgentVaultSessionActor) =>
     ? [actor.firstName, actor.lastName].filter(Boolean).join(" ")
     : actor.name;
 
-const isMine = (session: TAgentVaultSession) =>
-  session.actor.id === sarah.id || session.onBehalfOf?.id === sarah.id;
+// A session on a user's behalf is the machine identity's, as on the server.
+const isMine = (session: TAgentVaultSession) => session.actor.id === sarah.id;
 
 type DemoMember = TAgentVaultProductMember & { projectId: string };
 type DemoUserMember = Extract<TAgentVaultProductMember, { type: AgentVaultMemberType.User }>;
@@ -1096,7 +1096,7 @@ const DEMO_MCP_REFUSALS: Record<AgentVaultMcpAuthorizationRefusal, string> = {
 };
 
 // The client ID picks the scenario: "claude" is an app Infisical recognizes, "demo-<refusal>" is refused with that
-// code, and anything else names itself. An app turned off in Connected apps is refused too, and so is every app while
+// code, and anything else names itself. An app turned off in Allowed apps is refused too, and so is every app while
 // the managed MCP gateway is turned off.
 const demoMcpAuthorizationRequest = (
   { clientId, orgId }: TGetAgentVaultMcpAuthorizationRequestDTO,
@@ -1162,6 +1162,7 @@ const slice = <T>(rows: T[], limit = 20, offset = 0) => ({
 });
 
 export const agentVaultDemo: AgentVaultAdapter = {
+  useRefreshSessions: () => async () => undefined,
   useSessions: (
     _,
     projectId,
@@ -1189,9 +1190,16 @@ export const agentVaultDemo: AgentVaultAdapter = {
               session.accessBundle?.name,
               session.client?.name
             ].some((value) => value?.toLowerCase().includes(term)))
+      )
+      // Active sessions first, as the server lists them.
+      .sort(
+        (a, b) =>
+          Number(b.status === AgentVaultSessionStatus.Active) -
+          Number(a.status === AgentVaultSessionStatus.Active)
       );
     return {
       data: { sessions: matched.slice(offset, offset + limit), totalCount: matched.length },
+      isFetchedAfterMount: true,
       isPending: false,
       error: null
     };

@@ -804,12 +804,22 @@ output-options:
     - createAwsExternalKms
     - getAwsExternalKms
     - updateAwsExternalKms
+    - deleteAwsExternalKms
+    - createAzureExternalKms
+    - getAzureExternalKms
+    - updateAzureExternalKms
+    - deleteAzureExternalKms
+    - getExternalKmsById
+    - getProjectKmsKey
+    - updateProjectKmsKey
     - createGithubOrgSyncConfig
     - getGithubOrgSyncConfig
     - listWorkflowIntegrations
     - getSlackInstallUrl
     - getSlackReinstallUrl
     - handleSlackOAuthCallback
+    - receiveSlackCommand
+    - receiveSlackInteraction
     - listSlackIntegrations
     - getSlackIntegration
     - updateSlackIntegration

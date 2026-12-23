@@ -1,39 +1,106 @@
 ---
-title: "Agent Vault with Claude Code"
+title: "Connect Claude Code to Agent Vault"
 sidebarTitle: "Claude Code"
-icon: "/images/agent-vault-agents/claude-code.svg"
-description: "Launch Claude Code with Agent Vault so it can call HTTP APIs and MCP servers without having access to their credentials."
+description: "Let Claude Code use your Agent Vault services without holding their credentials."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+import AppPrereqs from "/snippets/agent-vault/AppPrereqs.mdx";
+import AppOpenHome from "/snippets/agent-vault/AppOpenHome.mdx";
+import AppTroubleshooting from "/snippets/agent-vault/AppTroubleshooting.mdx";
+import AppNextSteps from "/snippets/agent-vault/AppNextSteps.mdx";
 import QuickstartPrereqs from "/snippets/agent-vault/QuickstartPrereqs.mdx";
-import QuickstartSetup from "/snippets/agent-vault/QuickstartSetup.mdx";
+import ProxyCreate from "/snippets/agent-vault/ProxyCreate.mdx";
+import ProxySession from "/snippets/agent-vault/ProxySession.mdx";
 import QuickstartShellNotes from "/snippets/agent-vault/QuickstartShellNotes.mdx";
 import QuickstartVerify from "/snippets/agent-vault/QuickstartVerify.mdx";
+import ProxyTroubleshooting from "/snippets/agent-vault/ProxyTroubleshooting.mdx";
+import ProxyNextSteps from "/snippets/agent-vault/ProxyNextSteps.mdx";
 
-This guide walks you through using Agent Vault to launch Claude Code so it can call HTTP APIs and MCP servers without having access to their credentials.
-
-## Prerequisites
-
-<ul>
-  <QuickstartPrereqs />
-  <li>[Claude Code](https://docs.claude.com/en/docs/claude-code/setup), with a Claude account or an Anthropic API key</li>
-</ul>
-
-<QuickstartSetup />
-
-## Step 2: Launch your agent
-
-Start the agent with [`infisical agent-vault run`](/cli/reference#agent-vault-run), which sends the agent's HTTP traffic through the proxy. Calls to services in your access bundle leave the proxy with the real credential attached.
+Claude Code can use your Agent Vault [services](/documentation/platform/agent-vault/services) without holding their credentials.
 
 <Tabs>
-  <Tab title="Shell">
-    Set `ANTHROPIC_API_KEY` to a placeholder, which the proxy replaces with the key from your access bundle's Anthropic service:
+  <Tab title="MCP gateway (recommended)" id="mcp-gateway">
+    Add the [MCP gateway](/documentation/platform/agent-vault/mcp-gateways) to Claude Code as an MCP server, then sign in to Infisical.
+
+    <Tip>
+      The MCP gateway connects Claude Code to your MCP services and your [PostgreSQL and CockroachDB databases](/documentation/platform/agent-vault/mcp-gateways#databases). If Claude Code also needs an HTTP API, another kind of database, or an SSH server, use the [proxy](#proxy) instead.
+    </Tip>
+
+    ## Prerequisites
+
+    <ul>
+      <AppPrereqs />
+      <li>[Claude Code](https://docs.claude.com/en/docs/claude-code/setup) installed</li>
+    </ul>
+
+    ## Connect Claude Code
+
+    <Steps>
+      <Step>
+        <AppOpenHome />
+      </Step>
+      <Step>
+        On the **Apps** tab, select **Claude Code**. Copy the command from the dialog.
+      </Step>
+      <Step>
+        Run the command in your terminal. It adds the MCP gateway to Claude Code as an MCP server named after your project:
+
+        ```bash inline
+        claude mcp add --transport http --scope user agent-vault-<project-slug> <mcp-url>
+        ```
+      </Step>
+      <Step>
+        Start Claude Code, run `/mcp`, and select the MCP server. In the browser window that opens, sign in to Infisical and select **Allow Claude Code**.
+      </Step>
+      <Step>
+        Ask Claude Code to use one of your services, such as listing your Linear issues. Each tool's name starts with the service's name, such as `linear__list_issues`.
+      </Step>
+    </Steps>
+
+    <Check title="Connected">
+      Claude Code now calls your MCP services through Agent Vault. For each tool call, Agent Vault adds the service's credential and records the call in the [session logs](/documentation/platform/agent-vault/session-logs).
+    </Check>
+
+    ## Troubleshooting
+
+    <AppTroubleshooting />
+
+    ## Next steps
+
+    <AppNextSteps />
+  </Tab>
+  <Tab title="Proxy" id="proxy">
+    Run an Agent Vault [proxy](/documentation/platform/agent-vault/proxies), then launch Claude Code through it with a session. The proxy brokers credentials for every kind of service, including HTTP APIs, databases, and SSH servers.
+
+    ## Prerequisites
+
+    <ul>
+      <QuickstartPrereqs />
+      <li>[Claude Code](https://docs.claude.com/en/docs/claude-code/setup), with a Claude account or an Anthropic API key</li>
+    </ul>
+
+    ## Step 1: Create a proxy
+
+    <ProxyCreate />
+
+    ## Step 2: Create a session
+
+    <ProxySession />
+
+    ## Step 3: Launch Claude Code
+
+    Start Claude Code with [`infisical agent-vault run`](/cli/reference#agent-vault-run), which sends Claude Code's HTTP traffic through the proxy. When Claude Code calls one of the session's services, the proxy attaches the real credential.
+
+    ### Run in your shell
+
+    Set `ANTHROPIC_API_KEY` to a placeholder, which the proxy replaces with the key from your Anthropic service:
 
     ```bash inline
     export ANTHROPIC_API_KEY=agent-vault
     ```
 
-    Then paste the command you copied in the previous step. Replace `<proxy-host>` with the address of the proxy's host, and `<agent-command>` with `claude`:
+    Then paste the command you copied when you created the session. Replace `<proxy-host>` with the address of the proxy's host, and `<agent-command>` with `claude`:
 
     ```bash inline
     infisical agent-vault run --session-token <session-token> --proxy <proxy-host>:17323 -- claude
@@ -42,9 +109,11 @@ Start the agent with [`infisical agent-vault run`](/cli/reference#agent-vault-ru
     When Claude Code asks whether to use the API key from your environment, select **Yes**.
 
     <QuickstartShellNotes />
-  </Tab>
-  <Tab title="Docker">
-    Install [Docker](https://docs.docker.com/get-started/get-docker/) on the machine that will run the agent. The image includes the Infisical CLI and Claude Code, so you don't need to install them on that machine.
+
+    ### Run in a Docker container
+
+    Install [Docker](https://docs.docker.com/get-started/get-docker/) on the machine that will run Claude Code. The image includes the Infisical CLI and Claude Code, so you don't need to install them on that machine.
+
     <Steps>
       <Step>
         In a new directory, create a `Dockerfile` with the Infisical CLI and Claude Code. Replace `<cli-version>` with the latest version from the [CLI releases](https://github.com/Infisical/cli/releases).
@@ -78,12 +147,22 @@ Start the agent with [`infisical agent-vault run`](/cli/reference#agent-vault-ru
           agent-vault-agent
         ```
 
-        The proxy replaces the `agent-vault` placeholder with the key from your access bundle's Anthropic service. When Claude Code asks whether to use the API key from your environment, select **Yes**. Claude Code saves its settings in the `claude-code-home` volume, so you only answer once.
+        The proxy replaces the `agent-vault` placeholder with the key from your Anthropic service. When Claude Code asks whether to use the API key from your environment, select **Yes**. Claude Code saves its settings in the `claude-code-home` volume, so you only answer once.
       </Step>
     </Steps>
 
     The [Docker guide](/documentation/platform/agent-vault/guides/docker) starts a new container for each task instead, with no internet access except through the proxy.
+
+    ## Step 4: Verify it works
+
+    <QuickstartVerify />
+
+    ## Troubleshooting
+
+    <ProxyTroubleshooting />
+
+    ## Next steps
+
+    <ProxyNextSteps />
   </Tab>
 </Tabs>
-
-<QuickstartVerify />

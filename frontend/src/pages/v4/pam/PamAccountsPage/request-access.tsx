@@ -601,7 +601,7 @@ const RequestFields = ({
           : "How long you can launch sessions for once approved."
       }${
         maxAccessDurationSeconds !== null
-          ? ` This account allows up to ${formatAccessDurationLimit(maxAccessDurationSeconds)}.`
+          ? ` You can request up to ${formatAccessDurationLimit(maxAccessDurationSeconds)}.`
           : ""
       }`}
     >

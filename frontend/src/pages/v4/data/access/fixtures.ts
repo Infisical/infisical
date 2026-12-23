@@ -986,7 +986,9 @@ const projects: DemoProject[] = [
   },
   { id: DEMO_PAM_PROJECT_ID, name: "pam", type: ProjectType.PAM, environments: [] },
   { id: "agent-platform", name: "agent-platform", type: ProjectType.AgentVault, environments: [] },
-  { id: "support-agents", name: "support-agents", type: ProjectType.AgentVault, environments: [] }
+  { id: "support-agents", name: "support-agents", type: ProjectType.AgentVault, environments: [] },
+  { id: "design-agents", name: "design-agents", type: ProjectType.AgentVault, environments: [] },
+  { id: "sales-agents", name: "sales-agents", type: ProjectType.AgentVault, environments: [] }
 ];
 
 const secretSubjects = [

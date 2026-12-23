@@ -119,13 +119,13 @@ own the file.
 always wrong, and remember the lowercase spelling of a product name is usually its binary,
 package, or API group.
 
-**Suppressing a rule.** Vale's sentence-case check has a few known blind spots around colons
-and single-letter labels. Where it is wrong, silence it in place rather than weakening the rule:
+**Suppressing a rule.** Vale's sentence-case check has a few known blind spots, such as a product
+name that contains a word it would lowercase. Where it is wrong, silence it in place rather than weakening the rule:
 
 ```mdx
 {/* vale Infisical.SentenceCaseHeadings = NO */}
 
-## Option A: Managed PostgreSQL service
+### EU Cloud and self-hosted instances
 
 {/* vale Infisical.SentenceCaseHeadings = YES */}
 ```

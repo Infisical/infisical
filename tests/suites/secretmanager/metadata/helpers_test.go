@@ -26,6 +26,18 @@ func encrypted(key, value string) entry {
 	return entry{Key: key, Value: &value, IsEncrypted: new(true)}
 }
 
+// numberedEntries builds n distinct plain entries, and the key to value map metadataOf reads them back as.
+func numberedEntries(n int) ([]entry, map[string]string) {
+	entries := make([]entry, n)
+	want := make(map[string]string, n)
+	for i := range entries {
+		key, value := fmt.Sprintf("k%d", i), fmt.Sprintf("v%d", i)
+		entries[i] = plain(key, value)
+		want[key] = value
+	}
+	return entries, want
+}
+
 // createWithMetadata creates a secret at the dev root.
 func createWithMetadata(t *testing.T, proj *fixture.Project, key string, metadata ...entry) {
 	t.Helper()

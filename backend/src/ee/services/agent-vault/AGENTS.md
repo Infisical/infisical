@@ -230,6 +230,8 @@ Read `src/domains/agent-vault/agent-vault/AGENTS.md`, which owns the free tier, 
   is enforced against the clock on every resolve; there is no expiry audit event, matching every other product.
 - **Sessions are never deleted while the project exists**, so the Sessions page is a full history and a session's
   row keeps the key its logs need. Deleting the project deletes its sessions (`ON DELETE CASCADE`).
+  The list therefore puts active sessions first, then newest first (`orderForList`), or one still in use would sink
+  under every session that ended since.
 - Anyone with a session token can read its skills and its services list with only the token, from Infisical
   (`GET /session/skills`, `GET /session/services`), or through any proxy at the same paths on the proxy's Infisical
   (see [The CLI](#the-cli)).
