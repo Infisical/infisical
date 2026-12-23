@@ -59,8 +59,8 @@ declare module "fastify" {
 }
 `;
 
-// The check refuses to run when it finds no audit event on these.
-const alwaysAudited = `
+// The check refuses to run unless it finds an audit event on the first three and a page polling the others.
+const alwaysFound = `
 export const registerKnown = async (server: any) => {
   const handler = async () => {
     await server.services.auditLog.createAuditLog({ event: { type: "read" } });
@@ -68,6 +68,8 @@ export const registerKnown = async (server: any) => {
   server.route({ method: "GET", url: "/v1/app-connections", handler });
   server.route({ method: "GET", url: "/v1/cert-manager/signers", handler });
   server.route({ method: "GET", url: "/v4/secrets", handler });
+  server.route({ method: "GET", url: "/v1/notifications/user", handler: async () => [] });
+  server.route({ method: "GET", url: "/v1/gateway-pools", handler: async () => [] });
 };
 `;
 
@@ -133,6 +135,12 @@ const HEAD = `import { queryOptions, useQuery, type UseQueryOptions } from "@tan
 import { apiRequest } from "@app/request";
 `;
 
+const alwaysPolled = `${HEAD}
+const poll = (url: string) => ({ queryKey: [url], queryFn: () => apiRequest.get(url), refetchInterval: 1000 });
+export const useNotifications = () => useQuery(poll("/api/v1/notifications/user"));
+export const usePools = () => useQuery(poll("/api/v1/gateway-pools"));
+`;
+
 /** A small repository that holds the real scripts and an empty baseline. */
 const createProject = (files: Record<string, string>) => {
   const root = realpathSync(mkdtempSync(path.join(tmpdir(), "audited-polling-")));
@@ -176,10 +184,11 @@ const createProject = (files: Record<string, string>) => {
     "backend/src/services/reports.ts":
       "export type TReportsService = { list: () => Promise<string[]> };",
     "backend/src/server/routes/api-routes.ts": apiRoutes,
-    "backend/src/server/routes/known.ts": alwaysAudited,
+    "backend/src/server/routes/known.ts": alwaysFound,
     [ROUTERS]: routers(),
     "frontend/package.json": `{ "type": "module" }`,
     "frontend/tsconfig.app.json": tsconfig,
+    "frontend/src/known.ts": alwaysPolled,
     "frontend/src/libraries.d.ts": libraries,
     "frontend/src/request.ts": `import axios from "axios";\nexport const apiRequest = axios.create({});`,
     "frontend/scripts/check-audited-polling-baseline.json": "[]"
@@ -199,7 +208,8 @@ const createProject = (files: Record<string, string>) => {
     write,
     writeSource,
     run,
-    readBaseline: () => readFileSync(baselineFile, "utf8"),
+    baselineFile,
+    readBaseline: () => JSON.parse(readFileSync(baselineFile, "utf8")) as string[],
     /** Accepts everything found so far as known. */
     record: async () => {
       rmSync(baselineFile);
@@ -234,6 +244,24 @@ export const useJobsSpread = (options?: Omit<UseQueryOptions<unknown>, "queryKey
 const pollingPage = (name: string) => `
 import { useJobs } from "./jobs";
 export const ${name} = () => useJobs({ refetchInterval: 1000 });
+`;
+
+const intervalHooks = `
+import { useEffect, useRef } from "react";
+export const useInterval = (callback: () => void, ms: number) => {
+  useEffect(() => {
+    const timer = setInterval(callback, ms);
+    return () => clearInterval(timer);
+  }, [callback, ms]);
+};
+export const useSavedInterval = (callback: () => void, ms: number) => {
+  const saved = useRef(callback);
+  useEffect(() => { saved.current = callback; });
+  useEffect(() => {
+    const timer = setInterval(() => saved.current(), ms);
+    return () => clearInterval(timer);
+  }, [ms]);
+};
 `;
 
 const UNREADABLE = "can repeat a read, but this check cannot tell whether it is audited";
@@ -358,7 +386,7 @@ export const Computed = () => useJobs(readOptions());
     }).run();
     expect(found).toEqual([
       `Hidden > useAny ${UNREADABLE}: the query of the hook it gives an interval was not found.`,
-      `Tab > useJobs ${UNREADABLE}: its interval comes from a prop.`,
+      "Tab > useJobs may poll GET /api/v1/jobs, which records GET_JOBS",
       "Computed > useJobs polls GET /api/v1/jobs, which records GET_JOBS",
       `registry.slow.refetchInterval ${UNREADABLE}: the query that uses its interval was not found.`
     ]);
@@ -430,50 +458,224 @@ ${pollingUrl("/api/v1/gone")}`
     expect((await project.run()).code).toBe(0);
   });
 
-  it("treats a renamed file, component, variable or route parameter as the same case", async () => {
+  it("treats a case that moved, or whose names, route or event changed, as the same one", async () => {
     const project = createProject({
       "job.ts": pollingJob,
       "jobs.ts": jobHooks,
-      "page.ts": pollingPage("Page")
+      "component.ts": pollingPage("Component"),
+      "file.ts": pollingPage("MovedFile"),
+      "timer.ts": "export const Timer = (load: () => void) => setInterval(load, 1000);"
     });
     await project.record();
     project.writeSource({
-      "job.ts": pollingJob.replaceAll("jobId", "id"),
-      "page.ts": pollingPage("RenamedPage")
+      "job.ts": pollingJob.replaceAll("jobId", "id").replace("}`", "}/details`"),
+      "component.ts": pollingPage("RenamedComponent"),
+      "timer.ts": "export const RenamedTimer = (load: () => void) => setInterval(load, 1000);"
     });
-    project.write({ [ROUTERS]: routers().replace('url: "/:jobId",', 'url: "/:anyJobId",') });
+    project.write({
+      [ROUTERS]: routers()
+        .replace('url: "/:jobId",', 'url: "/:anyJobId/details",')
+        .replace(/\bGET_JOB\b/g, "READ_JOB")
+    });
     renameSync(
-      path.join(project.root, "frontend/src/page.ts"),
+      path.join(project.root, "frontend/src/file.ts"),
       path.join(project.root, "frontend/src/moved.ts")
     );
-
-    const moved = await project.run();
-    expect(moved.code, moved.output).toBe(0);
-    expect(moved.output).toContain("frontend/src/moved.ts#RenamedPage > useJobs");
-    expect(moved.output).not.toContain("Gone since");
+    const { code, output } = await project.run();
+    expect(code, output).toBe(0);
+    expect(output).toContain("run npm run lint:audited-polling -- --update");
 
     expect((await project.run("--update")).code).toBe(0);
-    expect(project.readBaseline()).toContain("frontend/src/moved.ts#RenamedPage > useJobs");
-    expect((await project.run()).output).not.toContain("Moved since");
+    expect(project.readBaseline()).toEqual([
+      "frontend/src/component.ts#RenamedComponent > useJobs: polls GET /api/v1/jobs (GET_JOBS)",
+      "frontend/src/job.ts#useJob: polls GET /api/v1/jobs/:id/details (READ_JOB)",
+      "frontend/src/moved.ts#MovedFile > useJobs: polls GET /api/v1/jobs (GET_JOBS)",
+      "frontend/src/timer.ts#RenamedTimer: its timer runs a function that was not found"
+    ]);
+    expect((await project.run()).output).not.toContain("moved or changed");
   });
 
-  it("fails a second poll of a known route, even when the known one moved", async () => {
-    const project = createProject({ "jobs.ts": jobHooks, "a.ts": pollingPage("A") });
+  it("doesn't let a fixed case cover a new one in another place", async () => {
+    const timer = (name: string) =>
+      `export const ${name} = (load: () => void) => setInterval(load, 1000);`;
+    const project = createProject({
+      "jobs.ts": jobHooks,
+      "old-page.ts": pollingPage("OldPage"),
+      "old-timer.ts": timer("OldTimer")
+    });
     await project.record();
-    const before = project.readBaseline();
-    project.writeSource({ "a.ts": pollingPage("Renamed"), "b.ts": pollingPage("B") });
-    expect((await project.run()).found).toHaveLength(1);
-    expect((await project.run("--update")).code).toBe(1);
-    expect(project.readBaseline()).toBe(before);
+    project.writeSource({
+      "old-page.ts": "",
+      "old-timer.ts": "",
+      "new-page.ts": pollingPage("NewPage"),
+      "new-timer.ts": timer("NewTimer")
+    });
+    const found = [
+      "NewPage > useJobs polls GET /api/v1/jobs, which records GET_JOBS",
+      `NewTimer ${UNREADABLE}: its timer runs a function that was not found.`
+    ];
+    expect(await project.run()).toMatchObject({ code: 1, found });
+    expect(await project.run("--update")).toMatchObject({ code: 1, found });
+    expect(project.readBaseline()).toEqual([]);
   });
 
-  it("lists a case that is gone without failing", async () => {
+  it("counts a second identical poll in the same place", async () => {
+    const page = (calls: string) => `
+import { useJobs } from "./jobs";
+export const Page = () => {
+  ${calls}
+};
+`;
+    const poll = "useJobs({ refetchInterval: 1000 });";
+    const loop = "for (const router of loadRouters()) await server.register(router);";
+    const project = createProject({ "jobs.ts": jobHooks, "page.ts": page(poll) });
+    project.write({ [ROUTERS]: routers(loop) });
+    await project.record();
+    expect((await project.run()).code).toBe(0);
+    project.writeSource({ "page.ts": page(`${poll}\n  ${poll}`) });
+    project.write({ [ROUTERS]: routers(`${loop}\n  ${loop}`) });
+    const { code, output } = await project.run();
+    expect(code).toBe(1);
+    expect(output).toContain("2 new case(s)");
+  });
+
+  it("fails a case that is gone until the baseline is updated", async () => {
     const project = createProject({ "job.ts": pollingJob });
     await project.record();
     project.writeSource({ "job.ts": "" });
     const { code, output } = await project.run();
-    expect(code).toBe(0);
-    expect(output).toContain("Gone since the baseline");
+    expect(code).toBe(1);
+    expect(output).toContain(
+      "are gone. To remove them, run npm run lint:audited-polling -- --update"
+    );
+    expect((await project.run("--update")).code).toBe(0);
+    expect((await project.run()).code).toBe(0);
+  });
+
+  it.each([
+    ["a missing baseline", (file: string) => rmSync(file), "is missing. Restore it from main"],
+    [
+      "merge conflict markers",
+      (file: string) => writeFileSync(file, "[\n<<<<<<< HEAD\n=======\n>>>>>>> main\n]"),
+      "merge conflict. Keep the version from main"
+    ]
+  ])("explains %s without blaming TypeScript", async (_, breakBaseline, message) => {
+    const project = createProject({});
+    breakBaseline(project.baselineFile);
+    const { code, output } = await project.run();
+    expect(code).toBe(1);
+    expect(output).toContain(message);
+    expect(output).toContain("run npm run lint:audited-polling -- --update");
+    expect(output).not.toContain("TypeScript");
+  });
+
+  it.each([
+    [
+      "a helper",
+      "const reload = useCallback(async () => { await refetch(); }, []);\n  setInterval(() => { reload(); }, 5000);"
+    ],
+    ["an interval hook", "useInterval(() => { refetch(); }, 5000);"],
+    ["an interval hook given refetch itself", "useInterval(refetch, 5000);"],
+    ["an interval hook with a saved ref", "useSavedInterval(() => refetch(), 5000);"]
+  ])("follows a timer that refetches through %s", async (_, code) => {
+    const { found } = await createProject({
+      "interval.ts": intervalHooks,
+      "page.ts": `
+import { useCallback } from "react";
+import { useInterval, useSavedInterval } from "./interval";
+const useJob = (jobId: string) =>
+  useQuery({ queryKey: [jobId], queryFn: () => apiRequest.get(\`/api/v1/jobs/\${jobId}\`) });
+export const Page = (jobId: string) => {
+  const { refetch } = useJob(jobId);
+  ${code}
+};
+`
+    }).run();
+    expect(found).toContainEqual(
+      expect.stringMatching(
+        /^Page.* repeats on a timer GET \/api\/v1\/jobs\/:id, which records GET_JOB$/
+      )
+    );
+  });
+
+  it("reports a timer that refreshes queries by key or runs a function it cannot find", async () => {
+    const { found } = await createProject({
+      "interval.ts": intervalHooks,
+      "page.ts": `
+import { useInterval, useSavedInterval } from "./interval";
+const refreshAll = (client: any) => client.invalidateQueries({ queryKey: ["jobs"] });
+export const ByKey = (client: any) => setInterval(() => refreshAll(client), 5000);
+export const Given = ({ loadRuns }: { loadRuns: () => void }) => useInterval(loadRuns, 5000);
+export const Clock = () => useSavedInterval(() => console.log(Date.now()), 1000);
+`
+    }).run();
+    expect(found).toEqual([
+      `ByKey ${UNREADABLE}: its timer refreshes queries by key.`,
+      `Given > useInterval ${UNREADABLE}: its timer runs a function that was not found.`
+    ]);
+  });
+
+  it("reports a request it cannot see beside one it can", async () => {
+    const { found } = await createProject({
+      "extra.ts": `
+export const useJobState = (jobIds: string[], extra: () => Promise<unknown>) =>
+  useQuery({
+    queryKey: ["state"],
+    queryFn: async () => {
+      await apiRequest.get(\`/api/v1/jobs/\${jobIds.join(",")}/state\`);
+      return extra();
+    },
+    refetchInterval: 1000
+  });
+`
+    }).run();
+    expect(found).toEqual([
+      `useJobState ${UNREADABLE}: its queryFn calls a function its caller supplies.`
+    ]);
+  });
+
+  it("stays quiet about polling that cannot reach an audited route", async () => {
+    const { code, output } = await createProject({
+      "quiet.tsx": `
+const useJobState = (options: { refetchInterval: number }) =>
+  useQuery({ queryKey: ["state"], queryFn: () => apiRequest.get("/api/v1/jobs/1/state"), ...options });
+export const Tab = ({ every }: { every: number }) => useJobState({ refetchInterval: every });
+export const useStatusPage = () =>
+  useQuery({ queryKey: ["status"], queryFn: () => fetch("https://status.example.com"), refetchInterval: 1000 });
+export const useNow = () =>
+  useQuery({ queryKey: ["now"], queryFn: async () => Date.now(), refetchInterval: 1000 });
+`
+    }).run();
+    expect(code, output).toBe(0);
+  });
+
+  it("tells what a read records apart from callbacks, catch blocks and recorder methods", async () => {
+    const project = createProject({
+      "callback.ts": pollingUrl("/api/v1/jobs/a/callback"),
+      "failure.ts": pollingUrl("/api/v1/jobs/a/failure"),
+      "quiet.ts": pollingUrl("/api/v1/jobs/a/quiet"),
+      "throwing.ts": pollingUrl("/api/v1/jobs/a/throwing")
+    });
+    project.write({
+      [ROUTERS]: routers(
+        `
+  server.route({ method: "GET", url: "/a/quiet", handler: async () => runWith(async () => 1) });
+  server.route({ method: "GET", url: "/a/callback", handler: async () => {
+    await runWith(async () => 1);
+    return runWith(async () => recordJobRead(server, EventType.GET_JOBS));
+  } });
+  server.route({ method: "GET", url: "/a/failure", handler: async () => {
+    try { return await loadJobs(); } catch (error) { await recordJobRead(server, EventType.GET_JOBS); throw error; }
+  } });
+  server.route({ method: "GET", url: "/a/throwing", handler: async (req: any) =>
+    auditLogRecorderService.recordOrThrow(req.actor, { event: { type: EventType.GET_JOB } }) });`,
+        "const runWith = async (callback: () => Promise<unknown>) => callback();"
+      )
+    });
+    expect((await project.run()).found).toEqual([
+      "usePolled polls GET /api/v1/jobs/a/callback, which records GET_JOBS",
+      "usePolled polls GET /api/v1/jobs/a/throwing, which records GET_JOB"
+    ]);
   });
 
   it("ignores a backend loop that registers no route", async () => {
@@ -481,7 +683,8 @@ ${pollingUrl("/api/v1/gone")}`
     project.write({
       [ROUTERS]: routers(`
   for (const key of Object.keys(process.env)) server.log.debug(key);
-  Object.keys(process.env).forEach((key) => server.log.debug(key));`)
+  Object.keys(process.env).forEach((key) => server.log.debug(key));
+  for (const kind of loadKinds()) server.route({ method: "DELETE", url: kind, handler: async () => 1 } as never);`)
     });
     const { code, output } = await project.run();
     expect(code, output).toBe(0);
@@ -587,7 +790,7 @@ export type TLegacyService = ReturnType<typeof legacyFactory>;`,
     ]);
   });
 
-  it("fails when it can no longer see services or audit events", async () => {
+  it("fails when it can no longer see services, audit events or polling", async () => {
     const project = createProject({});
     project.write({
       "backend/src/@types/fastify.d.ts": services.replace("FastifyServices", "Renamed")
@@ -599,12 +802,21 @@ export type TLegacyService = ReturnType<typeof legacyFactory>;`,
 
     project.write({
       "backend/src/@types/fastify.d.ts": services,
-      "backend/src/server/routes/known.ts": alwaysAudited.replace("createAuditLog", "writeEvent")
+      "backend/src/server/routes/known.ts": alwaysFound.replace("createAuditLog", "writeEvent")
     });
     expect(await project.run()).toMatchObject({
       code: 1,
-      output: expect.stringContaining("No audit event was found on /api/v1/app-connections")
+      output: expect.stringContaining("/api/v1/app-connections, /api/v1/cert-manager/signers")
     });
+
+    project.write({
+      "backend/src/server/routes/known.ts": alwaysFound,
+      "frontend/tsconfig.app.json": tsconfig.replace("src/**/*", "src/request.ts")
+    });
+    const { code, output } = await project.run();
+    expect(code).toBe(1);
+    expect(output).toContain("/api/v1/notifications/user, /api/v1/gateway-pools should always");
+    expect(output).not.toContain("TypeScript");
   });
 
   it("explains a break in TypeScript's unstable API", async () => {

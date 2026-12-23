@@ -1,6 +1,10 @@
 import * as ts from "typescript/unstable/ast";
 import { SymbolFlags } from "typescript/unstable/sync";
-import type { Project, Symbol as TsSymbol, Type } from "typescript/unstable/sync";
+import type { Project, Symbol as TsSymbol } from "typescript/unstable/sync";
+
+/** A failure with a known cause, whose message says what to do. */
+export const checkError = (message: string) =>
+  Object.assign(new Error(message), { name: "CheckError" });
 
 export type FunctionNode =
   | ts.ArrowFunction
@@ -43,6 +47,12 @@ export const isFunctionNode = (node: ts.Node): node is FunctionNode =>
   ts.isFunctionExpression(node) ||
   ts.isFunctionDeclaration(node) ||
   ts.isMethodDeclaration(node);
+
+/** A member that a type declares, whose code is somewhere else. */
+export const isSignature = (
+  node: ts.Node
+): node is ts.PropertySignatureDeclaration | ts.MethodSignatureDeclaration =>
+  ts.isPropertySignatureDeclaration(node) || ts.isMethodSignatureDeclaration(node);
 
 export const unwrap = (node: ts.Node): ts.Node => {
   let current = node;
@@ -135,13 +145,9 @@ export class Evaluator {
     return this.symbols.get(name);
   }
 
-  typeOf(node: ts.Node): Type | undefined {
-    return this.project.checker.getTypeAtLocation(node);
-  }
-
   /** Whether the type of a spread value lets its author set `name`. */
   typeAllows(node: ts.Node, name: string) {
-    const type = this.typeOf(node);
+    const type = this.project.checker.getTypeAtLocation(node);
     if (!type) return false;
     const { checker } = this.project;
     const present = checker.getNonNullableType(type) ?? type;
@@ -160,7 +166,7 @@ export class Evaluator {
         .getText()
         .replace(/\?\./g, ".")
         .match(/([A-Za-z_$][\w$]*)\W*$/)?.[1] ?? "value";
-    const type = this.typeOf(node);
+    const type = this.project.checker.getTypeAtLocation(node);
     const members = (type?.isUnionType() ? type.getTypes() : type && [type]) ?? [];
     const options = members.flatMap((member) =>
       member.isStringLiteralType() ? [String(member.value)] : []
@@ -244,21 +250,14 @@ export class Evaluator {
       ? this.evaluateBinding(owner, env)
       : this.evaluateDeclaration(owner, env, owner);
     if (element.dotDotDotToken) {
-      const taken = new Set(
-        pattern.elements.flatMap((sibling) =>
-          sibling !== element && ts.isBindingElement(sibling)
-            ? [(sibling.propertyName ?? sibling.name)?.getText() ?? ""]
-            : []
-        )
+      const taken = pattern.elements.map((sibling) =>
+        ts.isBindingElement(sibling) ? (sibling.propertyName ?? sibling.name)?.getText() : ""
       );
-      return source.map((value) =>
-        value.kind === "object"
-          ? {
-              kind: "object",
-              props: new Map([...value.props].filter(([name]) => !taken.has(name)))
-            }
-          : value
-      );
+      return source.map((value) => {
+        if (value.kind !== "object") return value;
+        const rest = [...value.props].filter(([name]) => !taken.includes(name));
+        return { kind: "object", props: new Map(rest) };
+      });
     }
     const values =
       pattern.kind === ts.SyntaxKind.ArrayBindingPattern
@@ -303,14 +302,6 @@ export class Evaluator {
     }
     const implementations = this.findImplementations(this, declaration, access);
     return implementations.length ? implementations : [{ kind: "unknown", node: access }];
-  }
-
-  private evaluateIdentifier(node: ts.Identifier, env: Env): readonly Value[] {
-    if (node.text === "undefined") return [UNDEFINED];
-    const declaration = this.declarationOf(node);
-    return declaration
-      ? this.evaluateDeclaration(declaration, env, node)
-      : [{ kind: "unknown", node }];
   }
 
   private evaluateMember(node: ts.Node, object: ts.Node, name: string, env: Env): readonly Value[] {
@@ -386,18 +377,20 @@ export class Evaluator {
       return this.evaluate(first, env).map((value) =>
         value.kind === "string" ? value : { kind: "string", parts: this.toParts(value, first) }
       );
+    if (name === "useRef") {
+      const current: Lazy = first
+        ? { node: first, env }
+        : { node, values: [{ kind: "literal", value: undefined }] };
+      return [{ kind: "object", props: new Map([["current", [current]]]) }];
+    }
     if (name === "useMemo" && first)
       return this.functionsIn(first, env).flatMap((fn) => this.call(fn, []));
     return undefined;
   }
 
+  /** The functions an expression can be, when the source shows them. */
   functionsIn(node: ts.Node, env: Env): FunctionValue[] {
     return this.evaluate(node, env).filter((value) => value.kind === "function");
-  }
-
-  /** The functions a call can run, when the source shows them. */
-  calledFunctions(node: ts.CallExpression, env: Env): FunctionValue[] {
-    return this.functionsIn(node.expression, env);
   }
 
   argumentsOf(node: ts.CallExpression, env: Env): Value[][] {
@@ -457,6 +450,24 @@ export class Evaluator {
     }
   }
 
+  /** Every left value followed by every right one, as text. */
+  private concat(
+    lefts: readonly Value[],
+    rights: readonly Value[],
+    leftNode: ts.Node,
+    rightNode: ts.Node,
+    end = ""
+  ) {
+    return lefts
+      .flatMap((left) =>
+        rights.map((right): Value => {
+          const parts = joinParts(this.toParts(left, leftNode), this.toParts(right, rightNode));
+          return { kind: "string", parts: joinParts(parts, [end]) };
+        })
+      )
+      .slice(0, MAX_VALUES);
+  }
+
   private evaluateNode(node: ts.Node, env: Env): readonly Value[] {
     if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node))
       return [{ kind: "string", parts: [node.text] }];
@@ -464,7 +475,11 @@ export class Evaluator {
     if (node.kind === ts.SyntaxKind.TrueKeyword) return [{ kind: "literal", value: true }];
     if (node.kind === ts.SyntaxKind.FalseKeyword) return [{ kind: "literal", value: false }];
     if (node.kind === ts.SyntaxKind.NullKeyword) return [{ kind: "literal", value: null }];
-    if (ts.isIdentifier(node)) return this.evaluateIdentifier(node, env);
+    if (ts.isIdentifier(node)) {
+      const declaration = node.text === "undefined" ? undefined : this.declarationOf(node);
+      if (declaration) return this.evaluateDeclaration(declaration, env, node);
+      return [node.text === "undefined" ? UNDEFINED : { kind: "unknown", node }];
+    }
     if (isFunctionNode(node)) return [{ kind: "function", node, env }];
     if (ts.isObjectLiteralExpression(node)) return [this.evaluateObject(node, env)];
     if (ts.isArrayLiteralExpression(node))
@@ -482,23 +497,8 @@ export class Evaluator {
       ];
     if (ts.isTemplateExpression(node))
       return node.templateSpans.reduce<readonly Value[]>(
-        (prefixes, span) => {
-          const values = this.evaluate(span.expression, env);
-          return prefixes
-            .flatMap((prefix) =>
-              values.map((value): Value => ({
-                kind: "string",
-                parts: joinParts(
-                  joinParts(
-                    prefix.kind === "string" ? prefix.parts : [],
-                    this.toParts(value, span.expression)
-                  ),
-                  [span.literal.text]
-                )
-              }))
-            )
-            .slice(0, MAX_VALUES);
-        },
+        (texts, { expression, literal }) =>
+          this.concat(texts, this.evaluate(expression, env), node, expression, literal.text),
         [{ kind: "string", parts: [node.head.text] }]
       );
     if (ts.isConditionalExpression(node))
@@ -526,14 +526,7 @@ export class Evaluator {
         const left = this.evaluate(node.left, env);
         const right = this.evaluate(node.right, env);
         if ([...left, ...right].some((value) => value.kind === "string"))
-          return left
-            .flatMap((l) =>
-              right.map((r): Value => ({
-                kind: "string",
-                parts: joinParts(this.toParts(l, node.left), this.toParts(r, node.right))
-              }))
-            )
-            .slice(0, MAX_VALUES);
+          return this.concat(left, right, node.left, node.right);
       }
       return [{ kind: "unknown", node }];
     }

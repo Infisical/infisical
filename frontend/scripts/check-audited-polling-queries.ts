@@ -4,12 +4,14 @@ import type { Project } from "typescript/unstable/sync";
 
 import {
   calleeName,
+  checkError,
   EMPTY_ENV,
   type Env,
   Evaluator,
   type FindImplementations,
   type FunctionValue,
   isFunctionNode,
+  isSignature,
   type ObjectValue,
   type Parts,
   runtimeArguments,
@@ -35,7 +37,6 @@ const READ_CALLS = new Map<string, ReadMethod>([
   ["post", "POST"]
 ]);
 const REFRESH_BY_KEY = new Set(["invalidateQueries", "refetchQueries", "resetQueries"]);
-const REFRESH_NAME = /refetch|refresh|reload|invalidate|poll/i;
 const HOOK_NAME = /^use[A-Z]/;
 const COMPONENT_NAME = /^[A-Z]/;
 const SCANNED = /\buse[A-Z]\w*[(<]|queryOptions|refetchInterval|setInterval/i;
@@ -44,11 +45,8 @@ const DEMO_FILE = /\/demo[\w-]*\.tsx?$/;
 const MAX_REQUEST_DEPTH = 8;
 const MAX_HOOK_DEPTH = 6;
 
-/**
- * - `polls`: the query sets an interval, or its caller passes one
- * - `timer`: a setInterval callback repeats the read
- */
-export type PollMode = "polls" | "timer";
+/** How a read repeats. It may poll when a component takes the interval from a prop, since JSX is not followed. */
+export type PollMode = "polls" | "may poll" | "repeats on a timer";
 
 export type PolledRead = {
   mode: PollMode;
@@ -56,13 +54,23 @@ export type PolledRead = {
   /** The names around the query, such as `useGetPkiSync` or `secretsLive.useSecretSync`. */
   query: string;
   line: number;
+  /** Where it starts in the file, which tells two identical polls apart. */
+  position: number;
   /** An unresolved reason names no identifier, because it is part of the baseline and must survive a rename. */
   request: { method: ReadMethod; url: Parts } | { unresolved: string };
 };
 
 type Request = PolledRead["request"];
 
-export const isQueryCall = (node: ts.Node): node is ts.CallExpression =>
+/** What a function does besides the requests that can be read from it. */
+type Trail = {
+  /** Calls that could not be followed. */
+  opaque: ts.Node[];
+  /** Set for a timer, whose callback can also repeat a read by refetching its query. */
+  refetched?: ts.Node[];
+};
+
+const isQueryCall = (node: ts.Node) =>
   ts.isCallExpression(node) && QUERY_CALLS.has(calleeName(node) ?? "");
 
 /** Every read the frontend repeats, with the URL it requests. */
@@ -75,47 +83,34 @@ export const collectPolledReads = (
   const files = project.rootFiles
     .filter((file) => !/\.(?:test|spec)\.tsx?$|\.d\.ts$/.test(file))
     .sort();
-  const liveMembers = new Map<string, Map<string, ts.Node[]>>();
 
   const sourceFile = (file: string) => {
     const source = project.program.getSourceFile(file);
-    if (!source) throw new Error(`${file} is not in the frontend program.`);
+    if (!source) throw checkError(`${file} is not in the frontend program.`);
     return source;
   };
 
-  const liveMembersIn = (directory: string) => {
-    const known = liveMembers.get(directory);
-    if (known) return known;
-    const members = new Map<string, ts.Node[]>();
-    files
-      .filter((file) => path.dirname(file) === directory && /\/live[\w-]*\.tsx?$/.test(file))
-      .forEach((file) =>
-        walk(sourceFile(file), (node) => {
-          if (isFunctionNode(node)) return false;
-          if (ts.isObjectLiteralExpression(node))
-            node.properties.forEach((property) => {
-              const name = ts.isSpreadAssignment(property) ? undefined : property.name.getText();
-              if (name) members.set(name, [...(members.get(name) ?? []), property]);
-            });
-          return undefined;
-        })
-      );
-    liveMembers.set(directory, members);
-    return members;
-  };
+  /** What the live modules define, by folder and name. */
+  const liveMembers = new Map<string, ts.Node[]>();
+  files
+    .filter((file) => /\/live[\w-]*\.tsx?$/.test(file))
+    .forEach((file) =>
+      walk(sourceFile(file), (node) => {
+        if (ts.isObjectLiteralElementLike(node) && !ts.isSpreadAssignment(node)) {
+          const key = `${path.dirname(file)} ${node.name.getText()}`;
+          liveMembers.set(key, [...(liveMembers.get(key) ?? []), node]);
+        }
+        return !isFunctionNode(node);
+      })
+    );
 
   // A page calls the adapter's contract; the request is made by the live module beside it.
   const liveImplementations: FindImplementations = (from, declaration) => {
-    if (
-      !ts.isPropertySignatureDeclaration(declaration) &&
-      !ts.isMethodSignatureDeclaration(declaration)
-    )
-      return [];
     const { fileName } = declaration.getSourceFile();
-    if (!/\/contract[\w-]*\.ts$/.test(fileName)) return [];
-    return (liveMembersIn(path.dirname(fileName)).get(declaration.name.getText()) ?? []).flatMap(
-      (member) => from.evaluateDeclaration(member, EMPTY_ENV, member)
-    );
+    if (!isSignature(declaration) || !/\/contract[\w-]*\.ts$/.test(fileName)) return [];
+    const members =
+      liveMembers.get(`${path.dirname(fileName)} ${declaration.name.getText()}`) ?? [];
+    return members.flatMap((member) => from.evaluateDeclaration(member, EMPTY_ENV, member));
   };
 
   const evaluator = new Evaluator(project, liveImplementations);
@@ -149,12 +144,13 @@ export const collectPolledReads = (
     return names.join(".") || "module";
   };
 
-  const readsIn = (
-    root: ts.Node,
-    env: Env,
-    stack: readonly ts.Node[],
-    opaque: ts.Node[]
-  ): Request[] => {
+  /** Whether a value is the `refetch` of a query result, under any local name. */
+  const isRefetch = (value: ts.Node) => {
+    const name = ts.isBindingElement(value) ? (value.propertyName ?? value.name) : value;
+    return /(?:^|\.)refetch\w*$/.test(name?.getText() ?? "");
+  };
+
+  const readsIn = (root: ts.Node, env: Env, stack: readonly ts.Node[], trail: Trail): Request[] => {
     const requests: Request[] = [];
     walk(root, (node) => {
       if (!ts.isCallExpression(node)) return;
@@ -190,32 +186,40 @@ export const collectPolledReads = (
         });
         return;
       }
+      if (trail.refetched && REFRESH_BY_KEY.has(name ?? "")) {
+        requests.push({ unresolved: "its timer refreshes queries by key" });
+        return;
+      }
       const callees = evaluator.evaluate(node.expression, env);
       callees.forEach((value) => {
         if (value.kind === "function") {
           if (!value.node.body || !isOwnCode(value.node) || stack.includes(value.node)) return;
-          if (stack.length >= MAX_REQUEST_DEPTH) opaque.push(node);
+          if (stack.length >= MAX_REQUEST_DEPTH) trail.opaque.push(node);
           else
             requests.push(
               ...readsIn(
                 value.node.body,
                 evaluator.bind(value, evaluator.argumentsOf(node, env)),
                 [...stack, value.node],
-                opaque
+                trail
               )
             );
-        } else if (value.kind === "caller") opaque.push(node);
-        else if (value.kind === "unknown") {
-          const target = ts.isPropertyAccessExpression(callee) ? callee.name : callee;
-          const declaration = evaluator.declarationOf(target);
-          if (
-            isOwnCode(declaration) &&
-            declaration &&
-            (ts.isPropertySignatureDeclaration(declaration) ||
-              ts.isMethodSignatureDeclaration(declaration))
-          )
-            opaque.push(node);
+          return;
         }
+        if (value.kind === "unknown" && trail.refetched && isRefetch(value.node))
+          trail.refetched.push(value.node);
+        const target = ts.isPropertyAccessExpression(callee) ? callee.name : callee;
+        const declaration = evaluator.declarationOf(target);
+        const isHidden =
+          value.kind === "caller" ||
+          (value.kind === "unknown" && declaration && isSignature(declaration));
+        // A ref gets its function wherever it is assigned. Another library method, such as `ids.join`, reads nothing.
+        if (
+          target.getText() === "current"
+            ? value.kind !== "unknown"
+            : isHidden && (!declaration || isOwnCode(declaration))
+        )
+          trail.opaque.push(node);
       });
     });
     return requests;
@@ -223,21 +227,12 @@ export const collectPolledReads = (
 
   const readsOfFunction = (fn: FunctionValue): Request[] => {
     if (!fn.node.body) return [];
-    const opaque: ts.Node[] = [];
-    const requests = readsIn(
-      fn.node.body,
-      evaluator.bind(fn, runtimeArguments(fn)),
-      [fn.node],
-      opaque
-    );
-    if (requests.length || DEMO_FILE.test(fn.node.getSourceFile().fileName)) return requests;
-    return [
-      {
-        unresolved: opaque.length
-          ? "its queryFn calls a function its caller supplies"
-          : "no request was found in its queryFn"
-      }
-    ];
+    const trail: Trail = { opaque: [] };
+    const env = evaluator.bind(fn, runtimeArguments(fn));
+    const requests = readsIn(fn.node.body, env, [fn.node], trail);
+    if (trail.opaque.length && !DEMO_FILE.test(fn.node.getSourceFile().fileName))
+      requests.push({ unresolved: "its queryFn calls a function its caller supplies" });
+    return requests;
   };
 
   const readsOfOptions = (options: ObjectValue, node: ts.Node): Request[] =>
@@ -277,37 +272,24 @@ export const collectPolledReads = (
       };
     });
 
-  const queriesIn = (
-    fn: FunctionValue,
-    args: readonly (readonly Value[])[],
-    depth = 0
-  ): { options: ObjectValue; node: ts.CallExpression }[] => {
-    if (!fn.node.body || depth > MAX_HOOK_DEPTH) return [];
-    const env = evaluator.bind(fn, args);
+  /** The queries that code creates, directly or through hooks. */
+  const queriesIn = (root: ts.Node, env: Env, depth = 0) => {
     const found: { options: ObjectValue; node: ts.CallExpression }[] = [];
-    walk(fn.node.body, (node) => {
+    walk(root, (node) => {
       if (!ts.isCallExpression(node)) return;
       if (isQueryCall(node))
         optionsOf(node, env).forEach((options) => {
           if (options.kind === "object") found.push({ options, node });
         });
-      else if (HOOK_NAME.test(calleeName(node) ?? ""))
-        evaluator.calledFunctions(node, env).forEach((called) => {
-          if (isOwnCode(called.node))
-            found.push(...queriesIn(called, evaluator.argumentsOf(node, env), depth + 1));
+      else if (depth <= MAX_HOOK_DEPTH && HOOK_NAME.test(calleeName(node) ?? ""))
+        evaluator.functionsIn(node.expression, env).forEach((fn) => {
+          if (!fn.node.body || !isOwnCode(fn.node)) return;
+          const inner = evaluator.bind(fn, evaluator.argumentsOf(node, env));
+          found.push(...queriesIn(fn.node.body, inner, depth + 1));
         });
     });
     return found;
   };
-
-  const queriesOfCall = (call: ts.CallExpression) =>
-    isQueryCall(call)
-      ? optionsOf(call, EMPTY_ENV).flatMap((options) =>
-          options.kind === "object" ? [{ options, node: call }] : []
-        )
-      : evaluator
-          .calledFunctions(call, EMPTY_ENV)
-          .flatMap((fn) => queriesIn(fn, evaluator.argumentsOf(call, EMPTY_ENV)));
 
   const reads: PolledRead[] = [];
   const report = (mode: PollMode, at: ts.Node, requests: readonly Request[], query = nameOf(at)) =>
@@ -317,6 +299,7 @@ export const collectPolledReads = (
         file: path.relative(repoRoot, at.getSourceFile().fileName),
         query,
         line: lineOf(at),
+        position: at.getStart(),
         request
       })
     );
@@ -329,8 +312,8 @@ export const collectPolledReads = (
     const known = accepting.get(fn.node);
     if (known !== undefined) return known;
     const args = fn.node.parameters.map((node): Value[] => [{ kind: "caller", node }]);
-    const accepts = queriesIn(fn, args).some(({ options }) =>
-      intervalsOf(options).some(({ fromCaller }) => fromCaller)
+    const accepts = queriesIn(fn.node.body ?? fn.node, evaluator.bind(fn, args)).some(
+      ({ options }) => intervalsOf(options).some(({ fromCaller }) => fromCaller)
     );
     accepting.set(fn.node, accepts);
     return accepts;
@@ -347,7 +330,7 @@ export const collectPolledReads = (
       const polling = intervals.find(({ polls }) => polls);
       if (polling) report("polls", polling.node, readsOfOptions(options, call));
       else if (intervals.some(({ fromCaller }) => fromCaller) && isSetByProps(call))
-        report("polls", call, [{ unresolved: "its interval comes from a prop" }]);
+        report("may poll", call, readsOfOptions(options, call));
     });
 
   const checkHookCall = (call: ts.CallExpression) => {
@@ -357,28 +340,33 @@ export const collectPolledReads = (
       .flat()
       .flatMap((value) => (value.kind === "object" ? intervalsOf(value) : []))
       .filter(({ polls }) => polls);
-    const hooks = evaluator.calledFunctions(call, EMPTY_ENV).filter(({ node }) => isOwnCode(node));
+    const hooks = evaluator
+      .functionsIn(call.expression, EMPTY_ENV)
+      .filter(({ node }) => isOwnCode(node));
     if (!passed.length && !hooks.some(acceptsInterval)) return;
-
-    const queries = hooks.flatMap((fn) => queriesIn(fn, args));
-    const polled = queries.filter(({ options, node }) => {
-      if (!intervalsOf(options).some(({ polls }) => polls)) return false;
-      const pollsAnyway = optionsOf(node, EMPTY_ENV).some(
-        (own) => own.kind === "object" && intervalsOf(own).some(({ polls }) => polls)
-      );
-      return passed.length > 0 || !pollsAnyway;
-    });
     passed.forEach(({ node }) => traced.add(node));
-    const own = passed.find(({ node }) => node.getSourceFile() === call.getSourceFile());
-    const requests = polled.flatMap(({ options, node }) => readsOfOptions(options, node));
-    const isFromProp =
-      isSetByProps(call) &&
-      queries.some(({ options }) => intervalsOf(options).some(({ fromCaller }) => fromCaller));
-    if (!polled.length && passed.length)
+
+    const polls = (options: Value) =>
+      options.kind === "object" && intervalsOf(options).some((interval) => interval.polls);
+    const queries = queriesIn(call, EMPTY_ENV);
+    // Without an interval in the options, a query that polls by itself is reported where it is defined.
+    const polled = queries.filter(
+      ({ options, node }) =>
+        polls(options) && (passed.length || !optionsOf(node, EMPTY_ENV).some(polls))
+    );
+    const isFromProp = !polled.length && !passed.length;
+    if (isFromProp && !isSetByProps(call)) return;
+    const asked = queries.filter(({ options }) =>
+      intervalsOf(options).some(({ fromCaller }) => fromCaller)
+    );
+    const requests = (isFromProp ? asked : polled).flatMap(({ options, node }) =>
+      readsOfOptions(options, node)
+    );
+    if (passed.length && !polled.length)
       requests.push({ unresolved: "the query of the hook it gives an interval was not found" });
-    else if (!polled.length && isFromProp)
-      requests.push({ unresolved: "its interval comes from a prop" });
-    report("polls", own?.node ?? call, requests, `${nameOf(call)} > ${calleeName(call)}`);
+    const own = passed.find(({ node }) => node.getSourceFile() === call.getSourceFile());
+    const name = `${nameOf(call)} > ${calleeName(call)}`;
+    report(isFromProp ? "may poll" : "polls", own?.node ?? call, requests, name);
   };
 
   const untracedIntervals: ts.Node[] = [];
@@ -392,49 +380,78 @@ export const collectPolledReads = (
       untracedIntervals.push(node);
   };
 
-  const refreshedQueries = (call: ts.CallExpression) => {
-    const callee = unwrap(call.expression);
-    const owner = ts.isPropertyAccessExpression(callee) ? unwrap(callee.expression) : callee;
-    let declaration = evaluator.declarationOf(owner);
+  const refetchedQueries = (refetch: ts.Node) => {
+    let declaration: ts.Node | undefined = ts.isPropertyAccessExpression(refetch)
+      ? evaluator.declarationOf(unwrap(refetch.expression))
+      : refetch;
     while (declaration && ts.isBindingElement(declaration)) declaration = declaration.parent.parent;
     const source =
       declaration && ts.isVariableDeclaration(declaration) && declaration.initializer
         ? unwrap(declaration.initializer)
         : undefined;
-    return source && ts.isCallExpression(source) ? queriesOfCall(source) : [];
+    return source && ts.isCallExpression(source) ? queriesIn(source, EMPTY_ENV) : [];
   };
 
-  const checkTimer = (timer: ts.CallExpression) => {
+  const UNREAD_TIMER: Request = { unresolved: "its timer runs a function that was not found" };
+
+  /** What a timer repeats, and whether part of it could not be followed. */
+  const timerReads = (timer: ts.CallExpression, env: Env) => {
     const [callback] = timer.arguments;
-    if (!callback) return;
-    const functions = evaluator.functionsIn(callback, EMPTY_ENV);
-    if (!functions.length && REFRESH_NAME.test(callback.getText()))
-      report("timer", timer, [{ unresolved: "its timer repeats a function that was not found" }]);
-    functions.forEach((fn) => {
-      if (!fn.node.body || !isOwnCode(fn.node)) return;
-      report(
-        "timer",
-        timer,
-        readsIn(fn.node.body, evaluator.bind(fn, runtimeArguments(fn)), [fn.node], [])
-      );
-      walk(fn.node.body, (node) => {
-        if (!ts.isCallExpression(node)) return;
-        const name = calleeName(node) ?? "";
-        if (REFRESH_BY_KEY.has(name)) {
-          report("timer", timer, [{ unresolved: "its timer refreshes queries by key" }]);
-          return;
-        }
-        if (!/^refetch/.test(name)) return;
-        const queries = refreshedQueries(node);
+    const refetched: ts.Node[] = [];
+    const trail: Trail = { opaque: [], refetched };
+    const requests = evaluator.evaluate(callback, env).flatMap((value) => {
+      if (value.kind === "function") {
+        if (!value.node.body || !isOwnCode(value.node)) return [];
+        const inner = evaluator.bind(value, runtimeArguments(value));
+        return readsIn(value.node.body, inner, [value.node], trail);
+      }
+      if (value.kind === "unknown" && isRefetch(value.node)) refetched.push(value.node);
+      else trail.opaque.push(callback);
+      return [];
+    });
+    refetched.forEach((refetch) => {
+      const queries = refetchedQueries(refetch);
+      if (!queries.length) trail.opaque.push(refetch);
+      queries.forEach(({ options, node }) => requests.push(...readsOfOptions(options, node)));
+    });
+    const isPartial = trail.opaque.length > 0;
+    // A timer often calls back once it is done, so a callback only matters when it is all the timer does.
+    if (isPartial && !requests.length) requests.push(UNREAD_TIMER);
+    return { requests, isPartial };
+  };
+
+  /** Functions such as `useInterval`, whose timer runs a function that their caller passes. */
+  const timerHosts: { name: string; timer: ts.CallExpression; requests: Request[] }[] = [];
+
+  const checkTimer = (timer: ts.CallExpression) => {
+    if (!timer.arguments.length) return;
+    const { requests, isPartial } = timerReads(timer, EMPTY_ENV);
+    const [name] = nameOf(timer).split(".");
+    const isHost = isPartial && !COMPONENT_NAME.test(name);
+    if (isHost) timerHosts.push({ name, timer, requests });
+    else report("repeats on a timer", timer, requests);
+  };
+
+  const checkTimerHost = ({ name, timer, requests }: (typeof timerHosts)[number]) => {
+    let isCalled = false;
+    const check = (call: ts.Node) => {
+      if (!ts.isCallExpression(call) || calleeName(call) !== name) return;
+      evaluator.functionsIn(call.expression, EMPTY_ENV).forEach((fn) => {
+        if (fn.node.getSourceFile() !== timer.getSourceFile()) return;
+        isCalled = true;
+        const env = evaluator.bind(fn, evaluator.argumentsOf(call, EMPTY_ENV));
         report(
-          "timer",
-          timer,
-          queries.length
-            ? queries.flatMap(({ options, node: query }) => readsOfOptions(options, query))
-            : [{ unresolved: "its timer refetches a query that was not found" }]
+          "repeats on a timer",
+          call,
+          timerReads(timer, env).requests,
+          `${nameOf(call)} > ${name}`
         );
       });
-    });
+    };
+    files
+      .filter((file) => !DEMO_FILE.test(file) && readText(file).includes(`${name}(`))
+      .forEach((file) => walk(sourceFile(file), check));
+    if (!isCalled) report("repeats on a timer", timer, requests);
   };
 
   files
@@ -452,6 +469,7 @@ export const collectPolledReads = (
           noteInterval(node);
       })
     );
+  timerHosts.forEach(checkTimerHost);
   untracedIntervals
     .filter((node) => !traced.has(node))
     .forEach((node) =>

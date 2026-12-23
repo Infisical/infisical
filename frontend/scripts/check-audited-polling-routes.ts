@@ -3,12 +3,14 @@ import type { Project } from "typescript/unstable/sync";
 
 import {
   calleeName,
+  checkError,
   EMPTY_ENV,
   type Env,
   Evaluator,
   type FindImplementations,
   type FunctionValue,
   isFunctionNode,
+  isSignature,
   joinParts,
   type Lazy,
   type Parts,
@@ -25,8 +27,7 @@ const SERVICES_FILE = "src/@types/fastify.d.ts";
 const SERVICES_INTERFACE = "FastifyServices";
 
 const AUDIT_WRITERS = new Set(["createAuditLog", "createCollapsedAuditLog"]);
-const AUDIT_RECORDERS = new Set(["record", "recordResolved"]);
-const REGISTERING = new Set(["route", "register", "get", "post"]);
+const AUDIT_RECORDERS = new Set(["record", "recordOrThrow", "recordResolved"]);
 const SERVICE_CALL = /(?:[sS]ervice|\.services\.\w+)\??\.\w+$/;
 const MAX_HANDLER_DEPTH = 12;
 
@@ -65,8 +66,6 @@ export const collectReadRoutes = (
   readText: (file: string) => string
 ) => {
   const routes: ReadRoute[] = [];
-  /** Functions already followed to the end without finding an audit write. */
-  const silent = new Set<ts.Node>();
   /** Handler bodies that call a service whose code was not found. */
   const unread = new Set<ts.Node>();
   const unreadLoops: UnreadLoop[] = [];
@@ -81,14 +80,15 @@ export const collectReadRoutes = (
         services.set(node.name.getText(), node.type);
     });
   if (!services.size)
-    throw new Error(
+    throw checkError(
       `${SERVICES_INTERFACE} was not found in backend/${SERVICES_FILE}, so audit events written in services would be missed. If it moved, update SERVICES_FILE in frontend/scripts/check-audited-polling-routes.ts.`
     );
 
   /** A service is typed by an interface that a class implements or a factory returns, so index files by its name. */
   const implementing = new Map<string, Set<string>>();
   project.rootFiles
-    .filter((file) => file.startsWith(`${backendRoot}/src/`) && !file.endsWith(".test.ts"))
+    .filter((file) => file.startsWith(`${backendRoot}/src/`))
+    .filter((file) => !/\/testing\/|\.test\.ts$/.test(file))
     .forEach((file) =>
       [...readText(file).matchAll(/\bimplements\s+([^{]+)\{|\):\s*(\w+)\s*=>/g)]
         .flatMap(([, implemented, returned]) => implemented?.match(/\w+/g) ?? [returned])
@@ -130,10 +130,7 @@ export const collectReadRoutes = (
   };
 
   const findImplementations: FindImplementations = (evaluator, declaration, access) => {
-    if (
-      ts.isPropertySignatureDeclaration(declaration) ||
-      ts.isMethodSignatureDeclaration(declaration)
-    )
+    if (isSignature(declaration))
       return implementationsOf(evaluator, declaration, declaration.name.getText());
     // `server.services` is typed by augmenting fastify, which CI does not install for this check.
     if (!ts.isPropertyAccessExpression(access)) return [];
@@ -161,10 +158,17 @@ export const collectReadRoutes = (
   const enter = (fn: FunctionValue, args: readonly (readonly Value[])[]) =>
     fn.node.body ? [{ body: fn.node.body, env: evaluator.bind(fn, args) }] : [];
 
-  const eventsIn = (root: ts.Node, env: Env, depth: number, seen: Set<ts.Node>): string[] => {
+  const eventsIn = (
+    root: ts.Node,
+    env: Env,
+    frames: readonly ts.Node[],
+    seen: Set<ts.Node>
+  ): string[] => {
     const events: string[] = [];
     walk(root, (node) => {
-      if (!ts.isCallExpression(node)) return;
+      // A read that succeeds never reaches a catch block.
+      if (ts.isCatchClause(node)) return false;
+      if (!ts.isCallExpression(node)) return undefined;
       if (isAuditWrite(node)) {
         const [recorded] = evaluator.argumentsOf(node, env).slice(-1);
         const types = (recorded ?? [])
@@ -173,24 +177,22 @@ export const collectReadRoutes = (
           .flatMap((type) => (type.kind === "string" ? [type.enumMember ?? textOf(type)] : []))
           .filter((type) => type !== undefined);
         events.push(...(types.length ? types : ["an audit event"]));
-        return;
+        return undefined;
       }
-      if (depth >= MAX_HANDLER_DEPTH) return;
-      const called = evaluator.calledFunctions(node, env);
-      if (!called.length && depth === 0 && SERVICE_CALL.test(node.expression.getText()))
+      if (frames.length > MAX_HANDLER_DEPTH) return undefined;
+      const called = evaluator.functionsIn(node.expression, env);
+      if (!called.length && frames.length === 1 && SERVICE_CALL.test(node.expression.getText()))
         unread.add(root);
       called.forEach((fn) => {
-        if (seen.has(fn.node) || silent.has(fn.node) || !fn.node.body) return;
-        seen.add(fn.node);
+        if (seen.has(fn.node) || frames.includes(fn.node) || !fn.node.body) return;
+        const args = evaluator.argumentsOf(node, env);
+        // What a function does with a callback says nothing about the next callback it is given.
+        if (!args.flat().some(({ kind }) => kind === "function")) seen.add(fn.node);
         events.push(
-          ...eventsIn(
-            fn.node.body,
-            evaluator.bind(fn, evaluator.argumentsOf(node, env)),
-            depth + 1,
-            seen
-          )
+          ...eventsIn(fn.node.body, evaluator.bind(fn, args), [...frames, fn.node], seen)
         );
       });
+      return undefined;
     });
     return events;
   };
@@ -209,10 +211,15 @@ export const collectReadRoutes = (
       });
     }
     const seen = new Set<ts.Node>();
-    const events = bodies.flatMap(({ body, env }) => eventsIn(body, env, 0, seen));
+    const events = bodies.flatMap(({ body, env }) => eventsIn(body, env, [body.parent], seen));
     if (events.length) return [...new Set(events)];
-    seen.forEach((node) => silent.add(node));
     return bodies.length && !bodies.some(({ body }) => unread.has(body)) ? [] : undefined;
+  };
+
+  /** The loop being followed whose list could not be read, so its body runs once with an unknown item. */
+  let unreadLoop: ts.Node | undefined;
+  const noteUnread = () => {
+    if (unreadLoop) unreadLoops.push(locate(unreadLoop));
   };
 
   const addRoute = (
@@ -246,6 +253,7 @@ export const collectReadRoutes = (
       .property(value, "method", options)
       .flatMap((method) => (method.kind === "array" ? method.items : [method]))
       .map(textOf);
+    if (methods.includes(undefined)) noteUnread();
     evaluator
       .property(value, "url", options)
       .forEach((url) =>
@@ -276,45 +284,26 @@ export const collectReadRoutes = (
     return false;
   };
 
-  const registersRoutes = (root: ts.Node, env: Env, seen: readonly ts.Node[] = []): boolean => {
-    let registers = false;
-    walk(root, (node) => {
-      if (registers || !ts.isCallExpression(node)) return !registers;
-      const callee = unwrap(node.expression);
-      if (ts.isPropertyAccessExpression(callee) && serverIn(callee.expression, env))
-        registers = REGISTERING.has(callee.name.text);
-      else if (node.arguments.some((argument) => serverIn(argument, env))) {
-        const called = evaluator.calledFunctions(node, env);
-        // A router taken from the list itself cannot be read, so assume it registers routes.
-        registers =
-          !called.length ||
-          called.some(
-            (fn) =>
-              !seen.includes(fn.node) &&
-              enter(fn, evaluator.argumentsOf(node, env)).some((inner) =>
-                registersRoutes(inner.body, inner.env, [...seen, fn.node])
-              )
-          );
-      }
-      return !registers;
-    });
-    return registers;
-  };
-
   const execute = (root: ts.Node, env: Env) => {
     const run = (fn: FunctionValue, args: readonly (readonly Value[])[]) =>
       enter(fn, args).forEach(({ body, env: inner }) => execute(body, inner));
-    const loop = (at: ts.Node, list: ts.Node, body: ts.Node, step: (item: Value) => void) =>
+    const loop = (at: ts.Node, list: ts.Node, step: (item: Value) => void) =>
       evaluator.evaluate(list, env).forEach((value) => {
-        if (value.kind === "array") value.items.forEach(step);
-        else if (registersRoutes(body, env)) unreadLoops.push(locate(at));
+        if (value.kind === "array") {
+          value.items.forEach(step);
+          return;
+        }
+        const outer = unreadLoop;
+        unreadLoop = at;
+        step({ kind: "unknown", node: list });
+        unreadLoop = outer;
       });
 
     walk(root, (node) => {
       if (isFunctionNode(node)) return false;
       if (ts.isForOfStatement(node) && ts.isVariableDeclarationList(node.initializer)) {
         const [variable] = node.initializer.declarations;
-        loop(node, node.expression, node.statement, (item) =>
+        loop(node, node.expression, (item) =>
           execute(node.statement, new Map(env).set(variable, [item]))
         );
         return false;
@@ -327,9 +316,12 @@ export const collectReadRoutes = (
         const servers = evaluator.evaluate(callee.expression, env);
         servers.forEach((server) => {
           if (server.kind !== "server" || !first) return;
-          if (name === "route" && ts.isObjectLiteralExpression(first))
-            addRouteObject(server, first, env);
-          else if ((name === "get" || name === "post") && node.arguments.length > 1) {
+          if (name === "route") {
+            const route = unwrap(first);
+            if (ts.isObjectLiteralExpression(route)) addRouteObject(server, route, env);
+            else noteUnread();
+          }
+          if ((name === "get" || name === "post") && node.arguments.length > 1) {
             const method = name === "get" ? "GET" : "POST";
             const handler = node.arguments[node.arguments.length - 1];
             evaluator
@@ -343,6 +335,7 @@ export const collectReadRoutes = (
               .flatMap((option) => evaluator.property(option, "prefix", node))
               .filter((prefix) => prefix.kind === "string");
             const plugins = evaluator.functionsIn(first, env);
+            if (!plugins.length) noteUnread();
             plugins.forEach((plugin) =>
               (prefixes.length ? prefixes.map((prefix) => prefix.parts) : [[]]).forEach((prefix) =>
                 run(plugin, [
@@ -363,13 +356,13 @@ export const collectReadRoutes = (
       ) {
         evaluator
           .functionsIn(first, env)
-          .forEach((fn) => loop(node, callee.expression, first, (item) => run(fn, [[item]])));
+          .forEach((fn) => loop(node, callee.expression, (item) => run(fn, [[item]])));
         return false;
       }
       if (node.arguments.some((argument) => serverIn(argument, env))) {
-        evaluator
-          .calledFunctions(node, env)
-          .forEach((fn) => run(fn, evaluator.argumentsOf(node, env)));
+        const called = evaluator.functionsIn(node.expression, env);
+        if (!called.length) noteUnread();
+        called.forEach((fn) => run(fn, evaluator.argumentsOf(node, env)));
         return false;
       }
       return undefined;
@@ -384,7 +377,7 @@ export const collectReadRoutes = (
   );
   const [start] = entry ? evaluator.functionsIn(entry, EMPTY_ENV) : [];
   if (!start)
-    throw new Error(
+    throw checkError(
       `${ROUTES_FUNCTION} was not found in backend/${ROUTES_FILE}. If route registration moved, update ROUTES_FILE in frontend/scripts/check-audited-polling-routes.ts.`
     );
   const [, ...deps] = runtimeArguments(start);

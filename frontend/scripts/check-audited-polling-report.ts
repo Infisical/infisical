@@ -1,7 +1,7 @@
 import path from "node:path";
 import { API } from "typescript/unstable/sync";
 
-import type { Parts } from "./check-audited-polling-eval";
+import { checkError, type Parts } from "./check-audited-polling-eval";
 import { collectPolledReads, type PolledRead } from "./check-audited-polling-queries";
 import { collectReadRoutes, type ReadMethod, type ReadRoute } from "./check-audited-polling-routes";
 
@@ -11,11 +11,14 @@ const EXCEPTION =
 export const EXCEPTION_FORMAT = `// ${EXCEPTION_MARKER} -- <reason> (expires YYYY-MM-DD, approved by <name>)`;
 
 /** Routes that record an event in three different ways. Losing one means the check went blind. */
-export const ALWAYS_AUDITED = [
+const ALWAYS_AUDITED = [
   "/api/v1/app-connections",
   "/api/v1/cert-manager/signers",
   "/api/v4/secrets"
 ];
+
+/** Routes that pages poll, one in a hook and one through an adapter. */
+const ALWAYS_POLLED = ["/api/v1/notifications/user", "/api/v1/gateway-pools"];
 
 export type Finding = {
   kind: "audited" | "unresolved" | "backend";
@@ -23,21 +26,8 @@ export type Finding = {
   file: string;
   line: number;
   message: string;
-  /** Baseline entries: where the case is, then the case itself with one entry per audit event. */
-  entries: readonly string[];
-};
-
-export type Report = {
-  /** Findings that are not in the baseline or under an exception. */
-  added: Finding[];
-  /** Known cases whose file or name changed. */
-  moved: string[];
-  /** Baseline entries and exceptions that no longer match anything. */
-  gone: string[];
-  /** Exceptions without a reason, a date or an approver. */
-  broken: string[];
-  expired: string[];
-  current: string[];
+  /** Its line in the baseline: the file and name, then what it repeats. */
+  entry: string;
 };
 
 type UrlSegment = { text: string } | { hole: string; options?: readonly string[] };
@@ -121,7 +111,7 @@ const toFinding = (
     file,
     line,
     message: `${query} can repeat a read, but this check cannot tell whether it is audited: ${reason}${detail}.`,
-    entries: [`${at}: ${reason}`]
+    entry: `${at}: ${reason}`
   });
   if ("unresolved" in request) return unresolved(request.unresolved);
   const [start] = request.url;
@@ -138,8 +128,8 @@ const toFinding = (
       kind: "audited",
       file,
       line,
-      message: `${query} ${mode === "timer" ? "repeats on a timer" : "polls"} ${endpoint}, which records ${events.join(", ")} on every read (backend/${source}).`,
-      entries: events.map((event) => `${at}: ${mode} ${endpoint} (${event})`)
+      message: `${query} ${mode} ${endpoint}, which records ${events.join(", ")} on every read (backend/${source}).`,
+      entry: `${at}: ${mode} ${endpoint} (${events.join(", ")})`
     };
   }
   const unread = results.find((result) => !result.events);
@@ -151,21 +141,46 @@ const toFinding = (
     : undefined;
 };
 
-const caseOf = (entry: string) => entry.slice(entry.indexOf(": ") + 2);
+const parse = (entry: string) => {
+  const [place, ...what] = entry.split(": ");
+  const [file, name] = place.split("#");
+  return { file, name, what: what.join(": ") };
+};
 
-/** Splits the differences from the baseline into new cases, moved ones and ones that are gone. */
+/** When a known case and a new one are the same case, closest first. */
+const SAME_CASE: ((a: ReturnType<typeof parse>, b: ReturnType<typeof parse>) => boolean)[] = [
+  (a, b) => a.what === b.what && a.file === b.file,
+  (a, b) => a.what === b.what && a.name !== undefined && a.name === b.name,
+  (a, b) => a.file === b.file && a.name === b.name
+];
+
+/** Splits the current cases into new ones and those the baseline accepts, and lists what changed in it. */
 const compare = (current: readonly string[], baseline: readonly string[]) => {
-  const gone = baseline.filter((entry) => !current.includes(entry));
-  const moved: string[] = [];
-  const added = current
-    .filter((entry) => !baseline.includes(entry))
-    .filter((entry) => {
-      const from = gone.findIndex((candidate) => caseOf(candidate) === caseOf(entry));
-      if (from < 0) return true;
-      moved.push(`${gone.splice(from, 1)[0]} -> ${entry.split(": ")[0]}`);
-      return false;
+  const gone = [...baseline];
+  const accepted = [...current];
+  let added = current.filter((entry) => {
+    const known = gone.indexOf(entry);
+    if (known >= 0) gone.splice(known, 1);
+    return known < 0;
+  });
+  const changed: string[] = [];
+  SAME_CASE.forEach((isSame) => {
+    added = added.filter((entry) => {
+      const from = gone.findIndex((candidate) => isSame(parse(candidate), parse(entry)));
+      if (from >= 0) changed.push(`${gone.splice(from, 1)[0]}\n  -> ${entry}`);
+      return from < 0;
     });
-  return { added, moved, gone };
+  });
+  added.forEach((entry) => accepted.splice(accepted.indexOf(entry), 1));
+  return { added, changed, gone, accepted };
+};
+
+const assertSeen = (list: string, known: readonly string[], seen: readonly string[]) => {
+  const lost = known.filter((route) => !seen.includes(route));
+  if (lost.length)
+    throw checkError(
+      `${lost.join(", ")} should always be found, but was not, so this check can no longer see everything it should. If this route changed on purpose, replace it in ${list} in frontend/scripts/check-audited-polling-report.ts.`
+    );
 };
 
 type Exception = { file: string; from: number; to: number; expires?: string };
@@ -196,9 +211,10 @@ export const checkAuditedPolling = ({
   readText
 }: {
   repoRoot: string;
-  baseline: readonly string[];
+  /** Left out to accept every case as known. */
+  baseline?: readonly string[];
   readText: (file: string) => string;
-}): Report => {
+}) => {
   const configs = ["frontend/tsconfig.app.json", "backend/tsconfig.json"].map((config) =>
     path.join(repoRoot, config)
   );
@@ -209,7 +225,7 @@ export const checkAuditedPolling = ({
     const snapshot = api.updateSnapshot({ openProjects: configs });
     const [frontend, backend] = configs.map((config) => {
       const project = snapshot.getProject(config);
-      if (!project) throw new Error(`TypeScript could not open ${config}.`);
+      if (!project) throw checkError(`TypeScript could not open ${config}.`);
       return project;
     });
     const { routes, unreadLoops } = collectReadRoutes(
@@ -217,32 +233,41 @@ export const checkAuditedPolling = ({
       path.join(repoRoot, "backend"),
       readText
     );
-    const lost = ALWAYS_AUDITED.filter(
-      (known) =>
-        !routes.some(
-          (route) => `/${route.segments.join("/")}` === known && route.auditEvents()?.length
-        )
+    const audited = routes.filter(
+      (route) =>
+        ALWAYS_AUDITED.includes(`/${route.segments.join("/")}`) && route.auditEvents()?.length
     );
-    if (lost.length)
-      throw new Error(
-        `No audit event was found on ${lost.join(", ")}, which should always have one, so this check can no longer see audit events. If the route was removed or is no longer audited, replace it in ALWAYS_AUDITED in frontend/scripts/check-audited-polling-report.ts.`
-      );
+    assertSeen(
+      "ALWAYS_AUDITED",
+      ALWAYS_AUDITED,
+      audited.map((route) => `/${route.segments.join("/")}`)
+    );
     const reads = collectPolledReads(frontend, repoRoot, (file) => {
       const text = readText(file);
       frontendTexts.set(path.relative(repoRoot, file), text);
       return text;
     });
-    findings = [
-      ...reads.flatMap((read) => toFinding(read, routes) ?? []),
-      ...unreadLoops.map(({ file, line }): Finding => ({
+    assertSeen(
+      "ALWAYS_POLLED",
+      ALWAYS_POLLED,
+      reads.flatMap(({ request }) => ("url" in request ? [request.url.join("")] : []))
+    );
+    const found = new Map<string, Finding>();
+    reads.forEach((read) => {
+      const finding = toFinding(read, routes);
+      if (finding) found.set(`${read.position} ${finding.entry}`, finding);
+    });
+    unreadLoops.forEach(({ file, line }) =>
+      found.set(`${file}:${line}`, {
         kind: "backend",
         file: `backend/${file}`,
         line,
         message:
           "registers routes in a loop over a list this check cannot read, so it cannot tell whether a page polls an audited one.",
-        entries: [`backend/${file}: registers routes in a loop over an unreadable list`]
-      }))
-    ];
+        entry: `backend/${file}: registers routes in a loop over an unreadable list`
+      })
+    );
+    findings = [...found.values()];
   } finally {
     api.close();
   }
@@ -260,23 +285,24 @@ export const checkAuditedPolling = ({
     covering.forEach((exception) => used.add(exception));
     return !covering.length;
   });
-  const current = [...new Set(open.flatMap(({ entries }) => entries))].sort();
-  const { added, moved, gone } = compare(current, baseline);
+  const current = open.map(({ entry }) => entry).sort();
+  const { added, ...differences } = compare(current, baseline ?? current);
   const today = new Date().toISOString().slice(0, 10);
   const at = ({ file, from }: Exception) => `${file}:${from}  this ${EXCEPTION_MARKER}`;
   return {
-    added: open.filter(({ entries }) => entries.some((entry) => added.includes(entry))),
-    moved,
-    gone: [
-      ...gone,
-      ...exceptions.filter((one) => !used.has(one)).map((one) => `${at(one)} covers nothing`)
-    ],
+    newCount: added.length,
+    /** Every finding that could be one of the new cases. */
+    added: open.filter(({ entry }) => added.includes(entry)),
+    ...differences,
+    /** Exceptions without a reason, a date or an approver. */
     broken: exceptions
       .filter(({ expires }) => !expires)
       .map((one) => `${at(one)} must read ${EXCEPTION_FORMAT}`),
-    expired: exceptions
-      .filter(({ expires }) => expires && expires < today)
-      .map((one) => `${at(one)} expired on ${one.expires}`),
-    current
+    warnings: exceptions.flatMap((one) => [
+      ...(one.expires && one.expires < today
+        ? [`${at(one)} expired on ${one.expires}. Fix the polling or renew it.`]
+        : []),
+      ...(used.has(one) ? [] : [`${at(one)} covers nothing. Remove it.`])
+    ])
   };
 };
