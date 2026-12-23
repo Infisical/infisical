@@ -684,6 +684,30 @@ export const useJobState = (jobIds: string[], extra: () => Promise<unknown>) =>
     ]);
   });
 
+  it("reports a fetch whose URL its caller supplies unless it sends no login, and an audited one it can read", async () => {
+    const { found } = await createProject({
+      "fetched.tsx": `
+export const useAnyUrl = (url: string) =>
+  useQuery({ queryKey: ["any", url], queryFn: () => fetch(url), refetchInterval: 1000 });
+export const useDownload = (url: string) =>
+  useQuery({ queryKey: ["file", url], queryFn: () => fetch(url, { credentials: "omit" }), refetchInterval: 1000 });
+export const useTokenUrl = (url: string, token: string) =>
+  useQuery({
+    queryKey: ["token", url],
+    queryFn: () => fetch(url, { credentials: "omit", headers: { Authorization: token } }),
+    refetchInterval: 1000
+  });
+export const useJobs = () =>
+  useQuery({ queryKey: ["jobs"], queryFn: () => fetch("/api/v1/jobs"), refetchInterval: 1000 });
+`
+    }).run();
+    expect(found).toEqual([
+      expect.stringContaining(`useAnyUrl ${UNREADABLE}`),
+      expect.stringContaining(`useTokenUrl ${UNREADABLE}`),
+      expect.stringContaining("useJobs polls GET /api/v1/jobs")
+    ]);
+  });
+
   it("stays quiet about polling that cannot reach an audited route", async () => {
     const { code, output } = await createProject({
       "quiet.tsx": `

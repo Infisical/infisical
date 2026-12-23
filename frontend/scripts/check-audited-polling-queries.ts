@@ -15,6 +15,7 @@ import {
   type ObjectValue,
   type Parts,
   runtimeArguments,
+  textOf,
   unwrap,
   type Value,
   walk
@@ -158,13 +159,28 @@ export const collectPolledReads = (
     return /(?:^|\.)refetch\w*$/.test(name?.getText() ?? "");
   };
 
+  /** Whether a fetch signs in as nobody, such as a download from storage: every audited route needs a signed-in caller. */
+  const isAnonymous = (init: ts.Expression | undefined, env: Env) =>
+    Boolean(init) &&
+    evaluator
+      .evaluate(init!, env)
+      .every(
+        (value) =>
+          value.kind === "object" &&
+          !value.props.has("headers") &&
+          !value.props.has("...") &&
+          evaluator
+            .property(value, "credentials", init!)
+            .every((credentials) => textOf(credentials) === "omit")
+      );
+
   const readsIn = (root: ts.Node, env: Env, stack: readonly ts.Node[], trail: Trail): Request[] => {
     const requests: Request[] = [];
     walk(root, (node) => {
       if (!ts.isCallExpression(node) || (trail.refetched && stopsTimer(node))) return;
       const callee = unwrap(node.expression);
       const name = calleeName(node);
-      const [first] = node.arguments;
+      const [first, second] = node.arguments;
       const receiver = ts.isPropertyAccessExpression(callee)
         ? callee.expression.getText()
         : callee.getText();
@@ -187,11 +203,12 @@ export const collectPolledReads = (
         return;
       }
       if (receiver === "fetch" && first) {
-        evaluator.evaluate(first, env).forEach((value) => {
-          const parts = evaluator.toParts(value, first);
-          if (typeof parts[0] === "string" && parts[0].startsWith("/"))
-            requests.push({ method: "GET", url: parts });
-        });
+        if (isAnonymous(second, env)) return;
+        requests.push(
+          ...evaluator
+            .evaluate(first, env)
+            .map((value) => ({ method: "GET" as const, url: evaluator.toParts(value, first) }))
+        );
         return;
       }
       if (trail.refetched && REFRESH_BY_KEY.has(name ?? "")) {
