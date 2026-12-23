@@ -233,6 +233,7 @@ type DBConfigurationColumn = {
   accountEmail: string;
   hostedZoneId: string;
   eabKid?: string;
+  eabHmacKey?: string;
   dnsResolver?: string;
 };
 
@@ -412,6 +413,13 @@ type TAcmeCredentials = z.infer<typeof AcmeCertificateAuthorityCredentialsSchema
 
 const CREDENTIALS_UPDATE_MAX_ATTEMPTS = 3;
 
+class ConfiguredEabHmacKeyChangedError extends Error {}
+
+const acmeCaChangedConcurrentlyError = () =>
+  new ConflictError({
+    message: "The ACME certificate authority was changed by another request at the same time. Try again."
+  });
+
 const decryptAcmeCredentials = async (
   credentials: Buffer,
   kmsDecryptor: (dto: { cipherTextBlob: Buffer }) => Promise<Buffer>
@@ -459,19 +467,17 @@ const updateAcmeCredentials = async ({
     const next = await change(current);
     if (next === null) return current;
 
-    const credentials =
-      next.accountKey || next.eabHmacKey
-        ? // eslint-disable-next-line no-await-in-loop
-          (await kmsEncryptor({ plainText: Buffer.from(JSON.stringify(next)) })).cipherTextBlob
-        : null;
+    let credentials: Buffer | null = null;
+    if (next === current) credentials = currentBlob;
+    else if (next.accountKey || next.eabHmacKey)
+      // eslint-disable-next-line no-await-in-loop
+      credentials = (await kmsEncryptor({ plainText: Buffer.from(JSON.stringify(next)) })).cipherTextBlob;
 
     // eslint-disable-next-line no-await-in-loop
     if (await save(currentBlob, credentials)) return next;
   }
 
-  throw new ConflictError({
-    message: "The ACME certificate authority was changed by another request at the same time. Try again."
-  });
+  throw acmeCaChangedConcurrentlyError();
 };
 
 const createAcmeClient = (acmeCa: TAcmeCertificateAuthority, accountKey: Buffer, eabHmacKey?: string) => {
@@ -674,7 +680,11 @@ export const executeAcmeOrder = async (
       });
 
   await blockLocalAndPrivateIpAddresses(acmeCa.configuration.directoryUrl);
-  const acmeClient = createAcmeClient(acmeCa, Buffer.from(accountKey as string, "base64"), credentials.eabHmacKey);
+  const acmeClient = createAcmeClient(
+    acmeCa,
+    Buffer.from(accountKey as string, "base64"),
+    (ca.externalCa.configuration as DBConfigurationColumn).eabHmacKey || credentials.eabHmacKey
+  );
 
   const appConnection = await connectionAccessService.reveal(acmeCa.configuration.dnsAppConnectionId);
   if (!appConnection) {
@@ -1263,7 +1273,11 @@ export const AcmeCertificateAuthorityFns = ({
       );
     }
 
-    const saveUpdate = (credentialsWrite?: { expected: Buffer | null; credentials: Buffer | null }) =>
+    const saveUpdate = (credentialsWrite?: {
+      expected: Buffer | null;
+      credentials: Buffer | null;
+      expectedEabConfiguration?: { eabKid?: string; eabHmacKey?: string };
+    }) =>
       certificateAuthorityDAL.transaction(async (tx) => {
         if (credentialsWrite) {
           const [written] = await externalCertificateAuthorityDAL.update(
@@ -1272,6 +1286,14 @@ export const AcmeCertificateAuthorityFns = ({
             tx
           );
           if (!written) return undefined;
+          const expectedEab = credentialsWrite.expectedEabConfiguration;
+          if (expectedEab) {
+            const lockedCa = await externalCertificateAuthorityDAL.findOne({ caId: id, type: CaType.ACME }, tx);
+            const locked = lockedCa?.configuration as DBConfigurationColumn | undefined;
+            if (locked?.eabKid !== expectedEab.eabKid || locked?.eabHmacKey !== expectedEab.eabHmacKey) {
+              throw new ConfiguredEabHmacKeyChangedError();
+            }
+          }
         }
 
         if (configuration) {
@@ -1314,23 +1336,57 @@ export const AcmeCertificateAuthorityFns = ({
       });
 
     let updatedCa: Awaited<ReturnType<typeof saveUpdate>>;
-    const eabHmacKey = configuration?.eabHmacKey;
-    if (projectId && eabHmacKey !== undefined && eabHmacKey !== UNCHANGED_CREDENTIAL_SENTINEL) {
-      const kmsId = await kmsDataKeyService.getProjectCertificateKmsKeyId(projectId);
-      const kmsEncryptor = await kmsKeyService.encryptWithKmsKey({ kmsId });
-      const kmsDecryptor = await kmsKeyService.decryptWithKmsKey({ kmsId });
-      const primaryDb = certificateAuthorityDAL.primaryNode();
+    const primaryDb = certificateAuthorityDAL.primaryNode();
+    const stored = projectId
+      ? await externalCertificateAuthorityDAL.findOne({ caId: id, type: CaType.ACME }, primaryDb)
+      : undefined;
+    const enteredEabHmacKey = configuration?.eabHmacKey;
+    const movesConfiguredKey = enteredEabHmacKey === undefined || enteredEabHmacKey === UNCHANGED_CREDENTIAL_SENTINEL;
+    const storedConfiguration = stored?.configuration as DBConfigurationColumn | undefined;
+    let configuredEabHmacKey = storedConfiguration?.eabHmacKey;
+    let credentialAttempts = 0;
+    if (projectId) {
+      const caProjectId = projectId;
+      let kmsId: Promise<string> | undefined;
+      const getKmsId = () => {
+        kmsId ??= kmsDataKeyService.getProjectCertificateKmsKeyId(caProjectId);
+        return kmsId;
+      };
+      const kmsEncryptor = async (dto: { plainText: Buffer }) =>
+        (await kmsKeyService.encryptWithKmsKey({ kmsId: await getKmsId() }))(dto);
+      const kmsDecryptor = async (dto: { cipherTextBlob: Buffer }) =>
+        (await kmsKeyService.decryptWithKmsKey({ kmsId: await getKmsId() }))(dto);
       await updateAcmeCredentials({
         externalCertificateAuthorityDAL,
         primaryDb,
         caId: id,
-        stored: (await externalCertificateAuthorityDAL.findOne({ caId: id, type: CaType.ACME }, primaryDb))
-          ?.credentials,
+        stored: stored?.credentials,
         kmsEncryptor,
         kmsDecryptor,
-        change: (current) => ({ ...current, eabHmacKey: eabHmacKey || undefined }),
+        change: async (current) => {
+          if (!movesConfiguredKey) return { ...current, eabHmacKey: enteredEabHmacKey || undefined };
+          if (credentialAttempts > 0) {
+            const latest = (await externalCertificateAuthorityDAL.findOne({ caId: id, type: CaType.ACME }, primaryDb))
+              ?.configuration as DBConfigurationColumn | undefined;
+            if (latest?.eabKid !== storedConfiguration?.eabKid) throw acmeCaChangedConcurrentlyError();
+            configuredEabHmacKey = latest?.eabHmacKey;
+          }
+          credentialAttempts += 1;
+          return configuredEabHmacKey ? { ...current, eabHmacKey: configuredEabHmacKey } : current;
+        },
         save: async (expected, credentials) => {
-          updatedCa = await saveUpdate({ expected, credentials });
+          try {
+            updatedCa = await saveUpdate({
+              expected,
+              credentials,
+              expectedEabConfiguration: movesConfiguredKey
+                ? { eabKid: storedConfiguration?.eabKid, eabHmacKey: configuredEabHmacKey }
+                : undefined
+            });
+          } catch (err) {
+            if (err instanceof ConfiguredEabHmacKeyChangedError) return false;
+            throw err;
+          }
           return Boolean(updatedCa);
         }
       });
@@ -1529,7 +1585,11 @@ export const AcmeCertificateAuthorityFns = ({
     ).toString("pem");
 
     // The directory address is checked by the SSRF interceptor, inside the deadline and the error mapping below.
-    const acmeClient = createAcmeClient(acmeCa, accountKey, eabHmacKey);
+    const acmeClient = createAcmeClient(
+      acmeCa,
+      accountKey,
+      (ca.externalCa.configuration as DBConfigurationColumn).eabHmacKey || eabHmacKey
+    );
     const isRateLimited = (err: unknown) =>
       err instanceof AcmeProblemError && (err.status === 429 || err.type === ACME_RATE_LIMITED_PROBLEM);
     const rateLimitedError = () =>

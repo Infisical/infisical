@@ -173,7 +173,8 @@ export async function down(knex: Knex): Promise<void> {
     if (!eabHmacKey && accountKey) return undefined;
     return {
       credentials: accountKey ? await encryptCredentials(ciphers, { accountKey }) : null,
-      ...(eabHmacKey && { configuration: JSON.stringify({ ...row.configuration, eabHmacKey }) })
+      ...(eabHmacKey &&
+        !row.configuration?.eabHmacKey && { configuration: JSON.stringify({ ...row.configuration, eabHmacKey }) })
     };
   });
 }

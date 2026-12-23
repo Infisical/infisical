@@ -2,7 +2,7 @@ import acme from "acme-client";
 
 import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { crypto } from "@app/lib/crypto/cryptography";
-import { NotFoundError } from "@app/lib/errors";
+import { ConflictError, NotFoundError } from "@app/lib/errors";
 
 import { CaStatus, CaType } from "../certificate-authority-enums";
 import { AcmeDnsProvider } from "./acme-certificate-authority-enums";
@@ -54,7 +54,7 @@ const configurationInput = (eabHmacKey: string | undefined) => ({
   eabHmacKey
 });
 
-const caRow = (credentials: Buffer | null) => ({
+const caRow = (credentials: Buffer | null, configuredEabHmacKey?: string) => ({
   id: CA_ID,
   name: "acme-ca",
   projectId: PROJECT_ID,
@@ -71,7 +71,8 @@ const caRow = (credentials: Buffer | null) => ({
       accountEmail: "john.smith@example.com",
       dnsProvider: AcmeDnsProvider.Route53,
       hostedZoneId: "zone-1",
-      eabKid: "kid-1"
+      eabKid: "kid-1",
+      ...(configuredEabHmacKey && { eabHmacKey: configuredEabHmacKey })
     }
   }
 });
@@ -83,6 +84,7 @@ const buildFns = (stored: Buffer | null) => {
     findOne: vi.fn().mockResolvedValue({ credentials: stored })
   };
   const transactions: object[] = [];
+  const transactionResults: Promise<unknown>[] = [];
   const certificateAuthorityDAL = {
     create: vi.fn().mockResolvedValue({ id: CA_ID }),
     findById: vi.fn().mockResolvedValue({ id: CA_ID, projectId: PROJECT_ID }),
@@ -90,7 +92,9 @@ const buildFns = (stored: Buffer | null) => {
     transaction: vi.fn((cb: (tx: unknown) => Promise<unknown>) => {
       const tx = { ...KNEX_TX };
       transactions.push(tx);
-      return cb(tx);
+      const result = cb(tx);
+      transactionResults.push(result);
+      return result;
     }),
     findByIdWithAssociatedCa: vi.fn().mockResolvedValue(caRow(stored)),
     primaryNode: vi.fn().mockReturnValue(PRIMARY_DB)
@@ -105,7 +109,7 @@ const buildFns = (stored: Buffer | null) => {
     kmsKeyService,
     kmsDataKeyService
   } as unknown as Parameters<typeof AcmeCertificateAuthorityFns>[0]);
-  return { fns, certificateAuthorityDAL, externalCertificateAuthorityDAL, transactions };
+  return { fns, certificateAuthorityDAL, externalCertificateAuthorityDAL, transactions, transactionResults };
 };
 
 const credentialWrites = (update: ReturnType<typeof vi.fn>) =>
@@ -145,11 +149,15 @@ describe("ACME EAB HMAC key storage", () => {
   });
 
   test.each([
-    { eabHmacKey: undefined, stored: { accountKey: "account", eabHmacKey: "old-secret" }, expected: [] },
+    {
+      eabHmacKey: undefined,
+      stored: { accountKey: "account", eabHmacKey: "old-secret" },
+      expected: [{ accountKey: "account", eabHmacKey: "old-secret" }]
+    },
     {
       eabHmacKey: UNCHANGED_CREDENTIAL_SENTINEL,
       stored: { accountKey: "account", eabHmacKey: "old-secret" },
-      expected: []
+      expected: [{ accountKey: "account", eabHmacKey: "old-secret" }]
     },
     {
       eabHmacKey: "",
@@ -180,6 +188,39 @@ describe("ACME EAB HMAC key storage", () => {
     expect(credentialWrites(externalCertificateAuthorityDAL.update)).toEqual(
       expected.map((written) => ({ expectedStored: storedBlob, written, tx: KNEX_TX }))
     );
+  });
+
+  test("update with the key unchanged writes the stored credentials back as they are", async () => {
+    const storedBlob = encryptBlob({ accountKey: "account", eabHmacKey: "old-secret" });
+    const { fns, externalCertificateAuthorityDAL } = buildFns(storedBlob);
+    kmsKeyService.encryptWithKmsKey.mockClear();
+
+    await fns.updateCertificateAuthority({
+      id: CA_ID,
+      configuration: configurationInput(UNCHANGED_CREDENTIAL_SENTINEL),
+      actor: {} as Parameters<typeof fns.updateCertificateAuthority>[0]["actor"]
+    });
+
+    const [write] = externalCertificateAuthorityDAL.update.mock.calls.filter(([, data]) => "credentials" in data);
+    expect((write[1] as { credentials: Buffer }).credentials).toBe(storedBlob);
+    expect(kmsKeyService.encryptWithKmsKey).not.toHaveBeenCalled();
+  });
+
+  test("update of a CA with no credentials and no EAB key does not need the certificate KMS key", async () => {
+    const { fns, externalCertificateAuthorityDAL } = buildFns(null);
+    kmsDataKeyService.getProjectCertificateKmsKeyId.mockRejectedValueOnce(new Error("KMS unavailable"));
+
+    await fns.updateCertificateAuthority({
+      id: CA_ID,
+      configuration: configurationInput(undefined),
+      actor: {} as Parameters<typeof fns.updateCertificateAuthority>[0]["actor"]
+    });
+
+    expect(credentialWrites(externalCertificateAuthorityDAL.update)).toEqual([
+      { expectedStored: null, written: null, tx: KNEX_TX }
+    ]);
+    kmsDataKeyService.getProjectCertificateKmsKeyId.mockReset();
+    kmsDataKeyService.getProjectCertificateKmsKeyId.mockImplementation(async (projectId: string) => `kms-${projectId}`);
   });
 
   test("update saves nothing until its credentials write lands, then retries from the primary", async () => {
@@ -220,8 +261,142 @@ describe("ACME EAB HMAC key storage", () => {
     expect(externalCertificateAuthorityDAL.findOne.mock.calls[1][1]).toBe(PRIMARY_DB);
   });
 
-  const runOrder = async (stored: Buffer, externalCertificateAuthorityDAL: object) => {
-    const findCa = vi.fn().mockResolvedValue(caRow(stored));
+  test("update with the key unchanged moves a key an old version saved in configuration into credentials", async () => {
+    const storedBlob = encryptBlob({ accountKey: "account", eabHmacKey: "old-secret" });
+    const { fns, externalCertificateAuthorityDAL } = buildFns(storedBlob);
+    externalCertificateAuthorityDAL.findOne.mockResolvedValue({
+      credentials: storedBlob,
+      configuration: { eabKid: "kid-1", eabHmacKey: "saved-by-old-pod" }
+    });
+
+    await fns.updateCertificateAuthority({
+      id: CA_ID,
+      configuration: configurationInput(UNCHANGED_CREDENTIAL_SENTINEL),
+      actor: {} as Parameters<typeof fns.updateCertificateAuthority>[0]["actor"]
+    });
+
+    const configurationWrites = externalCertificateAuthorityDAL.update.mock.calls
+      .map(([, data]) => data as { configuration?: Record<string, unknown> })
+      .filter((data) => data.configuration);
+    expect(configurationWrites[0].configuration).not.toHaveProperty("eabHmacKey");
+    expect(credentialWrites(externalCertificateAuthorityDAL.update)).toEqual([
+      { expectedStored: storedBlob, written: { accountKey: "account", eabHmacKey: "saved-by-old-pod" }, tx: KNEX_TX }
+    ]);
+  });
+
+  test("update that loses its credentials write to a new key does not move an old version's key over it", async () => {
+    const storedBlob = encryptBlob({ accountKey: "account", eabHmacKey: "old-secret" });
+    const editedBlob = encryptBlob({ accountKey: "account", eabHmacKey: "newer-secret" });
+    const { fns, externalCertificateAuthorityDAL } = buildFns(storedBlob);
+    externalCertificateAuthorityDAL.update.mockResolvedValueOnce([]).mockResolvedValue([{}]);
+    externalCertificateAuthorityDAL.findOne
+      .mockResolvedValueOnce({
+        credentials: storedBlob,
+        configuration: { eabKid: "kid-1", eabHmacKey: "saved-by-old-pod" }
+      })
+      .mockResolvedValue({ credentials: editedBlob, configuration: { eabKid: "kid-1" } });
+
+    await fns.updateCertificateAuthority({
+      id: CA_ID,
+      configuration: configurationInput(UNCHANGED_CREDENTIAL_SENTINEL),
+      actor: {} as Parameters<typeof fns.updateCertificateAuthority>[0]["actor"]
+    });
+
+    expect(credentialWrites(externalCertificateAuthorityDAL.update)[1]).toEqual({
+      expectedStored: editedBlob,
+      written: { accountKey: "account", eabHmacKey: "newer-secret" },
+      tx: KNEX_TX
+    });
+  });
+
+  test("update does not move an old version's key that another request cleared before its credentials write", async () => {
+    const { fns, externalCertificateAuthorityDAL, transactions, transactionResults } = buildFns(null);
+    externalCertificateAuthorityDAL.findOne
+      .mockResolvedValueOnce({ credentials: null, configuration: { eabKid: "kid-1", eabHmacKey: "saved-by-old-pod" } })
+      .mockResolvedValue({ credentials: null, configuration: { eabKid: "kid-1" } });
+
+    await fns.updateCertificateAuthority({
+      id: CA_ID,
+      configuration: configurationInput(undefined),
+      actor: {} as Parameters<typeof fns.updateCertificateAuthority>[0]["actor"]
+    });
+
+    await expect(transactionResults[0]).rejects.toThrow();
+    expect(externalCertificateAuthorityDAL.findOne.mock.calls[0][1]).toBe(PRIMARY_DB);
+    expect(externalCertificateAuthorityDAL.findOne.mock.calls[1][1]).toBe(transactions[0]);
+    expect(credentialWrites(externalCertificateAuthorityDAL.update)).toEqual([
+      { expectedStored: null, written: { eabHmacKey: "saved-by-old-pod" }, tx: KNEX_TX },
+      { expectedStored: null, written: null, tx: KNEX_TX }
+    ]);
+  });
+
+  test("update with the key unchanged returns a conflict when another request changed the EAB key ID", async () => {
+    const storedBlob = encryptBlob({ accountKey: "account", eabHmacKey: "old-secret" });
+    const rotatedBlob = encryptBlob({ accountKey: "account", eabHmacKey: "rotated-secret" });
+    const { fns, certificateAuthorityDAL, externalCertificateAuthorityDAL } = buildFns(storedBlob);
+    externalCertificateAuthorityDAL.update.mockResolvedValueOnce([]).mockResolvedValue([{}]);
+    externalCertificateAuthorityDAL.findOne
+      .mockResolvedValueOnce({ credentials: storedBlob, configuration: { eabKid: "kid-1" } })
+      .mockResolvedValue({ credentials: rotatedBlob, configuration: { eabKid: "kid-2" } });
+
+    await expect(
+      fns.updateCertificateAuthority({
+        id: CA_ID,
+        configuration: configurationInput(UNCHANGED_CREDENTIAL_SENTINEL),
+        actor: {} as Parameters<typeof fns.updateCertificateAuthority>[0]["actor"]
+      })
+    ).rejects.toBeInstanceOf(ConflictError);
+
+    expect(credentialWrites(externalCertificateAuthorityDAL.update)).toHaveLength(1);
+    expect(certificateAuthorityDAL.findByIdWithAssociatedCa).not.toHaveBeenCalled();
+  });
+
+  test("update with the key unchanged rolls back and returns a conflict when the key ID changed before its transaction", async () => {
+    const storedBlob = encryptBlob({ accountKey: "account", eabHmacKey: "old-secret" });
+    const { fns, externalCertificateAuthorityDAL, transactions, transactionResults } = buildFns(storedBlob);
+    externalCertificateAuthorityDAL.findOne
+      .mockResolvedValueOnce({ credentials: storedBlob, configuration: { eabKid: "kid-1" } })
+      .mockResolvedValue({
+        credentials: storedBlob,
+        configuration: { eabKid: "kid-2" }
+      });
+
+    await expect(
+      fns.updateCertificateAuthority({
+        id: CA_ID,
+        configuration: configurationInput(UNCHANGED_CREDENTIAL_SENTINEL),
+        actor: {} as Parameters<typeof fns.updateCertificateAuthority>[0]["actor"]
+      })
+    ).rejects.toBeInstanceOf(ConflictError);
+
+    await expect(transactionResults[0]).rejects.toThrow();
+    expect(transactions).toHaveLength(1);
+    expect(externalCertificateAuthorityDAL.findOne.mock.calls[1][1]).toBe(transactions[0]);
+  });
+
+  test("update gives up with a conflict after three lost credentials writes and saves nothing else", async () => {
+    const stored = encryptBlob({ eabHmacKey: "old-secret" });
+    const { fns, certificateAuthorityDAL, externalCertificateAuthorityDAL } = buildFns(stored);
+    externalCertificateAuthorityDAL.update.mockResolvedValue([]);
+
+    await expect(
+      fns.updateCertificateAuthority({
+        id: CA_ID,
+        status: CaStatus.DISABLED,
+        configuration: configurationInput("new-secret"),
+        actor: {} as Parameters<typeof fns.updateCertificateAuthority>[0]["actor"]
+      })
+    ).rejects.toBeInstanceOf(ConflictError);
+
+    expect(credentialWrites(externalCertificateAuthorityDAL.update)).toHaveLength(3);
+    expect(
+      externalCertificateAuthorityDAL.update.mock.calls.every(([, data]) => "credentials" in (data as object))
+    ).toBe(true);
+    expect(certificateAuthorityDAL.updateById).not.toHaveBeenCalled();
+  });
+
+  const runOrder = async (stored: Buffer, externalCertificateAuthorityDAL: object, configuredEabHmacKey?: string) => {
+    const findCa = vi.fn().mockResolvedValue(caRow(stored, configuredEabHmacKey));
     vi.spyOn(acme.crypto, "createPrivateRsaKey").mockResolvedValue(Buffer.from("rsa-key"));
     const clientOptions: acme.ClientOptions[] = [];
     vi.spyOn(acme, "Client").mockImplementation(function captureClient(options: acme.ClientOptions) {
@@ -275,6 +450,15 @@ describe("ACME EAB HMAC key storage", () => {
       { caId: CA_ID, type: CaType.ACME },
       PRIMARY_DB
     );
+  });
+
+  test("an order binds with a key an old version saved in configuration over the encrypted one", async () => {
+    const stored = encryptBlob({ eabHmacKey: "old-secret" });
+    const externalCertificateAuthorityDAL = { update: vi.fn().mockResolvedValue([{}]), findOne: vi.fn() };
+
+    const clientOptions = await runOrder(stored, externalCertificateAuthorityDAL, "saved-by-old-pod");
+
+    expect(clientOptions[0].externalAccountBinding).toEqual({ kid: "kid-1", hmacKey: "saved-by-old-pod" });
   });
 
   test("an order that loses its credentials write to another order uses that order's account key", async () => {

@@ -1,5 +1,5 @@
 category: known-issue
 impactLevel: medium
 title: ACME EAB keys move to encrypted storage
-description: A startup migration encrypts the EAB HMAC key of every ACME certificate authority. Pods of the previous version, including after a rollback, cannot issue through an ACME CA that has an EAB key and has not issued a certificate yet, and an EAB key they save is not used by the new version.
-action: While any pod runs the previous version, do not create or edit ACME certificate authorities, or issue the first certificate from one that has an EAB key. Once every pod runs the new version, re-enter the EAB HMAC key of each ACME CA created or edited during the rollout, or clear it if the CA no longer uses EAB.
+description: A startup migration encrypts the EAB HMAC key of every ACME certificate authority. Pods of the previous version, including after a rollback, cannot issue through an ACME CA that has an EAB key and has not issued a certificate yet, and clearing an EAB key there leaves any encrypted key in place.
+action: While any pod runs the previous version, do not clear the EAB key of an ACME certificate authority, or issue the first certificate from one that has an EAB key. Once every pod runs the new version, edit each ACME CA created or edited since the upgrade started, including during a rollback, and select Update without changing its EAB key, then clear the EAB key of any that should not use one.
