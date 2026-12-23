@@ -13,7 +13,6 @@ import { TInstanceOrganizationService } from "../services/instance-organizations
 import { TInstanceSettingsService } from "../services/instance-settings/service";
 import type { TInstanceAdminIdentity } from "../services/instance-setup/service";
 import { TScheduledJobService } from "../services/scheduled-jobs/service";
-import { TUpdateCheckService } from "../services/update-check/service";
 
 // Email domains across every org, with no org permission or org plan check. Organizations EE implements it. It's
 // passed in at mount, since ce/ never imports ee/.
@@ -86,7 +85,6 @@ export type TInstanceSetupTelemetry = {
 export type TInstanceSettingsRouterDeps = {
   instanceSettingsService: TInstanceSettingsService;
   instanceConfigService: TInstanceConfigService;
-  updateCheckService: TUpdateCheckService;
 };
 
 export type TInstanceIdentityRouterDeps = { instanceIdentityService: TInstanceIdentityService };

@@ -107,11 +107,18 @@ export class InstanceManagementModule {
   readonly updateCheckService: TUpdateCheckService;
 
   constructor(private readonly deps: TInstanceManagementDeps) {
+    this.updateCheckService = new UpdateCheckService(
+      new GitHubReleaseClient(),
+      new UpdateCheckCache(deps.keyStore),
+      deps.licenseService,
+      { ...deps.config.updateCheck, isCloud: deps.config.isCloud }
+    );
     this.instanceSettingsService = new InstanceSettingsService(
       deps.instanceConfigService,
       deps.federatedAccountService,
       deps.microsoftTeamsIntegrationService,
       deps.licenseService,
+      this.updateCheckService,
       { ...deps.config.runtime, isSetupTokenConfigured: Boolean(deps.config.setupToken) }
     );
     this.instanceIdentityService = new InstanceIdentityService(deps.identityService, deps.instanceConfigService);
@@ -150,12 +157,6 @@ export class InstanceManagementModule {
     );
     this.instanceEncryptionService = new InstanceEncryptionService(deps.kmsRootKeyService, deps.licenseService);
     this.scheduledJobService = new ScheduledJobService(deps.cronJob, deps.config.allowCronJobTrigger);
-    this.updateCheckService = new UpdateCheckService(
-      new GitHubReleaseClient(),
-      new UpdateCheckCache(deps.keyStore),
-      deps.licenseService,
-      { ...deps.config.updateCheck, isCloud: deps.config.isCloud }
-    );
   }
 
   start(): void {

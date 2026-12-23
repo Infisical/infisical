@@ -14,7 +14,7 @@ import { TInstanceSettingsRouterDeps } from "./types";
 // Mounted at /api/v1/admin.
 export const registerInstanceSettingsRouter = async (
   server: FastifyZodProvider,
-  { instanceSettingsService, instanceConfigService, updateCheckService }: TInstanceSettingsRouterDeps
+  { instanceSettingsService, instanceConfigService }: TInstanceSettingsRouterDeps
 ) => {
   server.route({
     method: "GET",
@@ -34,8 +34,7 @@ export const registerInstanceSettingsRouter = async (
     handler: async (req) => {
       const config = await instanceSettingsService.getConfigView({
         principal: req.actor?.principal,
-        isSignedIn: Boolean(req.auth),
-        latestAvailableVersion: await updateCheckService.getAvailableUpdateVersion()
+        isSignedIn: Boolean(req.auth)
       });
       return { config };
     }
@@ -106,8 +105,7 @@ export const registerInstanceSettingsRouter = async (
     handler: async (req) => {
       const config = await instanceSettingsService.updateConfig({
         actor: req.actor,
-        patch: req.body,
-        latestAvailableVersion: await updateCheckService.getAvailableUpdateVersion()
+        patch: req.body
       });
       return { config };
     }

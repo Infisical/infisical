@@ -31,7 +31,7 @@ afterAll(() => {
   delete process.env.FIPS_ENABLED;
 });
 
-const arrange = () => {
+const arrange = ({ latestAvailableVersion = null }: { latestAvailableVersion?: string | null } = {}) => {
   const accessControl = buildAccessControl();
   const organizations = buildOrganizations(accessControl);
   const accounts = buildUserAccounts({
@@ -48,6 +48,13 @@ const arrange = () => {
     accounts.federatedAccountService,
     teams,
     new FakeLicenseService(),
+    {
+      isEnabled: () => true,
+      refresh: async () => {},
+      refreshMissing: async () => {},
+      getAvailableUpdateVersion: async () => latestAvailableVersion,
+      getCliReleases: async () => []
+    },
     {
       isMigrationModeOn: false,
       isSecretScanningDisabled: false,
@@ -72,21 +79,19 @@ const arrange = () => {
 describe("InstanceSettingsService.getConfigView", () => {
   test("should give an anonymous caller the public fields, with the runtime values and the newest release", async () => {
     // Setup
-    const { service } = arrange();
+    const { service } = arrange({ latestAvailableVersion: "v1.2.3" });
 
     // Action
     const view = await service.getConfigView({
       principal: undefined,
-      isSignedIn: false,
-      latestAvailableVersion: "v1.2.3"
+      isSignedIn: false
     });
 
     // Assert
     expect(view).toMatchObject({
       initialized: false,
       isInstanceSetupTokenRequired: true,
-      maxSecretsPerBatchRequest: 50,
-      latestAvailableVersion: "v1.2.3"
+      maxSecretsPerBatchRequest: 50
     });
     expect(view).not.toHaveProperty("instanceId");
     expect(view).not.toHaveProperty("fipsEnabled");
@@ -99,8 +104,7 @@ describe("InstanceSettingsService.getConfigView", () => {
     // Action
     const view = await service.getConfigView({
       principal: userPrincipal(),
-      isSignedIn: true,
-      latestAvailableVersion: null
+      isSignedIn: true
     });
 
     // Assert
@@ -116,7 +120,7 @@ describe("InstanceSettingsService.getConfigView", () => {
     const { service } = arrange();
 
     // Action
-    const view = await service.getConfigView({ principal, isSignedIn: true, latestAvailableVersion: null });
+    const view = await service.getConfigView({ principal, isSignedIn: true });
 
     // Assert
     expect(view).toMatchObject({ isOfflineUsageReportsEnabled: false, isMigrationModeOn: false });
@@ -133,8 +137,7 @@ describe("InstanceSettingsService.updateConfig", () => {
     // Action
     const settings = await service.updateConfig({
       actor: asAdmin(),
-      patch: { allowSignUp: false },
-      latestAvailableVersion: null
+      patch: { allowSignUp: false }
     });
 
     // Assert
@@ -144,13 +147,12 @@ describe("InstanceSettingsService.updateConfig", () => {
 
   test("should answer an instance admin's view, with the runtime values", async () => {
     // Setup
-    const { service, asAdmin } = arrange();
+    const { service, asAdmin } = arrange({ latestAvailableVersion: "v1.2.3" });
 
     // Action
     const view = await service.updateConfig({
       actor: asAdmin(),
-      patch: { allowSignUp: false },
-      latestAvailableVersion: "v1.2.3"
+      patch: { allowSignUp: false }
     });
 
     // Assert
@@ -171,8 +173,7 @@ describe("InstanceSettingsService.updateConfig", () => {
     // Action
     const result = service.updateConfig({
       actor: asAdmin(),
-      patch: { enabledLoginMethods: [LoginMethod.SAML] },
-      latestAvailableVersion: null
+      patch: { enabledLoginMethods: [LoginMethod.SAML] }
     });
 
     // Assert
@@ -193,8 +194,7 @@ describe("InstanceSettingsService.updateConfig", () => {
     // Action
     const settings = await service.updateConfig({
       actor: asAdmin(),
-      patch: { enabledLoginMethods: [LoginMethod.SAML] },
-      latestAvailableVersion: null
+      patch: { enabledLoginMethods: [LoginMethod.SAML] }
     });
 
     // Assert
@@ -209,8 +209,7 @@ describe("InstanceSettingsService.updateConfig", () => {
     // Action
     const settings = await service.updateConfig({
       actor,
-      patch: { enabledLoginMethods: [LoginMethod.SAML] },
-      latestAvailableVersion: null
+      patch: { enabledLoginMethods: [LoginMethod.SAML] }
     });
 
     // Assert
@@ -224,14 +223,12 @@ describe("InstanceSettingsService.updateConfig", () => {
     // Action
     await service.updateConfig({
       actor: asAdmin(),
-      patch: { microsoftTeamsAppId: "app" },
-      latestAvailableVersion: null
+      patch: { microsoftTeamsAppId: "app" }
     });
     const rebuildsWhileIncomplete = teams.rebuilds.length;
     await service.updateConfig({
       actor: asAdmin(),
-      patch: { microsoftTeamsClientSecret: "secret", microsoftTeamsBotId: "bot" },
-      latestAvailableVersion: null
+      patch: { microsoftTeamsClientSecret: "secret", microsoftTeamsBotId: "bot" }
     });
 
     // Assert
@@ -244,7 +241,7 @@ describe("InstanceSettingsService.updateConfig", () => {
     const { service, teams, asAdmin } = arrange();
 
     // Action
-    await service.updateConfig({ actor: asAdmin(), patch: { allowSignUp: false }, latestAvailableVersion: null });
+    await service.updateConfig({ actor: asAdmin(), patch: { allowSignUp: false } });
 
     // Assert
     expect(teams.rebuilds).toEqual([]);

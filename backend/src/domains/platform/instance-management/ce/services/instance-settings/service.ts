@@ -14,6 +14,7 @@ import { TPrincipal } from "@app/lib/auth/principal";
 import { crypto } from "@app/lib/crypto/cryptography";
 
 import { InstanceConfigAudience, TInstanceConfigView, TInstanceRuntime } from "../../models/instance-config-audience";
+import { TUpdateCheckService } from "../update-check/service";
 
 // The runtime values that come from env, fixed at boot.
 export type TInstanceRuntimeConfig = Pick<
@@ -32,17 +33,9 @@ export type TInstanceRuntimeConfig = Pick<
 export type TInstanceSettingsService = {
   // Only an instance admin sees everything, since the login and setup pages read this signed out. No principal means
   // nobody is signed in.
-  getConfigView(input: {
-    principal: TPrincipal | undefined;
-    isSignedIn: boolean;
-    latestAvailableVersion: string | null;
-  }): Promise<TInstanceConfigView>;
+  getConfigView(input: { principal: TPrincipal | undefined; isSignedIn: boolean }): Promise<TInstanceConfigView>;
   // Refuses login methods that would lock out the admin making the change. Returns what getConfigView would.
-  updateConfig(input: {
-    actor: TActorContext;
-    patch: TInstanceConfigPatch;
-    latestAvailableVersion: string | null;
-  }): Promise<TInstanceConfigView>;
+  updateConfig(input: { actor: TActorContext; patch: TInstanceConfigPatch }): Promise<TInstanceConfigView>;
 };
 
 export class InstanceSettingsService implements TInstanceSettingsService {
@@ -51,34 +44,31 @@ export class InstanceSettingsService implements TInstanceSettingsService {
     private readonly federatedAccountService: TFederatedAccountService,
     private readonly microsoftTeamsIntegrationService: TMicrosoftTeamsIntegrationService,
     private readonly licenseService: TLicenseService,
+    private readonly updateCheckService: TUpdateCheckService,
     private readonly runtimeConfig: TInstanceRuntimeConfig
   ) {}
 
   async getConfigView({
     principal,
-    isSignedIn,
-    latestAvailableVersion
+    isSignedIn
   }: {
     principal: TPrincipal | undefined;
     isSignedIn: boolean;
-    latestAvailableVersion: string | null;
   }): Promise<TInstanceConfigView> {
     const settings = await this.instanceConfigService.getSettings();
     const audience = InstanceConfigAudience.of({
       isInstanceAdmin: InstanceAdminAccess.of(principal).isHeld,
       isSignedIn
     });
-    return this.viewFor(audience, settings, latestAvailableVersion);
+    return this.viewFor(audience, settings);
   }
 
   async updateConfig({
     actor,
-    patch,
-    latestAvailableVersion
+    patch
   }: {
     actor: TActorContext;
     patch: TInstanceConfigPatch;
-    latestAvailableVersion: string | null;
   }): Promise<TInstanceConfigView> {
     // A machine identity admin uses none of the login methods, so it can't be locked out.
     if (patch.enabledLoginMethods && actor.principal.type === ActorType.USER) {
@@ -105,13 +95,12 @@ export class InstanceSettingsService implements TInstanceSettingsService {
     }
 
     const audience = InstanceConfigAudience.of({ isInstanceAdmin: true, isSignedIn: true });
-    return this.viewFor(audience, settings, latestAvailableVersion);
+    return this.viewFor(audience, settings);
   }
 
   private async viewFor(
     audience: InstanceConfigAudience,
-    settings: TInstanceConfigSettings,
-    latestAvailableVersion: string | null
+    settings: TInstanceConfigSettings
   ): Promise<TInstanceConfigView> {
     const { DISABLE_PUBLIC_SECRET_SHARING, V4_ROLLOUT_PERCENTAGE } =
       await this.instanceConfigService.getOverridableEnv();
@@ -121,7 +110,7 @@ export class InstanceSettingsService implements TInstanceSettingsService {
       isPublicSecretSharingDisabled: DISABLE_PUBLIC_SECRET_SHARING,
       v4RolloutPercentage: V4_ROLLOUT_PERCENTAGE,
       isOfflineUsageReportsEnabled: this.licenseService.hasOfflineLicenseKey(),
-      latestAvailableVersion
+      latestAvailableVersion: await this.updateCheckService.getAvailableUpdateVersion()
     });
   }
 }
