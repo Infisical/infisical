@@ -924,9 +924,9 @@ const OverviewPageContent = () => {
     update: (current: Resource[]) => Resource[],
     feedback?: ApplyFeedback,
     options?: ResourceApplyOptions,
-    onFieldError?: (message: string) => void
+    onFieldError?: (message: string) => void,
+    before: Resource[] = resourcesRef.current
   ) => {
-    const before = resourcesRef.current;
     const after = update([...before]);
     return runApply(before, after, { ...options, quiet: Boolean(onFieldError) }).then(
       ({ written, held }) => {
@@ -2347,13 +2347,10 @@ const OverviewPageContent = () => {
     ) : (
       node
     );
-  const updateSecret: SecretUpdate = (
-    secret,
-    { value, ...patch },
-    feedback,
-    onFieldError,
-    options
-  ) => {
+  const updateSecret = (
+    [secret, { value, ...patch }, feedback, onFieldError, options]: Parameters<SecretUpdate>,
+    before?: Resource[]
+  ): Promise<boolean> => {
     const pendingChange = pendingRef.current.find(
       (change) => pendingTarget(change).id === secret.id
     );
@@ -2403,7 +2400,8 @@ const OverviewPageContent = () => {
             applyOptions.onApplied?.(outcome);
           }
         },
-        onFieldError
+        onFieldError,
+        before
       )
     ).then((saved) => {
       if (saved && staged) setPending((current) => current.filter((change) => change !== staged));
@@ -2479,7 +2477,8 @@ const OverviewPageContent = () => {
         (change) => change.type === "create" && pendingTarget(change).id === secret.id
       );
       if (!single || !options?.keepDraft || isDraft)
-        return updateSecret(secret, patch, feedback, onFieldError, options);
+        return updateSecret([secret, patch, feedback, onFieldError, options]);
+      const before = resourcesRef.current;
       try {
         // Merging a change request writes back every annotation it was opened with, so a separate
         // request per field would undo the others. Folders with a change policy keep one draft.
@@ -2489,11 +2488,14 @@ const OverviewPageContent = () => {
           secretPath: secret.path
         });
         return await updateSecret(
-          secret,
-          patch,
-          feedback,
-          onFieldError,
-          governed ? { onStaged: options.onStaged } : options
+          [
+            secret,
+            patch,
+            feedback,
+            onFieldError,
+            governed ? { onStaged: options.onStaged } : options
+          ],
+          before
         );
       } catch (error) {
         if (!wasErrorReported(error))
