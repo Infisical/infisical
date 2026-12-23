@@ -493,8 +493,8 @@ const McpAuthorize = () => {
               </List>
             ) : (
               <Text muted>
-                No services {appName} can use yet. Once your access bundles include an MCP,
-                PostgreSQL or CockroachDB service, {appName} can use it without connecting again.
+                No services yet. Services you get access to later work here without connecting
+                again.
               </Text>
             )}
             {servicesNeedingSetup.length > 0 && (

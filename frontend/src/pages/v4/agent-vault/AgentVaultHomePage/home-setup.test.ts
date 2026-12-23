@@ -101,10 +101,14 @@ describe("homeSetupOf", () => {
     expect(hasAppService(service({ transport: AgentVaultMcpTransport.Sse }))).toBe(false);
     expect(hasAppService(service({ type: AgentVaultServiceType.Http }))).toBe(false);
     expect(
-      hasAppService(service({ type: AgentVaultServiceType.Postgres, availableThroughMcpGateways: true }))
+      hasAppService(
+        service({ type: AgentVaultServiceType.Postgres, availableThroughMcpGateways: true })
+      )
     ).toBe(true);
     expect(
-      hasAppService(service({ type: AgentVaultServiceType.Cockroachdb, availableThroughMcpGateways: false }))
+      hasAppService(
+        service({ type: AgentVaultServiceType.Cockroachdb, availableThroughMcpGateways: false })
+      )
     ).toBe(false);
     expect(hasAppService(service({ type: AgentVaultServiceType.Mysql }))).toBe(false);
   });
