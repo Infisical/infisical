@@ -14,13 +14,21 @@ import {
   useQoveryConnectionListProjects
 } from "@app/hooks/api/appConnections/qovery";
 import { useSpaceliftConnectionListContexts } from "@app/hooks/api/appConnections/spacelift";
-import { useTerraformCloudConnectionListOrganizations } from "@app/hooks/api/appConnections/terraform-cloud";
+import {
+  useTerraformCloudConnectionListOrganizationNames,
+  useTerraformCloudConnectionListOrganizations,
+  useTerraformCloudConnectionListTeams
+} from "@app/hooks/api/appConnections/terraform-cloud";
 
 import type { SyncDeployLookups } from "./contract-sync-deploy";
 
 export const syncDeployLive: SyncDeployLookups = {
   useTerraformCloudOrganizations: (connectionId, options) =>
     useTerraformCloudConnectionListOrganizations(connectionId, options),
+  useTerraformCloudOrganizationNames: (connectionId, options) =>
+    useTerraformCloudConnectionListOrganizationNames(connectionId, options),
+  useTerraformCloudTeams: ({ connectionId, organizationName }, options) =>
+    useTerraformCloudConnectionListTeams(connectionId, organizationName, options),
   useOctopusDeploySpaces: (connectionId, options) =>
     useOctopusDeployConnectionListSpaces(connectionId, options),
   useOctopusDeployProjects: ({ connectionId, spaceId }, options) =>

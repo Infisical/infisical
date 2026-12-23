@@ -4,6 +4,8 @@ sidebarTitle: "HCP Terraform team token"
 description: "Learn how to automatically rotate HCP Terraform team tokens."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 Rotate an [HCP Terraform](https://developer.hashicorp.com/terraform/cloud-docs/users-teams-organizations/api-tokens#team-api-tokens) (Terraform Cloud) team API token on a schedule. A team token authenticates as the team, so CI and other machines can call the HCP Terraform API without a personal token. Infisical keeps two tokens for the team. On each rotation it creates a new token, stores it, and revokes the token from the previous cycle.
 
 <Info>
