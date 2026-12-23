@@ -198,9 +198,11 @@ const createProject = (files: Record<string, string>) => {
     .forEach((file) =>
       copyFileSync(path.join(scriptsDir, file), path.join(root, "frontend/scripts", file))
     );
+  // A junction, because Windows needs elevated rights for any other link. Other systems ignore the type.
   symlinkSync(
     realpathSync(path.join(scriptsDir, "../node_modules")),
-    path.join(root, "frontend/node_modules")
+    path.join(root, "frontend/node_modules"),
+    "junction"
   );
   writeSource(files);
   return {
@@ -879,7 +881,7 @@ export type TLegacyService = ReturnType<typeof legacyFactory>;`,
       "frontend/node_modules/typescript/package.json": `{ "name": "typescript", "exports": { "./unstable/*": "./empty.js" } }`,
       "frontend/node_modules/typescript/empty.js": ""
     });
-    symlinkSync(path.join(installed, "tsx"), path.join(modules, "tsx"));
+    symlinkSync(path.join(installed, "tsx"), path.join(modules, "tsx"), "junction");
     const { code, output } = await project.run();
     expect(code).toBe(1);
     expect(output).toContain("unstable API");
