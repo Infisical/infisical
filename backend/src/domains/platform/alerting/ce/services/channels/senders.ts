@@ -9,12 +9,14 @@ import {
   TAlertChannelCiphers,
   TAlertChannelSenders,
   TAlertSlackMessageStore,
+  TIncidentIoClient,
   TMicrosoftTeamsWebhookClient,
   TPagerDutyClient,
   TSlackWebhookClient,
   TWebhookClient
 } from "../dependencies";
 import { EmailChannelSender } from "./email/sender";
+import { IncidentIoChannelSender } from "./incident-io/sender";
 import { MicrosoftTeamsChannelSender } from "./microsoft-teams/sender";
 import { PagerDutyChannelSender } from "./pagerduty/sender";
 import { SlackAppChannelSender } from "./slack-app/sender";
@@ -27,6 +29,7 @@ export type TAlertChannelSenderDeps = {
   microsoftTeamsWebhookClient: TMicrosoftTeamsWebhookClient;
   webhookClient: TWebhookClient;
   pagerDutyClient: TPagerDutyClient;
+  incidentIoClient: TIncidentIoClient;
   chatDeliveryService: TChatDeliveryService;
   workflowIntegrationService: TWorkflowIntegrationService;
   ciphers: TAlertChannelCiphers;
@@ -48,5 +51,6 @@ export const buildAlertChannelSenders = (deps: TAlertChannelSenderDeps): TAlertC
   ),
   [AlertChannelType.Webhook]: new WebhookChannelSender(deps.webhookClient, deps.allowHttpWebhooks, deps.isCloud),
   [AlertChannelType.PagerDuty]: new PagerDutyChannelSender(deps.pagerDutyClient),
-  [AlertChannelType.MicrosoftTeams]: new MicrosoftTeamsChannelSender(deps.microsoftTeamsWebhookClient)
+  [AlertChannelType.MicrosoftTeams]: new MicrosoftTeamsChannelSender(deps.microsoftTeamsWebhookClient),
+  [AlertChannelType.IncidentIo]: new IncidentIoChannelSender(deps.incidentIoClient)
 });

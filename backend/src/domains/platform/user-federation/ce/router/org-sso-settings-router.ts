@@ -15,7 +15,8 @@ const SsoSettingsResponseSchema = z.object({
     authEnforced: z.boolean().describe(ORG_SSO_SETTINGS.authEnforced),
     googleSsoAuthEnforced: z.boolean().describe(ORG_SSO_SETTINGS.googleSsoAuthEnforced),
     bypassOrgAuthEnabled: z.boolean().describe(ORG_SSO_SETTINGS.bypassOrgAuthEnabled),
-    ssoMfaTrust: z.nativeEnum(SsoMfaTrust).describe(ORG_SSO_SETTINGS.ssoMfaTrust)
+    ssoMfaTrust: z.nativeEnum(SsoMfaTrust).describe(ORG_SSO_SETTINGS.ssoMfaTrust),
+    trustSsoEmails: z.boolean().describe(ORG_SSO_SETTINGS.trustSsoEmails)
   })
 });
 
@@ -73,7 +74,8 @@ export const registerOrgSsoSettingsRouter = async (
           authEnforced: z.boolean().describe(ORG_SSO_SETTINGS.authEnforced),
           googleSsoAuthEnforced: z.boolean().describe(ORG_SSO_SETTINGS.googleSsoAuthEnforced),
           bypassOrgAuthEnabled: z.boolean().describe(ORG_SSO_SETTINGS.bypassOrgAuthEnabled),
-          ssoMfaTrust: z.nativeEnum(SsoMfaTrust).describe(ORG_SSO_SETTINGS.ssoMfaTrust)
+          ssoMfaTrust: z.nativeEnum(SsoMfaTrust).describe(ORG_SSO_SETTINGS.ssoMfaTrust),
+          trustSsoEmails: z.boolean().describe(ORG_SSO_SETTINGS.trustSsoEmails)
         })
         .partial()
         .refine((body) => Object.values(body).some((value) => value !== undefined), {

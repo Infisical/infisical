@@ -1,5 +1,4 @@
-import { useMemo, useState } from "react";
-import { Alert } from "@infisical/cipher/ui/alert";
+import { useEffect, useMemo, useState } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -33,7 +32,7 @@ import { Loader } from "@infisical/cipher/ui/loader";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
-import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
+import { Navigate, useNavigate, useParams } from "@tanstack/react-router";
 
 import {
   hostPatternOf,
@@ -42,13 +41,12 @@ import {
 import { PageTitle } from "@app/components/PageTitle";
 import {
   ProjectPermissionAgentVaultAccessBundleActions,
-  ProjectPermissionAgentVaultSessionActions,
   ProjectPermissionAgentVaultSkillActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 import { canManageAgentVaultAccessBundles } from "@app/helpers/agentVaultPermissions";
-import { allResourcesSearch, isAllResourcesView } from "@app/helpers/agentVaultResourceView";
-import { AgentVaultGrantTargetType, AgentVaultSessionScope } from "@app/hooks/api/agentVault/enums";
+import { allResourcesSearch } from "@app/helpers/agentVaultResourceView";
+import { AgentVaultGrantTargetType } from "@app/hooks/api/agentVault/enums";
 import type { TAgentVaultBundleSkill, TAgentVaultService } from "@app/hooks/api/agentVault/types";
 import { useAgentVaultCreateIntent } from "@app/hooks/useAgentVaultCreateIntent";
 import { useAgentVaultSheetState } from "@app/hooks/useAgentVaultSheetState";
@@ -57,15 +55,15 @@ import { useProjectPermission } from "../../access/permissions";
 import { failed, saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
-import { CreateSessionSheet } from "../AgentVaultSessionsPage/create-session-sheet";
 import { AccessBundleDialog, DeleteAccessBundleDialog } from "../resources/access-bundle-dialogs";
 import { AddBundleServicesDialog, AddBundleSkillsDialog } from "../resources/add-to-bundle-dialogs";
 import { targetOf, AgentVaultDocs } from "../resources/agent-vault-utils";
 import { ManageAccessSheet } from "../resources/manage-access-sheet";
-import { PersonalValuesDialog } from "../resources/personal-values-dialog";
+import { useAgentVaultMcpEndpoints } from "../resources/mcp-endpoints";
+import { ServiceDetailsSheet, ServiceDetailsTab } from "../resources/service-details-sheet";
 import { ServiceSheet } from "../resources/service-sheet";
 import { ServicesTable } from "../resources/services-table";
-import { descriptionLine } from "../resources/shared";
+import { SkillNameCell } from "../resources/shared";
 import { CreateSkillDialog, SkillSheet } from "../resources/skills";
 
 import css from "../resources/resources.module.css";
@@ -74,30 +72,10 @@ const route = v4Path(
   "/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/$accessBundleId"
 );
 const listRoute = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/access-bundles");
+const servicesRoute = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/services");
 
-type TSort = { columnId: string; direction: "asc" | "desc" };
-
-const COMPARE: Record<string, (a: TAgentVaultService, b: TAgentVaultService) => number> = {
-  name: (a, b) => a.name.localeCompare(b.name),
-  type: (a, b) => a.type.localeCompare(b.type),
-  target: (a, b) => targetOf(a).localeCompare(targetOf(b)),
-  createdAt: (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
-};
-
-const ReadyAlert = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
-  const { data } = useV4Adapter("agentVault").useSessions(
-    orgId,
-    projectId,
-    { scope: AgentVaultSessionScope.All, limit: 1 },
-    { pollUntil: (list) => list.totalCount > 0 }
-  );
-  if (data?.totalCount !== 0) return null;
-  return (
-    <Alert tone="info">
-      This bundle is ready. Create a session with it to give an agent access.
-    </Alert>
-  );
-};
+// The Services page's tables sort by name, so this one does too.
+const DEFAULT_SORT = { columnId: "name", direction: "asc" as "asc" | "desc" };
 
 const BundleSkills = ({
   projectId,
@@ -126,21 +104,24 @@ const BundleSkills = ({
   const [removing, setRemoving] = useState<TAgentVaultBundleSkill>();
 
   const rowActions: DataTableRowActions<TAgentVaultBundleSkill> = {
-    inline: [
-      {
-        label: "View skill",
-        icon: "eye",
-        onSelect: (skill) => onOpen(skill.id)
-      }
-    ],
-    renderMenu: canManage
-      ? (skill) => (
-          <DropdownMenuItem variant="destructive" onSelect={() => setRemoving(skill)}>
-            <Icon name="trash" />
-            Remove from bundle
-          </DropdownMenuItem>
-        )
-      : undefined
+    menuLabel: "Skill options",
+    renderMenu: (skill) => (
+      <>
+        <DropdownMenuItem onSelect={() => onOpen(skill.id)}>
+          <Icon name="eye" />
+          View skill
+        </DropdownMenuItem>
+        {canManage && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem variant="destructive" onSelect={() => setRemoving(skill)}>
+              <Icon name="trash" />
+              Remove from bundle
+            </DropdownMenuItem>
+          </>
+        )}
+      </>
+    )
   };
 
   const columns: DataTableColumn<TAgentVaultBundleSkill>[] = [
@@ -150,16 +131,11 @@ const BundleSkills = ({
       primary: true,
       grow: true,
       render: (skill) => (
-        <Button
-          variant="link"
-          underline="hover"
-          title={skill.name}
-          onClick={() => onOpen(skill.id)}
-        >
-          {skill.name}
-        </Button>
-      ),
-      secondary: (skill) => descriptionLine(skill.description)
+        <SkillNameCell
+          skill={skill}
+          link={{ to: route, params: true, search: (prev) => ({ ...prev, skillId: skill.id }) }}
+        />
+      )
     }
   ];
 
@@ -243,7 +219,10 @@ const BundleSkills = ({
               onClick={async () => {
                 if (!removing) return;
                 try {
-                  await remove.mutateAsync({ accessBundleId, skillId: removing.id });
+                  await remove.mutateAsync({
+                    accessBundleId,
+                    skillId: removing.id
+                  });
                   saved(`Skill ${removing.name} removed`);
                 } catch (error) {
                   failed("Failed to remove skill", error);
@@ -271,7 +250,7 @@ const AccessBundleDetail = ({
 }) => {
   const resources = useV4Adapter("agentVaultResources");
   const navigate = useNavigate({ from: route });
-  const { permission, isPending: isPermissionPending } = useProjectPermission(projectId);
+  const { permission } = useProjectPermission(projectId);
   const canReadSkills = permission.can(
     ProjectPermissionAgentVaultSkillActions.Read,
     ProjectPermissionSub.AgentVaultSkills
@@ -300,31 +279,25 @@ const AccessBundleDetail = ({
     ProjectPermissionAgentVaultAccessBundleActions.ManageMembers,
     ProjectPermissionSub.AgentVaultAccessBundles
   );
-  const canReadAnySession = permission.can(
-    ProjectPermissionAgentVaultSessionActions.ReadAny,
-    ProjectPermissionSub.AgentVaultSessions
-  );
-  const { selectedTab } = useSearch({ from: route });
-  const isAll = isAllResourcesView(selectedTab, canManageAgentVaultAccessBundles(permission));
   const listLink = {
     to: listRoute,
     params: { orgId, projectId },
-    search: isAll ? allResourcesSearch : undefined
+    search: allResourcesSearch
   };
   const { id: skillId, openSheet, closeSheet } = useAgentVaultSheetState("skillId");
   const { data: accessBundle, isPending } = resources.useAccessBundle(projectId, accessBundleId);
   const [search, setSearch] = useState("");
-  const [sort, setSort] = useState<TSort>({
-    columnId: "createdAt",
-    direction: "desc"
-  });
+  const [sort, setSort] = useState(DEFAULT_SORT);
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [managing, setManaging] = useState(false);
   const [addingService, setAddingService] = useState(false);
   const [sheet, setSheet] = useState<{ service?: TAgentVaultService }>();
-  const [settingUp, setSettingUp] = useState<TAgentVaultService>();
-  const [isStartingSession, setIsStartingSession] = useState(false);
+  const [opened, setOpened] = useState<{
+    id: string;
+    tab?: ServiceDetailsTab;
+  }>();
+  const mcpEndpoints = useAgentVaultMcpEndpoints(projectId);
   useAgentVaultCreateIntent(() => setSheet({}), canEditBundle && Boolean(accessBundle));
 
   const back = () => navigate(listLink);
@@ -340,12 +313,20 @@ const AccessBundleDetail = ({
         SERVICE_TYPE_LABELS[service.type]
       ].some((text) => text.toLowerCase().includes(term))
     );
-    const ordered = [...filtered].sort(COMPARE[sort.columnId] ?? COMPARE.createdAt);
+    const ordered = [...filtered].sort((a, b) => a.name.localeCompare(b.name));
     return sort.direction === "asc" ? ordered : ordered.reverse();
   }, [accessBundle, search, sort]);
 
-  // The breadcrumb names the view, which depends on the caller's permissions.
-  if (isPending || isPermissionPending)
+  // A service removed from the bundle in its own sheet would otherwise reopen the sheet when it's added back.
+  const openedLeftBundle =
+    Boolean(opened) &&
+    Boolean(accessBundle) &&
+    !accessBundle?.services.some(({ id }) => id === opened?.id);
+  useEffect(() => {
+    if (openedLeftBundle) setOpened(undefined);
+  }, [openedLeftBundle]);
+
+  if (isPending)
     return (
       <>
         <PageTitle title="Access Bundle" />
@@ -361,20 +342,35 @@ const AccessBundleDetail = ({
         <EmptyState
           icon="package"
           title="Access bundle not found"
-          description="It was deleted or is no longer granted to you."
+          description="It may have been deleted."
           actions={
             <Button variant="outline" onClick={back}>
-              {isAll ? "Back to all access bundles" : "Back to access bundles"}
+              Back to all access bundles
             </Button>
           }
         />
       </>
     );
 
-  const needsSetup = accessBundle.services.filter(
-    (service) => service.personalValues && !service.personalValues.isConfigured
-  );
-  const one = needsSetup.length === 1;
+  const servicesEmpty =
+    accessBundle.services.length > 0 ? (
+      <NoResultsState onClear={() => setSearch("")} />
+    ) : (
+      <EmptyState
+        size="sm"
+        media="bare"
+        icon="proxy"
+        title="No services yet"
+        description="Add services to give this bundle access to external hosts."
+        actions={
+          canEditBundle ? (
+            <Button variant="outline" size="sm" icon="plus" onClick={() => setAddingService(true)}>
+              Add services
+            </Button>
+          ) : undefined
+        }
+      />
+    );
 
   return (
     <TooltipProvider>
@@ -382,71 +378,48 @@ const AccessBundleDetail = ({
       <div className={css.detailPage}>
         <Stack gap={24}>
           <PageHeader
-            breadcrumb={[
-              { label: isAll ? "All access bundles" : "Access bundles", link: listLink }
-            ]}
+            breadcrumb={[{ label: "All access bundles", link: listLink }]}
             title={accessBundle.name}
             description={accessBundle.description || undefined}
             badges={
               <DocumentationLink href={AgentVaultDocs.accessBundles} subject="access bundles" />
             }
             actions={
-              <Inline gap={8} wrap={false}>
-                {/* Only a bundle the caller reaches opens here, so they can always start a session from it. */}
-                <Button variant="outline" icon="plus" onClick={() => setIsStartingSession(true)}>
-                  Create session
-                </Button>
-                {(canManageBundleMembers || canEditBundle || canDeleteBundle) && (
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button variant="outline" iconRight="more">
-                        Options
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      {canManageBundleMembers && (
-                        <DropdownMenuItem onSelect={() => setManaging(true)}>
-                          <Icon name="users" />
-                          Manage access
-                        </DropdownMenuItem>
-                      )}
-                      {canEditBundle && (
-                        <DropdownMenuItem onSelect={() => setEditing(true)}>
-                          <Icon name="pencil" />
-                          Edit access bundle
-                        </DropdownMenuItem>
-                      )}
-                      {(canManageBundleMembers || canEditBundle) && canDeleteBundle && (
-                        <DropdownMenuSeparator />
-                      )}
-                      {canDeleteBundle && (
-                        <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(true)}>
-                          <Icon name="trash" />
-                          Delete access bundle
-                        </DropdownMenuItem>
-                      )}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                )}
-              </Inline>
+              (canManageBundleMembers || canEditBundle || canDeleteBundle) && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="outline" iconRight="more">
+                      Options
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    {canManageBundleMembers && (
+                      <DropdownMenuItem onSelect={() => setManaging(true)}>
+                        <Icon name="users" />
+                        Manage access
+                      </DropdownMenuItem>
+                    )}
+                    {canEditBundle && (
+                      <DropdownMenuItem onSelect={() => setEditing(true)}>
+                        <Icon name="pencil" />
+                        Edit access bundle
+                      </DropdownMenuItem>
+                    )}
+                    {(canManageBundleMembers || canEditBundle) && canDeleteBundle && (
+                      <DropdownMenuSeparator />
+                    )}
+                    {canDeleteBundle && (
+                      <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(true)}>
+                        <Icon name="trash" />
+                        Delete access bundle
+                      </DropdownMenuItem>
+                    )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )
             }
           />
           <DetailLayout>
-            {needsSetup.length > 0 && (
-              <Alert
-                tone="warn"
-                actions={
-                  <Button variant="outline" size="sm" onClick={() => setSettingUp(needsSetup[0])}>
-                    {`Set up ${needsSetup[0].name}`}
-                  </Button>
-                }
-              >
-                {`${one ? `${needsSetup[0].name} requires` : `${needsSetup.length} services require`} your personal values. Sessions from this bundle can't reach ${one ? "it" : "them"} until you set ${one ? "it" : "them"} up.`}
-              </Alert>
-            )}
-            {canReadAnySession && accessBundle.services.length > 0 && (
-              <ReadyAlert orgId={orgId} projectId={projectId} />
-            )}
             <Card
               variant="framed"
               title="Services"
@@ -470,41 +443,18 @@ const AccessBundleDetail = ({
               }
             >
               <ServicesTable
-                orgId={orgId}
                 projectId={projectId}
                 accessBundleId={accessBundle.id}
                 services={services}
                 canManage={canEditBundle}
+                marksAppAvailability={mcpEndpoints.endpoints.length > 0}
                 loading={false}
                 sort={sort}
-                onSortChange={setSort}
-                empty={
-                  accessBundle.services.length > 0 ? (
-                    <NoResultsState onClear={() => setSearch("")} />
-                  ) : (
-                    <EmptyState
-                      size="sm"
-                      media="bare"
-                      icon="proxy"
-                      title="No services yet"
-                      description="Add services to give this bundle access to external hosts."
-                      actions={
-                        canEditBundle ? (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            icon="plus"
-                            onClick={() => setAddingService(true)}
-                          >
-                            Add services
-                          </Button>
-                        ) : undefined
-                      }
-                    />
-                  )
-                }
+                onSortChange={(next) => setSort(next.columnId === "name" ? next : DEFAULT_SORT)}
+                empty={servicesEmpty}
                 onEdit={(service) => setSheet({ service })}
-                onSetUp={setSettingUp}
+                onOpen={(service) => setOpened({ id: service.id })}
+                canManageAccess={canManageBundleMembers}
               />
             </Card>
             {canReadSkills && (
@@ -538,10 +488,20 @@ const AccessBundleDetail = ({
           onOpenChange={(open) => !open && setSheet(undefined)}
         />
       )}
-      <PersonalValuesDialog
+      <ServiceDetailsSheet
+        key={opened ? `${opened.id}:${opened.tab ?? ""}` : "closed"}
+        orgId={orgId}
         projectId={projectId}
-        service={settingUp && (services.find(({ id }) => id === settingUp.id) ?? settingUp)}
-        onOpenChange={(open) => !open && setSettingUp(undefined)}
+        service={opened && accessBundle.services.find(({ id }) => id === opened.id)}
+        tab={opened?.tab}
+        canEdit={canEditBundle}
+        canManageGrants={canManageBundleMembers}
+        canEditBundles={canEditBundle}
+        onEdit={(service) => {
+          setOpened(undefined);
+          setSheet({ service });
+        }}
+        onOpenChange={(open) => !open && setOpened(undefined)}
       />
       <ManageAccessSheet
         projectId={projectId}
@@ -555,13 +515,6 @@ const AccessBundleDetail = ({
             : undefined
         }
         onOpenChange={setManaging}
-      />
-      <CreateSessionSheet
-        orgId={orgId}
-        projectId={projectId}
-        open={isStartingSession}
-        accessBundle={{ id: accessBundle.id, name: accessBundle.name }}
-        onOpenChange={setIsStartingSession}
       />
       {editing && (
         <AccessBundleDialog
@@ -584,7 +537,10 @@ const AccessBundleDetail = ({
           canDelete={canDeleteSkills}
           onOpenChange={(open) => !open && closeSheet()}
           onDeleted={() =>
-            navigate({ search: (prev) => ({ ...prev, skillId: undefined }), replace: true })
+            navigate({
+              search: (prev) => ({ ...prev, skillId: undefined }),
+              replace: true
+            })
           }
         />
       )}
@@ -592,8 +548,19 @@ const AccessBundleDetail = ({
   );
 };
 
+// Access bundles are managed under All resources only, so an old link takes a member to their own Services page.
 export const AgentVaultAccessBundleDetailPage = () => {
   const { orgId, projectId, accessBundleId } = useParams({ from: route });
+  const { permission, isPending } = useProjectPermission(projectId);
+  if (isPending)
+    return (
+      <>
+        <PageTitle title="Access Bundle" />
+        <Loader size="page" label="Loading access bundle" />
+      </>
+    );
+  if (!canManageAgentVaultAccessBundles(permission))
+    return <Navigate replace to={servicesRoute} params={{ orgId, projectId }} />;
   return (
     <AccessBundleDetail
       key={accessBundleId}

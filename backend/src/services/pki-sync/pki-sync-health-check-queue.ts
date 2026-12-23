@@ -1,3 +1,4 @@
+import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import {
   TGatewayConnectionService,
   TGatewayReadService,
@@ -11,32 +12,35 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
+import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
+import { ExecutionError, isLockHeldByAnotherOwner } from "@app/lib/red-lock";
 import { resolveCoreMeter } from "@app/lib/telemetry/metrics";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
-import { decryptAppConnectionCredentials } from "@app/services/app-connection/app-connection-fns";
 import { TCertificateSyncDALFactory } from "@app/services/certificate-sync/certificate-sync-dal";
 import { TPkiApplicationDALFactory } from "@app/services/pki-application/pki-application-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 
-import {
-  releaseAppConnectionConcurrency,
-  tryAdmitAppConnectionConcurrency
-} from "../app-connection/app-connection-concurrency-fns";
-import { TAppConnectionDALFactory } from "../app-connection/app-connection-dal";
 import { TCertificateAuthorityCertDALFactory } from "../certificate-authority/certificate-authority-cert-dal";
 import { TCertificateAuthorityDALFactory } from "../certificate-authority/certificate-authority-dal";
 import { TCertificateBodyDALFactory } from "../certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "../certificate/certificate-dal";
 import { TCertificateSecretDALFactory } from "../certificate/certificate-secret-dal";
+import { emitPkiSyncFailed } from "./pki-sync-alert-events";
 import { buildCertificateMap } from "./pki-sync-certificate-map-fns";
 import { hydratePkiSyncCredentials } from "./pki-sync-credentials-fns";
 import { TPkiSyncDALFactory } from "./pki-sync-dal";
-import { PKI_SYNC_CONNECTION_LOCK_RETRY, PkiSync, PkiSyncFailureKind, PkiSyncStatus } from "./pki-sync-enums";
+import {
+  PKI_SYNC_CONNECTION_LOCK_RETRY,
+  PkiSync,
+  PkiSyncAction,
+  PkiSyncFailureKind,
+  PkiSyncStatus
+} from "./pki-sync-enums";
 import { PkiSyncError } from "./pki-sync-errors";
 import { notifyPkiSyncFailure } from "./pki-sync-failure-notification-fns";
 import { hasAnyPkiSyncFilter } from "./pki-sync-filter-fns";
-import { PkiSyncFns, truncateSyncMessage } from "./pki-sync-fns";
+import { parsePkiSyncErrorMessage, PkiSyncFns } from "./pki-sync-fns";
 import {
   assertHealthCheckCommandIsTestable,
   buildHealthCheckFailureMessageFor,
@@ -62,6 +66,14 @@ const RATE_LIMIT_DURATION_MS = 60 * 1000;
 const CRON_HANDLER_TIMEOUT_MS = 60 * 1000;
 
 const HEALTH_CHECK_LOCK_TTL_MS = 60 * 1000;
+const MAX_HEALTH_CHECK_MESSAGE_LENGTH = 255;
+
+const truncateHealthCheckMessage = (message: string): string => {
+  const chars = Array.from(message);
+  return chars.length > MAX_HEALTH_CHECK_MESSAGE_LENGTH
+    ? `${chars.slice(0, MAX_HEALTH_CHECK_MESSAGE_LENGTH - 3).join("")}...`
+    : message;
+};
 
 type TPkiSyncHealthCheckQueueFactoryDep = {
   cronJob: TCronJobFactory;
@@ -74,11 +86,11 @@ type TPkiSyncHealthCheckQueueFactoryDep = {
     | "recordHealthCheckOutcome"
     | "findById"
   >;
-  keyStore: Pick<
-    TKeyStoreFactory,
-    "acquireLock" | "incrementByAndRefreshExpiryIfUnderLimit" | "decrementByOrDelete" | "getItem" | "setItemWithExpiry"
+  keyStore: Pick<TKeyStoreFactory, "acquireLock" | "getItem" | "setItemWithExpiry">;
+  connectionAccessService: Pick<
+    TConnectionAccessService,
+    "findById" | "reveal" | "saveRefreshedCredentials" | "tryClaimJobSlot" | "releaseJobSlot"
   >;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
   projectDAL: TProjectDALFactory;
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
@@ -90,6 +102,7 @@ type TPkiSyncHealthCheckQueueFactoryDep = {
   certificateSyncDAL: TCertificateSyncDALFactory;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
+  eventEmitter: TEventEmitter;
   pkiApplicationDAL: Pick<TPkiApplicationDALFactory, "findById">;
   gatewayConnectionService?: Pick<
     TGatewayConnectionService,
@@ -140,7 +153,7 @@ export const pkiSyncHealthCheckQueueFactory = ({
   queueService,
   pkiSyncDAL,
   keyStore,
-  appConnectionDAL,
+  connectionAccessService,
   projectDAL,
   kmsDataKeyService,
   kmsKeyService,
@@ -152,6 +165,7 @@ export const pkiSyncHealthCheckQueueFactory = ({
   certificateSyncDAL,
   auditLogService,
   inAppNotificationService,
+  eventEmitter,
   pkiApplicationDAL,
   gatewayConnectionService,
   gatewayRoutingService,
@@ -181,7 +195,10 @@ export const pkiSyncHealthCheckQueueFactory = ({
         HEALTH_CHECK_LOCK_TTL_MS,
         PKI_SYNC_CONNECTION_LOCK_RETRY
       )
-      .catch(() => null);
+      .catch(async (err: unknown) => {
+        if (err instanceof ExecutionError && (await isLockHeldByAnotherOwner(err))) return null;
+        throw err;
+      });
     if (!connectionLock) {
       throw new HealthCheckBusyError(
         targetHost
@@ -192,7 +209,7 @@ export const pkiSyncHealthCheckQueueFactory = ({
 
     let admittedSlot = false;
     try {
-      admittedSlot = await tryAdmitAppConnectionConcurrency(keyStore, connectionId, targetHost);
+      admittedSlot = await connectionAccessService.tryClaimJobSlot(connectionId, targetHost);
       if (!admittedSlot) {
         throw new HealthCheckBusyError("This connection is at its concurrency limit.");
       }
@@ -200,7 +217,7 @@ export const pkiSyncHealthCheckQueueFactory = ({
       return await run();
     } finally {
       await Promise.allSettled([
-        admittedSlot ? releaseAppConnectionConcurrency(keyStore, connectionId, targetHost) : undefined,
+        admittedSlot ? connectionAccessService.releaseJobSlot(connectionId, targetHost) : undefined,
         connectionLock.release()
       ]);
     }
@@ -280,11 +297,51 @@ export const pkiSyncHealthCheckQueueFactory = ({
     return certificateMap;
   };
 
+  const $recordScheduledFailure = async (
+    pkiSync: TPkiSyncRaw,
+    command: string,
+    message: string,
+    ranAt: Date,
+    dedupKey?: string
+  ): Promise<boolean> =>
+    pkiSyncDAL.transaction(async (tx) => {
+      const updatedCount = await pkiSyncDAL.recordHealthCheckOutcome(
+        pkiSync.id,
+        {
+          status: PkiSyncStatus.Failed,
+          message,
+          ranAt
+        },
+        tx,
+        { connectionId: pkiSync.connectionId, command, destinationConfig: pkiSync.destinationConfig }
+      );
+      if (updatedCount > 0) {
+        await emitPkiSyncFailed(
+          eventEmitter,
+          projectDAL,
+          {
+            projectId: pkiSync.projectId,
+            applicationId: pkiSync.applicationId,
+            syncId: pkiSync.id,
+            action: PkiSyncAction.HealthCheck,
+            failureKind: PkiSyncFailureKind.HealthCheck,
+            failureMessage: message,
+            attemptedAt: ranAt,
+            dedupKey
+          },
+          tx
+        );
+      }
+      return updatedCount > 0;
+    });
+
   const $recordCheckResult = async (
     pkiSync: TPkiSyncRaw,
+    command: string,
     result: THealthCheckCommandResult,
     isFinalAttempt: boolean,
-    messageSubject: string
+    messageSubject: string,
+    dedupKey?: string
   ) => {
     if (!didHealthCheckFail(result)) {
       await pkiSyncDAL.recordHealthCheckOutcome(pkiSync.id, {
@@ -306,19 +363,23 @@ export const pkiSyncHealthCheckQueueFactory = ({
       `cron[${CronJobName.PkiSyncHealthCheck}]: health check failed [syncId=${pkiSync.id}] [destination=${pkiSync.destination}] [projectId=${pkiSync.projectId}]`
     );
 
-    const message = truncateSyncMessage(buildHealthCheckFailureMessageFor(messageSubject, result));
-
-    await pkiSyncDAL.recordHealthCheckOutcome(pkiSync.id, {
-      status: PkiSyncStatus.Failed,
-      message,
-      ranAt: new Date()
-    });
+    const message = truncateHealthCheckMessage(buildHealthCheckFailureMessageFor(messageSubject, result));
+    const ranAt = new Date();
 
     if (messageSubject === SCHEDULED_HEALTH_CHECK_MESSAGE_SUBJECT) {
-      await notifyPkiSyncFailure(
-        { pkiSync, kind: PkiSyncFailureKind.HealthCheck, message },
-        { pkiSyncDAL, projectDAL, pkiApplicationDAL, inAppNotificationService }
-      );
+      const recorded = await $recordScheduledFailure(pkiSync, command, message, ranAt, dedupKey);
+      if (recorded) {
+        await notifyPkiSyncFailure(
+          { pkiSync, kind: PkiSyncFailureKind.HealthCheck, message },
+          { pkiSyncDAL, projectDAL, pkiApplicationDAL, inAppNotificationService }
+        );
+      }
+    } else {
+      await pkiSyncDAL.recordHealthCheckOutcome(pkiSync.id, {
+        status: PkiSyncStatus.Failed,
+        message,
+        ranAt
+      });
     }
   };
 
@@ -326,7 +387,8 @@ export const pkiSyncHealthCheckQueueFactory = ({
     syncId: string,
     isFinalAttempt: boolean,
     messageSubject: string = SCHEDULED_HEALTH_CHECK_MESSAGE_SUBJECT,
-    auditLogInfo?: AuditLogInfo
+    auditLogInfo?: AuditLogInfo,
+    dedupKey?: string
   ): Promise<THealthCheckOutcome> => {
     const pkiSync = await pkiSyncDAL.findById(syncId);
     if (!pkiSync) {
@@ -349,51 +411,72 @@ export const pkiSyncHealthCheckQueueFactory = ({
       return { skipped: HealthCheckSkipReason.SyncInProgress };
     }
 
-    const pkiSyncWithCredentials = await hydratePkiSyncCredentials({
-      pkiSync,
-      appConnectionDAL,
-      projectDAL,
-      kmsDataKeyService
-    });
+    let attemptingRecord = false;
+    let result: THealthCheckCommandResult | HealthCheckSkipReason;
+    try {
+      const pkiSyncWithCredentials = await hydratePkiSyncCredentials({
+        pkiSync,
+        connectionAccessService,
+        projectDAL,
+        kmsDataKeyService
+      });
 
-    const certificateMap = await $certificatesForCheck(pkiSync, command);
+      const certificateMap = await $certificatesForCheck(pkiSync, command);
 
-    const result = await $withConnectionHostAccess(
-      pkiSync.connectionId,
-      getPkiSyncTargetHost(pkiSync.destinationConfig),
-      async () => {
-        const lock = await keyStore
-          .acquireLock([KeyStorePrefixes.PkiSyncLock(syncId)], HEALTH_CHECK_LOCK_TTL_MS)
-          .catch(() => null);
-        if (!lock) {
-          logger.info(
-            `cron[${CronJobName.PkiSyncHealthCheck}]: a sync is already running, skipping [syncId=${syncId}]`
-          );
-          return HealthCheckSkipReason.SyncInProgress;
-        }
-
-        try {
-          const checkResult = await PkiSyncFns.runHealthCheck(pkiSyncWithCredentials, certificateMap, {
-            certificateSyncDAL,
-            certificateDAL,
-            gatewayConnectionService,
-            gatewayRoutingService,
-            gatewayReadService,
-            keyStore
-          });
-          if (!checkResult) {
-            return commandNeedsCertificateData(command)
-              ? HealthCheckSkipReason.NoCertificateData
-              : HealthCheckSkipReason.NotSupported;
+      result = await $withConnectionHostAccess(
+        pkiSync.connectionId,
+        getPkiSyncTargetHost(pkiSync.destinationConfig),
+        async () => {
+          const lock = await keyStore
+            .acquireLock([KeyStorePrefixes.PkiSyncLock(syncId)], HEALTH_CHECK_LOCK_TTL_MS)
+            .catch(async (err: unknown) => {
+              if (err instanceof ExecutionError && (await isLockHeldByAnotherOwner(err))) return null;
+              throw err;
+            });
+          if (!lock) {
+            logger.info(
+              `cron[${CronJobName.PkiSyncHealthCheck}]: a sync is already running, skipping [syncId=${syncId}]`
+            );
+            return HealthCheckSkipReason.SyncInProgress;
           }
 
-          await $recordCheckResult(pkiSync, checkResult, isFinalAttempt, messageSubject);
-          return checkResult;
-        } finally {
-          await lock.release();
+          try {
+            const checkResult = await PkiSyncFns.runHealthCheck(pkiSyncWithCredentials, certificateMap, {
+              certificateSyncDAL,
+              certificateDAL,
+              gatewayConnectionService,
+              gatewayRoutingService,
+              gatewayReadService,
+              keyStore
+            });
+            if (!checkResult) {
+              return commandNeedsCertificateData(command)
+                ? HealthCheckSkipReason.NoCertificateData
+                : HealthCheckSkipReason.NotSupported;
+            }
+
+            attemptingRecord = true;
+            await $recordCheckResult(pkiSync, command, checkResult, isFinalAttempt, messageSubject, dedupKey);
+            return checkResult;
+          } finally {
+            await lock.release();
+          }
         }
+      );
+    } catch (err) {
+      if (
+        isFinalAttempt &&
+        messageSubject === SCHEDULED_HEALTH_CHECK_MESSAGE_SUBJECT &&
+        !attemptingRecord &&
+        !(err instanceof HealthCheckBusyError)
+      ) {
+        const message = truncateHealthCheckMessage(
+          `${SCHEDULED_HEALTH_CHECK_MESSAGE_SUBJECT} could not run: ${parsePkiSyncErrorMessage(err)}`
+        );
+        await $recordScheduledFailure(pkiSync, command, message, new Date(), dedupKey);
       }
-    );
+      throw err;
+    }
 
     if (typeof result === "string") return { skipped: result, destination: pkiSync.destination };
 
@@ -434,17 +517,12 @@ export const pkiSyncHealthCheckQueueFactory = ({
     connectionId: string;
     destinationConfig: Record<string, unknown>;
   }) => {
-    const connection = await appConnectionDAL.findById(args.connectionId);
+    const connection = await connectionAccessService.reveal(args.connectionId);
     if (!connection) {
       throw new NotFoundError({ message: `App connection with ID '${args.connectionId}' not found` });
     }
 
-    const credentials = await decryptAppConnectionCredentials({
-      orgId: connection.orgId,
-      projectId: connection.projectId,
-      encryptedCredentials: connection.encryptedCredentials,
-      kmsDataKeyService
-    });
+    const { credentials } = connection;
 
     const target: THealthCheckTarget = {
       id: "unsaved-sync-reachability",
@@ -490,17 +568,12 @@ export const pkiSyncHealthCheckQueueFactory = ({
     const linkedCertificates = await $certificatesForTest(args);
     assertHealthCheckCommandIsTestable(args.syncOptions, args.destination, Object.keys(linkedCertificates).length > 0);
 
-    const connection = await appConnectionDAL.findById(args.connectionId);
+    const connection = await connectionAccessService.reveal(args.connectionId);
     if (!connection) {
       throw new NotFoundError({ message: `App connection with ID '${args.connectionId}' not found` });
     }
 
-    const credentials = await decryptAppConnectionCredentials({
-      orgId: connection.orgId,
-      projectId: connection.projectId,
-      encryptedCredentials: connection.encryptedCredentials,
-      kmsDataKeyService
-    });
+    const { credentials } = connection;
 
     const target: THealthCheckTarget = {
       id: "unsaved-sync-test",
@@ -545,12 +618,19 @@ export const pkiSyncHealthCheckQueueFactory = ({
     queueService.start(
       QueueName.PkiSyncHealthCheck,
       async (job) => {
-        const isFinalAttempt = job.attemptsStarted >= (job.opts.attempts ?? JOB_ATTEMPTS);
+        const isFinalAttempt = job.attemptsMade + 1 >= (job.opts.attempts ?? JOB_ATTEMPTS);
+        const dedupKey = job.id ? `${PkiSyncAction.HealthCheck}:${job.id}:${job.timestamp}` : undefined;
 
-        await $processHealthCheck(job.data.syncId, isFinalAttempt).catch((err: unknown) => {
+        await $processHealthCheck(
+          job.data.syncId,
+          isFinalAttempt,
+          SCHEDULED_HEALTH_CHECK_MESSAGE_SUBJECT,
+          undefined,
+          dedupKey
+        ).catch((err: unknown) => {
           logger.error(
             { err, syncId: job.data.syncId },
-            `cron[${CronJobName.PkiSyncHealthCheck}]: check could not be run [syncId=${job.data.syncId}] [attempt=${job.attemptsStarted}]`
+            `cron[${CronJobName.PkiSyncHealthCheck}]: check could not be run [syncId=${job.data.syncId}] [attempt=${job.attemptsMade + 1}]`
           );
           throw err;
         });

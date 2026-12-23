@@ -666,7 +666,8 @@ export const registerCaRouter = async (server: FastifyZodProvider) => {
         await server.services.internalCertificateAuthority.issueCertFromCa({
           caId: req.params.caId,
           actor: req.actor,
-          ...req.body
+          ...req.body,
+          enforceCertificateQuota: true
         });
 
       await server.services.auditLog.createAuditLog({
@@ -759,7 +760,8 @@ export const registerCaRouter = async (server: FastifyZodProvider) => {
           isInternal: false,
           caId: req.params.caId,
           actor: req.actor,
-          ...req.body
+          ...req.body,
+          enforceCertificateQuota: true
         });
 
       await server.services.auditLog.createAuditLog({

@@ -12,10 +12,12 @@ import {
   verifyRegistrationResponse
 } from "@simplewebauthn/server";
 
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { MfaMethod } from "@app/lib/auth/actor-types";
 
 import { TokenType } from "../../models/one-time-token";
+import { WebAuthnCredential } from "../../models/webauthn-credential";
 import { TMfaChallengeCache, TUserStore, TWebAuthnCredentialStore } from "../dependencies";
 import { TMfaFactorService } from "../mfa-factors/service";
 import { TOneTimeTokenService } from "../one-time-tokens/service";
@@ -91,7 +93,8 @@ export class PasskeyService implements TPasskeyService {
     const user = await this.userStore.findById(userId);
     if (!user) throw new EntityNotFoundError({ message: "User not found" });
 
-    const existing = await this.webAuthnCredentialStore.listByUser(userId);
+    const existing = await this.webAuthnCredentialStore.listByUser(userId, { readFrom: ReadFrom.Primary });
+    WebAuthnCredential.assertCanRegisterAnother(existing.length);
     const options = await generateRegistrationOptions({
       rpName: RP_NAME,
       rpID: this.rpId,
@@ -156,6 +159,9 @@ export class PasskeyService implements TPasskeyService {
       await this.mfaChallengeCache.deleteWebAuthnChallenge(userId);
       throw new RuleViolationError({ message: "This credential has already been registered" });
     }
+
+    const userPasskeys = await this.webAuthnCredentialStore.listByUser(userId, { readFrom: ReadFrom.Primary });
+    WebAuthnCredential.assertCanRegisterAnother(userPasskeys.length);
 
     const credential = await this.webAuthnCredentialStore.insert({
       userId,

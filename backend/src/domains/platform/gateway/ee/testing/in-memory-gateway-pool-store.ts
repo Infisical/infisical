@@ -76,6 +76,18 @@ export class InMemoryGatewayPoolStore implements TGatewayPoolStore {
     return this.memberGateways(poolId).filter((gateway) => Gateway.restore(gateway).isReachable(now));
   }
 
+  async listPoolIdsForGateway(gatewayId: string): Promise<string[]> {
+    if (!this.gatewayStore.findRecord(gatewayId)) return [];
+    return [...this.state.memberships.values()]
+      .filter((membership) => membership.gatewayId === gatewayId)
+      .map((membership) => membership.gatewayPoolId);
+  }
+
+  async countInOrgTree(rootOrgId: string): Promise<number> {
+    return [...this.state.pools.values()].filter((pool) => this.gatewayStore.rootOrgOf(pool.orgId) === rootOrgId)
+      .length;
+  }
+
   async insert(pool: GatewayPool): Promise<void> {
     if (this.state.pools.has(pool.id)) throw new Error(`Gateway pool ${pool.id} already exists`);
     this.assertNameFree(pool.orgId, pool.name, pool.id);

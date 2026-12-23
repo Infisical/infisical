@@ -1,17 +1,21 @@
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags, PKI_SYNC_FILTERS } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { openApiHidden } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { CertificateSyncStatus } from "@app/services/certificate-sync/certificate-sync-enums";
 import { SyncMetadataSchema } from "@app/services/certificate-sync/certificate-sync-schemas";
 import { PkiSync, PkiSyncStatus } from "@app/services/pki-sync/pki-sync-enums";
 import { PkiSyncExportFormat } from "@app/services/pki-sync/pki-sync-export-fns";
-import { PkiSyncFiltersField, PkiSyncStoredFiltersField } from "@app/services/pki-sync/pki-sync-schemas";
+import {
+  PkiSyncCertificateIdsSchema,
+  PkiSyncFiltersField,
+  PkiSyncStoredFiltersField
+} from "@app/services/pki-sync/pki-sync-schemas";
 
 const PkiSyncCertificateRefSchema = z.object({
   id: z.string().uuid(),
@@ -86,8 +90,8 @@ export const PkiSyncSchema = z.object({
 
 const PkiSyncOptionsSchema = z.object({
   name: z.string(),
-  connection: z.nativeEnum(AppConnection),
-  additionalConnections: z.nativeEnum(AppConnection).array().optional(),
+  connection: z.nativeEnum(AppConnectionProvider),
+  additionalConnections: z.nativeEnum(AppConnectionProvider).array().optional(),
   destination: z.nativeEnum(PkiSync),
   canImportCertificates: z.boolean(),
   canRemoveCertificates: z.boolean(),
@@ -409,7 +413,7 @@ export const registerPkiSyncRouter = async (server: FastifyZodProvider, enableOp
         pkiSyncId: z.string().uuid()
       }),
       body: z.object({
-        certificateIds: z.array(z.string().uuid()).min(1, "At least one certificate ID is required")
+        certificateIds: PkiSyncCertificateIdsSchema.min(1, "At least one certificate ID is required")
       }),
       response: {
         200: z.object({
@@ -457,7 +461,7 @@ export const registerPkiSyncRouter = async (server: FastifyZodProvider, enableOp
         pkiSyncId: z.string().uuid()
       }),
       body: z.object({
-        certificateIds: z.array(z.string().uuid()).min(1, "At least one certificate ID is required")
+        certificateIds: PkiSyncCertificateIdsSchema.min(1, "At least one certificate ID is required")
       }),
       response: {
         200: z.object({

@@ -62,13 +62,14 @@ import { Navigate, useNavigate, useParams } from "@tanstack/react-router";
 import { format, formatDistanceToNowStrict } from "date-fns";
 import { LayoutGridIcon, ListIcon, StarIcon } from "lucide-react";
 
+import { PageTitle } from "@app/components/PageTitle";
 import {
   OrgPermissionActions,
   OrgPermissionAdminConsoleAction,
   OrgPermissionProjectActions,
   OrgPermissionSubjects
 } from "@app/context/OrgPermissionContext/types";
-import { hasProjectTemplates, urlSlugToProjectType } from "@app/helpers/project";
+import { getProjectTitle, hasProjectTemplates, urlSlugToProjectType } from "@app/helpers/project";
 import { OrderByDirection } from "@app/hooks/api/generic/types";
 import { INTERNAL_KMS_KEY_ID } from "@app/hooks/api/kms/types";
 import {
@@ -87,6 +88,7 @@ import { failed, saved } from "../../../access/toast";
 import { RESTRICTED } from "../../../access/ui";
 import { KmsCombobox } from "../../../components/kms-combobox";
 import { usePageSize } from "../../../components/use-page-size";
+import { useSearchPending } from "../../../components/use-search-pending";
 import { useV4Adapter } from "../../../data/adapters";
 import type { TSearchedProject } from "../../../data/projects/contract";
 import { v4Path } from "../../../links";
@@ -110,6 +112,8 @@ const LIST_ONLY = "Disabled across All Project view.";
 const homeRoute = (type: ProjectType) => {
   if (type === ProjectType.KMS)
     return v4Path("/organizations/$orgId/projects/kms/$projectId/overview");
+  if (type === ProjectType.InfraManager)
+    return v4Path("/organizations/$orgId/projects/infra-management/$projectId/stacks");
   if (type === ProjectType.AgentVault)
     return v4Path("/organizations/$orgId/projects/agent-vault/$projectId");
   return v4Path("/organizations/$orgId/projects/secret-management/$projectId/overview");
@@ -182,6 +186,7 @@ const baseColumns = <Row extends Project>(
 const Toolbar = ({
   search,
   onSearchChange,
+  pending,
   listView,
   onListViewChange,
   showListToggle,
@@ -190,6 +195,7 @@ const Toolbar = ({
 }: {
   search: string;
   onSearchChange: (value: string) => void;
+  pending?: boolean;
   listView: ProjectListView;
   onListViewChange: (value: ProjectListView) => void;
   showListToggle: boolean;
@@ -209,6 +215,9 @@ const Toolbar = ({
         placeholder="Search by project name..."
         slashShortcut
         value={search}
+        pending={pending ?? false}
+        onClear={() => onSearchChange("")}
+        clearLabel="Clear search"
         onChange={(event) => onSearchChange(event.target.value)}
       />
     }
@@ -332,32 +341,56 @@ const NoProjects = ({
   projectType,
   layout,
   canCreate,
-  onCreate
+  onCreate,
+  onJoin
 }: {
   projectType: ProjectType;
   layout: "cards" | "rows";
   canCreate: boolean;
   onCreate: () => void;
+  onJoin?: () => void;
 }) => {
+  const { label } = productOf(projectType);
+  const create = (
+    <Button
+      variant="outline"
+      icon="plus"
+      disabledReason={canCreate ? undefined : "You don't have permission to create projects"}
+      onClick={onCreate}
+    >
+      Create project
+    </Button>
+  );
   const empty = (
     <EmptyState
       size="sm"
       ghost={layout === "rows" ? "rows" : undefined}
       icon={productOf(projectType).folder}
-      title={`No ${productOf(projectType).label} projects yet`}
+      title={onJoin ? `You haven't joined any ${label} projects yet` : `No ${label} projects yet`}
       actions={
-        <Button
-          variant="outline"
-          icon="plus"
-          disabledReason={canCreate ? undefined : "You don't have permission to create projects"}
-          onClick={onCreate}
-        >
-          Create project
-        </Button>
+        onJoin ? (
+          <>
+            <Button variant="outline" icon="users" onClick={onJoin}>
+              Join a project
+            </Button>
+            {canCreate && create}
+          </>
+        ) : (
+          create
+        )
       }
     />
   );
   return layout === "cards" ? <Grid columns={3} gap={16} empty={empty} /> : empty;
+};
+
+const useJoinableProjects = (projectType: ProjectType, enabled: boolean) => {
+  const { data, isPending } = useV4Adapter("projects").useSearchProjects({
+    limit: 1,
+    type: projectType,
+    options: { enabled }
+  });
+  return { available: enabled && Boolean(data?.totalCount), isPending: enabled && isPending };
 };
 
 type ListProps = {
@@ -390,12 +423,15 @@ const MyProjects = ({
   const { data: userProjects, isPending: projectsPending } = adapter.useUserProjects();
   const { data: favorites, isPending: favoritesPending } = adapter.useProjectFavorites(orgId);
   const updateFavorites = adapter.useUpdateProjectFavorites();
-  const isPending = projectsPending || favoritesPending;
-
   const projects = useMemo(
     () => (userProjects ?? []).filter((project) => project.type === projectType),
     [userProjects, projectType]
   );
+  const joinable = useJoinableProjects(
+    projectType,
+    showListToggle && !projectsPending && !projects.length
+  );
+  const isPending = projectsPending || favoritesPending || joinable.isPending;
   const filtered = useMemo(
     () =>
       projects
@@ -463,6 +499,9 @@ const MyProjects = ({
         layout={viewMode === ProjectsViewMode.GRID ? "cards" : "rows"}
         canCreate={canCreate}
         onCreate={onCreate}
+        onJoin={
+          joinable.available ? () => onListViewChange(ProjectListView.AllProjects) : undefined
+        }
       />
     );
   } else if (viewMode === ProjectsViewMode.LIST) {
@@ -597,7 +636,7 @@ const AllProjects = ({
   const [requesting, setRequesting] = useState<Project>();
   const [leaving, setLeaving] = useState<Project>();
   const [joining, setJoining] = useState<string>();
-  const { data, isPending } = adapter.useSearchProjects({
+  const { data, isPending, isPlaceholderData } = adapter.useSearchProjects({
     limit: perPage,
     offset: (page - 1) * perPage,
     name: debouncedSearch || undefined,
@@ -605,6 +644,7 @@ const AllProjects = ({
     orderDirection: sortDirection(sort),
     type: projectType
   });
+  const searchPending = useSearchPending(debouncedSearch, isPlaceholderData);
   const { data: pendingRequests } = adapter.useMyPendingAccessRequests({
     enabled: !canAccessAllProjects
   });
@@ -714,6 +754,7 @@ const AllProjects = ({
     <Stack gap={16}>
       <Toolbar
         search={search}
+        pending={searchPending.search}
         onSearchChange={(value) => {
           setSearch(value);
           setPage(1);
@@ -736,6 +777,7 @@ const AllProjects = ({
           rows={data?.projects ?? []}
           columns={columns}
           loading={isPending}
+          refreshing={searchPending.results}
           getRowId={(row) => row.id}
           rowLabel={(row) => row.name}
           sort={sort}
@@ -1158,6 +1200,7 @@ const ProjectTypeContent = ({
   );
   return (
     <AccessFrame>
+      <PageTitle title={`${getProjectTitle(projectType)} Projects`} />
       <Stack gap={24}>
         <PageHeader
           title={productOf(projectType).label}
@@ -1184,14 +1227,15 @@ const ProjectTypeContent = ({
 };
 
 export const ProjectTypePage = () => {
-  const { orgId, type } = useParams({ from: "/v4/organizations/$orgId/projects/$type/" });
+  const { orgId, type } = useParams({ from: "/organizations/$orgId/projects/$type/" });
   const projectType = urlSlugToProjectType(type);
   if (!projectType)
     return <Navigate replace to={v4Path("/organizations/$orgId/projects")} params={{ orgId }} />;
   if (
     projectType !== ProjectType.SecretManager &&
     projectType !== ProjectType.KMS &&
-    projectType !== ProjectType.AgentVault
+    projectType !== ProjectType.AgentVault &&
+    projectType !== ProjectType.InfraManager
   )
     return (
       <Navigate

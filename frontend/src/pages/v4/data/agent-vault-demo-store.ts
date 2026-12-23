@@ -1,8 +1,19 @@
-import { AgentVaultServiceType, isNativeServiceType } from "@app/hooks/api/agentVault/enums";
+import { MCP_APP_MAP } from "@app/helpers/agentVaultMcpApps";
+import { isManagedMcpGateway } from "@app/helpers/agentVaultMcpGateways";
+import {
+  AgentVaultMcpGatewayHosting,
+  AgentVaultServiceType,
+  AgentVaultSessionSource,
+  AgentVaultSessionStatus,
+  isNativeServiceType
+} from "@app/hooks/api/agentVault/enums";
 import type {
   TAgentVaultAccessBundleListItem,
+  TAgentVaultAllowedApps,
   TAgentVaultGrantTarget,
   TAgentVaultHook,
+  TAgentVaultManagedMcpGateway,
+  TAgentVaultMcpGateway,
   TAgentVaultMember,
   TAgentVaultProxy,
   TAgentVaultService,
@@ -10,7 +21,8 @@ import type {
   TAgentVaultSkill,
   TAgentVaultSkillFile,
   TAgentVaultSkillVersion,
-  TAgentVaultVariable
+  TAgentVaultVariable,
+  TUpdateAgentVaultAllowedAppsDTO
 } from "@app/hooks/api/agentVault/types";
 
 import { createFixtureStore } from "./fixture-store";
@@ -33,6 +45,9 @@ export type TDemoSkill = {
 
 export type TDemoHook = Omit<TAgentVaultHook, "projectId" | "usedBy">;
 
+// The stored allowed-apps row: null until an admin first saves, which lets every app connect.
+export type TDemoAllowedApps = { apps: Record<string, boolean>; allowOtherApps: boolean };
+
 export type TDemoProject = {
   bundles: TDemoBundle[];
   services: TAgentVaultService[];
@@ -40,7 +55,9 @@ export type TDemoProject = {
   variables: TAgentVaultVariable[];
   skills: TDemoSkill[];
   proxies: TAgentVaultProxy[];
+  mcpGateways: TAgentVaultMcpGateway[];
   sessions: TAgentVaultSession[];
+  allowedApps: TDemoAllowedApps | null;
   // The members of each service and skill granted on its own, by demoGrantKey.
   directGrants: Record<string, TAgentVaultMember[]>;
 };
@@ -56,7 +73,9 @@ const EMPTY_PROJECT: TDemoProject = {
   variables: [],
   skills: [],
   proxies: [],
+  mcpGateways: [],
   sessions: [],
+  allowedApps: null,
   directGrants: {}
 };
 
@@ -76,6 +95,46 @@ export const updateDemoProject = (
 
 export const seedDemoProject = (projectId: string, seed: Partial<TDemoProject>) =>
   updateDemoProject(projectId, (project) => ({ ...project, ...seed }));
+
+const MANAGED_MCP_GATEWAY_CREATED_AT = new Date(Date.now() - 40 * 24 * 60 * 60_000).toISOString();
+
+export const demoManagedMcpUrl = (projectId: string) =>
+  `${window.location.origin}/api/agent-vault/projects/${projectId}/mcp`;
+
+const demoManagedMcpGateway = (projectId: string, isOff: boolean): TAgentVaultManagedMcpGateway => {
+  const id = `managed-mcp-gateway-${projectId}`;
+  return {
+    id,
+    projectId,
+    name: "Managed by Infisical",
+    description: null,
+    hosting: AgentVaultMcpGatewayHosting.Managed,
+    enabled: !isOff,
+    isAvailable: true,
+    unavailableReason: null,
+    mcpUrl: demoManagedMcpUrl(projectId),
+    publicUrl: null,
+    heartbeat: null,
+    isHealthy: !isOff,
+    pollInterval: 60,
+    createdAt: MANAGED_MCP_GATEWAY_CREATED_AT,
+    updatedAt: MANAGED_MCP_GATEWAY_CREATED_AT
+  };
+};
+
+// The server gives every Agent Vault project a managed MCP gateway, first in its list, so a demo project that hasn't
+// stored one lists it as it was created. isOff (?managedMcpGateway=off) shows it turned off until someone turns it on.
+export const withDemoManagedMcpGateway = (
+  project: TDemoProject,
+  projectId: string,
+  isOff = false
+): TAgentVaultMcpGateway[] =>
+  project.mcpGateways.some(isManagedMcpGateway)
+    ? project.mcpGateways
+    : [demoManagedMcpGateway(projectId, isOff), ...project.mcpGateways];
+
+export const demoManagedMcpGatewayOf = (project: TDemoProject, projectId: string) =>
+  project.mcpGateways.find(isManagedMcpGateway) ?? demoManagedMcpGateway(projectId, false);
 
 const hostPatternsOf = (service: TAgentVaultService) =>
   service.type === AgentVaultServiceType.Http || service.type === AgentVaultServiceType.Mcp
@@ -108,4 +167,55 @@ export const demoBundleListItem = (
       .filter((service) => Boolean(service.personalValues && !service.personalValues.isConfigured))
       .map((service) => ({ id: service.id, name: service.name }))
   };
+};
+
+const DEMO_KNOWN_APPS = Object.entries(MCP_APP_MAP).map(([key, { name }]) => ({ key, name }));
+
+// The server's rule: an app with no switch of its own, including one recognized after the row was saved, follows
+// Other apps.
+export const isDemoAppAllowed = (config: TDemoAllowedApps | null, key: string | null) => {
+  if (!config) return true;
+  if (key !== null && key in config.apps) return config.apps[key];
+  return config.allowOtherApps;
+};
+
+export const demoAllowedApps = (project: TDemoProject): TAgentVaultAllowedApps => ({
+  apps: DEMO_KNOWN_APPS.map(({ key, name }) => ({
+    key,
+    name,
+    allowed: isDemoAppAllowed(project.allowedApps, key)
+  })),
+  allowOtherApps: project.allowedApps?.allowOtherApps ?? true
+});
+
+// The first save stores every known app, so turning Other apps off later never blocks one of them. A save revokes the
+// active app sessions of every app it blocks.
+export const updateDemoAllowedApps = (
+  projectId: string,
+  { apps, allowOtherApps }: TUpdateAgentVaultAllowedAppsDTO
+) => {
+  const revokedAt = new Date().toISOString();
+  updateDemoProject(projectId, (project) => {
+    const current = project.allowedApps ?? {
+      apps: Object.fromEntries(DEMO_KNOWN_APPS.map(({ key }) => [key, true])),
+      allowOtherApps: true
+    };
+    const next = {
+      apps: { ...current.apps, ...apps },
+      allowOtherApps: allowOtherApps ?? current.allowOtherApps
+    };
+    return {
+      ...project,
+      allowedApps: next,
+      sessions: project.sessions.map((session) =>
+        session.source === AgentVaultSessionSource.App &&
+        session.status === AgentVaultSessionStatus.Active &&
+        session.client &&
+        !isDemoAppAllowed(next, session.client.key)
+          ? { ...session, status: AgentVaultSessionStatus.Revoked, revokedAt }
+          : session
+      )
+    };
+  });
+  return demoAllowedApps(demoProject(agentVaultDemoStore.get(), projectId));
 };

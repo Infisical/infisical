@@ -5,10 +5,11 @@ import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
-import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { Inline } from "@infisical/cipher/ui/layout";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { Progress } from "@infisical/cipher/ui/progress";
+import { RowButton } from "@infisical/cipher/ui/row-link";
 import { StatusText } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 
@@ -18,6 +19,7 @@ import { useDebounce } from "@app/hooks/useDebounce";
 import { formatDate } from "../../access/roles";
 import { errorMessage } from "../../access/toast";
 import { usePageSize } from "../../components/use-page-size";
+import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
 import { updatesIn } from "./insights.utils";
 import { UnusedAccessSheet } from "./unused-access-sheet";
@@ -30,6 +32,18 @@ import {
 
 const PAGE_SIZES = [10, 20, 50];
 const VISIBLE_PATHS = 2;
+
+const unreadMeter = (row: TUnusedAccessActor) => {
+  const percent = unusedSharePercent(row.unusedSecretCount, row.accessibleSecretCount);
+  const tone = unusedShareTone(percent);
+  return (
+    <Progress
+      value={percent}
+      tone={tone === "ok" ? "ink" : tone}
+      aria-label={`${row.name} secrets not read`}
+    />
+  );
+};
 
 export const UnusedAccessCard = ({
   orgId,
@@ -45,12 +59,15 @@ export const UnusedAccessCard = ({
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = usePageSize("insightsUnusedAccessTable", 10);
   const [selected, setSelected] = useState<TUnusedAccessActor | null>(null);
-  const { data, isPending, error } = useV4Adapter("secretInsights").useUnusedAccess({
+  const { data, isPending, error, isPlaceholderData } = useV4Adapter(
+    "secretInsights"
+  ).useUnusedAccess({
     projectId,
     offset: (page - 1) * perPage,
     limit: perPage,
     search: debouncedSearch || undefined
   });
+  const searchPending = useSearchPending(debouncedSearch, isPlaceholderData);
   const totalCount = data?.totalCount ?? 0;
 
   const isJudging = !data || new Date(data.unusedAccessFrom) <= new Date();
@@ -65,7 +82,7 @@ export const UnusedAccessCard = ({
       wrap: true,
       minWidth: 180,
       text: (row) => row.name,
-      render: (row) => row.name
+      render: (row) => <RowButton onClick={() => setSelected(row)}>{row.name}</RowButton>
     },
     {
       id: "type",
@@ -88,24 +105,18 @@ export const UnusedAccessCard = ({
         const percent = unusedSharePercent(row.unusedSecretCount, row.accessibleSecretCount);
         const tone = unusedShareTone(percent);
         return (
-          <Stack gap={4}>
-            <Inline gap={12} justify="between" wrap={false}>
-              <span>
-                {row.unusedSecretCount} of {row.accessibleSecretCount}{" "}
-                {row.accessibleSecretCount === 1 ? "secret unread" : "secrets unread"}
-              </span>
-              <StatusText tone={tone} size="sm">
-                {percent}%
-              </StatusText>
-            </Inline>
-            <Progress
-              value={percent}
-              tone={tone === "ok" ? "ink" : tone}
-              aria-label={`${row.name} secrets not read`}
-            />
-          </Stack>
+          <Inline gap={12} justify="between" wrap={false}>
+            <span>
+              {row.unusedSecretCount} of {row.accessibleSecretCount}{" "}
+              {row.accessibleSecretCount === 1 ? "secret unread" : "secrets unread"}
+            </span>
+            <StatusText tone={tone} size="sm">
+              {percent}%
+            </StatusText>
+          </Inline>
         );
-      }
+      },
+      secondary: unreadMeter
     },
     {
       id: "environments",
@@ -207,6 +218,12 @@ export const UnusedAccessCard = ({
           placeholder="Search by name..."
           width="md"
           value={search}
+          pending={searchPending.search}
+          onClear={() => {
+            setSearch("");
+            setPage(1);
+          }}
+          clearLabel="Clear search"
           onChange={(event) => {
             setSearch(event.target.value);
             setPage(1);
@@ -219,10 +236,10 @@ export const UnusedAccessCard = ({
         rows={data?.actors ?? []}
         columns={columns}
         loading={isPending}
+        refreshing={searchPending.results}
         loadingRows={5}
         getRowId={(row) => `${row.actorType}-${row.actorId}`}
         rowLabel={(row) => row.name}
-        onRowActivate={setSelected}
         empty={empty}
         pagination={
           totalCount > PAGE_SIZES[0] ? (

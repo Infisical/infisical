@@ -166,12 +166,13 @@ Each request is a [CloudEvents](https://cloudevents.io/) JSON payload. The `type
 | Revocation | `com.infisical.cert-manager.application.certificate.revocation` | `com.infisical.cert-manager.certificate.revocation` |
 | Signer certificate expiration | Not available | `com.infisical.cert-manager.signer.certificate.expiry` |
 | CA certificate expiration | Not available | `com.infisical.cert-manager.certificate-authority.certificate.expiry` |
+| Certificate sync failure | `com.infisical.cert-manager.application.certificate-sync.failed` | `com.infisical.cert-manager.certificate-sync.failed` |
 
 The `subject` field is the same value without the `com.infisical.` prefix.
 
 ## Webhook payload format
 
-`data.items` lists the certificates the alert fired for. Each item has the certificate's ID, a `title` (its common name, or its first SAN or serial number when it has none), a one-line `summary`, a `severity`, and a list of display `fields`. Except in signer certificate expiration alerts, each item also has a `url` that opens the certificate in Infisical. In a CA certificate expiration alert, each item is a CA instead: the ID is the ID of the CA's current certificate, `title` is the CA's name, `url` opens the CA, and `resource.id` is the CA's ID. To act on a certificate in code, read `resource` instead of `fields`: it holds the certificate's typed values, with ISO 8601 dates and the raw revocation reason code. An expiration request can include several certificates, and `data.alert.condition` holds the alert's lead time as you entered it, such as `30d` or `2w`. Issuance, renewal, and revocation requests include the one certificate the event was about. If the alert has a description, `data.alert.description` holds it; otherwise, the request leaves the field out.
+`data.items` lists the certificates the alert fired for. Each item has the certificate's ID, a `title` (its common name, or its first SAN or serial number when it has none), a one-line `summary`, a `severity`, and a list of display `fields`. Except in signer certificate expiration alerts, each item also has a `url` that opens the certificate in Infisical. In a CA certificate expiration alert, each item is a CA instead: the ID is the ID of the CA's current certificate, `title` is the CA's name, `url` opens the CA, and `resource.id` is the CA's ID. To act on a certificate or sync in code, read `resource` instead of `fields`: it holds typed values, with ISO 8601 dates and raw enum codes. An expiration request can include several certificates, and `data.alert.condition` holds the alert's lead time as you entered it, such as `30d` or `2w`. Issuance, renewal, revocation, and certificate sync failure requests include the single certificate or sync the event was about. If the alert has a description, `data.alert.description` holds it; otherwise, the request leaves the field out.
 
 To find out which kind of alert sent a request, read `data.alert.resourceType`:
 
@@ -179,6 +180,7 @@ To find out which kind of alert sent a request, read `data.alert.resourceType`:
 - `cert-manager`: an organization-wide alert
 - `cert-manager.signer`: a signer certificate expiration alert, whose items list the signers in `resource.signerIds` and `resource.signerNames` (only the selected signers, if the alert has a **Signers** filter)
 - `cert-manager.certificate-authority`: a CA certificate expiration alert. Each item's `title` is the CA's name, and `resource` holds the CA's `id` and `name`, the ID of its current certificate as `certificateId`, and the CA's `type` (`root` or `intermediate`), `status`, `commonName`, `serialNumber`, `notBefore`, and `notAfter`
+- `cert-manager.certificate-sync`: an organization-wide certificate sync failure alert whose single item links to the sync (`title` is the sync name) and carries `id`, `name`, `destination`, `applicationId`, `applicationName`, `action`, `failureKind`, `failureMessage`, and `attemptedAt` in `resource` (application sync failure alerts use the same item shape under `cert-manager.application`)
 
 <Note>
   Alerts created before certificate alerts moved to applications keep sending the older `com.infisical.pki.certificate.*` event types with a `data.certificates` list. If one endpoint receives both, check the `type` field to tell them apart.
@@ -454,13 +456,64 @@ To find out which kind of alert sent a request, read `data.alert.resourceType`:
     }
     ```
   </Tab>
+  <Tab title="Certificate sync failure">
+    ```json expandable
+    {
+      "specversion": "1.0",
+      "type": "com.infisical.cert-manager.certificate-sync.failed",
+      "source": "/alerts/4f6a8c0e-2b4d-4e6f-9a1c-3e5a7c9e1b3d",
+      "id": "9e1a3c5e-7f9b-4d2e-8a0c-4e6f8a0c2e4a",
+      "time": "2026-10-05T14:22:00.000Z",
+      "datacontenttype": "application/json",
+      "subject": "cert-manager.certificate-sync.failed",
+      "data": {
+        "alert": {
+          "id": "4f6a8c0e-2b4d-4e6f-9a1c-3e5a7c9e1b3d",
+          "name": "production-sync-failures",
+          "resourceType": "cert-manager.certificate-sync"
+        },
+        "items": [
+          {
+            "id": "2b4d6f8a-1c3e-4a5b-9d7f-1a3c5e7f9b2d",
+            "title": "prod-acm-sync",
+            "summary": "AWS Certificate Manager certificate sync 'prod-acm-sync' failed to sync certificates",
+            "severity": "error",
+            "url": "https://app.infisical.com/organizations/<org-id>/cert-manager/integrations/2b4d6f8a-1c3e-4a5b-9d7f-1a3c5e7f9b2d",
+            "fields": [
+              { "label": "Destination", "value": "AWS Certificate Manager" },
+              { "label": "Application", "value": "payments-api" },
+              { "label": "Action", "value": "Sync" },
+              { "label": "Error", "value": "1 certificate(s) failed to sync to the destination" },
+              { "label": "Last Attempt", "value": "October 5, 2026 at 02:22 PM UTC" }
+            ],
+            "resource": {
+              "id": "2b4d6f8a-1c3e-4a5b-9d7f-1a3c5e7f9b2d",
+              "name": "prod-acm-sync",
+              "destination": "aws-certificate-manager",
+              "applicationId": "7c9e1b3d-5f7a-4b9c-8e0d-2f4a6c8e0b2d",
+              "applicationName": "payments-api",
+              "action": "sync-certificates",
+              "failureKind": "sync",
+              "failureMessage": "1 certificate(s) failed to sync to the destination",
+              "attemptedAt": "2026-10-05T14:22:00.000Z"
+            }
+          }
+        ],
+        "metadata": {
+          "totalItems": 1,
+          "viewUrl": "https://app.infisical.com/organizations/<org-id>/cert-manager/integrations"
+        }
+      }
+    }
+    ```
+  </Tab>
 </Tabs>
 
 ## Webhook signature verification
 
 If you set a signing secret, each request carries an `x-infisical-signature` header:
 
-```
+```text inline
 x-infisical-signature: t=<timestamp>,v1=<signature>
 ```
 
@@ -476,7 +529,7 @@ x-infisical-signature: t=<timestamp>,v1=<signature>
 3. Compute the HMAC SHA256 of that string with your signing secret
 4. Compare the result with the signature from the header
 
-```javascript
+```javascript inline
 const crypto = require('crypto');
 
 function verifyWebhookSignature(header, body, secret) {

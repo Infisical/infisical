@@ -11,6 +11,7 @@ import {
 import { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
+import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import {
   TSecretsChatNotificationService,
   TSecretsPermissionService
@@ -33,7 +34,6 @@ import {
   TAutoApprovalOutcome
 } from "@app/services/approval-policy/auto-approval/auto-approval-types";
 import { TFolderCommitServiceFactory } from "@app/services/folder-commit/folder-commit-service";
-import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { TMembershipUserDALFactory } from "@app/services/membership-user/membership-user-dal";
 import { TProjectEnvDALFactory } from "@app/services/project-env/project-env-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
@@ -48,7 +48,6 @@ import { TSecretVersionV2TagDALFactory } from "@app/services/secret-v2-bridge/se
 import { TSecretValidationRuleServiceFactory } from "@app/services/secret-validation-rule/secret-validation-rule-service";
 import { TSecretQueueFactory } from "@app/services/secret/secret-queue";
 import { SecretOperations } from "@app/services/secret/secret-types";
-import { TSmtpService } from "@app/services/smtp/smtp-service";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
@@ -422,9 +421,8 @@ export type TSecretChangeRequestServiceFactoryDep = {
   secretQueueService: Pick<TSecretQueueFactory, "syncSecrets" | "removeSecretReminder">;
   secretValidationRuleService: Pick<TSecretValidationRuleServiceFactory, "validateSecrets">;
   userDAL: Pick<TUserDALFactory, "findById" | "find" | "findOne">;
-  identityDAL: Pick<TIdentityDALFactory, "findById">;
+  machineIdentityService: Pick<TIdentityService, "findById" | "within">;
   secretsChatNotificationService: TSecretsChatNotificationService;
-  smtpService: Pick<TSmtpService, "sendMail">;
   inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   queueService: Pick<TQueueServiceFactory, "queue">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;

@@ -65,6 +65,7 @@ const config = createFixtureStore<TServerConfig>({
   invalidatingCache: false,
   isPublicSecretSharingDisabled: false,
   isClickhouseAuditLogEnabled: false,
+  isInfraManagementEnabled: true,
   latestAvailableVersion: null,
   instanceId: "7c1e9a52-3d4f-4b8e-a0c6-2f5e8d9b1a37",
   createdAt: "2024-03-14T09:00:00Z",
@@ -133,6 +134,7 @@ const organization = (id: string, name: string, slug: string, createdAt: string)
   defaultMembershipRole: "member",
   enforceMfa: false,
   ssoMfaTrust: SsoMfaTrust.None,
+  trustSsoEmails: false,
   shouldUseNewPrivilegeSystem: true,
   userRole: "admin",
   userJoinedAt: createdAt,
@@ -292,6 +294,7 @@ const identity = (
   authMethods,
   activeLockoutAuthMethods: [],
   hasDeleteProtection: false,
+  isDisabled: false,
   isInstanceAdmin,
   createdAt,
   updatedAt: createdAt
@@ -361,7 +364,11 @@ const strategies = createFixtureStore([
 
 const rootKey = createFixtureStore<TEncryptionRootKey>({
   encryptionStrategy: RootKeyEncryptionStrategy.Software,
-  active: { label: "root-2026-08", name: null, activatedAt: "2026-08-01T09:00:00Z" },
+  active: {
+    label: "root-2026-08",
+    name: "Production Q3 2026",
+    activatedAt: "2026-08-01T09:00:00Z"
+  },
   staged: null,
   expiring: {
     label: "root-2026-02",
@@ -375,7 +382,7 @@ const rootKey = createFixtureStore<TEncryptionRootKey>({
 const rotations = createFixtureStore<TEncryptionKeyRotation[]>([
   {
     label: "root-2026-08",
-    name: null,
+    name: "Production Q3 2026",
     activatedAt: "2026-08-01T09:00:00Z",
     supersededAt: null,
     retiredAt: null
@@ -400,7 +407,8 @@ const integrations = createFixtureStore<AdminIntegrationsConfig>({
   slack: {
     clientId: "1234567890.0987654321",
     clientSecret: "demo-slack-secret",
-    signingSecret: ""
+    signingSecret: "",
+    commandsEnabled: false
   },
   microsoftTeams: { appId: "", clientSecret: "", botId: "" },
   gitHubAppConnection: { clientId: "", clientSecret: "", appSlug: "", appId: "", privateKey: "" }
@@ -443,6 +451,7 @@ export const adminDemo: AdminAdapter = {
       slackClientId,
       slackClientSecret,
       slackSigningSecret,
+      slackCommandsEnabled,
       microsoftTeamsAppId,
       microsoftTeamsClientSecret,
       microsoftTeamsBotId,
@@ -477,7 +486,8 @@ export const adminDemo: AdminAdapter = {
       slack: {
         clientId: slackClientId ?? current.slack.clientId,
         clientSecret: slackClientSecret ?? current.slack.clientSecret,
-        signingSecret: slackSigningSecret ?? current.slack.signingSecret
+        signingSecret: slackSigningSecret ?? current.slack.signingSecret,
+        commandsEnabled: slackCommandsEnabled ?? current.slack.commandsEnabled
       },
       microsoftTeams: {
         appId: microsoftTeamsAppId ?? current.microsoftTeams.appId,
@@ -664,6 +674,18 @@ export const adminDemo: AdminAdapter = {
           }
         : {})
     };
+  }),
+  useUpdateEncryptionKeyName: fixtureMutation(({ label, name }) => {
+    rotations.update((current) =>
+      current.map((entry) => (entry.label === label ? { ...entry, name } : entry))
+    );
+    rootKey.update((current) => ({
+      ...current,
+      active: current.active.label === label ? { ...current.active, name } : current.active,
+      staged: current.staged?.label === label ? { ...current.staged, name } : current.staged,
+      expiring: current.expiring?.label === label ? { ...current.expiring, name } : current.expiring
+    }));
+    return { label, name };
   }),
   useDeleteStagedEncryptionKey: fixtureMutation(() => {
     rootKey.update((current) => ({ ...current, staged: null }));

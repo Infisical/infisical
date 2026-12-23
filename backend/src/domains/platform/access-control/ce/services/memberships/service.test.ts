@@ -359,6 +359,82 @@ describe("MembershipService.changeMembership", () => {
   });
 });
 
+describe("MembershipService last-admin rule with holders the owner judged before the write", () => {
+  const OWNER_REFUSAL = "At least one Admin must remain on this certificate authority.";
+
+  // A judged [a] while b was not yet an admin. Then b is promoted and a removed, both committed, before the pending
+  // change to b takes the last-admin lock.
+  const arrangeHandoff = async () => {
+    const built = arrange();
+    const { membershipService, projectScope, orgId, projectId, seed } = built;
+    const a = await seed.membership({
+      scope: AccessScope.Project,
+      orgId,
+      projectId,
+      actor: { userId: randomUUID() },
+      roles: [{ role: "admin" }]
+    });
+    const b = await seed.membership({
+      scope: AccessScope.Project,
+      orgId,
+      projectId,
+      actor: { userId: randomUUID() },
+      roles: [{ role: "member" }]
+    });
+    const judgedBeforeTheWrite = {
+      role: ProjectMembershipRole.Admin,
+      scope: { scope: "project" as const, projectId },
+      holders: { usersOnly: false, countsUnexpiredTemporary: false },
+      judgedHolders: { canAct: [a.id], cannotAct: [] },
+      enforced: "when-losing-a-holder" as const,
+      refusal: OWNER_REFUSAL
+    };
+    await membershipService.changeMembership({
+      membershipId: b.id,
+      roles: [{ role: ProjectMembershipRole.Admin, isTemporary: false }],
+      builtInRoles: PROJECT_ROLES,
+      plan: ALL_PLAN
+    });
+    await membershipService.removeMembers({ scope: projectScope, membershipIds: [a.id] });
+    const rolesOfB = async () => (await membershipService.getMemberById(b.id))?.roles.map((role) => role.role);
+    return { membershipService, projectScope, b, judgedBeforeTheWrite, rolesOfB };
+  };
+
+  test("should refuse removing an admin promoted after the judgement when it is now the only one", async () => {
+    // Setup
+    const { membershipService, projectScope, b, judgedBeforeTheWrite, rolesOfB } = await arrangeHandoff();
+
+    // Action
+    const result = membershipService.removeMembers({
+      scope: projectScope,
+      membershipIds: [b.id],
+      mustRetainRole: judgedBeforeTheWrite
+    });
+
+    // Assert
+    await expect(result).rejects.toThrow(OWNER_REFUSAL);
+    expect(await rolesOfB()).toEqual(["admin"]);
+  });
+
+  test("should refuse demoting an admin promoted after the judgement when it is now the only one", async () => {
+    // Setup
+    const { membershipService, b, judgedBeforeTheWrite, rolesOfB } = await arrangeHandoff();
+
+    // Action
+    const result = membershipService.changeMembership({
+      membershipId: b.id,
+      roles: [{ role: "member", isTemporary: false }],
+      builtInRoles: PROJECT_ROLES,
+      plan: ALL_PLAN,
+      mustRetainRole: judgedBeforeTheWrite
+    });
+
+    // Assert
+    await expect(result).rejects.toThrow(OWNER_REFUSAL);
+    expect(await rolesOfB()).toEqual(["admin"]);
+  });
+});
+
 describe("MembershipService.within", () => {
   test("should drop what it wrote when the caller's transaction fails", async () => {
     // Setup
@@ -499,6 +575,40 @@ describe("MembershipService.recordUserLogin", () => {
     // Assert
     const [membership] = await membershipStore.listUserOrgMemberships(userId);
     expect(membership.lastLoginAuthMethod).toBe("email");
+  });
+});
+
+describe("MembershipService.recordIdentityLogin", () => {
+  test("should stamp the auth method on the identity's own org membership", async () => {
+    // Setup
+    const { membershipService, membershipStore, seed, orgId, orgScope } = arrange();
+    const identityId = randomUUID();
+    await seed.membership({ scope: AccessScope.Organization, orgId, actor: { identityId } });
+
+    // Action
+    await membershipService.recordIdentityLogin({ identityId, orgId, authMethod: "universal-auth" });
+
+    // Assert
+    const [membership] = await membershipStore.findByActors(orgScope, [Actor.identity(identityId)]);
+    expect(membership.toJSON().lastLoginAuthMethod).toBe("universal-auth");
+    expect(membership.toJSON().lastLoginTime).toBeInstanceOf(Date);
+  });
+
+  test("should stamp the project membership when the identity is project-managed", async () => {
+    // Setup
+    const { membershipService, membershipStore, seed, orgId, projectId, orgScope, projectScope } = arrange();
+    const identityId = randomUUID();
+    await seed.membership({ scope: AccessScope.Organization, orgId, actor: { identityId } });
+    await seed.membership({ scope: AccessScope.Project, orgId, projectId, actor: { identityId } });
+
+    // Action
+    await membershipService.recordIdentityLogin({ identityId, orgId, projectId, authMethod: "oidc-auth" });
+
+    // Assert
+    const [projectRow] = await membershipStore.findByActors(projectScope, [Actor.identity(identityId)]);
+    const [orgRow] = await membershipStore.findByActors(orgScope, [Actor.identity(identityId)]);
+    expect(projectRow.toJSON().lastLoginAuthMethod).toBe("oidc-auth");
+    expect(orgRow.toJSON().lastLoginAuthMethod ?? null).toBeNull();
   });
 });
 

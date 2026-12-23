@@ -190,6 +190,12 @@ folder list, the approver queue and count, the approver roster, and the folder n
 The older per-folder Slack configs (`pam_folder_notification_configs`) are legacy: they still post and can be
 removed, never added or edited.
 
+**Slack requests** (`pam-slack-request/`) act for a Slack member matched by verified email, outside any session, so
+every entry point (command, picker, submit, Cancel, Request Again) re-checks active org membership, the blocklist, that
+the click came from the Slack user the modal or card belongs to, and both slash command switches. Keep those checks
+when adding another Slack action. Several orgs can use one Slack workspace: `/infisical pam` goes to the orgs where the
+user is an active member and in PAM, and asks which one when there are several.
+
 ## Policies & Settings
 
 **Policies** are governance controls on a template (MFA, reason, session duration, command-blocking),
@@ -202,8 +208,11 @@ template's `settings` column, not `policies`. Both are edited on the template de
 on (`resolveAccessControls`), `assertCanCreateRequest` rejects longer requests, and `postApprovalTxRoutine`
 clamps every grant, break glass included, to the template's current max.
 
-**Output masking fails closed**: an older gateway would silently ignore the rule, so
-`assertGatewayEnforcesOutputMasking` refuses the session unless the gateway advertises `outputMasking`. A new
+**Output masking and Max Rows Returned fail closed**: an older gateway would silently ignore the rules, so
+`assertGatewayEnforcesResultPolicies` refuses the session unless the gateway advertises every capability
+`resultPolicyGatewayOptions` requires (`outputMasking`; `columnMasking` for column rules and for any Snowflake or
+MongoDB masking; `maxRowsReturned`). Column rules match a value's source column (Postgres table OID, Snowflake
+`rowtype` table), not its name in the result, so an alias can't skip them. A new
 gateway capability must also be added to the heartbeat body schema in
 `domains/platform/gateway/ee/router/gateway-v2-router.ts`, which
 strips unknown keys, so a capability missing there is never stored and every check on it fails.
@@ -244,7 +253,7 @@ for import into a folder. Type registry is `DISCOVERY_TYPE_CONFIGS`; providers r
 fingerprint dedupe. Discovery runs everything **through the gateway** (SSH-exec / port-sweep / WinRM RPCs),
 so `ssh2` is never used on the backend and scans produce no session rows, recordings, or session audits.
 Current types: Active Directory, Unix, PostgreSQL, and Microsoft SQL Server. `gatewayConnectionService.withProxy` rethrows a callback's
-error as a `BadRequestError` carrying only its message, so a provider maps driver error codes inside the callback.
+error as a `BadRequestError` with its message and the original on `error`, so a provider can read driver codes from `err.error`.
 
 **Staleness (Windows).** After a completed scan, discovered accounts it no longer finds are reconciled:
 never-imported ones are deleted, imported ones are flagged stale (reappearing self-heals). Only accounts in a
@@ -264,7 +273,7 @@ scan over a cap still completes and records what it skipped in the run's `skippe
 
 `pam-account-rotation/`: scheduled + on-demand SQL password rotation (Postgres/MySQL/MSSQL). Rotation
 config lives on the template; `rotationAccountId` (self or delegated) is per-account. Per-dialect SQL facts
-are reused from `app-connection/shared/sql`, and rotation is brokered through the gateway.
+are reused from `domains/platform/app-connections/ce/clients/shared-sql`, and rotation is brokered through the gateway.
 
 ## Sessions
 

@@ -41,7 +41,8 @@ const arrange = async ({
   const mappings = { isRoleMapped: async ({ roleId }: { roleId: string }) => mappedRoleIds.has(roleId) };
   const service = new OrgRoleService(orgPermissionService, licenseService, accessControl.roleService, mappings);
   const actor = () => actorContext({ principal: userPrincipal({ id: userId }), org });
-  return { ...accessControl, service, licenseService, org, actor, mappedRoleIds, userId };
+  accessControl.roleStore.rootOrgIds.set(subOrg.id, root.id);
+  return { ...accessControl, service, licenseService, org, root, subOrg, actor, mappedRoleIds, userId };
 };
 
 describe("OrgRoleService", () => {
@@ -184,5 +185,51 @@ describe("OrgRoleService", () => {
     expect(memberships).toEqual([
       expect.objectContaining({ actorUserId: userId, actorGroupId: null, roles: [{ role: OrgMembershipRole.Member }] })
     ]);
+  });
+});
+
+describe("OrgRoleService.createRole org role cap", () => {
+  test("should refuse a role past the cap, counting the root org and its sub-orgs together", async () => {
+    // Setup
+    const { service, actor, licenseService, root, subOrg, seed } = await arrange({ inSubOrg: true });
+    licenseService.setPlan(root.id, { rbac: true, platformOrgRolesPerOrgLimit: 2 });
+    await seed.role({ owner: { orgId: root.id }, slug: "root-role", permissions: [] });
+    await seed.role({ owner: { orgId: subOrg.id }, slug: "sub-role", permissions: [] });
+
+    // Action
+    const result = service.createRole({ actor: actor(), slug: "biller", name: "Biller", rules: readMembers });
+
+    // Assert
+    await expect(result).rejects.toMatchObject({
+      name: "ResourceLimitExceeded",
+      message:
+        "Your organization and its sub-organizations already have the maximum of 2 custom organization roles. Delete roles you no longer use before creating another.",
+      details: { max: 2, used: 2 }
+    });
+  });
+
+  test("should allow a role up to the cap", async () => {
+    // Setup
+    const { service, actor, licenseService, root, seed } = await arrange();
+    licenseService.setPlan(root.id, { rbac: true, platformOrgRolesPerOrgLimit: 2 });
+    await seed.role({ owner: { orgId: root.id }, slug: "root-role", permissions: [] });
+
+    // Action
+    const created = await service.createRole({ actor: actor(), slug: "biller", name: "Biller", rules: readMembers });
+
+    // Assert
+    expect(created.slug).toBe("biller");
+  });
+
+  test("should not count roles when the plan has no cap", async () => {
+    // Setup
+    const { service, actor, roleStore } = await arrange();
+    const count = vi.spyOn(roleStore, "countOrgRolesInOrgTree");
+
+    // Action
+    await service.createRole({ actor: actor(), slug: "biller", name: "Biller", rules: readMembers });
+
+    // Assert
+    expect(count).not.toHaveBeenCalled();
   });
 });

@@ -26,6 +26,14 @@ export const demoSession: V4Session = {
     { id: "edge-signing", name: "edge-signing", type: ProjectType.KMS },
     { id: "agent-platform", name: "agent-platform", type: ProjectType.AgentVault },
     { id: "support-agents", name: "support-agents", type: ProjectType.AgentVault },
+    { id: "design-agents", name: "design-agents", type: ProjectType.AgentVault },
+    { id: "sales-agents", name: "sales-agents", type: ProjectType.AgentVault },
+    {
+      id: "prod-core-infrastructure",
+      name: "prod-core-infrastructure",
+      type: ProjectType.InfraManager
+    },
+    { id: "staging-platform", name: "staging-platform", type: ProjectType.InfraManager },
     { id: "secret-scanning", name: "secret-scanning", type: ProjectType.SecretScanning },
     { id: "internal-pki", name: "internal-pki", type: ProjectType.CertificateManager }
   ]

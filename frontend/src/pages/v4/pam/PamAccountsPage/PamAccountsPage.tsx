@@ -25,6 +25,7 @@ import {
 } from "@app/hooks/api/pam";
 import { useDebounce } from "@app/hooks/useDebounce";
 
+import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import {
@@ -34,7 +35,6 @@ import {
   FolderMenu,
   useAccountOverlays
 } from "./account-rows";
-import { needsAccessRequest } from "./launch-command";
 
 const route = v4Path("/organizations/$orgId/pam/accounts/");
 export const PAM_ACCOUNTS_DOCS =
@@ -83,10 +83,12 @@ export const PamAccountsPage = () => {
   const [debouncedSearch] = useDebounce(searchInput);
   const query = debouncedSearch.trim();
   const filterActive = Boolean(query);
-  const { data: matches = [], isPending: isLoadingMatches } = pam.useAccounts(
-    { search: query || undefined },
-    { enabled: filterActive }
-  );
+  const {
+    data: matches = [],
+    isPending: isLoadingMatches,
+    isPlaceholderData
+  } = pam.useAccounts({ search: query || undefined }, { enabled: filterActive });
+  const searchPending = useSearchPending(query, filterActive && isPlaceholderData);
 
   const overlays = useAccountOverlays({ folders });
 
@@ -261,6 +263,9 @@ export const PamAccountsPage = () => {
               placeholder="Search accounts..."
               slashShortcut
               value={searchInput}
+              pending={searchPending.search}
+              onClear={() => setSearchInput("")}
+              clearLabel="Clear search"
               onChange={(event) => setSearchInput(event.target.value)}
             />
           }
@@ -270,11 +275,10 @@ export const PamAccountsPage = () => {
           rows={folders.length || filterActive ? rows : []}
           columns={columns}
           loading={isLoadingFolders || (filterActive && isLoadingMatches)}
+          refreshing={searchPending.results}
           loadingRows={5}
           getRowId={(row) => `${row.kind}-${row.id}`}
           getRowChildren={childrenOf}
-          onRowActivate={(row) => row.kind === "account" && overlays.openLaunch(row.account)}
-          isRowActivatable={(row) => row.kind === "account" && needsAccessRequest(row.account)}
           rowLabel={(row) => {
             if (row.kind === "my-accounts") return "My accounts";
             return row.kind === "folder" ? row.folder.name : row.account.name;

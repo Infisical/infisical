@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TLdapConnection } from "@app/services/app-connection/ldap";
+import { TLdapConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   CreateLdapPasswordRotationSchema,

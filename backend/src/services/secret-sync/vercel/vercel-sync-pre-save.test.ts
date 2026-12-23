@@ -1,9 +1,7 @@
 import { AxiosError, AxiosHeaders } from "axios";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { decryptAppConnectionCredentials } from "@app/services/app-connection/app-connection-fns";
-import { VercelConnectionMethod } from "@app/services/app-connection/vercel/vercel-connection-enums";
+import { AppConnectionProvider, VercelConnectionMethod } from "@app/domains/platform/app-connections/ce/module";
 
 import { TPreSaveTransformDeps } from "../secret-sync-types";
 import { VercelEnvironmentType, VercelSyncScope } from "./vercel-sync-enums";
@@ -17,34 +15,25 @@ const { getMock } = vi.hoisted(() => ({
 
 vi.mock("@app/lib/config/request", () => ({ request: { get: getMock } }));
 vi.mock("@app/lib/config/env", () => ({ getConfig: () => ({}) }));
-vi.mock("@app/services/app-connection/app-connection-fns", () => ({ decryptAppConnectionCredentials: vi.fn() }));
 
-const findById = vi.fn<TPreSaveTransformDeps["appConnectionDAL"]["findById"]>();
+const findById = vi.fn<TPreSaveTransformDeps["connectionAccessService"]["findById"]>();
 const deps: TPreSaveTransformDeps = {
-  appConnectionDAL: { findById, updateById: vi.fn() },
-  kmsDataKeyService: {
-    createCipherPairWithDataKey: vi.fn(),
-    getProjectSecretManagerKmsKeyId: vi.fn(),
-    getProjectCertificateKmsKeyId: vi.fn(),
-    wrapKey: vi.fn(),
-    unwrapKey: vi.fn(),
-    updateProjectSecretManagerKmsKey: vi.fn(),
-    getProjectKeyBackup: vi.fn(),
-    loadProjectKeyBackup: vi.fn(),
-    deleteProjectKeys: vi.fn(),
-    within: vi.fn()
-  },
+  connectionAccessService: { findById, reveal: vi.fn(), saveRefreshedCredentials: vi.fn() },
   secretV2BridgeDAL: { findOne: vi.fn() },
   oidcIssuerService: { signToken: vi.fn() }
 };
+const reveal = vi.mocked(deps.connectionAccessService.reveal);
 const connection = {
   id: "connection-id",
   name: "Vercel",
-  app: AppConnection.Vercel,
+  description: null,
+  app: AppConnectionProvider.Vercel as const,
   method: VercelConnectionMethod.ApiToken,
   orgId: "org-id",
   projectId: "project-id",
-  encryptedCredentials: Buffer.from("encrypted-test-credentials"),
+  gatewayId: null,
+  gatewayPoolId: null,
+  isPlatformManagedCredentials: false,
   version: 1,
   isAutoRotationEnabled: false,
   createdAt: new Date("2026-01-01"),
@@ -72,7 +61,7 @@ const vercelError = (status: number) =>
 beforeEach(() => {
   vi.resetAllMocks();
   findById.mockResolvedValue(connection);
-  vi.mocked(decryptAppConnectionCredentials).mockResolvedValue(credentials);
+  reveal.mockResolvedValue({ ...connection, credentials, credentialsHash: "test-credentials-hash" });
   getMock.mockResolvedValue({ data: { data: [], pagination: { count: 0, next: null, prev: null } } });
 });
 
@@ -86,12 +75,7 @@ describe("Vercel Team sync access validation", () => {
       params: { teamId: destinationConfig.teamId },
       headers: { Authorization: `Bearer ${credentials.apiToken}` }
     });
-    expect(decryptAppConnectionCredentials).toHaveBeenCalledExactlyOnceWith({
-      orgId: connection.orgId,
-      projectId: connection.projectId,
-      encryptedCredentials: connection.encryptedCredentials,
-      kmsDataKeyService: deps.kmsDataKeyService
-    });
+    expect(reveal).toHaveBeenCalledExactlyOnceWith(connection.id);
   });
 
   it.each([403, 404])("rejects missing team access with a Project scope remedy (%s)", async (status) => {
@@ -264,10 +248,10 @@ describe("Vercel Team sync access validation", () => {
   });
 
   it("rejects an incompatible connection before using its credentials", async () => {
-    findById.mockResolvedValueOnce({ ...connection, app: AppConnection.GitHub });
+    findById.mockResolvedValueOnce({ ...connection, app: AppConnectionProvider.GitHub });
 
     await expect(vercelPreSaveTransformDestinationConfig(params, deps)).rejects.toMatchObject({ name: "NotFound" });
-    expect(decryptAppConnectionCredentials).not.toHaveBeenCalled();
+    expect(reveal).not.toHaveBeenCalled();
     expect(getMock).not.toHaveBeenCalled();
   });
 
@@ -275,7 +259,7 @@ describe("Vercel Team sync access validation", () => {
     findById.mockResolvedValueOnce(undefined);
 
     await expect(vercelPreSaveTransformDestinationConfig(params, deps)).rejects.toMatchObject({ name: "NotFound" });
-    expect(decryptAppConnectionCredentials).not.toHaveBeenCalled();
+    expect(reveal).not.toHaveBeenCalled();
     expect(getMock).not.toHaveBeenCalled();
   });
 

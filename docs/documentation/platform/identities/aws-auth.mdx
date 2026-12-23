@@ -3,6 +3,8 @@ title: AWS auth
 description: "Learn how to authenticate with Infisical for EC2 instances, Lambda functions, and other IAM principals."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 **AWS Auth** is an AWS-native authentication method for IAM principals like EC2 instances or Lambda functions to access Infisical.
 
 ## Diagram
@@ -123,7 +125,7 @@ access the Infisical API using the AWS Auth authentication method.
 
                 The shown example uses Node.js but you can use other languages supported by AWS Lambda.
 
-                ```javascript
+                ```javascript inline
                 import AWS from "aws-sdk";
                 import axios from "axios";
 
@@ -183,7 +185,7 @@ access the Infisical API using the AWS Auth authentication method.
 
                 The shown example uses Node.js but you can use other language you wish.
 
-                ```javascript
+                ```javascript inline
                 import AWS from "aws-sdk";
                 import axios from "axios";
 
@@ -251,7 +253,7 @@ access the Infisical API using the AWS Auth authentication method.
 
                 The shown example uses Node.js but you can use any language you wish.
 
-                ```javascript
+                ```javascript inline
                 const AWS = require("aws-sdk");
 
                 const region = "<your-aws-region>";
@@ -309,7 +311,7 @@ access the Infisical API using the AWS Auth authentication method.
 
               The shown example uses Node.js TypeScript but you can use any language you wish.
 
-              ```javascript
+              ```javascript inline
               import axios from "axios";
               import { Sha256 } from "@aws-crypto/sha256-js";
               import { fromNodeProviderChain } from "@aws-sdk/credential-providers";

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { createElement, type ReactNode } from "react";
 import type { SidebarSection } from "@infisical/cipher/ui/sidebar";
 import type { LinkOptions } from "@tanstack/react-router";
 
@@ -14,6 +14,7 @@ import {
   type ShellNavItem,
   type ShellNavSection
 } from "./navigation";
+import { isPreviewProduct, PreviewBadge } from "./preview-badge";
 
 export type V4ShellLevel = {
   id: string;
@@ -56,6 +57,7 @@ const shellLevel = (
         badge: badges[item.id],
         ...(item.children
           ? {
+              defaultOpen: item.defaultOpen,
               children: item.children.map((child) => ({
                 id: `${id}:${child.id}`,
                 label: child.label,
@@ -101,6 +103,9 @@ const withProducts = (
         icon: product.icon,
         hue: product.hue,
         iconMotion: "draw",
+        badge: isPreviewProduct(product.type)
+          ? createElement(PreviewBadge, { type: product.type, collapse: true })
+          : undefined,
         ...(product.children
           ? {
               children: product.children.map((page) => ({
@@ -120,6 +125,7 @@ const withProducts = (
 export const shellTrail = ({
   at,
   projectName,
+  stackName,
   isSubOrganization,
   blocked,
   nested = [],
@@ -130,6 +136,7 @@ export const shellTrail = ({
 }: {
   at: ShellLocation;
   projectName?: string;
+  stackName?: string;
   isSubOrganization: boolean;
   blocked: ReadonlySet<ProjectType>;
   nested?: readonly V4ShellLevel[];
@@ -152,7 +159,12 @@ export const shellTrail = ({
   ];
   if (product && at.projectId)
     trail.push(shellLevel(linkTo, "product", product.sidebarLabel, productSections(product)));
-  if (at.projectId)
+  if (at.projectSections)
+    trail.push(
+      shellLevel(linkTo, "infra", projectName ?? "Project", at.projectSections),
+      shellLevel(linkTo, at.level, stackName ?? "Stack", at.sections)
+    );
+  else if (at.projectId)
     trail.push(
       shellLevel(
         linkTo,

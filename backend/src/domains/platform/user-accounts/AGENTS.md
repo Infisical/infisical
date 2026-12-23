@@ -77,7 +77,10 @@ Federation's (`SamlSignInService`, `OidcSignInService`, `LdapSignInService`, `So
 - **MFA.** `mfaFactorService` owns the factors and the account's MFA state: enrolled methods (strongest first,
   `MfaPolicy.methodPriority`), enable and disable with a fresh recovery code set (`activateMfa`, `deactivateMfa`),
   the selected method, the authenticator app (`registerTotp`, `verifyTotpConfig`, `verifyTotp`, each code good once
-  through `MfaChallengeCache.claimTotpCode`) and recovery codes (`consumeRecoveryCode` under a row lock). Removing a
+  through `MfaChallengeCache.claimTotpCode`; `verifyTotpConfig` deliberately doesn't claim, because sign-in enrollment
+  answers the org challenge with the same code) and recovery codes (`consumeRecoveryCode` under a row lock). Ask
+  `hasRecoveryCodes` whether an account can use a recovery code, never `isMfaEnabled`: an account that set up an
+  authenticator app for an org that requires MFA can hold codes with its own MFA setting off. Removing a
   factor goes through `removeFactor` (the authenticator app and passkeys both), which runs `resolveMethodAfterRemoval`
   (refusing when MFA is on and nothing else is usable), then deletes the factor and selects the replacement in one
   transaction. The enforcing-org read is Organizations' `findRootMfaSettings` and `listMfaEnforcingOrgs`; don't
@@ -86,7 +89,9 @@ Federation's (`SamlSignInService`, `OidcSignInService`, `LdapSignInService`, `So
   step-up lockout and recent-auth markers in the key store, which are keyed by the login session (`tokenVersionId`),
   never by user alone.
   `mfaSessionService` owns step-up sessions (`MfaSession` model, `authorizes` is the one guard every consumer gates
-  on) and `getStepUpMethod` / `getFactorEnrollmentStepUpMethods`. `MfaPolicy` is the pure rule set over an org's MFA
+  on) and `getStepUpMethod` / `getFactorEnrollmentStepUpMethods`. `issueVerifiedMfaSession` mints one already
+  verified, only for a factor the request itself just proved: `POST /me/mfa/enroll` returns an activation proof for the
+  enrolled factor so `activate` needs no second code. `MfaPolicy` is the pure rule set over an org's MFA
   settings (required, allowed methods, SSO trust, which challenge to raise). Legacy callers (`org-service`, PAM) take `Pick<TMfaFactorService, ...>` and `MfaPolicy`, and catch the domain
   error kinds (`EntityNotFoundError`, `RuleViolationError`), never the legacy error classes. A `SESSION_MFA_REQUIRED`
   refusal is a `RuleViolationError` with that `name` and `details: { mfaSessionId, mfaMethod }`.

@@ -48,6 +48,8 @@ export const domainComponentSchema = z
 
 export const MAX_DOMAIN_COMPONENTS = 50;
 
+export const MAX_IMPORT_PEM_LENGTH = 64 * 1024;
+
 /**
  * Domain components are persisted comma-joined into a single `varchar(255)` column
  * (certificate_requests.domainComponents, certificates.subjectDomainComponents), so the combined
@@ -93,6 +95,11 @@ export enum CertSubjectAlternativeNameType {
   URI = "uri",
   UPN = "upn"
 }
+
+export type TAltNameEntry = {
+  type: CertSubjectAlternativeNameType;
+  value: string;
+};
 
 export const ACME_SAN_TYPES: CertSubjectAlternativeNameType[] = [
   CertSubjectAlternativeNameType.DNS_NAME,
@@ -150,6 +157,7 @@ export enum CertExtendedKeyUsageType {
   EMAIL_PROTECTION = "email_protection",
   OCSP_SIGNING = "ocsp_signing",
   SMART_CARD_LOGON = "smart_card_logon",
+  KDC_AUTH = "kdc_auth",
   TIME_STAMPING = "time_stamping",
   ANY_PURPOSE = "any_purpose"
 }
@@ -162,6 +170,7 @@ export enum CertExtendedKeyUsage {
   TIMESTAMPING = "timeStamping",
   OCSP_SIGNING = "ocspSigning",
   SMART_CARD_LOGON = "smartCardLogon",
+  KDC_AUTH = "kdcAuth",
   ANY_PURPOSE = "anyExtendedKeyUsage"
 }
 
@@ -260,6 +269,7 @@ export const CERT_EXTENDED_KEY_USAGES: Record<
     oid: "1.3.6.1.4.1.311.20.2.2",
     legacyName: CertExtendedKeyUsage.SMART_CARD_LOGON
   },
+  [CertExtendedKeyUsageType.KDC_AUTH]: { oid: "1.3.6.1.5.2.3.5", legacyName: CertExtendedKeyUsage.KDC_AUTH },
   [CertExtendedKeyUsageType.TIME_STAMPING]: { oid: "1.3.6.1.5.5.7.3.8", legacyName: CertExtendedKeyUsage.TIMESTAMPING },
   [CertExtendedKeyUsageType.ANY_PURPOSE]: { oid: "2.5.29.37.0", legacyName: CertExtendedKeyUsage.ANY_PURPOSE }
 };
@@ -463,7 +473,8 @@ export const CUSTOM_EXTENSION_PRESET_OIDS = {
   TLS_FEATURE: "1.3.6.1.5.5.7.1.24",
   NTDS_SID: "1.3.6.1.4.1.311.25.2",
   MS_CERTIFICATE_TEMPLATE_NAME: "1.3.6.1.4.1.311.20.2",
-  MS_CERTIFICATE_TEMPLATE_INFORMATION: "1.3.6.1.4.1.311.21.7"
+  MS_CERTIFICATE_TEMPLATE_INFORMATION: "1.3.6.1.4.1.311.21.7",
+  MS_APPLICATION_POLICIES: "1.3.6.1.4.1.311.21.10"
 } as const;
 
 export const MICROSOFT_AUTOENROLLMENT_EXTENSION_OIDS = [

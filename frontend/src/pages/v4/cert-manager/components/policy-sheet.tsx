@@ -28,6 +28,8 @@ import { Eyebrow, SmallText, Text } from "@infisical/cipher/ui/text";
 import { Textarea } from "@infisical/cipher/ui/textarea";
 
 import { PostQuantumCertificatesUpgradeIntent } from "@app/components/license/UpgradeGate/upgrade-intents";
+import { getCustomExtensionRulePlaceholder } from "@app/helpers/certificateConstants";
+import { validateCustomExtensionPattern } from "@app/helpers/certificatePolicyGuidance";
 import type { TCertificatePolicy } from "@app/hooks/api/certificatePolicies/types";
 import {
   getAlgorithmDisplayName,
@@ -322,6 +324,8 @@ const ExtensionRuleDialog = ({
   const [draft, setDraft] = useState<ExtensionDraft>(rule ?? emptyExtension);
   const [error, setError] = useState<string>();
   const preset = isPresetExtension(draft.oid);
+  const valuePattern = draft.value.trim() || "*";
+  const valueError = validateCustomExtensionPattern(draft.oid.trim(), valuePattern) ?? undefined;
   const set = (patch: Partial<ExtensionDraft>) => setDraft((current) => ({ ...current, ...patch }));
   const confirm = () => {
     const oid = draft.oid.trim();
@@ -329,12 +333,13 @@ const ExtensionRuleDialog = ({
       setError("Enter a valid object identifier, for example 1.3.6.1.4.1.311.25.2");
       return;
     }
+    if (valueError) return;
     onSave({
       ...draft,
       oid,
       label: preset ? "" : draft.label.trim(),
       critical: preset ? "" : draft.critical,
-      value: draft.value.trim() || "*"
+      value: valuePattern
     });
     onClose();
   };
@@ -427,11 +432,13 @@ const ExtensionRuleDialog = ({
             </Field>
             <Field
               label="Value pattern"
-              description="One value this rule matches, with * as a wildcard. Use * alone for any value."
+              description="One value this rule matches, with * as a wildcard. Leave it empty or enter * alone to match any value."
+              error={valueError}
             >
               <Input
                 mono
-                placeholder="*"
+                invalid={Boolean(valueError)}
+                placeholder={preset ? getCustomExtensionRulePlaceholder(draft.oid) : "*"}
                 value={draft.value}
                 autoComplete="off"
                 onChange={(event) => set({ value: event.target.value })}
@@ -440,7 +447,7 @@ const ExtensionRuleDialog = ({
           </Stack>
           <DialogFooter>
             <Inline gap={8} justify="end">
-              <Button variant="outline" type="button" onClick={onClose}>
+              <Button variant="ghost" type="button" onClick={onClose}>
                 Cancel
               </Button>
               <Button variant="accent" type="submit">

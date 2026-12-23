@@ -21,6 +21,7 @@ import { TChannelRecipientRecord } from "../../models/channel-recipients";
 import { AlertChannelType, AlertPermissionAction, AlertPrincipalType, AlertTriggerType } from "../../models/enums";
 import { projectsAwaitingDeletion } from "../../testing/alert-services-fixture";
 import { FakeAlertChannelCiphers } from "../../testing/fake-alert-channel-ciphers";
+import { FakeIncidentIoClient } from "../../testing/fake-incident-io-client";
 import { FakeMicrosoftTeamsWebhookClient } from "../../testing/fake-microsoft-teams-webhook-client";
 import { FakePagerDutyClient } from "../../testing/fake-pagerduty-client";
 import { FakeSlackWebhookClient } from "../../testing/fake-slack-webhook-client";
@@ -149,6 +150,7 @@ const setup = (providerOverrides: Partial<TResourceAlertProvider> = {}) => {
     microsoftTeamsWebhookClient: new FakeMicrosoftTeamsWebhookClient(),
     webhookClient,
     pagerDutyClient: new FakePagerDutyClient(),
+    incidentIoClient: new FakeIncidentIoClient(),
     chatDeliveryService: new FakeChatDeliveryService(),
     workflowIntegrationService: new FakeWorkflowIntegrationService(),
     ciphers: new FakeAlertChannelCiphers(),
@@ -159,6 +161,8 @@ const setup = (providerOverrides: Partial<TResourceAlertProvider> = {}) => {
 
   const validatedRecipients: { orgId: string; scope: TAlertRecipientScope; recipients: unknown[] }[] = [];
   const configChecks: { channelType: string; config: unknown; existingConfig?: unknown }[] = [];
+  let groupingRefusal: Error | null = null;
+  const groupingChecks: { channelType: string; config: Record<string, unknown>; recipients: unknown[] }[] = [];
   const alertChannelService = {
     validateRecipients: async (orgId: string, scope: TAlertRecipientScope, recipients: TChannelRecipientRecord[]) => {
       validatedRecipients.push({ orgId, scope, recipients });
@@ -174,6 +178,14 @@ const setup = (providerOverrides: Partial<TResourceAlertProvider> = {}) => {
         config: input.config,
         ...(input.existingConfig ? { existingConfig: input.existingConfig } : {})
       });
+    },
+    assertActorMayGroupRecipients: async (input: {
+      channelType: string;
+      config: Record<string, unknown>;
+      recipients: unknown[];
+    }) => {
+      groupingChecks.push({ channelType: input.channelType, config: input.config, recipients: input.recipients });
+      if (groupingRefusal) throw groupingRefusal;
     }
   };
 
@@ -214,7 +226,11 @@ const setup = (providerOverrides: Partial<TResourceAlertProvider> = {}) => {
     },
     resolveTo: (recipients: TAlertRecipient[]) => {
       resolvedRecipients = recipients;
-    }
+    },
+    refuseGrouping: (error: Error) => {
+      groupingRefusal = error;
+    },
+    groupingChecks
   };
 };
 
@@ -582,6 +598,26 @@ describe("AlertChannelTestService.testChannel", () => {
     expect(cooldown.claimed.size).toBe(0);
   });
 
+  test("should explain that a test can't reach approvers, who are known only once a request needs them", async () => {
+    // Setup
+    const { service } = setup({ findApprovers: async () => ({ userIds: [], groupIds: [] }) });
+
+    // Action
+    const result = await service.testChannel(
+      emailTest({
+        projectId: PROJECT_ID,
+        recipients: [{ principalType: AlertPrincipalType.Approvers, principalId: PROJECT_ID }]
+      })
+    );
+
+    // Assert
+    expect(result).toMatchObject({
+      success: false,
+      error:
+        "A test can't reach All approvers, since approvers are known only once a request needs them. Add a user or email address to test this channel."
+    });
+  });
+
   test("should send to at most 10 recipients and count the deliveries", async () => {
     // Setup
     const { service, resolveTo, mailer } = setup();
@@ -593,6 +629,94 @@ describe("AlertChannelTestService.testChannel", () => {
     // Assert
     expect(result).toMatchObject({ success: true, deliveredTo: 10 });
     expect(mailer.sent).toHaveLength(10);
+  });
+
+  test("should send one message to every recipient when the channel sends one email to all", async () => {
+    // Setup
+    const { service, resolveTo, mailer } = setup({ allowsOneEmailToAllRecipients: true });
+    resolveTo(recipients(3));
+
+    // Action
+    const result = await service.testChannel(emailTest({ config: { sendOneEmailToAllRecipients: true } }));
+
+    // Assert
+    expect(result).toMatchObject({ success: true, deliveredTo: 3 });
+    expect(mailer.sent).toHaveLength(1);
+    expect(mailer.sent[0].recipients).toHaveLength(3);
+  });
+
+  test("should refuse one email to all recipients for a provider that doesn't allow it, before sending", async () => {
+    // Setup
+    const { service, resolveTo, mailer } = setup();
+    resolveTo(recipients(2));
+
+    // Action
+    const result = service.testChannel(emailTest({ config: { sendOneEmailToAllRecipients: true } }));
+
+    // Assert
+    await expect(result).rejects.toThrow("This alert type sends a separate email to each recipient");
+    expect(mailer.sent).toHaveLength(0);
+  });
+
+  test("should send nothing when the caller may not group these recipients", async () => {
+    // Setup
+    const { service, resolveTo, mailer, refuseGrouping, groupingChecks } = setup({
+      allowsOneEmailToAllRecipients: true
+    });
+    resolveTo(recipients(2));
+    refuseGrouping(new Error("You are not allowed to read on member"));
+    const input = emailTest({ config: { sendOneEmailToAllRecipients: true } });
+
+    // Action
+    const result = service.testChannel(input);
+
+    // Assert
+    await expect(result).rejects.toThrow("You are not allowed to read on member");
+    expect(groupingChecks).toEqual([
+      {
+        channelType: AlertChannelType.Email,
+        config: { sendOneEmailToAllRecipients: true },
+        recipients: input.recipients
+      }
+    ]);
+    expect(mailer.sent).toHaveLength(0);
+  });
+
+  test("should warn when the mail server refused some of the recipients", async () => {
+    // Setup
+    const { service, resolveTo, mailer } = setup({ allowsOneEmailToAllRecipients: true });
+    const [kept, refused, alsoKept] = recipients(3);
+    resolveTo([kept, refused, alsoKept]);
+    mailer.rejectedAddresses = [refused.email];
+
+    // Action
+    const result = await service.testChannel(emailTest({ config: { sendOneEmailToAllRecipients: true } }));
+
+    // Assert
+    expect(result).toMatchObject({
+      success: true,
+      deliveredTo: 2,
+      error: "1 of 3 recipients didn't receive the test"
+    });
+  });
+
+  test("should count only the refused recipient when each gets a separate email", async () => {
+    // Setup
+    const { service, resolveTo, mailer } = setup();
+    const [kept, refused, alsoKept] = recipients(3);
+    resolveTo([kept, refused, alsoKept]);
+    mailer.rejectedAddresses = [refused.email];
+
+    // Action
+    const result = await service.testChannel(emailTest());
+
+    // Assert
+    expect(result).toMatchObject({
+      success: true,
+      deliveredTo: 2,
+      error: "1 of 3 recipients didn't receive the test"
+    });
+    expect(mailer.sent.map((mail) => mail.recipients)).toEqual([[kept.email], [alsoKept.email]]);
   });
 
   test("should report the first error when no recipient received the test", async () => {
@@ -643,7 +767,7 @@ describe("AlertChannelTestService.testChannel", () => {
     expect(validatedRecipients).toEqual([
       {
         orgId: ORG_ID,
-        scope: { projectId: null, allowEmailAddresses: true, allowProjectAdmins: false },
+        scope: { projectId: null, allowEmailAddresses: true, allowProjectAdmins: false, allowApprovers: false },
         recipients: rows
       }
     ]);

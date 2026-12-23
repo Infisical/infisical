@@ -30,6 +30,12 @@ export type TOrgMfaSettings = {
   ssoMfaTrust: string;
 };
 
+// Both null when AI is off. Only the AI domain uses these, and it decides whether the connection still works.
+export type TOrgAiSettings = {
+  connectionId: string | null;
+  model: string | null;
+};
+
 // The settings on the org's own row that decide what its members' sessions may do: MFA, session lifetime and MCP
 // access. rootOrgId is null for a root org; userTokenExpiration is null when the org has no setting of its own.
 export type TOrganizationSettings = {
@@ -113,6 +119,10 @@ export type TOrganizationStore = {
   findDefaultMembershipRole(orgId: string, options?: TReadOptions): Promise<string | null>;
   // The MFA settings of the org's root, whichever org of the tree is given. Null when the org doesn't exist.
   findRootMfaSettings(orgId: string, options?: TReadOptions): Promise<TOrgMfaSettings | null>;
+  // The org's own AI settings, not its root's. Null when the org doesn't exist.
+  findAiSettings(orgId: string, options?: TReadOptions): Promise<TOrgAiSettings | null>;
+  // Only the two AI columns. False when the org doesn't exist.
+  saveAiSettings(orgId: string, settings: TOrgAiSettings): Promise<boolean>;
   // Root org or sub-org.
   insert(organization: Organization): Promise<Organization>;
   // Name and slug in one statement. Null when the sub-org doesn't exist.
@@ -177,8 +187,14 @@ export type TSubOrgStore = {
     input: { parentOrgId: string; slug: string },
     options?: TReadOptions
   ): Promise<TSubOrganization | null>;
+  // At any depth under the root; the first match when nested sub-orgs reuse a slug.
+  findInRootBySlug(
+    input: { rootOrgId: string; slug: string },
+    options?: TReadOptions
+  ): Promise<TSubOrganization | null>;
   list(
     query: TSubOrgStoreListQuery,
     options?: TReadOptions
   ): Promise<{ subOrgs: TSubOrganization[]; totalCount: number }>;
+  countInRoot(rootOrgId: string, options?: TReadOptions): Promise<number>;
 };

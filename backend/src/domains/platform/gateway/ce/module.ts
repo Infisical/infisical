@@ -4,6 +4,7 @@ export {
   CertificateScanRpcStatus,
   GATEWAY_ACTOR_OID,
   GATEWAY_IDENTITY_URI_PREFIX,
+  GATEWAY_PROXY_HOST,
   GATEWAY_ROUTING_INFO_OID,
   GatewayHttpProxyActions,
   GatewayProxyProtocol,
@@ -46,6 +47,7 @@ export type {
   TGatewayAttachService,
   TGatewayConnectedAppConnection,
   TGatewayConnectedDynamicSecret,
+  TGatewayConnectedIacProject,
   TGatewayConnectedKubernetesAuth,
   TGatewayConnectedPamAccount,
   TGatewayConnectedPamAccountTemplate,
@@ -85,6 +87,7 @@ export type {
   WinRmTestResult,
   WinRmTransportParams
 } from "./services/dependencies";
+export { GatewayConfigNotFoundError } from "./models/gateway-config-not-found-error";
 export { GatewayTransport } from "./models/gateway-transport";
 export {
   ADCS_DISPOSITION_ISSUED,

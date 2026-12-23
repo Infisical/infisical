@@ -12,6 +12,7 @@ import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
+import { RowButton } from "@infisical/cipher/ui/row-link";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 
 import { OrgMembershipRole } from "@app/helpers/roles";
@@ -20,6 +21,7 @@ import { OrgMembershipStatus } from "@app/hooks/api/organization/types";
 import { useDebounce } from "@app/hooks/useDebounce";
 
 import { saved } from "../../access/toast";
+import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter, useV4Mode } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import { useGo, v4Path } from "../../links";
@@ -41,11 +43,12 @@ export const OrganizationsTab = () => {
   const [search, setSearch] = useState("");
   const [debouncedSearch] = useDebounce(search, 500);
   const paging = usePaging("ResourceOverviewOrgsTable", 10);
-  const { data, isPending, error } = admin.useOrganizations({
+  const { data, isPending, error, isPlaceholderData } = admin.useOrganizations({
     limit: paging.perPage,
     offset: paging.offset,
     searchTerm: debouncedSearch
   });
+  const searchPending = useSearchPending(debouncedSearch, isPlaceholderData);
   const organizations = data?.organizations ?? [];
   const totalCount = data?.totalCount ?? 0;
   usePageReset(paging, totalCount);
@@ -78,14 +81,12 @@ export const OrganizationsTab = () => {
       grow: true,
       text: (organization) => organization.name,
       render: (organization) => (
-        <Button
-          variant="link"
-          underline="hover"
+        <RowButton
           title={organization.name || undefined}
           onClick={() => setViewingId(organization.id)}
         >
           {organization.name || <Muted>Not set</Muted>}
-        </Button>
+        </RowButton>
       )
     },
     {
@@ -154,6 +155,12 @@ export const OrganizationsTab = () => {
             placeholder="Search organizations..."
             slashShortcut
             value={search}
+            pending={searchPending.search}
+            onClear={() => {
+              setSearch("");
+              paging.setPage(1);
+            }}
+            clearLabel="Clear search"
             onChange={(event) => {
               setSearch(event.target.value);
               paging.setPage(1);
@@ -171,11 +178,11 @@ export const OrganizationsTab = () => {
         rows={organizations}
         columns={columns}
         loading={isPending}
+        refreshing={searchPending.results}
         loadingRows={paging.perPage > 10 ? 10 : paging.perPage}
         getRowId={(organization) => organization.id}
         rowLabel={(organization) => organization.name}
         rowActions={rowActions}
-        onRowActivate={(organization) => setViewingId(organization.id)}
         empty={
           debouncedSearch ? (
             <NoResultsState

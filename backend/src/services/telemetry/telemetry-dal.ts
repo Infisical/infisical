@@ -1,6 +1,7 @@
 import { TDbClient } from "@app/db";
 import { AccessScope, OrgMembershipRole, ProjectMembershipRole, TableName } from "@app/db/schemas";
 import { buildGatewayReachableSql } from "@app/domains/platform/gateway/ce/module";
+import { AgentVaultProxyHosting, AgentVaultProxyType } from "@app/ee/services/agent-vault/agent-vault-enums";
 import { DatabaseError } from "@app/lib/errors";
 import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 
@@ -37,6 +38,16 @@ const countTable = async (db: TDbClient, table: TableName) => {
 };
 
 export const telemetryDALFactory = (db: TDbClient) => {
+  // Self-hosted only, so the counts mean what they did before every project got a managed MCP gateway.
+  const countAgentVaultProxiesOfType = async (type: AgentVaultProxyType, { isActive = false } = {}) => {
+    const query = db(TableName.AgentVaultProxy).where({ type, hosting: AgentVaultProxyHosting.SelfHosted });
+    if (isActive) {
+      void query.whereNotNull("heartbeat").whereRaw(`"heartbeat" > NOW() - make_interval(secs => "pollInterval" * 3)`);
+    }
+    const result = (await query.count().first())?.count as string;
+    return parseInt(result || "0", 10);
+  };
+
   const getTelemetryInstanceStats = async () => {
     try {
       const [
@@ -80,6 +91,9 @@ export const telemetryDALFactory = (db: TDbClient) => {
         proxiedServicesUsedLast7Days,
         agentVaultProxies,
         activeAgentVaultProxies,
+        agentVaultMcpGateways,
+        activeAgentVaultMcpGateways,
+        enabledManagedAgentVaultMcpGateways,
         agentVaultAccessBundles,
         agentVaultServices
       ] = await Promise.all([
@@ -159,12 +173,14 @@ export const telemetryDALFactory = (db: TDbClient) => {
           )?.count as string;
           return parseInt(result || "0", 10);
         })(),
-        countTable(db, TableName.AgentVaultProxy),
+        countAgentVaultProxiesOfType(AgentVaultProxyType.Proxy),
+        countAgentVaultProxiesOfType(AgentVaultProxyType.Proxy, { isActive: true }),
+        countAgentVaultProxiesOfType(AgentVaultProxyType.McpGateway),
+        countAgentVaultProxiesOfType(AgentVaultProxyType.McpGateway, { isActive: true }),
         (async () => {
           const result = (
             await db(TableName.AgentVaultProxy)
-              .whereNotNull("heartbeat")
-              .whereRaw(`"heartbeat" > NOW() - make_interval(secs => "pollInterval" * 3)`)
+              .where({ hosting: AgentVaultProxyHosting.Managed, enabled: true })
               .count()
               .first()
           )?.count as string;
@@ -344,6 +360,9 @@ export const telemetryDALFactory = (db: TDbClient) => {
         proxiedServicesUsedLast7Days,
         agentVaultProxies,
         activeAgentVaultProxies,
+        agentVaultMcpGateways,
+        activeAgentVaultMcpGateways,
+        enabledManagedAgentVaultMcpGateways,
         agentVaultAccessBundles,
         agentVaultServices,
         integrationBreakdown,

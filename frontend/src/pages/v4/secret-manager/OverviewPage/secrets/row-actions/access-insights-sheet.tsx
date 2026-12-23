@@ -20,8 +20,12 @@ import {
   SheetHeader,
   SheetTitle
 } from "@infisical/cipher/ui/sheet";
+import { Skeleton } from "@infisical/cipher/ui/skeleton";
+import { SmallText } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import { Link } from "@tanstack/react-router";
+import { isAxiosError } from "axios";
+import { addDays, differenceInCalendarDays, format, max } from "date-fns";
 import { UsersIcon } from "lucide-react";
 
 import {
@@ -30,10 +34,16 @@ import {
 } from "@app/context/OrgPermissionContext/types";
 import {
   ProjectPermissionIdentityActions,
+  ProjectPermissionInsightsActions,
   ProjectPermissionMemberActions,
   ProjectPermissionSecretActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
+import {
+  SecretReadNotJudgedReason,
+  SecretReadStatus,
+  type TSecretReadActivity
+} from "@app/hooks/api/secretInsights/types";
 
 import { accessLinks } from "../../../../access/links";
 import { useOrgPermission, useProjectPermission } from "../../../../access/permissions";
@@ -141,6 +151,53 @@ const toRows = (list?: TSecretAccessList): AccessRow[] => {
   ];
 };
 
+type ReadStatus =
+  | { kind: "read"; lastReadAt: string }
+  | { kind: "unread"; since: string }
+  | { kind: "pending"; reason: string };
+
+const readStatusOf = (activity: TSecretReadActivity, actorId: string): ReadStatus => {
+  const actor = activity.actors.find((entry) => entry.actorId === actorId);
+  if (actor?.readStatus === SecretReadStatus.Read && actor.lastReadAt)
+    return { kind: "read", lastReadAt: actor.lastReadAt };
+  if (actor?.readStatus === SecretReadStatus.Unused)
+    return { kind: "unread", since: activity.readsTrackedSince };
+  if (actor?.notJudgedReason === SecretReadNotJudgedReason.ProjectAdmin)
+    return {
+      kind: "pending",
+      reason: "Project admins can read everything by design, so they don't count as unused access."
+    };
+  if (actor?.notJudgedReason === SecretReadNotJudgedReason.TrackingTooNew) {
+    const judgedAt = max([
+      new Date(activity.unusedAccessFrom),
+      addDays(new Date(activity.readsTrackedSince), 30),
+      addDays(new Date(actor.accessSince), 30)
+    ]);
+    return {
+      kind: "pending",
+      reason: `Reads have only been tracked since ${format(new Date(activity.readsTrackedSince), "PP")}. If they still haven't read it, they count as unused access from ${format(judgedAt, "PP")}.`
+    };
+  }
+  if (actor?.notJudgedReason === SecretReadNotJudgedReason.AccessTooNew)
+    return {
+      kind: "pending",
+      reason: `They got access to this secret on ${format(new Date(actor.accessSince), "PP")}, so they haven't had 30 days to read it.`
+    };
+  if (actor?.notJudgedReason === SecretReadNotJudgedReason.SecretTooNew)
+    return {
+      kind: "pending",
+      reason: "The secret is newer than 30 days, so nobody has had 30 days to read it."
+    };
+  return { kind: "pending", reason: "Not counted as unused access." };
+};
+
+const readDay = (lastReadAt: string) => {
+  const days = differenceInCalendarDays(new Date(), new Date(lastReadAt));
+  if (days <= 0) return "Today";
+  if (days === 1) return "Yesterday";
+  return `${days} days ago`;
+};
+
 const useAccessRowControls = (secret: Secret) => {
   const go = useGo();
   const scope = useProjectScope();
@@ -239,7 +296,49 @@ export function AccessInsightsSheet({
     (filter) => filter.field === "members" && filter.values[0] === "all"
   );
   const types = new Set(filters.find((filter) => filter.field === "type")?.values);
-  const { data: accessList, isPending } = useV4Adapter("secrets").useSecretAccessList({
+  const adapter = useV4Adapter("secrets");
+  const { permission } = useProjectPermission(secret.project);
+  const canReadInsights = permission.can(
+    ProjectPermissionInsightsActions.Read,
+    ProjectPermissionSub.Insights
+  );
+  const readActivity = adapter.useSecretReadActivity(
+    {
+      projectId: secret.project,
+      environment: secret.environment,
+      secretPath: secret.path,
+      secretKey: secret.name
+    },
+    { enabled: open && canReadInsights }
+  );
+  let readActivityNote = "Loading read activity";
+  if (readActivity.error)
+    readActivityNote =
+      (isAxiosError(readActivity.error) &&
+        (readActivity.error.response?.data as { message?: string } | undefined)?.message) ||
+      "Read activity is unavailable.";
+  else if (readActivity.data)
+    readActivityNote = `Last read counts reads by users and machine identities since ${format(new Date(readActivity.data.readsTrackedSince), "PP")}, including reads through imports and references.`;
+  const renderLastRead = (row: AccessRow) => {
+    if (row.type === "group") return null;
+    if (!row.actions.includes("read") && !row.inherited?.includes("read")) return null;
+    if (readActivity.error) return null;
+    if (!readActivity.data) return <Skeleton width={80} />;
+    const status = readStatusOf(readActivity.data, row.entityId);
+    if (status.kind === "read") return readDay(status.lastReadAt);
+    if (status.kind === "unread")
+      return (
+        <Badge tone="warn" reason={`No reads since ${format(new Date(status.since), "PP")}`}>
+          No reads
+        </Badge>
+      );
+    return (
+      <Badge tone="outline" reason={status.reason}>
+        No reads yet
+      </Badge>
+    );
+  };
+  const { data: accessList, isPending } = adapter.useSecretAccessList({
     projectId: secret.project,
     environment: secret.environment,
     secretPath: secret.path,
@@ -315,6 +414,16 @@ export function AccessInsightsSheet({
         </span>
       )
     },
+    ...(canReadInsights
+      ? [
+          {
+            id: "lastRead",
+            header: "Last read",
+            width: 136,
+            render: renderLastRead
+          } satisfies DataTableColumn<AccessRow>
+        ]
+      : []),
     ...permissionColumns.map((column): DataTableColumn<AccessRow> => ({
       id: column.action,
       header: column.label,
@@ -420,6 +529,7 @@ export function AccessInsightsSheet({
                 ghost={false}
               />
             </FrameScope>
+            {canReadInsights && <SmallText muted>{readActivityNote}</SmallText>}
           </Stack>
         </SheetBody>
       </SheetContent>

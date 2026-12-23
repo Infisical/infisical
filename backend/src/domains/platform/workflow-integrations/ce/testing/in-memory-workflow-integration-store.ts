@@ -76,6 +76,18 @@ export class InMemoryWorkflowIntegrationStore implements TWorkflowIntegrationSto
     ).map(toModel);
   }
 
+  private readonly rootOrgOf = new Map<string, string>();
+
+  // An org never placed is its own root.
+  placeOrg(orgId: string, rootOrgId: string): void {
+    this.rootOrgOf.set(orgId, rootOrgId);
+  }
+
+  async countInOrgTreeOf(orgId: string) {
+    const rootOf = (id: string) => this.rootOrgOf.get(id) ?? id;
+    return [...this.rows.values()].filter((row) => rootOf(row.record.orgId) === rootOf(orgId)).length;
+  }
+
   async listByIds(ids: string[]) {
     return this.oldestFirst((row) => ids.includes(row.record.id)).map(toModel);
   }
@@ -85,6 +97,15 @@ export class InMemoryWorkflowIntegrationStore implements TWorkflowIntegrationSto
       (row) =>
         row.record.provider === WorkflowIntegrationProvider.MicrosoftTeams &&
         row.record.microsoftTeams.tenantId === tenantId
+    ).map(toModel);
+  }
+
+  async listSlackWithSlashCommandsByTeamId(teamId: string) {
+    return this.oldestFirst(
+      (candidate) =>
+        candidate.record.provider === WorkflowIntegrationProvider.Slack &&
+        candidate.record.slack.teamId === teamId &&
+        candidate.record.slack.slashCommandsEnabled
     ).map(toModel);
   }
 

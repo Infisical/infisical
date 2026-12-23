@@ -1,9 +1,9 @@
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import { UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { logger } from "@app/lib/logger";
 import { EnrollmentType } from "@app/services/certificate-profile/certificate-profile-types";
-import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { PKI_TEXT_COLUMN_MAX_LENGTH } from "./certificate-constants";
@@ -27,7 +27,8 @@ export enum CertificateChangeVia {
   CodeSigningCleanup = "code-signing-cleanup",
   Est = "est",
   Scep = "scep",
-  MicrosoftAutoenrollment = "microsoft-autoenrollment"
+  MicrosoftAutoenrollment = "microsoft-autoenrollment",
+  Mcp = "mcp"
 }
 
 // actorId is null for the platform.
@@ -42,11 +43,11 @@ export type TStoredCertificateChange = TCertificateChangeAttribution & { actorNa
 
 type TActorNameDeps = {
   userDAL: Pick<TUserDALFactory, "findById">;
-  identityDAL: Pick<TIdentityDALFactory, "findById">;
+  machineIdentityService: Pick<TIdentityService, "findById">;
 };
 
 // The client is read from the User-Agent header, which the client sets, so this names the tool that sent the
-// request rather than proving it. MCP and Slack never change a certificate, so they fall back to API.
+// request rather than proving it. Slack never changes a certificate, so it falls back to API.
 const VIA_BY_USER_AGENT_TYPE: Partial<Record<UserAgentType, CertificateChangeVia>> = {
   [UserAgentType.WEB]: CertificateChangeVia.Ui,
   [UserAgentType.CLI]: CertificateChangeVia.Cli,
@@ -54,6 +55,7 @@ const VIA_BY_USER_AGENT_TYPE: Partial<Record<UserAgentType, CertificateChangeVia
   [UserAgentType.TERRAFORM]: CertificateChangeVia.Terraform,
   [UserAgentType.PYTHON_SDK]: CertificateChangeVia.Sdk,
   [UserAgentType.NODE_SDK]: CertificateChangeVia.Sdk,
+  [UserAgentType.REMOTE_MCP]: CertificateChangeVia.Mcp,
   [UserAgentType.OTHER]: CertificateChangeVia.Api
 };
 
@@ -108,7 +110,7 @@ export const attributeChangeToApprovalRequester = (approvalRequest: {
 };
 
 export const resolveCertificateActorName = async (
-  { userDAL, identityDAL }: TActorNameDeps,
+  { userDAL, machineIdentityService }: TActorNameDeps,
   actorType?: string | null,
   actorId?: string | null
 ) => {
@@ -121,7 +123,7 @@ export const resolveCertificateActorName = async (
   }
 
   if (actorType === ActorType.IDENTITY) {
-    const identity = await identityDAL.findById(actorId);
+    const identity = await machineIdentityService.findById(actorId);
     return identity?.name ?? null;
   }
 

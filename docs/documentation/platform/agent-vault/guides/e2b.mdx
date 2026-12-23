@@ -46,7 +46,7 @@ One proxy serves every sandbox, so you set it up once.
   - **No token in the sandbox:** E2B holds the session token on its servers, so the agent can't read it
   - **Short sessions:** Your code creates a session for each run and revokes it when the run ends, so a leaked token only works until then
   - **A local HTTP port:** The proxy's HTTP port stays local to the proxy's machine, and only the SOCKS5 port is public
-  - **Private destinations blocked:** Through the SOCKS5 port, the proxy refuses requests to private and internal addresses, such as cloud metadata endpoints, unless a service in the session's access bundle names the host
+  - **Private destinations blocked:** Through the SOCKS5 port, the proxy refuses requests to private and internal addresses, such as cloud metadata endpoints, unless one of the session's services names the host
 
   You can also use a firewall to limit the SOCKS5 port to the Google Cloud address ranges of the regions your sandboxes run in, as [E2B describes](https://e2b.dev/docs/faq/egress-ip-ranges). E2B publishes no ranges for its AWS region, and other Google Cloud customers share the Google Cloud ranges, so the firewall adds to these protections rather than replacing them.
 </Accordion>
@@ -54,7 +54,7 @@ One proxy serves every sandbox, so you set it up once.
 ## Prerequisites
 
 - The **Admin** role in an [Agent Vault project](/documentation/platform/agent-vault/access-control#product-membership)
-- An [access bundle](/documentation/platform/agent-vault/access-bundles) with a service for each key the agent uses, including its model provider's key, such as **Anthropic** for Claude Code (see the [quickstart](/documentation/platform/agent-vault/quickstart))
+- A [service](/documentation/platform/agent-vault/services#add-a-service) for each key the agent uses, including its model provider's key, such as **Anthropic** for Claude Code
 - An [E2B](https://e2b.dev) account with [bring your own proxy](https://e2b.dev/docs/network/byop) turned on (E2B lists it as a private beta, so you may need to ask E2B to turn it on)
 - An [E2B API key](https://e2b.dev/docs/api-key) in the `E2B_API_KEY` environment variable on the machine that runs your code
 - The E2B SDK version 2.57.0 or later for your language: [Python](https://pypi.org/project/e2b/) (with [`requests`](https://pypi.org/project/requests/)) or [TypeScript](https://www.npmjs.com/package/e2b)
@@ -76,13 +76,13 @@ These commands start the proxy with its SOCKS5 port on port `1080`. With `--sock
   <Tab title="systemd">
     Save the proxy token in `/etc/infisical/agent-vault-proxy.env`:
 
-    ```bash
+    ```bash inline
     INFISICAL_AGENT_VAULT_PROXY_TOKEN=<proxy-token>
     ```
 
     Run `sudo chmod 600 /etc/infisical/agent-vault-proxy.env` so that only root can read the file. Then save this unit as `/etc/systemd/system/agent-vault-proxy.service`:
 
-    ```ini
+    ```ini inline
     [Unit]
     Description=Infisical Agent Vault proxy
     After=network-online.target
@@ -100,7 +100,7 @@ These commands start the proxy with its SOCKS5 port on port `1080`. With `--sock
     `--listen-host 127.0.0.1` keeps the HTTP port local to the machine. Run `sudo systemctl enable --now agent-vault-proxy` to start the proxy now and every time the machine boots.
   </Tab>
   <Tab title="Docker">
-    ```bash
+    ```bash inline
     docker run -d --name agent-vault-proxy --restart unless-stopped \
       -p 1080:1080 \
       -v agent-vault-proxy:/etc/infisical/agent-vault \
@@ -209,7 +209,7 @@ The proxy token stays on the proxy's machine, so your code doesn't need it.
 This function runs one shell command in a new sandbox and returns the command's output. Replace the values at the top:
 
 - `<project-id>`: the ID of your Agent Vault project ([find the project ID](/documentation/platform/agent-vault/projects#find-the-project-id))
-- `<access-bundle-name>`: your access bundle's name
+- `<service-name>`: the name of a service the agent uses (add an entry to the list for each service, such as `["anthropic", "github"]`)
 - `<proxy-id>`: the proxy's ID from [Step 2](#step-2-run-the-proxy-on-a-public-machine)
 - `<proxy-dns-name>`: the proxy machine's DNS name
 - `https://app.infisical.com`: if you use EU Cloud or self-host Infisical, the URL of your instance
@@ -229,7 +229,7 @@ from infisical_sdk import InfisicalSDKClient
 
 INFISICAL_URL = "https://app.infisical.com"
 PROJECT_ID = "<project-id>"
-ACCESS_BUNDLE = "<access-bundle-name>"
+SERVICES = ["<service-name>"]
 PROXY_ID = "<proxy-id>"
 PROXY_ADDRESS = "<proxy-dns-name>:1080"
 TEMPLATE = "base"
@@ -269,7 +269,7 @@ def run_in_sandbox(command: str) -> str:
     # One session per run. The ttl outlasts the sandbox's timeout, so the agent
     # can't lose access mid-run.
     session = infisical.agent_vault.sessions.create(
-        project_id=PROJECT_ID, access_bundle=ACCESS_BUNDLE, ttl="20m"
+        project_id=PROJECT_ID, services=SERVICES, ttl="20m"
     )
 
     sandbox = None
@@ -353,7 +353,7 @@ import { Sandbox } from "e2b";
 
 const INFISICAL_URL = "https://app.infisical.com";
 const PROJECT_ID = "<project-id>";
-const ACCESS_BUNDLE = "<access-bundle-name>";
+const SERVICES = ["<service-name>"];
 const PROXY_ID = "<proxy-id>";
 const PROXY_ADDRESS = "<proxy-dns-name>:1080";
 const TEMPLATE = "base";
@@ -395,7 +395,7 @@ export async function runInSandbox(command: string): Promise<string> {
   // can't lose access mid-run.
   const session = await infisical.agentVault().sessions.create({
     projectId: PROJECT_ID,
-    accessBundle: ACCESS_BUNDLE,
+    services: SERVICES,
     ttl: "20m",
   });
 
@@ -487,11 +487,11 @@ The function also prepares the sandbox for an agent, as `agent-vault run` does o
 
 To keep the same CA when you rotate the proxy's token, [use your own CA](/documentation/platform/agent-vault/certificate-trust#use-your-own-certificate-authority). Infisical doesn't have your own CA, so read its certificate from a file instead of [getting it from Infisical](/api-reference/endpoints/agent-vault-proxies/get-ca).
 
-For more about creating sessions from code, see [Create a session](/documentation/platform/agent-vault/create-a-session).
+To let an admin change the agent's services without editing your code, create the session with the name of an [access bundle](/documentation/platform/agent-vault/access-bundles) instead of a list of services. For more about creating sessions from code, see [Create a session](/documentation/platform/agent-vault/create-a-session).
 
 ## Step 5: Verify it works
 
-Call the function with a request to an API in the access bundle. This example calls the Anthropic API, which returns a list of models only if the request has an API key. If your access bundle doesn't have an **Anthropic** service, replace the URL with the URL of an API that the access bundle has a service for:
+Call the function with a request to one of the session's services. This example calls the Anthropic API, which returns a list of models only if the request has an API key. If the session doesn't have an **Anthropic** service, replace the URL with the URL of an API that one of the session's services covers:
 
 <CodeGroup>
 
@@ -537,7 +537,7 @@ To run an agent such as Claude Code, start the sandbox from an E2B template that
         # Claude Code won't start without a key; the proxy replaces this one.
         "ANTHROPIC_API_KEY": "agent-vault",
         # Skips Claude Code's update checks and telemetry. If the proxy only allows
-        # access bundle hosts, it blocks them.
+        # service hosts, it blocks them.
         "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
         "DISABLE_AUTOUPDATER": "1",
     }
@@ -548,7 +548,7 @@ To run an agent such as Claude Code, start the sandbox from an E2B template that
       // Claude Code won't start without a key; the proxy replaces this one.
       ANTHROPIC_API_KEY: "agent-vault",
       // Skips Claude Code's update checks and telemetry. If the proxy only allows
-      // access bundle hosts, it blocks them.
+      // service hosts, it blocks them.
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
       DISABLE_AUTOUPDATER: "1",
     };
@@ -574,7 +574,7 @@ Every other connection goes through the proxy:
 - **Hosts through the proxy:** under the default [traffic policy](/documentation/platform/agent-vault/proxies#traffic-policy), **Any host**, the proxy forwards the sandbox's requests to any host on the internet
 - **Ports:** E2B only sends connections on ports `80` and `443` to the proxy, so the sandbox can't reach a service on any other port
 
-To allow only the hosts that services in the session's access bundle cover, set the traffic policy to **Service hosts only**. Add any other hosts the agent needs, such as `registry.npmjs.org`, to the proxy's [exceptions](/documentation/platform/agent-vault/proxies#exceptions).
+To allow only the hosts that the session's services cover, set the traffic policy to **Service hosts only**. Add any other hosts the agent needs, such as `registry.npmjs.org`, to the proxy's [exceptions](/documentation/platform/agent-vault/proxies#exceptions).
 
 ### Compromised sandboxes or leaked tokens
 
@@ -588,7 +588,7 @@ The proxy token is only on the proxy's machine. If you think someone took contro
   <Accordion title="The proxy's systemd service fails to start">
     If `sudo systemctl status agent-vault-proxy` shows `status=203/EXEC`, systemd couldn't find the Infisical CLI. Run `which infisical` to find your CLI's path. In `/etc/systemd/system/agent-vault-proxy.service`, replace `infisical` at the start of the `ExecStart=` line with that path, then reload and restart the proxy:
 
-    ```bash
+    ```bash inline
     sudo systemctl daemon-reload
     sudo systemctl restart agent-vault-proxy
     ```
@@ -619,7 +619,7 @@ The proxy token is only on the proxy's machine. If you think someone took contro
     The session expired or was revoked while the sandbox was running. Set the session's `ttl` a few minutes longer than the sandbox's timeout, so the session lasts as long as the sandbox can run.
   </Accordion>
   <Accordion title="Requests to a host fail with a 403 from the start">
-    If the proxy's traffic policy is **Service hosts only**, the proxy blocks hosts that no service in the access bundle covers. Add a service for the host, or add the host to the proxy's [exceptions](/documentation/platform/agent-vault/proxies#exceptions).
+    If the proxy's traffic policy is **Service hosts only**, the proxy blocks hosts that no service in the session covers. Add a service for the host, or add the host to the proxy's [exceptions](/documentation/platform/agent-vault/proxies#exceptions).
 
     If the 403 says `the destination is a private or internal address`, the host resolves to an internal address, such as a private network or the proxy's own machine. The SOCKS5 port refuses those for every host that no service covers, including exceptions. Add a service for the host, or start the proxy with `--socks5-allow-private-destinations`.
   </Accordion>
@@ -639,11 +639,11 @@ The proxy token is only on the proxy's machine. If you think someone took contro
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="SOCKS5" icon="server" href="/documentation/platform/agent-vault/socks5">
     Learn more about the proxy's SOCKS5 port and its settings.
   </Card>
   <Card title="Session logs" icon="list" href="/documentation/platform/agent-vault/session-logs">
     Record every request an agent makes during a session.
   </Card>
-</CardGroup>
+</Columns>

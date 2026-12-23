@@ -18,7 +18,7 @@ It's one of the two flows an [OAuth application](/documentation/platform/oauth-a
 
 ## When to use token exchange
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="AI assistants and agents" icon="bot">
     An MCP server or agent platform reading secrets on behalf of the engineer who asked.
   </Card>
@@ -31,7 +31,7 @@ It's one of the two flows an [OAuth application](/documentation/platform/oauth-a
   <Card title="CI middleware" icon="settings-2">
     Automation that runs a step on a named person's behalf rather than as a shared account.
   </Card>
-</CardGroup>
+</Columns>
 
 ## How it works
 
@@ -116,7 +116,7 @@ Some providers can address one token to several audiences at once, which would l
 
 Token exchange follows [RFC 8693](https://datatracker.ietf.org/doc/html/rfc8693) on the existing token endpoint, so any RFC 8693-aware client library works. Client credentials may be sent as HTTP Basic auth or in the request body.
 
-```bash
+```bash inline
 curl -X POST https://app.infisical.com/api/v1/oauth/token \
   -u "<client_id>:<client_secret>" \
   --data-urlencode "grant_type=urn:ietf:params:oauth:grant-type:token-exchange" \
@@ -132,7 +132,7 @@ curl -X POST https://app.infisical.com/api/v1/oauth/token \
 
 The response is an access token for the user the subject token identified:
 
-```json
+```json inline
 {
   "access_token": "...",
   "issued_token_type": "urn:ietf:params:oauth:token-type:access_token",
@@ -147,7 +147,7 @@ The response is an access token for the user the subject token identified:
 
 Failures follow [RFC 8693 section 2.2.2](https://datatracker.ietf.org/doc/html/rfc8693#section-2.2.2), which builds on [RFC 6749 section 5.2](https://datatracker.ietf.org/doc/html/rfc6749#section-5.2), so an RFC-aware client library can classify them without reading the prose:
 
-```json
+```json inline
 {
   "error": "invalid_request",
   "error_description": "The subject token has expired."
@@ -180,7 +180,7 @@ Retry on `server_error`. `invalid_client` and `unauthorized_client` need an oper
 
 Use the access token as a standard Bearer token:
 
-```bash
+```bash inline
 curl https://app.infisical.com/api/v4/secrets \
   -H "Authorization: Bearer <access_token>" \
   --get \

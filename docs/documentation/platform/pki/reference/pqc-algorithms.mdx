@@ -4,6 +4,8 @@ sidebarTitle: "Post-quantum algorithms"
 description: "Learn about the post-quantum and composite ML-DSA algorithms available for certificate authorities and certificates."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 ## What is post-quantum cryptography?
 
 Post-Quantum Cryptography (PQC) refers to cryptographic algorithms designed to be secure against attacks by quantum computers. Traditional algorithms like RSA and ECDSA rely on mathematical problems (integer factorization, discrete logarithm) that quantum computers could efficiently solve using Shor's algorithm.
@@ -79,7 +81,7 @@ You can create a Certificate Authority with a PQC key algorithm through the Infi
     - `ML-DSA-87`
     - One of the [composite combinations](#composite-ml-dsa), such as `MLDSA87-ECDSA-P384-SHA512`
 
-    ```bash
+    ```bash inline
     curl --request POST \
       --url https://your-infisical-instance.com/api/v1/cert-manager/ca/internal \
       --header 'Authorization: Bearer <access-token>' \

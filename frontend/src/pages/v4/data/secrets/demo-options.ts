@@ -4,7 +4,7 @@ import { SecretSync } from "@app/hooks/api/secretSyncs/enums";
 
 import type { V4QueryResult } from "../contract";
 import type { ConnectionWithApp, SecretsOptionsAdapter } from "./contract-options";
-import { demoConnectionId } from "./demo-ids";
+import { DEMO_ORG_OPENAI_CONNECTION, demoConnectionId } from "./demo-ids";
 import { DEMO_SYNC_CONNECTIONS } from "./demo-syncs";
 
 const ROTATION_CONNECTION_NAMES: [AppConnection, string[]][] = [
@@ -36,13 +36,23 @@ const ROTATION_CONNECTION_NAMES: [AppConnection, string[]][] = [
   [AppConnection.Snowflake, ["warehouse-snowflake"]],
   [AppConnection.Cloudflare, ["edge-cloudflare"]],
   [AppConnection.Stripe, ["payments-stripe"]],
-  [AppConnection.GCP, ["payments-gcp"]]
+  [AppConnection.GCP, ["payments-gcp"]],
+  [AppConnection.GitLab, ["platform-gitlab"]]
 ];
 
 export const DEMO_ROTATION_CONNECTIONS: ConnectionWithApp[] = ROTATION_CONNECTION_NAMES.flatMap(
   ([app, names]) =>
     names.map((name) => ({ id: demoConnectionId(name), name, app, projectId: "payments-api" }))
 );
+
+const DEMO_ORG_CONNECTIONS: ConnectionWithApp[] = [
+  {
+    id: demoConnectionId(DEMO_ORG_OPENAI_CONNECTION),
+    name: DEMO_ORG_OPENAI_CONNECTION,
+    app: AppConnection.OpenAI,
+    projectId: null
+  }
+];
 
 export const ready = <T>(data: T, enabled = true): V4QueryResult<T> => ({
   data: enabled ? data : undefined,
@@ -55,6 +65,27 @@ export const listOf =
   (_connectionId: string, options?: { enabled?: boolean }) =>
     ready(items, options?.enabled ?? true);
 
+const DEMO_GITLAB_SERVICE_ACCOUNTS: Record<
+  string,
+  { id: string; name: string; username: string }[]
+> = {
+  "80000001": [
+    {
+      id: "81000001",
+      name: "Deploy bot (demo)",
+      username: "service_account_group_80000001_deploy"
+    },
+    {
+      id: "81000002",
+      name: "Release bot (demo)",
+      username: "service_account_group_80000001_release"
+    }
+  ],
+  "80000002": [
+    { id: "81000003", name: "Infra bot (demo)", username: "service_account_group_80000002_infra" }
+  ]
+};
+
 const DEMO_GITHUB_ORGS = [
   { login: "acme-demo", id: 1 },
   { login: "acme-labs-demo", id: 2 }
@@ -64,9 +95,11 @@ const DEMO_VERCEL_ENVS = [{ id: "env_demo_qa", slug: "qa", type: "custom" }];
 
 export const secretsOptionsDemo: SecretsOptionsAdapter = {
   useAvailableConnections: (apps) => ({
-    connections: [...DEMO_ROTATION_CONNECTIONS, ...DEMO_SYNC_CONNECTIONS].filter((connection) =>
-      apps.includes(connection.app)
-    ),
+    connections: [
+      ...DEMO_ROTATION_CONNECTIONS,
+      ...DEMO_SYNC_CONNECTIONS,
+      ...DEMO_ORG_CONNECTIONS
+    ].filter((connection) => apps.includes(connection.app)),
     isPending: false
   }),
   useAwsKmsKeys: ({ destination }, options) =>
@@ -182,6 +215,8 @@ export const secretsOptionsDemo: SecretsOptionsAdapter = {
       state: "ACTIVE"
     }))
   ),
+  useGitLabGroupServiceAccounts: ({ groupId }, options) =>
+    ready(DEMO_GITLAB_SERVICE_ACCOUNTS[groupId] ?? [], options?.enabled ?? true),
   useDbtProjects: listOf(
     [
       [70001, "demo-analytics"],

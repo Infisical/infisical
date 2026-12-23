@@ -9,10 +9,12 @@ import {
   isPqcAlgorithm
 } from "@app/lib/crypto/pqc";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
-import { matchesNormalizedPattern, matchesSanRuleValue } from "@app/services/certificate-policy/certificate-policy-fns";
+import { resourceLimitsForPlan } from "@app/lib/resource-limits";
+import { matchesSanRuleValue } from "@app/services/certificate-policy/certificate-policy-fns";
 import { TSubjectRule } from "@app/services/certificate-policy/certificate-policy-types";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 
+import { TCertificateDALFactory } from "../certificate/certificate-dal";
 import { CertExtendedKeyUsage, CertKeyUsage } from "../certificate/certificate-types";
 import {
   CertExtendedKeyUsageType,
@@ -22,7 +24,11 @@ import {
   mapLegacyExtendedKeyUsageToStandard,
   mapLegacyKeyUsageToStandard
 } from "./certificate-constants";
-import { assertCertificateQuota, TCertificateQuotaDeps } from "./certificate-quota-fns";
+import {
+  assertCertificateQuota,
+  assertCertificatesPerApplicationLimit,
+  TCertificateQuotaDeps
+} from "./certificate-quota-fns";
 
 export const validatePqcLicense = async ({
   keyAlgorithm,
@@ -168,7 +174,10 @@ export const validateCertificateRequestLicense = async ({
   projectDAL,
   licenseService,
   quotaDeps,
-  isRenewal = false
+  isRenewal = false,
+  applicationId,
+  profileId,
+  certificateDAL
 }: {
   request: {
     keyAlgorithm?: string;
@@ -188,6 +197,9 @@ export const validateCertificateRequestLicense = async ({
   // Nothing sets this today: renewal does not route through here. Kept because a refused renewal lets
   // a live certificate expire, so the exemption should already exist if that ever changes.
   isRenewal?: boolean;
+  applicationId?: string | null;
+  profileId?: string | null;
+  certificateDAL?: Pick<TCertificateDALFactory, "countByApplication" | "countByProfileWithoutApplication">;
 }) => {
   const pqcAlgorithm = [request.keyAlgorithm, request.signatureAlgorithm].find(
     (algorithm): algorithm is string => !!algorithm && isPqcAlgorithm(algorithm)
@@ -215,6 +227,16 @@ export const validateCertificateRequestLicense = async ({
   if (plan.exceeds(PlanLimit.SansPerCertificate, distinctSanCount, 0)) {
     throw new BadRequestError({
       message: `This certificate requests ${distinctSanCount} subject alternative names, above the ${plan.limit(PlanLimit.SansPerCertificate)} allowed on your plan. Upgrade plan to issue certificates with more SANs.`
+    });
+  }
+
+  if (certificateDAL) {
+    await assertCertificatesPerApplicationLimit({
+      resourceLimits: resourceLimitsForPlan(plan),
+      certificateDAL,
+      projectId,
+      applicationId,
+      profileId
     });
   }
 
@@ -334,13 +356,7 @@ export const buildSubjectAlternativeNamesFromTemplate = (
     const matchesAny = (ruleValues?: string[]) =>
       Boolean(
         ruleValues?.some((ruleValue) =>
-          matchesSanRuleValue({
-            sanType: san.type,
-            sanValue: san.value,
-            ruleValue,
-            commonName: request.commonName,
-            matchesPattern: (value, pattern) => matchesNormalizedPattern(value.toLowerCase(), pattern.toLowerCase())
-          })
+          matchesSanRuleValue({ sanType: san.type, sanValue: san.value, ruleValue, commonName: request.commonName })
         )
       );
 

@@ -5,7 +5,6 @@ import { apiRequest } from "@app/config/request";
 
 import { approvalRequestQuery } from "../approvalRequests/queries";
 import { certificateProfileKeys } from "../certificateProfiles/queries";
-import { pkiSubscriberKeys } from "../pkiSubscriber/queries";
 import { pkiSyncKeys } from "../pkiSyncs/queries";
 import { projectKeys } from "../projects";
 import { certKeys } from "./queries";
@@ -38,9 +37,6 @@ export const invalidateCertificate = (queryClient: QueryClient, certificateId: s
   });
   queryClient.invalidateQueries({
     queryKey: certificateProfileKeys.lists()
-  });
-  queryClient.invalidateQueries({
-    queryKey: pkiSubscriberKeys.allPkiSubscriberCertificates()
   });
   queryClient.invalidateQueries({
     queryKey: projectKeys.allProjectCertificates()
@@ -192,9 +188,6 @@ export const useRenewCertificate = () => {
         queryKey: certificateProfileKeys.lists()
       });
       queryClient.invalidateQueries({
-        queryKey: pkiSubscriberKeys.allPkiSubscriberCertificates()
-      });
-      queryClient.invalidateQueries({
         queryKey: projectKeys.allProjectCertificates()
       });
       if (data.projectId) {
@@ -309,9 +302,6 @@ export const useUnifiedCertificateIssuance = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({
         queryKey: certificateProfileKeys.lists()
-      });
-      queryClient.invalidateQueries({
-        queryKey: pkiSubscriberKeys.allPkiSubscriberCertificates()
       });
       queryClient.invalidateQueries({
         queryKey: projectKeys.allProjectCertificates()

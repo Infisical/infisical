@@ -11,6 +11,7 @@ export type TGatewayPoolStoreFixture = {
   gatewayPoolStore: TGatewayPoolStore;
   gatewayStore: TGatewayStore;
   newOrg: () => Promise<string>;
+  newSubOrg: (rootOrgId: string) => Promise<string>;
 };
 
 export const inMemoryGatewayPoolStoreFixture = async (): Promise<TGatewayPoolStoreFixture> => {
@@ -18,7 +19,12 @@ export const inMemoryGatewayPoolStoreFixture = async (): Promise<TGatewayPoolSto
   return {
     gatewayStore,
     gatewayPoolStore: new InMemoryGatewayPoolStore(gatewayStore),
-    newOrg: async () => randomUUID()
+    newOrg: async () => randomUUID(),
+    newSubOrg: async (rootOrgId) => {
+      const id = randomUUID();
+      gatewayStore.seedOrganization(id, `org-${id.slice(0, 8)}`, rootOrgId);
+      return id;
+    }
   };
 };
 
@@ -47,6 +53,23 @@ export const describeGatewayPoolStoreContract = (name: string, setup: () => Prom
       await fixture.gatewayPoolStore.addMember({ poolId: pool.id, gatewayId: gateway.id });
       return gateway;
     };
+
+    describe("GatewayPoolStore.countInOrgTree", () => {
+      test("should count the pools of the root org and its sub-orgs, not another org's", async () => {
+        // Setup
+        const fixture = await setup();
+        const rootOrgId = await fixture.newOrg();
+        await newPool(fixture, rootOrgId);
+        await newPool(fixture, await fixture.newSubOrg(rootOrgId));
+        await newPool(fixture, await fixture.newOrg());
+
+        // Action
+        const count = await fixture.gatewayPoolStore.countInOrgTree(rootOrgId);
+
+        // Assert
+        expect(count).toBe(2);
+      });
+    });
 
     describe("GatewayPoolStore.insert", () => {
       test("should insert a pool and find it by id and in its org only", async () => {
@@ -180,6 +203,36 @@ export const describeGatewayPoolStoreContract = (name: string, setup: () => Prom
         // Assert
         expect(members.map((member) => member.id)).toEqual([healthy.id]);
         expect(members[0]).toEqual((await fixture.gatewayStore.findById(healthy.id))?.toJSON());
+      });
+    });
+
+    describe("GatewayPoolStore.listPoolIdsForGateway", () => {
+      test("should list every pool the gateway is a member of", async () => {
+        // Setup
+        const fixture = await setup();
+        const orgId = await fixture.newOrg();
+        const first = await newPool(fixture, orgId);
+        const second = await newPool(fixture, orgId);
+        await newPool(fixture, orgId);
+        const gateway = await newMember(fixture, first, null);
+        await fixture.gatewayPoolStore.addMember({ poolId: second.id, gatewayId: gateway.id });
+
+        // Action
+        const poolIds = await fixture.gatewayPoolStore.listPoolIdsForGateway(gateway.id);
+
+        // Assert
+        expect(poolIds.sort()).toEqual([first.id, second.id].sort());
+      });
+
+      test("should return nothing for a gateway in no pool or an id that is not a uuid", async () => {
+        // Setup
+        const fixture = await setup();
+        const gateway = Gateway.create({ orgId: await fixture.newOrg(), name: `gw-${suffix()}` });
+        await fixture.gatewayStore.insert(gateway);
+
+        // Action and assert
+        expect(await fixture.gatewayPoolStore.listPoolIdsForGateway(gateway.id)).toEqual([]);
+        expect(await fixture.gatewayPoolStore.listPoolIdsForGateway("not-a-uuid")).toEqual([]);
       });
     });
 

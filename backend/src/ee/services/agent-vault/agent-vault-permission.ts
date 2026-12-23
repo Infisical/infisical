@@ -1,9 +1,9 @@
 import type { TAgentVaultReach } from "@app/domains/agent-vault/agent-vault/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import type { TActorContextService } from "@app/domains/platform/organizations/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { delegatedOauthOf, TUserPrincipal } from "@app/lib/auth/principal";
-import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import type { TAgentVaultServiceDALFactory } from "../agent-vault-access-bundle/agent-vault-service-dal";
@@ -78,18 +78,29 @@ export const agentVaultUserPrincipal = (
 
 // For checking another actor's access (session owner, user an identity acts for, member a delegation covers).
 // Carries the requester's delegated OAuth scopes but never its assumed privilege, and no auth method (the session
-// row stores none).
+// row stores none). A caller that already read the machine identity passes it as `identity` (null when there is none)
+// to save the read here.
 export const agentVaultActorContext = async (
   {
     actorContextService,
     userDAL,
-    identityDAL
+    machineIdentityService
   }: {
     actorContextService: Pick<TActorContextService, "forPrincipal">;
     userDAL: Pick<TUserDALFactory, "findById">;
-    identityDAL: Pick<TIdentityDALFactory, "findById">;
+    machineIdentityService: Pick<TIdentityService, "findById">;
   },
-  { actor, orgId, requester }: { actor: TAgentVaultGrantActor; orgId: string; requester?: TActorContext }
+  {
+    actor,
+    orgId,
+    requester,
+    identity: loadedIdentity
+  }: {
+    actor: TAgentVaultGrantActor;
+    orgId: string;
+    requester?: TActorContext;
+    identity?: { name: string } | null;
+  }
 ): Promise<TActorContext> => {
   const oauth = delegatedOauthOf(requester?.principal);
   if (actor.type === ActorType.USER) {
@@ -99,7 +110,7 @@ export const agentVaultActorContext = async (
       orgId
     });
   }
-  const identity = await identityDAL.findById(actor.id);
+  const identity = loadedIdentity === undefined ? await machineIdentityService.findById(actor.id) : loadedIdentity;
   return actorContextService.forPrincipal({
     principal: { type: ActorType.IDENTITY, id: actor.id, name: identity?.name ?? "", isInstanceAdmin: false, oauth },
     orgId

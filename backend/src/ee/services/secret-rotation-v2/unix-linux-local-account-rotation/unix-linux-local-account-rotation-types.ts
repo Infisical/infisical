@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TSshConnection } from "@app/services/app-connection/ssh";
+import { TSshConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   CreateUnixLinuxLocalAccountRotationSchema,

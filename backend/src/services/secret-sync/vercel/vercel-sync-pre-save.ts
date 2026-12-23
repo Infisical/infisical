@@ -1,10 +1,8 @@
 import { isAxiosError } from "axios";
 
+import { AppConnectionProvider, TVercelConnection } from "@app/domains/platform/app-connections/ce/module";
 import { request } from "@app/lib/config/request";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { decryptAppConnectionCredentials } from "@app/services/app-connection/app-connection-fns";
-import { TVercelConnection } from "@app/services/app-connection/vercel/vercel-connection-types";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 
 import { TPreSaveTransformDestinationConfigFn } from "../secret-sync-types";
@@ -12,7 +10,7 @@ import { VercelSyncScope } from "./vercel-sync-enums";
 
 export const vercelPreSaveTransformDestinationConfig: TPreSaveTransformDestinationConfigFn = async (
   { destinationConfig, existingDestinationConfig, connectionId, existingConnectionId },
-  { appConnectionDAL, kmsDataKeyService }
+  { connectionAccessService }
 ) => {
   const config = destinationConfig ?? existingDestinationConfig;
   if (config?.scope !== VercelSyncScope.Team) return destinationConfig;
@@ -28,18 +26,16 @@ export const vercelPreSaveTransformDestinationConfig: TPreSaveTransformDestinati
     return destinationConfig;
   }
 
-  const connection = await appConnectionDAL.findById(connectionId);
-  if (!connection || connection.app !== AppConnection.Vercel) {
+  const summary = await connectionAccessService.findById(connectionId);
+  const connection =
+    summary?.app === AppConnectionProvider.Vercel
+      ? await connectionAccessService.reveal<TVercelConnection>(connectionId)
+      : null;
+  if (!connection) {
     throw new NotFoundError({ message: `Could not find Vercel connection with ID '${connectionId}'.` });
   }
 
-  const credentials = await decryptAppConnectionCredentials({
-    orgId: connection.orgId,
-    projectId: connection.projectId,
-    encryptedCredentials: connection.encryptedCredentials,
-    kmsDataKeyService
-  });
-  const { apiToken } = credentials as TVercelConnection["credentials"];
+  const { apiToken } = connection.credentials;
 
   try {
     await request.get(`${IntegrationUrls.VERCEL_API_URL}/v1/env`, {

@@ -2,21 +2,31 @@ import { KeyObject, webcrypto } from "node:crypto";
 
 import { CertificationRequest, CertificationRequestInfo } from "@peculiar/asn1-csr";
 import { AsnConvert } from "@peculiar/asn1-schema";
-import { AlgorithmIdentifier, SubjectPublicKeyInfo } from "@peculiar/asn1-x509";
+import { AlgorithmIdentifier, id_ce_subjectAltName, SubjectPublicKeyInfo } from "@peculiar/asn1-x509";
 import * as x509 from "@peculiar/x509";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
 import { COMPOSITE_COMBINATIONS, getPqcCrypto, initializePqcSupport } from "@app/lib/crypto/pqc";
 import { verifyPqcOpenSSLAvailability } from "@app/lib/crypto/pqc/pqc-openssl";
+import { BadRequestError } from "@app/lib/errors";
 import { CertKeyAlgorithm, CertSignatureAlgorithm } from "@app/services/certificate/certificate-types";
 
-import { CertSubjectAlternativeNameType } from "./certificate-constants";
+import {
+  CertExtendedKeyUsageType,
+  CertSubjectAlternativeNameType,
+  CertSubjectAttributeType,
+  CUSTOM_EXTENSION_PRESET_OIDS,
+  TAltNameType
+} from "./certificate-constants";
 import {
   assertCsrKeyIssuable,
   assertCsrMatchesCertificate,
   extractAlgorithmsFromCSR,
   extractCertificateRequestFromCSR,
+  extractCsrEncodedNames,
   extractSubjectAltNames,
+  generateLeafKeypairAndCsr,
   isRequestKeyOfCertificate
 } from "./certificate-csr-utils";
 
@@ -181,6 +191,39 @@ describe("extractCertificateRequestFromCSR custom extensions", () => {
 
     expect(extractCertificateRequestFromCSR(csr).customExtensions?.map((entry) => entry.oid)).toEqual([CUSTOM_OID]);
   });
+
+  it("reads the KDC authentication EKU and application policies from a domain controller CSR", async () => {
+    const applicationPoliciesOid = CUSTOM_EXTENSION_PRESET_OIDS.MS_APPLICATION_POLICIES;
+    const csr = await buildCsr([
+      new x509.ExtendedKeyUsageExtension(["1.3.6.1.5.2.3.5", "1.3.6.1.4.1.311.20.2.2", "1.3.6.1.5.5.7.3.1"]),
+      new x509.Extension(applicationPoliciesOid, false, Buffer.from("300c300a06082b06010505070301", "hex"))
+    ]);
+
+    const request = extractCertificateRequestFromCSR(csr);
+
+    expect(request.extendedKeyUsages).toEqual([
+      CertExtendedKeyUsageType.KDC_AUTH,
+      CertExtendedKeyUsageType.SMART_CARD_LOGON,
+      CertExtendedKeyUsageType.SERVER_AUTH
+    ]);
+    expect(request.customExtensions).toEqual([
+      { oid: applicationPoliciesOid, value: "1.3.6.1.5.5.7.3.1", critical: false }
+    ]);
+  });
+
+  it.each([
+    ["an empty list", "3000"],
+    [
+      "a policy qualifier",
+      "3033303106082b060105050703013025302306082b06010505070201161768747470733a2f2f6578616d706c652e636f6d2f637073"
+    ]
+  ])("refuses a CSR whose application policies hold %s", async (_case, derHex) => {
+    const csr = await buildCsr([
+      new x509.Extension(CUSTOM_EXTENSION_PRESET_OIDS.MS_APPLICATION_POLICIES, false, Buffer.from(derHex, "hex"))
+    ]);
+
+    expect(() => extractCertificateRequestFromCSR(csr)).toThrow(BadRequestError);
+  });
 });
 
 describe("assertCsrMatchesCertificate", () => {
@@ -328,6 +371,95 @@ describe("extractSubjectAltNames", () => {
       { type: CertSubjectAlternativeNameType.URI, value: "https://app.example.com/a,b" },
       { type: CertSubjectAlternativeNameType.DNS_NAME, value: "app.example.com" }
     ]);
+  });
+});
+
+describe("extractCsrEncodedNames", () => {
+  const ALG = keyAlgorithmToAlgCfg(CertKeyAlgorithm.ECDSA_P256);
+
+  const buildCsr = async (name: x509.Name, altNames: x509.JsonGeneralName[] = []) =>
+    (
+      await x509.Pkcs10CertificateRequestGenerator.create({
+        name,
+        keys: await crypto.subtle.generateKey(ALG, true, ["sign", "verify"]),
+        signingAlgorithm: ALG,
+        extensions: altNames.length ? [new x509.SubjectAlternativeNameExtension(altNames)] : []
+      })
+    ).toString("pem");
+
+  it("returns every subject value and each SAN under its encoded and inferred types", async () => {
+    const csr = await buildCsr(
+      new x509.Name([
+        { "2.5.4.3": [{ utf8String: "api.example.com" }] },
+        { "2.5.4.3": [{ utf8String: "admin.example.com" }] },
+        { "2.5.4.11": [{ utf8String: "Ops" }] }
+      ]),
+      [
+        { type: TAltNameType.DNS, value: "10.0.0.1" },
+        { type: TAltNameType.DNS, value: "web.example.com" }
+      ]
+    );
+
+    expect(extractCsrEncodedNames(csr)).toEqual({
+      subjectAttributes: [
+        { type: CertSubjectAttributeType.COMMON_NAME, value: "api.example.com" },
+        { type: CertSubjectAttributeType.COMMON_NAME, value: "admin.example.com" },
+        { type: CertSubjectAttributeType.ORGANIZATIONAL_UNIT, value: "Ops" }
+      ],
+      subjectAlternativeNames: [
+        { type: CertSubjectAlternativeNameType.DNS_NAME, value: "10.0.0.1" },
+        { type: CertSubjectAlternativeNameType.IP_ADDRESS, value: "10.0.0.1" },
+        { type: CertSubjectAlternativeNameType.DNS_NAME, value: "web.example.com" }
+      ]
+    });
+  });
+
+  it("refuses a non-ASCII domain component, naming its punycode form", async () => {
+    const csr = await buildCsr(
+      new x509.Name([
+        { "0.9.2342.19200300.100.1.25": [{ utf8String: "bücher" }] },
+        { "2.5.4.3": [{ utf8String: "host" }] }
+      ])
+    );
+
+    expect(() => extractCsrEncodedNames(csr)).toThrow(/'bücher' \(use 'xn--bcher-kva'\)/);
+  });
+});
+
+describe("generateLeafKeypairAndCsr", () => {
+  it("encodes each SAN under its own type", async () => {
+    const { csrPem } = await generateLeafKeypairAndCsr({
+      subjectName: new x509.Name([{ "2.5.4.3": [{ utf8String: "api.example.com" }] }]),
+      algorithm: keyAlgorithmToAlgCfg(CertKeyAlgorithm.ECDSA_P256),
+      altNames: [
+        { type: CertSubjectAlternativeNameType.DNS_NAME, value: "api.example.com" },
+        { type: CertSubjectAlternativeNameType.IP_ADDRESS, value: "10.0.0.1" },
+        { type: CertSubjectAlternativeNameType.EMAIL, value: "ops@example.com" },
+        { type: CertSubjectAlternativeNameType.URI, value: "spiffe://example.com/api" }
+      ]
+    });
+    const sanExtension = new x509.Pkcs10CertificateRequest(csrPem).extensions.find(
+      (extension) => extension.type === id_ce_subjectAltName
+    );
+
+    expect(
+      new x509.GeneralNames(sanExtension!.value).items.map((name) => ({ type: name.type, value: name.value }))
+    ).toEqual([
+      { type: TAltNameType.DNS, value: "api.example.com" },
+      { type: TAltNameType.IP, value: "10.0.0.1" },
+      { type: TAltNameType.EMAIL, value: "ops@example.com" },
+      { type: TAltNameType.URL, value: "spiffe://example.com/api" }
+    ]);
+  });
+
+  it("refuses a non-ASCII DNS SAN instead of writing its low bytes", async () => {
+    await expect(
+      generateLeafKeypairAndCsr({
+        subjectName: new x509.Name([{ "2.5.4.3": [{ utf8String: "host" }] }]),
+        algorithm: keyAlgorithmToAlgCfg(CertKeyAlgorithm.ECDSA_P256),
+        altNames: [{ type: CertSubjectAlternativeNameType.DNS_NAME, value: "Ī.example.com" }]
+      })
+    ).rejects.toThrow(BadRequestError);
   });
 });
 

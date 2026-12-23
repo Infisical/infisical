@@ -3,16 +3,16 @@ import crypto from "node:crypto";
 import { Knex } from "knex";
 
 import type { TActorContext } from "@app/domains/lib/actor-context";
-import { TLicenseService } from "@app/domains/platform/license/ce/module";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import {
+  TConnectionAccessService,
+  AppConnectionProvider,
+  APP_CONNECTION_NAME_MAP
+} from "@app/domains/platform/app-connections/ce/module";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { enterpriseAppCheck } from "@app/services/app-connection/app-connection-fns";
-import { APP_CONNECTION_NAME_MAP } from "@app/services/app-connection/app-connection-maps";
-import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
 import { TApprovalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
 
 import { DelegatedApprovalPolicyType, DelegatedApprovalRequestStatus } from "./delegated-approval-enums";
@@ -36,9 +36,10 @@ type TDelegatedApprovalServiceFactoryDep = {
   delegatedApprovalPolicyDAL: TDelegatedApprovalPolicyDALFactory;
   delegatedApprovalRequestDAL: TDelegatedApprovalRequestDALFactory;
   approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "findById">;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
-  appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
-  licenseService: TLicenseService;
+  connectionAccessService: Pick<
+    TConnectionAccessService,
+    "findById" | "connectForProject" | "within" | "assertProviderOnPlan"
+  >;
   eventEmitter: TEventEmitter;
 };
 
@@ -56,9 +57,7 @@ export const delegatedApprovalServiceFactory = ({
   delegatedApprovalPolicyDAL,
   delegatedApprovalRequestDAL,
   approvalPolicyDAL,
-  appConnectionDAL,
-  appConnectionService,
-  licenseService,
+  connectionAccessService,
   eventEmitter
 }: TDelegatedApprovalServiceFactoryDep) => {
   const $assertConnectionMatches = async (
@@ -69,14 +68,16 @@ export const delegatedApprovalServiceFactory = ({
     }: { type: DelegatedApprovalPolicyType; connectionId: string; organizationId: string },
     tx?: Knex
   ) => {
-    const appConnection = await appConnectionDAL.findById(connectionId, tx);
+    const appConnection = tx
+      ? await connectionAccessService.within(sealKnexTransaction(tx)).findById(connectionId)
+      : await connectionAccessService.findById(connectionId);
 
     if (!appConnection || appConnection.orgId !== organizationId) {
       throw new NotFoundError({ message: `App Connection with ID '${connectionId}' not found` });
     }
 
     const expectedApp = DELEGATED_APPROVAL_CONNECTION_MAP[type];
-    const connectionApp = appConnection.app as AppConnection;
+    const connectionApp = appConnection.app as AppConnectionProvider;
 
     if (connectionApp !== expectedApp) {
       throw new BadRequestError({
@@ -89,7 +90,7 @@ export const delegatedApprovalServiceFactory = ({
     { type, connectionId, projectId }: TValidateDelegatedApprovalConnectionDTO,
     actor: TActorContext
   ) => {
-    return appConnectionService.validateAppConnectionUsageById(
+    return connectionAccessService.connectForProject(
       DELEGATED_APPROVAL_CONNECTION_MAP[type],
       { connectionId, projectId },
       actor
@@ -97,8 +98,7 @@ export const delegatedApprovalServiceFactory = ({
   };
 
   const assertPlanAllowsPolicyEdit = async (type: DelegatedApprovalPolicyType, orgId: string) => {
-    await enterpriseAppCheck(
-      licenseService,
+    await connectionAccessService.assertProviderOnPlan(
       DELEGATED_APPROVAL_CONNECTION_MAP[type],
       orgId,
       `Failed to update policy: ${DELEGATED_APPROVAL_NAME_MAP[type]} delegated approval is only available on plans with enterprise app connections. Upgrade your plan, or remove the delegated approver to edit this policy.`

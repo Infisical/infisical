@@ -10,6 +10,7 @@ import { ExecutionError, Redlock, ResourceLockedError } from "@app/lib/red-lock"
 
 export const CronJobName = {
   HealthAlert: "health-alert",
+  IacLeaseExpiry: "iac-lease-expiry",
   KmsRootKeyCleanup: "kms-root-key-cleanup",
   DailyReminders: "daily-reminders",
   DailyResourceCleanup: "daily-resource-cleanup",
@@ -59,7 +60,11 @@ export const CronJobName = {
   SecretScanningStuckScanReaper: "secret-scanning-stuck-scan-reaper",
   InstanceUpdateCheck: "instance-update-check",
   SecretReadActivityFlush: "secret-read-activity-flush",
-  SecretReadActivityPrune: "secret-read-activity-prune"
+  SecretReadActivityPrune: "secret-read-activity-prune",
+  HoneyTokenOpenAIPoll: "honey-token-openai-poll",
+  CertificateRequestPartitionMaintenance: "certificate-request-partition-maintenance",
+  AgentVaultSessionLogSweep: "agent-vault-session-log-sweep",
+  AgentVaultManagedMcpUsageReport: "agent-vault-managed-mcp-usage-report"
 } as const;
 
 const JITTER_INTERVAL_FRACTION = 0.25; // keep below ~0.48 so 30s retry fits before next 1-min fire

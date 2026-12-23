@@ -1,9 +1,15 @@
-import { Actor, TPrincipalActor } from "@app/domains/lib/actor-context";
+import { Actor, TPrincipalActor, TPrincipalActorKind } from "@app/domains/lib/actor-context";
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { TTransaction } from "@app/domains/lib/transactions";
 
 import { Membership, TMembershipScope } from "../models/membership";
-import { TPrincipalScope, TReachableProjectsPage, TUserAccountState, TUserIdPage } from "../services/dependencies";
+import {
+  TIdentityMembershipScopeQuery,
+  TPrincipalScope,
+  TReachableProjectsPage,
+  TUserAccountState,
+  TUserIdPage
+} from "../services/dependencies";
 import { TRemoveMembersInput, TRemoveMembersResult } from "../services/memberships/membership-writes";
 import {
   TAddMembersRequest,
@@ -42,8 +48,8 @@ export class FakeMembershipService implements TMembershipService {
 
   pageReachableProjects = (input: TReachableProjectsPage) => this.access.membershipService.pageReachableProjects(input);
 
-  findEffectiveOrgMembership = (input: { actor: TPrincipalActor; orgId: string; anyStatus?: boolean }) =>
-    this.access.membershipService.findEffectiveOrgMembership(input);
+  findEffectiveOrgMembership: TMembershipService["findEffectiveOrgMembership"] = (input, options) =>
+    this.access.membershipService.findEffectiveOrgMembership(input, options);
 
   findOrgsWithActiveMembership = (input: { actor: TPrincipalActor; orgIds: string[] }) =>
     this.access.membershipService.findOrgsWithActiveMembership(input);
@@ -79,6 +85,9 @@ export class FakeMembershipService implements TMembershipService {
   recordUserLogin = (input: { userId: string; orgId: string; authMethod: string }) =>
     this.access.membershipService.recordUserLogin(input);
 
+  recordIdentityLogin = (input: { identityId: string; orgId: string; projectId?: string | null; authMethod: string }) =>
+    this.access.membershipService.recordIdentityLogin(input);
+
   acceptUserInvitation = (input: { userId: string; orgId: string; onlyIfInvited: boolean }) =>
     this.access.membershipService.acceptUserInvitation(input);
 
@@ -91,6 +100,27 @@ export class FakeMembershipService implements TMembershipService {
 
   findUsersWithActiveOrgAccess = (orgId: string, userIds: string[]) =>
     this.access.membershipService.findUsersWithActiveOrgAccess(orgId, userIds);
+
+  findIdentitiesWithActiveOrgAccess = (orgId: string, identityIds: string[]) =>
+    this.access.membershipService.findIdentitiesWithActiveOrgAccess(orgId, identityIds);
+
+  listIdentitiesWithActiveOrgAccess = (orgId: string) =>
+    this.access.membershipService.listIdentitiesWithActiveOrgAccess(orgId);
+
+  listDirectIdentityIds = (scope: TMembershipScope, filter?: { identityIds?: string[] }) =>
+    this.access.membershipService.listDirectIdentityIds(scope, filter);
+
+  countIdentitiesInProjects = (projectIds: string[]) =>
+    this.access.membershipService.countIdentitiesInProjects(projectIds);
+
+  listScopeIdentityMemberships = (query: TIdentityMembershipScopeQuery) =>
+    this.access.membershipService.listScopeIdentityMemberships(query);
+
+  listIdentityOrgLogins = (input: { orgIds: string[]; identityIds: string[] }) =>
+    this.access.membershipService.listIdentityOrgLogins(input);
+
+  listAttributes = (input: { actorType: TPrincipalActorKind; actorIds: string[]; orgId?: string }) =>
+    this.access.membershipService.listAttributes(input);
 
   findUsersWithAcceptedOrgAccess = (orgId: string, accounts: TUserAccountState[], options?: TReadOptions) =>
     this.access.membershipService.findUsersWithAcceptedOrgAccess(orgId, accounts, options);

@@ -1,10 +1,12 @@
 export const AgentVaultGuides = ({ children }) => {
   const AXES = {
-    agent: { order: ["Claude Code", "Codex", "OpenCode", "OpenClaw", "Hermes", "Cursor"] },
+    agent: { order: ["Claude", "ChatGPT", "Claude Code", "Codex", "VS Code", "OpenCode", "OpenClaw", "Hermes", "Cursor"] },
     compute: { order: ["Docker", "VM", "Kubernetes", "AWS Nitro Sandboxes", "Modal", "Daytona", "E2B", "Vercel"] }
   };
 
   const LOGOS = {
+    Claude: "/images/agent-vault-agents/claude-code.svg",
+    ChatGPT: "/images/agent-vault-agents/OpenAI.png",
     "Claude Code": "/images/agent-vault-agents/claude-code.svg",
     Codex: "/images/agent-vault-agents/OpenAI.png",
     Cursor: "/images/agent-vault-agents/cursor.svg",
@@ -17,10 +19,12 @@ export const AgentVaultGuides = ({ children }) => {
     Modal: "/images/agent-vault-agents/modal.svg",
     Daytona: "/images/agent-vault-agents/daytona.svg",
     E2B: "/images/agent-vault-agents/e2b.svg",
-    Vercel: "/images/agent-vault-agents/vercel.svg"
+    Vercel: "/images/agent-vault-agents/vercel.svg",
+    "VS Code": "/images/agent-vault-agents/vs-code.svg"
   };
 
   const DARK_LOGOS = {
+    ChatGPT: "/images/agent-vault-agents/OpenAIWhite.png",
     Codex: "/images/agent-vault-agents/OpenAIWhite.png",
     Vercel: "/images/agent-vault-agents/vercel.on-dark.svg",
     OpenCode: "/images/agent-vault-agents/opencode.on-dark.svg",
@@ -296,7 +300,7 @@ export const AgentVaultGuides = ({ children }) => {
           <div ref={filtersRef} className="ifx-catalog__filters" role="group" aria-label="Filter guides">
             {filterMenu(
               "agent",
-              "Agent",
+              "Tool",
               agentOptions.map((name) => ({ id: name, label: label(name), chip: chipIcon(name) })),
               agent,
               setAgent

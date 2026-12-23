@@ -1,10 +1,10 @@
+import { integrationSlugNameMapping } from "@app/helpers/integrationNames";
 import { CircleCiScope } from "@app/hooks/api/integrationAuth/types";
 import {
   IntegrationMappingBehavior,
   type TCloudIntegration,
   type TIntegration
 } from "@app/hooks/api/integrations/types";
-import { integrationSlugNameMapping } from "@app/pages/secret-manager/IntegrationsDetailsByIDPage/IntegrationsDetailsByIDPage.utils";
 
 import { orgHref } from "../../links";
 

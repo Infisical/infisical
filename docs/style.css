@@ -9,6 +9,14 @@
   border-radius: 0 !important;
 }
 
+/* Theme v2 draws many borders and focus rings on a rounded ::before or ::after overlay (cards, callouts, code
+   blocks, tabs), which `*` doesn't match. List bullets and the code block scrollbar thumb are dots, not borders,
+   so they stay round, as they were in v1. */
+:not([data-component-item="list-item"], [data-component-item="code-block-scrollbar-thumb"])::before,
+*::after {
+  border-radius: 0 !important;
+}
+
 :root {
   --ifx-page: rgb(var(--background-light, 255 255 255));
   /* Mintlify's heading color is Tailwind Typography's --tw-prose-headings, which exists only
@@ -95,50 +103,67 @@
    depend on Mintlify's markup, so recheck them after a Mintlify upgrade.
    ========================================================================== */
 
-.chat-assistant-floating-input {
+[data-layout-item="assistant-bar"] {
   visibility: hidden !important;
 }
 
-#content-container {
-  margin-top: 2rem;
+/* The CLI reference offsets its anchors by the measured header height itself, so Mintlify's scroll
+   padding would push every jump that much further down. */
+html:has(.cli-ref) {
+  scroll-padding-top: 0;
 }
 
-#content-area h1,
-#content-area h2,
-#content-area h3,
-#content-area h4,
-#content-area h5,
-#content-area h6 {
+/* These pages draw their own header and navigation, so they drop Mintlify's page header, table of
+   contents and pagination and take the full content width. */
+html:is([data-current-path="/cli/reference"], [data-current-path="/documentation/getting-started/quickstarts"]) [data-layout-item="layout"] {
+  --rail-width: 0px;
+}
+
+html:is([data-current-path="/cli/reference"], [data-current-path="/documentation/getting-started/quickstarts"]) :is([data-rail="toc"], [data-layout-item="page-header"], [data-layout-item="pagination"]) {
+  display: none;
+}
+
+html:is([data-current-path="/cli/reference"], [data-current-path="/documentation/getting-started/quickstarts"]) [data-layout-item="article"] {
+  width: auto;
+  margin-inline: 0;
+  padding: 0 var(--spacing-gutter);
+}
+
+[data-layout-item="content"] h1,
+[data-layout-item="content"] h2,
+[data-layout-item="content"] h3,
+[data-layout-item="content"] h4,
+[data-layout-item="content"] h5,
+[data-layout-item="content"] h6 {
   font-weight: 600 !important;
 }
 
-#content-area div.my-4{
-  border-width: 1px;
+/* Mintlify underlines every content link through an inner label span, which the link styles of this
+   site's own components can't reach, so links that carry one of their classes drop it. */
+a:is([class*="cli-"], [class*="ifx-"], [class*="qs-"]) [data-component-item="link-label"] {
+  border-bottom: 0;
 }
 
-#content-area div.card {
+[data-layout-item="content"] [data-component-item="card"] {
   background-color: var(--ifx-card-bg);
   border-color: var(--ifx-card-line);
 }
 
-#header {
+[data-layout-item="page-header"] {
   border-left: 2px solid var(--ifx-accent);
-  padding-left: 16px;
-  padding-right: 16px;
+  padding: 10px 16px;
   background-color: var(--ifx-surface-soft);
-  padding-bottom: 10px;
-  padding-top: 10px;
 }
 
-#page-context-menu button:hover {
+[data-layout-item="page-actions"] button:hover {
   background-color: #F3F4F6;
 }
 
-.dark #page-context-menu button:hover {
+.dark [data-layout-item="page-actions"] button:hover {
   background-color: var(--ifx-accent-soft);
 }
 
-.dark #navbar .max-w-8xl {
+.dark [data-layout-item="navbar"] {
   border-bottom-color: #1e1f24;
   background-color: #08090b;
 }
@@ -149,48 +174,35 @@
   filter: invert(1) hue-rotate(180deg);
 }
 
-#topbar-cta-button .group .absolute {
+[data-layout-item="navbar-primary"] {
   background-color: black;
+  color: #ffffff;
 }
 
-.dark #topbar-cta-button .group,
-.dark #topbar-cta-button .group .absolute,
-.dark #topbar-cta-button .group .flex {
-  background-color: #ffffff !important;
+.dark [data-layout-item="navbar-primary"] {
+  background-color: #ffffff;
+  color: #0e1014;
 }
 
-.dark #topbar-cta-button .group .flex,
-.dark #topbar-cta-button .group .flex > * {
-  color: #0e1014 !important;
-}
-
-html[data-current-path="/"] #navbar .nav-tabs-item[data-active="true"] {
+html[data-current-path="/"] [data-layout-item="tabs-item"][data-active] {
   color: #515151;
   text-shadow: none;
 }
 
-html.dark[data-current-path="/"] #navbar .nav-tabs-item[data-active="true"] {
+html.dark[data-current-path="/"] [data-layout-item="tabs-item"][data-active] {
   color: #9f9f9f;
 }
 
-html[data-current-path="/"] #navbar .nav-tabs-item[data-active="true"]:hover {
+html[data-current-path="/"] [data-layout-item="tabs-item"][data-active]:hover {
   color: #262626;
 }
 
-html.dark[data-current-path="/"] #navbar .nav-tabs-item[data-active="true"]:hover {
+html.dark[data-current-path="/"] [data-layout-item="tabs-item"][data-active]:hover {
   color: #cfcfcf;
 }
 
-html[data-current-path="/"] #navbar .nav-tabs-item[data-active="true"] > div {
-  background-color: transparent;
-}
-
-html[data-current-path="/"] #navbar .nav-tabs-item[data-active="true"]:hover > div {
-  background-color: #dfdfdf;
-}
-
-html.dark[data-current-path="/"] #navbar .nav-tabs-item[data-active="true"]:hover > div {
-  background-color: #3f3f3f;
+html[data-current-path="/"] [data-layout-item="tabs"] li:has(> [data-active])::after {
+  display: none;
 }
 
 ::selection {
@@ -203,26 +215,22 @@ html.dark[data-current-path="/"] #navbar .nav-tabs-item[data-active="true"]:hove
   color: #000000;
 }
 
-#sidebar-content .sidebar-title {
-  font-weight: inherit;
-}
-
 /* Section header in the sidebar.
    Each dropdown item hoists its landing page above every group in docs.json, so
-   it renders as the first <ul class="sidebar-group"> with a single <li> and no
-   collapse <button>. It reads as a section label; when the reader is actually on
-   that page it takes the #header treatment from doc pages, so the yellow rule
-   keeps meaning "you are here". SDK sidebars are left out, because their
-   dropdown already names the section. Depends on Mintlify's sidebar markup;
-   recheck after an upgrade. */
+   it renders as the first entry of the sidebar's leading list. It reads as a
+   section label; when the reader is actually on that page it takes the page
+   header treatment, so the yellow rule keeps meaning "you are here". SDK
+   sidebars are left out, because their dropdown already names the section.
+   Depends on Mintlify's sidebar markup; recheck after an upgrade. */
 
-#sidebar-content:not(:has(a[href*="/sdks/languages/"])) ul[aria-hidden="true"] + ul.sidebar-group:not(:has(button)) {
+[data-layout-item="sidebar"]:not(:has(a[href*="/sdks/languages/"])) [data-sidebar-section="items"] > ul:first-child > li:first-child {
   margin-bottom: 1rem;
 }
 
-#sidebar-content:not(:has(a[href*="/sdks/languages/"])) ul[aria-hidden="true"] + ul.sidebar-group:not(:has(button)) > li > a {
+[data-layout-item="sidebar"]:not(:has(a[href*="/sdks/languages/"])) [data-sidebar-section="items"] > ul:first-child > li:first-child > a {
   /* transparent rule reserves the 2px so nothing shifts when it becomes active */
   border-left: 2px solid transparent;
+  border-radius: 0;
   padding: 10px 16px !important;
   font-family: var(--font-family-headings-custom, inherit);
   font-size: 0.9375rem;
@@ -231,27 +239,29 @@ html.dark[data-current-path="/"] #navbar .nav-tabs-item[data-active="true"]:hove
   color: #101114;
 }
 
-#sidebar-content:not(:has(a[href*="/sdks/languages/"])) ul[aria-hidden="true"] + ul.sidebar-group:not(:has(button)) > li > a.text-primary {
+[data-layout-item="sidebar"]:not(:has(a[href*="/sdks/languages/"])) [data-sidebar-section="items"] > ul:first-child > li:first-child > a[aria-current="page"] {
   border-left-color: var(--ifx-accent);
   background-color: var(--ifx-surface-soft);
 }
 
-#sidebar-content:not(:has(a[href*="/sdks/languages/"])) ul[aria-hidden="true"] + ul.sidebar-group:not(:has(button)) > li > a svg {
+[data-layout-item="sidebar"]:not(:has(a[href*="/sdks/languages/"])) [data-sidebar-section="items"] > ul:first-child > li:first-child > a svg {
   width: 1.0625rem;
   height: 1.0625rem;
   color: #101114;
 }
 
-.dark #sidebar-content:not(:has(a[href*="/sdks/languages/"])) ul[aria-hidden="true"] + ul.sidebar-group:not(:has(button)) > li > a {
+.dark [data-layout-item="sidebar"]:not(:has(a[href*="/sdks/languages/"])) [data-sidebar-section="items"] > ul:first-child > li:first-child > a,
+.dark [data-layout-item="sidebar"]:not(:has(a[href*="/sdks/languages/"])) [data-sidebar-section="items"] > ul:first-child > li:first-child > a svg {
   color: #f3f3f4;
 }
 
-.dark #sidebar-content:not(:has(a[href*="/sdks/languages/"])) ul[aria-hidden="true"] + ul.sidebar-group:not(:has(button)) > li > a.text-primary {
-  color: #f3f3f4;
-}
+/* Top-level group headings. Mintlify sets them at 500 against 400 for their pages, too close to
+   tell apart at sidebar size. Nested groups render as links inside a <li>, not as a section's
+   <h2>, so they keep the page style. */
 
-.dark #sidebar-content:not(:has(a[href*="/sdks/languages/"])) ul[aria-hidden="true"] + ul.sidebar-group:not(:has(button)) > li > a svg {
-  color: #f3f3f4;
+[data-layout-item="sidebar"] section > h2 > [data-layout-item="sidebar-group-trigger"] {
+  font-weight: 600;
+  color: var(--text-main-strong);
 }
 
 /* The Rust logo is a single black shape, and Mintlify shows icon images as
@@ -266,21 +276,13 @@ html.dark[data-current-path="/"] #navbar .nav-tabs-item[data-active="true"]:hove
    `hidden: true` keeps the page in search, and keeps Mintlify from dropping the
    option. */
 
-#sidebar-content li:has(> a[href$="/sdks/overview"]) {
+[data-layout-item="sidebar"] li:has(> a[href$="/sdks/overview"]) {
   display: none;
 }
 
-div:has(> .nav-dropdown-item) {
-  width: max-content;
-}
-
-.nav-dropdown-item {
-  white-space: nowrap;
-}
-
 .ifx-card__tag,
-.nav-dropdown-item[href$="/documentation/platform/agent-vault/overview"]::after,
-.mobile-nav-tabs-item[href$="/documentation/platform/agent-vault/overview"]::after {
+[data-layout-item="tabs-item-popup"] a[href$="/documentation/platform/agent-vault/overview"]::after,
+[data-layout-item="phone-nav"] a[href$="/documentation/platform/agent-vault/overview"]::after {
   flex: none;
   padding: 0.125rem 0.25rem;
   font-size: 0.65rem;
@@ -290,29 +292,57 @@ div:has(> .nav-dropdown-item) {
   color: var(--ifx-tag-text);
 }
 
-.nav-dropdown-item[href$="/documentation/platform/agent-vault/overview"]::after,
-.mobile-nav-tabs-item[href$="/documentation/platform/agent-vault/overview"]::after {
+[data-layout-item="tabs-item-popup"] a[href$="/documentation/platform/agent-vault/overview"]::after,
+[data-layout-item="phone-nav"] a[href$="/documentation/platform/agent-vault/overview"]::after {
   content: "PREVIEW";
 }
 
-.nav-dropdown-item[href$="/documentation/platform/agent-vault/overview"] > div {
-  flex-grow: 0;
-}
-
-.mobile-nav-tabs-item[href$="/documentation/platform/agent-vault/overview"] {
-  justify-content: flex-start;
-}
-
-.mobile-nav-tabs-item[href$="/documentation/platform/agent-vault/overview"] > svg {
+/* Mintlify puts an empty span after the label, which would push the tag away from it. */
+[data-layout-item="tabs-item-popup"] a[href$="/documentation/platform/agent-vault/overview"] > span[aria-hidden="true"] {
   order: 1;
-  margin-left: auto;
 }
 
-[data-component-part="field-name"] {
+/* Tip (snippets/Tip.jsx): a Callout in violet, using the same scale steps theme v2 gives its built-in callouts. */
+
+.ifx-tip [data-component-item="alert"] {
+  --ifx-tip-surface: var(--violet-a3);
+  --ifx-tip-stroke: var(--violet-a3);
+  --ifx-tip-text: var(--violet-11);
+  --ifx-tip-icon: var(--violet-10);
+  --alert-icon: var(--ifx-tip-icon);
+  --alert-ink: var(--ifx-tip-text);
+  --alert-stroke: var(--ifx-tip-stroke);
+  --alert-stroke-strong: var(--violet-a7);
+  --folium-code: var(--ifx-tip-text);
+  --folium-code-bg: var(--white-a8);
+  --folium-code-stroke: var(--ifx-tip-stroke);
+  --folium-heading: var(--ifx-tip-text);
+  --folium-marker: var(--ifx-tip-text);
+  --folium-strong: var(--ifx-tip-text);
+  --kbd-bg: var(--white-a8);
+  --kbd-stroke: var(--ifx-tip-stroke);
+  --kbd-text: var(--ifx-tip-text);
+  --link-icon: var(--ifx-tip-icon);
+  --link-stroke: var(--violet-a7);
+  --link-text: var(--ifx-tip-text);
+  background-color: var(--ifx-tip-surface);
+  color: var(--ifx-tip-text);
+}
+
+.dark .ifx-tip [data-component-item="alert"] {
+  --ifx-tip-surface: var(--violet-a2);
+  --ifx-tip-stroke: var(--violet-a2);
+  --ifx-tip-text: var(--violet-10);
+  --ifx-tip-icon: var(--violet-9);
+  --folium-code-bg: var(--black-a4);
+  --kbd-bg: var(--black-a4);
+}
+
+[data-component-item="field-name"] {
   position: relative;
 }
 
-[data-component-part="field-name"]::after {
+[data-component-item="field-name"]::after {
   content: "Click to copy";
   position: absolute;
   bottom: calc(100% + 0.5rem);
@@ -329,12 +359,12 @@ div:has(> .nav-dropdown-item) {
   pointer-events: none;
 }
 
-[data-component-part="field-name"]:hover::after,
-[data-component-part="field-name"]:focus-visible::after {
+[data-component-item="field-name"]:hover::after,
+[data-component-item="field-name"]:focus-visible::after {
   visibility: visible;
 }
 
-[data-component-part="field-name"][data-copy-state="copied"]::after {
+[data-component-item="field-name"][data-copy-state="copied"]::after {
   content: "Copied";
   visibility: visible;
 }
@@ -382,139 +412,22 @@ div:has(> .nav-dropdown-item) {
   margin-bottom: 0;
 }
 
-.ifx-steps__panels {
-  display: flex;
-  gap: 1.25rem;
-  margin-bottom: 1rem;
-  border-bottom: 1px solid #ebebeb;
-}
-
-.ifx-steps__panel {
-  padding: 0 0 0.5rem;
-  border: 0;
+.ifx-prompt-cta {
+  gap: 0.625rem;
   background: none;
-  font-size: 0.8125rem;
-  color: #6f6f6f;
   cursor: pointer;
-  border-bottom: 1px solid transparent;
-  margin-bottom: -1px;
-  transition: color 0.2s, border-color 0.2s;
 }
 
-.ifx-steps__panel:hover {
-  color: #171718;
-}
-
-.ifx-steps__panel--active {
-  color: #171718;
-  border-bottom-color: #171718;
-}
-
-.dark .ifx-steps__panels {
-  border-bottom-color: rgba(255, 255, 255, 0.1);
-}
-
-.dark .ifx-steps__panel:hover,
-.dark .ifx-steps__panel--active {
-  color: #f4f4f4;
-}
-
-.dark .ifx-steps__panel--active {
-  border-bottom-color: #f4f4f4;
-}
-
-.ifx-steps__prose {
-  display: flex;
-  flex-direction: column;
-  height: 11rem;
-  font-size: 0.9375rem;
-  color: #171718;
-  line-height: 1.55;
-}
-
-.ifx-prompt {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
-  background-color: var(--ifx-surface);
-  border: 1px solid var(--ifx-line);
-  font-size: 0.8125rem;
-  line-height: 1.55;
-  color: var(--ifx-text-dim);
-}
-
-.ifx-prompt__body {
-  flex: 1;
-  min-height: 0;
-  padding: 0.75rem 3rem 0.75rem 0.875rem;
-  overflow-x: hidden;
-  overflow-y: auto;
-  scrollbar-width: thin;
-  --ifx-prompt-fade-top: 0px;
-  --ifx-prompt-fade-bottom: 0px;
-  -webkit-mask-image: linear-gradient(
-    to bottom,
-    transparent,
-    black var(--ifx-prompt-fade-top),
-    black calc(100% - var(--ifx-prompt-fade-bottom)),
-    transparent
-  );
-  mask-image: linear-gradient(
-    to bottom,
-    transparent,
-    black var(--ifx-prompt-fade-top),
-    black calc(100% - var(--ifx-prompt-fade-bottom)),
-    transparent
-  );
-}
-
-.ifx-prompt__p {
-  margin: 0 0 0.5rem;
-}
-
-.ifx-prompt__p:last-child {
-  margin-bottom: 0;
-}
-
-.ifx-prompt__code {
-  padding: 0.05rem 0.3rem;
-  background-color: var(--ifx-control-line);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.72rem;
-  color: var(--ifx-text-dim);
-}
-
-.ifx-prompt__copy {
-  position: absolute;
-  top: 0.375rem;
-  right: 0.5rem;
+.ifx-prompt-cta__agents {
   display: flex;
   align-items: center;
-  justify-content: center;
-  width: 2rem;
-  height: 2rem;
-  padding: 0;
-  border: 0;
-  background-color: transparent;
-  color: var(--ifx-muted);
-  cursor: pointer;
-  transition: color 0.2s, background-color 0.2s;
+  gap: 0.375rem;
 }
 
-.ifx-prompt__copy:hover {
-  color: var(--ifx-control-text-hover);
-  background-color: var(--ifx-hover-fill);
-}
-
-.ifx-steps__prose p {
-  margin: 0 0 0.625rem;
-}
-
-.dark .ifx-steps__prose {
-  color: #dfdfdf;
+.ifx-prompt-cta__logo {
+  width: 14px;
+  height: 14px;
+  object-fit: contain;
 }
 
 .ifx-steps__list {
@@ -692,7 +605,6 @@ a.ifx-steps__label:hover {
 .dark .ifx-steps__num {
   background-color: rgba(255, 255, 255, 0.1);
 }
-
 
 .dark .ifx-steps__code {
   color: #adaeb0;
@@ -1171,7 +1083,6 @@ a.ifx-card__title:hover .ifx-card__chevron {
 }
 
 .qs-index__section h2 {
-  scroll-margin-top: 9rem;
   font-size: 1.1875rem;
   font-weight: 600;
   letter-spacing: -0.01em;
@@ -1267,6 +1178,10 @@ a.ifx-card__title:hover .ifx-card__chevron {
   word-wrap: break-word;
 }
 
+.qs-index td a [data-component-item="link-label"] {
+  border-bottom: 0;
+}
+
 .qs-index td a:hover {
   box-shadow: 0 1px 0 var(--ifx-accent-ink);
 }
@@ -1275,7 +1190,6 @@ a.ifx-card__title:hover .ifx-card__chevron {
   outline: 2px solid currentColor;
   outline-offset: 4px;
 }
-
 
 .dark .qs-index__section--identity,
 .dark .qs-index__section--networking,
@@ -1427,10 +1341,7 @@ a.ifx-card__title:hover .ifx-card__chevron {
   }
 }
 
-/* Mintlify tags every content anchor with .link, and `.dark .link` recolors its bottom
-   border, so the dark rules need the extra class to win. */
-.ifx-catalog__card,
-.dark .ifx-catalog__card.link {
+.ifx-catalog__card {
   display: block;
   padding: 1.25rem 1.5rem;
   border: 1px solid var(--ifx-card-line);
@@ -1439,8 +1350,7 @@ a.ifx-card__title:hover .ifx-card__chevron {
   text-decoration: none;
 }
 
-.ifx-catalog__card:hover,
-.dark .ifx-catalog__card.link:hover {
+.ifx-catalog__card:hover {
   border-color: var(--ifx-card-hover-line);
 }
 
@@ -1510,8 +1420,6 @@ a.ifx-card__title:hover .ifx-card__chevron {
   padding: 1rem 1.25rem;
   border: 1px solid var(--ifx-card-line);
   background-color: var(--ifx-card-bg);
-  /* Matches Mintlify's heading scroll margin, so a link to the picker clears the sticky navbar. */
-  scroll-margin-top: 136px;
 }
 
 .ifx-avqs__sentence {
@@ -1777,7 +1685,6 @@ a.ifx-card__title:hover .ifx-card__chevron {
   font-size: 0.8125rem;
 }
 
-
 .ifx-avqs__reset {
   padding: 0;
   border: 0;
@@ -1853,201 +1760,7 @@ a.ifx-card__title:hover .ifx-card__chevron {
 
 /* ==========================================================================
    Agent Vault setup planner (snippets/AgentVaultSetupPicker.jsx)
-
-   The diagram is a sequence diagram: a lane per participant and an arrow
-   per message, positioned by lane index.
    ========================================================================== */
-
-.ifx-avsp {
-  --avsp-top: 64px;
-  width: 100%;
-  max-width: 80rem;
-  margin: 0 auto;
-  padding: 0 2.5rem 6rem;
-}
-
-@media (max-width: 767px) {
-  .ifx-avsp {
-    padding: 0 1rem 4rem;
-  }
-}
-
-/* Matches the #header block that Mintlify renders on regular pages, including this site's left
-   rule and background from the #header override above. */
-.ifx-avsp__hero {
-  margin: 4.5rem 0 2rem;
-  padding: 10px 16px;
-  border-left: 2px solid var(--ifx-accent);
-  background-color: var(--ifx-surface-soft);
-}
-
-.ifx-avsp__eyebrow {
-  margin-top: 2px;
-  color: var(--ifx-muted);
-  font-size: 0.875rem;
-  line-height: 1.25rem;
-}
-
-.ifx-avsp__title {
-  margin: 0.625rem 0 0;
-  font-family: var(--font-family-headings-custom, inherit);
-  font-size: 2.25rem;
-  font-weight: 600;
-  line-height: 2.5rem;
-  letter-spacing: -0.025em;
-  color: var(--ifx-text-dim);
-}
-
-.ifx-avsp__description {
-  margin-top: 0.5rem;
-  color: var(--ifx-text-soft);
-  font-size: 1.125rem;
-  line-height: 1.75rem;
-}
-
-@media (max-width: 639px) {
-  .ifx-avsp__title {
-    font-size: 1.875rem;
-    line-height: 2.25rem;
-  }
-}
-
-/* The prose classes cap the width for reading, but the body also holds the two-column layout, so
-   it takes the page's full width. */
-.ifx-avsp__body.prose {
-  max-width: none;
-}
-
-/* MDX renders paragraphs as <span data-as="p">, which the prose classes don't style, so two in a
-   row would run together on one line. */
-.ifx-avsp__body [data-as="p"] {
-  display: block;
-  margin: 1.25em 0;
-}
-
-/* The page renders the diagram twice: in a sticky column on the right when there's room for two
-   columns, and inline after the questions when there isn't. Only one of the two shows. */
-.ifx-avsp__layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 3rem;
-  margin: 2.5rem 0;
-}
-
-.ifx-avsp__aside {
-  display: none;
-}
-
-@media (min-width: 1200px) {
-  .ifx-avsp__layout {
-    grid-template-columns: minmax(0, 28rem) minmax(0, 1fr);
-  }
-
-  .ifx-avsp__aside {
-    display: block;
-  }
-
-  .ifx-avsp__aside-inner {
-    position: sticky;
-    top: calc(var(--avsp-top) + 1.5rem);
-  }
-
-  .ifx-avsp__diagram-inline {
-    display: none;
-  }
-}
-
-.ifx-avsp__content {
-  min-width: 0;
-}
-
-.ifx-avsp__questions {
-  display: flex;
-  flex-direction: column;
-  gap: 2.25rem;
-  /* No bottom margin: the layout's column ends at the last answer card, so the pinned diagram
-     beside the questions stops exactly there. The space below comes from .ifx-avsp__layout. */
-  margin: 0;
-}
-
-.ifx-avsp__diagram-inline {
-  margin: 2.5rem 0;
-  padding: 1.25rem 1rem;
-  border: 1px solid var(--ifx-card-line);
-  background-color: var(--ifx-card-bg);
-}
-
-.ifx-avsp__step-title {
-  margin: 0;
-  color: var(--ifx-text);
-  font-size: 1.125rem;
-  font-weight: 600;
-  line-height: 1.4;
-}
-
-.ifx-avsp__step-desc {
-  margin: 0.35rem 0 1rem;
-  color: var(--ifx-text-soft);
-  font-size: 0.9375rem;
-  line-height: 1.6;
-}
-
-.ifx-avsp__cards {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.ifx-avsp__card {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  padding: 0.875rem 1rem;
-  border: 1px solid var(--ifx-card-line);
-  background-color: var(--ifx-card-bg);
-  color: var(--ifx-card-body);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.ifx-avsp__card:hover {
-  border-color: var(--ifx-hover-line);
-}
-
-/* The inset shadow doubles the border without changing the card's size. */
-.ifx-avsp__card--active,
-.ifx-avsp__card--active:hover {
-  border-color: var(--ifx-accent-ink);
-  box-shadow: inset 0 0 0 1px var(--ifx-accent-ink);
-  background-color: var(--ifx-accent-soft);
-}
-
-.ifx-avsp__card:focus-visible {
-  outline-style: solid;
-  outline-width: 2px;
-  outline-offset: 2px;
-}
-
-.ifx-avsp__card-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-
-.ifx-avsp__card-text {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.ifx-avsp__card-logos {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 0.5rem;
-}
 
 .ifx-avsp__card-logo {
   width: 1.5rem;
@@ -2059,49 +1772,412 @@ a.ifx-card__title:hover .ifx-card__chevron {
   filter: invert(1);
 }
 
-.ifx-avsp__card-label {
-  color: var(--ifx-card-title);
-  font-size: 0.9375rem;
-  font-weight: 600;
-  line-height: 1.4;
-}
+/* --------------------------------------------------------------------------
+   Question flow: a progress bar over one open question at a time.
+   -------------------------------------------------------------------------- */
 
-.ifx-avsp__card--active .ifx-avsp__card-label {
-  color: var(--ifx-accent-ink);
-}
-
-.ifx-avsp__card-desc {
-  font-size: 0.875rem;
-  line-height: 1.5;
-}
-
-.ifx-avsp__card-agent {
+.ifx-avsp__flow {
   display: flex;
-  align-items: center;
-  gap: 0.6rem;
+  flex-direction: column;
+  gap: 1.75rem;
+  max-width: 46rem;
+  margin: 2.5rem 0 0;
+  scroll-margin-top: 1.5rem;
 }
 
-.ifx-avsp__card-icon {
+/* A segment per question, as in the product's multi-step forms: faint until reached, a mid tone
+   while open, and solid once answered. The answers so far follow as a breadcrumb. */
+.ifx-avsp__progress {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.ifx-avsp__progress-bars {
+  display: flex;
+  gap: 0.375rem;
+}
+
+.ifx-avsp__progress-bar {
+  flex: 1;
+  height: 3px;
+  background: var(--stroke-main-base);
+  transition: background-color 0.2s ease;
+}
+
+.ifx-avsp__progress-bar[data-state="current"] {
+  background: var(--stroke-main-strong);
+}
+
+.ifx-avsp__progress-bar[data-state="complete"] {
+  background: var(--text-main-strong);
+}
+
+.ifx-avsp__crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+  line-height: 1.5rem;
+}
+
+.ifx-avsp__crumbs > li {
   display: inline-flex;
-  flex-shrink: 0;
   align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  color: var(--ifx-card-title);
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
 }
 
-.ifx-avsp__card-icon img,
-.ifx-avsp__card-icon svg {
-  width: 20px;
-  height: 20px;
+.ifx-avsp__crumbs > li + li::before {
+  content: "/";
+  color: var(--text-main-weak);
+}
+
+.ifx-avsp__crumb {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-main-base);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--stroke-main-strong);
+  text-underline-offset: 3px;
+}
+
+.ifx-avsp__crumb-icon {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 0.375rem;
+  vertical-align: -0.1875rem;
+}
+
+.ifx-avsp__crumb-icon img {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
   object-fit: contain;
 }
 
-.ifx-avsp__aside-inner {
-  padding: 1.25rem 1rem;
-  border: 1px solid var(--ifx-card-line);
+.ifx-avsp__crumb:hover {
+  color: var(--text-main-strong);
+  text-decoration-color: currentColor;
+}
+
+.ifx-avsp__crumb:focus-visible {
+  outline: 2px solid var(--stroke-main-stronger);
+  outline-offset: 2px;
+}
+
+.ifx-avsp__question {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  animation: ifx-avsp-rise 0.3s ease both;
+}
+
+.ifx-avsp__question-title {
+  margin: 0;
+  color: var(--text-main-strong);
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.75rem;
+}
+
+/* The result's numbered steps. The markers and the line between them use the theme's <Steps>
+   tokens. */
+.ifx-avsp__qsteps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ifx-avsp__qstep {
+  position: relative;
+  margin: 0;
+  padding: 0 0 1.75rem;
+  scroll-margin-top: 1.5rem;
+  animation: ifx-avsp-rise 0.3s ease both;
+}
+
+/* Starts 0.625rem below the marker and stops 0.625rem above the next one, as in <Steps>. */
+.ifx-avsp__qstep:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: 2.125rem;
+  bottom: 0.625rem;
+  left: 0.75rem;
+  border-inline-start: 1px solid var(--stroke-main-base);
+}
+
+.ifx-avsp__qstep-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  width: 100%;
+}
+
+.ifx-avsp__qstep-marker {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  background-color: var(--surface-special-gray);
+  color: var(--text-special-gray);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.ifx-avsp__qstep-marker {
+  margin-top: 0.125rem;
+}
+
+.ifx-avsp__qstep-marker svg {
+  width: 0.875rem;
+  height: 0.875rem;
+  color: var(--icon-main-base);
+}
+
+.ifx-avsp__qstep-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.ifx-avsp__qstep-title {
+  margin: 0;
+  color: var(--text-main-strong);
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.75rem;
+}
+
+.ifx-avsp__qstep[data-state="result"] {
+  animation: none;
+}
+
+.ifx-avsp__rsteps {
+  margin-top: 1.5rem;
+}
+
+/* The last step of a list has no line below it, so it needs no space for one. */
+.ifx-avsp__qstep:last-child {
+  padding-bottom: 0;
+}
+
+.ifx-avsp__rstep-link {
+  color: var(--text-main-strong);
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.75rem;
+  text-decoration: underline;
+  text-decoration-color: var(--stroke-main-strong);
+  text-underline-offset: 3px;
+}
+
+.ifx-avsp__rstep-link:hover {
+  text-decoration-color: currentColor;
+}
+
+.ifx-avsp__qstep-desc {
+  color: var(--text-main-weak);
+  font-size: 0.9375rem;
+  line-height: 1.6;
+}
+
+.ifx-avsp__link-button {
+  padding: 0.25rem 0;
+  border: 0;
+  background: none;
+  color: var(--text-main-weak);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--stroke-main-strong);
+  text-underline-offset: 3px;
+}
+
+.ifx-avsp__link-button:hover {
+  color: var(--text-main-strong);
+}
+
+/* Every row as tall as the tallest, so all of a question's tiles are the same height. */
+.ifx-avsp__tiles {
+  display: grid;
+  grid-auto-rows: 1fr;
+  gap: 0.75rem;
+}
+
+.ifx-avsp__tiles--two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.ifx-avsp__tiles--three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 767px) {
+  .ifx-avsp__tiles--three {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 479px) {
+  .ifx-avsp__tiles--two,
+  .ifx-avsp__tiles--three {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Tiles are drawn like the docs' <Card>: this site's card background, the theme's hairline border,
+   soft layer and inset line drawn as one shadow, a medium title, and a weak description. */
+.ifx-avsp__tile {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 1.25rem;
+  border: 0;
   background-color: var(--ifx-card-bg);
+  box-shadow: var(--shadow-part-layer-1), var(--shadow-part-border), var(--shadow-part-inset);
+  color: var(--text-main-weak);
+  font: inherit;
+  font-size: 0.9375rem;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.15s ease-out, box-shadow 0.15s ease-out;
+}
+
+@media (hover: hover) {
+  .ifx-avsp__tile:hover,
+  .ifx-avsp__path-card:hover {
+    background-color: color-mix(in srgb, rgb(from var(--surface-hover-base) r g b / 1) 2%, var(--ifx-card-bg));
+  }
+}
+
+.ifx-avsp__tile:focus-visible {
+  outline: 2px solid var(--stroke-main-stronger);
+  outline-offset: 2px;
+}
+
+.ifx-avsp__tile--logo {
+  gap: 1rem;
+}
+
+.ifx-avsp__tile-examples {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.ifx-avsp__tile-example {
+  display: inline-flex;
+  align-items: center;
+  color: var(--icon-main-base);
+}
+
+.ifx-avsp__tile-example img,
+.ifx-avsp__tile-example svg,
+.ifx-avsp__tile-icon img,
+.ifx-avsp__tile-icon svg,
+.ifx-avsp__tile-icon .ifx-avsp__card-logo {
+  width: 1.25rem;
+  height: 1.25rem;
+  object-fit: contain;
+}
+
+.ifx-avsp__tile-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  height: 1.25rem;
+  color: var(--icon-main-base);
+}
+
+.ifx-avsp__tile-label {
+  color: var(--text-main-base);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.ifx-avsp__tile-desc {
+  color: var(--text-main-weak);
+  font-size: 0.9375rem;
+  line-height: 1.6;
+}
+
+/* --------------------------------------------------------------------------
+   Result: the pages to follow, in order.
+   -------------------------------------------------------------------------- */
+
+.ifx-avsp__result {
+  max-width: 46rem;
+  margin: 0;
+  scroll-margin-top: 1.5rem;
+  scroll-margin-bottom: 1.5rem;
+  animation: ifx-avsp-rise 0.35s ease both;
+}
+
+.ifx-avsp__result-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.ifx-avsp__result-title {
+  margin: 0;
+  color: var(--text-main-strong);
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.ifx-avsp__result-lead {
+  margin: 0.75rem 0 0;
+  color: var(--text-main-weak);
+  font-size: 1rem;
+  line-height: 1.75;
+}
+
+/* The result sits outside the prose classes, so the callout gets the spacing prose would give it. */
+.ifx-avsp__result-note {
+  margin-top: 1.5rem;
+}
+
+.ifx-avsp__result-lead a,
+.ifx-avsp__result-note a {
+  color: var(--text-main-strong);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--stroke-main-strong);
+  text-underline-offset: 3px;
+}
+
+/* --------------------------------------------------------------------------
+   Diagram: a sequence diagram for an infrastructure result, with a lane per
+   participant and an arrow per message, positioned by lane index.
+   -------------------------------------------------------------------------- */
+
+/* The panel is drawn like the docs' <Card>. */
+.ifx-avsp__diagram-panel {
+  margin-top: 1.5rem;
+  padding: 1.25rem 1rem 0.75rem;
+  background-color: var(--ifx-card-bg);
+  box-shadow: var(--shadow-part-layer-1), var(--shadow-part-border), var(--shadow-part-inset);
 }
 
 /* The lanes need room for their labels, so the diagram scrolls sideways on a phone instead of
@@ -2137,14 +2213,14 @@ a.ifx-card__title:hover .ifx-card__chevron {
 }
 
 .ifx-avsp__lane-label {
-  color: var(--ifx-card-title);
+  color: var(--text-main-base);
   font-size: 0.75rem;
   font-weight: 600;
   line-height: 1.2;
 }
 
 .ifx-avsp__lane-sub {
-  color: var(--ifx-muted);
+  color: var(--text-main-weak);
   font-size: 0.6875rem;
   line-height: 1.3;
 }
@@ -2185,7 +2261,7 @@ a.ifx-card__title:hover .ifx-card__chevron {
   position: absolute;
   top: 0.1rem;
   left: 0.4rem;
-  color: var(--ifx-muted);
+  color: var(--text-main-weak);
   font-size: 0.625rem;
   font-weight: 600;
   line-height: 1;
@@ -2218,7 +2294,7 @@ a.ifx-card__title:hover .ifx-card__chevron {
 
 .ifx-avsp__arrow--reply {
   border-top-style: dashed;
-  border-top-color: var(--ifx-muted);
+  border-top-color: var(--text-main-weak);
 }
 
 .ifx-avsp__arrow::after {
@@ -2242,7 +2318,7 @@ a.ifx-card__title:hover .ifx-card__chevron {
 }
 
 .ifx-avsp__arrow--reply.ifx-avsp__arrow--left::after {
-  border-right-color: var(--ifx-muted);
+  border-right-color: var(--text-main-weak);
 }
 
 .ifx-avsp__message--noted {
@@ -2258,7 +2334,7 @@ a.ifx-card__title:hover .ifx-card__chevron {
   top: 0.3rem;
   left: 0;
   right: 0;
-  color: var(--ifx-muted);
+  color: var(--text-main-weak);
   font-size: 0.625rem;
   line-height: 1.2;
   text-align: center;
@@ -2307,7 +2383,7 @@ a.ifx-card__title:hover .ifx-card__chevron {
   align-items: center;
   justify-content: center;
   gap: 0.3rem;
-  color: var(--ifx-text-soft);
+  color: var(--text-main-weak);
   font-size: 0.6875rem;
   line-height: 1.2;
   text-align: center;
@@ -2326,163 +2402,87 @@ a.ifx-card__title:hover .ifx-card__chevron {
   justify-content: flex-end;
 }
 
-/* Step numbers follow Mintlify's <Steps> indicator, except that light mode uses gray-200 instead of
-   Mintlify's gray-50, which was too faint against the diagram's panel. */
-.ifx-avsp__arrow-num,
-.ifx-avsp__walk-num {
+/* Step numbers use the theme's <Steps> marker, at the diagram's scale. */
+.ifx-avsp__arrow-num {
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  background-color: rgb(var(--gray-200, 223 223 223));
-  color: rgb(var(--gray-900, 23 23 24));
-  font-weight: 600;
-}
-
-.dark .ifx-avsp__arrow-num,
-.dark .ifx-avsp__walk-num {
-  background-color: rgb(255 255 255 / 0.1);
-  color: rgb(var(--gray-50, 244 244 244));
-}
-
-.ifx-avsp__arrow-num {
   width: 1.125rem;
   height: 1.125rem;
+  background-color: var(--surface-special-gray);
+  color: var(--text-special-gray);
+  font-family: var(--font-mono, ui-monospace, monospace);
   font-size: 0.625rem;
+  font-variant-numeric: tabular-nums;
 }
 
-.ifx-avsp__panel-head {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0.5rem;
-  margin-bottom: 0.5rem;
+/* The lanes rise in one after another, then each arrow draws from its sender to its receiver. */
+.ifx-avsp__lane {
+  animation: ifx-avsp-lane-in 0.4s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  animation-delay: calc(0.15s + var(--i, 0) * 0.07s);
 }
 
-.ifx-avsp__build-button {
-  gap: 0.375rem;
-  height: 1.875rem;
-  padding: 0 0.75rem;
-  font-size: 0.8125rem;
+.ifx-avsp__arrow {
+  animation: ifx-avsp-draw-right 0.45s ease-out backwards;
+  animation-delay: calc(0.55s + var(--i, 0) * 0.16s);
 }
 
-/* Frame mode gives headings no ids, so "Build your setup" has an anchor before it. The margin
-   keeps the heading clear of the sticky navbar after a jump. */
-.ifx-avsp__anchor {
-  scroll-margin-top: calc(var(--avsp-top) + 1.5rem);
+.ifx-avsp__arrow--left {
+  animation-name: ifx-avsp-draw-left;
 }
 
-.ifx-avsp__arrow-num--link {
-  padding: 0;
-  border: 0;
-  font-family: inherit;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.ifx-avsp__arrow-num--link:hover,
-.ifx-avsp__arrow-num--link:focus-visible {
-  outline: 2px solid var(--ifx-card-hover-line);
-  outline-offset: 1px;
-}
-
-.ifx-avsp__walk-step {
-  margin-top: 2rem;
-  padding-top: 1.5rem;
-  border-top: 1px solid var(--ifx-line);
-  transition: opacity 0.2s ease;
-}
-
-/* No divider above the first step, so it lines up with the top of the diagram beside it. */
-.ifx-avsp__content > .ifx-avsp__walk-step:first-child {
-  margin-top: 0;
-  padding-top: 0;
-  border-top: 0;
-}
-
-/* A faded question comes back on hover or keyboard focus, so it's still easy to read and answer. */
-.ifx-avsp__step {
-  transition: opacity 0.2s ease;
-}
-
-.ifx-avsp__questions:has(.ifx-avsp__step[data-avsp-active]) .ifx-avsp__step:not([data-avsp-active]):not(:hover):not(:focus-within) {
-  opacity: 0.35;
-}
-
-/* A faded step comes back when one of its links has keyboard focus. */
-.ifx-avsp__layout:has(.ifx-avsp__walk-step[data-avsp-active]) .ifx-avsp__walk-step:not([data-avsp-active]):not(:focus-within) {
-  opacity: 0.35;
-}
-
-/* DESIGN.md: respect reduced-motion settings. The fades and reveals still happen, but instantly. */
-@media (prefers-reduced-motion: reduce) {
-  .ifx-avsp__step,
-  .ifx-avsp__walk-step,
-  .ifx-avsp__lane,
-  .ifx-avsp__message,
-  .ifx-avsp__lifeline {
-    transition: none;
+@keyframes ifx-avsp-lane-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
   }
 }
 
-.ifx-avsp__walk-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.75rem;
-  margin-bottom: 0.75rem;
+/* The clip reaches 40px past the arrow so its label, note and head draw with it. */
+@keyframes ifx-avsp-draw-right {
+  from {
+    clip-path: inset(-40px 100% -40px -40px);
+  }
+  to {
+    clip-path: inset(-40px -300px -40px -40px);
+  }
 }
 
-.ifx-avsp__walk-num {
-  width: 1.75rem;
-  height: 1.75rem;
-  font-size: 0.75rem;
-  line-height: 1rem;
+@keyframes ifx-avsp-draw-left {
+  from {
+    clip-path: inset(-40px -40px -40px 100%);
+  }
+  to {
+    clip-path: inset(-40px -40px -40px -300px);
+  }
 }
 
-.ifx-avsp__walk-title {
-  margin: 0;
-  color: var(--ifx-text);
-  font-size: 1.0625rem;
-  font-weight: 600;
-  line-height: 1.4;
+@keyframes ifx-avsp-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
-.ifx-avsp__walk-route {
-  margin: 0.1rem 0 0;
-  color: var(--ifx-muted);
-  font-size: 0.8125rem;
-}
-
-/* The body is MDX inside the prose classes, which would add a top margin to its first paragraph. */
-.ifx-avsp__walk-body > :first-child {
-  margin-top: 0;
-}
-
-.ifx-avsp__lane--dim,
-.ifx-avsp__message--dim {
-  opacity: 0.3;
-}
-
-.ifx-avsp__lane--focus {
-  border-color: var(--ifx-accent-ink);
-}
-
-/* Parts that haven't appeared yet keep their space, so the diagram doesn't shift as they appear. */
-.ifx-avsp__lane--hidden,
-.ifx-avsp__message--hidden,
-.ifx-avsp__lifeline--hidden {
-  opacity: 0;
-  visibility: hidden;
-}
-
-.ifx-avsp__message--past {
-  opacity: 0.45;
-}
-
-.ifx-avsp__lane,
-.ifx-avsp__message,
-.ifx-avsp__lifeline {
-  transition: opacity 0.3s ease, visibility 0.3s ease, border-color 0.2s ease;
+/* DESIGN.md: respect reduced-motion settings. */
+@media (prefers-reduced-motion: reduce) {
+  .ifx-avsp__qstep,
+  .ifx-avsp__question,
+  .ifx-avsp__progress-bar,
+  .ifx-avsp__result,
+  .ifx-avsp__lane,
+  .ifx-avsp__arrow {
+    animation: none;
+  }
 }
 
 /* ==========================================================================
@@ -2865,6 +2865,12 @@ a.ifx-card__title:hover .ifx-card__chevron {
   text-underline-offset: 2px;
 }
 
+.cli-row__doc a [data-component-item="link-label"],
+.cli-cmd__description a [data-component-item="link-label"],
+.cli-subs__list a [data-component-item="link-label"] {
+  border-bottom: 0;
+}
+
 .cli-example {
   margin: 0;
   background-color: #101114;
@@ -2950,30 +2956,25 @@ a.ifx-card__title:hover .ifx-card__chevron {
   color: #707174;
 }
 
-/* CLI command stubs in the sidebar (cli-reference-nav.js) link to headings on /cli/reference.
-   Mintlify marks them as external links; they are not. */
-#sidebar-content a[href*="/cli/reference#"] > div > div + div {
-  display: none;
-}
-
-#sidebar-content li > a.cli-nav-active {
+/* CLI command stubs in the sidebar (cli-reference-nav.js) link to headings on /cli/reference. */
+[data-layout-item="sidebar"] li > a.cli-nav-active {
   background-color: rgb(38 39 43 / 0.1);
   color: #26272b;
   text-shadow: -0.2px 0 0 currentColor, 0.2px 0 0 currentColor;
 }
 
-.dark #sidebar-content li > a.cli-nav-active {
+.dark [data-layout-item="sidebar"] li > a.cli-nav-active {
   background-color: var(--ifx-accent-soft);
   color: rgb(var(--primary-light));
 }
 
-html[data-cli-nav] #sidebar-content li > a[aria-current="page"] {
+html[data-cli-nav] [data-layout-item="sidebar"] li > a[aria-current="page"] {
   background-color: transparent;
   color: #3f3f3f;
   text-shadow: none;
 }
 
-html.dark[data-cli-nav] #sidebar-content li > a[aria-current="page"] {
+html.dark[data-cli-nav] [data-layout-item="sidebar"] li > a[aria-current="page"] {
   color: #9f9f9f;
 }
 
@@ -2987,31 +2988,50 @@ html.dark img[src*="/images/agent-vault-agents/daytona.svg"] {
   filter: invert(1);
 }
 
-/* Agent Vault's "By compute", "By agent", and "By use case" sidebar icons are a row of logos, so they keep their width. */
+/* Agent Vault's "By compute", "By agent", and "By use case" sidebar icons, and the apps guide's, are a row of logos, so
+   they keep their width. */
 img[src*="/stack-agents."],
 img[src*="/stack-compute."],
-img[src*="/stack-use-cases."] {
+img[src*="/stack-use-cases."],
+img[src*="/stack-apps."] {
   width: auto !important;
   height: 1.125rem !important;
 }
 
+span:has(> img[src*="/stack-agents."]),
+span:has(> img[src*="/stack-compute."]),
+span:has(> img[src*="/stack-use-cases."]),
+span:has(> img[src*="/stack-apps."]) {
+  width: auto;
+  flex: none;
+}
+
 /* The row of logos goes after the page title, so the titles line up with the rest of the sidebar. */
-div:has(> img[src*="/stack-agents."]),
-div:has(> img[src*="/stack-compute."]),
-div:has(> img[src*="/stack-use-cases."]) {
+[data-layout-item="sidebar-group-trigger"] > span:has(> img[src*="/stack-agents."]),
+[data-layout-item="sidebar-group-trigger"] > span:has(> img[src*="/stack-compute."]),
+[data-layout-item="sidebar-group-trigger"] > span:has(> img[src*="/stack-use-cases."]),
+[data-layout-item="sidebar-group-trigger"] > span:has(> img[src*="/stack-apps."]) {
   order: 1;
 }
 
-button:has(> div > img[src*="/stack-agents."]) > div:last-child,
-button:has(> div > img[src*="/stack-compute."]) > div:last-child,
-button:has(> div > img[src*="/stack-use-cases."]) > div:last-child {
+[data-layout-item="sidebar-group-trigger"]:has(> span > img[src*="/stack-"]) > span:last-child {
   order: 2;
 }
 
+/* The apps guide is a page, so it has no chevron after its logos: leave the chevron's space (its width plus the
+   gap before it) so they line up with the groups'. */
+[data-layout-item="sidebar-item"] > span:has(> img[src*="/stack-apps."]) {
+  order: 1;
+  margin-inline-end: 1.375rem;
+}
+
+/* As a Card icon (the Quickstart's app guide card), the row is as tall as the other cards' single logos. */
+[data-component-item="card-icon"] > img[src*="/stack-apps."] {
+  height: 1.25rem !important;
+}
+
 /* An expanded group already lists its pages with their own logos. */
-button[aria-expanded="true"] > div:has(> img[src*="/stack-agents."]),
-button[aria-expanded="true"] > div:has(> img[src*="/stack-compute."]),
-button[aria-expanded="true"] > div:has(> img[src*="/stack-use-cases."]) {
+[data-layout-item="sidebar-group-trigger"][aria-expanded="true"] > span:has(> img[src*="/stack-"]) {
   display: none;
 }
 

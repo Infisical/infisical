@@ -12,10 +12,15 @@ import {
   resolveSpkiPqcAlgorithm
 } from "@app/lib/crypto/pqc";
 import { BadRequestError } from "@app/lib/errors";
+import type { TAltNameEntry } from "@app/services/certificate-common/certificate-constants";
 
 import { createDistinguishedName, extractDnParts } from "../certificate-authority/certificate-authority-fns";
 import { validateAndMapAltNameType } from "../certificate-authority/certificate-authority-validators";
-import { TCertificateRequest } from "../certificate-policy/certificate-policy-types";
+import {
+  TCertificateRequest,
+  TEncodedRequestNames,
+  TSingleValuedSubjectAttributeType
+} from "../certificate-policy/certificate-policy-types";
 import {
   CertExtendedKeyUsageOIDToName,
   CertKeyAlgorithm,
@@ -23,9 +28,12 @@ import {
   CertSignatureAlgorithm,
   mapLegacyAltNameType,
   TAltNameMapping,
-  TAltNameType
+  TAltNameType,
+  toAltNameMappings
 } from "../certificate/certificate-types";
 import {
+  CertSubjectAttributeType,
+  CUSTOM_EXTENSION_PRESET_OIDS,
   GENERAL_NAME_TYPES_WITH_OTHER_NAME,
   mapLegacyExtendedKeyUsageToStandard,
   mapLegacyKeyUsageToStandard,
@@ -39,6 +47,7 @@ import {
   isReservedExtensionOid,
   TIssuedCustomExtension
 } from "./certificate-extension-fns";
+import { assertCsrNamesAreAscii } from "./certificate-idn-fns";
 import { assertCompositeAlgorithmAvailable, assertKeyIssuable } from "./certificate-utils";
 
 /**
@@ -193,23 +202,76 @@ export const assertCsrKeyIssuable = async ({
   await assertCompositeCsrSignature(csr);
 };
 
+const decodeSupportedGeneralNames = (sanExtensionValue: BufferSource) =>
+  new x509.GeneralNames(sanExtensionValue).items.filter((name) => SUPPORTED_GENERAL_NAME_TYPES.has(name.type));
+
+// The type Infisical has always given a SAN: inferred from its value, except UPNs, which keep theirs.
+const inferAltName = (name: x509.GeneralName): TAltNameMapping | null =>
+  GENERAL_NAME_TYPES_WITH_OTHER_NAME.has(name.type)
+    ? { type: name.type as TAltNameType, value: name.value }
+    : validateAndMapAltNameType(name.value);
+
 export const extractSubjectAltNames = (
   sanExtensionValue: BufferSource
 ): NonNullable<TCertificateRequest["subjectAlternativeNames"]> =>
-  new x509.GeneralNames(sanExtensionValue).items
-    .filter((value) => SUPPORTED_GENERAL_NAME_TYPES.has(value.type))
+  decodeSupportedGeneralNames(sanExtensionValue)
     .map((name): TAltNameMapping => {
-      if (GENERAL_NAME_TYPES_WITH_OTHER_NAME.has(name.type)) {
-        return { type: name.type as TAltNameType, value: name.value };
-      }
-
-      const altNameType = validateAndMapAltNameType(name.value);
-      if (!altNameType) {
+      const altName = inferAltName(name);
+      if (!altName) {
         throw invalidCsrAltNameError(name.value);
       }
-      return altNameType;
+      return altName;
     })
     .map((altName) => ({ type: mapLegacyAltNameType(altName.type), value: altName.value }));
+
+const SUBJECT_ATTRIBUTE_FIELDS: Array<[TSingleValuedSubjectAttributeType, string]> = [
+  [CertSubjectAttributeType.COMMON_NAME, "CN"],
+  [CertSubjectAttributeType.ORGANIZATION, "O"],
+  [CertSubjectAttributeType.ORGANIZATIONAL_UNIT, "OU"],
+  [CertSubjectAttributeType.COUNTRY, "C"],
+  [CertSubjectAttributeType.STATE, "ST"],
+  [CertSubjectAttributeType.LOCALITY, "L"]
+];
+
+/**
+ * Every subject value and SAN a certificate or CSR encodes, for the policy to check alongside the
+ * request built from it (which keeps only the last value of each attribute and infers SAN types).
+ * A SAN whose encoded type differs from its inferred one is listed under both.
+ */
+export const extractEncodedNames = (
+  source: x509.X509Certificate | x509.Pkcs10CertificateRequest
+): TEncodedRequestNames => {
+  const sanExtension = source.extensions.find((extension) => extension.type === SUBJECT_ALT_NAME_OID);
+  return {
+    subjectAttributes: SUBJECT_ATTRIBUTE_FIELDS.flatMap(([type, field]) =>
+      source.subjectName.getField(field).map((value) => ({ type, value }))
+    ),
+    subjectAlternativeNames: sanExtension
+      ? decodeSupportedGeneralNames(sanExtension.value).flatMap((name) => {
+          const encodedType = mapLegacyAltNameType(name.type as TAltNameType);
+          const inferredType = mapLegacyAltNameType(inferAltName(name)?.type ?? (name.type as TAltNameType));
+          return [
+            { type: encodedType, value: name.value },
+            ...(inferredType !== encodedType ? [{ type: inferredType, value: name.value }] : [])
+          ];
+        })
+      : []
+  };
+};
+
+/**
+ * extractEncodedNames for a caller's CSR. Refuses non-ASCII domain names, which Infisical can't
+ * convert in a signed request.
+ */
+export const extractCsrEncodedNames = (csr: string): TEncodedRequestNames => {
+  const csrObj = parseCsr(csr);
+  const names = extractEncodedNames(csrObj);
+  assertCsrNamesAreAscii({
+    subjectAlternativeNames: names.subjectAlternativeNames,
+    domainComponents: extractDnParts(csrObj.subjectName).domainComponents ?? []
+  });
+  return names;
+};
 
 export const extractCertificateRequestFromCSR = (csr: string): TCertificateRequest => {
   const csrObj = parseCsr(csr);
@@ -270,13 +332,18 @@ export const extractCertificateRequestFromCSR = (csr: string): TCertificateReque
   // gets the request rejected or produces a certificate that fails validation.
   const csrCustomExtensions = csrObj.extensions
     .filter((extension) => !isReservedExtensionOid(extension.type) && !isIssuerGeneratedExtensionOid(extension.type))
-    .map((extension) => ({
-      oid: extension.type,
-      value:
-        describeCustomExtensionValue(extension.type, Buffer.from(new Uint8Array(extension.value)).toString("base64")) ??
-        undefined,
-      critical: extension.critical
-    }));
+    .map((extension) => {
+      const value = describeCustomExtensionValue(
+        extension.type,
+        Buffer.from(new Uint8Array(extension.value)).toString("base64")
+      );
+      if (value === null && extension.type === CUSTOM_EXTENSION_PRESET_OIDS.MS_APPLICATION_POLICIES) {
+        throw new BadRequestError({
+          message: `Custom extension '${extension.type}' (application policies) in the CSR cannot be read. It must list at least one object identifier, with no policy qualifiers.`
+        });
+      }
+      return { oid: extension.type, value: value ?? undefined, critical: extension.critical };
+    });
 
   if (csrCustomExtensions.length) {
     certificateRequest.customExtensions = csrCustomExtensions;
@@ -291,7 +358,7 @@ export const buildSubjectOverrideForCsr = (
     TCertificateRequest,
     "commonName" | "organization" | "organizationalUnit" | "country" | "state" | "locality" | "domainComponents"
   >
-): string => {
+): x509.Name => {
   const csrSubject = extractDnParts(parseCsr(csr).subjectName);
 
   return createDistinguishedName({
@@ -532,8 +599,8 @@ export const extractAlgorithmsFromCSR = (csr: string) => {
 };
 
 /**
- * Generates a leaf keypair and builds a PKCS#10 CSR for it. Callers pass the subject DN and the
- * WebCrypto algorithm config (from keyAlgorithmToAlgCfg); DNS SANs are optional.
+ * Generates a leaf keypair and builds a PKCS#10 CSR for it. Callers pass the subject and the
+ * WebCrypto algorithm config (from keyAlgorithmToAlgCfg); SANs are optional and keep their types.
  * Returns the private key (PKCS#8 PEM) plus the CSR in both PEM and base64-DER form.
  */
 export const generateLeafKeypairAndCsr = async ({
@@ -542,9 +609,9 @@ export const generateLeafKeypairAndCsr = async ({
   altNames = [],
   customExtensions = []
 }: {
-  subjectName: string;
+  subjectName: x509.Name;
   algorithm: ReturnType<typeof keyAlgorithmToAlgCfg>;
-  altNames?: string[];
+  altNames?: TAltNameEntry[];
   customExtensions?: TIssuedCustomExtension[];
 }): Promise<{ privateKeyPem: string; csrPem: string; csrDerBase64: string }> => {
   const leafKeys = await crypto.nativeCrypto.subtle.generateKey(algorithm, true, ["sign", "verify"]);
@@ -553,12 +620,7 @@ export const generateLeafKeypairAndCsr = async ({
 
   const csrExtensions: x509.Extension[] = [];
   if (altNames.length > 0) {
-    csrExtensions.push(
-      new x509.SubjectAlternativeNameExtension(
-        altNames.map((value) => ({ type: "dns" as TAltNameType, value })),
-        false
-      )
-    );
+    csrExtensions.push(new x509.SubjectAlternativeNameExtension(toAltNameMappings(altNames), false));
   }
   appendCustomExtensions(csrExtensions, customExtensions);
 

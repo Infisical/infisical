@@ -385,6 +385,25 @@ export const pkiSyncDALFactory = (db: TDbClient) => {
     return expandPkiSync(pkiSync);
   };
 
+  const findByScope = async (
+    { projectId, applicationId, syncIds }: { projectId: string; applicationId?: string; syncIds?: string[] },
+    tx?: Knex
+  ): Promise<Array<{ id: string; applicationId: string | null }>> => {
+    if (syncIds && syncIds.length === 0) return [];
+    try {
+      const query = (tx || db.primaryNode())(TableName.PkiSync).where({
+        projectId,
+        ...(applicationId ? { applicationId } : {})
+      });
+      if (syncIds) {
+        void query.whereRaw(`"${TableName.PkiSync}"."id" = ANY(?::uuid[])`, [syncIds]);
+      }
+      return await query.select<Array<{ id: string; applicationId: string | null }>>("id", "applicationId");
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find PKI syncs by scope" });
+    }
+  };
+
   const findFilteredSyncIds = async (limit: number, afterId?: string): Promise<string[]> => {
     try {
       let query = db
@@ -447,10 +466,25 @@ export const pkiSyncDALFactory = (db: TDbClient) => {
   const recordHealthCheckOutcome = async (
     syncId: string,
     outcome: { status: PkiSyncStatus.Succeeded | PkiSyncStatus.Failed; message: string | null; ranAt: Date },
-    tx?: Knex
+    tx?: Knex,
+    expected?: { connectionId?: string; command?: string; destinationConfig?: Record<string, unknown> }
   ) => {
     try {
-      return await (tx || db)(TableName.PkiSync).where({ id: syncId }).where($whereHealthCheckStillConfigured).update({
+      const query = (tx || db)(TableName.PkiSync).where({ id: syncId }).where($whereHealthCheckStillConfigured);
+      if (expected?.connectionId) {
+        void query.where({ connectionId: expected.connectionId });
+      }
+      if (expected?.command) {
+        void query.whereRaw(`("${TableName.PkiSync}"."syncOptions" ->> '${HEALTH_CHECK_COMMAND_OPTION_KEY}') = ?`, [
+          expected.command
+        ]);
+      }
+      if (expected?.destinationConfig) {
+        void query.whereRaw(`"${TableName.PkiSync}"."destinationConfig" = ?::jsonb`, [
+          JSON.stringify(expected.destinationConfig)
+        ]);
+      }
+      return await query.update({
         lastHealthCheckRanAt: outcome.ranAt,
         lastHealthCheckStatus: outcome.status,
         lastHealthCheckMessage: outcome.message
@@ -543,6 +577,7 @@ export const pkiSyncDALFactory = (db: TDbClient) => {
     updateDestinationState,
     create,
     updateById,
+    findByScope,
     findFilteredSyncIds,
     findPkiSyncsWithExpiredCertificates
   };

@@ -1,5 +1,6 @@
 import type {
   TApprovalPolicy,
+  TCertificateActionPolicyType,
   TDeleteApprovalPolicyDTO,
   TListApprovalPoliciesDTO,
   TUpdateApprovalPolicyDTO
@@ -43,10 +44,16 @@ export type ApprovalRequestsAdapter = {
   useApplication: (applicationId: string) => V4QueryResult<ApprovalApplication>;
   useProfile: (profileId: string) => V4QueryResult<TCertificateProfileWithDetails>;
   useCertificateRequest: (requestId: string) => V4QueryResult<TCertificateRequestDetails>;
-  usePendingRevocations: (applicationId?: string | null) => {
+  usePendingCertificateActions: (
+    policyType: TCertificateActionPolicyType,
+    applicationId?: string | null
+  ) => {
     data: Map<string, TPendingCertificateAction> | undefined;
   };
-  useRevocationPolicyProfileNames: (applicationId?: string | null) => V4QueryResult<Set<string>>;
+  useCertificateActionPolicyProfileNames: (
+    policyType: TCertificateActionPolicyType,
+    applicationId?: string | null
+  ) => V4QueryResult<Set<string>>;
   useApprove: V4Mutation<TApproveApprovalRequestDTO, TApprovalRequest>;
   useReject: V4Mutation<TRejectApprovalRequestDTO, TApprovalRequest>;
   useCancel: V4Mutation<TCancelApprovalRequestDTO, TApprovalRequest>;

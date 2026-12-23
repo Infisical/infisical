@@ -29,6 +29,7 @@ import { DetailLayout, Inline, Stack } from "@infisical/cipher/ui/layout";
 import { DataList } from "@infisical/cipher/ui/list";
 import { Loader } from "@infisical/cipher/ui/loader";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
+import { RowButton } from "@infisical/cipher/ui/row-link";
 import { Switch } from "@infisical/cipher/ui/switch";
 import { useParams } from "@tanstack/react-router";
 
@@ -49,6 +50,8 @@ import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import { TruncatedValue } from "../../networking/truncated-value";
 import { useOrgPageScope } from "../../shell/page-scope";
+import { UniversalAuthClientId } from "../identity-auth/credentials";
+import { DisabledIdentityBadge, SetIdentityDisabledDialog } from "../identity-disable";
 import { accessLinks } from "../links";
 import { useGo } from "../navigation";
 import { useOrgId, useOrgPermission } from "../permissions";
@@ -195,13 +198,16 @@ const IdentityHeaderActions = ({
   showAlerts,
   canEdit,
   canDelete,
+  onSetDisabled,
   onDelete
 }: {
-  identity: { id: string; hasDeleteProtection: boolean };
+  identity: { id: string; hasDeleteProtection: boolean; isDisabled: boolean };
   owned: boolean;
   showAlerts: boolean;
   canEdit: boolean;
   canDelete: boolean;
+  // Absent when this organization does not own the identity: only its owner can disable or enable it.
+  onSetDisabled?: () => void;
   onDelete: () => void;
 }) => (
   <Inline gap={8} wrap={false}>
@@ -222,12 +228,21 @@ const IdentityHeaderActions = ({
         <DropdownMenuItem
           onSelect={async () => {
             if (await copyText(identity.id))
-              toast({ tone: "neutral", title: "Machine identity ID copied to clipboard" });
+              toast({ tone: "neutral", title: "Machine ID copied to clipboard" });
           }}
         >
           <Icon name="copy" />
-          Copy machine identity ID
+          Copy machine ID
         </DropdownMenuItem>
+        {onSetDisabled && (
+          <DropdownMenuItem
+            disabledReason={canEdit ? undefined : RESTRICTED}
+            onSelect={onSetDisabled}
+          >
+            <Icon name={identity.isDisabled ? "check" : "pause"} />
+            {identity.isDisabled ? "Enable machine identity" : "Disable machine identity"}
+          </DropdownMenuItem>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem
           variant="destructive"
@@ -247,7 +262,7 @@ const IdentityHeaderActions = ({
 
 export const OrgIdentityDetail = () => {
   const scope = useOrgPageScope();
-  const { identityId } = useParams({ from: "/v4/organizations/$orgId/identities/$identityId" });
+  const { identityId } = useParams({ from: "/organizations/$orgId/identities/$identityId" });
   const access = useV4Adapter("access");
   const orgId = useOrgId();
   const go = useGo();
@@ -257,6 +272,8 @@ export const OrgIdentityDetail = () => {
   const isSubOrg = useV4Session().organization.isSubOrganization;
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [settingDisabled, setSettingDisabled] = useState(false);
+  const setIdentityDisabled = access.useSetOrgIdentityDisabled();
   const [authForm, setAuthForm] = useState<{ method?: IdentityAuthMethod }>();
   const [authView, setAuthView] = useState<IdentityAuthMethod>();
   const [removingAuth, setRemovingAuth] = useState<IdentityAuthMethod>();
@@ -316,13 +333,25 @@ export const OrgIdentityDetail = () => {
     {
       id: "method",
       header: "Auth method",
-      grow: true,
       render: (method) => (
         <Inline gap={8} wrap={false}>
-          <ProviderLabel kind="identity-auth" value={method} />
+          <RowButton onClick={() => setAuthView(method)}>
+            <ProviderLabel kind="identity-auth" value={method} />
+          </RowButton>
           {locked.includes(method) && <LockBadge label="Auth method has active lockouts" />}
         </Inline>
       )
+    },
+    {
+      id: "clientId",
+      header: "Client ID",
+      grow: true,
+      render: (method) =>
+        method === IdentityAuthMethod.UNIVERSAL_AUTH ? (
+          <UniversalAuthClientId identityId={identity.id} />
+        ) : (
+          <Dash />
+        )
     },
     {
       id: "lastUsed",
@@ -380,6 +409,9 @@ export const OrgIdentityDetail = () => {
               showAlerts={isOwnIdentity && !identity.projectId}
               canEdit={canEdit}
               canDelete={canDelete}
+              onSetDisabled={
+                isOwnIdentity && !identity.projectId ? () => setSettingDisabled(true) : undefined
+              }
               onDelete={() => setDeleting(true)}
             />
           }
@@ -404,12 +436,23 @@ export const OrgIdentityDetail = () => {
                 items={[
                   ["Name", identity.name],
                   [
-                    "ID",
+                    "Machine ID",
                     <TruncatedValue
                       key="id"
                       value={identity.id}
-                      copyLabel="Copy machine identity ID to clipboard"
+                      copyLabel="Copy machine ID to clipboard"
                     />
+                  ],
+                  [
+                    "Status",
+                    identity.isDisabled ? (
+                      <DisabledIdentityBadge key="status" />
+                    ) : (
+                      <Badge key="status" tone="ok">
+                        <Icon name="check" />
+                        Active
+                      </Badge>
+                    )
                   ],
                   [
                     "Managed by",
@@ -465,7 +508,6 @@ export const OrgIdentityDetail = () => {
                   rowActions={authActions}
                   getRowId={(method) => method}
                   rowLabel={(method) => authMethodName(method)}
-                  onRowActivate={setAuthView}
                 />
               )}
               {isOwnIdentity && !methods.length && (
@@ -529,6 +571,17 @@ export const OrgIdentityDetail = () => {
         identity={authIdentity}
         method={removingAuth}
         onClose={() => setRemovingAuth(undefined)}
+      />
+      <SetIdentityDisabledDialog
+        identity={settingDisabled ? identity : undefined}
+        onClose={() => setSettingDisabled(false)}
+        onConfirm={(isDisabled) =>
+          setIdentityDisabled.mutateAsync({
+            identityId: identity.id,
+            organizationId: orgId,
+            isDisabled
+          })
+        }
       />
       <RemoveIdentityDialog
         identity={deleting ? identity : undefined}

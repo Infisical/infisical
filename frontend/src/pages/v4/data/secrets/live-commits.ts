@@ -1,6 +1,7 @@
 import {
   useCommitRevert,
   useCommitRollback,
+  useGetCommitAuthors,
   useGetCommitDetails,
   useGetFolderCommitHistory,
   useGetFolderCommitsCount,
@@ -14,6 +15,8 @@ export const secretsCommitsLive: SecretsCommitsAdapter = {
     const query = useGetFolderCommitsCount({ ...dto, isPaused: !enabled });
     return { data: query.data?.count, isPending: query.isPending, error: query.error };
   },
+  useCommitAuthors: ({ enabled = true, ...dto }) =>
+    useGetCommitAuthors({ ...dto, isPaused: !enabled }),
   useCommitHistory: ({ enabled = true, ...dto }) => {
     const query = useGetFolderCommitHistory({ ...dto, isPaused: !enabled });
     return {
@@ -22,6 +25,7 @@ export const secretsCommitsLive: SecretsCommitsAdapter = {
         total: query.data.total
       },
       isPending: query.isPending,
+      isPlaceholderData: query.isPlaceholderData,
       error: query.error,
       fetchNextPage: query.fetchNextPage,
       hasNextPage: query.hasNextPage

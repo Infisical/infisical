@@ -19,7 +19,8 @@ import { InfisicalProjectTemplate, TProjectTemplateForProject, TProjectTemplateS
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
-import { Actor, TActorGrantsService } from "@app/domains/platform/access-control/ce/module";
+import { Actor, TActorGrantsService, TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import type { TAppConnectionsService } from "@app/domains/platform/app-connections/ce/module";
 import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import {
@@ -29,6 +30,7 @@ import {
   TLicenseService,
   TUsageMeteringService
 } from "@app/domains/platform/license/ce/module";
+import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import {
   OrgPermissionActions,
   OrgPermissionProjectActions,
@@ -62,6 +64,7 @@ import {
   TProjectChatConfigService,
   TSecretsPermissionService
 } from "@app/domains/secrets-manager/secrets/ce/module";
+import { TAgentVaultMcpGatewayServiceFactory } from "@app/ee/services/agent-vault-mcp-gateway/agent-vault-mcp-gateway-service";
 import { isWithinPlanAuditLogRetention } from "@app/ee/services/audit-log/audit-log-retention-fns";
 import { TDynamicSecretLeaseDALFactory } from "@app/ee/services/dynamic-secret-lease/dynamic-secret-lease-dal";
 import {
@@ -94,10 +97,7 @@ import { expandInternalCa } from "../certificate-authority/certificate-authority
 import { TCertificateTemplateDALFactory } from "../certificate-template/certificate-template-dal";
 import { TCertificateDALFactory } from "../certificate/certificate-dal";
 import { resolveCurrentCertificateStatus } from "../certificate/certificate-fns";
-import { TIdentityDALFactory } from "../identity/identity-dal";
-import { TMembershipIdentityDALFactory } from "../membership-identity/membership-identity-dal";
 import { TMembershipUserDALFactory } from "../membership-user/membership-user-dal";
-import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
 import { TOrgDALFactory } from "../org/org-dal";
 import { TPkiAlertDALFactory } from "../pki-alert/pki-alert-dal";
 import { TPkiCollectionDALFactory } from "../pki-collection/pki-collection-dal";
@@ -138,6 +138,7 @@ export const DEFAULT_PROJECT_ENVS = [
 ];
 
 type TProjectServiceFactoryDep = {
+  agentVaultMcpGatewayService: Pick<TAgentVaultMcpGatewayServiceFactory, "createManagedMcpGateway">;
   projectDAL: TProjectDALFactory;
   projectsService: TProjectsService;
   projectManagementService: TProjectManagementService;
@@ -150,9 +151,8 @@ type TProjectServiceFactoryDep = {
   projectMembershipDAL: Pick<TProjectMembershipDALFactory, "findProjectGhostUser" | "findAllProjectMembers">;
   membershipUserDAL: Pick<TMembershipUserDALFactory, "findOne" | "delete" | "find">;
   groupDAL: Pick<TGroupDALFactory, "find">;
-  identityDAL: Pick<TIdentityDALFactory, "find" | "create">;
-  membershipIdentityDAL: Pick<TMembershipIdentityDALFactory, "create" | "findOne">;
-  membershipRoleDAL: Pick<TMembershipRoleDALFactory, "insertMany">;
+  machineIdentityService: Pick<TIdentityService, "within" | "findByIds">;
+  membershipService: Pick<TMembershipService, "within">;
   actorGrantsService: Pick<TActorGrantsService, "listResourceMemberships">;
   projectChatConfigService: TProjectChatConfigService;
   pkiSubscriberDAL: Pick<TPkiSubscriberDALFactory, "find">;
@@ -197,6 +197,7 @@ type TProjectServiceFactoryDep = {
   secretV2BridgeDAL: Pick<TSecretV2BridgeDALFactory, "invalidateSecretCacheByProjectId">;
   honeyTokenDAL: Pick<THoneyTokenDALFactory, "countByOrgId" | "countByProjectIdIncludingDeletedEnvironments">;
   secretSyncDAL: Pick<TSecretSyncDALFactory, "countByOrgId" | "countByProjectId">;
+  appConnectionsService: Pick<TAppConnectionsService, "within">;
 };
 
 export type TProjectServiceFactory = ReturnType<typeof projectServiceFactory>;
@@ -213,6 +214,7 @@ const PROJECT_ACCESS_REQUEST_PRODUCT_LABELS: Partial<Record<ProjectType, string>
 };
 
 export const projectServiceFactory = ({
+  agentVaultMcpGatewayService,
   projectDAL,
   projectsService,
   projectManagementService,
@@ -242,10 +244,9 @@ export const projectServiceFactory = ({
   projectTemplateService,
   smtpService,
   inAppNotificationService,
-  identityDAL,
-  membershipIdentityDAL,
+  machineIdentityService,
+  membershipService,
   membershipUserDAL,
-  membershipRoleDAL,
   actorGrantsService,
   roleDAL,
   groupDAL,
@@ -255,7 +256,8 @@ export const projectServiceFactory = ({
   dynamicSecretQueueService,
   secretV2BridgeDAL,
   honeyTokenDAL,
-  secretSyncDAL
+  secretSyncDAL,
+  appConnectionsService
 }: TProjectServiceFactoryDep) => {
   // The (orgId, slug) unique index already refuses a taken slug; this only names the cause when the holder is
   // a project pending deletion.
@@ -287,6 +289,9 @@ export const projectServiceFactory = ({
     type = ProjectType.SecretManager,
     hasDeleteProtection
   }: TCreateProjectDTO) => {
+    if (type === ProjectType.IacManagement && !getConfig().INTERNAL_INFRA_MANAGEMENT_ENABLED) {
+      throw new BadRequestError({ message: "Infrastructure Management is not available on this instance." });
+    }
     const productPolicy = ProjectProductPolicy.forType(type);
     productPolicy.assertCanCreate({ usesTemplate: template !== InfisicalProjectTemplate.Default });
 
@@ -426,10 +431,9 @@ export const projectServiceFactory = ({
         }
 
         if (projectTemplate.identities?.length) {
-          const orgIdentities = await identityDAL.find({
-            orgId: organization.id,
-            $in: { id: projectTemplate.identities.map((i) => i.identityId) }
-          });
+          const orgIdentities = (
+            await machineIdentityService.findByIds(projectTemplate.identities.map((i) => i.identityId))
+          ).filter((identity) => identity.orgId === organization.id);
           const identityIdToRoles = new Map(projectTemplate.identities.map((i) => [i.identityId, i.roles]));
           for (const identity of orgIdentities) {
             templateMembers.push({
@@ -438,6 +442,33 @@ export const projectServiceFactory = ({
             });
           }
         }
+      }
+
+      // Checked here rather than on save, so a template saved before a plan change is held to today's caps too.
+      if (projectTemplate) {
+        const templateRoles = projectTemplate.packedRoles;
+        resourceLimits.assertWithin({
+          limit: ResourceLimit.ProjectRolesPerProject,
+          used: 0,
+          adding: templateRoles.length,
+          describe: (max) =>
+            `Project template '${projectTemplate.name}' has ${templateRoles.length} custom roles, more than the ${max} your plan allows in a project. Remove roles from the template or upgrade your plan.`
+        });
+        // Mirrors project create, which skips members left with no role it knows.
+        const knownRoles = new Set<string>([
+          ...Object.values(ProjectMembershipRole),
+          ...templateRoles.map((role) => role.slug)
+        ]);
+        const templateGroupCount = templateMembers.filter(
+          (member) => member.actor.type === "group" && member.roles.some((role) => knownRoles.has(role))
+        ).length;
+        resourceLimits.assertWithin({
+          limit: ResourceLimit.GroupMembershipsPerProject,
+          used: 0,
+          adding: templateGroupCount,
+          describe: (max) =>
+            `Project template '${projectTemplate.name}' adds ${templateGroupCount} groups, more than the ${max} your plan allows in a project. Remove groups from the template or upgrade your plan.`
+        });
       }
 
       // The creator becomes the project's admin, unless the template already added it with the roles it gives.
@@ -477,6 +508,12 @@ export const projectServiceFactory = ({
         creator
       });
 
+      // Every Agent Vault project has a managed MCP gateway from the start, so apps can connect without anyone
+      // hosting one.
+      if (type === ProjectType.AgentVault) {
+        await agentVaultMcpGatewayService.createManagedMcpGateway(project.id, tx);
+      }
+
       // set default environments and root folder for provided environments
       let envs: TProjectEnvironments[] = [];
 
@@ -498,62 +535,39 @@ export const projectServiceFactory = ({
           const roleSlugToId = new Map(projectRoles.map((r) => [r.slug, r.id]));
 
           for await (const templateIdentity of projectTemplate.projectManagedIdentities) {
-            const newIdentity = await identityDAL.create(
-              {
-                name: templateIdentity.name,
-                orgId: project.orgId,
-                projectId: project.id
-              },
-              tx
-            );
-
-            const orgMembership = await membershipIdentityDAL.create(
-              {
-                scope: AccessScope.Organization,
-                actorIdentityId: newIdentity.id,
-                scopeOrgId: project.orgId
-              },
-              tx
-            );
-
-            const projectMembership = await membershipIdentityDAL.create(
-              {
-                scope: AccessScope.Project,
-                actorIdentityId: newIdentity.id,
-                scopeOrgId: project.orgId,
-                scopeProjectId: project.id
-              },
-              tx
-            );
-
-            const roleAssignments: { membershipId: string; role: string; customRoleId?: string }[] = [];
-
-            roleAssignments.push({
-              membershipId: orgMembership.id,
-              role: OrgMembershipRole.NoAccess
+            const newIdentity = await machineIdentityService.within(sealKnexTransaction(tx)).createIdentity({
+              name: templateIdentity.name,
+              orgId: project.orgId,
+              projectId: project.id
             });
 
-            for (const roleSlug of templateIdentity.roles) {
-              if (Object.values(ProjectMembershipRole).includes(roleSlug as ProjectMembershipRole)) {
-                roleAssignments.push({
-                  membershipId: projectMembership.id,
-                  role: roleSlug
-                });
-              } else {
-                const customRoleId = roleSlugToId.get(roleSlug);
-                if (customRoleId) {
-                  roleAssignments.push({
-                    membershipId: projectMembership.id,
-                    role: ProjectMembershipRole.Custom,
-                    customRoleId
-                  });
-                }
-              }
-            }
+            const memberships = membershipService.within(sealKnexTransaction(tx));
+            const identityActor = Actor.identity(newIdentity.id);
+            await memberships.addMembers({
+              scope: { scope: AccessScope.Organization, orgId: project.orgId },
+              actors: [identityActor],
+              roles: [{ role: OrgMembershipRole.NoAccess, isTemporary: false }],
+              customRoleIds: new Map()
+            });
 
-            if (roleAssignments.length) {
-              await membershipRoleDAL.insertMany(roleAssignments, tx);
-            }
+            const isBuiltIn = (slug: string) =>
+              Object.values(ProjectMembershipRole).includes(slug as ProjectMembershipRole);
+            // A custom slug the project no longer has is skipped, as it always has been. With nothing left the
+            // identity joins with no-access: a membership needs a role, and that grants what a roleless one did.
+            const assignableRoles = templateIdentity.roles.filter((slug) => isBuiltIn(slug) || roleSlugToId.has(slug));
+            await memberships.addMembers({
+              scope: { scope: AccessScope.Project, orgId: project.orgId, projectId: project.id },
+              actors: [identityActor],
+              roles: (assignableRoles.length ? assignableRoles : [ProjectMembershipRole.NoAccess]).map((role) => ({
+                role,
+                isTemporary: false
+              })),
+              customRoleIds: new Map(
+                assignableRoles
+                  .filter((slug) => !isBuiltIn(slug))
+                  .map((slug) => [slug, roleSlugToId.get(slug) as string])
+              )
+            });
           }
         }
       } else if (createDefaultEnvs && productPolicy.createsDefaultEnvironments) {
@@ -760,6 +774,21 @@ export const projectServiceFactory = ({
               throw new BadRequestError({
                 message:
                   "Failed to restore project due to project limit reached. Upgrade plan or remove an existing project."
+              });
+            }
+          }
+
+          // A deleted project's app connections don't count toward the cap, so restoring it can exceed it.
+          if (resourceLimits.max(ResourceLimit.AppConnectionsPerOrg) !== null) {
+            const appConnections = appConnectionsService.within(sealKnexTransaction(tx));
+            const projectConnectionCount = await appConnections.countByProject(project.id);
+            if (projectConnectionCount) {
+              resourceLimits.assertWithin({
+                limit: ResourceLimit.AppConnectionsPerOrg,
+                used: await appConnections.countInOrgTree(dto.actor.org.rootOrgId),
+                adding: projectConnectionCount,
+                describe: (max) =>
+                  `Restoring this project would bring your organization and its sub-organizations past the maximum of ${max} app connections. Delete app connections you no longer use before restoring it.`
               });
             }
           }

@@ -11,6 +11,7 @@ import { BadRequestError } from "@app/lib/errors";
 import { getTlsServerNameOptions } from "@app/lib/tls";
 import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 
+import { getPamPlatformConnectionDetails } from "../pam/pam-gateway-fns";
 import { resolveDnsTcp } from "./active-directory/dns-over-dc";
 
 type TGatewayDep = Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent">;
@@ -39,7 +40,7 @@ export const sshExecWithGateway = async (
   signal?: AbortSignal
 ): Promise<string> => {
   const [host] = await verifyHostInputValidity({ host: targetHost, isGateway: true, isDynamicSecret: false });
-  const platform = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
+  const platform = await getPamPlatformConnectionDetails(gatewayConnectionService, {
     gatewayId,
     targetHost: host,
     targetPort
@@ -74,7 +75,7 @@ export const executeWithGateway = async <T>(
   operation: (proxyPort: number) => Promise<T>
 ): Promise<T> => {
   const [host] = await verifyHostInputValidity({ host: targetHost, isGateway: true, isDynamicSecret: false });
-  const platform = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
+  const platform = await getPamPlatformConnectionDetails(gatewayConnectionService, {
     gatewayId,
     targetHost: host,
     targetPort
@@ -215,7 +216,7 @@ export const winrmRpcWithGateway = async <T>({
   params?: Record<string, unknown>;
 }): Promise<T> => {
   const [host] = await verifyHostInputValidity({ host: targetHost, isGateway: true, isDynamicSecret: false });
-  const platform = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
+  const platform = await getPamPlatformConnectionDetails(gatewayConnectionService, {
     gatewayId,
     targetHost: host,
     targetPort
@@ -266,7 +267,7 @@ export const sweepReachableTargets = async (
   if (!targets.length) return new Set();
 
   const [host] = await verifyHostInputValidity({ host: targets[0].host, isGateway: true, isDynamicSecret: false });
-  const platform = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
+  const platform = await getPamPlatformConnectionDetails(gatewayConnectionService, {
     gatewayId,
     targetHost: host,
     targetPort: targets[0].port

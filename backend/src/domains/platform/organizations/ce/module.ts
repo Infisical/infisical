@@ -60,7 +60,7 @@ export type { TOrganizationModifiedEventData } from "./services/helpers/organiza
 export { sanitizedOrganizationSchema } from "./router/organization-schemas";
 export type { TOrganizationsTransaction } from "./services/organizations/organizations-transaction";
 export type { TOrganizationsService } from "./services/organizations/service";
-export type { TOrganizationSettings, TOrgMfaSettings } from "./services/dependencies";
+export type { TOrganizationSettings, TOrgAiSettings, TOrgMfaSettings } from "./services/dependencies";
 
 export type TOrganizationsDeps = {
   db: TDbClient;
@@ -145,6 +145,7 @@ export class OrganizationsModule {
     );
     this.orgIdentityMembershipService = new OrgIdentityMembershipService(
       this.orgPermissionService,
+      this.actorContextService,
       licenseService,
       membershipService
     );

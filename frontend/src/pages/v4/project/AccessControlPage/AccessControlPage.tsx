@@ -5,8 +5,10 @@ import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Tabs } from "@infisical/cipher/ui/tabs";
 import { useSearch } from "@tanstack/react-router";
 
+import { PageTitle } from "@app/components/PageTitle";
 import {
   ProjectPermissionActions,
+  ProjectPermissionAgentVaultSessionActions,
   ProjectPermissionIdentityActions,
   ProjectPermissionMemberActions,
   ProjectPermissionSub
@@ -19,6 +21,7 @@ import { AccessFrame } from "../../access/AccessFrame";
 import { accessLinks } from "../../access/links";
 import { useGo } from "../../access/navigation";
 import { useProjectPermission } from "../../access/permissions";
+import { AgentVaultApplicationsTab } from "../../access/product/agent-vault/applications";
 import { AgentVaultGroupsTab } from "../../access/product/agent-vault/groups";
 import { AgentVaultIdentitiesTab } from "../../access/product/agent-vault/identities";
 import { AgentVaultMembersTab } from "../../access/product/agent-vault/members";
@@ -79,6 +82,17 @@ const tabs: AccessTab[] = [
   }
 ];
 
+// Every member's connected apps, and which apps the project allows, which is a project setting.
+const agentVaultApplications: AccessTab = {
+  value: ProjectAccessControlTabs.Applications,
+  label: "Applications",
+  missing: projectPermission(
+    ProjectPermissionAgentVaultSessionActions.ReadAny,
+    ProjectPermissionSub.AgentVaultSessions
+  ),
+  Body: AgentVaultApplicationsTab
+};
+
 const tabFor = (value: ProjectAccessControlTabs) => tabs.find((entry) => entry.value === value)!;
 
 const PRODUCT_ROLE_MODEL = new Set([ProjectType.PAM, ProjectType.AgentVault]);
@@ -107,8 +121,15 @@ const productTabs = (projectType: ProjectType): (AccessTab & { urlOnly?: boolean
       return [
         { ...tabFor(ProjectAccessControlTabs.Member), Body: AgentVaultMembersTab },
         { ...tabFor(ProjectAccessControlTabs.Identities), Body: AgentVaultIdentitiesTab },
-        { ...tabFor(ProjectAccessControlTabs.Groups), Body: AgentVaultGroupsTab }
+        { ...tabFor(ProjectAccessControlTabs.Groups), Body: AgentVaultGroupsTab },
+        agentVaultApplications
       ];
+    case ProjectType.InfraManager:
+      return tabs.filter(
+        (entry) =>
+          entry.value !== ProjectAccessControlTabs.ServiceTokens &&
+          entry.value !== ProjectAccessControlTabs.Identities
+      );
     default:
       return tabs.filter((entry) => entry.value !== ProjectAccessControlTabs.ServiceTokens);
   }
@@ -152,7 +173,7 @@ const PamSectionTabs = (props: Omit<SectionTabsProps, "counts">) => {
   );
 };
 
-export const AccessControlPage = () => {
+const AccessControlPageContent = () => {
   const go = useGo();
   const scope = useProjectScope();
   const { orgId, projectId, projectType } = scope;
@@ -178,10 +199,18 @@ export const AccessControlPage = () => {
     [ProjectAccessControlTabs.Roles]: permission.can(
       ProjectPermissionActions.Read,
       ProjectPermissionSub.Role
-    )
+    ),
+    [ProjectAccessControlTabs.Applications]:
+      permission.can(ProjectPermissionActions.Read, ProjectPermissionSub.Settings) &&
+      permission.can(
+        ProjectPermissionAgentVaultSessionActions.ReadAny,
+        ProjectPermissionSub.AgentVaultSessions
+      )
   };
   if (isPending) return <PageLoader label="Loading access control" />;
-  const available = productTabs(projectType);
+  const available = productTabs(projectType).filter(
+    ({ value }) => value !== ProjectAccessControlTabs.Applications || readable[value]
+  );
   const visible = available.filter((tab) => !tab.urlOnly);
   const active = available.find((tab) => tab.value === selectedTab) ?? visible[0];
   const restricted =
@@ -229,3 +258,10 @@ export const AccessControlPage = () => {
     </AccessFrame>
   );
 };
+
+export const AccessControlPage = () => (
+  <>
+    <PageTitle title="Access control" />
+    <AccessControlPageContent />
+  </>
+);

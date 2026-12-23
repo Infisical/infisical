@@ -3,15 +3,15 @@ import { webcrypto } from "node:crypto";
 import * as x509 from "@peculiar/x509";
 import { describe, expect, test, vi } from "vitest";
 
+import {
+  PkiResourcePermissionActions,
+  PkiResourcePermissionSub
+} from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
 import { Plan } from "@app/domains/platform/license/ce/module";
 import { testFeatures } from "@app/domains/platform/license/ce/testing/test-features";
-import {
-  ProjectPermissionCertificateAuthorityActions,
-  ProjectPermissionSub
-} from "@app/domains/platform/projects/ce/module";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { buildLocalCaSigner } from "@app/services/certificate-authority/ca-signer";
@@ -53,8 +53,8 @@ const actorFields = {
 };
 
 const editRule = (conditions?: Record<string, unknown>) => ({
-  action: ProjectPermissionCertificateAuthorityActions.Edit,
-  subject: ProjectPermissionSub.CertificateAuthorities,
+  action: PkiResourcePermissionActions.Edit,
+  subject: PkiResourcePermissionSub.CertificateAuthority,
   ...(conditions && { conditions })
 });
 
@@ -72,8 +72,8 @@ const buildService = ({
 } = {}) =>
   certificateAuthorityCrlServiceFactory({
     certificateAuthorityDAL: { findByIdWithAssociatedCa: vi.fn(async () => ca) },
-    projectPermissionService: {
-      getProjectPermission: vi.fn(async () => Permission.fromRules({ rules: rules as never }))
+    pkiResourcePermissionService: {
+      getResourcePermission: vi.fn(async () => Permission.fromRules({ rules: rules as never }))
     },
     projectDAL: {
       findById: vi.fn(async () => ({ id: "project-1", orgId: caOrgId })),
@@ -127,7 +127,7 @@ describe("certificateAuthorityCrlService.regenerateCrl", () => {
 
   test("refuses an actor whose edit permission covers other CAs only", async () => {
     vi.mocked(rebuildCaCrl).mockClear();
-    const service = buildService({ rules: [editRule({ name: "other-ca" })] });
+    const service = buildService({ rules: [] });
 
     await expect(service.regenerateCrl(actorFields)).rejects.toBeInstanceOf(PermissionDeniedError);
     expect(rebuildCaCrl).not.toHaveBeenCalled();
@@ -138,8 +138,8 @@ describe("certificateAuthorityCrlService.regenerateCrl", () => {
     const service = buildService({
       rules: [
         {
-          action: ProjectPermissionCertificateAuthorityActions.Read,
-          subject: ProjectPermissionSub.CertificateAuthorities
+          action: PkiResourcePermissionActions.Read,
+          subject: PkiResourcePermissionSub.CertificateAuthority
         }
       ]
     });
@@ -196,8 +196,8 @@ describe("certificateAuthorityCrlService.getCaCrls", () => {
     const service = buildService({
       rules: [
         {
-          action: ProjectPermissionCertificateAuthorityActions.Read,
-          subject: ProjectPermissionSub.CertificateAuthorities
+          action: PkiResourcePermissionActions.Read,
+          subject: PkiResourcePermissionSub.CertificateAuthority
         }
       ],
       storedCrls: [

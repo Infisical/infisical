@@ -294,7 +294,9 @@ const envSchema = z
     REDIS_SENTINEL_MASTER_NAME: zpStr(
       z.string().optional().default("mymaster").describe("The name of the Redis master set monitored by Sentinel")
     ),
-    REDIS_SENTINEL_ENABLE_TLS: zodStrBool.optional().describe("Whether to use TLS/SSL for Redis Sentinel connection"),
+    REDIS_SENTINEL_ENABLE_TLS: zodStrBool
+      .optional()
+      .describe("Whether to use TLS/SSL for the connections to Redis Sentinel and to the Redis nodes it reports"),
     REDIS_SENTINEL_USERNAME: zpStr(z.string().optional().describe("Authentication username for Redis Sentinel")),
     REDIS_SENTINEL_PASSWORD: zpStr(z.string().optional().describe("Authentication password for Redis Sentinel")),
     REDIS_CLUSTER_HOSTS: zpStr(
@@ -362,6 +364,9 @@ const envSchema = z
     ),
     CLICKHOUSE_AUDIT_LOG_ENABLED: zodStrBool.default("true").describe("Enable inserting audit logs into ClickHouse"),
     AUDIT_LOG_STREAMS_ENABLED: zodStrBool.default("true").describe("Enable sending audit logs to external log streams"),
+    AGENT_VAULT_MANAGED_MCP_GATEWAY_ENABLED: zodStrBool
+      .default("true")
+      .describe("Serve the managed MCP gateway every Agent Vault project has"),
     GENERATE_SANITIZED_SCHEMA: zodStrBool
       .default("false")
       .describe("Generate sanitized schema with views after migrations"),
@@ -760,6 +765,7 @@ const envSchema = z
     ALERT_WEBHOOK_ALLOW_HTTP: zodStrBool.default("false"),
     ALERT_WEBHOOK_ALLOW_INTERNAL_IP: zodStrBool.default("false"),
     S3_COMPATIBLE_STORAGE_ALLOW_INTERNAL_IP: zodStrBool.default("false"),
+    EXTERNAL_KMS_ALLOW_INTERNAL_IP: zodStrBool.default("false"),
     DYNAMIC_SECRET_AWS_ACCESS_KEY_ID: zpStr(z.string().optional()).default(
       process.env.INF_APP_CONNECTION_AWS_ACCESS_KEY_ID
     ),
@@ -849,7 +855,11 @@ const envSchema = z
     TNS_ADMIN: zpStr(z.string().optional()),
 
     /* INTERNAL ----------------------------------------------------------------------------- */
-    INTERNAL_REGION: zpStr(z.enum(["us", "eu"]).optional())
+    INTERNAL_REGION: zpStr(z.enum(["us", "eu"]).optional()),
+    // Strictly internal. Infrastructure Management is not yet advertised or recommended to the
+    // public: leave this off on every instance outside Infisical's own testing. While off, the
+    // product is hidden in the UI and no Infrastructure Management project can be created.
+    INTERNAL_INFRA_MANAGEMENT_ENABLED: zodStrBool.default("false")
   })
   .refine(
     (data) => Boolean(data.REDIS_URL) || Boolean(data.REDIS_SENTINEL_HOSTS) || Boolean(data.REDIS_CLUSTER_HOSTS),

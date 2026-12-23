@@ -107,7 +107,7 @@ export const registerAgentVaultVariableRouter = async (server: FastifyZodProvide
       hide: false,
       deprecated: true,
       operationId: "createAgentVaultVariable",
-      description: `Create a global variable, or a personal one of your own. An OAuth variable is always global and starts out not connected, unless it is created with \`tokens\`. Send \`signIn\` to also start a sign-in. A project with no text variables can't add text or personal ones. ${RETIRING}`,
+      description: `Create a global variable, or a personal one of your own. An OAuth variable is always global and starts out not connected, unless it is created with \`tokens\`. Send \`signIn\` to also start a sign-in. A project with no text variables can't add text or personal ones, and a project with no OAuth variables can't add OAuth ones. ${RETIRING}`,
       tags: [ApiDocsTags.AgentVaultVariables],
       body: AgentVaultCreateVariableBodySchema,
       response: {

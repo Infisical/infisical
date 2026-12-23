@@ -29,10 +29,12 @@ import {
 import { formatRequestReferenceValue } from "@app/helpers/certificateConstants";
 import type { TCertificatePolicy } from "@app/hooks/api/certificatePolicies/types";
 import { getAlgorithmDisplayName } from "@app/hooks/api/certificates/constants";
+import { resolvePkiDetailGate } from "@app/hooks/api/pkiResourceAccess/gates";
+import { PkiResourceType } from "@app/hooks/api/pkiResourceAccess/types";
 
 import { useProjectPermission } from "../../access/permissions";
 import { saved } from "../../access/toast";
-import { AccessRestricted, projectPermission, RESTRICTED } from "../../access/ui";
+import { AccessRestricted, projectPermission } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref, useGo, v4Path } from "../../links";
@@ -58,6 +60,7 @@ import {
   usageLabel
 } from "../components/policy-model";
 import { CertificatePolicySheet } from "../components/policy-sheet";
+import { PkiResourceAccessCard } from "../components/resource-access-card";
 
 const routeId = v4Path("/organizations/$orgId/cert-manager/certificate-policies/$policyId");
 
@@ -326,7 +329,6 @@ const PolicyDetail = ({
 }) => {
   const go = useGo();
   const search = useSearch({ from: routeId });
-  const { permission } = useProjectPermission(projectId);
   const fromProfile = search.from === "profile" && search.profileId ? search.profileId : "";
   const { data: sourceProfile } = useV4Adapter("pkiPolicies").useProfile({
     profileId: fromProfile
@@ -349,12 +351,15 @@ const PolicyDetail = ({
         )
       }
     : { label: "Certificate policies", link: go.link(listHref) };
-  const blocked = (action: ProjectPermissionCertificatePolicyActions) =>
-    permission.can(action, subject(ProjectPermissionSub.CertificatePolicies, { name: policy.name }))
-      ? undefined
-      : RESTRICTED;
-  const editBlocked = blocked(ProjectPermissionCertificatePolicyActions.Edit);
-  const deleteBlocked = blocked(ProjectPermissionCertificatePolicyActions.Delete);
+  const resourceAccess = useV4Adapter("pkiPolicies").useResourceAccess({
+    resourceType: PkiResourceType.CertificatePolicy,
+    resourceId: policy.id
+  });
+  const { editReason: editBlocked, deleteReason: deleteBlocked } = resolvePkiDetailGate({
+    resourceType: PkiResourceType.CertificatePolicy,
+    caps: resourceAccess.data?.callerCapabilities,
+    isLoading: resourceAccess.isPending
+  });
 
   return (
     <Stack gap={24}>
@@ -404,27 +409,37 @@ const PolicyDetail = ({
       <DetailLayout
         asideLabel="Certificate policy details"
         aside={
-          <Card variant="framed" title="Details">
-            <DataList
-              variant="props"
-              density="compact"
-              items={[
-                [
-                  "Policy ID",
-                  <TruncatedValue
-                    key="id"
-                    value={policy.id}
-                    copyLabel="Copy policy ID to clipboard"
-                  />
-                ],
-                ...(policy.description ? ([["Description", policy.description]] as const) : []),
-                ...(policy.createdAt ? ([["Created", timestamp(policy.createdAt)]] as const) : []),
-                ...(policy.updatedAt
-                  ? ([["Last updated", timestamp(policy.updatedAt)]] as const)
-                  : [])
-              ]}
+          <Stack gap={16}>
+            <Card variant="framed" title="Details">
+              <DataList
+                variant="props"
+                density="compact"
+                items={[
+                  [
+                    "Policy ID",
+                    <TruncatedValue
+                      key="id"
+                      value={policy.id}
+                      copyLabel="Copy policy ID to clipboard"
+                    />
+                  ],
+                  ...(policy.description ? ([["Description", policy.description]] as const) : []),
+                  ...(policy.createdAt
+                    ? ([["Created", timestamp(policy.createdAt)]] as const)
+                    : []),
+                  ...(policy.updatedAt
+                    ? ([["Last updated", timestamp(policy.updatedAt)]] as const)
+                    : [])
+                ]}
+              />
+            </Card>
+            <PkiResourceAccessCard
+              orgId={orgId}
+              resourceType={PkiResourceType.CertificatePolicy}
+              resourceId={policy.id}
+              resourceName={policy.name}
             />
-          </Card>
+          </Stack>
         }
       >
         <Stack gap={16}>

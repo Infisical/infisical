@@ -237,6 +237,7 @@ I
 (?i)unreplicated
 (?i)unreviewed
 (?i)unrotated
+(?i)unstaged
 (?i)unsynced
 (?i)untrusted
 (?i)upstreams
@@ -325,6 +326,8 @@ I
 (?i)balancers
 (?i)certkey
 (?i)certkeys
+(?i)homelab
+(?i)homelabs
 (?i)js
 (?i)vservers
 

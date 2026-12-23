@@ -5,7 +5,8 @@ import {
   RESOURCE_SCOPE,
   ResourceMembershipRole,
   ResourceType,
-  ProjectType
+  ProjectType,
+  TableName
 } from "@app/db/schemas";
 import {
   ApplicationPermissionActions,
@@ -16,6 +17,7 @@ import type { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import type { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
+import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   ProjectPermissionApplicationActions,
   ProjectPermissionCertificateProfileActions,
@@ -25,10 +27,12 @@ import {
 import { PgSqlLock } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, DatabaseError, NotFoundError } from "@app/lib/errors";
+import { ResourceLimit } from "@app/lib/resource-limits";
 
 import { TApprovalPolicyDALFactory } from "../approval-policy/approval-policy-dal";
 import { ApprovalPolicyScope } from "../approval-policy/approval-policy-enums";
 import { TApprovalRequestDALFactory } from "../approval-policy/approval-request-dal";
+import { assertCertManagerOrgResourceLimit } from "../cert-manager-instance/cert-manager-resource-limit-fns";
 import { deleteAlertsTargetingOnlyResource } from "../certificate/cert-manager-alert-fns";
 import {
   CERT_MANAGER_APPLICATION_RESOURCE_TYPE,
@@ -36,6 +40,7 @@ import {
 } from "../certificate/certificate-alert-events";
 import { TMembershipDALFactory } from "../membership/membership-dal";
 import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
+import { reapOrphanedPkiSyncAlerts } from "../pki-sync/cert-manager-pki-sync-alert-fns";
 import { TPkiSyncDALFactory } from "../pki-sync/pki-sync-dal";
 import { TPkiSyncFilters } from "../pki-sync/pki-sync-types";
 import { TPkiApplicationDALFactory } from "./pki-application-dal";
@@ -64,6 +69,7 @@ type TPkiApplicationServiceFactoryDep = {
     | "findByNameAndProjectId"
     | "findByProjectId"
     | "countByProjectId"
+    | "lockById"
   >;
   pkiApplicationProfileDAL: Pick<
     TPkiApplicationProfileDALFactory,
@@ -73,10 +79,11 @@ type TPkiApplicationServiceFactoryDep = {
   membershipRoleDAL: Pick<TMembershipRoleDALFactory, "create" | "delete">;
   approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "delete">;
   approvalRequestDAL: Pick<TApprovalRequestDALFactory, "delete">;
-  pkiSyncDAL: Pick<TPkiSyncDALFactory, "find">;
+  pkiSyncDAL: Pick<TPkiSyncDALFactory, "find" | "findByScope">;
   projectPermissionService: TProjectPermissionService;
   applicationPermissionService: TApplicationPermissionService;
   alertLifecycleService: Pick<TAlertLifecycleService, "within">;
+  licenseService: Pick<TLicenseService, "getPlan">;
 };
 
 export type TPkiApplicationServiceFactory = ReturnType<typeof pkiApplicationServiceFactory>;
@@ -91,7 +98,8 @@ export const pkiApplicationServiceFactory = ({
   pkiSyncDAL,
   projectPermissionService,
   applicationPermissionService,
-  alertLifecycleService
+  alertLifecycleService,
+  licenseService
 }: TPkiApplicationServiceFactoryDep) => {
   const $loadProjectPermission = (projectId: string, actor: TActorContext) =>
     projectPermissionService.getProjectPermission({ actor, projectId, type: ProjectType.CertificateManager });
@@ -111,6 +119,16 @@ export const pkiApplicationServiceFactory = ({
     if (existing) {
       throw new BadRequestError({ message: `An application with name '${name}' already exists in this organization.` });
     }
+
+    await assertCertManagerOrgResourceLimit({
+      licenseService,
+      dal: pkiApplicationDAL,
+      orgId: actor.org.id,
+      limit: ResourceLimit.PkiApplicationsPerOrg,
+      table: TableName.PkiApplication,
+      describe: (max) =>
+        `Your organization already has the maximum of ${max} applications. Delete applications you no longer use before creating another.`
+    });
 
     if (profileIds && profileIds.length > 0) {
       const profilesInProject = await pkiApplicationProfileDAL.findProfilesInProject(profileIds, projectId);
@@ -226,7 +244,7 @@ export const pkiApplicationServiceFactory = ({
 
     const memberIds = new Set(memberships.map((m) => m.scopeResourceId).filter((id): id is string => Boolean(id)));
 
-    if (permission.hasRole({ slug: ProjectMembershipRole.Admin }) && !isMember) {
+    if (permission.grants.hasActiveRole(ProjectMembershipRole.Admin) && !isMember) {
       const [applications, total] = await Promise.all([
         pkiApplicationDAL.findByProjectId(projectId, {
           search,
@@ -323,6 +341,11 @@ export const pkiApplicationServiceFactory = ({
 
     await pkiApplicationDAL.transaction(async (tx) => {
       await tx.raw("SELECT pg_advisory_xact_lock(?)", [PgSqlLock.DeletePkiApplication(application.projectId)]);
+      await tx.raw("SELECT pg_advisory_xact_lock(?)", [PgSqlLock.DeletePkiSync(application.projectId)]);
+      await pkiApplicationDAL.lockById(applicationId, tx);
+      const appSyncIds = (await pkiSyncDAL.findByScope({ projectId: application.projectId, applicationId }, tx)).map(
+        (sync) => sync.id
+      );
       const orphans = await membershipDAL.find(
         {
           scope: RESOURCE_SCOPE,
@@ -343,15 +366,23 @@ export const pkiApplicationServiceFactory = ({
         resourceType: CERT_MANAGER_APPLICATION_RESOURCE_TYPE,
         resourceId: applicationId
       });
+      const findLiveApplicationIds = async (ids: string[]) =>
+        (await pkiApplicationDAL.find({ projectId: application.projectId, $in: { id: ids } }, { tx })).map(
+          (live) => live.id
+        );
       await deleteAlertsTargetingOnlyResource(alertLifecycle, {
         resourceType: CERT_MANAGER_RESOURCE_TYPE,
         projectId: application.projectId,
         field: "applicationIds",
         resourceId: applicationId,
-        findLiveIds: async (ids) =>
-          (await pkiApplicationDAL.find({ projectId: application.projectId, $in: { id: ids } }, { tx })).map(
-            (live) => live.id
-          )
+        findLiveIds: findLiveApplicationIds
+      });
+      await reapOrphanedPkiSyncAlerts(alertLifecycle, {
+        projectId: application.projectId,
+        deletedApplicationIds: [applicationId],
+        deletedSyncIds: appSyncIds,
+        findLiveApplicationIds,
+        findLiveSyncs: (ids) => pkiSyncDAL.findByScope({ projectId: application.projectId, syncIds: ids }, tx)
       });
       await pkiApplicationDAL.deleteById(applicationId, tx);
     });

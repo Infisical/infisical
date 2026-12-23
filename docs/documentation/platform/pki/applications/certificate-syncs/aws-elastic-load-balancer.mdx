@@ -4,6 +4,8 @@ sidebarTitle: "AWS ELB"
 description: "Deploy certificates to AWS Application Load Balancers and Network Load Balancers."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 Deploy certificates directly to your AWS Application Load Balancers (ALBs) and Network Load Balancers (NLBs). Certificates are imported into AWS Certificate Manager (ACM) and attached to your configured listeners automatically.
 
 <Info>
@@ -194,7 +196,7 @@ To manually sync certificates, use the [Sync Certificates](/api-reference/endpoi
 
 ## What's next?
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="AWS Certificate Manager" icon="aws" iconType="brands" href="/documentation/platform/pki/applications/certificate-syncs/aws-certificate-manager">
     Import certificates into ACM for other AWS services.
   </Card>
@@ -207,4 +209,4 @@ To manually sync certificates, use the [Sync Certificates](/api-reference/endpoi
   <Card title="Other Sync Destinations" icon="refresh-cw" href="/documentation/platform/pki/applications/certificate-syncs/overview">
     View all supported sync destinations.
   </Card>
-</CardGroup>
+</Columns>

@@ -179,7 +179,10 @@ export const personalDemo: PersonalAdapter = {
     query({
       otpUrl: "otpauth://totp/Infisical:sarah@acme.dev?secret=JBSWY3DPEHPK3PXP&issuer=Infisical"
     }),
-  useEnrollMfa: fixtureMutation(() => totp.update(() => ({ isVerified: true }))),
+  useEnrollMfa: fixtureMutation(() => {
+    totp.update(() => ({ isVerified: true }));
+    return { activationMfaSessionId: "demo-activation-session" };
+  }),
   useRegisterPasskey: () => ({
     isRegistering: false,
     registerPasskey: async (name?: string) => {

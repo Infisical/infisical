@@ -7,6 +7,7 @@ import { TransactionRunner, TTransactionRunner } from "@app/domains/lib/transact
 import type { TGroupMemberService, TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { TEventConsumer, TEventEmitterService } from "@app/domains/platform/events/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import type { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import type { TProjectsService } from "@app/domains/platform/projects/ce/module";
 import type { TUserService } from "@app/domains/platform/user-accounts/ce/module";
@@ -16,6 +17,7 @@ import type {
   TWorkflowIntegrationService
 } from "@app/domains/platform/workflow-integrations/ce/module";
 
+import { IncidentIoClient } from "./clients/incident-io/client";
 import { MicrosoftTeamsWebhookClient } from "./clients/microsoft-teams-webhook/client";
 import { OtelMetricsClient } from "./clients/otel-metrics/client";
 import { PagerDutyClient } from "./clients/pagerduty/client";
@@ -48,6 +50,7 @@ import {
   TAlertingStores,
   TAlertSlackMessageStore,
   TAlertStore,
+  TIncidentIoClient,
   TPagerDutyClient,
   TResourceAlertProvider,
   TMicrosoftTeamsWebhookClient,
@@ -61,7 +64,9 @@ import { AlertProviderRegistry, TAlertProviderRegistry } from "./services/provid
 export * from "./models/enums";
 export { Alert } from "./models/alert";
 export type {
+  TAlertApprovers,
   TAlertContext,
+  TAlertDeliveryFailure,
   TAlertItem,
   TAlertPayload,
   TAlertSeverity,
@@ -105,6 +110,7 @@ export { buildResolvedSlackPayload } from "./services/channels/slack/slack-paylo
 export { SlackMessageUpdateResult, updateSlackAppMessage } from "./services/channels/slack-app/slack-app-messages";
 export { PAGERDUTY_MAX_INCIDENTS_PER_RUN } from "./services/channels/pagerduty/sender";
 export { parseAlertEventPayload } from "./services/helpers/alert-payload";
+export { recordDeliveryFailureAuditLog } from "./services/helpers/delivery-failure-audit";
 export {
   daysUntil,
   durationToDays,
@@ -162,11 +168,13 @@ export type TAlertingDeps = (
   groupMemberService: TGroupMemberService;
   projectsService: TProjectsService;
   emailDomainService: TAlertEmailDomainLookup;
+  licenseService: Pick<TLicenseService, "getResourceLimits">;
   // Tests pass fakes; the server uses the real clients.
   webhookClient?: TWebhookClient;
   slackWebhookClient?: TSlackWebhookClient;
   microsoftTeamsWebhookClient?: TMicrosoftTeamsWebhookClient;
   pagerDutyClient?: TPagerDutyClient;
+  incidentIoClient?: TIncidentIoClient;
   now?: () => Date;
 };
 
@@ -245,6 +253,7 @@ export class AlertingModule {
         deps.webhookClient ??
         new WebhookClient(config.allowHttpWebhooks, config.allowInternalIpWebhooks, config.isCloud),
       pagerDutyClient: deps.pagerDutyClient ?? new PagerDutyClient(),
+      incidentIoClient: deps.incidentIoClient ?? new IncidentIoClient(),
       chatDeliveryService: deps.chatDeliveryService,
       workflowIntegrationService: deps.workflowIntegrationService,
       ciphers,
@@ -281,7 +290,8 @@ export class AlertingModule {
       ciphers,
       alertChannelService,
       projectsService,
-      deps.slackIntegrationService
+      deps.slackIntegrationService,
+      deps.licenseService
     );
     this.alertLifecycleService = new AlertLifecycleService(
       transactionRunner,
@@ -290,7 +300,8 @@ export class AlertingModule {
       this.registry,
       ciphers,
       alertChannelService,
-      this.alertRecipientService
+      this.alertRecipientService,
+      deps.licenseService
     );
     this.alertChannelTestService = new AlertChannelTestService(
       this.registry,

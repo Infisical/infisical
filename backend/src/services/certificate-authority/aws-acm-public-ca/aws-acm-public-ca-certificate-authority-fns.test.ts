@@ -1,6 +1,6 @@
 import { CertificateStatus } from "@aws-sdk/client-acm";
 
-import { AWSRegion } from "@app/services/app-connection/app-connection-enums";
+import { AWSRegion } from "@app/domains/platform/app-connections/ce/module";
 import { CrlReason } from "@app/services/certificate/certificate-types";
 
 import { CaStatus, CaType } from "../certificate-authority-enums";
@@ -49,7 +49,9 @@ const buildFns = () =>
           validationMethod: AwsAcmValidationMethod.DNS
         }
       })
-    }
+    },
+    kmsDataKeyService: { getProjectCertificateKmsKeyId: vi.fn().mockResolvedValue("kms-1") },
+    kmsKeyService: { encryptWithKmsKey: vi.fn().mockResolvedValue(vi.fn()) }
   } as unknown as Parameters<typeof AwsAcmPublicCaCertificateAuthorityFns>[0]);
 
 const respondTo = (handlers: Record<string, () => unknown>) =>
@@ -101,6 +103,34 @@ describe("AWS ACM public CA revokeCertificate", () => {
     await expect(
       buildFns().revokeCertificate({ caId: CA_ID, serialNumber: SERIAL_NUMBER, reason: CrlReason.KEY_COMPROMISE })
     ).rejects.toThrow("Failed to revoke certificate via AWS Certificate Manager: Rate exceeded");
+  });
+});
+
+describe("AWS ACM public CA new order", () => {
+  beforeEach(() => {
+    send.mockReset();
+  });
+
+  test("marks the order accepted as soon as ACM returns it, even when the next read fails", async () => {
+    respondTo({
+      RequestCertificateCommand: () => ({ CertificateArn: CERTIFICATE_ARN }),
+      DescribeCertificateCommand: () => {
+        throw Object.assign(new Error("Service unavailable"), { $metadata: { httpStatusCode: 503 } });
+      }
+    });
+    const accepted = vi.fn();
+
+    await expect(
+      buildFns().orderCertificate({
+        caId: CA_ID,
+        certificateId: "cert-2",
+        commonName: "example.com",
+        validity: { ttl: "198d" },
+        onOrderAccepted: accepted
+      })
+    ).rejects.toThrow("Service unavailable");
+
+    expect(accepted).toHaveBeenCalledOnce();
   });
 });
 

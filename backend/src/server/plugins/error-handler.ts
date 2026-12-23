@@ -5,7 +5,12 @@ import fastifyPlugin from "fastify-plugin";
 import jwt from "jsonwebtoken";
 import { ZodError } from "zod";
 
-import { OauthTokenError, OauthTokenErrorCode, toErrorDescription } from "@app/domains/platform/oauth-server/ce/module";
+import {
+  OauthResourceUnavailableError,
+  OauthTokenError,
+  OauthTokenErrorCode,
+  toErrorDescription
+} from "@app/domains/platform/oauth-server/ce/module";
 import { AcmeError } from "@app/ee/services/pki-acme/pki-acme-errors";
 import { getConfig } from "@app/lib/config/env";
 import {
@@ -114,7 +119,9 @@ export const fastifyErrHandler = fastifyPlugin(async (server: FastifyZodProvider
       error instanceof PermissionBoundaryError ||
       error instanceof ZodError ||
       isBodyParserError(error) ||
-      (error instanceof OauthTokenError && error.statusCode < HttpStatusCodes.InternalServerError) ||
+      (error instanceof OauthTokenError &&
+        (error.statusCode < HttpStatusCodes.InternalServerError ||
+          error.error instanceof OauthResourceUnavailableError)) ||
       error instanceof RateLimitError ||
       error instanceof DailyQuotaExceededError ||
       error instanceof ServerBusyError ||

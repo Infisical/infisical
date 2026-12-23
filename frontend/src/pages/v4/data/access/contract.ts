@@ -9,7 +9,12 @@ import type {
   useRemoveUserFromGroup,
   useUpdateGroup
 } from "@app/hooks/api/groups/mutations";
-import type { useGetGroupById, useListGroupMembers } from "@app/hooks/api/groups/queries";
+import type {
+  useGetGroupById,
+  useListGroupMachineIdentities,
+  useListGroupMembers,
+  useListGroupUsers
+} from "@app/hooks/api/groups/queries";
 import type { TGroupProject } from "@app/hooks/api/groups/types";
 import type {
   useAddIdentityAliCloudAuth,
@@ -103,6 +108,8 @@ import type {
   useListIdentityProjectPrivileges
 } from "@app/hooks/api/identityProjectAdditionalPrivilege/queries";
 import type {
+  useGetVaultAuthMounts,
+  useGetVaultKubernetesAuthRoles,
   useGetVaultMounts,
   useGetVaultNamespaces,
   useGetVaultPolicies
@@ -120,11 +127,15 @@ import type { TAvailableOrganizationGroups } from "@app/hooks/api/orgGroupMember
 import type {
   useCreateOrgIdentity,
   useDeleteOrgIdentity,
+  useSetOrgIdentityDisabled,
   useUpdateOrgIdentity
 } from "@app/hooks/api/orgIdentity/mutations";
 import type { useCreateOrgIdentityMembership } from "@app/hooks/api/orgIdentityMembership/mutation";
 import type { TAvailableOrganizationIdentities } from "@app/hooks/api/orgIdentityMembership/types";
-import type { useUpdateProjectIdentity } from "@app/hooks/api/projectIdentity";
+import type {
+  useSetProjectIdentityDisabled,
+  useUpdateProjectIdentity
+} from "@app/hooks/api/projectIdentity";
 import type {
   useCreateProjectIdentity,
   useDeleteProjectIdentity
@@ -215,6 +226,10 @@ export type QueryOf<H extends QueryHook> = (
   ...args: Parameters<H>
 ) => V4QueryResult<NonNullable<ReturnType<H>["data"]>>;
 
+type SearchQueryOf<H extends QueryHook> = (
+  ...args: Parameters<H>
+) => ReturnType<QueryOf<H>> & { isFetching: boolean };
+
 export type MutationOf<H extends MutationHook> = V4Mutation<
   Parameters<ReturnType<H>["mutateAsync"]>[0],
   Awaited<ReturnType<ReturnType<H>["mutateAsync"]>>
@@ -251,6 +266,7 @@ export type AccessAdapter = {
   useIdentityProjectMemberships: QueryOf<typeof useGetIdentityProjectMemberships>;
   useCreateOrgIdentity: MutationOf<typeof useCreateOrgIdentity>;
   useUpdateOrgIdentity: MutationOf<typeof useUpdateOrgIdentity>;
+  useSetOrgIdentityDisabled: MutationOf<typeof useSetOrgIdentityDisabled>;
   useDeleteOrgIdentity: MutationOf<typeof useDeleteOrgIdentity>;
   useAvailableOrgIdentities: (options?: {
     enabled?: boolean;
@@ -338,6 +354,8 @@ export type AccessAdapter = {
   ) => ReturnType<QueryOf<typeof useSearchOrganizationGroups>> & { isFetching?: boolean };
   useGroup: QueryOf<typeof useGetGroupById>;
   useGroupMembers: QueryOf<typeof useListGroupMembers>;
+  useGroupUsers: SearchQueryOf<typeof useListGroupUsers>;
+  useGroupMachineIdentities: SearchQueryOf<typeof useListGroupMachineIdentities>;
   useGroupProjects: (groupId: string) => V4QueryResult<TGroupProject[]>;
   useCreateGroup: MutationOf<typeof useCreateGroup>;
   useUpdateGroup: MutationOf<typeof useUpdateGroup>;
@@ -387,6 +405,7 @@ export type AccessAdapter = {
   useCreateProjectManagedIdentity: MutationOf<typeof useCreateProjectIdentity>;
   useDeleteProjectManagedIdentity: MutationOf<typeof useDeleteProjectIdentity>;
   useUpdateProjectManagedIdentity: MutationOf<typeof useUpdateProjectIdentity>;
+  useSetProjectManagedIdentityDisabled: MutationOf<typeof useSetProjectIdentityDisabled>;
 
   useProjectGroups: QueryOf<typeof useListWorkspaceGroups>;
   useProjectGroup: QueryOf<typeof useGetWorkspaceGroupMembershipDetails>;
@@ -411,4 +430,6 @@ export type AccessAdapter = {
   useVaultNamespaces: QueryOf<typeof useGetVaultNamespaces>;
   useVaultPolicies: QueryOf<typeof useGetVaultPolicies>;
   useVaultMounts: QueryOf<typeof useGetVaultMounts>;
+  useVaultAuthMounts: QueryOf<typeof useGetVaultAuthMounts>;
+  useVaultKubernetesAuthRoles: QueryOf<typeof useGetVaultKubernetesAuthRoles>;
 };

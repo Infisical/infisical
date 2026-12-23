@@ -2,6 +2,7 @@ import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import type { TAppConnection } from "@app/hooks/api/appConnections/types";
 import type { TAppConnectionOption } from "@app/hooks/api/appConnections/types/app-options";
 import { AwsConnectionMethod } from "@app/hooks/api/appConnections/types/aws-connection";
+import { AzureBlobStorageConnectionMethod } from "@app/hooks/api/appConnections/types/azure-blob-storage-connection";
 import { AzureDNSConnectionMethod } from "@app/hooks/api/appConnections/types/azure-dns-connection";
 import { AzureKeyVaultConnectionMethod } from "@app/hooks/api/appConnections/types/azure-key-vault-connection";
 import { BitbucketConnectionMethod } from "@app/hooks/api/appConnections/types/bitbucket-connection";
@@ -14,6 +15,7 @@ import { DigiCertConnectionMethod } from "@app/hooks/api/appConnections/types/di
 import { F5BigIpConnectionMethod } from "@app/hooks/api/appConnections/types/f5-big-ip-connection";
 import { GcpConnectionMethod } from "@app/hooks/api/appConnections/types/gcp-connection";
 import { GitHubConnectionMethod } from "@app/hooks/api/appConnections/types/github-connection";
+import { GitHubIacConnectionMethod } from "@app/hooks/api/appConnections/types/github-iac-connection";
 import { GitHubRadarConnectionMethod } from "@app/hooks/api/appConnections/types/github-radar-connection";
 import { GitLabConnectionMethod } from "@app/hooks/api/appConnections/types/gitlab-connection";
 import { PostgresConnectionMethod } from "@app/hooks/api/appConnections/types/postgres-connection";
@@ -28,6 +30,7 @@ import type { TGatewayV2 } from "@app/hooks/api/gateways-v2/types";
 import type { TGitHubApp } from "@app/hooks/api/gitHubApps/types";
 import { ProjectType } from "@app/hooks/api/projects/types";
 import {
+  SlackSlashCommandReadiness,
   type WorkflowIntegration,
   WorkflowIntegrationPlatform,
   WorkflowIntegrationStatus
@@ -48,6 +51,11 @@ const seededOptions: { app: AppConnection; methods: string[]; [key: string]: unk
     app: AppConnection.GitHubRadar,
     methods: [GitHubRadarConnectionMethod.App],
     appClientSlug: "infisical-radar-demo"
+  },
+  {
+    app: AppConnection.GitHubIac,
+    methods: [GitHubIacConnectionMethod.App],
+    appClientSlug: "infisical-iac-demo"
   },
   { app: AppConnection.Bitbucket, methods: [BitbucketConnectionMethod.ApiToken] },
   {
@@ -424,6 +432,21 @@ const store = createFixtureStore<TAppConnection[]>([
     } as Partial<TAppConnection>
   ),
   connection(
+    "3e5a7c9b-1d2f-4b6a-8c0e-2f4a6c8e0b13",
+    AppConnection.AzureBlobStorage,
+    "pam-recordings-azure",
+    AzureBlobStorageConnectionMethod.ClientSecret,
+    "2026-11-12T14:25:00Z",
+    {
+      description: "Stores PAM session recordings",
+      credentials: {
+        accountName: "acmerecordings",
+        tenantId: "8b1e4c7a-2d5f-4a9e-b3c6-1f7d9e2a5b48",
+        clientId: "5d8a1f4c-7b2e-4d9a-a6c3-0e9b2d5f8a17"
+      }
+    } as Partial<TAppConnection>
+  ),
+  connection(
     "a1c3e5f7-0b2d-4f4a-9c6e-8a0c2e4f6b98",
     AppConnection.GitHubRadar,
     "github-radar-acme",
@@ -482,7 +505,11 @@ const store = createFixtureStore<TAppConnection[]>([
   )
 ]);
 
-type DemoWorkflowIntegration = WorkflowIntegration & { teamName?: string; tenantId?: string };
+type DemoWorkflowIntegration = WorkflowIntegration & {
+  teamName?: string;
+  tenantId?: string;
+  slashCommandsEnabled?: boolean;
+};
 
 const workflowStore = createFixtureStore<DemoWorkflowIntegration[]>([
   {
@@ -516,16 +543,23 @@ const findWorkflow = (id?: string) => workflowStore.use().find((entry) => entry.
 const renameWorkflow = ({
   id,
   slug,
-  description
+  description,
+  slashCommandsEnabled
 }: {
   id: string;
   slug?: string;
   description?: string;
+  slashCommandsEnabled?: boolean;
 }) => {
   workflowStore.update((entries) =>
     entries.map((entry) =>
       entry.id === id
-        ? { ...entry, slug: slug ?? entry.slug, description: description ?? entry.description }
+        ? {
+            ...entry,
+            slug: slug ?? entry.slug,
+            description: description ?? entry.description,
+            slashCommandsEnabled: slashCommandsEnabled ?? entry.slashCommandsEnabled
+          }
         : entry
     )
   );
@@ -679,7 +713,9 @@ export const integrationsDemo: IntegrationsAdapter = {
         id: entry.id,
         slug: entry.slug,
         description: entry.description,
-        teamName: entry.teamName ?? ""
+        teamName: entry.teamName ?? "",
+        slashCommandsEnabled: entry.slashCommandsEnabled ?? false,
+        slashCommandsReadiness: SlackSlashCommandReadiness.Ready
       },
       isPending: false,
       error: null

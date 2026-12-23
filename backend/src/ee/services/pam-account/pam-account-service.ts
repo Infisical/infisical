@@ -7,6 +7,7 @@ import {
   PamResourcePermissionSub,
   TPamPermissionService
 } from "@app/domains/pam/pam/ce/module";
+import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import type {
   TGatewayAttachService,
   TGatewayConnectionService,
@@ -28,7 +29,6 @@ import { logger } from "@app/lib/logger";
 import { getResourceLimits, resourceLimitsForPlan, ResourceLimit } from "@app/lib/resource-limits";
 import { createSshKeyPair, SshCertKeyAlgorithm } from "@app/lib/ssh";
 import { TActorInput } from "@app/lib/types";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 import { ApprovalAccessStatus } from "@app/services/approval-policy/approval-policy-types";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
 import { TMembershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
@@ -147,7 +147,7 @@ type TPamAccountServiceFactoryDep = {
     TGatewayAttachService,
     "resolveAttachableGatewayFromPool" | "assertGatewayBindingInOrg" | "assertIndividualGatewayAllowed"
   >;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findOne" | "findById">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal">;
   pamAccessRequestService: Pick<
     TPamAccessRequestServiceFactory,
     | "getAccessStatusBatch"
@@ -723,6 +723,11 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
     skipConnectionTest,
     actor: ctx
   }: TCreatePamAccountDTO & TActorInput) => {
+    const folder = await pamFolderDAL.findById(folderId);
+    if (!folder || folder.projectId !== projectId) {
+      throw new NotFoundError({ message: `Folder with ID '${folderId}' not found` });
+    }
+
     const permission = await checkFolder(folderId, projectId, ctx);
     permission.assert({
       action: PamResourcePermissionActions.CreateAccounts,
@@ -753,11 +758,6 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
           message: "Failed to create PAM account due to plan limit reached. Upgrade plan to add more PAM accounts."
         });
       }
-    }
-
-    const folder = await pamFolderDAL.findById(folderId);
-    if (!folder || folder.projectId !== projectId) {
-      throw new NotFoundError({ message: `Folder with ID '${folderId}' not found` });
     }
 
     const resourceLimits = resourceLimitsForPlan(plan);
@@ -1348,6 +1348,7 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
     search,
     folderId,
     accountType,
+    accountId,
     actor: ctx
   }: TListAccessibleAccountsDTO & TActorInput & { offset?: number; limit?: number }) => {
     await verifyMembership(projectId, ctx);
@@ -1373,6 +1374,7 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
       search,
       folderId,
       accountType,
+      accountId,
       onlyAccessible: true
     });
 
@@ -1465,6 +1467,10 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
     }
 
     await checkAccount(accountId, account.folderId, projectId, PamResourcePermissionActions.EditAccounts, ctx);
+
+    if (account.accountType !== PamAccountType.SSH) {
+      throw new BadRequestError({ message: "SSH certificate authorities are only available for SSH accounts" });
+    }
 
     const existing = parseInternalMetadata(
       account.accountType as PamAccountType,

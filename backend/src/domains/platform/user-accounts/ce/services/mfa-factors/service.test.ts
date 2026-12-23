@@ -342,6 +342,22 @@ describe("MfaFactorService authenticator app", () => {
     expect((error as PermissionDeniedError).message).toBe("Invalid TOTP");
   });
 
+  // Sign-in enrollment submits the code that confirmed the authenticator straight to the org's MFA challenge, so the
+  // user types one code instead of waiting for the next one.
+  test("the code that confirmed enrollment still answers one challenge", async () => {
+    const { mfaFactorService, addUser } = arrangeMfa();
+    const user = addUser();
+    const { otpUrl } = await mfaFactorService.registerTotp(user.id);
+    const code = totpCodeFromUrl(otpUrl);
+
+    await mfaFactorService.verifyTotpConfig({ userId: user.id, totp: code });
+
+    await expect(mfaFactorService.verifyTotp({ userId: user.id, totp: code })).resolves.toBeUndefined();
+    await expect(mfaFactorService.verifyTotp({ userId: user.id, totp: code })).rejects.toBeInstanceOf(
+      PermissionDeniedError
+    );
+  });
+
   test("refuses a wrong code", async () => {
     const { mfaFactorService, user, otpUrl } = await arrangeEnrolledTotp();
     const secret = new URL(otpUrl).searchParams.get("secret") as string;
@@ -507,6 +523,38 @@ describe("MfaFactorService recovery codes", () => {
       mfaFactorService.consumeRecoveryCode({ userId: user.id, recoveryCode: recoveryCodes[0] })
     ).rejects.toBeInstanceOf(PermissionDeniedError);
     await expect(mfaFactorService.getRecoveryCodes(user.id)).resolves.toEqual(rotated);
+  });
+
+  test("has recovery codes once MFA is enabled", async () => {
+    const { mfaFactorService, user } = await arrangeWithCodes();
+
+    await expect(mfaFactorService.hasRecoveryCodes(user.id)).resolves.toBe(true);
+  });
+
+  test("has recovery codes while the account's own MFA setting is off, when a set exists", async () => {
+    const { mfaFactorService, userStore, user } = await arrangeWithCodes();
+    const stored = await userStore.findById(user.id);
+    stored!.disableMfa();
+    await userStore.saveMfaEnabled(stored!);
+
+    await expect(mfaFactorService.hasRecoveryCodes(user.id)).resolves.toBe(true);
+  });
+
+  test("has no recovery codes without a set", async () => {
+    const { mfaFactorService, addUser } = arrangeMfa();
+    const user = addUser();
+
+    await expect(mfaFactorService.hasRecoveryCodes(user.id)).resolves.toBe(false);
+  });
+
+  test("has no recovery codes once every code is spent", async () => {
+    const { mfaFactorService, user, recoveryCodes } = await arrangeWithCodes();
+    for (const recoveryCode of recoveryCodes) {
+      // eslint-disable-next-line no-await-in-loop
+      await mfaFactorService.consumeRecoveryCode({ userId: user.id, recoveryCode });
+    }
+
+    await expect(mfaFactorService.hasRecoveryCodes(user.id)).resolves.toBe(false);
   });
 
   test("refuses to rotate when MFA is disabled", async () => {

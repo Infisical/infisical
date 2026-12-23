@@ -39,13 +39,21 @@ const UNOWNED_DOMAIN_MESSAGE =
 const arrange = ({
   authEnforced = false,
   groups = true,
-  enabledLoginMethods
-}: { authEnforced?: boolean; groups?: boolean; enabledLoginMethods?: string[] } = {}) => {
+  enabledLoginMethods,
+  trustSsoEmails = false,
+  isCloud = false
+}: {
+  authEnforced?: boolean;
+  groups?: boolean;
+  enabledLoginMethods?: string[];
+  trustSsoEmails?: boolean;
+  isCloud?: boolean;
+} = {}) => {
   const kms = new FakeKmsCore();
   const samlConfigStore = new InMemorySamlConfigStore();
   const organizations = new FakeOrganizationsService();
   const orgSsoSettingsStore = new InMemoryOrgSsoSettingsStore();
-  orgSsoSettingsStore.addOrg(ORG_ID, { authEnforced });
+  orgSsoSettingsStore.addOrg(ORG_ID, { authEnforced, trustSsoEmails });
   const license = new FakeLicenseService().setPlan(ORG_ID, { groups });
   const usageMetering = new FakeUsageMeteringService();
   const verifiedEmailDomains = new FakeVerifiedEmailDomains().own(ORG_ID, "example.com");
@@ -74,7 +82,8 @@ const arrange = ({
       organizations,
       orgSsoSettingsStore,
       orgMemberships,
-      usageMetering
+      usageMetering,
+      { isCloud }
     ),
     organizations,
     verifiedEmailDomains,
@@ -436,6 +445,25 @@ describe("SamlSignInService.signIn", () => {
       expect(accounts.signedIn[0].profileSync).toEqual(
         trusted ? { orgId: ORG_ID, firstName: "Alice", lastName: "Smith" } : undefined
       );
+    }
+  );
+
+  test.each([
+    { isCloud: false, verified: true },
+    { isCloud: true, verified: false }
+  ])(
+    "should verify the account without a code when the org trusts the IdP's emails, except on Infisical Cloud (cloud: $isCloud)",
+    async ({ isCloud, verified }) => {
+      // Setup
+      const { service, accounts } = arrange({ trustSsoEmails: true, isCloud });
+
+      // Action
+      await service.signIn(signInInput());
+
+      // Assert
+      expect(accounts.resolved[0].mailboxTrust).toBe(verified);
+      expect(accounts.signedIn[0].markVerified).toBe(verified);
+      expect(accounts.signedIn[0].profileSync).toBeUndefined();
     }
   );
 

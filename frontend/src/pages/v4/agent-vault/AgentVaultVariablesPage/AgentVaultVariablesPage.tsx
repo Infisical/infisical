@@ -53,6 +53,7 @@ import { useResetPageHelper } from "@app/hooks/useResetPageHelper";
 import { useProjectPermission } from "../../access/permissions";
 import { failed, saved } from "../../access/toast";
 import { usePageSize } from "../../components/use-page-size";
+import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { PageLoader } from "../../shell/project-gate";
@@ -208,7 +209,9 @@ const DeleteVariableDialog = ({
           <AlertDialogDescription>{deleteDescription}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>{inUse ? "Close" : "Cancel"}</AlertDialogCancel>
+          <AlertDialogCancel variant={inUse ? "outline" : "ghost"}>
+            {inUse ? "Close" : "Cancel"}
+          </AlertDialogCancel>
           {!inUse && (
             <AlertDialogAction
               variant="destructive"
@@ -245,7 +248,29 @@ const VariablesHeader = ({ isPersonal, actions }: { isPersonal: boolean; actions
   />
 );
 
-const RetirementNotice = ({ isPersonal }: { isPersonal: boolean }) => (
+const retirementText = ({
+  isPersonal,
+  canAddOAuth
+}: {
+  isPersonal: boolean;
+  canAddOAuth: boolean;
+}) => {
+  if (isPersonal) {
+    return "Your personal variables keep working, but you can no longer add new ones. Enter values directly in your personal values instead.";
+  }
+  if (canAddOAuth) {
+    return "Existing variables keep working, but you can no longer add text variables. Put values directly in a service's credential instead. This project already has OAuth variables, so it can still add more for now.";
+  }
+  return "Existing variables keep working, but you can no longer add new ones. Put values directly in a service's credential, and give a service that uses OAuth its own sign-in.";
+};
+
+const RetirementNotice = ({
+  isPersonal,
+  canAddOAuth
+}: {
+  isPersonal: boolean;
+  canAddOAuth: boolean;
+}) => (
   <Alert
     tone="warn"
     title={isPersonal ? "Personal variables are being retired" : "Variables are being retired"}
@@ -253,11 +278,7 @@ const RetirementNotice = ({ isPersonal }: { isPersonal: boolean }) => (
       <DocumentationLink href={AgentVaultDocs.movingOffVariables} subject="moving off variables" />
     }
   >
-    <p>
-      {isPersonal
-        ? "Your personal variables keep working, but you can no longer add new ones. Enter values directly in your personal values instead."
-        : "Existing variables keep working, but you can no longer add text variables. Put values directly in a service's credential instead. OAuth variables can still be added for now."}
-    </p>
+    <p>{retirementText({ isPersonal, canAddOAuth })}</p>
   </Alert>
 );
 
@@ -269,9 +290,15 @@ const Variables = ({ projectId, scope }: { projectId: string; scope: AgentVaultV
   // Personal variables are the caller's own, so only global ones take a permission per action.
   const canGlobal = (action: ProjectPermissionAgentVaultVariableActions) =>
     isPersonal || permission.can(action, ProjectPermissionSub.AgentVaultVariables);
-  // Only OAuth variables can still be added, and they are global.
+  // Only OAuth variables can still be added here, they are global, and only a project that already has one can add more.
+  const { data: oauthVariables } = resources.useVariables(
+    projectId,
+    { scope: AgentVaultVariableScope.Global, type: AgentVaultVariableType.OAuth, limit: 1 },
+    { enabled: !isPersonal }
+  );
+  const canAddOAuth = !isPersonal && (oauthVariables?.totalCount ?? 0) > 0;
   const canCreate =
-    !isPersonal &&
+    canAddOAuth &&
     permission.can(
       ProjectPermissionAgentVaultVariableActions.Create,
       ProjectPermissionSub.AgentVaultVariables
@@ -302,7 +329,7 @@ const Variables = ({ projectId, scope }: { projectId: string; scope: AgentVaultV
   const [revealingId, setRevealingId] = useState<string>();
   const searchTerm = debouncedSearch.trim();
 
-  const { data, isPending } = resources.useVariables(projectId, {
+  const { data, isPending, isPlaceholderData } = resources.useVariables(projectId, {
     scope,
     search: searchTerm || undefined,
     orderBy: sort.columnId === "serviceCount" ? "serviceCount" : "key",
@@ -310,6 +337,7 @@ const Variables = ({ projectId, scope }: { projectId: string; scope: AgentVaultV
     limit: perPage,
     offset: (page - 1) * perPage
   });
+  const searchPending = useSearchPending(debouncedSearch, isPlaceholderData);
   const { data: unfiltered } = resources.useVariables(projectId, {
     scope,
     limit: 1
@@ -519,7 +547,7 @@ const Variables = ({ projectId, scope }: { projectId: string; scope: AgentVaultV
   return (
     <Stack gap={24}>
       <VariablesHeader isPersonal={isPersonal} actions={createAction} />
-      <RetirementNotice isPersonal={isPersonal} />
+      <RetirementNotice isPersonal={isPersonal} canAddOAuth={canAddOAuth} />
       <FilterBar
         label={isPersonal ? "Personal variable filters" : "Global variable filters"}
         searchValue={search}
@@ -531,6 +559,12 @@ const Variables = ({ projectId, scope }: { projectId: string; scope: AgentVaultV
             slashShortcut
             maxLength={255}
             value={search}
+            pending={searchPending.search}
+            onClear={() => {
+              setSearch("");
+              setPage(1);
+            }}
+            clearLabel="Clear search"
             onChange={(event) => {
               setSearch(event.target.value);
               setPage(1);
@@ -543,6 +577,7 @@ const Variables = ({ projectId, scope }: { projectId: string; scope: AgentVaultV
         rows={variables}
         columns={columns}
         loading={isPending}
+        refreshing={searchPending.results}
         getRowId={(variable) => variable.id}
         rowLabel={(variable) => variable.key}
         rowActions={rowActions}

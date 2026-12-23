@@ -19,11 +19,15 @@ const SESSION_LAST_USED = new Date("2026-11-30T09:00:00Z");
 
 const callTool = async ({
   run,
+  args = { projectId: "project-id" },
+  resolveDenialProjectId,
   getOrgPermission = vi.fn().mockResolvedValue({}),
   assertOrgMcpAccess = vi.fn().mockResolvedValue(undefined),
   markSessionUsed = vi.fn().mockResolvedValue(undefined)
 }: {
   run: () => Promise<unknown>;
+  args?: Record<string, unknown>;
+  resolveDenialProjectId?: () => Promise<string | null>;
   getOrgPermission?: () => Promise<unknown>;
   assertOrgMcpAccess?: () => Promise<void>;
   markSessionUsed?: (sessionId: string, lastUsed: Date) => Promise<void>;
@@ -52,9 +56,15 @@ const callTool = async ({
     mcpAccessService: { assertOrgMcpAccess },
     sessionService: { markSessionUsed }
   });
-  registerTool("create-project", { description: "", inputSchema: z.object({}), annotations: {} }, run);
+  registerTool(
+    "secrets-management.create-project",
+    { description: "", inputSchema: z.object({}), annotations: {} },
+    run,
+    { resolveDenialProjectId }
+  );
 
-  const result = await handler!({ projectId: "project-id" });
+  const result = await handler!(args);
+  await new Promise(setImmediate);
   return { result, recordPermissionDenied };
 };
 
@@ -82,8 +92,35 @@ describe("MCP tool refusals", () => {
       expect.objectContaining({
         orgId: "org-id",
         projectId: "project-id",
-        metadata: { errorName: "ForbiddenError", route: "MCP tool create-project", method: "POST" }
+        metadata: { errorName: "ForbiddenError", route: "MCP tool secrets-management.create-project", method: "POST" }
       })
+    );
+  });
+
+  test("a refusal from a tool that takes no projectId is recorded in the project its tool names", async () => {
+    const { recordPermissionDenied } = await callTool({
+      run: () => Promise.reject(caslDenial()),
+      args: { certificateId: "certificate-id" },
+      resolveDenialProjectId: () => Promise.resolve("cert-manager-project-id")
+    });
+
+    expect(recordPermissionDenied).toHaveBeenCalledWith(
+      expect.objectContaining({ orgId: "org-id", projectId: "cert-manager-project-id" })
+    );
+  });
+
+  test("a refusal is still recorded when its project can't be looked up", async () => {
+    const resolveDenialProjectId = vi.fn().mockRejectedValue(new Error("database unavailable"));
+
+    const { recordPermissionDenied } = await callTool({
+      run: () => Promise.reject(caslDenial()),
+      args: { certificateId: "certificate-id" },
+      resolveDenialProjectId
+    });
+
+    expect(resolveDenialProjectId).toHaveBeenCalledTimes(1);
+    expect(recordPermissionDenied).toHaveBeenCalledWith(
+      expect.objectContaining({ orgId: "org-id", projectId: undefined })
     );
   });
 
@@ -94,7 +131,7 @@ describe("MCP tool refusals", () => {
     expect(denial.metadata).toMatchObject({
       permissionAction: "create",
       permissionSubject: "secrets",
-      route: "MCP tool create-project"
+      route: "MCP tool secrets-management.create-project"
     });
   });
 

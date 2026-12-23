@@ -48,7 +48,7 @@ export const registerPkiApplicationProfileRoutes = async (server: FastifyZodProv
       tags: [ApiDocsTags.PkiApplications],
       params: ApplicationIdParamsSchema,
       body: z.object({
-        profileIds: z.array(z.string().uuid()).min(1)
+        profileIds: z.array(z.string().uuid()).min(1).max(100)
       }),
       response: {
         200: z.object({ profiles: z.array(ApplicationProfileSchema) })

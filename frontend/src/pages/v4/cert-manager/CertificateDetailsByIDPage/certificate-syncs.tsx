@@ -32,8 +32,6 @@ import { useV4Adapter } from "../../data/adapters";
 import { orgHref, useGo } from "../../links";
 import { destinationNameOf } from "../components/pki-syncs/shared";
 
-import styles from "../components/pki-syncs/certificates/dialogs.module.css";
-
 const PER_PAGE = 10;
 
 const syncUnavailableReason = (
@@ -180,7 +178,7 @@ const SyncsDialog = ({
   return (
     <>
       <Dialog open onOpenChange={(open) => !open && requestDiscard()}>
-        <DialogContent className={styles.form} pending={isSubmitting}>
+        <DialogContent size="lg" pending={isSubmitting}>
           <DialogHeader>
             <DialogTitle>Manage certificate syncs</DialogTitle>
             <DialogDescription>
@@ -232,7 +230,7 @@ const SyncsDialog = ({
           </Stack>
           <DialogFooter>
             <Button
-              variant="outline"
+              variant="ghost"
               disabledReason={isSubmitting ? "Wait for the save to finish" : undefined}
               onClick={requestDiscard}
             >

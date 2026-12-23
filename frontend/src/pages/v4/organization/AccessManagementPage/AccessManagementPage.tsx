@@ -4,6 +4,7 @@ import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Tabs } from "@infisical/cipher/ui/tabs";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 
+import { PageTitle } from "@app/components/PageTitle";
 import {
   OrgPermissionActions,
   OrgPermissionGroupActions,
@@ -51,9 +52,9 @@ const tabs = [
   }
 ];
 
-export const AccessManagementPage = () => {
-  const navigate = useNavigate({ from: "/v4/organizations/$orgId/access-management" });
-  const { selectedTab } = useSearch({ from: "/v4/organizations/$orgId/access-management" });
+const AccessManagementPageContent = () => {
+  const navigate = useNavigate({ from: "/organizations/$orgId/access-management" });
+  const { selectedTab } = useSearch({ from: "/organizations/$orgId/access-management" });
   const { permission, isPending } = useOrgPermission();
   const session = useV4Session();
   const { data: organization } = useV4Adapter("access").useOrganization(session.organization.id);
@@ -110,3 +111,10 @@ export const AccessManagementPage = () => {
     </AccessFrame>
   );
 };
+
+export const AccessManagementPage = () => (
+  <>
+    <PageTitle title="Access control" />
+    <AccessManagementPageContent />
+  </>
+);

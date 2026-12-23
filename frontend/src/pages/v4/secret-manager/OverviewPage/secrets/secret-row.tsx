@@ -5,6 +5,7 @@ import {
   type ReactNode,
   type Ref,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState
 } from "react";
@@ -44,7 +45,6 @@ import {
   RowActions,
   RowContextMenu,
   TableActionsCell,
-  TableActionsHead,
   TableRow,
   TableRowIndicators
 } from "@infisical/cipher/ui/table";
@@ -58,6 +58,7 @@ import {
   EyeOffIcon,
   ForwardIcon,
   GitBranchIcon,
+  Link2Icon,
   MessageSquareIcon,
   PencilLineIcon,
   TagsIcon,
@@ -89,11 +90,20 @@ import {
   useUnsavedEditsState
 } from "./batch/unsaved-edits";
 import { environmentLabel } from "./flows/shared";
+import { KeyAnnotateDialog, type KeyAnnotation } from "./key-scope/key-annotate-dialog";
+import { eligibleTargets, keyTargets } from "./key-scope/targets";
+import { useKeyEntries } from "./key-scope/use-key-entries";
+import {
+  annotationChange,
+  type FlowFinish,
+  type FlowSession,
+  useOverviewAnalytics
+} from "./overview-analytics";
 import {
   ChildSelectCell,
   ChildSelectHead,
   type EnvironmentStatus,
-  ExpandCell,
+  ExpandToggle,
   PendingMenuItems,
   ROW_ACTION_SLOTS,
   type RowActionProps,
@@ -105,14 +115,18 @@ import {
   sameRow
 } from "./overview-cells";
 import { usePlanGates } from "./plan-gates";
+import { useReferenceCheck } from "./reference-check";
+import { referenceSources, type ReferenceSourceOption } from "./reference-shortcut";
+import { ReferenceSourcePicker } from "./reference-source-picker";
 import { AccessInsightsSheet } from "./row-actions/access-insights-sheet";
+import { AddValueSheet } from "./row-actions/add-value-sheet";
 import { CommentForm, MetadataForm, ReminderSheet, TagForm } from "./row-actions/annotations";
 import { ConfirmDependentsDialog } from "./row-actions/confirm-dependents-dialog";
 import { EditSecretSheet } from "./row-actions/edit-secret-sheet";
 import { ReferencesDialog, useDependents } from "./row-actions/references-dialog";
 import { RenameSecretDialog } from "./row-actions/rename-secret-dialog";
 import { ShareSecretSheet } from "./row-actions/share-secret-sheet";
-import type { SecretUpdate } from "./row-actions/types";
+import type { SecretUpdate, TargetOutcome, TargetUpdate } from "./row-actions/types";
 import { VersionHistorySheet } from "./row-actions/version-history-sheet";
 import { hasReference, ReferenceEditor, ReferenceText, ResolvedValue } from "./secret-references";
 
@@ -126,14 +140,22 @@ const overlayOf = (secret: Secret): KindOverlay | undefined => {
 };
 export type SecretRowHandlers = {
   onCreateIn: (environment: string, key: string) => void;
-  onDelete: (secret: Secret) => void;
+  onSearchCommits: (environment: string, key: string) => void;
+  onAddValue: (
+    environment: string,
+    key: string,
+    value: string,
+    onFieldError: (message: string) => void
+  ) => Promise<boolean>;
+  onDeleteTargets: (secrets: Secret[], mode?: "key") => void;
   onUpdate: SecretUpdate;
+  onUpdateTargets: (updates: TargetUpdate[]) => Promise<TargetOutcome[]>;
   onCopySecret: (secret: Secret) => void;
   copySecretBlock?: string;
   onNavigate: (environment: string, path: string, key: string) => void;
   onRefresh: () => void;
-  importedFrom: (environment: string, key: string) => string | undefined;
   tagOptions: string[];
+  tagFiltered: boolean;
   autoCapitalize: boolean;
   secretNames: string[];
   secretNameTaken: (name: string) => Promise<boolean>;
@@ -164,10 +186,83 @@ const copy = async (
   value: string,
   done: string,
   failure: string,
-  report: (message: string, tone: "ok" | "bad") => void
+  report: (message: string, tone: "ok" | "bad") => void,
+  finish?: FlowFinish
 ) => {
-  if (await copyText(value, failure)) report(done, "ok");
+  if (await copyText(value, failure)) {
+    finish?.("clipboard-written");
+    report(done, "ok");
+  } else finish?.("failed");
 };
+
+type CopyTarget = "name" | "value";
+type CopyEntryPoint = "cell-icon" | "row-menu";
+
+function useTrackedCopy(ctx: RowContext) {
+  const overviewAnalytics = useOverviewAnalytics();
+  return (secret: Secret, target: CopyTarget, entryPoint: CopyEntryPoint, value: string) => {
+    const pendingType = ctx.pending?.[secret.id];
+    const finish = overviewAnalytics.start(
+      { action: "copy", resourceType: "secret", source: "row" },
+      {
+        destination: "clipboard",
+        countBucket: "1",
+        provenance: pendingType === "create" || pendingType === "update" ? "pending" : "committed",
+        copyTarget: target,
+        copyEntryPoint: entryPoint
+      }
+    );
+    return target === "name"
+      ? copy(
+          value,
+          `Copied the name ${value}.`,
+          "Could not copy the name. Check clipboard permissions.",
+          ctx.report,
+          finish
+        )
+      : copy(
+          value,
+          `Copied ${secret.name}.`,
+          `Could not copy ${secret.name}. Check clipboard permissions.`,
+          ctx.report,
+          finish
+        );
+  };
+}
+
+function CopyCellButton({
+  label,
+  tooltip,
+  onCopy
+}: {
+  label: string;
+  tooltip: string;
+  onCopy: () => void;
+}) {
+  return (
+    <span className={styles.copySlot}>
+      <Tooltip content={tooltip}>
+        <Button
+          variant="ghost"
+          size="icon-row"
+          iconOnly
+          tabIndex={-1}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={(event) => {
+            event.stopPropagation();
+            onCopy();
+          }}
+        >
+          <Icon name="copy" />
+          <span className="sr-only">{label}</span>
+        </Button>
+      </Tooltip>
+    </span>
+  );
+}
+
+const copyableValue = (secret: Secret) =>
+  secret.value.status !== "unreadable" && readableValue(secret) !== "";
 
 export function SecretValue({ secret, visible }: { secret?: Secret; visible: boolean }) {
   const [focused, setFocused] = useState(false);
@@ -214,6 +309,17 @@ export function SecretValue({ secret, visible }: { secret?: Secret; visible: boo
 
 type InlineSave = (value: string, onFieldError: (message: string) => void) => Promise<boolean>;
 
+function useFocusAtEnd() {
+  const field = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const element = field.current;
+    if (!element) return;
+    element.focus();
+    element.setSelectionRange(element.value.length, element.value.length);
+  }, []);
+  return field;
+}
+
 function InlineEditor({
   label,
   scope,
@@ -227,7 +333,11 @@ function InlineEditor({
   unsaved,
   onSave,
   onCancel,
-  idle
+  idle,
+  sources,
+  compact,
+  focusRequest,
+  ignoreCleanEnter
 }: {
   label: string;
   scope: Scope;
@@ -246,12 +356,17 @@ function InlineEditor({
   onSave: InlineSave;
   onCancel: () => void;
   idle?: ReactNode;
+  sources?: ReferenceSourceOption[];
+  compact?: boolean;
+  focusRequest?: number;
+  ignoreCleanEnter?: boolean;
 }) {
   useRequestBreadth(Boolean(multiline));
   const [draft, setDraft] = useState(restored ?? initial);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const root = useRef<HTMLDivElement>(null);
+  const field = useFocusAtEnd();
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -260,6 +375,9 @@ function InlineEditor({
     };
   }, []);
   const registry = useUnsavedEditsState()?.registry;
+  useEffect(() => {
+    if (focusRequest) field.current?.focus();
+  }, [focusRequest]);
   const dirty = dirtyFromStart || draft !== initial;
   const { committing, release } = useUnsavedEdit(unsaved?.key, dirty && !saving, {
     getChanges: () => (unsaved ? [unsaved.change(draft)] : []),
@@ -288,8 +406,12 @@ function InlineEditor({
       })
       .finally(() => setSaving(false));
   };
+  const pick = (value: string) => {
+    setDraft(value);
+    setError("");
+    requestAnimationFrame(() => field.current?.focus());
+  };
   const control = {
-    autoFocus: true,
     readOnly: saving || committing,
     className: styles.inlineInput,
     "aria-invalid": Boolean(error) || undefined,
@@ -299,8 +421,14 @@ function InlineEditor({
     spellCheck: false
   };
   return (
-    <div ref={root} className={styles.inlineEdit} data-invalid={error ? "" : undefined}>
+    <div
+      ref={root}
+      className={styles.inlineEdit}
+      data-invalid={error ? "" : undefined}
+      data-stacked={compact || undefined}
+    >
       <ReferenceEditor
+        ref={field}
         value={draft}
         scope={scope}
         multiline={multiline}
@@ -310,9 +438,9 @@ function InlineEditor({
         }}
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing) return;
-          if (event.key === "Enter" && !event.shiftKey && dirty) {
+          if (event.key === "Enter" && !event.shiftKey && (dirty || ignoreCleanEnter)) {
             event.preventDefault();
-            save();
+            if (dirty) save();
           }
           if (event.key === "Escape") {
             event.preventDefault();
@@ -320,7 +448,9 @@ function InlineEditor({
           }
         }}
         onBlur={(event) => {
-          if (!dirty && !root.current?.contains(event.relatedTarget as Node)) onCancel();
+          const next = event.relatedTarget as HTMLElement | null;
+          if (dirty || root.current?.contains(next) || next?.closest("[role=menu]")) return;
+          onCancel();
         }}
       >
         {(editor) =>
@@ -351,7 +481,15 @@ function InlineEditor({
           </Button>
         </span>
       ) : (
-        idle
+        (idle ??
+        (sources?.length ? (
+          <ReferenceSourcePicker
+            sources={sources}
+            compact={compact}
+            onPick={pick}
+            onEscape={cancel}
+          />
+        ) : undefined))
       )}
       {error && (
         <span role="alert" className={styles.fieldError}>
@@ -388,7 +526,7 @@ export function Annotations({
   onOpen
 }: {
   secret: Pick<Secret, "name" | "comment" | "tags" | "metadata">;
-  onOpen: (overlay: Annotation) => void;
+  onOpen: (overlay: Annotation, origin: HTMLElement) => void;
 }) {
   const marks = [
     secret.comment && {
@@ -422,14 +560,15 @@ export function Annotations({
         <Tooltip key={mark.overlay} content={mark.hint}>
           <Button
             variant="ghost"
-            size="icon-xs"
+            size="icon-row"
             iconOnly
+            data-annotation={mark.overlay}
             onClick={(event) => {
               event.stopPropagation();
-              onOpen(mark.overlay);
+              onOpen(mark.overlay, event.currentTarget);
             }}
           >
-            <Icon icon={mark.icon} size="var(--cipher-size-icon-caption)" />
+            <Icon icon={mark.icon} />
             <span className="sr-only">{`${mark.label} for ${secret.name}`}</span>
           </Button>
         </Tooltip>
@@ -458,9 +597,10 @@ export function AnnotateMenu({
   reminderBlock?: string;
   revealed?: boolean;
   onOpenChange?: (open: boolean) => void;
-  onChoose: (kind: AnnotationKind | undefined) => void;
+  onChoose: (kind: AnnotationKind | undefined, origin: HTMLElement | null) => void;
 }) {
   const chosen = useRef<AnnotationKind>(undefined);
+  const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   return (
     <span
@@ -480,8 +620,9 @@ export function AnnotateMenu({
         <Tooltip content="Annotate">
           <DropdownMenuTrigger asChild>
             <Button
+              ref={trigger}
               variant="ghost"
-              size="icon-xs"
+              size="icon-row"
               iconOnly
               tabIndex={-1}
               onClick={(event) => event.stopPropagation()}
@@ -495,7 +636,7 @@ export function AnnotateMenu({
           align="start"
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            onChoose(chosen.current);
+            onChoose(chosen.current, trigger.current);
           }}
         >
           <DropdownMenuLabel>Annotate</DropdownMenuLabel>
@@ -572,6 +713,7 @@ function CellEditor({
   useRequestBreadth(Boolean(multiline));
   const [draft, setDraft] = useState(initial);
   const [error, setError] = useState("");
+  const field = useFocusAtEnd();
   const attempt = useRef(0);
   const finish = async (blurred: boolean) => {
     const next = multiline ? draft : draft.trim();
@@ -615,6 +757,7 @@ function CellEditor({
     <div className={styles.inlineEdit} data-invalid={error ? "" : undefined}>
       {multiline ? (
         <ReferenceEditor
+          ref={field}
           value={draft}
           scope={scope}
           multiline
@@ -625,7 +768,6 @@ function CellEditor({
           {(control) => (
             <Textarea
               {...control}
-              autoFocus
               rows={1}
               className={styles.inlineInput}
               aria-invalid={Boolean(error) || undefined}
@@ -638,7 +780,7 @@ function CellEditor({
         </ReferenceEditor>
       ) : (
         <Input
-          autoFocus
+          ref={field}
           value={draft}
           className={styles.inlineInput}
           aria-invalid={Boolean(error) || undefined}
@@ -783,6 +925,7 @@ function SecretActionsRow({
   handlers,
   onAddOverride,
   open,
+  origin,
   setOpen,
   row,
   children
@@ -792,13 +935,77 @@ function SecretActionsRow({
   handlers: SecretRowHandlers;
   onAddOverride: () => void;
   open: Overlay | undefined;
-  setOpen: (overlay: Overlay | undefined) => void;
+  origin?: HTMLElement;
+  setOpen: (overlay: Overlay | undefined, origin?: HTMLElement) => void;
   row: ComponentProps<typeof TableRow> & { [key: `data-${string}`]: unknown };
   children: ReactNode;
 }) {
   const pending = useRef<() => void>(undefined);
+  const rowRef = useRef<HTMLTableRowElement>(null);
+  const actions = useRef<HTMLDivElement>(null);
   const [seen, setSeen] = useState<Overlay[]>([]);
   if (open && !seen.includes(open)) setSeen([...seen, open]);
+  const overviewAnalytics = useOverviewAnalytics();
+  const trackedCopy = useTrackedCopy(ctx);
+  const editSession = useRef<FlowSession>(undefined);
+  useEffect(() => {
+    const session = editSession;
+    return () => session.current?.cancel();
+  }, []);
+  const annotationSession = useRef<{
+    type: AnnotationKind;
+    entryPoint: "name-cell-icon" | "annotate-menu";
+  }>(undefined);
+  const annotationValue = (
+    type: AnnotationKind,
+    from: Partial<Pick<Secret, AnnotationKind>> = secret
+  ) => JSON.stringify(type === "reminder" ? (from.reminder ?? null) : (from[type] ?? null));
+  const isEmptyAnnotation = (
+    type: AnnotationKind,
+    from: Partial<Pick<Secret, AnnotationKind>> = secret
+  ) => {
+    if (type === "comment") return !from.comment;
+    if (type === "reminder") return !from.reminder;
+    return !from[type]?.length;
+  };
+  const closeAnnotation = (saved?: Partial<Pick<Secret, AnnotationKind>>) => {
+    const session = annotationSession.current;
+    if (!session) return;
+    annotationSession.current = undefined;
+    const change =
+      saved &&
+      session.type in saved &&
+      annotationValue(session.type, saved) !== annotationValue(session.type)
+        ? annotationChange(isEmptyAnnotation(session.type), isEmptyAnnotation(session.type, saved))
+        : undefined;
+    let phase: "submitted" | "staged" | "canceled" = "canceled";
+    if (change) phase = ctx.single && session.type !== "reminder" ? "staged" : "submitted";
+    overviewAnalytics.annotation({
+      annotationType: session.type,
+      entryPoint: session.entryPoint,
+      phase,
+      change
+    });
+  };
+  const annotationOpen =
+    open === "comment" || open === "tags" || open === "metadata" || open === "reminder"
+      ? open
+      : undefined;
+  useEffect(() => {
+    if (annotationSession.current?.type === annotationOpen) return;
+    closeAnnotation();
+    if (!annotationOpen) return;
+    annotationSession.current = {
+      type: annotationOpen,
+      entryPoint: origin?.hasAttribute("data-annotation") ? "name-cell-icon" : "annotate-menu"
+    };
+    overviewAnalytics.annotation({
+      annotationType: annotationOpen,
+      entryPoint: annotationSession.current.entryPoint,
+      phase: "opened"
+    });
+  }, [annotationOpen]);
+  useEffect(() => () => closeAnnotation(), []);
   const loader = useValueLoader();
   const adapter = useV4Adapter("secrets");
   const createReminder = adapter.useCreateReminder(secret.id);
@@ -865,6 +1072,7 @@ function SecretActionsRow({
   const overrideBlock =
     secret.override !== undefined ? "Override already exists" : describeDenied(["*"]);
   const update: SecretUpdate = (target, patch, feedback) => {
+    closeAnnotation(patch);
     const saved = handlers.onUpdate(target, patch, feedback);
     setOpen(undefined);
     return saved;
@@ -893,6 +1101,17 @@ function SecretActionsRow({
   if (unreadable) referencesBlock = "You need permission to read this value";
   else if (value === "") referencesBlock = "Create secret to view references";
   const popover = open && popovers.includes(open) ? open : undefined;
+  const anchored = Boolean(popover && origin);
+  const anchor = {
+    get current() {
+      if (!popover || !origin) return actions.current;
+      if (origin.isConnected) return origin;
+      return (
+        rowRef.current?.querySelector<HTMLElement>(`[data-annotation="${popover}"]`) ??
+        actions.current
+      );
+    }
+  };
   const later = (action: () => void) => () => {
     pending.current = action;
   };
@@ -911,7 +1130,15 @@ function SecretActionsRow({
         label: "Edit value",
         icon: EditIcon,
         disabledReason: editBlock,
-        onSelect: () => withValue(() => setOpen("edit"))
+        onSelect: () =>
+          withValue(() => {
+            editSession.current ??= overviewAnalytics.open({
+              action: "update",
+              resourceType: "secret",
+              source: "row"
+            });
+            setOpen("edit");
+          })
       }
     ],
     menu: (
@@ -920,20 +1147,17 @@ function SecretActionsRow({
         <DropdownMenuItem
           disabledReason={copyBlock}
 
-          onSelect={() =>
-            withValue((loaded) =>
-              copy(
-                loaded,
-                `Copied ${secret.name}.`,
-                `Could not copy ${secret.name}. Check clipboard permissions.`,
-                ctx.report
-              )
-            )
-          }
+          onSelect={() => withValue((loaded) => trackedCopy(secret, "value", "row-menu", loaded))}
         >
           <Icon name="copy" />
           Copy value
         </DropdownMenuItem>
+        {ctx.single && (
+          <DropdownMenuItem onSelect={() => trackedCopy(secret, "name", "row-menu", secret.name)}>
+            <Icon name="copy" />
+            Copy secret name
+          </DropdownMenuItem>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>
@@ -1045,7 +1269,7 @@ function SecretActionsRow({
           variant="destructive"
           disabledReason={deleteBlock}
 
-          onSelect={() => handlers.onDelete(secret)}
+          onSelect={() => handlers.onDeleteTargets([secret])}
         >
           <Icon name="trash" />
           Delete secret
@@ -1057,6 +1281,7 @@ function SecretActionsRow({
     <RowContextMenu {...rowActions}>
       <TableRow
         {...row}
+        ref={rowRef}
         focused={Boolean(popover)}
         onFocus={(event) => {
           const run = pending.current;
@@ -1073,26 +1298,26 @@ function SecretActionsRow({
               if (!next) setOpen(undefined);
             }}
           >
-            <PopoverAnchor asChild>
-              <RowActions
-                lazy
-                {...rowActions}
-                menuLabel="More secret actions"
-                onOpenChange={(next) => {
-                  if (next) pending.current = undefined;
-                }}
-                onMenuCloseAutoFocus={(event) => {
-                  const run = pending.current;
-                  pending.current = undefined;
-                  if (!run) return;
-                  event.preventDefault();
-                  run();
-                }}
-              />
-            </PopoverAnchor>
+            <RowActions
+              ref={actions}
+              lazy
+              {...rowActions}
+              menuLabel="More secret actions"
+              onOpenChange={(next) => {
+                if (next) pending.current = undefined;
+              }}
+              onMenuCloseAutoFocus={(event) => {
+                const run = pending.current;
+                pending.current = undefined;
+                if (!run) return;
+                event.preventDefault();
+                run();
+              }}
+            />
+            <PopoverAnchor virtualRef={anchor} />
             <PopoverContent
               draggable
-              align="end"
+              align={anchored ? "start" : "end"}
               className={(popover && popoverClass[popover]) ?? styles.annotationPopover}
               onCloseAutoFocus={(event) => event.preventDefault()}
             >
@@ -1138,10 +1363,15 @@ function SecretActionsRow({
               tagOptions={handlers.tagOptions}
               title={ctx.single ? undefined : "Edit value"}
               saveLabel={ctx.single ? undefined : "Save"}
-              onClose={() => setOpen(undefined)}
+              onClose={() => {
+                editSession.current?.cancel();
+                editSession.current = undefined;
+                setOpen(undefined);
+              }}
               canCreateTags={canCreateTags}
-              onSave={(patch) =>
-                handlers
+              onSave={(patch) => {
+                editSession.current = undefined;
+                return handlers
                   .onUpdate(
                     secret,
                     patch,
@@ -1152,8 +1382,8 @@ function SecretActionsRow({
                   .then((ok) => {
                     if (ok) setOpen(undefined);
                     return ok;
-                  })
-              }
+                  });
+              }}
             />
           )}
           {open === "reminder" && (
@@ -1169,6 +1399,7 @@ function SecretActionsRow({
                 if (!next) setOpen(undefined);
               }}
               onSave={(reminder, channels) => {
+                closeAnnotation({ reminder });
                 const request = reminder
                   ? createReminder.mutateAsync({
                       secretId: secret.id,
@@ -1216,7 +1447,7 @@ function SecretActionsRow({
               onCopy={(version) =>
                 copy(
                   version,
-                  "Version value copied to clipboard.",
+                  "Version value copied to clipboard",
                   "Could not copy the value. Check clipboard permissions.",
                   ctx.report
                 )
@@ -1357,22 +1588,29 @@ function EnvironmentValueCell({
   label,
   visible,
   ctx,
-  onUpdate
+  onUpdate,
+  onOpenSheet
 }: {
   secret: Secret;
   label: string;
   visible: boolean;
   ctx: RowContext;
   onUpdate: SecretUpdate;
+  onOpenSheet?: () => void;
 }) {
   const [editing, setEditing] = useState<{ initial: string; draft?: string }>();
   const loader = useValueLoader();
+  const trackedCopy = useTrackedCopy(ctx);
   const canEdit = canEditInline(secret, ctx);
   useHeldDraft(draftKey(secret.project, secret.environment, secret.path, secret.name), ([held]) => {
     if (held) setEditing({ initial: held.originalValue, draft: held.secretValue });
   });
   const begin = async () => {
     if (!canEdit || editing) return;
+    if (onOpenSheet) {
+      onOpenSheet();
+      return;
+    }
     const current = readableValue(secret);
     if (current !== undefined || secret.value.status === "unreadable") {
       setEditing({ initial: current ?? "" });
@@ -1384,6 +1622,20 @@ function EnvironmentValueCell({
         valueKey(secret.environment, secret.path, secret.name, false, secret.version, secret.id)
       ];
     if (typeof loaded === "string") setEditing({ initial: loaded });
+    else ctx.report(`Could not read ${secret.name}.`, "bad");
+  };
+  const copyValue = async () => {
+    const current = readableValue(secret);
+    if (current !== undefined) {
+      trackedCopy(secret, "value", "cell-icon", current);
+      return;
+    }
+    const values = await loader.ensure([secret]);
+    const loaded =
+      values[
+        valueKey(secret.environment, secret.path, secret.name, false, secret.version, secret.id)
+      ];
+    if (typeof loaded === "string") trackedCopy(secret, "value", "cell-icon", loaded);
     else ctx.report(`Could not read ${secret.name}.`, "bad");
   };
   return (
@@ -1414,8 +1666,132 @@ function EnvironmentValueCell({
         ) : (
           <>
             <SecretValue secret={secret} visible={visible} />
+            {copyableValue(secret) && (
+              <CopyCellButton
+                label={`Copy the value of ${secret.name} in ${label}`}
+                tooltip="Copy value"
+                onCopy={copyValue}
+              />
+            )}
             <Indicators secret={secret} />
           </>
+        )}
+      </div>
+    </TableCell>
+  );
+}
+
+function MissingValueCell({
+  scope,
+  name,
+  environment,
+  block,
+  editing,
+  sources,
+  seed,
+  focus,
+  compact,
+  onEditingChange,
+  onOpenSheet,
+  onAdd
+}: {
+  scope: Scope;
+  name: string;
+  environment: { value: string; label: string };
+  block?: string;
+  editing: boolean;
+  sources: ReferenceSourceOption[];
+  seed?: { reference?: string; nonce: number };
+  focus?: number;
+  compact?: boolean;
+  onEditingChange: (editing: boolean) => void;
+  onOpenSheet?: () => void;
+  onAdd: SecretRowHandlers["onAddValue"];
+}) {
+  const checkReference = useReferenceCheck();
+  const [restored, setRestored] = useState<string>();
+  const key = draftKey(scope.project, environment.value, scope.path, name);
+  useHeldDraft(key, ([held]) => {
+    if (!held) return;
+    setRestored(held.secretValue);
+    onEditingChange(true);
+  });
+  const stop = () => {
+    setRestored(undefined);
+    onEditingChange(false);
+  };
+  const canAdd = !block;
+  const begin = () => {
+    if (!canAdd || editing) return;
+    if (onOpenSheet) onOpenSheet();
+    else onEditingChange(true);
+  };
+  return (
+    <TableCell
+      colSpan={2}
+      className={styles.valueCell}
+      data-editable={canAdd || undefined}
+      tabIndex={canAdd && !editing ? 0 : undefined}
+      aria-label={
+        canAdd && !editing ? `Add a value for ${name} in ${environment.label}` : undefined
+      }
+      onClick={begin}
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget) return;
+        if (event.key !== "Enter" && event.key !== "F2") return;
+        event.preventDefault();
+        begin();
+      }}
+    >
+      <div className={styles.nameLine}>
+        {editing ? (
+          <InlineEditor
+            key={seed?.nonce}
+            multiline
+            focusRequest={focus}
+            label={`Value of ${name} in ${environment.label}`}
+            scope={{ ...scope, environment: environment.value }}
+            initial=""
+            draft={restored ?? seed?.reference}
+            ignoreCleanEnter
+            compact={compact}
+            sources={sources}
+            placeholder={`Value in ${environment.label}`}
+            saveLabel="Save"
+            undoLabel="Discard"
+            unsaved={{
+              key,
+              change: (value) => ({
+                projectId: scope.project,
+                environment: environment.value,
+                secretPath: scope.path,
+                secretKey: name,
+                secretValue: value,
+                originalValue: "",
+                isCreate: true
+              }),
+              settle: (committed, value) => {
+                if (committed.secretValue === value) stop();
+              }
+            }}
+            onCancel={stop}
+            onSave={async (value, onFieldError) => {
+              const problem = await checkReference(value, {
+                ...scope,
+                environment: environment.value,
+                key: name
+              });
+              if (problem) {
+                onFieldError(problem);
+                return false;
+              }
+              const ok = await onAdd(environment.value, name, value, onFieldError);
+              if (ok) stop();
+              return ok;
+            }}
+          />
+        ) : (
+          <SecretValue visible={false} />
         )}
       </div>
     </TableCell>
@@ -1533,7 +1909,7 @@ function OverrideRow({
               ];
             return copy(
               typeof loaded === "string" ? loaded : (secret.override ?? ""),
-              "Personal override copied to clipboard.",
+              "Personal override copied to clipboard",
               "Could not copy the override. Check clipboard permissions.",
               ctx.report
             );
@@ -1591,9 +1967,12 @@ function SingleSecretRowView({
   revealAll: boolean;
   handlers: SecretRowHandlers;
 }) {
-  const [overlay, setOverlay] = useState<Overlay>();
+  const [opened, setOpened] = useState<{ overlay: Overlay; origin?: HTMLElement }>();
+  const setOverlay = (overlay: Overlay | undefined, origin?: HTMLElement) =>
+    setOpened(overlay && { overlay, origin });
   const [creatingOverride, setCreatingOverride] = useState(false);
   const loader = useValueLoader();
+  const trackedCopy = useTrackedCopy(ctx);
   const first = entries[0];
   const { name } = first;
   const showOverride = first.override !== undefined || creatingOverride;
@@ -1626,7 +2005,8 @@ function SingleSecretRowView({
         ctx={ctx}
         handlers={handlers}
         onAddOverride={() => setCreatingOverride(true)}
-        open={overlay}
+        open={opened?.overlay}
+        origin={opened?.origin}
         setOpen={setOverlay}
         row={{
           "data-recent": ctx.recent.includes(rowKey) || undefined,
@@ -1674,12 +2054,13 @@ function SingleSecretRowView({
               <AnnotateMenu
                 label={name}
                 annotations={first}
+                revealed={Boolean(opened?.origin && popovers.includes(opened.overlay))}
                 tagsBlock={tagsBlock}
                 reminderBlock={
                   pendingType === "create" ? "Commit the secret to add a reminder" : undefined
                 }
-                onChoose={(kind) => {
-                  if (kind) setOverlay(kind);
+                onChoose={(kind, origin) => {
+                  if (kind) setOverlay(kind, origin ?? undefined);
                 }}
               />
             )
@@ -1690,6 +2071,11 @@ function SingleSecretRowView({
           </span>
           <Annotations secret={first} onOpen={setOverlay} />
           <RowStateBadges rowKey={rowKey} resource={first} ctx={ctx} />
+          <CopyCellButton
+            label={`Copy the name ${name}`}
+            tooltip="Copy name"
+            onCopy={() => trackedCopy(first, "name", "cell-icon", name)}
+          />
         </EditableCell>
         <EditableCell
           className={styles.valueCell}
@@ -1706,6 +2092,17 @@ function SingleSecretRowView({
           }}
         >
           <SecretValue secret={first} visible={revealAll} />
+          {copyableValue(first) && (
+            <CopyCellButton
+              label={`Copy the value of ${name}`}
+              tooltip="Copy value"
+              onCopy={() =>
+                loadValue().then((value) => {
+                  if (value !== undefined) trackedCopy(first, "value", "cell-icon", value);
+                })
+              }
+            />
+          )}
           <Indicators secret={first} />
         </EditableCell>
       </SecretActionsRow>
@@ -1745,29 +2142,105 @@ function SingleSecretRowView({
   );
 }
 
+function KeyAnnotate({
+  kind,
+  entries,
+  ctx,
+  handlers,
+  importedIn,
+  onClose
+}: {
+  kind: KeyAnnotation;
+  entries: Secret[];
+  ctx: RowContext;
+  handlers: SecretRowHandlers;
+  importedIn: Record<string, string>;
+  onClose: () => void;
+}) {
+  const first = entries[0];
+  const scoped = useKeyEntries({
+    entries,
+    environments: ctx.columns.map((environment) => environment.value),
+    complete: !handlers.tagFiltered
+  });
+  const [opened, setOpened] = useState(false);
+  if (!opened && (scoped.entries || scoped.failed)) setOpened(true);
+  if (!opened && !scoped.entries && !scoped.failed) return null;
+  return (
+    <KeyAnnotateDialog
+      kind={kind}
+      lookup={scoped}
+      name={first.name}
+      projectId={first.project}
+      path={first.path}
+      targets={keyTargets({
+        entries: scoped.entries ?? [],
+        environments: ctx.columns,
+        action: kind,
+        ctx,
+        importedFrom: (environment) => importedIn[environment]
+      })}
+      tagOptions={handlers.tagOptions}
+      canCreateTags={
+        !ctx.blockFor?.(
+          ProjectPermissionSub.Tags,
+          ProjectPermissionActions.Create,
+          { environment: first.environment, secretPath: first.path },
+          "create tags"
+        )
+      }
+      labelOf={environmentLabel}
+      onUpdateTargets={handlers.onUpdateTargets}
+      onClose={onClose}
+    />
+  );
+}
+
 function SecretRowView({
   rowKey,
   entries,
   ctx,
   revealAll,
-  handlers
+  handlers,
+  importedIn
 }: {
   rowKey: string;
   entries: Secret[];
   ctx: RowContext;
   revealAll: boolean;
   handlers: SecretRowHandlers;
+  importedIn: Record<string, string>;
 }) {
   const expanded = ctx.expanded.includes(rowKey);
   const setExpanded = (open: boolean) => ctx.onExpand(rowKey, open);
   const [visibleOverride, setVisibleOverride] = useState<{ base: boolean; value: boolean }>();
   const rowVisible = visibleOverride?.base === revealAll ? visibleOverride.value : revealAll;
   const setRowVisible = (value: boolean) => setVisibleOverride({ base: revealAll, value });
-  const [overlays, setOverlays] = useState<Record<string, Overlay | undefined>>({});
-  const overlayFor = (environment: string) => (next: Overlay | undefined) =>
-    setOverlays((current) => ({ ...current, [environment]: next }));
+  const [overlays, setOverlays] = useState<
+    Record<string, { overlay: Overlay; origin?: HTMLElement } | undefined>
+  >({});
+  const overlayFor = (environment: string) => (next: Overlay | undefined, origin?: HTMLElement) =>
+    setOverlays((current) => ({ ...current, [environment]: next && { overlay: next, origin } }));
   const [renaming, setRenaming] = useState(false);
+  const [annotating, setAnnotating] = useState<KeyAnnotation>();
+  const trackedCopy = useTrackedCopy(ctx);
   const [creatingOverride, setCreatingOverride] = useState<string[]>([]);
+  const [adding, setAdding] = useState<string[]>([]);
+  const [focus, setFocus] = useState<Record<string, number>>({});
+  const [seeds, setSeeds] = useState<Record<string, { reference?: string; nonce: number }>>({});
+  const [addSheet, setAddSheet] = useState<{ environment: string; reference?: string }>();
+  const loader = useValueLoader();
+  const setSeed = (environment: string, reference: string | undefined) =>
+    setSeeds((current) => ({
+      ...current,
+      [environment]: { reference, nonce: (current[environment]?.nonce ?? 0) + 1 }
+    }));
+  const setAddingIn = (environment: string, next: boolean) =>
+    setAdding((current) =>
+      next
+        ? [...current.filter((entry) => entry !== environment), environment]
+        : current.filter((entry) => entry !== environment)
+    );
   const first = entries[0];
   const { name } = first;
   const unsaved = useUnsavedEditsState();
@@ -1784,7 +2257,7 @@ function SecretRowView({
     const secret = entries.find((entry) => entry.environment === environment);
     if (secret && readableValue(secret) === "") return "empty";
     if (secret) return "present";
-    if (handlers.importedFrom(environment, name)) return "imported";
+    if (importedIn[environment]) return "imported";
     return "missing";
   };
   const editDeniedIn = entries
@@ -1808,20 +2281,23 @@ function SecretRowView({
   else if (!renameBlock && entries.some((entry) => entry.override !== undefined))
     renameBlock = "Remove personal overrides first";
   else if (!renameBlock && unsaved?.committing) renameBlock = "Wait for Save to finish";
+  const visibleDeleteTargets = keyTargets({
+    entries,
+    environments: ctx.columns,
+    action: "delete",
+    ctx,
+    importedFrom: (environment) => importedIn[environment]
+  });
+  const deleteKeyBlock =
+    handlers.tagFiltered || eligibleTargets(visibleDeleteTargets).length
+      ? ctx.writeBlock
+      : (visibleDeleteTargets.find((target) => target.secret)?.block ??
+        "No environment can delete this secret");
   const groupActions: RowActionProps = {
     label: name,
     menu: (
       <>
-        <DropdownMenuItem
-          onSelect={() =>
-            copy(
-              name,
-              `Copied the name ${name}.`,
-              "Could not copy the name. Check clipboard permissions.",
-              ctx.report
-            )
-          }
-        >
+        <DropdownMenuItem onSelect={() => trackedCopy(entries[0], "name", "row-menu", name)}>
           <Icon name="copy" />
           Copy secret name
         </DropdownMenuItem>
@@ -1832,6 +2308,36 @@ function SecretRowView({
         >
           <Icon name="pencil" />
           Edit secret name
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>
+            <Icon icon={PencilLineIcon} />
+            Annotate
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent>
+            <DropdownMenuItem onSelect={() => setAnnotating("comment")}>
+              <Icon icon={MessageSquareIcon} />
+              {entries.some((entry) => entry.comment) ? "Edit comment" : "Add comment"}
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setAnnotating("tags")}>
+              <Icon name="tag" />
+              {entries.some((entry) => entry.tags.length) ? "Edit tags" : "Add tags"}
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setAnnotating("metadata")}>
+              <Icon icon={CodeXmlIcon} />
+              {entries.some((entry) => entry.metadata.length) ? "Edit metadata" : "Add metadata"}
+            </DropdownMenuItem>
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          variant="destructive"
+          disabledReason={deleteKeyBlock}
+          onSelect={() => handlers.onDeleteTargets(entries, "key")}
+        >
+          <Icon name="trash" />
+          Delete secret
         </DropdownMenuItem>
       </>
     )
@@ -1848,11 +2354,12 @@ function SecretRowView({
           }
           onClick={() => setExpanded(!expanded)}
         >
-          <ExpandCell
-            expanded={expanded}
-            label={name}
-            onToggle={() => setExpanded(!expanded)}
+          <SelectCell
             kind="secret"
+            keys={entries.map(selectionKey)}
+            label={`${name} in every environment`}
+            ctx={ctx}
+            selectable
           />
           <TableCell pin="start" pinOffset="var(--cipher-size-row)" className={styles.nameCell}>
             <div className={styles.nameLine}>
@@ -1860,6 +2367,18 @@ function SecretRowView({
                 {name}
               </span>
               <RowStateBadges rowKey={rowKey} ctx={ctx} />
+              <CopyCellButton
+                label={`Copy the name ${name}`}
+                tooltip="Copy name"
+                onCopy={() => trackedCopy(entries[0], "name", "cell-icon", name)}
+              />
+              <span className={styles.expandTrail}>
+                <ExpandToggle
+                  expanded={expanded}
+                  label={name}
+                  onToggle={() => setExpanded(!expanded)}
+                />
+              </span>
             </div>
           </TableCell>
           {ctx.columns.map((environment) => {
@@ -1869,15 +2388,16 @@ function SecretRowView({
               <StatusCell
                 key={environment.value}
                 status={status(environment.value)}
+                label={secret ? undefined : importedIn[environment.value]}
                 hasOverride={secret?.override !== undefined}
                 pending={pendingIn(environment.value, Boolean(secret))}
                 annotations={
                   secret && (
                     <Annotations
                       secret={secret}
-                      onOpen={(next) => {
+                      onOpen={(next, origin) => {
                         setExpanded(true);
-                        overlayFor(environment.value)(next);
+                        overlayFor(environment.value)(next, origin);
                       }}
                     />
                   )
@@ -1894,12 +2414,19 @@ function SecretRowView({
         <TableRow className={styles.nestedRow}>
           <TableCell pin="viewport" colSpan={ctx.columns.length + 3} className={styles.nestedCell}>
             <Table className={styles.nestedTable}>
+              <colgroup>
+                <col className={styles.colIcon} />
+                <col className={styles.envName} />
+                <col />
+                <col className={styles.colReveal} />
+                <col className={styles.colNestedActions} />
+              </colgroup>
               <TableHeader>
                 <TableRow>
                   <ChildSelectHead resources={entries} label={name} ctx={ctx} />
                   <TableHead className={styles.envName}>Environment</TableHead>
                   <TableHead>Value</TableHead>
-                  <TableHead className={styles.revealHead}>
+                  <TableHead colSpan={2} className={styles.revealHead}>
                     <Button
                       variant="ghost"
                       size="xs"
@@ -1908,14 +2435,37 @@ function SecretRowView({
                     >
                       {rowVisible ? "Hide values" : "Reveal values"}
                     </Button>
+                    <span className="sr-only">Actions</span>
                   </TableHead>
-                  <TableActionsHead slots={ROW_ACTION_SLOTS} />
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {ctx.environments.flatMap((environment) => {
                   const secret = entries.find((entry) => entry.environment === environment.value);
-                  const imported = handlers.importedFrom(environment.value, name);
+                  const imported = importedIn[environment.value];
+                  const isAdding = adding.includes(environment.value);
+                  const sources = secret
+                    ? []
+                    : referenceSources({
+                        target: { ...first, environment: environment.value, key: name },
+                        entries,
+                        environments: ctx.environments
+                      });
+                  const addBlock =
+                    ctx.writeBlock ??
+                    (ctx.blockFor?.(
+                      ProjectPermissionSub.Secrets,
+                      ProjectPermissionSecretActions.Create,
+                      {
+                        environment: environment.value,
+                        secretPath: ctx.path,
+                        secretName: name,
+                        secretTags: ["*"]
+                      },
+                      "add a value"
+                    )
+                      ? "Access denied"
+                      : undefined);
                   const cells = (
                     <>
                       <ChildSelectCell
@@ -1933,26 +2483,23 @@ function SecretRowView({
                             <Annotations secret={secret} onOpen={overlayFor(environment.value)} />
                           )}
                           {!secret && imported && (
-                            <Tooltip content={`Imported from ${imported}`}>
+                            <Tooltip content={imported}>
                               <span className={styles.hint}>
-                                <ResourceKindIcon
-                                  kind="import"
-                                  label={`Imported from ${imported}`}
-                                />
+                                <ResourceKindIcon kind="import" label={imported} />
                               </span>
                             </Tooltip>
                           )}
                           {secret?.managedBy && (
                             <ResourceKindIcon
                               kind="rotation"
-                              size="var(--cipher-size-icon-caption)"
+                              size="var(--cipher-size-icon)"
                               label="Rotated secret"
                             />
                           )}
                           {secret?.honeyToken && (
                             <ResourceKindIcon
                               kind="honey"
-                              size="var(--cipher-size-icon-caption)"
+                              size="var(--cipher-size-icon)"
                               label="Honey token secret"
                             />
                           )}
@@ -1966,40 +2513,122 @@ function SecretRowView({
                           visible={rowVisible}
                           ctx={ctx}
                           onUpdate={handlers.onUpdate}
+                          onOpenSheet={
+                            ctx.narrow
+                              ? () =>
+                                  loader
+                                    .ensure([secret])
+                                    .then(() => overlayFor(environment.value)("edit"))
+                              : undefined
+                          }
                         />
                       ) : (
-                        <TableCell colSpan={2} className={styles.valueCell}>
-                          <div className={styles.nameLine}>
-                            <SecretValue visible={rowVisible} />
-                          </div>
-                        </TableCell>
+                        <MissingValueCell
+                          scope={first}
+                          name={name}
+                          environment={environment}
+                          block={addBlock}
+                          editing={isAdding}
+                          sources={sources}
+                          seed={seeds[environment.value]}
+                          focus={focus[environment.value]}
+                          compact={ctx.narrow}
+                          onEditingChange={(next) => {
+                            setAddingIn(environment.value, next);
+                            if (!next && seeds[environment.value]?.reference)
+                              setSeed(environment.value, undefined);
+                          }}
+                          onOpenSheet={
+                            ctx.narrow
+                              ? () => setAddSheet({ environment: environment.value })
+                              : undefined
+                          }
+                          onAdd={handlers.onAddValue}
+                        />
                       )}
                     </>
                   );
+                  const typed = Boolean(pendingIn(environment.value, false));
+                  const historyBlock = ctx.blockFor?.(
+                    ProjectPermissionSub.Commits,
+                    ProjectPermissionActions.Read,
+                    { environment: environment.value, secretPath: ctx.path },
+                    "view history"
+                  )
+                    ? "You need permission to view commit history"
+                    : undefined;
+                  let referenceBlock = addBlock;
+                  if (!referenceBlock && !sources.length)
+                    referenceBlock = `No other environment has ${name}`;
+                  else if (!referenceBlock && typed)
+                    referenceBlock = "Discard the typed value first";
+                  const open = (reference?: string) => {
+                    if (ctx.narrow) {
+                      setAddSheet({ environment: environment.value, reference });
+                      return;
+                    }
+                    if (reference || !isAdding) setSeed(environment.value, reference);
+                    else
+                      setFocus((current) => ({
+                        ...current,
+                        [environment.value]: (current[environment.value] ?? 0) + 1
+                      }));
+                    setAddingIn(environment.value, true);
+                  };
                   const addValue: RowActionProps = {
                     label: `${name} in ${environment.label}`,
                     inline: [
                       {
-                        label: "Add value",
+                        label: "Add a value",
                         icon: EditIcon,
-                        disabledReason:
-                          ctx.writeBlock ??
-                          (ctx.blockFor?.(
-                            ProjectPermissionSub.Secrets,
-                            ProjectPermissionSecretActions.Create,
-                            {
-                              environment: environment.value,
-                              secretPath: ctx.path,
-                              secretName: name,
-                              secretTags: ["*"]
-                            },
-                            "add a value"
-                          )
-                            ? "Access denied"
-                            : undefined),
-                        onSelect: () => handlers.onCreateIn(environment.value, name)
+                        disabledReason: addBlock,
+                        onSelect: () => open()
                       }
-                    ]
+                    ],
+                    menu: (
+                      <>
+                        <DropdownMenuItem disabledReason={addBlock} onSelect={() => open()}>
+                          <Icon name="plus" />
+                          Add a value
+                        </DropdownMenuItem>
+                        {referenceBlock ? (
+                          <DropdownMenuItem disabledReason={referenceBlock}>
+                            <Icon icon={Link2Icon} />
+                            Reference a value
+                          </DropdownMenuItem>
+                        ) : (
+                          <DropdownMenuSub
+                            onOpenChange={(next) => {
+                              if (next) loader.request(sources.map((option) => option.secret));
+                            }}
+                          >
+                            <DropdownMenuSubTrigger>
+                              <Icon icon={Link2Icon} />
+                              Reference a value
+                            </DropdownMenuSubTrigger>
+                            <DropdownMenuSubContent>
+                              {sources.map((option) => (
+                                <DropdownMenuItem
+                                  key={option.environment}
+                                  disabledReason={option.block}
+                                  onSelect={() => open(option.reference)}
+                                >
+                                  {option.label}
+                                </DropdownMenuItem>
+                              ))}
+                            </DropdownMenuSubContent>
+                          </DropdownMenuSub>
+                        )}
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          disabledReason={historyBlock}
+                          onSelect={() => handlers.onSearchCommits(environment.value, name)}
+                        >
+                          <Icon name="history" />
+                          Search commit history
+                        </DropdownMenuItem>
+                      </>
+                    )
                   };
                   const rows = [
                     secret ? (
@@ -2009,7 +2638,8 @@ function SecretRowView({
                         ctx={ctx}
                         handlers={handlers}
                         onAddOverride={() => startCreating(environment.value)}
-                        open={overlays[environment.value]}
+                        open={overlays[environment.value]?.overlay}
+                        origin={overlays[environment.value]?.origin}
                         setOpen={overlayFor(environment.value)}
                         row={{ className: styles.row }}
                       >
@@ -2020,7 +2650,14 @@ function SecretRowView({
                         <TableRow className={styles.row}>
                           {cells}
                           <TableActionsCell slots={ROW_ACTION_SLOTS}>
-                            <RowActions lazy {...addValue} />
+                            <RowActions
+                              lazy
+                              {...addValue}
+                              menuLabel="More secret actions"
+                              onMenuCloseAutoFocus={(event) => {
+                                if (isAdding) event.preventDefault();
+                              }}
+                            />
                           </TableActionsCell>
                         </TableRow>
                       </RowContextMenu>
@@ -2062,6 +2699,29 @@ function SecretRowView({
           </TableCell>
         </TableRow>
       )}
+      {addSheet && (
+        <AddValueSheet
+          key={`${addSheet.environment}:${addSheet.reference ?? ""}`}
+          scope={first}
+          name={name}
+          environment={
+            ctx.environments.find((option) => option.value === addSheet.environment) ?? {
+              value: addSheet.environment,
+              label: addSheet.environment
+            }
+          }
+          sources={referenceSources({
+            target: { ...first, environment: addSheet.environment, key: name },
+            entries,
+            environments: ctx.environments
+          })}
+          reference={addSheet.reference}
+          onAdd={(value, onFieldError) =>
+            handlers.onAddValue(addSheet.environment, name, value, onFieldError)
+          }
+          onClose={() => setAddSheet(undefined)}
+        />
+      )}
       {renaming && (
         <RenameSecretDialog
           name={name}
@@ -2069,6 +2729,16 @@ function SecretRowView({
           autoCapitalize={handlers.autoCapitalize}
           onRename={(next, onFieldError) => handlers.onRename(entries, next, onFieldError)}
           onClose={() => setRenaming(false)}
+        />
+      )}
+      {annotating && (
+        <KeyAnnotate
+          kind={annotating}
+          entries={entries}
+          ctx={ctx}
+          handlers={handlers}
+          importedIn={importedIn}
+          onClose={() => setAnnotating(undefined)}
         />
       )}
     </>

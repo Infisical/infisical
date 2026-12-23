@@ -12,8 +12,8 @@ import {
 import { AgentVaultMemberType } from "@app/hooks/api/agentVault/enums";
 import { TAgentVaultSession } from "@app/hooks/api/agentVault/types";
 
-// A member reads the skills on bundles they reach from those bundles. The library lists every skill in the project, so
-// it is for whoever can change it.
+// A member sees only the skills they reach, under My resources. Every skill in the project is for whoever can change
+// one.
 export const canManageAgentVaultSkills = (permission: MongoAbility<ProjectPermissionSet>) =>
   [
     ProjectPermissionAgentVaultSkillActions.Create,
@@ -58,21 +58,10 @@ export const canManageAgentVaultServices = (permission: MongoAbility<ProjectPerm
     ProjectPermissionSub.AgentVaultAccessBundles
   );
 
-// The setup checklist walks through a proxy, a bundle, a service and the project's first session, and checks the last
-// by listing everyone's sessions, so it is only for someone who can do all of that.
+// Setting a project up is adding a service and connecting the first agent. Whether an agent has connected is read from
+// everyone's sessions, so it takes read-any too.
 export const canSetUpAgentVault = (permission: MongoAbility<ProjectPermissionSet>) =>
-  permission.can(
-    ProjectPermissionAgentVaultProxyActions.Create,
-    ProjectPermissionSub.AgentVaultProxies
-  ) &&
-  permission.can(
-    ProjectPermissionAgentVaultAccessBundleActions.Create,
-    ProjectPermissionSub.AgentVaultAccessBundles
-  ) &&
-  permission.can(
-    ProjectPermissionAgentVaultAccessBundleActions.Edit,
-    ProjectPermissionSub.AgentVaultAccessBundles
-  ) &&
+  canManageAgentVaultServices(permission) &&
   permission.can(
     ProjectPermissionAgentVaultSessionActions.ReadAny,
     ProjectPermissionSub.AgentVaultSessions

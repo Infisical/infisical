@@ -1,6 +1,8 @@
 import { EntityNotFoundError, RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
 import { SymmetricKeyAlgorithm } from "@app/lib/crypto/cipher";
 import { HmacAlgorithm } from "@app/lib/crypto/hmac";
+import { KemAlgorithm } from "@app/lib/crypto/kem";
+import { verifyPqcOpenSSLAvailability } from "@app/lib/crypto/pqc/pqc-openssl";
 import { AsymmetricKeyAlgorithm, SigningAlgorithm } from "@app/lib/crypto/sign";
 
 import { DataKey } from "./data-key";
@@ -647,6 +649,29 @@ describe("KmsKey sign, verify and MAC", () => {
     // Assert
     await expect(sign).rejects.toThrow("Unsupported key type, expected sign-verify but got encrypt-decrypt");
     expect(mac).toThrow("Unsupported key type, expected generate-verify-mac but got sign-verify");
+  });
+
+  test("should encapsulate, decapsulate, wrap, unwrap, export publicKey, and refuse rotation for ML-KEM", async ({
+    skip
+  }) => {
+    if (!(await verifyPqcOpenSSLAvailability())) skip();
+
+    const material = await KeyMaterial.generate(KmsKeyUsage.ENCAPSULATE_DECAPSULATE, KemAlgorithm.ML_KEM_768);
+    const key = internalKey({ material });
+
+    expect((await key.publicKey(rootKey)).length).toBeGreaterThan(0);
+
+    const { ciphertext, sharedSecret, algorithm } = await key.encapsulate(rootKey);
+    expect(algorithm).toBe(KemAlgorithm.ML_KEM_768);
+    const decapsulated = await key.decapsulate(rootKey, ciphertext);
+    expect(decapsulated.sharedSecret.equals(sharedSecret)).toBe(true);
+
+    const payload = Buffer.from("data-encryption-key-material");
+    const { wrappedKey } = await key.wrapKey(rootKey, payload);
+    const unwrapped = await key.unwrapKey(rootKey, wrappedKey);
+    expect(unwrapped.plaintext.equals(payload)).toBe(true);
+
+    expect(() => key.assertRotatable()).toThrow("Encapsulate/decapsulate keys cannot be rotated in place");
   });
 });
 

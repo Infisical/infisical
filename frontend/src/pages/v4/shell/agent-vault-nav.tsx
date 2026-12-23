@@ -13,7 +13,6 @@ import {
 } from "@app/context/ProjectPermissionContext/types";
 import {
   canManageAgentVaultAccessBundles,
-  canManageAgentVaultHooks,
   canManageAgentVaultProxies,
   canManageAgentVaultServices,
   canManageAgentVaultSkills
@@ -22,6 +21,10 @@ import { isAgentVaultSessionLogBlockedByPlan } from "@app/helpers/agentVaultSess
 import { AgentVaultVariableScope } from "@app/hooks/api/agentVault/enums";
 
 import { useProjectPermission } from "../access/permissions";
+import {
+  SETUP_STEP_COUNT,
+  useAgentVaultSetupProgress
+} from "../agent-vault/AgentVaultHomePage/setup-progress";
 import { useV4Adapter } from "../data/adapters";
 
 const attention = (tone: "warn" | "bad") => (
@@ -42,9 +45,6 @@ export const useAgentVaultNav = (
   const canReadSettings =
     enabled && permission.can(ProjectPermissionActions.Read, ProjectPermissionSub.Settings);
   const settingsAdapter = useV4Adapter("agentVaultSettings");
-  const { data: grantedRequiringSetup } = useV4Adapter(
-    "agentVault"
-  ).useGrantedServicesRequiringSetupCount(orgId, id, enabled);
   const { data: sessionLogState } = settingsAdapter.useSessionLogSettings(
     orgId,
     id,
@@ -89,7 +89,6 @@ export const useAgentVaultNav = (
   const canManageBundles = canManageAgentVaultAccessBundles(permission);
   const canManageServices = canManageAgentVaultServices(permission);
   const canManageSkills = canManageAgentVaultSkills(permission);
-  const canManageHooks = canManageAgentVaultHooks(permission);
   const canManageProxies = canManageAgentVaultProxies(permission);
   // Until the project and its permissions load, every gated row stays hidden, so a member never sees an admin row
   // and an admin's rows appear once.
@@ -108,8 +107,9 @@ export const useAgentVaultNav = (
               ["all-skills", canManageSkills],
               ["personal-variables", hasPersonalVariables],
               ["global-variables", canReadGlobalVariables && hasGlobalVariables],
-              ["hooks", canManageHooks],
+              ["infrastructure", canManageProxies],
               ["proxies", canManageProxies],
+              ["mcp-gateways", canManageProxies],
               ["access", canReadAccess],
               ["audit", canReadAudit],
               ["settings", canReadSettings]
@@ -129,13 +129,13 @@ export const useAgentVaultNav = (
       canReadGlobalVariables,
       hasGlobalVariables,
       hasPersonalVariables,
-      canManageHooks,
       canManageProxies,
       canReadAccess,
       canReadAudit,
       canReadSettings
     ]
   );
+  const { isIncomplete, completedCount } = useAgentVaultSetupProgress(orgId, id);
   if (!enabled) return { hidden, badges: {} };
 
   const settings = sessionLogState?.settings ?? null;
@@ -150,7 +150,12 @@ export const useAgentVaultNav = (
   return {
     hidden,
     badges: {
-      services: grantedRequiringSetup ? attention("warn") : undefined,
+      home: isIncomplete ? (
+        <Badge size="sm" tone="soft">
+          <span className="sr-only">Setup: </span>
+          {`${completedCount} of ${SETUP_STEP_COUNT}`}
+        </Badge>
+      ) : undefined,
       settings: canReadSettings ? settingsAlert : undefined
     }
   };

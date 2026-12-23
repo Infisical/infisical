@@ -4,8 +4,7 @@ import { z } from "zod";
 
 import { NetworkingPage } from "./NetworkingPage";
 
-export const Route = createFileRoute("/v4/organizations/$orgId/networking/")({
-  staticData: { readiness: "full" },
+export const Route = createFileRoute("/organizations/$orgId/networking/")({
   component: NetworkingPage,
   validateSearch: zodValidator(
     z.object({

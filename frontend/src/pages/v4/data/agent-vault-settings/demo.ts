@@ -11,6 +11,12 @@ import type { TAppConnection } from "@app/hooks/api/appConnections/types";
 import { AwsConnectionMethod } from "@app/hooks/api/appConnections/types/aws-connection";
 
 import { V4_DEMO_ORG_ID } from "../../mode";
+import {
+  agentVaultDemoStore,
+  demoAllowedApps,
+  demoProject,
+  updateDemoAllowedApps
+} from "../agent-vault-demo-store";
 import { createFixtureStore, fixtureMutation } from "../fixture-store";
 import { demoConnectionStore, useDemoConnections } from "../integrations/demo";
 import type { AgentVaultSettingsAdapter, TSessionLogPlan } from "./contract";
@@ -193,6 +199,15 @@ export const agentVaultSettingsDemo: AgentVaultSettingsAdapter = {
       settings.update((all) => ({ ...all, [projectId]: next }));
       return next;
     }
+  }),
+  useAllowedApps: (_, projectId) => ({
+    data: demoAllowedApps(demoProject(agentVaultDemoStore.use(), projectId)),
+    isPending: false,
+    error: null
+  }),
+  useUpdateAllowedApps: (_, projectId) => ({
+    isPending: false,
+    mutateAsync: async (request) => updateDemoAllowedApps(projectId, request)
   }),
   useProjectConnections: (projectId, options) => {
     const all = useAwsConnections();

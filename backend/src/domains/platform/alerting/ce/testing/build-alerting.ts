@@ -3,6 +3,7 @@ import { FakeMailer } from "@app/domains/lib/mail/testing/fake-mailer";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
 import { FakeEventEmitterService } from "@app/domains/platform/events/ce/testing/fake-event-emitter-service";
 import { FakeKmsCore } from "@app/domains/platform/kms-core/ce/testing/fake-kms-core";
+import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { FakeOrgPermissionService } from "@app/domains/platform/organizations/ce/testing/fake-org-permission-service";
 import { FakeChatDeliveryService } from "@app/domains/platform/workflow-integrations/ce/testing/fake-chat-delivery-service";
 import { FakeSlackIntegrationService } from "@app/domains/platform/workflow-integrations/ce/testing/fake-slack-integration-service";
@@ -10,6 +11,7 @@ import { FakeWorkflowIntegrationService } from "@app/domains/platform/workflow-i
 
 import { AlertingModule, TAlertingConfig } from "../module";
 import { buildUserDirectory, projectsAwaitingDeletion } from "./alert-services-fixture";
+import { FakeIncidentIoClient } from "./fake-incident-io-client";
 import { FakeMicrosoftTeamsWebhookClient } from "./fake-microsoft-teams-webhook-client";
 import { FakePagerDutyClient } from "./fake-pagerduty-client";
 import { FakeSlackWebhookClient } from "./fake-slack-webhook-client";
@@ -35,6 +37,7 @@ export const buildAlerting = ({ config = {}, now }: { config?: Partial<TAlerting
   const slackWebhookClient = new FakeSlackWebhookClient();
   const microsoftTeamsWebhookClient = new FakeMicrosoftTeamsWebhookClient();
   const pagerDutyClient = new FakePagerDutyClient();
+  const incidentIoClient = new FakeIncidentIoClient();
   const chatDeliveryService = new FakeChatDeliveryService();
 
   const module = new AlertingModule({
@@ -68,10 +71,12 @@ export const buildAlerting = ({ config = {}, now }: { config?: Partial<TAlerting
     groupMemberService: access.groupMemberService,
     projectsService: projectsAwaitingDeletion(pendingDeletionProjectIds),
     emailDomainService: { listVerifiedDomains: async () => [] },
+    licenseService: new FakeLicenseService(),
     webhookClient,
     slackWebhookClient,
     microsoftTeamsWebhookClient,
     pagerDutyClient,
+    incidentIoClient,
     now
   });
 
@@ -90,6 +95,7 @@ export const buildAlerting = ({ config = {}, now }: { config?: Partial<TAlerting
     slackWebhookClient,
     microsoftTeamsWebhookClient,
     pagerDutyClient,
+    incidentIoClient,
     chatDeliveryService
   };
 };

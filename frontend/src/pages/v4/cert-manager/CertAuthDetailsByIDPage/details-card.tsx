@@ -2,11 +2,12 @@ import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { Card } from "@infisical/cipher/ui/card";
 import { DataList } from "@infisical/cipher/ui/list";
+import { Switch } from "@infisical/cipher/ui/switch";
 import { format } from "date-fns";
 
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import { caTypeToNameMap } from "@app/hooks/api/ca/constants";
-import { CaStatus, InternalCaType } from "@app/hooks/api/ca/enums";
+import { CaStatus, CaType, InternalCaType } from "@app/hooks/api/ca/enums";
 import type { TInternalCertificateAuthority } from "@app/hooks/api/ca/types";
 import {
   certKeyAlgorithmToNameMap,
@@ -14,8 +15,11 @@ import {
 } from "@app/hooks/api/certificates/constants";
 import { CertKeySource } from "@app/hooks/api/signers/types";
 
+import { failed, saved } from "../../access/toast";
 import { providerMedia } from "../../components/provider-label";
+import { useV4Adapter } from "../../data/adapters";
 import { TruncatedValue } from "../../networking/truncated-value";
+import { CA_DELETE_PROTECTION_DESCRIPTION } from "../CertificateAuthoritiesPage/scope";
 import { CaStatusBadge } from "../CertificateAuthoritiesPage/shared";
 
 type Configuration = TInternalCertificateAuthority["configuration"];
@@ -170,6 +174,42 @@ export const CaDetailsCard = ({
             : []),
           ...subjectItems(ca)
         ]}
+      />
+    </Card>
+  );
+};
+
+export const CaSettingsCard = ({
+  ca,
+  deleteBlock
+}: {
+  ca: TInternalCertificateAuthority;
+  deleteBlock?: string;
+}) => {
+  const update = useV4Adapter("certificateAuthorities").useUpdateCa();
+
+  const save = async (checked: boolean) => {
+    try {
+      await update.mutateAsync({
+        id: ca.id,
+        type: CaType.INTERNAL,
+        hasDeleteProtection: checked
+      });
+      saved(`Delete protection turned ${checked ? "on" : "off"}`);
+    } catch (error) {
+      failed("Could not update delete protection", error);
+    }
+  };
+
+  return (
+    <Card variant="framed" title="Settings">
+      <Switch
+        layout="row"
+        label="Delete protection"
+        description={CA_DELETE_PROTECTION_DESCRIPTION}
+        checked={ca.hasDeleteProtection}
+        disabledReason={deleteBlock ?? (update.isPending ? "Saving" : undefined)}
+        onCheckedChange={(checked) => save(checked)}
       />
     </Card>
   );

@@ -19,6 +19,7 @@ import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useParams } from "@tanstack/react-router";
 
+import { PageTitle } from "@app/components/PageTitle";
 import {
   OrgKmipServerPermissionActions,
   OrgPermissionSubjects
@@ -76,9 +77,9 @@ const useEnrollment = (server: TKmipServerWithAuthMethod | undefined) => {
   return { enrollment, minting, mint, clear };
 };
 
-export const KmipServerDetailsByIDPage = () => {
+const KmipServerDetailsByIDPageContent = () => {
   const { kmipServerId } = useParams({
-    from: "/v4/organizations/$orgId/projects/kms/kmip-servers/$kmipServerId"
+    from: "/organizations/$orgId/projects/kms/kmip-servers/$kmipServerId"
   });
   const orgId = useOrgId();
   const go = useGo();
@@ -320,3 +321,10 @@ export const KmipServerDetailsByIDPage = () => {
     </TooltipProvider>
   );
 };
+
+export const KmipServerDetailsByIDPage = () => (
+  <>
+    <PageTitle title="KMIP server" />
+    <KmipServerDetailsByIDPageContent />
+  </>
+);

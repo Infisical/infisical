@@ -8,9 +8,9 @@
 import nodeCrypto from "node:crypto";
 
 import * as x509 from "@peculiar/x509";
-import { beforeAll, describe, expect, test, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { executeWinRMGatewayOperation } from "@app/services/app-connection/winrm";
+import { WinRMClient } from "@app/domains/platform/app-connections/ce/module";
 
 import { PkiSyncError } from "../pki-sync-errors";
 import { TCertificateMap, TPkiSyncSyncResult, TPkiSyncWithCredentials } from "../pki-sync-types";
@@ -19,7 +19,11 @@ import { windowsCertificateStorePkiSyncFactory } from "./windows-certificate-sto
 import { STORE_SYNC_RESULT_MARKER } from "./windows-certificate-store-pki-sync-script";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
-vi.mock("@app/services/app-connection/winrm", () => ({ executeWinRMGatewayOperation: vi.fn() }));
+const executeWinRM = vi.fn<(operation: unknown) => Promise<unknown>>();
+
+beforeEach(() => {
+  vi.spyOn(WinRMClient.prototype, "execute").mockImplementation((operation) => executeWinRM(operation) as never);
+});
 vi.mock("../pki-sync-winrm-target-fns", () => ({
   buildWinRMTarget: vi.fn(async () => ({ credentials: { host: "web-01" }, gatewayId: "gateway" }))
 }));
@@ -354,7 +358,7 @@ describe("Windows Certificate Store sync model check", () => {
       })
     );
 
-    vi.mocked(executeWinRMGatewayOperation).mockImplementation(async (operation) => {
+    vi.mocked(executeWinRM).mockImplementation(async (operation) => {
       const { command } = (operation as unknown as { params: { command: string } }).params;
       const { world, step } = ctx;
       step.commands.push(command);

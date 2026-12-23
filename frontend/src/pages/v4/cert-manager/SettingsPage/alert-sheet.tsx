@@ -20,10 +20,16 @@ import {
 import { Switch } from "@infisical/cipher/ui/switch";
 import { Heading, SmallText } from "@infisical/cipher/ui/text";
 import { Textarea } from "@infisical/cipher/ui/textarea";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 
-import { type TAlert, type TCertificateAlertEventType } from "@app/hooks/api/alerts/types";
+import {
+  CertificateApplicationAlertEventType,
+  type TAlert,
+  type TCertificateAlertEventType
+} from "@app/hooks/api/alerts/types";
 import { toChannelInput } from "@app/hooks/api/alerts/utils";
+import { pkiSyncKeys } from "@app/hooks/api/pkiSyncs/queries";
 
 import { readableFailure, saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
@@ -51,6 +57,7 @@ import {
   getNoFiltersDescription,
   getScopeEventGroups,
   getScopeEventTypes,
+  getSyncApplicationFilterConflict,
   isExpiryEventType,
   type TAlertDraft,
   type TAlertForm,
@@ -70,14 +77,16 @@ export const FilterValue = ({
   kind,
   id,
   name,
-  linked
+  linked,
+  fromApplication
 }: {
   kind: CertificateFilterKind;
   id: string;
   name?: string;
   linked: boolean;
+  fromApplication?: string;
 }) => {
-  const { orgId } = useParams({ from: "/v4/organizations/$orgId" });
+  const { orgId } = useParams({ from: "/organizations/$orgId" });
   const label = getFilterName(kind, id, name ? { [id]: name } : {});
   const stop = (event: MouseEvent) => event.stopPropagation();
   let link;
@@ -88,7 +97,7 @@ export const FilterValue = ({
         params={{ orgId, applicationName: name }}
         onClick={stop}
       >
-        {label}
+        <span className="truncate">{label}</span>
       </Link>
     );
   else if (linked && name && kind === CertificateFilterKind.Profiles)
@@ -98,7 +107,7 @@ export const FilterValue = ({
         params={{ orgId, profileId: id }}
         onClick={stop}
       >
-        {label}
+        <span className="truncate">{label}</span>
       </Link>
     );
   else if (linked && name && kind === CertificateFilterKind.Signers)
@@ -108,7 +117,7 @@ export const FilterValue = ({
         params={{ orgId, signerId: id }}
         onClick={stop}
       >
-        {label}
+        <span className="truncate">{label}</span>
       </Link>
     );
   else if (linked && name && kind === CertificateFilterKind.CertificateAuthorities)
@@ -118,12 +127,28 @@ export const FilterValue = ({
         params={{ orgId, caId: id }}
         onClick={stop}
       >
-        {label}
+        <span className="truncate">{label}</span>
       </Link>
     );
-  if (!link) return <Badge tone="soft">{label}</Badge>;
+  else if (linked && name && kind === CertificateFilterKind.CertificateSyncs)
+    link = (
+      <Link
+        to={v4Path("/organizations/$orgId/cert-manager/integrations/$syncId")}
+        params={{ orgId, syncId: id }}
+        search={fromApplication ? { fromApplication } : undefined}
+        onClick={stop}
+      >
+        <span className="truncate">{label}</span>
+      </Link>
+    );
+  if (!link)
+    return (
+      <Badge tone="soft" title={label} style={{ minWidth: 0, flexShrink: 1 }}>
+        <span className="truncate">{label}</span>
+      </Badge>
+    );
   return (
-    <Badge tone="outline" asChild>
+    <Badge tone="outline" asChild title={label} style={{ minWidth: 0, flexShrink: 1 }}>
       {link}
     </Badge>
   );
@@ -145,7 +170,7 @@ export const AlertReview = ({
   linkFilters?: boolean;
 }) => {
   const isExpiry = isExpiryEventType(values.eventType);
-  const filterKinds = getFilterKinds(values.eventType);
+  const filterKinds = getFilterKinds(values.eventType, scope);
   const hasFilters = filterKinds.some((kind) => values[kind]?.length);
   return (
     <Stack gap={24}>
@@ -172,7 +197,7 @@ export const AlertReview = ({
           ]}
         />
       </Stack>
-      {scope.kind === CertificateAlertScopeKind.CertificateManager && (
+      {filterKinds.length > 0 && (
         <Stack gap={8}>
           <Heading level={4} size="subsection">
             {ALERT_SUBJECT_DEFINITIONS[getAlertSubject(values.eventType)].filtersHeading}
@@ -193,6 +218,11 @@ export const AlertReview = ({
                           id={id}
                           name={values.conditionNames[id]}
                           linked={linkFilters}
+                          fromApplication={
+                            scope.kind === CertificateAlertScopeKind.Application
+                              ? scope.applicationName
+                              : undefined
+                          }
                         />
                       ))}
                     </Inline>
@@ -203,7 +233,7 @@ export const AlertReview = ({
               })}
             />
           ) : (
-            <SmallText muted>{getNoFiltersDescription(values.eventType)}</SmallText>
+            <SmallText muted>{getNoFiltersDescription(values.eventType, scope)}</SmallText>
           )}
         </Stack>
       )}
@@ -267,7 +297,7 @@ const DetailsStep = ({
           )}
           onChange={(value) => {
             const next = value as TCertificateAlertEventType;
-            const nextKinds = new Set(getFilterKinds(next));
+            const nextKinds = new Set(getFilterKinds(next, scope));
             onChange({
               eventType: next,
               ...Object.fromEntries(
@@ -351,6 +381,7 @@ export const AlertWizard = ({
   hasEnterprise,
   scope = CERTIFICATE_MANAGER_SCOPE
 }: WizardProps) => {
+  const queryClient = useQueryClient();
   const settings = useV4Adapter("certManagerSettings");
   const createAlert = settings.useCreateAlert();
   const updateAlert = settings.useUpdateAlert();
@@ -366,6 +397,15 @@ export const AlertWizard = ({
     onDiscard: () => onOpenChange(false)
   });
   const { eventType } = draft;
+  const isCmSyncAlert =
+    scope.kind === CertificateAlertScopeKind.CertificateManager &&
+    eventType === CertificateApplicationAlertEventType.SyncFailed;
+  const needsSyncCheck =
+    isCmSyncAlert && Boolean(draft.applicationIds?.length) && Boolean(draft.syncIds?.length);
+  const cmSyncs = useV4Adapter("pkiSyncs").useSyncs(projectId, {
+    enabled: open && needsSyncCheck,
+    refetchInterval: false
+  });
   const subject = ALERT_SUBJECT_DEFINITIONS[getAlertSubject(eventType)];
   const resource = {
     resourceType: getAlertResourceType(scope, eventType),
@@ -374,9 +414,13 @@ export const AlertWizard = ({
 
   const update = (patch: Partial<TAlertDraft>) => {
     setDraft((current) => ({ ...current, ...patch }));
-    setErrors((current) =>
-      Object.keys(patch).reduce((next, key) => withoutErrors(next, key), current)
-    );
+    setErrors((current) => {
+      let next = Object.keys(patch).reduce((acc, key) => withoutErrors(acc, key), current);
+      if (CertificateFilterKind.Applications in patch) {
+        next = withoutErrors(next, CertificateFilterKind.CertificateSyncs);
+      }
+      return next;
+    });
   };
 
   const validateFields = (keys: string[]) => {
@@ -388,9 +432,39 @@ export const AlertWizard = ({
     return Object.keys(next).length === 0;
   };
 
+  const getSyncFilterBlockError = () => {
+    if (!needsSyncCheck) return undefined;
+    if (cmSyncs.isPending) return "Loading certificate syncs...";
+    if (cmSyncs.error) return "Could not verify certificate sync filters. Try again.";
+    return getSyncApplicationFilterConflict(cmSyncs.data, draft.applicationIds, draft.syncIds);
+  };
+
+  const retrySyncCheck = () => {
+    if (needsSyncCheck && cmSyncs.error) {
+      queryClient.invalidateQueries({ queryKey: pkiSyncKeys.list(projectId) });
+    }
+  };
+
+  const validateFilterStep = () => {
+    const ok = validateFields(Object.values(CertificateFilterKind));
+    if (!ok) return false;
+    retrySyncCheck();
+    const conflict = getSyncFilterBlockError();
+    if (conflict && (cmSyncs.isPending || cmSyncs.error)) return { message: conflict };
+    if (conflict) {
+      setErrors((current) => ({ ...current, [CertificateFilterKind.CertificateSyncs]: conflict }));
+      return false;
+    }
+    return true;
+  };
+
   const onComplete = async () => {
     const parsed = alertFormSchema.safeParse(draft);
-    if (!parsed.success) throw new Error("Fix the highlighted fields, then try again.");
+    retrySyncCheck();
+    const conflict = getSyncFilterBlockError();
+    if (!parsed.success || conflict) {
+      throw new Error(conflict ?? "Fix the highlighted fields, then try again.");
+    }
     const { data } = parsed;
     const channels = data.channels.map(toChannelInput);
     const condition = toCondition(scope, data);
@@ -457,16 +531,17 @@ export const AlertWizard = ({
               />
             )
           },
-          ...(scope.kind === CertificateAlertScopeKind.CertificateManager
+          ...(getFilterKinds(eventType, scope).length > 0
             ? [
                 {
                   title: "Filters",
                   heading: subject.filtersHeading,
                   description: subject.filtersDescription,
-                  validate: () => validateFields(Object.values(CertificateFilterKind)),
+                  validate: validateFilterStep,
                   content: (
                     <FiltersStep
                       projectId={projectId}
+                      scope={scope}
                       draft={draft}
                       errors={errors}
                       onChange={update}
@@ -496,6 +571,7 @@ export const AlertWizard = ({
                 members={members}
                 hasEnterprise={hasEnterprise}
                 resource={resource}
+                allowsOneEmailToAllRecipients
                 alertDescription={draft.description}
               />
             )

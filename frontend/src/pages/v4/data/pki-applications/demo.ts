@@ -1,13 +1,7 @@
 import { createMongoAbility } from "@casl/ability";
 
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
-import {
-  ApprovalPolicyScope,
-  ApprovalPolicyType,
-  ApproverType,
-  EnforcementLevel,
-  type TApprovalPolicy
-} from "@app/hooks/api/approvalPolicies/types";
+import { EnforcementLevel, type TApprovalPolicy } from "@app/hooks/api/approvalPolicies/types";
 import { CertificateRequestStatus } from "@app/hooks/api/certificates/enums";
 import { PkiAlertEventTypeV2, type TPkiAlertV2 } from "@app/hooks/api/pkiAlertsV2/types";
 import type {
@@ -26,11 +20,13 @@ import { enrollmentDemo } from "./demo-enrollment";
 import {
   DEMO_PROJECT_ID,
   DEMO_USER_ID,
+  demoApplicationPolicies,
   demoApplications,
   demoCertificateRequests,
   demoMember,
   demoMembers,
   demoMemberSeeds,
+  demoPolicyApplication,
   demoProfiles,
   demoProfileSlugs
 } from "./demo-store";
@@ -124,96 +120,6 @@ const syncs = createFixtureStore<TPkiSync[]>([
     0
   )
 ]);
-
-const policies = createFixtureStore<TApprovalPolicy[]>([
-  {
-    id: "pol-8f2c1d3e-4a5b-4c6d-9e7f-0a1b2c3d4e71",
-    projectId: DEMO_PROJECT_ID,
-    name: "Production TLS review",
-    maxRequestTtl: "7d",
-    type: ApprovalPolicyType.CertRequest,
-    conditions: { version: 1, conditions: [{ profileNames: ["tls-server"] }] },
-    constraints: { version: 1, constraints: {} },
-    steps: [
-      {
-        name: "Security review",
-        requiredApprovals: 1,
-        notifyApprovers: true,
-        approvers: [{ type: ApproverType.Group, id: "group-platform-security" }]
-      },
-      {
-        name: "Service owner",
-        requiredApprovals: 1,
-        notifyApprovers: true,
-        approvers: [{ type: ApproverType.User, id: "user-maya-chen" }]
-      }
-    ],
-    bypassForMachineIdentities: true,
-    enforcementLevel: EnforcementLevel.Hard,
-    bypassers: [],
-    scopeType: ApprovalPolicyScope.PkiApplication,
-    scopeId: PAYMENTS,
-    createdAt: ago(24 * 30),
-    updatedAt: ago(24 * 4)
-  },
-  {
-    id: "pol-8f2c1d3e-4a5b-4c6d-9e7f-0a1b2c3d4e72",
-    projectId: DEMO_PROJECT_ID,
-    name: "Client certificates",
-    maxRequestTtl: null,
-    type: ApprovalPolicyType.CertRequest,
-    conditions: { version: 1, conditions: [{ profileNames: ["mtls-client", "code-signing"] }] },
-    constraints: { version: 1, constraints: {} },
-    steps: [
-      {
-        name: null,
-        requiredApprovals: 2,
-        notifyApprovers: true,
-        approvers: [
-          { type: ApproverType.User, id: "user-maya-chen" },
-          { type: ApproverType.User, id: "user-jonas-weber" }
-        ]
-      }
-    ],
-    enforcementLevel: EnforcementLevel.Hard,
-    bypassers: [],
-    scopeType: ApprovalPolicyScope.Project,
-    scopeId: DEMO_PROJECT_ID,
-    createdAt: ago(24 * 90),
-    updatedAt: ago(24 * 90)
-  },
-  {
-    id: "pol-8f2c1d3e-4a5b-4c6d-9e7f-0a1b2c3d4e73",
-    projectId: DEMO_PROJECT_ID,
-    name: "Production TLS revocation",
-    isActive: true,
-    maxRequestTtl: "3d",
-    type: ApprovalPolicyType.CertRevocation,
-    conditions: { version: 1, conditions: [{ profileNames: ["tls-server"] }] },
-    constraints: { version: 1, constraints: {} },
-    steps: [
-      {
-        name: "Security review",
-        requiredApprovals: 1,
-        notifyApprovers: true,
-        approvers: [{ type: ApproverType.Group, id: "group-platform-security" }]
-      }
-    ],
-    bypassForMachineIdentities: false,
-    enforcementLevel: EnforcementLevel.Hard,
-    bypassers: [],
-    scopeType: ApprovalPolicyScope.PkiApplication,
-    scopeId: PAYMENTS,
-    createdAt: ago(24 * 6),
-    updatedAt: ago(24 * 6)
-  }
-]);
-
-const policyApplication: Record<string, string> = {
-  "pol-8f2c1d3e-4a5b-4c6d-9e7f-0a1b2c3d4e71": PAYMENTS,
-  "pol-8f2c1d3e-4a5b-4c6d-9e7f-0a1b2c3d4e72": PAYMENTS,
-  "pol-8f2c1d3e-4a5b-4c6d-9e7f-0a1b2c3d4e73": PAYMENTS
-};
 
 const legacyAlerts = createFixtureStore<TPkiAlertV2[]>([
   {
@@ -343,6 +249,7 @@ export const pkiApplicationsDemo: PkiApplicationsAdapter = {
     identities: ready(
       demoMemberSeeds.identities.map(({ id, name }) => ({ value: id, label: name }))
     ),
+    identityGroupMembers: [],
     groups: ready(demoMemberSeeds.groups.map(({ id, name }) => ({ value: id, label: name })))
   }),
   useCertificateRequests: ({
@@ -385,7 +292,11 @@ export const pkiApplicationsDemo: PkiApplicationsAdapter = {
   useApplicationSyncs: (_projectId, applicationId) =>
     ready(syncs.use().filter((entry) => entry.applicationId === applicationId)),
   useApplicationPolicies: (applicationId) =>
-    ready(policies.use().filter((entry) => policyApplication[entry.id] === applicationId)),
+    ready(
+      demoApplicationPolicies
+        .use()
+        .filter((entry) => demoPolicyApplication[entry.id] === applicationId)
+    ),
   useApplicationAlerts: alertsDemo.useAlerts,
   useLegacyAlerts: (applicationId) =>
     ready(legacyAlerts.use().filter((entry) => entry.applicationId === applicationId)),
@@ -537,12 +448,12 @@ export const pkiApplicationsDemo: PkiApplicationsAdapter = {
       createdAt: now(),
       updatedAt: now()
     } as TApprovalPolicy;
-    policyApplication[created.id] = scopeId;
-    policies.update((current) => [created, ...current]);
+    demoPolicyApplication[created.id] = scopeId;
+    demoApplicationPolicies.update((current) => [created, ...current]);
     return created;
   }),
   useUpdatePolicy: fixtureMutation(({ policyId, policyType: _type, ...changes }) => {
-    policies.update((current) =>
+    demoApplicationPolicies.update((current) =>
       current.map((entry) =>
         entry.id === policyId
           ? ({
@@ -559,10 +470,10 @@ export const pkiApplicationsDemo: PkiApplicationsAdapter = {
           : entry
       )
     );
-    return policies.get().find((entry) => entry.id === policyId)!;
+    return demoApplicationPolicies.get().find((entry) => entry.id === policyId)!;
   }),
   useDeletePolicy: fixtureMutation(({ policyId }) => {
-    policies.update((current) => current.filter((entry) => entry.id !== policyId));
+    demoApplicationPolicies.update((current) => current.filter((entry) => entry.id !== policyId));
     return policyId;
   }),
   useUpdateAlert: alertsDemo.useUpdateAlert,

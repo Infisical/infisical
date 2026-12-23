@@ -42,11 +42,13 @@ import {
   TAgentVaultGrantCandidate,
   TAgentVaultGrantMember,
   TAgentVaultGrantTarget,
+  TAgentVaultMcpAuthorizationRequest,
   TAgentVaultMember,
   TAgentVaultOauthAuthorization,
   TAgentVaultProductActor,
   TAgentVaultProductMember,
   TAgentVaultProductMemberOf,
+  TAgentVaultMcpGateway,
   TAgentVaultProxy,
   TAgentVaultProxyCa,
   TAgentVaultSession,
@@ -65,10 +67,12 @@ import {
   TAgentVaultVariable,
   TListAgentVaultAccessBundlesDTO,
   TListAgentVaultMembersDTO,
+  TListAgentVaultMcpGatewaysDTO,
   TListAgentVaultProxiesDTO,
   TListAgentVaultSessionsDTO,
   TListAgentVaultHooksDTO,
   TListAgentVaultSkillsDTO,
+  TGetAgentVaultMcpAuthorizationRequestDTO,
   TListAgentVaultVariablesDTO
 } from "./types";
 
@@ -81,6 +85,21 @@ export const fetchAgentVaultOauthAuthorization = async (
     { signal }
   );
   return data.authorization;
+};
+
+export const fetchAgentVaultMcpAuthorizationRequest = async ({
+  clientId,
+  redirectUri,
+  scope,
+  resource,
+  orgId
+}: TGetAgentVaultMcpAuthorizationRequestDTO) => {
+  const { data } = await apiRequest.get<{
+    authorizationRequest: TAgentVaultMcpAuthorizationRequest;
+  }>("/api/v1/agent-vault/mcp/authorization-requests", {
+    params: { client_id: clientId, redirect_uri: redirectUri, scope, resource, orgId }
+  });
+  return data.authorizationRequest;
 };
 
 export const AGENT_VAULT_SESSION_LOG_LIVE_POLL_MS = 15_000;
@@ -101,6 +120,9 @@ export const agentVaultKeys = {
   access: (orgId: string) => ["agent-vault", orgId, "access"] as const,
   oauthAuthorization: (orgId: string, authorizationId: string) =>
     ["agent-vault", orgId, "oauth-authorizations", authorizationId] as const,
+  // Keyed by the org the session is signed in to, which decides what the server answers.
+  mcpAuthorizationRequest: (orgId: string, params: TGetAgentVaultMcpAuthorizationRequestDTO) =>
+    ["agent-vault", orgId, "mcp-authorization-requests", params] as const,
   all: (orgId: string, projectId: string) => ["agent-vault", orgId, projectId] as const,
   accessBundles: (orgId: string, projectId: string) =>
     [...agentVaultKeys.all(orgId, projectId), "access-bundles"] as const,
@@ -120,6 +142,10 @@ export const agentVaultKeys = {
     [...agentVaultKeys.all(orgId, projectId), "proxies"] as const,
   proxyList: (orgId: string, projectId: string, params?: TListAgentVaultProxiesDTO) =>
     [...agentVaultKeys.proxies(orgId, projectId), params] as const,
+  mcpGateways: (orgId: string, projectId: string) =>
+    [...agentVaultKeys.all(orgId, projectId), "mcp-gateways"] as const,
+  mcpGatewayList: (orgId: string, projectId: string, params?: TListAgentVaultMcpGatewaysDTO) =>
+    [...agentVaultKeys.mcpGateways(orgId, projectId), params] as const,
   accessBundleMembers: (orgId: string, projectId: string, accessBundleId: string) =>
     [...agentVaultKeys.accessBundle(orgId, projectId, accessBundleId), "members"] as const,
   accessBundleMemberList: (
@@ -189,8 +215,11 @@ export const agentVaultKeys = {
     [...agentVaultKeys.all(orgId, projectId), "services"] as const,
   serviceList: (orgId: string, projectId: string, params: TListAgentVaultServicesDTO) =>
     [...agentVaultKeys.services(orgId, projectId), "list", params] as const,
-  allServicesRequiringSetup: (orgId: string, projectId: string) =>
-    [...agentVaultKeys.services(orgId, projectId), "all-requiring-setup"] as const,
+  allServices: (
+    orgId: string,
+    projectId: string,
+    params: Pick<TListAgentVaultServicesDTO, "granted" | "requiresSetup">
+  ) => [...agentVaultKeys.services(orgId, projectId), "all", params] as const,
   service: (orgId: string, projectId: string, serviceId: string) =>
     [...agentVaultKeys.services(orgId, projectId), "detail", serviceId] as const,
   skills: (orgId: string, projectId: string) =>
@@ -241,6 +270,8 @@ export const agentVaultKeys = {
       ...agentVaultKeys.availableDelegationSubjects(orgId, projectId, machineIdentityId),
       params
     ] as const,
+  allowedApps: (orgId: string, projectId: string) =>
+    [...agentVaultKeys.all(orgId, projectId), "settings", "allowed-apps"] as const,
   sessionLogSettings: (orgId: string, projectId: string) =>
     [...agentVaultKeys.all(orgId, projectId), "settings", "session-logs"] as const,
   sessionLogHealth: (orgId: string, projectId: string) =>
@@ -293,6 +324,33 @@ export const useGetAgentVaultOauthAuthorization = (authorizationId: string) => {
     },
     // The provider popup can leave the Infisical tab in the background until authorization finishes.
     refetchIntervalInBackground: true
+  });
+};
+
+const EMPTY_MCP_REQUEST: TGetAgentVaultMcpAuthorizationRequestDTO = {
+  clientId: "",
+  redirectUri: "",
+  resource: ""
+};
+
+// Read in the approval page's beforeLoad too, so its project is known before anything that needs one renders.
+export const getAgentVaultMcpAuthorizationRequestQuery = (
+  orgId: string,
+  params: TGetAgentVaultMcpAuthorizationRequestDTO
+) => ({
+  queryKey: agentVaultKeys.mcpAuthorizationRequest(orgId, params),
+  queryFn: () => fetchAgentVaultMcpAuthorizationRequest(params),
+  // An unknown client or redirect URI will be refused again.
+  retry: false
+});
+
+export const useGetAgentVaultMcpAuthorizationRequest = (
+  params: TGetAgentVaultMcpAuthorizationRequestDTO | null
+) => {
+  const { currentOrg } = useOrganization();
+  return useQuery({
+    ...getAgentVaultMcpAuthorizationRequestQuery(currentOrg.id, params ?? EMPTY_MCP_REQUEST),
+    enabled: Boolean(params)
   });
 };
 
@@ -622,7 +680,7 @@ export const useListAgentVaultSessions = (
     ...options,
     queryKey: agentVaultKeys.sessionList(currentOrg.id, projectId, params),
     queryFn: async () => {
-      const { statuses, metadata, ...rest } = params ?? {};
+      const { statuses, sources, metadata, ...rest } = params ?? {};
       const metadataFilter = Object.entries(metadata ?? {}).map(
         ([key, value]) => `${key}=${value}`
       );
@@ -633,6 +691,7 @@ export const useListAgentVaultSessions = (
             ...rest,
             projectId,
             status: statuses?.length ? statuses.join(",") : undefined,
+            source: sources?.length ? sources.join(",") : undefined,
             metadata: metadataFilter.length ? metadataFilter : undefined
           },
           // The API reads a repeated metadata=key=value, not axios's default metadata[]=.
@@ -662,6 +721,33 @@ export const useListAgentVaultProxies = (
       const { data } = await apiRequest.get<TAgentVaultProxyList>("/api/v1/agent-vault/proxies", {
         params: { ...params, projectId }
       });
+      return data;
+    }
+  });
+};
+
+export type TAgentVaultMcpGatewayList = {
+  mcpGateways: TAgentVaultMcpGateway[];
+  totalCount: number;
+};
+
+export const useListAgentVaultMcpGateways = (
+  projectId: string,
+  params: TListAgentVaultMcpGatewaysDTO = {},
+  options?: Omit<UseQueryOptions<TAgentVaultMcpGatewayList>, "queryKey" | "queryFn">
+) => {
+  const { currentOrg } = useOrganization();
+
+  return useQuery({
+    refetchInterval: 30_000,
+    placeholderData: keepPreviousInProject(projectId),
+    ...options,
+    queryKey: agentVaultKeys.mcpGatewayList(currentOrg.id, projectId, params),
+    queryFn: async () => {
+      const { data } = await apiRequest.get<TAgentVaultMcpGatewayList>(
+        "/api/v1/agent-vault/mcp-gateways",
+        { params: { ...params, projectId } }
+      );
       return data;
     }
   });
@@ -1089,47 +1175,56 @@ export const useListAgentVaultServices = (
   });
 };
 
-const SERVICES_REQUIRING_SETUP_PAGE_SIZE = 100;
+// The most the list endpoint returns at once.
+const SERVICE_PAGE_SIZE = 100;
 
-// Every service that still needs the caller's personal values, a page at a time, for a form that can pick any of the
-// project's services rather than only those on the first page.
-export const useListAllAgentVaultServicesRequiringSetup = (
+export type TListAllAgentVaultServicesDTO = Pick<
+  TListAgentVaultServicesDTO,
+  "granted" | "requiresSetup"
+>;
+
+export const fetchAllAgentVaultServices = async (
   projectId: string,
+  params: TListAllAgentVaultServicesDTO
+) => {
+  const services: TAgentVaultProjectService[] = [];
+  let totalCount = Infinity;
+  while (services.length < totalCount) {
+    // eslint-disable-next-line no-await-in-loop
+    const { data } = await apiRequest.get<{
+      services: TAgentVaultProjectService[];
+      totalCount: number;
+    }>("/api/v1/agent-vault/services", {
+      params: { ...params, projectId, limit: SERVICE_PAGE_SIZE, offset: services.length }
+    });
+    services.push(...data.services);
+    totalCount = data.services.length ? data.totalCount : services.length;
+  }
+  return services;
+};
+
+// Every service by name, a page at a time, for an answer that one page would get wrong in a large project, such as
+// whether any service is an MCP one.
+export const useListAllAgentVaultServices = (
+  projectId: string,
+  params: TListAllAgentVaultServicesDTO = {},
   { enabled = true }: { enabled?: boolean } = {}
 ) => {
   const { currentOrg } = useOrganization();
 
   return useQuery({
-    queryKey: agentVaultKeys.allServicesRequiringSetup(currentOrg.id, projectId),
-    queryFn: async () => {
-      const services: TAgentVaultProjectService[] = [];
-      let totalCount = Infinity;
-      while (services.length < totalCount) {
-        // eslint-disable-next-line no-await-in-loop
-        const { data } = await apiRequest.get<{
-          services: TAgentVaultProjectService[];
-          totalCount: number;
-        }>("/api/v1/agent-vault/services", {
-          params: {
-            projectId,
-            requiresSetup: true,
-            limit: SERVICES_REQUIRING_SETUP_PAGE_SIZE,
-            offset: services.length
-          }
-        });
-        services.push(...data.services);
-        totalCount = data.services.length ? data.totalCount : services.length;
-      }
-      return services;
-    },
+    queryKey: agentVaultKeys.allServices(currentOrg.id, projectId, params),
+    queryFn: () => fetchAllAgentVaultServices(projectId, params),
     placeholderData: keepPreviousInProject(projectId),
     enabled
   });
 };
 
-// The services in bundles granted to the caller that still need their personal values, for the sidebar and banners.
-export const useListGrantedAgentVaultServicesRequiringSetup = (projectId: string) =>
-  useListAgentVaultServices(projectId, { requiresSetup: true, granted: true, limit: 1 });
+// Every service that still needs the caller's personal values, for a form that can pick any of the project's services.
+export const useListAllAgentVaultServicesRequiringSetup = (
+  projectId: string,
+  options?: { enabled?: boolean }
+) => useListAllAgentVaultServices(projectId, { requiresSetup: true }, options);
 
 export const useGetAgentVaultService = (projectId: string, serviceId: string) => {
   const { currentOrg } = useOrganization();

@@ -30,8 +30,6 @@ import { toast } from "../../../../access/toast";
 import { useV4Adapter } from "../../../../data/adapters";
 import { usePkiSyncOption, usePkiSyncScope } from "../shared";
 
-import styles from "./dialogs.module.css";
-
 const PAGE_SIZE = 10;
 
 const isExpired = (cert: TCertificate) => new Date(cert.notAfter) < new Date();
@@ -205,7 +203,7 @@ export const CertificateManagementDialog = ({
   return (
     <>
       <Dialog open onOpenChange={(open) => !open && requestDiscard()}>
-        <DialogContent className={styles.wide}>
+        <DialogContent size="lg">
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
             <DialogDescription>{description}</DialogDescription>
@@ -273,7 +271,7 @@ export const CertificateManagementDialog = ({
             />
           </Stack>
           <DialogFooter>
-            <Button variant="outline" onClick={requestDiscard}>
+            <Button variant="ghost" onClick={requestDiscard}>
               Cancel
             </Button>
             <Button variant="accent" onClick={save}>

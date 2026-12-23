@@ -19,7 +19,7 @@ import { WorkflowIntegrationsSettings } from "./workflow-integrations";
 
 export const SettingsPage = () => {
   const { selectedTab } = useSearch({
-    from: "/v4/organizations/$orgId/projects/secret-management/$projectId/settings"
+    from: "/organizations/$orgId/projects/secret-management/$projectId/settings"
   });
   const { orgId, projectId } = useProjectScope();
   const { data: project } = useV4Adapter("projectSettings").useProject(projectId);

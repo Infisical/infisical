@@ -34,7 +34,9 @@ import { AWS_REGIONS } from "@app/helpers/appConnections";
 import {
   applySecretSyncKeySchema,
   GCP_SYNC_SCOPES,
+  getGitHubSyncSecretTypeName,
   getSecretSyncRelativeFolder,
+  GITHUB_SYNC_SECRET_TYPES,
   SECRET_SYNC_MAP
 } from "@app/helpers/secretSyncs";
 import { VERCEL_DISCOVERY_ERROR } from "@app/helpers/vercelSync";
@@ -43,6 +45,7 @@ import type {
   TSecretSyncRecursiveConflict,
   TSecretSyncRecursiveFolder
 } from "@app/hooks/api/secretSyncs/queries";
+import { GitHubSyncSecretType } from "@app/hooks/api/secretSyncs/types/github-sync";
 
 import { RegionCombobox } from "../../../../components/region-combobox";
 import { useV4Adapter } from "../../../../data/adapters";
@@ -322,6 +325,10 @@ const GITHUB_SCOPES = [
   { value: "repository", label: "Repository" },
   { value: "repository-environment", label: "Repository environment" }
 ];
+const GITHUB_SECRET_TYPES = Object.values(GitHubSyncSecretType).map((value) => ({
+  value,
+  label: GITHUB_SYNC_SECRET_TYPES[value].name
+}));
 const GITHUB_VISIBILITY = [
   { value: "all", label: "All repositories" },
   { value: "private", label: "Private repositories" },
@@ -330,17 +337,19 @@ const GITHUB_VISIBILITY = [
 
 function GitHubDestination() {
   const { control, setValue } = useSyncForm();
-  const [connectionId, scope, visibility, org, repo, owner] = useWatch({
+  const [connectionId, secretType, scope, visibility, org, repo, owner] = useWatch({
     control,
     name: [
       "connection.id",
+      "destinationConfig.secretType",
       "destinationConfig.scope",
       "destinationConfig.visibility",
       "destinationConfig.org",
       "destinationConfig.repo",
       "destinationConfig.owner"
     ]
-  }) as [string | undefined, string, string, string, string, string];
+  }) as [string | undefined, string | undefined, string, string, string, string, string];
+  const isActions = !secretType || secretType === GitHubSyncSecretType.Actions;
   const adapter = useV4Adapter("secrets");
   const organizations = useConnectionOptions(adapter.useGitHubOrganizations);
   const repositories = useConnectionOptions(adapter.useGitHubRepositories).map((entry) => ({
@@ -365,13 +374,49 @@ function GitHubDestination() {
       />
       <Controller
         control={control}
+        name="destinationConfig.secretType"
+        defaultValue={GitHubSyncSecretType.Actions}
+        render={({ field, fieldState: { error } }) => (
+          <SyncField
+            label="Secret type"
+            error={error?.message}
+            tooltip={
+              <Stack gap={8}>
+                {Object.values(GITHUB_SYNC_SECRET_TYPES).map(({ name, description }) => (
+                  <span key={name}>
+                    {name}: {description}
+                  </span>
+                ))}
+              </Stack>
+            }
+          >
+            <Select
+              value={field.value ?? GitHubSyncSecretType.Actions}
+              onValueChange={(value) => {
+                field.onChange(value);
+                if (value !== GitHubSyncSecretType.Actions && scope === "repository-environment") {
+                  setValue("destinationConfig.scope", "repository");
+                  setValue("destinationConfig.env", "");
+                }
+              }}
+              options={GITHUB_SECRET_TYPES}
+              placeholder="Select a secret type..."
+              invalid={Boolean(error)}
+            />
+          </SyncField>
+        )}
+      />
+      <Controller
+        control={control}
         name="destinationConfig.scope"
         render={({ field, fieldState: { error } }) => (
           <SyncField label="Scope" error={error?.message}>
             <Select
               value={field.value ?? ""}
               onValueChange={field.onChange}
-              options={GITHUB_SCOPES}
+              options={GITHUB_SCOPES.filter(
+                (entry) => entry.value !== "repository-environment" || isActions
+              )}
               placeholder="Select a scope..."
               invalid={Boolean(error)}
             />
@@ -1237,13 +1282,16 @@ const awsOptionsReview = (options: FieldValues, tagsLabel: string): ReviewItems 
 
 const githubReview = (config: FieldValues): ReviewItems => {
   const scopeLabel = GITHUB_SCOPES.find((entry) => entry.value === config.scope)?.label;
+  const secretTypeItem = ["Secret type", getGitHubSyncSecretTypeName(config.secretType)] as const;
   if (config.scope === "organization")
     return [
+      secretTypeItem,
       ["Scope", scopeLabel],
       ["Organization", config.org],
       ["Visibility", GITHUB_VISIBILITY.find((entry) => entry.value === config.visibility)?.label]
     ];
   return [
+    secretTypeItem,
     ["Scope", scopeLabel],
     ["Repository", `${config.owner}/${config.repo}`],
     ...(config.scope === "repository-environment" ? [["Environment", config.env] as const] : [])
@@ -1333,7 +1381,14 @@ export const CORE_SYNC_VIEWS: Record<
   },
   [SecretSync.GitHub]: {
     Destination: GitHubDestination,
-    defaults: { destinationConfig: { scope: "repository", owner: "", repo: "" } },
+    defaults: {
+      destinationConfig: {
+        secretType: GitHubSyncSecretType.Actions,
+        scope: "repository",
+        owner: "",
+        repo: ""
+      }
+    },
     destinationReview: githubReview
   },
   [SecretSync.GCPSecretManager]: {

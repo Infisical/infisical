@@ -2,7 +2,12 @@ import { useMemo, useState } from "react";
 
 import type { TRecentAnnouncementsResponse } from "@app/hooks/api/announcement/types";
 import { ActorType, EventType, UserAgentType } from "@app/hooks/api/auditLogs/enums";
-import type { Actor, AuditLog, Event } from "@app/hooks/api/auditLogs/types";
+import type {
+  Actor,
+  AuditLog,
+  Event,
+  TExportAuditLogsFilter
+} from "@app/hooks/api/auditLogs/types";
 import { AuditLogEventClass } from "@app/hooks/api/auditLogSettings/types";
 import type { IncidentContact } from "@app/hooks/api/incidentContacts/types";
 import { SsoMfaTrust } from "@app/hooks/api/organization/types";
@@ -34,6 +39,7 @@ const organization = createFixtureStore<Organization>({
   defaultMembershipRole: "member",
   enforceMfa: false,
   ssoMfaTrust: SsoMfaTrust.None,
+  trustSsoEmails: false,
   shouldUseNewPrivilegeSystem: true,
   userRole: "admin",
   userJoinedAt: createdAt,
@@ -358,6 +364,51 @@ const actorId = (actor: Actor) => {
 const environmentOf = (log: AuditLog) =>
   "environment" in log.event.metadata ? log.event.metadata.environment : undefined;
 
+export const filterDemoAuditLogs = (
+  filters: TExportAuditLogsFilter,
+  projectId: string | null = filters.projectId ?? null
+) => {
+  const from = filters.startDate.getTime();
+  const to = filters.endDate.getTime();
+  return auditLogs.get().filter((log) => {
+    const at = new Date(log.createdAt).getTime();
+    return (
+      at >= from &&
+      at <= to &&
+      (!filters.eventType?.length || filters.eventType.includes(log.event.type)) &&
+      (!filters.eventClass?.length || filters.eventClass.includes(log.event.class)) &&
+      (!filters.actorType || log.actor.type === filters.actorType) &&
+      (!filters.actor || actorId(log.actor) === filters.actor) &&
+      (!filters.userAgentType || log.userAgentType === filters.userAgentType) &&
+      (!projectId || log.projectId === projectId) &&
+      Object.entries(filters.eventMetadata ?? {}).every(
+        ([field, value]) =>
+          (log.event.metadata as Record<string, unknown> | undefined)?.[field] === value
+      ) &&
+      (!filters.environment || environmentOf(log) === filters.environment) &&
+      (!filters.secretPath ||
+        (log.event.metadata as Record<string, unknown> | undefined)?.secretPath ===
+          filters.secretPath) &&
+      (!filters.secretKey ||
+        (log.event.metadata as Record<string, unknown> | undefined)?.secretKey ===
+          filters.secretKey) &&
+      (!filters.certificate ||
+        (() => {
+          const meta = log.event.metadata as Record<string, unknown> | undefined;
+          const dn = typeof meta?.dn === "string" ? meta.dn : undefined;
+          return [
+            meta?.commonName,
+            meta?.certificateId,
+            meta?.certId,
+            meta?.serialNumber,
+            dn,
+            dn ? dn.replace(/^CN=/i, "") : undefined
+          ].includes(filters.certificate);
+        })())
+    );
+  });
+};
+
 export const orgDemo: OrgAdapter = {
   useLogout: fixtureMutation(() => undefined),
   useDeleteOrganization: fixtureMutation(() => undefined),
@@ -397,7 +448,8 @@ export const orgDemo: OrgAdapter = {
       authEnforced: next.authEnforced,
       googleSsoAuthEnforced: next.googleSsoAuthEnforced,
       bypassOrgAuthEnabled: next.bypassOrgAuthEnabled,
-      ssoMfaTrust: next.ssoMfaTrust
+      ssoMfaTrust: next.ssoMfaTrust,
+      trustSsoEmails: next.trustSsoEmails
     };
   }),
   useRoles: () => ({ data: roles, isPending: false, error: null }),
@@ -418,27 +470,9 @@ export const orgDemo: OrgAdapter = {
     const [paging, setPaging] = useState({ key, pages: 1, fetching: false });
     const current = paging.key === key ? paging : { key, pages: 1, fetching: false };
     const matched = useMemo(() => {
-      const from = filters.startDate.getTime();
-      const to = filters.endDate.getTime();
       if (!enabled) return [];
-      return logs.filter((log) => {
-        const at = new Date(log.createdAt).getTime();
-        return (
-          at >= from &&
-          at <= to &&
-          (!filters.eventType?.length || filters.eventType.includes(log.event.type)) &&
-          (!filters.eventClass?.length || filters.eventClass.includes(log.event.class)) &&
-          (!filters.actorType || log.actor.type === filters.actorType) &&
-          (!filters.actor || actorId(log.actor) === filters.actor) &&
-          (!filters.userAgentType || log.userAgentType === filters.userAgentType) &&
-          (!projectId || log.projectId === projectId) &&
-          Object.entries(filters.eventMetadata ?? {}).every(
-            ([field, value]) =>
-              (log.event.metadata as Record<string, unknown> | undefined)?.[field] === value
-          ) &&
-          (!filters.environment || environmentOf(log) === filters.environment)
-        );
-      });
+      const { limit: _limit, ...exportFilters } = filters;
+      return filterDemoAuditLogs(exportFilters, projectId);
     }, [logs, key]);
     const pages = Array.from({ length: current.pages }, (_, index) =>
       matched.slice(index * filters.limit, (index + 1) * filters.limit)
@@ -449,6 +483,7 @@ export const orgDemo: OrgAdapter = {
       error: null,
       hasNextPage: pages[pages.length - 1].length !== 0,
       isFetchingNextPage: current.fetching,
+      isPlaceholderData: false,
       refetch: async () => undefined,
       fetchNextPage: () => {
         setPaging({ ...current, fetching: true });

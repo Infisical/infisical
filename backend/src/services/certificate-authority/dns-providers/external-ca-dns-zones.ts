@@ -2,9 +2,9 @@ import { Knex } from "knex";
 import { z } from "zod";
 
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
 
 import { ACME_DNS_PROVIDER_APP_CONNECTION_MAP } from "../acme/acme-certificate-authority-fns";
 import { DNS_TXT_RECORD_PROVIDERS, TDnsZoneLookupDeps } from "./dns-txt-records";
@@ -22,16 +22,11 @@ export const stripWildcard = (name: string) =>
   name.startsWith(WILDCARD_PREFIX) ? name.slice(WILDCARD_PREFIX.length) : name;
 
 type TExternalCaDnsZoneFnsDeps = {
-  appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findExistingIdsForKeyShare">;
+  connectionAccessService: Pick<TConnectionAccessService, "connectForProject" | "within">;
   dnsZoneLookupDeps: TDnsZoneLookupDeps;
 };
 
-export const externalCaDnsZoneFns = ({
-  appConnectionService,
-  appConnectionDAL,
-  dnsZoneLookupDeps
-}: TExternalCaDnsZoneFnsDeps) => {
+export const externalCaDnsZoneFns = ({ connectionAccessService, dnsZoneLookupDeps }: TExternalCaDnsZoneFnsDeps) => {
   const resolveDnsZones = async ({
     dnsZones,
     projectId,
@@ -45,7 +40,7 @@ export const externalCaDnsZoneFns = ({
 
     const resolvedZones: TExternalCaDnsZone[] = await Promise.all(
       dnsZones.map(async (zone) => {
-        const connection = await appConnectionService.validateAppConnectionUsageById(
+        const connection = await connectionAccessService.connectForProject(
           ACME_DNS_PROVIDER_APP_CONNECTION_MAP[zone.provider],
           { connectionId: zone.appConnectionId, projectId },
           actor
@@ -93,7 +88,9 @@ export const externalCaDnsZoneFns = ({
   const lockDnsZoneConnections = async (dnsZones: TExternalCaDnsZone[] | undefined, tx: Knex) => {
     if (!dnsZones?.length) return;
     const appConnectionIds = [...new Set(dnsZones.map(({ appConnectionId }) => appConnectionId))].sort();
-    const lockedConnectionIds = await appConnectionDAL.findExistingIdsForKeyShare(appConnectionIds, tx);
+    const lockedConnectionIds = await connectionAccessService
+      .within(sealKnexTransaction(tx))
+      .lockExistingForKeyShare(appConnectionIds);
     const deletedAppConnectionId = appConnectionIds.find((id) => !lockedConnectionIds.includes(id));
     if (deletedAppConnectionId) {
       throw new NotFoundError({
@@ -112,7 +109,7 @@ export const externalCaDnsZoneFns = ({
     );
     await Promise.all(
       [...connectionsToCheck].map(([appConnectionId, app]) =>
-        appConnectionService.validateAppConnectionUsageById(app, { connectionId: appConnectionId, projectId }, actor)
+        connectionAccessService.connectForProject(app, { connectionId: appConnectionId, projectId }, actor)
       )
     );
   };

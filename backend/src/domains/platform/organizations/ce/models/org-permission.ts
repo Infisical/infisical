@@ -14,6 +14,7 @@ import { delegatedOauthScopesOf, TPrincipal } from "@app/lib/auth/principal";
 import { OrgRoles } from "./org-roles";
 import {
   OrgPermissionActions,
+  OrgPermissionAppConnectionActions,
   OrgPermissionGatewayActions,
   OrgPermissionGatewayPoolActions,
   OrgPermissionProjectActions,
@@ -34,6 +35,10 @@ const ORG_OAUTH_SCOPE_RULES: Record<OauthScope, { subject: OrgPermissionSubjects
     // service checks these whenever one is created or updated with a gateway, even an unchanged one.
     { subject: OrgPermissionSubjects.Gateway, actions: [OrgPermissionGatewayActions.AttachGateways] },
     { subject: OrgPermissionSubjects.GatewayPool, actions: [OrgPermissionGatewayPoolActions.AttachGatewayPools] }
+  ],
+  [OauthScope.CertificateManagerRead]: [],
+  [OauthScope.CertificateManagerWrite]: [
+    { subject: OrgPermissionSubjects.AppConnections, actions: [OrgPermissionAppConnectionActions.Connect] }
   ]
 };
 

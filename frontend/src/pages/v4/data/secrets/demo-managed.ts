@@ -1,3 +1,4 @@
+import { getSecretSyncsNewlyCoveringPaths } from "@app/helpers/secretSyncCoverage";
 import { SECRET_SYNC_MAP } from "@app/helpers/secretSyncs";
 import { HoneyTokenManagedBy, HoneyTokenStatus } from "@app/hooks/api/honeyTokens/enums";
 import { SecretRotationStatus } from "@app/hooks/api/secretRotationsV2/enums";
@@ -12,6 +13,7 @@ import { IMPORT_CAPABLE_SYNCS } from "../../secret-manager/OverviewPage/secrets/
 import type { SecretsManagedAdapter } from "./contract-managed";
 import { DEMO_ROTATION_CONNECTIONS, secretsOptionsDemo } from "./demo-options";
 import {
+  childPath,
   demoMutation,
   type DemoStore,
   now,
@@ -269,6 +271,77 @@ export const secretsManagedDemo: SecretsManagedAdapter = {
     }));
     return {};
   }),
+  useMoveSecretRotation: demoMutation(
+    (
+      store,
+      { rotationId, destinationEnvironment, destinationSecretPath, overwriteDestination }
+    ) => {
+      const rotation = rotationById(store, rotationId);
+      const environment = store
+        .get()
+        .projects.find((entry) => entry.id === rotation.projectId)
+        ?.environments.find((entry) => entry.slug === destinationEnvironment);
+      if (!environment) throw new Error(`Environment '${destinationEnvironment}' not found`);
+      if (
+        store
+          .get()
+          .rotations.some(
+            (entry) =>
+              entry.id !== rotationId &&
+              entry.projectId === rotation.projectId &&
+              entry.name === rotation.name &&
+              entry.environment.slug === destinationEnvironment &&
+              entry.folder.path === destinationSecretPath
+          )
+      )
+        throw new Error(
+          `A Secret Rotation with the name "${rotation.name}" already exists at the secret path "${destinationSecretPath}"`
+        );
+      const keys = Object.values(rotation.secretsMapping as Record<string, string>);
+      const destination = {
+        projectId: rotation.projectId,
+        environment: { slug: destinationEnvironment },
+        folder: { path: destinationSecretPath }
+      };
+      const taken = store.get().secrets.filter(inScope(destination, keys));
+      if (taken.length && !overwriteDestination)
+        throw new Error(
+          `Secrets named ${taken.map((secret) => secret.key).join(", ")} already exist at the destination.`
+        );
+      updateSecrets(store, inScope(destination, keys), () => null);
+      const timestamp = now();
+      updateSecrets(store, inScope(rotation, keys), (secret) => ({
+        ...secret,
+        env: destinationEnvironment,
+        path: destinationSecretPath,
+        updatedAt: timestamp
+      }));
+      const folder = store
+        .get()
+        .folders.find(
+          (entry) =>
+            entry.projectId === rotation.projectId &&
+            entry.environment === destinationEnvironment &&
+            childPath(entry.path, entry.name) === destinationSecretPath
+        );
+      const folderId = folder?.id ?? rotation.folder.id;
+      store.update((state) => ({
+        ...state,
+        rotations: state.rotations.map((entry) =>
+          entry.id === rotationId
+            ? ({
+                ...entry,
+                environment,
+                folder: { id: folderId, path: destinationSecretPath },
+                folderId,
+                updatedAt: timestamp
+              } as TSecretRotationV2)
+            : entry
+        )
+      }));
+      return {};
+    }
+  ),
   useReconcileSecretRotation: demoMutation((store, { rotationId }) => ({
     message: "The stored password already matches the account, so nothing was changed.",
     reconciled: false,
@@ -299,8 +372,39 @@ export const secretsManagedDemo: SecretsManagedAdapter = {
     error: null,
     refetch: () => undefined
   }),
+  useHoneyTokenEvents: ({ honeyTokenId, offset = 0, limit = 25, enabled }) => {
+    const events = useStore().use().honeyTokenEvents[honeyTokenId] ?? [];
+    if (enabled === false)
+      return { data: undefined, isPending: true, error: null, refetch: () => undefined };
+    return {
+      data: { events: events.slice(offset, offset + limit), totalCount: events.length },
+      isPending: false,
+      error: null,
+      refetch: () => undefined
+    };
+  },
+  useOpenAIHoneyTokenProjects: ({ connectionId, enabled }) => {
+    const state = useStore().use();
+    if (enabled === false || !connectionId)
+      return { data: undefined, isPending: true, error: null };
+    return {
+      data: state.openaiHoneyTokenProjects
+        .filter((project) => project.connectionId === connectionId)
+        .map(({ id, name }) => ({ id, name })),
+      isPending: false,
+      error: null
+    };
+  },
   useCreateHoneyToken: demoMutation((store, dto) => {
     const timestamp = now();
+    const { newOpenAIProjectName, ...config } = dto.config;
+    const newProject = newOpenAIProjectName
+      ? {
+          id: `proj_demo_${crypto.randomUUID().slice(0, 8)}`,
+          name: newOpenAIProjectName,
+          connectionId: config.connectionId ?? ""
+        }
+      : undefined;
     const honeyToken = {
       id: crypto.randomUUID(),
       name: dto.name,
@@ -311,7 +415,7 @@ export const secretsManagedDemo: SecretsManagedAdapter = {
       createdAt: timestamp,
       updatedAt: timestamp,
       type: dto.type,
-      config: dto.config,
+      config: newProject ? { ...config, openaiProjectId: newProject.id } : config,
       secretsMapping: dto.secretsMapping,
       environment: envOf(dto.environment),
       folder: { path: dto.secretPath }
@@ -320,6 +424,9 @@ export const secretsManagedDemo: SecretsManagedAdapter = {
     store.update((state) => ({
       ...state,
       honeyTokens: [...state.honeyTokens, honeyToken as (typeof state.honeyTokens)[number]],
+      openaiHoneyTokenProjects: newProject
+        ? [newProject, ...state.openaiHoneyTokenProjects]
+        : state.openaiHoneyTokenProjects,
       secrets: [
         ...state.secrets,
         ...Object.values(dto.secretsMapping).map((key) =>
@@ -352,6 +459,7 @@ export const secretsManagedDemo: SecretsManagedAdapter = {
   useResetHoneyToken: demoMutation((store, { honeyTokenId }) => {
     store.update((state) => ({
       ...state,
+      honeyTokenEvents: { ...state.honeyTokenEvents, [honeyTokenId]: [] },
       honeyTokens: state.honeyTokens.map((entry) =>
         entry.id === honeyTokenId
           ? ({ ...entry, status: HoneyTokenStatus.Active, updatedAt: now() } as typeof entry)
@@ -372,6 +480,19 @@ export const secretsManagedDemo: SecretsManagedAdapter = {
           : entry
       )
     }));
+    return {};
+  }),
+  useDeleteHoneyToken: demoMutation((store, { honeyTokenId }) => {
+    const token = store.get().honeyTokens.find((entry) => entry.id === honeyTokenId);
+    if (!token) throw new Error("Honey token not found");
+    store.update((state) => {
+      const { [honeyTokenId]: _events, ...honeyTokenEvents } = state.honeyTokenEvents;
+      return {
+        ...state,
+        honeyTokens: state.honeyTokens.filter((entry) => entry.id !== honeyTokenId),
+        honeyTokenEvents
+      };
+    });
     return {};
   }),
   useUpdateProxiedService: demoMutation((store, { serviceId, credentials, ...dto }) => {
@@ -418,6 +539,20 @@ export const secretsManagedDemo: SecretsManagedAdapter = {
     return {
       data: state.secretSyncs.find((sync) => sync.id === syncId),
       isPending: false,
+      error: null
+    };
+  },
+  useSecretSyncsCoveringMove: (projectId, moves, { enabled }) => {
+    const state = useStore().use();
+    return {
+      data: enabled
+        ? getSecretSyncsNewlyCoveringPaths(
+            state.secretSyncs.filter((sync) => sync.projectId === projectId),
+            moves
+          )
+        : undefined,
+      isPending: !enabled,
+      isLoading: false,
       error: null
     };
   },

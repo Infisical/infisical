@@ -4,7 +4,12 @@ sidebarTitle: "OpenAI"
 description: "Learn how to configure an OpenAI connection for Infisical."
 ---
 
-Infisical supports connecting to OpenAI using an **Admin API Key**. This connection is used to create and rotate OpenAI project service accounts via [Secret Rotation](/documentation/platform/secret-rotation/openai-service-account).
+import { Tip } from "/snippets/Tip.jsx";
+
+Infisical supports connecting to OpenAI using an **Admin API Key**. Infisical uses this connection to:
+
+- Create and rotate OpenAI project service accounts with [Secret Rotation](/documentation/platform/secret-rotation/openai-service-account)
+- Create decoy OpenAI API keys for [honey tokens](/documentation/platform/honey-tokens/openai), which need a connection created in your organization's **Integrations** > **App connections**, not inside a project
 
 ## Prerequisites
 
@@ -49,6 +54,10 @@ You need an OpenAI **Admin API key** created by an **Organization Owner**. Admin
     Create a dedicated Admin API key for Infisical rather than reusing an existing one. This makes it easy to rotate or revoke access independently.
 </Tip>
 
+<Tip>
+    For a connection used by [honey tokens](/documentation/platform/honey-tokens/openai), create the admin API key in a separate, empty OpenAI organization rather than the one your team uses. An admin API key can manage every project, user, and API key in its organization, and an empty organization keeps the decoy keys away from your real projects and data.
+</Tip>
+
 ## Create OpenAI connection in Infisical
 
 <Tabs>
@@ -56,6 +65,8 @@ You need an OpenAI **Admin API key** created by an **Organization Owner**. Admin
         <Steps>
             <Step title="Navigate to App Connections">
                 In your Infisical dashboard, go to **Integrations** → **App Connections** tab in your project.
+
+                For honey tokens, open **Integrations** > **App connections** in your organization instead, because honey tokens can't use a connection created inside a project.
 
                 ![App Connections Tab](/images/app-connections/general/revamped-app-connection-tab.png)
             </Step>

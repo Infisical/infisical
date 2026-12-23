@@ -50,7 +50,7 @@ import type {
   TInternalCertificateAuthority
 } from "@app/hooks/api/ca/types";
 
-import { errorMessage, failed, saved } from "../../access/toast";
+import { errorMessage, failed, saved, serverErrorMessage } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import { useUpgradeGate } from "../../license/useUpgradeGate";
 import { caBlock, useCaScope } from "../CertificateAuthoritiesPage/scope";
@@ -226,7 +226,7 @@ const CsrDialog = ({
         {isPending && !error && <Loader label="Generating CSR" />}
         {Boolean(error) && (
           <Alert tone="bad" title="Couldn't generate a CSR">
-            {errorMessage(error) ?? "Try again."}
+            {serverErrorMessage(error) ?? "Try again."}
           </Alert>
         )}
         {csr && (
@@ -504,6 +504,15 @@ const ImportDialog = ({
           </form>
           <DialogFooter>
             <Button
+              variant="ghost"
+              disabledReason={
+                importCert.isPending ? `Wait for the ${action.toLowerCase()} to finish` : undefined
+              }
+              onClick={requestClose}
+            >
+              Cancel
+            </Button>
+            <Button
               variant="accent"
               type="submit"
               form={formId}
@@ -515,15 +524,6 @@ const ImportDialog = ({
               )}
             >
               {action}
-            </Button>
-            <Button
-              variant="outline"
-              disabledReason={
-                importCert.isPending ? `Wait for the ${action.toLowerCase()} to finish` : undefined
-              }
-              onClick={requestClose}
-            >
-              Cancel
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -588,10 +588,18 @@ const RemoveDialog = ({
 
 type Popup = "csr" | "import" | "remove";
 
-const useCrossSignedBlocks = (ca: TInternalCertificateAuthority) => {
+const useCrossSignedBlocks = (ca: TInternalCertificateAuthority, editBlockOverride?: string) => {
   const { permission } = useCaScope();
   const active = ca.status === CaStatus.ACTIVE;
   const inactive = active ? undefined : "Enable this CA first";
+  if (editBlockOverride !== undefined) {
+    const manageBlock = editBlockOverride || undefined;
+    return {
+      csrBlock: inactive ?? manageBlock,
+      manageBlock,
+      replaceBlock: inactive ?? manageBlock
+    };
+  }
   const csrBlock =
     inactive ??
     (caBlock(permission, ProjectPermissionCertificateAuthorityActions.Create, ca.name) &&
@@ -748,7 +756,7 @@ const CrossSignedBody = ({
   if (error)
     return (
       <Alert tone="bad" title="Couldn't load the cross-signed certificate">
-        {errorMessage(error) ?? "Try again."}
+        {serverErrorMessage(error) ?? "Try again."}
       </Alert>
     );
   if (!crossSigned || !summary) return <CrossSignedEmpty blocks={blocks} onOpen={onOpen} />;
@@ -758,18 +766,20 @@ const CrossSignedBody = ({
 export const CrossSignedCertificateCard = ({
   ca,
   entitled,
-  docs
+  docs,
+  editBlock
 }: {
   ca: TInternalCertificateAuthority;
   entitled: boolean;
   docs: string;
+  editBlock?: string;
 }) => {
   const {
     data: crossSigned,
     isPending,
     error
   } = useV4Adapter("certificateAuthorities").useCaCrossSignedCert(ca.id, true);
-  const blocks = useCrossSignedBlocks(ca);
+  const blocks = useCrossSignedBlocks(ca, editBlock);
   const { openUpgradeGate, upgradeGate } = useUpgradeGate();
   const [popup, setPopup] = useState<Popup>();
   const summary = useMemo(() => (crossSigned ? summarize(crossSigned) : null), [crossSigned]);

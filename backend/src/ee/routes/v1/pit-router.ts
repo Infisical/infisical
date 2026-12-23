@@ -9,10 +9,11 @@ import { isValidFolderName } from "@app/lib/validator";
 import { readLimit, secretsLimit } from "@app/server/config/rateLimiter";
 import { SECRET_COMMENT_MAX_LENGTH, SECRET_COMMENT_TOO_LONG, SecretNameSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
+import { getUserAgentType } from "@app/server/plugins/audit-log";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { booleanSchema, secretRawSchema } from "@app/server/routes/sanitizedSchemas";
 import { commitChangesResponseSchema, resourceChangeSchema } from "@app/services/folder-commit/folder-commit-schemas";
-import { SecretMetadataInputSchema } from "@app/services/resource-metadata/resource-metadata-schema";
+import { ResourceMetadataWithEncryptionSchema } from "@app/services/resource-metadata/resource-metadata-schema";
 import { limitSecretBatchSize } from "@app/services/secret-v2-bridge/secret-v2-bridge-types";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
@@ -579,7 +580,7 @@ export const registerPITRouter = async (server: FastifyZodProvider) => {
                     .default(""),
                   skipMultilineEncoding: z.boolean().optional(),
                   metadata: z.record(z.string()).optional(),
-                  secretMetadata: SecretMetadataInputSchema.optional(),
+                  secretMetadata: ResourceMetadataWithEncryptionSchema.optional(),
                   tagIds: z.string().array().optional()
                 })
               )
@@ -604,7 +605,7 @@ export const registerPITRouter = async (server: FastifyZodProvider) => {
                     .nullish()
                     .transform((val) => (val === null ? false : val)),
                   metadata: z.record(z.string()).optional(),
-                  secretMetadata: SecretMetadataInputSchema.optional(),
+                  secretMetadata: ResourceMetadataWithEncryptionSchema.optional(),
                   tagIds: z.string().array().optional()
                 })
               )
@@ -717,6 +718,32 @@ export const registerPITRouter = async (server: FastifyZodProvider) => {
           event
         });
       }
+
+      const secretChangeCounts = [
+        [PostHogEventTypes.SecretCreated, result.secrets.created.length],
+        [PostHogEventTypes.SecretUpdated, result.secrets.updated.length],
+        [PostHogEventTypes.SecretDeleted, result.secrets.deleted.length]
+      ] as const;
+      await Promise.all(
+        secretChangeCounts
+          .filter(([, numberOfSecrets]) => numberOfSecrets > 0)
+          .map(([event, numberOfSecrets]) =>
+            server.services.telemetry.sendPostHogEvents({
+              event,
+              distinctId: getTelemetryDistinctId(req),
+              organizationId: req.actor.orgId,
+              properties: {
+                numberOfSecrets,
+                projectId: req.body.projectId,
+                environment: req.body.environment,
+                secretPath: req.body.secretPath,
+                channel: getUserAgentType(req.headers["user-agent"]),
+                ...req.auditLogInfo,
+                actorType: req.actor.type
+              }
+            })
+          )
+      );
 
       const foldersToCreate = req.body.changes.folders?.create;
       if (foldersToCreate && foldersToCreate.length > 0) {

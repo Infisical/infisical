@@ -9,6 +9,7 @@ on:
       - "tests/**"
       - "build-versions.env"
       - ".github/workflows/run-blackbox-tests.yml"
+      - ".github/actions/docker-hub-login/**"
 
 concurrency:
   group: run-blackbox-tests-${{ github.event.pull_request.number || github.ref }}
@@ -100,7 +101,7 @@ jobs:
 
       - name: Upload the regenerated client
         if: failure() && steps.compare.outcome == 'failure'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: blackbox-client-${{ github.run_id }}
           path: tests/clients/api/api.gen.go
@@ -153,6 +154,7 @@ jobs:
           sparse-checkout: |
             tests
             backend
+            .github/actions
 
       - name: 🔧 Setup Go
         uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
@@ -162,6 +164,12 @@ jobs:
 
       - name: Read pinned versions
         run: grep -E '^[A-Z_]+=' build-versions.env >> "$GITHUB_ENV"
+
+      - name: 🐋 Log in to Docker Hub
+        uses: ./.github/actions/docker-hub-login
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKER_READ_ONLY_KEY }}
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
@@ -225,7 +233,7 @@ jobs:
 
       - name: Upload container logs
         if: failure()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: blackbox-logs-${{ github.run_id }}-${{ matrix.group }}
           path: tests/**/.logs/

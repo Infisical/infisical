@@ -58,6 +58,7 @@ export const alert = (input: {
   description?: string | null;
   condition?: unknown;
   enabled?: boolean;
+  createdByActorType?: string;
 }): Alert =>
   Alert.create({
     orgId: input.orgId,
@@ -71,6 +72,6 @@ export const alert = (input: {
     condition: input.condition === undefined ? { alertBefore: "30d" } : input.condition,
     enabled: input.enabled,
     createdByActorId: randomUUID(),
-    createdByActorType: "user",
+    createdByActorType: input.createdByActorType ?? "user",
     channelIds: input.channelIds
   });
