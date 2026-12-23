@@ -1383,7 +1383,9 @@ function SecretActionsRow({
                     patch,
                     saved(
                       ctx.single ? `Updated ${secret.name}` : `Updated ${secret.name} in ${label}`
-                    )
+                    ),
+                    undefined,
+                    { immediate: true }
                   )
                   .then((ok) => {
                     if (ok) setOpen(undefined);
@@ -1462,7 +1464,9 @@ function SecretActionsRow({
                 handlers.onUpdate(
                   secret,
                   { value: version.redacted ? "" : restored },
-                  saved(`Restored ${secret.name} to version ${version.version}`)
+                  saved(`Restored ${secret.name} to version ${version.version}`),
+                  undefined,
+                  { immediate: true }
                 )
               }
               onRedact={(version) =>
