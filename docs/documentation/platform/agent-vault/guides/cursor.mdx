@@ -657,7 +657,7 @@ case "$CURSOR_REPO_NAME" in
 esac
 ```
 
-The machine identity needs to be granted every service that the hook can choose. To let an admin change a run's services without editing the hook, send `accessBundle` with the name of an [access bundle](/documentation/platform/agent-vault/access-bundles) instead of `services`.
+The machine identity needs to be granted every service that the hook can choose, directly or through an access bundle. To let an admin change a run's services without editing the hook, send `accessBundle` with the name of an [access bundle](/documentation/platform/agent-vault/access-bundles) instead of `services`.
 </Tip>
 
 Then store the hook in the ConfigMap that the controller mounts:
