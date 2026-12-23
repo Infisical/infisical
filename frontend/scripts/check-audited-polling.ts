@@ -7,11 +7,11 @@
  * - audit events written by a queue job, a Fastify hook, or a service deeper than the handler that it cannot
  *   follow, such as one typed by an interface that no class or factory names
  * - a request that goes through a library other than apiRequest, axios or fetch
- * - a function that a library wrapped, such as debounce(refetch), or one passed to a timer that also makes a
- *   request it can read
+ * - a function that a library wrapped, such as debounce(refetch), or one passed to a timer that does more than
+ *   call it
  *
  * It reports other calls it cannot follow in a query or a timer, such as invalidateQueries in a timer, as
- * unresolved. An audit event recorded only in a catch block doesn't count.
+ * unresolved. An audit event recorded only in a catch block or handler doesn't count.
  *
  * The baseline holds one line per known case. A known case that moved or changed still passes, one that is gone
  * fails until --update removes it, and --update never adds a new one.

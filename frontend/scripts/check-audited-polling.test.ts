@@ -574,6 +574,10 @@ export const Page = () => {
       "a helper",
       "const reload = useCallback(async () => { await refetch(); }, []);\n  setInterval(() => { reload(); }, 5000);"
     ],
+    [
+      "useEffectEvent",
+      "const tick = useEffectEvent(() => { refetch(); });\n  setInterval(() => tick(), 5000);"
+    ],
     ["an interval hook", "useInterval(() => { refetch(); }, 5000);"],
     ["an interval hook given refetch itself", "useInterval(refetch, 5000);"],
     ["an interval hook with a saved ref", "useSavedInterval(() => refetch(), 5000);"]
@@ -581,7 +585,7 @@ export const Page = () => {
     const { found } = await createProject({
       "interval.ts": intervalHooks,
       "page.ts": `
-import { useCallback } from "react";
+import { useCallback, useEffectEvent } from "react";
 import { useInterval, useSavedInterval } from "./interval";
 const useJob = (jobId: string) =>
   useQuery({ queryKey: [jobId], queryFn: () => apiRequest.get(\`/api/v1/jobs/\${jobId}\`) });
@@ -613,6 +617,50 @@ export const Clock = () => useSavedInterval(() => console.log(Date.now()), 1000)
       `ByKey ${UNREADABLE}: its timer refreshes queries by key.`,
       `Given > useInterval ${UNREADABLE}: its timer runs a function that was not found.`
     ]);
+  });
+
+  it("lets a countdown call back once it is done", async () => {
+    const { code, output } = await createProject({
+      "countdown.tsx": `
+import { useEffect, useState } from "react";
+export const Countdown = ({ onExpire }: { onExpire: () => void }) => {
+  const [left, setLeft] = useState(10);
+  useEffect(() => {
+    const timer = setInterval(() => { setLeft((x) => x - 1); if (left <= 0) onExpire(); }, 1000);
+    return () => clearInterval(timer);
+  }, [left]);
+  return null;
+};
+const useCountdown = (onDone: () => void) => {
+  useEffect(() => {
+    let left = 10;
+    const timer = setInterval(() => {
+      left -= 1;
+      if (left <= 0) { clearInterval(timer); onDone(); }
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [onDone]);
+};
+export const Page = (jobId: string) => {
+  const { refetch } = useQuery({ queryKey: [jobId], queryFn: () => apiRequest.get(\`/api/v1/jobs/\${jobId}\`) });
+  useCountdown(() => { refetch(); });
+};
+`
+    }).run();
+    expect(code, output).toBe(0);
+  });
+
+  it("reports a refetch it cannot find, even in a timer that does more", async () => {
+    const { found } = await createProject({
+      "page.tsx": `
+import { useState } from "react";
+export const Page = ({ refetch }: { refetch: () => void }) => {
+  const [, setNow] = useState(0);
+  setInterval(() => { setNow(Date.now()); refetch(); }, 1000);
+};
+`
+    }).run();
+    expect(found).toEqual([`Page ${UNREADABLE}: its timer runs a function that was not found.`]);
   });
 
   it("reports a request it cannot see beside one it can", async () => {
@@ -654,6 +702,7 @@ export const useNow = () =>
       "callback.ts": pollingUrl("/api/v1/jobs/a/callback"),
       "failure.ts": pollingUrl("/api/v1/jobs/a/failure"),
       "quiet.ts": pollingUrl("/api/v1/jobs/a/quiet"),
+      "rejection.ts": pollingUrl("/api/v1/jobs/a/rejection"),
       "throwing.ts": pollingUrl("/api/v1/jobs/a/throwing")
     });
     project.write({
@@ -667,6 +716,8 @@ export const useNow = () =>
   server.route({ method: "GET", url: "/a/failure", handler: async () => {
     try { return await loadJobs(); } catch (error) { await recordJobRead(server, EventType.GET_JOBS); throw error; }
   } });
+  server.route({ method: "GET", url: "/a/rejection", handler: async () =>
+    loadJobs().catch(async (error) => { await recordJobRead(server, EventType.GET_JOBS); throw error; }) });
   server.route({ method: "GET", url: "/a/throwing", handler: async (req: any) =>
     auditLogRecorderService.recordOrThrow(req.actor, { event: { type: EventType.GET_JOB } }) });`,
         "const runWith = async (callback: () => Promise<unknown>) => callback();"

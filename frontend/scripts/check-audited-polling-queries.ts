@@ -68,6 +68,16 @@ type Trail = {
   opaque: ts.Node[];
   /** Set for a timer, whose callback can also repeat a read by refetching its query. */
   refetched?: ts.Node[];
+  /** Calls to code of ours that need no following, such as a state setter. */
+  others: ts.Node[];
+};
+
+/** Whether a call only runs in a branch that also stops the timer, so it runs once. */
+const stopsTimer = (call: ts.Node) => {
+  for (let node = call; node.parent && !isFunctionNode(node); node = node.parent)
+    if (ts.isIfStatement(node.parent) && node.parent.thenStatement === node)
+      if (/\bclearInterval\(/.test(node.getText())) return true;
+  return false;
 };
 
 const isQueryCall = (node: ts.Node) =>
@@ -82,6 +92,7 @@ export const collectPolledReads = (
   const sourceRoot = `${repoRoot}/frontend/src/`;
   const files = project.rootFiles
     .filter((file) => !/\.(?:test|spec)\.tsx?$|\.d\.ts$/.test(file))
+    .filter((file) => !DEMO_FILE.test(file))
     .sort();
 
   const sourceFile = (file: string) => {
@@ -118,9 +129,6 @@ export const collectPolledReads = (
   const isOwnCode = (node: ts.Node | undefined) =>
     Boolean(node?.getSourceFile().fileName.startsWith(sourceRoot));
 
-  const lineOf = (node: ts.Node) =>
-    node.getSourceFile().getLineAndCharacterOfPosition(node.getStart()).line + 1;
-
   const holdsCode = ({ initializer }: ts.VariableDeclaration) => {
     const value = initializer && unwrap(initializer);
     return Boolean(value && (isFunctionNode(value) || ts.isObjectLiteralExpression(value)));
@@ -153,7 +161,7 @@ export const collectPolledReads = (
   const readsIn = (root: ts.Node, env: Env, stack: readonly ts.Node[], trail: Trail): Request[] => {
     const requests: Request[] = [];
     walk(root, (node) => {
-      if (!ts.isCallExpression(node)) return;
+      if (!ts.isCallExpression(node) || (trail.refetched && stopsTimer(node))) return;
       const callee = unwrap(node.expression);
       const name = calleeName(node);
       const [first] = node.arguments;
@@ -206,20 +214,21 @@ export const collectPolledReads = (
             );
           return;
         }
-        if (value.kind === "unknown" && trail.refetched && isRefetch(value.node))
+        if ("node" in value && trail.refetched && isRefetch(value.node)) {
           trail.refetched.push(value.node);
+          return;
+        }
         const target = ts.isPropertyAccessExpression(callee) ? callee.name : callee;
         const declaration = evaluator.declarationOf(target);
+        const isOurs = !declaration || isOwnCode(declaration);
         const isHidden =
           value.kind === "caller" ||
           (value.kind === "unknown" && declaration && isSignature(declaration));
         // A ref gets its function wherever it is assigned. Another library method, such as `ids.join`, reads nothing.
-        if (
-          target.getText() === "current"
-            ? value.kind !== "unknown"
-            : isHidden && (!declaration || isOwnCode(declaration))
-        )
-          trail.opaque.push(node);
+        const isUnread =
+          target.getText() === "current" ? value.kind !== "unknown" : isHidden && isOurs;
+        if (isUnread) trail.opaque.push(node);
+        else if (isOwnCode(declaration)) trail.others.push(node);
       });
     });
     return requests;
@@ -227,10 +236,10 @@ export const collectPolledReads = (
 
   const readsOfFunction = (fn: FunctionValue): Request[] => {
     if (!fn.node.body) return [];
-    const trail: Trail = { opaque: [] };
+    const trail: Trail = { opaque: [], others: [] };
     const env = evaluator.bind(fn, runtimeArguments(fn));
     const requests = readsIn(fn.node.body, env, [fn.node], trail);
-    if (trail.opaque.length && !DEMO_FILE.test(fn.node.getSourceFile().fileName))
+    if (trail.opaque.length)
       requests.push({ unresolved: "its queryFn calls a function its caller supplies" });
     return requests;
   };
@@ -292,17 +301,18 @@ export const collectPolledReads = (
   };
 
   const reads: PolledRead[] = [];
-  const report = (mode: PollMode, at: ts.Node, requests: readonly Request[], query = nameOf(at)) =>
-    requests.forEach((request) =>
-      reads.push({
-        mode,
-        file: path.relative(repoRoot, at.getSourceFile().fileName),
-        query,
-        line: lineOf(at),
-        position: at.getStart(),
-        request
-      })
-    );
+  const report = (
+    mode: PollMode,
+    at: ts.Node,
+    requests: readonly Request[],
+    query = nameOf(at)
+  ) => {
+    const source = at.getSourceFile();
+    const file = path.relative(repoRoot, source.fileName);
+    const position = at.getStart();
+    const line = source.getLineAndCharacterOfPosition(position).line + 1;
+    requests.forEach((request) => reads.push({ mode, file, query, line, position, request }));
+  };
 
   /** Intervals whose query was found. Any other interval in the source is reported as unresolved. */
   const traced = new Set<ts.Node>();
@@ -398,25 +408,28 @@ export const collectPolledReads = (
   const timerReads = (timer: ts.CallExpression, env: Env) => {
     const [callback] = timer.arguments;
     const refetched: ts.Node[] = [];
-    const trail: Trail = { opaque: [], refetched };
+    const trail: Trail = { opaque: [], refetched, others: [] };
     const requests = evaluator.evaluate(callback, env).flatMap((value) => {
       if (value.kind === "function") {
         if (!value.node.body || !isOwnCode(value.node)) return [];
         const inner = evaluator.bind(value, runtimeArguments(value));
         return readsIn(value.node.body, inner, [value.node], trail);
       }
-      if (value.kind === "unknown" && isRefetch(value.node)) refetched.push(value.node);
+      if ("node" in value && isRefetch(value.node)) refetched.push(value.node);
       else trail.opaque.push(callback);
       return [];
     });
     refetched.forEach((refetch) => {
       const queries = refetchedQueries(refetch);
-      if (!queries.length) trail.opaque.push(refetch);
+      if (!queries.length) {
+        trail.opaque.push(refetch);
+        requests.push(UNREAD_TIMER);
+      }
       queries.forEach(({ options, node }) => requests.push(...readsOfOptions(options, node)));
     });
     const isPartial = trail.opaque.length > 0;
-    // A timer often calls back once it is done, so a callback only matters when it is all the timer does.
-    if (isPartial && !requests.length) requests.push(UNREAD_TIMER);
+    // A timer often calls back once it is done, so a callback only matters when calling it is all the timer does.
+    if (isPartial && !requests.length && !trail.others.length) requests.push(UNREAD_TIMER);
     return { requests, isPartial };
   };
 
@@ -449,13 +462,13 @@ export const collectPolledReads = (
       });
     };
     files
-      .filter((file) => !DEMO_FILE.test(file) && readText(file).includes(`${name}(`))
+      .filter((file) => readText(file).includes(`${name}(`))
       .forEach((file) => walk(sourceFile(file), check));
     if (!isCalled) report("repeats on a timer", timer, requests);
   };
 
   files
-    .filter((file) => !DEMO_FILE.test(file) && SCANNED.test(readText(file)))
+    .filter((file) => SCANNED.test(readText(file)))
     .forEach((file) =>
       walk(sourceFile(file), (node) => {
         if (ts.isCallExpression(node)) {

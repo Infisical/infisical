@@ -166,8 +166,12 @@ export const collectReadRoutes = (
   ): string[] => {
     const events: string[] = [];
     walk(root, (node) => {
-      // A read that succeeds never reaches a catch block.
-      if (ts.isCatchClause(node)) return false;
+      // A read that succeeds never reaches a catch block or a promise's catch handler.
+      const isCatchHandler =
+        ts.isCallExpression(node.parent) &&
+        calleeName(node.parent) === "catch" &&
+        node.parent.expression !== node;
+      if (ts.isCatchClause(node) || isCatchHandler) return false;
       if (!ts.isCallExpression(node)) return undefined;
       if (isAuditWrite(node)) {
         const [recorded] = evaluator.argumentsOf(node, env).slice(-1);

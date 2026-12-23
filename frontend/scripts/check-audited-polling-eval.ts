@@ -369,8 +369,8 @@ export class Evaluator {
           : [{ kind: "unknown", node }]
       );
     if (
-      (name === "queryOptions" || name === "infiniteQueryOptions" || name === "useCallback") &&
-      first
+      first &&
+      /^(?:queryOptions|infiniteQueryOptions|useCallback|useEffectEvent)$/.test(name ?? "")
     )
       return this.evaluate(first, env);
     if ((name === "encodeURIComponent" || name === "String") && first)
