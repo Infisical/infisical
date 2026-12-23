@@ -7,7 +7,7 @@ description: "Let apps and agents such as Claude, ChatGPT, and Claude Code use y
   To connect an app to an MCP gateway, follow the guide for your app, such as [the Claude app](/documentation/platform/agent-vault/guides/claude) or [Claude Code](/documentation/platform/agent-vault/guides/claude-code).
 </Info>
 
-An MCP gateway is one MCP server URL that apps such as Claude, ChatGPT, VS Code, and Codex connect to. Each member signs in to Infisical from the app, and the app can then call the tools of every [MCP service](/documentation/platform/agent-vault/mcp-servers) the member has in the project and [query the member's PostgreSQL and CockroachDB databases](#databases). The MCP gateway attaches each service's credential, so the app never holds it.
+An MCP gateway is one MCP server URL that apps such as Claude, ChatGPT, VS Code, and Codex connect to. Each member signs in to Infisical from the app, and the app can then call the tools of every [MCP service](/documentation/platform/agent-vault/mcp-servers) the member has in the project and [query the PostgreSQL and CockroachDB databases](#databases) the member can use. The MCP gateway attaches each service's credential, so the app never holds it.
 
 Every Agent Vault project has a [managed MCP gateway](#managed-mcp-gateway) that Infisical runs, so members can connect apps without any setup. You can also [run your own MCP gateway](#run-your-own-mcp-gateway), the same way you run a [proxy](/documentation/platform/agent-vault/proxies). An MCP gateway and a proxy do different jobs:
 
@@ -65,6 +65,8 @@ The managed MCP gateway limits each call to an MCP server's tool:
 - **Time:** A tool call can run for up to 5 minutes
 
 If a call goes over either limit, the app gets an error such as "Couldn't reach the linear MCP server. Try again in a moment." The MCP server may still have run the tool. Check before you repeat a call that changes something.
+
+Database queries have their own [limits](/documentation/platform/agent-vault/postgresql#limits-for-apps).
 
 If the MCP gateway gets too many calls at once, the app gets one of these messages:
 
@@ -250,7 +252,7 @@ Claude Code, Codex, and VS Code finish signing in on the member's own computer, 
 
 ## Services apps can use
 
-An app connected through an MCP gateway gets one list with the tools of all the member's MCP services and [databases](#databases). The list includes the services in every [access bundle](/documentation/platform/agent-vault/access-bundles) granted to the member, directly or through a group, and services the member gets access to later. For a member with the **Admin** role, the list has every MCP, PostgreSQL, and CockroachDB service in the project that apps can use (see [Services you can't use](#services-you-cant-use)). Each tool's name is the service's name and the tool's name, joined by two underscores, such as `linear__list_issues`.
+An app connected through an MCP gateway gets one list with the tools of all the member's MCP services and [databases](#databases). The list includes the services in every [access bundle](/documentation/platform/agent-vault/access-bundles) granted to the member, directly or through a group, and services the member gets access to later. For a member with the **Admin** role, the list has every MCP, PostgreSQL, and CockroachDB service in the project, except the [services apps can't use](#services-you-cant-use). Each tool's name is the service's name and the tool's name, joined by two underscores, such as `linear__list_issues`.
 
 Each service's settings still apply:
 
@@ -262,11 +264,10 @@ Each service's settings still apply:
 
 ### Databases
 
-For each [PostgreSQL](/documentation/platform/agent-vault/postgresql#use-the-database-from-apps) and [CockroachDB](/documentation/platform/agent-vault/cockroachdb#use-the-database-from-apps) service the member can use, the app gets one tool, such as `orders-db__query`. The tool runs one SQL statement on the service's database and returns up to 1,000 rows. The statement can read or change data, if the service's database account allows it.
+For each [PostgreSQL](/documentation/platform/agent-vault/postgresql#use-the-database-from-apps) and [CockroachDB](/documentation/platform/agent-vault/cockroachdb#use-the-database-from-apps) service the member can use, the app gets one tool, such as `orders-db__query`. The tool runs one SQL statement on the service's database and returns up to 1,000 rows. The statement can read or change data if the service's database account allows it.
 
-- **Hide a database from apps:** turn off **Available through MCP gateways** on the service (it's on by default, and turning it off doesn't affect agents that you run)
+- **Hide a database from apps:** turn off **Available through MCP gateways** on the [PostgreSQL](/documentation/platform/agent-vault/postgresql#turn-off-access-from-apps) or [CockroachDB](/documentation/platform/agent-vault/cockroachdb#turn-off-access-from-apps) service (on by default; agents that you run aren't affected)
 - **Read-only access:** give the service a database account that has only read grants
-- **Private networks:** for a database that the [managed MCP gateway](#managed-mcp-gateway) can't reach, [run your own MCP gateway](#run-your-own-mcp-gateway) on a network that reaches it
 
 ### Services you can't use
 

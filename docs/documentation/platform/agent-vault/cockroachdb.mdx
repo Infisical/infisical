@@ -43,20 +43,20 @@ Next, [connect your agent](/documentation/platform/agent-vault/databases-and-ssh
 - **Host:** The server's host name or IP address, as the proxy reaches it, such as `ledger_db` for a Docker Compose service (no scheme, port, path, or variable)
 - **Port:** The server's port (defaults to `26257`)
 - **Database:** The database the agent starts in (not a variable)
-- **TLS:** The [TLS settings](#tls-to-the-database) for the proxy's connection to the database
-- **Available through MCP gateways:** Whether apps can [query the database](#use-the-database-from-apps) through an MCP gateway (on by default)
+- **TLS:** The [TLS settings](#tls-to-the-database) for the proxy's or MCP gateway's connection to the database
+- **Available through MCP gateways:** Lets apps [query the database](#use-the-database-from-apps) through an MCP gateway (on by default)
 
 The agent can switch to any other database the account can use, such as with `USE`. Limit the account's grants to the databases the agent needs.
 
 ### TLS to the database
 
-TLS applies only to the connection between the proxy and the database. The connection between the agent's machine and the proxy always uses TLS.
+TLS applies to the connection between the database and the proxy or MCP gateway. The connection between the agent's machine and the proxy always uses TLS.
 
 - **Use TLS** (on by default): The proxy connects to the database over TLS
 - **Verify Certificate** (on by default): The proxy checks the database's certificate against the system's trusted certificate authorities, or against the CA certificate you add
 - **CA Certificate (optional):** The PEM certificate of the authority that signed the database's certificate, if the database uses a private certificate, such as the `ca.crt` of a self-hosted cluster
 
-If you turn **Use TLS** off, a CockroachDB service still uses TLS when the database offers it, without checking the certificate. Queries that apps send through the [managed MCP gateway](#connections-from-the-managed-mcp-gateway) don't use TLS while **Use TLS** is off.
+If you turn **Use TLS** off, the proxy and your own MCP gateway still use TLS when the database offers it, without checking the certificate. The [managed MCP gateway](/documentation/platform/agent-vault/mcp-gateways#managed-mcp-gateway) connects without TLS, so keep **Use TLS** on if the database requires TLS.
 
 ## Credentials
 
@@ -64,15 +64,15 @@ Enter the account's **Username** and **Password**. To give each member their own
 
 ## Use the database from apps
 
-Apps that members connect through an [MCP gateway](/documentation/platform/agent-vault/mcp-gateways) get a tool for the service, such as `ledger__query`, that runs one SQL statement on the database. Each member's app gets the tool only if the member can use the service.
+Apps that members connect through an [MCP gateway](/documentation/platform/agent-vault/mcp-gateways) get a tool that runs one SQL statement on the database. The tool's name is the service's name followed by `__query`, such as `ledger__query`. Each member's app gets the tool only if the member can use the service.
 
 The app's queries use the service's settings:
 
-- **Account:** The app's queries run as the service's account (to keep apps from changing data, give the service a SQL user with only `SELECT` grants)
+- **Account:** The app's queries run as the service's account, or as the member's own if the credentials are [member provided](#credentials) (for read-only access, give the account only `SELECT` grants)
 - **Description:** The app reads the service's **Description** to pick the right database (describe what the database holds)
 - **Hook:** The MCP gateway asks the service's [hook](/documentation/platform/agent-vault/hooks) before each query
 
-Each query is a row in the app session's [logs](/documentation/platform/agent-vault/session-logs#database-and-ssh-connections), with the statement and a summary of its result.
+Each query appears as a row in the app session's [logs](/documentation/platform/agent-vault/session-logs#database-and-ssh-connections), with the statement and a summary of its result.
 
 ### Turn off access from apps
 
@@ -116,9 +116,9 @@ For a database that the managed MCP gateway can't reach, [run your own MCP gatew
 ### Limits for apps
 
 - **One statement per query:** Each query runs on its own connection, so a transaction, a `SET`, or a `USE` doesn't carry over to the next query
-- **Time:** A query stops after 35 seconds, and the statement may still have been applied
-- **Result size:** The app gets at most 1,000 rows and 100 KiB (values longer than 4 KiB are shortened, and the result says it was cut)
-- **No `COPY` to or from the app:** `COPY ... FROM STDIN` and `COPY ... TO STDOUT` aren't supported (the database user's grants decide what else a statement can do)
+- **Time:** A query stops after 35 seconds (it may already have changed data, so check before you run it again)
+- **Result size:** The app gets at most 1,000 rows and 100 KiB (values longer than 4 KiB are cut, and the result says so)
+- **No `COPY` to or from the app:** `COPY ... FROM STDIN` and `COPY ... TO STDOUT` aren't supported
 
 ## Limitations
 
@@ -141,7 +141,7 @@ For a database that the managed MCP gateway can't reach, [run your own MCP gatew
   <Accordion title="An app can't connect to the database">
     The app reports one of these messages:
 
-    - **"The ledger database's host is a private or internal address, which the MCP gateway Infisical hosts can't reach.":** [run your own MCP gateway](/documentation/platform/agent-vault/mcp-gateways#run-your-own-mcp-gateway) on a network that reaches the database, and connect the app through it
+    - **"The ledger database's host is a private or internal address, which the MCP gateway Infisical hosts can't reach.":** [run your own MCP gateway](/documentation/platform/agent-vault/mcp-gateways#run-your-own-mcp-gateway) on a network that reaches the database and connect the app through it, or, if you self-host Infisical, set `ALLOW_INTERNAL_IP_CONNECTIONS` to `true`
     - **"Couldn't connect to the ledger database. Try again in a moment.":** check that the MCP gateway can reach the service's **Host** and **Port**, and that the TLS settings match the database (on Infisical Cloud, the managed MCP gateway connects from [Infisical's IP addresses](/documentation/setup/networking))
   </Accordion>
 </AccordionGroup>

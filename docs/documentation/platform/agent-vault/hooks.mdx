@@ -30,7 +30,7 @@ The proxy checks its own rules first. If the request breaks the proxy's [traffic
 
 If your server denies the request or doesn't give a usable answer, the proxy [refuses it](#refused-requests), and the agent gets a message it can act on.
 
-For an app that a member connected through an [MCP gateway](/documentation/platform/agent-vault/mcp-gateways), the MCP gateway asks the hook about the app's MCP requests in the same way. If the app [queries a database](/documentation/platform/agent-vault/mcp-gateways#databases), the MCP gateway asks the hook before each query, with the same `connection` object as for an agent's connection. The check doesn't include the SQL statement.
+For an app that a member connected through an [MCP gateway](/documentation/platform/agent-vault/mcp-gateways), the MCP gateway asks the hook about the app's MCP requests in the same way. If the app [queries a database](/documentation/platform/agent-vault/mcp-gateways#databases), the MCP gateway asks the hook before each query, with the same `connection` object as for an agent's connection. The body doesn't include the SQL statement, so a hook can't allow or deny a query by its content.
 
 ## Save a hook
 
@@ -632,7 +632,7 @@ When the proxy refuses a request, the agent gets one of these messages:
 The proxy delivers the message differently for each service type:
 
 - **HTTP APIs:** A `403` response with the `hook_denied` error code if your server denies the request, or a `503` response with the `hook_failed` error code and a `Retry-After: 5` header if it doesn't give a usable answer
-- **Tool calls to MCP servers, and database queries from apps:** A tool result with `isError` set to `true`, which the agent reads as the tool's answer
+- **Tool calls to MCP servers and database queries from apps:** A tool result with `isError` set to `true`, which the agent reads as the tool's answer
 - **Other MCP calls:** A JSON-RPC error with the message
 - **Databases and SSH servers:** [`infisical agent-vault connect`](/cli/reference#agent-vault-connect) prints the service's name and the message, as in `analytics: <message>`, and the proxy closes the agent's connection without opening one to the server
 

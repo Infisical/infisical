@@ -38,7 +38,7 @@ flowchart TB
 
 An [MCP gateway](/documentation/platform/agent-vault/mcp-gateways) is a remote MCP server that sits between an agent and your MCP services and databases.
 
-The agent adds the MCP gateway's URL as one MCP server, and a member of the project signs in to Infisical from the agent with OAuth, which creates an [app session](/documentation/platform/agent-vault/sessions#app-sessions) for the connection. The MCP gateway lists the tools of every MCP service the member can use, plus a query tool for each [PostgreSQL and CockroachDB database](/documentation/platform/agent-vault/mcp-gateways#databases). When the agent calls a tool, the MCP gateway adds the service's credential to the call and forwards it to the MCP server or the database.
+The agent adds the MCP gateway's URL as one MCP server, and a member of the project signs in to Infisical from the agent with OAuth, which creates an [app session](/documentation/platform/agent-vault/sessions#app-sessions) for the connection. The MCP gateway lists the tools of every MCP service the member can use, plus a query tool for each [PostgreSQL and CockroachDB service](/documentation/platform/agent-vault/mcp-gateways#databases) the member can use. When the agent calls an MCP service's tool, the MCP gateway adds the service's credential and forwards the call to the MCP server. When the agent calls a query tool, the MCP gateway logs in to the database with the service's account and runs the statement.
 
 Every Agent Vault project has a [managed MCP gateway](/documentation/platform/agent-vault/mcp-gateways#managed-mcp-gateway) that Infisical runs, or you can [run your own](/documentation/platform/agent-vault/mcp-gateways#run-your-own-mcp-gateway) if you prefer.
 
