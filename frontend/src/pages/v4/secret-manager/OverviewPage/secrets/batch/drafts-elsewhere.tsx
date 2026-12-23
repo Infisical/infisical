@@ -12,7 +12,8 @@ import { type PendingChange, pendingTarget } from "./pending";
 
 type Location = { environment: string; path: string; count: number };
 
-const changes = (count: number) => `${count} unsaved ${count === 1 ? "change" : "changes"}`;
+const changes = (count: number) => `${count} ${count === 1 ? "change" : "changes"}`;
+const verb = (count: number) => (count === 1 ? "isn't" : "aren't");
 
 export const draftLocations = (pending: readonly PendingChange[]) => {
   const locations = new Map<string, Location>();
@@ -41,8 +42,8 @@ export function DraftsElsewhereLine({
     <Alert tone="warn">
       <AlertDescription>
         {locations.length === 1
-          ? `${changes(only.count)} in ${where(only)} not saved yet.`
-          : `${changes(pending.length)} in ${locations.length} other folders not saved yet.`}
+          ? `${changes(only.count)} in ${where(only)} ${verb(only.count)} saved yet.`
+          : `${changes(pending.length)} in ${locations.length} other folders ${verb(pending.length)} saved yet.`}
       </AlertDescription>
       <AlertAction>
         {locations.length === 1 ? (
