@@ -61,7 +61,8 @@ import {
   ChevronsUpDownIcon,
   EyeIcon,
   EyeOffIcon,
-  GitCommitIcon
+  GitCommitIcon,
+  SaveIcon
 } from "lucide-react";
 
 import { PageTitle } from "@app/components/PageTitle";
@@ -3596,7 +3597,7 @@ const OverviewPageContent = () => {
                   { label: "Review", icon: "eye", onClick: () => setUnsavedReviewOpen(true) },
                   {
                     label: commitLabel(unsavedCount),
-                    icon: "check",
+                    icon: SaveIcon,
                     disabled: unsavedEdits.committing || Boolean(saveStage),
                     loading: unsavedEdits.committing || saveStage?.stage === "lookup",
                     onClick: () => startSave("")
@@ -3640,7 +3641,7 @@ const OverviewPageContent = () => {
                     { label: "Review", icon: "eye", onClick: () => setReviewOpen(true) },
                     {
                       label: commitLabel(pendingHere.length),
-                      icon: "check",
+                      icon: SaveIcon,
                       disabledReason: writeBlock,
                       onClick: () => commitChanges(pendingHere, "")
                     }
