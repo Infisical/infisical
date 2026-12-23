@@ -1,4 +1,4 @@
-import type { TDomainCronTrigger, TDomainQueue } from "@app/domains/lib/jobs";
+import type { TDomainCron, TDomainCronTrigger, TDomainQueue } from "@app/domains/lib/jobs";
 import { TDomainKeyStore } from "@app/domains/lib/key-store";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
@@ -19,11 +19,14 @@ import {
 import { TMicrosoftTeamsIntegrationService } from "@app/domains/platform/workflow-integrations/ce/module";
 import { TSecretsCacheService } from "@app/domains/secrets-manager/secrets/ce/module";
 
+import { GitHubReleaseClient } from "./clients/github/client";
 import { CacheInvalidationCache } from "./data-access/cache-invalidation-cache";
+import { UpdateCheckCache } from "./data-access/update-check-cache";
 import { SetupToken } from "./models/setup-token";
 import { CacheInvalidationService, TCacheInvalidationService } from "./services/cache-invalidation/service";
 import { TOrganizationMails } from "./services/dependencies";
 import { CacheInvalidationQueue } from "./services/helpers/cache-invalidation-queue";
+import { registerUpdateCheckCron } from "./services/helpers/update-check-cron";
 import { InstanceEncryptionService, TInstanceEncryptionService } from "./services/instance-encryption/service";
 import { InstanceIdentityService, TInstanceIdentityService } from "./services/instance-identities/service";
 import { InstanceOrganizationService, TInstanceOrganizationService } from "./services/instance-organizations/service";
@@ -34,6 +37,7 @@ import {
 } from "./services/instance-settings/service";
 import { InstanceSetupService, TInstanceSetupService } from "./services/instance-setup/service";
 import { ScheduledJobService, TScheduledJobService } from "./services/scheduled-jobs/service";
+import { TUpdateCheckConfig, TUpdateCheckService, UpdateCheckService } from "./services/update-check/service";
 
 export { CacheType } from "./models/cache-type";
 export { InstanceSetupPlan } from "./models/instance-setup-plan";
@@ -59,7 +63,7 @@ export type TInstanceManagementDeps = {
   oneTimeTokenService: TOneTimeTokenService;
   keyStore: TDomainKeyStore;
   queueService: TDomainQueue;
-  cronJob: TDomainCronTrigger;
+  cronJob: TDomainCron & TDomainCronTrigger;
   instanceConfigService: TInstanceConfigService;
   federatedAccountService: TFederatedAccountService;
   microsoftTeamsIntegrationService: TMicrosoftTeamsIntegrationService;
@@ -78,6 +82,7 @@ export type TInstanceManagementDeps = {
     isDevelopmentMode: boolean;
     setupToken?: string;
     allowCronJobTrigger: boolean;
+    updateCheck: Omit<TUpdateCheckConfig, "isCloud">;
     runtime: Omit<TInstanceRuntimeConfig, "isSetupTokenConfigured">;
   };
 };
@@ -98,6 +103,8 @@ export class InstanceManagementModule {
   readonly instanceEncryptionService: TInstanceEncryptionService;
 
   readonly scheduledJobService: TScheduledJobService;
+
+  readonly updateCheckService: TUpdateCheckService;
 
   constructor(private readonly deps: TInstanceManagementDeps) {
     this.instanceSettingsService = new InstanceSettingsService(
@@ -143,9 +150,17 @@ export class InstanceManagementModule {
     );
     this.instanceEncryptionService = new InstanceEncryptionService(deps.kmsRootKeyService, deps.licenseService);
     this.scheduledJobService = new ScheduledJobService(deps.cronJob, deps.config.allowCronJobTrigger);
+    this.updateCheckService = new UpdateCheckService(
+      new GitHubReleaseClient(),
+      new UpdateCheckCache(deps.keyStore),
+      deps.licenseService,
+      { ...deps.config.updateCheck, isCloud: deps.config.isCloud }
+    );
   }
 
   start(): void {
     this.deps.queueService.start(CacheInvalidationQueue.name, async () => this.cacheInvalidationService.invalidate());
+    registerUpdateCheckCron(this.deps.cronJob, this.updateCheckService);
+    void this.updateCheckService.refreshMissing();
   }
 }

@@ -13,6 +13,7 @@ import { TInstanceOrganizationService } from "../services/instance-organizations
 import { TInstanceSettingsService } from "../services/instance-settings/service";
 import type { TInstanceAdminIdentity } from "../services/instance-setup/service";
 import { TScheduledJobService } from "../services/scheduled-jobs/service";
+import { TUpdateCheckService } from "../services/update-check/service";
 
 // Email domains across every org, with no org permission or org plan check. Organizations EE implements it. It's
 // passed in at mount, since ce/ never imports ee/.
@@ -38,11 +39,6 @@ export type TInstanceInvitationResends = {
 // The signed usage report of an offline instance. Legacy code still builds it.
 export type TOfflineUsageReports = {
   generateUsageReportCSV(): Promise<{ csvContent: string; signature: string; filename: string }>;
-};
-
-// The newest release the legacy update check found. Null when there's none or the check is off.
-export type TUpdateCheck = {
-  getAvailableUpdateVersion(): Promise<string | null>;
 };
 
 // The flows below still hold a transaction around legacy code (see "Legacy orchestrators" in ../../AGENTS.md), so
@@ -90,7 +86,7 @@ export type TInstanceSetupTelemetry = {
 export type TInstanceSettingsRouterDeps = {
   instanceSettingsService: TInstanceSettingsService;
   instanceConfigService: TInstanceConfigService;
-  updateCheck: TUpdateCheck;
+  updateCheckService: TUpdateCheckService;
 };
 
 export type TInstanceIdentityRouterDeps = { instanceIdentityService: TInstanceIdentityService };

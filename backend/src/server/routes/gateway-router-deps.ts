@@ -1,9 +1,10 @@
-import { TCliReleaseReader, TDomains, TResourceLoginTelemetry } from "@app/domains/domains";
+import { TDomains, TResourceLoginTelemetry } from "@app/domains/domains";
 import { logger } from "@app/lib/logger";
 import { domainTelemetryRecorder } from "@app/server/lib/telemetry";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
-// What every Gateway router takes, over the Audit Log domain and the legacy telemetry and update check services.
+// What every Gateway router takes, over the Audit Log domain, the instance's update check and the legacy telemetry
+// service.
 export const buildGatewayRouterDeps = (server: FastifyZodProvider, domains: TDomains) => {
   const { auditLogRecorderService } = domains.auditLog;
   // Read per call: routes register before the services exist when the OpenAPI spec is generated.
@@ -27,16 +28,12 @@ export const buildGatewayRouterDeps = (server: FastifyZodProvider, domains: TDom
     }
   };
 
-  const cliReleaseReader: TCliReleaseReader = {
-    getCliReleases: () => server.services.updateCheck.getCliReleases()
-  };
-
   return {
     auditLogRecorderService,
     actorContextService,
     telemetry: domainTelemetryRecorder(() => server.services.telemetry),
     loginTelemetry,
-    cliReleaseReader,
+    cliReleaseReader: domains.instanceManagement.updateCheckService,
     gatewayService: domains.gatewayEe.gatewayService,
     gatewayPoolService: domains.gatewayEe.gatewayPoolService,
     gatewayLoginService: domains.gatewayEe.gatewayLoginService,

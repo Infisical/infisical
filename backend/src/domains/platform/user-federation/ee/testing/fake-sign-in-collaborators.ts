@@ -92,6 +92,10 @@ export class FakeFederatedAccountService implements TFederatedAccountService {
   listLinkedAccounts: TFederatedAccountService["listLinkedAccounts"] = async () => {
     throw new Error("listLinkedAccounts is not faked");
   };
+
+  within: TFederatedAccountService["within"] = () => {
+    throw new Error("within is not faked");
+  };
 }
 
 // Records each group change with the transaction it ran in. A call that opens its own transaction gets a new one.

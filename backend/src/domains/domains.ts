@@ -117,6 +117,9 @@ export type TDomainDeps = {
     | "SALT_ROUNDS"
     | "INSTANCE_SETUP_TOKEN"
     | "ALLOW_CRON_JOB_TRIGGER"
+    | "DISABLE_UPDATE_CHECK"
+    | "INFISICAL_CLOUD"
+    | "INFISICAL_PLATFORM_VERSION"
     | "MAINTENANCE_MODE"
     | "DISABLE_SECRET_SCANNING"
     | "KUBERNETES_AUTO_FETCH_SERVICE_ACCOUNT_TOKEN"
@@ -293,7 +296,7 @@ export {
   registerRelayV1Router,
   registerRelayV2Router
 } from "./platform/gateway/ee/module";
-export type { TCliReleaseReader, TResourceLoginTelemetry } from "./platform/gateway/ee/module";
+export type { TResourceLoginTelemetry } from "./platform/gateway/ee/module";
 // Machine Identities' EE router, for the same reason as Organizations'.
 export { registerIdentityTemplateRouter } from "./platform/machine-identities/ee/module";
 
@@ -847,6 +850,11 @@ export const createDomains = async (deps: TDomainDeps) => {
       isDevelopmentMode: deps.envConfig.isDevelopmentMode,
       setupToken: deps.envConfig.INSTANCE_SETUP_TOKEN,
       allowCronJobTrigger: deps.envConfig.ALLOW_CRON_JOB_TRIGGER,
+      updateCheck: {
+        isInfisicalCloud: deps.envConfig.INFISICAL_CLOUD,
+        isDisabled: deps.envConfig.DISABLE_UPDATE_CHECK,
+        platformVersion: deps.envConfig.INFISICAL_PLATFORM_VERSION
+      },
       runtime: {
         isMigrationModeOn: deps.envConfig.MAINTENANCE_MODE,
         isSecretScanningDisabled: deps.envConfig.DISABLE_SECRET_SCANNING,

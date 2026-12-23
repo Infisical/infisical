@@ -76,7 +76,7 @@ export const registerInstanceManagementRouters = async (server: FastifyZodProvid
       await adminRouter.register(registerInstanceSettingsRouter, {
         instanceSettingsService: instanceManagement.instanceSettingsService,
         instanceConfigService: domains.instanceConfigCore.instanceConfigService,
-        updateCheck: { getAvailableUpdateVersion: () => server.services.updateCheck.getAvailableUpdateVersion() }
+        updateCheckService: instanceManagement.updateCheckService
       });
       await adminRouter.register(registerInstanceIdentityRouter, {
         instanceIdentityService: instanceManagement.instanceIdentityService

@@ -22,6 +22,15 @@ export class UserAliasStore implements TUserAliasStore {
     }
   }
 
+  async deleteInOrg({ userIds, orgId }: { userIds: string[]; orgId: string }): Promise<void> {
+    if (!userIds.length) return;
+    try {
+      await this.connection.writer()(TableName.UserAliases).where({ orgId }).whereIn("userId", userIds).delete();
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Delete user aliases in org" });
+    }
+  }
+
   async findByExternalId(
     { externalId, aliasType, orgId }: { externalId: string; aliasType: string; orgId?: string },
     options?: TReadOptions

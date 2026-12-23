@@ -37,6 +37,10 @@ export class InMemoryUserAliasStore implements TUserAliasStore {
     this.aliases = this.aliases.filter((alias) => alias.userId !== userId);
   }
 
+  async deleteInOrg({ userIds, orgId }: { userIds: string[]; orgId: string }): Promise<void> {
+    this.aliases = this.aliases.filter((alias) => alias.orgId !== orgId || !userIds.includes(alias.userId));
+  }
+
   async findByExternalId({
     externalId,
     aliasType,

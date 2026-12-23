@@ -22,8 +22,8 @@ type TInstanceUserServiceFactoryDep = {
 
 export type TInstanceUserServiceFactory = ReturnType<typeof instanceUserServiceFactory>;
 
-// User Accounts decides if the delete is allowed. The transaction lives here because it also ends PAM sessions and
-// drops alert recipients, which are still legacy.
+// User Accounts decides if the delete is allowed. The transaction lives here because it also ends PAM sessions,
+// which is still legacy code.
 export const instanceUserServiceFactory = ({
   accountDeletionService,
   userDAL,

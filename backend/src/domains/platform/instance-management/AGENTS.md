@@ -38,7 +38,7 @@ If another domain needs something, put it in the owner, not here.
   identities are instance admins. Don't read `adminIdentityIds` yourself: the ids compare without case.
 - **Cache (`cacheInvalidationService`).** Each cache is cleared by its owner (`secretsCacheService.clearAll`). Add a
   new cache type the same way, and never write another domain's key pattern here. `InstanceManagementModule.start()`
-  registers the worker. Call it once, from `server/routes/index.ts`.
+  registers the worker and the update check's cron. Call it once, from `server/routes/index.ts`.
 - **Email domains (`router/email-domain-router.ts`).** No service. The rules live in Organizations EE's
   `...AsInstanceAdmin` methods, so add new ones there.
 - **Setup (`instanceSetupService`).** `POST /admin/signup` and `POST /admin/bootstrap` are one flow. An
@@ -51,8 +51,13 @@ If another domain needs something, put it in the owner, not here.
   Organizations and asks Access Control, Projects and User Accounts about that page in a fixed number of queries. Keep
   it that way and put anything per member in `listOrganizationMembers`, which reads one org.
 - **Operations (`router/operations-router.ts`).** The offline usage report and `scheduledJobService.runNow`, which
-  needs `ALLOW_CRON_JOB_TRIGGER`. The usage report and the update check are ports filled at mount, because legacy code
-  builds them after `createDomains`.
+  needs `ALLOW_CRON_JOB_TRIGGER`. The usage report is a port filled at mount, because legacy code builds it after
+  `createDomains`.
+- **Update check (`updateCheckService`).** A daily cron, and a boot refresh of whatever isn't stored, read the latest
+  platform and CLI releases from GitHub. Nothing in it throws, so an air-gapped instance still serves
+  `GET /admin/config`. CLI releases are checked on Infisical Cloud too, the platform release never is. The Gateway
+  routers read `getCliReleases` through their own port (`TCliReleaseReader`), filled in
+  `server/routes/gateway-router-deps.ts`. Older pods share the cron name and both Redis keys, so never rename those.
 - **Encryption (`router/encryption-router.ts`).** The `/encryption/root-key/*` routes call KMS Core's
   `kmsRootKeyService` directly. `instanceEncryptionService` only adds the plan check in front of
   `updateEncryptionStrategy`, which refuses a strategy that isn't configured or is already in use.

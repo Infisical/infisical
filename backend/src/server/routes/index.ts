@@ -520,7 +520,6 @@ import { TSmtpService } from "@app/services/smtp/smtp-service";
 import { telemetryDALFactory } from "@app/services/telemetry/telemetry-dal";
 import { telemetryQueueServiceFactory } from "@app/services/telemetry/telemetry-queue";
 import { telemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
-import { updateCheckServiceFactory } from "@app/services/update-check/update-check-queue";
 import { userAliasDALFactory } from "@app/services/user-alias/user-alias-dal";
 import { userDALFactory } from "@app/services/user/user-dal";
 import { userDeletionServiceFactory } from "@app/services/user/user-deletion-service";
@@ -1184,11 +1183,6 @@ export const registerRoutes = async (
     cronJob,
     telemetryService
   });
-  const updateCheckService = updateCheckServiceFactory({
-    cronJob,
-    keyStore,
-    licenseService
-  });
 
   const scimUserChangeService = scimUserChangeServiceFactory({
     scimService: domains.userFederationEe.scimService,
@@ -1198,6 +1192,7 @@ export const registerRoutes = async (
     usageMeteringService,
     userDAL,
     userAliasDAL,
+    federatedAccountService: domains.userAccounts.federatedAccountService,
     orgDAL,
     userGroupMembershipDAL,
     identityGroupMembershipDAL,
@@ -1260,7 +1255,7 @@ export const registerRoutes = async (
     organizationsService,
     orgUserMembershipService: domains.organizations.orgUserMembershipService,
     orgPermissionService,
-    userAliasDAL,
+    federatedAccountService: domains.userAccounts.federatedAccountService,
     secretV2BridgeDAL,
     licenseService,
     usageMeteringService,
@@ -1310,7 +1305,7 @@ export const registerRoutes = async (
     instanceOrganizationService: domains.instanceManagement.instanceOrganizationService,
     orgService,
     orgDAL,
-    userAliasDAL,
+    federatedAccountService: domains.userAccounts.federatedAccountService,
     orgUserMembershipService: domains.organizations.orgUserMembershipService,
     projectAccessRevokeService,
     usageMeteringService,
@@ -4533,7 +4528,6 @@ export const registerRoutes = async (
   telemetryQueue.startPkiOrgUsageJob();
   telemetryQueue.startPamOrgUsageJob();
   telemetryQueue.startGatewayOrgUsageJob();
-  updateCheckService.init();
   dailyResourceCleanUp.init();
   projectEnvQueue.init();
   projectCleanupQueue.init();
@@ -4711,7 +4705,6 @@ export const registerRoutes = async (
     trustedIp: trustedIpService,
     scimUserChange: scimUserChangeService,
     telemetry: telemetryService,
-    updateCheck: updateCheckService,
     secretSharing: secretSharingService,
     externalKms: externalKmsService,
     cmek: cmekService,

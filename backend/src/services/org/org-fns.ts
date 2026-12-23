@@ -1,11 +1,11 @@
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { TOrgUserMembershipService } from "@app/domains/platform/organizations/ce/module";
+import { TFederatedAccountService } from "@app/domains/platform/user-accounts/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { auditRevokedProjectAccess } from "@app/services/org/org-access-fns";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { OrgAccessRemovalCause } from "@app/services/org/org-membership-events";
-import { TUserAliasDALFactory } from "@app/services/user-alias/user-alias-dal";
 
 import { TProjectAccessRevokeServiceFactory, TRevokedProjectAccess } from "../membership/project-access-revoke-service";
 
@@ -14,7 +14,7 @@ type TDeleteOrgMemberships = {
   orgId: string;
   orgDAL: Pick<TOrgDALFactory, "transaction" | "find">;
   orgUserMembershipService: Pick<TOrgUserMembershipService, "within">;
-  userAliasDAL: Pick<TUserAliasDALFactory, "delete">;
+  federatedAccountService: Pick<TFederatedAccountService, "within">;
   usageMeteringService: TUsageMeteringService;
   userId?: string;
   projectAccessRevokeService: Pick<TProjectAccessRevokeServiceFactory, "revokeActorsInOrgs">;
@@ -30,7 +30,7 @@ export const deleteOrgMembershipsFn = async ({
   orgId,
   orgDAL,
   orgUserMembershipService,
-  userAliasDAL,
+  federatedAccountService,
   usageMeteringService,
   userId,
   projectAccessRevokeService,
@@ -49,15 +49,7 @@ export const deleteOrgMembershipsFn = async ({
       return removed;
     }
 
-    await userAliasDAL.delete(
-      {
-        $in: {
-          userId: membershipUserIds
-        },
-        orgId
-      },
-      tx
-    );
+    await federatedAccountService.within(sealKnexTransaction(tx)).unlinkFromOrg({ userIds: membershipUserIds, orgId });
 
     ({ revoked, sendPamCancellations } = await projectAccessRevokeService.revokeActorsInOrgs(
       { orgIds: [orgId, ...childOrgIds], userIds: membershipUserIds },

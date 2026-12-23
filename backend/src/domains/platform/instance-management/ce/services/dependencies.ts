@@ -21,3 +21,20 @@ export type TOrganizationMails = {
     organization: { id: string; name: string };
   }): Promise<void>;
 };
+
+export type TCliRelease = { version: string; publishedAt: string; isUrgent: boolean };
+
+export type TReleaseClient = {
+  // Null when the latest platform release has no readable tag.
+  findLatestPlatformTag(): Promise<string | null>;
+  // The newest published CLI releases.
+  listCliReleases(): Promise<TCliRelease[]>;
+};
+
+// What the last update check found. Null when nothing readable is stored.
+export type TUpdateCheckCache = {
+  getLatestVersion(): Promise<string | null>;
+  saveLatestVersion(version: string): Promise<void>;
+  getCliReleases(): Promise<TCliRelease[] | null>;
+  saveCliReleases(releases: TCliRelease[]): Promise<void>;
+};

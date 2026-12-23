@@ -179,7 +179,6 @@ import { TSignerMembershipServiceFactory } from "@app/services/signer-membership
 import { TSignerPolicyServiceFactory } from "@app/services/signer/signer-policy-service";
 import { TSignerServiceFactory } from "@app/services/signer/signer-service";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
-import { TUpdateCheckServiceFactory } from "@app/services/update-check/update-check-queue";
 import { TUserDeletionServiceFactory } from "@app/services/user/user-deletion-service";
 import { TWebhookServiceFactory } from "@app/services/webhook/webhook-service";
 
@@ -414,7 +413,6 @@ declare module "fastify" {
     memberPermissionAudit: TMemberPermissionAuditServiceFactory;
     trustedIp: TTrustedIpServiceFactory;
     telemetry: TTelemetryServiceFactory;
-    updateCheck: TUpdateCheckServiceFactory;
     dynamicSecret: TDynamicSecretServiceFactory;
     dynamicSecretLease: TDynamicSecretLeaseServiceFactory;
     secretSharing: TSecretSharingServiceFactory;

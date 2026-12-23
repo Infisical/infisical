@@ -7,7 +7,7 @@ import {
   StateConflictError
 } from "@app/domains/lib/errors";
 import { sendMailOrThrow, TDomainMailer } from "@app/domains/lib/mail";
-import { TTransactionRunner } from "@app/domains/lib/transactions";
+import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import type { TSsoUserEmailSyncSkipReason } from "@app/domains/platform/audit-log/ce/module";
 import { EventType } from "@app/domains/platform/audit-log/ce/module";
@@ -124,6 +124,13 @@ export type TFederatedAccountService = {
     input: { userIds: string[]; aliasType: UserAliasType },
     options?: TReadOptions
   ): Promise<TLinkedAccount[]>;
+  // For the removal of org members, which holds the transaction.
+  within(tx: TTransaction): TFederatedAccountTransaction;
+};
+
+export type TFederatedAccountTransaction = {
+  // Users leaving an org lose the aliases its identity provider signs them in with.
+  unlinkFromOrg(input: { userIds: string[]; orgId: string }): Promise<void>;
 };
 
 export type TLinkedAccount = { user: TUserRecord; externalIds: string[] };
@@ -178,6 +185,13 @@ export class FederatedAccountService implements TFederatedAccountService {
     private readonly mailer: TDomainMailer,
     private readonly config: TFederatedAccountConfig
   ) {}
+
+  within(tx: TTransaction): TFederatedAccountTransaction {
+    const transactionRunner = this.transactionRunner.within(tx);
+    return {
+      unlinkFromOrg: (input) => transactionRunner.run(({ stores }) => stores.userAliasStore.deleteInOrg(input))
+    };
+  }
 
   findAlias(ref: TExternalAccountRef): Promise<UserAlias | null> {
     return this.userAliasStore.findByExternalId(ref);

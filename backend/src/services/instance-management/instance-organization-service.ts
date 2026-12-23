@@ -2,18 +2,18 @@ import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import type { TInstanceOrganizationService } from "@app/domains/platform/instance-management/ce/module";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { TOrgUserMembershipService } from "@app/domains/platform/organizations/ce/module";
+import { TFederatedAccountService } from "@app/domains/platform/user-accounts/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TProjectAccessRevokeServiceFactory } from "@app/services/membership/project-access-revoke-service";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { deleteOrgMembershipsFn } from "@app/services/org/org-fns";
 import { TOrgServiceFactory } from "@app/services/org/org-service";
-import { TUserAliasDALFactory } from "@app/services/user-alias/user-alias-dal";
 
 type TInstanceOrganizationServiceFactoryDep = {
   instanceOrganizationService: TInstanceOrganizationService;
   orgService: Pick<TOrgServiceFactory, "createOrganization">;
   orgDAL: TOrgDALFactory;
-  userAliasDAL: Pick<TUserAliasDALFactory, "delete">;
+  federatedAccountService: Pick<TFederatedAccountService, "within">;
   orgUserMembershipService: Pick<TOrgUserMembershipService, "within">;
   projectAccessRevokeService: Pick<TProjectAccessRevokeServiceFactory, "revokeActorsInOrgs">;
   usageMeteringService: TUsageMeteringService;
@@ -28,7 +28,7 @@ export const instanceOrganizationServiceFactory = ({
   instanceOrganizationService,
   orgService,
   orgDAL,
-  userAliasDAL,
+  federatedAccountService,
   orgUserMembershipService,
   projectAccessRevokeService,
   usageMeteringService,
@@ -78,7 +78,7 @@ export const instanceOrganizationServiceFactory = ({
       orgId: organizationId,
       orgDAL,
       orgUserMembershipService,
-      userAliasDAL,
+      federatedAccountService,
       usageMeteringService,
       userId: removedByUserId,
       projectAccessRevokeService,

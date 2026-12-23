@@ -17,7 +17,7 @@ import {
   TOrgUserMembershipService,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
-import type { TSessionIssuanceService } from "@app/domains/platform/user-accounts/ce/module";
+import type { TFederatedAccountService, TSessionIssuanceService } from "@app/domains/platform/user-accounts/ce/module";
 import { MfaPolicy, AuthModeJwtTokenPayload } from "@app/domains/platform/user-accounts/ce/module";
 import { TOrgSsoSettingsService } from "@app/domains/platform/user-federation/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
@@ -35,7 +35,6 @@ import { BadRequestError, ForbiddenRequestError, NotFoundError, UnauthorizedErro
 import { alphaNumericNanoId } from "@app/lib/nanoid";
 import { TOrgMembershipDALFactory } from "@app/services/org-membership/org-membership-dal";
 import { getDefaultOrgMembershipRoleForUpdateOrg } from "@app/services/org/org-role-fns";
-import { TUserAliasDALFactory } from "@app/services/user-alias/user-alias-dal";
 
 import { bootstrapCertManagerProject } from "../cert-manager-instance/cert-manager-project-bootstrap";
 import { TCertificatePolicyDALFactory } from "../certificate-policy/certificate-policy-dal";
@@ -65,7 +64,7 @@ import {
 type TOrgServiceFactoryDep = {
   orgUserMembershipService: TOrgUserMembershipService;
   organizationsService: Pick<TOrganizationsService, "within">;
-  userAliasDAL: Pick<TUserAliasDALFactory, "delete">;
+  federatedAccountService: Pick<TFederatedAccountService, "within">;
   secretV2BridgeDAL: Pick<TSecretV2BridgeDALFactory, "invalidateSecretCacheByProjectId">;
   orgDAL: TOrgDALFactory;
   orgDeletionService: Pick<TOrgDeletionServiceFactory, "deleteOrganization">;
@@ -95,7 +94,7 @@ export type TOrgServiceFactory = ReturnType<typeof orgServiceFactory>;
 export const orgServiceFactory = ({
   orgUserMembershipService,
   organizationsService,
-  userAliasDAL,
+  federatedAccountService,
   orgDAL,
   orgDeletionService,
   secretV2BridgeDAL,
@@ -590,7 +589,7 @@ export const orgServiceFactory = ({
       orgId,
       orgDAL,
       orgUserMembershipService,
-      userAliasDAL,
+      federatedAccountService,
       usageMeteringService,
       userId: actor.principal.type === ActorType.USER ? actor.principal.id : undefined,
       projectAccessRevokeService,
@@ -611,7 +610,7 @@ export const orgServiceFactory = ({
       orgId,
       orgDAL,
       orgUserMembershipService,
-      userAliasDAL,
+      federatedAccountService,
       usageMeteringService,
       userId: actor.principal.type === ActorType.USER ? actor.principal.id : undefined,
       projectAccessRevokeService,

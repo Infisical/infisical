@@ -154,6 +154,8 @@ export type TUserStore = {
 export type TUserAliasStore = {
   // An alias ties the user to an identity provider's address, which stops being theirs when the email changes.
   deleteByUserId(userId: string): Promise<void>;
+  // Only the aliases these users hold in this org.
+  deleteInOrg(input: { userIds: string[]; orgId: string }): Promise<void>;
   // Without orgId, an alias of any org or none matches, as social sign-in has always looked it up.
   findByExternalId(
     input: { externalId: string; aliasType: string; orgId?: string },
