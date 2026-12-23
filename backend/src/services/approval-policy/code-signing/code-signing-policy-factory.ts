@@ -161,7 +161,7 @@ export const codeSigningApprovalResourceFactory = ({
     },
 
     applyInTransaction: optOut("The grant row is the access"),
-    afterRevoke: optOut("Signing checks the grant on every call")
+    revokeInTransaction: optOut("Signing checks the grant on every call")
   },
 
   requests: {

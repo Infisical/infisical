@@ -67,7 +67,8 @@ Completing a request of a `kind: "grant"` type issues its grant in three steps:
 Deleting a privilege revokes its grant in the same transaction (Access Control calls the handler `domains.ts`
 registers, which runs `approvalLifecycleService.within(tx).revokeGrantsOfDeletedPrivileges`). Both directions are
 the named exception in `domains/AGENTS.md` ("Approvals and Access Control share a transaction"); read it before
-adding a hook like these. `outcome.afterRevoke` runs after the revoking commit.
+adding a hook like these. `outcome.revokeInTransaction` ends what a grant opened (PAM's live sessions) in the
+transaction that revokes it, and returns the signals to send after the commit.
 
 An approval only prepares a grant when its pre-read predicts it completes the request. If another approval sneaks in
 between that read and the lock, `CompletedConcurrentlyError` makes `approveRequest` retry once. Keep the retry, or

@@ -68,7 +68,7 @@ describe("ApprovalGrantService.revokeGrant", () => {
     // Assert
     await expect(revoked).rejects.toThrow(new StateConflictError({ message: "Grant is not active" }));
     expect((await h.stores.approvalGrantStore.findById(grant.id))?.toJSON().revocationReason).toBe("First");
-    expect(type.hooks("afterRevoke")).toEqual([]);
+    expect(type.hooks("revokeInTransaction")).toEqual([]);
   });
 
   test("should refuse a grant that was already revoked", async () => {
@@ -85,32 +85,37 @@ describe("ApprovalGrantService.revokeGrant", () => {
     expect(type.revokedGrants()).toHaveLength(1);
   });
 
-  test("should run the revocation hook after the revocation commits, with the revoked grant", async () => {
+  test("should end the grant's access with the revocation, then send its signals", async () => {
     // Setup
-    const type = new FakeApprovalType();
-    const { h, grant, actor } = await setup(type);
-    const storedWhenHookRan: string[] = [];
-    type.grant.afterRevoke = async ({ grant: revoked, actorId }) => {
-      storedWhenHookRan.push((await h.stores.approvalGrantStore.findById(revoked.id))!.status);
-      type.calls.push({ hook: "afterRevoke", grant: revoked, actorId });
-    };
+    const { h, type, grant, actor } = await setup();
 
     // Action
     await h.grants.revokeGrant(grant.id, { revocationReason: "Done" }, actor, ApprovalPolicyType.PamAccess);
 
     // Assert
-    expect(storedWhenHookRan).toEqual([ApprovalRequestGrantStatus.Revoked]);
-    expect(
-      type
-        .revokedGrants()
-        .map((call) => [
-          call.actorId,
-          call.grant.id,
-          call.grant.status,
-          call.grant.revokedByUserId,
-          call.grant.revocationReason
-        ])
-    ).toEqual([[actor.id, grant.id, ApprovalRequestGrantStatus.Revoked, actor.id, "Done"]]);
+    expect(type.revokedGrants()).toMatchObject([
+      {
+        actorId: actor.id,
+        grant: { id: grant.id, status: ApprovalRequestGrantStatus.Revoked, revocationReason: "Done" }
+      }
+    ]);
+    expect(type.hooks("revokeSignals")).toEqual([{ hook: "revokeSignals", grantId: grant.id }]);
+  });
+
+  test("should keep the grant active and send nothing when its access can't be ended", async () => {
+    // Setup
+    const { h, type, grant, actor } = await setup();
+    type.grant.revokeInTransaction = async () => {
+      throw new Error("sessions not terminated");
+    };
+
+    // Action
+    const revoked = h.grants.revokeGrant(grant.id, {}, actor, ApprovalPolicyType.PamAccess);
+
+    // Assert
+    await expect(revoked).rejects.toThrow("sessions not terminated");
+    expect((await h.stores.approvalGrantStore.findById(grant.id))?.status).toBe(ApprovalRequestGrantStatus.Active);
+    expect(type.hooks("revokeSignals")).toEqual([]);
   });
 
   test("should refuse a grant of another type", async () => {

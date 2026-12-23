@@ -21,7 +21,7 @@ const TX = { executionPromise: Promise.resolve() } as never;
 
 const arrange = ({ getRequestById = vi.fn() } = {}) => {
   const reapScope = vi.fn(async () => undefined);
-  const followUp = vi.fn(async () => undefined);
+  const followUp = vi.fn();
   const reapSubject = vi.fn(async () => followUp);
   const within = vi.fn(() => ({ reapScope, reapSubject }));
   const approveRequest = vi.fn();
@@ -65,7 +65,7 @@ describe("pamAccessRequestService cleanup", () => {
       reason: "Account deleted"
     });
     expect(followUp).not.toHaveBeenCalled();
-    await sendGrantCancellations();
+    sendGrantCancellations();
     expect(followUp).toHaveBeenCalledTimes(1);
   });
 });

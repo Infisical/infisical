@@ -13,9 +13,17 @@ export const applyGrantWithin = async (
   await hookOf(type.outcome.applyInTransaction)?.(tx, args);
 };
 
-export const runAfterRevoke = async (
+// Call it in the transaction that revokes the grants, and the returned callback once that commits.
+export const endRevokedAccessWithin = async (
+  tx: TTransaction,
   type: Pick<TApprovalType, "outcome"> | undefined,
-  args: { grant: TApprovalGrantView; actorId: string }
-): Promise<void> => {
-  if (type?.outcome.kind === "grant") await hookOf(type.outcome.afterRevoke)?.(args);
+  { grants, actorId }: { grants: TApprovalGrantView[]; actorId: string }
+): Promise<() => void> => {
+  const revoke = type?.outcome.kind === "grant" ? hookOf(type.outcome.revokeInTransaction) : undefined;
+  const signals: (() => void)[] = [];
+  for (const grant of revoke ? grants : []) {
+    // eslint-disable-next-line no-await-in-loop
+    signals.push(await revoke!(tx, { grant, actorId }));
+  }
+  return () => signals.forEach((send) => send());
 };

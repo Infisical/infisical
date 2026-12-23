@@ -1,5 +1,6 @@
 import { ResourceType } from "@app/db/schemas";
 import { RESOURCE_SCOPE } from "@app/db/schemas/models";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { FakeMembershipService } from "@app/domains/platform/access-control/ce/testing/fake-membership-service";
 import {
   ApprovalAuditAction,
@@ -7,7 +8,8 @@ import {
   ApprovalPolicyType,
   ApproverType,
   TApprovalPolicyView,
-  TApprovalRequestView
+  TApprovalRequestView,
+  TGrantOutcome
 } from "@app/domains/platform/approvals/ce/module";
 import { grantOutcomeOf } from "@app/domains/platform/approvals/ce/testing/outcome-of";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -200,6 +202,48 @@ describe("pam access resource: autoApproval.allows", () => {
     );
 
     expect(allowed).toBe(false);
+  });
+});
+
+describe("pam access resource: outcome.revokeInTransaction", () => {
+  const TRX = { executionPromise: Promise.resolve() };
+  const grant = {
+    id: "grant",
+    granteeUserId: "user",
+    granteeMachineIdentityId: null,
+    attributes: { accountId: ACCOUNT_ID, accessType: "session" }
+  } as never;
+
+  const revoke = (update: () => Promise<unknown>) => {
+    const publish = vi.fn(async () => undefined);
+    const find = vi.fn(async () => [{ id: "session", gatewayId: null, accountType: "postgres" }]);
+    const { outcome } = pamAccessApprovalResourceFactory({
+      pamSessionDAL: { find, update },
+      userDAL: { findById: vi.fn(async () => ({ email: "admin@example.com" })) },
+      eventBusService: { publish }
+    } as never);
+    const hook = (outcome as TGrantOutcome).revokeInTransaction;
+    if (typeof hook !== "function") throw new Error("revokeInTransaction is not implemented");
+    return { publish, revoked: hook(sealKnexTransaction(TRX as never), { grant, actorId: "admin" }) };
+  };
+
+  test("terminates live sessions in the revocation's transaction and signals only when told to", async () => {
+    const update = vi.fn(async () => undefined);
+    const { publish, revoked } = revoke(update);
+    const sendSignals = await revoked;
+
+    expect(update).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ status: "terminated" }), TRX);
+    expect(publish).not.toHaveBeenCalled();
+    sendSignals();
+    expect(publish).toHaveBeenCalledTimes(1);
+  });
+
+  test("fails the revocation when the sessions can't be terminated", async () => {
+    const { revoked } = revoke(async () => {
+      throw new Error("update failed");
+    });
+
+    await expect(revoked).rejects.toThrow("update failed");
   });
 });
 

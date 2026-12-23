@@ -283,21 +283,22 @@ describe("ApprovalLifecycleService.within(tx).reapSubject", () => {
     ]);
   });
 
-  test("should leave the revocation hook to the follow-up it returns", async () => {
+  test("should end the grants' access in the transaction and leave the signals to the caller", async () => {
     // Setup
     const type = new FakeApprovalType();
     const h = buildApprovals({ types: [type] });
     const policy = await h.seed.policy();
     const grant = await h.seed.grant(await h.seed.request(policy, { payload: { resourceId: "db-1" } }));
     await h.seed.grant(await h.seed.request(policy, { payload: { resourceId: "db-2" } }));
-    const followUp = await reap(h, policy.projectId, "db-1");
-    const hooksBeforeFollowUp = type.hooks("afterRevoke").length;
+    const sendSignals = await reap(h, policy.projectId, "db-1");
+    const signalsBeforeCommit = type.hooks("revokeSignals").length;
 
     // Action
-    await followUp();
+    sendSignals();
 
     // Assert
-    expect(hooksBeforeFollowUp).toBe(0);
+    expect(signalsBeforeCommit).toBe(0);
+    expect(type.hooks("revokeSignals")).toEqual([{ hook: "revokeSignals", grantId: grant.id }]);
     expect(type.revokedGrants().map((call) => [call.actorId, call.grant.id, call.grant.status])).toEqual([
       ["actor-1", grant.id, ApprovalRequestGrantStatus.Revoked]
     ]);

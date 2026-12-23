@@ -487,8 +487,11 @@ export type TGrantOutcome = {
   applyInTransaction: RequiredHook<
     (tx: TTransaction, args: { request: TApprovalRequestView; grant: TApprovalGrantView }) => Promise<void>
   >;
-  // Must not throw: the revocation already committed.
-  afterRevoke: RequiredHook<(args: { grant: TApprovalGrantView; actorId: string }) => Promise<void>>;
+  // Ends what the grant opened, in the revocation's transaction: a throw keeps the grant active. DB writes only. The
+  // returned callback runs after the commit, for signals that can't be undone, and must not throw.
+  revokeInTransaction: RequiredHook<
+    (tx: TTransaction, args: { grant: TApprovalGrantView; actorId: string }) => Promise<() => void>
+  >;
   // Replaces the project and scope checks.
   assertCanRevoke?(args: {
     grant: TApprovalGrantView;

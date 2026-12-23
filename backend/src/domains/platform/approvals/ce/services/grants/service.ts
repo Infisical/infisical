@@ -21,7 +21,7 @@ import {
 } from "../../models/enums";
 import { TApprovalActor, TApprovalGrantView, TApprovalsStores, TRequesterFilter } from "../dependencies";
 import { ApprovalContext, PRIMARY, TApprovalsPoolStores, TResolvedScope } from "../helpers/approval-context";
-import { runAfterRevoke } from "../helpers/grant-outcome";
+import { endRevokedAccessWithin } from "../helpers/grant-outcome";
 
 export type TApprovalGrantService = {
   listGrants(
@@ -162,18 +162,21 @@ export class ApprovalGrantService implements TApprovalGrantService {
       throw new RuleViolationError({ message: "Grant is not active" });
     }
 
-    const revoked = await this.transactionRunner.run(async ({ stores }) => {
+    const { revoked, sendSignals } = await this.transactionRunner.run(async ({ stores, tx }) => {
       const locked = await stores.approvalGrantStore.findByIdForUpdate(grantId);
       if (locked?.status !== ApprovalRequestGrantStatus.Active) {
         throw new StateConflictError({ message: "Grant is not active" });
       }
       locked.revoke(actor.id, revocationReason, this.context.now());
-      return stores.approvalGrantStore.save(locked);
+      const saved = (await stores.approvalGrantStore.save(locked)).toJSON();
+      return {
+        revoked: saved,
+        sendSignals: await endRevokedAccessWithin(tx, type, { grants: [saved], actorId: actor.id })
+      };
     });
+    sendSignals();
 
-    await runAfterRevoke(type, { grant: revoked.toJSON(), actorId: actor.id });
-
-    return { grant: revoked.toJSON(), request: request?.toJSON() ?? null };
+    return { grant: revoked, request: request?.toJSON() ?? null };
   }
 
   async withdrawRequest(
@@ -186,7 +189,7 @@ export class ApprovalGrantService implements TApprovalGrantService {
   ) {
     const type = this.context.type(policyType);
     const now = this.context.now();
-    const { request, revoked } = await this.transactionRunner.run(async ({ stores, tx }) => {
+    const { request, sendSignals } = await this.transactionRunner.run(async ({ stores, tx }) => {
       const locked = await stores.approvalRequestStore.findByIdForUpdate(requestId);
       if (!locked || !locked.isOfType(policyType)) throw new EntityNotFoundError({ message: "Request not found" });
 
@@ -213,13 +216,16 @@ export class ApprovalGrantService implements TApprovalGrantService {
       locked.withdraw();
       const saved = await stores.approvalRequestStore.save(locked);
       if (wasPending) await this.context.emitWithin(tx, ApprovalRequestClosure.Cancelled, [saved]);
-      return { request: saved, revoked: revokedGrants };
+      return {
+        request: saved,
+        sendSignals: await endRevokedAccessWithin(tx, type, {
+          grants: revokedGrants.map((grant) => grant.toJSON()),
+          actorId
+        })
+      };
     });
+    sendSignals();
 
-    for (const grant of revoked) {
-      // eslint-disable-next-line no-await-in-loop
-      await runAfterRevoke(type, { grant: grant.toJSON(), actorId });
-    }
     return { request: request.toJSON() };
   }
 

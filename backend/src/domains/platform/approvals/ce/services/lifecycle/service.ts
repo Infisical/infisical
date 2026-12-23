@@ -20,7 +20,7 @@ import {
   TUserApproversInScopes
 } from "../dependencies";
 import { ApprovalContext, TApprovalsPoolStores } from "../helpers/approval-context";
-import { runAfterRevoke } from "../helpers/grant-outcome";
+import { endRevokedAccessWithin } from "../helpers/grant-outcome";
 
 const EXPIRE_BATCH_SIZE = 500;
 const EXPIRE_MAX_BATCHES = 20;
@@ -42,8 +42,8 @@ export type TApprovalLifecycleTransaction = {
   removeBypasser(subject: TApproverSubjectFilter): Promise<void>;
   removeUserApprovers(input: TUserApproversInScopes & { projectIds: string[] }): Promise<void>;
   removeUsersFromPoliciesInOrgs(input: TUserApproversInScopes & { orgIds: string[] }): Promise<void>;
-  // Returns grant revocation follow-ups for the caller to run after its own commit.
-  reapSubject(policyType: ApprovalPolicyType, input: TReapSubjectInput): Promise<() => Promise<void>>;
+  // Returns the revocations' signals for the caller to send after its own commit.
+  reapSubject(policyType: ApprovalPolicyType, input: TReapSubjectInput): Promise<() => void>;
   // Returns the revoked grants so the product can undo their access in the same transaction.
   deletePolicy(policyId: string, input: { revokedByUserId: string | null }): Promise<TApprovalGrantView[]>;
   // Lock this before any other row for the request.
@@ -299,12 +299,7 @@ export class ApprovalLifecycleService implements TApprovalLifecycleService {
         reason
       );
 
-      return async () => {
-        for (const grant of revoked) {
-          // eslint-disable-next-line no-await-in-loop
-          await runAfterRevoke(type, { grant: grant.toJSON(), actorId });
-        }
-      };
+      return endRevokedAccessWithin(tx, type, { grants: revoked.map((grant) => grant.toJSON()), actorId });
     });
   }
 }

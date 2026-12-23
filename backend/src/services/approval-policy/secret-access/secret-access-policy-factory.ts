@@ -159,7 +159,9 @@ export const secretAccessApprovalGlobalResourceFactory = ({
         );
       },
 
-      afterRevoke: optOut("The access request service revokes these grants and deletes their privilege with them")
+      revokeInTransaction: optOut(
+        "The access request service revokes these grants and deletes their privilege with them"
+      )
     },
 
     requests: {

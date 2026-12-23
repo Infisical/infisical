@@ -1,4 +1,7 @@
 import { ResourceType } from "@app/db/schemas";
+// PAM's tables aren't in a domain yet, so there is no data-access/ store to join the Approvals transaction for it.
+// eslint-disable-next-line no-restricted-imports
+import { TTransaction, unsealTransaction } from "@app/domains/lib/transactions";
 import {
   PamResourcePermissionActions,
   PamResourcePermissionSub,
@@ -45,7 +48,6 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { escapeMarkdown } from "@app/lib/fn";
-import { logger } from "@app/lib/logger";
 import { formatDuration, formatDurationSeconds, ms, toExactDurationString } from "@app/lib/ms";
 import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
 import {
@@ -678,37 +680,42 @@ export const pamAccessApprovalResourceFactory = ({
   };
 
   // Terminates the grantee's live sessions on the granted account
-  const afterRevoke = async ({ grant, actorId }: { grant: TApprovalGrantView; actorId: string }) => {
+  const revokeInTransaction = async (
+    tx: TTransaction,
+    { grant, actorId }: { grant: TApprovalGrantView; actorId: string }
+  ): Promise<() => void> => {
+    const noSignals = () => {};
+
     let granteeFilter: { userId: string } | { identityId: string } | null = null;
     if (grant.granteeMachineIdentityId) granteeFilter = { identityId: grant.granteeMachineIdentityId };
     else if (grant.granteeUserId) granteeFilter = { userId: grant.granteeUserId };
 
     const attrs = grant.attributes as { accountId?: string; accessType?: PamAccessType } | null;
-    if (!attrs?.accountId || !granteeFilter) return;
+    if (!attrs?.accountId || !granteeFilter) return noSignals;
 
-    if ((attrs.accessType ?? PamAccessType.Session) === PamAccessType.Credential) return;
+    if ((attrs.accessType ?? PamAccessType.Session) === PamAccessType.Credential) return noSignals;
 
-    try {
-      const liveSessions = await pamSessionDAL.find({
+    const trx = unsealTransaction(tx);
+    const liveSessions = await pamSessionDAL.find(
+      {
         accountId: attrs.accountId,
         ...granteeFilter,
         $in: { status: [PamSessionStatus.Active, PamSessionStatus.Starting] }
-      });
-      if (liveSessions.length === 0) return;
+      },
+      { tx: trx }
+    );
+    if (liveSessions.length === 0) return noSignals;
 
-      const actor = await userDAL.findById(actorId);
-      const sendCancellationSignals = await terminatePamSessions({
-        sessions: liveSessions,
-        actorId,
-        actorEmail: actor?.email ?? "",
-        pamSessionDAL,
-        gatewayConnectionService,
-        eventBusService
-      });
-      sendCancellationSignals();
-    } catch (error) {
-      logger.error(error, `Failed to terminate PAM sessions [grantId=${grant.id}] [accountId=${attrs.accountId}]`);
-    }
+    const actor = await userDAL.findById(actorId, trx);
+    return terminatePamSessions({
+      sessions: liveSessions,
+      actorId,
+      actorEmail: actor?.email ?? "",
+      pamSessionDAL,
+      gatewayConnectionService,
+      eventBusService,
+      tx: trx
+    });
   };
 
   const $chatDeliveries = async (event: PamNotificationEvent, folderId: string, orgId: string) => {
@@ -1174,7 +1181,7 @@ export const pamAccessApprovalResourceFactory = ({
       prepare,
       matches,
       applyInTransaction: optOut("Every launch and credential read checks the grant row"),
-      afterRevoke,
+      revokeInTransaction,
       assertCanRevoke
     },
     requests: { assertCanCreate, assertCanStayPending },

@@ -21,7 +21,8 @@ export type TApprovalTypeHookCall =
   | { hook: "applyInTransaction"; requestId: string; grantId: string }
   | { hook: "runAfterCommit"; requestId: string; actorId?: string }
   | { hook: "onRejected"; requestId: string; status: string }
-  | { hook: "afterRevoke"; grant: TApprovalGrantView; actorId: string };
+  | { hook: "revokeInTransaction"; grant: TApprovalGrantView; actorId: string }
+  | { hook: "revokeSignals"; grantId: string };
 
 // Open to anyone, on any folder of the given project.
 export const fakeApprovalScope = (
@@ -84,8 +85,11 @@ export class FakeApprovalType implements TApprovalType {
     applyInTransaction: async (_tx, { request, grant }) => {
       this.calls.push({ hook: "applyInTransaction", requestId: request.id, grantId: grant.id });
     },
-    afterRevoke: async ({ grant, actorId }) => {
-      this.calls.push({ hook: "afterRevoke", grant, actorId });
+    revokeInTransaction: async (_tx, { grant, actorId }) => {
+      this.calls.push({ hook: "revokeInTransaction", grant, actorId });
+      return () => {
+        this.calls.push({ hook: "revokeSignals", grantId: grant.id });
+      };
     },
     assertCanRevoke: async () => {}
   };
@@ -114,7 +118,7 @@ export class FakeApprovalType implements TApprovalType {
 
   revokedGrants(): { actorId: string; grant: TApprovalGrantView }[] {
     return this.calls.flatMap((call) =>
-      call.hook === "afterRevoke" ? [{ actorId: call.actorId, grant: call.grant }] : []
+      call.hook === "revokeInTransaction" ? [{ actorId: call.actorId, grant: call.grant }] : []
     );
   }
 }

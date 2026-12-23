@@ -1276,7 +1276,7 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
         }
 
         sendSessionCancellations = async () => {
-          await sendGrantCancellations();
+          sendGrantCancellations();
           sendSweepCancellations?.();
         };
 
