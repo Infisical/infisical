@@ -20,7 +20,7 @@ export type SecretUpdate = (
   patch: SecretPatch,
   feedback: FlowFeedback,
   onFieldError?: (message: string) => void,
-  options?: { immediate?: boolean }
+  options?: { immediate?: boolean; keepDraft?: boolean; onStaged?: () => void }
 ) => Promise<boolean>;
 
 export type TargetUpdate = {
