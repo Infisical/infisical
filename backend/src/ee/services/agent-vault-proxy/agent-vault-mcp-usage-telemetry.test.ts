@@ -61,31 +61,39 @@ describe("an app's session in use through an MCP gateway", () => {
 });
 
 describe("a proxy's usage report", () => {
+  const report = { orgId: ORG_ID, reportId: "44444444-4444-4444-8444-444444444444" };
+  const dedup = {
+    key: "telemetry-agent-vault-proxy-usage-report:44444444-4444-4444-8444-444444444444",
+    ttlSeconds: 600
+  };
+
   test("from an MCP gateway is its tool calls, tied to the gateway", () => {
     expect(
-      proxyUsageEvent({ proxyId: "gw-1", proxyType: AgentVaultProxyType.McpGateway, orgId: ORG_ID, brokered: 12 })
+      proxyUsageEvent({ ...report, proxyId: "gw-1", proxyType: AgentVaultProxyType.McpGateway, brokered: 12 })
     ).toEqual({
       event: PostHogEventTypes.AgentVaultMcpToolCalled,
       distinctId: "agent-vault-proxy-gw-1",
       organizationId: ORG_ID,
+      dedup,
       properties: { orgId: ORG_ID, hosting: "self-hosted", clientKey: "unknown", calls: 12 }
     });
   });
 
   test("from an HTTP proxy is its requests", () => {
     expect(
-      proxyUsageEvent({ proxyId: "px-1", proxyType: AgentVaultProxyType.Proxy, orgId: ORG_ID, brokered: 340 })
+      proxyUsageEvent({ ...report, proxyId: "px-1", proxyType: AgentVaultProxyType.Proxy, brokered: 340 })
     ).toEqual({
       event: PostHogEventTypes.AgentVaultProxyRequestsBrokered,
       distinctId: "agent-vault-proxy-px-1",
       organizationId: ORG_ID,
+      dedup,
       properties: { orgId: ORG_ID, requests: 340 }
     });
   });
 
   test("that counted nothing sends nothing", () => {
     expect(
-      proxyUsageEvent({ proxyId: "px-1", proxyType: AgentVaultProxyType.Proxy, orgId: ORG_ID, brokered: 0 })
+      proxyUsageEvent({ ...report, proxyId: "px-1", proxyType: AgentVaultProxyType.Proxy, brokered: 0 })
     ).toBeNull();
   });
 });

@@ -210,6 +210,7 @@ export const registerAgentVaultProxyAgentRouter = async (server: FastifyZodProvi
               proxyId: req.actor.id,
               proxyType: proxy.type,
               orgId: req.actor.orgId,
+              reportId: req.body.reportId,
               brokered: req.body.brokered
             });
           if (event) await server.services.telemetry.sendPostHogEvents(event);

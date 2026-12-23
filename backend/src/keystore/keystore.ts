@@ -211,6 +211,8 @@ export const KeyStorePrefixes = {
   TelemetryIdentify: (distinctId: string) => `telemetry-identify:${distinctId}` as const,
   TelemetryAgentVaultMcpSessionActive: (sessionId: string, day: string) =>
     `telemetry-agent-vault-mcp-session-active:${sessionId}:${day}` as const,
+  TelemetryAgentVaultProxyUsageReport: (reportId: string) =>
+    `telemetry-agent-vault-proxy-usage-report:${reportId}` as const,
   TelemetryPamOrgUsageReportedOrgs: "telemetry-pam-org-usage-reported-orgs",
   TelemetryGatewayOrgUsageReportedOrgs: "telemetry-gateway-org-usage-reported-orgs",
   SecretDalVersion: (projectId: string) =>
@@ -406,6 +408,8 @@ export const KeyStoreTtls = {
   TelemetryAuditLogsViewedInSeconds: 3600, // 1 hour
   // Longer than the UTC day the key names, so it outlives every check that day.
   TelemetryAgentVaultMcpSessionActiveInSeconds: 25 * 60 * 60,
+  // The window billing skips a resent usage report in: a proxy resends one within minutes.
+  TelemetryAgentVaultProxyUsageReportInSeconds: 600,
   SecretEtagInSeconds: 900, // 15 minutes
   PkiAcmeNonceInSeconds: 300, // 5 minutes
   MicrosoftAutoenrollmentReplayInSeconds: 600, // 10 minutes

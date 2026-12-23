@@ -69,15 +69,26 @@ export const proxyUsageEvent = ({
   proxyId,
   proxyType,
   orgId,
+  reportId,
   brokered
 }: {
   proxyId: string;
   proxyType: string;
   orgId: string;
+  reportId: string;
   brokered: number;
 }): TPostHogEvent | null => {
   if (brokered <= 0) return null;
-  const reporter = { distinctId: `agent-vault-proxy-${proxyId}`, organizationId: orgId };
+  // A proxy that missed the answer resends the report under the same reportId, which billing counts once
+  // (claimReport); so does this, for the same window, also where billing is off.
+  const reporter = {
+    distinctId: `agent-vault-proxy-${proxyId}`,
+    organizationId: orgId,
+    dedup: {
+      key: KeyStorePrefixes.TelemetryAgentVaultProxyUsageReport(reportId),
+      ttlSeconds: KeyStoreTtls.TelemetryAgentVaultProxyUsageReportInSeconds
+    }
+  };
   return proxyType === AgentVaultProxyType.McpGateway
     ? {
         ...reporter,
