@@ -186,7 +186,12 @@ const stringField = (log: AuditLog, keys: string[]) => {
   const found = keys.map((key) => metadata[key]).find((value) => typeof value === "string");
   return typeof found === "string" && found ? found : undefined;
 };
-const environmentOf = (log: AuditLog) => stringField(log, ["environment"]);
+const environmentOf = (log: AuditLog) =>
+  stringField(log, ["environment"])
+    ?.split(",")
+    .map((environment) => environment.trim())
+    .filter(Boolean)
+    .join(", ") || undefined;
 const targetOf = (log: AuditLog) =>
   stringField(log, ["secretKey", "dn", "keyName", "email", "name"]);
 const sourceOf = (log: AuditLog) =>
@@ -201,14 +206,14 @@ const truncate = {
 
 const makeColumns = (
   onOpen: (log: AuditLog) => void,
-  showProject: boolean,
   showActor: boolean,
+  showEnvironment: boolean,
   timezone: Timezone
 ): DataTableColumn<AuditLog>[] => [
   {
     id: "time",
     header: `Time (${timezone === Timezone.UTC ? "UTC" : "Local"})`,
-    width: 184,
+    width: 160,
     mono: true,
     render: (row) => formatTime(row.createdAt, timezone)
   },
@@ -217,8 +222,7 @@ const makeColumns = (
         {
           id: "actor",
           header: "Actor",
-          width: 264,
-          maxWidth: 264,
+          width: 200,
           text: (row: AuditLog) => actorName(row.actor),
           render: (row: AuditLog) => <MiddleTruncate text={actorName(row.actor)} />
         }
@@ -228,45 +232,28 @@ const makeColumns = (
     id: "event",
     header: "Event",
     grow: true,
-    minWidth: showActor ? undefined : 240,
-    maxWidth: 380,
+    minWidth: 252,
     primary: true,
     mono: true,
     text: (row) => row.event.type,
-    render: (row) => {
-      const detail = [showProject && row.projectName, environmentOf(row), targetOf(row)]
-        .filter(Boolean)
-        .join(", ");
-      return (
-        <Inline
-          gap={12}
-          align="baseline"
-          wrap={false}
-          style={{ minWidth: 0, overflow: "hidden" }}
-          title={[row.event.type, detail].filter(Boolean).join(", ")}
-        >
-          <RowButton
-            onClick={() => onOpen(row)}
-            style={{ minWidth: 0, flexShrink: 1, font: "inherit" }}
-          >
-            <code style={truncate}>{row.event.type}</code>
-          </RowButton>
-          {detail && (
-            <Meta
-              mono={false}
-              style={{ ...truncate, flex: "1 1 0", minWidth: "var(--cipher-space-48)" }}
-            >
-              {detail}
-            </Meta>
-          )}
-        </Inline>
-      );
-    }
+    render: (row) => <RowButton onClick={() => onOpen(row)}>{row.event.type}</RowButton>
   },
+  ...(showEnvironment
+    ? [
+        {
+          id: "environment",
+          header: "Environment",
+          width: 136,
+          dropFirst: true,
+          stack: "hidden" as const,
+          text: (row: AuditLog) => environmentOf(row) ?? ""
+        }
+      ]
+    : []),
   {
     id: "source",
     header: "Source",
-    width: showActor ? 280 : 200,
+    width: showActor ? 256 : 196,
     render: (row) => (
       <Inline gap={8} align="baseline" wrap={false} style={{ minWidth: 0, overflow: "hidden" }}>
         {sourceOf(row)}
@@ -488,10 +475,6 @@ const LogsTable = ({
   const [aiActor, setAiActor] = useState<FilterBarOption>();
   const canAskAi = !actorId && (!project || project.type === ProjectType.SecretManager);
   const utc = timezone === Timezone.UTC;
-  const columns = useMemo(
-    () => makeColumns(setOpened, !project, !actorId, timezone),
-    [project, actorId, timezone]
-  );
   const pageSize = actorId ? EMBEDDED_PAGE_SIZE : PAGE_SIZE;
   const preset = AUDIT_LOG_RANGE_PRESETS.find((item) => item.value === range);
   const active =
@@ -511,6 +494,10 @@ const LogsTable = ({
   const projectId = project?.id ?? value("project")[0] ?? null;
   const projectType = project?.type ?? projects.find((entry) => entry.id === projectId)?.type;
   const hasSecrets = !projectType || !productsWithoutSecrets.has(projectType);
+  const columns = useMemo(
+    () => makeColumns(setOpened, !actorId, hasSecrets, timezone),
+    [actorId, hasSecrets, timezone]
+  );
   const hasCertificates = !projectType || projectType === ProjectType.CertificateManager;
   // The AI answers inside a project only for Secrets Management, and at the organization level otherwise
   const aiProjectId = (projectType === ProjectType.SecretManager && projectId) || undefined;
@@ -945,6 +932,7 @@ const LogsTable = ({
       getRowId={(row) => row.id}
       rowLabel={(row) => `${row.event.type} by ${actorName(row.actor)}`}
       virtual={!actorId}
+      stackBelow={actorId ? 608 : 868}
       persistentStatus={
         rows.length > 0
           ? `Showing ${rows.length.toLocaleString("en-US")}${canLoadMore ? "+" : ""} events`
