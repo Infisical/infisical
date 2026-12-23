@@ -984,28 +984,29 @@ function SecretActionsRow({
     if (type === "reminder") return !from.reminder;
     return !from[type]?.length;
   };
-  const closeAnnotation = (saved?: Partial<Pick<Secret, AnnotationKind>>) => {
-    const session = annotationSession.current;
-    if (!session) return;
-    annotationSession.current = undefined;
+  const reportAnnotation = (
+    session: NonNullable<typeof annotationSession.current>,
+    saved?: Partial<Pick<Secret, AnnotationKind>>,
+    savedPhase: "submitted" | "staged" = "submitted"
+  ) => {
     const change =
       saved &&
       session.type in saved &&
       annotationValue(session.type, saved) !== annotationValue(session.type)
         ? annotationChange(isEmptyAnnotation(session.type), isEmptyAnnotation(session.type, saved))
         : undefined;
-    let phase: "submitted" | "staged" | "canceled" = "canceled";
-    if (change)
-      phase =
-        ctx.pending?.[secret.id] === "create" && session.type !== "reminder"
-          ? "staged"
-          : "submitted";
     overviewAnalytics.annotation({
       annotationType: session.type,
       entryPoint: session.entryPoint,
-      phase,
+      phase: change ? savedPhase : "canceled",
       change
     });
+  };
+  const closeAnnotation = (saved?: Partial<Pick<Secret, AnnotationKind>>) => {
+    const session = annotationSession.current;
+    if (!session) return;
+    annotationSession.current = undefined;
+    reportAnnotation(session, saved);
   };
   const annotationOpen =
     open === "comment" || open === "tags" || open === "metadata" || open === "reminder"
@@ -1097,10 +1098,18 @@ function SecretActionsRow({
   }, [open]);
   const update: SecretUpdate = (target, patch, feedback) => {
     const session = annotationSession.current;
-    closeAnnotation(patch);
+    annotationSession.current = undefined;
+    let phase: "submitted" | "staged" = "submitted";
     return handlers
-      .onUpdate(target, patch, feedback, undefined, { immediate: true, keepDraft: true })
+      .onUpdate(target, patch, feedback, undefined, {
+        immediate: true,
+        keepDraft: true,
+        onStaged: () => {
+          phase = "staged";
+        }
+      })
       .then((ok) => {
+        if (session) reportAnnotation(session, patch, phase);
         if (openRef.current !== open) return ok;
         if (ok) setOpen(undefined);
         else annotationSession.current = session;

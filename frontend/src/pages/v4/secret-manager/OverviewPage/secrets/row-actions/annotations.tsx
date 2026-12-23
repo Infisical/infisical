@@ -15,6 +15,7 @@ import { Switch } from "@infisical/cipher/ui/switch";
 import { SmallText } from "@infisical/cipher/ui/text";
 import { Textarea } from "@infisical/cipher/ui/textarea";
 import { format } from "date-fns";
+import { SaveIcon } from "lucide-react";
 
 import {
   AlertChannelType,
@@ -105,6 +106,7 @@ export function CommentForm({
         <Button
           type="submit"
           size="xs"
+          icon={SaveIcon}
           loading={saving}
           disabledReason={draft === comment ? "No changes to save" : undefined}
         >
@@ -173,6 +175,7 @@ export function TagForm({
           <Button
             type="submit"
             size="xs"
+            icon={SaveIcon}
             loading={saving}
             disabledReason={
               JSON.stringify(draft) === JSON.stringify(tags) ? "No changes to save" : undefined
@@ -344,6 +347,7 @@ export function MetadataForm({
           <Button
             type="submit"
             size="xs"
+            icon={SaveIcon}
             loading={saving}
             disabledReason={dirty ? undefined : "No changes to save"}
           >

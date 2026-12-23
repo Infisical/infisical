@@ -57,6 +57,11 @@ export type ApprovalPoliciesAdapter = {
   useCreateChangePolicy: V4Mutation<TCreateSecretPolicyDTO, { approval: TSecretApprovalPolicy }>;
   useUpdateChangePolicy: V4Mutation<TUpdateSecretPolicyDTO, { approval: TSecretApprovalPolicy }>;
   useDirectImports: () => (policyId: string) => Promise<TSecretApprovalPolicyImport[]>;
+  useFetchFolderHasChangePolicy: () => (dto: {
+    projectId: string;
+    environment: string;
+    secretPath: string;
+  }) => Promise<boolean>;
   useFetchFolderHasAutoApproval: () => (dto: {
     projectId: string;
     environment: string;

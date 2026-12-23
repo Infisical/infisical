@@ -211,7 +211,7 @@ import { ProxiedServiceActions } from "./secrets/row-actions/proxied-service-act
 import type { Dependent } from "./secrets/row-actions/references-dialog";
 import { RotationActions } from "./secrets/row-actions/rotation-actions";
 import { ShareSecretSheet } from "./secrets/row-actions/share-secret-sheet";
-import type { RowAction } from "./secrets/row-actions/types";
+import type { RowAction, SecretUpdate } from "./secrets/row-actions/types";
 import { ResourceSearchInput, SearchAllFoldersSheet } from "./secrets/search/search-all-folders";
 import { type ReferenceSource, ReferenceSourceProvider } from "./secrets/secret-references";
 import { SecretRow, type SecretRowHandlers } from "./secrets/secret-row";
@@ -466,6 +466,7 @@ const OverviewPageContent = () => {
   const planGates = usePlanGateHost(projectId, projectEnvironments.length);
   const activationNudge = useSecretsActivationNudge();
   const notifyChangeRequest = useChangeRequestToast(orgId, projectId);
+  const hasChangePolicy = useV4Adapter("approvalPolicies").useFetchFolderHasChangePolicy();
   const startRowAction = (next: RowAction) =>
     next.kind === "folder" && next.action === "access"
       ? planGates.guard("folderAccess", () => setRowAction(next))
@@ -2346,6 +2347,71 @@ const OverviewPageContent = () => {
     ) : (
       node
     );
+  const updateSecret: SecretUpdate = (
+    secret,
+    { value, ...patch },
+    feedback,
+    onFieldError,
+    options
+  ) => {
+    const pendingChange = pendingRef.current.find(
+      (change) => pendingTarget(change).id === secret.id
+    );
+    const staged = options?.immediate && !options.keepDraft ? pendingChange : undefined;
+    if (
+      single &&
+      (!options?.immediate || pendingChange?.type === "create") &&
+      !("reminder" in patch || "override" in patch || "versions" in patch)
+    ) {
+      const shownSecret = pendingChange?.next?.kind === "secret" ? pendingChange.next : secret;
+      stage(secret, {
+        ...shownSecret,
+        ...patch,
+        ...(value === undefined ? {} : { value: { status: "present", value } })
+      });
+      if (patch.name)
+        setQuickAddedState((current) => ({
+          ...current,
+          keys: current.keys.map((key) =>
+            key === resourceKey(secret) ? `secret:${patch.name}` : key
+          )
+        }));
+      overviewAnalytics.flow(
+        { action: "update", resourceType: "secret", source: "row" },
+        "staged",
+        { countBucket: "1" }
+      );
+      options?.onStaged?.();
+      return Promise.resolve(true);
+    }
+    const base = staged?.type === "update" ? staged.next : undefined;
+    let held = false;
+    return trackedUpdate("secret", "row", 1, (applyOptions) =>
+      setResources(
+        (current) =>
+          current.map((resource): Resource => {
+            if (resource.id !== secret.id || resource.kind !== "secret") return resource;
+            const merged = { ...resource, ...(base?.kind === "secret" ? base : {}), ...patch };
+            if (value === undefined) return merged;
+            return { ...merged, value: { status: "present", value } };
+          }),
+        feedback,
+        {
+          ...applyOptions,
+          onApplied: (outcome) => {
+            held = outcome.approvalOnly;
+            applyOptions.onApplied?.(outcome);
+          }
+        },
+        onFieldError
+      )
+    ).then((saved) => {
+      if (saved && staged) setPending((current) => current.filter((change) => change !== staged));
+      if (saved && options?.keepDraft && !held)
+        setPending((current) => rebasePending(current, secret.id, patch));
+      return saved;
+    });
+  };
   const secretEvents = useStableHandlers<
     Omit<
       SecretRowHandlers,
@@ -2408,63 +2474,36 @@ const OverviewPageContent = () => {
         sourcePath: secret.path,
         secrets: [{ id: secret.id, name: secret.name, path: secret.path }]
       }),
-    onUpdate: (secret, { value, ...patch }, feedback, onFieldError, options) => {
-      const pendingChange = pendingRef.current.find(
-        (change) => pendingTarget(change).id === secret.id
+    onUpdate: async (secret, patch, feedback, onFieldError, options) => {
+      const isDraft = pendingRef.current.some(
+        (change) => change.type === "create" && pendingTarget(change).id === secret.id
       );
-      const staged = options?.immediate && !options.keepDraft ? pendingChange : undefined;
-      if (
-        single &&
-        (!options?.immediate || pendingChange?.type === "create") &&
-        !("reminder" in patch || "override" in patch || "versions" in patch)
-      ) {
-        const shownSecret = pendingChange?.next?.kind === "secret" ? pendingChange.next : secret;
-        stage(secret, {
-          ...shownSecret,
-          ...patch,
-          ...(value === undefined ? {} : { value: { status: "present", value } })
+      if (!single || !options?.keepDraft || isDraft)
+        return updateSecret(secret, patch, feedback, onFieldError, options);
+      try {
+        // Merging a change request writes back every annotation it was opened with, so a separate
+        // request per field would undo the others. Folders with a change policy keep one draft.
+        const governed = await hasChangePolicy({
+          projectId,
+          environment: secret.environment,
+          secretPath: secret.path
         });
-        if (patch.name)
-          setQuickAddedState((current) => ({
-            ...current,
-            keys: current.keys.map((key) =>
-              key === resourceKey(secret) ? `secret:${patch.name}` : key
-            )
-          }));
-        overviewAnalytics.flow(
-          { action: "update", resourceType: "secret", source: "row" },
-          "staged",
-          { countBucket: "1" }
-        );
-        return Promise.resolve(true);
-      }
-      const base = staged?.type === "update" ? staged.next : undefined;
-      let held = false;
-      return trackedUpdate("secret", "row", 1, (applyOptions) =>
-        setResources(
-          (current) =>
-            current.map((resource): Resource => {
-              if (resource.id !== secret.id || resource.kind !== "secret") return resource;
-              const merged = { ...resource, ...(base?.kind === "secret" ? base : {}), ...patch };
-              if (value === undefined) return merged;
-              return { ...merged, value: { status: "present", value } };
-            }),
+        return await updateSecret(
+          secret,
+          patch,
           feedback,
-          {
-            ...applyOptions,
-            onApplied: (outcome) => {
-              held = outcome.approvalOnly;
-              applyOptions.onApplied?.(outcome);
-            }
-          },
-          onFieldError
-        )
-      ).then((saved) => {
-        if (saved && staged) setPending((current) => current.filter((change) => change !== staged));
-        if (saved && options?.keepDraft && !held)
-          setPending((current) => rebasePending(current, secret.id, patch));
-        return saved;
-      });
+          onFieldError,
+          governed ? { onStaged: options.onStaged } : options
+        );
+      } catch (error) {
+        if (!wasErrorReported(error))
+          toast({
+            tone: "bad",
+            title: `Could not finish: ${feedback.title}`,
+            description: errorText(error)
+          });
+        return false;
+      }
     },
     onUpdateTargets: async (updates) => {
       const loaded = new Set(resourcesRef.current.map((resource) => resource.id));
