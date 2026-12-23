@@ -21,7 +21,8 @@
     "react:doctor:trace": "react-doctor scan",
     "v4:boot": "node --import tsx scripts/v4-boot.ts",
     "v4:lint": "node --import tsx scripts/check-v4.ts",
-    "v4:design-lint": "node --import tsx scripts/check-v4-design.ts"
+    "v4:design-lint": "node --import tsx scripts/check-v4-design.ts",
+    "lint:audited-polling": "node --import tsx scripts/check-audited-polling.ts"
   },
   "overrides": {
     "sha.js": "2.4.12",
