@@ -204,8 +204,8 @@ secret change.
   commits. Secret change policies only exist on V3 projects.
 - Close requests only through the domain (`cancelRequest`, `reapScope`, `reapSubject`, `expireOverdueRequests`),
   never by updating `approval_requests`, or the request's Slack DM keeps showing it as pending.
-- `postApprovalRoutine` must never throw: it runs after the approval committed, so a throw undoes nothing and just
-  fails the caller. When the approved action fails, audit it and call the hook's `reportFailure` (outside a hook,
+- An action type's `outcome.runAfterCommit` must never throw: it runs after the approval committed, so a throw
+  undoes nothing and just fails the caller. When the approved action fails, audit it and call the hook's `reportFailure` (outside a hook,
   `approvalLifecycleService.notifyApprovedActionFailed`). Certificate revocation
   (`certificateService.revokeApprovedCertificate`) is the reference.
 - Auto-approval rules run once in `createRequest`, outside any transaction, failing closed. A new external check is a

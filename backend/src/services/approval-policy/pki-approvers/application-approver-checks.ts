@@ -83,20 +83,6 @@ const findApprovingMemberships = async (
   return memberships.filter((membership) => approvingMembershipIds.has(membership.id));
 };
 
-export const holdsApprovingMembership = async (
-  deps: TPkiApproverMembershipDeps,
-  rule: TPkiApproverRule,
-  scope: TPkiApproverScope,
-  { userId, userGroupIds }: { userId: string; userGroupIds: Set<string> },
-  tx?: Knex
-) => {
-  const memberships = await findApprovingMemberships(deps, rule, scope, tx);
-  return memberships.some(
-    (membership) =>
-      membership.actorUserId === userId || Boolean(membership.actorGroupId && userGroupIds.has(membership.actorGroupId))
-  );
-};
-
 // The approver entries that can still approve: a user entry while that user holds an approving membership directly or
 // through a group, a group entry while the group itself holds one. Each entry is judged on its own, so a user named
 // only through a group the Admin removed can't approve on the strength of an unrelated direct role. A policy with no
@@ -139,14 +125,6 @@ const $findLiveEntries = async <T extends TApproverEntry>(
     orgId: memberships[0].scopeOrgId
   };
 };
-
-export const findLiveApproverEntries = async <T extends TApproverEntry>(
-  deps: TPkiApproverMembershipDeps,
-  rule: TPkiApproverRule,
-  scope: TPkiApproverScope,
-  approvers: T[],
-  tx?: Knex
-): Promise<T[]> => (await $findLiveEntries(deps, rule, scope, approvers, tx)).live;
 
 // Signing in to a sub-org also takes an active membership in its root organization (`SessionService.resolveOrgScope`), so a
 // sub-org user deactivated there can't approve, however their sub-org access looks.

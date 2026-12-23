@@ -107,10 +107,7 @@ export type TSecretAccessApprovalRequestServiceFactoryDep = {
   inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   secretsChatNotificationService: TSecretsChatNotificationService;
   queueService: Pick<TQueueServiceFactory, "queue">;
-  secretAccessApprovalGlobalResource: Pick<
-    TSecretAccessApprovalGlobalResource,
-    "canAccess" | "validateConstraints" | "matchPolicy"
-  >;
+  secretAccessApprovalGlobalResource: Pick<TSecretAccessApprovalGlobalResource, "policy" | "outcome">;
   approvalReads: TApprovalReads;
   approvalPolicyService: Pick<TApprovalPolicyService, "within">;
   approvalRequestService: Pick<TApprovalRequestService, "within">;

@@ -9,7 +9,6 @@ import {
   ApprovalNotificationEvent,
   ApprovalPolicyScope,
   ApprovalPolicyType,
-  ApprovalRequestApprovalDecision,
   ApprovalRequestStatus,
   ApprovalRequestGrantStatus
 } from "../../models/enums";
@@ -107,7 +106,7 @@ describe("ApprovalRequestService.createRequest", () => {
   test("should refuse with the type's message when no policy matches", async () => {
     // Setup
     const type = new FakeApprovalType();
-    type.noMatchingPolicyMessage = "This account needs no approval";
+    type.policy.noMatchMessage = "This account needs no approval";
     const h = buildApprovals({ types: [type] });
     const actor = approvalUser({ orgId: randomUUID() });
 
@@ -183,9 +182,8 @@ describe("ApprovalRequestService.createRequest", () => {
 
     // Assert
     expect(type.calls).toEqual([
-      { hook: "prepareGrant", requestId: request.id, bypassReason: null },
-      { hook: "onGrantIssuedWithin", requestId: request.id, grantId },
-      { hook: "postApprovalRoutine", requestId: request.id, actorId: actor.id }
+      { hook: "prepare", requestId: request.id, bypassReason: null },
+      { hook: "applyInTransaction", requestId: request.id, grantId }
     ]);
     expect(h.events.emitted.map((event) => event.type)).toEqual(["approvals.request.auto-approved"]);
   });
@@ -197,7 +195,7 @@ describe("ApprovalRequestService.createRequest", () => {
     const policy = await h.seed.policy();
     await h.seed.autoApprovalRules(policy.id);
     h.engine.decide = async ({ stored }) => approvingEvidence(stored);
-    type.onGrantIssuedWithin = async () => {
+    type.grant.applyInTransaction = async () => {
       throw new RuleViolationError({ message: "The requester left the project" });
     };
     const actor = approvalUser({ orgId: policy.organizationId });
@@ -210,7 +208,6 @@ describe("ApprovalRequestService.createRequest", () => {
     expect(
       await h.stores.approvalRequestStore.list({ type: ApprovalPolicyType.PamAccess, projectId: policy.projectId })
     ).toEqual([]);
-    expect(type.hooks("postApprovalRoutine")).toEqual([]);
     expect(h.events.emitted).toEqual([]);
   });
 
@@ -221,7 +218,7 @@ describe("ApprovalRequestService.createRequest", () => {
     const policy = await h.seed.policy();
     await h.seed.autoApprovalRules(policy.id);
     h.engine.decide = async ({ stored }) => approvingEvidence(stored);
-    type.prepareGrant = async () => {
+    type.grant.prepare = async () => {
       const edited = (await h.stores.approvalPolicyStore.findById(policy.id))!;
       edited.rename("Edited meanwhile");
       await h.stores.approvalPolicyStore.save(edited);
@@ -248,7 +245,7 @@ describe("ApprovalRequestService.createRequest", () => {
     const policy = await h.seed.policy();
     await h.seed.autoApprovalRules(policy.id);
     h.engine.decide = async ({ stored }) => approvingEvidence(stored);
-    type.prepareGrant = async () => {
+    type.grant.prepare = async () => {
       await h.seed.autoApprovalRules(policy.id);
       return { attributes: {}, expiresAt: null };
     };
@@ -329,7 +326,7 @@ describe("ApprovalRequestService.createRequest", () => {
   test("should not check the rules for a request the type keeps from auto-approval", async () => {
     // Setup
     const type = new FakeApprovalType();
-    type.allowsAutoApproval = async () => false;
+    type.features.autoApproval = { allows: async () => false };
     const h = buildApprovals({ types: [type] });
     const policy = await h.seed.policy({ steps: [step([userApprover(randomUUID())])] });
     await h.seed.autoApprovalRules(policy.id);
@@ -348,7 +345,7 @@ describe("ApprovalRequestService.createRequest", () => {
     // Setup
     const type = new FakeApprovalType();
     const answers = [true, false];
-    type.allowsAutoApproval = async () => answers.shift() ?? false;
+    type.features.autoApproval = { allows: async () => answers.shift() ?? false };
     const h = buildApprovals({ types: [type] });
     const policy = await h.seed.policy();
     await h.seed.autoApprovalRules(policy.id);
@@ -388,7 +385,7 @@ describe("ApprovalRequestService.createRequest", () => {
     // Setup
     const type = new FakeApprovalType();
     const device = { verificationId: "v-1", serialNumber: "SN-1", facts: {}, policy: {} };
-    type.getAutoApprovalDevice = async () => device;
+    type.features.autoApproval = { getDevice: async () => device };
     const h = buildApprovals({ types: [type] });
     const policy = await h.seed.policy({ steps: [step([userApprover(randomUUID())])] });
     await h.seed.autoApprovalRules(policy.id);
@@ -453,7 +450,7 @@ describe("ApprovalRequestService.createRequest", () => {
     const policy = await h.seed.policy();
     await h.seed.autoApprovalRules(policy.id);
     h.engine.decide = async ({ stored }) => claimingEvidence(stored.rules[0].id, "PROJ-1");
-    type.prepareGrant = async () => {
+    type.grant.prepare = async () => {
       await approvedRequestLinking(h, policy, "PROJ-1");
       return { attributes: {}, expiresAt: null };
     };
@@ -474,6 +471,7 @@ describe("ApprovalRequestService.cancelRequest", () => {
   test("should cancel the requester's pending request and run the rejection routine", async () => {
     // Setup
     const type = new FakeApprovalType();
+    type.kind = "action";
     const h = buildApprovals({ types: [type] });
     const policy = await h.seed.policy();
     const actor = approvalUser({ orgId: policy.organizationId });
@@ -487,8 +485,8 @@ describe("ApprovalRequestService.cancelRequest", () => {
     expect(h.events.emittedInTransaction.flatMap(({ events }) => events.map((event) => event.type))).toEqual([
       "approvals.request.cancelled"
     ]);
-    expect(type.hooks("postRejectionRoutine")).toEqual([
-      { hook: "postRejectionRoutine", requestId: request.id, status: ApprovalRequestStatus.Cancelled }
+    expect(type.hooks("onRejected")).toEqual([
+      { hook: "onRejected", requestId: request.id, status: ApprovalRequestStatus.Cancelled }
     ]);
   });
 
@@ -511,7 +509,10 @@ describe("ApprovalRequestService.cancelRequest", () => {
   test("should refuse the requester when the type's requests are managed elsewhere", async () => {
     // Setup
     const type = new FakeApprovalType();
-    type.cancelRefusedMessage = "Cancel this request from the certificate page";
+    type.requests.managedElsewhere = {
+      cancelMessage: "Cancel this request from the certificate page",
+      revokeMessage: "Revoke it there"
+    };
     const h = buildApprovals({ types: [type] });
     const policy = await h.seed.policy();
     const actor = approvalUser({ orgId: policy.organizationId });
@@ -598,8 +599,8 @@ describe("ApprovalRequestService.getRequestById canReview", () => {
 
   test("should not let a reader named on no step review it", async () => {
     // Setup
-    const { h, type, policy, orgId } = await setup();
-    type.canReadScope = async () => true;
+    const { h, policy, orgId } = await setup();
+    h.projectPermissions.allowAll();
     const request = await h.seed.request(policy);
 
     // Action
@@ -648,29 +649,25 @@ describe("ApprovalRequestService.getRequestById canReview", () => {
     expect(fetched.canReview).toBe(false);
   });
 
-  test("should not let a saved approver the type's review check refuses review it, asking as a rejection", async () => {
+  test("should not let a saved approver who lost access review it", async () => {
     // Setup
     const { h, type, policy, approvers } = await setup();
     const request = await h.seed.request(policy);
-    const asked: ApprovalRequestApprovalDecision[] = [];
-    type.assertCanReview = async ({ decision }) => {
-      asked.push(decision);
-      throw new PermissionDeniedError({ message: "You no longer have a role that can approve requests." });
-    };
+    type.approvers.filterActiveApprovers = async () => [];
+    h.projectPermissions.allowAll();
 
     // Action
     const { request: fetched } = await h.requests.getRequestById(request.id, approvers[0]);
 
     // Assert
     expect(fetched.canReview).toBe(false);
-    expect(asked).toEqual([ApprovalRequestApprovalDecision.Rejected]);
   });
 
-  test("should fail rather than hide the review when the type's review check errors", async () => {
+  test("should fail rather than hide the review when the approver access check errors", async () => {
     // Setup
     const { h, type, policy, approvers } = await setup();
     const request = await h.seed.request(policy);
-    type.assertCanReview = async () => {
+    type.approvers.filterActiveApprovers = async () => {
       throw new Error("connection terminated");
     };
 
@@ -687,15 +684,15 @@ describe("ApprovalRequestService approversCanNoLongerApprove", () => {
 
   const setup = async ({ flagsStale = true } = {}) => {
     const type = new FakeApprovalType();
-    type.canReadScope = async () => true;
     const asked: string[][] = [];
     if (flagsStale) {
-      type.findUndecidableRequestIds = async (requests) => {
+      type.decision.findBlockedRequestIds = async (requests) => {
         asked.push(requests.map((request) => request.id));
         return new Set(requests.map((request) => request.id));
       };
     }
     const h = buildApprovals({ types: [type], now: () => NOW });
+    h.projectPermissions.allowAll();
     const policy = await h.seed.policy();
     const viewer = approvalUser({ orgId: policy.organizationId });
     const flags = async (requestId: string) => {

@@ -402,7 +402,7 @@ export const secretAccessApprovalRequestServiceFactory = ({
     if (!environment) throw new NotFoundError({ message: `Environment with slug '${envSlug}' not found` });
     const envId = environment.id;
 
-    const policy = await secretAccessApprovalGlobalResource.matchPolicy(approvalReads, projectId, {
+    const policy = await secretAccessApprovalGlobalResource.policy.match(approvalReads, projectId, {
       envId,
       secretPath,
       permissions,
@@ -424,7 +424,7 @@ export const secretAccessApprovalRequestServiceFactory = ({
       throw new BadRequestError({ message: "A temporary range is required for temporary requests" });
     }
 
-    const constraintValidation = secretAccessApprovalGlobalResource.validateConstraints(policy, requestData);
+    const constraintValidation = secretAccessApprovalGlobalResource.policy.validate(policy, requestData);
     if (!constraintValidation.valid) {
       throw new BadRequestError({ message: constraintValidation.errors?.join("; ") ?? "Policy constraints not met" });
     }
@@ -436,18 +436,23 @@ export const secretAccessApprovalRequestServiceFactory = ({
       });
     }
 
-    const activeGrant = await secretAccessApprovalGlobalResource.canAccess(
-      approvalReads,
+    const activeGrants = await approvalReads.listActiveGrants({
+      type: ApprovalPolicyType.SecretAccess,
       projectId,
-      requestedByUserId,
-      {
-        envId,
-        secretPath,
-        permissions,
-        isTemporary
-      }
+      grantee: { id: requestedByUserId, isMachineIdentity: false }
+    });
+    const now = new Date();
+    const hasActiveGrant = activeGrants.some(
+      (grant) =>
+        (!grant.expiresAt || new Date(grant.expiresAt) > now) &&
+        secretAccessApprovalGlobalResource.outcome.matches(grant.attributes, {
+          envId,
+          secretPath,
+          permissions,
+          isTemporary
+        })
     );
-    if (activeGrant) {
+    if (hasActiveGrant) {
       throw new BadRequestError({ message: "You already have an active privilege with the same criteria" });
     }
 

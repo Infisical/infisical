@@ -31,7 +31,7 @@ const arrange = () => {
   ];
   const service = pamAccessRequestServiceFactory({
     pamFolderDAL: { findById: vi.fn(async () => ({ id: FOLDER_ID, projectId: PROJECT_ID })) },
-    pamAccessApprovalResource: { assertCanManagePolicy: vi.fn(), verifyPolicyActors: vi.fn() },
+    pamAccessApprovalResource: { assertCanManagePolicies: vi.fn(), assertFolderMembers: vi.fn() },
     userDAL: { find: vi.fn(async () => users) },
     userGroupMembershipDAL: { find: vi.fn(async () => [{ userId: "user-ada" }, { userId: "user-bob" }]) },
     workflowIntegrationService: new FakeWorkflowIntegrationService().add(integration),

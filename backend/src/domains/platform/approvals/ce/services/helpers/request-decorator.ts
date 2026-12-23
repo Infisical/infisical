@@ -39,7 +39,7 @@ export class RequestDecorator {
   async buildPageContext(actor: TApprovalActor, requests: TApprovalRequestRecord[]): Promise<TDecorationContext> {
     const ctx = this.buildContext(actor);
     const eligible = requests.filter(
-      (request) => this.context.findType(request.type)?.isBreakGlassEligible !== undefined
+      (request) => this.context.findType(request.type)?.features?.breakGlass !== undefined
     );
     if (eligible.length === 0) return ctx;
 
@@ -76,7 +76,7 @@ export class RequestDecorator {
       hideAi: request.requesterId === actor.id
     });
 
-    if (!this.context.findType(request.type)?.isBreakGlassEligible) {
+    if (!this.context.findType(request.type)?.features?.breakGlass) {
       return { ...request, canBreakGlass: false, isBreakGlass: false, bypassReason: null, autoApproval };
     }
 

@@ -8,8 +8,9 @@ import { FakeOrganizationsService } from "@app/domains/platform/organizations/ce
 import { FakeChatDeliveryService } from "@app/domains/platform/workflow-integrations/ce/testing/fake-chat-delivery-service";
 
 import { ApprovalNotificationEvent, ApproverType } from "../../models/enums";
+import { FakeApprovalType } from "../../testing/fake-approval-type";
 import { FakeApproverDirectory } from "../../testing/fake-approver-directory";
-import { TApprovalApprover, TApprovalNotification, TApprovalRequestView, TApprovalType } from "../dependencies";
+import { TActiveApproversArgs, TApprovalNotification, TApprovalRequestView } from "../dependencies";
 import { ApprovalNotificationService } from "./service";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
@@ -58,7 +59,8 @@ const setup = ({
     { isSmtpConfigured }
   );
   const buildNotification = vi.fn(async () => content);
-  const type = { buildNotification } as unknown as TApprovalType;
+  const type = new FakeApprovalType();
+  type.messages = { notification: buildNotification };
   const approvers = [
     { type: ApproverType.User, id: "approver-1" },
     { type: ApproverType.Group, id: groupId }
@@ -66,15 +68,11 @@ const setup = ({
 
   const notify = (
     event: ApprovalNotificationEvent,
-    {
-      decision = request,
-      actorId,
-      typeOverrides = {}
-    }: { decision?: TApprovalRequestView; actorId?: string; typeOverrides?: Partial<TApprovalType> } = {}
-  ) => service.notify({ type: { ...type, ...typeOverrides }, event, request: decision, approvers, actorId });
+    { decision = request, actorId }: { decision?: TApprovalRequestView; actorId?: string } = {}
+  ) => service.notify({ type, event, request: decision, approvers, actorId });
   const recipients = () => inApp.sent.map((notification) => notification.userId).sort();
 
-  return { directory, inApp, mailer, chat, slackDirectMessages, buildNotification, notify, recipients };
+  return { type, directory, inApp, mailer, chat, slackDirectMessages, buildNotification, notify, recipients };
 };
 
 describe("ApprovalNotificationService recipients", () => {
@@ -133,7 +131,8 @@ describe("ApprovalNotificationService recipients", () => {
   });
 
   it("sends a PAM requester who rejected their own access request no denial notice", async () => {
-    const { notify, recipients } = setup();
+    const { type, notify, recipients } = setup();
+    type.approvers.selfApproval = { deny: "You cannot approve your own request" };
 
     await notify(ApprovalNotificationEvent.Rejected, {
       decision: { ...request, type: "pam-access" } as unknown as TApprovalRequestView,
@@ -170,19 +169,23 @@ describe("ApprovalNotificationService recipients", () => {
   });
 
   it("should leave out of a failed approved action the approvers the type's filterActiveApprovers drops", async () => {
-    const { notify, recipients, inApp } = setup();
-    const filterActiveApprovers = vi.fn(async (_request: TApprovalRequestView, approvers: TApprovalApprover[]) =>
+    const { type, notify, recipients, inApp } = setup();
+    const filterActiveApprovers = vi.fn(async ({ approvers }: TActiveApproversArgs) =>
       approvers.filter((approver) => approver.type === ApproverType.User)
     );
 
-    await notify(ApprovalNotificationEvent.ApprovedActionFailed, {
-      typeOverrides: { filterActiveApprovers }
-    });
+    type.approvers.filterActiveApprovers = filterActiveApprovers;
+    await notify(ApprovalNotificationEvent.ApprovedActionFailed);
 
-    expect(filterActiveApprovers).toHaveBeenCalledWith(request, [
-      { type: ApproverType.User, id: "approver-1" },
-      expect.objectContaining({ type: ApproverType.Group })
-    ]);
+    expect(filterActiveApprovers).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orgId: ORG_ID,
+        approvers: [
+          { type: ApproverType.User, id: "approver-1" },
+          expect.objectContaining({ type: ApproverType.Group })
+        ]
+      })
+    );
     expect(recipients()).toEqual(["approver-1", "requester"]);
     expect(inApp.sent).toHaveLength(2);
   });

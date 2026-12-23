@@ -6,61 +6,82 @@ break-glass. Read `src/domains/AGENTS.md` first; this file only covers what's sp
 ## Plugging in a product
 
 - Implement `TApprovalType` (`ce/services/dependencies.ts`) next to the product's code and register it with
-  `approvals.registerType` in `server/routes/index.ts`, before `approvals.start()` seals the registry. A product with
-  its own scope (PKI Applications) also registers a `TApprovalScope` with `registerScope`.
+  `approvals.registerType` in `server/routes/index.ts`, before `approvals.start()` seals the registry. Its parts:
+
+  | Part | Answers |
+  |---|---|
+  | `scopes` | Where policies and requests live: `ApprovalPolicyScope.Project` and/or a `TApprovalScope` (folder, Application, signer) that says who manages and reads there. Types can share one. |
+  | `policy` | Which policy a request falls under, and what a policy may contain. |
+  | `approvers` | Who may still approve, how they're refused, and whether requesters may approve their own request. |
+  | `decision` | Whether the request itself is still valid to approve. |
+  | `outcome` | What approving does: `kind: "grant"` (access that expires or is revoked) or `kind: "action"` (something runs once). |
+  | `requests`, `messages`, `features` | Optional: create/withdraw rules, notices and audit, and opt-ins (auto-approval, break-glass, Slack, external review). |
+
+- A hook typed `RequiredHook` must be implemented or declined with `optOut("reason")`. Skipping one of those is a
+  security or consistency decision, so the reason has to be in the code.
 - Hooks get `TApprovalReads` as an argument. Never inject `approvals.reads` or a service of this module into a type at
   construction: that's a wiring cycle.
-- Allow/deny rules go in the type's hooks (`assertCanSubmit`, `assertCanReview`, `canAccess`), not the product's
-  service, or the product's API and `/v1/approval-policies/<type>/...` stop agreeing.
-- A type whose requests feed alerts returns its outbox event from `buildEvent`; the domain emits it in the decision's
-  transaction (`ApprovalContext.emitWithin`). Don't also emit it from the product for a decision the domain made, or
-  alerts go out twice. Set `announcesEachStep` if alerts reach approvers step by step, so Requested fires per step.
-- Per-org policy caps go in `assertWithinPolicyLimit`, counted with `reads.countPolicies` from the primary. It runs
+- Allow/deny rules go in the type, not the product's service, or the product's API and
+  `/v1/approval-policies/<type>/...` stop agreeing.
+- A type whose requests feed alerts returns its outbox event from `messages.event`; the domain emits it in the
+  decision's transaction (`ApprovalContext.emitWithin`). Don't also emit it from the product for a decision the domain
+  made, or alerts go out twice. Set `messages.announceEachStep` if alerts reach approvers step by step, so Requested
+  fires per step.
+- Per-org policy caps go in `policy.assertWithinLimit`, counted with `reads.countPolicies` from the primary. It runs
   after the one-policy-per-scope check, so a second policy for a taken scope hears "scope taken", not "over the cap".
-  Plan gates go in `beforeCreatePolicy`.
+  Plan gates go in `policy.assertPlanAllows`.
 - The generic endpoints are `registerApprovalPolicyRouter` (`router/approval-policy-router.ts`). Schemas,
   `allowRequestCreation`, request auth modes and the request's audit subject live in the products and come in through
   `TApprovalPolicyRouterConfig` (`server/routes/v1/approval-policy-router-config.ts`); a new type adds its entry there.
 
+## Approvers who lost access
+
+A request keeps the approvers it was raised with, so removing or demoting one leaves them named on it.
+`approvers.filterActiveApprovers` is the one answer to who still counts. The domain asks it on approve and reject
+(before the lock and again under it, or a removal landing between the two still lets them decide), for the inbox and
+`canReview`, before sending notices, and when a policy is saved.
+
+- Build it with `approverAccessFilterFactory` (`services/approval-policy/approver-access-filter.ts`) when access means
+  a membership. Don't add a second check in the product.
+- With `tx` set, read only through a domain's `within(tx)`: any other read waits for a second pool connection while
+  the request row is locked.
+- Each named entry is judged on its own. Someone named only through a group that lost its access can't decide on the
+  strength of an unrelated role.
+- `requireCurrentPolicy` (PAM) also needs the reviewer on the scope's current policy.
+
+`assertSameStep` makes approve and reject refuse when another reviewer advanced the request before the lock, since the
+checks before the lock never saw the new step. Don't drop it.
+
 ## Grants
 
-Completing a request issues its grant in three steps:
+Completing a request of a `kind: "grant"` type issues its grant in three steps:
 
-1. `prepareGrant` runs before the transaction and returns the grant's spec (window, data). It can read and refuse
+1. `outcome.prepare` runs before the transaction and returns the grant's spec (window, data). It can read and refuse
    (the secret access membership check). No external call ever runs while the request row is locked.
 2. The transaction writes the grant along with the approval.
-3. `onGrantIssuedWithin(tx, ...)` runs in that same transaction for access the grant gives outside our tables (the
+3. `outcome.applyInTransaction(tx, ...)` runs in that same transaction for access the grant gives outside our tables (the
    secret access privilege, via Access Control's `within(tx)`). A throw rolls the approval back, so an approval never
-   commits without its access. DB writes only. Call it everywhere a grant is issued: `approveRequest`, break-glass,
+   commits without its access. DB writes only. Go through `applyGrantWithin` everywhere a grant is issued: `approveRequest`, break-glass,
    `createAutoApproved` and a delegated decision's finalize.
 
 Deleting a privilege revokes its grant in the same transaction (Access Control calls the handler `domains.ts`
 registers, which runs `approvalLifecycleService.within(tx).revokeGrantsOfDeletedPrivileges`). Both directions are
 the named exception in `domains/AGENTS.md` ("Approvals and Access Control share a transaction"); read it before
-adding a hook like these. `afterGrantRevoked` runs after the revoking commit.
+adding a hook like these. `outcome.afterRevoke` runs after the revoking commit.
 
 An approval only prepares a grant when its pre-read predicts it completes the request. If another approval sneaks in
 between that read and the lock, `CompletedConcurrentlyError` makes `approveRequest` retry once. Keep the retry, or
 the approver gets an error on a request that was one approval from done.
 
-A request keeps the approvers it was raised with, so removing or demoting one leaves them named on it. A type whose
-approvers can lose access refuses them in `assertCanReview` (before the lock) and again in `assertCanReviewWithin`
-(under it, on the locked step), or a removal landing between the two still lets them decide. The certificate types and
-code signing get both from `approverMembershipCheckFactory` (`services/approval-policy/pki-approvers/`).
-`assertCanReviewWithin` reads only through a domain's `within(tx)`; PAM's check reads legacy DALs, so it has no
-under-lock half. `assertSameStepWhenTypeChecks` covers that: approve and reject refuse when another reviewer advanced
-the request before the lock, since `assertCanReview` never saw the new step. Don't drop it.
-
 ## After approval
 
-`postApprovalRoutine` runs after commit (`approveRequest` for the completing approval, `createRequest` for an
+A `kind: "action"` type's `outcome.runAfterCommit` runs after commit (`approveRequest` for the completing approval, `createRequest` for an
 auto-approved one) and must never throw. When the approved action fails, audit it and call `reportFailure`; it tells
 the requester and approvers (`ApprovalNotificationEvent.ApprovedActionFailed`), minus anyone the type's
-`filterActiveApprovers` drops, with wording from `buildNotification`.
+`filterActiveApprovers` drops, with wording from `messages.notification`. `outcome.onRejected` runs on rejection, on
+cancellation and when the policy is deleted.
 
-Certificate issuance and renewal (`cert-request-policy-factory.ts`) report through it too. Their
-`filterActiveApprovers` keeps approvers still in the request's Application in any role (with no Application: users
-still in Certificate Management plus every approver group, unchecked), but approve and reject don't recheck that yet.
+Certificate issuance and renewal (`cert-request-policy-factory.ts`) report through it too.
 Read `services/certificate-request/AGENTS.md` before changing how those failures are reported.
 
 ## Writes
@@ -81,18 +102,18 @@ Read `services/certificate-request/AGENTS.md` before changing how those failures
 
 ## Slack DMs
 
-Approvers get a DM per new request when the type's `buildNotification` returns `slackDirectMessage`
+Approvers get a DM per new request when the type's `messages.notification` returns `slackDirectMessage`
 (`approvalSlackDirectMessageService.send`, stored in `approval_request_slack_messages`). Clicks reach
 `approvalSlackDecisionService` through Workflow Integrations' `slackInteractionService` (which checks Slack's
 signature), and `approvalSlackDmResolutionConsumer` rewrites the DMs when the request closes.
 
-- A type opting in also implements `allowsSlackDecisions` and needs a `messageResolver` on its alert provider, or its
+- A type opting in also implements `features.slack.allowsDecisions` and needs a `messageResolver` on its alert provider, or its
   DMs never leave pending.
 - Don't change `SLACK_DECISION_BLOCK_ID`, `SlackApprovalAction` or the deny modal's ids: sent DMs carry them and Slack
   echoes them on every click. Don't rename the consumer (`approval-slack-dm-resolution`): the outbox keys delivery
   state on it.
 - A click acts as the approver the DM went to, so it re-checks, in order: request still pending, the type's
-  `allowsSlackDecisions`, accepted active org membership with the root-org rule (`isActiveOrgMember`), and the
+  `features.slack.allowsDecisions`, accepted active org membership with the root-org rule (`isActiveOrgMember`), and the
   blocklist. Keep the membership check in any other way of deciding from outside a session.
 - A click's actor context and audit log come through `TApprovalSlackDecisionLegacyPorts`. The legacy writer records
   no IP address (the recorder would take Slack's).
@@ -116,14 +137,14 @@ incident.io providers in `clients/<name>/client.ts` (`TAutoApprovalProvider`), r
 - Those three also take `policyType`; a condition whose `TAutoApprovalConstraint.policyTypes` leaves it out is never
   offered or saved. PAM passes no availability, so use `policyTypes` for single-product conditions (Jira's "created
   before / after the secret change", which reads `ctx.changeRequestedAt`).
-- A type gates rules per request with `allowsAutoApproval`. A policy can have rules and no approvers: then a request
+- A type gates rules per request with `features.autoApproval.allows`. A policy can have rules and no approvers: then a request
   no rule approves is refused at submission and only break-glass gets past.
 - The engine adds a reuse check (`not-used-before`) to every input, answered from the policy's approved requests'
   evidence and claimed under an advisory lock. Evidence holds external data, so responses only return the outcome
   (`autoApproval`), never `autoApprovalEvidence`.
 - An `ai` condition runs last, only when the rest of its rule passed and no earlier rule approved; anything but a
   clean approval falls through to the approvers. A `device-posture` condition checks the requester's device against
-  the type's own posture policy (`supportsDevicePosture`, `getAutoApprovalDevice`) and fails closed without one.
+  the type's own posture policy (`supportsDevicePosture`, `features.autoApproval.getDevice`) and fails closed without one.
 - Tests pass a fake registry through `autoApprovalProviders`, or a whole fake engine through `autoApprovalService`.
 
 **Secret change requests.** Rules only run when the opener asks
@@ -153,8 +174,8 @@ Requests an external system (ServiceNow) reviews live in `delegated_approval_pol
 - Cancel with `POST /api/v1/access-approvals/requests/:requestId/cancel-delegated-dispatch` (requester or a policy
   editor); it's the only way to close one from Infisical and to unblock the policy. Resend a `failed_dispatch` one
   with `.../retry-delegated-dispatch`.
-- A new delegated type adds an arm to `TDelegatedApprovalDispatchDetails` and `buildDelegatedDispatchDetails`,
-  `prepareGrant` / `onGrantIssuedWithin` on its type, and a decision notifier in `buildDelegatedApprovalLegacyPorts`.
+- A new delegated type adds an arm to `TDelegatedApprovalDispatchDetails`, `features.externalReview.buildDetails`
+  and a grant outcome on its type, and a decision notifier in `buildDelegatedApprovalLegacyPorts`.
   Never branch in a provider.
 - Status only changes through a `DelegatedRequestTransition` applied with `delegatedApprovalRequestStore.apply`, a
   conditional update that returns null to the loser. Never read-modify-save: dispatch, decision, callback and resend
@@ -212,8 +233,8 @@ Requests an external system (ServiceNow) reviews live in `delegated_approval_pol
 - Approved vs dispatched permissions are compared after `normalizeDelegatedApprovalPermissions` (as sets: padding,
   order, duplicates and case don't matter).
 - Finalizing is one transaction: lock the approval request, move `waiting_approval` → `approved` / `rejected`, write
-  the grant from `prepareGrant`, run `onGrantIssuedWithin`. A refusal rolls back and retries like any finalize error.
-  Secret access `prepareGrant` refuses non-members on both paths, since a member removal only reaps privileges that
+  the grant from `outcome.prepare`, run `outcome.applyInTransaction`. A refusal rolls back and retries like any finalize error.
+  Secret access's `prepare` refuses non-members on both paths, since a member removal only reaps privileges that
   already exist.
 - A mismatch, a record for another request, or any other `UnrecoverableError` goes through
   `failDelegatedApprovalRequest`: row `failed`, request cancelled, no retry.

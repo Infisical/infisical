@@ -17,7 +17,7 @@ const NOW = new Date("2026-12-17T10:00:00Z");
 
 const setup = async ({ allowsSelfRejection = false } = {}) => {
   const type = new FakeApprovalType();
-  type.allowsSelfRejection = allowsSelfRejection;
+  type.requests.requesterCanReject = allowsSelfRejection;
   const h = buildApprovals({ types: [type], now: () => NOW });
   const approverId = randomUUID();
   const policy = await h.seed.policy({ steps: [step([userApprover(approverId)])] });

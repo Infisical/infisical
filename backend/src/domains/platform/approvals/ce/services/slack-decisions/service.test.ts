@@ -30,9 +30,10 @@ const arrange = async ({
   requiredApprovals = 1
 } = {}) => {
   const type = new FakeApprovalType();
-  type.allowsSlackDecisions = async () => allowsSlackDecisions;
+  type.kind = "action";
+  type.features.slack = { allowsDecisions: async () => allowsSlackDecisions };
   if (reviewError) {
-    type.assertCanReview = async () => {
+    type.approvers.filterActiveApprovers = async () => {
       throw reviewError;
     };
   }
@@ -124,8 +125,8 @@ describe("ApprovalSlackDecisionService.handle", () => {
 
     // Assert
     expect(await statusOf()).toBe(ApprovalRequestStatus.Approved);
-    expect(type.hooks("postApprovalRoutine")).toEqual([
-      { hook: "postApprovalRoutine", requestId: request.id, actorId: approverId }
+    expect(type.hooks("runAfterCommit")).toEqual([
+      { hook: "runAfterCommit", requestId: request.id, actorId: approverId }
     ]);
   });
 
@@ -146,7 +147,7 @@ describe("ApprovalSlackDecisionService.handle", () => {
     const { service, click, type, slackDecisionPorts, approverId, request } = await arrange();
     // The port passes the type's event through as-is, so its shape doesn't matter here.
     const reviewEvent = (id: string) => ({ type: "review", metadata: { id } }) as unknown as TAuditLogEvent;
-    type.buildAuditEvent = async ({ request: decided }) => reviewEvent(decided.id);
+    type.messages.audit = async ({ request: decided }) => reviewEvent(decided.id);
 
     // Action
     await service.handle(click(SlackApprovalAction.Approve));
@@ -284,7 +285,7 @@ describe("ApprovalSlackDecisionService.handle", () => {
     // Setup
     const { service, click, denySubmit, statusOf, chatDelivery, type, replies } = await arrange();
     await service.handle(click(SlackApprovalAction.Deny));
-    type.allowsSlackDecisions = async () => false;
+    type.features.slack = { allowsDecisions: async () => false };
 
     // Action
     await service.handle(denySubmit("Not now"));
@@ -358,7 +359,7 @@ describe("ApprovalSlackDecisionService deny reason", () => {
     // Assert
     expect(response).toBeNull();
     expect(await statusOf()).toBe(ApprovalRequestStatus.Rejected);
-    expect(type.hooks("postRejectionRoutine")).toHaveLength(1);
+    expect(type.hooks("onRejected")).toHaveLength(1);
   });
 });
 

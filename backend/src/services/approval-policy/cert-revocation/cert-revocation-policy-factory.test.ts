@@ -6,11 +6,10 @@ import {
   ApprovalNotificationEvent,
   ApprovalPolicyScope,
   ApprovalPolicyType,
-  ApprovalRequestApprovalDecision,
   ApproverType
 } from "@app/domains/platform/approvals/ce/module";
+import { actionOutcomeOf } from "@app/domains/platform/approvals/ce/testing/outcome-of";
 import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
-import { BadRequestError, ForbiddenRequestError } from "@app/lib/errors";
 import { SmtpTemplates } from "@app/services/smtp/smtp-service";
 
 import { certRevocationApprovalResourceFactory } from "./cert-revocation-policy-factory";
@@ -168,7 +167,7 @@ const setup = (
   return { deps, reads, resource: certRevocationApprovalResourceFactory(deps as never) };
 };
 
-describe("certRevocationApprovalResourceFactory.matchPolicy", () => {
+describe("certRevocationApprovalResourceFactory policy.match", () => {
   it("matches the Application's active policy that lists the certificate's profile", async () => {
     const { reads, resource } = setup([
       makePolicy({ id: "other-app", scopeId: otherApplicationId }),
@@ -178,7 +177,7 @@ describe("certRevocationApprovalResourceFactory.matchPolicy", () => {
       makePolicy({ id: "match" })
     ]);
 
-    const policy = await resource.matchPolicy(reads, "project", { profileName: "prod-tls", applicationId });
+    const policy = await resource.policy.match(reads, "project", { profileName: "prod-tls", applicationId });
 
     expect(policy?.id).toBe("match");
     expect(reads.listPolicies).toHaveBeenCalledWith(
@@ -195,7 +194,7 @@ describe("certRevocationApprovalResourceFactory.matchPolicy", () => {
   it("matches nothing when no policy lists the certificate's profile", async () => {
     const { reads, resource } = setup([makePolicy({})]);
 
-    const policy = await resource.matchPolicy(reads, "project", { profileName: "dev-tls", applicationId });
+    const policy = await resource.policy.match(reads, "project", { profileName: "dev-tls", applicationId });
 
     expect(policy).toBeNull();
   });
@@ -227,7 +226,7 @@ describe("certRevocationApprovalResourceFactory.matchPolicy", () => {
       ]
     );
 
-    const policy = await resource.matchPolicy(reads, "project", { profileName: "prod-tls", applicationId });
+    const policy = await resource.policy.match(reads, "project", { profileName: "prod-tls", applicationId });
 
     expect(policy?.steps.map((step) => step.approvers)).toEqual([
       [{ type: ApproverType.User, id: "operator" }],
@@ -268,7 +267,7 @@ describe("certRevocationApprovalResourceFactory.matchPolicy", () => {
       { deactivated: ["deactivated"] }
     );
 
-    const policy = await resource.matchPolicy(reads, "project", { profileName: "prod-tls", applicationId });
+    const policy = await resource.policy.match(reads, "project", { profileName: "prod-tls", applicationId });
 
     expect(policy?.steps.map((step) => ("approverCount" in step ? step.approverCount : undefined))).toEqual([2, 0, 0]);
     expect(deps.membershipDAL.find).toHaveBeenCalledWith(
@@ -293,9 +292,9 @@ describe("certRevocationApprovalResourceFactory organization access of approvers
       groupLinks,
       orgAccess
     );
-    const policy = await resource.matchPolicy(reads, "project", { profileName: "prod-tls", applicationId });
+    const policy = await resource.policy.match(reads, "project", { profileName: "prod-tls", applicationId });
     const undecidable = (
-      await resource.findUndecidableRequestIds?.([
+      await resource.decision.findBlockedRequestIds?.([
         {
           id: "request-1",
           projectId: "project",
@@ -316,7 +315,7 @@ describe("certRevocationApprovalResourceFactory organization access of approvers
 
   it("counts a sub-org user named directly who reaches the organization only through a linked group", async () => {
     const approvers = [{ type: ApproverType.User, id: "sub-org-user" }];
-    const { approverCount, undecidable, deps, resource } = await evaluate(
+    const { approverCount, undecidable, deps } = await evaluate(
       approvers,
       [{ actorUserId: "sub-org-user", actorGroupId: null, isActive: true }],
       [],
@@ -325,20 +324,6 @@ describe("certRevocationApprovalResourceFactory organization access of approvers
 
     expect(approverCount).toBe(1);
     expect(undecidable).toBe(false);
-    await expect(
-      resource.assertCanReview!({
-        reads: NO_READS,
-        request: {
-          projectId: "project",
-          scopeType: ApprovalPolicyScope.PkiApplication,
-          scopeId: applicationId
-        } as never,
-        decision: ApprovalRequestApprovalDecision.Approved,
-        actor: { id: "sub-org-user" } as never,
-        userGroupIds: new Set(),
-        stepApprovers: approvers
-      })
-    ).resolves.toBeUndefined();
     expect(deps.orgDAL.findMembership).toHaveBeenCalledWith(expect.anything(), { tx: primaryDb });
   });
 
@@ -437,7 +422,7 @@ describe("certRevocationApprovalResourceFactory.findUndecidableRequestIds", () =
   ) => {
     const { deps, resource } = setup([], memberships, groupLinks);
     const request = { id: "request-1", projectId: "project", scopeId: applicationId, currentStep, steps };
-    const undecidable = (await resource.findUndecidableRequestIds?.([request] as never))?.has("request-1");
+    const undecidable = (await resource.decision.findBlockedRequestIds?.([request] as never))?.has("request-1");
     return { undecidable, deps };
   };
 
@@ -482,20 +467,20 @@ describe("certRevocationApprovalResourceFactory.findUndecidableRequestIds", () =
   });
 });
 
-describe("certRevocationApprovalResourceFactory.postApprovalRoutine", () => {
+describe("certRevocationApprovalResourceFactory runAfterCommit", () => {
   it("revokes the certificate the approved request names", async () => {
     const { deps, resource } = setup([]);
     const request = { id: "approval-1", requestData: { requestData: { certificateId: "cert-1" } } } as never;
 
     const reportFailure = vi.fn();
 
-    await resource.postApprovalRoutine!(request, undefined, NO_READS, reportFailure);
+    await actionOutcomeOf(resource).runAfterCommit(request, undefined, NO_READS, reportFailure);
 
     expect(deps.certificateService.revokeApprovedCertificate).toHaveBeenCalledWith(request, reportFailure);
   });
 });
 
-describe("certRevocationApprovalResourceFactory.buildNotification", () => {
+describe("certRevocationApprovalResourceFactory notification", () => {
   const request = {
     id: "approval-1",
     type: "cert-revocation",
@@ -508,7 +493,10 @@ describe("certRevocationApprovalResourceFactory.buildNotification", () => {
   it("asks approvers to review a new revocation request, naming the certificate", async () => {
     const { resource } = setup([]);
 
-    const notification = await resource.buildNotification!({ event: ApprovalNotificationEvent.Requested, request });
+    const notification = await resource.messages!.notification!({
+      event: ApprovalNotificationEvent.Requested,
+      request
+    });
 
     expect(notification?.inApp?.body).toContain("api.example.com");
     expect(notification?.inApp?.link).toContain("/cert-manager/approvals/approval-1?policyType=cert-revocation");
@@ -518,7 +506,7 @@ describe("certRevocationApprovalResourceFactory.buildNotification", () => {
   it("tells everyone involved that an approved revocation didn't complete, and why, without guessing the certificate's state", async () => {
     const { resource } = setup([]);
 
-    const notification = await resource.buildNotification!({
+    const notification = await resource.messages!.notification!({
       event: ApprovalNotificationEvent.ApprovedActionFailed,
       request,
       failureReason: "AWS PCA timed out"
@@ -543,7 +531,7 @@ describe("certRevocationApprovalResourceFactory.buildNotification", () => {
     it("names the certificate by its serial number in the review request", async () => {
       const { resource } = setup([]);
 
-      const notification = await resource.buildNotification!({
+      const notification = await resource.messages!.notification!({
         event: ApprovalNotificationEvent.Requested,
         request: unnamedRequest
       });
@@ -554,7 +542,7 @@ describe("certRevocationApprovalResourceFactory.buildNotification", () => {
     it("names the certificate by its serial number in the failure notice", async () => {
       const { resource } = setup([]);
 
-      const notification = await resource.buildNotification!({
+      const notification = await resource.messages!.notification!({
         event: ApprovalNotificationEvent.ApprovedActionFailed,
         request: unnamedRequest,
         failureReason: "AWS PCA timed out"
@@ -569,7 +557,7 @@ describe("certRevocationApprovalResourceFactory.buildNotification", () => {
   it("tells the requester who approved the revocation, linking to the request", async () => {
     const { resource } = setup([]);
 
-    const notification = await resource.buildNotification!({
+    const notification = await resource.messages!.notification!({
       event: ApprovalNotificationEvent.Approved,
       request,
       decidedBy: "Bob Approver"
@@ -585,246 +573,8 @@ describe("certRevocationApprovalResourceFactory.buildNotification", () => {
   });
 });
 
-describe("certRevocationApprovalResourceFactory live approver checks", () => {
-  const actor = { id: "approver-1" } as never;
-  const request = {
-    projectId: "project",
-    scopeType: ApprovalPolicyScope.PkiApplication,
-    scopeId: applicationId
-  } as never;
-  const decision = ApprovalRequestApprovalDecision.Approved;
-  const namedUser = [{ type: ApproverType.User, id: "approver-1" }];
-  const namedGroup = [{ type: ApproverType.Group, id: "group-1" }];
-
-  const directMember = { actorUserId: "approver-1", actorGroupId: null, isActive: true };
-  const groupMember = { actorUserId: null, actorGroupId: "group-1", isActive: true };
-  const otherMember = { actorUserId: "someone-else", actorGroupId: null, isActive: true };
-  const noRoleMessage =
-    "You can't review this request because you no longer have a role in its Application that can approve requests.";
-
-  it("lets a direct member of the request's Application review it, reading the primary", async () => {
-    const { deps, resource } = setup([], [directMember]);
-
-    await expect(
-      resource.assertCanReview!({
-        reads: NO_READS,
-        request,
-        decision,
-        actor,
-        userGroupIds: new Set(),
-        stepApprovers: namedUser
-      })
-    ).resolves.toBeUndefined();
-    expect(deps.membershipService.getMembersByActors).toHaveBeenLastCalledWith(
-      expect.objectContaining({ projectId: "project", resourceId: applicationId }),
-      expect.anything(),
-      { readFrom: ReadFrom.Primary }
-    );
-  });
-
-  it("lets a member named through their group review it", async () => {
-    const { resource } = setup([], [groupMember]);
-
-    await expect(
-      resource.assertCanReview!({
-        reads: NO_READS,
-        request,
-        decision,
-        actor,
-        userGroupIds: new Set(["group-1"]),
-        stepApprovers: namedGroup
-      })
-    ).resolves.toBeUndefined();
-  });
-
-  it("lets a user named directly review it while their approving role comes through a group", async () => {
-    const { resource } = setup([], [groupMember], [{ userId: "approver-1", groupId: "group-1" }]);
-
-    await expect(
-      resource.assertCanReview!({
-        reads: NO_READS,
-        request,
-        decision,
-        actor,
-        userGroupIds: new Set(["group-1"]),
-        stepApprovers: namedUser
-      })
-    ).resolves.toBeUndefined();
-  });
-
-  it("refuses a user removed from the Application", async () => {
-    const { resource } = setup([], [otherMember, groupMember]);
-
-    await expect(
-      resource.assertCanReview!({
-        reads: NO_READS,
-        request,
-        decision,
-        actor,
-        userGroupIds: new Set(["group-2"]),
-        stepApprovers: namedUser
-      })
-    ).rejects.toThrow(noRoleMessage);
-  });
-
-  it("refuses a user whose Application membership is inactive", async () => {
-    const { resource } = setup([], [{ ...directMember, isActive: false }]);
-
-    await expect(
-      resource.assertCanReview!({
-        reads: NO_READS,
-        request,
-        decision,
-        actor,
-        userGroupIds: new Set(),
-        stepApprovers: namedUser
-      })
-    ).rejects.toBeInstanceOf(ForbiddenRequestError);
-  });
-
-  it.each([
-    ["removed from the Application", [directMember]],
-    ["demoted to Auditor", [directMember, { ...groupMember, role: "auditor" }]]
-  ])(
-    "refuses a user named only through a group that was %s, even though they hold their own approving role",
-    async (_, memberships) => {
-      const { resource } = setup([], memberships);
-
-      await expect(
-        resource.assertCanReview!({
-          reads: NO_READS,
-          request,
-          decision,
-          actor,
-          userGroupIds: new Set(["group-1"]),
-          stepApprovers: namedGroup
-        })
-      ).rejects.toThrow(
-        "You can't review this request because the group that names you as an approver no longer has a role in its Application that can approve requests."
-      );
-    }
-  );
-
-  it("reads the primary when deciding whether the actor is still an approver", async () => {
-    const { deps, resource } = setup([], [directMember]);
-
-    await expect(
-      resource.isLiveApprover!({
-        reads: NO_READS,
-        projectId: "project",
-        scopeId: applicationId,
-        actor,
-        userGroupIds: new Set()
-      })
-    ).resolves.toBe(true);
-    expect(deps.membershipDAL.find).toHaveBeenCalledWith(expect.anything(), { tx: primaryDb });
-  });
-
-  it("stops treating a user removed from the Application as an approver", async () => {
-    const { resource } = setup([], [otherMember]);
-
-    await expect(
-      resource.isLiveApprover!({
-        reads: NO_READS,
-        projectId: "project",
-        scopeId: applicationId,
-        actor,
-        userGroupIds: new Set()
-      })
-    ).resolves.toBe(false);
-  });
-
-  describe("for a member demoted to Auditor", () => {
-    const demoted = { ...directMember, role: "auditor" };
-
-    it.each([ApprovalRequestApprovalDecision.Approved, ApprovalRequestApprovalDecision.Rejected])(
-      "refuses their %s decision",
-      async (auditorDecision) => {
-        const { resource } = setup([], [demoted]);
-
-        await expect(
-          resource.assertCanReview!({
-            reads: NO_READS,
-            request,
-            decision: auditorDecision,
-            actor,
-            userGroupIds: new Set(),
-            stepApprovers: namedUser
-          })
-        ).rejects.toThrow(noRoleMessage);
-      }
-    );
-
-    it("refuses a member whose only membership is an Auditor group", async () => {
-      const { resource } = setup([], [{ ...groupMember, role: "auditor" }]);
-
-      await expect(
-        resource.assertCanReview!({
-          reads: NO_READS,
-          request,
-          decision,
-          actor,
-          userGroupIds: new Set(["group-1"]),
-          stepApprovers: namedGroup
-        })
-      ).rejects.toThrow(noRoleMessage);
-    });
-
-    it("still lets them review through a group that holds an approving role", async () => {
-      const { resource } = setup([], [demoted, groupMember], [{ userId: "approver-1", groupId: "group-1" }]);
-
-      await expect(
-        resource.assertCanReview!({
-          reads: NO_READS,
-          request,
-          decision,
-          actor,
-          userGroupIds: new Set(["group-1"]),
-          stepApprovers: namedUser
-        })
-      ).resolves.toBeUndefined();
-    });
-
-    it("stops treating them as an approver", async () => {
-      const { resource } = setup([], [demoted]);
-
-      await expect(
-        resource.isLiveApprover!({
-          reads: NO_READS,
-          projectId: "project",
-          scopeId: applicationId,
-          actor,
-          userGroupIds: new Set()
-        })
-      ).resolves.toBe(false);
-    });
-  });
-});
-
-describe("certRevocationApprovalResourceFactory.verifyPolicyActors", () => {
-  const verify = (resource: ReturnType<typeof setup>["resource"], approvers: { type: ApproverType; id: string }[]) =>
-    resource.verifyPolicyActors!({ projectId: "project", scopeId: applicationId, approvers, bypassers: [] });
-
-  it("accepts approvers who hold an approving role directly or through a group", async () => {
-    const { resource } = setup(
-      [],
-      [
-        { actorUserId: "operator", actorGroupId: null, isActive: true },
-        { actorUserId: null, actorGroupId: "operator-group", isActive: true }
-      ],
-      [{ userId: "via-group", groupId: "operator-group" }]
-    );
-
-    await expect(
-      verify(resource, [
-        { type: ApproverType.User, id: "operator" },
-        { type: ApproverType.User, id: "via-group" },
-        { type: ApproverType.Group, id: "operator-group" }
-      ])
-    ).resolves.toBeUndefined();
-  });
-
-  it("refuses Auditors and non-members, naming the Application's members and giving outsiders' IDs back", async () => {
+describe("certRevocationApprovalResourceFactory approvers.describeIneligible", () => {
+  it("names the Application's members and gives outsiders' IDs back", async () => {
     const { deps, resource } = setup(
       [],
       [
@@ -834,16 +584,20 @@ describe("certRevocationApprovalResourceFactory.verifyPolicyActors", () => {
       ]
     );
 
-    const result = verify(resource, [
-      { type: ApproverType.User, id: "auditor" },
-      { type: ApproverType.User, id: "sso-auditor" },
-      { type: ApproverType.User, id: "outsider" },
-      { type: ApproverType.Group, id: "auditor-group" },
-      { type: ApproverType.Group, id: "outsider-group" }
-    ]);
+    const message = await resource.approvers.describeIneligible!({
+      projectId: "project",
+      scopeId: applicationId,
+      as: "approver",
+      ineligible: [
+        { type: ApproverType.User, id: "auditor" },
+        { type: ApproverType.User, id: "sso-auditor" },
+        { type: ApproverType.User, id: "outsider" },
+        { type: ApproverType.Group, id: "auditor-group" },
+        { type: ApproverType.Group, id: "outsider-group" }
+      ]
+    });
 
-    await expect(result).rejects.toBeInstanceOf(BadRequestError);
-    await expect(result).rejects.toThrow(
+    expect(message).toBe(
       "Revocation approvers need an Admin or Operator role in the Application, so they can approve requests. These approvers are Auditors or aren't in the Application: users Ada Auditor, sso-handle, outsider; groups auditor-group name, outsider-group."
     );
     const lookups = [...deps.userDAL.find.mock.calls, ...deps.groupDAL.find.mock.calls] as [
@@ -852,73 +606,5 @@ describe("certRevocationApprovalResourceFactory.verifyPolicyActors", () => {
     const lookedUp = lookups.flatMap(([filter]) => filter.$in.id);
     expect(lookedUp).not.toContain("outsider");
     expect(lookedUp).not.toContain("outsider-group");
-  });
-});
-
-describe("certRevocationApprovalResourceFactory.filterActiveApprovers", () => {
-  it("notifies only approvers who still hold an active membership in the request's Application", async () => {
-    const { deps, resource } = setup(
-      [],
-      [
-        { actorUserId: "direct", actorGroupId: null, isActive: true },
-        { actorUserId: "deactivated", actorGroupId: null, isActive: false },
-        { actorUserId: null, actorGroupId: "member-group", isActive: true }
-      ],
-      [
-        { userId: "via-group", groupId: "member-group" },
-        { userId: "removed", groupId: "other-group" }
-      ]
-    );
-    const request = { projectId: "project", scopeId: applicationId } as never;
-
-    const eligible = await resource.filterActiveApprovers!(request, [
-      { type: ApproverType.User, id: "direct" },
-      { type: ApproverType.User, id: "via-group" },
-      { type: ApproverType.User, id: "removed" },
-      { type: ApproverType.User, id: "deactivated" },
-      { type: ApproverType.Group, id: "member-group" },
-      { type: ApproverType.Group, id: "removed-group" }
-    ]);
-
-    expect(eligible).toEqual([
-      { type: ApproverType.User, id: "direct" },
-      { type: ApproverType.User, id: "via-group" },
-      { type: ApproverType.Group, id: "member-group" }
-    ]);
-    expect(deps.membershipDAL.find).toHaveBeenCalledWith(
-      expect.objectContaining({ scopeProjectId: "project", scopeResourceId: applicationId }),
-      { tx: primaryDb }
-    );
-  });
-
-  it("doesn't notify approvers whose Application role is Auditor, directly or through a group", async () => {
-    const { resource } = setup(
-      [],
-      [
-        { actorUserId: "operator", actorGroupId: null, isActive: true },
-        { actorUserId: "demoted", actorGroupId: null, isActive: true, role: "auditor" },
-        { actorUserId: null, actorGroupId: "auditor-group", isActive: true, role: "auditor" }
-      ],
-      [{ userId: "via-auditor-group", groupId: "auditor-group" }]
-    );
-
-    const eligible = await resource.filterActiveApprovers!({ projectId: "project", scopeId: applicationId } as never, [
-      { type: ApproverType.User, id: "operator" },
-      { type: ApproverType.User, id: "demoted" },
-      { type: ApproverType.User, id: "via-auditor-group" },
-      { type: ApproverType.Group, id: "auditor-group" }
-    ]);
-
-    expect(eligible).toEqual([{ type: ApproverType.User, id: "operator" }]);
-  });
-
-  it("notifies no approver when the request names no Application", async () => {
-    const { resource } = setup([], [{ actorUserId: "direct", actorGroupId: null, isActive: true }]);
-
-    await expect(
-      resource.filterActiveApprovers!({ projectId: "project", scopeId: null } as never, [
-        { type: ApproverType.User, id: "direct" }
-      ])
-    ).resolves.toEqual([]);
   });
 });

@@ -19,7 +19,6 @@ import {
   ApprovalNotificationEvent,
   ApprovalPolicyScope,
   ApprovalPolicyType,
-  ApprovalRequestApprovalDecision,
   ApprovalRequestClosure,
   ApprovalRequestStatus
 } from "../../models/enums";
@@ -34,6 +33,8 @@ import {
   TApprovalType
 } from "../dependencies";
 import { ApprovalContext, PRIMARY, TApprovalsPoolStores } from "../helpers/approval-context";
+import { isActiveReviewer, keepReviewable } from "../helpers/approver-access";
+import { applyGrantWithin } from "../helpers/grant-outcome";
 import { claimUnusedLinkedRecords } from "../helpers/linked-records";
 import { RequestDecorator, TDecoratedRequest } from "../helpers/request-decorator";
 import { assertCanReviewStep } from "../helpers/review-checks";
@@ -255,12 +256,11 @@ export class ApprovalRequestService implements TApprovalRequestService {
     input: TCreateRequestInput,
     actor: TApprovalActor
   ): Promise<TPolicyCheck> {
-    const matched = await type.matchPolicy(this.context.reads, projectId, input.requestData);
+    const matched = await type.policy.match(this.context.reads, projectId, input.requestData);
     if (!matched) {
       throw new PermissionDeniedError({
         message:
-          type.noMatchingPolicyMessage ??
-          "No policies match the requested resource, you can access it without a request"
+          type.policy.noMatchMessage ?? "No policies match the requested resource, you can access it without a request"
       });
     }
 
@@ -268,7 +268,7 @@ export class ApprovalRequestService implements TApprovalRequestService {
     const policy = ApprovalPolicy.restore(matched);
     const storedAutoApproval = await this.stores.autoApprovalConfigStore.findByPolicyId(policy.id);
 
-    await type.assertCanCreateRequest?.({
+    await type.requests?.assertCanCreate?.({
       reads: this.context.reads,
       projectId,
       policy: matched,
@@ -306,9 +306,9 @@ export class ApprovalRequestService implements TApprovalRequestService {
       projectId,
       requesterId: actor.id,
       ctx: {
-        device: type.getAutoApprovalDevice
-          ? await type.getAutoApprovalDevice({ projectId, requestData: input.requestData, actor })
-          : null,
+        device:
+          (await type.features?.autoApproval?.getDevice?.({ projectId, requestData: input.requestData, actor })) ??
+          null,
         requester: { email: input.requesterEmail || null },
         request: {
           policyType: type.type,
@@ -338,9 +338,10 @@ export class ApprovalRequestService implements TApprovalRequestService {
       true,
       now
     );
-    const grantSpec = await type.prepareGrant?.(request.toJSON(), null);
+    const grantSpec = type.outcome.kind === "grant" ? await type.outcome.prepare(request.toJSON(), null) : null;
 
-    const stillAllowed = (await type.allowsAutoApproval?.({ projectId, requestData: input.requestData })) ?? true;
+    const stillAllowed =
+      (await type.features?.autoApproval?.allows?.({ projectId, requestData: input.requestData })) ?? true;
     if (!stillAllowed) {
       throw new RuleViolationError({ message: "Auto-approval no longer applies to this request. Submit it again." });
     }
@@ -364,13 +365,15 @@ export class ApprovalRequestService implements TApprovalRequestService {
       const issued = grantSpec
         ? await stores.approvalGrantStore.create(ApprovalGrant.issue(grantSpec, created, null, now))
         : null;
-      if (issued) await type.onGrantIssuedWithin?.(tx, { request: created.toJSON(), grant: issued.toJSON() });
+      if (issued) await applyGrantWithin(tx, type, { request: created.toJSON(), grant: issued.toJSON() });
       await this.context.emitWithin(tx, ApprovalNotificationEvent.AutoApproved, [created]);
       return { approved: created, grant: issued };
     });
 
     const record = approved.toJSON();
-    await type.postApprovalRoutine?.(record, actor, this.context.reads, this.context.reportFailureOf(record));
+    if (type.outcome.kind === "action") {
+      await type.outcome.runAfterCommit(record, actor, this.context.reads, this.context.reportFailureOf(record));
+    }
     await this.context.notify({
       event: ApprovalNotificationEvent.AutoApproved,
       request: record,
@@ -385,9 +388,9 @@ export class ApprovalRequestService implements TApprovalRequestService {
     const type = this.context.type(policyType);
 
     // A type with its own authorization model owns this outright; its gate runs once the policy matched.
-    if (!type.assertCanCreateRequest) {
-      if (type.assertCanSubmit) {
-        await type.assertCanSubmit({ projectId, actor });
+    if (!type.requests?.assertCanCreate) {
+      if (type.requests?.assertCanSubmit) {
+        await type.requests.assertCanSubmit({ projectId, actor });
       } else {
         const permission = await this.projectPermissionService.getProjectPermission({ actor, projectId });
         permission.assert({
@@ -401,7 +404,8 @@ export class ApprovalRequestService implements TApprovalRequestService {
 
     let evidence: TAutoApprovalEvidence | null = null;
     if (check.storedAutoApproval?.hasRules && !input.skipAutoApproval && actor.type === ActorType.USER) {
-      const allowed = (await type.allowsAutoApproval?.({ projectId, requestData: input.requestData })) ?? true;
+      const allowed =
+        (await type.features?.autoApproval?.allows?.({ projectId, requestData: input.requestData })) ?? true;
       if (allowed) {
         const evaluatedPolicyId = check.policy.id;
         evidence = await this.evaluateAutoApproval(type, projectId, check, input, actor);
@@ -428,7 +432,7 @@ export class ApprovalRequestService implements TApprovalRequestService {
       }
     }
 
-    await type.assertCanCreatePendingRequest?.({
+    await type.requests?.assertCanStayPending?.({
       projectId,
       requestData: input.requestData,
       actor,
@@ -455,13 +459,13 @@ export class ApprovalRequestService implements TApprovalRequestService {
       (request) =>
         request.status === ApprovalRequestStatus.Pending &&
         !request.isExpired(now) &&
-        this.context.findType(request.type)?.findUndecidableRequestIds !== undefined
+        this.context.findType(request.type)?.decision.findBlockedRequestIds !== undefined
     );
 
     const types = [...new Set(pending.map((request) => request.type))];
     for (const typeName of types) {
       // eslint-disable-next-line no-await-in-loop
-      const ids = await this.context.type(typeName).findUndecidableRequestIds!(
+      const ids = await this.context.type(typeName).decision.findBlockedRequestIds!(
         pending.filter((request) => request.type === typeName).map((request) => request.toJSON())
       );
       ids.forEach((id) => undecidable.add(id));
@@ -470,17 +474,15 @@ export class ApprovalRequestService implements TApprovalRequestService {
   }
 
   private async canReadScopedRequests(
-    type: TApprovalType | undefined,
+    policyType: string,
     target: { projectId: string; scopeType: string | null; scopeId: string | null },
     actor: TApprovalActor
   ): Promise<boolean> {
-    const registeredScope = target.scopeId ? this.context.registry.findScope(target.scopeType) : undefined;
-    if (registeredScope && target.scopeId) {
-      return registeredScope.canReadRequests({ projectId: target.projectId, scopeId: target.scopeId, actor });
+    const targetScope = this.context.scopeOf(policyType, target.scopeType);
+    if (targetScope && target.scopeId) {
+      return targetScope.canReadRequests({ projectId: target.projectId, scopeId: target.scopeId, actor });
     }
-    if (type?.canReadScope) {
-      return type.canReadScope({ projectId: target.projectId, scopeId: target.scopeId, actor });
-    }
+    if (!this.context.isUsedProjectWide(policyType)) return false;
     const permission = await this.projectPermissionService.getProjectPermission({
       actor,
       projectId: target.projectId
@@ -498,7 +500,7 @@ export class ApprovalRequestService implements TApprovalRequestService {
     await this.context.assertOrgMember(request.organizationId, actor);
 
     const record = request.toJSON();
-    const type = this.context.findType(record.type);
+    const type = this.context.type(record.type);
     const isRequester = request.isRequestedBy(actor);
 
     // Read from the primary, as approve and reject do, so canReview never hides a decision they would accept.
@@ -506,20 +508,17 @@ export class ApprovalRequestService implements TApprovalRequestService {
     const isSnapshotApprover = request.namesApprover(ApproverIdentity.of(actor.id, userGroupIds));
     const isApprover =
       isSnapshotApprover &&
-      (!type?.isLiveApprover ||
-        !record.scopeId ||
-        (await type.isLiveApprover({
-          reads: this.context.reads,
-          projectId: record.projectId,
-          scopeId: record.scopeId,
-          actor,
-          userGroupIds
-        })));
+      (await isActiveReviewer({
+        type,
+        target: request.scopeTarget,
+        reviewer: { id: actor.id, userGroupIds },
+        approvers: request.allApprovers(),
+        policyStore: this.stores.approvalPolicyStore
+      }));
 
     if (!isRequester && !isApprover) {
-      const registeredScope = record.scopeId ? this.context.registry.findScope(record.scopeType) : undefined;
-      if (registeredScope || type?.canReadScope) {
-        if (!(await this.canReadScopedRequests(type, record, actor))) {
+      if (this.context.scopeOf(record.type, record.scopeType) || !this.context.isUsedProjectWide(record.type)) {
+        if (!(await this.canReadScopedRequests(record.type, record, actor))) {
           throw new PermissionDeniedError({ message: "User has insufficient privileges" });
         }
       } else {
@@ -534,20 +533,19 @@ export class ApprovalRequestService implements TApprovalRequestService {
       }
     }
 
-    // Saved approvers outlive a removal or demotion, so run the same check approve and reject do. Ask as a rejection:
-    // approving can also depend on the resource (self-approval, a moved PAM account), which approve reports itself.
+    // The same check approve and reject run. Approving can also depend on the request itself (self-approval, a moved
+    // PAM account), which approve reports.
     const currentStep = request.currentStep();
     let canReview = false;
     if (record.status === ApprovalRequestStatus.Pending && !request.isExpired(this.context.now()) && currentStep) {
       try {
         await assertCanReviewStep({
           type,
-          reads: this.context.reads,
           request,
           step: currentStep,
           actor,
           userGroupIds,
-          decision: ApprovalRequestApprovalDecision.Rejected
+          policyStore: this.stores.approvalPolicyStore
         });
         canReview = true;
       } catch (error) {
@@ -557,7 +555,7 @@ export class ApprovalRequestService implements TApprovalRequestService {
 
     const decorated = await this.decorator.decorate(record, actor);
     // Only types whose saved approvers can go stale carry this field.
-    const approversCanNoLongerApprove = type?.findUndecidableRequestIds
+    const approversCanNoLongerApprove = type.decision.findBlockedRequestIds
       ? { approversCanNoLongerApprove: (await this.findUndecidablePendingRequestIds([record.id])).has(record.id) }
       : {};
     return { request: { ...decorated, canReview, ...approversCanNoLongerApprove } };
@@ -574,7 +572,7 @@ export class ApprovalRequestService implements TApprovalRequestService {
     const type = this.context.findType(policyType);
 
     const hasReadPermission = await this.canReadScopedRequests(
-      type,
+      policyType,
       scope === ApprovalPolicyScope.Project ? { projectId, scopeType: null, scopeId: null } : resolved,
       actor
     );
@@ -587,13 +585,14 @@ export class ApprovalRequestService implements TApprovalRequestService {
 
     // Opening a request checks Read on its registered scope (an Application), so a Project-scope list does too:
     // project-wide read doesn't reach into an Application the actor isn't a member of.
-    const typeScope = type?.scopeType ? this.context.registry.findScope(type.scopeType) : undefined;
+    const requiredScope = type?.policy.requiredScope;
+    const typeScope = this.context.scopeOf(policyType, requiredScope);
     const readsPerScope = scope === ApprovalPolicyScope.Project && Boolean(typeScope);
     const scopedIds = readsPerScope
       ? [
           ...new Set(
             requests.flatMap((request) =>
-              request.scopeType === type?.scopeType && request.scopeId ? [request.scopeId] : []
+              request.scopeType === requiredScope && request.scopeId ? [request.scopeId] : []
             )
           )
         ]
@@ -609,7 +608,7 @@ export class ApprovalRequestService implements TApprovalRequestService {
       })
     );
     const canRead = (request: ApprovalRequest) =>
-      readsPerScope && request.scopeType === type?.scopeType
+      readsPerScope && request.scopeType === requiredScope
         ? Boolean(request.scopeId && readableScopeIds.has(request.scopeId))
         : hasReadPermission;
 
@@ -622,26 +621,17 @@ export class ApprovalRequestService implements TApprovalRequestService {
       const identity = ApproverIdentity.of(actor.id, userGroupIds);
       const named = unreadable.filter((request) => !request.isRequestedBy(actor) && request.namesApprover(identity));
 
-      // A Project-scope list spans Applications, so each request's own scope decides whether its saved approver
-      // still counts.
-      const liveScopeIds = new Set<string>();
-      if (type?.isLiveApprover) {
-        const scopeIds = [...new Set(named.flatMap((request) => (request.scopeId ? [request.scopeId] : [])))];
-        const liveness = await Promise.all(
-          scopeIds.map((id) =>
-            type.isLiveApprover!({ reads: this.context.reads, projectId, scopeId: id, actor, userGroupIds })
-          )
-        );
-        scopeIds.forEach((id, index) => {
-          if (liveness[index]) liveScopeIds.add(id);
-        });
-      }
-      const isLive = (request: ApprovalRequest) =>
-        !type?.isLiveApprover || !request.scopeId || liveScopeIds.has(request.scopeId);
-
-      return requests.filter(
-        (request) => canRead(request) || request.isRequestedBy(actor) || (named.includes(request) && isLive(request))
+      const reviewable = new Set(
+        await keepReviewable({
+          type: this.context.type(policyType),
+          reviewer: { id: actor.id, userGroupIds },
+          requests: named,
+          approversOf: (request) => request.allApprovers(),
+          policyStore: this.stores.approvalPolicyStore
+        })
       );
+
+      return requests.filter((request) => canRead(request) || request.isRequestedBy(actor) || reviewable.has(request));
     })();
     const visible = readable.map((request) => request.toJSON());
 
@@ -649,7 +639,7 @@ export class ApprovalRequestService implements TApprovalRequestService {
       ...(await this.decorator.buildPageContext(actor, visible)),
       getUserGroupIds: ctx.getUserGroupIds
     };
-    const undecidableIds = type?.findUndecidableRequestIds
+    const undecidableIds = type?.decision.findBlockedRequestIds
       ? await this.findUndecidablePendingRequestIds(
           visible.filter((request) => request.status === ApprovalRequestStatus.Pending).map((request) => request.id)
         )
@@ -673,7 +663,9 @@ export class ApprovalRequestService implements TApprovalRequestService {
       throw new PermissionDeniedError({ message: "You are not the requester of this request" });
     }
     const type = this.context.findType(request.type);
-    if (type?.cancelRefusedMessage) throw new RuleViolationError({ message: type.cancelRefusedMessage });
+    if (type?.requests?.managedElsewhere) {
+      throw new RuleViolationError({ message: type.requests.managedElsewhere.cancelMessage });
+    }
 
     const [cancelled] = await this.transactionRunner.run(async ({ stores, tx }) => {
       const closed = await stores.approvalRequestStore.closePending(
@@ -686,7 +678,7 @@ export class ApprovalRequestService implements TApprovalRequestService {
     if (!cancelled) throw new RuleViolationError({ message: "Request is not pending" });
 
     const record = cancelled.toJSON();
-    await type?.postRejectionRoutine?.(record);
+    if (type?.outcome.kind === "action") await type.outcome.onRejected?.(record);
     return { request: await this.decorator.decorate(record, actor) };
   }
 }

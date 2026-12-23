@@ -397,7 +397,7 @@ domains, so each side writes the other inside its own transaction. Otherwise you
 nothing, or an active grant for a privilege that's gone. This is the one cross-domain transaction between these two,
 and it stays in these two places:
 
-- Granting: Approvals calls the type's `onGrantIssuedWithin(tx, ...)` wherever a grant is issued. Secret access locks
+- Granting: Approvals calls the type's `outcome.applyInTransaction(tx, ...)` wherever a grant is issued. Secret access locks
   the requester's project memberships (`membershipService.within(tx).lockUserProjectMemberships`) and writes through
   `privilegeService.within(tx).createGrantPrivilege`. A requester who left makes it throw and the approval rolls back.
 - Revoking: every Access Control path that deletes privileges reports their `grantId`s through

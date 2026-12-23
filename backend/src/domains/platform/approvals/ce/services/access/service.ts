@@ -22,6 +22,7 @@ import {
 import { TAutoApprovalInputDetails, TAutoApprovalService } from "../auto-approval/service";
 import { TApprovalActor, TApprovalApprover, TApprovalRequestView, TApprovalType } from "../dependencies";
 import { ApprovalContext, PRIMARY, TApprovalsPoolStores } from "../helpers/approval-context";
+import { keepReviewable } from "../helpers/approver-access";
 
 export type TApprovalSubjectActor = { id: string; type: ActorType };
 
@@ -126,6 +127,11 @@ const granteeOf = (actor: TApprovalSubjectActor) => ({
   isMachineIdentity: actor.type === ActorType.IDENTITY
 });
 
+const matcherOf =
+  ({ outcome }: TApprovalType) =>
+  (payload: unknown, inputs: unknown) =>
+    outcome.kind === "grant" && outcome.matches(payload, inputs);
+
 export class ApprovalAccessService implements TApprovalAccessService {
   constructor(
     private readonly stores: TApprovalsPoolStores,
@@ -141,18 +147,34 @@ export class ApprovalAccessService implements TApprovalAccessService {
     inputs: unknown,
     options?: TReadOptions
   ): Promise<ApprovalGrant[]> {
+    const { outcome } = type;
+    if (outcome.kind !== "grant") return [];
     const grants = await this.stores.approvalGrantStore.list(
       { type: type.type, projectId, status: ApprovalRequestGrantStatus.Active, grantee: granteeOf(actor) },
       options
     );
-    return grants.filter((grant) => type.matchesInputs?.(grant.attributes, inputs));
+    return grants.filter((grant) => outcome.matches(grant.attributes, inputs));
+  }
+
+  private async hasUsableGrant(
+    type: TApprovalType,
+    projectId: string,
+    actor: TApprovalSubjectActor,
+    inputs: unknown
+  ): Promise<boolean> {
+    const now = this.context.now();
+    const { outcome } = type;
+    return (await this.matchingGrants(type, projectId, actor, inputs)).some(
+      (grant) =>
+        grant.isActive(now) && (outcome.kind !== "grant" || (outcome.hasStarted?.(grant.attributes, now) ?? true))
+    );
   }
 
   private async autoApprovalRequestState(type: TApprovalType, projectId: string, policyId: string, data: unknown) {
     const stored = await this.stores.autoApprovalConfigStore.findByPolicyId(policyId);
     if (!stored?.hasRules) return { applies: false, inputs: [] as TAutoApprovalInputDetails[] };
 
-    const allowed = (await type.allowsAutoApproval?.({ projectId, requestData: data })) ?? true;
+    const allowed = (await type.features?.autoApproval?.allows?.({ projectId, requestData: data })) ?? true;
     if (!allowed) return { applies: false, inputs: [] as TAutoApprovalInputDetails[] };
 
     const record = stored.toJSON();
@@ -194,10 +216,10 @@ export class ApprovalAccessService implements TApprovalAccessService {
     await this.projectPermissionService.getProjectPermission({ actor, projectId });
 
     const type = this.context.type(policyType);
-    const policy = await type.matchPolicy(this.context.reads, projectId, inputs);
+    const policy = await type.policy.match(this.context.reads, projectId, inputs);
     if (!policy) return { requiresApproval: false, hasActiveGrant: false };
 
-    const activeGrant = await type.canAccess?.(this.context.reads, projectId, actor.id, inputs);
+    const activeGrant = await this.hasUsableGrant(type, projectId, actor, inputs);
 
     const innerConstraints = (policy.constraints as { constraints?: unknown } | null)?.constraints;
     const constraints =
@@ -207,7 +229,7 @@ export class ApprovalAccessService implements TApprovalAccessService {
 
     return {
       requiresApproval: !activeGrant,
-      hasActiveGrant: !!activeGrant,
+      hasActiveGrant: activeGrant,
       constraints,
       autoApprovalInputs: (await this.autoApprovalRequestState(type, projectId, policy.id, inputs)).inputs
     };
@@ -256,12 +278,13 @@ export class ApprovalAccessService implements TApprovalAccessService {
       this.stores.approvalRequestStore.listPendingByRequester({ type: policyType, projectId, requester: grantee })
     ]);
 
+    const matches = matcherOf(type);
     const now = this.context.now();
     const liveGrants = grants.filter((grant) => grant.isActive(now));
     const pending = pendingRequests.map((request) => request.toJSON());
 
     return inputsList.map((inputs) => {
-      const grant = liveGrants.find((candidate) => type.matchesInputs?.(candidate.attributes, inputs));
+      const grant = liveGrants.find((candidate) => matches(candidate.attributes, inputs));
       if (grant) {
         return {
           accessStatus: ApprovalAccessStatus.Granted,
@@ -270,7 +293,7 @@ export class ApprovalAccessService implements TApprovalAccessService {
         };
       }
 
-      const match = pending.find((request) => type.matchesInputs?.(request.requestData.requestData, inputs));
+      const match = pending.find((request) => matches(request.requestData.requestData, inputs));
       return match
         ? { accessStatus: ApprovalAccessStatus.Pending, grantExpiresAt: null, pendingRequestId: match.id }
         : empty;
@@ -303,7 +326,7 @@ export class ApprovalAccessService implements TApprovalAccessService {
       requester: granteeOf(actor)
     });
     const pendingForSubject = pending.find((request) =>
-      type.matchesInputs?.(request.toJSON().requestData.requestData, inputs)
+      matcherOf(type)(request.toJSON().requestData.requestData, inputs)
     );
 
     if (pendingForSubject) {
@@ -377,6 +400,7 @@ export class ApprovalAccessService implements TApprovalAccessService {
     { projectId, scopeId }: { projectId: string; scopeId?: string },
     actor: TApprovalActor
   ): Promise<TApprovalRequestRecord[] | null> {
+    const type = this.context.type(policyType);
     const userGroupIds = await this.context.userGroupIds(actor);
     const isApprover = await this.stores.approvalPolicyStore.isProjectApprover({
       projectId,
@@ -394,33 +418,23 @@ export class ApprovalAccessService implements TApprovalAccessService {
       projectId,
       status: ApprovalRequestStatus.Pending
     });
-    const candidates = requests
-      .filter((request) => {
-        if (scopeId && request.scopeId !== scopeId) return false;
-        if (request.isRequestedBy(actor)) return false;
-        if (request.isExpired(now)) return false;
-        return Boolean(request.currentStep()?.namesApprover(identity));
+    const candidates = requests.filter((request) => {
+      if (scopeId && request.scopeId !== scopeId) return false;
+      if (request.isRequestedBy(actor)) return false;
+      if (request.isExpired(now)) return false;
+      return Boolean(request.currentStep()?.namesApprover(identity));
+    });
+
+    const reviewable = new Set(
+      await keepReviewable({
+        type,
+        reviewer: { id: actor.id, userGroupIds },
+        requests: candidates,
+        approversOf: (request) => request.currentStep()?.approvers ?? [],
+        policyStore: this.stores.approvalPolicyStore
       })
-      .map((request) => request.toJSON());
-
-    const type = this.context.type(policyType);
-    if (!type.isLiveApprover) return candidates;
-
-    const liveScopeIds = new Set<string>();
-    for (const candidateScopeId of new Set(
-      candidates.map((r) => r.scopeId).filter((id): id is string => Boolean(id))
-    )) {
-      // eslint-disable-next-line no-await-in-loop
-      const isLive = await type.isLiveApprover({
-        reads: this.context.reads,
-        projectId,
-        scopeId: candidateScopeId,
-        actor,
-        userGroupIds
-      });
-      if (isLive) liveScopeIds.add(candidateScopeId);
-    }
-    return candidates.filter((request) => request.scopeId && liveScopeIds.has(request.scopeId));
+    );
+    return candidates.filter((request) => reviewable.has(request)).map((request) => request.toJSON());
   }
 
   async listPendingForApprover(
@@ -445,11 +459,11 @@ export class ApprovalAccessService implements TApprovalAccessService {
 
   async buildAuditEvent(args: Parameters<TApprovalAccessService["buildAuditEvent"]>[0]) {
     return (
-      (await this.context.type(args.request.type).buildAuditEvent?.({ ...args, reads: this.context.reads })) ?? null
+      (await this.context.type(args.request.type).messages?.audit?.({ ...args, reads: this.context.reads })) ?? null
     );
   }
 
   async buildTelemetryEvent(args: Parameters<TApprovalAccessService["buildTelemetryEvent"]>[0]) {
-    return (await this.context.type(args.request.type).buildTelemetryEvent?.(args)) ?? null;
+    return (await this.context.type(args.request.type).messages?.telemetry?.(args)) ?? null;
   }
 }

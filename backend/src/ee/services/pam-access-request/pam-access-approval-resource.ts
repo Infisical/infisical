@@ -1,4 +1,4 @@
-import { RESOURCE_SCOPE, ResourceType } from "@app/db/schemas";
+import { ResourceType } from "@app/db/schemas";
 import {
   PamResourcePermissionActions,
   PamResourcePermissionSub,
@@ -9,17 +9,25 @@ import {
   ApprovalNotificationEvent,
   ApprovalPolicyScope,
   ApprovalPolicyType,
-  ApprovalRequestApprovalDecision,
   ApproverType,
   getAutoApprovalSummary,
   isDevicePostureCondition,
+  optOut,
   PolicyManagementAction,
   TApprovalActor,
   TApprovalApprover,
+  TApprovalFeatures,
+  TApprovalGrantView,
+  TApprovalMessages,
+  TApprovalPolicyRules,
   TApprovalPolicyView,
   TApprovalReads,
+  TApprovalRequestRules,
+  TApprovalRequestView,
+  TApprovalScope,
   TApprovalType,
-  TAutoApprovalEvidence
+  TAutoApprovalEvidence,
+  TGrantOutcome
 } from "@app/domains/platform/approvals/ce/module";
 import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
@@ -41,6 +49,12 @@ import { logger } from "@app/lib/logger";
 import { formatDuration, formatDurationSeconds, ms, toExactDurationString } from "@app/lib/ms";
 import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
 import {
+  ApproverAccessFallback,
+  approverAccessFilterFactory,
+  resourceMembershipScope,
+  TApproverAccessFilterDep
+} from "@app/services/approval-policy/approver-access-filter";
+import {
   effectivePamAccessDurationMs,
   exceedsPamMaxAccessDuration,
   matchesPamAccessSubject,
@@ -51,8 +65,6 @@ import {
   TPamAccessPolicyConstraints,
   TPamAccessPolicyInputs
 } from "@app/services/approval-policy/pam-access/pam-access-policy-types";
-import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
-import { TMembershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
 import { SmtpTemplates } from "@app/services/smtp/smtp-service";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 import { TUserDALFactory } from "@app/services/user/user-dal";
@@ -94,8 +106,8 @@ type TPamAccessApprovalResourceDep = {
   pamAccountTemplateDAL: Pick<TPamAccountTemplateDALFactory, "find">;
   pamFolderDAL: Pick<TPamFolderDALFactory, "findById" | "find">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "find" | "update">;
-  membershipDAL: Pick<TMembershipDALFactory, "find">;
-  membershipRoleDAL: Pick<TMembershipRoleDALFactory, "find">;
+  membershipService: TApproverAccessFilterDep["membershipService"];
+  groupService: TApproverAccessFilterDep["groupService"];
   projectPermissionService: TProjectPermissionService;
   pamPermissionService: TPamPermissionService;
   userDAL: Pick<TUserDALFactory, "findById">;
@@ -127,13 +139,17 @@ type TBreakGlassSubject = {
 export type TPamAccessApprovalType = TApprovalType & {
   assertBreakGlassEligible: (reads: Pick<TApprovalReads, "listPolicies">, args: TBreakGlassSubject) => Promise<void>;
   decorateRequests: <T extends { requestData?: unknown }>(requests: T[]) => Promise<(T & TPamRequestDecoration)[]>;
-  findActiveFolderMemberships: (
-    projectId: string,
-    folderId: string
-  ) => Promise<Awaited<ReturnType<TMembershipDALFactory["find"]>>>;
+  assertCanManagePolicies: TApprovalScope["assertCanManagePolicies"];
+  assertFolderMembers: (args: {
+    orgId: string;
+    projectId: string;
+    folderId: string;
+    approvers: TApprovalApprover[];
+    bypassers: TApprovalApprover[];
+  }) => Promise<void>;
 };
 
-type THook<K extends keyof TApprovalType> = NonNullable<TApprovalType[K]>;
+type TAutoApproval = Required<NonNullable<TApprovalFeatures["autoApproval"]>>;
 
 const requestDataOf = (request: { requestData?: unknown }) =>
   (request.requestData as { version: number; requestData: TPamAccessRequestData } | null)?.requestData ?? null;
@@ -154,8 +170,8 @@ export const pamAccessApprovalResourceFactory = ({
   pamAccountTemplateDAL,
   pamFolderDAL,
   pamSessionDAL,
-  membershipDAL,
-  membershipRoleDAL,
+  membershipService,
+  groupService,
   projectPermissionService,
   pamPermissionService,
   userDAL,
@@ -173,39 +189,6 @@ export const pamAccessApprovalResourceFactory = ({
       throw new NotFoundError({ message: "Folder not found" });
     }
     return folder;
-  };
-
-  // Temporary membership expiry is enforced lazily (rows are not deleted when access lapses), so
-  // approver eligibility must filter to memberships that still carry an active role.
-  const findActiveFolderMemberships = async (projectId: string, folderId: string) => {
-    const memberships = await membershipDAL.find({
-      scope: RESOURCE_SCOPE,
-      scopeProjectId: projectId,
-      scopeResourceType: ResourceType.PamFolder,
-      scopeResourceId: folderId
-    });
-    if (!memberships.length) return [];
-
-    const roles = await membershipRoleDAL.find({ $in: { membershipId: memberships.map((m) => m.id) } });
-    const now = new Date();
-    const isWithinTemporaryWindow = (r: (typeof roles)[number]) =>
-      Boolean(r.temporaryAccessEndTime) &&
-      now < new Date(r.temporaryAccessEndTime as Date) &&
-      (!r.temporaryAccessStartTime || now >= new Date(r.temporaryAccessStartTime));
-    const activeMembershipIds = new Set(
-      roles.filter((r) => !r.isTemporary || isWithinTemporaryWindow(r)).map((r) => r.membershipId)
-    );
-    return memberships.filter((m) => m.isActive && activeMembershipIds.has(m.id));
-  };
-
-  const $holdsActiveFolderMembership = async (
-    projectId: string,
-    folderId: string,
-    userId: string,
-    userGroupIds: Set<string>
-  ) => {
-    const memberships = await findActiveFolderMemberships(projectId, folderId);
-    return memberships.some((m) => m.actorUserId === userId || (m.actorGroupId && userGroupIds.has(m.actorGroupId)));
   };
 
   const $namesActor = (entries: { type: string; id: string }[], userId: string, userGroupIds: Set<string>) =>
@@ -229,45 +212,21 @@ export const pamAccessApprovalResourceFactory = ({
     return policies[0] ?? null;
   };
 
-  const matchPolicy: TApprovalType["matchPolicy"] = async (reads, projectId, inputs) => {
+  const match: TApprovalPolicyRules["match"] = async (reads, projectId, inputs) => {
     const { folderId } = inputs as TPamAccessPolicyInputs;
     if (!folderId) return null;
     return $findFolderPolicy(reads, projectId, folderId);
   };
 
-  // An actor id is unique across both grantee columns, so querying each cannot cross-match.
-  const canAccess: THook<"canAccess"> = async (reads, projectId, actorId, inputs) => {
-    const [userGrants, identityGrants] = await Promise.all([
-      reads.listActiveGrants({
-        type: ApprovalPolicyType.PamAccess,
-        projectId,
-        grantee: { id: actorId, isMachineIdentity: false }
-      }),
-      reads.listActiveGrants({
-        type: ApprovalPolicyType.PamAccess,
-        projectId,
-        grantee: { id: actorId, isMachineIdentity: true }
-      })
-    ]);
-
-    const now = new Date();
-    return (
-      [...userGrants, ...identityGrants].find(
-        (grant) =>
-          matchesPamAccessSubject(grant.attributes, inputs as TPamAccessPolicyInputs) &&
-          (!grant.expiresAt || new Date(grant.expiresAt) > now)
-      ) ?? null
-    );
-  };
-
-  const matchesInputs: THook<"matchesInputs"> = (payload, inputs) => {
+  // Deleting an account names no access type, so it covers both.
+  const matches: TGrantOutcome["matches"] = (payload, inputs) => {
     const target = inputs as TPamAccessPolicyInputs;
     if (target.accessType) return matchesPamAccessSubject(payload, target);
 
     return (payload as { accountId?: string } | null)?.accountId === target.accountId;
   };
 
-  const validateConstraints: TApprovalType["validateConstraints"] = (policy, requestData) => {
+  const validate: TApprovalPolicyRules["validate"] = (policy, requestData) => {
     const { duration } = requestData as TPamAccessRequestData;
     const requestedMs = parsePamAccessDuration(duration);
     if (requestedMs === null) {
@@ -286,7 +245,7 @@ export const pamAccessApprovalResourceFactory = ({
   };
 
   // Runs outside the approval tx, so read the primary: a replica could still have a longer limit an admin just lowered.
-  const prepareGrant: THook<"prepareGrant"> = async (request) => {
+  const prepare: TGrantOutcome["prepare"] = async (request) => {
     const inputs = request.requestData.requestData as TPamAccessRequestData;
     const account = await pamAccountDAL.findByIdWithDetails(inputs.accountId, pamAccountDAL.primaryNode());
     const { maxAccessDurationSeconds } = resolveAccessControls(account?.templatePolicies);
@@ -304,19 +263,20 @@ export const pamAccessApprovalResourceFactory = ({
     };
   };
 
-  const resolveScope = async (folderId: string) => {
+  const resolveProjectId = async (folderId: string) => {
     const folder = await pamFolderDAL.findById(folderId);
     if (!folder) {
       throw new NotFoundError({ message: "Folder not found" });
     }
-    return { projectId: folder.projectId };
+    return folder.projectId;
   };
 
-  const assertCanManagePolicy: THook<"assertCanManagePolicy"> = async ({ projectId, scopeId, actor, action }) => {
-    if (!scopeId) {
-      throw new BadRequestError({ message: "PAM approval policies must be scoped to a folder" });
-    }
-
+  const assertCanManagePolicies: TApprovalScope["assertCanManagePolicies"] = async ({
+    projectId,
+    scopeId,
+    actor,
+    action
+  }) => {
     await verifyProductMembership(projectPermissionService, projectId, actor);
     await $assertFolderInProject(scopeId, projectId);
 
@@ -342,9 +302,7 @@ export const pamAccessApprovalResourceFactory = ({
     });
   };
 
-  const canReadScope: THook<"canReadScope"> = async ({ projectId, scopeId, actor }) => {
-    if (!scopeId) return false;
-
+  const canReadFolder: TApprovalScope["canReadRequests"] = async ({ projectId, scopeId, actor }) => {
     try {
       const permission = await checkFolderPermission(pamPermissionService, scopeId, projectId, actor);
       return (
@@ -362,25 +320,55 @@ export const pamAccessApprovalResourceFactory = ({
     }
   };
 
-  const verifyPolicyActors: THook<"verifyPolicyActors"> = async ({ projectId, scopeId, approvers, bypassers }) => {
-    if (!scopeId || (approvers.length === 0 && bypassers.length === 0)) return;
+  // Temporary membership expiry is enforced lazily (rows are not deleted when access lapses), so a folder member counts
+  // only while a role of theirs is still active.
+  const filterActiveApprovers = approverAccessFilterFactory({ membershipService, groupService }, (target) =>
+    target.scopeId
+      ? {
+          scope: resourceMembershipScope(target, ResourceType.PamFolder, target.scopeId),
+          ignoresExpiredRoles: true
+        }
+      : ApproverAccessFallback.Nobody
+  );
 
-    const memberships = await findActiveFolderMemberships(projectId, scopeId);
-    const memberUserIds = new Set(memberships.map((m) => m.actorUserId).filter(Boolean));
-    const memberGroupIds = new Set(memberships.map((m) => m.actorGroupId).filter(Boolean));
-    const isFolderMember = (entry: TApprovalApprover) =>
-      entry.type === ApproverType.User ? memberUserIds.has(entry.id) : memberGroupIds.has(entry.id);
+  const $holdsActiveFolderMembership = async (actor: TApprovalActor, projectId: string, folderId: string) => {
+    const active = await filterActiveApprovers({
+      orgId: actor.orgId,
+      projectId,
+      scopeType: ApprovalPolicyScope.PamFolder,
+      scopeId: folderId,
+      approvers: [{ type: ApproverType.User, id: actor.id }]
+    });
+    return active.length > 0;
+  };
 
-    if (approvers.some((approver) => !isFolderMember(approver))) {
-      throw new BadRequestError({ message: "Approvers must be members of the folder" });
-    }
+  const describeIneligible = ({ as }: { as: "approver" | "bypasser" }) =>
+    `${as === "approver" ? "Approvers" : "Break-glass users"} must be members of the folder`;
 
-    if (bypassers.some((bypasser) => !isFolderMember(bypasser))) {
-      throw new BadRequestError({ message: "Break-glass users must be members of the folder" });
+  const assertFolderMembers: TPamAccessApprovalType["assertFolderMembers"] = async ({
+    orgId,
+    projectId,
+    folderId,
+    approvers,
+    bypassers
+  }) => {
+    for (const [as, named] of [
+      ["approver", approvers],
+      ["bypasser", bypassers]
+    ] as const) {
+      // eslint-disable-next-line no-await-in-loop
+      const active = await filterActiveApprovers({
+        orgId,
+        projectId,
+        scopeType: ApprovalPolicyScope.PamFolder,
+        scopeId: folderId,
+        approvers: named
+      });
+      if (active.length < named.length) throw new BadRequestError({ message: describeIneligible({ as }) });
     }
   };
 
-  const assertCanCreateRequest: THook<"assertCanCreateRequest"> = async ({
+  const assertCanCreate: NonNullable<TApprovalRequestRules["assertCanCreate"]> = async ({
     reads,
     projectId,
     policy,
@@ -506,7 +494,7 @@ export const pamAccessApprovalResourceFactory = ({
     }
   };
 
-  const assertCanCreatePendingRequest: THook<"assertCanCreatePendingRequest"> = async ({
+  const assertCanStayPending: NonNullable<TApprovalRequestRules["assertCanStayPending"]> = async ({
     actor,
     skipsApproverNotification
   }) => {
@@ -529,7 +517,7 @@ export const pamAccessApprovalResourceFactory = ({
 
   // Reads the primary: this is the last check before an auto-approval commits, and a replica could miss an admin
   // turning it off or moving the account out of the folder.
-  const allowsAutoApproval: THook<"allowsAutoApproval"> = async ({ projectId, requestData }) => {
+  const allowsAutoApproval: TAutoApproval["allows"] = async ({ projectId, requestData }) => {
     const { accountId, folderId } = requestData as { accountId?: string; folderId?: string };
     if (!accountId) return false;
 
@@ -541,7 +529,7 @@ export const pamAccessApprovalResourceFactory = ({
     return resolveAccessControls(account.templatePolicies).allowAutoApproval;
   };
 
-  const getAutoApprovalDevice: THook<"getAutoApprovalDevice"> = async ({ requestData, actor }) => {
+  const getAutoApprovalDevice: TAutoApproval["getDevice"] = async ({ requestData, actor }) => {
     const { accountId, deviceVerificationId, accessType } = requestData as TPamAccessRequestData;
     if (!deviceVerificationId) return null;
     const account = await pamAccountDAL.findByIdWithDetails(accountId);
@@ -562,38 +550,13 @@ export const pamAccessApprovalResourceFactory = ({
     };
   };
 
-  const assertCanReview: THook<"assertCanReview"> = async ({ reads, request, decision, actor, userGroupIds }) => {
-    // Self-approval is a conflict of interest and always blocked
-    if (decision === ApprovalRequestApprovalDecision.Approved && request.requesterId === actor.id) {
-      throw new ForbiddenRequestError({ message: "You cannot approve your own request" });
-    }
-
+  const assertRequestValid = async (request: TApprovalRequestView) => {
     const inputs = requestDataOf(request);
-    const folderId = inputs?.folderId;
-
-    if (decision === ApprovalRequestApprovalDecision.Approved) {
-      const account = inputs?.accountId ? await pamAccountDAL.findByIdWithDetails(inputs.accountId) : null;
-      if (!account || account.projectId !== request.projectId || account.folderId !== folderId) {
-        throw new BadRequestError({
-          message: "This request is no longer valid because the account has moved or been removed"
-        });
-      }
-    }
-
-    if (!folderId) return;
-
-    const currentPolicy = await $findFolderPolicy(reads, request.projectId, folderId);
-    if (!currentPolicy) {
-      throw new ForbiddenRequestError({ message: "Approval policy no longer exists for this folder" });
-    }
-
-    const isCurrentApprover = currentPolicy.steps.some((step) => $namesActor(step.approvers, actor.id, userGroupIds));
-    if (!isCurrentApprover) {
-      throw new ForbiddenRequestError({ message: "You are no longer an eligible approver for this folder" });
-    }
-
-    if (!(await $holdsActiveFolderMembership(request.projectId, folderId, actor.id, userGroupIds))) {
-      throw new ForbiddenRequestError({ message: "You are no longer an eligible approver for this folder" });
+    const account = inputs?.accountId ? await pamAccountDAL.findByIdWithDetails(inputs.accountId) : null;
+    if (!account || account.projectId !== request.projectId || account.folderId !== inputs?.folderId) {
+      throw new BadRequestError({
+        message: "This request is no longer valid because the account has moved or been removed"
+      });
     }
   };
 
@@ -631,7 +594,7 @@ export const pamAccessApprovalResourceFactory = ({
       return new ForbiddenRequestError({ message: "You are not a break-glass user for this folder" });
     }
 
-    if (!(await $holdsActiveFolderMembership(projectId, folderId, actor.id, userGroupIds))) {
+    if (!(await $holdsActiveFolderMembership(actor, projectId, folderId))) {
       return new ForbiddenRequestError({ message: "You are not a member of this folder" });
     }
 
@@ -676,7 +639,12 @@ export const pamAccessApprovalResourceFactory = ({
     if (refusal) throw refusal;
   };
 
-  const isBreakGlassEligible: THook<"isBreakGlassEligible"> = async ({ request, bypassers, actor, userGroupIds }) => {
+  const isBreakGlassEligible: NonNullable<TApprovalFeatures["breakGlass"]>["isEligible"] = async ({
+    request,
+    bypassers,
+    actor,
+    userGroupIds
+  }) => {
     const inputs = requestDataOf(request);
     return !(await $refuseBreakGlass({
       projectId: request.projectId,
@@ -689,7 +657,7 @@ export const pamAccessApprovalResourceFactory = ({
     }));
   };
 
-  const assertCanRevokeGrant: THook<"assertCanRevokeGrant"> = async ({ grant, request, actor }) => {
+  const assertCanRevoke: NonNullable<TGrantOutcome["assertCanRevoke"]> = async ({ grant, request, actor }) => {
     const productPermission = await verifyProductMembership(projectPermissionService, grant.projectId, actor);
 
     const accountId = request ? requestDataOf(request)?.accountId : undefined;
@@ -713,7 +681,7 @@ export const pamAccessApprovalResourceFactory = ({
   };
 
   // Terminates the grantee's live sessions on the granted account
-  const afterGrantRevoked: THook<"afterGrantRevoked"> = async ({ grant, actorId }) => {
+  const afterRevoke = async ({ grant, actorId }: { grant: TApprovalGrantView; actorId: string }) => {
     let granteeFilter: { userId: string } | { identityId: string } | null = null;
     if (grant.granteeMachineIdentityId) granteeFilter = { identityId: grant.granteeMachineIdentityId };
     else if (grant.granteeUserId) granteeFilter = { userId: grant.granteeUserId };
@@ -742,10 +710,7 @@ export const pamAccessApprovalResourceFactory = ({
       });
       sendCancellationSignals();
     } catch (error) {
-      logger.error(
-        error,
-        `afterGrantRevoked: failed to terminate PAM sessions [grantId=${grant.id}] [accountId=${attrs.accountId}]`
-      );
+      logger.error(error, `Failed to terminate PAM sessions [grantId=${grant.id}] [accountId=${attrs.accountId}]`);
     }
   };
 
@@ -783,7 +748,12 @@ export const pamAccessApprovalResourceFactory = ({
   const $grantedDurationLabel = (duration: string, templatePolicies: unknown) =>
     $exactDurationLabel($grantedDurationMs(duration, templatePolicies), duration);
 
-  const buildNotification: THook<"buildNotification"> = async ({ event, request, comment, bypassReason }) => {
+  const notification: NonNullable<TApprovalMessages["notification"]> = async ({
+    event,
+    request,
+    comment,
+    bypassReason
+  }) => {
     const inputs = requestDataOf(request);
     if (!inputs?.folderId) return null;
 
@@ -985,7 +955,7 @@ export const pamAccessApprovalResourceFactory = ({
     };
   };
 
-  const buildEvent: THook<"buildEvent"> = ({ event, request }) => {
+  const buildEvent: NonNullable<TApprovalMessages["event"]> = ({ event, request }) => {
     const folderId = requestDataOf(request)?.folderId;
     return folderId
       ? buildPamAccessRequestEvent({
@@ -996,15 +966,6 @@ export const pamAccessApprovalResourceFactory = ({
           folderId
         })
       : null;
-  };
-
-  const isLiveApprover: THook<"isLiveApprover"> = async ({ reads, projectId, scopeId, actor, userGroupIds }) => {
-    const policy = await $findFolderPolicy(reads, projectId, scopeId);
-    if (!policy) return false;
-
-    if (!policy.steps.some((step) => $namesActor(step.approvers, actor.id, userGroupIds))) return false;
-
-    return $holdsActiveFolderMembership(projectId, scopeId, actor.id, userGroupIds);
   };
 
   const decorateRequests: TPamAccessApprovalType["decorateRequests"] = async (requests) => {
@@ -1036,7 +997,7 @@ export const pamAccessApprovalResourceFactory = ({
     });
   };
 
-  const buildTelemetryEvent: THook<"buildTelemetryEvent"> = async ({ action, request, decision }) => {
+  const telemetry: NonNullable<TApprovalMessages["telemetry"]> = async ({ action, request, decision }) => {
     const orgId = request.organizationId;
     const base = { organizationId: orgId };
 
@@ -1063,7 +1024,7 @@ export const pamAccessApprovalResourceFactory = ({
     };
   };
 
-  const buildAuditEvent: THook<"buildAuditEvent"> = async ({
+  const audit: NonNullable<TApprovalMessages["audit"]> = async ({
     reads,
     action,
     request,
@@ -1171,20 +1132,10 @@ export const pamAccessApprovalResourceFactory = ({
     };
   };
 
-  const filterActiveApprovers: THook<"filterActiveApprovers"> = async (request, approvers) => {
-    const folderId = requestDataOf(request)?.folderId;
-    if (!folderId || approvers.length === 0) return approvers;
-
-    const memberships = await findActiveFolderMemberships(request.projectId, folderId);
-    const activeKeys = new Set([
-      ...memberships.filter((m) => m.actorUserId).map((m) => `${ApproverType.User}:${m.actorUserId}`),
-      ...memberships.filter((m) => m.actorGroupId).map((m) => `${ApproverType.Group}:${m.actorGroupId}`)
-    ]);
-
-    return approvers.filter((approver) => activeKeys.has(`${approver.type}:${approver.id}`));
-  };
-
-  const allowsSlackDecisions: THook<"allowsSlackDecisions"> = async (request, workflowIntegrationId) => {
+  const allowsSlackDecisions: NonNullable<TApprovalFeatures["slack"]>["allowsDecisions"] = async (
+    request,
+    workflowIntegrationId
+  ) => {
     const folderId = requestDataOf(request)?.folderId;
     if (!folderId) return false;
     const folder = await pamFolderDAL.findById(folderId);
@@ -1195,37 +1146,50 @@ export const pamAccessApprovalResourceFactory = ({
 
   return {
     type: ApprovalPolicyType.PamAccess,
-    matchPolicy,
-    canAccess,
-    allowsSlackDecisions,
-    matchesInputs,
-    buildNotification,
-    buildEvent,
-    buildAuditEvent,
-    buildTelemetryEvent,
-    decorateRequests,
-    filterActiveApprovers,
-    isLiveApprover,
-    validateConstraints,
-    prepareGrant,
-    resolveScope,
-    noMatchingPolicyMessage: "No approval configuration found for this folder",
-    assertCanManagePolicy,
-    canReadScope,
-    singlePolicyPerScope: true,
-    scopeType: ApprovalPolicyScope.PamFolder,
-    verifyPolicyActors,
-    assertCanCreateRequest,
-    assertCanCreatePendingRequest,
-    assertCanReview,
-    supportsAutoApproval: true,
-    supportsDevicePosture: true,
-    getAutoApprovalDevice,
-    allowsAutoApproval,
-    isBreakGlassEligible,
+    scopes: [
+      {
+        scopeType: ApprovalPolicyScope.PamFolder,
+        resolveProjectId,
+        assertCanManagePolicies,
+        canReadRequests: canReadFolder,
+        canReadGrants: canReadFolder
+      }
+    ],
+    policy: {
+      match,
+      validate,
+      noMatchMessage: "No approval configuration found for this folder",
+      onePerScope: true
+    },
+    approvers: {
+      filterActiveApprovers,
+      refusals: {
+        noAccess: "You are no longer an eligible approver for this folder",
+        policyGone: "Approval policy no longer exists for this folder"
+      },
+      describeIneligible,
+      requireCurrentPolicy: true,
+      selfApproval: { deny: "You cannot approve your own request" }
+    },
+    decision: { assertRequestValid },
+    outcome: {
+      kind: "grant",
+      prepare,
+      matches,
+      applyInTransaction: optOut("Every launch and credential read checks the grant row"),
+      afterRevoke,
+      assertCanRevoke
+    },
+    requests: { assertCanCreate, assertCanStayPending },
+    messages: { notification, event: buildEvent, audit, telemetry },
+    features: {
+      autoApproval: { allows: allowsAutoApproval, getDevice: getAutoApprovalDevice },
+      breakGlass: { isEligible: isBreakGlassEligible },
+      slack: { allowsDecisions: allowsSlackDecisions }
+    },
+    assertCanManagePolicies,
+    assertFolderMembers,
     assertBreakGlassEligible,
-    assertCanRevokeGrant,
-    afterGrantRevoked,
-    findActiveFolderMemberships
+    decorateRequests
   };
 };

@@ -10,6 +10,7 @@ import {
   ApprovalRequestApprovalDecision,
   ApprovalRequestGrantStatus,
   ApprovalRequestStatus,
+  ApproverType,
   EnforcementLevel
 } from "../../models/enums";
 import { approvalUser } from "../../testing/approval-actor-fixture";
@@ -20,8 +21,13 @@ import { FakeApprovalType } from "../../testing/fake-approval-type";
 const NOW = new Date("2026-12-17T10:00:00Z");
 const HOUR = 60 * 60 * 1000;
 
-const setup = async ({ requiredApprovals = 1, approverCount = 1 } = {}) => {
+const setup = async ({
+  requiredApprovals = 1,
+  approverCount = 1,
+  kind = "grant"
+}: { requiredApprovals?: number; approverCount?: number; kind?: FakeApprovalType["kind"] } = {}) => {
   const type = new FakeApprovalType();
+  type.kind = kind;
   const h = buildApprovals({ types: [type], now: () => NOW });
   const approverIds = Array.from({ length: approverCount }, () => randomUUID());
   const policy = await h.seed.policy({ steps: [step(approverIds.map(userApprover), requiredApprovals)] });
@@ -49,7 +55,7 @@ describe("ApprovalDecisionService.approveRequest", () => {
     ]);
   });
 
-  test("should run the grant hook in the approval's transaction, then the approval routine after it commits", async () => {
+  test("should prepare the grant, then run its hook in the approval's transaction", async () => {
     // Setup
     const { h, type, policy, approvers } = await setup();
     const request = await h.seed.request(policy);
@@ -60,20 +66,32 @@ describe("ApprovalDecisionService.approveRequest", () => {
     // Assert
     const [grant] = await grantsFor(h, request.id);
     expect(type.calls).toEqual([
-      { hook: "prepareGrant", requestId: request.id, bypassReason: null },
-      { hook: "onGrantIssuedWithin", requestId: request.id, grantId: grant.id },
-      { hook: "postApprovalRoutine", requestId: request.id, actorId: approvers[0].id }
+      { hook: "prepare", requestId: request.id, bypassReason: null },
+      { hook: "applyInTransaction", requestId: request.id, grantId: grant.id }
     ]);
     expect(h.events.emittedInTransaction.flatMap(({ events }) => events.map((event) => event.type))).toEqual([
       "approvals.request.approved"
     ]);
   });
 
+  test("should run an action type's routine once the approval commits, issuing no grant", async () => {
+    // Setup
+    const { h, type, policy, approvers } = await setup({ kind: "action" });
+    const request = await h.seed.request(policy);
+
+    // Action
+    await h.decisions.approveRequest(request.id, {}, approvers[0], ApprovalPolicyType.PamAccess);
+
+    // Assert
+    expect(type.calls).toEqual([{ hook: "runAfterCommit", requestId: request.id, actorId: approvers[0].id }]);
+    expect(await grantsFor(h, request.id)).toEqual([]);
+  });
+
   test("should commit nothing when the grant hook refuses inside the approval's transaction", async () => {
     // Setup
     const { h, type, policy, approvers } = await setup();
     const request = await h.seed.request(policy);
-    type.onGrantIssuedWithin = async () => {
+    type.grant.applyInTransaction = async () => {
       throw new RuleViolationError({ message: "The requester left the project" });
     };
 
@@ -85,7 +103,6 @@ describe("ApprovalDecisionService.approveRequest", () => {
     const stored = await h.stores.approvalRequestStore.findById(request.id);
     expect([stored?.status, stored?.steps[0].approvals]).toEqual([ApprovalRequestStatus.Pending, []]);
     expect(await grantsFor(h, request.id)).toEqual([]);
-    expect(type.hooks("postApprovalRoutine")).toEqual([]);
     expect(h.events.emittedInTransaction.flatMap(({ events }) => events)).toEqual([]);
   });
 
@@ -163,7 +180,7 @@ describe("ApprovalDecisionService.approveRequest", () => {
       [approvers[0].id, approvers[1].id]
     ]);
     expect(await grantsFor(h, request.id)).toHaveLength(1);
-    expect(type.hooks("prepareGrant")).toHaveLength(1);
+    expect(type.hooks("prepare")).toHaveLength(1);
   });
 
   test("should read the request from the primary so a lagging replica can't hide an earlier approval", async () => {
@@ -199,8 +216,9 @@ describe("ApprovalDecisionService.approveRequest", () => {
     // Setup
     let now = NOW;
     const type = new FakeApprovalType();
-    type.assertCanReview = async () => {
+    type.approvers.filterActiveApprovers = async ({ approvers }) => {
       now = new Date(NOW.getTime() + 2 * HOUR);
+      return approvers;
     };
     const h = buildApprovals({ types: [type], now: () => now });
     const approverId = randomUUID();
@@ -283,16 +301,14 @@ describe("ApprovalDecisionService.rejectRequest", () => {
 
   test("should run the rejection routine and issue no grant", async () => {
     // Setup
-    const { h, type, policy, approvers } = await setup();
+    const { h, type, policy, approvers } = await setup({ kind: "action" });
     const request = await h.seed.request(policy);
 
     // Action
     await h.decisions.rejectRequest(request.id, {}, approvers[0], ApprovalPolicyType.PamAccess);
 
     // Assert
-    expect(type.calls).toEqual([
-      { hook: "postRejectionRoutine", requestId: request.id, status: ApprovalRequestStatus.Rejected }
-    ]);
+    expect(type.calls).toEqual([{ hook: "onRejected", requestId: request.id, status: ApprovalRequestStatus.Rejected }]);
     expect(await grantsFor(h, request.id)).toEqual([]);
     expect(h.events.emitted.map((event) => event.type)).toEqual(["approvals.request.rejected"]);
   });
@@ -323,36 +339,80 @@ describe("ApprovalDecisionService review checks", () => {
   ] as const;
 
   test.each(decisions)(
-    "should refuse the %s the type's review check refuses, recording nothing",
+    "should refuse the %s of an approver who lost access, recording nothing",
     async (_label, method) => {
       // Setup
       const { h, type, policy, approvers } = await setup();
       const request = await h.seed.request(policy);
-      const asked: ApprovalRequestApprovalDecision[] = [];
-      type.assertCanReview = async ({ decision }) => {
-        asked.push(decision);
-        throw new PermissionDeniedError({
-          message:
-            "You can't review this request because you no longer have a role in its Application that can approve requests."
-        });
-      };
+      type.approvers.filterActiveApprovers = async () => [];
 
       // Action
       const decided = h.decisions[method](request.id, {}, approvers[0], ApprovalPolicyType.PamAccess);
 
       // Assert
-      await expect(decided).rejects.toThrow(
-        "You can't review this request because you no longer have a role in its Application that can approve requests."
-      );
-      expect(asked).toEqual([
-        method === "approveRequest"
-          ? ApprovalRequestApprovalDecision.Approved
-          : ApprovalRequestApprovalDecision.Rejected
-      ]);
+      await expect(decided).rejects.toThrow(new PermissionDeniedError({ message: "You no longer have access" }));
       const stored = await h.stores.approvalRequestStore.findById(request.id);
       expect([stored?.status, stored?.steps[0].approvals]).toEqual([ApprovalRequestStatus.Pending, []]);
       expect(type.calls).toEqual([]);
       expect(h.events.emitted).toEqual([]);
+    }
+  );
+
+  test.each(decisions)(
+    "should tell an approver their group lost its access when the %s is refused although they hold access themselves",
+    async (_label, method) => {
+      // Setup
+      const type = new FakeApprovalType();
+      type.approvers.refusals = { noAccess: "You no longer have access", groupLostAccess: "Your group lost access" };
+      type.approvers.filterActiveApprovers = async ({ approvers }) =>
+        approvers.filter((approver) => approver.type === ApproverType.User);
+      const h = buildApprovals({ types: [type], now: () => NOW });
+      const actor = approvalUser({ orgId: randomUUID() });
+      const groupId = h.directory.addGroup(actor.orgId, [actor.id]);
+      const policy = await h.seed.policy({ organizationId: actor.orgId, steps: [step([groupApprover(groupId)])] });
+      const request = await h.seed.request(policy);
+
+      // Action
+      const decided = h.decisions[method](request.id, {}, actor, ApprovalPolicyType.PamAccess);
+
+      // Assert
+      await expect(decided).rejects.toThrow(new PermissionDeniedError({ message: "Your group lost access" }));
+    }
+  );
+
+  test.each(decisions)(
+    "should refuse the %s of a saved approver the current policy stopped naming, for a type that asks",
+    async (_label, method) => {
+      // Setup
+      const { h, type, policy, approvers } = await setup();
+      type.approvers.requireCurrentPolicy = true;
+      const request = await h.seed.request(policy);
+      policy.edit({ steps: [step([userApprover(randomUUID())])] });
+      await h.stores.approvalPolicyStore.save(policy);
+
+      // Action
+      const decided = h.decisions[method](request.id, {}, approvers[0], ApprovalPolicyType.PamAccess);
+
+      // Assert
+      await expect(decided).rejects.toThrow("You no longer have access");
+    }
+  );
+
+  test.each(decisions)(
+    "should say the policy is gone when the %s comes after its deletion, for a type that asks",
+    async (_label, method) => {
+      // Setup
+      const { h, type, policy, approvers } = await setup();
+      type.approvers.requireCurrentPolicy = true;
+      type.approvers.refusals = { noAccess: "You no longer have access", policyGone: "The policy is gone" };
+      const request = await h.seed.request(policy);
+      await h.stores.approvalPolicyStore.deleteById(policy.id);
+
+      // Action
+      const decided = h.decisions[method](request.id, {}, approvers[0], ApprovalPolicyType.PamAccess);
+
+      // Assert
+      await expect(decided).rejects.toThrow("The policy is gone");
     }
   );
 
@@ -363,20 +423,10 @@ describe("ApprovalDecisionService review checks", () => {
       const { h, type, policy, approvers } = await setup();
       const request = await h.seed.request(policy);
       const checks: string[] = [];
-      type.assertCanReview = async () => {
-        checks.push("before the lock");
-      };
-      type.assertCanReviewWithin = async (_tx, { request: locked, decision, actor, stepApprovers }) => {
-        checks.push("under the lock");
-        expect([locked.id, decision, actor.id, stepApprovers]).toEqual([
-          request.id,
-          method === "approveRequest"
-            ? ApprovalRequestApprovalDecision.Approved
-            : ApprovalRequestApprovalDecision.Rejected,
-          approvers[0].id,
-          [userApprover(approvers[0].id)]
-        ]);
-        throw new PermissionDeniedError({ message: "You no longer have access" });
+      type.approvers.filterActiveApprovers = async ({ tx, approvers: named }) => {
+        checks.push(tx ? "under the lock" : "before the lock");
+        expect(named).toEqual([userApprover(approvers[0].id)]);
+        return tx ? [] : named;
       };
 
       // Action
@@ -417,7 +467,7 @@ describe("ApprovalDecisionService review checks", () => {
   );
 
   test.each(decisions)(
-    "should refuse the %s when another reviewer advanced the step after the type's review check ran",
+    "should refuse the %s when another reviewer advanced the step after the access check ran",
     async (_label, method) => {
       // Setup
       const type = new FakeApprovalType();
@@ -429,10 +479,6 @@ describe("ApprovalDecisionService review checks", () => {
         steps: [step([userApprover(other.id), userApprover(reviewer.id)]), step([userApprover(reviewer.id)])]
       });
       const request = await h.seed.request(policy);
-      const checkedSteps: string[][] = [];
-      type.assertCanReview = async ({ stepApprovers }) => {
-        checkedSteps.push(stepApprovers.map((approver) => approver.id));
-      };
       h.stores.approvalRequestStore.onceAfterFindById(async () => {
         const concurrent = (await h.stores.approvalRequestStore.findById(request.id))!;
         concurrent.approve(ApproverIdentity.of(other.id, []), null, NOW);
@@ -446,7 +492,6 @@ describe("ApprovalDecisionService review checks", () => {
       await expect(decided).rejects.toThrow(
         "This request moved to its next approval step while you were reviewing it. Reload it and try again."
       );
-      expect(checkedSteps).toEqual([[other.id, reviewer.id]]);
       const stored = await h.stores.approvalRequestStore.findById(request.id);
       expect([stored?.status, stored?.currentStepNumber, stored?.steps[1].approvals]).toEqual([
         ApprovalRequestStatus.Pending,
@@ -459,7 +504,7 @@ describe("ApprovalDecisionService review checks", () => {
   test("should refuse the requester's own approval for a type that forbids self-approval", async () => {
     // Setup
     const type = new FakeApprovalType(ApprovalPolicyType.CertCodeSigning);
-    type.selfApprovalMessage = "You cannot approve your own signing request";
+    type.approvers.selfApproval = { deny: "You cannot approve your own signing request" };
     const h = buildApprovals({ types: [type], now: () => NOW });
     const orgId = randomUUID();
     const requester = approvalUser({ orgId });
@@ -479,6 +524,33 @@ describe("ApprovalDecisionService review checks", () => {
     );
     expect((await h.stores.approvalRequestStore.findById(request.id))?.status).toBe(ApprovalRequestStatus.Pending);
   });
+
+  test.each([true, false])(
+    "should follow the policy on the requester's own approval when the type leaves it to the policy (allowed=%s)",
+    async (allowed) => {
+      // Setup
+      const type = new FakeApprovalType();
+      type.approvers.selfApproval = {
+        policySetting: { allows: () => allowed, refusal: "This policy doesn't let you approve your own request" }
+      };
+      const h = buildApprovals({ types: [type], now: () => NOW });
+      const requester = approvalUser({ orgId: randomUUID() });
+      const policy = await h.seed.policy({
+        organizationId: requester.orgId,
+        steps: [step([userApprover(requester.id)])]
+      });
+      const request = await h.seed.request(policy, { requesterId: requester.id });
+
+      // Action
+      const outcome = await h.decisions.approveRequest(request.id, {}, requester, ApprovalPolicyType.PamAccess).then(
+        () => "approved",
+        (error: Error) => error.message
+      );
+
+      // Assert
+      expect(outcome).toBe(allowed ? "approved" : "This policy doesn't let you approve your own request");
+    }
+  );
 
   test("should expire an overdue request and refuse the rejection", async () => {
     // Setup
@@ -501,8 +573,9 @@ describe("ApprovalDecisionService review checks", () => {
     // Setup
     let now = NOW;
     const type = new FakeApprovalType();
-    type.assertCanReview = async () => {
+    type.approvers.filterActiveApprovers = async ({ approvers }) => {
       now = new Date(NOW.getTime() + 2 * HOUR);
+      return approvers;
     };
     const h = buildApprovals({ types: [type], now: () => now });
     const approverId = randomUUID();
@@ -580,7 +653,7 @@ describe("ApprovalDecisionService step progression", () => {
   test("should announce the request again, in the approval's transaction, when the next step starts for a type that asks", async () => {
     // Setup
     const type = new FakeApprovalType();
-    type.announcesEachStep = true;
+    type.messages.announceEachStep = true;
     const h = buildApprovals({ types: [type], now: () => NOW });
     const orgId = randomUUID();
     const [first, second] = [approvalUser({ orgId }), approvalUser({ orgId })];
@@ -602,7 +675,7 @@ describe("ApprovalDecisionService step progression", () => {
   test("should not announce the request again while the current step still needs approvals", async () => {
     // Setup
     const type = new FakeApprovalType();
-    type.announcesEachStep = true;
+    type.messages.announceEachStep = true;
     const h = buildApprovals({ types: [type], now: () => NOW });
     const orgId = randomUUID();
     const [first, other, second] = [approvalUser({ orgId }), approvalUser({ orgId }), approvalUser({ orgId })];
@@ -665,7 +738,7 @@ describe("ApprovalDecisionService requester notice", () => {
 
   test("should run the approval routine and return while the requester's notice never settles", async () => {
     // Setup
-    const { h, type, policy, approvers } = await setup();
+    const { h, type, policy, approvers } = await setup({ kind: "action" });
     const request = await h.seed.request(policy);
     h.notifier.notify = hang;
 
@@ -679,14 +752,14 @@ describe("ApprovalDecisionService requester notice", () => {
 
     // Assert
     expect(approved.status).toBe(ApprovalRequestStatus.Approved);
-    expect(type.hooks("postApprovalRoutine")).toHaveLength(1);
+    expect(type.hooks("runAfterCommit")).toHaveLength(1);
   });
 
   test("should tell the requester their request was approved when the approval routine fails", async () => {
     // Setup
-    const { h, type, policy, approvers } = await setup();
+    const { h, type, policy, approvers } = await setup({ kind: "action" });
     const request = await h.seed.request(policy);
-    type.postApprovalRoutine = async () => {
+    type.action.runAfterCommit = async () => {
       throw new Error("connection terminated");
     };
 
@@ -701,7 +774,7 @@ describe("ApprovalDecisionService requester notice", () => {
 
   test("should run the rejection routine and return while the requester's notice never settles", async () => {
     // Setup
-    const { h, type, policy, approvers } = await setup();
+    const { h, type, policy, approvers } = await setup({ kind: "action" });
     const request = await h.seed.request(policy);
     h.notifier.notify = hang;
 
@@ -715,14 +788,14 @@ describe("ApprovalDecisionService requester notice", () => {
 
     // Assert
     expect(rejected.status).toBe(ApprovalRequestStatus.Rejected);
-    expect(type.hooks("postRejectionRoutine")).toHaveLength(1);
+    expect(type.hooks("onRejected")).toHaveLength(1);
   });
 
   test("should tell the requester their request was rejected when the rejection routine fails", async () => {
     // Setup
-    const { h, type, policy, approvers } = await setup();
+    const { h, type, policy, approvers } = await setup({ kind: "action" });
     const request = await h.seed.request(policy);
-    type.postRejectionRoutine = async () => {
+    type.action.onRejected = async () => {
       throw new Error("connection terminated");
     };
 
@@ -745,7 +818,7 @@ describe("ApprovalDecisionService requester notice", () => {
 describe("ApprovalDecisionService break-glass", () => {
   const setupBreakGlass = async ({ enforcementLevel = EnforcementLevel.Soft } = {}) => {
     const type = new FakeApprovalType();
-    type.isBreakGlassEligible = async ({ policy }) => policy.enforcementLevel === EnforcementLevel.Soft;
+    type.features.breakGlass = { isEligible: async ({ policy }) => policy.enforcementLevel === EnforcementLevel.Soft };
     const h = buildApprovals({ types: [type], now: () => NOW });
     const orgId = randomUUID();
     const [requester, first, second] = [approvalUser({ orgId }), approvalUser({ orgId }), approvalUser({ orgId })];
@@ -761,7 +834,7 @@ describe("ApprovalDecisionService break-glass", () => {
   test("should commit no bypass when the grant hook refuses inside its transaction", async () => {
     // Setup
     const { h, type, request, requester } = await setupBreakGlass();
-    type.onGrantIssuedWithin = async () => {
+    type.grant.applyInTransaction = async () => {
       throw new RuleViolationError({ message: "The requester left the project" });
     };
 
@@ -796,8 +869,8 @@ describe("ApprovalDecisionService break-glass", () => {
     expect((await h.stores.approvalRequestStore.findById(request.id))?.status).toBe(ApprovalRequestStatus.Approved);
     expect([grant.isBreakGlass, grant.bypassReason]).toEqual([true, "Production is down"]);
     expect(result.bypassMetadata).toEqual({ grantId: grant.id, bypassReason: "Production is down", approverCount: 2 });
-    expect(type.hooks("prepareGrant")).toEqual([
-      { hook: "prepareGrant", requestId: request.id, bypassReason: "Production is down" }
+    expect(type.hooks("prepare")).toEqual([
+      { hook: "prepare", requestId: request.id, bypassReason: "Production is down" }
     ]);
     expect(h.events.emittedInTransaction.flatMap(({ events }) => events.map((event) => event.type))).toEqual([
       "approvals.request.bypassed"

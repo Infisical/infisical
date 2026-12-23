@@ -20,17 +20,19 @@ type TScenarioOptions = {
   withDelegatedPolicy?: boolean;
 };
 
-// Secret access requests all ask for the same permissions unless a test replaces buildDelegatedDispatchDetails.
+// Secret access requests all ask for the same permissions unless a test replaces features.externalReview.
 export const buildDelegatedApprovals = (options: Parameters<typeof buildApprovals>[0] = {}) => {
   const secretAccess = new FakeApprovalType(ApprovalPolicyType.SecretAccess);
-  secretAccess.buildDelegatedDispatchDetails = () => ({
-    policyType: ApprovalPolicyType.SecretAccess,
-    environment: "dev",
-    secretPath: "/",
-    permissions: ["secrets: read"],
-    isTemporary: false,
-    temporaryRange: null
-  });
+  secretAccess.features.externalReview = {
+    buildDetails: () => ({
+      policyType: ApprovalPolicyType.SecretAccess,
+      environment: "dev",
+      secretPath: "/",
+      permissions: ["secrets: read"],
+      isTemporary: false,
+      temporaryRange: null
+    })
+  };
   const built = buildApprovals({ ...options, types: [secretAccess] });
   const { stores } = built;
 

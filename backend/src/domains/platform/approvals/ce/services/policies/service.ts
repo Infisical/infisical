@@ -206,7 +206,7 @@ export class ApprovalPolicyService implements TApprovalPolicyService {
     input: { enforcementLevel?: EnforcementLevel; bypassers?: TApprovalApprover[] }
   ) {
     if (
-      !this.context.findType(policyType)?.isBreakGlassEligible &&
+      !this.context.findType(policyType)?.features?.breakGlass &&
       (input.enforcementLevel === EnforcementLevel.Soft || (input.bypassers && input.bypassers.length > 0))
     ) {
       throw new RuleViolationError({ message: `Bypassing approval is not supported for ${policyType} policies` });
@@ -221,13 +221,13 @@ export class ApprovalPolicyService implements TApprovalPolicyService {
   ): Promise<TAutoApprovalConfigInput | undefined> {
     const type = this.context.findType(policyType);
     const configures = Boolean(autoApproval?.rules.length || autoApproval?.inputs.length);
-    if (configures && !type?.supportsAutoApproval) {
+    if (configures && !type?.features?.autoApproval) {
       throw new RuleViolationError({ message: `Auto-approval rules aren't available for ${policyType} policies` });
     }
     const checksDevice = autoApproval?.rules.some((rule) =>
       rule.conditions.some((condition) => condition.subject === AutoApprovalBuiltInSubject.DevicePosture)
     );
-    if (checksDevice && !type?.supportsDevicePosture) {
+    if (checksDevice && !type?.features?.autoApproval?.getDevice) {
       throw new RuleViolationError({ message: `Device posture checks aren't available for ${policyType} policies` });
     }
     if (!autoApproval) return undefined;
@@ -307,10 +307,9 @@ export class ApprovalPolicyService implements TApprovalPolicyService {
     const { projectId, scopeType, scopeId } = await this.context.resolveScope(input.scope, input.scopeId, policyType);
     const type = this.context.findType(policyType);
 
-    // resolveScope enforces a type's scope only for scopes it resolves itself, so a type pinned to a registered scope
-    // (an Application) is checked here.
-    if (type?.scopeType && !type.resolveScope && scopeType !== type.scopeType) {
-      throw new RuleViolationError({ message: `${policyType} policies must use the ${type.scopeType} scope` });
+    const requiredScope = type?.policy.requiredScope;
+    if (requiredScope && scopeType !== requiredScope) {
+      throw new RuleViolationError({ message: `${policyType} policies must use the ${requiredScope} scope` });
     }
 
     await this.context.assertCanManagePolicy(
@@ -319,10 +318,10 @@ export class ApprovalPolicyService implements TApprovalPolicyService {
       PolicyManagementAction.Create,
       policyType
     );
-    await type?.beforeCreatePolicy?.({ projectId, actor });
+    await type?.policy.assertPlanAllows?.({ projectId, actor });
     this.assertBypassSupported(policyType, input);
 
-    const onePolicyPerScope = Boolean(type?.singlePolicyPerScope && scopeId);
+    const onePolicyPerScope = Boolean(type?.policy.onePerScope && scopeId);
     if (onePolicyPerScope) {
       const existing = await this.stores.approvalPolicyStore.findOneInScope({ type: policyType, scopeType, scopeId });
       if (existing) {
@@ -331,7 +330,7 @@ export class ApprovalPolicyService implements TApprovalPolicyService {
         });
       }
     }
-    await type?.assertWithinPolicyLimit?.({ actor, reads: this.context.reads });
+    await type?.policy.assertWithinLimit?.({ actor, reads: this.context.reads });
 
     const bypassers = input.bypassers ?? [];
     const policy = ApprovalPolicy.create({
@@ -350,15 +349,11 @@ export class ApprovalPolicyService implements TApprovalPolicyService {
       scopeId
     });
 
-    await this.context.verifyPolicyActors({
+    await this.context.assertCanBeNamed(
       policyType,
-      projectId,
-      orgId: actor.orgId,
-      scopeType,
-      scopeId,
-      approvers: input.steps.flatMap((step) => step.approvers ?? []),
-      bypassers
-    });
+      { orgId: policy.organizationId, projectId, scopeType, scopeId },
+      { approvers: input.steps.flatMap((step) => step.approvers ?? []), bypassers }
+    );
     const autoApprovalConfig = await this.validateAutoApproval(policyType, projectId, input.autoApproval, actor);
 
     return this.transactionRunner.run(async ({ stores }) => {
@@ -407,15 +402,16 @@ export class ApprovalPolicyService implements TApprovalPolicyService {
     const steps = input.steps?.map(toStepRecord);
     if (steps) PolicyStep.assertCanComplete(steps);
 
-    await this.context.verifyPolicyActors({
-      policyType: policy.type,
-      projectId: policy.projectId,
-      orgId: actor.orgId,
-      scopeType: policy.scopeType,
-      scopeId: policy.scopeId,
-      approvers: input.steps?.flatMap((step) => step.approvers ?? []) ?? [],
-      bypassers: input.bypassers ?? []
-    });
+    await this.context.assertCanBeNamed(
+      policy.type,
+      {
+        orgId: policy.organizationId,
+        projectId: policy.projectId,
+        scopeType: policy.scopeType,
+        scopeId: policy.scopeId
+      },
+      { approvers: input.steps?.flatMap((step) => step.approvers ?? []) ?? [], bypassers: input.bypassers ?? [] }
+    );
     const autoApprovalConfig = await this.validateAutoApproval(policyType, policy.projectId, input.autoApproval, actor);
     const type = this.context.findType(policy.type);
 
@@ -427,8 +423,8 @@ export class ApprovalPolicyService implements TApprovalPolicyService {
         maxRequestTtl: input.maxRequestTtl,
         conditions: input.conditions,
         constraints:
-          input.constraints !== undefined && type?.updateConstraints
-            ? type.updateConstraints(locked.constraints, input.constraints)
+          input.constraints !== undefined && type?.policy.mergeConstraints
+            ? type.policy.mergeConstraints(locked.constraints, input.constraints)
             : input.constraints,
         bypassForMachineIdentities: input.bypassForMachineIdentities,
         enforcementLevel: input.enforcementLevel,
@@ -458,7 +454,7 @@ export class ApprovalPolicyService implements TApprovalPolicyService {
     const type = this.context.findType(policy.type);
     for (const request of cancelled) {
       // eslint-disable-next-line no-await-in-loop
-      await type?.postRejectionRoutine?.(request.toJSON());
+      if (type?.outcome.kind === "action") await type.outcome.onRejected?.(request.toJSON());
     }
 
     return { policyId, projectId: policy.projectId };
@@ -540,7 +536,7 @@ export class ApprovalPolicyService implements TApprovalPolicyService {
   }
 
   matchPolicy(policyType: ApprovalPolicyType, projectId: string, inputs: unknown) {
-    return this.context.type(policyType).matchPolicy(this.context.reads, projectId, inputs);
+    return this.context.type(policyType).policy.match(this.context.reads, projectId, inputs);
   }
 
   async getRequestableScopes(policyType: ApprovalPolicyType, scopeType: ApprovalPolicyScope, scopeIds: string[]) {

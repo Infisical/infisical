@@ -1,7 +1,7 @@
 import {
   ApprovalNotificationEvent,
   isApprovalDecisionEvent,
-  TApprovalType
+  TApprovalMessages
 } from "@app/domains/platform/approvals/ce/module";
 import { getCertificateDisplayName } from "@app/services/certificate/certificate-fns";
 
@@ -15,7 +15,7 @@ import {
 type TNamedCertificate = Parameters<typeof getCertificateDisplayName>[0];
 
 export const buildCertificateActionNotification =
-  (policyType: TCertificateActionPolicyType): NonNullable<TApprovalType["buildNotification"]> =>
+  (policyType: TCertificateActionPolicyType): NonNullable<TApprovalMessages["notification"]> =>
   async ({ event, request, decidedBy, comment, failureReason }) => {
     const { label, noun, verb } = CERTIFICATE_ACTIONS[policyType];
     const certificateName = getCertificateDisplayName(

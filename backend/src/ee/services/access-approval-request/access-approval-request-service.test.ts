@@ -546,16 +546,19 @@ const createRequestService = ({
     approvalRequestService: { within: () => ({ createRequestFromPolicy }) },
     delegatedApprovalService: { within: delegatedWithin },
     secretAccessApprovalGlobalResource: {
-      matchPolicy: vi.fn().mockResolvedValue({
-        ...snapshotPolicy,
-        constraints: {
-          ...snapshotPolicy.constraints,
-          constraints: { ...snapshotPolicy.constraints.constraints, requireJustification }
-        }
-      }),
-      validateConstraints: vi.fn().mockReturnValue({ valid: true }),
-      canAccess: vi.fn().mockResolvedValue(activeGrant)
+      policy: {
+        match: vi.fn().mockResolvedValue({
+          ...snapshotPolicy,
+          constraints: {
+            ...snapshotPolicy.constraints,
+            constraints: { ...snapshotPolicy.constraints.constraints, requireJustification }
+          }
+        }),
+        validate: vi.fn().mockReturnValue({ valid: true })
+      },
+      outcome: { matches: vi.fn().mockReturnValue(true) }
     },
+    approvalReads: { listActiveGrants: vi.fn().mockResolvedValue(activeGrant ? [activeGrant] : []) },
     secretAccessApprovalRequestDAL: {
       findPendingRequests: vi.fn().mockResolvedValue(pendingRequests),
       findSecretAccessRequestById: vi.fn().mockResolvedValue(pendingRequest)
@@ -677,6 +680,16 @@ describe("secretAccessApprovalRequestService.createAccessApprovalRequest", () =>
       new BadRequestError({ message: "A temporary range is required for temporary requests" })
     );
     expect(lockForShare).not.toHaveBeenCalled();
+  });
+
+  test("ignores an active grant whose window already ended", async () => {
+    const { service, createRequestFromPolicy } = createRequestService({
+      activeGrant: { id: "grant-1", expiresAt: new Date("2020-01-01T00:00:00Z") }
+    });
+
+    await submitAccessRequest(service);
+
+    expect(createRequestFromPolicy).toHaveBeenCalledOnce();
   });
 
   test("should refuse a request when the requester already holds an active grant for the same access", async () => {

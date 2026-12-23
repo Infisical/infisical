@@ -4,7 +4,7 @@ import {
   ApprovalPolicyScope,
   ApprovalPolicyType,
   PKI_APPROVAL_POLICY_TYPES,
-  TApprovalType
+  TApprovalPolicyRules
 } from "@app/domains/platform/approvals/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
@@ -56,7 +56,7 @@ export const isCertificateActionRequestUndecidable = (
 
 // Issuance, revocation and deletion only: code signing is gated on pkiCodeSigning and PAM has its own entitlement.
 export const buildCertificateApprovalPlanGate =
-  (licenseService: Pick<TLicenseService, "getPlan">): NonNullable<TApprovalType["beforeCreatePolicy"]> =>
+  (licenseService: Pick<TLicenseService, "getPlan">): NonNullable<TApprovalPolicyRules["assertPlanAllows"]> =>
   async ({ actor }) => {
     const plan = await licenseService.getPlan(actor.orgId);
     if (!plan.has(PlanFeature.PkiApprovals)) {
@@ -73,7 +73,7 @@ type TPkiPolicyCapDeps = {
 };
 
 export const buildPkiApprovalPolicyCap =
-  ({ licenseService, orgDAL }: TPkiPolicyCapDeps): NonNullable<TApprovalType["assertWithinPolicyLimit"]> =>
+  ({ licenseService, orgDAL }: TPkiPolicyCapDeps): NonNullable<TApprovalPolicyRules["assertWithinLimit"]> =>
   async ({ actor, reads }) => {
     const resourceLimits = await getResourceLimits(licenseService, actor.orgId);
     if (resourceLimits.max(ResourceLimit.PkiApprovalPoliciesPerOrg) === null) return;

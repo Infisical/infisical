@@ -20,7 +20,8 @@ import {
   ApprovalRequestGrantStatus
 } from "../../models/enums";
 import { TApprovalActor, TApprovalGrantView, TApprovalsStores, TRequesterFilter } from "../dependencies";
-import { ApprovalContext, PRIMARY, TApprovalsPoolStores } from "../helpers/approval-context";
+import { ApprovalContext, PRIMARY, TApprovalsPoolStores, TResolvedScope } from "../helpers/approval-context";
+import { runAfterRevoke } from "../helpers/grant-outcome";
 
 export type TApprovalGrantService = {
   listGrants(
@@ -72,7 +73,20 @@ export class ApprovalGrantService implements TApprovalGrantService {
     return { ...grant.toJSON(), status: grant.effectiveStatus(this.context.now()) };
   }
 
-  private async assertCanReadProjectGrants(projectId: string, actor: TApprovalActor): Promise<void> {
+  private async assertCanReadGrants(
+    policyType: string,
+    { projectId, scopeType, scopeId }: TResolvedScope,
+    actor: TApprovalActor
+  ): Promise<void> {
+    const scope = this.context.scopeOf(policyType, scopeType);
+    if (scope && scopeId) {
+      if (await scope.canReadGrants({ projectId, scopeId, actor })) return;
+      throw new PermissionDeniedError({ message: INSUFFICIENT_PRIVILEGES });
+    }
+    if (!this.context.isUsedProjectWide(policyType)) {
+      throw new PermissionDeniedError({ message: INSUFFICIENT_PRIVILEGES });
+    }
+
     const permission = await this.projectPermissionService.getProjectPermission({ actor, projectId });
     permission.assert({
       action: ProjectPermissionApprovalRequestGrantActions.Read,
@@ -88,19 +102,7 @@ export class ApprovalGrantService implements TApprovalGrantService {
   ) {
     const { projectId, scopeType, scopeId } = await this.context.resolveScope(scope, inputScopeId, policyType);
 
-    const registeredScope = this.context.registry.findScope(scope);
-    const type = this.context.findType(policyType);
-    if (registeredScope && inputScopeId) {
-      if (!(await registeredScope.canReadGrants({ projectId, scopeId: inputScopeId, actor }))) {
-        throw new PermissionDeniedError({ message: INSUFFICIENT_PRIVILEGES });
-      }
-    } else if (type?.canReadScope) {
-      if (!(await type.canReadScope({ projectId, scopeId, actor }))) {
-        throw new PermissionDeniedError({ message: INSUFFICIENT_PRIVILEGES });
-      }
-    } else {
-      await this.assertCanReadProjectGrants(projectId, actor);
-    }
+    await this.assertCanReadGrants(policyType, { projectId, scopeType, scopeId }, actor);
 
     const grants = await this.stores.approvalGrantStore.listByScope({
       type: policyType,
@@ -115,15 +117,16 @@ export class ApprovalGrantService implements TApprovalGrantService {
     const grant = await this.stores.approvalGrantStore.findById(grantId);
     if (!grant) throw new EntityNotFoundError({ message: "Grant not found" });
 
-    const type = this.context.findType(grant.type);
-    if (type?.canReadScope) {
-      const request = grant.requestId ? await this.stores.approvalRequestStore.findById(grant.requestId) : null;
-      if (!(await type.canReadScope({ projectId: grant.projectId, scopeId: request?.scopeId ?? null, actor }))) {
-        throw new PermissionDeniedError({ message: INSUFFICIENT_PRIVILEGES });
-      }
-    } else {
-      await this.assertCanReadProjectGrants(grant.projectId, actor);
-    }
+    const request = grant.requestId ? await this.stores.approvalRequestStore.findById(grant.requestId) : null;
+    await this.assertCanReadGrants(
+      grant.type,
+      {
+        projectId: grant.projectId,
+        scopeType: request?.scopeType ?? null,
+        scopeId: request?.scopeId ?? null
+      },
+      actor
+    );
 
     return { grant: this.present(grant) };
   }
@@ -145,12 +148,12 @@ export class ApprovalGrantService implements TApprovalGrantService {
     const request = grant.requestId ? await this.stores.approvalRequestStore.findById(grant.requestId) : null;
     const type = this.context.findType(grant.type);
 
-    if (type?.revokeRefusedMessage) {
-      throw new RuleViolationError({ message: type.revokeRefusedMessage });
+    if (type?.requests?.managedElsewhere) {
+      throw new RuleViolationError({ message: type.requests.managedElsewhere.revokeMessage });
     }
 
-    if (type?.assertCanRevokeGrant) {
-      await type.assertCanRevokeGrant({ grant: grant.toJSON(), request: request?.toJSON() ?? null, actor });
+    if (type?.outcome.kind === "grant" && type.outcome.assertCanRevoke) {
+      await type.outcome.assertCanRevoke({ grant: grant.toJSON(), request: request?.toJSON() ?? null, actor });
     } else {
       await this.assertCanRevokeAtScope(grant, request?.scopeType ?? null, request?.scopeId ?? null, actor);
     }
@@ -168,7 +171,7 @@ export class ApprovalGrantService implements TApprovalGrantService {
       return stores.approvalGrantStore.save(locked);
     });
 
-    await type?.afterGrantRevoked?.({ grant: revoked.toJSON(), actorId: actor.id });
+    await runAfterRevoke(type, { grant: revoked.toJSON(), actorId: actor.id });
 
     return { grant: revoked.toJSON(), request: request?.toJSON() ?? null };
   }
@@ -194,7 +197,11 @@ export class ApprovalGrantService implements TApprovalGrantService {
         const lockedGrant = await stores.approvalGrantStore.findByIdForUpdate(grant.id);
         if (lockedGrant?.status === ApprovalRequestGrantStatus.Active) active.push(lockedGrant);
       }
-      type.assertCanWithdraw?.({ request: locked.toJSON(), activeGrants: active.map((grant) => grant.toJSON()), now });
+      type.requests?.assertCanWithdraw?.({
+        request: locked.toJSON(),
+        activeGrants: active.map((grant) => grant.toJSON()),
+        now
+      });
 
       const revokedGrants: ApprovalGrant[] = [];
       for (const grant of active) {
@@ -211,7 +218,7 @@ export class ApprovalGrantService implements TApprovalGrantService {
 
     for (const grant of revoked) {
       // eslint-disable-next-line no-await-in-loop
-      await type.afterGrantRevoked?.({ grant: grant.toJSON(), actorId });
+      await runAfterRevoke(type, { grant: grant.toJSON(), actorId });
     }
     return { request: request.toJSON() };
   }
@@ -247,7 +254,7 @@ export class ApprovalGrantService implements TApprovalGrantService {
     };
   }
 
-  // Project-level revoke covers every grant; without it, a grant on a registered scope (an Application) falls back to
+  // Project-level revoke covers every grant; without it, a grant on a scope (an Application) falls back to
   // that scope's own check.
   private async assertCanRevokeAtScope(
     grant: ApprovalGrant,
@@ -265,9 +272,9 @@ export class ApprovalGrantService implements TApprovalGrantService {
     } as const;
     if (permission.can(check)) return;
 
-    const registeredScope = requestScopeId ? this.context.registry.findScope(requestScopeType) : undefined;
-    if (registeredScope && requestScopeId) {
-      await registeredScope.assertCanRevokeGrants({ projectId: grant.projectId, scopeId: requestScopeId, actor });
+    const scope = this.context.scopeOf(grant.type, requestScopeType);
+    if (scope?.assertCanRevokeGrants && requestScopeId) {
+      await scope.assertCanRevokeGrants({ projectId: grant.projectId, scopeId: requestScopeId, actor });
       return;
     }
     permission.assert(check);

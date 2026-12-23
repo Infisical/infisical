@@ -27,6 +27,9 @@ export class FakeApproverDirectory {
   // Everyone is a project member unless a test adds them here.
   readonly projectNonMembers = new Set<string>();
 
+  // The users listMembers returns.
+  readonly projectMembers = new Set<string>();
+
   private readonly groups = new Map<string, TGroupRow>();
 
   private readonly users = new Map<string, TUserRow>();
@@ -98,9 +101,10 @@ export class FakeApproverDirectory {
       const isActive = this.orgMemberships.get(`${orgId}:${actor.id}`);
       return isActive === undefined ? null : { id: `${orgId}:${actor.id}`, isActive, status: "accepted" };
     },
-    listMembers: async () => {
-      throw new Error("FakeApproverDirectory.membershipService.listMembers was called but the test did not set it");
-    },
+    listMembers: async () =>
+      [...this.projectMembers].map((id) => ({ actor: { id } })) as unknown as Awaited<
+        ReturnType<TMembershipService["listMembers"]>
+      >,
     findProjectMemberIds: async ({ userIds, groupIds }) => ({
       userIds: new Set(userIds.filter((userId) => !this.projectNonMembers.has(userId))),
       groupIds: new Set(groupIds)

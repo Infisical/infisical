@@ -8,7 +8,8 @@ import {
 } from "./pam-access-policy-schemas";
 
 // Policy
-export type TPamAccessPolicyInputs = z.infer<typeof PamAccessPolicyInputsSchema>;
+// Callers inside the server can leave the access type out.
+export type TPamAccessPolicyInputs = z.input<typeof PamAccessPolicyInputsSchema>;
 export type TPamAccessPolicyConstraints = z.infer<typeof PamAccessPolicyConstraintsSchema>;
 
 // Request

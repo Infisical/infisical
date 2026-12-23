@@ -3,7 +3,7 @@ import {
   ApprovalNotificationEvent,
   TApprovalNotification,
   TApprovalRequestView,
-  TApprovalType
+  TApprovalMessages
 } from "@app/domains/platform/approvals/ce/module";
 import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { getConfig } from "@app/lib/config/env";
@@ -136,7 +136,7 @@ export const buildPkiActionFailedNotification = ({
   }
 });
 
-export const buildPkiReviewTelemetryEvent: NonNullable<TApprovalType["buildTelemetryEvent"]> = async ({
+export const buildPkiReviewTelemetryEvent: NonNullable<TApprovalMessages["telemetry"]> = async ({
   action,
   request,
   decision

@@ -70,7 +70,7 @@ const buildResource = ({ isRequesterProjectMember = true }: { isRequesterProject
   };
 };
 
-describe("secretAccessApprovalGlobalResource.buildEvent", () => {
+describe("secretAccessApprovalGlobalResource messages.event", () => {
   const request = {
     id: "req-1",
     organizationId: "org-1",
@@ -87,7 +87,7 @@ describe("secretAccessApprovalGlobalResource.buildEvent", () => {
   ])("emits a %s request as the policy's %s alert event, naming the current step", (event, expected) => {
     const { resource } = buildResource();
 
-    expect(resource.buildEvent({ event, request })).toMatchObject({
+    expect(resource.messages.event({ event, request })).toMatchObject({
       type: expected,
       data: {
         orgId: "org-1",
@@ -103,22 +103,22 @@ describe("secretAccessApprovalGlobalResource.buildEvent", () => {
   test("emits nothing for an event alerts don't cover or a request whose policy is gone", () => {
     const { resource } = buildResource();
 
-    expect(resource.buildEvent({ event: ApprovalNotificationEvent.ApprovedActionFailed, request })).toBeNull();
+    expect(resource.messages.event({ event: ApprovalNotificationEvent.ApprovedActionFailed, request })).toBeNull();
     expect(
-      resource.buildEvent({ event: ApprovalNotificationEvent.Requested, request: { ...request, policyId: null } })
+      resource.messages.event({ event: ApprovalNotificationEvent.Requested, request: { ...request, policyId: null } })
     ).toBeNull();
   });
 
   test("announces each later step of a request", () => {
-    expect(buildResource().resource.announcesEachStep).toBe(true);
+    expect(buildResource().resource.messages.announceEachStep).toBe(true);
   });
 });
 
-describe("secretAccessApprovalGlobalResource.prepareGrant", () => {
+describe("secretAccessApprovalGlobalResource outcome.prepare", () => {
   test("returns the grant for a requester who is still a member of the project", async () => {
     const { resource, isUserProjectMember } = buildResource();
 
-    const spec = await resource.prepareGrant(approvedRequest);
+    const spec = await resource.outcome.prepare(approvedRequest);
 
     expect(isUserProjectMember).toHaveBeenCalledWith({ projectId: "project-1", userId: "user-1" });
     expect(spec.attributes).toEqual(approvedRequest.requestData.requestData);
@@ -131,7 +131,7 @@ describe("secretAccessApprovalGlobalResource.prepareGrant", () => {
     try {
       const { resource } = buildResource();
 
-      const spec = await resource.prepareGrant(approvedRequest);
+      const spec = await resource.outcome.prepare(approvedRequest);
 
       expect(spec.expiresAt).toEqual(new Date("2026-03-01T11:00:00.000Z"));
     } finally {
@@ -142,7 +142,7 @@ describe("secretAccessApprovalGlobalResource.prepareGrant", () => {
   test("should leave the grant of a permanent request without an expiry", async () => {
     const { resource } = buildResource();
 
-    const spec = await resource.prepareGrant(permanentRequest);
+    const spec = await resource.outcome.prepare(permanentRequest);
 
     expect(spec).toEqual({ attributes: permanentRequestData, expiresAt: null });
   });
@@ -150,7 +150,7 @@ describe("secretAccessApprovalGlobalResource.prepareGrant", () => {
   test("refuses a requester who is no longer a member of the project", async () => {
     const { resource } = buildResource({ isRequesterProjectMember: false });
 
-    await expect(resource.prepareGrant(approvedRequest)).rejects.toThrow(
+    await expect(resource.outcome.prepare(approvedRequest)).rejects.toThrow(
       "The user who created this access request is no longer a member of this project, so access cannot be granted."
     );
   });
@@ -158,18 +158,18 @@ describe("secretAccessApprovalGlobalResource.prepareGrant", () => {
   test("refuses a request whose requester was deleted", async () => {
     const { resource } = buildResource();
 
-    await expect(resource.prepareGrant({ ...approvedRequest, requesterId: null })).rejects.toThrow(
+    await expect(resource.outcome.prepare({ ...approvedRequest, requesterId: null })).rejects.toThrow(
       "The user who created this access request no longer exists"
     );
   });
 });
 
-describe("secretAccessApprovalGlobalResource.onGrantIssuedWithin", () => {
+describe("secretAccessApprovalGlobalResource outcome.applyInTransaction", () => {
   test("locks the requester's memberships and writes the privilege, both in the approval's transaction", async () => {
     const { resource, lockUserProjectMemberships, createGrantPrivilege, membershipWithin, privilegeWithin } =
       buildResource();
 
-    await resource.onGrantIssuedWithin(TX, { request: approvedRequest, grant: issuedGrant });
+    await resource.outcome.applyInTransaction(TX, { request: approvedRequest, grant: issuedGrant });
 
     expect(membershipWithin).toHaveBeenCalledWith(TX);
     expect(privilegeWithin).toHaveBeenCalledWith(TX);
@@ -191,7 +191,10 @@ describe("secretAccessApprovalGlobalResource.onGrantIssuedWithin", () => {
   test("should write a permanent privilege for a permanent request", async () => {
     const { resource, createGrantPrivilege } = buildResource();
 
-    await resource.onGrantIssuedWithin(TX, { request: permanentRequest, grant: { ...issuedGrant, expiresAt: null } });
+    await resource.outcome.applyInTransaction(TX, {
+      request: permanentRequest,
+      grant: { ...issuedGrant, expiresAt: null }
+    });
 
     expect(createGrantPrivilege).toHaveBeenCalledWith(
       expect.objectContaining({ grantId: "grant-1", packedRules: requestedPermissions, window: null })
@@ -201,9 +204,9 @@ describe("secretAccessApprovalGlobalResource.onGrantIssuedWithin", () => {
   test("refuses, so the approval rolls back, when the requester is no longer a member of the project", async () => {
     const { resource, createGrantPrivilege } = buildResource({ isRequesterProjectMember: false });
 
-    await expect(resource.onGrantIssuedWithin(TX, { request: approvedRequest, grant: issuedGrant })).rejects.toThrow(
-      "no longer a member of this project"
-    );
+    await expect(
+      resource.outcome.applyInTransaction(TX, { request: approvedRequest, grant: issuedGrant })
+    ).rejects.toThrow("no longer a member of this project");
     expect(createGrantPrivilege).not.toHaveBeenCalled();
   });
 
@@ -211,7 +214,7 @@ describe("secretAccessApprovalGlobalResource.onGrantIssuedWithin", () => {
     const { resource, createGrantPrivilege } = buildResource();
 
     await expect(
-      resource.onGrantIssuedWithin(TX, {
+      resource.outcome.applyInTransaction(TX, {
         request: { ...approvedRequest, requesterId: null } as unknown as TApprovalRequestView,
         grant: issuedGrant
       })
@@ -220,7 +223,7 @@ describe("secretAccessApprovalGlobalResource.onGrantIssuedWithin", () => {
   });
 });
 
-describe("secretAccessApprovalGlobalResource.matchPolicy", () => {
+describe("secretAccessApprovalGlobalResource policy.match", () => {
   const policy = (id: string, createdAt: string) =>
     ({ id, createdAt: new Date(createdAt), steps: [], bypassers: [] }) as unknown as TApprovalPolicyView;
 
@@ -234,7 +237,7 @@ describe("secretAccessApprovalGlobalResource.matchPolicy", () => {
     ]);
     const reads = { listPolicies, listSecretEnvironments } as unknown as TApprovalReads;
 
-    const match = await resource.matchPolicy(reads, "project-1", {
+    const match = await resource.policy.match(reads, "project-1", {
       envId: "env-1",
       secretPath: "/app/db",
       permissions: [],
@@ -254,39 +257,26 @@ describe("secretAccessApprovalGlobalResource.matchPolicy", () => {
     } as never;
 
     await expect(
-      resource.matchPolicy(reads, "project-1", { envId: "env-1", secretPath: "/", permissions: [], isTemporary: false })
+      resource.policy.match(reads, "project-1", {
+        envId: "env-1",
+        secretPath: "/",
+        permissions: [],
+        isTemporary: false
+      })
     ).resolves.toBeNull();
   });
 });
 
-describe("secretAccessApprovalGlobalResource.canAccess", () => {
+describe("secretAccessApprovalGlobalResource outcome.matches", () => {
   const permissions = [["read", "secrets", { environment: "dev", secretPath: { $glob: "/app" } }]];
   const inputs = { envId: "env-1", secretPath: "/app", permissions, isTemporary: false };
-  const grant = (id: string) =>
-    ({ id, expiresAt: null, attributes: { permissions, isTemporary: false, temporaryRange: null } }) as never;
-  const readsWith = (grants: unknown[]) =>
-    ({ listActiveGrants: vi.fn().mockResolvedValue(grants) }) as unknown as TApprovalReads;
+  const payload = { permissions, isTemporary: false, temporaryRange: null };
 
-  test("should return the active grant that covers the same access", async () => {
-    const { resource } = buildResource();
-
-    const active = await resource.canAccess(readsWith([grant("grant-1")]), "project-1", "user-1", inputs);
-
-    expect(active).toMatchObject({ id: "grant-1" });
+  test("should match a grant that covers the same access", () => {
+    expect(buildResource().resource.outcome.matches(payload, inputs)).toBe(true);
   });
 
-  test("should not count a grant whose window has already ended", async () => {
-    const { resource } = buildResource();
-    const ended = { ...(grant("grant-ended") as object), expiresAt: new Date("2020-01-01T00:00:00.000Z") };
-
-    await expect(resource.canAccess(readsWith([ended]), "project-1", "user-1", inputs)).resolves.toBeNull();
-  });
-
-  test("should not count a grant for different access", async () => {
-    const { resource } = buildResource();
-
-    await expect(
-      resource.canAccess(readsWith([grant("grant-1")]), "project-1", "user-1", { ...inputs, isTemporary: true })
-    ).resolves.toBeNull();
+  test("should not match a grant for different access", () => {
+    expect(buildResource().resource.outcome.matches(payload, { ...inputs, isTemporary: true })).toBe(false);
   });
 });

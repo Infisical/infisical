@@ -4,9 +4,10 @@ import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors
 
 import { ApprovalPolicyScope, ApprovalPolicyType, ApprovalRequestStatus, EnforcementLevel } from "../../models/enums";
 import { approvalUser } from "../../testing/approval-actor-fixture";
-import { step, userApprover } from "../../testing/approvals-fixture";
+import { groupApprover, step, userApprover } from "../../testing/approvals-fixture";
 import { buildApprovals } from "../../testing/build-approvals";
-import { FakeApprovalType } from "../../testing/fake-approval-type";
+import { fakeApprovalScope, FakeApprovalType } from "../../testing/fake-approval-type";
+import { TApprovalPolicyRules } from "../dependencies";
 import { TCreatePolicyInput } from "./service";
 
 const createInput = (projectId: string, overrides: Partial<TCreatePolicyInput> = {}): TCreatePolicyInput => ({
@@ -21,9 +22,8 @@ const createInput = (projectId: string, overrides: Partial<TCreatePolicyInput> =
 
 const folderScopedType = (projectId: string) => {
   const type = new FakeApprovalType();
-  type.singlePolicyPerScope = true;
-  type.scopeType = ApprovalPolicyScope.PamFolder;
-  type.resolveScope = async () => ({ projectId });
+  type.policy.onePerScope = true;
+  type.scopes = [fakeApprovalScope(ApprovalPolicyScope.PamFolder, projectId)];
   return type;
 };
 
@@ -70,15 +70,20 @@ describe("ApprovalPolicyService.create", () => {
   test("should store bypassers for a type with break-glass", async () => {
     // Setup
     const type = new FakeApprovalType();
-    type.isBreakGlassEligible = async () => true;
+    type.features.breakGlass = { isEligible: async () => true };
     const h = buildApprovals({ types: [type] });
     const projectId = randomUUID();
     const actor = approvalUser({ orgId: randomUUID() });
+    h.directory.projectMembers.add(actor.id);
 
     // Action
     const { policy } = await h.policies.create(
       ApprovalPolicyType.PamAccess,
-      createInput(projectId, { enforcementLevel: EnforcementLevel.Soft, bypassers: [userApprover(actor.id)] }),
+      createInput(projectId, {
+        enforcementLevel: EnforcementLevel.Soft,
+        steps: [step([userApprover(actor.id)])],
+        bypassers: [userApprover(actor.id)]
+      }),
       actor
     );
 
@@ -86,6 +91,65 @@ describe("ApprovalPolicyService.create", () => {
     const stored = await h.stores.approvalPolicyStore.findById(policy.id);
     expect(stored?.bypassers).toEqual([userApprover(actor.id)]);
     expect(stored?.enforcementLevel).toBe(EnforcementLevel.Soft);
+  });
+
+  test("should refuse a project-wide policy naming a user outside the project", async () => {
+    // Setup
+    const h = buildApprovals({ types: [new FakeApprovalType()] });
+    const outsiderId = randomUUID();
+
+    // Action
+    const created = h.policies.create(
+      ApprovalPolicyType.PamAccess,
+      createInput(randomUUID(), { steps: [step([userApprover(outsiderId)])] }),
+      approvalUser({ orgId: randomUUID() })
+    );
+
+    // Assert
+    await expect(created).rejects.toThrow(`Some users are not members of the project: ${outsiderId}`);
+  });
+
+  test("should refuse a project-wide policy to someone who isn't a project admin", async () => {
+    // Setup
+    const h = buildApprovals({ types: [new FakeApprovalType()] });
+    h.projectPermissions.removeAdmin();
+
+    // Action
+    const created = h.policies.create(
+      ApprovalPolicyType.PamAccess,
+      createInput(randomUUID()),
+      approvalUser({ orgId: randomUUID() })
+    );
+
+    // Assert
+    await expect(created).rejects.toThrow("User has insufficient privileges");
+  });
+
+  test.each([
+    ["the type's own words", "Approvers must be members of the folder"],
+    ["the approver's ID when the type has none", undefined]
+  ])("should refuse an approver without the type's access, with %s", async (_label, description) => {
+    // Setup
+    const projectId = randomUUID();
+    const type = folderScopedType(projectId);
+    type.approvers.filterActiveApprovers = async () => [];
+    type.approvers.describeIneligible = () => description;
+    const h = buildApprovals({ types: [type] });
+    const approverId = randomUUID();
+    const input = createInput(projectId, {
+      scope: ApprovalPolicyScope.PamFolder,
+      scopeId: randomUUID(),
+      steps: [step([userApprover(approverId)])]
+    });
+
+    // Action
+    const created = h.policies.create(ApprovalPolicyType.PamAccess, input, approvalUser({ orgId: randomUUID() }));
+
+    // Assert
+    await expect(created).rejects.toThrow(
+      description ?? `These approvers don't have the access this policy needs: ${approverId}`
+    );
+    expect(await h.stores.approvalPolicyStore.listByScope({ type: type.type, projectId })).toEqual([]);
   });
 
   test("should refuse a second policy on a scope its type allows one policy for", async () => {
@@ -118,25 +182,27 @@ describe("ApprovalPolicyService.create", () => {
     const actor = approvalUser({ orgId: randomUUID() });
     const input = createInput(projectId, { scope: ApprovalPolicyScope.PamFolder, scopeId: randomUUID() });
     await h.policies.create(ApprovalPolicyType.PamAccess, input, actor);
-    type.assertWithinPolicyLimit = vi.fn(async () => {
+    const assertWithinLimit = vi.fn<NonNullable<TApprovalPolicyRules["assertWithinLimit"]>>(async () => {
       throw new RuleViolationError({ message: "At the cap" });
     });
+    type.policy.assertWithinLimit = assertWithinLimit;
 
     // Action
     const second = h.policies.create(ApprovalPolicyType.PamAccess, { ...input, name: "Another" }, actor);
 
     // Assert
     await expect(second).rejects.toThrow("already governs this scope");
-    expect(type.assertWithinPolicyLimit).not.toHaveBeenCalled();
+    expect(assertWithinLimit).not.toHaveBeenCalled();
   });
 
   test("should refuse a policy the type's policy limit refuses, saving nothing", async () => {
     // Setup
     const projectId = randomUUID();
     const type = new FakeApprovalType();
-    type.assertWithinPolicyLimit = vi.fn(async () => {
+    const assertWithinLimit = vi.fn<NonNullable<TApprovalPolicyRules["assertWithinLimit"]>>(async () => {
       throw new RuleViolationError({ message: "At the cap" });
     });
+    type.policy.assertWithinLimit = assertWithinLimit;
     const h = buildApprovals({ types: [type] });
     const actor = approvalUser({ orgId: randomUUID() });
 
@@ -145,7 +211,7 @@ describe("ApprovalPolicyService.create", () => {
 
     // Assert
     await expect(created).rejects.toThrow("At the cap");
-    expect(vi.mocked(type.assertWithinPolicyLimit).mock.calls[0][0].actor).toBe(actor);
+    expect(assertWithinLimit.mock.calls[0][0].actor).toBe(actor);
     const stored = await h.stores.approvalPolicyStore.listByScope({ type: ApprovalPolicyType.PamAccess, projectId });
     expect(stored).toHaveLength(0);
   });
@@ -191,10 +257,18 @@ describe("ApprovalPolicyService.updateById", () => {
     const h = buildApprovals({ types: [type] });
     const policy = await h.seed.policy();
     const actor = approvalUser({ orgId: policy.organizationId });
-    type.verifyPolicyActors = async () => h.stores.approvalPolicyStore.deleteById(policy.id);
+    type.approvers.filterActiveApprovers = async ({ approvers }) => {
+      await h.stores.approvalPolicyStore.deleteById(policy.id);
+      return approvers;
+    };
 
     // Action
-    const updated = h.policies.updateById(policy.id, { name: "Renamed" }, actor, ApprovalPolicyType.PamAccess);
+    const updated = h.policies.updateById(
+      policy.id,
+      { name: "Renamed", steps: [step([groupApprover(randomUUID())])] },
+      actor,
+      ApprovalPolicyType.PamAccess
+    );
 
     // Assert
     await expect(updated).rejects.toBeInstanceOf(EntityNotFoundError);
@@ -208,14 +282,20 @@ describe("ApprovalPolicyService.updateById", () => {
     const h = buildApprovals({ types: [type] });
     const policy = await h.seed.policy();
     const actor = approvalUser({ orgId: policy.organizationId });
-    type.verifyPolicyActors = async () => {
+    type.approvers.filterActiveApprovers = async ({ approvers }) => {
       const concurrent = (await h.stores.approvalPolicyStore.findById(policy.id))!;
       concurrent.changeMaxRequestTtl("4h");
       await h.stores.approvalPolicyStore.save(concurrent);
+      return approvers;
     };
 
     // Action
-    await h.policies.updateById(policy.id, { name: "Renamed" }, actor, ApprovalPolicyType.PamAccess);
+    await h.policies.updateById(
+      policy.id,
+      { name: "Renamed", steps: [step([groupApprover(randomUUID())])] },
+      actor,
+      ApprovalPolicyType.PamAccess
+    );
 
     // Assert
     const stored = await h.stores.approvalPolicyStore.findById(policy.id);
@@ -296,6 +376,7 @@ describe("ApprovalPolicyService.deleteById", () => {
   test("should run the rejection routine once per cancelled request", async () => {
     // Setup
     const type = new FakeApprovalType();
+    type.kind = "action";
     const h = buildApprovals({ types: [type] });
     const policy = await h.seed.policy({ steps: [step([userApprover(randomUUID())])] });
     const first = await h.seed.request(policy);
@@ -309,13 +390,13 @@ describe("ApprovalPolicyService.deleteById", () => {
     );
 
     // Assert
-    expect(type.hooks("postRejectionRoutine")).toEqual(
+    expect(type.hooks("onRejected")).toEqual(
       expect.arrayContaining([
-        { hook: "postRejectionRoutine", requestId: first.id, status: ApprovalRequestStatus.Cancelled },
-        { hook: "postRejectionRoutine", requestId: second.id, status: ApprovalRequestStatus.Cancelled }
+        { hook: "onRejected", requestId: first.id, status: ApprovalRequestStatus.Cancelled },
+        { hook: "onRejected", requestId: second.id, status: ApprovalRequestStatus.Cancelled }
       ])
     );
-    expect(type.hooks("postRejectionRoutine")).toHaveLength(2);
+    expect(type.hooks("onRejected")).toHaveLength(2);
   });
 });
 
@@ -425,7 +506,7 @@ describe("ApprovalPolicyService.updateById constraints", () => {
   test("should store what the type's update rule makes of the stored and sent constraints", async () => {
     // Setup
     const type = new FakeApprovalType(ApprovalPolicyType.CertRequest);
-    type.updateConstraints = (stored, update) => ({ ...(update as object), ...(stored as object) });
+    type.policy.mergeConstraints = (stored, update) => ({ ...(update as object), ...(stored as object) });
     const h = buildApprovals({ types: [type] });
     const policy = await h.seed.policy({ type: ApprovalPolicyType.CertRequest, constraints: { operation: "renewal" } });
     const actor = approvalUser({ orgId: policy.organizationId });
@@ -440,7 +521,7 @@ describe("ApprovalPolicyService.updateById constraints", () => {
   test("should refuse an update the type's update rule refuses, keeping the stored constraints", async () => {
     // Setup
     const type = new FakeApprovalType(ApprovalPolicyType.CertRequest);
-    type.updateConstraints = () => {
+    type.policy.mergeConstraints = () => {
       throw new RuleViolationError({ message: "constraints.operation can't be changed after a policy is created" });
     };
     const h = buildApprovals({ types: [type] });

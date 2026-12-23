@@ -1,10 +1,15 @@
+import { ResourceType } from "@app/db/schemas";
+import { RESOURCE_SCOPE } from "@app/db/schemas/models";
+import { FakeMembershipService } from "@app/domains/platform/access-control/ce/testing/fake-membership-service";
 import {
   ApprovalAuditAction,
   ApprovalNotificationEvent,
   ApprovalPolicyType,
-  ApprovalRequestApprovalDecision,
-  TApprovalPolicyView
+  ApproverType,
+  TApprovalPolicyView,
+  TApprovalRequestView
 } from "@app/domains/platform/approvals/ce/module";
+import { grantOutcomeOf } from "@app/domains/platform/approvals/ce/testing/outcome-of";
 import { ActorType } from "@app/lib/auth/actor-types";
 
 import { PamPolicyType } from "../pam/pam-policies";
@@ -19,6 +24,8 @@ vi.mock("@app/lib/config/env", async (importOriginal) => ({
 const ACCOUNT_ID = "6cb4b2fa-1a9f-4b31-9f2d-6f3f5f9d4a11";
 const FOLDER_ID = "9f8e7d6c-5b4a-4938-8271-6a5b4c3d2e33";
 
+type TAssertRequestValid = (request: TApprovalRequestView) => Promise<void>;
+
 const buildResource = () => pamAccessApprovalResourceFactory({} as never);
 
 vi.mock("@app/lib/config/env", async (importOriginal) => ({
@@ -32,7 +39,7 @@ vi.mock("../pam/pam-permission", async (importOriginal) => ({
   checkAccountAccess: vi.fn(async () => undefined)
 }));
 
-describe("pam access resource: validateConstraints", () => {
+describe("pam access resource: policy.validate", () => {
   const resource = buildResource();
 
   const policy = {
@@ -43,31 +50,29 @@ describe("pam access resource: validateConstraints", () => {
     ({ accountId: ACCOUNT_ID, folderId: FOLDER_ID, duration }) as TPamAccessRequestData;
 
   test("accepts a duration inside the policy's window", () => {
-    expect(resource.validateConstraints(policy, requestData("2h"))).toEqual({ valid: true, errors: undefined });
+    expect(resource.policy.validate(policy, requestData("2h"))).toEqual({ valid: true, errors: undefined });
   });
 
   test("names the bound a duration missed", () => {
-    expect(resource.validateConstraints(policy, requestData("5m")).errors).toEqual([
+    expect(resource.policy.validate(policy, requestData("5m")).errors).toEqual([
       "Access duration must be at least 30m"
     ]);
-    expect(resource.validateConstraints(policy, requestData("2d")).errors).toEqual([
-      "Access duration must be at most 8h"
-    ]);
+    expect(resource.policy.validate(policy, requestData("2d")).errors).toEqual(["Access duration must be at most 8h"]);
   });
 
   test("reports an unparseable duration rather than comparing NaN", () => {
-    const result = resource.validateConstraints(policy, requestData("2h30m"));
+    const result = resource.policy.validate(policy, requestData("2h30m"));
     expect(result.valid).toBe(false);
     expect(result.errors?.[0]).toContain("Invalid access duration '2h30m'");
   });
 });
 
-describe("pam access resource: matchPolicy", () => {
+describe("pam access resource: policy.match", () => {
   test("looks the policy up by the folder the account sits in", async () => {
     const policy = { id: "policy" };
     const listPolicies = vi.fn().mockResolvedValue([policy]);
 
-    const matched = await buildResource().matchPolicy({ listPolicies } as never, "project", {
+    const matched = await buildResource().policy.match({ listPolicies } as never, "project", {
       accountId: ACCOUNT_ID,
       folderId: FOLDER_ID
     });
@@ -85,12 +90,12 @@ describe("pam access resource: matchPolicy", () => {
     const reads = { listPolicies: vi.fn().mockResolvedValue([]) } as never;
 
     await expect(
-      buildResource().matchPolicy(reads, "project", { accountId: ACCOUNT_ID, folderId: FOLDER_ID })
+      buildResource().policy.match(reads, "project", { accountId: ACCOUNT_ID, folderId: FOLDER_ID })
     ).resolves.toBeNull();
   });
 });
 
-describe("pam access resource: prepareGrant", () => {
+describe("pam access resource: outcome.prepare", () => {
   const HOUR_MS = 3_600_000;
   const PRIMARY = { primary: true };
 
@@ -107,7 +112,7 @@ describe("pam access resource: prepareGrant", () => {
       requestData: { version: 1, requestData: { accountId: ACCOUNT_ID, folderId: FOLDER_ID, duration } }
     };
     const before = Date.now();
-    const spec = await resource.prepareGrant!(request as never, null);
+    const spec = await grantOutcomeOf(resource).prepare(request as never, null);
     expect(findByIdWithDetails).toHaveBeenCalledWith(ACCOUNT_ID, PRIMARY);
     expect(spec?.attributes).toEqual({ accountId: ACCOUNT_ID, folderId: FOLDER_ID, accessType: "session" });
     return (spec!.expiresAt as Date).getTime() - before;
@@ -145,7 +150,7 @@ describe("pam access resource: prepareGrant", () => {
   });
 });
 
-describe("pam access resource: allowsAutoApproval", () => {
+describe("pam access resource: autoApproval.allows", () => {
   const PRIMARY = { primary: true };
   const ALLOWED = { [PamPolicyType.RequiresApproval]: true, [PamPolicyType.AllowAutoApproval]: true };
 
@@ -154,7 +159,7 @@ describe("pam access resource: allowsAutoApproval", () => {
     const resource = pamAccessApprovalResourceFactory({
       pamAccountDAL: { findByIdWithDetails, primaryNode: () => PRIMARY }
     } as never);
-    const allowed = await resource.allowsAutoApproval!({ projectId: "project", requestData });
+    const allowed = await resource.features!.autoApproval!.allows!({ projectId: "project", requestData });
     return { allowed, findByIdWithDetails };
   };
 
@@ -196,7 +201,7 @@ describe("pam access resource: allowsAutoApproval", () => {
   });
 });
 
-describe("pam access resource: assertCanCreateRequest", () => {
+describe("pam access resource: requests.assertCanCreate", () => {
   // A policy with no steps fails the approver check, which runs right after the duration check.
   const PASSED = "This folder's approval policy has no approvers configured";
 
@@ -212,7 +217,7 @@ describe("pam access resource: assertCanCreateRequest", () => {
         }))
       }
     } as never);
-    return resource.assertCanCreateRequest!({
+    return resource.requests!.assertCanCreate!({
       projectId: "project",
       policy: { id: "policy", steps: [] },
       requestData: { accountId: ACCOUNT_ID, folderId: FOLDER_ID, duration },
@@ -255,7 +260,7 @@ describe("pam access resource: break-glass notification", () => {
       pamFolderDAL: { findById: vi.fn(async () => ({ name: "folder" })) },
       pamFolderNotificationConfigDAL: { findByFolderId: vi.fn(async () => []) }
     } as never);
-    const notification = await resource.buildNotification!({
+    const notification = await resource.messages!.notification!({
       event: ApprovalNotificationEvent.Bypassed,
       request: {
         id: "request",
@@ -286,7 +291,7 @@ describe("pam access resource: exact durations", () => {
     }) as never;
 
   test("names a 90-minute request exactly in the request email", async () => {
-    const notification = await build().buildNotification!({
+    const notification = await build().messages!.notification!({
       event: ApprovalNotificationEvent.Requested,
       request: request("90m")
     });
@@ -294,7 +299,7 @@ describe("pam access resource: exact durations", () => {
   });
 
   test("records the capped duration in the break-glass audit event", async () => {
-    const event = (await build().buildAuditEvent!({
+    const event = (await build().messages!.audit!({
       reads: { findPolicy: vi.fn(async () => null) },
       action: ApprovalAuditAction.RequestBypassed,
       request: request("7d"),
@@ -306,7 +311,7 @@ describe("pam access resource: exact durations", () => {
   });
 });
 
-describe("pam access resource: buildNotification email", () => {
+describe("pam access resource: notification email", () => {
   const buildWithFolder = (folder: { name: string; emailApproversOnRequest: boolean } | null) =>
     pamAccessApprovalResourceFactory({
       pamAccountDAL: { findByIdWithDetails: vi.fn().mockResolvedValue({ name: "prod-db" }) },
@@ -327,7 +332,7 @@ describe("pam access resource: buildNotification email", () => {
     ["on", { name: "prod", emailApproversOnRequest: true }, true],
     ["unknown for a deleted folder", null, true]
   ])("emails approvers about a new request when the folder setting is %s", async (_label, folder, emailed) => {
-    const content = await buildWithFolder(folder).buildNotification!({
+    const content = await buildWithFolder(folder).messages!.notification!({
       event: ApprovalNotificationEvent.Requested,
       request
     });
@@ -337,7 +342,7 @@ describe("pam access resource: buildNotification email", () => {
   });
 
   test("still emails approvers about break-glass use when request emails are off", async () => {
-    const content = await buildWithFolder({ name: "prod", emailApproversOnRequest: false }).buildNotification!({
+    const content = await buildWithFolder({ name: "prod", emailApproversOnRequest: false }).messages!.notification!({
       event: ApprovalNotificationEvent.Bypassed,
       request,
       bypassReason: "outage"
@@ -349,8 +354,8 @@ describe("pam access resource: buildNotification email", () => {
 
 describe("pam access resource: review and break-glass checks", () => {
   const PROJECT_ID = "project";
-  const approver = { id: "approver", type: ActorType.USER, orgId: "org" } as never;
-  const requester = { id: "requester", type: ActorType.USER, orgId: "org" } as never;
+  const ORG_ID = "org";
+  const requester = { id: "requester", type: ActorType.USER, orgId: ORG_ID } as never;
 
   const request = {
     id: "request",
@@ -360,202 +365,129 @@ describe("pam access resource: review and break-glass checks", () => {
     requestData: { version: 1, requestData: { accountId: ACCOUNT_ID, folderId: FOLDER_ID, duration: "1h" } }
   } as never;
 
-  const build = ({
-    account = { id: ACCOUNT_ID, name: "prod-db", projectId: PROJECT_ID, folderId: FOLDER_ID, templatePolicies: {} },
-    stepApprovers = [{ type: "user", id: "approver" }],
-    bypassers = [{ type: "user", id: "requester" }],
-    hasPolicy = true,
-    memberships = [{ id: "m-1", actorUserId: "approver", isActive: true }],
-    roles = [{ membershipId: "m-1", isTemporary: false }]
-  }: {
-    account?: unknown;
-    stepApprovers?: { type: string; id: string }[];
-    bypassers?: { type: string; id: string }[];
-    hasPolicy?: boolean;
-    memberships?: { id: string; actorUserId?: string; actorGroupId?: string; isActive: boolean }[];
-    roles?: { membershipId: string; isTemporary: boolean; temporaryAccessEndTime?: Date }[];
-  } = {}) => {
-    const resource = pamAccessApprovalResourceFactory({
-      pamAccountDAL: { findByIdWithDetails: vi.fn().mockResolvedValue(account) },
-      membershipDAL: { find: vi.fn().mockResolvedValue(memberships) },
-      membershipRoleDAL: { find: vi.fn().mockResolvedValue(roles) }
-    } as never);
-    const reads = {
-      listPolicies: vi
-        .fn()
-        .mockResolvedValue(hasPolicy ? [{ id: "policy", steps: [{ approvers: stepApprovers }], bypassers }] : [])
-    } as never;
-    const review = (decision: ApprovalRequestApprovalDecision, actor = approver, userGroupIds = new Set<string>()) =>
-      resource.assertCanReview!({ reads, request, decision, actor, userGroupIds, stepApprovers: [] });
-    const breakGlass = (actor = requester) =>
-      resource.isBreakGlassEligible!({
-        request,
-        policy: {} as never,
-        bypassers: bypassers as never,
-        actor,
-        userGroupIds: new Set()
-      });
-    return { resource, review, breakGlass };
-  };
-
-  const breakGlassTemplate = { [PamPolicyType.RequiresApproval]: true, [PamPolicyType.AllowBreakGlass]: true };
   const breakGlassAccount = {
     id: ACCOUNT_ID,
     name: "prod-db",
     projectId: PROJECT_ID,
     folderId: FOLDER_ID,
-    templatePolicies: breakGlassTemplate
+    templatePolicies: { [PamPolicyType.RequiresApproval]: true, [PamPolicyType.AllowBreakGlass]: true }
   };
 
-  test("lets a current folder approver with an active membership decide", async () => {
-    const { review } = build();
+  const build = (account: unknown = breakGlassAccount) => {
+    const membershipService = new FakeMembershipService();
+    const { groupService, seed } = membershipService.access;
+    const resource = pamAccessApprovalResourceFactory({
+      pamAccountDAL: { findByIdWithDetails: vi.fn().mockResolvedValue(account) },
+      membershipService,
+      groupService
+    } as never);
+    const joinFolder = (userId: string) =>
+      seed.membership({
+        scope: RESOURCE_SCOPE,
+        orgId: ORG_ID,
+        projectId: PROJECT_ID,
+        resourceType: ResourceType.PamFolder,
+        resourceId: FOLDER_ID,
+        actor: { userId }
+      });
+    const assertRequestValid = async () => (resource.decision.assertRequestValid as TAssertRequestValid)(request);
+    const breakGlass = ({ actor = requester, bypasserId = "requester" } = {}) =>
+      resource.features!.breakGlass!.isEligible({
+        request,
+        policy: {} as never,
+        bypassers: [{ type: ApproverType.User, id: bypasserId }],
+        actor,
+        userGroupIds: new Set()
+      });
+    return { resource, joinFolder, assertRequestValid, breakGlass };
+  };
 
-    await expect(review(ApprovalRequestApprovalDecision.Approved)).resolves.toBeUndefined();
-    await expect(review(ApprovalRequestApprovalDecision.Rejected)).resolves.toBeUndefined();
-  });
-
-  test("refuses the requester approving their own request", async () => {
-    const { review } = build({
-      stepApprovers: [{ type: "user", id: "requester" }],
-      memberships: [{ id: "m-1", actorUserId: "requester", isActive: true }]
-    });
-
-    await expect(review(ApprovalRequestApprovalDecision.Approved, requester)).rejects.toThrow(
-      "You cannot approve your own request"
-    );
-    await expect(review(ApprovalRequestApprovalDecision.Rejected, requester)).resolves.toBeUndefined();
-  });
-
-  test("refuses an approval once the account moved to another folder, but still lets the approver reject", async () => {
-    const { review } = build({
-      account: { id: ACCOUNT_ID, projectId: PROJECT_ID, folderId: "another-folder", templatePolicies: {} }
-    });
-
-    await expect(review(ApprovalRequestApprovalDecision.Approved)).rejects.toThrow(
-      "This request is no longer valid because the account has moved or been removed"
-    );
-    await expect(review(ApprovalRequestApprovalDecision.Rejected)).resolves.toBeUndefined();
-  });
-
-  test("refuses an approval once the account was deleted", async () => {
-    const { review } = build({ account: null });
-
-    await expect(review(ApprovalRequestApprovalDecision.Approved)).rejects.toThrow(
-      "This request is no longer valid because the account has moved or been removed"
-    );
-  });
-
-  test("refuses a decision once the folder has no approval policy", async () => {
-    const { review } = build({ hasPolicy: false });
-
-    await expect(review(ApprovalRequestApprovalDecision.Rejected)).rejects.toThrow(
-      "Approval policy no longer exists for this folder"
-    );
-  });
-
-  test("refuses an approver the folder's current policy no longer names", async () => {
-    const { review } = build({ stepApprovers: [{ type: "user", id: "someone-else" }] });
-
-    await expect(review(ApprovalRequestApprovalDecision.Rejected)).rejects.toThrow(
-      "You are no longer an eligible approver for this folder"
-    );
-  });
-
-  test("lets an approver the current policy names through a group decide", async () => {
-    const { review } = build({
-      stepApprovers: [{ type: "group", id: "group-1" }],
-      memberships: [{ id: "m-1", actorGroupId: "group-1", isActive: true }]
-    });
-
-    await expect(
-      review(ApprovalRequestApprovalDecision.Approved, approver, new Set(["group-1"]))
-    ).resolves.toBeUndefined();
+  test("lets a request be approved while its account is still in the folder", async () => {
+    await expect(build().assertRequestValid()).resolves.toBeUndefined();
   });
 
   test.each([
-    ["has no folder membership", [], []],
-    ["has a deactivated folder membership", [{ id: "m-1", actorUserId: "approver", isActive: false }], undefined],
-    [
-      "holds only a temporary folder role that has ended",
-      undefined,
-      [{ membershipId: "m-1", isTemporary: true, temporaryAccessEndTime: new Date(Date.now() - 60_000) }]
-    ]
-  ] as const)("refuses an approver who %s", async (_label, memberships, roles) => {
-    const { review } = build({
-      ...(memberships && { memberships: [...memberships] }),
-      ...(roles && { roles: [...roles] })
-    });
-
-    await expect(review(ApprovalRequestApprovalDecision.Rejected)).rejects.toThrow(
-      "You are no longer an eligible approver for this folder"
+    ["moved to another folder", { ...breakGlassAccount, folderId: "another-folder" }],
+    ["was deleted", null]
+  ])("refuses an approval once the account %s", async (_label, account) => {
+    await expect(build(account).assertRequestValid()).rejects.toThrow(
+      "This request is no longer valid because the account has moved or been removed"
     );
   });
 
-  test("lets a bypasser who is a folder member break glass on an account whose template allows it", async () => {
-    const { breakGlass } = build({
-      account: breakGlassAccount,
-      memberships: [{ id: "m-1", actorUserId: "requester", isActive: true }]
+  test("holds reviewers to the folder's current policy, and never the requester", () => {
+    expect(build().resource.approvers).toMatchObject({
+      requireCurrentPolicy: true,
+      selfApproval: { deny: "You cannot approve your own request" },
+      refusals: {
+        noAccess: "You are no longer an eligible approver for this folder",
+        policyGone: "Approval policy no longer exists for this folder"
+      }
     });
+  });
+
+  test("names what a folder setup's outsiders were picked for", async () => {
+    const { resource, joinFolder } = build();
+    await joinFolder("member");
+    const member = { type: ApproverType.User, id: "member" };
+    const outsider = { type: ApproverType.User, id: "outsider" };
+    const check = (approvers: (typeof member)[], bypassers: (typeof member)[]) =>
+      resource.assertFolderMembers({
+        orgId: ORG_ID,
+        projectId: PROJECT_ID,
+        folderId: FOLDER_ID,
+        approvers,
+        bypassers
+      });
+
+    await expect(check([member], [member])).resolves.toBeUndefined();
+    await expect(check([member, outsider], [])).rejects.toThrow("Approvers must be members of the folder");
+    await expect(check([member], [outsider])).rejects.toThrow("Break-glass users must be members of the folder");
+  });
+
+  test("lets a bypasser who is a folder member break glass on an account whose template allows it", async () => {
+    const { breakGlass, joinFolder } = build();
+    await joinFolder("requester");
 
     await expect(breakGlass()).resolves.toBe(true);
   });
 
-  test.each([
-    ["a machine identity", { account: breakGlassAccount }, { id: "requester", type: ActorType.IDENTITY, orgId: "org" }],
-    ["an account whose template doesn't allow break-glass", {}, undefined],
-    ["a requester the policy doesn't list as a bypasser", { account: breakGlassAccount, bypassers: [] }, undefined],
-    ["a bypasser who isn't a folder member", { account: breakGlassAccount, memberships: [] }, undefined],
-    ["an account that moved out of the folder", { account: { ...breakGlassAccount, folderId: "other" } }, undefined]
-  ] as const)("doesn't let %s break glass", async (_label, options, actor) => {
-    const { breakGlass } = build({
-      memberships: [{ id: "m-1", actorUserId: "requester", isActive: true }],
-      ...(options as Parameters<typeof build>[0])
-    });
+  test("doesn't let a bypasser who isn't a folder member break glass", async () => {
+    await expect(build().breakGlass()).resolves.toBe(false);
+  });
 
-    await expect(breakGlass(actor as never)).resolves.toBe(false);
+  test.each([
+    ["a machine identity", {}, { actor: { id: "requester", type: ActorType.IDENTITY, orgId: ORG_ID } as never }],
+    ["an account whose template doesn't allow break-glass", { templatePolicies: {} }, {}],
+    ["a requester the policy doesn't list as a bypasser", {}, { bypasserId: "someone-else" }],
+    ["an account that moved out of the folder", { folderId: "other" }, {}]
+  ])("doesn't let %s break glass", async (_label, account, args) => {
+    const { breakGlass, joinFolder } = build({ ...breakGlassAccount, ...account });
+    await joinFolder("requester");
+
+    await expect(breakGlass(args)).resolves.toBe(false);
   });
 });
 
-describe("pam access resource: canAccess", () => {
-  const grant = (overrides: Record<string, unknown> = {}) => ({
-    id: "grant",
-    expiresAt: null,
-    attributes: { accountId: ACCOUNT_ID, folderId: FOLDER_ID, accessType: "session" },
-    ...overrides
+describe("pam access resource: outcome.matches", () => {
+  const outcome = grantOutcomeOf(buildResource());
+  const grant = { accountId: ACCOUNT_ID, folderId: FOLDER_ID, accessType: "session" };
+
+  test("matches a grant for the account, folder and access type", () => {
+    expect(outcome.matches(grant, { accountId: ACCOUNT_ID, folderId: FOLDER_ID, accessType: "session" })).toBe(true);
   });
 
-  const access = async (grants: unknown[], inputs: Record<string, unknown>) => {
-    const listActiveGrants = vi
-      .fn()
-      .mockImplementation(async ({ grantee }: { grantee: { isMachineIdentity: boolean } }) =>
-        grantee.isMachineIdentity ? [] : grants
-      );
-    return buildResource().canAccess!({ listActiveGrants } as never, "project", "user", inputs);
-  };
-
-  test("finds an unexpired grant for the account, folder and access type", async () => {
-    const found = await access([grant()], { accountId: ACCOUNT_ID, folderId: FOLDER_ID });
-
-    expect(found?.id).toBe("grant");
+  test("ignores a grant for another access type or folder", () => {
+    expect(outcome.matches(grant, { accountId: ACCOUNT_ID, folderId: FOLDER_ID, accessType: "credential" })).toBe(
+      false
+    );
+    expect(outcome.matches(grant, { accountId: ACCOUNT_ID, folderId: "another-folder", accessType: "session" })).toBe(
+      false
+    );
   });
 
-  test("ignores a grant past its expiry that the cleanup hasn't marked yet", async () => {
-    const found = await access([grant({ expiresAt: new Date(Date.now() - 60_000) })], {
-      accountId: ACCOUNT_ID,
-      folderId: FOLDER_ID
-    });
-
-    expect(found).toBeNull();
-  });
-
-  test("ignores a grant for another access type or folder", async () => {
-    const credentials = await access([grant()], {
-      accountId: ACCOUNT_ID,
-      folderId: FOLDER_ID,
-      accessType: "credential"
-    });
-    const moved = await access([grant()], { accountId: ACCOUNT_ID, folderId: "another-folder" });
-
-    expect([credentials, moved]).toEqual([null, null]);
+  test("matches every grant on the account when no access type is named", () => {
+    expect(outcome.matches(grant, { accountId: ACCOUNT_ID })).toBe(true);
+    expect(outcome.matches(grant, { accountId: "another-account" })).toBe(false);
   });
 });

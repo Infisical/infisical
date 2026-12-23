@@ -85,11 +85,11 @@ export const getDelegatedApprovalDispatchDetailsBuilder = (
   registry: Pick<TApprovalTypeRegistry, "find">,
   policyType: string
 ): TDelegatedApprovalDispatchDetailsBuilder => {
-  const type = registry.find(policyType);
-  if (!type?.buildDelegatedDispatchDetails) {
+  const externalReview = registry.find(policyType)?.features?.externalReview;
+  if (!externalReview) {
     throw new UnrecoverableError(`Requests of type '${policyType}' cannot be sent to a delegated approval system.`);
   }
-  return (request) => type.buildDelegatedDispatchDetails!(request);
+  return (request) => externalReview.buildDetails(request);
 };
 
 // A delegated request that can no longer be decided closes the approval request with it, so the requester is not

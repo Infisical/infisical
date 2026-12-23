@@ -1,27 +1,23 @@
-import { ApprovalPolicyType, TApprovalType } from "@app/domains/platform/approvals/ce/module";
+import { ApprovalPolicyType, TApprovalScope, TApprovalType } from "@app/domains/platform/approvals/ce/module";
 import { TCertificateServiceFactory } from "@app/services/certificate/certificate-service";
 
 import {
-  applicationApproverChecksFactory,
+  certificateActionApprovalType,
   TApplicationApproverChecksDep
 } from "../pki-approvers/application-policy-checks";
-import { buildCertificateActionNotification } from "../pki-approvers/certificate-action-notification";
 
 type TCertDeletionApprovalResourceDep = TApplicationApproverChecksDep & {
   certificateService: Pick<TCertificateServiceFactory, "deleteApprovedCertificate">;
+  applicationScope: TApprovalScope;
 };
 
 export const certDeletionApprovalResourceFactory = ({
   certificateService,
+  applicationScope,
   ...approverCheckDeps
-}: TCertDeletionApprovalResourceDep): TApprovalType => ({
-  type: ApprovalPolicyType.CertDeletion,
-
-  ...applicationApproverChecksFactory(approverCheckDeps, ApprovalPolicyType.CertDeletion),
-
-  buildNotification: buildCertificateActionNotification(ApprovalPolicyType.CertDeletion),
-
-  postApprovalRoutine: async (request, _actor, _reads, reportFailure) => {
-    await certificateService.deleteApprovedCertificate(request, reportFailure);
-  }
-});
+}: TCertDeletionApprovalResourceDep): TApprovalType =>
+  certificateActionApprovalType(approverCheckDeps, ApprovalPolicyType.CertDeletion, {
+    applicationScope,
+    runAfterCommit: (request, _actor, _reads, reportFailure) =>
+      certificateService.deleteApprovedCertificate(request, reportFailure)
+  });

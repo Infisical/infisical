@@ -32,6 +32,8 @@ import {
   TApprovalPolicyView,
   TApprovalReads,
   TApprovalRequestView,
+  TApprovalScope,
+  TApprovalScopeTarget,
   TApprovalsStores,
   TApprovalType,
   TReportApprovedActionFailure
@@ -138,48 +140,46 @@ export class ApprovalContext {
     await this.deps.orgPermissionService.getOrgPermission({ actor, orgId: organizationId });
   }
 
-  async resolveScope(scope: string, scopeId: string, policyType: string): Promise<TResolvedScope> {
-    if (scope === ApprovalPolicyScope.Project) return { projectId: scopeId, scopeType: null, scopeId: null };
+  // The type's rules for the target's scope, or undefined at the project.
+  scopeOf(policyType: string, scopeType: string | null | undefined): TApprovalScope | undefined {
+    return this.findType(policyType)?.scopes.find(
+      (scope): scope is TApprovalScope => scope !== ApprovalPolicyScope.Project && scope.scopeType === scopeType
+    );
+  }
 
-    const registeredScope = this.deps.registry.findScope(scope);
-    if (registeredScope) {
-      return { projectId: await registeredScope.resolveProjectId(scopeId), scopeType: scope, scopeId };
+  // Secret change has no registered type and works project-wide.
+  isUsedProjectWide(policyType: string): boolean {
+    return this.findType(policyType)?.scopes.includes(ApprovalPolicyScope.Project) ?? true;
+  }
+
+  private refuseScope(policyType: string, scope: string): never {
+    const [only, ...others] = this.findType(policyType)?.scopes ?? [];
+    if (only && only !== ApprovalPolicyScope.Project && others.length === 0) {
+      throw new RuleViolationError({ message: `${policyType} policies must use the ${only.scopeType} scope` });
     }
+    throw new RuleViolationError({ message: `Unsupported scope: ${scope}` });
+  }
 
-    const type = this.findType(policyType);
-    if (type?.resolveScope) {
-      if (type.scopeType && scope !== type.scopeType) {
-        throw new RuleViolationError({ message: `${policyType} policies must use the ${type.scopeType} scope` });
-      }
-      const { projectId } = await type.resolveScope(scopeId);
-      return { projectId, scopeType: type.scopeType ?? scope, scopeId };
-    }
+  async resolveScope(scopeType: string, scopeId: string, policyType: string): Promise<TResolvedScope> {
+    if (scopeType === ApprovalPolicyScope.Project) return { projectId: scopeId, scopeType: null, scopeId: null };
 
-    throw new RuleViolationError({ message: `Unsupported scope: ${String(scope)}` });
+    const scope = this.scopeOf(policyType, scopeType);
+    if (!scope) return this.refuseScope(policyType, scopeType);
+    return { projectId: await scope.resolveProjectId(scopeId), scopeType, scopeId };
   }
 
   async assertCanManagePolicy(
-    target: { projectId: string; scopeType: string | null; scopeId: string | null },
+    target: TResolvedScope,
     actor: TApprovalActor,
     action: PolicyManagementAction,
     policyType: string
   ): Promise<void> {
-    const type = this.findType(policyType);
-    if (type?.assertCanManagePolicy) {
-      await type.assertCanManagePolicy({ projectId: target.projectId, scopeId: target.scopeId, actor, action });
+    const scope = this.scopeOf(policyType, target.scopeType);
+    if (scope && target.scopeId) {
+      await scope.assertCanManagePolicies({ projectId: target.projectId, scopeId: target.scopeId, actor, action });
       return;
     }
-
-    const registeredScope = target.scopeId ? this.deps.registry.findScope(target.scopeType) : undefined;
-    if (registeredScope && target.scopeId) {
-      await registeredScope.assertCanManagePolicies({
-        projectId: target.projectId,
-        scopeId: target.scopeId,
-        actor,
-        action
-      });
-      return;
-    }
+    if (!this.isUsedProjectWide(policyType)) this.refuseScope(policyType, ApprovalPolicyScope.Project);
 
     const permission = await this.deps.projectPermissionService.getProjectPermission({
       actor,
@@ -190,16 +190,16 @@ export class ApprovalContext {
     }
   }
 
-  private async verifyProjectUserMembership(userIds: string[], orgId: string, projectId: string): Promise<void> {
-    const uniqueUserIds = [...new Set(userIds)];
-    if (uniqueUserIds.length === 0) return;
+  private async assertProjectMembers({ orgId, projectId }: TApprovalScopeTarget, named: TApprovalApprover[]) {
+    const userIds = [...new Set(named.filter(({ type }) => type === ApproverType.User).map(({ id }) => id))];
+    if (userIds.length === 0) return;
 
     const members = await this.deps.membershipService.listMembers(
       { scope: AccessScope.Project, orgId, projectId },
       { actorType: ActorType.USER }
     );
     const memberUserIds = new Set(members.map((member) => member.actor.id));
-    const notInProject = uniqueUserIds.filter((id) => !memberUserIds.has(id));
+    const notInProject = userIds.filter((id) => !memberUserIds.has(id));
     if (notInProject.length > 0) {
       throw new RuleViolationError({
         message: `Some users are not members of the project: ${notInProject.join(", ")}`
@@ -207,46 +207,37 @@ export class ApprovalContext {
     }
   }
 
-  async verifyPolicyActors(args: {
-    policyType: string;
-    projectId: string;
-    orgId: string;
-    scopeType: string | null;
-    scopeId: string | null;
-    approvers: TApprovalApprover[];
-    bypassers: TApprovalApprover[];
-  }): Promise<void> {
-    const type = this.findType(args.policyType);
-    if (type?.verifyPolicyActors) {
-      await type.verifyPolicyActors({
-        projectId: args.projectId,
-        scopeId: args.scopeId,
-        approvers: args.approvers,
-        bypassers: args.bypassers
-      });
-      return;
-    }
+  async assertCanBeNamed(
+    policyType: string,
+    target: TApprovalScopeTarget,
+    { approvers, bypassers }: { approvers: TApprovalApprover[]; bypassers: TApprovalApprover[] }
+  ): Promise<void> {
+    if (!target.scopeId) await this.assertProjectMembers(target, [...approvers, ...bypassers]);
 
-    const registeredScope = args.scopeId ? this.deps.registry.findScope(args.scopeType) : undefined;
-    if (registeredScope && args.scopeId) {
-      await registeredScope.verifyApprovers({
-        projectId: args.projectId,
-        scopeId: args.scopeId,
-        approvers: args.approvers
-      });
-    } else {
-      await this.verifyProjectUserMembership(
-        args.approvers.filter((approver) => approver.type === ApproverType.User).map((approver) => approver.id),
-        args.orgId,
-        args.projectId
-      );
-    }
+    const rules = this.findType(policyType)?.approvers;
+    if (!rules) return;
 
-    await this.verifyProjectUserMembership(
-      args.bypassers.filter((bypasser) => bypasser.type === ApproverType.User).map((bypasser) => bypasser.id),
-      args.orgId,
-      args.projectId
-    );
+    for (const [as, named] of [
+      ["approver", approvers],
+      ["bypasser", bypassers]
+    ] as const) {
+      // eslint-disable-next-line no-await-in-loop
+      const active = named.length ? await rules.filterActiveApprovers({ ...target, approvers: named }) : [];
+      const activeKeys = new Set(active.map(({ type, id }) => `${type}:${id}`));
+      const ineligible = named.filter(({ type, id }) => !activeKeys.has(`${type}:${id}`));
+      if (ineligible.length > 0) {
+        throw new RuleViolationError({
+          message:
+            // eslint-disable-next-line no-await-in-loop
+            (await rules.describeIneligible?.({
+              projectId: target.projectId,
+              scopeId: target.scopeId,
+              ineligible,
+              as
+            })) ?? `These ${as}s don't have the access this policy needs: ${ineligible.map(({ id }) => id).join(", ")}`
+        });
+      }
+    }
   }
 
   // The default treats an empty bypasser list as everybody; a type reading it another way supplies its own rule.
@@ -257,8 +248,8 @@ export class ApprovalContext {
     getUserGroupIds: () => Promise<Set<string>>;
   }): Promise<boolean> {
     const type = this.findType(args.policy.type);
-    if (type?.isBreakGlassEligible) {
-      return type.isBreakGlassEligible({
+    if (type?.features?.breakGlass) {
+      return type.features.breakGlass.isEligible({
         request: args.request,
         policy: args.policy.toJSON(),
         bypassers: args.policy.bypassers,
@@ -273,7 +264,7 @@ export class ApprovalContext {
   }
 
   static assertConstraints(type: TApprovalType, policy: TApprovalPolicyView, requestData: unknown): void {
-    const check = type.validateConstraints(policy, requestData);
+    const check = type.policy.validate(policy, requestData);
     if (!check.valid) {
       throw new RuleViolationError({
         message: check.errors ? `Policy constraints not met: ${check.errors.join("; ")}` : "Policy constraints not met"
@@ -288,7 +279,7 @@ export class ApprovalContext {
     requests: ApprovalRequest[]
   ): Promise<void> {
     const events = requests.flatMap(
-      (request) => this.findType(request.type)?.buildEvent?.({ event, request: request.toJSON() }) ?? []
+      (request) => this.findType(request.type)?.messages?.event?.({ event, request: request.toJSON() }) ?? []
     );
     if (events.length > 0) await this.deps.eventEmitterService.within(tx).emit(events);
   }

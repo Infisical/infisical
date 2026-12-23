@@ -54,7 +54,6 @@ import {
   TApprovalsBlocklist,
   TApprovalsLegacyPorts,
   TApprovalsStores,
-  TApprovalScope,
   TApprovalType,
   TDelegatedApprovalProviders
 } from "./services/dependencies";
@@ -93,17 +92,26 @@ export {
   PolicyManagementAction,
   StepShortfallKind
 } from "./models/enums";
-export { toApprovalActor } from "./services/dependencies";
+export { optOut, toApprovalActor } from "./services/dependencies";
 export type {
+  TActionOutcome,
+  TActiveApproversArgs,
   TApprovalActor,
   TApprovalApprover,
+  TApprovalFeatures,
   TApprovalGrantView,
+  TApprovalMessages,
   TApprovalNotification,
+  TApprovalPolicyRules,
   TApprovalPolicyView,
   TApprovalReads,
+  TApprovalRequestRules,
   TApprovalRequestView,
   TApprovalScope,
+  TApprovalScopeTarget,
   TApprovalType,
+  TApproverRules,
+  TGrantOutcome,
   TReportApprovedActionFailure
 } from "./services/dependencies";
 
@@ -268,7 +276,7 @@ const buildStoreAccess = (db: TDbClient) => ({
 });
 
 // Approvals for every product: policies, requests, steps, decisions, grants and break-glass. Products plug in with a
-// TApprovalType (plus a TApprovalScope for a scope of their own), registered before start().
+// TApprovalType, registered before start().
 export class ApprovalsModule {
   readonly approvalPolicyService: TApprovalPolicyService;
 
@@ -468,10 +476,6 @@ export class ApprovalsModule {
   // Products register before start(), which seals the registry.
   registerType(type: TApprovalType): void {
     this.registry.register(type);
-  }
-
-  registerScope(scope: TApprovalScope): void {
-    this.registry.registerScope(scope);
   }
 
   start(): void {

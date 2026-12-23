@@ -10,13 +10,13 @@ import { BypassReason } from "../../models/bypass-reason";
 import {
   ApprovalNotificationEvent,
   ApprovalPolicyType,
-  ApprovalRequestApprovalDecision,
   ApprovalRequestClosure,
   ApprovalRequestStatus,
   ReviewOutcomeKind
 } from "../../models/enums";
 import { RequestStep } from "../../models/request-step";
 import {
+  hookOf,
   TApprovalActor,
   TApprovalGrantSpec,
   TApprovalRequestView,
@@ -24,6 +24,7 @@ import {
   TApprovalType
 } from "../dependencies";
 import { ApprovalContext, PRIMARY, TApprovalsPoolStores } from "../helpers/approval-context";
+import { applyGrantWithin } from "../helpers/grant-outcome";
 import { RequestDecorator, TDecoratedRequest } from "../helpers/request-decorator";
 import { assertCanReviewStep } from "../helpers/review-checks";
 import { CompletedConcurrentlyError } from "./completed-concurrently-error";
@@ -57,15 +58,9 @@ const EXPIRED = "Request has expired";
 const STEP_ADVANCED =
   "This request moved to its next approval step while you were reviewing it. Reload it and try again.";
 
-// A type's assertCanReview runs only before the lock, against the step read then, and not every type repeats its rule
-// in assertCanReviewWithin. If another reviewer advanced the request meanwhile, refuse rather than decide a step that
-// check never covered.
-const assertSameStepWhenTypeChecks = (
-  type: TApprovalType | undefined,
-  locked: ApprovalRequest,
-  checkedStep: RequestStep
-): void => {
-  if (type?.assertCanReview && locked.currentStepNumber !== checkedStep.stepNumber) {
+// If another reviewer advanced the request before the lock, refuse rather than decide a step the reviewer never saw.
+const assertSameStep = (locked: ApprovalRequest, checkedStep: RequestStep): void => {
+  if (locked.currentStepNumber !== checkedStep.stepNumber) {
     throw new RuleViolationError({ message: STEP_ADVANCED });
   }
 };
@@ -75,9 +70,9 @@ const prepareGrantIfCompleting = async (
   type: TApprovalType,
   request: ApprovalRequest
 ): Promise<TApprovalGrantSpec | null | undefined> => {
-  if (!type.prepareGrant) return null;
+  if (type.outcome.kind !== "grant") return null;
   if (!request.completesWithNextApproval()) return undefined;
-  return type.prepareGrant(request.toJSON(), null);
+  return type.outcome.prepare(request.toJSON(), null);
 };
 
 export class ApprovalDecisionService implements TApprovalDecisionService {
@@ -123,7 +118,7 @@ export class ApprovalDecisionService implements TApprovalDecisionService {
 
     const request = await this.loadForDecision(requestId, actor, policyType);
 
-    const supportsBreakGlass = this.context.findType(policyType)?.isBreakGlassEligible !== undefined;
+    const supportsBreakGlass = this.context.findType(policyType)?.features?.breakGlass !== undefined;
     if (bypassReason !== undefined && !supportsBreakGlass) {
       throw new RuleViolationError({ message: `Bypassing approval is not supported for ${policyType} requests` });
     }
@@ -163,26 +158,23 @@ export class ApprovalDecisionService implements TApprovalDecisionService {
     request.assertPending();
     const currentStep = request.stepInProgress();
 
-    const selfApprovalMessage = this.context.findType(policyType)?.selfApprovalMessage;
-    if (selfApprovalMessage && request.requester.userId === actor.id) {
-      throw new PermissionDeniedError({ message: selfApprovalMessage });
-    }
+    const type = this.context.type(policyType);
+    if (request.requester.userId === actor.id) await this.assertAllowsSelfApproval(type, request);
 
     await assertCanReviewStep({
-      type: this.context.findType(policyType),
-      reads: this.context.reads,
+      type,
       request,
       step: currentStep,
       actor,
       userGroupIds,
-      decision: ApprovalRequestApprovalDecision.Approved
+      policyStore: this.stores.approvalPolicyStore
     });
+    await hookOf(type.decision.assertRequestValid)?.(request.toJSON());
 
     if (currentStep.hasDecisionFrom(actor.id)) {
       throw new RuleViolationError({ message: "You have already approved this request" });
     }
 
-    const type = this.context.type(policyType);
     // Only prepared when this approval completes the request, so a type refusing to grant never blocks an
     // intermediate approval.
     const grantSpec = await prepareGrantIfCompleting(type, request);
@@ -191,22 +183,22 @@ export class ApprovalDecisionService implements TApprovalDecisionService {
       const locked = await stores.approvalRequestStore.findByIdForUpdate(requestId);
       if (!locked) throw new RuleViolationError({ message: NOT_PENDING });
       locked.assertDecidable(this.context.now());
-      assertSameStepWhenTypeChecks(type, locked, currentStep);
+      assertSameStep(locked, currentStep);
 
-      const reviewer = await this.reviewerWithin(tx, type, locked, actor, ApprovalRequestApprovalDecision.Approved);
+      const reviewer = await this.reviewerWithin(tx, stores, type, locked, actor);
       const reviewOutcome = locked.approve(reviewer, comment, this.context.now());
       if (reviewOutcome.completesRequest && grantSpec === undefined) throw new CompletedConcurrentlyError();
 
       const saved = await stores.approvalRequestStore.save(locked);
       if (!reviewOutcome.completesRequest) {
-        if (reviewOutcome.kind === ReviewOutcomeKind.StepAdvanced && type.announcesEachStep) {
+        if (reviewOutcome.kind === ReviewOutcomeKind.StepAdvanced && type.messages?.announceEachStep) {
           await this.context.emitWithin(tx, ApprovalNotificationEvent.Requested, [saved]);
         }
         return { approved: saved, outcome: reviewOutcome };
       }
 
       const issued = grantSpec ? await stores.approvalGrantStore.create(ApprovalGrant.issue(grantSpec, saved)) : null;
-      if (issued) await type.onGrantIssuedWithin?.(tx, { request: saved.toJSON(), grant: issued.toJSON() });
+      if (issued) await applyGrantWithin(tx, type, { request: saved.toJSON(), grant: issued.toJSON() });
       await this.context.emitWithin(tx, ApprovalNotificationEvent.Approved, [saved]);
       return { approved: saved, outcome: reviewOutcome };
     });
@@ -229,12 +221,14 @@ export class ApprovalDecisionService implements TApprovalDecisionService {
         actorId: actor.id,
         comment,
         followUp: () =>
-          type.postApprovalRoutine?.(
-            approvedRecord,
-            actor,
-            this.context.reads,
-            this.context.reportFailureOf(approvedRecord)
-          )
+          type.outcome.kind === "action"
+            ? type.outcome.runAfterCommit(
+                approvedRecord,
+                actor,
+                this.context.reads,
+                this.context.reportFailureOf(approvedRecord)
+              )
+            : undefined
       });
     }
 
@@ -255,19 +249,18 @@ export class ApprovalDecisionService implements TApprovalDecisionService {
     if (request.isExpired(this.context.now())) await this.expireAndRefuse(requestId);
 
     const currentStep = request.stepInProgress();
-    const isSelfRejection =
-      Boolean(this.context.findType(policyType)?.allowsSelfRejection) && request.requester.userId === actor.id;
+    const type = this.context.type(policyType);
+    const isSelfRejection = Boolean(type.requests?.requesterCanReject) && request.requester.userId === actor.id;
 
     if (!isSelfRejection) {
       const userGroupIds = await this.context.userGroupIds(actor, PRIMARY);
       await assertCanReviewStep({
-        type: this.context.findType(policyType),
-        reads: this.context.reads,
+        type,
         request,
         step: currentStep,
         actor,
         userGroupIds,
-        decision: ApprovalRequestApprovalDecision.Rejected
+        policyStore: this.stores.approvalPolicyStore
       });
     }
 
@@ -279,15 +272,8 @@ export class ApprovalDecisionService implements TApprovalDecisionService {
       if (isSelfRejection) {
         locked.rejectAsRequester(actor.id, comment, this.context.now());
       } else {
-        const reviewType = this.context.findType(policyType);
-        assertSameStepWhenTypeChecks(reviewType, locked, currentStep);
-        const reviewer = await this.reviewerWithin(
-          tx,
-          reviewType,
-          locked,
-          actor,
-          ApprovalRequestApprovalDecision.Rejected
-        );
+        assertSameStep(locked, currentStep);
+        const reviewer = await this.reviewerWithin(tx, stores, type, locked, actor);
         locked.reject(reviewer, comment, this.context.now());
       }
       const saved = await stores.approvalRequestStore.save(locked);
@@ -296,39 +282,46 @@ export class ApprovalDecisionService implements TApprovalDecisionService {
     });
 
     const rejectedRecord = rejected.toJSON();
-    const type = this.context.type(rejected.type);
     await this.finishDecision({
       event: ApprovalNotificationEvent.Rejected,
       request: rejectedRecord,
       actorId: actor.id,
       comment,
-      followUp: () => type.postRejectionRoutine?.(rejectedRecord)
+      followUp: () => (type.outcome.kind === "action" ? type.outcome.onRejected?.(rejectedRecord) : undefined)
     });
 
     return { request: await this.decorator.decorate(rejectedRecord, actor) };
+  }
+
+  private async assertAllowsSelfApproval(type: TApprovalType, request: ApprovalRequest): Promise<void> {
+    const { selfApproval } = type.approvers;
+    if (selfApproval === "allow") return;
+    if ("deny" in selfApproval) throw new PermissionDeniedError({ message: selfApproval.deny });
+
+    const policy = request.policyId ? await this.stores.approvalPolicyStore.findById(request.policyId, PRIMARY) : null;
+    if (!policy || !selfApproval.policySetting.allows(policy.toJSON())) {
+      throw new PermissionDeniedError({ message: selfApproval.policySetting.refusal });
+    }
   }
 
   // The pre-transaction check only refuses early: a concurrent approval, removal or demotion can land before the lock,
   // so who may decide the locked step is checked again here, reading only through tx.
   private async reviewerWithin(
     tx: TTransaction,
-    type: TApprovalType | undefined,
+    stores: Pick<TApprovalsStores, "approvalPolicyStore">,
+    type: TApprovalType,
     locked: ApprovalRequest,
-    actor: TApprovalActor,
-    decision: ApprovalRequestApprovalDecision
+    actor: TApprovalActor
   ): Promise<ApproverIdentity> {
-    const userGroupIds = await this.context.userGroupIdsWithin(tx, actor);
-    const reviewer = ApproverIdentity.of(actor.id, userGroupIds);
-    const lockedStep = locked.stepInProgress();
-    lockedStep.assertNamesApprover(reviewer);
-    await type?.assertCanReviewWithin?.(tx, {
-      request: locked.toJSON(),
-      decision,
+    return assertCanReviewStep({
+      type,
+      request: locked,
+      step: locked.stepInProgress(),
       actor,
-      userGroupIds,
-      stepApprovers: lockedStep.approvers
+      userGroupIds: await this.context.userGroupIdsWithin(tx, actor),
+      policyStore: stores.approvalPolicyStore,
+      tx
     });
-    return reviewer;
   }
 
   private async loadForDecision(
@@ -382,10 +375,11 @@ export class ApprovalDecisionService implements TApprovalDecisionService {
 
     const bypassedApproverCount = request.bypassedApproverCount();
 
-    const grantSpec = await type.prepareGrant?.(request.toJSON(), { bypassReason: reason.value });
-    if (!grantSpec) {
+    if (type.outcome.kind !== "grant") {
       throw new RuleViolationError({ message: `Bypassing approval is not supported for ${policyType} requests` });
     }
+
+    const grantSpec = await type.outcome.prepare(request.toJSON(), { bypassReason: reason.value });
 
     const { approved, grant } = await this.transactionRunner.run(async ({ stores, tx }) => {
       const locked = await stores.approvalRequestStore.findByIdForUpdate(request.id);
@@ -395,7 +389,7 @@ export class ApprovalDecisionService implements TApprovalDecisionService {
       locked.bypass(actor.id, this.context.now());
       const saved = await stores.approvalRequestStore.save(locked);
       const issued = await stores.approvalGrantStore.create(ApprovalGrant.issue(grantSpec, saved, reason));
-      await type.onGrantIssuedWithin?.(tx, { request: saved.toJSON(), grant: issued.toJSON() });
+      await applyGrantWithin(tx, type, { request: saved.toJSON(), grant: issued.toJSON() });
       await this.context.emitWithin(tx, ApprovalNotificationEvent.Bypassed, [saved]);
       return { approved: saved, grant: issued };
     });

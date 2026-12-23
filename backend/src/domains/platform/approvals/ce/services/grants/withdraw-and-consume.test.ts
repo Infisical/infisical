@@ -18,7 +18,7 @@ const setup = async (type = new FakeApprovalType()) => {
 };
 
 describe("ApprovalGrantService.withdrawRequest", () => {
-  test("should cancel the request and revoke its active grants, then run afterGrantRevoked", async () => {
+  test("should cancel the request and revoke its active grants, then run afterRevoke", async () => {
     // Setup
     const { h, type, request } = await setup();
     const grant = await h.seed.grant(request);
@@ -34,7 +34,7 @@ describe("ApprovalGrantService.withdrawRequest", () => {
     const stored = (await h.stores.approvalGrantStore.findById(grant.id))!.toJSON();
     expect(withdrawn.status).toBe(ApprovalRequestStatus.Cancelled);
     expect([stored.status, stored.revokedByUserId]).toEqual([ApprovalRequestGrantStatus.Revoked, null]);
-    expect(type.hooks("afterGrantRevoked")).toHaveLength(1);
+    expect(type.hooks("afterRevoke")).toHaveLength(1);
   });
 
   test("should emit the closure of a withdrawn pending request in its transaction", async () => {
@@ -59,7 +59,7 @@ describe("ApprovalGrantService.withdrawRequest", () => {
   test("should change nothing when the type refuses the withdrawal", async () => {
     // Setup
     const type = new FakeApprovalType();
-    type.assertCanWithdraw = () => {
+    type.requests.assertCanWithdraw = () => {
       throw new RuleViolationError({ message: "Nothing left to revoke" });
     };
     const { h, request } = await setup(type);

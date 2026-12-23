@@ -346,7 +346,7 @@ describe("PAM pending access requests per user cap", () => {
       licenseService: licenseWith({ pamPendingAccessRequestsPerUserLimit: cap })
     } as never);
     const check = (skipsApproverNotification = false) =>
-      resource.assertCanCreatePendingRequest!({
+      resource.requests!.assertCanStayPending!({
         projectId: PROJECT_ID,
         requestData: {} as never,
         actor: { id: "user-1", type: ActorType.USER, orgId: ORG_ID, org: actor.org } as never,

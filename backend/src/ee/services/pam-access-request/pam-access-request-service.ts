@@ -177,7 +177,7 @@ export const pamAccessRequestServiceFactory = ({
 
   // Guards cross-project IDOR and checks the actor may manage the configuration
   const assertFolderPolicyManagement = async (folderId: string, projectId: string, ctx: TActorContext) => {
-    await pamAccessApprovalResource.assertCanManagePolicy?.({
+    await pamAccessApprovalResource.assertCanManagePolicies({
       projectId,
       scopeId: folderId,
       actor: toApprovalActor(ctx),
@@ -247,7 +247,13 @@ export const pamAccessRequestServiceFactory = ({
     await verifyProductMembership(projectPermissionService, projectId, actor);
     await assertFolderPolicyManagement(folderId, projectId, actor);
     // Only folder members can be approvers, which also keeps lookups inside this organization.
-    await pamAccessApprovalResource.verifyPolicyActors?.({ projectId, scopeId: folderId, approvers, bypassers: [] });
+    await pamAccessApprovalResource.assertFolderMembers({
+      orgId: actor.org.id,
+      projectId,
+      folderId,
+      approvers,
+      bypassers: []
+    });
 
     await $findSlackIntegrationInOrg(workflowIntegrationId, actor.org.id);
     const noMatches = (readiness: SlackDirectMessageReadiness) => ({
@@ -357,9 +363,10 @@ export const pamAccessRequestServiceFactory = ({
       ? await $findSlackIntegrationInOrg(slackApprovers.workflowIntegrationId, actor.org.id)
       : null;
 
-    await pamAccessApprovalResource.verifyPolicyActors?.({
+    await pamAccessApprovalResource.assertFolderMembers({
+      orgId: actor.org.id,
       projectId,
-      scopeId: folderId,
+      folderId,
       approvers: requestedApprovers,
       bypassers: dedupedBreakGlassUsers
     });

@@ -6,24 +6,26 @@ import { ReadFrom } from "@app/domains/lib/data-access";
 import {
   ApprovalPolicyScope,
   ApproverType,
+  optOut,
+  TActionOutcome,
   TApprovalPolicyView,
   TApprovalRequestView,
+  TApprovalScope,
   TApprovalType
 } from "@app/domains/platform/approvals/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
-import { BadRequestError, ForbiddenRequestError } from "@app/lib/errors";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 
 import { approverKey, TApproverEntry } from "../approval-policy-fns";
 import {
-  findLiveApproverEntries,
-  holdsApprovingMembership,
-  PKI_APPROVER_RULES,
-  resolveApprovingPeople,
-  TPkiApprovingPeopleDeps
-} from "./application-approver-checks";
-import { approverMembershipCheckFactory, TApproverMembershipCheckDep } from "./approver-membership-check";
+  ApproverAccessFallback,
+  approverAccessFilterFactory,
+  resourceMembershipScope,
+  TApproverAccessFilterDep
+} from "../approver-access-filter";
+import { PKI_APPROVER_RULES, resolveApprovingPeople, TPkiApprovingPeopleDeps } from "./application-approver-checks";
+import { buildCertificateActionNotification } from "./certificate-action-notification";
 import {
   buildCertificateApprovalPlanGate,
   buildPkiApprovalPolicyCap,
@@ -35,7 +37,7 @@ import {
 import { buildPkiReviewTelemetryEvent } from "./pki-decision-notification";
 
 export type TApplicationApproverChecksDep = TPkiApprovingPeopleDeps &
-  TApproverMembershipCheckDep & {
+  TApproverAccessFilterDep & {
     orgDAL: Pick<TOrgDALFactory, "primaryNode">;
     groupDAL: Pick<TGroupDALFactory, "find">;
     licenseService: Pick<TLicenseService, "getPlan">;
@@ -52,24 +54,6 @@ type TApplicationProfileInputs = { profileName: string; applicationId: string };
 export type TMatchedApplicationPolicy<P extends TApplicationProfilePolicy> = Omit<P, "steps"> & {
   steps: (P["steps"][number] & { approverCount: number })[];
 };
-
-type TApplicationApproverChecks = Required<
-  Pick<
-    TApprovalType,
-    | "scopeType"
-    | "matchPolicy"
-    | "findUndecidableRequestIds"
-    | "validateConstraints"
-    | "isLiveApprover"
-    | "assertCanReview"
-    | "assertCanReviewWithin"
-    | "verifyPolicyActors"
-    | "filterActiveApprovers"
-    | "buildTelemetryEvent"
-    | "beforeCreatePolicy"
-    | "assertWithinPolicyLimit"
-  >
->;
 
 // A request keeps the approvers it was raised with, so once too few can still approve, only replacing it unblocks the
 // action. One application at a time so we don't burst the primary's small pool. `db` is the primary, or the tx of a
@@ -123,163 +107,126 @@ export const certificateActionRequestChecksFactory = (
     findUndecidableCertificateActionRequestIds(deps, policyType, requests, db)
 });
 
-export const applicationApproverChecksFactory = (
+export const certificateActionApprovalType = (
   deps: TApplicationApproverChecksDep,
-  policyType: TCertificateActionPolicyType
-) => {
+  policyType: TCertificateActionPolicyType,
+  { applicationScope, runAfterCommit }: { applicationScope: TApprovalScope } & Pick<TActionOutcome, "runAfterCommit">
+): TApprovalType => {
   const { membershipDAL, userDAL, groupDAL, orgDAL, licenseService } = deps;
   const approverRule = PKI_APPROVER_RULES[policyType];
 
-  const checks: TApplicationApproverChecks = {
-    scopeType: ApprovalPolicyScope.PkiApplication,
+  return {
+    type: policyType,
+    // Requests of every Application can be listed at the project, but a policy belongs to one Application.
+    scopes: [ApprovalPolicyScope.Project, applicationScope],
 
-    // A missing policy sends the caller down the direct path, so a replica that hasn't seen a new policy would skip
-    // approval. The primary has every policy the moment it's saved. Steps come back holding only the approvers who
-    // can approve now, so the request's saved approvers are live ones, and each step carries how many people can
-    // approve it, so the caller refuses a step that could never pass.
-    matchPolicy: async (reads, projectId, rawInputs) => {
-      const inputs = rawInputs as TApplicationProfileInputs;
-      const policies = await reads.listPolicies(
-        { type: policyType, projectId, scopeType: ApprovalPolicyScope.PkiApplication, scopeId: inputs.applicationId },
-        { readFrom: ReadFrom.Primary }
-      );
+    policy: {
+      requiredScope: ApprovalPolicyScope.PkiApplication,
+      // A missing policy sends the caller down the direct path, so a replica that hasn't seen a new policy would skip
+      // approval. The primary has every policy the moment it's saved. Steps come back holding only the approvers who
+      // can approve now, so the request's saved approvers are live ones, and each step carries how many people can
+      // approve it, so the caller refuses a step that could never pass.
+      match: async (reads, projectId, rawInputs) => {
+        const inputs = rawInputs as TApplicationProfileInputs;
+        const policies = await reads.listPolicies(
+          { type: policyType, projectId, scopeType: ApprovalPolicyScope.PkiApplication, scopeId: inputs.applicationId },
+          { readFrom: ReadFrom.Primary }
+        );
 
-      const policy = policies.find(
-        (p) =>
-          p.isActive &&
-          (p.conditions.conditions as TApplicationProfilePolicy["conditions"]["conditions"]).some((c) =>
-            c.profileNames.includes(inputs.profileName)
-          )
-      );
-      if (!policy) return null;
+        const policy = policies.find(
+          (p) =>
+            p.isActive &&
+            (p.conditions.conditions as TApplicationProfilePolicy["conditions"]["conditions"]).some((c) =>
+              c.profileNames.includes(inputs.profileName)
+            )
+        );
+        if (!policy) return null;
 
-      const people = await resolveApprovingPeople(
-        deps,
-        approverRule,
-        { projectId, applicationId: inputs.applicationId },
-        policy.steps.flatMap((step) => step.approvers),
-        orgDAL.primaryNode()
-      );
-      const matched: TApprovalPolicyView = {
-        ...policy,
-        steps: policy.steps.map((step) => ({
-          ...step,
-          approvers: step.approvers.filter((approver) => people.has(approverKey(approver))),
-          approverCount: findPeopleWhoCanApprove(step.approvers, people).size
-        }))
-      };
-      return matched;
+        const people = await resolveApprovingPeople(
+          deps,
+          approverRule,
+          { projectId, applicationId: inputs.applicationId },
+          policy.steps.flatMap((step) => step.approvers),
+          orgDAL.primaryNode()
+        );
+        const matched: TApprovalPolicyView = {
+          ...policy,
+          steps: policy.steps.map((step) => ({
+            ...step,
+            approvers: step.approvers.filter((approver) => people.has(approverKey(approver))),
+            approverCount: findPeopleWhoCanApprove(step.approvers, people).size
+          }))
+        };
+        return matched;
+      },
+      validate: () => ({ valid: true }),
+      assertPlanAllows: buildCertificateApprovalPlanGate(licenseService),
+      assertWithinLimit: buildPkiApprovalPolicyCap({ licenseService, orgDAL })
     },
 
-    findUndecidableRequestIds: (requests) =>
-      findUndecidableCertificateActionRequestIds(deps, policyType, requests, orgDAL.primaryNode()),
-
-    validateConstraints: () => ({ valid: true }),
-
-    // Listing and opening a request decide what a former approver can still see, so they read the primary like the
-    // decision does.
-    isLiveApprover: async ({ projectId, scopeId, actor, userGroupIds }) =>
-      holdsApprovingMembership(
-        deps,
-        approverRule,
-        { projectId, applicationId: scopeId },
-        { userId: actor.id, userGroupIds },
-        orgDAL.primaryNode()
+    approvers: {
+      filterActiveApprovers: approverAccessFilterFactory(deps, (target) =>
+        target.scopeId
+          ? {
+              scope: resourceMembershipScope(target, ResourceType.CertificateApplication, target.scopeId),
+              isApprovingRole: approverRule.isApprovingApplicationRole
+            }
+          : ApproverAccessFallback.Nobody
       ),
-
-    ...approverMembershipCheckFactory(deps, ({ organizationId, projectId, scopeId }) => {
-      if (!scopeId) {
-        throw new ForbiddenRequestError({
-          message: "You can't review this request because it isn't attached to an Application."
-        });
+      refusals: {
+        noAccess:
+          "You can't review this request because you no longer have a role in its Application that can approve requests.",
+        groupLostAccess:
+          "You can't review this request because the group that names you as an approver no longer has a role in its Application that can approve requests."
+      },
+      selfApproval: "allow",
+      describeIneligible: async ({ projectId, scopeId, ineligible }) => {
+        const userIds = ineligible.filter((entry) => entry.type === ApproverType.User).map((entry) => entry.id);
+        const groupIds = ineligible.filter((entry) => entry.type === ApproverType.Group).map((entry) => entry.id);
+        // Approver IDs come from the caller, so only those with a membership in this Application (in any role) are
+        // looked up and named; any other ID is returned as sent, or the refusal would name another organization's users
+        // and groups. Names follow the approver picker's order (name, username, email).
+        const applicationMemberships = await membershipDAL.find(
+          {
+            scope: RESOURCE_SCOPE,
+            scopeProjectId: projectId,
+            scopeResourceType: ResourceType.CertificateApplication,
+            scopeResourceId: scopeId
+          },
+          { tx: orgDAL.primaryNode() }
+        );
+        const memberUserIds = userIds.filter((id) => applicationMemberships.some((m) => m.actorUserId === id));
+        const memberGroupIds = groupIds.filter((id) => applicationMemberships.some((m) => m.actorGroupId === id));
+        const [users, groups] = await Promise.all([
+          memberUserIds.length ? userDAL.find({ $in: { id: memberUserIds } }) : [],
+          memberGroupIds.length ? groupDAL.find({ $in: { id: memberGroupIds } }) : []
+        ]);
+        const userLabels = new Map(
+          users.map((user) => [
+            user.id,
+            [user.firstName, user.lastName].filter((part) => part?.trim()).join(" ") || user.username || user.email
+          ])
+        );
+        const groupLabels = new Map(groups.map((group) => [group.id, group.name]));
+        const parts = [
+          ...(userIds.length ? [`users ${userIds.map((id) => userLabels.get(id) || id).join(", ")}`] : []),
+          ...(groupIds.length ? [`groups ${groupIds.map((id) => groupLabels.get(id) || id).join(", ")}`] : [])
+        ];
+        return `${CERTIFICATE_ACTIONS[policyType].label} approvers need an Admin or Operator role in the Application, so they can approve requests. These approvers are Auditors or aren't in the Application: ${parts.join("; ")}.`;
       }
-      return {
-        scope: {
-          scope: RESOURCE_SCOPE,
-          orgId: organizationId,
-          projectId,
-          resourceType: ResourceType.CertificateApplication,
-          resourceId: scopeId
-        },
-        isApprovingRole: approverRule.isApprovingApplicationRole,
-        refusals: {
-          noAccess:
-            "You can't review this request because you no longer have a role in its Application that can approve requests.",
-          groupLostAccess:
-            "You can't review this request because the group that names you as an approver no longer has a role in its Application that can approve requests."
-        }
-      };
-    }),
-
-    verifyPolicyActors: async ({ projectId, scopeId, approvers }) => {
-      if (!scopeId || approvers.length === 0) return;
-      const liveKeys = new Set(
-        (
-          await findLiveApproverEntries(
-            deps,
-            approverRule,
-            { projectId, applicationId: scopeId },
-            approvers,
-            orgDAL.primaryNode()
-          )
-        ).map(approverKey)
-      );
-      const unable = approvers.filter((entry) => !liveKeys.has(approverKey(entry)));
-      if (unable.length === 0) return;
-
-      const userIds = unable.filter((entry) => entry.type === ApproverType.User).map((entry) => entry.id);
-      const groupIds = unable.filter((entry) => entry.type === ApproverType.Group).map((entry) => entry.id);
-      // Approver IDs come from the caller, so only those with a membership in this Application (in any role) are
-      // looked up and named; any other ID is returned as sent, or the refusal would name another organization's users
-      // and groups. Names follow the approver picker's order (name, username, email).
-      const applicationMemberships = await membershipDAL.find(
-        {
-          scope: RESOURCE_SCOPE,
-          scopeProjectId: projectId,
-          scopeResourceType: ResourceType.CertificateApplication,
-          scopeResourceId: scopeId
-        },
-        { tx: orgDAL.primaryNode() }
-      );
-      const memberUserIds = userIds.filter((id) => applicationMemberships.some((m) => m.actorUserId === id));
-      const memberGroupIds = groupIds.filter((id) => applicationMemberships.some((m) => m.actorGroupId === id));
-      const [users, groups] = await Promise.all([
-        memberUserIds.length ? userDAL.find({ $in: { id: memberUserIds } }) : [],
-        memberGroupIds.length ? groupDAL.find({ $in: { id: memberGroupIds } }) : []
-      ]);
-      const userLabels = new Map(
-        users.map((user) => [
-          user.id,
-          [user.firstName, user.lastName].filter((part) => part?.trim()).join(" ") || user.username || user.email
-        ])
-      );
-      const groupLabels = new Map(groups.map((group) => [group.id, group.name]));
-      const parts = [
-        ...(userIds.length ? [`users ${userIds.map((id) => userLabels.get(id) || id).join(", ")}`] : []),
-        ...(groupIds.length ? [`groups ${groupIds.map((id) => groupLabels.get(id) || id).join(", ")}`] : [])
-      ];
-      throw new BadRequestError({
-        message: `${CERTIFICATE_ACTIONS[policyType].label} approvers need an Admin or Operator role in the Application, so they can approve requests. These approvers are Auditors or aren't in the Application: ${parts.join("; ")}.`
-      });
     },
 
-    // The request's approver snapshot outlives a member's removal or demotion, so only approvers who can still
-    // approve are told.
-    filterActiveApprovers: async (request, approvers) => {
-      if (!request.scopeId) return [];
-      return findLiveApproverEntries(
-        deps,
-        approverRule,
-        { projectId: request.projectId, applicationId: request.scopeId },
-        approvers,
-        orgDAL.primaryNode()
-      );
+    decision: {
+      assertRequestValid: optOut("The certificate service checks the certificate again when the approved action runs"),
+      findBlockedRequestIds: (requests) =>
+        findUndecidableCertificateActionRequestIds(deps, policyType, requests, orgDAL.primaryNode())
     },
 
-    buildTelemetryEvent: buildPkiReviewTelemetryEvent,
+    outcome: { kind: "action", runAfterCommit },
 
-    beforeCreatePolicy: buildCertificateApprovalPlanGate(licenseService),
-    assertWithinPolicyLimit: buildPkiApprovalPolicyCap({ licenseService, orgDAL })
+    messages: {
+      notification: buildCertificateActionNotification(policyType),
+      telemetry: buildPkiReviewTelemetryEvent
+    }
   };
-  return checks;
 };

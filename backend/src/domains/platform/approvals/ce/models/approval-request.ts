@@ -460,6 +460,16 @@ export class ApprovalRequest {
     this.currentStatus = ApprovalRequestStatus.Expired;
   }
 
+  // Where the approvers must still have access.
+  get scopeTarget() {
+    return {
+      orgId: this.organizationId,
+      projectId: this.projectId,
+      scopeType: this.scopeType,
+      scopeId: this.scopeId
+    };
+  }
+
   toJSON(): TApprovalRequestRecord {
     return {
       ...this.requester.toJSON(),

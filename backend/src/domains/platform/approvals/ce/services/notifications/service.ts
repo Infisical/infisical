@@ -8,7 +8,6 @@ import { logger } from "@app/lib/logger";
 
 import {
   ApprovalNotificationEvent,
-  ApprovalPolicyType,
   ApprovalRequestClosure,
   ApproverType,
   isApprovalDecisionEvent
@@ -17,7 +16,8 @@ import { TApprovalApprover, TApprovalNotification, TApprovalRequestView, TApprov
 import { isActiveOrgMember, TActiveOrgMemberDeps } from "../helpers/active-org-member";
 import type { TApprovalSlackDirectMessageService } from "../slack-direct-messages/service";
 
-const SELF_APPROVAL_BLOCKED_TYPES = new Set<string>([ApprovalPolicyType.PamAccess, ApprovalPolicyType.CertCodeSigning]);
+const deniesSelfApproval = ({ approvers: { selfApproval } }: TApprovalType) =>
+  typeof selfApproval === "object" && "deny" in selfApproval;
 
 export type TApprovalNotificationService = {
   // Never throws: a failed delivery is logged.
@@ -56,18 +56,25 @@ export class ApprovalNotificationService implements TApprovalNotificationService
     bypassReason,
     failureReason
   }: Parameters<TApprovalNotificationService["notify"]>[0]): Promise<void> {
-    if (!type.buildNotification) return;
+    const { messages } = type;
+    if (!messages?.notification) return;
 
     try {
-      const eligibleApprovers = type.filterActiveApprovers
-        ? await type.filterActiveApprovers(request, approvers)
-        : approvers;
+      const eligibleApprovers = approvers.length
+        ? await type.approvers.filterActiveApprovers({
+            orgId: request.organizationId,
+            projectId: request.projectId,
+            scopeType: request.scopeType,
+            scopeId: request.scopeId,
+            approvers
+          })
+        : [];
 
       const decisionRecipient = isApprovalDecisionEvent(event)
         ? await this.findDecisionRecipient(request, actorId)
         : null;
       const decidedBy = decisionRecipient && actorId ? await this.findDeciderName(actorId, request) : undefined;
-      const content = await type.buildNotification({
+      const content = await messages.notification({
         event,
         request,
         decidedBy,
@@ -77,7 +84,14 @@ export class ApprovalNotificationService implements TApprovalNotificationService
       });
       if (!content) return;
 
-      const recipientIds = await this.resolveRecipients(event, request, eligibleApprovers, actorId, decisionRecipient);
+      const recipientIds = await this.resolveRecipients(
+        type,
+        event,
+        request,
+        eligibleApprovers,
+        actorId,
+        decisionRecipient
+      );
       if (event === ApprovalNotificationEvent.Requested && content.slackDirectMessage) {
         // Not awaited: Slack calls run one approver at a time and must not hold up the request that triggered them.
         void this.approvalSlackDirectMessageService
@@ -87,7 +101,7 @@ export class ApprovalNotificationService implements TApprovalNotificationService
             directMessage: content.slackDirectMessage,
             // The consumers re-read the request, so the closure named here does not decide the outcome shown.
             requestCloseRewrite: async () => {
-              const closeEvent = type.buildEvent?.({ event: ApprovalRequestClosure.Cancelled, request });
+              const closeEvent = type.messages?.event?.({ event: ApprovalRequestClosure.Cancelled, request });
               if (closeEvent) await this.eventEmitterService.emit([closeEvent]);
             }
           })
@@ -153,6 +167,7 @@ export class ApprovalNotificationService implements TApprovalNotificationService
   }
 
   private async resolveRecipients(
+    type: TApprovalType,
     event: ApprovalNotificationEvent,
     request: TApprovalRequestView,
     approvers: TApprovalApprover[],
@@ -172,11 +187,7 @@ export class ApprovalNotificationService implements TApprovalNotificationService
 
     const userIds = await this.expandApproversToUserIds(approvers);
     if (actorId) userIds.delete(actorId);
-    if (
-      event === ApprovalNotificationEvent.Requested &&
-      request.requesterId &&
-      SELF_APPROVAL_BLOCKED_TYPES.has(request.type)
-    ) {
+    if (event === ApprovalNotificationEvent.Requested && request.requesterId && deniesSelfApproval(type)) {
       userIds.delete(request.requesterId);
     }
     return userIds;

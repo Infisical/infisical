@@ -8,6 +8,7 @@ import { FakeInAppNotificationService } from "@app/domains/platform/in-app-notif
 import { FakeKmsCore } from "@app/domains/platform/kms-core/ce/testing/fake-kms-core";
 import { FakeOrgPermissionService } from "@app/domains/platform/organizations/ce/testing/fake-org-permission-service";
 import { FakeOrganizationsService } from "@app/domains/platform/organizations/ce/testing/fake-organizations-service";
+import type { ProjectPermission } from "@app/domains/platform/projects/ce/module";
 import { FakeProjectsService } from "@app/domains/platform/projects/ce/testing/fake-projects-service";
 import { FakeChatDeliveryService } from "@app/domains/platform/workflow-integrations/ce/testing/fake-chat-delivery-service";
 import { FakeWorkflowIntegrationService } from "@app/domains/platform/workflow-integrations/ce/testing/fake-workflow-integration-service";
@@ -54,6 +55,16 @@ export const buildApprovals = ({
     findBlock: ({ orgIds, userId }) =>
       [...orgIds, userId].some((id) => id !== undefined && blocked.has(id)) ? { message: "Blocked" } : null
   };
+  // A project admin, so policies can be managed, who can't read other people's requests and grants until allowAll.
+  let holdsEveryPermission = false;
+  let isProjectAdmin = true;
+  const projectPermission = {
+    hasRole: () => isProjectAdmin,
+    can: () => holdsEveryPermission,
+    assert: () => {
+      if (!holdsEveryPermission) throw new PermissionDeniedError({ message: "User has insufficient privileges" });
+    }
+  };
   const orgPermissionService = new FakeOrgPermissionService();
   orgPermissionService.getOrgPermission = async ({ actor, orgId }) => {
     if (orgId && orgId !== actor.org.id) {
@@ -68,9 +79,7 @@ export const buildApprovals = ({
     eventEmitterService: events,
     orgPermissionService,
     projectPermissionService: {
-      getProjectPermission: async () => {
-        throw new Error("buildApprovals has no project permission service; gate the type instead");
-      }
+      getProjectPermission: async () => projectPermission as unknown as ProjectPermission
     },
     groupService: directory.groupService,
     groupMemberService: directory.groupMemberService,
@@ -134,6 +143,14 @@ export const buildApprovals = ({
     chatDelivery,
     slackDecisionPorts,
     alertProviders,
-    blocked
+    blocked,
+    projectPermissions: {
+      allowAll: () => {
+        holdsEveryPermission = true;
+      },
+      removeAdmin: () => {
+        isProjectAdmin = false;
+      }
+    }
   };
 };

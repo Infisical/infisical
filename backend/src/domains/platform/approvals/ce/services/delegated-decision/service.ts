@@ -40,6 +40,7 @@ import {
   haveSameDelegatedApprovalPermissions,
   normalizeDelegatedApprovalPermissions
 } from "../helpers/delegated-approval-permissions";
+import { applyGrantWithin } from "../helpers/grant-outcome";
 import type { TApprovalLifecycleService } from "../lifecycle/service";
 import { TApprovalTypeRegistry } from "../type-registry/registry";
 
@@ -241,7 +242,7 @@ export class DelegatedApprovalDecisionService implements TDelegatedApprovalDecis
           );
         }
 
-        if (!approvalType?.prepareGrant) {
+        if (approvalType?.outcome.kind !== "grant") {
           throw new UnrecoverableError(
             `Requests of type '${approvalRequest.type}' cannot be granted from a decision made in ${delegatedApprovalName}.`
           );
@@ -379,11 +380,14 @@ export class DelegatedApprovalDecisionService implements TDelegatedApprovalDecis
   private async finalize(
     context: TDecisionContext,
     decided: TDecidedReadResult,
-    approvalType: Pick<TApprovalType, "prepareGrant" | "onGrantIssuedWithin"> | undefined,
+    approvalType: Pick<TApprovalType, "outcome"> | undefined,
     approvalRequest: TApprovalRequestView
   ): Promise<TFinalizeOutcome> {
     const isApproved = decided.decision === DelegatedApprovalDecision.Approved;
-    const grantSpec = isApproved ? await approvalType?.prepareGrant?.(approvalRequest, null) : null;
+    const grantSpec =
+      isApproved && approvalType?.outcome.kind === "grant"
+        ? await approvalType.outcome.prepare(approvalRequest, null)
+        : null;
 
     const outcome = await this.transactionRunner.run(async ({ stores, tx }): Promise<TFinalizeOutcome> => {
       const lifecycle = this.approvalLifecycleService.within(tx);
@@ -416,9 +420,9 @@ export class DelegatedApprovalDecisionService implements TDelegatedApprovalDecis
 
       const { request: closed, grant: issued } = await lifecycle.closeByDelegate(approvalRequestLocked.id, {
         decision: isApproved ? ApprovalRequestStatus.Approved : ApprovalRequestStatus.Rejected,
-        grant: grantSpec ?? null
+        grant: grantSpec
       });
-      if (issued) await approvalType?.onGrantIssuedWithin?.(tx, { request: closed, grant: issued });
+      if (issued && approvalType) await applyGrantWithin(tx, approvalType, { request: closed, grant: issued });
       return { kind: "applied" };
     });
 

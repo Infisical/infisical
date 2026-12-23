@@ -206,11 +206,17 @@ const setUp = async (requiredApprovals: number) => {
   };
 };
 
+const certRequestType = () => {
+  const type = new FakeApprovalType(ApprovalPolicyType.CertRequest);
+  type.kind = "action";
+  return type;
+};
+
 const approvedNotices = (notifier: FakeApprovalNotifier, requestId: string) =>
   notifier.eventsFor(requestId).filter((event) => event === ApprovalNotificationEvent.Approved).length;
 
 const routineRunsBy = (type: FakeApprovalType) =>
-  type.calls.flatMap((call) => (call.hook === "postApprovalRoutine" ? [call.actorId] : []));
+  type.calls.flatMap((call) => (call.hook === "runAfterCommit" ? [call.actorId] : []));
 
 describe("approving a certificate request", () => {
   let ctx: Awaited<ReturnType<typeof setUp>>;
@@ -226,7 +232,7 @@ describe("approving a certificate request", () => {
     });
 
     test("runs the post-approval routine and tells the requester once", async () => {
-      const type = new FakeApprovalType(ApprovalPolicyType.CertRequest);
+      const type = certRequestType();
       const notifier = new FakeApprovalNotifier();
 
       const { request } = await buildApprovals(type, notifier).approvalDecisionService.approveRequest(
@@ -248,9 +254,9 @@ describe("approving a certificate request", () => {
     });
 
     // A holds the row lock until B is waiting on it. B read the request before A's approval, so it expected to leave
-    // it pending; under the lock it sees A's approval, completes the request, and has to retry to prepare the grant.
+    // it pending; under the lock it sees A's approval and completes the request.
     test("runs the post-approval routine and tells the requester once, for the approval that completed it", async () => {
-      const type = new FakeApprovalType(ApprovalPolicyType.CertRequest);
+      const type = certRequestType();
       const notifier = new FakeApprovalNotifier();
       const forB = buildApprovals(type, notifier);
       let approvalB: Promise<unknown> = Promise.resolve();

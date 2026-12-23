@@ -6,7 +6,7 @@ import { ApprovalGrant } from "../../models/approval-grant";
 import { ApprovalPolicyScope, ApprovalPolicyType, ApprovalRequestGrantStatus } from "../../models/enums";
 import { approvalUser } from "../../testing/approval-actor-fixture";
 import { buildApprovals } from "../../testing/build-approvals";
-import { FakeApprovalType } from "../../testing/fake-approval-type";
+import { fakeApprovalScope, FakeApprovalType } from "../../testing/fake-approval-type";
 
 const setup = async (type = new FakeApprovalType()) => {
   const h = buildApprovals({ types: [type] });
@@ -37,7 +37,10 @@ describe("ApprovalGrantService.revokeGrant", () => {
   test("should refuse a type whose grants another product manages", async () => {
     // Setup
     const type = new FakeApprovalType();
-    type.revokeRefusedMessage = "Revoke this access from the account page";
+    type.requests.managedElsewhere = {
+      cancelMessage: "Cancel it there",
+      revokeMessage: "Revoke this access from the account page"
+    };
     const { h, grant, actor } = await setup(type);
 
     // Action
@@ -65,7 +68,7 @@ describe("ApprovalGrantService.revokeGrant", () => {
     // Assert
     await expect(revoked).rejects.toThrow(new StateConflictError({ message: "Grant is not active" }));
     expect((await h.stores.approvalGrantStore.findById(grant.id))?.toJSON().revocationReason).toBe("First");
-    expect(type.hooks("afterGrantRevoked")).toEqual([]);
+    expect(type.hooks("afterRevoke")).toEqual([]);
   });
 
   test("should refuse a grant that was already revoked", async () => {
@@ -87,9 +90,9 @@ describe("ApprovalGrantService.revokeGrant", () => {
     const type = new FakeApprovalType();
     const { h, grant, actor } = await setup(type);
     const storedWhenHookRan: string[] = [];
-    type.afterGrantRevoked = async ({ grant: revoked, actorId }) => {
+    type.grant.afterRevoke = async ({ grant: revoked, actorId }) => {
       storedWhenHookRan.push((await h.stores.approvalGrantStore.findById(revoked.id))!.status);
-      type.calls.push({ hook: "afterGrantRevoked", grant: revoked, actorId });
+      type.calls.push({ hook: "afterRevoke", grant: revoked, actorId });
     };
 
     // Action
@@ -135,9 +138,10 @@ describe("ApprovalGrantService reads", () => {
   test("should report an active grant past its expiry as expired before the cleanup marks it", async () => {
     // Setup
     const type = new FakeApprovalType();
-    type.canReadScope = async () => true;
     const h = buildApprovals({ types: [type], now: () => NOW });
-    const policy = await h.seed.policy();
+    const scopeId = randomUUID();
+    const policy = await h.seed.policy({ scopeType: ApprovalPolicyScope.PamFolder, scopeId });
+    type.scopes = [fakeApprovalScope(ApprovalPolicyScope.PamFolder, policy.projectId)];
     const request = await h.seed.request(policy);
     const grant = await h.stores.approvalGrantStore.create(
       ApprovalGrant.issue({ attributes: request.payload, expiresAt: new Date(NOW.getTime() - 60_000) }, request)
@@ -148,8 +152,8 @@ describe("ApprovalGrantService reads", () => {
     const { grant: fetched } = await h.grants.getGrantById(grant.id, actor);
     const { grants: listed } = await h.grants.listGrants(
       ApprovalPolicyType.PamAccess,
-      ApprovalPolicyScope.Project,
-      policy.projectId,
+      ApprovalPolicyScope.PamFolder,
+      scopeId,
       actor
     );
 
@@ -159,11 +163,16 @@ describe("ApprovalGrantService reads", () => {
     expect((await h.stores.approvalGrantStore.findById(grant.id))?.status).toBe(ApprovalRequestGrantStatus.Active);
   });
 
-  test("should refuse a reader the type says can't read the grant's scope", async () => {
+  test("should refuse a reader the grant's scope says can't read it", async () => {
     // Setup
     const type = new FakeApprovalType();
-    type.canReadScope = async () => false;
-    const { h, grant, actor } = await setup(type);
+    const h = buildApprovals({ types: [type] });
+    const policy = await h.seed.policy({ scopeType: ApprovalPolicyScope.PamFolder, scopeId: randomUUID() });
+    type.scopes = [
+      fakeApprovalScope(ApprovalPolicyScope.PamFolder, policy.projectId, { canReadGrants: async () => false })
+    ];
+    const grant = await h.seed.grant(await h.seed.request(policy));
+    const actor = approvalUser({ orgId: policy.organizationId });
 
     // Action
     const fetched = h.grants.getGrantById(grant.id, actor);

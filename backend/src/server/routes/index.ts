@@ -2297,6 +2297,7 @@ export const registerRoutes = async (
   const secretAccessApprovalGlobalResource = secretAccessApprovalGlobalResourceFactory({
     membershipDAL,
     membershipService: domains.accessControl.membershipService,
+    groupService: domains.accessControl.groupService,
     privilegeService: domains.accessControl.privilegeService
   });
   const {
@@ -3164,8 +3165,8 @@ export const registerRoutes = async (
     pamAccountTemplateDAL,
     pamFolderDAL,
     pamSessionDAL,
-    membershipDAL,
-    membershipRoleDAL,
+    membershipService: domains.accessControl.membershipService,
+    groupService: domains.accessControl.groupService,
     userDAL,
     kmsDataKeyService,
     gatewayConnectionService,
@@ -3178,6 +3179,7 @@ export const registerRoutes = async (
     codeSigningApprovalResourceFactory({
       projectPermissionService,
       membershipService: domains.accessControl.membershipService,
+      groupService: domains.accessControl.groupService,
       licenseService,
       orgDAL
     })
@@ -3772,6 +3774,8 @@ export const registerRoutes = async (
     auditLogService
   });
 
+  const applicationScope = pkiApplicationApprovalScopeFactory({ pkiApplicationDAL, applicationPermissionService });
+
   domains.approvals.registerType(
     certRequestApprovalResourceFactory({
       auditLogService,
@@ -3781,9 +3785,8 @@ export const registerRoutes = async (
       certificateRenewalService: certificateV3Service,
       telemetryService,
       membershipService: domains.accessControl.membershipService,
-      membershipDAL,
-      membershipRoleDAL,
-      userGroupMembershipDAL,
+      groupService: domains.accessControl.groupService,
+      applicationScope,
       orgDAL,
       licenseService
     })
@@ -3793,6 +3796,8 @@ export const registerRoutes = async (
     certRevocationApprovalResourceFactory({
       certificateService,
       membershipService: domains.accessControl.membershipService,
+      groupService: domains.accessControl.groupService,
+      applicationScope,
       membershipDAL,
       membershipRoleDAL,
       userGroupMembershipDAL,
@@ -3807,6 +3812,8 @@ export const registerRoutes = async (
     certDeletionApprovalResourceFactory({
       certificateService,
       membershipService: domains.accessControl.membershipService,
+      groupService: domains.accessControl.groupService,
+      applicationScope,
       membershipDAL,
       membershipRoleDAL,
       userGroupMembershipDAL,
@@ -3815,9 +3822,6 @@ export const registerRoutes = async (
       groupDAL,
       licenseService
     })
-  );
-  domains.approvals.registerScope(
-    pkiApplicationApprovalScopeFactory({ pkiApplicationDAL, applicationPermissionService, membershipDAL })
   );
 
   const certificateV3Queue = certificateV3QueueServiceFactory({

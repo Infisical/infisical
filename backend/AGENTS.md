@@ -826,7 +826,7 @@ provider's. A
 `resourceType` that doesn't declare the `eventType` fails the row terminally with both named, so a bad
 emit site shows up in the logs on its first event.
 
-Approval lifecycle events reach the outbox through `TApprovalType.buildEvent`, which the Approvals domain
+Approval lifecycle events reach the outbox through `TApprovalType`'s `messages.event`, which the Approvals domain
 emits inside each transition's transaction (PAM folder alerts use it).
 
 **The event contract belongs to the domain that emits it, not to a consumer.** The identity auth method

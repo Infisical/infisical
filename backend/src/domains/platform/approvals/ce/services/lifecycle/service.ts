@@ -20,6 +20,7 @@ import {
   TUserApproversInScopes
 } from "../dependencies";
 import { ApprovalContext, TApprovalsPoolStores } from "../helpers/approval-context";
+import { runAfterRevoke } from "../helpers/grant-outcome";
 
 const EXPIRE_BATCH_SIZE = 500;
 const EXPIRE_MAX_BATCHES = 20;
@@ -54,7 +55,7 @@ export type TApprovalLifecycleTransaction = {
   ): Promise<boolean>;
   // For when Access Control just deleted the privileges these grants created, in this transaction.
   revokeGrantsOfDeletedPrivileges(grantIds: string[]): Promise<void>;
-  // The caller locks the request first and runs the type's onGrantIssuedWithin in the same transaction.
+  // The caller locks the request first and calls applyGrantWithin in the same transaction.
   closeByDelegate(
     requestId: string,
     input: {
@@ -267,7 +268,8 @@ export class ApprovalLifecycleService implements TApprovalLifecycleService {
     { projectId, inputs, actorId, reason }: TReapSubjectInput
   ) {
     const type = this.context.type(policyType);
-    const matches = (payload: unknown) => Boolean(type.matchesInputs?.(payload, inputs));
+    const { outcome } = type;
+    const matches = (payload: unknown) => outcome.kind === "grant" && outcome.matches(payload, inputs);
 
     return transactionRunner.run(async ({ stores, tx }) => {
       const pending = await stores.approvalRequestStore.list({
@@ -300,7 +302,7 @@ export class ApprovalLifecycleService implements TApprovalLifecycleService {
       return async () => {
         for (const grant of revoked) {
           // eslint-disable-next-line no-await-in-loop
-          await type.afterGrantRevoked?.({ grant: grant.toJSON(), actorId });
+          await runAfterRevoke(type, { grant: grant.toJSON(), actorId });
         }
       };
     });

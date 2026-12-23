@@ -291,7 +291,7 @@ describe("ApprovalLifecycleService.within(tx).reapSubject", () => {
     const grant = await h.seed.grant(await h.seed.request(policy, { payload: { resourceId: "db-1" } }));
     await h.seed.grant(await h.seed.request(policy, { payload: { resourceId: "db-2" } }));
     const followUp = await reap(h, policy.projectId, "db-1");
-    const hooksBeforeFollowUp = type.hooks("afterGrantRevoked").length;
+    const hooksBeforeFollowUp = type.hooks("afterRevoke").length;
 
     // Action
     await followUp();

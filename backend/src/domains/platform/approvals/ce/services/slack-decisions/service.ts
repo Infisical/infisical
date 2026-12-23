@@ -217,11 +217,8 @@ export class ApprovalSlackDecisionService implements TApprovalSlackDecisionServi
       await tellApprover(`This request is already ${request.status}.`);
       return null;
     }
-    const resource = this.findType(request.type);
-    if (
-      !resource?.allowsSlackDecisions ||
-      !(await resource.allowsSlackDecisions(request, message.workflowIntegrationId))
-    ) {
+    const slack = this.findType(request.type)?.features?.slack;
+    if (!slack || !(await slack.allowsDecisions(request, message.workflowIntegrationId))) {
       await tellApprover(
         "Approving and denying from Slack is turned off for this request. Use View in Infisical to review it."
       );
