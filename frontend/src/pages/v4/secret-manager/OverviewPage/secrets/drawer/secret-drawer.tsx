@@ -22,6 +22,7 @@ import { slugSchema } from "@app/lib/schemas/slugSchema";
 import { useRequestBreadth } from "../../bridge/scopes";
 import { useValueLoader } from "../../bridge/values";
 import { readableValue, type Secret } from "../../secrets-model";
+import { useOpenEdit } from "../batch/open-edits";
 import type { PendingType } from "../batch/pending";
 import { draftKey, useHeldDraft, useUnsavedEdit } from "../batch/unsaved-edits";
 import { type Entry, SecretEntryFields } from "../flows/create-secret-flow";
@@ -139,6 +140,7 @@ export function SecretDrawer({
     ...(overrideChanged ? { override: overrideValue } : {})
   };
   const dirty = Object.keys(patch).length > 0;
+  useOpenEdit(dirty && !saving);
   const checking = patch.value !== undefined && dependentsPending;
   const options = [...new Set([...tagOptions, ...createdTags, ...entry.tags])]
     .sort()

@@ -19,6 +19,7 @@ import {
 import { slugSchema } from "@app/lib/schemas/slugSchema";
 
 import { readableValue, type Secret } from "../../secrets-model";
+import { useOpenEdit } from "../batch/open-edits";
 import { type Entry, SecretEntryFields } from "../flows/create-secret-flow";
 import { ConfirmDependentsDialog } from "./confirm-dependents-dialog";
 import { useDependents } from "./references-dialog";
@@ -85,6 +86,7 @@ export function EditSecretSheet({
   const [saving, setSaving] = useState(false);
   const patch = entryPatch(entry, initial, secret);
   const dirty = Object.keys(patch).length > 0;
+  useOpenEdit(dirty && !saving);
   const checking = patch.value !== undefined && dependentsPending;
   const options = [...new Set([...tagOptions, ...createdTags, ...entry.tags])]
     .sort()

@@ -146,6 +146,7 @@ import { SecretsActivationNudge, useSecretsActivationNudge } from "./secrets/act
 import { AgentProxyMovedDialog } from "./secrets/agent-proxy-moved-dialog";
 import { DependentsLookup } from "./secrets/batch/dependents-lookup";
 import { DraftsElsewhereLine } from "./secrets/batch/drafts-elsewhere";
+import { hasUnsettledEdit, OpenEditsContext, useOpenEdits } from "./secrets/batch/open-edits";
 import {
   movePending,
   type PendingChange,
@@ -1457,12 +1458,24 @@ const OverviewPageContent = () => {
   const draftsElsewhere = pending.filter(
     (change) => pendingTarget(change).project === project && !shownDrafts.has(change)
   );
-  const hasDrafts = pending.length > 0 || unsavedEdits.count > 0;
+  const openEdits = useOpenEdits();
+  const hasUnsavedWork = () =>
+    pending.length > 0 || unsavedEdits.changes().length > 0 || openEdits.size > 0;
   const leaveBlocker = useBlocker({
-    shouldBlockFn: ({ current, next }) => hasDrafts && current.pathname !== next.pathname,
-    enableBeforeUnload: hasDrafts,
+    shouldBlockFn: ({ current, next, action }) => {
+      if (current.pathname !== next.pathname) return hasUnsavedWork();
+      const folderOf = (location: typeof current) =>
+        "secretPath" in location.search ? location.search.secretPath : "/";
+      if (folderOf(current) === folderOf(next))
+        return action !== "PUSH" && action !== "REPLACE" && hasUnsettledEdit(openEdits);
+      return unsavedEdits.changes().length > 0 || hasUnsettledEdit(openEdits);
+    },
+    enableBeforeUnload: hasUnsavedWork,
     withResolver: true
   });
+  const staysOnPage =
+    leaveBlocker.status === "blocked" &&
+    leaveBlocker.current.pathname === leaveBlocker.next.pathname;
   const openDrafts = (environment: string, nextPath: string) => {
     setStoredEnvironmentIds([environment]);
     updateSearch({ secretPath: nextPath, search: "", environments: [environment] });
@@ -3111,9 +3124,11 @@ const OverviewPageContent = () => {
     valueStore.provider(
       planGates.provider(
         <UnsavedEditsContext value={single ? undefined : unsavedEdits.context}>
-          <OverviewAnalyticsProvider value={overviewAnalytics}>
-            {children}
-          </OverviewAnalyticsProvider>
+          <OpenEditsContext value={openEdits}>
+            <OverviewAnalyticsProvider value={overviewAnalytics}>
+              {children}
+            </OverviewAnalyticsProvider>
+          </OpenEditsContext>
         </UnsavedEditsContext>
       )
     );
@@ -3274,7 +3289,12 @@ const OverviewPageContent = () => {
                 </div>
                 <div className={styles.tableBlock}>
                   <div className={styles.notices}>
-                    <DraftsElsewhereLine pending={draftsElsewhere} onOpen={openDrafts} />
+                    <DraftsElsewhereLine
+                      pending={draftsElsewhere}
+                      multipleCount={single ? unsavedEdits.count : 0}
+                      onOpen={openDrafts}
+                      onOpenMultiple={() => setEnvironmentIds(ALL_ENVIRONMENTS)}
+                    />
                     {!unavailableState && single && (
                       <RequestAccessLine
                         orgId={orgId}
@@ -4330,7 +4350,7 @@ const OverviewPageContent = () => {
               if (!next) leaveBlocker.reset?.();
             }}
             onDiscard={() => leaveBlocker.proceed?.()}
-            description="You have changes that aren't saved yet. Leaving this page will discard them."
+            description={`You have changes that aren't saved yet. Leaving this ${staysOnPage ? "view" : "page"} will discard them.`}
           />
           <SecretsActivationNudge
             projectId={projectId}
