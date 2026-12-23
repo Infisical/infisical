@@ -2,7 +2,7 @@ import { IncomingHttpHeaders } from "node:http";
 
 import { z } from "zod";
 
-import { readClientCertificateHeader } from "@app/domains/platform/machine-identities/ce/module";
+import { readClientCertificateHeader } from "@app/lib/certificates/client-certificate-header";
 import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, NotFoundError, UnauthorizedError } from "@app/lib/errors";

@@ -9,8 +9,8 @@ const rfc9440ItemToPem = (item: string): string | null => {
   return `-----BEGIN CERTIFICATE-----\n${lines.join("\n")}\n-----END CERTIFICATE-----`;
 };
 
-// IDENTITY_TLS_CERT_AUTH_CLIENT_CERTIFICATE_HEADER_KEY and IDENTITY_TLS_CERT_AUTH_CLIENT_CERTIFICATE_CHAIN_HEADER_KEY: the
-// headers a TLS-terminating proxy forwards the client certificate and its chain in.
+// The headers a TLS-terminating proxy forwards the client certificate and its chain in. TLS Certificate Auth and EST
+// each configure their own.
 export type TClientCertificateHeaderKeys = { leafHeaderKey?: string; chainHeaderKey?: string };
 
 // Cloudflare forwards RFC 9440 (leaf in one header, intermediates in another) where nginx and AWS ALB
