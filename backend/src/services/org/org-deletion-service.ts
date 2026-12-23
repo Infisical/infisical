@@ -1,7 +1,7 @@
 import { Knex } from "knex";
 
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
-import { TOrganizationRow, TOrganizationsService } from "@app/domains/platform/organizations/ce/module";
+import { TOrganizationView, TOrganizationsService } from "@app/domains/platform/organizations/ce/module";
 import { THoneyTokenCleanupServiceFactory } from "@app/ee/services/honey-token/honey-token-cleanup-service";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TReminderServiceFactory } from "@app/services/reminder/reminder-types";
@@ -37,7 +37,7 @@ export const orgDeletionServiceFactory = ({
   const deleteOrganization = async (
     orgId: string,
     assertDeletable?: (tx?: Knex) => Promise<void>
-  ): Promise<TOrganizationRow> => {
+  ): Promise<TOrganizationView> => {
     await assertDeletable?.();
 
     // Outside the tx on purpose: the cleanup grabs its own connections, so inside it we'd hold one

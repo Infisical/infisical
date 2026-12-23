@@ -8,6 +8,7 @@ import { BadRequestError } from "@app/lib/errors";
 import { extractIPDetails, isValidIpOrCidr } from "@app/lib/ip";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
+import { countOnPrimary, getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 
 import { TTrustedIpDALFactory } from "./trusted-ip-dal";
@@ -59,6 +60,16 @@ export const trustedIpServiceFactory = ({
       throw new BadRequestError({
         message: "The IP is not a valid IPv4, IPv6, or CIDR block"
       });
+
+    const resourceLimits = await getResourceLimits(licenseService, project.orgId);
+    if (resourceLimits.max(ResourceLimit.TrustedIpsPerProject) !== null) {
+      resourceLimits.assertWithin({
+        limit: ResourceLimit.TrustedIpsPerProject,
+        used: await countOnPrimary(trustedIpDAL, (tx) => trustedIpDAL.countByProjectId(projectId, tx)),
+        describe: (max) =>
+          `This project already has the maximum of ${max} trusted IP entries. Delete entries you no longer use before adding another.`
+      });
+    }
 
     const { ipAddress, type, prefix } = extractIPDetails(ip);
     const trustedIp = await trustedIpDAL.create({

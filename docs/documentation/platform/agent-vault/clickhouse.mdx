@@ -1,0 +1,105 @@
+---
+title: "ClickHouse"
+description: "Let an AI agent query a ClickHouse database without holding its password."
+---
+
+A ClickHouse service lets an agent reach a ClickHouse database during a [session](/documentation/platform/agent-vault/sessions), with HTTP clients such as `curl` and Python's `clickhouse-connect`, or with `clickhouse-client`. The agent never holds the password: the [proxy](/documentation/platform/agent-vault/proxies) logs in to the database with the service's account. The agent reaches the service through [`infisical agent-vault connect`](/cli/reference#agent-vault-connect).
+
+## Prerequisites
+
+- The [Admin role](/documentation/platform/agent-vault/access-control#product-membership) in your Agent Vault project
+- An [access bundle](/documentation/platform/agent-vault/access-bundles) to add the service to
+- A running [proxy](/documentation/platform/agent-vault/proxies#create-a-proxy-and-start-it) that can reach the database, and whose HTTP port the agent can reach
+- A ClickHouse user with only the access your agents need, such as a user with only `SELECT` grants
+
+## Add a ClickHouse database
+
+<Steps>
+  <Step>
+    In your Agent Vault project, go to **Access Bundles**. Select your access bundle, then select **Add Service**. In the **Services** list, select **Create New Service**.
+  </Step>
+  <Step>
+    On the **Choose a template** panel, select the **Databases and More** tab, then select **ClickHouse**.
+  </Step>
+  <Step>
+    On the **Details** step, enter a **Name** and the [server's details](#server-details). Select **Continue**.
+  </Step>
+  <Step>
+    On the **Credential** step, set up the [account](#credentials) the proxy logs in as. Select **Continue**.
+  </Step>
+  <Step>
+    Optionally, on the **Hook** step, pick the [hook](/documentation/platform/agent-vault/hooks#attach-a-hook-to-a-service) that checks each connection to this service. Select **Continue**.
+  </Step>
+  <Step>
+    On the **Review** step, select **Add Service**.
+  </Step>
+</Steps>
+
+Next, [connect your agent](#connect-your-agent) to the service.
+
+## Server details
+
+- **Name:** The name the agent connects with, as in `infisical agent-vault connect events` (lowercase letters, numbers, and hyphens, at most 63 characters)
+- **Host:** The server's host name or IP address, as the proxy reaches it, such as `clickhouse` for a Docker Compose service (no scheme, port, path, or variable)
+- **HTTP Port:** The port of ClickHouse's HTTP interface (filled in as `8443` with TLS on, or `8123` with TLS off)
+- **Native Port (optional):** The port of ClickHouse's native protocol, which `clickhouse-client` needs (filled in as `9440` with TLS on, or `9000` with TLS off)
+- **Database:** The database the agent starts in, filled in as `default` (not a variable)
+- **TLS:** The [TLS settings](#tls-to-the-database) for the proxy's connection to the database
+
+If your agents only use HTTP clients, clear **Native Port (optional)**.
+
+### Databases the agent can use
+
+The agent can use any other database the account can reach:
+
+- **HTTP clients:** Each request starts in the service's **Database** (to query another database, name it with the table, as in `SELECT * FROM other_db.events`)
+- **`clickhouse-client`:** The agent can switch databases with `USE`
+
+Limit the account's grants to the databases the agent needs.
+
+### TLS to the database
+
+TLS applies only to the connection between the proxy and the database. The connection between the agent's machine and the proxy always uses TLS.
+
+- **Use TLS** (on by default): The proxy connects to the database over TLS
+- **Verify Certificate** (on by default): The proxy checks the database's certificate against the system's trusted certificate authorities, or against the CA certificate you add
+- **CA Certificate (optional):** The PEM certificate of the authority that signed the database's certificate, if the database uses a private certificate
+
+If you turn **Use TLS** off, a ClickHouse service connects without TLS.
+
+## Credentials
+
+**Username** is filled in as `default`, ClickHouse's built-in user. Replace it with the user you set up for your agents, and enter that user's **Password**.
+
+To give each member their own account, make the username, the password, or both [member provided](/documentation/platform/agent-vault/http-apis#member-provided-values).
+
+## Connect your agent
+
+The agent [opens the service's local port](/documentation/platform/agent-vault/databases-and-ssh#connect-your-agent) with `infisical agent-vault connect`. HTTP clients and `clickhouse-client` both use that one address.
+
+### Python clients
+
+The proxy only reads request bodies that are uncompressed or compressed with `gzip` or `deflate`. Python's `clickhouse-connect` uses another compression method by default. When the agent creates the client, set `compress` to `False` or `'gzip'`:
+
+```python inline
+# Replace 52820 with the port that connect printed.
+client = clickhouse_connect.get_client(host="127.0.0.1", port=52820, compress=False)
+```
+
+## Limitations
+
+- **Web pages can reach the local port:** While `connect` runs, a web page open in a browser on the agent's machine can send queries to the service's local port (run the agent in its own container or VM, without a browser)
+- **The proxy follows `HTTP_PROXY` for ClickHouse:** If `HTTP_PROXY` or `HTTPS_PROXY` is set on the proxy's machine, the proxy sends its ClickHouse requests through that HTTP proxy (add the ClickHouse server's host to `NO_PROXY`)
+- **HTTP clients can only send queries:** The proxy serves only ClickHouse's query endpoint and `/ping` (other paths, such as the `/play` web page, return an error)
+- **Failed `clickhouse-client` connections aren't logged:** If the proxy can't reach the native port, `clickhouse-client` shows the error, but the session log has no row for that connection
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="clickhouse-client says the native port isn't configured">
+    The service has no native port, so its local port only serves HTTP clients. Edit the service and enter the server's native port in **Native Port (optional)**, or have the agent use an HTTP client such as `curl`.
+  </Accordion>
+  <Accordion title="The client says the session can't read an encoded request body">
+    The client compressed the request body with a method the proxy can't read, such as LZ4. [Set the client to send uncompressed or `gzip` bodies](#python-clients).
+  </Accordion>
+</AccordionGroup>

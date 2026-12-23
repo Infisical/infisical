@@ -56,18 +56,22 @@ export const registerGroupProjectRouter = async (server: FastifyZodProvider) => 
           .array(
             z.union([
               z.object({
-                role: z.string(),
+                role: z.string().max(255),
                 isTemporary: z.literal(false).default(false)
               }),
               z.object({
-                role: z.string(),
+                role: z.string().max(255),
                 isTemporary: z.literal(true),
                 temporaryMode: z.nativeEnum(TemporaryPermissionMode),
-                temporaryRange: z.string().refine((val) => ms(val) > 0, "Temporary range must be a positive number"),
+                temporaryRange: z
+                  .string()
+                  .max(64)
+                  .refine((val) => ms(val) > 0, "Temporary range must be a positive number"),
                 temporaryAccessStartTime: z.string().datetime()
               })
             ])
           )
+          .max(50)
           .optional()
       }),
       response: {
@@ -166,18 +170,22 @@ export const registerGroupProjectRouter = async (server: FastifyZodProvider) => 
           .array(
             z.union([
               z.object({
-                role: z.string(),
+                role: z.string().max(255),
                 isTemporary: z.literal(false).default(false)
               }),
               z.object({
-                role: z.string(),
+                role: z.string().max(255),
                 isTemporary: z.literal(true),
                 temporaryMode: z.nativeEnum(TemporaryPermissionMode),
-                temporaryRange: z.string().refine((val) => ms(val) > 0, "Temporary range must be a positive number"),
+                temporaryRange: z
+                  .string()
+                  .max(64)
+                  .refine((val) => ms(val) > 0, "Temporary range must be a positive number"),
                 temporaryAccessStartTime: z.string().datetime()
               })
             ])
           )
+          .max(50)
           .min(1)
           .describe(PROJECTS.UPDATE_GROUP_IN_PROJECT.roles)
       }),
@@ -454,7 +462,7 @@ export const registerGroupProjectRouter = async (server: FastifyZodProvider) => 
       querystring: z.object({
         offset: z.coerce.number().min(0).max(100).default(0).describe(GROUPS.LIST_USERS.offset),
         limit: z.coerce.number().min(1).max(100).default(10).describe(GROUPS.LIST_USERS.limit),
-        username: z.string().trim().optional().describe(GROUPS.LIST_USERS.username),
+        username: z.string().trim().max(255).optional().describe(GROUPS.LIST_USERS.username),
         search: z.string().trim().optional().describe(GROUPS.LIST_USERS.search),
         filter: z.nativeEnum(FilterReturnedUsers).optional().describe(GROUPS.LIST_USERS.filterUsers)
       }),

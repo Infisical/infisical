@@ -1,0 +1,9 @@
+import { createFileRoute, lazyRouteComponent } from "@tanstack/react-router";
+
+import { EmailNotVerifiedPage } from "./EmailNotVerifiedPage";
+
+export const Route = createFileRoute("/_v4-auth/email-not-verified")({
+  component: EmailNotVerifiedPage,
+  pendingComponent: lazyRouteComponent(() => import("../../V4PageLoader"), "V4PageLoader"),
+  errorComponent: lazyRouteComponent(() => import("../../V4ErrorPage"), "V4ErrorPage")
+});

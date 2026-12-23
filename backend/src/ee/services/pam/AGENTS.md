@@ -186,9 +186,15 @@ routes emitting PAM's own audit events, so folder and account auditors still see
 keeps only what the generic API cannot express: the CLI's `folderName/accountName` create, the paginated
 folder list, the approver queue and count, the approver roster, and the folder notification configs.
 
-**Folder alerts are the `pam.folder` provider on the shared alert module**, fed by the resource's `buildEvent`.
+**Folder alerts are the `pam.folder` provider on the Alerting domain** (`pam-folder/pam-folder-alert-provider.ts`), fed by the resource's `buildEvent`.
 The older per-folder Slack configs (`pam_folder_notification_configs`) are legacy: they still post and can be
 removed, never added or edited.
+
+**Slack requests** (`pam-slack-request/`) act for a Slack member matched by verified email, outside any session, so
+every entry point (command, picker, submit, Cancel, Request Again) re-checks active org membership, the blocklist, that
+the click came from the Slack user the modal or card belongs to, and both slash command switches. Keep those checks
+when adding another Slack action. Several orgs can use one Slack workspace: `/infisical pam` goes to the orgs where the
+user is an active member and in PAM, and asks which one when there are several.
 
 ## Policies & Settings
 
@@ -202,9 +208,13 @@ template's `settings` column, not `policies`. Both are edited on the template de
 on (`resolveAccessControls`), `assertCanCreateRequest` rejects longer requests, and `postApprovalTxRoutine`
 clamps every grant, break glass included, to the template's current max.
 
-**Output masking fails closed**: an older gateway would silently ignore the rule, so
-`assertGatewayEnforcesOutputMasking` refuses the session unless the gateway advertises `outputMasking`. A new
-gateway capability must also be added to the heartbeat body schema in `ee/routes/v2/gateway-router.ts`, which
+**Output masking and Max Rows Returned fail closed**: an older gateway would silently ignore the rules, so
+`assertGatewayEnforcesResultPolicies` refuses the session unless the gateway advertises every capability
+`resultPolicyGatewayOptions` requires (`outputMasking`; `columnMasking` for column rules and for any Snowflake or
+MongoDB masking; `maxRowsReturned`). Column rules match a value's source column (Postgres table OID, Snowflake
+`rowtype` table), not its name in the result, so an alias can't skip them. A new
+gateway capability must also be added to the heartbeat body schema in
+`domains/platform/gateway/ee/router/gateway-v2-router.ts`, which
 strips unknown keys, so a capability missing there is never stored and every check on it fails.
 
 **External recording storage** is the `aws-s3` backend for both AWS and S3-Compatible Storage connections
@@ -242,8 +252,8 @@ for import into a folder. Type registry is `DISCOVERY_TYPE_CONFIGS`; providers r
 `{ validateConnection, scan }` and never touch the DB — the service owns encryption, staging, and
 fingerprint dedupe. Discovery runs everything **through the gateway** (SSH-exec / port-sweep / WinRM RPCs),
 so `ssh2` is never used on the backend and scans produce no session rows, recordings, or session audits.
-Current types: Active Directory, Unix, PostgreSQL, and Microsoft SQL Server. `withGatewayV2Proxy` rethrows a callback's
-error as a `BadRequestError` carrying only its message, so a provider maps driver error codes inside the callback.
+Current types: Active Directory, Unix, PostgreSQL, and Microsoft SQL Server. `gatewayConnectionService.withProxy` rethrows a callback's
+error as a `BadRequestError` with its message and the original on `error`, so a provider can read driver codes from `err.error`.
 
 **Staleness (Windows).** After a completed scan, discovered accounts it no longer finds are reconciled:
 never-imported ones are deleted, imported ones are flagged stale (reappearing self-heals). Only accounts in a
@@ -255,11 +265,15 @@ only surfaces are `isStale` on the account and the source's Stale Accounts tab (
 /pam/discovery-sources/:sourceId/stale-accounts`), so an admin can decide whether to delete it. Don't add a
 staleness check to a code path; if the target is really gone, the operation's own failure is the signal.
 
+**Scan caps.** On Cloud a scan stores new discovered accounts only up to `pamDiscoveredAccountsPerSourceLimit` and
+keeps at most `pamDependenciesPerAccountLimit` dependencies per run-as account. Rows already stored always refresh. A
+scan over a cap still completes and records what it skipped in the run's `skippedAccountCount` and `skippedDependencyCount`, apart from its machine errors.
+
 ## Credential Rotation
 
 `pam-account-rotation/`: scheduled + on-demand SQL password rotation (Postgres/MySQL/MSSQL). Rotation
 config lives on the template; `rotationAccountId` (self or delegated) is per-account. Per-dialect SQL facts
-are reused from `app-connection/shared/sql`, and rotation is brokered through the gateway.
+are reused from `domains/platform/app-connections/ce/clients/shared-sql`, and rotation is brokered through the gateway.
 
 ## Sessions
 
@@ -271,9 +285,11 @@ membership lapses on its own; expiration is enforced by a delayed BullMQ job sch
 **Nothing re-checks the actor mid-session**, so every path that takes access away has to close sessions
 itself. `pam-session-access-fns.ts` holds the helpers: `terminatePamSessionsWithoutLaunchAccess` re-derives
 `LaunchSessions` after a membership or role change, `terminatePamSessionsLosingGroupAccess` runs it for group
-changes made outside PAM (removal from a group, group delete or sub-org unlink, including SCIM and IdP sync),
-and `terminatePamSessionsForUsers` drops everything a user holds when they leave the org (SCIM
-deactivate/delete, org deactivate/remove). All run inside the caller's transaction and hand back a callback
+changes made outside PAM (group delete or sub-org unlink, and removal from a group, which every route including
+SCIM and IdP sync leaves to the `group-exit-pam-session-cleanup` consumer after commit, so a session stays up until it
+runs), and `terminatePamSessionsForUsers` drops everything a user holds when they leave the org (SCIM
+deactivate/delete, org deactivate/remove). All run inside the caller's transaction (for a group removal, the
+consumer's own) and hand back a callback
 to fire after COMMIT — the row flip rolls back, the gateway signal does not.
 
 **An orphaned session (null `accountId`) is scoped to product admin.** Every
@@ -288,6 +304,24 @@ a change to the recording event format (database entries, terminal events, HTTP 
 same change there as in the session viewer. Only a PAM product admin can create or change a stream
 that receives session activity (`assertCanStreamPamSessionActivity`), since org-level stream access
 would otherwise hand session content to people PAM never let view it.
+
+**Never cut a recording short.** Recordings stored in Postgres count against the org's
+`pamPostgresRecordingStorageGbPerOrgLimit`. `assertPostgresRecordingQuota` checks it only when a session starts
+(CLI access and the web access ticket), before MFA, together with `pamActivePostgresRecordingSessionsPerOrgLimit`,
+which bounds how many sessions can overshoot the quota at once. A running session's chunks are always accepted. The only
+per-session limit is the `PAM_RECORDING_MAX_POSTGRES_BYTES_PER_SESSION` backstop, far above any real session. Reaching
+it terminates the session and signals the gateway, so the session never continues unrecorded.
+
+## Resource Caps
+
+Cloud-only plan caps follow `backend/AGENTS.md` (Resource Limits) with `pam_*_limit` License Server keys. Per-org caps
+count the whole org tree through `pamProjectIdsInOrgTree`. Where each one is checked:
+- Folders, templates, discovery sources: their service `create`.
+- Accounts per folder: `pam-account-service` create and folder moves, plus a whole-batch check in discovery import.
+- Folder and account members: `addResourceMember`.
+- Pending access requests: the approval resource's `assertCanCreatePendingRequest`, which skips break-glass.
+- CLI sessions per actor, live Postgres-recording sessions and recording storage: session start, before MFA.
+- Discovered accounts per source and dependencies per account: the scan job (see Discovery).
 
 ## Conventions
 

@@ -22,9 +22,20 @@ src/domains/
 │   ├── instance-config-core/
 │   ├── access-control/
 │   ├── organizations/
+│   ├── user-accounts/
+│   ├── user-federation/        # SSO, SCIM, LDAP; above User Accounts, no domain imports it
+│   ├── oauth-server/           # Infisical as an OAuth 2.0 provider; above User Accounts, no domain imports it
 │   ├── projects/
 │   ├── in-app-notifications/
-│   └── project-management/     # admin plane above products; no domain imports it
+│   ├── resource-auth/          # login for gateways, relays, KMIP servers and Agent Vault proxies
+│   ├── gateway/                # gateways, pools, relays, tunnels and the gateway agent
+│   ├── app-connections/
+│   ├── ai/                     # the org's AI model config and the judge and structured-output calls; above App Connections and Organizations
+│   ├── workflow-integrations/  # Slack and Microsoft Teams installs, and posting to their channels
+│   ├── alerting/               # alerts on other products' resources: channels, recipients, dispatch, history
+│   ├── machine-identities/     # machine identities, their 13 auth methods and identity access tokens
+│   ├── project-management/     # admin plane above products; no domain imports it
+│   └── org-management/         # org admin plane above User Accounts and Federation; no domain imports it
 ├── secrets-manager/secrets/    # <product-area>/<domain>
 ├── pam/pam/
 ├── agent-vault/agent-vault/
@@ -34,25 +45,28 @@ src/domains/
 ```
 
 Read a domain's `AGENTS.md` before changing it: [license](platform/license/AGENTS.md), [billing](platform/billing/AGENTS.md),
-[access-control](platform/access-control/AGENTS.md), [organizations](platform/organizations/AGENTS.md), [projects](platform/projects/AGENTS.md), [project-management](platform/project-management/AGENTS.md), [secrets](secrets-manager/secrets/AGENTS.md),
+[access-control](platform/access-control/AGENTS.md), [organizations](platform/organizations/AGENTS.md), [org-management](platform/org-management/AGENTS.md), [user-accounts](platform/user-accounts/AGENTS.md), [user-federation](platform/user-federation/AGENTS.md), [oauth-server](platform/oauth-server/AGENTS.md), [projects](platform/projects/AGENTS.md), [project-management](platform/project-management/AGENTS.md), [secrets](secrets-manager/secrets/AGENTS.md),
 [pam](pam/pam/AGENTS.md), [agent-vault](agent-vault/agent-vault/AGENTS.md),
 [cert-manager](certificates/cert-manager/AGENTS.md), [kms-core](platform/kms-core/AGENTS.md),
 [events](platform/events/AGENTS.md), [audit-log](platform/audit-log/AGENTS.md), [instance-config-core](platform/instance-config-core/AGENTS.md), [code-signing](certificates/code-signing/AGENTS.md),
-[kms](kms/kms/AGENTS.md), [in-app-notifications](platform/in-app-notifications/AGENTS.md).
+[kms](kms/kms/AGENTS.md), [in-app-notifications](platform/in-app-notifications/AGENTS.md), [resource-auth](platform/resource-auth/AGENTS.md), [gateway](platform/gateway/AGENTS.md),
+[app-connections](platform/app-connections/AGENTS.md), [ai](platform/ai/AGENTS.md), [workflow-integrations](platform/workflow-integrations/AGENTS.md), [alerting](platform/alerting/AGENTS.md),
+[machine-identities](platform/machine-identities/AGENTS.md).
 
 `lib/` holds infrastructure every domain uses, one folder per concern. Each folder exports its public API from
 `index.ts` and keeps its test doubles in its own `testing/`:
 
 | Folder                     | Exports                                                                                                                                                                                                                                                                                | Test doubles                |
 | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
-| `lib/errors/`              | `RuleViolationError`, `EntityNotFoundError`, `StateConflictError`, `PermissionDeniedError`, `ExternalSystemError`                                                                                                                                                                      |                             |
+| `lib/errors/`              | `RuleViolationError`, `EntityNotFoundError`, `StateConflictError`, `PermissionDeniedError`, `ExternalSystemError`, `DependencyTimeoutError`, `QuotaExceededError`, `RateLimitedError`, `AuthenticationRefusedError`                                                                    |                             |
 | `lib/transactions/`        | `TransactionRunner`, `TTransaction`, `TTransactionRunner`, `TStoreLocks`, `sealKnexTransaction`, `unsealTransaction`                                                                                                                                                                   | `InMemoryTransactionRunner` |
 | `lib/key-store/`           | `TDomainKeyStore`                                                                                                                                                                                                                                                                      | `InMemoryKeyStore`          |
 | `lib/jobs/`                | `TDomainQueue`, `TDomainCron`                                                                                                                                                                                                                                                          | `FakeQueue`                 |
+| `lib/mail/`                | `TDomainMailer`, `SmtpTemplates`, `sendMailOrThrow`                                                                                                                                                                                                                                    | `FakeMailer`                |
 | `lib/actor-context/`       | `TActorContext`, `ActorContextMemo`, and `Actor<K>` (the one reference to whoever holds access in memberships, grants and privileges; see "Actors" below), `TActorKind`, the capability kinds `TPrincipalActorKind`, `TPrivilegeHolderKind`, `TGroupMemberKind`, and `TPrincipalActor` |                             |
 | `lib/data-access/`         | `ReadFrom`, `TReadOptions`, `TStoreConnection`, `poolStoreConnection`, `singleStoreConnection`, `findOnReplicaThenPrimary`, `toCount` and other row helpers every store needs                                                                                                          |                             |
 | `lib/telemetry/`           | `TTelemetryRecorder`, `TTelemetryEntry`, and `PostHogEventTypes` (re-exported from `src/lib/telemetry/posthog-event-types.ts`, which legacy code shares)                                                                                                                               |                             |
-| `lib/testing/integration/` | The integration harness: Postgres (`setupIntegration`) and Redis (`setupRedis`, a fresh logical database per test)                                                                                                                                                                     |                             |
+| `lib/testing/integration/` | The integration harness: Postgres (`setupIntegration`), Redis (`setupRedis`, a fresh logical database per test) and OpenLDAP (`setupLdap`, a subtree per test, plain LDAP)                                                                                                             |                             |
 
 Import `@app/domains/lib/<folder>` or `@app/domains/lib/<folder>/testing/<file>`, never a file inside a folder;
 lint enforces it. Code goes here only when it has no business rule and a second domain needs it (or will, like
@@ -132,7 +146,8 @@ rule about it shows up.
   that through a register call `createDomains` makes before returning, and its `start()` refuses to run until it
   happened. A closed set known in `domains.ts` arrives in one total call, typed so a missing or misplaced piece does
   not compile (`LicenseModule.register`); an open set registers piece by piece and is sealed by `start()`
-  (`EventsModule.registerConsumer`). Both throw on a second or late registration.
+  (`EventsModule.registerConsumer`, `GatewayEeModule.registerUsageProvider`). Both throw on a second or late
+  registration.
 - Anything that runs on its own (workers, crons, timers) goes in `start()`, which `main()` (`server/app.ts`)
   calls once after `createDomains`. A refresh of this process's own cache, which every pod runs whatever its run mode,
   gets its own method returning a handle that `routes/index.ts` stops on shutdown (`LicenseModule.startBackgroundSync`).
@@ -237,7 +252,7 @@ Calling another domain is a last resort. Before adding one:
 Domains don't share a transaction by default. A shared one keeps one domain's row locks held while another
 works, and with a pool of ~10 connections you get deadlocks Postgres can't see. A cross-domain use case is a
 sequence of short, repeatable calls; the exceptions are in "Sharing a transaction", "KMS Core joins
-transactions" and "Events joins transactions" below.
+transactions", "Events joins transactions" and "Resource Auth joins owner transactions" below.
 
 ```ts
 async createSecret(input: TCreateSecretInput) {
@@ -300,7 +315,7 @@ cannot see a project the transaction has just created.
   decrypt, `getKmsById`). Root key, rotation and external KMS management never join.
 - First use creates the org or project key under KMS Core's frozen advisory locks, held until the caller commits.
   Keep the transaction short and take locks in KMS Core's order (root key, org, project).
-- For a project whose key is in an external KMS (AWS, GCP), the provider call runs inside the caller's transaction,
+- For a project whose key is in an external KMS (AWS, GCP, Azure), the provider call runs inside the caller's transaction,
   as it did before KMS Core was a domain. This is not a precedent for other network calls inside a transaction.
 - A joined call never reads or writes KMS Core's Redis cache, so a rollback cannot leave a cache entry naming a key
   that does not exist.
@@ -316,8 +331,8 @@ the event has to commit or roll back with the write it describes. Emitting after
 whenever the pod dies in between.
 
 - `eventEmitterService.within(tx)` returns `TEventEmitterTransaction`, which can only `emit`. Call it inside your `run` with
-  the `tx` you were handed. This is the one case where `tx` goes to another domain and a method of another domain
-  runs inside `run`.
+  the `tx` you were handed. This, Resource Auth's and Machine Identities' `within(tx)` and the identity writes' joins
+  (below) are the only cases where `tx` goes to another domain and a method of another domain runs inside `run`.
 - It costs one insert on your connection: no lock, no read, no network call, and nothing waits on another
   domain's rows. Validation runs in memory before it.
 - A malformed event throws and fails your transaction, on purpose. So does a failed insert: don't catch either,
@@ -325,6 +340,41 @@ whenever the pod dies in between.
 - Outside a transaction, call `eventEmitterService.emit(events)`.
 - Take `eventEmitterService: TEventEmitterService` in your module deps; `domains.ts` builds Events first. Define your events
   with `EventDefinition.define` in your own domain.
+
+### Resource Auth joins owner transactions
+
+A deployed component (gateway, relay, KMIP server, Agent Vault proxy) is created with its auth method and logs in with
+a single-use enrollment token, and both have to commit with the owner's own row: a gateway without a binding can never
+log in, and a token consumed without the owner's `tokenVersion` bump could be replayed.
+
+- `resourceAuthMethodService.within(tx)` returns `TResourceAuthTransaction`: `bind`, `consumeEnrollmentToken`,
+  `dropPendingTokens`. Each is an insert or delete on Resource Auth's tables (`dropPendingTokens` reads the binding
+  first), with no lock, no network call and no KMS call. Encrypt Kubernetes secrets (`encryptKubernetesSecrets`) and run the preflight before the transaction.
+- `setMethod`, the `verify*` logins and `mintEnrollmentToken` never join a transaction: they call the network or open
+  their own.
+- Token versions live on the owner's table and the owner bumps them; Resource Auth never reads or writes owner tables.
+  See `platform/resource-auth/AGENTS.md`.
+
+### Machine Identities joins legacy transactions
+
+Revoking an identity's tokens has to commit with the membership or identity write that causes it, or a removed
+identity's token keeps working after the commit. Legacy callers (membership, group and super-admin services, the
+project service) join through `sealKnexTransaction`.
+
+- `accessTokenService.within(tx)` returns `TAccessTokenTransaction`: the identity-wide, org-membership and auth-method
+  revocation markers (an upsert or delete each) and `issuePersisted`, which inserts a Token Auth token row and writes
+  nothing to Redis (a usage-limited token's first use seeds its counter only when missing, then takes a use).
+  Call `accessTokenService.bumpRevocationVersion` after your commit.
+- `identityService.within(tx)` returns `TIdentityTransaction`: `createIdentity` and `attachTokenAuth`.
+- Neither calls the network or KMS. See `platform/machine-identities/AGENTS.md`.
+
+The identity writes themselves run in Machine Identities' own transaction and bring two other domains into it,
+because each has to commit with the identity row: the memberships, roles and metadata of an identity being created
+or updated (`membershipService.within(tx)`, see Access Control's AGENTS.md), and, on delete, the reap of the
+identity's alerts (`alertLifecycleService.within(tx).deleteAlertsForDeletedResource`), since `alerts.resourceId` has
+no foreign key and a rolled-back delete must keep them. The v1 create also counts the seat limit under
+`organizationsService.within(tx).lockAndCountBillableOrgActors`. These run in `IdentityLifecycle`
+(`ce/services/helpers/identity-lifecycle.ts`); no other Machine Identities code hands its `tx` to another domain.
 
 ### Actors
 
@@ -364,13 +414,17 @@ A domain throws only the kinds in `lib/errors/`, never `BadRequestError` and the
 also run from queues and crons, where a status code means nothing. `toHttpError` (`server/lib/domain-errors.ts`)
 maps them at the HTTP boundary.
 
-| Kind                    | Throw when                                                                                                                                                                                                                                                                                                                                                                                    | HTTP |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- |
-| `RuleViolationError`    | The caller asked for something the rules refuse: bad input, a limit reached, a feature not on the plan                                                                                                                                                                                                                                                                                        | 400  |
-| `EntityNotFoundError`   | The thing doesn't exist, or belongs to another org or project (same answer, so another tenant's ids don't reveal they exist)                                                                                                                                                                                                                                                                  | 404  |
-| `StateConflictError`    | The request is valid, but the current state prevents it: the name is taken, it is in use, or it changed since it was read                                                                                                                                                                                                                                                                     | 409  |
-| `PermissionDeniedError` | The actor may not do this: a refused permission check (`permission.assert`, carrying a `denial` the 403 body and the permission-denied audit log report), a refused privilege change (`permission.assertBounds`, named `PermissionBoundaryError` and answered as that HTTP class), or a refusal with no check behind it (not a member, another org's project), which carries only its message | 403  |
-| `ExternalSystemError`   | Something the domain depends on failed (the License Server, a cloud API); nothing the caller sent is wrong                                                                                                                                                                                                                                                                                    | 500  |
+| Kind                         | Throw when                                                                                                                                                                                                                                                                                                                                                                                    | HTTP |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- |
+| `RuleViolationError`         | The caller asked for something the rules refuse: bad input, a limit reached, a feature not on the plan                                                                                                                                                                                                                                                                                        | 400  |
+| `EntityNotFoundError`        | The thing doesn't exist, or belongs to another org or project (same answer, so another tenant's ids don't reveal they exist)                                                                                                                                                                                                                                                                  | 404  |
+| `StateConflictError`         | The request is valid, but the current state prevents it: the name is taken, it is in use, or it changed since it was read                                                                                                                                                                                                                                                                     | 409  |
+| `PermissionDeniedError`      | The actor may not do this: a refused permission check (`permission.assert`, carrying a `denial` the 403 body and the permission-denied audit log report), a refused privilege change (`permission.assertBounds`, named `PermissionBoundaryError` and answered as that HTTP class), or a refusal with no check behind it (not a member, another org's project), which carries only its message | 403  |
+| `ExternalSystemError`        | Something the domain depends on failed (the License Server, a cloud API); nothing the caller sent is wrong                                                                                                                                                                                                                                                                                    | 500  |
+| `DependencyTimeoutError`     | An `ExternalSystemError` for a dependency that didn't answer in time (a lock wait, a statement or pool timeout); retrying may work                                                                                                                                                                                                                                                            | 504  |
+| `QuotaExceededError`         | A quota counted over a period is used up (a free org's daily invitations); retrying after it resets may work. Answered as `DailyQuotaExceeded` whatever its `name`                                                                                                                                                                                                                            | 429  |
+| `RateLimitedError`           | Too many attempts right now: a lock another attempt holds, a per-window cap; retrying shortly may work. Not a quota counted over a period (that is `QuotaExceededError`). Answered as `RateLimitExceeded` whatever its `name`, and counted as a rate-limit hit                                                                    | 429  |
+| `AuthenticationRefusedError` | The caller's credentials were refused: a missing, expired or revoked token, a locked account, an unknown OAuth client. Not for a known caller who lacks a permission (that is `PermissionDeniedError`)                                                                                                                                                                                        | 401  |
 
 Who throws:
 
@@ -379,6 +433,11 @@ Who throws:
 - A store never throws for a missing row: `find*` returns `null`, and the service turns it into
   `EntityNotFoundError` with the id in the message.
 - A client maps a failed call into an outcome or an `ExternalSystemError`; services never match on status codes.
+- A store that bounds its own wait (`lock_timeout`, `statement_timeout`, the pool's acquire timeout) throws
+  `DependencyTimeoutError` with a message the user can act on.
+- The service that checks a credential (User Accounts' session service and signup codes) throws
+  `AuthenticationRefusedError`. Keep a legacy `name` (`InvalidToken`, `TokenReuse`) where it exists: clients match on
+  it. An error without a `name` reaches the client under the HTTP class's name (`UnauthorizedError`), as before.
 - A permission service throws `PermissionDeniedError`. A refused check goes through `permission.assert(...)`, never
   a hand-built error, so the denial is recorded with its action and subject.
 
@@ -392,9 +451,12 @@ Writing them:
   sends it in the response.
 - `name`: only when clients or logs key on a specific error name (`RefreshPlan`); otherwise the HTTP class's
   name is sent.
-- A new kind needs an arm in `toHttpError` and in `classifyError` (`src/lib/errors/classify.ts`) and a row here.
-- Legacy code catching `instanceof BadRequestError` or `NotFoundError` won't catch these. When a throw moves into a
-  domain, find those catches and switch them to the domain kind.
+- A new kind needs an arm in `toHttpError`, in `legacyClassOf` (`src/lib/errors/index.ts`) and in `classifyError`
+  (`src/lib/errors/classify.ts`), and a row here.
+- Legacy code that catches by an HTTP class (`instanceof BadRequestError`, `NotFoundError`, ...) also catches the
+  domain kind `toHttpError` answers as that class, because those classes match through `legacyClassOf`. So moving a
+  throw into a domain needs no hunt for catches, and `legacyClassOf` must keep agreeing with `toHttpError`
+  (`src/lib/errors/index.test.ts` checks every kind).
 
 ## Dependency direction
 
@@ -421,12 +483,19 @@ in-memory stores and lets EE plug in without `ce/` importing it.
   call `domains.ts` makes after building them (`LicenseModule.register`).
   Foundations are built first, at the top of `createDomains`.
 - A use case no product calls (an admin route, a worker) that needs products goes in a domain built after them rather
-  than through a register call: Project Management (`platform/project-management`) is that layer for projects. No
-  domain imports it, and lint enforces that.
+  than through a register call: Project Management (`platform/project-management`) is that layer for projects, and
+  Org Management (`platform/org-management`) for orgs. No domain imports either, and lint enforces that.
+- User Federation (`platform/user-federation`) and OAuth Server (`platform/oauth-server`) sit above User Accounts the
+  same way, and lint bans importing them from any domain. A domain that needs something from either declares it as a
+  type and takes it through a register call or from `domains.ts`, never an import.
 - `ce/module.ts` and what it imports touch `@app/queue`, `@app/keystore/keystore` and `@app/lib/cron/*` only with
   `import type`; `domains.ts` passes the runtime pieces in. Those three are in an import cycle with
   `@app/lib/crypto` and break any test that loads them first. Take them as `TDomainQueue`, `TDomainCron` and
   `TDomainKeyStore` from `lib/`, never a fresh `Pick<>` of the legacy factory.
+- Mail goes through `TDomainMailer` (`lib/mail/`), with `SmtpTemplates` from the same folder. The SMTP service renders
+  React templates, so a domain never imports `@app/services/smtp/smtp-service` at runtime. Add a template's enum value
+  in `services/smtp/smtp-templates.ts`, which `lib/mail/` re-exports. A mail the caller waits on (a code the user must
+  type next) goes through `sendMailOrThrow`, so a failed send is an `ExternalSystemError` instead of a silent success.
 - No HTTP error classes from `@app/lib/errors` in a domain; see Errors.
 - A domain never takes a legacy service or DAL (`src/services/**`, `src/ee/services/**`), and legacy code never
   feeds one in. If a module needs one, migrate that dependency first. That includes authorization: a module checks permissions through
@@ -469,7 +538,7 @@ sets the pattern from the rules above, and its PR names it here.
 | Stores bundle passed to `TransactionRunner`                                     | `platform/organizations/ce/module.ts`                                                                                                                                                                                                                                  |
 | Entity with one method per change                                               | `platform/events/ce/models/outbox-entry.ts` (`settle`, `expireClaim`)                                                                                                                                                                                                  |
 | In-memory store, contract suite run on both stores                              | `platform/events/ce/testing/` (`InMemoryOutboxEntryStore`, `outbox-entry-store-contract.ts`)                                                                                                                                                                           |
-| Router                                                                          | `platform/billing/ee/router/` (`billing-router.ts`, registered in `server/routes/api-routes.ts`): schemas in the router, services passed in, one service call per route. With audit logs: `platform/organizations/ce/router/` (mounted in `server/routes/v1/index.ts`) |
+| Router                                                                          | `platform/billing/ee/router/` (`billing-router.ts`, registered in `server/routes/api-routes.ts`): schemas in the router, services passed in, one service call per route. With audit logs: `platform/org-management/ce/router/` (mounted in `server/routes/v1/index.ts`) |
 | A service on in-memory stores for tests (`build<Domain>()`), fake for consumers | `platform/events/ce/testing/build-events.ts`, `fake-event-emitter-service.ts`                                                                                                                                                                                          |
 | Workers, crons and a timer in `start()`, with a `stop()`                        | `platform/events/ce/module.ts`                                                                                                                                                                                                                                         |
 | Store query style on Postgres (returns counts, so no row-to-model mapping)      | `platform/organizations/ce/data-access/billable-actor-store.ts`                                                                                                                                                                                                        |

@@ -74,13 +74,14 @@ func TestScimUser_Create(t *testing.T) {
 		require.Equal(t, fixture.MembershipOf(t, elsewhere, p.email).UserID, fixture.MembershipOf(t, s.tn, p.email).UserID)
 	})
 
-	t.Run("should return the same member and add no second membership when the person is provisioned twice", func(t *testing.T) {
+	t.Run("should return the same member, add no second membership and send no second invite when the person is provisioned twice", func(t *testing.T) {
 		t.Parallel()
 
 		// Setup
 		s := setup(t)
 		p := s.person()
 		first := s.provision(t, p)
+		s.tn.Mail(t).Expect(t, p.email, smtp.Subject("Infisical organization invitation"))
 
 		// Action
 		second := s.provision(t, p)
@@ -88,6 +89,30 @@ func TestScimUser_Create(t *testing.T) {
 		// Assert
 		require.Equal(t, first.ID, second.ID)
 		require.Len(t, s.findUsers(t, `userName eq "`+p.userName+`"`), 1)
+		s.tn.Mail(t).ExpectNoEvent[smtp.MessageReceived](t, func(e smtp.MessageReceived) bool { return e.Recipient == p.email })
+	})
+
+	t.Run("should link the existing member and send no invite when the person was already invited to this org", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		s := setup(t)
+		p := s.person()
+		invited, err := s.tn.Admin.API.InviteUsersToOrganizationWithResponse(t.Context(), api.InviteUsersToOrganizationJSONRequestBody{
+			OrganizationId: s.tn.OrgID.String(),
+			InviteeEmails:  []openapi_types.Email{openapi_types.Email(p.email)},
+		})
+		require.NoError(t, err)
+		requireOK(t, reply{invited.StatusCode(), invited.Body}, "inviting the person to this org")
+		s.tn.Mail(t).Expect(t, p.email, smtp.Subject("Infisical organization invitation"))
+		before := fixture.MembershipOf(t, s.tn, p.email)
+
+		// Action
+		user := s.provision(t, p)
+
+		// Assert
+		require.Equal(t, before.ID.String(), user.ID)
+		s.tn.Mail(t).ExpectNoEvent[smtp.MessageReceived](t, func(e smtp.MessageReceived) bool { return e.Recipient == p.email })
 	})
 
 	t.Run("should refuse and add nobody when the email is not on a verified domain of the org", func(t *testing.T) {

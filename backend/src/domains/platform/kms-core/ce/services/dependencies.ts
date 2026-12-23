@@ -56,6 +56,7 @@ export type TKmsKeyStore = {
   // Customer keys of a project (not reserved, with internal material): one page plus the total.
   listProjectKeys(query: TKmsKeyPageQuery, options?: TReadOptions): Promise<{ keys: KmsKey[]; totalCount: number }>;
   countProjectKeysInOrg(orgId: string, projectType: ProjectType, options?: TReadOptions): Promise<number>;
+  countExternalInOrgTree(rootOrgId: string, options?: TReadOptions): Promise<number>;
   insert(key: KmsKey): Promise<void>;
   // Writes kms_keys attributes, internal_kms material and version, and external_kms inputs.
   save(key: KmsKey): Promise<void>;
@@ -121,6 +122,9 @@ export type TProjectKeyStore = {
   save(key: ProjectKey): Promise<void>;
   // Includes projects scheduled for deletion.
   referencesKey(kmsKeyId: string, options?: TReadOptions): Promise<boolean>;
+  // The data key of every project whose key this is, as stored (wrapped by that key). Includes projects scheduled
+  // for deletion. Lets a change to an external key prove it still opens them.
+  findWrappedDataKeys(kmsKeyId: string, options?: TReadOptions): Promise<Buffer[]>;
   findOrgIdIncludingPendingDeletion(projectId: string, options?: TReadOptions): Promise<string | null>;
 };
 
@@ -183,6 +187,8 @@ export type TCreateExternalKmsInput = {
   description?: string;
   // { type, inputs }: validated by the enterprise edition, which knows the providers.
   provider: { type: string; inputs: unknown };
+  // Caller's cap, since KMS Core never talks to License. Throws to refuse the key.
+  countCap?: { rootOrgId: string; assertWithin(used: number): void };
 };
 
 export type TUpdateExternalKmsInput = {

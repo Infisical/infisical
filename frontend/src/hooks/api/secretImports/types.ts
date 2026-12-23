@@ -17,6 +17,10 @@ export type TSecretImport = {
   environment?: string;
   sourceProjectName?: string;
   isAccessRevoked?: boolean;
+  isSourceMissing?: boolean;
+  isReplicationRunning?: boolean;
+  hasNestedImports?: boolean;
+  importedSecretCount?: number;
 };
 
 export type TGetImportedFoldersByEnvDTO = {

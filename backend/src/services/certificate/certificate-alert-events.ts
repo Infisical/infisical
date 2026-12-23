@@ -12,8 +12,14 @@ export enum CertificateApplicationAlertEvent {
   Expiry = "cert-manager.application.certificate.expiry",
   Issuance = "cert-manager.application.certificate.issuance",
   Renewal = "cert-manager.application.certificate.renewal",
-  Revocation = "cert-manager.application.certificate.revocation"
+  Revocation = "cert-manager.application.certificate.revocation",
+  SyncFailed = "cert-manager.application.certificate-sync.failed"
 }
+
+export type TCertificateLifecycleApplicationAlertEvent = Exclude<
+  CertificateApplicationAlertEvent,
+  CertificateApplicationAlertEvent.SyncFailed
+>;
 
 export const CERT_MANAGER_RESOURCE_TYPE = "cert-manager";
 
@@ -32,7 +38,7 @@ export type TCertificateAlertEventInput = {
   projectId: string;
   orgId?: string;
   applicationId?: string | null;
-  eventType: CertificateApplicationAlertEvent;
+  eventType: TCertificateLifecycleApplicationAlertEvent;
 };
 
 type TCertificateAlertEventEmitterDep = {

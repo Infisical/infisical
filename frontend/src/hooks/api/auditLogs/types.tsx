@@ -4,7 +4,7 @@ import { CertificateRevocationSource, CertStatus, CrlReason } from "../certifica
 import { IdentityTrustedIp } from "../identities/types";
 import { PkiItemType } from "../pkiCollections/constants";
 import { WorkflowIntegration } from "../workflowIntegrations/types";
-import { ActorType, EventType, UserAgentType } from "./enums";
+import { ActorType, AuditLogExportFormat, EventType, UserAgentType } from "./enums";
 
 export type AuditLogPostgresStorageStatus = {
   clickHouseConfigured: boolean;
@@ -24,9 +24,24 @@ export type TGetAuditLogsFilter = {
   actor?: string; // user ID format
   secretPath?: string;
   secretKey?: string;
+  certificate?: string;
   startDate: Date;
   endDate: Date;
   limit: number;
+};
+
+export type TExportAuditLogsFilter = Omit<TGetAuditLogsFilter, "limit">;
+
+export type TExportAuditLogsDTO = {
+  filters: TExportAuditLogsFilter;
+  format: AuditLogExportFormat;
+};
+
+export type TExportAuditLogsResult = {
+  blob: Blob;
+  filename: string;
+  exportedCount: number;
+  truncated: boolean;
 };
 
 interface UserActorMetadata {
@@ -1272,4 +1287,29 @@ export type AuditLog = {
   updatedAt: string;
   projectName?: string;
   projectId?: string;
+};
+
+export type TGenerateAuditLogFilterDTO = {
+  prompt: string;
+  projectId?: string;
+  timezone: string;
+  currentFilters: { property: string; value: string }[];
+};
+
+export type TGeneratedAuditLogFilter = {
+  filter: {
+    eventType: EventType[];
+    actorType: ActorType | null;
+    actor: string | null;
+    userAgentType: UserAgentType | null;
+    environment: string | null;
+    secretPath: string | null;
+    secretKey: string | null;
+    certificate: string | null;
+    startDate: string | null;
+    endDate: string | null;
+  };
+  actorName: string | null;
+  relativeTimeRange: string | null;
+  refinesCurrentSearch: boolean;
 };

@@ -570,6 +570,7 @@ export interface CreateCertificatePolicy {
         certificatePolicyId: string;
         name: string;
         projectId: string;
+        allowWildcardCertificates?: boolean;
         customExtensionOids?: string[];
       }
     | {
@@ -590,6 +591,7 @@ export interface UpdateCertificatePolicy {
     | {
         certificatePolicyId: string;
         name: string;
+        allowWildcardCertificates?: boolean;
         customExtensionOids?: string[];
       }
     | {
@@ -1116,6 +1118,7 @@ export interface TriggerCertificateRequestValidationEvent {
   type: EventType.TRIGGER_CERTIFICATE_REQUEST_VALIDATION;
   metadata: {
     certificateRequestId: string;
+    commonName?: string;
     applicationId?: string | null;
     applicationName?: string | null;
     status: string;
@@ -1167,6 +1170,56 @@ export type TAuditLogRenewalChange = {
     | "customExtensions";
   from: string;
   to: string;
+};
+
+type ListPkiResourceAccessEvent = {
+  type: EventType.LIST_PKI_RESOURCE_ACCESS;
+  metadata: {
+    resourceType: string;
+    resourceId: string;
+    resourceName: string;
+  };
+};
+
+type GrantPkiResourceAccessEvent = {
+  type: EventType.GRANT_PKI_RESOURCE_ACCESS;
+  metadata: {
+    resourceType: string;
+    resourceId: string;
+    resourceName: string;
+    membershipId: string;
+    targetType: string;
+    targetId: string;
+    targetLabel: string;
+    role: string;
+  };
+};
+
+type UpdatePkiResourceAccessEvent = {
+  type: EventType.UPDATE_PKI_RESOURCE_ACCESS;
+  metadata: {
+    resourceType: string;
+    resourceId: string;
+    resourceName: string;
+    membershipId: string;
+    targetType: string;
+    targetId: string;
+    targetLabel: string;
+    role: string;
+  };
+};
+
+type RevokePkiResourceAccessEvent = {
+  type: EventType.REVOKE_PKI_RESOURCE_ACCESS;
+  metadata: {
+    resourceType: string;
+    resourceId: string;
+    resourceName: string;
+    membershipId: string;
+    targetType: string;
+    targetId: string;
+    targetLabel: string;
+  };
 };
 
 export type TPkiAuditLogEvent =
@@ -1272,4 +1325,8 @@ export type TPkiAuditLogEvent =
   | GetCertificateFromRequestEvent
   | TriggerCertificateRequestValidationEvent
   | CancelCertificateRequestEvent
-  | ListCertificateRequestsEvent;
+  | ListCertificateRequestsEvent
+  | ListPkiResourceAccessEvent
+  | GrantPkiResourceAccessEvent
+  | UpdatePkiResourceAccessEvent
+  | RevokePkiResourceAccessEvent;

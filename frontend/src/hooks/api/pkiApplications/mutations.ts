@@ -7,6 +7,7 @@ import { approvalGrantQuery } from "../approvalGrants/queries";
 import { approvalPolicyQuery } from "../approvalPolicies/queries";
 import { approvalRequestQuery } from "../approvalRequests/queries";
 import { certificateProfileKeys } from "../certificateProfiles/queries";
+import { pkiSyncKeys } from "../pkiSyncs/queries";
 import { pkiApplicationKeys } from "./queries";
 import {
   TAddPkiApplicationMemberDTO,
@@ -37,6 +38,15 @@ const invalidateAll = (qc: ReturnType<typeof useQueryClient>) => {
   qc.invalidateQueries({ queryKey: certificateProfileKeys.lists() });
 };
 
+const refreshApplicationPermissions = (
+  qc: ReturnType<typeof useQueryClient>,
+  applicationId: string
+) => {
+  const queryKey = pkiApplicationKeys.getUserApplicationPermissions(applicationId);
+  qc.removeQueries({ queryKey, type: "inactive" });
+  qc.invalidateQueries({ queryKey });
+};
+
 export const useCreatePkiApplication = () => {
   const qc = useQueryClient();
   return useMutation({
@@ -58,7 +68,10 @@ export const useUpdatePkiApplication = () => {
       );
       return data.application;
     },
-    onSuccess: () => invalidateAll(qc)
+    onSuccess: (application) => {
+      qc.setQueryData(pkiApplicationKeys.byName(application.name), { application });
+      invalidateAll(qc);
+    }
   });
 };
 
@@ -75,6 +88,7 @@ export const useDeletePkiApplication = () => {
       invalidateAll(qc);
       // Deleting an application can delete Certificate Manager alerts, so the alert list may be stale.
       qc.invalidateQueries({ queryKey: alertKeys.all });
+      qc.invalidateQueries({ queryKey: pkiSyncKeys.all });
     }
   });
 };
@@ -122,7 +136,10 @@ export const useAddPkiApplicationMember = () => {
       );
       return data.membership;
     },
-    onSuccess: () => invalidateAll(qc)
+    onSuccess: (_, { applicationId }) => {
+      invalidateAll(qc);
+      refreshApplicationPermissions(qc, applicationId);
+    }
   });
 };
 
@@ -151,7 +168,10 @@ export const useAddPkiApplicationUserMembers = () => {
       });
       return data;
     },
-    onSuccess: () => invalidateAll(qc)
+    onSuccess: (_, { applicationId }) => {
+      invalidateAll(qc);
+      refreshApplicationPermissions(qc, applicationId);
+    }
   });
 };
 
@@ -170,7 +190,10 @@ export const useUpdatePkiApplicationMemberRole = () => {
       );
       return data.membership;
     },
-    onSuccess: () => invalidateAll(qc)
+    onSuccess: (_, { applicationId }) => {
+      invalidateAll(qc);
+      refreshApplicationPermissions(qc, applicationId);
+    }
   });
 };
 
@@ -184,8 +207,9 @@ export const useRemovePkiApplicationMember = () => {
       }>(`${BASE_URL}/${applicationId}/${memberPathSegment(kind)}/${memberId}`);
       return data;
     },
-    onSuccess: () => {
+    onSuccess: (_, { applicationId }) => {
       invalidateAll(qc);
+      refreshApplicationPermissions(qc, applicationId);
       qc.invalidateQueries({ queryKey: approvalPolicyQuery.allKey() });
       qc.invalidateQueries({ queryKey: approvalRequestQuery.allKey() });
       qc.invalidateQueries({ queryKey: approvalGrantQuery.allKey() });

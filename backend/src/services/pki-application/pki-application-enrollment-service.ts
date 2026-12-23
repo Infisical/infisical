@@ -7,10 +7,11 @@ import {
   TApplicationPermissionService
 } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
+import { TConnectionAccessService, AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { readChannelBindingStatus } from "@app/ee/services/microsoft-autoenrollment/microsoft-autoenrollment-channel-binding-fns";
 import {
   buildMicrosoftAutoenrollmentState,
@@ -33,8 +34,10 @@ import {
 } from "@app/ee/services/microsoft-autoenrollment/microsoft-autoenrollment-types";
 import { ScepChallengeType } from "@app/ee/services/pki-scep/challenge";
 import {
+  assertCaSupportsScep,
+  findCaWithType,
+  getScepUnsupportedReason,
   generateAndEncryptScepRaCertificate,
-  resolveCaType,
   resolveScepRaSigning
 } from "@app/ee/services/pki-scep/pki-scep-fns";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
@@ -42,11 +45,9 @@ import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, ConflictError, NotFoundError } from "@app/lib/errors";
+import { isBadRequestError } from "@app/lib/errors/guards";
 import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
 import { TActorInput } from "@app/lib/types";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
 import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 import { TApprovalPolicyServiceFactory } from "@app/services/approval-policy/approval-policy-service";
 import { TCertRequestPolicy } from "@app/services/approval-policy/cert-request/cert-request-policy-types";
@@ -54,7 +55,10 @@ import type { TCaKeySourceServiceFactory } from "@app/services/certificate-autho
 import { TCertificateAuthorityCertDALFactory } from "@app/services/certificate-authority/certificate-authority-cert-dal";
 import { TCertificateAuthorityDALFactory } from "@app/services/certificate-authority/certificate-authority-dal";
 import { CaStatus, CaType } from "@app/services/certificate-authority/certificate-authority-enums";
-import { CERTIFICATE_AUTHORITIES_TYPE_MAP } from "@app/services/certificate-authority/certificate-authority-maps";
+import {
+  CERTIFICATE_AUTHORITIES_TYPE_MAP,
+  caRequiresApiEnrollment
+} from "@app/services/certificate-authority/certificate-authority-maps";
 import { TCertificateAuthoritySecretDALFactory } from "@app/services/certificate-authority/certificate-authority-secret-dal";
 import { MICROSOFT_AUTOENROLLMENT_EXTENSION_OIDS } from "@app/services/certificate-common/certificate-constants";
 import { findMicrosoftAutoenrollmentRuleProblems } from "@app/services/certificate-common/certificate-extension-fns";
@@ -172,10 +176,12 @@ type TPkiApplicationEnrollmentServiceFactoryDep = {
     | "findKeytabByApplicationAndProfile"
     | "primaryNode"
   >;
-  appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  connectionAccessService: Pick<
+    TConnectionAccessService,
+    "connectForProject" | "findById" | "reveal" | "saveRefreshedCredentials"
+  >;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
   licenseService: TLicenseService;
   approvalPolicyService: Pick<TApprovalPolicyServiceFactory, "matchPolicy">;
   certificateProfileDAL: Pick<TCertificateProfileDALFactory, "findById">;
@@ -183,7 +189,7 @@ type TPkiApplicationEnrollmentServiceFactoryDep = {
   certificatePolicyService: Pick<TCertificatePolicyServiceFactory, "validateRequestAgainstPolicy">;
   certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findById" | "findByIdWithAssociatedCa">;
   certificateAuthoritySecretDAL: Pick<TCertificateAuthoritySecretDALFactory, "findOne">;
-  certificateAuthorityCertDAL: Pick<TCertificateAuthorityCertDALFactory, "find">;
+  certificateAuthorityCertDAL: Pick<TCertificateAuthorityCertDALFactory, "find" | "findById">;
   caKeySourceService: Pick<TCaKeySourceServiceFactory, "buildSigner">;
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
@@ -204,10 +210,9 @@ export const pkiApplicationEnrollmentServiceFactory = ({
   acmeEnrollmentConfigDAL,
   scepEnrollmentConfigDAL,
   microsoftAutoenrollmentEnrollmentConfigDAL,
-  appConnectionService,
-  appConnectionDAL,
-  gatewayV2Service,
-  gatewayPoolService,
+  connectionAccessService,
+  gatewayConnectionService,
+  gatewayRoutingService,
   licenseService,
   approvalPolicyService,
   certificateProfileDAL,
@@ -223,7 +228,7 @@ export const pkiApplicationEnrollmentServiceFactory = ({
   keyStore
 }: TPkiApplicationEnrollmentServiceFactoryDep) => {
   const $loadJunction = async (applicationId: string, profileId: string, projectId: string, junctionDb?: Knex) => {
-    const application = await pkiApplicationDAL.findById(applicationId);
+    const application = await pkiApplicationDAL.findById(applicationId, junctionDb);
     if (!application || application.projectId !== projectId) {
       throw new NotFoundError({ message: `Application with id '${applicationId}' not found.` });
     }
@@ -250,7 +255,10 @@ export const pkiApplicationEnrollmentServiceFactory = ({
     junctionDb?: Knex
   ) => {
     const { junction, application } = await $loadJunction(applicationId, profileId, projectId, junctionDb);
-    const permission = await applicationPermissionService.getApplicationPermission({ actor, projectId, applicationId });
+    const permission = await applicationPermissionService.getApplicationPermission(
+      { actor, projectId, applicationId },
+      junctionDb ? { readFrom: ReadFrom.Primary } : undefined
+    );
     permission.assert({
       action: ApplicationPermissionActions.Edit,
       subject: ApplicationPermissionSub.Application
@@ -320,6 +328,15 @@ export const pkiApplicationEnrollmentServiceFactory = ({
     if (blocker) throw new BadRequestError({ message: blocker });
   };
 
+  const $assertCaAllowsEnrollment = async (profileId: string, enrollmentName: string) => {
+    const profile = await certificateProfileDAL.findById(profileId);
+    const { caType } = await findCaWithType(profile?.caId, certificateAuthorityDAL);
+    if (!caRequiresApiEnrollment(caType)) return;
+    throw new BadRequestError({
+      message: `${CERTIFICATE_AUTHORITIES_TYPE_MAP[caType]} certificate authorities only support API enrollment, so ${enrollmentName} can't be enabled for this profile. Use API enrollment instead.`
+    });
+  };
+
   const getEnrollment = async ({ applicationId, profileId, projectId, actor }: TGetEnrollmentDTO) => {
     const { junction, application } = await $assertReadEnrollment(applicationId, profileId, projectId, actor);
 
@@ -329,7 +346,15 @@ export const pkiApplicationEnrollmentServiceFactory = ({
     const scepConfig = junction.scepConfigId ? await scepEnrollmentConfigDAL.findById(junction.scepConfigId) : null;
 
     const profile = await certificateProfileDAL.findById(profileId);
-    const caType = await resolveCaType(profile?.caId, certificateAuthorityDAL);
+    const { ca: profileCa, caType } = await findCaWithType(profile?.caId, certificateAuthorityDAL);
+    const scepUnsupportedReason = profileCa
+      ? await getScepUnsupportedReason(profileCa, {
+          certificateAuthorityDAL,
+          certificateAuthorityCertDAL,
+          kmsDataKeyService,
+          kmsKeyService
+        })
+      : null;
     const microsoftAutoenrollmentUnsupportedReason = profile
       ? ((await getMicrosoftAutoenrollmentUnsupportedReason(
           {
@@ -413,7 +438,7 @@ export const pkiApplicationEnrollmentServiceFactory = ({
                 },
                 certificatePolicyDAL
               ).catch((error: unknown) => {
-                if (error instanceof BadRequestError) return null;
+                if (isBadRequestError(error)) return null;
                 throw error;
               }),
               channelBinding: await readChannelBindingStatus(keyStore)
@@ -430,6 +455,7 @@ export const pkiApplicationEnrollmentServiceFactory = ({
         })),
       caType,
       microsoftAutoenrollmentUnsupportedReason,
+      scepUnsupportedReason,
       estConfigured: Boolean(junction.estConfigId),
       acmeConfigured: Boolean(junction.acmeConfigId),
       scepConfigured: Boolean(junction.scepConfigId),
@@ -438,7 +464,13 @@ export const pkiApplicationEnrollmentServiceFactory = ({
   };
 
   const setApiEnrollment = async ({ applicationId, profileId, config, projectId, actor }: TSetApiEnrollmentDTO) => {
-    const { junction, application } = await $assertEditEnrollment(applicationId, profileId, projectId, actor);
+    const { junction, application } = await $assertEditEnrollment(
+      applicationId,
+      profileId,
+      projectId,
+      actor,
+      pkiApplicationProfileDAL.primaryNode()
+    );
 
     if (config.autoRenew && (config.renewBeforeDays === undefined || config.renewBeforeDays === null)) {
       throw new BadRequestError({ message: "renewBeforeDays is required when autoRenew is true." });
@@ -503,6 +535,7 @@ export const pkiApplicationEnrollmentServiceFactory = ({
 
   const setEstEnrollment = async ({ applicationId, profileId, config, projectId, actor }: TSetEstEnrollmentDTO) => {
     const { junction, application } = await $assertEditEnrollment(applicationId, profileId, projectId, actor);
+    await $assertCaAllowsEnrollment(profileId, "EST");
 
     // Runtime enrollment is already gated in the EST service, so this only moves the refusal to where
     // an admin can act on it instead of surfacing as a device that silently fails to enroll.
@@ -578,6 +611,7 @@ export const pkiApplicationEnrollmentServiceFactory = ({
 
   const setAcmeEnrollment = async ({ applicationId, profileId, config, projectId, actor }: TSetAcmeEnrollmentDTO) => {
     const { junction, application } = await $assertEditEnrollment(applicationId, profileId, projectId, actor);
+    await $assertCaAllowsEnrollment(profileId, "ACME");
 
     if (config.skipDnsOwnershipVerification && config.skipEabBinding) {
       throw new BadRequestError({
@@ -691,6 +725,7 @@ export const pkiApplicationEnrollmentServiceFactory = ({
 
   const setScepEnrollment = async ({ applicationId, profileId, config, projectId, actor }: TSetScepEnrollmentDTO) => {
     const { junction, application } = await $assertEditEnrollment(applicationId, profileId, projectId, actor);
+    await $assertCaAllowsEnrollment(profileId, "SCEP");
 
     const scepPlan = await licenseService.getPlan(actor.org.id);
     if (!scepPlan.has(PlanFeature.PkiScep)) {
@@ -720,8 +755,8 @@ export const pkiApplicationEnrollmentServiceFactory = ({
           message: "A Microsoft Intune connection is required for Microsoft Intune SCEP validation."
         });
       }
-      const connection = await appConnectionService.validateAppConnectionUsageById(
-        AppConnection.MicrosoftIntune,
+      const connection = await connectionAccessService.connectForProject(
+        AppConnectionProvider.MicrosoftIntune,
         { connectionId: config.validationConnectionId, projectId },
         actor
       );
@@ -741,7 +776,15 @@ export const pkiApplicationEnrollmentServiceFactory = ({
     const raSlug = `app-${applicationId}-${profileId}`;
 
     const profile = await certificateProfileDAL.findById(profileId);
-    const caType = await resolveCaType(profile?.caId, certificateAuthorityDAL);
+    const { ca: profileCa, caType } = await findCaWithType(profile?.caId, certificateAuthorityDAL);
+    if (profileCa) {
+      await assertCaSupportsScep(profileCa, {
+        certificateAuthorityDAL,
+        certificateAuthorityCertDAL,
+        kmsDataKeyService,
+        kmsKeyService
+      });
+    }
 
     // External CAs always issue asynchronously and Intune has no pending state, so every enrollment
     // would be reported to Intune as a failure.
@@ -968,10 +1011,10 @@ export const pkiApplicationEnrollmentServiceFactory = ({
               projectId,
               actor
             },
-            { appConnectionService }
+            { connectionAccessService }
           )
         : null;
-    const connection = ldapConnection ?? (await appConnectionDAL.findById(connectionId));
+    const connection = ldapConnection ?? (await connectionAccessService.findById(connectionId));
     if (!connection) {
       throw new NotFoundError({ message: `LDAP connection with ID '${connectionId}' not found.` });
     }
@@ -980,7 +1023,7 @@ export const pkiApplicationEnrollmentServiceFactory = ({
     if (isAllowedGroupsChanged && ldapConnection) {
       allowedGroups = await resolveMicrosoftAutoenrollmentAllowedGroups(
         { connection: ldapConnection, isConnectionChanged, allowedGroupSids, storedGroups },
-        { gatewayV2Service, gatewayPoolService }
+        { gatewayConnectionService, gatewayRoutingService }
       );
     }
 

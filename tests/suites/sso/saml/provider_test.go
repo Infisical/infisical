@@ -14,7 +14,7 @@ import (
 
 func TestSAMLProvider_Signing(t *testing.T) {
 	t.Parallel()
-	spec.Why(t, "Each provider relaxes one signature (saml-router.ts provider switch). The accepted "+
+	spec.Why(t, "Each provider relaxes one signature (saml-sign-in-router.ts provider switch). The accepted "+
 		"cases keep that IdP's default signing working; the rejected cases prove a relaxation never "+
 		"loosens the other side, and that an unsigned response is refused even on the most relaxed provider.")
 

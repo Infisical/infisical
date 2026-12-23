@@ -266,6 +266,8 @@ const buildAdminPermissionRules = () => {
       ProjectPermissionCmekActions.Verify,
       ProjectPermissionCmekActions.GenerateMac,
       ProjectPermissionCmekActions.VerifyMac,
+      ProjectPermissionCmekActions.Encapsulate,
+      ProjectPermissionCmekActions.Decapsulate,
       ProjectPermissionCmekActions.Rotate,
       ProjectPermissionCmekActions.ExportPrivateKey,
       ProjectPermissionCmekActions.PublishPublicKey
@@ -628,6 +630,8 @@ const buildMemberPermissionRules = () => {
       ProjectPermissionCmekActions.Verify,
       ProjectPermissionCmekActions.GenerateMac,
       ProjectPermissionCmekActions.VerifyMac,
+      ProjectPermissionCmekActions.Encapsulate,
+      ProjectPermissionCmekActions.Decapsulate,
       ProjectPermissionCmekActions.Rotate
     ],
     ProjectPermissionSub.Cmek
@@ -776,7 +780,9 @@ const buildCryptographicOperatorPermissionRules = () => {
       ProjectPermissionCmekActions.Sign,
       ProjectPermissionCmekActions.Verify,
       ProjectPermissionCmekActions.GenerateMac,
-      ProjectPermissionCmekActions.VerifyMac
+      ProjectPermissionCmekActions.VerifyMac,
+      ProjectPermissionCmekActions.Encapsulate,
+      ProjectPermissionCmekActions.Decapsulate
     ],
     ProjectPermissionSub.Cmek
   );

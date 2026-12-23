@@ -3,8 +3,12 @@ import isEqual from "lodash.isequal";
 
 import { SecretType, TableName } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
-import { RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
+import { StateConflictError } from "@app/domains/lib/errors";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
+import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import { EventModificationType } from "@app/domains/platform/events/ce/module";
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -77,17 +81,15 @@ import { KeyStorePrefixes, PgSqlLock, TKeyStoreFactory } from "@app/keystore/key
 import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, DatabaseError, InternalServerError, NotFoundError } from "@app/lib/errors";
+import { isBadRequestError } from "@app/lib/errors/guards";
 import { takeRowScanWindow } from "@app/lib/fn";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
 import { countOnPrimary, getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
 import { recordSecretRotationOutcomeMetric, recordSecretRotationStatusChangeMetric } from "@app/lib/telemetry/metrics";
 import { OrderByDirection } from "@app/lib/types";
+import { isUuidV4 } from "@app/lib/validator";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
-import { TAlertServiceFactory } from "@app/services/alert/alert-service";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { decryptAppConnection } from "@app/services/app-connection/app-connection-fns";
-import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
 import { TFolderCommitServiceFactory } from "@app/services/folder-commit/folder-commit-service";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 import { TProjectBotServiceFactory } from "@app/services/project-bot/project-bot-service";
@@ -96,12 +98,20 @@ import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-fold
 import { previousSecretLocation } from "@app/services/secret-folder/secret-folder-events";
 import { TSecretTagDALFactory } from "@app/services/secret-tag/secret-tag-dal";
 import { emitSecretsModified } from "@app/services/secret-v2-bridge/secret-events";
+import {
+  assertFolderSizeWithinLimit,
+  assertRewrittenSecretsWithinSizeLimits,
+  isSecretSizeLimitActive,
+  startDeferredFolderSizeCheck,
+  TRewrittenSecret
+} from "@app/services/secret-v2-bridge/secret-size-limit-fns";
 import { TSecretV2BridgeDALFactory } from "@app/services/secret-v2-bridge/secret-v2-bridge-dal";
 import {
   fnSecretBulkDelete,
   fnSecretBulkInsert,
   fnSecretBulkUpdate,
   fnUpdateMovedSecretReferences,
+  queueDeferredReferenceSyncs,
   reshapeBridgeSecret
 } from "@app/services/secret-v2-bridge/secret-v2-bridge-fns";
 import { TSecretVersionV2DALFactory } from "@app/services/secret-v2-bridge/secret-version-dal";
@@ -116,8 +126,6 @@ import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-serv
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 import { WebhookEvents } from "@app/services/webhook/webhook-types";
 
-import { TGatewayPoolServiceFactory } from "../gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "../gateway-v2/gateway-v2-service";
 import { awsIamUserSecretRotationFactory } from "./aws-iam-user-secret/aws-iam-user-secret-rotation-fns";
 import { dbtServiceTokenRotationFactory } from "./dbt-service-token/dbt-service-token-rotation-fns";
 import { hpIloRotationFactory } from "./hp-ilo-rotation/hp-ilo-rotation-fns";
@@ -154,7 +162,10 @@ type TLocalAccountRotationGeneratedCredentials =
 
 export type TSecretRotationV2ServiceFactoryDep = {
   secretRotationV2DAL: TSecretRotationV2DALFactory;
-  appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
+  connectionAccessService: Pick<
+    TConnectionAccessService,
+    "connectForProject" | "findById" | "reveal" | "saveRefreshedCredentials" | "revealStored"
+  >;
   secretsPermissionService: TSecretsPermissionService;
   projectBotService: Pick<TProjectBotServiceFactory, "getBotKey">;
   kmsDataKeyService: TKmsDataKeyService;
@@ -172,6 +183,7 @@ export type TSecretRotationV2ServiceFactoryDep = {
     | "insertMany"
     | "deleteMany"
     | "upsertSecretReferences"
+    | "sumSecretBytesInFolder"
     | "find"
     | "findOne"
     | "updateById"
@@ -185,12 +197,11 @@ export type TSecretRotationV2ServiceFactoryDep = {
   secretTagDAL: Pick<TSecretTagDALFactory, "saveTagsToSecretV2" | "deleteTagsToSecretV2" | "find">;
   secretQueueService: Pick<TSecretQueueFactory, "syncSecrets" | "removeSecretReminder">;
   queueService: Pick<TQueueServiceFactory, "queue">;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "update" | "updateById" | "transaction">;
   folderCommitService: Pick<TFolderCommitServiceFactory, "createCommit">;
   eventEmitter: TEventEmitter;
-  alertService: Pick<TAlertServiceFactory, "deleteAlertsForDeletedResources" | "findOrphanedResourceIds">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  alertLifecycleService: Pick<TAlertLifecycleService, "within" | "listResourceIds" | "deleteAlertsForDeletedResources">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
   secretValidationRuleService: Pick<TSecretValidationRuleServiceFactory, "findConstraintsForGeneratedSecret">;
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
@@ -263,7 +274,7 @@ export const secretRotationV2ServiceFactory = ({
   secretTagDAL,
   resourceMetadataDAL,
   secretsPermissionService,
-  appConnectionService,
+  connectionAccessService,
   projectBotService,
   licenseService,
   kmsDataKeyService,
@@ -274,10 +285,9 @@ export const secretRotationV2ServiceFactory = ({
   queueService,
   folderCommitService,
   eventEmitter,
-  alertService,
-  appConnectionDAL,
-  gatewayV2Service,
-  gatewayPoolService,
+  alertLifecycleService,
+  gatewayConnectionService,
+  gatewayRoutingService,
   telemetryService,
   secretValidationRuleService,
   oidcIssuerService
@@ -616,7 +626,7 @@ export const secretRotationV2ServiceFactory = ({
       });
 
     // validates permission to connect and app is valid for rotation type
-    const connection = await appConnectionService.validateAppConnectionUsageById(
+    const connection = await connectionAccessService.connectForProject(
       getSecretRotationConnectionApps(payload.type),
       { connectionId: payload.connectionId, projectId },
       actor
@@ -636,10 +646,9 @@ export const secretRotationV2ServiceFactory = ({
         connection,
         rotationInterval: payload.rotationInterval
       } as TSecretRotationV2WithConnection,
-      appConnectionDAL,
-      kmsDataKeyService,
-      gatewayV2Service,
-      gatewayPoolService,
+      connectionAccessService,
+      gatewayConnectionService,
+      gatewayRoutingService,
       keyStore,
       instanceConfigService,
       passwordValidationContext,
@@ -665,6 +674,16 @@ export const secretRotationV2ServiceFactory = ({
       secretKeys: Object.values(secretsMapping),
       folderId: folder.id
     });
+
+    // The provider generates the values only once it has issued the credentials, and a refusal after that would
+    // orphan them, so only the names are held to the folder size limit here and the insert below skips it.
+    if (isSecretSizeLimitActive()) {
+      assertFolderSizeWithinLimit({
+        used: (await secretV2BridgeDAL.sumSecretBytesInFolder(folder.id)).shared,
+        adding: Object.values(secretsMapping).reduce((total, key) => total + Buffer.byteLength(key, "utf8"), 0),
+        scope: { projectId, environment, secretPath }
+      });
+    }
 
     try {
       const currentTime = new Date();
@@ -748,7 +767,8 @@ export const secretRotationV2ServiceFactory = ({
             actor: {
               type: actor.principal.type,
               actorId: actor.principal.id
-            }
+            },
+            providerGeneratedValues: true
           });
 
           await secretRotationV2DAL.insertSecretMappings(
@@ -792,8 +812,7 @@ export const secretRotationV2ServiceFactory = ({
         throw err;
       }
 
-      if (err instanceof BadRequestError || err instanceof RuleViolationError || err instanceof StateConflictError)
-        throw err;
+      if (isBadRequestError(err) || err instanceof StateConflictError) throw err;
 
       throw new BadRequestError({
         message: parseRotationErrorMessage(err)
@@ -999,8 +1018,6 @@ export const secretRotationV2ServiceFactory = ({
         }
       }
 
-      if (err instanceof BadRequestError) throw err;
-
       throw err;
     }
   };
@@ -1053,15 +1070,15 @@ export const secretRotationV2ServiceFactory = ({
           });
         }
 
-        await alertService.deleteAlertsForDeletedResources(
-          { resourceType: SECRET_ROTATION_RESOURCE_TYPE, resourceIds: [rotationId] },
-          tx
-        );
+        await alertLifecycleService.within(sealKnexTransaction(tx)).deleteAlertsForDeletedResources({
+          resourceType: SECRET_ROTATION_RESOURCE_TYPE,
+          resourceIds: [rotationId]
+        });
         return secretRotationV2DAL.deleteById(rotationId, tx);
       });
 
     if (revokeGeneratedCredentials) {
-      const appConnection = await decryptAppConnection(connection, kmsDataKeyService);
+      const appConnection = await connectionAccessService.revealStored(connection);
 
       const passwordValidationContext = await $resolvePasswordValidationContext({
         projectId,
@@ -1075,10 +1092,9 @@ export const secretRotationV2ServiceFactory = ({
           ...secretRotation,
           connection: appConnection
         } as TSecretRotationV2WithConnection,
-        appConnectionDAL,
-        kmsDataKeyService,
-        gatewayV2Service,
-        gatewayPoolService,
+        connectionAccessService,
+        gatewayConnectionService,
+        gatewayRoutingService,
         keyStore,
         instanceConfigService,
         passwordValidationContext,
@@ -1184,6 +1200,8 @@ export const secretRotationV2ServiceFactory = ({
 
     const { encryptor: secretManagerEncryptor, decryptor: secretManagerDecryptor } = projectCipher;
 
+    const referenceSyncs: Parameters<TSecretQueueFactory["syncSecrets"]>[0][] = [];
+
     const updatedRotation = await secretRotationV2DAL.transaction(async (tx) => {
       const conflictingRotation = await secretRotationV2DAL.findOne({
         name: secretRotation.name,
@@ -1207,6 +1225,14 @@ export const secretRotationV2ServiceFactory = ({
             .join(", ")}. Set "overwriteDestination" to true to replace them.`
         });
       }
+
+      // Unlike issuing credentials, a move changes nothing at the provider, so it is held to the destination's size cap.
+      // Measured across the whole move, so an overwrite that leaves the folder smaller is not refused halfway.
+      const finishDestinationSizeCheck = await startDeferredFolderSizeCheck(
+        () => secretV2BridgeDAL.sumSecretBytesInFolder(destinationFolder.id, tx),
+        { environment: destinationEnvironment, secretPath: destinationSecretPath }
+      );
+      const referenceRewrites = new Map<string, TRewrittenSecret>();
 
       if (conflictingDestinationSecrets.length && overwriteDestination) {
         // Require secret-level delete permission.
@@ -1308,15 +1334,26 @@ export const secretRotationV2ServiceFactory = ({
             encryptor: ({ plainText }) => secretManagerEncryptor({ plainText }),
             decryptor: ({ cipherTextBlob }) => secretManagerDecryptor({ cipherTextBlob }),
             blindIndexer,
-            tx
+            tx,
+            collectRewrites: referenceRewrites,
+            deferredSyncs: referenceSyncs
           });
         }
       }
+
+      await assertRewrittenSecretsWithinSizeLimits({
+        rewrites: referenceRewrites.values(),
+        deferredFolderIds: [destinationFolder.id],
+        sumSecretBytesInFolder: (rewrittenFolderId) => secretV2BridgeDAL.sumSecretBytesInFolder(rewrittenFolderId, tx)
+      });
+      await finishDestinationSizeCheck();
 
       return secretRotationV2DAL.updateById(rotationId, { folderId: destinationFolder.id }, tx);
     });
 
     await secretV2BridgeDAL.invalidateSecretCacheByProjectId(projectId);
+
+    await queueDeferredReferenceSyncs(secretQueueService, referenceSyncs);
 
     await secretQueueService.syncSecrets({
       orgId: connection.orgId,
@@ -1414,7 +1451,7 @@ export const secretRotationV2ServiceFactory = ({
     }
 
     try {
-      const appConnection = await decryptAppConnection(connection, kmsDataKeyService);
+      const appConnection = await connectionAccessService.revealStored(connection);
 
       const generatedCredentials = await decryptSecretRotationCredentials({
         projectId,
@@ -1439,10 +1476,9 @@ export const secretRotationV2ServiceFactory = ({
           ...secretRotation,
           connection: appConnection
         } as TSecretRotationV2WithConnection,
-        appConnectionDAL,
-        kmsDataKeyService,
-        gatewayV2Service,
-        gatewayPoolService,
+        connectionAccessService,
+        gatewayConnectionService,
+        gatewayRoutingService,
         keyStore,
         instanceConfigService,
         passwordValidationContext,
@@ -1507,7 +1543,8 @@ export const secretRotationV2ServiceFactory = ({
                 type: ActorType.PLATFORM
               },
               secretTagDAL,
-              resourceMetadataDAL
+              resourceMetadataDAL,
+              providerGeneratedValues: true
             });
 
             const currentTime = new Date();
@@ -1776,7 +1813,7 @@ export const secretRotationV2ServiceFactory = ({
     if (isRotationOccurring)
       throw new BadRequestError({ message: `A rotation is in progress. Please try again shortly.` });
 
-    const appConnection = await decryptAppConnection(connection, kmsDataKeyService);
+    const appConnection = await connectionAccessService.revealStored(connection);
 
     const generatedCredentials = await decryptSecretRotationCredentials({
       projectId,
@@ -1794,10 +1831,9 @@ export const secretRotationV2ServiceFactory = ({
         ...secretRotation,
         connection: appConnection
       } as TSecretRotationV2WithConnection,
-      appConnectionDAL,
-      kmsDataKeyService,
-      gatewayV2Service,
-      gatewayPoolService,
+      connectionAccessService,
+      gatewayConnectionService,
+      gatewayRoutingService,
       keyStore,
       instanceConfigService,
       undefined,
@@ -2144,7 +2180,7 @@ export const secretRotationV2ServiceFactory = ({
     const activeCredentials = generatedCredentials[
       secretRotation.activeIndex
     ] as TLocalAccountRotationGeneratedCredentials[number];
-    const appConnection = await decryptAppConnection(connection, kmsDataKeyService);
+    const appConnection = await connectionAccessService.revealStored(connection);
 
     const passwordValidationContext = await $resolvePasswordValidationContext({
       projectId,
@@ -2164,10 +2200,9 @@ export const secretRotationV2ServiceFactory = ({
         },
         connection: appConnection
       } as TSecretRotationV2WithConnection,
-      appConnectionDAL,
-      kmsDataKeyService,
-      gatewayV2Service,
-      gatewayPoolService,
+      connectionAccessService,
+      gatewayConnectionService,
+      gatewayRoutingService,
       keyStore,
       instanceConfigService,
       passwordValidationContext,
@@ -2230,7 +2265,8 @@ export const secretRotationV2ServiceFactory = ({
             folderCommitService,
             actor: { type: ActorType.PLATFORM },
             secretTagDAL,
-            resourceMetadataDAL
+            resourceMetadataDAL,
+            providerGeneratedValues: true
           });
 
           isRecovery = await $markRotationSucceeded(rotationId, tx);
@@ -2271,21 +2307,32 @@ export const secretRotationV2ServiceFactory = ({
   // environment or project deletion), which no rotation code sees and which nothing cascades to because
   // alerts.resourceId has no foreign key.
   const reapOrphanedRotationAlerts = async () => {
-    for (let batch = 0; batch < MAX_ORPHAN_REAP_BATCHES; batch += 1) {
-      // eslint-disable-next-line no-await-in-loop -- each batch is deleted before the next is read
-      const orphanedRotationIds = await alertService.findOrphanedResourceIds({
+    let afterResourceId: string | undefined;
+    let reapedBatches = 0;
+    while (reapedBatches < MAX_ORPHAN_REAP_BATCHES) {
+      // eslint-disable-next-line no-await-in-loop -- each page is read after the previous one is reaped
+      const resourceIds = await alertLifecycleService.listResourceIds({
         resourceType: SECRET_ROTATION_RESOURCE_TYPE,
-        resourceTable: TableName.SecretRotationV2,
+        afterResourceId,
         limit: ORPHAN_REAP_BATCH_SIZE
       });
-      if (orphanedRotationIds.length === 0) return;
+      if (resourceIds.length === 0) return;
 
       // eslint-disable-next-line no-await-in-loop -- see above
-      await alertService.deleteAlertsForDeletedResources({
-        resourceType: SECRET_ROTATION_RESOURCE_TYPE,
-        resourceIds: orphanedRotationIds
-      });
-      if (orphanedRotationIds.length < ORPHAN_REAP_BATCH_SIZE) return;
+      const existingRotationIds = new Set(await secretRotationV2DAL.findExistingIds(resourceIds.filter(isUuidV4)));
+      const orphanedRotationIds = resourceIds.filter(
+        (resourceId) => !existingRotationIds.has(resourceId.toLowerCase())
+      );
+      if (orphanedRotationIds.length) {
+        // eslint-disable-next-line no-await-in-loop -- see above
+        await alertLifecycleService.deleteAlertsForDeletedResources({
+          resourceType: SECRET_ROTATION_RESOURCE_TYPE,
+          resourceIds: orphanedRotationIds
+        });
+        reapedBatches += 1;
+      }
+      if (resourceIds.length < ORPHAN_REAP_BATCH_SIZE) return;
+      afterResourceId = resourceIds[resourceIds.length - 1];
     }
     logger.warn(`Stopped reaping orphaned secret rotation alerts after ${MAX_ORPHAN_REAP_BATCHES} batches`);
   };

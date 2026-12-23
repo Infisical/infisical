@@ -1,14 +1,11 @@
 import { useMemo } from "react";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { useRouteContext } from "@tanstack/react-router";
 
 import { fetchOrganizationById, organizationKeys } from "@app/hooks/api/organization/queries";
+import { useSessionOrganizationId } from "@app/hooks/useSessionOrganizationId";
 
 export const useOrganization = () => {
-  const organizationId = useRouteContext({
-    from: "/_authenticate/_inject-org-details",
-    select: (el) => el.organizationId
-  });
+  const organizationId = useSessionOrganizationId();
 
   const { data: currentOrg } = useSuspenseQuery({
     queryKey: organizationKeys.getOrgById(organizationId),

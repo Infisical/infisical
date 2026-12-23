@@ -3,14 +3,16 @@ import * as x509 from "@peculiar/x509";
 import pLimit from "p-limit";
 
 import { TableName } from "@app/db/schemas";
+import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { OcspCertStatus } from "@app/ee/services/certificate-authority-ocsp/certificate-authority-ocsp-enums";
 import { ActorType } from "@app/lib/auth/actor-types";
+import { parsePemCertificateChain } from "@app/lib/certificates/x509-fns";
 import { getConfig } from "@app/lib/config/env";
 import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
 import { logger } from "@app/lib/logger";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
+import { CertificateChangeVia } from "@app/services/certificate-common/certificate-change-attribution";
 import { DigiCertExternalMetadataSchema } from "@app/services/certificate-common/external-metadata-schemas";
 import {
   CertificateApplicationAlertEvent,
@@ -18,7 +20,7 @@ import {
 } from "@app/services/certificate/certificate-alert-events";
 import { TCertificateBodyDALFactory } from "@app/services/certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
-import { parsePemCertificateChain, revocationReasonToCrlCode } from "@app/services/certificate/certificate-fns";
+import { revocationReasonToCrlCode } from "@app/services/certificate/certificate-fns";
 import { getCertificateOcspStatus } from "@app/services/certificate/certificate-ocsp-client";
 import { CertStatus, CrlReason } from "@app/services/certificate/certificate-types";
 import { TPkiAlertV2QueueServiceFactory } from "@app/services/pki-alert-v2/pki-alert-v2-queue";
@@ -49,7 +51,7 @@ type TDigiCertRevocationSyncQueueFactoryDep = {
     "findActiveDigiCertCertsByOrderIds" | "findActiveDigiCertCertsByCaId" | "updateById" | "findByIdForUpdate"
   >;
   certificateBodyDAL: Pick<TCertificateBodyDALFactory, "findOne">;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
@@ -65,7 +67,7 @@ export const digicertRevocationSyncQueueFactory = ({
   certificateAuthorityDAL,
   certificateDAL,
   certificateBodyDAL,
-  appConnectionDAL,
+  connectionAccessService,
   kmsDataKeyService,
   kmsKeyService,
   auditLogService,
@@ -86,12 +88,27 @@ export const digicertRevocationSyncQueueFactory = ({
     },
     revokedAt = new Date()
   ) => {
-    const revocation = await signerService.revokeWithCertificate(cert.id, async (tx) => {
+    // A revocation found outside Infisical has no known reason; one a signer asked for keeps the reason picked then.
+    let revocationReason = CrlReason.UNSPECIFIED;
+    const revocation = await signerService.revokeWithCertificate(cert.id, async (tx, { pendingRevocation }) => {
       const lockedCertificate = await certificateDAL.findByIdForUpdate(cert.id, tx);
       if (!lockedCertificate || lockedCertificate.status === CertStatus.REVOKED) return false;
+      revocationReason = pendingRevocation?.revocationReason ?? CrlReason.UNSPECIFIED;
       await certificateDAL.updateById(
         cert.id,
-        { status: CertStatus.REVOKED, revokedAt, revocationReason: revocationReasonToCrlCode(CrlReason.UNSPECIFIED) },
+        {
+          status: CertStatus.REVOKED,
+          revokedAt,
+          revocationReason: revocationReasonToCrlCode(revocationReason),
+          ...(pendingRevocation
+            ? {
+                revokedByActorType: pendingRevocation.requester.actorType,
+                revokedByActorId: pendingRevocation.requester.actorId,
+                revokedByActorName: pendingRevocation.requester.actorName,
+                revokedVia: pendingRevocation.requester.via
+              }
+            : { revokedByActorType: ActorType.PLATFORM, revokedVia: CertificateChangeVia.CertificateAuthority })
+        },
         tx
       );
       return true;
@@ -123,7 +140,7 @@ export const digicertRevocationSyncQueueFactory = ({
             certId: cert.id,
             cn: cert.commonName,
             serialNumber: cert.serialNumber,
-            revocationReason: CrlReason.UNSPECIFIED
+            revocationReason
           }
         }
       });
@@ -250,8 +267,7 @@ export const digicertRevocationSyncQueueFactory = ({
     const ca = castDbEntryToDigiCertCertificateAuthority(caRow);
     const { apiKey, baseUrl } = await getDigiCertClientCredentials(
       ca.configuration.appConnectionId,
-      appConnectionDAL,
-      kmsDataKeyService
+      connectionAccessService
     );
     const digicertClient = createDigiCertApiClient(apiKey, baseUrl);
 

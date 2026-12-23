@@ -1,7 +1,5 @@
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { CamundaClient, TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import { request } from "@app/lib/config/request";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { getCamundaConnectionAccessToken } from "@app/services/app-connection/camunda/camunda-connection-fns";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 import {
   TCamundaCreateSecret,
@@ -17,8 +15,7 @@ import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
 import { TSecretSyncPayload } from "../secret-sync-payload";
 
 type TCamundaSecretSyncFactoryDeps = {
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "updateById">;
-  kmsDataKeyService: TKmsDataKeyService;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
 };
 
 const getCamundaSecrets = async ({ accessToken, clusterUUID }: TCamundaListSecrets) => {
@@ -72,7 +69,7 @@ const updateCamundaSecret = async ({ accessToken, clusterUUID, key, value }: TCa
     }
   );
 
-export const camundaSyncFactory = ({ kmsDataKeyService, appConnectionDAL }: TCamundaSecretSyncFactoryDeps) => {
+export const camundaSyncFactory = ({ connectionAccessService }: TCamundaSecretSyncFactoryDeps) => {
   const syncSecrets = async (secretSync: TCamundaSyncWithCredentials, payload: TSecretSyncPayload) => {
     const secretMap = payload.flatten();
     const {
@@ -80,7 +77,7 @@ export const camundaSyncFactory = ({ kmsDataKeyService, appConnectionDAL }: TCam
       connection
     } = secretSync;
 
-    const accessToken = await getCamundaConnectionAccessToken(connection, appConnectionDAL, kmsDataKeyService);
+    const accessToken = await new CamundaClient(connection, connectionAccessService).getAccessToken();
     const camundaSecrets = await getCamundaSecrets({ accessToken, clusterUUID });
 
     for await (const entry of Object.entries(secretMap)) {
@@ -145,7 +142,7 @@ export const camundaSyncFactory = ({ kmsDataKeyService, appConnectionDAL }: TCam
       connection
     } = secretSync;
 
-    const accessToken = await getCamundaConnectionAccessToken(connection, appConnectionDAL, kmsDataKeyService);
+    const accessToken = await new CamundaClient(connection, connectionAccessService).getAccessToken();
     const camundaSecrets = await getCamundaSecrets({ accessToken, clusterUUID });
 
     for await (const secret of Object.keys(camundaSecrets)) {
@@ -165,7 +162,7 @@ export const camundaSyncFactory = ({ kmsDataKeyService, appConnectionDAL }: TCam
       connection
     } = secretSync;
 
-    const accessToken = await getCamundaConnectionAccessToken(connection, appConnectionDAL, kmsDataKeyService);
+    const accessToken = await new CamundaClient(connection, connectionAccessService).getAccessToken();
     const camundaSecrets = await getCamundaSecrets({ accessToken, clusterUUID });
 
     return Object.fromEntries(Object.entries(camundaSecrets).map(([key, value]) => [key, { value }]));

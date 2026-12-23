@@ -1,0 +1,5 @@
+category: known-issue
+impactLevel: low
+title: Certificate sync failure alerts can be missed during a rolling upgrade
+description: While pods of the previous version still run, an older alert worker can claim a certificate sync failure event and mark it failed before an upgraded worker processes it. Existing in-app notifications are unaffected.
+action: Finish upgrading all backend pods before creating certificate sync failure alerts.

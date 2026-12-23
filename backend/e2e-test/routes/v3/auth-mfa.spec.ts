@@ -6,7 +6,7 @@ import jwt, { decode } from "jsonwebtoken";
 import { OrgMembershipRole, TableName } from "@app/db/schemas";
 import { seedData1 } from "@app/db/seed-data";
 import { AuthMethod, AuthTokenType, MfaMethod } from "@app/lib/auth/actor-types";
-import { SsoMfaTrust } from "@app/services/auth/auth-type";
+import { SsoMfaTrust } from "@app/domains/platform/user-accounts/ce/module";
 
 import { TTestSmtpService } from "../../mocks/smtp";
 import { loginUser, selectOrg } from "../../testUtils/auth";
@@ -560,7 +560,8 @@ describe("Auth MFA V3", () => {
       expect(res.json()).toEqual({
         challengeMethod: MfaMethod.TOTP,
         usableMethods: [],
-        enrollableMethods: [MfaMethod.TOTP]
+        enrollableMethods: [MfaMethod.TOTP],
+        hasRecoveryCodes: false
       });
     });
 
@@ -591,7 +592,8 @@ describe("Auth MFA V3", () => {
       expect(res.json()).toEqual({
         challengeMethod: MfaMethod.WEBAUTHN,
         usableMethods: [],
-        enrollableMethods: [MfaMethod.WEBAUTHN, MfaMethod.TOTP]
+        enrollableMethods: [MfaMethod.WEBAUTHN, MfaMethod.TOTP],
+        hasRecoveryCodes: false
       });
     });
 

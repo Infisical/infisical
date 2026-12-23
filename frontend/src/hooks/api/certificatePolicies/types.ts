@@ -1,7 +1,5 @@
-import {
-  CertExtensionCriticality,
-  CertPolicyState
-} from "@app/pages/cert-manager/PoliciesPage/components/CertificatePoliciesTab/shared/certificate-constants";
+import { CertExtensionCriticality, CertPolicyState } from "@app/helpers/certificateConstants";
+import type { COMPOSITE_KEY_ALGORITHMS } from "@app/hooks/api/certificates/constants";
 
 /**
  * A domain_component rule's values are comma-joined ordered sequences ("corp,example,com"), one per
@@ -59,6 +57,7 @@ export type TCertificatePolicyRule = {
       | "ML-DSA-44"
       | "ML-DSA-65"
       | "ML-DSA-87"
+      | (typeof COMPOSITE_KEY_ALGORITHMS)[number]
     >;
     keyAlgorithm?: Array<
       | "RSA-2048"
@@ -70,6 +69,7 @@ export type TCertificatePolicyRule = {
       | "ML-DSA-44"
       | "ML-DSA-65"
       | "ML-DSA-87"
+      | (typeof COMPOSITE_KEY_ALGORITHMS)[number]
     >;
   };
   validity?: {
@@ -100,6 +100,7 @@ export type TCertificatePolicy = {
   createdAt: string;
   updatedAt: string;
   basicConstraints?: TBasicConstraints | null;
+  allowWildcardCertificates: boolean;
   customExtensions?: TCustomExtensionRule[] | null;
 };
 
@@ -114,6 +115,7 @@ export type TCreateCertificatePolicyDTO = {
   algorithms?: TCertificatePolicyRule["algorithms"] | null;
   validity?: TCertificatePolicyRule["validity"] | null;
   basicConstraints?: TBasicConstraints | null;
+  allowWildcardCertificates?: boolean;
   customExtensions?: TCustomExtensionRule[] | null;
 };
 
@@ -128,6 +130,7 @@ export type TUpdateCertificatePolicyDTO = {
   algorithms?: TCertificatePolicyRule["algorithms"] | null;
   validity?: TCertificatePolicyRule["validity"] | null;
   basicConstraints?: TBasicConstraints | null;
+  allowWildcardCertificates?: boolean;
   customExtensions?: TCustomExtensionRule[] | null;
 };
 
@@ -138,6 +141,8 @@ export type TDeleteCertificatePolicyDTO = {
 export type TListCertificatePoliciesDTO = {
   limit?: number;
   offset?: number;
+  editableOnly?: boolean;
+  search?: string;
 };
 
 export type TGetCertificatePolicyByIdDTO = {

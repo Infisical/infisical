@@ -1,15 +1,9 @@
 import { isAxiosError } from "axios";
 
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
-import { BadRequestError } from "@app/lib/errors";
+import { HcVaultClient } from "@app/domains/platform/app-connections/ce/module";
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
+import { isBadRequestError } from "@app/lib/errors/guards";
 import { removeTrailingSlash } from "@app/lib/fn";
-import {
-  getHCVaultAccessToken,
-  getHCVaultInstanceUrl,
-  requestWithHCVaultGateway,
-  THCVaultConnection
-} from "@app/services/app-connection/hc-vault";
 import { KvVersion } from "@app/services/external-migration/external-migration-types";
 import {
   THCVaultListVariables,
@@ -26,17 +20,15 @@ const getKvMountVersion = async ({
   namespace,
   mount,
   accessToken,
-  connection,
-  gatewayV2Service
+  client
 }: {
   instanceUrl: string;
   namespace?: string;
   mount: string;
   accessToken: string;
-  connection: THCVaultConnection;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
+  client: HcVaultClient;
 }) => {
-  const { data } = await requestWithHCVaultGateway<{
+  const { data } = await client.request<{
     data: {
       [key: string]: {
         options: {
@@ -44,7 +36,7 @@ const getKvMountVersion = async ({
         } | null;
       };
     };
-  }>(connection, gatewayV2Service, {
+  }>({
     url: `${instanceUrl}/v1/sys/mounts`,
     method: "GET",
     headers: {
@@ -71,8 +63,7 @@ const getKvMountVersion = async ({
 
 const listHCVaultVariables = async (
   { instanceUrl, namespace, mount, mountVersion, accessToken, path }: THCVaultListVariables,
-  connection: THCVaultConnection,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">
+  client: HcVaultClient
 ): Promise<{ [key: string]: string }> => {
   try {
     // KV v2 uses /data/ in the path, KV v1 does not
@@ -83,7 +74,7 @@ const listHCVaultVariables = async (
 
     if (mountVersion === KvVersion.V2) {
       // KV v2 response structure
-      const { data } = await requestWithHCVaultGateway<THCVaultListVariablesResponse>(connection, gatewayV2Service, {
+      const { data } = await client.request<THCVaultListVariablesResponse>({
         url: `${instanceUrl}/v1/${urlPath}`,
         method: "GET",
         headers: {
@@ -95,11 +86,11 @@ const listHCVaultVariables = async (
     }
 
     // KV v1 response structure (data is one level less nested)
-    const { data } = await requestWithHCVaultGateway<{
+    const { data } = await client.request<{
       data: {
         [key: string]: string;
       };
-    }>(connection, gatewayV2Service, {
+    }>({
       url: `${instanceUrl}/v1/${urlPath}`,
       method: "GET",
       headers: {
@@ -112,7 +103,7 @@ const listHCVaultVariables = async (
     // Returning an empty set when a path isn't found allows that path to be created by a later POST request
     if (
       (isAxiosError(error) && error.response?.status === 404) ||
-      (error instanceof BadRequestError && error.message === "Request failed with status code 404")
+      (isBadRequestError(error) && error.message === "Request failed with status code 404")
     ) {
       return {};
     }
@@ -124,8 +115,7 @@ const listHCVaultVariables = async (
 // Hashicorp Vault updates all variables in one batch. This is to respect their versioning
 const updateHCVaultVariables = async (
   { path, instanceUrl, namespace, accessToken, mount, mountVersion, data }: TPostHCVaultVariable,
-  connection: THCVaultConnection,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">
+  client: HcVaultClient
 ) => {
   // KV v2 uses /data/ in the path, KV v1 does not
   const urlPath =
@@ -136,7 +126,7 @@ const updateHCVaultVariables = async (
   // KV v2 wraps data in { data: { ... } }, KV v1 sends data directly
   const payload = mountVersion === KvVersion.V2 ? { data } : data;
 
-  return requestWithHCVaultGateway(connection, gatewayV2Service, {
+  return client.request({
     url: `${instanceUrl}/v1/${urlPath}`,
     method: "POST",
     headers: {
@@ -152,8 +142,8 @@ export const HCVaultSyncFns = {
   syncSecrets: async (
     secretSync: THCVaultSyncWithCredentials,
     payload: TSecretSyncPayload,
-    gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">,
-    gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">
+    gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
+    gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
   ) => {
     const secretMap = payload.flatten();
     const {
@@ -162,15 +152,16 @@ export const HCVaultSyncFns = {
       destinationConfig: { mount, path },
       syncOptions: { disableSecretDeletion, keySchema }
     } = secretSync;
-    const effectiveGatewayId = await gatewayPoolService.resolveEffectiveGatewayId({
+    const effectiveGatewayId = await gatewayRoutingService.resolveEffectiveGatewayId({
       gatewayId: rawConnection.gatewayId,
       gatewayPoolId: rawConnection.gatewayPoolId
     });
     const connection = { ...rawConnection, gatewayId: effectiveGatewayId, gatewayPoolId: null };
 
     const { namespace } = connection.credentials;
-    const accessToken = await getHCVaultAccessToken(connection, gatewayV2Service);
-    const instanceUrl = await getHCVaultInstanceUrl(connection);
+    const client = new HcVaultClient(connection, { gatewayConnectionService });
+    const accessToken = await client.getAccessToken();
+    const instanceUrl = await client.getInstanceUrl();
 
     // Get mount details to determine KV version
     const { version: mountVersion } = await getKvMountVersion({
@@ -178,8 +169,7 @@ export const HCVaultSyncFns = {
       namespace,
       mount,
       accessToken,
-      connection,
-      gatewayV2Service
+      client
     });
 
     const variables = await listHCVaultVariables(
@@ -191,8 +181,7 @@ export const HCVaultSyncFns = {
         mountVersion,
         path
       },
-      connection,
-      gatewayV2Service
+      client
     );
     let tainted = false;
 
@@ -222,7 +211,7 @@ export const HCVaultSyncFns = {
       // for kv v2: can write empty data to keep the path with metadata
       if (mountVersion === KvVersion.V1) {
         const urlPath = `${removeTrailingSlash(mount)}/${path}`;
-        await requestWithHCVaultGateway(connection, gatewayV2Service, {
+        await client.request({
           url: `${instanceUrl}/v1/${urlPath}`,
           method: "DELETE",
           headers: {
@@ -240,8 +229,7 @@ export const HCVaultSyncFns = {
     try {
       await updateHCVaultVariables(
         { accessToken, instanceUrl, namespace, mount, mountVersion, path, data: variables },
-        connection,
-        gatewayV2Service
+        client
       );
     } catch (error) {
       throw new SecretSyncError({
@@ -252,23 +240,24 @@ export const HCVaultSyncFns = {
   removeSecrets: async (
     secretSync: THCVaultSyncWithCredentials,
     payload: TSecretSyncPayload,
-    gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">,
-    gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">
+    gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
+    gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
   ) => {
     const secretMap = payload.flatten();
     const {
       connection: rawConnection,
       destinationConfig: { mount, path }
     } = secretSync;
-    const effectiveGatewayId = await gatewayPoolService.resolveEffectiveGatewayId({
+    const effectiveGatewayId = await gatewayRoutingService.resolveEffectiveGatewayId({
       gatewayId: rawConnection.gatewayId,
       gatewayPoolId: rawConnection.gatewayPoolId
     });
     const connection = { ...rawConnection, gatewayId: effectiveGatewayId, gatewayPoolId: null };
 
     const { namespace } = connection.credentials;
-    const accessToken = await getHCVaultAccessToken(connection, gatewayV2Service);
-    const instanceUrl = await getHCVaultInstanceUrl(connection);
+    const client = new HcVaultClient(connection, { gatewayConnectionService });
+    const accessToken = await client.getAccessToken();
+    const instanceUrl = await client.getInstanceUrl();
 
     // Get mount details to determine KV version
     const { version: mountVersion } = await getKvMountVersion({
@@ -276,14 +265,12 @@ export const HCVaultSyncFns = {
       namespace,
       mount,
       accessToken,
-      connection,
-      gatewayV2Service
+      client
     });
 
     const variables = await listHCVaultVariables(
       { instanceUrl, namespace, accessToken, mount, mountVersion, path },
-      connection,
-      gatewayV2Service
+      client
     );
 
     for await (const [key] of Object.entries(variables)) {
@@ -299,7 +286,7 @@ export const HCVaultSyncFns = {
         // for kv v2: can write empty data to keep the path with metadata
         if (mountVersion === KvVersion.V1) {
           const urlPath = `${removeTrailingSlash(mount)}/${path}`;
-          await requestWithHCVaultGateway(connection, gatewayV2Service, {
+          await client.request({
             url: `${instanceUrl}/v1/${urlPath}`,
             method: "DELETE",
             headers: {
@@ -313,8 +300,7 @@ export const HCVaultSyncFns = {
 
       await updateHCVaultVariables(
         { accessToken, instanceUrl, namespace, mount, mountVersion, path, data: variables },
-        connection,
-        gatewayV2Service
+        client
       );
     } catch (error) {
       throw new SecretSyncError({
@@ -324,22 +310,23 @@ export const HCVaultSyncFns = {
   },
   getSecrets: async (
     secretSync: THCVaultSyncWithCredentials,
-    gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">,
-    gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">
+    gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
+    gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
   ) => {
     const {
       connection: rawConnection,
       destinationConfig: { mount, path }
     } = secretSync;
-    const effectiveGatewayId = await gatewayPoolService.resolveEffectiveGatewayId({
+    const effectiveGatewayId = await gatewayRoutingService.resolveEffectiveGatewayId({
       gatewayId: rawConnection.gatewayId,
       gatewayPoolId: rawConnection.gatewayPoolId
     });
     const connection = { ...rawConnection, gatewayId: effectiveGatewayId, gatewayPoolId: null };
 
     const { namespace } = connection.credentials;
-    const accessToken = await getHCVaultAccessToken(connection, gatewayV2Service);
-    const instanceUrl = await getHCVaultInstanceUrl(connection);
+    const client = new HcVaultClient(connection, { gatewayConnectionService });
+    const accessToken = await client.getAccessToken();
+    const instanceUrl = await client.getInstanceUrl();
 
     // Get mount details to determine KV version
     const { version: mountVersion } = await getKvMountVersion({
@@ -347,8 +334,7 @@ export const HCVaultSyncFns = {
       namespace,
       mount,
       accessToken,
-      connection,
-      gatewayV2Service
+      client
     });
 
     const variables = await listHCVaultVariables(
@@ -360,8 +346,7 @@ export const HCVaultSyncFns = {
         mountVersion,
         path
       },
-      connection,
-      gatewayV2Service
+      client
     );
 
     return Object.fromEntries(Object.entries(variables).map(([key, value]) => [key, { value }]));

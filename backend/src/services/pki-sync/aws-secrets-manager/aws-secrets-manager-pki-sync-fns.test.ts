@@ -1,3 +1,4 @@
+/* eslint-disable max-classes-per-file */
 import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
 import { TPkiSyncWithCredentials } from "@app/services/pki-sync/pki-sync-types";
 
@@ -10,8 +11,12 @@ const { events, existingSecretNames } = vi.hoisted(() => ({
 
 vi.mock("@app/lib/crypto", () => ({ crypto: { isFipsModeEnabled: () => false } }));
 vi.mock("@app/lib/aws/hashing", () => ({ CustomAWSHasher: function CustomAWSHasher() {} }));
-vi.mock("@app/services/app-connection/aws/aws-connection-fns", () => ({
-  getAwsConnectionConfig: async () => ({ region: "us-east-1", credentials: { accessKeyId: "a", secretAccessKey: "b" } })
+vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
+  AwsClient: class {
+    // eslint-disable-next-line class-methods-use-this
+    getConfig = async () => ({ region: "us-east-1", credentials: { accessKeyId: "a", secretAccessKey: "b" } });
+  }
 }));
 vi.mock("@aws-sdk/client-secrets-manager", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@aws-sdk/client-secrets-manager")>();

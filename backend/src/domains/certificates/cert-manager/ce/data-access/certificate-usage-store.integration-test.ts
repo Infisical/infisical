@@ -4,6 +4,7 @@ import { Knex } from "knex";
 
 import { poolStoreConnection, ReadFrom } from "@app/domains/lib/data-access";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
+import { accessControlServices } from "@app/domains/platform/access-control/ce/testing/access-control-services";
 import { Meter } from "@app/domains/platform/license/ce/module";
 import { buildOrganizationsModule } from "@app/domains/platform/organizations/ce/testing/organizations-module";
 import { buildProjectsModule } from "@app/domains/platform/projects/ce/testing/projects-module";
@@ -18,7 +19,15 @@ describe("CertManagerModule usage counters", () => {
   const build = () => {
     const { organizationsService } = buildOrganizationsModule(h.db);
     const { projectResourcePermissionService } = buildProjectsModule(h.db);
-    return { module: new CertManagerModule({ db: h.db, organizationsService, projectResourcePermissionService }) };
+    const { actorGrantsService } = accessControlServices(h.db);
+    return {
+      module: new CertManagerModule({
+        db: h.db,
+        organizationsService,
+        projectResourcePermissionService,
+        actorGrantsService
+      })
+    };
   };
 
   const count = (
@@ -97,16 +106,28 @@ describe("CertManagerModule usage counters", () => {
     const pki = await seedPkiOrgs(h.db, h.factories);
     const other = await seedPkiOrgs(h.db, h.factories);
     await pki.certificate(pki.subProject.id, "held.test");
+    await pki.certificate(pki.subProject.id, "*.held.test");
+    // An import with several common names is keyed by a plain name but stored as a wildcard, so the key
+    // counts as a wildcard when any of its rows is one, whichever row the query reads first.
+    await pki.certificate(pki.subProject.id, "mixed.test");
+    await pki.certificate(pki.subProject.id, "mixed.test", { hasWildcard: true });
     const built = build();
 
     // Action
-    const [inTree, elsewhere] = await Promise.all([
-      built.module.certManagerService.isCertificateQuotaKeyActive(pki.root.id, "held.test"),
-      built.module.certManagerService.isCertificateQuotaKeyActive(other.root.id, "held.test")
+    const [inTree, elsewhere, wildcard, mixed] = await Promise.all([
+      built.module.certManagerService.getCertificateQuotaKeyStatus(pki.root.id, "held.test"),
+      built.module.certManagerService.getCertificateQuotaKeyStatus(other.root.id, "held.test"),
+      built.module.certManagerService.getCertificateQuotaKeyStatus(pki.root.id, "*.held.test"),
+      built.module.certManagerService.getCertificateQuotaKeyStatus(pki.root.id, "mixed.test")
     ]);
 
     // Assert
-    expect([inTree, elsewhere]).toEqual([true, false]);
+    expect([inTree, elsewhere, wildcard, mixed]).toEqual([
+      { isActive: true, hasWildcard: false },
+      { isActive: false, hasWildcard: false },
+      { isActive: true, hasWildcard: true },
+      { isActive: true, hasWildcard: true }
+    ]);
   });
 
   test("should attribute each active name to one org in the tree", async () => {

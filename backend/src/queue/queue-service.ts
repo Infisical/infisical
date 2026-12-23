@@ -11,6 +11,10 @@ import {
 } from "bullmq";
 
 import { SecretEncryptionAlgo, SecretKeyEncoding } from "@app/db/schemas";
+import {
+  TAppConnectionCredentialRotationRotateJobPayload,
+  TAppConnectionCredentialRotationSendNotificationJobPayload
+} from "@app/domains/platform/app-connections/ce/module";
 import type { TCreateUserNotificationInput } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TAuditLogStreamFlushJobData } from "@app/ee/services/audit-log-stream-outbox/audit-log-stream-outbox-types";
 import { TAuditLogCollapsedFlushJobData } from "@app/ee/services/audit-log/audit-log-types";
@@ -42,11 +46,9 @@ import {
   queueStalledCounter,
   resolveCoreMeter
 } from "@app/lib/telemetry/metrics";
-import {
-  TAppConnectionCredentialRotationRotateJobPayload,
-  TAppConnectionCredentialRotationSendNotificationJobPayload
-} from "@app/services/app-connection/credential-rotation/app-connection-credential-rotation-types";
 import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";
+import { TZeroSslDcvRecord } from "@app/services/certificate-authority/zerossl/zerossl-certificate-authority-types";
+import type { TAltNameEntry } from "@app/services/certificate-common/certificate-constants";
 import {
   ExternalPlatforms,
   TVaultImportSideEffectsJobPayload
@@ -133,12 +135,16 @@ export enum QueueName {
   ProjectHardDelete = "project-hard-delete",
   ProjectEnvHardDelete = "project-env-hard-delete",
   HoneyTokenCleanup = "honey-token-cleanup",
+  HoneyTokenOpenAI = "honey-token-openai",
   SignerAutoRenewal = "signer-auto-renewal",
   SecretBlindIndexMigration = "secret-blind-index-migration",
   UsageEvent = "usage-event",
   MeteringEvent = "metering-event",
   IntegrationDeprecationNotice = "integration-deprecation-notice",
-  LegacyPkiDeprecationNotice = "legacy-pki-deprecation-notice"
+  LegacyPkiDeprecationNotice = "legacy-pki-deprecation-notice",
+  ZeroSslDcvCleanup = "zerossl-dcv-cleanup",
+  AgentVaultSessionLogFlush = "agent-vault-session-log-flush",
+  AgentVaultManagedMcpUsageReport = "agent-vault-managed-mcp-usage-report"
 }
 
 export enum QueueJobs {
@@ -227,15 +233,21 @@ export enum QueueJobs {
   DailySecretSyncRetry = "daily-secret-sync-retry-job",
   DigiCertOrderPolling = "digicert-order-polling-job",
   GoDaddyOrderPolling = "godaddy-order-polling-job",
+  ZeroSslOrderPolling = "zerossl-order-polling-job",
+  ZeroSslDcvCleanup = "zerossl-dcv-cleanup-job",
   ProjectHardDelete = "project-hard-delete-job",
   ProjectEnvHardDelete = "project-env-hard-delete-job",
   HoneyTokenCleanup = "honey-token-cleanup-job",
+  HoneyTokenOpenAIPoll = "honey-token-openai-poll",
+  HoneyTokenOpenAILockdown = "honey-token-openai-lockdown",
   SignerDailyAutoRenewal = "signer-daily-auto-renewal",
   SecretBlindIndexMigration = "secret-blind-index-migration",
   UsageEvent = "usage-event-job",
   MeteringEvent = "metering-event-job",
   SendIntegrationDeprecationNotice = "send-integration-deprecation-notice",
-  SendLegacyPkiDeprecationNotice = "send-legacy-pki-deprecation-notice"
+  SendLegacyPkiDeprecationNotice = "send-legacy-pki-deprecation-notice",
+  AgentVaultSessionLogFlush = "agent-vault-session-log-flush-job",
+  AgentVaultManagedMcpUsageReport = "agent-vault-managed-mcp-usage-report-job"
 }
 
 export enum JobState {
@@ -530,8 +542,8 @@ export type TQueueJobTypes = {
       profileId: string;
       caId: string;
       commonName?: string;
-      altNames?: Array<{ type: string; value: string }>;
-      ttl: string;
+      altNames?: TAltNameEntry[];
+      ttl?: string;
       signatureAlgorithm: string;
       keyAlgorithm: string;
       keyUsages?: string[];
@@ -597,6 +609,10 @@ export type TQueueJobTypes = {
     name: QueueJobs.PkiDiscoveryRescanInstallation;
     payload: { installationId: string };
   };
+  [QueueName.ZeroSslDcvCleanup]: {
+    name: QueueJobs.ZeroSslDcvCleanup;
+    payload: { records: TZeroSslDcvRecord[] };
+  };
   [QueueName.AppConnectionCredentialRotation]:
     | {
         name: QueueJobs.AppConnectionCredentialRotationQueueRotations;
@@ -651,6 +667,15 @@ export type TQueueJobTypes = {
     name: QueueJobs.HoneyTokenCleanup;
     payload: { honeyTokenId: string };
   };
+  [QueueName.HoneyTokenOpenAI]:
+    | {
+        name: QueueJobs.HoneyTokenOpenAIPoll;
+        payload: { orgId: string; connectionId: string; projectId: string };
+      }
+    | {
+        name: QueueJobs.HoneyTokenOpenAILockdown;
+        payload: { orgId: string; connectionId: string; projectId: string };
+      };
   [QueueName.SignerAutoRenewal]: {
     name: QueueJobs.SignerDailyAutoRenewal;
     payload: undefined;
@@ -670,6 +695,15 @@ export type TQueueJobTypes = {
       orgId: string;
       events: { eventId: string; dimensionKey: string; quantity: number; occurredAt: string }[];
     };
+  };
+  [QueueName.AgentVaultSessionLogFlush]: {
+    name: QueueJobs.AgentVaultSessionLogFlush;
+    payload: { sessionId: string; orgId: string; proxyId: string };
+  };
+  [QueueName.AgentVaultManagedMcpUsageReport]: {
+    name: QueueJobs.AgentVaultManagedMcpUsageReport;
+    // minute is the epoch minute the calls were counted in.
+    payload: { orgId: string; minute: number };
   };
   [QueueName.IntegrationDeprecationNotice]: {
     name: QueueJobs.SendIntegrationDeprecationNotice;

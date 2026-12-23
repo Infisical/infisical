@@ -6,6 +6,7 @@ description: "Learn how to configure a Jenkins connection for Infisical."
 
 import GenerateApiToken from "/snippets/app-connections/jenkins/generate-api-token.mdx";
 import ConnectionFormFields from "/snippets/app-connections/jenkins/form-fields.mdx";
+import { Tip } from "/snippets/Tip.jsx";
 
 A Jenkins connection authenticates Infisical to Jenkins with a user's [API token](https://www.jenkins.io/doc/book/system-administration/authenticating-scripted-clients/), so Infisical can list your folders and manage the credentials that your pipelines read.
 
@@ -35,43 +36,45 @@ Next, create the app connection in Infisical.
     To create the connection using the API, use the Jenkins [Create](/api-reference/endpoints/app-connections/jenkins/create) endpoint. If the instance isn't reachable from the internet, include the ID of a Gateway that can reach it as `gatewayId`, or the ID of a [Gateway pool](/documentation/platform/gateways/gateway-pools) as `gatewayPoolId`.
 </Tip>
 
-<View title="Organization-level">
-    <Steps>
-        <Step>
-            In the sidebar, select **Integrations**, then open the **App Connections** tab.
+<Tabs>
+    <Tab title="Organization-level">
+        <Steps>
+            <Step>
+                In the sidebar, select **Integrations**, then open the **App Connections** tab.
 
-            ![App Connections Tab](/images/app-connections/general/add-connection.png)
-        </Step>
-        <Step>
-            Select **Add Connection** and choose **Jenkins**.
-        </Step>
-        <Step>
-            Fill out the form's fields:
+                ![App Connections Tab](/images/app-connections/general/add-connection.png)
+            </Step>
+            <Step>
+                Select **Add Connection** and choose **Jenkins**.
+            </Step>
+            <Step>
+                Fill out the form's fields:
 
-            <ConnectionFormFields />
+                <ConnectionFormFields />
 
-            Then, select **Connect to Jenkins**.
-        </Step>
-    </Steps>
-</View>
+                Then, select **Connect to Jenkins**.
+            </Step>
+        </Steps>
+    </Tab>
 
-<View title="Project-level">
-    <Steps>
-        <Step>
-            In your Secrets Management project, select **Integrations** from the sidebar, then open the **App Connections** tab.
-        </Step>
-        <Step>
-            Select **Add Connection** and choose **Jenkins**.
-        </Step>
-        <Step>
-            Fill out the form's fields:
+    <Tab title="Project-level">
+        <Steps>
+            <Step>
+                In your Secrets Management project, select **Integrations** from the sidebar, then open the **App Connections** tab.
+            </Step>
+            <Step>
+                Select **Add Connection** and choose **Jenkins**.
+            </Step>
+            <Step>
+                Fill out the form's fields:
 
-            <ConnectionFormFields />
+                <ConnectionFormFields />
 
-            Then, select **Connect to Jenkins**.
-        </Step>
-    </Steps>
-</View>
+                Then, select **Connect to Jenkins**.
+            </Step>
+        </Steps>
+    </Tab>
+</Tabs>
 
 When you submit the form, Infisical checks that Jenkins accepts the username and token and that the user has the Overall/Read permission.
 

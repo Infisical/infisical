@@ -20,8 +20,6 @@ export const PgSqlLock = {
   SecretRotationV2Creation: (folderId: string) => pgAdvisoryLockHashText(`secret-rotation-v2-creation:${folderId}`),
   CreateProject: (orgId: string) => pgAdvisoryLockHashText(`create-project:${orgId}`),
   OrgInviteSeats: (orgId: string) => pgAdvisoryLockHashText(`org-invite-seats:${orgId}`),
-  AlertsPerResource: (resourceType: string, resourceId: string) =>
-    pgAdvisoryLockHashText(`alerts-per-resource:${resourceType}:${resourceId}`),
   CreateOrganization: (userId: string) => pgAdvisoryLockHashText(`create-organization:${userId}`),
   CreateFolder: (envId: string, projectId: string) => pgAdvisoryLockHashText(`create-folder:${envId}-${projectId}`),
   InstanceRelayConfigInit: () => pgAdvisoryLockHashText("instance-relay-config-init"),
@@ -33,6 +31,12 @@ export const PgSqlLock = {
   PamResourceSshCaInit: (resourceId: string) => pgAdvisoryLockHashText(`pam-resource-ssh-ca-init:${resourceId}`),
   CreateGateway: (orgId: string) => pgAdvisoryLockHashText(`create-gateway:${orgId}`),
   CreateAgentVaultProxy: (projectId: string) => pgAdvisoryLockHashText(`create-agent-vault-proxy:${projectId}`),
+  // Taken by every write of an MCP gateway's public URL, so the per-org uniqueness check under it holds. Per org, since a
+  // URL only has to be unique within one.
+  AgentVaultProxyPublicUrl: (orgId: string) => pgAdvisoryLockHashText(`agent-vault-proxy-public-url:${orgId}`),
+  // Held exclusively while a project's allowed apps are saved and shared while an app's sign-in is recorded, so no
+  // sign-in for an app the save turns off commits after the save revoked that app's sessions.
+  AgentVaultAllowedApps: (projectId: string) => pgAdvisoryLockHashText(`agent-vault-allowed-apps:${projectId}`),
   CreateAgentVaultVariable: (projectId: string) => pgAdvisoryLockHashText(`create-agent-vault-variable:${projectId}`),
   CreateAgentVaultSkill: (projectId: string) => pgAdvisoryLockHashText(`create-agent-vault-skill:${projectId}`),
   // Taken by every write that adds a service name to a bundle or a session, so names checked under it stay unique.
@@ -61,7 +65,11 @@ export const PgSqlLock = {
     pgAdvisoryLockHashText(`external-group-org-role-mapping-update:${orgId}`),
   AuditLogSettingsUpdate: (scopeId: string) => pgAdvisoryLockHashText(`audit-log-settings-update:${scopeId}`),
   // Serializes application deletes in a project, so each one's alert reaping sees the deletes committed before it.
-  DeletePkiApplication: (projectId: string) => pgAdvisoryLockHashText(`delete-pki-application:${projectId}`)
+  DeletePkiApplication: (projectId: string) => pgAdvisoryLockHashText(`delete-pki-application:${projectId}`),
+  // Serializes CA deletes in a project, for the same reason: CA alert reaping must see the deletes committed before it.
+  DeleteCertificateAuthority: (projectId: string) =>
+    pgAdvisoryLockHashText(`delete-certificate-authority:${projectId}`),
+  DeletePkiSync: (projectId: string) => pgAdvisoryLockHashText(`delete-pki-sync:${projectId}`)
 } as const;
 
 // Shared by the secret list cache keys and the pattern the admin cache wipe deletes, so they cannot drift apart.
@@ -70,6 +78,8 @@ export const SECRET_MANAGER_CACHE_PREFIX = "secret-manager";
 // all the key prefixes used must be set here to avoid conflict
 export const KeyStorePrefixes = {
   SecretReplication: "secret-replication-import-lock",
+  SecretImportReplicationRunning: (secretImportId: string) =>
+    `secret-import-replication-running-${secretImportId}` as const,
   SmtpOAuthRefreshLock: (seedFingerprint: string) => `smtp-oauth-refresh-lock-${seedFingerprint}` as const,
   FolderTreeCheckpoint: (envId: string) => `folder-tree-checkpoint-${envId}`,
 
@@ -127,6 +137,8 @@ export const KeyStorePrefixes = {
     `identity-ua-client-secret-usage-debounce:${clientSecretId}` as const,
   IdentityLastLoginDebounce: (identityId: string) => `identity-last-login-debounce:${identityId}` as const,
   IdentityLoginRootOrg: (identityId: string) => `identity-login-root-org:${identityId}` as const,
+  PamAiGenerationsByUser: (userId: string) => `pam-ai-generations:user:${userId}` as const,
+  PamAiGenerationsByOrg: (orgId: string) => `pam-ai-generations:org:${orgId}` as const,
   IdentityLoginRateLimit: (scope: string, route: string, ip: string) =>
     `identity-login-rate-limit:${scope}:${route}:${ip}` as const,
   SpiffeKidMissRefresh: (configId: string) => `spiffe-kid-miss-refresh:${configId}` as const,
@@ -144,9 +156,6 @@ export const KeyStorePrefixes = {
   ActiveSSEConnections: (projectId: string, identityId: string, connectionId: string) =>
     `sse-connections:${projectId}:${identityId}:${connectionId}` as const,
   RecentAnnouncements: "announcements:recent" as const,
-
-  AlertChannelTestCooldown: (orgId: string, actorId: string, channelType: string) =>
-    `alert-channel-test-cooldown:${orgId}:${actorId}:${channelType}` as const,
 
   // Postgres key_value_store key (pgIncrementBy/pgGetIntItem), not a Redis key
   ProjectFolderPermissionVersion: (projectId: string) => `project-folder-permission-version:${projectId}` as const,
@@ -185,18 +194,12 @@ export const KeyStorePrefixes = {
   RecentMfaAuth: (userId: string, tokenVersionId: string) => `recent-mfa-auth:${userId}:${tokenVersionId}` as const,
   UsedTotpCode: (userId: string, code: string) => `used-totp-code:${userId}:${code}` as const,
   UsedAccountRecoveryToken: (userId: string, jti: string) => `used-account-recovery-token:${userId}:${jti}` as const,
-  UsedGitHubManifestState: (jti: string) => `used-github-manifest-state:${jti}` as const,
-  GitHubManifestNameLock: (orgId: string, projectId: string | null, name: string) =>
-    `github-manifest-name-lock:${orgId}:${projectId ?? "org"}:${name}` as const,
 
   // OAuth 2.0 authorization server (Infisical as an OAuth provider)
   OauthAuthorizationCode: (code: string) => `oauth-authorization-code:${code}` as const,
 
   // Project SSE Connection Rate Limiting
-  ProjectSSEConnectionsSet: (projectId: string) => `project-sse-connections:${projectId}` as const,
-  ProjectSSEConnectionsLockoutKey: (projectId: string) => `project-sse-connections:lockout:${projectId}` as const,
-  ProjectSSEConnection: (projectId: string, connectionId: string) =>
-    `project-sse-conn:${projectId}:${connectionId}` as const,
+  ProjectSSEConnectionSlots: (projectId: string) => `project-sse-connection-slots:${projectId}` as const,
 
   ProjectDeleteLock: (projectId: string) => `project-delete-lock-${projectId}` as const,
   HoneyTokenCreateLock: (orgId: string) => `honey-token-create-lock-${orgId}` as const,
@@ -206,6 +209,8 @@ export const KeyStorePrefixes = {
   TelemetryAuditLogsViewed: (orgId: string, distinctId: string) =>
     `telemetry-audit-logs-viewed:${orgId}:${distinctId}` as const,
   TelemetryIdentify: (distinctId: string) => `telemetry-identify:${distinctId}` as const,
+  TelemetryPamOrgUsageReportedOrgs: "telemetry-pam-org-usage-reported-orgs",
+  TelemetryGatewayOrgUsageReportedOrgs: "telemetry-gateway-org-usage-reported-orgs",
   SecretDalVersion: (projectId: string) =>
     `${SECRET_MANAGER_CACHE_PREFIX}:${projectId}:secrets_v2-dal-version` as const,
   SecretsServiceLayerCache: (arg: {
@@ -222,6 +227,9 @@ export const KeyStorePrefixes = {
 
   PamAwsIamAccessKeyId: (sessionId: string) => `pam-aws-iam-access-key-id:${sessionId}` as const,
   PamDefaultProject: (orgId: string) => `pam-default-project:${orgId}` as const,
+  PamPostgresRecordingBytesByOrg: (rootOrgId: string) => `pam-postgres-recording-bytes-org:${rootOrgId}` as const,
+  PamPostgresRecordingBytesBySession: (sessionId: string) =>
+    `pam-postgres-recording-bytes-session:${sessionId}` as const,
   // The live view's Redis stream for a session: the newest chunk file names, with their bucket and size.
   AgentVaultSessionLogFeed: (sessionId: string) => `agent-vault-session-log-feed:${sessionId}` as const,
   AgentVaultOauthAuthorization: (authorizationId: string) =>
@@ -271,6 +279,7 @@ export const KeyStorePrefixes = {
     `worker-heartbeat:{${workerType}}:${instanceId}` as const,
 
   UpdateCheckLatestVersion: "update-check-latest-version",
+  UpdateCheckCliReleases: "update-check-cli-releases",
   InvalidatingCache: "invalidating-cache",
   SecretManagerCachePattern: `${SECRET_MANAGER_CACHE_PREFIX}:*` as const,
   AuditLogMigrationAlert: "audit-log-migration-alert-last-row-count",
@@ -290,6 +299,10 @@ export const KeyStorePrefixes = {
 
   TelemetryAggregatedEventStream: (event: string, bucketId: string) =>
     `telemetry-agg-stream:${event}:${bucketId}` as const,
+  TelemetryAggregatedEventStreamPublishing: (event: string, bucketId: string) =>
+    `telemetry-agg-publishing:${event}:${bucketId}` as const,
+  TelemetryAggregatedEventStreamPublishAttempts: (event: string, bucketId: string) =>
+    `telemetry-agg-publish-attempts:${event}:${bucketId}` as const,
 
   AuditLogStreamFlushDebounce: (streamId: string) => `audit-log-stream:${streamId}:flush-debounce` as const,
   SecretReadActivityGate: (day: string, actorId: string, scope: string) =>
@@ -308,10 +321,31 @@ export const KeyStorePrefixes = {
     `legacy-pki-deprecation-notice:${orgId}:${period}` as const,
 
   SamlAssertionReplay: (samlConfigId: string, assertionIdHash: string) =>
-    `saml-assertion-replay:${samlConfigId}:${assertionIdHash}` as const
+    `saml-assertion-replay:${samlConfigId}:${assertionIdHash}` as const,
+
+  // The managed MCP gateway's session log buffer. One hash tag for every key, so each buffer script is atomic on Redis
+  // Cluster too.
+  AgentVaultManagedMcpLogRows: (sessionId: string) => `agent-vault-mcp-log:v1:{av-mcp-log}:rows:${sessionId}` as const,
+  AgentVaultManagedMcpLogMeta: (sessionId: string) => `agent-vault-mcp-log:v1:{av-mcp-log}:meta:${sessionId}` as const,
+  AgentVaultManagedMcpLogSessionBytes: (sessionId: string) =>
+    `agent-vault-mcp-log:v1:{av-mcp-log}:bytes:session:${sessionId}` as const,
+  AgentVaultManagedMcpLogOrgBytes: (orgId: string) => `agent-vault-mcp-log:v1:{av-mcp-log}:bytes:org:${orgId}` as const,
+  AgentVaultManagedMcpLogGlobalBytes: "agent-vault-mcp-log:v1:{av-mcp-log}:bytes:global" as const,
+  AgentVaultManagedMcpLogIndex: "agent-vault-mcp-log:v1:{av-mcp-log}:index" as const,
+  AgentVaultManagedMcpLogStorageBackoff: (projectId: string) =>
+    `agent-vault-mcp-log:storage-backoff:${projectId}` as const,
+  AgentVaultManagedMcpLogStorageProbe: (projectId: string) => `agent-vault-mcp-log:storage-probe:${projectId}` as const,
+  // Brokered tool calls per org per minute (a minute number since the epoch), and the orgs that made one in it. The
+  // minute is the hash tag, so one script updates both.
+  AgentVaultManagedMcpUsageCount: (minute: number, orgId: string) =>
+    `agent-vault-mcp-usage:{${minute}}:org:${orgId}` as const,
+  AgentVaultManagedMcpUsageOrgs: (minute: number) => `agent-vault-mcp-usage:{${minute}}:orgs` as const
 };
 
 export const KeyStoreTtls = {
+  PamPostgresRecordingOrgBytesInSeconds: 600,
+  PamPostgresRecordingSessionBytesInSeconds: 172_800,
+  SecretImportReplicationRunningInSeconds: 900,
   LdapDirectoryMachinesInSeconds: 60,
   LdapHostLoginInSeconds: 3600,
   LdapGuessedHostLoginInSeconds: 30,
@@ -331,7 +365,6 @@ export const KeyStoreTtls = {
   MfaSessionInSeconds: 300, // 5 minutes
   RecentMfaAuthInSeconds: 600, // 10 minutes
   MfaCodeResendCooldownInSeconds: 60, // 1 minute
-  AlertChannelTestCooldownInSeconds: 60, // 1 minute
 
   WebAuthnChallengeInSeconds: 300, // 5 minutes
   UsedTotpCodeInSeconds: 120, // covers the full ±30s acceptance window (window:1 → 90s) with margin
@@ -339,7 +372,7 @@ export const KeyStoreTtls = {
   TelemetryIdentifyIdentityInSeconds: 86400, // 24 hours
   RefreshTokenGraceInSeconds: 10,
   // Outlives the slowest rotation: knex's default 60s wait for a pool connection plus the update's 5s bound
-  // (REFRESH_ROTATION_DB_TIMEOUT_MS), so the entry is still there when the new version commits.
+  // (REFRESH_ROTATION_DB_TIMEOUT_MS, User Accounts' session store), so the entry is there when the new version commits.
   RefreshTokenGracePendingInSeconds: 75,
   EmailSignupOtpInSeconds: 300, // 5 minutes
   EmailDispatchCooldownInSeconds: 60, // 1 minute
@@ -350,7 +383,8 @@ export const KeyStoreTtls = {
   InsightsWeeklyHistoryCacheInSeconds: 86400, // 24 hours
   InsightsOrgCacheInSeconds: 900, // 15 minutes
   InsightsUnusedAccessCacheInSeconds: 86400, // 24 hours
-  UpdateCheckLatestVersionInSeconds: 1209600, // 14 days (survives one missed weekly check)
+  UpdateCheckLatestVersionInSeconds: 1209600, // 14 days (survives missed daily checks)
+  UpdateCheckCliReleasesInSeconds: 604800, // 7 days (survives several missed daily checks)
   InvalidatingCacheInSeconds: 1800, // 30 minutes max lock for cache invalidation job
   AuditLogMigrationAlertInSeconds: 604800, // 7 days
   AuditLogSettingsInSeconds: 600, // 10 minutes
@@ -441,11 +475,6 @@ export type TKeyStoreFactory = {
   probeDistinctMember: (key: string, member: string, expiryInSeconds: number) => Promise<boolean>;
   incrementSeededWithExpiry: (key: string, seed: number, expiryInSeconds: number) => Promise<number>;
   getKeysByPattern: (pattern: string, limit?: number) => Promise<string[]>;
-  // list operations
-  listPush: (key: string, value: string) => Promise<number>;
-  listRange: (key: string, start: number, stop: number) => Promise<string[]>;
-  listRemove: (key: string, count: number, value: string) => Promise<number>;
-  listLength: (key: string) => Promise<number>;
   // stream operations
   streamAdd: (
     key: string,
@@ -479,6 +508,13 @@ export type TKeyStoreFactory = {
   deleteIndexedItems: (arg: { indexKey: string; members: string[]; itemKeys: string[] }) => Promise<void>;
   sortedSetRangeByScore: (key: string, min: string | number, max: string | number) => Promise<string[]>;
   sortedSetMembersPrimary: (key: string) => Promise<string[]>;
+  // Slots are scored by expiry, so one frees itself once its holder stops claiming it again. Claim prunes expired
+  // slots, then renews the member's slot or adds one while under `limit`, atomically.
+  claimSortedSetSlot: (key: string, member: string, limit: number, expiryInSeconds: number) => Promise<boolean>;
+  releaseSortedSetSlot: (key: string, member: string) => Promise<void>;
+  // Runs a Lua script on the primary, for a feature that keeps its own scripts beside its code rather than adding a
+  // method here for each. Every key a script touches goes in `keys` (and shares one hash tag, for Redis Cluster).
+  evalScript: (script: string, keys: string[], args: (string | number)[]) => Promise<unknown>;
   // pg
   pgIncrementBy: (key: string, dto: { incr?: number; expiry?: string; tx?: Knex }) => Promise<number>;
   pgGetIntItem: (key: string, prefix?: string) => Promise<number | undefined>;
@@ -916,15 +952,34 @@ export const keyStoreFactory = (
 
   const sortedSetMembersPrimary = async (key: string) => primaryRedis.zrange(key, 0, -1);
 
-  // List operations
-  const listPush = async (key: string, value: string) => primaryRedis.rpush(key, value);
+  const CLAIM_SORTED_SET_SLOT = `
+    redis.call("ZREMRANGEBYSCORE", KEYS[1], "-inf", ARGV[1])
+    if not redis.call("ZSCORE", KEYS[1], ARGV[4]) and redis.call("ZCARD", KEYS[1]) >= tonumber(ARGV[2]) then
+      return 0
+    end
+    redis.call("ZADD", KEYS[1], ARGV[3], ARGV[4])
+    redis.call("EXPIRE", KEYS[1], ARGV[5])
+    return 1
+  `;
 
-  const listRange = async (key: string, start: number, stop: number) =>
-    pickPrimaryOrSecondaryRedis(primaryRedis, redisReadReplicas).lrange(key, start, stop);
+  const claimSortedSetSlot = async (key: string, member: string, limit: number, expiryInSeconds: number) => {
+    const now = Date.now();
+    const result = await primaryRedis.eval(
+      CLAIM_SORTED_SET_SLOT,
+      1,
+      key,
+      String(now),
+      String(limit),
+      String(now + expiryInSeconds * 1000),
+      member,
+      String(expiryInSeconds)
+    );
+    return Number(result) === 1;
+  };
 
-  const listRemove = async (key: string, count: number, value: string) => primaryRedis.lrem(key, count, value);
-
-  const listLength = async (key: string) => pickPrimaryOrSecondaryRedis(primaryRedis, redisReadReplicas).llen(key);
+  const releaseSortedSetSlot = async (key: string, member: string) => {
+    await primaryRedis.zrem(key, member);
+  };
 
   // Stream operations
   const streamAdd = async (
@@ -1020,9 +1075,13 @@ export const keyStoreFactory = (
     }
   };
 
+  const evalScript = async (script: string, keys: string[], args: (string | number)[]) =>
+    primaryRedis.eval(script, keys.length, ...keys, ...args);
+
   return {
     // For a caller that builds its own key store and must release it, such as a test. The server's lives as long as
     // the process.
+    evalScript,
     async close() {
       await Promise.all([primaryRedis, ...(redisReadReplicas ?? [])].map((client) => client.quit()));
     },
@@ -1063,10 +1122,8 @@ export const keyStoreFactory = (
     deleteIndexedItems,
     sortedSetRangeByScore,
     sortedSetMembersPrimary,
-    listPush,
-    listRange,
-    listRemove,
-    listLength,
+    claimSortedSetSlot,
+    releaseSortedSetSlot,
     streamAdd,
     streamLength,
     streamRange,

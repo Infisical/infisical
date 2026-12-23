@@ -5,6 +5,7 @@ import { FakeEventEmitterService } from "@app/domains/platform/events/ce/testing
 import { ActorGrantsCache } from "../data-access/actor-grants-cache";
 import { ActorGrantsService } from "../services/actor-grants/service";
 import { TAccessControlStores } from "../services/dependencies";
+import { GroupMemberService } from "../services/group-members/service";
 import { GroupService } from "../services/groups/service";
 import { MembershipService } from "../services/memberships/service";
 import { PrivilegeService } from "../services/privileges/service";
@@ -60,6 +61,7 @@ export const buildAccessControl = () => {
       };
     }
   );
+  const roleStore = new InMemoryRoleStore(grantStore);
   return {
     membershipStore,
     grantStore,
@@ -68,9 +70,21 @@ export const buildAccessControl = () => {
       new ActorGrantsCache(new InMemoryKeyStore(), 0),
       inMemoryGrantTransactions(grantStore)
     ),
-    roleService: new RoleService(grantStore, new InMemoryRoleStore(grantStore)),
+    roleStore,
+    roleService: new RoleService(grantStore, roleStore),
     groupService: new GroupService(grantStore, membershipStore),
-    membershipService: new MembershipService(membershipStore, grantStore, transactionRunner, eventEmitterService),
+    groupMemberService: new GroupMemberService(
+      new InMemoryGroupMemberStore(grantStore),
+      transactionRunner,
+      eventEmitterService
+    ),
+    membershipService: new MembershipService(
+      membershipStore,
+      grantStore,
+      transactionRunner,
+      eventEmitterService,
+      new InMemoryIdentityAttributeStore(grantStore)
+    ),
     privilegeService: new PrivilegeService(privilegeStore, transactionRunner),
     eventEmitterService,
     privilegeStore,

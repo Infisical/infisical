@@ -85,6 +85,8 @@ file and the `ARG` defaults together.
 
 Both `backend/` and `frontend/` enforce a minimum release age of 7 days for npm packages (configured via `.npmrc` in each directory). This means `npm install` will only resolve package versions published at least 7 days ago, as a supply-chain security measure.
 
+GitHub Actions also enforce a minimum age requirement. Pin every `uses:` in `.github/workflows/` and `.github/actions/` to a full commit SHA whose release or tag is at least 14 days old, followed by a comment naming that exact tag (`# v4.3.1`, not `# v4`, a branch, or a date), and never to a branch. 
+
 The backend installs with the npm bundled in Node 26 (11.x), which skips dependency install scripts unless `allowScripts` in `backend/package.json` approves them. The install still succeeds when a script is skipped, so a native addon that was not approved fails only when it is first `require`d. When adding or bumping a dependency with an install script, run `npm install-scripts ls` and approve or deny what it lists (`npm install-scripts approve <pkg>`).
 
 ## Cross-Cutting Patterns
@@ -111,7 +113,7 @@ Read [`ANALYTICS.md`](ANALYTICS.md) before adding or changing product analytics.
 
 ### Design System & Voice
 
-The v3 visual system (colors, typography, components, layout) and product voice/content tone are documented in [`DESIGN.md`](DESIGN.md). Read it before producing new UI or user-visible copy.
+UI is built on Cipher (`@infisical/cipher`) and follows the app conventions in [`frontend/AGENTS.md`](frontend/AGENTS.md#app-srcpagesv4). Product voice and content tone are documented in [`DESIGN.md`](DESIGN.md); read it before writing user-visible copy.
 
 ### Documentation
 
@@ -121,7 +123,7 @@ If the user wrote or edited the docs prose themselves, don't just accept it. Tel
 
 The style guide covers writing for users (not implementers), Mintlify component usage, cross-referencing, page structure, the sentence-level writing rules in section 5, and the bolding and UI conventions in section 11.
 
-The CLI reference exists twice: `docs/cli/reference.mdx` renders the page, and `docs/cli/reference-agents.mdx` is a plain Markdown copy that agents read. The reference page's Markdown version holds only a pointer to it. When you change a command in one, make the same change in the other (see [docs/CONTRIBUTING.MD](docs/CONTRIBUTING.MD#editing-the-cli-reference)).
+The CLI reference (`docs/cli/reference.mdx`) is generated from `docs/cli/reference-source/*.yaml`: edit the YAML, run `make cli-reference`, and commit both. Never edit `reference.mdx` by hand; `check-cli-reference.yml` fails the PR when it doesn't match the YAML. See [docs/CONTRIBUTING.MD](docs/CONTRIBUTING.MD#editing-the-cli-reference).
 
 Run `make lint-docs-branch` after any change under `docs/`. It runs [Vale](https://vale.sh) over the docs and enforces the mechanical half of the style guide: sentence case in headings and frontmatter titles, product and vendor spellings, spelling against a curated vocabulary, `$` prompts in code blocks, and em dash density. See [docs/CONTRIBUTING.MD](docs/CONTRIBUTING.MD) for how to extend the vocabulary or suppress a rule. It lints only the `.mdx` files the branch touched; `make lint-docs` checks every page. The `Check docs style` GitHub workflow runs that same script, so local and CI agree by construction. Every rule except `Infisical.EmDashes` reports at error level, including `Infisical.UIActions` (click/tap where the verb should be select) and `Infisical.Contractions`, so the run fails if either one reports a finding. `Infisical.EmDashes` reports at warning level and never changes the exit code -- read the printed output, not just the status. Note that Vale cannot see prose indented four or more spaces inside components -- roughly half of this repo -- and reports nothing about what it skipped, so a clean run does not mean a nested page was checked.
 
@@ -154,21 +156,40 @@ and destructure only the keys you need, because that object holds plaintext secr
 Infisical Cloud refuses blocked orgs and users with a 403 `OrganizationBlocked` or `AccountBlocked` whose message
 the frontend shows (`frontend/src/helpers/blocklist.ts`). The list lives on the License Server; every pod holds it in memory
 through `backend/src/domains/platform/blocklist/` (refreshed every 5 minutes, last list kept on failure; a pod whose boot load failed retries every 30 seconds
-until one succeeds and enforces nothing until then). The only check is
-`blocklistService.findBlock` in `server/plugins/auth/inject-actor-context.ts`, so a route that skips the auth plugin
-(`/api/v3/auth/*`, token refresh, identity login) is not covered: a blocked user can still sign in, but every call after
-that is refused. Match blocks there, not in services. A route a member of a blocked org needs to leave it (load the
+until one succeeds and enforces nothing until then). The check is `blocklistService.findBlock` in
+`server/plugins/auth/inject-actor-context.ts`, so a route that skips the auth plugin (`/api/v3/auth/*`, token refresh,
+identity login) is not covered: a blocked user can still sign in, but every call after that is refused. Match blocks
+there, not in services. The exceptions are code that acts for a user whose own request never reaches the plugin, which
+repeats the match with that user and their org: Slack approval buttons (`approvalSlackInteractionService`), PAM's Slack requests
+(`pamSlackRequestService`), app tokens
+at a self-hosted Agent Vault MCP gateway (`verifyResourceAccessToken`, where the plugin only sees the gateway), and the
+managed MCP gateway's route `POST /api/agent-vault/projects/:projectId/mcp`, which skips the auth plugin and matches on
+every auth-cache hit (`authenticate` in `agent-vault-managed-mcp-gateway-service.ts`, since the cache doesn't change when
+the list does) and in `$authorizeMcpSession` on a miss. A route a member of a blocked org needs to leave it (load the
 account, list orgs, switch, log out) sets `skipOrgBlocklistCheck`, which skips only the org match.
 
 ### Service Factory + Manual DI (Backend)
 
 No IoC container. Every service is a factory function with explicit dependencies, wired in `backend/src/server/routes/index.ts`; see `backend/AGENTS.md`.
 
+### Workflow Integrations (Slack and Teams)
+
+Slack and Microsoft Teams app installs and posting to their channels belong to the Workflow Integrations domain
+(`backend/src/domains/platform/workflow-integrations/`). A product that posts keeps its own "which event, which
+channels" settings keyed by an integration id, renders the message itself, and calls
+`chatDeliveryService.post({ orgId, integrationId, message: ChatMessage.slack(...), channelIds })`; it checks a stored id
+with `workflowIntegrationService.findInOrg`. Never read `workflow_integrations`, `slack_integrations` or
+`microsoft_teams_integrations`, or decrypt a bot token, outside the domain. Slack DMs, ephemeral replies and modals go
+through `chatDeliveryService` too, and Slack's button clicks arrive at the domain's `POST /slack/interactions`, which
+checks Slack's signature and hands the body to the handler whose `prefix` matches the action or view id
+(`slackInteractionService.registerHandler`: Approvals `approval_`, PAM's Slack requests `pam_`). Slash commands arrive at
+`POST /slack/commands` and go to the handler registered for the subcommand with `registerCommand`. See its `AGENTS.md`.
+
 ### Alerting
 
-All user-facing "notify me when X happens" features share one module: `backend/src/services/alert/`. It owns the alert CRUD, the channel stack (email, Slack, webhook, PagerDuty), recipients, dedup, history, and dispatch. To alert on a new resource, register an `IResourceAlertProvider` on the shared registry — do not stand up a per-domain alert service, channel table, or notification cron. See `backend/AGENTS.md` for the provider contract and invariants.
+All user-facing "notify me when X happens" features share one domain, Alerting (`backend/src/domains/platform/alerting/`). It owns the alert CRUD, the channel stack (email, Slack, Microsoft Teams, webhook, PagerDuty, incident.io), recipients, dedup, history, dispatch and the alert tables, which nothing outside it reads or writes. To alert on a new resource, implement a `TResourceAlertProvider` next to the code that owns the resource and register it with `alerting.registerProvider` before `alerting.start()`, which seals the registry. Do not stand up a per-domain alert service, channel table, or notification cron: users manage every alert in one place, with the same channels, dedup and history. See `backend/AGENTS.md` for the provider rules.
 
-**If you touch a code path that deletes or detaches an alertable resource, it must reap that resource's alerts.** `alerts.resourceId` has no foreign key, so nothing cascades and the alert is left dangling. Use `alertService.deleteAlertsForDeletedResource` when the row is gone (unscoped, reaps across every org) and `deleteAlertsForResource` when the resource only left a scope. See the alerting invariants in `backend/AGENTS.md`.
+**If you touch a code path that deletes or detaches an alertable resource, it must reap that resource's alerts.** `alerts.resourceId` has no foreign key, so nothing cascades and the alert is left dangling. Inside the delete transaction, call `alertLifecycleService.within(sealKnexTransaction(tx)).deleteAlertsForDeletedResource` when the row is gone (unscoped, reaps across every org) and `deleteAlertsForResource` when the resource only left a scope. See the alerting rules in `backend/AGENTS.md`.
 
 ### Approvals
 
@@ -190,7 +211,9 @@ for product vocabulary only: resolving the resource a request names, notificatio
 Any rule about what is *allowed* belongs in the resource, or the product's own API and the shared API
 stop agreeing.
 
-Approver Slack DMs live in `services/approval-policy/slack-direct-message/`. A type opts in by returning `slackDirectMessage` from `buildNotification` for a new request and implementing `allowsSlackDecisions`, which every button click re-checks. The close rewrite takes its wording from the type's alert provider `messageResolver` and skips types without one. A new type needs that resolver too, or its DMs keep showing the request as pending. Clicks act as the approver the DM was sent to, so `approvalSlackInteractionService` refuses anyone without an accepted, active org membership, the same bar as signing in; keep that check when adding another way to decide from outside a session.
+Approver Slack DMs live in `services/approval-policy/slack-direct-message/`; they reach Slack only through Workflow
+Integrations (`chatDeliveryService.sendSlackDirectMessage`, `postSlackEphemeral`, `openSlackModal`), which also verifies
+each click's signature before `approvalSlackInteractionServiceFactory` (the registered interaction handler) sees it. A type opts in by returning `slackDirectMessage` from `buildNotification` for a new request and implementing `allowsSlackDecisions`, which every button click re-checks. The close rewrite takes its wording from the type's alert provider `messageResolver` and skips types without one. A new type needs that resolver too, or its DMs keep showing the request as pending. Clicks act as the approver the DM was sent to, so `approvalSlackInteractionService` refuses anyone without an accepted, active org membership, the same bar as signing in; keep that check when adding another way to decide from outside a session.
 
 Every path in `approval-policy-service.ts` that commits a pending request as cancelled or expired calls `$emitClosures` in the same transaction, or the request's Slack message keeps showing it as pending. Code outside the service closes requests through its methods (`cancelRequest`, `reapScope`, `reapSubject`, `expireOverdueRequests`), never by updating `approval_requests` directly.
 
@@ -244,7 +267,8 @@ PAM); any other caller gets `autoApproval` with only `approvedAt` (empty `rules`
 and the submit response gets only `autoApprovedAt`. An approval sets
 `autoApprovedAt` and leaves the request `open`: `mergeSecretApprovalRequest` then needs no reviews, but a user still
 merges it. A rejecting review clears `autoApprovedAt` in `reviewApproval`, and a request with any rejection can't be
-auto-approved (`$findAutoApprovalBlocker`), so a rejection is never overridden by a rule. Because these requests never reach
+auto-approved (`$findAutoApprovalBlocker`), so a rejection is never overridden by a rule. Nor can a request whose approvers
+already met every step, so a request is approved only once. Because these requests never reach
 `approved`, their reuse check is `hasAutoApprovedRequestLinkingRecord`, and both it and PAM's claim records through
 `claimUnusedAutoApprovalRecords` (`approval-request-fns.ts`).
 
@@ -350,12 +374,16 @@ the provider reads that field alone and ignores `state`.
 
 ### AI Features
 
-One model per organization (an Anthropic connection plus a model ID on `organizations`, set under Organization
-Settings > General) serves every AI feature, through `backend/src/services/ai/`. An app connection becomes usable
-as AI context by adding read-only tools to `APP_CONNECTION_AI_TOOLS` (`services/app-connection/app-connection-ai-tools.ts`);
-Jira and Linear have them. Requester text and tool results are untrusted: they stay out of the system prompt, and the
-model is asked to answer through `submit_decision` (`tool_choice` stays `auto`, since thinking models reject a
-forced tool), and a reply without it does not approve.
+One model per organization (an Anthropic connection plus a model ID, set under Organization Settings > General)
+serves every AI feature, through `backend/src/domains/platform/ai/` (read its `AGENTS.md` first). To let an app
+connection feed the judge, add read-only tools to `APP_CONNECTION_AI_TOOLS` in
+`backend/src/services/approval-policy/auto-approval/auto-approval-ai-tools.ts` (Jira and Linear have them); the caller
+builds tools from connections it already authorized and passes them to `aiService.runJudge`. Requester text and tool
+results are untrusted: they go through `UntrustedData`, never the system prompt. The judge answers through
+`submit_decision` (`tool_choice` stays `auto`, since thinking models reject a forced tool), and no call means no
+approval. For one structured answer (like the audit log search in `audit-log-ai-filter-service.ts`), call
+`aiService.generateStructuredOutput` with a zod schema instead of hitting Anthropic yourself, and keep its system
+prompt static, since it's cached.
 
 ### Object Storage
 
@@ -432,11 +460,11 @@ Run `make lint-docs-branch` after any change under `docs/` (or `make lint-docs` 
 
 ## UI Development
 
-When building frontend UI, follow [DESIGN.md](DESIGN.md) for the v3 design system — colors, typography, components, and voice.
+Build frontend UI with Cipher, following the [app conventions](frontend/AGENTS.md#app-srcpagesv4), and write its copy to the voice in [DESIGN.md](DESIGN.md).
 
 Before deprecating or removing a shared frontend component, follow the component lifecycle rules in [`frontend/AGENTS.md`](frontend/AGENTS.md).
 
-Pickers for entities a user may need to create first (app connections, gateways, and similar) must offer an inline "Create new X" row, gated on the create permission, so the user never has to leave the flow. Build them with the v3 `Combobox` and its `creation` prop, which renders that row. For app connections, use `creation.mode = "dialog"` and have `renderForm` render `AppConnectionForm` with the app preset, selecting the new connection and calling `complete` in its `onComplete`, and route `onDismiss` and the form's cancel through `useDiscardChangesGuard` (see `components/app-connections/useConnectionCreation.tsx`). A federated connection (`isFederatedAppConnection`) is the exception: keep the dialog open on it with `isNewConnection`, and select it and call `complete` only after it verifies. The provider can trust it only once it exists, its setup values are shown there, and selecting it earlier starts lookups (such as GCP project discovery) that fail and are not refetched.
+Pickers for entities a user may need to create first (app connections, gateways, and similar) must offer an inline "Create new X" row, gated on the create permission, so the user never has to leave the flow. For app connections, use `useConnectionCreateAction` (project scope) or `useOrgConnectionCreateAction` (`frontend/src/pages/v4/components/connection-create-action.tsx`): it adds a Create connection footer action to the `Combobox`, gated on the create permission, opens `AddConnectionSheet`, and hands the new connection to `onCreated` so the picker can select it.
 
 ## Issue and PR Guidelines
 

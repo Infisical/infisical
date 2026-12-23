@@ -1,11 +1,19 @@
 /* eslint-disable no-await-in-loop */
-import { OrgMembershipRole, ProjectType, TableName } from "@app/db/schemas";
+import { Knex } from "knex";
+
+import { OrgMembershipRole, ProjectType, ResourceType, TableName } from "@app/db/schemas";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import { TCertificateAuthorityCrlDALFactory } from "@app/ee/services/certificate-authority-crl/certificate-authority-crl-dal";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError, InternalServerError, NotFoundError } from "@app/lib/errors";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
+import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
+import {
+  countCertManagerRowsInOrgTree,
+  TCertManagerOrgCappedTable
+} from "@app/services/cert-manager-instance/cert-manager-resource-limit-fns";
 import { isExternalCaKeySource } from "@app/services/certificate-authority/ca-key-source/ca-key-source-fns";
 import { TCertificateAuthorityCertDALFactory } from "@app/services/certificate-authority/certificate-authority-cert-dal";
 import { TCertificateAuthorityDALFactory } from "@app/services/certificate-authority/certificate-authority-dal";
@@ -15,6 +23,7 @@ import { TCertificatePolicyDALFactory } from "@app/services/certificate-policy/c
 import { TCertificateProfileDALFactory } from "@app/services/certificate-profile/certificate-profile-dal";
 import { IssuerType } from "@app/services/certificate-profile/certificate-profile-types";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
+import type { TPkiResourceAccessService } from "@app/services/pki-resource-access/pki-resource-access-service";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 
 import { TExportCertManagerProjectDTO, TExportCertManagerProjectResult } from "./cert-manager-export-types";
@@ -35,6 +44,8 @@ type TCertManagerExportServiceFactoryDep = {
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
   orgPermissionService: TOrgPermissionService;
+  pkiResourceAccessService: Pick<TPkiResourceAccessService, "grantCreatorFullAccess">;
+  licenseService: Pick<TLicenseService, "getPlan">;
 };
 
 export type TCertManagerExportServiceFactory = ReturnType<typeof certManagerExportServiceFactory>;
@@ -51,7 +62,9 @@ export const certManagerExportServiceFactory = ({
   orgDAL,
   kmsDataKeyService,
   kmsKeyService,
-  orgPermissionService
+  orgPermissionService,
+  pkiResourceAccessService,
+  licenseService
 }: TCertManagerExportServiceFactoryDep) => {
   const allocateUniqueName = (desired: string, taken: Set<string>): string => {
     if (!taken.has(desired)) return desired;
@@ -133,6 +146,25 @@ export const certManagerExportServiceFactory = ({
       return encrypted;
     };
 
+    const resourceLimits = await getResourceLimits(licenseService, actor.org.id);
+    const assertExportWithinLimit = async (
+      tx: Knex,
+      limit: ResourceLimit,
+      table: TCertManagerOrgCappedTable,
+      exported: number,
+      resourceName: string
+    ) => {
+      if (!exported || resourceLimits.max(limit) === null) return;
+      const used = (await countCertManagerRowsInOrgTree(tx, table, actor.org.id, sourceProjectId)) - exported;
+      resourceLimits.assertWithin({
+        limit,
+        used,
+        adding: exported,
+        describe: (max) =>
+          `Exporting these ${resourceName} would take your organization past the maximum of ${max}. Delete ${resourceName} you no longer use, then export again.`
+      });
+    };
+
     return certificateAuthorityDAL.transaction(async (tx) => {
       const existingDestCAs = await certificateAuthorityDAL.find({ projectId: destinationProjectId }, { tx });
       const destCaNames = new Set(existingDestCAs.map((ca) => ca.name));
@@ -212,6 +244,16 @@ export const certManagerExportServiceFactory = ({
           tx
         );
         caIdMap.set(sourceCa.id, newCa.id);
+        await pkiResourceAccessService.grantCreatorFullAccess(
+          {
+            orgId: actor.org.id,
+            projectId: destinationProjectId,
+            resourceType: ResourceType.CertificateAuthority,
+            resourceId: newCa.id,
+            actor
+          },
+          tx
+        );
 
         const sourceSecrets = sourceSecretsByCaId.get(sourceCa.id) ?? [];
         for (const sourceSecret of sourceSecrets) {
@@ -329,7 +371,24 @@ export const certManagerExportServiceFactory = ({
           })
           .returning("id");
         policyIdMap.set(sourcePolicy.id, insertedPolicy.id);
+        await pkiResourceAccessService.grantCreatorFullAccess(
+          {
+            orgId: actor.org.id,
+            projectId: destinationProjectId,
+            resourceType: ResourceType.CertificatePolicy,
+            resourceId: insertedPolicy.id,
+            actor
+          },
+          tx
+        );
       }
+      await assertExportWithinLimit(
+        tx,
+        ResourceLimit.PkiCertificatePoliciesPerOrg,
+        TableName.PkiCertificatePolicy,
+        sourcePolicies.length,
+        "certificate policies"
+      );
 
       const sourceProfiles = await certificateProfileDAL.find({ projectId: sourceProjectId }, { tx });
       const renamedCertificateProfiles: { originalSlug: string; newSlug: string }[] = [];
@@ -361,23 +420,44 @@ export const certManagerExportServiceFactory = ({
         }
         destProfileSlugs.add(newSlug);
 
-        await tx(TableName.PkiCertificateProfile).insert({
-          projectId: destinationProjectId,
-          caId: newCaId,
-          certificatePolicyId: newPolicyId,
-          slug: newSlug,
-          description: sourceProfile.description ?? null,
-          enrollmentType: sourceProfile.enrollmentType,
-          issuerType: sourceProfile.issuerType,
-          defaults: toJsonbValue(sourceProfile.defaults),
-          externalConfigs: sourceProfile.externalConfigs ?? null,
-          estConfigId: null,
-          apiConfigId: null,
-          acmeConfigId: null,
-          scepConfigId: null
-        });
+        const [insertedProfile] = await tx(TableName.PkiCertificateProfile)
+          .insert({
+            projectId: destinationProjectId,
+            caId: newCaId,
+            certificatePolicyId: newPolicyId,
+            slug: newSlug,
+            description: sourceProfile.description ?? null,
+            enrollmentType: sourceProfile.enrollmentType,
+            issuerType: sourceProfile.issuerType,
+            defaults: toJsonbValue(sourceProfile.defaults),
+            externalConfigs: sourceProfile.externalConfigs ?? null,
+            estConfigId: null,
+            apiConfigId: null,
+            acmeConfigId: null,
+            scepConfigId: null
+          })
+          .returning("id");
+        if (insertedProfile?.id) {
+          await pkiResourceAccessService.grantCreatorFullAccess(
+            {
+              orgId: actor.org.id,
+              projectId: destinationProjectId,
+              resourceType: ResourceType.CertificateProfile,
+              resourceId: insertedProfile.id,
+              actor
+            },
+            tx
+          );
+        }
         exportedCertificateProfiles += 1;
       }
+      await assertExportWithinLimit(
+        tx,
+        ResourceLimit.PkiCertificateProfilesPerOrg,
+        TableName.PkiCertificateProfile,
+        exportedCertificateProfiles,
+        "certificate profiles"
+      );
 
       return {
         sourceProjectId,

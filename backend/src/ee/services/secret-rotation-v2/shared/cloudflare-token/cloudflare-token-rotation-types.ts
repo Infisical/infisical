@@ -33,20 +33,3 @@ export type TCloudflareTokenCondition = {
     not_in?: string[];
   };
 };
-
-export type TCloudflareCreateTokenResponse = {
-  result: {
-    id: string;
-    name: string;
-    value: string;
-    status: string;
-  } | null;
-};
-
-export type TCloudflareVerifyTokenResponse = {
-  success: boolean;
-  result: {
-    id: string;
-    status: string;
-  } | null;
-};

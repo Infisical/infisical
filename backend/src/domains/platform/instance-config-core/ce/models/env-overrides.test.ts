@@ -384,6 +384,12 @@ const PREVIOUS_RELEASE_KEYS = [
   "INF_APP_CONNECTION_GITHUB_RADAR_APP_ID",
   "INF_APP_CONNECTION_GITHUB_RADAR_APP_PRIVATE_KEY",
   "INF_APP_CONNECTION_GITHUB_RADAR_APP_WEBHOOK_SECRET",
+  "INF_APP_CONNECTION_GITHUB_IAC_APP_CLIENT_ID",
+  "INF_APP_CONNECTION_GITHUB_IAC_APP_CLIENT_SECRET",
+  "INF_APP_CONNECTION_GITHUB_IAC_APP_SLUG",
+  "INF_APP_CONNECTION_GITHUB_IAC_APP_ID",
+  "INF_APP_CONNECTION_GITHUB_IAC_APP_PRIVATE_KEY",
+  "INF_APP_CONNECTION_GITHUB_IAC_APP_WEBHOOK_SECRET",
   "CLIENT_ID_GITHUB_LOGIN",
   "CLIENT_SECRET_GITHUB_LOGIN",
   "INF_APP_CONNECTION_GITLAB_OAUTH_CLIENT_ID",
@@ -400,6 +406,8 @@ const PREVIOUS_RELEASE_KEYS = [
   "INF_APP_CONNECTION_STRIPE_SECRET_KEY",
   "DISABLE_PUBLIC_SECRET_SHARING"
 ];
+
+const KEYS_ADDED_SINCE = ["V4_ROLLOUT_PERCENTAGE"];
 
 const AZURE_KEYS: Record<string, string> = {
   INF_APP_CONNECTION_AZURE_APP_CONFIGURATION_CLIENT_ID: "INF_APP_CONNECTION_AZURE_CLIENT_ID",
@@ -447,15 +455,15 @@ const resolveBoth = (key: string, value: string | undefined, processEnv: Record<
 };
 
 describe("EnvOverrides.KEYS", () => {
-  test("should be exactly the keys the previous release let an admin override", () => {
+  test("should be exactly the keys the previous release let an admin override, plus the keys added since", () => {
     // Setup
-    const expected = [...PREVIOUS_RELEASE_KEYS].sort();
+    const expected = [...PREVIOUS_RELEASE_KEYS, ...KEYS_ADDED_SINCE].sort();
 
     // Action
     const keys = [...EnvOverrides.KEYS].sort();
 
     // Assert
-    expect(keys).toHaveLength(42);
+    expect(keys).toHaveLength(49);
     expect(keys).toEqual(expected);
   });
 });
