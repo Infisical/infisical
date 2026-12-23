@@ -1,3 +1,4 @@
+export * from "./awsCredentials";
 export { demoInfraManagerActions, useDemoInfraProject, useDemoInfraStackName } from "./demoStore";
 export * from "./display";
 export {

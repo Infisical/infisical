@@ -1,7 +1,9 @@
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import type { TAvailableAppConnection } from "@app/hooks/api/appConnections/types";
 import {
+  demoInfraAwsCredentialActions,
   demoInfraManagerActions,
+  useDemoInfraAwsCredentials,
   type TInfraManagerActions,
   useDemoInfraProject,
   useDemoInfraStackName
@@ -40,6 +42,8 @@ export const infraManagerDemo: InfraManagerAdapter = {
     isPending: false,
     error: null
   }),
+  useAwsCredentials: useDemoInfraAwsCredentials,
+  awsCredentialActions: demoInfraAwsCredentialActions,
   useRepositories: (connectionId) => ({
     data: connectionId ? REPOSITORIES : undefined,
     isPending: false,

@@ -56,6 +56,50 @@ export class IacRunJobStore implements TIacRunJobStore {
     }
   }
 
+  // A job's row is updated whenever credentials are issued to it, so `updatedAt` is never before its last session began.
+  async listIssuedSecrets(
+    { stackId, since }: { stackId: string; since: Date },
+    options?: TReadOptions
+  ): Promise<{ jobId: string; encryptedSecrets: Buffer }[]> {
+    try {
+      const rows = await this.connection
+        .reader(options)(TableName.IacRunJob)
+        .where({ stackId })
+        .where("updatedAt", ">=", since)
+        .whereNotNull("encryptedIssuedSecrets")
+        .select("id", "encryptedIssuedSecrets");
+      return rows.map((row) => ({ jobId: row.id, encryptedSecrets: row.encryptedIssuedSecrets as Buffer }));
+    } catch (error) {
+      throw new DatabaseError({ error, name: "IacRunJob: listIssuedSecrets" });
+    }
+  }
+
+  // Saves only while the job still holds `previous`, so two requests of one job cannot overwrite each other.
+  async saveIssuedSecrets(jobId: string, encryptedSecrets: Buffer, previous: Buffer | null): Promise<boolean> {
+    try {
+      const query = this.connection.writer()(TableName.IacRunJob).where({ id: jobId });
+      const updated = await (
+        previous ? query.where({ encryptedIssuedSecrets: previous }) : query.whereNull("encryptedIssuedSecrets")
+      ).update({ encryptedIssuedSecrets: encryptedSecrets });
+      return updated > 0;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "IacRunJob: saveIssuedSecrets" });
+    }
+  }
+
+  async clearIssuedSecretsBefore(stackId: string, before: Date): Promise<void> {
+    try {
+      await this.connection
+        .writer()(TableName.IacRunJob)
+        .where({ stackId })
+        .where("updatedAt", "<", before)
+        .whereNotNull("encryptedIssuedSecrets")
+        .update({ encryptedIssuedSecrets: null });
+    } catch (error) {
+      throw new DatabaseError({ error, name: "IacRunJob: clearIssuedSecretsBefore" });
+    }
+  }
+
   async findClaimable({ gatewayId, gatewayPoolIds }: TIacExecutorScope, limit: number): Promise<IacRunJob[]> {
     try {
       const job = TableName.IacRunJob;

@@ -24,6 +24,7 @@ import { getInfraStackNameError, INFRA_STACK_COPY } from "@app/hooks/api/infraMa
 
 import { useV4Adapter } from "../../data/adapters";
 import { useGo } from "../../links";
+import { AwsCredentialsSettings } from "../InfraSettingsPage/aws-credentials";
 import { ExecutionSettings } from "../InfraSettingsPage/execution";
 import {
   RunBehaviorSettingsForm,
@@ -153,6 +154,7 @@ export const InfraStackSettingsPage = () => {
         <StackDetailsForm />
         <StackSourceSettingsForm />
         <ExecutionSettings />
+        <AwsCredentialsSettings />
         <RunBehaviorSettingsForm />
         <DeleteStackCard />
       </Stack>

@@ -30,8 +30,13 @@ const ROTATION_COLUMNS = Object.keys(AppConnectionCredentialRotationsSchema.shap
 const AUTO_APPROVAL_BLOCKER =
   "Cannot delete this App Connection because one or more approval policies use it in their auto-approval rules. Remove it from those rules first.";
 
+const IAC_CREDENTIALS_BLOCKER =
+  "Cannot delete this App Connection because an Infrastructure Management project or stack gets its AWS credentials through it. Choose another connection in that project's or stack's settings, or remove its AWS credentials, first.";
+
 // FKs that block a delete, and what the admin has to change to unblock it.
 const DELETE_BLOCKERS: Record<string, string> = {
+  iac_cloud_credentials_appconnectionid_foreign: IAC_CREDENTIALS_BLOCKER,
+  iac_cloud_credentials_planappconnectionid_foreign: IAC_CREDENTIALS_BLOCKER,
   approval_policy_auto_approval_inputs_connectionid_foreign: AUTO_APPROVAL_BLOCKER,
   approval_policy_auto_approval_conditions_connectionid_foreign: AUTO_APPROVAL_BLOCKER,
   auto_approval_condition_contexts_connectionid_foreign: AUTO_APPROVAL_BLOCKER,

@@ -898,5 +898,8 @@ export enum EventType {
 
   // Infrastructure Management
   IAC_STATE_IMPORT = "iac-state-import",
-  IAC_STACK_DELETE = "iac-stack-delete"
+  IAC_STACK_DELETE = "iac-stack-delete",
+  IAC_CLOUD_CREDENTIAL_SAVE = "iac-cloud-credential-save",
+  IAC_CLOUD_CREDENTIAL_DELETE = "iac-cloud-credential-delete",
+  IAC_CLOUD_CREDENTIAL_ISSUE = "iac-cloud-credential-issue"
 }

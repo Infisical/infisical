@@ -1,11 +1,19 @@
+import { STSServiceException } from "@aws-sdk/client-sts";
+
+import { ProjectType } from "@app/db/schemas";
 import {
+  IacCloudProvider,
   IacRun,
   IacRunKind,
   IacRunStatus,
   IacRunTrigger,
+  IacVariableCategory,
   IacVcsConnection,
+  TIacCloudCredentialService,
   TIacExecutorService,
   TIacIntegrations,
+  TIacJobCloudCredential,
+  TIacJobVariable,
   TIacProjectSettingsService,
   TIacRunService,
   TIacStackService,
@@ -15,6 +23,10 @@ import type { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import {
   AppConnectionProvider,
+  AwsClient,
+  AwsConnectionMethod,
+  TAwsConnection,
+  TAwsConnectionConfig,
   TConnectionAccessService,
   TGitHubIacConnection
 } from "@app/domains/platform/app-connections/ce/module";
@@ -25,6 +37,7 @@ import {
   OrgPermissionSubjects,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
+import { TAuditLogServiceFactory, EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
@@ -38,13 +51,15 @@ type TIacIntegrationsServiceDeps = {
   iacStackService: Pick<TIacStackService, "findStackForProject">;
   iacVcsConnectionService: TIacVcsConnectionService;
   iacExecutorService: TIacExecutorService;
+  iacCloudCredentialService: Pick<TIacCloudCredentialService, "authorizeSave" | "saveCredential">;
+  auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   orgPermissionService: Pick<TOrgPermissionService, "getOrgPermission">;
   gatewayReadService: Pick<TGatewayReadService, "findGatewayById" | "findGatewayByIdentity" | "listPoolIdsForGateway">;
   gatewayAttachService: Pick<
     TGatewayAttachService,
     "assertIndividualGatewayAllowed" | "resolveAttachableGatewayFromPool"
   >;
-  connectionAccessService: Pick<TConnectionAccessService, "reveal" | "connectForProject">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "connectForProject">;
   instanceConfigService: TInstanceConfigService;
 };
 
@@ -82,6 +97,16 @@ const waitAtMost = async (promise: Promise<void>, ms: number) => {
   clearTimeout(timer);
 };
 
+const AWS_STS_TIMEOUTS = { connectionTimeout: 5_000, requestTimeout: 10_000 };
+// Set from the stack's credentials, so a variable of the same name would mix two identities.
+const AWS_IDENTITY_KEYS = ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"];
+const AWS_REGION_KEYS = ["AWS_REGION", "AWS_DEFAULT_REGION"];
+
+const awsRefusalOf = (error: unknown) =>
+  error instanceof STSServiceException
+    ? `${error.name}: ${error.message}`
+    : "AWS could not be reached or Infisical has no AWS credentials of its own; the server log has the cause";
+
 const planSummary = (run: ReturnType<IacRun["toJSON"]>) =>
   `${run.resourcesToAdd ?? 0} to add, ${run.resourcesToChange ?? 0} to change, ${run.resourcesToDestroy ?? 0} to destroy`;
 
@@ -91,6 +116,8 @@ export const iacIntegrationsServiceFactory = ({
   iacStackService,
   iacVcsConnectionService,
   iacExecutorService,
+  iacCloudCredentialService,
+  auditLogService,
   orgPermissionService,
   gatewayReadService,
   gatewayAttachService,
@@ -176,6 +203,173 @@ export const iacIntegrationsServiceFactory = ({
       projectId,
       ...settings
     });
+  };
+
+  const assumeAwsRole = async (
+    appConnection: TAwsConnection & { projectType?: string },
+    options: { region: string; sessionDurationSeconds: number; sessionName: string }
+  ) => {
+    const { credentials } = await new AwsClient(
+      appConnection as unknown as TAwsConnectionConfig,
+      instanceConfigService
+    ).getConfig(options.region as Parameters<AwsClient["getConfig"]>[0], {
+      stsRequestHandler: AWS_STS_TIMEOUTS,
+      sessionDurationSeconds: options.sessionDurationSeconds,
+      sessionName: options.sessionName
+    });
+    return credentials;
+  };
+
+  const saveCloudCredential: TIacIntegrations["saveCloudCredential"] = async ({ actor, projectId, ...settings }) => {
+    await iacCloudCredentialService.authorizeSave({ actor, projectId, ...settings });
+    const connectionIds = [
+      ...new Set([settings.appConnectionId, ...(settings.planAppConnectionId ? [settings.planAppConnectionId] : [])])
+    ];
+    for (const connectionId of connectionIds) {
+      // eslint-disable-next-line no-await-in-loop
+      const appConnection = await connectionAccessService.connectForProject<TAwsConnection>(
+        AppConnectionProvider.AWS,
+        { connectionId, projectId },
+        actor
+      );
+      if (appConnection.method !== AwsConnectionMethod.AssumeRole) {
+        throw new BadRequestError({
+          message: `AWS connection '${appConnection.name}' uses an access key. Runs only take connections that use the Assume Role method, so the credentials they get expire.`
+        });
+      }
+      try {
+        // Fails here, before anything is saved, when the role cannot be assumed for this long.
+        // eslint-disable-next-line no-await-in-loop
+        await assumeAwsRole(appConnection, {
+          region: settings.region,
+          sessionDurationSeconds: settings.sessionDurationSeconds,
+          sessionName: `infisical-iac-check-${projectId}`.slice(0, 64)
+        });
+      } catch (error) {
+        logger.warn(
+          error,
+          `iac: could not assume the role to check AWS credentials [projectId=${projectId}] [appConnectionId=${connectionId}]`
+        );
+        throw new BadRequestError({
+          message: `AWS refused a ${settings.sessionDurationSeconds / 60}-minute session with connection '${appConnection.name}' (${awsRefusalOf(error)}). Check the role's trust policy and its maximum session duration.`
+        });
+      }
+    }
+    return iacCloudCredentialService.saveCredential({ actor, projectId, ...settings });
+  };
+
+  const cloudCredentialNames: TIacIntegrations["cloudCredentialNames"] = async (credential) => {
+    const [stack, appConnection, planAppConnection] = await Promise.all([
+      credential.stackId
+        ? iacStackService.findStackForProject({ projectId: credential.projectId, stackId: credential.stackId })
+        : null,
+      connectionAccessService.findById(credential.appConnectionId),
+      credential.planAppConnectionId ? connectionAccessService.findById(credential.planAppConnectionId) : null
+    ]);
+    return {
+      stackName: stack?.name ?? null,
+      appConnectionName: appConnection?.name ?? null,
+      planAppConnectionName: planAppConnection?.name ?? null
+    };
+  };
+
+  // The permission to use the app connection was checked when the credentials were saved.
+  const issueAwsCredentials = async (credential: TIacJobCloudCredential): Promise<TIacJobVariable[]> => {
+    const unusable = new BadRequestError({
+      message:
+        "The AWS connection this stack's credentials use was removed or no longer assumes a role. Choose another in Settings."
+    });
+    const summary = await connectionAccessService.findById(credential.appConnectionId);
+    // Checked on the summary so a connection the run may not use is never decrypted. One that belongs to another
+    // project is refused even though it was usable when the credentials were saved.
+    if (
+      !summary ||
+      summary.app !== AppConnectionProvider.AWS ||
+      summary.method !== AwsConnectionMethod.AssumeRole ||
+      (summary.projectId && summary.projectId !== credential.projectId)
+    ) {
+      throw unusable;
+    }
+    const appConnection = await connectionAccessService.reveal<TAwsConnection>(credential.appConnectionId);
+    if (!appConnection || appConnection.method !== AwsConnectionMethod.AssumeRole) throw unusable;
+    let credentials: Awaited<ReturnType<typeof assumeAwsRole>>;
+    try {
+      credentials = await assumeAwsRole(
+        { ...appConnection, projectType: ProjectType.IacManagement },
+        {
+          region: credential.region,
+          sessionDurationSeconds: credential.sessionDurationSeconds,
+          // CloudTrail shows the session name, which ties what the run did in AWS to the run.
+          sessionName: `infisical-iac-${credential.runId}`
+        }
+      );
+    } catch (error) {
+      logger.warn(
+        error,
+        `iac: could not assume the role for a run [runId=${credential.runId}] [appConnectionId=${credential.appConnectionId}]`
+      );
+      throw new BadRequestError({
+        message: `AWS refused to hand this run credentials through connection '${appConnection.name}' (${awsRefusalOf(error)}). Check the role's trust policy and its maximum session duration.`
+      });
+    }
+    const stack = await iacStackService.findStackForProject(credential);
+    await auditLogService.createAuditLog({
+      orgId: appConnection.orgId,
+      projectId: credential.projectId,
+      actor: { type: ActorType.PLATFORM, metadata: {} },
+      event: {
+        type: EventType.IAC_CLOUD_CREDENTIAL_ISSUE,
+        metadata: {
+          stackId: credential.stackId,
+          stackName: stack?.name ?? null,
+          runId: credential.runId,
+          jobId: credential.jobId,
+          jobType: credential.jobType,
+          provider: IacCloudProvider.Aws,
+          appConnectionId: credential.appConnectionId,
+          appConnectionName: appConnection.name,
+          region: credential.region,
+          sessionDurationSeconds: credential.sessionDurationSeconds
+        }
+      }
+    });
+    const environment = (key: string, value: string, isSensitive: boolean): TIacJobVariable => ({
+      key,
+      value,
+      category: IacVariableCategory.Environment,
+      isSensitive,
+      isHcl: false
+    });
+    return [
+      environment("AWS_ACCESS_KEY_ID", credentials.accessKeyId, true),
+      environment("AWS_SECRET_ACCESS_KEY", credentials.secretAccessKey, true),
+      ...(credentials.sessionToken ? [environment("AWS_SESSION_TOKEN", credentials.sessionToken, true)] : []),
+      environment("AWS_REGION", credential.region, false),
+      environment("AWS_DEFAULT_REGION", credential.region, false)
+    ];
+  };
+
+  const getJobVariables: TIacIntegrations["getJobVariables"] = async (token) => {
+    const [variables, credential] = await Promise.all([
+      iacExecutorService.getVariables(token),
+      iacExecutorService.getCloudCredential(token)
+    ]);
+    if (!credential) return variables;
+    const issued = await issueAwsCredentials(credential);
+    await iacExecutorService.recordIssuedSecrets(
+      token,
+      issued.filter((variable) => variable.isSensitive).map((variable) => variable.value)
+    );
+    const isEnvironment = (variable: TIacJobVariable) => variable.category === IacVariableCategory.Environment;
+    // A region the stack sets itself stays, and no second region is added beside it: tools read either variable,
+    // and the two must not disagree.
+    const setsOwnRegion = variables.some(
+      (variable) => isEnvironment(variable) && AWS_REGION_KEYS.includes(variable.key)
+    );
+    return [
+      ...variables.filter((variable) => !isEnvironment(variable) || !AWS_IDENTITY_KEYS.includes(variable.key)),
+      ...issued.filter((variable) => AWS_IDENTITY_KEYS.includes(variable.key) || !setsOwnRegion)
+    ];
   };
 
   const disconnectRepository: TIacIntegrations["disconnectRepository"] = ({ actor, projectId }) =>
@@ -374,6 +568,9 @@ export const iacIntegrationsServiceFactory = ({
     startRun,
     connectRepository,
     disconnectRepository,
+    saveCloudCredential,
+    cloudCredentialNames,
+    getJobVariables,
     receiveGitHubWebhook,
     resolveExecutorScope,
     claimJob,

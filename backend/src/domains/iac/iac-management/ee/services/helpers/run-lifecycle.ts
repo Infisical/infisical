@@ -4,6 +4,7 @@ import { IacProjectSettings } from "../../models/iac-project-settings";
 import { IacRun } from "../../models/iac-run";
 import { IacStack } from "../../models/iac-stack";
 import { iacProjectLock, iacStackLock, TIacStackRef, TIacStores } from "../dependencies";
+import { issuedSecretsCutoff } from "./sensitive-values";
 
 // Takes the stack's lock, then reads the stack. Reading first would let another transaction change the lock holder
 // between the read and the write.
@@ -52,6 +53,7 @@ export const endRun = async (
       await stores.runJobStore.save(job);
     }
   }
+  await stores.runJobStore.clearIssuedSecretsBefore(stack.id, issuedSecretsCutoff(now));
   await stores.runStore.save(run);
   if (stack.releaseRun(run.id)) await stores.stackStore.save(stack);
 };

@@ -822,6 +822,11 @@ import {
 } from "@app/db/schemas/certificate-requests";
 import { TEmailDomains, TEmailDomainsInsert, TEmailDomainsUpdate } from "@app/db/schemas/email-domains";
 import {
+  TIacCloudCredentials,
+  TIacCloudCredentialsInsert,
+  TIacCloudCredentialsUpdate
+} from "@app/db/schemas/iac-cloud-credentials";
+import {
   TIacProjectSettings,
   TIacProjectSettingsInsert,
   TIacProjectSettingsUpdate
@@ -2275,6 +2280,11 @@ declare module "knex/types/tables" {
       TIacVcsConnections,
       TIacVcsConnectionsInsert,
       TIacVcsConnectionsUpdate
+    >;
+    [TableName.IacCloudCredential]: KnexOriginal.CompositeTableType<
+      TIacCloudCredentials,
+      TIacCloudCredentialsInsert,
+      TIacCloudCredentialsUpdate
     >;
     [TableName.IacStack]: KnexOriginal.CompositeTableType<TIacStacks, TIacStacksInsert, TIacStacksUpdate>;
     [TableName.IacVariable]: KnexOriginal.CompositeTableType<TIacVariables, TIacVariablesInsert, TIacVariablesUpdate>;

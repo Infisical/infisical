@@ -621,6 +621,12 @@ output-options:
     - getIacVcsConnection
     - saveIacVcsConnection
     - deleteIacVcsConnection
+    - getIacAwsCredentials
+    - saveIacAwsCredentials
+    - deleteIacAwsCredentials
+    - getIacStackAwsCredentials
+    - saveIacStackAwsCredentials
+    - deleteIacStackAwsCredentials
     - getScimGroup
     - createScimGroup
     - replaceScimGroup
