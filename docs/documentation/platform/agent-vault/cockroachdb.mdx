@@ -9,7 +9,7 @@ A CockroachDB service lets an agent reach a CockroachDB database during a [sessi
 
 - The [Admin role](/documentation/platform/agent-vault/access-control#product-membership) in your Agent Vault project
 - An [access bundle](/documentation/platform/agent-vault/access-bundles) to add the service to
-- A running [proxy](/documentation/platform/agent-vault/proxies#create-a-proxy-and-start-it) that can reach the database, and whose HTTP port the agent can reach
+- For agents that you run: a running [proxy](/documentation/platform/agent-vault/proxies#create-a-proxy-and-start-it) that can reach the database, and whose HTTP port the agent can reach. Apps connected through the [managed MCP gateway](/documentation/platform/agent-vault/mcp-gateways#managed-mcp-gateway) need nothing else, if the database has a public address.
 - A SQL user on the database with only the access your agents need, such as a user with only `SELECT` grants
 
 ## Add a CockroachDB database
