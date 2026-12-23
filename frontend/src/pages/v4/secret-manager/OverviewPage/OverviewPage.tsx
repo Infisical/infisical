@@ -17,7 +17,8 @@ import {
   AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
-  AlertDialogTitle
+  AlertDialogTitle,
+  DiscardChangesAlertDialog
 } from "@infisical/cipher/ui/alert-dialog";
 import { Button } from "@infisical/cipher/ui/button";
 import { ButtonGroup, ButtonGroupText } from "@infisical/cipher/ui/button-group";
@@ -55,7 +56,14 @@ import {
 import { Heading } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import { replaceEqualDeep } from "@tanstack/react-query";
-import { Link, useNavigate, useParams, useRouter, useSearch } from "@tanstack/react-router";
+import {
+  Link,
+  useBlocker,
+  useNavigate,
+  useParams,
+  useRouter,
+  useSearch
+} from "@tanstack/react-router";
 import { isAxiosError } from "axios";
 import {
   ChevronsDownUpIcon,
@@ -137,6 +145,7 @@ import {
 import { SecretsActivationNudge, useSecretsActivationNudge } from "./secrets/activation-nudge";
 import { AgentProxyMovedDialog } from "./secrets/agent-proxy-moved-dialog";
 import { DependentsLookup } from "./secrets/batch/dependents-lookup";
+import { DraftsElsewhereLine } from "./secrets/batch/drafts-elsewhere";
 import {
   movePending,
   type PendingChange,
@@ -1444,6 +1453,20 @@ const OverviewPageContent = () => {
     secretPath: path
   });
   const unsavedCount = single ? 0 : unsavedEdits.count;
+  const shownDrafts = new Set(pendingHere);
+  const draftsElsewhere = pending.filter(
+    (change) => pendingTarget(change).project === project && !shownDrafts.has(change)
+  );
+  const hasDrafts = pending.length > 0 || unsavedEdits.count > 0;
+  const leaveBlocker = useBlocker({
+    shouldBlockFn: ({ current, next }) => hasDrafts && current.pathname !== next.pathname,
+    enableBeforeUnload: hasDrafts,
+    withResolver: true
+  });
+  const openDrafts = (environment: string, nextPath: string) => {
+    setStoredEnvironmentIds([environment]);
+    updateSearch({ secretPath: nextPath, search: "", environments: [environment] });
+  };
   useEffect(() => {
     unsavedEdits.registry.dropHeldDrafts();
     setSaveStage(undefined);
@@ -2593,7 +2616,7 @@ const OverviewPageContent = () => {
   );
   const handlers: SecretRowHandlers = {
     ...secretEvents,
-    copySecretBlock: pendingHere.length ? "Discard pending changes first" : undefined,
+    copySecretBlock: pendingHere.length ? "Save or discard pending changes first" : undefined,
     tagOptions,
     tagFiltered: tags.length > 0,
     autoCapitalize: Boolean(projectQuery.data?.autoCapitalization),
@@ -2743,7 +2766,7 @@ const OverviewPageContent = () => {
           "create secrets here"
         );
       }}
-      copyBlock={pendingHere.length ? "Commit or discard pending changes first" : undefined}
+      copyBlock={pendingHere.length ? "Save or discard pending changes first" : undefined}
       onAdd={(kind, environment) =>
         kind === "dynamic" || kind === "rotation" || kind === "honey"
           ? planGates.guard(kind, () => openFlow(kind))
@@ -3252,6 +3275,7 @@ const OverviewPageContent = () => {
                 <div className={styles.tableBlock}>
                   {!unavailableState && (
                     <div className={styles.notices}>
+                      <DraftsElsewhereLine pending={draftsElsewhere} onOpen={openDrafts} />
                       {single && (
                         <RequestAccessLine
                           orgId={orgId}
@@ -4302,6 +4326,14 @@ const OverviewPageContent = () => {
             }}
           />
           {breadth.fetchers}
+          <DiscardChangesAlertDialog
+            open={leaveBlocker.status === "blocked"}
+            onOpenChange={(next) => {
+              if (!next) leaveBlocker.reset?.();
+            }}
+            onDiscard={() => leaveBlocker.proceed?.()}
+            description="You have changes that aren't saved yet. Leaving this page will discard them."
+          />
           <SecretsActivationNudge
             projectId={projectId}
             open={activationNudge.open}

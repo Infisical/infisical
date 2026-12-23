@@ -1,0 +1,74 @@
+import { Alert, AlertAction, AlertDescription } from "@infisical/cipher/ui/alert";
+import { Button } from "@infisical/cipher/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger
+} from "@infisical/cipher/ui/dropdown-menu";
+
+import { environmentLabel } from "../flows/shared";
+import { type PendingChange, pendingTarget } from "./pending";
+
+type Location = { environment: string; path: string; count: number };
+
+const changes = (count: number) => `${count} unsaved ${count === 1 ? "change" : "changes"}`;
+
+export const draftLocations = (pending: readonly PendingChange[]) => {
+  const locations = new Map<string, Location>();
+  pending.forEach((change) => {
+    const { environment, path } = pendingTarget(change);
+    const key = JSON.stringify([environment, path]);
+    const location = locations.get(key) ?? { environment, path, count: 0 };
+    locations.set(key, { ...location, count: location.count + 1 });
+  });
+  return [...locations.values()];
+};
+
+export function DraftsElsewhereLine({
+  pending,
+  onOpen
+}: {
+  pending: readonly PendingChange[];
+  onOpen: (environment: string, path: string) => void;
+}) {
+  const locations = draftLocations(pending);
+  if (!locations.length) return null;
+  const where = (location: Location) =>
+    `${environmentLabel(location.environment)} ${location.path}`;
+  const [only] = locations;
+  return (
+    <Alert tone="warn">
+      <AlertDescription>
+        {locations.length === 1
+          ? `${changes(only.count)} in ${where(only)} not saved yet.`
+          : `${changes(pending.length)} in ${locations.length} other folders not saved yet.`}
+      </AlertDescription>
+      <AlertAction>
+        {locations.length === 1 ? (
+          <Button variant="outline" size="xs" onClick={() => onOpen(only.environment, only.path)}>
+            Go to changes
+          </Button>
+        ) : (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="xs">
+                Go to changes
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {locations.map((location) => (
+                <DropdownMenuItem
+                  key={`${location.environment}:${location.path}`}
+                  onSelect={() => onOpen(location.environment, location.path)}
+                >
+                  {where(location)} ({location.count})
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+      </AlertAction>
+    </Alert>
+  );
+}
