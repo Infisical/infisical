@@ -46,8 +46,13 @@ func (m *module) Start(ctx context.Context, d infra.Deps) (infra.Handle, error) 
 			"CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT": "1",
 		},
 		Ports: []int{port},
-		// The HTTP port opens before the server accepts queries, so ask it one.
-		Ready: infra.ForExec([]string{"clickhouse-client", "--user", user, "--password", password, "--query", "SELECT 1"}),
+		// The HTTP port opens before the server accepts queries, so ask it one. Over the container's own address
+		// because the image's init step runs a temp server on loopback only and then restarts, so a loopback check
+		// can pass too early.
+		Ready: infra.ForExec([]string{
+			"sh", "-c",
+			`clickhouse-client --host "$(hostname -i)" --user "$CLICKHOUSE_USER" --password "$CLICKHOUSE_PASSWORD" --query "SELECT 1"`,
+		}),
 	})
 	if err != nil {
 		return nil, err
