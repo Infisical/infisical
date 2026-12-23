@@ -97,7 +97,7 @@ export const FilterValue = ({
         params={{ orgId, applicationName: name }}
         onClick={stop}
       >
-        {label}
+        <span className="truncate">{label}</span>
       </Link>
     );
   else if (linked && name && kind === CertificateFilterKind.Profiles)
@@ -107,7 +107,7 @@ export const FilterValue = ({
         params={{ orgId, profileId: id }}
         onClick={stop}
       >
-        {label}
+        <span className="truncate">{label}</span>
       </Link>
     );
   else if (linked && name && kind === CertificateFilterKind.Signers)
@@ -117,7 +117,7 @@ export const FilterValue = ({
         params={{ orgId, signerId: id }}
         onClick={stop}
       >
-        {label}
+        <span className="truncate">{label}</span>
       </Link>
     );
   else if (linked && name && kind === CertificateFilterKind.CertificateAuthorities)
@@ -127,7 +127,7 @@ export const FilterValue = ({
         params={{ orgId, caId: id }}
         onClick={stop}
       >
-        {label}
+        <span className="truncate">{label}</span>
       </Link>
     );
   else if (linked && name && kind === CertificateFilterKind.CertificateSyncs)
@@ -138,12 +138,17 @@ export const FilterValue = ({
         search={fromApplication ? { fromApplication } : undefined}
         onClick={stop}
       >
-        {label}
+        <span className="truncate">{label}</span>
       </Link>
     );
-  if (!link) return <Badge tone="soft">{label}</Badge>;
+  if (!link)
+    return (
+      <Badge tone="soft" title={label} style={{ minWidth: 0, flexShrink: 1 }}>
+        <span className="truncate">{label}</span>
+      </Badge>
+    );
   return (
-    <Badge tone="outline" asChild>
+    <Badge tone="outline" asChild title={label} style={{ minWidth: 0, flexShrink: 1 }}>
       {link}
     </Badge>
   );

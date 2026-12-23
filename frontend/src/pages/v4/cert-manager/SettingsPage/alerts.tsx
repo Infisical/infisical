@@ -72,10 +72,12 @@ const FILTER_VALUES_SHOWN = 2;
 
 export const FiltersSummary = ({
   alert,
-  scope = CERTIFICATE_MANAGER_SCOPE
+  scope = CERTIFICATE_MANAGER_SCOPE,
+  valuesShown = FILTER_VALUES_SHOWN
 }: {
   alert: TAlert;
   scope?: TCertificateAlertScope;
+  valuesShown?: number;
 }) => {
   const eventType = alert.eventType as TCertificateAlertEventType;
   const filterKinds = getFilterKinds(eventType, scope);
@@ -93,12 +95,12 @@ export const FiltersSummary = ({
     )
     .join(". ");
   const values = active.flatMap(({ kind, ids }) => ids.map((id) => ({ kind, id })));
-  const hidden = values.length - FILTER_VALUES_SHOWN;
+  const hidden = values.length - valuesShown;
   const fromApplication =
     scope.kind === CertificateAlertScopeKind.Application ? scope.applicationName : undefined;
   return (
-    <Inline gap={4} align="center" wrap={false}>
-      {values.slice(0, FILTER_VALUES_SHOWN).map(({ kind, id }) => (
+    <Inline gap={4} align="center" wrap={false} style={{ minWidth: 0 }}>
+      {values.slice(0, valuesShown).map(({ kind, id }) => (
         <FilterValue
           key={id}
           kind={kind}
@@ -110,7 +112,7 @@ export const FiltersSummary = ({
       ))}
       {hidden > 0 && (
         <Tooltip content={detail}>
-          <Meta tabIndex={0}>{`+${hidden}`}</Meta>
+          <Meta tabIndex={0} style={{ flexShrink: 0 }}>{`+${hidden}`}</Meta>
         </Tooltip>
       )}
     </Inline>

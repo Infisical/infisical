@@ -747,7 +747,7 @@ const AlertsCard = ({
       id: "filters",
       header: "Filters",
       width: 180,
-      render: (alert) => <FiltersSummary alert={alert} scope={scope} />
+      render: (alert) => <FiltersSummary alert={alert} scope={scope} valuesShown={1} />
     },
     {
       id: "before",

@@ -219,7 +219,7 @@ describe("pkiSyncHealthCheckQueueFactory failure alerts", () => {
     expect(manual.eventEmitter.emit).not.toHaveBeenCalled();
   });
 
-  test("records failure and emits alert when scheduled check exhausts retries due to host contention", async () => {
+  test("does not record a failure or alert when a scheduled check exhausts retries on a busy host", async () => {
     const h = createHealthCheckHarness({ tryClaimJobSlot: false });
 
     await expect(
@@ -244,13 +244,8 @@ describe("pkiSyncHealthCheckQueueFactory failure alerts", () => {
         data: { syncId: "sync-1" }
       })
     ).rejects.toThrow("concurrency limit");
-    expect(h.recordHealthCheckOutcome).toHaveBeenCalledWith(
-      "sync-1",
-      expect.objectContaining({ status: PkiSyncStatus.Failed }),
-      TX,
-      { connectionId: "conn-1", command: "nginx -t", destinationConfig: { host: "10.0.0.1" } }
-    );
-    expect(h.eventEmitter.emit).toHaveBeenCalledTimes(1);
+    expect(h.recordHealthCheckOutcome).not.toHaveBeenCalled();
+    expect(h.eventEmitter.emit).not.toHaveBeenCalled();
     expect(h.createUserNotifications).not.toHaveBeenCalled();
   });
 

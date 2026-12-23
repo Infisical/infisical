@@ -464,7 +464,12 @@ export const pkiSyncHealthCheckQueueFactory = ({
         }
       );
     } catch (err) {
-      if (isFinalAttempt && messageSubject === SCHEDULED_HEALTH_CHECK_MESSAGE_SUBJECT && !attemptingRecord) {
+      if (
+        isFinalAttempt &&
+        messageSubject === SCHEDULED_HEALTH_CHECK_MESSAGE_SUBJECT &&
+        !attemptingRecord &&
+        !(err instanceof HealthCheckBusyError)
+      ) {
         const message = truncateHealthCheckMessage(
           `${SCHEDULED_HEALTH_CHECK_MESSAGE_SUBJECT} could not run: ${parsePkiSyncErrorMessage(err)}`
         );
