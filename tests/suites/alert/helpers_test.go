@@ -29,6 +29,7 @@ type alertBody struct {
 	Description  string    `json:"description,omitempty"`
 	ResourceType string    `json:"resourceType"`
 	ResourceID   string    `json:"resourceId,omitempty"`
+	ProjectID    string    `json:"projectId,omitempty"`
 	EventType    string    `json:"eventType"`
 	Condition    any       `json:"condition,omitempty"`
 	Channels     []channel `json:"channels"`

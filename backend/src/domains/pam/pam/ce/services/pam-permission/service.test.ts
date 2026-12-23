@@ -1,6 +1,7 @@
 import { packRules } from "@casl/ability/extra";
 
 import { ProjectType, RESOURCE_SCOPE, ResourceType } from "@app/db/schemas";
+import { Actor } from "@app/domains/lib/actor-context";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { FakeActorAuditConfig } from "@app/domains/lib/actor-context/testing/fake-actor-audit-config";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
@@ -17,7 +18,7 @@ import {
   PamResourcePermissionSet,
   PamResourcePermissionSub
 } from "../../models/permissions/pam-roles";
-import { pamActorKey, PamPermissionService } from "./service";
+import { PamPermissionService } from "./service";
 
 const actor: TActorContext = {
   audit: new FakeActorAuditConfig(),
@@ -129,7 +130,7 @@ const arrangeMemberships = () => {
   return { service, seed, projectId, assign };
 };
 
-const user = (id: string) => ({ type: ActorType.USER as const, id });
+const user = (id: string) => Actor.user(id);
 const launch = { allOf: [PamResourcePermissionActions.LaunchSessions] };
 
 describe("PamPermissionService.getResourceIdsWithActions", () => {
@@ -205,9 +206,9 @@ describe("PamPermissionService.getResourceIdsWithActionsForActors", () => {
     });
 
     // Assert
-    expect([...byActor.get(pamActorKey(user("user-1")))!.folderIds]).toEqual(["f1"]);
-    expect([...byActor.get(pamActorKey(user("user-2")))!.accountIds]).toEqual(["a2"]);
-    expect(byActor.get(pamActorKey(user("user-3")))).toEqual({ folderIds: new Set(), accountIds: new Set() });
+    expect([...byActor.get(user("user-1").key)!.folderIds]).toEqual(["f1"]);
+    expect([...byActor.get(user("user-2").key)!.accountIds]).toEqual(["a2"]);
+    expect(byActor.get(user("user-3").key)).toEqual({ folderIds: new Set(), accountIds: new Set() });
   });
 });
 

@@ -1,0 +1,68 @@
+---
+title: "Create an environment"
+description: "Add an environment to a project with the Node.js SDK."
+---
+
+`client.environments().create()` adds an [environment](/documentation/platform/secrets-mgmt/project#project-environments) to a project.
+
+## Parameters
+
+<ResponseField name="options" type="CreateEnvironmentOptions" required>
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="projectId" type="string" required>
+      The ID of the project.
+    </ResponseField>
+    <ResponseField name="name" type="string" required>
+      The name of the environment.
+    </ResponseField>
+    <ResponseField name="slug" type="string" required>
+      The environment's slug, which you use to select the environment in other calls.
+    </ResponseField>
+    <ResponseField name="position" type="number">
+      The environment's position in the project's list of environments, where `1` is first.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Returns
+
+<ResponseField name="environment" type="Environment">
+  The new environment, with its `id`, `name`, `slug`, and `position`.
+</ResponseField>
+
+<RequestExample>
+
+```typescript Basic
+const environment = await client.environments().create({
+  projectId: "<project-id>",
+  name: "QA",
+  slug: "qa",
+});
+```
+
+```typescript At a position
+const environment = await client.environments().create({
+  projectId: "<project-id>",
+  name: "QA",
+  slug: "qa",
+  position: 2,
+});
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "id": "f7b5d4e2-0a6c-4d9b-2e1f-8c3b4a5f6e7d",
+  "name": "QA",
+  "slug": "qa",
+  "position": 2,
+  "projectId": "5e8d7c6b-4a3f-4e2d-9c1b-0a9f8e7d6c5b",
+  "createdAt": "2026-12-02T10:47:55.318Z",
+  "updatedAt": "2026-12-02T10:47:55.318Z"
+}
+```
+
+</ResponseExample>

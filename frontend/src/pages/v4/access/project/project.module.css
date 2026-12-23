@@ -1,0 +1,7 @@
+.panel {
+  width: 288px;
+}
+.durationCell {
+  flex: 0 0 176px;
+  min-width: 0;
+}

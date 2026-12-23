@@ -1,3 +1,5 @@
+import { Tip } from "/snippets/Tip.jsx";
+
 Run your usual start command through `infisical secrets-manager run`, placing it after the `--` separator.
 
 <CodeGroup>
@@ -33,12 +35,12 @@ The CLI fetches the secrets you have access to and passes them to your applicati
 <Note>
   By default, `infisical secrets-manager run` only injects the secrets sitting at the root of the environment, so anything inside a folder is skipped. If your secrets live in [folders](/documentation/platform/folder), you can specify a folder to include using `--path`:
 
-  ```bash
+  ```bash inline
   infisical secrets-manager run --env=dev --path="/backend" -- npm run dev
   ```
 
   If you also need the secrets in that folder's subfolders, add `--recursive`:
-  ```bash
+  ```bash inline
   infisical secrets-manager run --env=dev --path="/backend" --recursive -- npm run dev
   ```
 </Note>
@@ -52,7 +54,7 @@ The CLI fetches the secrets you have access to and passes them to your applicati
 
   For example, if `custom.sh` defines a `yd` function that runs `yarn dev`:
 
-  ```bash
+  ```bash inline
   #!/bin/sh
 
   yd() {
@@ -62,7 +64,7 @@ The CLI fetches the secrets you have access to and passes them to your applicati
 
   Source the file and call the function in a single command:
 
-  ```bash
+  ```bash inline
   infisical secrets-manager run --env=dev --command="source custom.sh && yd"
   ```
 

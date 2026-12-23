@@ -1,19 +1,13 @@
 import { Knex } from "knex";
 
-import { ProjectType, SortDirection, TProjectKeys } from "@app/db/schemas";
+import { ProjectType, TProjectKeys } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import type { Plan } from "@app/domains/platform/license/ce/module";
+import { WorkflowIntegrationProvider } from "@app/domains/platform/workflow-integrations/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { TActorInput } from "@app/lib/types";
 
-import { WorkflowIntegration } from "../workflow-integration/workflow-integration-types";
-
 type TProjectActorInput = { projectId: string } & TActorInput;
-
-enum KmsType {
-  External = "external",
-  Internal = "internal"
-}
 
 enum CaStatus {
   ACTIVE = "active",
@@ -59,33 +53,12 @@ export type TDeleteProjectBySlugDTO = {
   actorOrgId: string | undefined;
 };
 
-export type TGetProjectDTO = {
-  filter: Filter;
-} & TActorInput;
-
-export type TToggleProjectAutoCapitalizationDTO = {
-  autoCapitalization: boolean;
-} & TProjectActorInput;
-
-export type TToggleProjectDeleteProtectionDTO = {
-  hasDeleteProtection: boolean;
-} & TProjectActorInput;
-
 export type TEnableSecretBlindIndexDTO = TProjectActorInput;
-
-export type TUpdateProjectVersionLimitDTO = {
-  pitVersionLimit: number;
-  workspaceSlug: string;
-} & TActorInput;
 
 export type TUpdateAuditLogsRetentionDTO = {
   auditLogsRetentionDays: number;
   filter: Filter;
 } & TActorInput;
-
-export type TUpdateProjectNameDTO = {
-  name: string;
-} & TProjectActorInput;
 
 export type TUpdateProjectDTO = {
   filter: Filter;
@@ -102,23 +75,13 @@ export type TUpdateProjectDTO = {
     secretDetectionIgnoreValues?: string[];
     enforceEncryptedSecretManagerSecretMetadata?: boolean;
     auditLogsRetentionDays?: number;
+    defaultMembershipRoleSlug?: string;
   };
 } & TActorInput;
 
 export type TDeleteProjectDTO = {
   filter: Filter;
   hardDelete?: boolean;
-} & TActorInput;
-
-export type TListDeletedProjectsDTO = {
-  type?: ProjectType;
-} & TActorInput;
-
-export type TListProjectsDTO = {
-  includeRoles: boolean;
-  type?: ProjectType;
-  limit?: number;
-  offset?: number;
 } & TActorInput;
 
 export type TUpgradeProjectDTO = {
@@ -159,6 +122,7 @@ export type TListProjectCertsDTO = {
   metadataFilter?: Array<{ key: string; value?: string }>;
   extendedKeyUsage?: string;
   keyAlgorithm?: string | string[];
+  excludeKeyAlgorithm?: string[];
   signatureAlgorithm?: string;
   keySizes?: number[];
   caIds?: string[];
@@ -188,28 +152,18 @@ export type TGetActivityTrendDTO = {
 
 export type TListProjectAlertsDTO = TProjectActorInput;
 
-export type TUpdateProjectKmsDTO = {
-  kms: { type: KmsType.Internal } | { type: KmsType.External; kmsId: string };
-} & TProjectActorInput;
-
-export type TLoadProjectKmsBackupDTO = {
-  backup: string;
-} & TProjectActorInput;
-
-export type TGetProjectKmsKey = TProjectActorInput;
-
 export type TListProjectCertificateTemplatesDTO = TProjectActorInput;
 
 export type TListProjectPkiSubscribersDTO = TProjectActorInput;
 
 export type TGetProjectWorkflowIntegrationConfig = TProjectActorInput & {
-  integration: WorkflowIntegration;
+  integration: WorkflowIntegrationProvider;
 };
 
 export type TUpdateProjectWorkflowIntegration = (
   | {
       integrationId: string;
-      integration: WorkflowIntegration.SLACK;
+      integration: WorkflowIntegrationProvider.Slack;
       isAccessRequestNotificationEnabled: boolean;
       isSecretRequestNotificationEnabled: boolean;
       isSecretSyncErrorNotificationEnabled: boolean;
@@ -219,7 +173,7 @@ export type TUpdateProjectWorkflowIntegration = (
     }
   | {
       integrationId: string;
-      integration: WorkflowIntegration.MICROSOFT_TEAMS;
+      integration: WorkflowIntegrationProvider.MicrosoftTeams;
       isAccessRequestNotificationEnabled: boolean;
       isSecretRequestNotificationEnabled: boolean;
       accessRequestChannels?: { teamId: string; channelIds: string[] };
@@ -230,7 +184,7 @@ export type TUpdateProjectWorkflowIntegration = (
 
 export type TDeleteProjectWorkflowIntegration = {
   integrationId: string;
-  integration: WorkflowIntegration;
+  integration: WorkflowIntegrationProvider;
 } & TProjectActorInput;
 
 export enum SearchProjectSortBy {
@@ -238,17 +192,6 @@ export enum SearchProjectSortBy {
   DESCRIPTION = "description",
   CREATED_AT = "createdAt"
 }
-
-export type TSearchProjectsDTO = {
-  actor: TActorContext;
-  name?: string;
-  type?: ProjectType;
-  limit?: number;
-  offset?: number;
-  orderBy?: SearchProjectSortBy;
-  projectIds?: string[];
-  orderDirection?: SortDirection;
-};
 
 export type TProjectAccessRequestDTO = {
   actor: TActorContext;

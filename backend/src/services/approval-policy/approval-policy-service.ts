@@ -15,7 +15,6 @@ import {
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import {
@@ -25,6 +24,7 @@ import {
   ProjectPermissionSub,
   TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
+import { TChatDeliveryService } from "@app/domains/platform/workflow-integrations/ce/module";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -33,14 +33,15 @@ import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
 import { ms } from "@app/lib/ms";
 import { isScopeNarrowedRequest } from "@app/lib/request-context/oauth-delegation";
+import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
+import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TPkiApplicationDALFactory } from "@app/services/pki-application/pki-application-dal";
-import { TSlackIntegrationDALFactory } from "@app/services/slack/slack-integration-dal";
 import { TSmtpService } from "@app/services/smtp/smtp-service";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { TMembershipDALFactory } from "../membership/membership-dal";
 import { TProjectMembershipDALFactory } from "../project-membership/project-membership-dal";
-import { dispatchApprovalNotification } from "./approval-notification-fns";
+import { dispatchApprovalNotification, TApprovalNotificationDeps } from "./approval-notification-fns";
 import {
   TApprovalPolicyBypassersDALFactory,
   TApprovalPolicyDALFactory,
@@ -58,8 +59,10 @@ import {
   ApprovalRequestStatus,
   ApprovalRequestStepStatus,
   ApproverType,
-  EnforcementLevel
+  EnforcementLevel,
+  PKI_APPROVAL_POLICY_TYPES
 } from "./approval-policy-enums";
+import { assertStepsCanComplete } from "./approval-policy-fns";
 import {
   ApprovalAccessStatus,
   BreakGlassBypassMetadata,
@@ -89,15 +92,14 @@ import {
   TApprovalRequestStepEligibleApproversDALFactory,
   TApprovalRequestStepsDALFactory
 } from "./approval-request-dal";
-import { createApprovalRequestWithSteps } from "./approval-request-fns";
-import { getClosestFailedRule, toAutoApprovalOutcome } from "./auto-approval/auto-approval-fns";
-import { TAutoApprovalServiceFactory } from "./auto-approval/auto-approval-service";
+import { claimUnusedAutoApprovalRecords, createApprovalRequestWithSteps } from "./approval-request-fns";
 import {
-  AUTO_APPROVAL_UNUSED_CONSTRAINT,
-  TAutoApprovalConfig,
-  TAutoApprovalEvidence
-} from "./auto-approval/auto-approval-types";
-import { TApprovalSlackDmStores } from "./slack-direct-message/approval-slack-dm-fns";
+  getClosestFailedRule,
+  isDevicePostureCondition,
+  toAutoApprovalOutcome
+} from "./auto-approval/auto-approval-fns";
+import { TAutoApprovalServiceFactory } from "./auto-approval/auto-approval-service";
+import { TAutoApprovalConfig, TAutoApprovalEvidence } from "./auto-approval/auto-approval-types";
 
 type TApprovalPolicyServiceFactoryDep = {
   approvalPolicyDAL: TApprovalPolicyDALFactory;
@@ -110,9 +112,9 @@ type TApprovalPolicyServiceFactoryDep = {
   approvalRequestStepEligibleApproversDAL: TApprovalRequestStepEligibleApproversDALFactory;
   approvalRequestGrantsDAL: TApprovalRequestGrantsDALFactory;
   userGroupMembershipDAL: TUserGroupMembershipDALFactory;
-  slackIntegrationDAL: Pick<TSlackIntegrationDALFactory, "findByIdWithWorkflowIntegrationDetails">;
-  kmsDataKeyService: TKmsDataKeyService;
-  slackDirectMessageStores: TApprovalSlackDmStores;
+  chatDeliveryService: Pick<TChatDeliveryService, "post">;
+  slackDirectMessages: NonNullable<TApprovalNotificationDeps["slackDirectMessages"]>;
+  orgDAL: Pick<TOrgDALFactory, "findEffectiveOrgMembership" | "findById">;
   inAppNotificationService: TInAppNotificationService;
   orgPermissionService: TOrgPermissionService;
   projectPermissionService: TProjectPermissionService;
@@ -158,6 +160,11 @@ export const toApprovalActorContext = (actor: TActorContext): TApprovalActorCont
   orgId: actor.org.id
 });
 
+const isCertificatePolicyType = (policyType: ApprovalPolicyType) =>
+  policyType === ApprovalPolicyType.CertRequest ||
+  policyType === ApprovalPolicyType.CertRevocation ||
+  policyType === ApprovalPolicyType.CertDeletion;
+
 export const approvalPolicyServiceFactory = ({
   approvalPolicyDAL,
   approvalPolicyStepsDAL,
@@ -169,9 +176,9 @@ export const approvalPolicyServiceFactory = ({
   approvalRequestStepEligibleApproversDAL,
   approvalRequestGrantsDAL,
   userGroupMembershipDAL,
-  slackIntegrationDAL,
-  kmsDataKeyService,
-  slackDirectMessageStores,
+  chatDeliveryService,
+  slackDirectMessages,
+  orgDAL,
   inAppNotificationService,
   orgPermissionService,
   projectPermissionService,
@@ -198,11 +205,11 @@ export const approvalPolicyServiceFactory = ({
   const $notificationDeps = {
     userGroupMembershipDAL,
     userDAL,
+    orgDAL,
     inAppNotificationService,
     smtpService,
-    slackIntegrationDAL,
-    kmsDataKeyService,
-    slackDirectMessageStores,
+    chatDeliveryService,
+    slackDirectMessages,
     eventEmitter
   };
 
@@ -219,6 +226,23 @@ export const approvalPolicyServiceFactory = ({
       { ...args, approvers: args.approvers ?? [], resource: $resource(args.request.type as ApprovalPolicyType) },
       $notificationDeps
     );
+
+  // Runs after a decision commits. The requester's notice starts first and isn't awaited, so a failed follow-up step
+  // can't lose it and a stalled queue or mail server can't hold up the step. dispatchApprovalNotification catches its
+  // own errors.
+  const $finishDecision = async ({
+    followUp,
+    ...notice
+  }: {
+    event: ApprovalNotificationEvent.Approved | ApprovalNotificationEvent.Rejected;
+    request: TApprovalRequests;
+    actorId: string;
+    comment?: string;
+    followUp: () => Promise<void> | undefined;
+  }) => {
+    void $notify(notice);
+    await followUp();
+  };
 
   const $emitEvent = async (args: { event: ApprovalNotificationEvent; request: TApprovalRequests }, tx: Knex) => {
     const event = resources[args.request.type as ApprovalPolicyType]?.buildEvent?.(args);
@@ -434,6 +458,10 @@ export const approvalPolicyServiceFactory = ({
       throw new BadRequestError({
         message: `Auto-approval rules aren't available for ${policyType} policies`
       });
+    }
+    const checksDevice = autoApproval?.rules.some((rule) => rule.conditions.some(isDevicePostureCondition));
+    if (checksDevice && !resources[policyType]?.supportsDevicePosture) {
+      throw new BadRequestError({ message: `Device posture checks aren't available for ${policyType} policies` });
     }
   };
 
@@ -769,11 +797,7 @@ export const approvalPolicyServiceFactory = ({
 
     // Certificate issuance, revocation and deletion only: code signing follows pkiCodeSigning and PAM has its own
     // product entitlement.
-    if (
-      policyType === ApprovalPolicyType.CertRequest ||
-      policyType === ApprovalPolicyType.CertRevocation ||
-      policyType === ApprovalPolicyType.CertDeletion
-    ) {
+    if (isCertificatePolicyType(policyType)) {
       const plan = await licenseService.getPlan(actor.orgId);
       if (!plan.has(PlanFeature.PkiApprovals)) {
         throw new BadRequestError({
@@ -807,6 +831,20 @@ export const approvalPolicyServiceFactory = ({
       }
     }
 
+    if (PKI_APPROVAL_POLICY_TYPES.includes(policyType)) {
+      const resourceLimits = await getResourceLimits(licenseService, actor.orgId);
+      if (resourceLimits.max(ResourceLimit.PkiApprovalPoliciesPerOrg) !== null) {
+        resourceLimits.assertWithin({
+          limit: ResourceLimit.PkiApprovalPoliciesPerOrg,
+          used: await approvalPolicyDAL.countPkiPoliciesInOrgTree(actor.orgId),
+          describe: (max) =>
+            `Your organization already has the maximum of ${max} certificate approval policies. Delete policies you no longer use before creating another.`
+        });
+      }
+    }
+
+    assertStepsCanComplete(steps);
+
     await $verifyPolicyActors({
       policyType,
       projectId,
@@ -819,7 +857,7 @@ export const approvalPolicyServiceFactory = ({
 
     $assertSupportsAutoApproval(policyType, autoApproval);
     const autoApprovalConfig = autoApproval
-      ? await autoApprovalService.validateConfig({ projectId, config: autoApproval, actor })
+      ? await autoApprovalService.validateConfig({ projectId, config: autoApproval, actor, policyType })
       : undefined;
 
     const writePolicy = async (tx: Knex) => {
@@ -1009,6 +1047,10 @@ export const approvalPolicyServiceFactory = ({
       });
     }
 
+    if (steps) {
+      assertStepsCanComplete(steps);
+    }
+
     await $verifyPolicyActors({
       policyType: policy.type as ApprovalPolicyType,
       projectId: policy.projectId,
@@ -1021,7 +1063,12 @@ export const approvalPolicyServiceFactory = ({
 
     $assertSupportsAutoApproval(policy.type as ApprovalPolicyType, autoApproval);
     const autoApprovalConfig = autoApproval
-      ? await autoApprovalService.validateConfig({ projectId: policy.projectId, config: autoApproval, actor })
+      ? await autoApprovalService.validateConfig({
+          projectId: policy.projectId,
+          config: autoApproval,
+          actor,
+          policyType: policy.type as ApprovalPolicyType
+        })
       : undefined;
 
     const updatedPolicy = await approvalPolicyDAL.transaction(async (tx) => {
@@ -1239,47 +1286,6 @@ export const approvalPolicyServiceFactory = ({
     };
   };
 
-  // Inputs a rule requires to be unused whose record an earlier approved request on this policy already linked
-  // Two requests can pass the reuse check at once, so the approving one locks and rechecks its records
-  const $claimUnusedRecords = async (policyId: string, evidence: TAutoApprovalEvidence, tx: Knex) => {
-    const rule = evidence.rules.find((candidate) => candidate.id === evidence.approvedByRuleId);
-    const claimed = evidence.inputs.filter((input) =>
-      rule?.conditions.some(
-        (condition) =>
-          condition.constraint === AUTO_APPROVAL_UNUSED_CONSTRAINT &&
-          condition.connectionId === input.connectionId &&
-          condition.subject === input.subject
-      )
-    );
-    if (!claimed.length) return;
-
-    const keys = claimed.map(
-      (input) => `auto-approval:${policyId}:${input.connectionId}:${input.subject}:${input.stableId}`
-    );
-    await tx.raw("SELECT pg_advisory_xact_lock(hashtext(key)) FROM unnest(?::text[]) AS key ORDER BY key", [keys]);
-
-    const used = await Promise.all(
-      claimed.map(async (input) =>
-        (await approvalRequestDAL.hasApprovedRequestLinkingRecord(
-          {
-            policyId,
-            connectionId: input.connectionId,
-            subject: input.subject,
-            stableId: input.stableId,
-            recordId: input.id
-          },
-          tx
-        ))
-          ? input
-          : null
-      )
-    );
-    const taken = used.find(Boolean);
-    if (taken) {
-      throw new BadRequestError({ message: `${taken.label} ${taken.id} was just used for another request` });
-    }
-  };
-
   const $createAutoApprovedRequest = async ({
     projectId,
     policy,
@@ -1323,7 +1329,10 @@ export const approvalPolicyServiceFactory = ({
           message: "Auto-approval no longer applies to this request. Submit it again."
         });
       }
-      await $claimUnusedRecords(policy.id, evidence, tx);
+      await claimUnusedAutoApprovalRecords(
+        { policyId: policy.id, evidence, isRecordUsed: approvalRequestDAL.hasApprovedRequestLinkingRecord },
+        tx
+      );
 
       const created = await createApprovalRequestWithSteps(
         {
@@ -1485,6 +1494,13 @@ export const approvalPolicyServiceFactory = ({
           projectId,
           requesterId: actor.id,
           ctx: {
+            device: resource.getAutoApprovalDevice
+              ? await resource.getAutoApprovalDevice({
+                  projectId,
+                  requestData: requestData as TApprovalRequestData,
+                  actor
+                })
+              : null,
             requester: { email: requesterEmail || null },
             request: {
               policyType,
@@ -1536,6 +1552,13 @@ export const approvalPolicyServiceFactory = ({
         });
       }
     }
+
+    await resources[policyType]?.assertCanCreatePendingRequest?.({
+      projectId,
+      requestData,
+      actor,
+      skipsApproverNotification: Boolean(skipApproverNotification)
+    });
 
     const created = await createRequestFromPolicy({
       projectId,
@@ -1902,10 +1925,15 @@ export const approvalPolicyServiceFactory = ({
 
     const newRequest = { ...finalRequest, steps: finalSteps };
 
-    // A concurrent approver can complete the request after this commit, so only the call that approved it runs this
+    // A concurrent approver can complete the request after this commit, so only the call that approved it runs this.
     if (updatedRequest.status === ApprovalRequestStatus.Approved) {
-      await resource.postApprovalRoutine?.(newRequest as TApprovalRequest, actor);
-      await $notify({ event: ApprovalNotificationEvent.Approved, request: finalRequest, comment });
+      await $finishDecision({
+        event: ApprovalNotificationEvent.Approved,
+        request: updatedRequest,
+        actorId: actor.id,
+        comment,
+        followUp: () => resource.postApprovalRoutine?.(newRequest as TApprovalRequest, actor)
+      });
     }
 
     const decorated = await $decorateRequest(newRequest, actor);
@@ -2019,8 +2047,13 @@ export const approvalPolicyServiceFactory = ({
     if (finalRequest) {
       const resource = $resource(finalRequest.type as ApprovalPolicyType);
 
-      await resource.postRejectionRoutine?.(finalRequest as TApprovalRequest);
-      await $notify({ event: ApprovalNotificationEvent.Rejected, request: finalRequest, comment });
+      await $finishDecision({
+        event: ApprovalNotificationEvent.Rejected,
+        request: finalRequest,
+        actorId: actor.id,
+        comment,
+        followUp: () => resource.postRejectionRoutine?.(finalRequest as TApprovalRequest)
+      });
     }
 
     const decorated = await $decorateRequest({ ...finalRequest, steps: finalSteps }, actor);
@@ -2460,7 +2493,7 @@ export const approvalPolicyServiceFactory = ({
       policyType
     );
 
-    return { ...(await autoApprovalService.getCatalog({ projectId, actor })), projectId };
+    return { ...(await autoApprovalService.getCatalog({ projectId, actor, policyType })), projectId };
   };
 
   const listAutoApprovalOptions = async (
@@ -2499,6 +2532,7 @@ export const approvalPolicyServiceFactory = ({
     return autoApprovalService.listOptions({
       projectId,
       actor,
+      policyType,
       connectionId,
       subject,
       constraint,
@@ -2518,15 +2552,19 @@ export const approvalPolicyServiceFactory = ({
     policyType: ApprovalPolicyType,
     projectId: string,
     actor: TApprovalSubjectActor,
-    inputs: TApprovalPolicyInputs
+    inputs: TApprovalPolicyInputs,
+    tx?: Knex
   ) => {
     const resource = $resource(policyType);
-    const grants = await approvalRequestGrantsDAL.find({
-      ...$actorGrantFilter(actor),
-      type: policyType,
-      status: ApprovalRequestGrantStatus.Active,
-      projectId
-    });
+    const grants = await approvalRequestGrantsDAL.find(
+      {
+        ...$actorGrantFilter(actor),
+        type: policyType,
+        status: ApprovalRequestGrantStatus.Active,
+        projectId
+      },
+      { tx }
+    );
 
     return grants.filter((grant) => resource.matchesInputs?.(grant.attributes, inputs));
   };
@@ -2541,6 +2579,20 @@ export const approvalPolicyServiceFactory = ({
     const now = new Date();
 
     return matched.find((grant) => !grant.expiresAt || new Date(grant.expiresAt) > now) ?? matched[0] ?? null;
+  };
+
+  // Reads the primary: a lagging replica could miss a device-bound grant and drop its device restriction
+  const getActiveGrants = async (
+    policyType: ApprovalPolicyType,
+    projectId: string,
+    actor: TApprovalSubjectActor,
+    inputs: TApprovalPolicyInputs
+  ) => {
+    const grants = await approvalRequestGrantsDAL.transaction((tx) =>
+      $matchingGrants(policyType, projectId, actor, inputs, tx)
+    );
+    const now = new Date();
+    return grants.filter((grant) => !grant.expiresAt || new Date(grant.expiresAt) > now);
   };
 
   const getAccessStatuses = async (
@@ -3032,6 +3084,7 @@ export const approvalPolicyServiceFactory = ({
       $resource(policyType).matchPolicy(projectId, inputs),
     isPendingRequestUndecidable,
     getActiveGrant,
+    getActiveGrants,
     getAccessStatuses,
     getRequestableScopes,
     getBypassableScopeIds,

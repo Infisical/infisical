@@ -5,7 +5,8 @@ import { OrderByDirection } from "@app/hooks/api/generic/types";
 export enum KmsKeyUsage {
   ENCRYPT_DECRYPT = "encrypt-decrypt",
   SIGN_VERIFY = "sign-verify",
-  GENERATE_VERIFY_MAC = "generate-verify-mac"
+  GENERATE_VERIFY_MAC = "generate-verify-mac",
+  ENCAPSULATE_DECAPSULATE = "encapsulate-decapsulate"
 }
 
 export type TCmek = {
@@ -13,7 +14,7 @@ export type TCmek = {
   keyUsage: KmsKeyUsage;
   name: string;
   description?: string | null;
-  algorithm: AsymmetricKeyAlgorithm | SymmetricKeyAlgorithm | HmacAlgorithm;
+  algorithm: AsymmetricKeyAlgorithm | SymmetricKeyAlgorithm | HmacAlgorithm | KemAlgorithm;
   projectId: string;
   isDisabled: boolean;
   isReserved: boolean;
@@ -58,6 +59,11 @@ export type TCmekVerify = KeyRef & {
 export type TCmekGenerateMac = KeyRef & { data: string };
 export type TCmekVerifyMac = KeyRef & { data: string; mac: string };
 
+export type TCmekEncapsulate = KeyRef;
+export type TCmekDecapsulate = KeyRef & { ciphertext: string };
+export type TCmekWrapKey = KeyRef & { plaintext: string; isBase64Encoded?: boolean };
+export type TCmekUnwrapKey = KeyRef & { wrappedKey: string };
+
 export type TProjectCmeksList = {
   keys: TCmek[];
   totalCount: number;
@@ -100,6 +106,31 @@ export type TCmekVerifyMacResponse = {
   macAlgorithm: HmacAlgorithm;
 };
 
+export type TCmekEncapsulateResponse = {
+  ciphertext: string;
+  sharedSecret: string;
+  keyId: string;
+  kemAlgorithm: KemAlgorithm;
+};
+
+export type TCmekDecapsulateResponse = {
+  sharedSecret: string;
+  keyId: string;
+  kemAlgorithm: KemAlgorithm;
+};
+
+export type TCmekWrapKeyResponse = {
+  wrappedKey: string;
+  keyId: string;
+  kemAlgorithm: KemAlgorithm;
+};
+
+export type TCmekUnwrapKeyResponse = {
+  plaintext: string;
+  keyId: string;
+  kemAlgorithm: KemAlgorithm;
+};
+
 export type TCmekDecryptResponse = {
   plaintext: string;
 };
@@ -128,7 +159,7 @@ export type TCmekBulkExportedKey = {
   keyId: string;
   name: string;
   keyUsage: KmsKeyUsage;
-  algorithm: AsymmetricKeyAlgorithm | SymmetricKeyAlgorithm | HmacAlgorithm;
+  algorithm: AsymmetricKeyAlgorithm | SymmetricKeyAlgorithm | HmacAlgorithm | KemAlgorithm;
   privateKey: string;
   publicKey?: string;
 };
@@ -140,7 +171,7 @@ export type TCmekBulkExportPrivateKeysResponse = {
 export type TCmekBulkImportKeyEntry = {
   name: string;
   keyUsage: KmsKeyUsage;
-  algorithm: AsymmetricKeyAlgorithm | SymmetricKeyAlgorithm | HmacAlgorithm;
+  algorithm: AsymmetricKeyAlgorithm | SymmetricKeyAlgorithm | HmacAlgorithm | KemAlgorithm;
   keyMaterial: string;
   isExportable?: boolean;
   hasDeleteProtection?: boolean;
@@ -161,6 +192,7 @@ export enum CmekOrderBy {
 }
 
 export enum AsymmetricKeyAlgorithm {
+  RSA_2048 = "RSA_2048",
   RSA_4096 = "RSA_4096",
   ECC_NIST_P256 = "ECC_NIST_P256",
   ED25519 = "ED25519",
@@ -183,10 +215,17 @@ export enum HmacAlgorithm {
   HMAC_SHA_512 = "HMAC_SHA_512"
 }
 
+export enum KemAlgorithm {
+  ML_KEM_512 = "ML_KEM_512",
+  ML_KEM_768 = "ML_KEM_768",
+  ML_KEM_1024 = "ML_KEM_1024"
+}
+
 export const AllowedEncryptionKeyAlgorithms = z.enum([
   ...Object.values(SymmetricKeyAlgorithm),
   ...Object.values(AsymmetricKeyAlgorithm),
-  ...Object.values(HmacAlgorithm)
+  ...Object.values(HmacAlgorithm),
+  ...Object.values(KemAlgorithm)
 ] as [string, ...string[]]).options;
 
 export enum SigningAlgorithm {

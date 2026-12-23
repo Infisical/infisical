@@ -35,6 +35,7 @@ To scan your GitHub repositories for leaked secrets, create a GitHub [data sourc
 
     - **Trigger Historical Scan**: Whether Infisical scans the full history of each repository you add to the data source
     - **Scan New Commits**: Whether Infisical scans each new push to the data source's repositories and runs [pull request checks](#pull-request-checks)
+    - **Scan Merge Commits**: Whether those scans include merge commits (if you turn it off, Infisical makes fewer requests to GitHub, but doesn't scan changes made while resolving a merge conflict)
     - **Discover New Repositories**: Whether Infisical adds every repository the connection can access, and later adds each new repository when it receives its first push
   </Step>
   <Step>

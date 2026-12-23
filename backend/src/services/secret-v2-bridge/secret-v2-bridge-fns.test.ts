@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { SecretType, TSecretFolders } from "@app/db/schemas";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ClientClosedRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 
@@ -8,7 +9,9 @@ import {
   buildHierarchy,
   expandSecretReferencesGroupedByPath,
   fnSecretBulkDelete,
-  generatePaths
+  fnUpdateSecretLinkedReferences,
+  generatePaths,
+  queueDeferredReferenceSyncs
 } from "./secret-v2-bridge-fns";
 
 vi.mock("@app/lib/logger", () => ({
@@ -408,5 +411,92 @@ describe("fnSecretBulkDelete", () => {
       ],
       tx
     );
+  });
+});
+
+describe("queueDeferredReferenceSyncs", () => {
+  const sync = (secretPath: string) => ({
+    projectId: "p1",
+    orgId: "o1",
+    environmentSlug: "dev",
+    environmentName: "Development",
+    secretPath,
+    actor: ActorType.PLATFORM,
+    actorId: ""
+  });
+
+  test("logs a sync that fails to queue and still queues the others, without throwing", async () => {
+    vi.mocked(logger.error).mockClear();
+    const syncSecrets = vi.fn().mockRejectedValueOnce(new Error("redis down")).mockResolvedValue(undefined);
+
+    await expect(
+      queueDeferredReferenceSyncs({ syncSecrets }, [sync("/a"), sync("/b"), sync("/c")])
+    ).resolves.toBeUndefined();
+
+    expect(syncSecrets).toHaveBeenCalledTimes(3);
+    expect(logger.error).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("fnUpdateSecretLinkedReferences", () => {
+  const rename = async (newSecretKey: string, values: Record<string, string>) => {
+    const written = new Map<string, string>();
+    const secrets = Object.entries(values).map(([id, value]) => ({
+      id,
+      key: id,
+      folderId: "folder-1",
+      type: SecretType.Shared,
+      encryptedValue: Buffer.from(value)
+    }));
+    const updateById = vi.fn().mockImplementation(async (id: string, data: { encryptedValue: Buffer }) => {
+      written.set(id, data.encryptedValue.toString());
+      return { ...secrets.find((secret) => secret.id === id), version: 2 };
+    });
+
+    await fnUpdateSecretLinkedReferences({
+      orgId: "org-1",
+      projectId: "proj-1",
+      environment: "dev",
+      secretPath: "/app",
+      folderId: "folder-1",
+      oldSecretKey: "DB",
+      newSecretKey,
+      secretId: "renamed-secret",
+      secretDAL: {
+        findReferencedSecretReferencesBySecretKey: vi.fn().mockResolvedValue([]),
+        find: vi.fn().mockResolvedValue(secrets),
+        updateById,
+        updateSecretReferenceSecretKey: vi.fn()
+      },
+      secretVersionDAL: { insertMany: vi.fn().mockResolvedValue([]) },
+      folderCommitService: { createCommit: vi.fn() },
+      folderDAL: { findSecretPathByFolderIds: vi.fn().mockResolvedValue([]) },
+      secretQueueService: { syncSecrets: vi.fn() },
+      eventEmitter: { emit: vi.fn() },
+      encryptor: ({ plainText }: { plainText: Buffer }) => ({ cipherTextBlob: plainText }),
+      decryptor: ({ cipherTextBlob }: { cipherTextBlob: Buffer }) => cipherTextBlob,
+      blindIndexer: {
+        generateBlindIndexes: vi.fn().mockResolvedValue({ secretValueBlindIndex: "", secretValueOrgBlindIndex: "" })
+      },
+      tx: {},
+      collectRewrites: new Map()
+    } as never);
+
+    return written;
+  };
+
+  test("writes the new name literally into every local reference, even when it holds replacement patterns", async () => {
+    const newName = "A$&B$'C$`D$$E";
+    const written = await rename(newName, { "holder-1": `x \${DB} y \${DB} z` });
+
+    expect(written.get("holder-1")).toBe(`x \${${newName}} y \${${newName}} z`);
+  });
+
+  test("grows each reference by the length of the new name only", async () => {
+    const newName = "$'".repeat(250);
+    const filler = "x".repeat(10_000);
+    const written = await rename(newName, { "holder-1": `\${DB}`.repeat(100) + filler });
+
+    expect(written.get("holder-1")).toBe(`\${${newName}}`.repeat(100) + filler);
   });
 });

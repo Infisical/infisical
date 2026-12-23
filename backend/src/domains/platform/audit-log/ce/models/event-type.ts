@@ -206,6 +206,7 @@ export enum EventType {
   SECRET_APPROVAL_CLOSED = "secret-approval-closed",
   SECRET_APPROVAL_REOPENED = "secret-approval-reopened",
   SECRET_APPROVAL_REQUEST_REVIEW = "secret-approval-request-review",
+  SECRET_APPROVAL_REQUEST_AUTO_APPROVAL = "secret-approval-request-auto-approval",
   GET_AZURE_AD_TEMPLATES = "get-azure-ad-templates",
   GET_ADCS_TEMPLATES = "get-adcs-templates",
   CREATE_CA = "create-certificate-authority",
@@ -375,6 +376,10 @@ export enum EventType {
   CMEK_VERIFY = "cmek-verify",
   CMEK_GENERATE_MAC = "cmek-generate-mac",
   CMEK_VERIFY_MAC = "cmek-verify-mac",
+  CMEK_ENCAPSULATE = "cmek-encapsulate",
+  CMEK_DECAPSULATE = "cmek-decapsulate",
+  CMEK_WRAP_KEY = "cmek-wrap-key",
+  CMEK_UNWRAP_KEY = "cmek-unwrap-key",
   CMEK_LIST_SIGNING_ALGORITHMS = "cmek-list-signing-algorithms",
   CMEK_GET_PUBLIC_KEY = "cmek-get-public-key",
   CMEK_GET_PRIVATE_KEY = "cmek-get-private-key",
@@ -629,6 +634,7 @@ export enum EventType {
   PAM_ACCOUNT_SET_ROTATION_ACCOUNT = "pam-account-set-rotation-account",
   PAM_WEB_ACCESS_SESSION_TICKET_CREATED = "pam-web-access-session-ticket-created",
   PAM_ACCESS_REQUEST_CREATE = "pam-access-request-create",
+  PAM_DEVICE_POSTURE_CHECK = "pam-device-posture-check",
   PAM_ACCESS_REQUEST_REVIEW = "pam-access-request-review",
   PAM_ACCESS_GRANT_REVOKE = "pam-access-grant-revoke",
   PAM_APPROVAL_CONFIG_UPDATE = "pam-approval-config-update",
@@ -643,6 +649,7 @@ export enum EventType {
   AGENT_VAULT_VARIABLE_DELETE = "agent-vault-variable-delete",
   AGENT_VAULT_VARIABLE_VALUE_VIEW = "agent-vault-variable-value-view",
   AGENT_VAULT_OAUTH_VARIABLE_CONNECT = "agent-vault-oauth-variable-connect",
+  AGENT_VAULT_SERVICE_OAUTH_CONNECT = "agent-vault-service-oauth-connect",
   AGENT_VAULT_PERSONAL_VALUES_SET = "agent-vault-personal-values-set",
   AGENT_VAULT_PERSONAL_VALUES_DELETE = "agent-vault-personal-values-delete",
   AGENT_VAULT_SKILL_CREATE = "agent-vault-skill-create",
@@ -664,6 +671,10 @@ export enum EventType {
   AGENT_VAULT_MEMBER_REMOVE = "agent-vault-member-remove",
   AGENT_VAULT_ACCESS_BUNDLE_MEMBER_ADD = "agent-vault-access-bundle-member-add",
   AGENT_VAULT_ACCESS_BUNDLE_MEMBER_REMOVE = "agent-vault-access-bundle-member-remove",
+  AGENT_VAULT_SERVICE_MEMBER_ADD = "agent-vault-service-member-add",
+  AGENT_VAULT_SERVICE_MEMBER_REMOVE = "agent-vault-service-member-remove",
+  AGENT_VAULT_SKILL_MEMBER_ADD = "agent-vault-skill-member-add",
+  AGENT_VAULT_SKILL_MEMBER_REMOVE = "agent-vault-skill-member-remove",
   AGENT_VAULT_SESSION_MINT = "agent-vault-session-mint",
   AGENT_VAULT_SESSION_UPDATE = "agent-vault-session-update",
   AGENT_VAULT_SESSION_REVOKE = "agent-vault-session-revoke",
@@ -676,7 +687,13 @@ export enum EventType {
   AGENT_VAULT_PROXY_UPDATE = "agent-vault-proxy-update",
   AGENT_VAULT_PROXY_REVOKE = "agent-vault-proxy-revoke",
   AGENT_VAULT_PROXY_DELETE = "agent-vault-proxy-delete",
+  AGENT_VAULT_MCP_GATEWAY_CREATE = "agent-vault-mcp-gateway-create",
+  AGENT_VAULT_MCP_GATEWAY_UPDATE = "agent-vault-mcp-gateway-update",
+  AGENT_VAULT_MCP_GATEWAY_TOKEN_ROTATE = "agent-vault-mcp-gateway-token-rotate",
+  AGENT_VAULT_MCP_GATEWAY_REVOKE = "agent-vault-mcp-gateway-revoke",
+  AGENT_VAULT_MCP_GATEWAY_DELETE = "agent-vault-mcp-gateway-delete",
   AGENT_VAULT_SESSION_LOG_SETTINGS_UPDATE = "agent-vault-session-log-settings-update",
+  AGENT_VAULT_ALLOWED_APPS_UPDATE = "agent-vault-allowed-apps-update",
   APPROVAL_POLICY_CREATE = "approval-policy-create",
   APPROVAL_POLICY_UPDATE = "approval-policy-update",
   APPROVAL_POLICY_DELETE = "approval-policy-delete",
@@ -702,6 +719,7 @@ export enum EventType {
   ACCESS_APPROVAL_REQUEST_CANCEL = "access-approval-request-cancel",
   ACCESS_APPROVAL_REQUEST_UPDATE = "access-approval-request-update",
   VIEW_AUDIT_LOGS = "view-audit-logs",
+  EXPORT_AUDIT_LOGS = "export-audit-logs",
 
   // PKI ACME
   CREATE_ACME_ACCOUNT = "create-acme-account",
@@ -854,11 +872,18 @@ export enum EventType {
   UPDATE_SECRET_FOLDER_ACCESS = "update-secret-folder-access",
   DELETE_SECRET_FOLDER_ACCESS = "delete-secret-folder-access",
 
+  // PKI per-resource access (CAs, policies, profiles)
+  LIST_PKI_RESOURCE_ACCESS = "list-pki-resource-access",
+  GRANT_PKI_RESOURCE_ACCESS = "grant-pki-resource-access",
+  UPDATE_PKI_RESOURCE_ACCESS = "update-pki-resource-access",
+  REVOKE_PKI_RESOURCE_ACCESS = "revoke-pki-resource-access",
+
   // Alerts
   CREATE_ALERT = "create-alert",
   UPDATE_ALERT = "update-alert",
   DELETE_ALERT = "delete-alert",
   TEST_ALERT_CHANNEL = "test-alert-channel",
+  ALERT_DELIVERY_FAILED = "alert-delivery-failed",
 
   // Audit log streams
   CREATE_AUDIT_LOG_STREAM = "create-audit-log-stream",
@@ -869,5 +894,9 @@ export enum EventType {
   PERMISSION_DENIED = "permission-denied",
 
   // Audit Log Settings
-  UPDATE_AUDIT_LOG_SETTINGS = "update-audit-log-settings"
+  UPDATE_AUDIT_LOG_SETTINGS = "update-audit-log-settings",
+
+  // Infrastructure Management
+  IAC_STATE_IMPORT = "iac-state-import",
+  IAC_STACK_DELETE = "iac-stack-delete"
 }

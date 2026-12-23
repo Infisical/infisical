@@ -1,0 +1,23 @@
+import { createFileRoute, lazyRouteComponent } from "@tanstack/react-router";
+import { zodValidator } from "@tanstack/zod-adapter";
+import { z } from "zod";
+
+import { CliRedirectPage } from "./CliRedirectPage";
+
+const SearchSchema = z.object({
+  org_id: z.string().optional().catch(undefined),
+  preview: z.enum(["token", "done"]).optional().catch(undefined)
+});
+
+export const Route = createFileRoute("/cli-redirect")({
+  validateSearch: zodValidator(SearchSchema),
+  beforeLoad: async ({ search }) => {
+    const { canPreviewV4States } = await import("../../mode");
+    if (search.preview && canPreviewV4States()) return;
+    const { pushCliTokenToTerminal } = await import("./cli-token");
+    await pushCliTokenToTerminal();
+  },
+  component: CliRedirectPage,
+  pendingComponent: lazyRouteComponent(() => import("../../V4PageLoader"), "V4PageLoader"),
+  errorComponent: lazyRouteComponent(() => import("../../V4ErrorPage"), "V4ErrorPage")
+});

@@ -1,0 +1,29 @@
+<Steps>
+    <Step>
+        Log in to Buildkite, open the account menu in the top right, and select **Personal settings**. Then select **API Access Tokens**.
+
+        ![Personal Settings Menu](/images/app-connections/buildkite/buildkite-personal-settings.png)
+    </Step>
+    <Step>
+        Select **New API Access Token**, and enter your password if Buildkite asks for it.
+
+        ![New API Access Token](/images/app-connections/buildkite/buildkite-new-api-access-token.png)
+    </Step>
+    <Step>
+        Fill in the form:
+
+        - **Description**: A name that identifies the token, such as `infisical`
+        - **Credential Type**: **Token**
+        - **Organization Access**: The organizations that own the clusters you plan to sync to
+        - **Token Expiry**: How long the token stays valid; once it expires, syncs fail until you update the connection with a new token
+        - **REST API Scopes**: **READ** for **Organizations**, **Clusters**, and **Pipelines**, and **READ** and **WRITE** for **Secrets**
+        - **GraphQL API Access**: **Disabled**, because Infisical uses only the REST API
+
+        Then select **Create New API Access Token**.
+
+        ![Create New API Access Token](/images/app-connections/buildkite/buildkite-create-api-access-token.png)
+    </Step>
+    <Step>
+        Copy the token and store it securely. Buildkite shows it only once.
+    </Step>
+</Steps>

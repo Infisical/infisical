@@ -8,17 +8,24 @@ import {
   PamResourcePermissionSub,
   TPamPermissionService
 } from "@app/domains/pam/pam/ce/module";
+import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
+import {
+  TWorkflowIntegrationService,
+  WorkflowIntegrationProvider
+} from "@app/domains/platform/workflow-integrations/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
+import { escapeMarkdown } from "@app/lib/fn";
 import { formatDuration, formatDurationSeconds, ms, toExactDurationString } from "@app/lib/ms";
-import { TriggerFeature } from "@app/lib/workflow-integrations/types";
+import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
 import { TApprovalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
 import {
   ApprovalAuditAction,
@@ -40,7 +47,11 @@ import {
   TApprovalRequestDALFactory,
   TApprovalRequestGrantsDALFactory
 } from "@app/services/approval-policy/approval-request-dal";
-import { getAutoApprovalSummary } from "@app/services/approval-policy/auto-approval/auto-approval-fns";
+import {
+  getAutoApprovalSummary,
+  isDevicePostureCondition
+} from "@app/services/approval-policy/auto-approval/auto-approval-fns";
+import { TAutoApprovalEvidence } from "@app/services/approval-policy/auto-approval/auto-approval-types";
 import {
   effectivePamAccessDurationMs,
   exceedsPamMaxAccessDuration,
@@ -66,6 +77,9 @@ import {
   noRevealableCredentialMessage,
   normalizeCredentialAuthMethod
 } from "../pam-account/pam-account-schemas";
+import { TDevicePostureFacts } from "../pam-device-posture/pam-device-posture-fns";
+import { enforceDevicePosture, getDeviceVerificationMismatch } from "../pam-device-posture/pam-device-posture-service";
+import { TPamDeviceVerificationDALFactory } from "../pam-device-posture/pam-device-verification-dal";
 import { TPamFolderDALFactory } from "../pam-folder/pam-folder-dal";
 import { TPamSessionDALFactory } from "../pam-session/pam-session-dal";
 import { terminatePamSessions } from "../pam-session/pam-session-fns";
@@ -79,8 +93,9 @@ import {
 import { checkAccountAccess, checkFolderPermission, verifyProductMembership } from "../pam/pam-permission";
 import { resolveAccessControls } from "../pam/pam-policies";
 import { buildPamAccessRequestEvent } from "./pam-access-request-events";
-import { buildPamAccessRequestSlackMessage, escapeMarkdown, getSlackSendTargets } from "./pam-access-request-fns";
+import { buildPamAccessRequestSlackMessage, getSlackSendTargets } from "./pam-access-request-fns";
 import { TPamAccessRequestData } from "./pam-access-request-types";
+import { buildPamSlackMessage, PamChatEvent } from "./pam-chat-messages";
 import { TPamFolderNotificationConfigDALFactory } from "./pam-folder-notification-config-dal";
 
 type TPamAccessApprovalResourceDep = {
@@ -91,7 +106,10 @@ type TPamAccessApprovalResourceDep = {
   userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "findGroupMembershipsByUserIdInOrg">;
   approvalRequestDAL: Pick<TApprovalRequestDALFactory, "find">;
   approvalRequestGrantsDAL: Pick<TApprovalRequestGrantsDALFactory, "find" | "create" | "updateById">;
-  pamAccountDAL: Pick<TPamAccountDALFactory, "findByIdWithDetails" | "findTemplatePoliciesForShare" | "find">;
+  pamAccountDAL: Pick<
+    TPamAccountDALFactory,
+    "findByIdWithDetails" | "findTemplatePoliciesForShare" | "find" | "countPendingAccessRequestsInOrgTree"
+  >;
   pamAccountTemplateDAL: Pick<TPamAccountTemplateDALFactory, "find">;
   pamFolderDAL: Pick<TPamFolderDALFactory, "findById" | "find">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "find" | "update">;
@@ -100,9 +118,13 @@ type TPamAccessApprovalResourceDep = {
   projectPermissionService: TProjectPermissionService;
   pamPermissionService: TPamPermissionService;
   userDAL: Pick<TUserDALFactory, "findById">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails" | "withProxy">;
+  eventBusService: Pick<TEventBusService, "publish">;
   kmsDataKeyService: TKmsDataKeyService;
-  pamFolderNotificationConfigDAL: Pick<TPamFolderNotificationConfigDALFactory, "findByFolderIdWithIntegration">;
+  pamFolderNotificationConfigDAL: Pick<TPamFolderNotificationConfigDALFactory, "findByFolderId">;
+  licenseService: Pick<TLicenseService, "getPlan">;
+  pamDeviceVerificationDAL: Pick<TPamDeviceVerificationDALFactory, "findById">;
+  workflowIntegrationService: Pick<TWorkflowIntegrationService, "listInOrg">;
 };
 
 type TPamRequestDecoration = {
@@ -144,8 +166,18 @@ type TBreakGlassSubject = {
   actor: TApprovalActor;
 };
 
-const requestDataOf = (request: { requestData?: unknown }) =>
+export const requestDataOf = (request: { requestData?: unknown }) =>
   (request.requestData as { version: number; requestData: TPamAccessRequestData } | null)?.requestData ?? null;
+
+export const getAutoApprovedDeviceSerialNumber = (evidence: unknown) => {
+  const typed = evidence as TAutoApprovalEvidence | null;
+  const rule = typed?.rules?.find((candidate) => candidate.id === typed.approvedByRuleId);
+  if (!rule?.conditions.some((condition) => isDevicePostureCondition(condition) && condition.passed)) return null;
+  const facts = typed?.subjects?.find((subject) => isDevicePostureCondition(subject))?.facts as {
+    serialNumber?: unknown;
+  } | null;
+  return typeof facts?.serialNumber === "string" ? facts.serialNumber : null;
+};
 
 // Everything PAM-specific about its approvals; the lifecycle itself lives in approval-policy-service
 export const pamAccessApprovalResourceFactory = ({
@@ -162,9 +194,13 @@ export const pamAccessApprovalResourceFactory = ({
   projectPermissionService,
   pamPermissionService,
   userDAL,
-  gatewayV2Service,
+  gatewayConnectionService,
+  eventBusService,
   kmsDataKeyService,
-  pamFolderNotificationConfigDAL
+  pamFolderNotificationConfigDAL,
+  licenseService,
+  pamDeviceVerificationDAL,
+  workflowIntegrationService
 }: TPamAccessApprovalResourceDep): TPamAccessApprovalResource => {
   const $assertFolderInProject = async (folderId: string, projectId: string) => {
     const folder = await pamFolderDAL.findById(folderId);
@@ -288,6 +324,9 @@ export const pamAccessApprovalResourceFactory = ({
     const { maxAccessDurationSeconds } = resolveAccessControls(account?.templatePolicies);
     const durationMs = effectivePamAccessDurationMs(inputs.duration, maxAccessDurationSeconds);
 
+    const deviceSerialNumber = getAutoApprovedDeviceSerialNumber(
+      (request as { autoApprovalEvidence?: unknown }).autoApprovalEvidence
+    );
     const grant = await approvalRequestGrantsDAL.create(
       {
         projectId: request.projectId,
@@ -300,7 +339,8 @@ export const pamAccessApprovalResourceFactory = ({
         attributes: {
           accountId: inputs.accountId,
           folderId: inputs.folderId,
-          accessType: inputs.accessType ?? PAM_DEFAULT_ACCESS_TYPE
+          accessType: inputs.accessType ?? PAM_DEFAULT_ACCESS_TYPE,
+          ...(deviceSerialNumber && { deviceSerialNumber })
         },
         expiresAt: durationMs === null ? null : new Date(Date.now() + durationMs),
         isBreakGlass: Boolean(breakGlass),
@@ -442,6 +482,17 @@ export const pamAccessApprovalResourceFactory = ({
       });
     }
 
+    await enforceDevicePosture(
+      { pamDeviceVerificationDAL },
+      {
+        account,
+        accessType: inputs.accessType ?? PamAccessType.Session,
+        deviceVerificationId: inputs.deviceVerificationId,
+        actorType: actor.type,
+        actorId: actor.id
+      }
+    );
+
     if (isCredentialRequest) {
       const { decryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
         type: KmsDataKey.SecretManager,
@@ -519,6 +570,26 @@ export const pamAccessApprovalResourceFactory = ({
     }
   };
 
+  const assertCanCreatePendingRequest: NonNullable<
+    TPamAccessApprovalResource["assertCanCreatePendingRequest"]
+  > = async ({ actor, skipsApproverNotification }) => {
+    // Break-glass requests are the only ones that skip approver notification, and they are bypassed right away.
+    if (skipsApproverNotification) return;
+    const resourceLimits = await getResourceLimits(licenseService, actor.orgId);
+    if (resourceLimits.max(ResourceLimit.PamPendingAccessRequestsPerUser) === null) return;
+
+    const used = await pamAccountDAL.countPendingAccessRequestsInOrgTree(
+      toActorContext(actor).org.rootOrgId,
+      actor.type === ActorType.IDENTITY ? { machineIdentityId: actor.id } : { requesterId: actor.id }
+    );
+    resourceLimits.assertWithin({
+      limit: ResourceLimit.PamPendingAccessRequestsPerUser,
+      used,
+      describe: (max) =>
+        `You already have ${max} pending access requests, the maximum allowed. Cancel requests you no longer need, or wait for them to be reviewed.`
+    });
+  };
+
   // The account's template opts it in with Allow Auto-Approval
   const allowsAutoApproval: NonNullable<TPamAccessApprovalResource["allowsAutoApproval"]> = async ({
     projectId,
@@ -535,6 +606,30 @@ export const pamAccessApprovalResourceFactory = ({
     if (tx && (account.folderId ?? null) !== (folderId ?? null)) return false;
 
     return resolveAccessControls(account.templatePolicies).allowAutoApproval;
+  };
+
+  const getAutoApprovalDevice: NonNullable<TPamAccessApprovalResource["getAutoApprovalDevice"]> = async ({
+    requestData,
+    actor
+  }) => {
+    const { accountId, deviceVerificationId, accessType } = requestData as TPamAccessRequestData;
+    if (!deviceVerificationId) return null;
+    const account = await pamAccountDAL.findByIdWithDetails(accountId);
+    const policy = resolveAccessControls(account?.templatePolicies).devicePosture;
+    if (!policy) return null;
+    const row = await pamDeviceVerificationDAL.findById(deviceVerificationId);
+    const mismatch = getDeviceVerificationMismatch(row, {
+      userId: actor.id,
+      accountId,
+      accessType: accessType ?? PamAccessType.Session
+    });
+    if (mismatch || !row?.deviceSerialNumber) return null;
+    return {
+      verificationId: row.id,
+      serialNumber: row.deviceSerialNumber,
+      facts: (row.facts as TDevicePostureFacts | null) ?? {},
+      policy
+    };
   };
 
   const assertCanReview: NonNullable<TPamAccessApprovalResource["assertCanReview"]> = async ({
@@ -746,14 +841,25 @@ export const pamAccessApprovalResourceFactory = ({
       actorId,
       actorEmail: actor?.email ?? "",
       pamSessionDAL,
-      gatewayV2Service,
+      gatewayConnectionService,
+      eventBusService,
       tx
     });
   };
 
-  const $chatDeliveries = async (event: PamNotificationEvent, folderId: string) => {
-    const configs = await pamFolderNotificationConfigDAL.findByFolderIdWithIntegration(folderId);
-    return getSlackSendTargets(configs, event);
+  const $chatDeliveries = async (event: PamNotificationEvent, folderId: string, orgId: string) => {
+    const configs = await pamFolderNotificationConfigDAL.findByFolderId(folderId);
+    if (configs.length === 0) return [];
+    const integrations = await workflowIntegrationService.listInOrg({
+      orgId,
+      ids: [...new Set(configs.map((config) => config.workflowIntegrationId))]
+    });
+    const installedSlackIds = new Set(
+      integrations
+        .filter((integration) => integration.isProvider(WorkflowIntegrationProvider.Slack) && integration.isInstalled())
+        .map((integration) => integration.id)
+    );
+    return getSlackSendTargets(configs, event, installedSlackIds);
   };
 
   const $grantedDurationMs = (duration: string, templatePolicies: unknown) =>
@@ -843,10 +949,10 @@ export const pamAccessApprovalResourceFactory = ({
               })
             }
           : undefined,
-        chat: (await $chatDeliveries(PamNotificationEvent.AccessRequested, inputs.folderId)).map((target) => ({
+        chat: (await $chatDeliveries(PamNotificationEvent.AccessRequested, inputs.folderId, orgId)).map((target) => ({
           ...target,
-          notification: {
-            type: TriggerFeature.PAM_ACCESS_REQUESTED,
+          message: buildPamSlackMessage({
+            type: PamChatEvent.AccessRequested,
             payload: {
               requesterFullName: requesterName,
               requesterEmail,
@@ -857,7 +963,7 @@ export const pamAccessApprovalResourceFactory = ({
               reason: inputs.reason,
               approvalUrl
             }
-          }
+          })
         }))
       };
     }
@@ -882,20 +988,22 @@ export const pamAccessApprovalResourceFactory = ({
             bypassReason
           }
         },
-        chat: (await $chatDeliveries(PamNotificationEvent.AccessRequestBypassed, inputs.folderId)).map((target) => ({
-          ...target,
-          notification: {
-            type: TriggerFeature.PAM_ACCESS_REQUEST_BYPASSED,
-            payload: {
-              requesterFullName: requesterName,
-              requesterEmail: request.requesterEmail ?? "",
-              accountName,
-              folderName,
-              accessDuration: $grantedDurationLabel(inputs.duration, account?.templatePolicies),
-              bypassReason: bypassReason ?? ""
-            }
-          }
-        }))
+        chat: (await $chatDeliveries(PamNotificationEvent.AccessRequestBypassed, inputs.folderId, orgId)).map(
+          (target) => ({
+            ...target,
+            message: buildPamSlackMessage({
+              type: PamChatEvent.AccessRequestBypassed,
+              payload: {
+                requesterFullName: requesterName,
+                requesterEmail: request.requesterEmail ?? "",
+                accountName,
+                folderName,
+                accessDuration: $grantedDurationLabel(inputs.duration, account?.templatePolicies),
+                bypassReason: bypassReason ?? ""
+              }
+            })
+          })
+        )
       };
     }
 
@@ -927,20 +1035,22 @@ export const pamAccessApprovalResourceFactory = ({
             folderUrl
           }
         },
-        chat: (await $chatDeliveries(PamNotificationEvent.AccessRequestApproved, inputs.folderId)).map((target) => ({
-          ...target,
-          notification: {
-            type: TriggerFeature.PAM_ACCESS_REQUEST_APPROVED,
-            payload: {
-              requesterFullName: requesterName,
-              requesterEmail,
-              accountName,
-              folderName,
-              autoApprovalRuleName: ruleName,
-              approvalUrl: folderUrl
-            }
-          }
-        }))
+        chat: (await $chatDeliveries(PamNotificationEvent.AccessRequestApproved, inputs.folderId, orgId)).map(
+          (target) => ({
+            ...target,
+            message: buildPamSlackMessage({
+              type: PamChatEvent.AccessRequestApproved,
+              payload: {
+                requesterFullName: requesterName,
+                requesterEmail,
+                accountName,
+                folderName,
+                autoApprovalRuleName: ruleName,
+                approvalUrl: folderUrl
+              }
+            })
+          })
+        )
       };
     }
 
@@ -958,12 +1068,13 @@ export const pamAccessApprovalResourceFactory = ({
       chat: (
         await $chatDeliveries(
           approved ? PamNotificationEvent.AccessRequestApproved : PamNotificationEvent.AccessRequestDenied,
-          inputs.folderId
+          inputs.folderId,
+          orgId
         )
       ).map((target) => ({
         ...target,
-        notification: {
-          type: approved ? TriggerFeature.PAM_ACCESS_REQUEST_APPROVED : TriggerFeature.PAM_ACCESS_REQUEST_DENIED,
+        message: buildPamSlackMessage({
+          type: approved ? PamChatEvent.AccessRequestApproved : PamChatEvent.AccessRequestDenied,
           payload: {
             requesterFullName: requesterName,
             requesterEmail,
@@ -972,7 +1083,7 @@ export const pamAccessApprovalResourceFactory = ({
             comment,
             approvalUrl: accountsUrl
           }
-        }
+        })
       }))
     };
   };
@@ -1239,8 +1350,11 @@ export const pamAccessApprovalResourceFactory = ({
     scopeType: ApprovalPolicyScope.PamFolder,
     verifyPolicyActors,
     assertCanCreateRequest,
+    assertCanCreatePendingRequest,
     assertCanReview,
     supportsAutoApproval: true,
+    supportsDevicePosture: true,
+    getAutoApprovalDevice,
     allowsAutoApproval,
     isBreakGlassEligible,
     assertBreakGlassEligible,

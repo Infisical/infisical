@@ -1,17 +1,19 @@
-import knex, { Knex } from "knex";
+import { Knex } from "knex";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
-import { AccessScope, ProjectType } from "@app/db/schemas";
+import { AccessScope } from "@app/db/schemas";
 import { ActorPermission, Permission } from "@app/domains/platform/access-control/ce/module";
-import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
+import { FakeAlertLifecycleService } from "@app/domains/platform/alerting/ce/testing/fake-alert-lifecycle-service";
+import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
+import { Meter } from "@app/domains/platform/license/ce/module";
 import { FakeUsageMeteringService } from "@app/domains/platform/license/ce/testing/fake-usage-metering-service";
+import { Identity } from "@app/domains/platform/machine-identities/ce/module";
 
-import { membershipIdentityServiceFactory } from "./membership-identity-service";
 import {
-  TCreateMembershipIdentityDTO,
-  TDeleteMembershipIdentityDTO,
-  TUpdateMembershipIdentityDTO
-} from "./membership-identity-types";
+  membershipIdentityServiceFactory,
+  TDeleteIdentityDTO,
+  TDeleteMembershipIdentityDTO
+} from "./membership-identity-service";
 
 vi.mock("@app/lib/config/env", () => ({
   getConfig: () => ({})
@@ -19,6 +21,11 @@ vi.mock("@app/lib/config/env", () => ({
 
 vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() }
+}));
+
+// Reads the instance config from the database; the routing under test does not depend on it.
+vi.mock("../super-admin/super-admin-fns", () => ({
+  validateIdentityUpdateForSuperAdminPrivileges: vi.fn().mockResolvedValue(undefined)
 }));
 
 const ROOT_ORG_ID = "root-org";
@@ -37,121 +44,133 @@ const buildDto = (): TDeleteMembershipIdentityDTO => ({
   selector: { identityId: IDENTITY_ID }
 });
 
+// sealKnexTransaction only accepts a Knex transaction, which carries executionPromise.
+const txWith = (fields: Record<string, unknown> = {}) =>
+  ({ executionPromise: Promise.resolve(), ...fields }) as unknown as Knex;
+
+const restoreIdentity = (orgId: string, projectId: string | null = null) =>
+  Identity.restore({
+    id: IDENTITY_ID,
+    name: "ci-bot",
+    orgId,
+    projectId,
+    hasDeleteProtection: false,
+    isDisabled: false,
+    authMethod: null,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+    version: "1"
+  });
+
 const createService = ({
   existingMembership = { id: MEMBERSHIP_ID, actorIdentityId: IDENTITY_ID },
-  projectType,
-  tx = {} as Knex
-}: { existingMembership?: Record<string, unknown> | null; projectType?: ProjectType; tx?: Knex } = {}) => {
-  const bumpIdentityRevocationVersion = vi.fn().mockResolvedValue(undefined);
-  const insertOrgMembershipRevocationMarker = vi.fn().mockResolvedValue(undefined);
-  const removeOrgMembershipRevocationMarkers = vi.fn().mockResolvedValue(undefined);
-  const deleteAlertsForResource = vi.fn().mockResolvedValue(0);
-  const emit = vi.fn().mockResolvedValue(undefined);
-  const deleteByIdentityIdsInGroupsOwnedByOrgs = vi.fn().mockResolvedValue(undefined);
-  const deleteMetadata = vi.fn().mockResolvedValue([]);
-  const lockActorsForOrgAccess = vi.fn().mockResolvedValue(undefined);
+  tx = txWith(),
+  identity = restoreIdentity(ROOT_ORG_ID),
+  isOrgMember = true
+}: {
+  existingMembership?: Record<string, unknown> | null;
+  tx?: Knex;
+  identity?: Identity | null;
+  isOrgMember?: boolean;
+} = {}) => {
+  const usageMeteringService = new FakeUsageMeteringService();
+  const deleteOwnedOrgIdentity = vi.fn().mockResolvedValue({ id: IDENTITY_ID, orgId: SUB_ORG_ID });
+  const bumpRevocationVersion = vi.fn().mockResolvedValue(undefined);
+  const insertOrgMembershipRevocation = vi.fn().mockResolvedValue(undefined);
+  const alertLifecycleService = new FakeAlertLifecycleService();
+  const alertTransaction = vi.spyOn(alertLifecycleService, "within");
+  const membershipWrites = {
+    lockOrgAccess: vi.fn().mockResolvedValue(undefined),
+    deleteAttributes: vi.fn().mockResolvedValue(undefined),
+    removeFromOrgOwnedGroups: vi.fn().mockResolvedValue(undefined),
+    removeMembers: vi.fn().mockResolvedValue({ removed: [] })
+  };
   const revoked = [{ orgId: SUB_ORG_ID, identityId: IDENTITY_ID, projectIds: ["project-1"], resources: [] }];
   const revokeActorsInOrgs = vi.fn().mockResolvedValue({ revoked, sendPamCancellations: () => {} });
   const createAuditLog = vi.fn().mockResolvedValue(undefined);
-  const licenseService = new FakeLicenseService();
 
-  const membershipIdentityDAL = {
-    findOne: vi.fn().mockResolvedValue(existingMembership),
-    // The delete guards bound the removal against the target's current roles. "no-access" is filtered
-    // out before resolution, so the target resolves to no roles and the boundary sees an empty ability.
-    getIdentityById: vi.fn().mockResolvedValue({ roles: [{ role: "no-access" }] }),
-    findByIdForUpdate: vi.fn().mockResolvedValue(existingMembership),
-    find: vi.fn().mockResolvedValue([]),
-    create: vi.fn().mockResolvedValue({ id: MEMBERSHIP_ID, actorIdentityId: IDENTITY_ID }),
-    updateById: vi.fn().mockImplementation(async (id: string, data: Record<string, unknown>) => ({ id, ...data })),
-    deleteById: vi.fn().mockResolvedValue({ id: MEMBERSHIP_ID }),
-    delete: vi.fn().mockResolvedValue([]),
+  type TAuthorizeArgs = { assertIdentity: () => Promise<void> };
+  const orgIdentityMembershipService = {
+    authorizeIdentityRemoval: vi.fn(async ({ assertIdentity }: TAuthorizeArgs) => {
+      await assertIdentity();
+      return { membershipId: MEMBERSHIP_ID };
+    }),
+    assertCanManageIdentity: vi.fn().mockResolvedValue(undefined)
+  };
+
+  const projectMembershipWrites = {
+    removeMembers: vi.fn(async () => [
+      { toJSON: () => ({ id: MEMBERSHIP_ID, actorIdentityId: IDENTITY_ID, roles: [] }) }
+    ])
+  };
+  const projectMembershipService = {
+    authorizeRemoval: vi.fn(async () => ({
+      scope: { scope: AccessScope.Project, orgId: SUB_ORG_ID, projectId: "project-1" },
+      membershipId: MEMBERSHIP_ID
+    })),
+    within: vi.fn(() => projectMembershipWrites)
+  };
+
+  const orgDAL = {
+    findById: vi.fn().mockResolvedValue({}),
     transaction: vi.fn(async (cb: (tx: Knex) => Promise<unknown>) => cb(tx))
   };
 
   const service = membershipIdentityServiceFactory({
-    membershipIdentityDAL: membershipIdentityDAL as never,
-    roleDAL: { find: vi.fn().mockResolvedValue([]) } as never,
-    membershipRoleDAL: {
-      delete: vi.fn().mockResolvedValue(undefined),
-      insertMany: vi.fn().mockResolvedValue([])
+    membershipService: {
+      within: vi.fn(() => membershipWrites),
+      getMemberById: vi.fn(async () =>
+        existingMembership ? { toJSON: () => ({ ...existingMembership, roles: [] }) } : null
+      )
+    } as never,
+    orgIdentityMembershipService: orgIdentityMembershipService as never,
+    projectMembershipService: projectMembershipService as never,
+    orgDAL: orgDAL as never,
+    machineIdentityService: {
+      deleteOwnedOrgIdentity,
+      findById: vi.fn().mockResolvedValue(identity),
+      findIdentityMembership: vi
+        .fn()
+        .mockResolvedValue(
+          isOrgMember && identity
+            ? { scopeOrgId: SUB_ORG_ID, roles: [{ role: "member" }], identity: identity.toJSON() }
+            : null
+        )
     } as never,
     orgPermissionService: {
       getOrgPermission: vi
         .fn()
         .mockResolvedValue(
-          ActorPermission.of({ rules: [{ action: "manage", subject: "all" }] as never, usesNewPrivilegeSystem: false })
+          ActorPermission.of({ rules: [{ action: "manage", subject: "all" }] as never, usesNewPrivilegeSystem: true })
         ),
-      // These tests cover revocation markers, not the privilege boundary. Built-in roles come back
-      // without a `role` field, and an empty target ability clears the boundary for the actor above.
-      getOrgPermissionByRoles: vi
-        .fn()
-        .mockImplementation(async ({ roles }: { roles: string[] }) =>
-          roles.length ? [{ permission: Permission.none() }] : []
-        )
+      getOrgPermissionByRoles: vi.fn().mockResolvedValue([{ permission: Permission.fromRules({ rules: [] }) }])
     } as never,
-    secretsPermissionService: {
-      getProjectPermissionWithFolderGrants: vi
-        .fn()
-        .mockResolvedValue(
-          ActorPermission.of({ rules: [{ action: "manage", subject: "all" }] as never, usesNewPrivilegeSystem: false })
-        )
-    } as never,
-    projectPermissionService: {
-      getProjectPermissionByRoles: vi
-        .fn()
-        .mockImplementation(async ({ roles }: { roles: string[] }) =>
-          roles.length ? [{ permission: Permission.none() }] : []
-        )
-    } as never,
-    orgDAL: {
-      findById: vi.fn().mockResolvedValue({}),
-      lockActorsForOrgAccess,
-      findActorsWithActiveOrgAccess: vi.fn(async ({ identityIds }: { identityIds: string[] }) => ({
-        userIds: new Set<string>(),
-        identityIds: new Set(identityIds)
-      }))
-    } as never,
-    additionalPrivilegeDAL: { delete: vi.fn().mockResolvedValue(undefined) } as never,
-    identityDAL: {
-      findById: vi.fn().mockResolvedValue({ orgId: ROOT_ORG_ID, projectId: null })
-    } as never,
-    identityMetadataDAL: { delete: deleteMetadata },
-    identityGroupMembershipDAL: { deleteByIdentityIdsInGroupsOwnedByOrgs },
-    licenseService,
-    usageMeteringService: new FakeUsageMeteringService(),
+    instanceConfigService: new FakeInstanceConfigService(),
+    usageMeteringService,
     applicationMembershipCleanupService: { cleanupActorApplicationMemberships: vi.fn() } as never,
-    projectDAL: {
-      findById: vi.fn().mockResolvedValue(projectType ? { id: "project-1", type: projectType } : undefined)
+    keyStore: { incrementSeededWithExpiry: vi.fn().mockResolvedValue(1) },
+    alertLifecycleService,
+    accessTokenService: {
+      within: () => ({ insertOrgMembershipRevocation }),
+      bumpRevocationVersion
     } as never,
-    keyStore: {
-      sortedSetRangeByScore: vi.fn().mockResolvedValue([]),
-      incrementSeededWithExpiry: vi.fn().mockResolvedValue(1)
-    } as never,
-    alertService: { deleteAlertsForResource } as never,
-    identityAccessTokenService: {
-      insertOrgMembershipRevocationMarker,
-      removeOrgMembershipRevocationMarkers,
-      bumpIdentityRevocationVersion
-    } as never,
-    eventEmitter: { emit },
     projectAccessRevokeService: { revokeActorsInOrgs },
     auditLogService: { createAuditLog }
   });
 
   return {
     service,
-    membershipIdentityDAL,
-    bumpIdentityRevocationVersion,
-    insertOrgMembershipRevocationMarker,
-    removeOrgMembershipRevocationMarkers,
-    deleteAlertsForResource,
-    deleteByIdentityIdsInGroupsOwnedByOrgs,
-    deleteMetadata,
-    lockActorsForOrgAccess,
+    orgDAL,
+    bumpRevocationVersion,
+    insertOrgMembershipRevocation,
+    alertLifecycleService,
+    alertTransaction,
     revokeActorsInOrgs,
     createAuditLog,
-    emit
+    membershipWrites,
+    deleteOwnedOrgIdentity,
+    usageMeteringService,
+    assertCanManageIdentity: orgIdentityMembershipService.assertCanManageIdentity
   };
 };
 
@@ -159,30 +178,16 @@ describe("deleteMembership org revocation bump ordering", () => {
   beforeEach(() => vi.clearAllMocks());
 
   test("bumps the revocation version after committing its own transaction", async () => {
-    const { service, membershipIdentityDAL, bumpIdentityRevocationVersion, insertOrgMembershipRevocationMarker } =
-      createService();
+    const { service, orgDAL, bumpRevocationVersion, insertOrgMembershipRevocation } = createService();
 
     const result = await service.deleteMembership(buildDto());
 
-    expect(membershipIdentityDAL.transaction).toHaveBeenCalledTimes(1);
-    expect(insertOrgMembershipRevocationMarker).toHaveBeenCalledTimes(1);
+    expect(orgDAL.transaction).toHaveBeenCalledTimes(1);
+    expect(insertOrgMembershipRevocation).toHaveBeenCalledTimes(1);
     // The marker is written inside the service-owned transaction, the bump runs after it.
-    expect(bumpIdentityRevocationVersion).toHaveBeenCalledTimes(1);
-    expect(bumpIdentityRevocationVersion).toHaveBeenCalledWith({ identityId: IDENTITY_ID });
-    expect(result).not.toHaveProperty("revocationBumpPending");
-  });
-
-  test("defers the bump to the caller when an external transaction is supplied", async () => {
-    const { service, membershipIdentityDAL, bumpIdentityRevocationVersion, insertOrgMembershipRevocationMarker } =
-      createService();
-
-    const result = await service.deleteMembership(buildDto(), {} as Knex);
-
-    // The caller owns the tx, so we cannot know when it commits: never bump inline.
-    expect(membershipIdentityDAL.transaction).not.toHaveBeenCalled();
-    expect(insertOrgMembershipRevocationMarker).toHaveBeenCalledTimes(1);
-    expect(bumpIdentityRevocationVersion).not.toHaveBeenCalled();
-    expect(result).toMatchObject({ revocationBumpPending: { identityId: IDENTITY_ID } });
+    expect(bumpRevocationVersion).toHaveBeenCalledTimes(1);
+    expect(bumpRevocationVersion).toHaveBeenCalledWith(IDENTITY_ID);
+    expect(result).toEqual({ membership: { id: MEMBERSHIP_ID, actorIdentityId: IDENTITY_ID } });
   });
 });
 
@@ -190,22 +195,13 @@ describe("deleteMembership org project access", () => {
   beforeEach(() => vi.clearAllMocks());
 
   test("revokes everything the org granted the identity in its transaction and audits it after commit", async () => {
-    const tx = { marker: "tx" } as unknown as Knex;
+    const tx = txWith({ marker: "tx" });
     const { service, revokeActorsInOrgs, createAuditLog } = createService({ tx });
 
     await service.deleteMembership(buildDto());
 
     expect(revokeActorsInOrgs).toHaveBeenCalledWith({ orgIds: [SUB_ORG_ID], identityIds: [IDENTITY_ID] }, tx);
     expect(createAuditLog).toHaveBeenCalledTimes(1);
-  });
-
-  test("hands the revoked access to the caller instead of auditing when it owns the transaction", async () => {
-    const { service, createAuditLog } = createService();
-
-    const result = await service.deleteMembership(buildDto(), {} as Knex);
-
-    expect(createAuditLog).not.toHaveBeenCalled();
-    expect(result).toMatchObject({ revokedProjectAccess: [{ identityId: IDENTITY_ID, projectIds: ["project-1"] }] });
   });
 
   test("removing a project membership leaves the rest of the org alone", async () => {
@@ -222,62 +218,31 @@ describe("deleteMembership org project access", () => {
 
 const PROJECT_ID = "project-1";
 
-describe("project admin identity deactivation", () => {
-  test.each([ProjectType.CertificateManager, ProjectType.PAM, ProjectType.AgentVault])(
-    "refuses disabling the last admin while retaining its Admin role in %s",
-    async (projectType) => {
-      const query = knex({ client: "pg" }).queryBuilder();
-      vi.spyOn(query, "first").mockResolvedValueOnce({ count: "0" }).mockResolvedValue({ count: "1" });
-      const tx = Object.assign(
-        vi.fn(() => query),
-        { raw: vi.fn().mockResolvedValue(undefined) }
-      ) as unknown as Knex;
-      const { service, membershipIdentityDAL } = createService({
-        projectType,
-        tx,
-        existingMembership: { id: MEMBERSHIP_ID, actorIdentityId: IDENTITY_ID, isActive: true }
-      });
-      await expect(
-        service.updateMembership({
-          ...buildDto(),
-          scopeData: { scope: AccessScope.Project, orgId: SUB_ORG_ID, projectId: PROJECT_ID },
-          data: { roles: [{ role: "admin", isTemporary: false }], isActive: false }
-        })
-      ).rejects.toThrow("must keep at least one admin");
-      expect(membershipIdentityDAL.updateById).not.toHaveBeenCalled();
-      expect(membershipIdentityDAL.findByIdForUpdate).not.toHaveBeenCalled();
-      expect(query.toSQL().bindings).toContain(MEMBERSHIP_ID);
-    }
-  );
-});
-
 describe("deleteMembership alert cleanup", () => {
   beforeEach(() => vi.clearAllMocks());
 
   test("removing an org membership reaps the identity's alerts across the whole org", async () => {
-    const { service, membershipIdentityDAL, deleteAlertsForResource } = createService();
+    const { service, membershipWrites, alertLifecycleService, alertTransaction } = createService();
 
     await service.deleteMembership(buildDto());
 
     // No projectId: the identity leaves the org entirely, so its project-scoped alerts here go too.
-    expect(deleteAlertsForResource).toHaveBeenCalledTimes(1);
-    expect(deleteAlertsForResource).toHaveBeenCalledWith(
-      {
-        orgId: SUB_ORG_ID,
-        resourceType: "identity.authentication",
-        resourceId: IDENTITY_ID
-      },
-      expect.anything()
-    );
+    expect(alertLifecycleService.deletedForResource).toHaveLength(1);
+    expect(alertLifecycleService.deletedForResource[0]).toMatchObject({
+      orgId: SUB_ORG_ID,
+      resourceType: "identity.authentication",
+      resourceId: IDENTITY_ID
+    });
+    expect(alertLifecycleService.deletedForResource[0].projectId).toBeUndefined();
     // Reaped at the end of the transaction: the write locks it takes on the org-wide alerts table
     // must not be held across the membership work that precedes it.
-    expect(deleteAlertsForResource.mock.invocationCallOrder[0]).toBeGreaterThan(
-      membershipIdentityDAL.delete.mock.invocationCallOrder[0]
+    expect(alertTransaction.mock.invocationCallOrder[0]).toBeGreaterThan(
+      membershipWrites.removeMembers.mock.invocationCallOrder[0]
     );
   });
 
   test("removing a project membership reaps only that project's alerts", async () => {
-    const { service, deleteAlertsForResource } = createService();
+    const { service, alertLifecycleService } = createService();
 
     await service.deleteMembership({
       ...buildDto(),
@@ -285,50 +250,29 @@ describe("deleteMembership alert cleanup", () => {
     });
 
     // The identity still exists in the org, so its org-scoped alert must survive.
-    expect(deleteAlertsForResource).toHaveBeenCalledTimes(1);
-    expect(deleteAlertsForResource).toHaveBeenCalledWith(
-      {
-        orgId: SUB_ORG_ID,
-        projectId: PROJECT_ID,
-        resourceType: "identity.authentication",
-        resourceId: IDENTITY_ID
-      },
-      expect.anything()
-    );
+    expect(alertLifecycleService.deletedForResource).toHaveLength(1);
+    expect(alertLifecycleService.deletedForResource[0]).toMatchObject({
+      orgId: SUB_ORG_ID,
+      projectId: PROJECT_ID,
+      resourceType: "identity.authentication",
+      resourceId: IDENTITY_ID
+    });
   });
 });
 
 describe("deleteMembership org access reconcile", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  test("removing an org membership emits the removal in the same transaction", async () => {
-    const tx = { marker: "tx" } as unknown as Knex;
-    const { service, emit } = createService({ tx });
+  test("removing an org membership removes it through Access Control, which emits the removal", async () => {
+    const { service, membershipWrites } = createService();
 
     await service.deleteMembership(buildDto());
 
-    expect(emit).toHaveBeenCalledTimes(1);
-    expect(emit).toHaveBeenCalledWith(
-      [
-        {
-          id: expect.any(String) as string,
-          type: "com.infisical.organization.membership.removed.v1",
-          data: { orgId: SUB_ORG_ID, actorType: "identity", actorId: IDENTITY_ID }
-        }
-      ],
-      tx
-    );
-  });
-
-  test("removing a project membership emits nothing, the identity still reaches the org", async () => {
-    const { service, emit } = createService();
-
-    await service.deleteMembership({
-      ...buildDto(),
-      scopeData: { scope: AccessScope.Project, orgId: SUB_ORG_ID, projectId: PROJECT_ID }
+    expect(membershipWrites.removeMembers).toHaveBeenCalledTimes(1);
+    expect(membershipWrites.removeMembers.mock.calls[0][0]).toMatchObject({
+      scope: { scope: AccessScope.Organization, orgId: SUB_ORG_ID },
+      actors: [{ type: "identity", id: IDENTITY_ID }]
     });
-
-    expect(emit).not.toHaveBeenCalled();
   });
 });
 
@@ -336,201 +280,195 @@ describe("deleteMembership org removal", () => {
   beforeEach(() => vi.clearAllMocks());
 
   test("deletes the identity's rows in the org, its metadata there and its rows in the org's own groups", async () => {
-    const tx = { marker: "tx" } as unknown as Knex;
-    const { service, membershipIdentityDAL, deleteByIdentityIdsInGroupsOwnedByOrgs, deleteMetadata } = createService({
-      tx
-    });
+    const tx = txWith({ marker: "tx" });
+    const { service, membershipWrites } = createService({ tx });
 
     await service.deleteMembership(buildDto());
 
-    expect(membershipIdentityDAL.delete).toHaveBeenCalledWith(
-      { actorIdentityId: IDENTITY_ID, scopeOrgId: SUB_ORG_ID },
-      tx
-    );
-    expect(deleteMetadata).toHaveBeenCalledWith({ identityId: IDENTITY_ID, orgId: SUB_ORG_ID }, tx);
-    expect(deleteByIdentityIdsInGroupsOwnedByOrgs).toHaveBeenCalledWith(
-      { identityIds: [IDENTITY_ID], orgIds: [SUB_ORG_ID] },
-      tx
-    );
+    expect(membershipWrites.removeMembers.mock.calls[0][0]).toMatchObject({
+      scope: { scope: AccessScope.Organization, orgId: SUB_ORG_ID }
+    });
+    expect(membershipWrites.deleteAttributes.mock.calls[0][0]).toMatchObject({
+      orgId: SUB_ORG_ID,
+      actor: { type: "identity", id: IDENTITY_ID }
+    });
+    expect(membershipWrites.removeFromOrgOwnedGroups).toHaveBeenCalledWith({
+      orgIds: [SUB_ORG_ID],
+      userIds: [],
+      identityIds: [IDENTITY_ID]
+    });
   });
 
   test("takes the org access lock that group additions take, before anything is removed", async () => {
-    const tx = { marker: "tx" } as unknown as Knex;
-    const { service, membershipIdentityDAL, lockActorsForOrgAccess } = createService({ tx });
+    const tx = txWith({ marker: "tx" });
+    const { service, membershipWrites } = createService({ tx });
 
     await service.deleteMembership(buildDto());
 
-    expect(lockActorsForOrgAccess).toHaveBeenCalledWith({ orgId: SUB_ORG_ID, actorIds: [IDENTITY_ID] }, tx);
-    expect(lockActorsForOrgAccess.mock.invocationCallOrder[0]).toBeLessThan(
-      membershipIdentityDAL.delete.mock.invocationCallOrder[0]
+    expect(membershipWrites.lockOrgAccess).toHaveBeenCalledWith({ rootOrgId: SUB_ORG_ID, actorIds: [IDENTITY_ID] });
+    expect(membershipWrites.lockOrgAccess.mock.invocationCallOrder[0]).toBeLessThan(
+      membershipWrites.removeMembers.mock.invocationCallOrder[0]
     );
   });
 
   test("revokes project access before the membership delete so the removed project rows are audited", async () => {
-    const { service, membershipIdentityDAL, revokeActorsInOrgs } = createService();
+    const { service, membershipWrites, revokeActorsInOrgs } = createService();
 
     await service.deleteMembership(buildDto());
 
     expect(revokeActorsInOrgs.mock.invocationCallOrder[0]).toBeLessThan(
-      membershipIdentityDAL.delete.mock.invocationCallOrder[0]
+      membershipWrites.removeMembers.mock.invocationCallOrder[0]
     );
   });
 
   test("leaves the org's groups before the revoke so its personal value clear sees the identity out of them", async () => {
-    const { service, deleteByIdentityIdsInGroupsOwnedByOrgs, revokeActorsInOrgs } = createService();
+    const { service, membershipWrites, revokeActorsInOrgs } = createService();
 
     await service.deleteMembership(buildDto());
 
-    expect(deleteByIdentityIdsInGroupsOwnedByOrgs.mock.invocationCallOrder[0]).toBeLessThan(
+    expect(membershipWrites.removeFromOrgOwnedGroups.mock.invocationCallOrder[0]).toBeLessThan(
       revokeActorsInOrgs.mock.invocationCallOrder[0]
     );
   });
 
   test("removing a project membership leaves the identity's groups alone", async () => {
-    const { service, deleteByIdentityIdsInGroupsOwnedByOrgs } = createService();
+    const { service, membershipWrites } = createService();
 
     await service.deleteMembership({
       ...buildDto(),
       scopeData: { scope: AccessScope.Project, orgId: SUB_ORG_ID, projectId: PROJECT_ID }
     });
 
-    expect(deleteByIdentityIdsInGroupsOwnedByOrgs).not.toHaveBeenCalled();
+    expect(membershipWrites.removeFromOrgOwnedGroups).not.toHaveBeenCalled();
   });
 });
 
-describe("removeIdentityFromOrg", () => {
+const buildDeleteIdentityDto = (): TDeleteIdentityDTO =>
+  ({
+    actor: {
+      principal: { type: "user", id: "actor-1" },
+      org: { id: SUB_ORG_ID, rootOrgId: ROOT_ORG_ID, parentOrgId: ROOT_ORG_ID, shouldUseNewPrivilegeSystem: true }
+    },
+    id: IDENTITY_ID
+  }) as unknown as TDeleteIdentityDTO;
+
+describe("deleteIdentity", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  test("removes the identity in its own transaction, then bumps and audits after commit", async () => {
-    const tx = { marker: "tx" } as unknown as Knex;
-    const { service, membershipIdentityDAL, revokeActorsInOrgs, bumpIdentityRevocationVersion, createAuditLog, emit } =
-      createService({ tx });
-    membershipIdentityDAL.transaction.mockImplementationOnce(async (cb: (tx: Knex) => Promise<unknown>) => {
+  test("an identity the actor's org owns is deleted by the Machine Identities domain", async () => {
+    const { service, deleteOwnedOrgIdentity, orgDAL } = createService({ identity: restoreIdentity(SUB_ORG_ID) });
+
+    await service.deleteIdentity(buildDeleteIdentityDto());
+
+    expect(deleteOwnedOrgIdentity).toHaveBeenCalledWith({
+      actor: buildDeleteIdentityDto().actor,
+      identityId: IDENTITY_ID
+    });
+    expect(orgDAL.transaction).not.toHaveBeenCalled();
+  });
+
+  test("a parent org's identity is removed in its own transaction, then bumped, audited and metered", async () => {
+    const tx = txWith({ marker: "tx" });
+    const {
+      service,
+      orgDAL,
+      revokeActorsInOrgs,
+      bumpRevocationVersion,
+      createAuditLog,
+      membershipWrites,
+      deleteOwnedOrgIdentity,
+      usageMeteringService
+    } = createService({ tx });
+    orgDAL.transaction.mockImplementationOnce(async (cb: (tx: Knex) => Promise<unknown>) => {
       const result = await cb(tx);
-      expect(bumpIdentityRevocationVersion).not.toHaveBeenCalled();
+      expect(bumpRevocationVersion).not.toHaveBeenCalled();
       expect(createAuditLog).not.toHaveBeenCalled();
       return result;
     });
 
-    await service.removeIdentityFromOrg({ identityId: IDENTITY_ID, orgId: SUB_ORG_ID });
+    const removed = await service.deleteIdentity(buildDeleteIdentityDto());
 
+    expect(removed).toMatchObject({ id: IDENTITY_ID, orgId: SUB_ORG_ID });
+    expect(deleteOwnedOrgIdentity).not.toHaveBeenCalled();
     expect(revokeActorsInOrgs).toHaveBeenCalledWith({ orgIds: [SUB_ORG_ID], identityIds: [IDENTITY_ID] }, tx);
-    expect(emit).toHaveBeenCalledTimes(1);
-    expect(bumpIdentityRevocationVersion).toHaveBeenCalledWith({ identityId: IDENTITY_ID });
+    expect(membershipWrites.removeMembers).toHaveBeenCalledTimes(1);
+    expect(bumpRevocationVersion).toHaveBeenCalledWith(IDENTITY_ID);
     expect(createAuditLog.mock.calls[0][0]).toMatchObject({
       event: { metadata: { identityId: IDENTITY_ID, projectIds: ["project-1"] } }
     });
+    expect(usageMeteringService.emitted).toEqual([
+      [SUB_ORG_ID, Meter.Identities],
+      [SUB_ORG_ID, Meter.SecretIdentities],
+      [SUB_ORG_ID, Meter.PamIdentities]
+    ]);
+  });
+
+  test("a parent org's project identity is refused", async () => {
+    const { service, orgDAL } = createService({ identity: restoreIdentity(ROOT_ORG_ID, "p-1") });
+
+    await expect(service.deleteIdentity(buildDeleteIdentityDto())).rejects.toThrow("Identity is managed by project");
+    expect(orgDAL.transaction).not.toHaveBeenCalled();
+  });
+
+  test("an identity that is not a member of the actor's org is not found", async () => {
+    const { service, orgDAL } = createService({ isOrgMember: false });
+
+    await expect(service.deleteIdentity(buildDeleteIdentityDto())).rejects.toThrow(
+      `Failed to find identity with id ${IDENTITY_ID}`
+    );
+    expect(orgDAL.transaction).not.toHaveBeenCalled();
+  });
+
+  test("an identity that does not exist is not found", async () => {
+    const { service } = createService({ identity: null });
+
+    await expect(service.deleteIdentity(buildDeleteIdentityDto())).rejects.toThrow(
+      `Failed to find identity with id ${IDENTITY_ID}`
+    );
+  });
+
+  test("should check link-identity before unlinking a parent org's identity, and unlink nothing when refused", async () => {
+    // Setup
+    const { service, orgDAL, assertCanManageIdentity } = createService();
+    assertCanManageIdentity.mockRejectedValueOnce(
+      new Error("You are not allowed to link-identity on sub-organization")
+    );
+    const dto = buildDeleteIdentityDto();
+
+    // Action
+    const result = service.deleteIdentity(dto);
+
+    // Assert
+    await expect(result).rejects.toThrow("You are not allowed to link-identity on sub-organization");
+    expect(assertCanManageIdentity).toHaveBeenCalledWith({ actor: dto.actor, identityOrgId: ROOT_ORG_ID });
+    expect(orgDAL.transaction).not.toHaveBeenCalled();
+  });
+
+  test("should not check link-identity when deleting an identity the actor's org owns", async () => {
+    // Setup
+    const { service, assertCanManageIdentity } = createService({ identity: restoreIdentity(SUB_ORG_ID) });
+
+    // Action
+    await service.deleteIdentity(buildDeleteIdentityDto());
+
+    // Assert
+    expect(assertCanManageIdentity).not.toHaveBeenCalled();
   });
 });
 
-const buildCreateDto = (): TCreateMembershipIdentityDTO => ({
-  actor: buildDto().actor,
-  scopeData: { scope: AccessScope.Organization, orgId: SUB_ORG_ID },
-  data: { identityId: IDENTITY_ID, roles: [{ role: "member", isTemporary: false }] }
-});
-
-const buildUpdateDto = (isActive?: boolean): TUpdateMembershipIdentityDTO => ({
-  actor: buildDto().actor,
-  scopeData: { scope: AccessScope.Organization, orgId: SUB_ORG_ID },
-  selector: { identityId: IDENTITY_ID },
-  data: { isActive, roles: [{ role: "member", isTemporary: false }] }
-});
-
-describe("createMembership org revocation restore", () => {
+describe("deleteMembership of a machine identity that doesn't exist", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  test("removes org-scoped markers in the transaction and bumps after commit on re-add", async () => {
-    const { service, membershipIdentityDAL, bumpIdentityRevocationVersion, removeOrgMembershipRevocationMarkers } =
-      createService({ existingMembership: null });
+  test("should answer not found and remove nothing", async () => {
+    // Setup
+    const { service, orgDAL, membershipWrites } = createService({ identity: null });
 
-    await service.createMembership(buildCreateDto());
+    // Action
+    const result = service.deleteMembership(buildDto());
 
-    expect(membershipIdentityDAL.transaction).toHaveBeenCalledTimes(1);
-    expect(removeOrgMembershipRevocationMarkers).toHaveBeenCalledTimes(1);
-    expect(removeOrgMembershipRevocationMarkers).toHaveBeenCalledWith({
-      identityId: IDENTITY_ID,
-      orgId: SUB_ORG_ID,
-      tx: expect.anything() as Knex
-    });
-    expect(bumpIdentityRevocationVersion).toHaveBeenCalledTimes(1);
-    expect(bumpIdentityRevocationVersion).toHaveBeenCalledWith({ identityId: IDENTITY_ID });
-  });
-});
-
-describe("updateMembership org revocation restore", () => {
-  beforeEach(() => vi.clearAllMocks());
-
-  test("reactivating an inactive membership removes markers and bumps, never inserts one", async () => {
-    const {
-      service,
-      bumpIdentityRevocationVersion,
-      insertOrgMembershipRevocationMarker,
-      removeOrgMembershipRevocationMarkers
-    } = createService({ existingMembership: { id: MEMBERSHIP_ID, actorIdentityId: IDENTITY_ID, isActive: false } });
-
-    await service.updateMembership(buildUpdateDto(true));
-
-    expect(insertOrgMembershipRevocationMarker).not.toHaveBeenCalled();
-    expect(removeOrgMembershipRevocationMarkers).toHaveBeenCalledTimes(1);
-    expect(removeOrgMembershipRevocationMarkers).toHaveBeenCalledWith({
-      identityId: IDENTITY_ID,
-      orgId: SUB_ORG_ID,
-      tx: expect.anything() as Knex
-    });
-    expect(bumpIdentityRevocationVersion).toHaveBeenCalledTimes(1);
-  });
-
-  test("deactivating an active membership inserts a marker and bumps, never removes markers", async () => {
-    const {
-      service,
-      bumpIdentityRevocationVersion,
-      insertOrgMembershipRevocationMarker,
-      removeOrgMembershipRevocationMarkers
-    } = createService({ existingMembership: { id: MEMBERSHIP_ID, actorIdentityId: IDENTITY_ID, isActive: true } });
-
-    await service.updateMembership(buildUpdateDto(false));
-
-    expect(insertOrgMembershipRevocationMarker).toHaveBeenCalledTimes(1);
-    expect(removeOrgMembershipRevocationMarkers).not.toHaveBeenCalled();
-    expect(bumpIdentityRevocationVersion).toHaveBeenCalledTimes(1);
-  });
-
-  test("an already-active membership updated without an isActive change touches nothing", async () => {
-    const {
-      service,
-      bumpIdentityRevocationVersion,
-      insertOrgMembershipRevocationMarker,
-      removeOrgMembershipRevocationMarkers
-    } = createService({ existingMembership: { id: MEMBERSHIP_ID, actorIdentityId: IDENTITY_ID, isActive: true } });
-
-    await service.updateMembership(buildUpdateDto(undefined));
-
-    expect(insertOrgMembershipRevocationMarker).not.toHaveBeenCalled();
-    expect(removeOrgMembershipRevocationMarkers).not.toHaveBeenCalled();
-    expect(bumpIdentityRevocationVersion).not.toHaveBeenCalled();
-  });
-
-  test("decides revoke/restore from the row-locked in-transaction read, not the stale pre-read", async () => {
-    // Pre-transaction read says active; by the time the tx locks the row a
-    // concurrent update deactivated it. Reactivating must follow the locked
-    // read (restore), not the stale snapshot (no-op).
-    const {
-      service,
-      membershipIdentityDAL,
-      bumpIdentityRevocationVersion,
-      insertOrgMembershipRevocationMarker,
-      removeOrgMembershipRevocationMarkers
-    } = createService({ existingMembership: { id: MEMBERSHIP_ID, actorIdentityId: IDENTITY_ID, isActive: true } });
-    membershipIdentityDAL.findByIdForUpdate.mockResolvedValue({
-      id: MEMBERSHIP_ID,
-      actorIdentityId: IDENTITY_ID,
-      isActive: false
-    });
-
-    await service.updateMembership(buildUpdateDto(true));
-
-    expect(removeOrgMembershipRevocationMarkers).toHaveBeenCalledTimes(1);
-    expect(insertOrgMembershipRevocationMarker).not.toHaveBeenCalled();
-    expect(bumpIdentityRevocationVersion).toHaveBeenCalledTimes(1);
+    // Assert
+    await expect(result).rejects.toThrow(`Machine identity with ID '${IDENTITY_ID}' not found`);
+    expect(orgDAL.transaction).not.toHaveBeenCalled();
+    expect(membershipWrites.removeMembers).not.toHaveBeenCalled();
   });
 });

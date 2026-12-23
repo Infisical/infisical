@@ -4,6 +4,7 @@ import { MongoAbility, RawRuleOf } from "@casl/ability";
 import { packRules } from "@casl/ability/extra";
 
 import { AccessScope, ProjectMembershipRole, ProjectType, SecretFolderRole } from "@app/db/schemas";
+import { Actor } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, PermissionDeniedError } from "@app/domains/lib/errors";
 import {
   ProjectPermissionSecretActions,
@@ -324,7 +325,7 @@ describe("SecretsPermissionService.getPermissionFingerprint", () => {
     const t = buildSecretsPermission();
     const user = t.addUser();
     await t.addProjectRole(user, ProjectMembershipRole.Viewer);
-    const input = { actor: { type: ActorType.USER as const, id: user.id }, orgId: t.orgId, projectId: t.projectId };
+    const input = { actor: Actor.user(user.id), orgId: t.orgId, projectId: t.projectId };
     const before = await t.service.getPermissionFingerprint(input);
 
     // Action
@@ -346,7 +347,7 @@ describe("SecretsPermissionService.getPermissionFingerprint folder version", () 
 
     // Action
     const fingerprint = await t.service.getPermissionFingerprint({
-      actor: { type: ActorType.USER, id: user.id },
+      actor: Actor.user(user.id),
       orgId: t.orgId,
       projectId: t.projectId
     });
@@ -362,7 +363,7 @@ describe("SecretsPermissionService.getPermissionCacheFingerprint", () => {
     const t = buildSecretsPermission();
     const user = t.addUser();
     await t.addProjectRole(user, ProjectMembershipRole.Viewer);
-    const input = { actor: { type: ActorType.USER as const, id: user.id }, orgId: t.orgId, projectId: t.projectId };
+    const input = { actor: Actor.user(user.id), orgId: t.orgId, projectId: t.projectId };
     const first = await t.service.getPermissionCacheFingerprint(input);
 
     // Action
@@ -554,7 +555,7 @@ describe("SecretsPermissionService.getProjectMemberPermissions", () => {
 describe("SecretsPermissionService.getFolderGrantAuditSources", () => {
   const grantsOf = (t: ReturnType<typeof buildSecretsPermission>, userId: string) =>
     t.accessControl.actorGrantsService.getActorGrants({
-      actor: { type: ActorType.USER, id: userId },
+      actor: Actor.user(userId),
       scope: { scope: AccessScope.Project, orgId: t.orgId, projectId: t.projectId }
     });
 
@@ -568,7 +569,7 @@ describe("SecretsPermissionService.getFolderGrantAuditSources", () => {
 
     // Action
     const sources = await t.service.getFolderGrantAuditSources({
-      target: { type: ActorType.USER, id: user.id },
+      target: Actor.user(user.id),
       projectId: t.projectId,
       grants: await grantsOf(t, user.id)
     });
@@ -586,7 +587,7 @@ describe("SecretsPermissionService.getFolderGrantAuditSources", () => {
 
     // Action
     const sources = await t.service.getFolderGrantAuditSources({
-      target: { type: ActorType.USER, id: user.id },
+      target: Actor.user(user.id),
       projectId: t.projectId,
       grants: await grantsOf(t, user.id)
     });
@@ -605,7 +606,7 @@ describe("SecretsPermissionService.getFolderGrantAuditSources", () => {
 
     // Action
     const sources = await t.service.getFolderGrantAuditSources({
-      target: { type: ActorType.USER, id: user.id },
+      target: Actor.user(user.id),
       projectId: t.projectId,
       grants: await grantsOf(t, user.id)
     });
@@ -623,13 +624,13 @@ describe("SecretsPermissionService.getFolderGrantPermissions", () => {
     await t.addProjectRole(user, ProjectMembershipRole.Viewer);
     await t.addFolderGrant(user, "/app", SecretFolderRole.Edit);
     const grants = await t.accessControl.actorGrantsService.getActorGrants({
-      actor: { type: ActorType.USER, id: user.id },
+      actor: Actor.user(user.id),
       scope: { scope: AccessScope.Project, orgId: t.orgId, projectId: t.projectId }
     });
 
     // Action
     const permissions = await t.service.getFolderGrantPermissions({
-      target: { type: ActorType.USER, id: user.id },
+      target: Actor.user(user.id),
       projectId: t.projectId,
       grants
     });
@@ -642,11 +643,11 @@ describe("SecretsPermissionService.getFolderGrantPermissions", () => {
 
   const permissionsOf = async (t: ReturnType<typeof buildSecretsPermission>, userId: string) => {
     const grants = await t.accessControl.actorGrantsService.getActorGrants({
-      actor: { type: ActorType.USER, id: userId },
+      actor: Actor.user(userId),
       scope: { scope: AccessScope.Project, orgId: t.orgId, projectId: t.projectId }
     });
     return t.service.getFolderGrantPermissions({
-      target: { type: ActorType.USER, id: userId },
+      target: Actor.user(userId),
       projectId: t.projectId,
       grants
     });

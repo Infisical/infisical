@@ -14,6 +14,13 @@ export type TBoundsCheck<TSet extends AbilityTuple> = {
   targets: { permission: Permission<AbilityTuple>; roleSlug?: string }[];
 };
 
+// A role's permission, as the permission services resolve it. Its slug becomes the `assignableRole` field.
+export type TRolePermission = { permission: Permission<AbilityTuple>; role?: { slug: string } | null };
+
+type TRoleBoundsCheck<TSet extends AbilityTuple> = Omit<TBoundsCheck<TSet>, "targets"> & { message: string };
+
+const toTarget = ({ permission, role }: TRolePermission) => ({ permission, roleSlug: role?.slug });
+
 export type TMissingPermission = { action: string; subject: string; conditions?: unknown };
 
 // New privilege system: the change's own permission refused it. Old system: the actor holds less than the target.
@@ -39,7 +46,7 @@ export const permissionBoundsMessage = ({
 export class ActorPermission<TSet extends AbilityTuple> extends Permission<TSet> {
   protected constructor(
     ability: MongoAbility<TSet>,
-    private readonly usesNewPrivilegeSystem: boolean
+    protected readonly usesNewPrivilegeSystem: boolean
   ) {
     super(ability);
   }
@@ -86,6 +93,16 @@ export class ActorPermission<TSet extends AbilityTuple> extends Permission<TSet>
       }),
       details: { missingPermissions }
     });
+  }
+
+  // Before changing or removing a member: the roles it holds now. Holding none still needs the change permission.
+  assertOutranks({ held, ...check }: TRoleBoundsCheck<TSet> & { held: TRolePermission[] }): void {
+    this.assertBounds({ ...check, targets: held.map(toTarget) });
+  }
+
+  // Each role being given, one at a time. Giving none (only no-access) checks nothing.
+  assertCanGrant({ roles, ...check }: TRoleBoundsCheck<TSet> & { roles: TRolePermission[] }): void {
+    roles.forEach((role) => this.assertBounds({ ...check, targets: [toTarget(role)] }));
   }
 
   private missingHeldPermission(target: Permission<AbilityTuple>): TMissingPermission[] {

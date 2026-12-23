@@ -1,0 +1,8 @@
+import { createFileRoute, lazyRouteComponent } from "@tanstack/react-router";
+
+import { ProjectTypePage } from "./ProjectTypePage";
+
+export const Route = createFileRoute("/organizations/$orgId/projects/$type/")({
+  component: ProjectTypePage,
+  errorComponent: lazyRouteComponent(() => import("../../../V4ErrorPage"), "V4ErrorPage")
+});

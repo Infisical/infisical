@@ -28,7 +28,8 @@ export enum OrgPermissionSubOrgActions {
   Edit = "edit",
   Delete = "delete",
   DirectAccess = "direct-access",
-  LinkGroup = "link-group"
+  LinkGroup = "link-group",
+  LinkIdentity = "link-identity"
 }
 
 export enum OrgPermissionAppConnectionActions {
@@ -468,6 +469,7 @@ const buildAdminPermission = () => {
   can(OrgPermissionSubOrgActions.Delete, OrgPermissionSubjects.SubOrganization);
   can(OrgPermissionSubOrgActions.DirectAccess, OrgPermissionSubjects.SubOrganization);
   can(OrgPermissionSubOrgActions.LinkGroup, OrgPermissionSubjects.SubOrganization);
+  can(OrgPermissionSubOrgActions.LinkIdentity, OrgPermissionSubjects.SubOrganization);
 
   // role permission
   can(OrgPermissionActions.Read, OrgPermissionSubjects.Role);
@@ -679,7 +681,6 @@ const buildMemberPermission = () => {
   can(OrgPermissionGatewayActions.AttachGateways, OrgPermissionSubjects.Gateway);
 
   can(OrgPermissionGatewayPoolActions.ListGatewayPools, OrgPermissionSubjects.GatewayPool);
-  can(OrgPermissionGatewayPoolActions.CreateGatewayPools, OrgPermissionSubjects.GatewayPool);
   can(OrgPermissionGatewayPoolActions.AttachGatewayPools, OrgPermissionSubjects.GatewayPool);
 
   can(OrgPermissionRelayActions.ListRelays, OrgPermissionSubjects.Relay);
@@ -709,3 +710,51 @@ const buildNoAccessPermission = () => {
 };
 
 export const orgNoAccessPermissions = buildNoAccessPermission();
+
+// Each kind of org member is managed through its own permission subject (ORG_MEMBER_PERMISSIONS).
+export enum OrgMemberKind {
+  User = "user",
+  Identity = "identity",
+  Group = "group"
+}
+
+type TOrgMemberActions<TSubject, TAction> = {
+  subject: TSubject;
+  read: TAction;
+  create: TAction;
+  edit: TAction;
+  delete: TAction;
+  grantPrivileges: TAction;
+};
+
+export type TOrgMemberPermissions =
+  | TOrgMemberActions<OrgPermissionSubjects.Member, OrgPermissionMemberActions>
+  | TOrgMemberActions<OrgPermissionSubjects.Identity, OrgPermissionIdentityActions>
+  | TOrgMemberActions<OrgPermissionSubjects.Groups, OrgPermissionGroupActions>;
+
+export const ORG_MEMBER_PERMISSIONS: Record<OrgMemberKind, TOrgMemberPermissions> = {
+  [OrgMemberKind.User]: {
+    subject: OrgPermissionSubjects.Member,
+    read: OrgPermissionMemberActions.Read,
+    create: OrgPermissionMemberActions.Create,
+    edit: OrgPermissionMemberActions.Edit,
+    delete: OrgPermissionMemberActions.Delete,
+    grantPrivileges: OrgPermissionMemberActions.GrantPrivileges
+  },
+  [OrgMemberKind.Identity]: {
+    subject: OrgPermissionSubjects.Identity,
+    read: OrgPermissionIdentityActions.Read,
+    create: OrgPermissionIdentityActions.Create,
+    edit: OrgPermissionIdentityActions.Edit,
+    delete: OrgPermissionIdentityActions.Delete,
+    grantPrivileges: OrgPermissionIdentityActions.GrantPrivileges
+  },
+  [OrgMemberKind.Group]: {
+    subject: OrgPermissionSubjects.Groups,
+    read: OrgPermissionGroupActions.Read,
+    create: OrgPermissionGroupActions.Create,
+    edit: OrgPermissionGroupActions.Edit,
+    delete: OrgPermissionGroupActions.Delete,
+    grantPrivileges: OrgPermissionGroupActions.GrantPrivileges
+  }
+};

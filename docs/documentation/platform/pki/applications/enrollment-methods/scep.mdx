@@ -4,6 +4,8 @@ sidebarTitle: "SCEP"
 description: "Issue certificates using the Simple Certificate Enrollment Protocol (SCEP) for network devices, mobile devices, and MDM systems."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 <Tip>
   New to Infisical Certificate Management? Start with [Issue Your First Certificate](/documentation/platform/pki/quick-starts/issue-first-certificate).
 </Tip>
@@ -16,7 +18,7 @@ Use the SCEP enrollment method to provision certificates to network devices, mob
 
 ## When to use SCEP enrollment
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="MDM Systems" icon="smartphone">
     Jamf Pro, Ivanti, Microsoft Intune, Workspace ONE.
   </Card>
@@ -29,7 +31,7 @@ Use the SCEP enrollment method to provision certificates to network devices, mob
   <Card title="Legacy Systems" icon="history">
     Devices that only support SCEP (not ACME or EST).
   </Card>
-</CardGroup>
+</Columns>
 
 Infisical's SCEP service is based on [RFC 8894](https://datatracker.ietf.org/doc/html/rfc8894) and implements the following operations:
 
@@ -39,7 +41,7 @@ Infisical's SCEP service is based on [RFC 8894](https://datatracker.ietf.org/doc
 
 These SCEP endpoints are exposed under the `/scep` path and structured as:
 
-```
+```text inline
 https://app.infisical.com/scep/applications/{application_id}/profiles/{profile_id}/pkiclient.exe
 ```
 
@@ -51,14 +53,14 @@ For self-hosted Infisical instances, replace `app.infisical.com` with your insta
 
 ## Guides
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Jamf Pro" icon="smartphone" href="/documentation/platform/pki/guides/applications/jamf-pro-scep">
     Distribute certificates to devices that Jamf Pro manages.
   </Card>
   <Card title="Microsoft Intune" icon="windows" iconType="brands" href="/documentation/platform/pki/guides/applications/microsoft-intune-scep">
     Issue certificates to Intune-managed devices, with Intune validating every request.
   </Card>
-</CardGroup>
+</Columns>
 
 ## Prerequisites
 
@@ -98,7 +100,7 @@ Infisical supports three challenge authentication modes for SCEP enrollment:
 
     When dynamic challenges are enabled, Infisical exposes a challenge endpoint at:
 
-    ```
+    ```text inline
     https://app.infisical.com/scep/applications/{application_id}/profiles/{profile_id}/challenge
     ```
 
@@ -122,14 +124,14 @@ Infisical supports three challenge authentication modes for SCEP enrollment:
     Go to **Certificate Manager → Applications** and select your Application.
   </Step>
   <Step title="Configure enrollment on an attached profile">
-    Go to the **Settings** tab and find the **Certificate Profiles** section. Click **Configure** on the profile you want to enable SCEP enrollment for.
+    Go to the **Settings** tab and find the **Certificate Profiles** section. Select **Configure** on the profile you want to enable SCEP enrollment for.
     
     <Note>
       Profiles are attached by Product Admins. If you don't see any profiles, ask your Product Admin to attach one. The profile must use a **CA-issued** issuer type for SCEP enrollment.
     </Note>
   </Step>
   <Step title="Add SCEP enrollment">
-    In the modal, click **Add enrollment method** and select **SCEP**.
+    In the modal, select **Add enrollment method**, then **SCEP**.
   </Step>
   <Step title="Configure SCEP settings">
 
@@ -163,7 +165,7 @@ Infisical supports three challenge authentication modes for SCEP enrollment:
 
         **1. Retrieve the CA/RA certificates:**
 
-        ```bash
+        ```bash inline
         sscep getca \
           -u https://app.infisical.com/scep/applications/{application_id}/profiles/{profile_id}/pkiclient.exe \
           -c ca.pem
@@ -175,7 +177,7 @@ Infisical supports three challenge authentication modes for SCEP enrollment:
 
         The challenge password must be embedded in the CSR as a PKCS#9 attribute. Create an OpenSSL config file to include it:
 
-        ```bash
+        ```bash inline
         cat > device-csr.cnf << 'EOF'
         [req]
         default_bits = 2048
@@ -199,14 +201,14 @@ Infisical supports three challenge authentication modes for SCEP enrollment:
 
         sscep requires a local signing certificate to sign the SCEP request envelope:
 
-        ```bash
+        ```bash inline
         openssl x509 -req -in device.csr -signkey device.key \
           -out device-selfsigned.pem -days 1
         ```
 
         **4. Enroll via SCEP:**
 
-        ```bash
+        ```bash inline
         sscep enroll \
           -u https://app.infisical.com/scep/applications/{application_id}/profiles/{profile_id}/pkiclient.exe \
           -c ca.pem-0 \
@@ -234,7 +236,7 @@ Infisical supports three challenge authentication modes for SCEP enrollment:
 
         **1. Generate a dynamic challenge:**
 
-        ```bash
+        ```bash inline
         curl -s -X POST \
           https://app.infisical.com/scep/applications/{application_id}/profiles/{profile_id}/challenge \
           -H "Authorization: Bearer <machine-identity-access-token>"
@@ -264,7 +266,7 @@ Infisical supports three challenge authentication modes for SCEP enrollment:
 
     The device signs the SCEP request with its existing issued certificate instead of a self-signed one. Using sscep:
 
-    ```bash
+    ```bash inline
     # Generate a new CSR (no challenge password needed for renewal)
     openssl req -new -key device.key -out device-renew.csr \
       -subj "/CN=my-device.example.com"
@@ -293,6 +295,8 @@ Infisical's SCEP server supports the following algorithms for the CMS message ex
 - **Encryption**: AES-256-CBC, AES-128-CBC, 3DES-CBC (DES-EDE3-CBC)
 - **Signing**: SHA-256, SHA-384, SHA-512, SHA-1
 
+SCEP enrollment can't use a CA with a [composite ML-DSA](/documentation/platform/pki/reference/pqc-algorithms#composite-certificate-rules) key or with a composite certificate anywhere in its chain, because SCEP clients only support RSA and ECDSA.
+
 
 ## FAQ
 
@@ -319,7 +323,7 @@ Infisical's SCEP server supports the following algorithms for the CMS message ex
 
 ## What's next?
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Jamf Pro Guide" icon="smartphone" href="/documentation/platform/pki/guides/applications/jamf-pro-scep">
     Set up SCEP enrollment with Jamf Pro MDM.
   </Card>
@@ -332,4 +336,4 @@ Infisical's SCEP server supports the following algorithms for the CMS message ex
   <Card title="Managing Certificates" icon="list" href="/documentation/platform/pki/applications/certificates">
     View and manage certificates in your Application.
   </Card>
-</CardGroup>
+</Columns>

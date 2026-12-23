@@ -1,0 +1,57 @@
+---
+title: "Get an access bundle"
+description: "Fetch an Agent Vault access bundle and its services with the Node.js SDK."
+---
+
+`client.agentVault().accessBundles.get()` fetches an [access bundle](/documentation/platform/agent-vault/access-bundles) with its services.
+
+## Parameters
+
+<ResponseField name="accessBundleId" type="string" required>
+  The ID of the access bundle.
+</ResponseField>
+
+## Returns
+
+<ResponseField name="accessBundle" type="AgentVaultAccessBundleWithServices">
+  The access bundle, with its services in `services` (each service has only the fields of its `type`, so check `type` before you read a field such as `hostPattern`).
+</ResponseField>
+
+<RequestExample>
+
+```typescript Basic
+const accessBundle = await client.agentVault().accessBundles.get("<access-bundle-id>");
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "id": "e5f6a7b8-c9d0-4e1f-2a3b-4c5d6e7f8a9b",
+  "name": "release",
+  "description": "Release and deploy tools",
+  "createdAt": "2026-11-18T14:22:10.000Z",
+  "updatedAt": "2026-11-25T09:41:37.000Z",
+  "services": [
+    {
+      "id": "0a1b2c3d-4e5f-4a6b-7c8d-9e0f1a2b3c4d",
+      "name": "github",
+      "description": null,
+      "type": "http",
+      "hostPattern": "api.github.com",
+      "allowedMethods": ["GET"],
+      "allowedPathPrefixes": null,
+      "customHeaders": [],
+      "substitutions": [],
+      "credential": { "type": "bearer" },
+      "personalValues": null,
+      "createdAt": "2026-11-18T14:25:02.000Z",
+      "updatedAt": "2026-11-18T14:25:02.000Z"
+    }
+  ]
+}
+```
+
+</ResponseExample>

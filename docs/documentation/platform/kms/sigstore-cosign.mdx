@@ -17,7 +17,7 @@ The plugin supports RSA-4096 keys (the default) and ECC-NIST-P256 keys.
 
 Build the plugin, and put it in a directory on your `PATH` so Cosign can find it:
 
-```bash
+```bash inline
 git clone https://github.com/Infisical/sigstore-kms-infisical.git
 cd sigstore-kms-infisical
 go build -o sigstore-kms-infisical
@@ -28,7 +28,7 @@ sudo cp sigstore-kms-infisical /usr/local/bin
 
 Set the following environment variables with your machine identity's credentials and the ID of your KMS project:
 
-```bash
+```bash inline
 export INFISICAL_UNIVERSAL_AUTH_CLIENT_ID="<machine-identity-client-id>"
 export INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET="<machine-identity-client-secret>"
 export INFISICAL_PROJECT_ID="<kms-project-id>"
@@ -58,18 +58,18 @@ In each command, `<key-name>` is the name of a Sign/Verify key in your KMS proje
 
 To sign an image:
 
-```bash
+```bash inline
 cosign sign --key "infisical://<key-name>" --tlog-upload=false my-repo/image:v1
 ```
 
 To verify an image:
 
-```bash
+```bash inline
 cosign verify --key "infisical://<key-name>" --insecure-ignore-tlog=true my-repo/image:v1
 ```
 
 If you don't have a key yet, Cosign can create an RSA-4096 key in your KMS project:
 
-```bash
+```bash inline
 cosign generate-key-pair --kms "infisical://<key-name>"
 ```

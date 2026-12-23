@@ -1,6 +1,7 @@
 import RE2 from "re2";
 import { Client, ClientChannel } from "ssh2";
 
+import { SshClient, SshConnectionMethod, TSshConnectionConfig } from "@app/domains/platform/app-connections/ce/module";
 import {
   TRotationFactory,
   TRotationFactoryCheckActiveCredentials,
@@ -11,12 +12,6 @@ import {
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-types";
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-import {
-  executeWithPotentialGateway,
-  getSshConnectionClient,
-  SshConnectionMethod,
-  TSshConnectionConfig
-} from "@app/services/app-connection/ssh";
 import { generatePasswordWithConstraints } from "@app/services/secret-validation-rule/secret-validation-rule-password-generator";
 
 import { generatePassword } from "../shared/utils";
@@ -425,10 +420,9 @@ export const unixLinuxLocalAccountRotationFactory: TRotationFactory<
   TUnixLinuxLocalAccountRotationInput["temporaryParameters"]
 > = (
   secretRotation,
-  appConnectionDAL,
-  kmsDataKeyService,
-  gatewayV2Service,
-  gatewayPoolService,
+  connectionAccessService,
+  gatewayConnectionService,
+  gatewayRoutingService,
   _keyStore,
   _instanceConfigService,
   passwordValidationContext
@@ -445,7 +439,7 @@ export const unixLinuxLocalAccountRotationFactory: TRotationFactory<
   let resolvedConnection: typeof connection | undefined;
   const getResolvedConnection = async () => {
     if (!resolvedConnection) {
-      const effectiveGatewayId = await gatewayPoolService.resolveEffectiveGatewayId({
+      const effectiveGatewayId = await gatewayRoutingService.resolveEffectiveGatewayId({
         gatewayId: connection.gatewayId,
         gatewayPoolId: connection.gatewayPoolId
       });
@@ -471,8 +465,9 @@ export const unixLinuxLocalAccountRotationFactory: TRotationFactory<
 
     let directSshError: string | undefined;
     try {
-      await executeWithPotentialGateway(verifyConfig, gatewayV2Service, async (targetHost, targetPort, addresses) => {
-        const client = await getSshConnectionClient(verifyConfig, targetHost, targetPort, {
+      const sshClient = new SshClient(verifyConfig, { gatewayConnectionService });
+      await sshClient.executeWithPotentialGateway(async (targetHost, targetPort, addresses) => {
+        const client = await sshClient.connect(targetHost, targetPort, {
           targetAddresses: addresses
         });
         client.destroy();
@@ -496,21 +491,17 @@ export const unixLinuxLocalAccountRotationFactory: TRotationFactory<
     } as TSshConnectionConfig;
 
     try {
-      await executeWithPotentialGateway(
-        appConnConfig,
-        gatewayV2Service,
-        async (targetHost, targetPort, addresses) => {
-          const client = await getSshConnectionClient(appConnConfig, targetHost, targetPort, {
-            targetAddresses: addresses
-          });
-          try {
-            await verifySuLogin(client, targetUsername, targetPassword);
-          } finally {
-            client.destroy();
-          }
-        },
-        gatewayPoolService
-      );
+      const sshClient = new SshClient(appConnConfig, { gatewayConnectionService, gatewayRoutingService });
+      await sshClient.executeWithPotentialGateway(async (targetHost, targetPort, addresses) => {
+        const client = await sshClient.connect(targetHost, targetPort, {
+          targetAddresses: addresses
+        });
+        try {
+          await verifySuLogin(client, targetUsername, targetPassword);
+        } finally {
+          client.destroy();
+        }
+      });
     } catch (suError) {
       throw new Error(
         `Failed to verify credentials. Direct SSH login failed: ${directSshError}. Fallback su verification also failed: ${(suError as Error).message}`
@@ -563,8 +554,9 @@ export const unixLinuxLocalAccountRotationFactory: TRotationFactory<
       } as TSshConnectionConfig;
     }
 
-    await executeWithPotentialGateway(connectConfig, gatewayV2Service, async (targetHost, targetPort, addresses) => {
-      const client = await getSshConnectionClient(connectConfig, targetHost, targetPort, {
+    const sshClient = new SshClient(connectConfig, { gatewayConnectionService });
+    await sshClient.executeWithPotentialGateway(async (targetHost, targetPort, addresses) => {
+      const client = await sshClient.connect(targetHost, targetPort, {
         targetAddresses: addresses
       });
 

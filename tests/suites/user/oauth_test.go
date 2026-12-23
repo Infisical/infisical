@@ -394,7 +394,7 @@ func TestOAuth_Google(t *testing.T) {
 		// Assert
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusBadRequest, res.StatusCode(), "%s", apierr.Body(res.Body))
-		require.Equal(t, "SAML/OIDC auth enforcement and Google SSO auth enforcement cannot be enabled at the same time.",
+		require.Equal(t, "SSO enforcement and Google SSO enforcement cannot be enabled at the same time.",
 			apierr.Message(res.Body))
 	})
 

@@ -1,0 +1,83 @@
+---
+title: "Update a folder"
+description: "Rename a folder or change its description with the Python SDK."
+---
+
+`client.folders.update_folder()` renames a [folder](/documentation/platform/folder) or changes its description.
+
+<Note>
+  `update_folder` requires `infisicalsdk` version 1.0.17 or newer.
+</Note>
+
+## Parameters
+
+<ResponseField name="folder_id" type="str" required>
+  The ID of the folder. To find the ID of a folder that you know by name, call [`list_folders`](/sdks/languages/python/folders/list-folders).
+</ResponseField>
+
+<ResponseField name="name" type="str" required>
+  The new name of the folder. To keep the current name, pass it again.
+</ResponseField>
+
+<ResponseField name="project_id" type="str" required>
+  The ID of the project.
+</ResponseField>
+
+<ResponseField name="environment_slug" type="str" required>
+  The slug of the environment that the folder is in.
+</ResponseField>
+
+<ResponseField name="path" type="str" default="/">
+  The path of the folder's parent folder.
+</ResponseField>
+
+<ResponseField name="description" type="str">
+  A new description of the folder. If you leave it out, the folder keeps its description, so you can't use this method to remove a description.
+</ResponseField>
+
+## Returns
+
+<ResponseField name="folder" type="UpdateFolderResponseItem">
+  The updated folder, with its `id`, `name`, `description`, and `path`.
+</ResponseField>
+
+<RequestExample>
+
+```python Rename
+folder = client.folders.update_folder(
+    folder_id="<folder-id>",
+    name="backend-api",
+    project_id="<project-id>",
+    environment_slug="dev",
+)
+```
+
+```python Change the description
+folder = client.folders.update_folder(
+    folder_id="<folder-id>",
+    name="backend",
+    project_id="<project-id>",
+    environment_slug="dev",
+    description="Secrets for the backend service",
+)
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "id": "3a1f6c2e-9b4d-4e7a-8c5f-2d1e0b9a8c7f",
+  "name": "backend-api",
+  "description": "Secrets for the backend service",
+  "path": "/backend-api",
+  "envId": "c4e2a1b9-7d3f-4a6e-9b8c-5f0e1d2c3b4a",
+  "parentId": "8b7a6c5d-4e3f-4a2b-9c1d-0e9f8a7b6c5d",
+  "version": 2,
+  "createdAt": "2026-11-02T09:10:05.220Z",
+  "updatedAt": "2026-12-02T10:52:40.118Z"
+}
+```
+
+</ResponseExample>

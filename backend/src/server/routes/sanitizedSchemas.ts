@@ -17,13 +17,14 @@ import {
   UsersSchema
 } from "@app/db/schemas";
 import { ProjectPermissionActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
-import { AwsHoneyTokenRowConfigSchema } from "@app/ee/services/honey-token/honey-token-types";
+import { HoneyTokenRowConfigSchema } from "@app/ee/services/honey-token/honey-token-types";
 import {
   SanitizedProxiedServiceBaseSchema,
   SanitizedProxiedServiceCredentialSchema
 } from "@app/ee/services/proxied-service/proxied-service-schemas";
 import { SECRET_CHANGE_POLICIES } from "@app/lib/api-docs";
 import { UnpackedPermissionSchema } from "@app/lib/casl/permission-schemas";
+import { AutoApprovalConfigResponseSchema } from "@app/services/approval-policy/auto-approval/auto-approval-schemas";
 import { ResourceMetadataNonEncryptionSchema } from "@app/services/resource-metadata/resource-metadata-schema";
 
 // sometimes the return data must be santizied to avoid leaking important values
@@ -115,7 +116,8 @@ export const sapPubSchema = SecretApprovalPoliciesSchema.merge(
 );
 
 export const secretChangePolicyPubSchema = sapPubSchema.extend({
-  enforceOnSecretImports: z.boolean().describe(SECRET_CHANGE_POLICIES.enforceOnSecretImports)
+  enforceOnSecretImports: z.boolean().describe(SECRET_CHANGE_POLICIES.enforceOnSecretImports),
+  autoApproval: AutoApprovalConfigResponseSchema.optional().describe(SECRET_CHANGE_POLICIES.autoApproval)
 });
 
 export const SanitizedUserSchema = UsersSchema.pick({
@@ -215,7 +217,8 @@ export const ProjectSpecificPrivilegePermissionSchema = z.object({
     .nativeEnum(ProjectPermissionActions)
     .describe("Describe what action an entity can take. Possible actions: create, edit, delete, and read")
     .array()
-    .min(1),
+    .min(1)
+    .max(500),
   subject: z
     .enum([ProjectPermissionSub.Secrets])
     .describe("The entity this permission pertains to. Possible options: secrets, environments"),
@@ -304,7 +307,8 @@ export const SanitizedHoneyTokenSchema = HoneyTokensSchema.pick({
   createdAt: true,
   updatedAt: true
 }).extend({
-  config: AwsHoneyTokenRowConfigSchema,
+  config: HoneyTokenRowConfigSchema,
+  lastCheckError: z.string().nullable().optional(),
   folderId: z.string().uuid(),
   environment: z.object({
     id: z.string(),
@@ -351,7 +355,8 @@ export const SanitizedProjectSchema = ProjectsSchema.pick({
   secretDetectionIgnoreValues: true,
   enforceEncryptedSecretManagerSecretMetadata: true,
   secretBlindIndexEnabled: true,
-  isLegacyAdditionalPrivilegesEnabled: true
+  isLegacyAdditionalPrivilegesEnabled: true,
+  defaultMembershipRole: true
 });
 
 export const SanitizedTagSchema = SecretTagsSchema.pick({

@@ -1,21 +1,27 @@
 import { AccessScope, OrganizationActionScope, OrgMembershipRole } from "@app/db/schemas";
-import { ActorContextMemo, roleHolderOf, TActorContext } from "@app/domains/lib/actor-context";
+import {
+  Actor,
+  ActorContextMemo,
+  TActorContextBase,
+  TActorRecord,
+  TPrincipalActorKind
+} from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import {
   Permission,
   RuleIdentity,
   TActorGrantsService,
-  TGrantActor,
   TRoleService
 } from "@app/domains/platform/access-control/ce/module";
-import { ActorType } from "@app/lib/auth/actor-types";
 
+import { OrgLevel } from "../../models/org-level";
 import { OrgPermission } from "../../models/org-permission";
-import { Organization } from "../../models/organization";
+import { OrgRoles } from "../../models/org-roles";
 import { OrgPermissionSet } from "../../models/permissions/org-permission-set";
 
 export type TGetOrgPermissionInput = {
-  actor: TActorContext;
+  // Building a permission never reads the audit configuration, so a context built outside a request will do.
+  actor: TActorContextBase;
   // Defaults to the actor's org; any other org gets refused.
   orgId?: string;
   // Rejects sub-orgs for parent-only ops and root orgs for child-only ones.
@@ -38,9 +44,15 @@ export type TOrgPermissionService = {
     roles: string[];
     ignoreUnresolvedRoles?: boolean;
   }): Promise<TOrgRolePermission[]>;
+  // The roles a member or group already holds, for a privilege boundary's assertOutranks. A role deleted since it was
+  // assigned is left out rather than refused.
+  heldRolePermissions(orgId: string, roleSlugs: string[]): Promise<TOrgRolePermission[]>;
+  // The requested roles that need a privilege boundary, for assertCanGrant: none when every role is no-access, which
+  // grants nothing. Throws on an unknown slug.
+  boundedRolePermissions(orgId: string, roles: { role: string }[]): Promise<TOrgRolePermission[]>;
   // One permission per active org role/privilege the actor holds. The name fills `{{identity.*}}` placeholders.
   getGrantPermissions(input: {
-    actor: TGrantActor & { name: string };
+    actor: TActorRecord<TPrincipalActorKind> & { name: string };
     orgId: string;
   }): Promise<Permission<OrgPermissionSet>[]>;
   // Checked against the user's full root org roles.
@@ -60,7 +72,7 @@ export class OrgPermissionService implements TOrgPermissionService {
     scope = OrganizationActionScope.Any
   }: TGetOrgPermissionInput): Promise<OrgPermission> {
     const { principal } = actor;
-    const holder = roleHolderOf(principal);
+    const holder = Actor.fromPrincipal(principal);
     if (orgId !== actor.org.id) {
       throw new PermissionDeniedError({
         message: `Your token is scoped to organization with ID ${actor.org.id}, but this resource belongs to a different organization.`
@@ -77,7 +89,7 @@ export class OrgPermissionService implements TOrgPermissionService {
           message: `You are not a member of this organization with ID ${orgId}. Please assign this ${holder.type} to the organization with the appropriate permissions, then try again.`
         });
       }
-      Organization.fromActorOrg(actor.org).assertLevel(scope);
+      OrgLevel.of(actor.org).assertLevel(scope);
       return OrgPermission.fromGrants({
         grants,
         principal,
@@ -108,15 +120,25 @@ export class OrgPermissionService implements TOrgPermissionService {
     }));
   }
 
+  heldRolePermissions(orgId: string, roleSlugs: string[]): Promise<TOrgRolePermission[]> {
+    return this.getOrgPermissionByRoles({ orgId, roles: roleSlugs, ignoreUnresolvedRoles: true });
+  }
+
+  async boundedRolePermissions(orgId: string, roles: { role: string }[]): Promise<TOrgRolePermission[]> {
+    const bounded = OrgRoles.rolesNeedingBounds(roles);
+    if (!bounded.length) return [];
+    return this.getOrgPermissionByRoles({ orgId, roles: bounded.map(({ role }) => role) });
+  }
+
   async getGrantPermissions({
     actor,
     orgId
   }: {
-    actor: TGrantActor & { name: string };
+    actor: TActorRecord<TPrincipalActorKind> & { name: string };
     orgId: string;
   }): Promise<Permission<OrgPermissionSet>[]> {
     const grants = await this.actorGrantsService.getActorGrants({
-      actor: { type: actor.type, id: actor.id },
+      actor: Actor.restore({ type: actor.type, id: actor.id }),
       scope: { scope: AccessScope.Organization, orgId }
     });
     const identity = RuleIdentity.create({ id: actor.id, username: actor.name, metadata: grants.attributeMap() });
@@ -127,7 +149,7 @@ export class OrgPermissionService implements TOrgPermissionService {
 
   async canBypassSso({ userId, rootOrgId }: { userId: string; rootOrgId: string }): Promise<boolean> {
     const grants = await this.actorGrantsService.getActorGrants({
-      actor: { type: ActorType.USER, id: userId },
+      actor: Actor.user(userId),
       scope: { scope: AccessScope.Organization, orgId: rootOrgId }
     });
     if (!grants.hasMembership) return false;

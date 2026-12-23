@@ -1,0 +1,34 @@
+---
+title: "Get a public key"
+description: "Fetch the public key of a KMS signing key with the Rust SDK."
+---
+
+`client.kms().get_public_key()` fetches the public key of a signing key, so that others can verify its signatures without Infisical.
+
+## Parameters
+
+<ResponseField name="key_id" type="&str" required>
+  The ID of a signing key.
+</ResponseField>
+
+## Returns
+
+<ResponseField name="public_key" type="String">
+  The public key in DER format, encoded in base64.
+</ResponseField>
+
+<RequestExample>
+
+```rust Basic
+let public_key = client.kms().get_public_key("<key-id>").await?;
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+"MIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEA..."
+```
+
+</ResponseExample>

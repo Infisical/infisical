@@ -1,0 +1,72 @@
+---
+title: "Verify a signature"
+description: "Verify a signature with a KMS key from the Rust SDK."
+---
+
+`client.kms().verify()` checks that a signature from [`sign`](/sdks/languages/rust/kms/sign) matches the data and the key.
+
+## Parameters
+
+Pass the required parameters to `VerifyRequest::builder()`, and set the others with the builder's methods.
+
+<ResponseField name="key_id" type="impl Into<String>" required>
+  The ID of the signing key.
+</ResponseField>
+
+<ResponseField name="data" type="impl Into<String>" required>
+  The data that was signed, encoded in base64.
+</ResponseField>
+
+<ResponseField name="signature" type="impl Into<String>" required>
+  The signature that `sign` returned.
+</ResponseField>
+
+<ResponseField name="signing_algorithm" type="SigningAlgorithm" default="SigningAlgorithm::RsassaPkcs1V15Sha256">
+  The signing algorithm that the data was signed with.
+</ResponseField>
+
+<ResponseField name="is_digest" type="bool" default="false">
+  Whether `data` is already a hash of the data that was signed.
+</ResponseField>
+
+## Returns
+
+<ResponseField name="result" type="VerifyResponse">
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="signature_valid" type="bool">
+      Whether the signature is valid.
+    </ResponseField>
+    <ResponseField name="key_id" type="String">
+      The ID of the key.
+    </ResponseField>
+    <ResponseField name="signing_algorithm" type="String">
+      The signing algorithm.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<RequestExample>
+
+```rust Basic
+use infisical::encode_base64;
+use infisical::kms::{SigningAlgorithm, VerifyRequest};
+
+let request = VerifyRequest::builder("<key-id>", encode_base64("release-v1.4.0"), signature)
+    .signing_algorithm(SigningAlgorithm::RsassaPssSha256)
+    .build();
+let result = client.kms().verify(request).await?;
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "signature_valid": true,
+  "key_id": "6b5a4c3d-2e1f-4a0b-9c8d-7e6f5a4b3c2d",
+  "signing_algorithm": "RSASSA_PSS_SHA_256"
+}
+```
+
+</ResponseExample>

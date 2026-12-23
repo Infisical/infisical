@@ -3,9 +3,9 @@ title: "Session logs"
 description: "Keep an encrypted record of every request, statement, and command an AI agent makes, stored by Infisical or in your own Amazon S3 bucket."
 ---
 
-A session log is a record of what an agent does during a [session](/documentation/platform/agent-vault/sessions). For each HTTP request, it holds the method, host, path, status code, whether the proxy attached a credential, and for an [MCP server](/documentation/platform/agent-vault/mcp-servers), the tool the agent called. For a [database or SSH service](/documentation/platform/agent-vault/databases-and-ssh), it holds each statement, command, and file transfer. The [proxy](/documentation/platform/agent-vault/proxies) adds every request it receives to the session log, including requests to hosts that no [access bundle](/documentation/platform/agent-vault/access-bundles) covers.
+A session log is a record of what an agent does during a [session](/documentation/platform/agent-vault/sessions). For each HTTP request, it holds the method, host, path, status code, whether the proxy attached a credential, and for an [MCP server](/documentation/platform/agent-vault/mcp-servers), the tool the agent called. For a [database or SSH service](/documentation/platform/agent-vault/databases-and-ssh), it holds each statement, command, and file transfer. The [proxy](/documentation/platform/agent-vault/proxies) adds every request it receives to the session log, including requests to hosts that no [access bundle](/documentation/platform/agent-vault/access-bundles) covers. For an [app session](/documentation/platform/agent-vault/sessions#app-sessions), the [MCP gateway](/documentation/platform/agent-vault/mcp-gateways) that the app connected through adds the app's requests.
 
-The proxy encrypts the records before they leave your network, and Infisical stores them for you. If you self-host Infisical, session logs need an enterprise license, and your server administrator [sets up where Infisical stores them](/self-hosting/guides/session-log-storage).
+A proxy or your own MCP gateway encrypts the records before they leave your network. For an app connected through the managed MCP gateway, Infisical encrypts the records. Infisical stores them for you. If you self-host Infisical, session logs need an enterprise license, and your server administrator [sets up where Infisical stores them](/self-hosting/guides/session-log-storage).
 
 To keep session logs longer than 30 days, or in your own AWS account, [store them in an Amazon S3 bucket you own](/documentation/platform/agent-vault/external-log-storage).
 
@@ -22,7 +22,7 @@ You can view a session's logs if you created the session or you're an admin of i
   </Frame>
 </Tab>
 <Tab title="Through the API" id="reading-session-logs-through-the-api">
-  The API returns a session's logs as chunks. A chunk is one encrypted batch of [records](#log-contents) that a proxy uploaded.
+  The API returns a session's logs as chunks. A chunk is one encrypted batch of [records](#log-contents) that a proxy or MCP gateway uploaded.
 
   <Steps>
     <Step>
@@ -41,7 +41,7 @@ You can view a session's logs if you created the session or you're an admin of i
     <Step>
       Parse the decrypted bytes as JSON. Each chunk holds an array of records, and `decision` holds the [outcome](#log-contents) in lowercase. Requests for the session's services and skills have their own values, `discovery` and `skills`. Infisical shows both values as **Passthrough**:
 
-      ```json
+      ```json inline
       {
         "ts": "2026-09-16T10:31:04.221Z",
         "seq": 8412,
@@ -59,7 +59,7 @@ You can view a session's logs if you created the session or you're an admin of i
 
       If a request matched an MCP service, its record has `serviceType` set to `mcp`. If the request was a JSON `POST`, the record also has an `mcp` object with the [calls](#mcp-tool-calls) in the request:
 
-      ```json
+      ```json inline
       {
         "serviceType": "mcp",
         "mcp": {
@@ -69,14 +69,42 @@ You can view a session's logs if you created the session or you're an admin of i
       }
       ```
 
-      - `serviceType`: `http`, `mcp`, `postgres`, `mysql`, or `ssh`, or `null` if no service matched the request
+      - `serviceType`: `http`, `mcp`, `postgres`, `mysql`, `cockroachdb`, `clickhouse`, `redis`, or `ssh`, or `null` if no service matched the request
       - `mcp`: left out for other requests to an MCP service, such as the `GET` that opens an event stream
       - `mcp.parsed`: `false` if the proxy couldn't read the calls from the request body, such as a compressed body, or if a method or tool name holds characters other than letters, digits, and `_ . : / -` or is longer than 128 characters
       - `mcp.truncated`: `true` if the request held more than 8 calls and the rest weren't recorded (left out otherwise)
 
-      If a record is for a database or SSH service, `method` is `POSTGRES`, `MYSQL`, or `SSH`, `path` is empty, `status` is `0`, and the record has a `native` object with what the connection did:
+      If a request to one of the [LLM APIs the proxy counts](#llm-usage) succeeded, the record has an `llm` object with the token counts the provider reported:
 
-      ```json
+      ```json inline
+      {
+        "llm": {
+          "provider": "anthropic",
+          "model": "claude-sonnet-5-5",
+          "streamed": true,
+          "calls": [
+            {
+              "model": "claude-sonnet-5-5",
+              "inputTokens": 2,
+              "outputTokens": 14,
+              "cacheReadInputTokens": 12333,
+              "cacheWrite5mInputTokens": 0,
+              "cacheWrite1hInputTokens": 10084,
+              "cacheWrite30mInputTokens": 0,
+              "cacheWrite12hInputTokens": 0,
+              "webSearchRequests": 0
+            }
+          ]
+        }
+      }
+      ```
+
+      - `llm.calls`: one entry for each step the provider ran for the request, usually one (a fallback to another model or a compaction step adds an entry)
+      - `llm.unknownReason`: `stream_without_usage`, `incomplete`, `compressed`, or `unrecognized` if the proxy couldn't read the token counts (`calls` is left out then)
+
+      If a record is for a database or SSH service, `method` is `POSTGRES`, `MYSQL`, `COCKROACHDB`, `CLICKHOUSE`, `REDIS`, or `SSH`, `path` is empty, `status` is `0`, and the record has a `native` object with what the connection did:
+
+      ```json inline
       {
         "method": "POSTGRES",
         "host": "analytics-db.internal",
@@ -95,8 +123,8 @@ You can view a session's logs if you created the session or you're an admin of i
 
       Each field of `native` is left out if it's empty:
 
-      - `native.statement`: A PostgreSQL or MySQL statement
-      - `native.result`: The statement's result, such as `SELECT 1`, or the error PostgreSQL returned
+      - `native.statement`: A SQL statement or a Redis command
+      - `native.result`: The statement's result, such as `SELECT 1`, the error the database returned, or Redis's reply as JSON text
       - `native.command`: An SSH command, in the record written when the command starts
       - `native.stdin`: Input the agent piped into an SSH command
       - `native.output`: Output from an SSH command or shell
@@ -168,9 +196,16 @@ The outcome is one of four:
 | **Blocked** | The proxy refused the request, for one of the reasons in [Blocked requests](/documentation/platform/agent-vault/proxies#blocked-requests), or the service's [hook](/documentation/platform/agent-vault/hooks) denied it |
 | **Error** | The proxy couldn't reach the destination host, or the service's hook didn't give a usable answer |
 
-For HTTP requests, the proxy doesn't record bodies, headers, or query strings. For a request to an MCP server, the proxy reads only the method and tool name of each call from the request body.
+For HTTP requests, the proxy doesn't record bodies, headers, or query strings. For a request to an MCP server, the proxy reads only the method and tool name of each call from the request body. For a request to Anthropic or OpenAI, it reads only the model, token counts, speed, service tier, and region from the response.
 
 If the session log fills up before the proxy uploads it, the proxy drops rows, then adds a row that says how many it dropped.
+
+For apps connected through the managed MCP gateway, Infisical drops rows in these cases, without a row that says how many it dropped:
+
+- The managed MCP gateway is under extreme load
+- Infisical can't use the storage, such as when your [own bucket](/documentation/platform/agent-vault/external-log-storage) refuses uploads
+- Your organization reached its daily storage limit
+- Infisical couldn't reach the storage for an hour
 
 ### MCP tool calls
 
@@ -183,11 +218,46 @@ The proxy never records a tool's arguments or results.
 
 If the agent sent several calls in one request, the row shows the first one. If the proxy can't read the calls, such as from a compressed body, the row shows the request path.
 
+### LLM usage
+
+If an agent calls Anthropic or OpenAI, the proxy reads the token counts from each response, and Infisical estimates the cost of the session's LLM requests. The proxy counts requests to these APIs whether or not a [service](/documentation/platform/agent-vault/services) matches them:
+
+- The Anthropic Messages API (`api.anthropic.com/v1/messages`)
+- The OpenAI Chat Completions and Responses APIs (`api.openai.com/v1/chat/completions` and `api.openai.com/v1/responses`)
+
+When you [view a session's logs](#viewing-session-logs), **Estimated Cost** shows under **Requests**. Hover over the cost to see the session's tokens and the cost of each model. In each LLM request's row, a sparkle icon follows the path. Hover over the path to see the request's model and its input, output, and cache tokens, or the reason the proxy couldn't count them.
+
+<Frame>
+  <img src="/images/platform/agent-vault/session-logs-estimated-cost.png" alt="The Session Logs sheet for a Claude Code session, with Estimated Cost $0.4819 under Requests and its breakdown open: 19K input, 8.9K output, 550.4K cache read, and 32.6K cache write tokens, then claude-opus-5-5 at $0.4386, claude-sonnet-5-5 at $0.0422, and claude-haiku-4-5-20251001 at $0.0011. A sparkle icon follows the path of each Anthropic request" />
+</Frame>
+
+To read a session's token counts and estimated cost through the API, call the [Get session](/api-reference/endpoints/agent-vault-sessions/get) or [List sessions](/api-reference/endpoints/agent-vault-sessions/list) endpoint. Each session in the response has an `llmUsage` field, which is `null` if the proxy hasn't counted any LLM requests for the session.
+
+<Note>
+  If the proxy runs an Infisical CLI version that doesn't count LLM usage, requests through that proxy show no tokens or estimated cost. To start counting, [upgrade the CLI](/cli/upgrade) on the proxy's host.
+</Note>
+
+#### Estimated cost
+
+Infisical prices each request at the provider's list API price, so the estimate can differ from your bill:
+
+- It doesn't include discounts or credits you've negotiated with the provider
+- For a Claude Pro or Max subscription, it's what the same usage would cost on the API, not what the subscription costs
+- It doesn't include OpenAI's web search fees, because OpenAI doesn't report how many searches a request ran
+
+The estimate leaves out the following requests, and **Estimated Cost** shows how many it excluded:
+
+- If the proxy can't read a request's tokens, hovering over the request's path shows **Usage unknown** and the reason
+- If Infisical has no list price for a request's model, or for the speed, service tier, or region the request ran with, the request's tokens count but its cost doesn't
+
+OpenAI reports usage for a streamed Chat Completions request only if the request asks for it. To count those requests, set `stream_options.include_usage` to `true` in the agent's OpenAI client.
+
 ### Database and SSH connections
 
 For a [database or SSH service](/documentation/platform/agent-vault/databases-and-ssh), each row is one thing the connection did, shown with the service type, such as **PostgreSQL**, in place of the method. Select a row to see everything it recorded and copy it.
 
-- **PostgreSQL and MySQL:** A statement and its result, such as `SELECT 42` when PostgreSQL returns 42 rows, but never the rows themselves
+- **PostgreSQL, MySQL, CockroachDB, and ClickHouse:** A statement and its result, such as `SELECT 42` when PostgreSQL returns 42 rows, but never the rows themselves
+- **Redis:** A command and Redis's reply (each pub/sub message and each `MONITOR` line gets its own row)
 - **SSH commands:** A row with the command when it starts, then rows with the input the agent piped into it and its output, written every minute while it runs
 - **SSH file transfers:** One `scp` or `sftp` file operation
 - **SSH shells:** What the shell printed, in rows of up to 64 KB or one minute
@@ -201,6 +271,9 @@ The proxy records statements, commands, and piped input as the agent wrote them,
 - If the agent puts a password in a statement or command, such as in `ALTER USER`, `IDENTIFIED BY`, or input piped to `sudo -S`, the log holds the password
 - In an SSH shell, the log holds typed input only if the shell didn't echo it, so a password typed at a prompt is recorded
 - For PostgreSQL, the values bound to a prepared statement are recorded with the statement, so the log can hold values from your database (MySQL records the statement without them)
+- For ClickHouse, each statement is recorded with its query parameters and HTTP request body, so the log can hold the rows of an `INSERT`
+- For Redis, the log holds the values in each command and reply
+- For Redis, if the agent runs `MONITOR`, the log holds the commands that other Redis clients send ([deny `MONITOR`](/documentation/platform/agent-vault/redis#limitations) to prevent this)
 
 ## Managing session logs
 
@@ -212,7 +285,7 @@ The **Session Logs** card on the **Settings** page shows the current settings:
 
 ### Turning session logs off
 
-Session logs are on unless an admin turns them off. To stop recording, turn off **Enable** in the **Session Logs** dialog and select **Save**.
+Session logs are on unless an admin turns them off. To stop recording, turn off **Enable** in the **Session Logs** dialog and select **Save**. While session logs are off, the proxy also stops counting [LLM usage](#llm-usage).
 
 Turning session logs off also hides the logs already recorded:
 

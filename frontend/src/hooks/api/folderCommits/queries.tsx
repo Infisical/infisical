@@ -1,4 +1,5 @@
 import {
+  InfiniteData,
   keepPreviousData,
   useInfiniteQuery,
   useMutation,
@@ -8,6 +9,8 @@ import {
 import { format } from "date-fns";
 
 import { apiRequest } from "@app/config/request";
+import { dashboardKeys } from "@app/hooks/api/dashboard/queries";
+import { secretKeys } from "@app/hooks/api/secrets/queries";
 
 import {
   Commit,
@@ -216,12 +219,16 @@ export const useCommitRevert = ({
   return useMutation({
     mutationFn: () => fetchRevert(commitId, projectId),
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: commitKeys.details({ projectId, commitId }) });
       queryClient.invalidateQueries({
-        queryKey: [
-          commitKeys.details({ projectId, commitId }),
-          commitKeys.history({ projectId, environment, directory }),
-          commitKeys.count({ projectId, environment, directory })
-        ]
+        queryKey: [commitKeys.history({ projectId, environment, directory })]
+      });
+      queryClient.invalidateQueries({
+        queryKey: commitKeys.count({ projectId, environment, directory })
+      });
+      queryClient.invalidateQueries({ queryKey: dashboardKeys.all() });
+      queryClient.invalidateQueries({
+        queryKey: secretKeys.getProjectSecretsBelow({ projectId, environment })
       });
     }
   });
@@ -249,12 +256,16 @@ export const useCommitRollback = ({
     mutationFn: (message: string) =>
       fetchRollback(folderId, commitId, projectId, deepRollback, message, envSlug),
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: commitKeys.details({ projectId, commitId }) });
       queryClient.invalidateQueries({
-        queryKey: [
-          commitKeys.details({ projectId, commitId }),
-          commitKeys.history({ projectId, environment, directory }),
-          commitKeys.count({ projectId, environment, directory })
-        ]
+        queryKey: [commitKeys.history({ projectId, environment, directory })]
+      });
+      queryClient.invalidateQueries({
+        queryKey: commitKeys.count({ projectId, environment, directory })
+      });
+      queryClient.invalidateQueries({ queryKey: dashboardKeys.all() });
+      queryClient.invalidateQueries({
+        queryKey: secretKeys.getProjectSecretsBelow({ projectId, environment })
       });
     }
   });
@@ -296,16 +307,28 @@ export const useGetFolderCommitHistory = ({
   author?: CommitAuthorFilter;
   isPaused?: boolean;
 }) => {
+  const queryKey = [
+    commitKeys.history({ projectId, environment, directory }),
+    limit,
+    search,
+    sort,
+    author?.actorId,
+    author?.actorType
+  ];
+  const withoutSearch = (key: readonly unknown[]) =>
+    JSON.stringify([...key.slice(0, 2), ...key.slice(3)]);
   return useInfiniteQuery({
     initialPageParam: 0,
-    queryKey: [
-      commitKeys.history({ projectId, environment, directory }),
-      limit,
-      search,
-      sort,
-      author?.actorId,
-      author?.actorType
-    ],
+    placeholderData: (
+      previous:
+        | InfiniteData<Awaited<ReturnType<typeof fetchFolderCommitHistory>>, number>
+        | undefined,
+      previousQuery?: { queryKey: readonly unknown[] }
+    ) =>
+      previousQuery && withoutSearch(previousQuery.queryKey) === withoutSearch(queryKey)
+        ? previous
+        : undefined,
+    queryKey,
     queryFn: ({ pageParam }) =>
       fetchFolderCommitHistory(
         projectId,

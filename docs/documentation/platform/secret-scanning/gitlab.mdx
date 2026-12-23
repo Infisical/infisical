@@ -38,6 +38,7 @@ To scan your GitLab projects for leaked secrets, create a GitLab [data source](/
 
     - **Trigger Historical Scan**: Whether Infisical scans the full history of each project you add to the data source
     - **Scan New Commits**: Whether Infisical scans each new push to the data source's projects
+    - **Scan Merge Commits**: Whether those scans include merge commits (if you turn it off, Infisical doesn't scan changes made while resolving a merge conflict)
     - **Discover New Projects**: Whether Infisical adds every project in the group, and later adds each new project in the group when it receives its first push
 
     **Discover New Projects** requires a group, because GitLab only reports new projects through group webhooks.

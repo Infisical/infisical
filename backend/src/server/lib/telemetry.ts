@@ -1,5 +1,6 @@
 import { FastifyRequest } from "fastify";
 
+import type { TTelemetryRecorder } from "@app/domains/lib/telemetry";
 import { UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
@@ -45,3 +46,19 @@ export const emitAgentVaultTelemetry = (
 
   void telemetryService.sendPostHogEvents(payload).catch(() => {});
 };
+
+// Takes a getter: services aren't readable while routes register, only once a request runs.
+export const domainTelemetryRecorder = (
+  getTelemetryService: () => Pick<TTelemetryServiceFactory, "sendPostHogEvents">
+): TTelemetryRecorder => ({
+  record: (req, { event, organizationId, properties }) => {
+    void getTelemetryService()
+      .sendPostHogEvents({
+        event,
+        distinctId: getTelemetryDistinctId(req),
+        organizationId,
+        properties
+      } as TPostHogEvent)
+      .catch(() => {});
+  }
+});

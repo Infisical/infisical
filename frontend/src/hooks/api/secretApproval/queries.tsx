@@ -7,6 +7,7 @@ import {
   TGetSecretApprovalPoliciesDTO,
   TGetSecretApprovalPolicyOfBoardDTO,
   TListSecretApprovalPolicyImportsDTO,
+  TSecretApprovalBoardPolicy,
   TSecretApprovalPolicy,
   TSecretApprovalPolicyImport
 } from "./types";
@@ -49,12 +50,12 @@ export const fetchSecretApprovalPolicyImports = async ({
   return data.imports;
 };
 
-const fetchApprovalPolicyOfABoard = async (
+export const fetchApprovalPolicyOfABoard = async (
   projectId: string,
   environment: string,
   secretPath: string
 ) => {
-  const { data } = await apiRequest.get<{ policy: TSecretApprovalPolicy }>(
+  const { data } = await apiRequest.get<{ policy: TSecretApprovalBoardPolicy }>(
     "/api/v2/secret-approvals/board",
     { params: { projectId, environment, secretPath } }
   );

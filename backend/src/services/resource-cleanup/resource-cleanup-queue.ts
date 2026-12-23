@@ -1,11 +1,14 @@
+import type { TScimService } from "@app/domains/domains";
 import { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
+import { TAccessTokenService, TUniversalAuthService } from "@app/domains/platform/machine-identities/ce/module";
+import { TInvitationReminderService } from "@app/domains/platform/org-management/ce/module";
 import { TAgentVaultSessionInlineServiceDALFactory } from "@app/ee/services/agent-vault-session/agent-vault-session-inline-service-dal";
 import { TAgentVaultSessionInlineSkillDALFactory } from "@app/ee/services/agent-vault-session/agent-vault-session-inline-skill-dal";
 import { TAuditLogDALFactory } from "@app/ee/services/audit-log/audit-log-dal";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { THoneyTokenCleanupQueueFactory } from "@app/ee/services/honey-token/honey-token-cleanup-queue";
+import { TPamDeviceVerificationDALFactory } from "@app/ee/services/pam-device-posture/pam-device-verification-dal";
 import { TScepTransactionDALFactory } from "@app/ee/services/pki-scep/pki-scep-transaction-dal";
-import { TScimServiceFactory } from "@app/ee/services/scim/scim-types";
 import { TKeyValueStoreDALFactory } from "@app/keystore/key-value-store-dal";
 import { getConfig } from "@app/lib/config/env";
 import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
@@ -14,10 +17,6 @@ import { logger } from "@app/lib/logger";
 import { TApprovalPolicyServiceFactory } from "../approval-policy/approval-policy-service";
 import { TApprovalRequestGrantsDALFactory } from "../approval-policy/approval-request-dal";
 import { TCertificateRequestDALFactory } from "../certificate-request/certificate-request-dal";
-import { TIdentityAccessTokenDALFactory } from "../identity-access-token/identity-access-token-dal";
-import { TIdentityAccessTokenRevocationDALFactory } from "../identity-access-token/identity-access-token-revocation-dal";
-import { TIdentityUaClientSecretDALFactory } from "../identity-ua/identity-ua-client-secret-dal";
-import { TOrgServiceFactory } from "../org/org-service";
 import { TSecretFolderVersionDALFactory } from "../secret-folder/secret-folder-version-dal";
 import { TSecretSharingDALFactory } from "../secret-sharing/secret-sharing-dal";
 import { TSecretVersionV2DALFactory } from "../secret-v2-bridge/secret-version-dal";
@@ -27,23 +26,23 @@ import { TServiceTokenServiceFactory } from "../service-token/service-token-serv
 type TDailyResourceCleanUpQueueServiceFactoryDep = {
   auditLogDAL: Pick<TAuditLogDALFactory, "pruneAuditLog">;
   auditLogService: Pick<TAuditLogServiceFactory, "checkPostgresAuditLogVolumeMigrationAlert">;
-  identityAccessTokenDAL: Pick<TIdentityAccessTokenDALFactory, "removeExpiredTokens">;
-  identityAccessTokenRevocationDAL: Pick<TIdentityAccessTokenRevocationDALFactory, "removeExpiredRevocations">;
-  identityUniversalAuthClientSecretDAL: Pick<TIdentityUaClientSecretDALFactory, "removeExpiredClientSecrets">;
+  accessTokenService: Pick<TAccessTokenService, "pruneExpiredTokens" | "pruneExpiredRevocations">;
+  universalAuthService: Pick<TUniversalAuthService, "pruneExpiredClientSecrets">;
   secretVersionDAL: Pick<TSecretVersionDALFactory, "pruneExcessVersions">;
   secretVersionV2DAL: Pick<TSecretVersionV2DALFactory, "pruneExcessVersions" | "pruneOrphanedVersions">;
   secretFolderVersionDAL: Pick<TSecretFolderVersionDALFactory, "pruneExcessVersions">;
   secretSharingDAL: Pick<TSecretSharingDALFactory, "pruneExpiredSharedSecrets" | "pruneExpiredSecretRequests">;
   serviceTokenService: Pick<TServiceTokenServiceFactory, "notifyExpiringTokens">;
   cronJob: TCronJobFactory;
-  orgService: TOrgServiceFactory;
+  invitationReminderService: TInvitationReminderService;
   inAppNotificationService: Pick<TInAppNotificationService, "pruneExpiredNotifications">;
   keyValueStoreDAL: Pick<TKeyValueStoreDALFactory, "pruneExpiredKeys">;
-  scimService: Pick<TScimServiceFactory, "notifyExpiringTokens">;
+  scimService: Pick<TScimService, "notifyExpiringTokens">;
   approvalPolicyService: Pick<TApprovalPolicyServiceFactory, "expireOverdueRequests">;
   approvalRequestGrantsDAL: Pick<TApprovalRequestGrantsDALFactory, "markExpiredGrants">;
   certificateRequestDAL: Pick<TCertificateRequestDALFactory, "markExpiredApprovalRequests">;
   scepTransactionDAL: Pick<TScepTransactionDALFactory, "pruneExpiredTransactions">;
+  pamDeviceVerificationDAL: Pick<TPamDeviceVerificationDALFactory, "pruneExpired">;
   honeyTokenCleanupQueue: Pick<THoneyTokenCleanupQueueFactory, "queueFolderlessHoneyTokenCleanup">;
   agentVaultSessionInlineServiceDAL: Pick<TAgentVaultSessionInlineServiceDALFactory, "deleteSecretsOfEndedSessions">;
   agentVaultSessionInlineSkillDAL: Pick<TAgentVaultSessionInlineSkillDALFactory, "deleteFilesOfEndedSessions">;
@@ -59,18 +58,18 @@ export const dailyResourceCleanUpQueueServiceFactory = ({
   secretFolderVersionDAL,
   secretSharingDAL,
   secretVersionV2DAL,
-  identityAccessTokenDAL,
-  identityAccessTokenRevocationDAL,
-  identityUniversalAuthClientSecretDAL,
+  accessTokenService,
+  universalAuthService,
   serviceTokenService,
   scimService,
-  orgService,
+  invitationReminderService,
   inAppNotificationService,
   keyValueStoreDAL,
   approvalPolicyService,
   approvalRequestGrantsDAL,
   certificateRequestDAL,
   scepTransactionDAL,
+  pamDeviceVerificationDAL,
   honeyTokenCleanupQueue,
   agentVaultSessionInlineServiceDAL,
   agentVaultSessionInlineSkillDAL
@@ -99,13 +98,14 @@ export const dailyResourceCleanUpQueueServiceFactory = ({
       enabled: !appCfg.isSecondaryInstance,
       handler: async () => {
         logger.info(`cron[${CronJobName.DailyResourceCleanup}]: task started`);
-        await identityUniversalAuthClientSecretDAL.removeExpiredClientSecrets();
+        await universalAuthService.pruneExpiredClientSecrets();
         await secretSharingDAL.pruneExpiredSharedSecrets();
         await secretSharingDAL.pruneExpiredSecretRequests();
         await inAppNotificationService.pruneExpiredNotifications();
         await keyValueStoreDAL.pruneExpiredKeys();
         await scepTransactionDAL.pruneExpiredTransactions();
-        await identityAccessTokenRevocationDAL.removeExpiredRevocations();
+        await pamDeviceVerificationDAL.pruneExpired();
+        await accessTokenService.pruneExpiredRevocations();
       }
     });
 
@@ -149,7 +149,7 @@ export const dailyResourceCleanUpQueueServiceFactory = ({
         logger.info(`cron[${CronJobName.DailyResourceNotification}]: task started`);
         await serviceTokenService.notifyExpiringTokens();
         await scimService.notifyExpiringTokens();
-        await orgService.notifyInvitedUsers();
+        await invitationReminderService.notifyInvitedUsers();
         await auditLogService.checkPostgresAuditLogVolumeMigrationAlert();
       }
     });
@@ -163,7 +163,7 @@ export const dailyResourceCleanUpQueueServiceFactory = ({
       leaseDurationMs: frequentCleanupTimeoutMs,
       handler: async () => {
         logger.info(`cron[${CronJobName.FrequentResourceCleanup}]: task started`);
-        await identityAccessTokenDAL.removeExpiredTokens();
+        await accessTokenService.pruneExpiredTokens();
         const newlyExpired = await approvalPolicyService.expireOverdueRequests();
         if (newlyExpired > 0) {
           await certificateRequestDAL.markExpiredApprovalRequests();

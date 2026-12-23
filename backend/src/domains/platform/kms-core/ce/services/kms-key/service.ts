@@ -3,6 +3,7 @@ import { ReadFrom, TReadOptions } from "@app/domains/lib/data-access";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { SymmetricKeyAlgorithm } from "@app/lib/crypto/cipher";
 import { HmacAlgorithm } from "@app/lib/crypto/hmac";
+import { KemAlgorithm } from "@app/lib/crypto/kem";
 import { AsymmetricKeyAlgorithm, SigningAlgorithm } from "@app/lib/crypto/sign/types";
 import { OrderByDirection } from "@app/lib/types";
 
@@ -16,7 +17,7 @@ export enum KmsKeyOrderBy {
   Name = "name"
 }
 
-export type TKmsKeyAlgorithm = SymmetricKeyAlgorithm | AsymmetricKeyAlgorithm | HmacAlgorithm;
+export type TKmsKeyAlgorithm = SymmetricKeyAlgorithm | AsymmetricKeyAlgorithm | HmacAlgorithm | KemAlgorithm;
 
 export type TGenerateKMSDTO = {
   orgId: string;
@@ -83,7 +84,7 @@ export type TKmsKeyService = {
   importKeyMaterial(input: TImportKeyMaterialDTO): Promise<TKmsKeyDetails>;
   rotateKmsKey(kmsId: string): Promise<{ id: string; version: number }>;
   getKmsById(kmsId: string): Promise<{ id: string; name: string; orgId: string; isExternal: boolean }>;
-  findKeyById(kmsId: string): Promise<TKmsKeyDetails | undefined>;
+  findKeyById(kmsId: string, options?: TReadOptions): Promise<TKmsKeyDetails | undefined>;
   // Reads the primary. Undefined when unpublished, missing, or its project is pending deletion.
   findPublishedKeyById(kmsId: string): Promise<TKmsKeyDetails | undefined>;
   findKeys(filter: TKmsKeyFilter, options?: TReadOptions): Promise<TKmsKeyDetails[]>;
@@ -93,10 +94,13 @@ export type TKmsKeyService = {
   deleteKey(kmsId: string): Promise<TKmsKeyDetails | null>;
   deleteKeys(kmsIds: string[]): Promise<number>;
   countProjectKeysInOrg(orgId: string, projectType: ProjectType): Promise<number>;
-  getKeyMaterial(input: { kmsId: string }): Promise<Buffer<ArrayBuffer>>;
-  getBulkKeyMaterial(input: {
-    kmsIds: string[];
-  }): Promise<{ kmsId: string; name: string; keyMaterial: Buffer<ArrayBuffer> }[]>;
+  getKeyMaterial(input: { kmsId: string }, options?: TReadOptions): Promise<Buffer<ArrayBuffer>>;
+  getBulkKeyMaterial(
+    input: {
+      kmsIds: string[];
+    },
+    options?: TReadOptions
+  ): Promise<{ kmsId: string; name: string; keyMaterial: Buffer<ArrayBuffer> }[]>;
 
   encryptWithKmsKey(input: { kmsId: string }): Promise<TAsyncEncryptor>;
   decryptWithKmsKey(input: { kmsId: string }): Promise<TAsyncDecryptor>;
@@ -122,6 +126,22 @@ export type TKmsKeyService = {
   verifyMac(input: {
     kmsId: string;
   }): Promise<(input: { data: Buffer; mac: Buffer }) => { macValid: boolean; algorithm: HmacAlgorithm }>;
+  encapsulateWithKmsKey(input: {
+    kmsId: string;
+  }): Promise<
+    () => Promise<{ ciphertext: Buffer<ArrayBuffer>; sharedSecret: Buffer<ArrayBuffer>; algorithm: KemAlgorithm }>
+  >;
+  decapsulateWithKmsKey(input: {
+    kmsId: string;
+  }): Promise<
+    (input: { ciphertext: Buffer }) => Promise<{ sharedSecret: Buffer<ArrayBuffer>; algorithm: KemAlgorithm }>
+  >;
+  wrapKeyWithKmsKey(input: {
+    kmsId: string;
+  }): Promise<(input: { plaintext: Buffer }) => Promise<{ wrappedKey: Buffer<ArrayBuffer>; algorithm: KemAlgorithm }>>;
+  unwrapKeyWithKmsKey(input: {
+    kmsId: string;
+  }): Promise<(input: { wrappedKey: Buffer }) => Promise<{ plaintext: Buffer<ArrayBuffer>; algorithm: KemAlgorithm }>>;
 
   within(tx: TTransaction): TKmsKeyTransaction;
 };
@@ -221,8 +241,8 @@ export class KmsKeyService implements TKmsKeyService {
     return { id: key.id, name: key.name, orgId: key.orgId, isExternal: key.isExternal };
   }
 
-  async findKeyById(kmsId: string) {
-    const key = await this.stores.kmsKeyStore.findById(kmsId);
+  async findKeyById(kmsId: string, options?: TReadOptions) {
+    const key = await this.stores.kmsKeyStore.findById(kmsId, options);
     return key?.details();
   }
 
@@ -284,13 +304,13 @@ export class KmsKeyService implements TKmsKeyService {
     return this.stores.kmsKeyStore.countProjectKeysInOrg(orgId, projectType);
   }
 
-  async getKeyMaterial({ kmsId }: { kmsId: string }) {
-    const key = await requireKey(this.stores.kmsKeyStore, kmsId);
+  async getKeyMaterial({ kmsId }: { kmsId: string }, options?: TReadOptions) {
+    const key = await requireKey(this.stores.kmsKeyStore, kmsId, options);
     return Buffer.from(key.exportMaterial(this.rootKey));
   }
 
-  async getBulkKeyMaterial({ kmsIds }: { kmsIds: string[] }) {
-    const keys = await this.stores.kmsKeyStore.find({ ids: kmsIds });
+  async getBulkKeyMaterial({ kmsIds }: { kmsIds: string[] }, options?: TReadOptions) {
+    const keys = await this.stores.kmsKeyStore.find({ ids: kmsIds }, options);
     return keys.map((key) => ({
       kmsId: key.id,
       name: key.name,
@@ -333,6 +353,26 @@ export class KmsKeyService implements TKmsKeyService {
   async verifyMac({ kmsId }: { kmsId: string }) {
     const key = await requireKey(this.stores.kmsKeyStore, kmsId);
     return ({ data, mac }: { data: Buffer; mac: Buffer }) => key.verifyMac(this.rootKey, data, mac);
+  }
+
+  async encapsulateWithKmsKey({ kmsId }: { kmsId: string }) {
+    const key = await requireKey(this.stores.kmsKeyStore, kmsId, { readFrom: ReadFrom.Primary });
+    return () => key.encapsulate(this.rootKey);
+  }
+
+  async decapsulateWithKmsKey({ kmsId }: { kmsId: string }) {
+    const key = await requireKey(this.stores.kmsKeyStore, kmsId, { readFrom: ReadFrom.Primary });
+    return ({ ciphertext }: { ciphertext: Buffer }) => key.decapsulate(this.rootKey, ciphertext);
+  }
+
+  async wrapKeyWithKmsKey({ kmsId }: { kmsId: string }) {
+    const key = await requireKey(this.stores.kmsKeyStore, kmsId, { readFrom: ReadFrom.Primary });
+    return ({ plaintext }: { plaintext: Buffer }) => key.wrapKey(this.rootKey, plaintext);
+  }
+
+  async unwrapKeyWithKmsKey({ kmsId }: { kmsId: string }) {
+    const key = await requireKey(this.stores.kmsKeyStore, kmsId, { readFrom: ReadFrom.Primary });
+    return ({ wrappedKey }: { wrappedKey: Buffer }) => key.unwrapKey(this.rootKey, wrappedKey);
   }
 
   // Key row and material commit together. A duplicate name in a project hits the unique index: callers turn that

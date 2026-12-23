@@ -350,6 +350,7 @@ export interface OrgSsoSettingsUpdateEvent {
     googleSsoAuthEnforced?: boolean;
     bypassOrgAuthEnabled?: boolean;
     ssoMfaTrust?: string;
+    trustSsoEmails?: boolean;
   };
 }
 
@@ -368,6 +369,8 @@ export type TAuditLogOidcConfigFields = {
   jwtSignatureAlgorithm: string;
   mfaClaimName: string;
   mfaAmrValues?: string[] | null;
+  groupsClaimName: string;
+  additionalScopes?: string[] | null;
 };
 
 export interface CreateOidcConfigEvent {
@@ -470,6 +473,7 @@ export interface UpdateLdapConfigEvent {
     bindPassUpdated: boolean;
     caCertUpdated: boolean;
     clientCertificateUpdated: boolean;
+    ssoEnforcementDisabled: boolean;
   } & Partial<TAuditLogLdapConfigFields>;
 }
 
@@ -586,6 +590,32 @@ export interface DeleteOrgAuditReportEvent {
 export interface ViewAuditLogsEvent {
   type: EventType.VIEW_AUDIT_LOGS;
   metadata?: Record<string, unknown>;
+}
+
+export type TAuditLogExportFormat = "json" | "csv";
+
+export interface ExportAuditLogsEvent {
+  type: EventType.EXPORT_AUDIT_LOGS;
+  metadata: {
+    format: TAuditLogExportFormat;
+    exportedCount: number;
+    truncated: boolean;
+    completed: boolean;
+    startDate: string;
+    endDate: string;
+    filters?: {
+      eventType?: string[];
+      eventClass?: string[];
+      actorType?: string;
+      actorId?: string;
+      userAgentType?: string;
+      environment?: string;
+      secretPath?: string;
+      secretKey?: string;
+      certificate?: string;
+      eventMetadata?: Record<string, string>;
+    };
+  };
 }
 
 export interface PermissionDeniedEvent {
@@ -802,6 +832,7 @@ export type TOrganizationAuditLogEvent =
   | GetOrgAuditReportsEvent
   | DeleteOrgAuditReportEvent
   | ViewAuditLogsEvent
+  | ExportAuditLogsEvent
   | PermissionDeniedEvent
   | UpdateAuditLogSettingsEvent
   | OrgRoleCreateEvent

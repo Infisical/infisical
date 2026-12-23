@@ -1,10 +1,13 @@
 import { Knex } from "knex";
 
-import { TApprovalRequestApprovals, TApprovalRequests } from "@app/db/schemas";
+import { OrgMembershipStatus, TApprovalRequestApprovals, TApprovalRequests } from "@app/db/schemas";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
+import { ActorType } from "@app/lib/auth/actor-types";
+import { BadRequestError } from "@app/lib/errors";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { getCertificateDisplayName } from "@app/services/certificate/certificate-fns";
+import { TOrgDALFactory } from "@app/services/org/org-dal";
 
 import {
   ApprovalPolicyType,
@@ -20,7 +23,7 @@ import {
   TApprovalRequestStepEligibleApproversDALFactory,
   TApprovalRequestStepsDALFactory
 } from "./approval-request-dal";
-import { TAutoApprovalEvidence } from "./auto-approval/auto-approval-types";
+import { AUTO_APPROVAL_UNUSED_CONSTRAINT, TAutoApprovalEvidence } from "./auto-approval/auto-approval-types";
 import { TCertDeletionRequestData } from "./cert-deletion/cert-deletion-policy-types";
 import {
   getRenewedCertificateId,
@@ -192,6 +195,66 @@ export const createApprovalRequestWithSteps = async (
   return { ...request, steps } as TApprovalRequestWithSteps;
 };
 
+type TAutoApprovalLinkedRecord = {
+  policyId: string;
+  connectionId: string;
+  subject: string;
+  stableId: string;
+  recordId: string;
+};
+
+// Inputs a rule requires to be unused whose record an earlier approved request on this policy already linked
+// Two requests can pass the reuse check at once, so the approving one locks and rechecks its records
+export const claimUnusedAutoApprovalRecords = async (
+  {
+    policyId,
+    evidence,
+    isRecordUsed
+  }: {
+    policyId: string;
+    evidence: TAutoApprovalEvidence;
+    isRecordUsed: (record: TAutoApprovalLinkedRecord, tx: Knex) => Promise<boolean>;
+  },
+  tx: Knex
+) => {
+  const rule = evidence.rules.find((candidate) => candidate.id === evidence.approvedByRuleId);
+  const claimed = evidence.inputs.filter((input) =>
+    rule?.conditions.some(
+      (condition) =>
+        condition.constraint === AUTO_APPROVAL_UNUSED_CONSTRAINT &&
+        condition.connectionId === input.connectionId &&
+        condition.subject === input.subject
+    )
+  );
+  if (!claimed.length) return;
+
+  const keys = claimed.map(
+    (input) => `auto-approval:${policyId}:${input.connectionId}:${input.subject}:${input.stableId}`
+  );
+  await tx.raw("SELECT pg_advisory_xact_lock(hashtext(key)) FROM unnest(?::text[]) AS key ORDER BY key", [keys]);
+
+  const used = await Promise.all(
+    claimed.map(async (input) =>
+      (await isRecordUsed(
+        {
+          policyId,
+          connectionId: input.connectionId,
+          subject: input.subject,
+          stableId: input.stableId,
+          recordId: input.id
+        },
+        tx
+      ))
+        ? input
+        : null
+    )
+  );
+  const taken = used.find(Boolean);
+  if (taken) {
+    throw new BadRequestError({ message: `${taken.label} ${taken.id} was just used for another request` });
+  }
+};
+
 export const isEligibleStepApprover = (
   step: { approvers: { type: ApproverType; id: string }[] },
   userId: string,
@@ -289,4 +352,32 @@ export const getApprovalRequestSubjectMetadata = (
   }
 
   return {};
+};
+
+// The same bar as signing in: a deactivated or not-yet-accepted member can't act on a request from Slack or be sent
+// the requester's notifications.
+export const isActiveOrgMember = async (
+  orgDAL: Pick<TOrgDALFactory, "findEffectiveOrgMembership" | "findById">,
+  userId: string,
+  orgId: string
+) => {
+  const membership = await orgDAL.findEffectiveOrgMembership({
+    actorType: ActorType.USER,
+    actorId: userId,
+    orgId,
+    status: OrgMembershipStatus.Accepted
+  });
+  if (!membership?.isActive) return false;
+
+  const org = await orgDAL.findById(orgId);
+  if (!org) return false;
+  if (!org.rootOrgId || org.rootOrgId === org.id) return true;
+  // Signing in to a sub-org also needs an active membership in its root org.
+  const rootMembership = await orgDAL.findEffectiveOrgMembership({
+    actorType: ActorType.USER,
+    actorId: userId,
+    orgId: org.rootOrgId,
+    acceptAnyStatus: true
+  });
+  return Boolean(rootMembership?.isActive);
 };

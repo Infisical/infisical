@@ -1,0 +1,6 @@
+---
+title: "Get organization identity membership"
+openapi: "GET /api/v1/organization/identity-memberships/{identityId}"
+---
+
+Returns a machine identity's membership in the organization the token is scoped to, with its roles. The `identity.orgId` field is the organization that owns the identity, so for a linked identity it's the root organization.

@@ -1,4 +1,4 @@
-import { Meter, TUsageBreakdown, TUsageCounter } from "@app/domains/platform/license/ce/module";
+import { Meter, TUsageBreakdown, TProductUsageCounters } from "@app/domains/platform/license/ce/module";
 
 import { TCertificateUsageStore, TOrgUnitCount } from "../dependencies";
 
@@ -11,8 +11,10 @@ const orgUnitBreakdown = (rows: TOrgUnitCount[]): TUsageBreakdown => {
 };
 
 // A null orgId counts the whole instance.
-export const certificateUsageCounters = (certificateUsageStore: TCertificateUsageStore): TUsageCounter[] => [
-  {
+export const certificateUsageCounters = (
+  certificateUsageStore: TCertificateUsageStore
+): Pick<TProductUsageCounters, "internal_cas" | "active_certs" | "wildcard_certs"> => ({
+  internal_cas: {
     meter: Meter.InternalCas,
     count: (orgId) => certificateUsageStore.countInternalCas(orgId ?? undefined),
     breakdown: async (orgId) => {
@@ -20,7 +22,7 @@ export const certificateUsageCounters = (certificateUsageStore: TCertificateUsag
       return orgUnitBreakdown(rows);
     }
   },
-  {
+  active_certs: {
     meter: Meter.ActiveCerts,
     count: async (orgId) => {
       const quota = await certificateUsageStore.countActiveCertificateQuotaKeys(orgId ?? undefined);
@@ -31,7 +33,7 @@ export const certificateUsageCounters = (certificateUsageStore: TCertificateUsag
       return orgUnitBreakdown(rows);
     }
   },
-  {
+  wildcard_certs: {
     meter: Meter.WildcardCerts,
     count: async (orgId) => {
       const quota = await certificateUsageStore.countActiveCertificateQuotaKeys(orgId ?? undefined);
@@ -43,4 +45,4 @@ export const certificateUsageCounters = (certificateUsageStore: TCertificateUsag
       return orgUnitBreakdown(wildcardRows);
     }
   }
-];
+});

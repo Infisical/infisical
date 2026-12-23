@@ -49,11 +49,11 @@ func TestOrganization_SsoSettings(t *testing.T) {
 		require.Contains(t, string(res.Body), "Child organization cannot do this operation")
 	})
 
-	t.Run("should refuse SSO enforcement when the plan has neither SAML nor OIDC", func(t *testing.T) {
+	t.Run("should refuse SSO enforcement when the plan has no SAML, OIDC or LDAP", func(t *testing.T) {
 		t.Parallel()
 
 		// Setup
-		tn := h.NewTenant(t, harness.WithPlan(license.Enterprise().Without(license.SAMLSSO, license.OIDCSSO)))
+		tn := h.NewTenant(t, harness.WithPlan(license.Enterprise().Without(license.SAMLSSO, license.OIDCSSO, license.LDAP)))
 
 		// Action
 		res := updateSsoSettings(t, tn, tn.Admin, api.UpdateOrganizationSsoSettingsJSONRequestBody{AuthEnforced: new(true)})
@@ -63,11 +63,11 @@ func TestOrganization_SsoSettings(t *testing.T) {
 		require.Equal(t, "Failed to enforce SSO due to plan restriction. Upgrade plan to enforce SSO.", apierr.Message(res.Body))
 	})
 
-	t.Run("should allow turning SSO enforcement off when the plan has neither SAML nor OIDC", func(t *testing.T) {
+	t.Run("should allow turning SSO enforcement off when the plan has no SAML, OIDC or LDAP", func(t *testing.T) {
 		t.Parallel()
 
 		// Setup
-		tn := h.NewTenant(t, harness.WithPlan(license.Enterprise().Without(license.SAMLSSO, license.OIDCSSO)))
+		tn := h.NewTenant(t, harness.WithPlan(license.Enterprise().Without(license.SAMLSSO, license.OIDCSSO, license.LDAP)))
 
 		// Action
 		res := updateSsoSettings(t, tn, tn.Admin, api.UpdateOrganizationSsoSettingsJSONRequestBody{AuthEnforced: new(false)})
@@ -77,7 +77,7 @@ func TestOrganization_SsoSettings(t *testing.T) {
 		require.False(t, res.JSON200.SsoSettings.AuthEnforced)
 	})
 
-	t.Run("should refuse SSO enforcement without an active SAML or OIDC configuration", func(t *testing.T) {
+	t.Run("should refuse SSO enforcement without an active SAML, OIDC or LDAP configuration", func(t *testing.T) {
 		t.Parallel()
 
 		// Setup
@@ -88,7 +88,7 @@ func TestOrganization_SsoSettings(t *testing.T) {
 
 		// Assert
 		requireStatus(t, http.StatusBadRequest, res.StatusCode(), res.Body)
-		require.Equal(t, "Cannot enforce SSO because the organization has no active SAML or OIDC configuration.",
+		require.Equal(t, "Cannot enforce SSO because the organization has no active SAML, OIDC or LDAP configuration.",
 			apierr.Message(res.Body))
 		require.False(t, orgOf(t, tn).AuthEnforced)
 	})

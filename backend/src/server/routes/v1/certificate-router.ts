@@ -6,7 +6,6 @@ import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { CertificateSource } from "@app/ee/services/pki-discovery/pki-discovery-types";
 import { ApiDocsTags, CERTIFICATES, PROJECTS } from "@app/lib/api-docs";
 import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
-import { BadRequestError } from "@app/lib/errors";
 import { ms } from "@app/lib/ms";
 import { isUuidV4 } from "@app/lib/validator";
 import { Pkcs12PasswordSchema } from "@app/lib/validator/password-policy";
@@ -15,18 +14,19 @@ import { addNoCacheHeaders } from "@app/server/lib/caching";
 import { openApiHidden } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";
 import { validateCaDateField } from "@app/services/certificate-authority/certificate-authority-validators";
+import { CertificateChangeVia } from "@app/services/certificate-common/certificate-change-attribution";
 import {
   CertExtendedKeyUsageType,
   buildAltNamesSchema,
   buildCustomExtensionsSchema,
   certificateAttributesSchema,
   customExtensionRequestSchema,
+  customExtensionValueSchema,
   CertKeyUsageType,
   CertSubjectAlternativeNameType,
   csrSchema,
-  CUSTOM_EXTENSIONS_WITH_CSR_ERROR_MESSAGE,
+  MAX_IMPORT_PEM_LENGTH,
   resolvedCustomExtensionSchema,
   subjectAlternativeNameSchema,
   subjectAttributeSchema
@@ -71,6 +71,12 @@ type CertificateServiceResponse = TCertificateIssuanceResponse | Omit<TCertifica
 // subjectAttributeSchema does against the varchar(255) columns they are persisted in.
 const subjectAttributeField = subjectAttributeSchema;
 
+const describedCustomExtensionItemSchema = customExtensionRequestSchema.extend({
+  oid: customExtensionRequestSchema.shape.oid.describe(CERTIFICATES.ATTRIBUTES.customExtensionOid),
+  value: customExtensionRequestSchema.shape.value.describe(CERTIFICATES.ATTRIBUTES.customExtensionValue),
+  critical: customExtensionRequestSchema.shape.critical.describe(CERTIFICATES.ATTRIBUTES.customExtensionCritical)
+});
+
 const { shape: attributeShape } = certificateAttributesSchema;
 const describedCertificateAttributesSchema = certificateAttributesSchema.extend({
   commonName: attributeShape.commonName.describe(CERTIFICATES.ATTRIBUTES.commonName),
@@ -101,13 +107,7 @@ const describedCertificateAttributesSchema = certificateAttributesSchema.extend(
     })
     .optional()
     .describe(CERTIFICATES.ATTRIBUTES.basicConstraints),
-  customExtensions: buildCustomExtensionsSchema(
-    customExtensionRequestSchema.extend({
-      oid: customExtensionRequestSchema.shape.oid.describe(CERTIFICATES.ATTRIBUTES.customExtensionOid),
-      value: customExtensionRequestSchema.shape.value.describe(CERTIFICATES.ATTRIBUTES.customExtensionValue),
-      critical: customExtensionRequestSchema.shape.critical.describe(CERTIFICATES.ATTRIBUTES.customExtensionCritical)
-    })
-  )
+  customExtensions: buildCustomExtensionsSchema(describedCustomExtensionItemSchema)
     .optional()
     .describe(CERTIFICATES.ATTRIBUTES.customExtensions)
 });
@@ -168,7 +168,7 @@ interface CertificateRequestForService {
   customExtensions?: Array<{ oid: string; value?: string; critical?: boolean }>;
 }
 
-const validateTtlAndDateFields = (data: {
+export const validateTtlAndDateFields = (data: {
   attributes?: { notBefore?: string; notAfter?: string; ttl?: string };
   notBefore?: string;
   notAfter?: string;
@@ -184,7 +184,7 @@ const validateTtlAndDateFields = (data: {
   return !(hasDateFields && hasTtl);
 };
 
-const validateDateOrder = (data: {
+export const validateDateOrder = (data: {
   attributes?: { notBefore?: string; notAfter?: string };
   notBefore?: string;
   notAfter?: string;
@@ -259,216 +259,16 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
-      const { csr, attributes, metadata, ...requestBody } = req.body;
-
-      if (csr && attributes?.customExtensions?.length) {
-        throw new BadRequestError({ message: CUSTOM_EXTENSIONS_WITH_CSR_ERROR_MESSAGE });
-      }
-
-      const profile = await server.services.certificateProfile.getProfileById({
-        actor: req.actor,
-        profileId: requestBody.profileId
-      });
-
-      let useOrderFlow = false;
-      if (profile?.caId) {
-        const ca = await server.services.certificateAuthority.getCaById({
-          caId: profile.caId,
-          actor: req.actor,
-          isInternal: true
-        });
-        const caType = (ca?.externalCa?.type as CaType) ?? CaType.INTERNAL;
-        useOrderFlow = caType !== CaType.INTERNAL;
-      }
-
-      if (useOrderFlow) {
-        const certificateOrderObject = {
-          altNames: attributes?.altNames || [],
-          validity: { ttl: attributes?.ttl || "" },
-          ...(attributes?.commonName !== undefined && { commonName: attributes.commonName ?? undefined }),
-          keyUsages: attributes?.keyUsages,
-          extendedKeyUsages: attributes?.extendedKeyUsages,
-          notBefore: attributes?.notBefore ? new Date(attributes.notBefore) : undefined,
-          notAfter: attributes?.notAfter ? new Date(attributes.notAfter) : undefined,
-          signatureAlgorithm: attributes?.signatureAlgorithm,
-          keyAlgorithm: attributes?.keyAlgorithm,
-          csr,
-          basicConstraints: attributes?.basicConstraints,
-          organization: attributes?.organization ?? undefined,
-          organizationalUnit: attributes?.organizationalUnit ?? undefined,
-          country: attributes?.country ?? undefined,
-          state: attributes?.state ?? undefined,
-          locality: attributes?.locality ?? undefined,
-          customExtensions: attributes?.customExtensions
-        };
-
-        const data = await server.services.certificateV3.orderCertificate({
-          actor: req.actor,
-          auditLogInfo: req.auditLogInfo,
-          profileId: requestBody.profileId,
-          applicationId: requestBody.applicationId,
-          certificateOrder: certificateOrderObject,
-          metadata,
-          removeRootsFromChain: requestBody.removeRootsFromChain
-        });
-
-        await server.services.auditLog.createAuditLog({
-          ...req.auditLogInfo,
-          projectId: data.projectId,
-          event: {
-            type: EventType.ORDER_CERTIFICATE_FROM_PROFILE,
-            metadata: {
-              certificateProfileId: requestBody.profileId,
-              certificateRequestId: data.certificateRequestId,
-              commonName: data.commonName || attributes?.commonName || "",
-              profileName: data.profileName,
-              status: data.status,
-              ...(data.serialNumber && { serialNumber: data.serialNumber }),
-              ...(requestBody.applicationId && { applicationId: requestBody.applicationId }),
-              ...(data.applicationName && { applicationName: data.applicationName })
-            }
-          }
-        });
-
-        await server.services.telemetry.sendPostHogEvents({
-          event: PostHogEventTypes.CertificateRequestCreated,
-          distinctId: getTelemetryDistinctId(req),
-          organizationId: req.actor.orgId,
-          properties: {
-            orgId: req.actor.orgId,
-            projectId: data.projectId,
-            applicationId: requestBody.applicationId,
-            profileId: requestBody.profileId
-          }
-        });
-
-        return {
-          certificate: null,
-          certificateRequestId: data.certificateRequestId,
-          status: data.status,
-          message: data.message
-        };
-      }
-
-      if (csr) {
-        const extractedCsrData = extractCertificateRequestFromCSR(csr);
-
-        const data = await server.services.certificateV3.signCertificateFromProfile({
-          actor: req.actor,
-          auditLogInfo: req.auditLogInfo,
-          profileId: requestBody.profileId,
-          applicationId: requestBody.applicationId,
-          csr,
-          validity: { ttl: attributes?.ttl || "" },
-          notBefore: attributes?.notBefore ? new Date(attributes.notBefore) : undefined,
-          notAfter: attributes?.notAfter ? new Date(attributes.notAfter) : undefined,
-          enrollmentType: EnrollmentType.API,
-          metadata,
-          removeRootsFromChain: requestBody.removeRootsFromChain,
-          basicConstraints: attributes?.basicConstraints
-        });
-
-        await server.services.auditLog.createAuditLog({
-          ...req.auditLogInfo,
-          projectId: data.projectId,
-          event: {
-            type: EventType.SIGN_CERTIFICATE_FROM_PROFILE,
-            metadata: {
-              certificateProfileId: requestBody.profileId,
-              certificateId: data.certificateId || "",
-              certificateRequestId: data.certificateRequestId,
-              profileName: data.profileName,
-              commonName: extractedCsrData.commonName || "",
-              status: data.status,
-              ...(data.serialNumber && { serialNumber: data.serialNumber }),
-              ...(requestBody.applicationId && { applicationId: requestBody.applicationId }),
-              ...(data.applicationName && { applicationName: data.applicationName })
-            }
-          }
-        });
-        await server.services.telemetry.sendPostHogEvents({
-          event: PostHogEventTypes.CertificateRequestCreated,
-          distinctId: getTelemetryDistinctId(req),
-          organizationId: req.actor.orgId,
-          properties: {
-            orgId: req.actor.orgId,
-            projectId: data.projectId,
-            applicationId: requestBody.applicationId,
-            profileId: requestBody.profileId
-          }
-        });
-
-        return {
-          certificate: data.status === CertificateRequestStatus.ISSUED ? extractCertificateData(data) : null,
-          certificateRequestId: data.certificateRequestId,
-          status: data.status,
-          message: data.message
-        };
-      }
-
-      const certificateRequestForService: CertificateRequestForService = {
-        keyUsages: attributes?.keyUsages,
-        extendedKeyUsages: attributes?.extendedKeyUsages,
-        altNames: attributes?.altNames,
-        validity: { ttl: attributes?.ttl || "" },
-        notBefore: attributes?.notBefore ? new Date(attributes.notBefore) : undefined,
-        notAfter: attributes?.notAfter ? new Date(attributes.notAfter) : undefined,
-        signatureAlgorithm: attributes?.signatureAlgorithm,
-        keyAlgorithm: attributes?.keyAlgorithm,
-        basicConstraints: attributes?.basicConstraints,
-        customExtensions: attributes?.customExtensions
-      };
-
-      // Only include subject fields when explicitly provided (null or string).
-      // Omitting the key lets applyProfileDefaults use the profile default.
-      // Sending null (converted to undefined here) signals "clear the default".
-      const subjectFields = [
-        "commonName",
-        "organization",
-        "organizationalUnit",
-        "country",
-        "state",
-        "locality"
-      ] as const;
-      for (const field of subjectFields) {
-        if (attributes?.[field] !== undefined) {
-          certificateRequestForService[field] = attributes[field] ?? undefined;
-        }
-      }
-      // Domain components are multi-valued; only include when the request explicitly provides a non-empty list.
-      if (attributes?.domainComponents && attributes.domainComponents.length > 0) {
-        certificateRequestForService.domainComponents = attributes.domainComponents;
-      }
-
-      const mappedCertificateRequest = mapEnumsForValidation(certificateRequestForService);
-
-      const data = await server.services.certificateV3.issueCertificateFromProfile({
+      const { auditEvent, ...data } = await server.services.certificateV3.requestCertificate({
         actor: req.actor,
         auditLogInfo: req.auditLogInfo,
-        profileId: requestBody.profileId,
-        applicationId: requestBody.applicationId,
-        certificateRequest: mappedCertificateRequest,
-        metadata,
-        removeRootsFromChain: requestBody.removeRootsFromChain
+        ...req.body
       });
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
         projectId: data.projectId,
-        event: {
-          type: EventType.ISSUE_CERTIFICATE_FROM_PROFILE,
-          metadata: {
-            certificateProfileId: requestBody.profileId,
-            certificateId: data.certificateId || "",
-            certificateRequestId: data.certificateRequestId,
-            commonName: attributes?.commonName || data.commonName || "",
-            profileName: data.profileName,
-            status: data.status,
-            ...(data.serialNumber && { serialNumber: data.serialNumber }),
-            ...(requestBody.applicationId && { applicationId: requestBody.applicationId }),
-            ...(data.applicationName && { applicationName: data.applicationName })
-          }
-        }
+        event: auditEvent
       });
       await server.services.telemetry.sendPostHogEvents({
         event: PostHogEventTypes.CertificateRequestCreated,
@@ -477,8 +277,8 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
         properties: {
           orgId: req.actor.orgId,
           projectId: data.projectId,
-          applicationId: requestBody.applicationId,
-          profileId: requestBody.profileId
+          applicationId: req.body.applicationId,
+          profileId: req.body.profileId
         }
       });
 
@@ -603,6 +403,7 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
           type: EventType.TRIGGER_CERTIFICATE_REQUEST_VALIDATION,
           metadata: {
             certificateRequestId: req.params.requestId,
+            ...(result.commonName && { commonName: result.commonName }),
             status: mappedStatus,
             orderStatus
           }
@@ -921,6 +722,12 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
           .max(100)
           .optional()
           .describe(CERTIFICATES.SEARCH.keyAlgorithm),
+        excludeKeyAlgorithm: z
+          .array(z.string().trim().min(1).max(255))
+          .min(1)
+          .max(100)
+          .optional()
+          .describe(CERTIFICATES.SEARCH.excludeKeyAlgorithm),
         keySizes: z
           .array(z.number().int().positive())
           .min(1)
@@ -1421,7 +1228,18 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
             .optional()
             .describe(CERTIFICATES.RENEW.renewalKeySource),
           csr: csrSchema.optional().describe(CERTIFICATES.RENEW.csr),
-          attributes: describedCertificateAttributesSchema.optional().describe(CERTIFICATES.RENEW.attributes),
+          attributes: describedCertificateAttributesSchema
+            .extend({
+              customExtensions: buildCustomExtensionsSchema(
+                describedCustomExtensionItemSchema.extend({
+                  value: customExtensionValueSchema.describe(CERTIFICATES.ATTRIBUTES.customExtensionValue)
+                })
+              )
+                .optional()
+                .describe(CERTIFICATES.RENEW.customExtensions)
+            })
+            .optional()
+            .describe(CERTIFICATES.RENEW.attributes),
           externalConfiguration: z
             .object({
               reissue: booleanSchema.optional().describe(CERTIFICATES.RENEW.reissue)
@@ -1682,6 +1500,24 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
               .describe(CERTIFICATES.GET.deletedByActorType),
             deletedByActorId: z.string().uuid().nullable().optional().describe(CERTIFICATES.GET.deletedByActorId),
             deletedByActorName: z.string().nullable().optional().describe(CERTIFICATES.GET.deletedByActorName),
+            deletedVia: z.nativeEnum(CertificateChangeVia).nullable().optional().describe(CERTIFICATES.GET.deletedVia),
+            revokedByActorType: z
+              .nativeEnum(ActorType)
+              .nullable()
+              .optional()
+              .describe(CERTIFICATES.GET.revokedByActorType),
+            revokedByActorId: z.string().uuid().nullable().optional().describe(CERTIFICATES.GET.revokedByActorId),
+            revokedByActorName: z.string().nullable().optional().describe(CERTIFICATES.GET.revokedByActorName),
+            revokedVia: z.nativeEnum(CertificateChangeVia).nullable().optional().describe(CERTIFICATES.GET.revokedVia),
+            renewedAt: z.date().nullable().optional().describe(CERTIFICATES.GET.renewedAt),
+            renewedByActorType: z
+              .nativeEnum(ActorType)
+              .nullable()
+              .optional()
+              .describe(CERTIFICATES.GET.renewedByActorType),
+            renewedByActorId: z.string().uuid().nullable().optional().describe(CERTIFICATES.GET.renewedByActorId),
+            renewedByActorName: z.string().nullable().optional().describe(CERTIFICATES.GET.renewedByActorName),
+            renewedVia: z.nativeEnum(CertificateChangeVia).nullable().optional().describe(CERTIFICATES.GET.renewedVia),
             metadata: z.array(z.object({ key: z.string(), value: z.string() })).optional()
           })
         })
@@ -1920,9 +1756,20 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
       tags: [ApiDocsTags.PkiCertificates],
       description: "Import certificate",
       body: z.object({
-        certificatePem: z.string().trim().min(1).describe(CERTIFICATES.IMPORT.certificatePem),
-        privateKeyPem: z.string().trim().min(1).optional().describe(CERTIFICATES.IMPORT.privateKeyPem),
-        chainPem: z.string().trim().min(1).optional().describe(CERTIFICATES.IMPORT.chainPem),
+        certificatePem: z
+          .string()
+          .trim()
+          .min(1)
+          .max(MAX_IMPORT_PEM_LENGTH)
+          .describe(CERTIFICATES.IMPORT.certificatePem),
+        privateKeyPem: z
+          .string()
+          .trim()
+          .min(1)
+          .max(MAX_IMPORT_PEM_LENGTH)
+          .optional()
+          .describe(CERTIFICATES.IMPORT.privateKeyPem),
+        chainPem: z.string().trim().min(1).max(MAX_IMPORT_PEM_LENGTH).optional().describe(CERTIFICATES.IMPORT.chainPem),
         csr: csrSchema.optional().describe(CERTIFICATES.IMPORT.csr),
 
         friendlyName: z.string().trim().max(255).optional().describe(CERTIFICATES.IMPORT.friendlyName),

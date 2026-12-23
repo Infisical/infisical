@@ -62,6 +62,17 @@ export interface SecretApprovalRequestReview {
   };
 }
 
+export interface SecretApprovalRequestAutoApproval {
+  type: EventType.SECRET_APPROVAL_REQUEST_AUTO_APPROVAL;
+  metadata: {
+    secretApprovalRequestId: string;
+    secretApprovalRequestSlug: string;
+    isApproved: boolean;
+    closestFailedRuleName?: string;
+    closestFailedRuleReason?: string;
+  } & TAutoApprovalAuditMetadata;
+}
+
 export interface ProjectAccessRequestEvent {
   type: EventType.PROJECT_ACCESS_REQUEST;
   metadata: {
@@ -343,6 +354,7 @@ export type TApprovalsAuditLogEvent =
   | SecretApprovalReopened
   | SecretApprovalRequest
   | SecretApprovalRequestReview
+  | SecretApprovalRequestAutoApproval
   | ProjectAccessRequestEvent
   | ProjectAssumePrivilegesEvent
   | ProjectAssumePrivilegesExitEvent

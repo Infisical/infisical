@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TWindmillConnection } from "@app/services/app-connection/windmill";
+import { TWindmillConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import { CreateWindmillSyncSchema, WindmillSyncListItemSchema, WindmillSyncSchema } from "./windmill-sync-schemas";
 

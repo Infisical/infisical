@@ -18,7 +18,7 @@ type TMembershipRoleSlug = {
 export const membershipRoleDALFactory = (db: TDbClient) => {
   const orm = ormify(db, TableName.MembershipRole);
 
-  // Carries the custom-role slug rather than its id so the result feeds resolveMembershipRoleSlugs
+  // Carries the custom-role slug rather than its id so the result feeds Membership.boundedSlugsOf
   // directly. Batched so a bulk privilege-boundary check is one query however many memberships it
   // covers.
   const findRolesByMembershipIds = async (membershipIds: string[], tx?: Knex): Promise<TMembershipRoleSlug[]> => {

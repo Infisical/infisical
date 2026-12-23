@@ -45,8 +45,9 @@ action: Set REDIS_URL to your Redis connection string before upgrading.
 ```
 
 - `title`: what changed, in a few words.
-- `description`: what is different for a running instance, written for an operator, not an implementer.
-- `action`: the exact step to take, or "No action required" with what to expect.
+- `description`: what is different for a running instance, written for an operator, not an
+  implementer. One or two sentences.
+- `action`: the exact step to take, or "No action required" with what to expect. One or two sentences.
 - `impactLevel`: `high` when, without the action, the upgrade fails, loses data, or leaves the
   instance less protected with no error to show it (an auth check, token or enforcement setting that
   silently stops applying). `medium` when something stops working until the action is taken, `low`
@@ -132,6 +133,28 @@ The action is the line an operator follows, so it has to name the thing to chang
 | Make sure migrations complete. | If startup fails during the migration, keep the previous version running and check the migration logs before retrying. |
 
 When there is truly nothing to do, say so and say what to expect: "No action required. The first startup after upgrading takes a few minutes longer."
+
+### Keeping it short
+
+A release prints each fragment as one bullet, title, description and action run together, in a list
+an operator reads from top to bottom before upgrading. A long note gets skimmed, and so do the notes
+around it. Write the shortest text that still lets an operator decide whether they are affected and
+what to do:
+
+- Say what changes and what to do. Leave out how the code works, why the change was made, and how
+  the old behavior came about.
+- Leave out cases that need no action. "Existing connections keep working" is true of most changes
+  and tells nobody what to do.
+- State each fact once. Do not repeat the title in the description, or the description in the action.
+- Name the endpoint, variable, status code or limit, since those are what an operator searches for,
+  but only the ones they need in order to act.
+- When the procedure takes more than two sentences, put it on a docs page and link to it from the
+  action.
+
+| Too long | Enough |
+|---|---|
+| When a certificate revocation request is approved, Infisical now revokes the certificate only if the user or machine identity that requested it still exists, can still access the organization, and still has a role in the certificate's Application that can revoke or request revocation. The previous version revoked the certificate whatever had happened to the requester. When the check fails the request still shows as approved and the certificate stays active, a `cert-revocation-failed` audit event is recorded, and the requester and approvers get a notification. This also applies to requests that were pending before the upgrade. | An approved certificate revocation now runs only if the requester can still request revocation in the Application. Otherwise the request shows as approved but the certificate stays active, and the requester and approvers are notified. |
+| If you use certificate revocation approval policies, check pending revocation requests whose requester has since been removed from the Application or the organization, including deleted machine identities, and after upgrading have someone who can still request revocation request it again. Automation that requests revocations has to keep its identity and its Application role until the request is approved. | After upgrading, have someone with access request again any pending revocation whose requester has left the Application or the organization. |
 
 ## Rules
 

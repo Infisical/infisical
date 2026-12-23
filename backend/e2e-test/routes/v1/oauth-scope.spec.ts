@@ -2,7 +2,7 @@ import jwt from "jsonwebtoken";
 
 import { seedData1 } from "@app/db/seed-data";
 import { AuthMethod, AuthTokenType } from "@app/lib/auth/actor-types";
-import { OauthDelegationMode } from "@app/services/oauth-client/oauth-client-types";
+import { OauthDelegationMode } from "@app/lib/auth/oauth";
 
 // Mints a delegated OAuth access token for the seed user (an org admin) with the given scopes. It
 // reuses the same session (tokenVersionId/accessVersion) as the working jwtAuthToken, so it passes
@@ -159,6 +159,22 @@ describe("OAuth delegated token scope enforcement", async () => {
       "full-delegation-template"
     );
     expect(res.statusCode).toBe(200);
+  });
+
+  // An issued certificate or a read private key keeps authenticating after the OAuth application is revoked, so these
+  // routes stay first-party. Certificate Manager's MCP tools reach the same services only through a consented MCP token.
+  test.each([
+    { name: "requesting a certificate", method: "POST" as const, url: "/api/v1/cert-manager/certificates", body: { profileId: "00000000-0000-4000-8000-000000000000", attributes: { commonName: "oauth.example.com", ttl: "1d" } } },
+    { name: "renewing a certificate", method: "POST" as const, url: "/api/v1/cert-manager/certificates/00000000-0000-4000-8000-000000000000/renew", body: {} },
+    { name: "reading a certificate's private key", method: "GET" as const, url: "/api/v1/cert-manager/certificates/00000000-0000-4000-8000-000000000000/private-key", body: undefined }
+  ])("a fully delegated token is refused for $name", async ({ method, url, body }) => {
+    const res = await testServer.inject({
+      method,
+      url,
+      headers: { authorization: `Bearer ${signDelegatedToken({ delegation: OauthDelegationMode.Full })}` },
+      ...(body && { body })
+    });
+    expect(res.statusCode, res.payload).toBe(403);
   });
 
   const validate = async (token: string) =>

@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 
 import { AccessScope, ProjectMembershipRole, RESOURCE_SCOPE } from "@app/db/schemas";
+import { Actor } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-key-store";
-import { ActorType } from "@app/lib/auth/actor-types";
 
 import { ActorGrantsCache } from "../../data-access/actor-grants-cache";
 import { InMemoryGrantSeeder } from "../../testing/in-memory-grant-seeder";
@@ -24,7 +24,7 @@ const arrange = (markerTtlSeconds = 0) => {
   const orgId = randomUUID();
   const projectId = randomUUID();
   const userId = randomUUID();
-  const actor = { type: ActorType.USER as const, id: userId };
+  const actor = Actor.user(userId);
   return {
     service,
     store,
@@ -142,7 +142,7 @@ describe("ActorGrantsService listings", () => {
     const members = await service.getProjectMemberGrants({ orgId, projectId });
     const folderGrants = await service.listFolderGrants({ actor, projectId });
     const projectFolderGrants = await service.listProjectFolderGrants({ projectId });
-    const resources = await service.listResourceMemberships({ actor, projectId, resourceType: "pam-folder" });
+    const resources = await service.listResourceMemberships({ actor, projectId, resourceTypes: ["pam-folder"] });
 
     // Assert
     expect(members.directMembers().map(({ actor: member }) => member.id)).toEqual([userId]);

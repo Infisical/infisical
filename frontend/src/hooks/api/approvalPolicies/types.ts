@@ -5,7 +5,8 @@ export enum ApprovalPolicyType {
   CertRequest = "cert-request",
   CertRevocation = "cert-revocation",
   CertDeletion = "cert-deletion",
-  CertCodeSigning = "cert-code-signing"
+  CertCodeSigning = "cert-code-signing",
+  SecretChange = "secret-change"
 }
 
 export const APPLICATION_POLICY_TYPES = [
@@ -109,6 +110,9 @@ export const AUTO_APPROVAL_REQUESTER_CONSTRAINT = "is-one-of";
 
 export const AUTO_APPROVAL_AI_SUBJECT = "ai";
 export const AUTO_APPROVAL_AI_CONSTRAINT = "approves";
+
+export const AUTO_APPROVAL_DEVICE_POSTURE_SUBJECT = "device-posture";
+export const AUTO_APPROVAL_DEVICE_POSTURE_CONSTRAINT = "passes";
 
 export enum AutoApprovalConstraintValue {
   None = "none",

@@ -6,7 +6,9 @@ import { SqlDatabaseProvider } from "./sql-database";
 
 const server = vi.hoisted(() => ({ versionBanner: "" }));
 
-vi.mock("../dynamic-secret-fns", () => ({ verifyHostInputValidity: vi.fn().mockResolvedValue(["10.0.0.5"]) }));
+vi.mock("@app/lib/validator/validate-host", () => ({
+  verifyHostInputValidity: vi.fn().mockResolvedValue(["10.0.0.5"])
+}));
 
 vi.mock("knex", async (importOriginal) => {
   const { default: realKnex } = await importOriginal<typeof import("knex")>();
@@ -31,8 +33,8 @@ vi.mock("knex", async (importOriginal) => {
 });
 
 const provider = SqlDatabaseProvider({
-  gatewayV2Service: { getPlatformConnectionDetailsByGatewayId: vi.fn() },
-  gatewayPoolService: { resolveEffectiveGatewayId: vi.fn() }
+  gatewayConnectionService: { getPlatformConnectionDetailsByGatewayId: vi.fn(), withProxy: vi.fn() },
+  gatewayRoutingService: { resolveEffectiveGatewayId: vi.fn() }
 });
 
 const inputs = {

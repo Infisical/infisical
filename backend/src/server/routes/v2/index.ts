@@ -1,16 +1,29 @@
+import { registerIdentityProjectPrivilegeV2Router, TDomains } from "@app/domains/domains";
+import {
+  registerIdentityListingV2Router,
+  registerOrganizationV2Router,
+  registerOrgIdentityMembershipsRouter,
+  registerUserOrganizationsRouter
+} from "@app/domains/platform/org-management/ce/module";
+import {
+  registerMfaSessionRouter,
+  registerPasswordV2Router,
+  registerSessionV2Router,
+  registerSignInMfaRouter,
+  registerUserMfaV2Router,
+  registerUserV2Router
+} from "@app/domains/platform/user-accounts/ce/module";
+import { getConfig } from "@app/lib/config/env";
 import { injectCertManagerProjectId } from "@app/server/plugins/inject-cert-manager-project-id";
 
+import { registerProjectsEeV2Routers } from "../v1/projects-ee-routers";
 import { registerCaRouter } from "./certificate-authority-router";
 import { registerDeprecatedGroupProjectRouter } from "./deprecated-group-project-router";
 import { registerDeprecatedIdentityProjectRouter } from "./deprecated-identity-project-router";
 import { registerDeprecatedProjectMembershipRouter } from "./deprecated-project-membership-router";
 import { registerDeprecatedProjectRouter } from "./deprecated-project-router";
-import { registerIdentityOrgRouter } from "./identity-org-router";
-import { registerIdentityRouter } from "./identity-router";
-import { registerMfaRouter } from "./mfa-router";
-import { registerMfaSessionRouter } from "./mfa-session-router";
+import { registerGatewayV2Routers } from "./gateway-routers";
 import { registerOrgRouter } from "./organization-router";
-import { registerPasswordRouter } from "./password-router";
 import { registerPkiAlertRouter } from "./pki-alert-router";
 import { registerPkiTemplatesRouter } from "./pki-templates-router";
 import { registerSecretFolderRouter } from "./secret-folder-router";
@@ -18,12 +31,52 @@ import { registerSecretImportRouter } from "./secret-import-router";
 import { registerServiceTokenRouter } from "./service-token-router";
 import { registerUserRouter } from "./user-router";
 
-export const registerV2Routes = async (server: FastifyZodProvider) => {
-  await server.register(registerMfaRouter, { prefix: "/auth" });
-  await server.register(registerMfaSessionRouter, { prefix: "/mfa-sessions" });
-  await server.register(registerUserRouter, { prefix: "/users" });
+export const registerV2Routes = async (server: FastifyZodProvider, { domains }: { domains: TDomains }) => {
+  const { organizationsService } = domains.organizations;
+  await server.register(registerIdentityProjectPrivilegeV2Router, {
+    prefix: "/identity-project-additional-privilege",
+    projectPrivilegeService: domains.projectManagementEe.projectPrivilegeService
+  });
+  await registerProjectsEeV2Routers(server, domains);
+  await registerGatewayV2Routers(server, domains);
+  await server.register(registerSignInMfaRouter, {
+    prefix: "/auth",
+    signInMfaService: domains.userAccounts.signInMfaService,
+    mfaFactorService: domains.userAccounts.mfaFactorService,
+    passkeyService: domains.userAccounts.passkeyService,
+    secureCookies: getConfig().HTTPS_ENABLED
+  });
+  await server.register(registerMfaSessionRouter, {
+    prefix: "/mfa-sessions",
+    mfaSessionService: domains.userAccounts.mfaSessionService
+  });
+  await server.register(
+    async (userRouter) => {
+      await userRouter.register(registerUserRouter);
+      await userRouter.register(registerUserV2Router, {
+        userService: domains.userAccounts.userService,
+        accountDeletionService: domains.userAccounts.accountDeletionService,
+        emailChangeService: domains.userAccounts.emailChangeService,
+        signupService: domains.userAccounts.signupService
+      });
+      await userRouter.register(registerUserMfaV2Router, {
+        mfaFactorService: domains.userAccounts.mfaFactorService,
+        passkeyService: domains.userAccounts.passkeyService,
+        mfaLockoutService: domains.userAccounts.mfaLockoutService,
+        mfaSessionService: domains.userAccounts.mfaSessionService,
+        userService: domains.userAccounts.userService
+      });
+      await userRouter.register(registerSessionV2Router, { sessionService: domains.userAccounts.sessionService });
+      await userRouter.register(registerUserOrganizationsRouter, { organizationsService });
+    },
+    { prefix: "/users" }
+  );
   await server.register(registerServiceTokenRouter, { prefix: "/service-token" });
-  await server.register(registerPasswordRouter, { prefix: "/password" });
+  await server.register(registerPasswordV2Router, {
+    prefix: "/password",
+    credentialService: domains.userAccounts.credentialService,
+    secureCookies: getConfig().HTTPS_ENABLED
+  });
 
   await server.register(
     async (pkiRouter) => {
@@ -38,12 +91,21 @@ export const registerV2Routes = async (server: FastifyZodProvider) => {
   await server.register(
     async (orgRouter) => {
       await orgRouter.register(registerOrgRouter);
-      await orgRouter.register(registerIdentityOrgRouter);
+      await orgRouter.register(registerOrganizationV2Router, {
+        organizationsService,
+        auditLogSettingsCache: { invalidate: (orgId) => server.services.auditLogSettings.invalidateCache(orgId) }
+      });
+      await orgRouter.register(registerOrgIdentityMembershipsRouter, {
+        identityListingService: domains.orgManagement.identityListingService
+      });
     },
     { prefix: "/organizations" }
   );
 
-  await server.register(registerIdentityRouter, { prefix: "/identities" });
+  await server.register(registerIdentityListingV2Router, {
+    prefix: "/identities",
+    identityListingService: domains.orgManagement.identityListingService
+  });
 
   await server.register(registerSecretFolderRouter, { prefix: "/folders" });
   await server.register(registerSecretImportRouter, { prefix: "/secret-imports" });
@@ -52,9 +114,13 @@ export const registerV2Routes = async (server: FastifyZodProvider) => {
   await server.register(
     async (projectServer) => {
       await projectServer.register(registerDeprecatedProjectRouter);
-      await projectServer.register(registerDeprecatedIdentityProjectRouter);
+      await projectServer.register(registerDeprecatedIdentityProjectRouter, {
+        identityProjectMembershipService: domains.projectManagement.identityProjectMembershipService
+      });
       await projectServer.register(registerDeprecatedGroupProjectRouter);
-      await projectServer.register(registerDeprecatedProjectMembershipRouter);
+      await projectServer.register(registerDeprecatedProjectMembershipRouter, {
+        invitationService: domains.orgManagement.invitationService
+      });
     },
     { prefix: "/workspace" }
   );

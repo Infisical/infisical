@@ -1,24 +1,33 @@
 import { vi } from "vitest";
 
 import { Permission } from "@app/domains/platform/access-control/ce/module";
+import { FakeAlertLifecycleService } from "@app/domains/platform/alerting/ce/testing/fake-alert-lifecycle-service";
 import { ProjectPermissionHoneyTokenActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { FolderGrants } from "@app/domains/secrets-manager/secrets/ce/module";
 
-import { HoneyTokenStatus, HoneyTokenType } from "./honey-token-enums";
+import { HoneyTokenManagedBy, HoneyTokenStatus, HoneyTokenType } from "./honey-token-enums";
 import { HONEY_TOKEN_RESOURCE_TYPE, HONEY_TOKEN_TRIGGERED_EVENT } from "./honey-token-events";
 import { honeyTokenServiceFactory } from "./honey-token-service";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 
 const findProjectAdminUserIds = vi.fn();
-vi.mock("@app/services/alert/alert-principal-scope-fns", () => ({
+vi.mock("@app/services/membership/org-access-fns", () => ({
   findProjectAdminUserIds: (...args: unknown[]) => findProjectAdminUserIds(...args) as unknown
 }));
 
 const authenticateTrigger = vi.fn();
+const openaiHooks = { prepareCreate: vi.fn(), createCredentials: vi.fn(), revokeCredentials: vi.fn() };
 vi.mock("./honey-token-provider-fns", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./honey-token-provider-fns")>()),
-  getHoneyTokenServiceHooksByType: () => ({ aws: { authenticateTrigger } })
+  getHoneyTokenServiceHooksByType: () => ({ aws: { authenticateTrigger }, openai: openaiHooks })
+}));
+
+vi.mock("@app/services/secret-v2-bridge/secret-write-cipher-fns", () => ({
+  prepareSecretWriteCiphers: async () => ({
+    secretManager: { encryptor: ({ plainText }: { plainText: Buffer }) => ({ cipherTextBlob: plainText }) },
+    blindIndexer: { generateBlindIndexes: async () => [] }
+  })
 }));
 
 const ACCESS_KEY_ID = "AKIADECOY0000000001";
@@ -35,8 +44,8 @@ const HONEY_TOKEN = {
 };
 
 const buildService = () => {
-  // Stands in for the honey_tokens row. A transaction restores it when its callback throws, as Postgres
-  // would roll back the cooldown mark.
+  // Stands in for the honey_tokens row and the recorded events. A transaction restores both when its callback
+  // throws, as Postgres would roll back the cooldown mark and the event insert.
   const row = { lastTriggeredAt: null as Date | null };
   const transactions: object[] = [];
   const markedIn: object[] = [];
@@ -44,6 +53,7 @@ const buildService = () => {
   const emitted: { events: { type: string; data: Record<string, unknown> }[]; tx: unknown }[] = [];
   const auditLogs: unknown[] = [];
   const notifications: { userId: string; orgId?: string; type: string; body?: string; link?: string }[] = [];
+  const telemetry: unknown[] = [];
   let failNextEmit = false;
 
   const honeyTokenDAL = {
@@ -51,15 +61,17 @@ const buildService = () => {
       const tx = { id: transactions.length };
       transactions.push(tx);
       const snapshot = { ...row };
+      const eventCount = recordedEvents.length;
       try {
         return await fn(tx);
       } catch (err) {
         Object.assign(row, snapshot);
+        recordedEvents.length = eventCount;
         throw err;
       }
     },
-    tryMarkTriggered: async (accessKeyId: string, cooldownMs: number, tx: object) => {
-      if (accessKeyId !== ACCESS_KEY_ID) return undefined;
+    tryMarkTriggered: async (honeyTokenId: string, cooldownMs: number, tx: object) => {
+      if (honeyTokenId !== HONEY_TOKEN.id) return undefined;
       const now = new Date();
       if (row.lastTriggeredAt && now.getTime() - row.lastTriggeredAt.getTime() < cooldownMs) return undefined;
       markedIn.push(tx);
@@ -85,13 +97,17 @@ const buildService = () => {
         emitted.push({ events, tx });
       }
     },
-    telemetryService: { sendPostHogEvents: async () => {} },
+    telemetryService: {
+      sendPostHogEvents: async (event: unknown) => {
+        telemetry.push(event);
+      }
+    },
     auditLogService: {
       createAuditLog: async (log: unknown) => {
         auditLogs.push(log);
       }
     },
-    projectDAL: { findById: async () => null },
+    projectDAL: { findById: async () => ({ name: "Payments" }) },
     folderDAL: {
       findSecretPathByFolderIds: async () => [{ path: "/app", environmentSlug: "prod", environmentName: "Production" }]
     },
@@ -124,8 +140,23 @@ const buildService = () => {
     });
   };
 
+  const recordPolledFirstUse = () =>
+    service.recordTrigger({
+      honeyToken: { ...HONEY_TOKEN, type: HoneyTokenType.OpenAI } as never,
+      signal: {
+        eventName: "API key used",
+        eventTime: "2026-12-14T15:08:00.000Z",
+        sourceIp: null,
+        region: null,
+        metadata: { keyId: "key_decoy" }
+      },
+      telemetryProperties: { managedBy: "organization" }
+    });
+
   return {
     trigger,
+    recordPolledFirstUse,
+    telemetry,
     row,
     markedIn,
     recordedEvents,
@@ -292,11 +323,67 @@ describe("honey token trigger", () => {
   });
 });
 
+describe("honey token polled trigger", () => {
+  beforeEach(() => {
+    findProjectAdminUserIds.mockReset();
+    findProjectAdminUserIds.mockResolvedValue(new Set(["admin-1"]));
+  });
+
+  test("a polled first use is recorded and alerted on", async () => {
+    const harness = buildService();
+
+    await expect(harness.recordPolledFirstUse()).resolves.toEqual({ triggered: true });
+
+    expect(harness.recordedEvents).toHaveLength(1);
+    expect(harness.emitted).toHaveLength(1);
+    expect(harness.auditLogs).toHaveLength(1);
+    expect(harness.telemetry).toHaveLength(1);
+  });
+
+  test("a failed alert event rolls back the event and the mark, so the next poll still alerts", async () => {
+    const harness = buildService();
+
+    harness.failNextEmit();
+    await expect(harness.recordPolledFirstUse()).rejects.toThrow("outbox insert failed");
+    expect(harness.recordedEvents).toHaveLength(0);
+    expect(harness.row.lastTriggeredAt).toBeNull();
+
+    await expect(harness.recordPolledFirstUse()).resolves.toEqual({ triggered: true });
+    expect(harness.emitted).toHaveLength(1);
+  });
+
+  test("the in-app notification for an OpenAI token names no call or IP address", async () => {
+    const harness = buildService();
+
+    await harness.recordPolledFirstUse();
+    await flushBackgroundWork();
+
+    const [notification] = harness.notifications;
+    expect(notification.body).toBe("Honey token **prod-aws-decoy** was used for the first time.");
+  });
+
+  test("the audit log for an OpenAI token carries no source IP or region", async () => {
+    const harness = buildService();
+
+    await harness.recordPolledFirstUse();
+
+    const [log] = harness.auditLogs as { event: { metadata: Record<string, unknown> } }[];
+    expect(log.event.metadata).toMatchObject({
+      type: HoneyTokenType.OpenAI,
+      eventName: "API key used",
+      projectId: "proj-1",
+      projectName: "Payments"
+    });
+    expect(log.event.metadata).not.toHaveProperty("sourceIp");
+    expect(log.event.metadata).not.toHaveProperty("awsRegion");
+  });
+});
+
 describe("honey token delete", () => {
   const buildDeleteService = (status: HoneyTokenStatus) => {
     const deletedIn: object[] = [];
-    const reapedIn: { filter: unknown; tx: object }[] = [];
-    const tx = { id: "tx-1" };
+    const alertLifecycleService = new FakeAlertLifecycleService();
+    const tx = { id: "tx-1", executionPromise: Promise.resolve() };
 
     const service = honeyTokenServiceFactory({
       honeyTokenDAL: {
@@ -324,12 +411,7 @@ describe("honey token delete", () => {
           folderGrants: FolderGrants.none()
         })
       },
-      alertService: {
-        deleteAlertsForDeletedResource: async (filter: unknown, trx: object) => {
-          reapedIn.push({ filter, tx: trx });
-          return 0;
-        }
-      }
+      alertLifecycleService
     } as never);
 
     const deleteHoneyToken = () =>
@@ -338,7 +420,7 @@ describe("honey token delete", () => {
         org: { id: "org-1" }
       } as never);
 
-    return { deleteHoneyToken, deletedIn, reapedIn, tx };
+    return { deleteHoneyToken, deletedIn, alertLifecycleService, tx };
   };
 
   test("deletes a revoked token and reaps its alerts in the same transaction", async () => {
@@ -349,9 +431,10 @@ describe("honey token delete", () => {
     expect(honeyToken.id).toBe(HONEY_TOKEN.id);
     expect(folderInfo).toMatchObject({ environmentSlug: "prod", path: "/app" });
     expect(harness.deletedIn).toEqual([harness.tx]);
-    expect(harness.reapedIn).toEqual([
-      { filter: { resourceType: HONEY_TOKEN_RESOURCE_TYPE, resourceId: HONEY_TOKEN.id }, tx: harness.tx }
-    ]);
+    const { deletedForDeletedResource: reaped } = harness.alertLifecycleService;
+    expect(reaped).toHaveLength(1);
+    expect(reaped[0]).toMatchObject({ resourceType: HONEY_TOKEN_RESOURCE_TYPE, resourceId: HONEY_TOKEN.id });
+    expect(reaped[0].transaction).not.toBeNull();
   });
 
   test.each([HoneyTokenStatus.Active, HoneyTokenStatus.Triggered])(
@@ -364,7 +447,91 @@ describe("honey token delete", () => {
       );
 
       expect(harness.deletedIn).toHaveLength(0);
-      expect(harness.reapedIn).toHaveLength(0);
+      expect(harness.alertLifecycleService.deletedForDeletedResource).toHaveLength(0);
     }
   );
+});
+
+describe("honey token create", () => {
+  const CONNECTION = { id: "6f1c4a52-1f0e-4d8a-9a43-2b1d3c4e5f60", name: "openai-admin", orgId: "org-1" };
+  const CREDENTIALS = { apiKey: "sk-decoy", keyId: "key_decoy", serviceAccountId: "user-sa" };
+
+  const buildCreateService = ({ connectionExists }: { connectionExists: boolean }) => {
+    const createTx = { id: "tx", executionPromise: Promise.resolve() };
+    const lockedIn: { ids: string[]; tx: object }[] = [];
+    const created: unknown[] = [];
+    const honeyTokenDAL = {
+      findOne: async () => undefined,
+      transaction: async <T>(fn: (tx: object) => Promise<T>) => fn(createTx),
+      create: async (row: object) => {
+        created.push(row);
+        return { id: "honey-token-new", ...row };
+      },
+      createSecretMappings: async () => undefined
+    };
+
+    const service = honeyTokenServiceFactory({
+      honeyTokenDAL,
+      keyStore: { acquireLock: async () => ({ release: async () => undefined }) },
+      secretsPermissionService: { getSecretsPermission: async () => ({ permission: { assert: () => undefined } }) },
+      folderDAL: { findBySecretPath: async () => ({ id: "folder-1", path: "/", environment: { name: "Dev" } }) },
+      licenseService: { getPlan: async () => ({ has: () => true, isLimited: () => false }) },
+      projectBotService: { getBotKey: async () => ({ shouldUseSecretV2Bridge: true }) },
+      secretDAL: { find: async () => [] },
+      connectionAccessService: {
+        within: (tx: object) => ({
+          lockExistingForKeyShare: async (ids: string[]) => {
+            lockedIn.push({ ids, tx });
+            return connectionExists ? ids : [];
+          }
+        })
+      }
+    } as never);
+
+    openaiHooks.prepareCreate.mockResolvedValue({
+      target: { managedBy: HoneyTokenManagedBy.Organization, appConnection: CONNECTION },
+      orgConnection: null,
+      pendingConfig: { connectionId: CONNECTION.id, openaiProjectId: "proj_decoys" }
+    });
+    openaiHooks.createCredentials.mockResolvedValue({
+      credentials: CREDENTIALS,
+      tokenIdentifier: CREDENTIALS.keyId,
+      providerConfig: { connectionId: CONNECTION.id, openaiProjectId: "proj_decoys" }
+    });
+    openaiHooks.revokeCredentials.mockReset().mockResolvedValue(undefined);
+
+    const create = () =>
+      service.create(
+        {
+          projectId: "proj-1",
+          type: HoneyTokenType.OpenAI,
+          name: "decoy",
+          config: { connectionId: CONNECTION.id, openaiProjectId: "proj_decoys" },
+          secretsMapping: { apiKey: "OPENAI_API_KEY" },
+          environment: "dev",
+          secretPath: "/"
+        } as never,
+        { org: { id: "org-1" }, principal: { id: "user-1", type: "user" } } as never
+      );
+
+    return { create, lockedIn, created, createTx };
+  };
+
+  test("a connection deleted while the token was being created fails the create and revokes its key", async () => {
+    const harness = buildCreateService({ connectionExists: false });
+
+    await expect(harness.create()).rejects.toThrow(
+      "the app connection 'openai-admin' was deleted while it was being created"
+    );
+
+    expect(harness.lockedIn).toHaveLength(1);
+    expect(harness.lockedIn[0].ids).toEqual([CONNECTION.id]);
+    expect(harness.created).toHaveLength(0);
+    expect(openaiHooks.revokeCredentials).toHaveBeenCalledTimes(1);
+    const [{ credentials, target }] = openaiHooks.revokeCredentials.mock.calls[0] as [
+      { credentials: unknown; target: { appConnection: unknown } }
+    ];
+    expect(credentials).toEqual(CREDENTIALS);
+    expect(target.appConnection).toEqual(CONNECTION);
+  });
 });

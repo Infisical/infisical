@@ -140,12 +140,12 @@ while (page <= totalPages && page <= MAX_PAGES) {
 - **Follow the provider's own signal** (`nextPageToken`, `has_more`, `total_pages`, a
   `Link` header), never an assumption about how many pages exist.
 - **Cap the loop.** An unbounded `while` over a third-party API hangs if the provider's
-  cursor never clears. See `CLOUDFLARE_MAX_PAGES` in
-  `src/services/app-connection/cloudflare/cloudflare-connection-fns.ts`.
+  cursor never clears. See `MAX_PAGES` in
+  `src/domains/platform/app-connections/ce/clients/cloudflare/client.ts`.
 - **Do not truncate silently.** If you hit the cap, log it.
 
-In that same Cloudflare file, `listCloudflareZones` paginates correctly while
-`listCloudflarePagesProjects` and `listCloudflareWorkersScripts` return only the first
+In that same Cloudflare file, `listZones` paginates correctly while
+`listPagesProjects` and `listWorkersScripts` return only the first
 page. That is exactly the bug, and it is easy to write by accident.
 
 ---
@@ -331,7 +331,7 @@ hand them a different set of permissions than they had the day before.
 
 What the downgrade takes away is the ability to change the set. Creating a new custom role
 and editing an existing one both fail with a message naming the plan, and the UI opens the
-upgrade modal on those same two actions. `role-service.ts` is the model to copy: `createRole`
+upgrade modal on those same two actions. `OrgRoleService` (`src/domains/platform/org-management/ce/services/org-roles/service.ts`) is the model to copy: `createRole`
 and `updateRole` check `plan.has(PlanFeature.Rbac)`, while `listRoles`, `getRoleBySlug`, and `deleteRole`
 check nothing.
 

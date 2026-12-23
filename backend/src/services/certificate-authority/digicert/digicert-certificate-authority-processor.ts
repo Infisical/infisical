@@ -1,11 +1,11 @@
 import { TCertificateRequests } from "@app/db/schemas";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import {
+  TConnectionAccessService,
+  AppConnectionProvider,
+  digiCertApiBaseUrl,
+  TDigiCertConnection
+} from "@app/domains/platform/app-connections/ce/module";
 import { logger } from "@app/lib/logger";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { decryptAppConnectionCredentials } from "@app/services/app-connection/app-connection-fns";
-import { getDigiCertApiBaseUrl } from "@app/services/app-connection/digicert/digicert-connection-fns";
-import { TDigiCertConnection } from "@app/services/app-connection/digicert/digicert-connection-types";
 import { EnrollmentType } from "@app/services/certificate-profile/certificate-profile-types";
 import {
   getIssuanceAlertEvent,
@@ -17,14 +17,13 @@ import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-serv
 import { CertificateIssuanceOperation, CertificateRequestStatus } from "../../certificate-common/certificate-constants";
 import { reportCertificateIssued } from "../../certificate-common/certificate-telemetry-fns";
 import { TCertificateRequestDALFactory } from "../../certificate-request/certificate-request-dal";
-import {
-  TAttachCertificateToRequestDTO,
-  TUpdateCertificateRequestStatusDTO
-} from "../../certificate-request/certificate-request-types";
+import { TUpdateCertificateRequestStatusDTO } from "../../certificate-request/certificate-request-types";
+import { TCertificateSyncDALFactory } from "../../certificate-sync/certificate-sync-dal";
 import { TPkiAlertV2QueueServiceFactory } from "../../pki-alert-v2/pki-alert-v2-queue";
 import { PkiAlertEventType } from "../../pki-alert-v2/pki-alert-v2-types";
-import { TResourceMetadataDALFactory } from "../../resource-metadata/resource-metadata-dal";
-import { copyMetadataFromRequestToCertificate } from "../../resource-metadata/resource-metadata-fns";
+import { TPkiSyncDALFactory } from "../../pki-sync/pki-sync-dal";
+import { TPkiSyncQueueFactory } from "../../pki-sync/pki-sync-queue";
+import { queueCertificateFilterReconcile, syncRenewedCertificate } from "../../pki-sync/pki-sync-utils";
 import { TCertificateAuthorityDALFactory } from "../certificate-authority-dal";
 import { createDigiCertApiClient, TDigiCertApiClient } from "./digicert-api-client";
 import {
@@ -41,7 +40,10 @@ import { appendDomainValidationFailures, DOMAIN_VALIDATION_FAILURES_PREFIX } fro
 
 export type TDigiCertCertificateRequestServiceDep = {
   updateCertificateRequestStatus: (args: TUpdateCertificateRequestStatusDTO) => Promise<unknown>;
-  attachCertificateToRequest: (args: TAttachCertificateToRequestDTO) => Promise<unknown>;
+  recordApprovedRenewalIssued: (args: {
+    certificateRequest: TCertificateRequests;
+    certificateId: string;
+  }) => Promise<unknown>;
 };
 
 export const DIGICERT_VALIDATION_TIMEOUT_MS = 24 * 60 * 60 * 1000;
@@ -64,16 +66,20 @@ export type TDigiCertOrderMetadata = {
 
 export type TProcessDigiCertRequestDeps = {
   certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findByIdWithAssociatedCa">;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
-  kmsDataKeyService: TKmsDataKeyService;
-  certificateRequestDAL: Pick<TCertificateRequestDALFactory, "updateById" | "setPendingMessage">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
+  certificateRequestDAL: Pick<
+    TCertificateRequestDALFactory,
+    "updateById" | "setPendingMessage" | "attachCertificateIfUnlinked"
+  >;
   certificateRequestService: TDigiCertCertificateRequestServiceDep;
-  resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "find" | "insertMany">;
   digicertFns: Pick<TDigiCertCertificateAuthorityFns, "fetchAndAttachIssuedCertificate" | "cancelReissue">;
   projectDAL: Pick<TProjectDALFactory, "findById">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
   pkiAlertV2Queue?: Pick<TPkiAlertV2QueueServiceFactory, "queueCertificateEvent">;
   certificateAlertEventEmitter: Pick<TCertificateAlertEventEmitter, "notify">;
+  certificateSyncDAL: Pick<TCertificateSyncDALFactory, "findPkiSyncIdsByCertificateId" | "primaryNode">;
+  pkiSyncDAL: Pick<TPkiSyncDALFactory, "find">;
+  pkiSyncQueue: Pick<TPkiSyncQueueFactory, "queuePkiSyncSyncCertificatesById" | "queuePkiSyncLinkMatchingCertificates">;
 };
 
 export type TProcessDigiCertRequestResult =
@@ -84,7 +90,7 @@ export type TProcessDigiCertRequestResult =
 
 const getOrCreateClient = async (
   request: TCertificateRequests,
-  deps: Pick<TProcessDigiCertRequestDeps, "certificateAuthorityDAL" | "appConnectionDAL" | "kmsDataKeyService">,
+  deps: Pick<TProcessDigiCertRequestDeps, "certificateAuthorityDAL" | "connectionAccessService">,
   clientCache?: Map<string, TDigiCertApiClient>
 ): Promise<TDigiCertApiClient> => {
   if (!request.caId) {
@@ -95,20 +101,15 @@ const getOrCreateClient = async (
 
   const ca = await deps.certificateAuthorityDAL.findByIdWithAssociatedCa(request.caId);
   const digicertCa = castDbEntryToDigiCertCertificateAuthority(ca);
-  const appConnection = await deps.appConnectionDAL.findById(digicertCa.configuration.appConnectionId);
-  if (!appConnection || appConnection.app !== AppConnection.DigiCert) {
+  const appConnection = await deps.connectionAccessService.reveal(digicertCa.configuration.appConnectionId);
+  if (!appConnection || appConnection.app !== AppConnectionProvider.DigiCert) {
     throw new Error(
       `DigiCert app connection missing or invalid [certificateRequestId=${request.id}] [caId=${request.caId}]`
     );
   }
-  const credentials = (await decryptAppConnectionCredentials({
-    orgId: appConnection.orgId,
-    projectId: appConnection.projectId,
-    encryptedCredentials: appConnection.encryptedCredentials,
-    kmsDataKeyService: deps.kmsDataKeyService
-  })) as TDigiCertConnection["credentials"];
+  const credentials = appConnection.credentials as TDigiCertConnection["credentials"];
 
-  const client = createDigiCertApiClient(credentials.apiKey, getDigiCertApiBaseUrl(credentials));
+  const client = createDigiCertApiClient(credentials.apiKey, digiCertApiBaseUrl(credentials));
   clientCache?.set(request.caId, client);
   return client;
 };
@@ -158,7 +159,8 @@ export const processDigiCertPendingValidationRequest = async (
   const isAwaitingReissue = newCertificateId === parsed.digicert.previousCertificateId;
   const isFinalisable = DIGICERT_FINAL_ISSUED_STATUSES.some((status) => status === orderStatus);
   if (isFinalisable && newCertificateId && !isAwaitingReissue) {
-    const { certificateId } = await deps.digicertFns.fetchAndAttachIssuedCertificate({
+    let attachedRequest: TCertificateRequests | null = null;
+    const { certificateId, replacedCertificateId } = await deps.digicertFns.fetchAndAttachIssuedCertificate({
       caId: request.caId,
       certificateRequest: {
         id: request.id,
@@ -175,20 +177,48 @@ export const processDigiCertPendingValidationRequest = async (
       encryptedPrivateKey: request.encryptedPrivateKey ?? undefined,
       isRenewal: parsed.digicert.isRenewal,
       originalCertificateId: parsed.digicert.originalCertificateId,
-      applicationId: request.applicationId
+      applicationId: request.applicationId,
+      onAttachCertificate: async (certId, tx) => {
+        attachedRequest = await deps.certificateRequestDAL.attachCertificateIfUnlinked(request.id, certId, tx);
+        return Boolean(attachedRequest);
+      }
     });
 
-    await deps.certificateRequestService.attachCertificateToRequest({
-      certificateRequestId: request.id,
-      certificateId
-    });
-    await copyMetadataFromRequestToCertificate(deps.resourceMetadataDAL, {
-      certificateRequestId: request.id,
-      certificateId
-    });
+    if (!certificateId) {
+      logger.info(
+        `Skipping DigiCert attachment — request is no longer pending validation [certificateRequestId=${request.id}]`
+      );
+      return { status: DigiCertProcessorOutcome.Skipped, reason: "request is no longer pending validation" };
+    }
+
+    if (attachedRequest) {
+      await deps.certificateRequestService.recordApprovedRenewalIssued({
+        certificateRequest: attachedRequest,
+        certificateId
+      });
+    }
     logger.info(
       `DigiCert order issued, attached certificate [certificateRequestId=${request.id}] [certificateId=${certificateId}]`
     );
+
+    if (request.applicationId) {
+      await queueCertificateFilterReconcile(certificateId, request.applicationId, deps.pkiSyncQueue);
+    }
+
+    if (replacedCertificateId) {
+      await syncRenewedCertificate(
+        {
+          renewedCertificateId: certificateId,
+          replacedCertificateId,
+          applicationId: request.applicationId
+        },
+        {
+          certificateSyncDAL: deps.certificateSyncDAL,
+          pkiSyncDAL: deps.pkiSyncDAL,
+          pkiSyncQueue: deps.pkiSyncQueue
+        }
+      );
+    }
 
     await reportCertificateIssued({
       telemetryService: deps.telemetryService,

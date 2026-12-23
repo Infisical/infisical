@@ -1,5 +1,6 @@
 import { useRouterState } from "@tanstack/react-router";
 import {
+  BlocksIcon,
   FileBadgeIcon,
   GithubIcon,
   IdCardIcon,
@@ -27,10 +28,12 @@ import {
   DaytonaConnectionMethod,
   DbtConnectionMethod,
   DevinConnectionMethod,
+  SentinelOneConnectionMethod,
   FlyioConnectionMethod,
   GcpConnectionMethod,
   GitHubConnectionMethod,
   GitHubRadarConnectionMethod,
+  GitHubIacConnectionMethod,
   GitLabConnectionMethod,
   HCVaultConnectionMethod,
   HumanitecConnectionMethod,
@@ -58,6 +61,7 @@ import { AzureBlobStorageConnectionMethod } from "@app/hooks/api/appConnections/
 import { AzureDNSConnectionMethod } from "@app/hooks/api/appConnections/types/azure-dns-connection";
 import { AzureEntraIdConnectionMethod } from "@app/hooks/api/appConnections/types/azure-entra-id-connection";
 import { BitbucketConnectionMethod } from "@app/hooks/api/appConnections/types/bitbucket-connection";
+import { BuildkiteConnectionMethod } from "@app/hooks/api/appConnections/types/buildkite-connection";
 import { ChecklyConnectionMethod } from "@app/hooks/api/appConnections/types/checkly-connection";
 import { ChefConnectionMethod } from "@app/hooks/api/appConnections/types/chef-connection";
 import { CircleCIConnectionMethod } from "@app/hooks/api/appConnections/types/circleci-connection";
@@ -82,6 +86,7 @@ import { JenkinsConnectionMethod } from "@app/hooks/api/appConnections/types/jen
 import { JiraConnectionMethod } from "@app/hooks/api/appConnections/types/jira-connection";
 import { KeeperConnectionMethod } from "@app/hooks/api/appConnections/types/keeper-connection";
 import { KempLoadMasterConnectionMethod } from "@app/hooks/api/appConnections/types/kemp-loadmaster-connection";
+import { KubernetesConnectionMethod } from "@app/hooks/api/appConnections/types/kubernetes-connection";
 import { LaravelForgeConnectionMethod } from "@app/hooks/api/appConnections/types/laravel-forge-connection";
 import { LinearConnectionMethod } from "@app/hooks/api/appConnections/types/linear-connection";
 import { LiteLLMConnectionMethod } from "@app/hooks/api/appConnections/types/litellm-connection";
@@ -118,6 +123,7 @@ import { UltraDNSConnectionMethod } from "@app/hooks/api/appConnections/types/ul
 import { VenafiConnectionMethod } from "@app/hooks/api/appConnections/types/venafi-connection";
 import { VenafiTppConnectionMethod } from "@app/hooks/api/appConnections/types/venafi-tpp-connection";
 import { WinRMConnectionMethod } from "@app/hooks/api/appConnections/types/winrm-connection";
+import { ZeroSslConnectionMethod } from "@app/hooks/api/appConnections/types/zerossl-connection";
 import { IntegrationsListPageTabs } from "@app/types/integrations";
 
 export const APP_CONNECTION_MAP: Record<
@@ -151,6 +157,13 @@ export const APP_CONNECTION_MAP: Record<
     icon: RadarIcon,
     category: "SECURITY",
     description: "GitHub App connection used for secret scanning."
+  },
+  [AppConnection.GitHubIac]: {
+    name: "GitHub IaC",
+    image: "GitHub.png",
+    icon: BlocksIcon,
+    category: "DEVELOPER_TOOLS",
+    description: "GitHub App connection used for Infrastructure Management."
   },
   [AppConnection.GCP]: {
     name: "GCP",
@@ -486,6 +499,13 @@ export const APP_CONNECTION_MAP: Record<
     category: "INFRASTRUCTURE",
     description: "Connect to a Windows host over WinRM via the Gateway."
   },
+  [AppConnection.Kubernetes]: {
+    name: "Kubernetes",
+    image: "Kubernetes.png",
+    aliases: ["k8s", "cluster", "eks", "gke", "aks", "openshift"],
+    category: "INFRASTRUCTURE",
+    description: "Connect to a Kubernetes cluster as a service account."
+  },
   [AppConnection.OpenRouter]: {
     name: "OpenRouter",
     image: "OpenRouter.png",
@@ -608,6 +628,12 @@ export const APP_CONNECTION_MAP: Record<
     category: "AI",
     description: "Manage Devin API access."
   },
+  [AppConnection.SentinelOne]: {
+    name: "SentinelOne",
+    image: "SentinelOne.png",
+    category: "SECURITY",
+    description: "Check device posture with SentinelOne before PAM access."
+  },
   [AppConnection.Ona]: {
     name: "Ona",
     image: "Ona.png",
@@ -626,6 +652,12 @@ export const APP_CONNECTION_MAP: Record<
     image: "GoDaddy.png",
     category: "DNS",
     description: "Manage DNS records on GoDaddy."
+  },
+  [AppConnection.ZeroSSL]: {
+    name: "ZeroSSL",
+    image: "ZeroSSL.png",
+    category: "CERTIFICATES",
+    description: "Issue and manage SSL certificates via ZeroSSL."
   },
   [AppConnection.TravisCI]: {
     name: "Travis CI",
@@ -761,6 +793,12 @@ export const APP_CONNECTION_MAP: Record<
     image: "Coolify.png",
     category: "HOSTING",
     description: "Application, service and database access for Coolify."
+  },
+  [AppConnection.Buildkite]: {
+    name: "Buildkite",
+    image: "Buildkite.png",
+    category: "CI/CD",
+    description: "Cluster secret access for Buildkite."
   }
 };
 
@@ -855,6 +893,7 @@ export const getAppConnectionMethodDetails = (
   switch (method) {
     case GitHubConnectionMethod.App:
     case GitHubRadarConnectionMethod.App:
+    case GitHubIacConnectionMethod.App:
       return { name: "GitHub App", icon: GithubIcon };
     case GitHubConnectionMethod.Pat:
     case OnaConnectionMethod.PersonalAccessToken:
@@ -893,6 +932,7 @@ export const getAppConnectionMethodDetails = (
     case BitbucketConnectionMethod.ApiToken:
     case ZabbixConnectionMethod.ApiToken:
     case DigitalOceanConnectionMethod.ApiToken:
+    case SentinelOneConnectionMethod.ApiToken:
     case NorthflankConnectionMethod.ApiToken:
     case OktaConnectionMethod.ApiToken:
     case LaravelForgeConnectionMethod.ApiToken:
@@ -905,6 +945,7 @@ export const getAppConnectionMethodDetails = (
     case JiraConnectionMethod.ApiToken:
     case JenkinsConnectionMethod.ApiToken:
     case CoolifyConnectionMethod.ApiToken:
+    case BuildkiteConnectionMethod.ApiToken:
       return { name: "API Token", icon: KeyRoundIcon };
     case VenafiConnectionMethod.ApiKey:
       return { name: "API Key", icon: KeyRoundIcon };
@@ -960,6 +1001,7 @@ export const getAppConnectionMethodDetails = (
     case DevinConnectionMethod.ApiKey:
     case DigiCertConnectionMethod.ApiKey:
     case GoDaddyConnectionMethod.ApiKey:
+    case ZeroSslConnectionMethod.ApiKey:
     case TriggerDevConnectionMethod.ApiKey:
     case DatadogConnectionMethod.ApiKey:
     case DaytonaConnectionMethod.ApiKey:
@@ -1007,6 +1049,10 @@ export const getAppConnectionMethodDetails = (
       return { name: "Credentials", icon: LockIcon };
     case WinRMConnectionMethod.UsernamePassword:
       return { name: "Username & Password", icon: LockIcon };
+    case KubernetesConnectionMethod.GatewayServiceAccount:
+      return { name: "Gateway Service Account", icon: ServerIcon };
+    case KubernetesConnectionMethod.ServiceAccountToken:
+      return { name: "Service Account Token", icon: KeyRoundIcon };
     case ExternalInfisicalConnectionMethod.MachineIdentityUniversalAuth:
       return { name: "Machine Identity - Universal Auth", icon: KeyRoundIcon };
     case NetScalerConnectionMethod.BasicAuth:
@@ -1063,6 +1109,7 @@ export const AWS_REGIONS = [
 
 export const CSRF_TOKEN_STORAGE_KEY = "latestCSRFToken";
 export const GITHUB_CONNECTION_FORM_STORAGE_KEY = "githubConnectionFormData";
+export const V4_CONNECTION_REDIRECT_STORAGE_KEY = "v4-app-connection-redirect";
 
 export const buildGitHubHostUrl = (host?: string | null) =>
   host && host.trim().length > 0 ? `https://${host.trim()}` : "https://github.com";

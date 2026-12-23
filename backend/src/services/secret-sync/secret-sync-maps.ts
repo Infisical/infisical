@@ -1,13 +1,16 @@
 import RE2 from "re2";
 
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { buildAwsConnectionConfig, getAwsAccountId } from "@app/services/app-connection/aws/aws-connection-fns";
-import { TAwsConnection } from "@app/services/app-connection/aws/aws-connection-types";
-import { TDaytonaConnection } from "@app/services/app-connection/daytona";
-import { getJenkinsInstanceUrl } from "@app/services/app-connection/jenkins/jenkins-connection-fns";
-import { TJenkinsConnection } from "@app/services/app-connection/jenkins/jenkins-connection-types";
-import { getPortainerInstanceUrl } from "@app/services/app-connection/portainer/portainer-connection-fns";
-import { TPortainerConnection } from "@app/services/app-connection/portainer/portainer-connection-types";
+import {
+  AppConnectionProvider,
+  buildAwsConnectionConfig,
+  AwsClient,
+  TAwsConnection,
+  TDaytonaConnection,
+  JenkinsClient,
+  TJenkinsConnection,
+  PortainerClient,
+  TPortainerConnection
+} from "@app/domains/platform/app-connections/ce/module";
 import { GcpSyncScope } from "@app/services/secret-sync/gcp/gcp-sync-enums";
 import { SecretSync, SecretSyncPlanType } from "@app/services/secret-sync/secret-sync-enums";
 import { DestinationDuplicateCheckFn } from "@app/services/secret-sync/secret-sync-types";
@@ -44,6 +47,7 @@ export const SECRET_SYNC_NAME_MAP: Record<SecretSync, string> = {
   [SecretSync.Portainer]: "Portainer",
   [SecretSync.Jenkins]: "Jenkins",
   [SecretSync.Coolify]: "Coolify",
+  [SecretSync.Buildkite]: "Buildkite",
   [SecretSync.Zabbix]: "Zabbix",
   [SecretSync.Railway]: "Railway",
   [SecretSync.Checkly]: "Checkly",
@@ -70,62 +74,63 @@ export const SECRET_SYNC_NAME_MAP: Record<SecretSync, string> = {
   [SecretSync.Keeper]: "Keeper Password Manager"
 };
 
-export const SECRET_SYNC_CONNECTION_MAP: Record<SecretSync, AppConnection> = {
-  [SecretSync.AWSParameterStore]: AppConnection.AWS,
-  [SecretSync.AWSSecretsManager]: AppConnection.AWS,
-  [SecretSync.GitHub]: AppConnection.GitHub,
-  [SecretSync.GCPSecretManager]: AppConnection.GCP,
-  [SecretSync.AzureKeyVault]: AppConnection.AzureKeyVault,
-  [SecretSync.AzureAppConfiguration]: AppConnection.AzureAppConfiguration,
-  [SecretSync.AzureDevOps]: AppConnection.AzureDevOps,
-  [SecretSync.Databricks]: AppConnection.Databricks,
-  [SecretSync.Humanitec]: AppConnection.Humanitec,
-  [SecretSync.TerraformCloud]: AppConnection.TerraformCloud,
-  [SecretSync.Camunda]: AppConnection.Camunda,
-  [SecretSync.Vercel]: AppConnection.Vercel,
-  [SecretSync.Windmill]: AppConnection.Windmill,
-  [SecretSync.HCVault]: AppConnection.HCVault,
-  [SecretSync.TeamCity]: AppConnection.TeamCity,
-  [SecretSync.OCIVault]: AppConnection.OCI,
-  [SecretSync.OnePass]: AppConnection.OnePass,
-  [SecretSync.Heroku]: AppConnection.Heroku,
-  [SecretSync.Render]: AppConnection.Render,
-  [SecretSync.Flyio]: AppConnection.Flyio,
-  [SecretSync.TriggerDev]: AppConnection.TriggerDev,
-  [SecretSync.GitLab]: AppConnection.GitLab,
-  [SecretSync.CloudflarePages]: AppConnection.Cloudflare,
-  [SecretSync.CloudflareWorkers]: AppConnection.Cloudflare,
-  [SecretSync.CloudflareSecretsStore]: AppConnection.Cloudflare,
-  [SecretSync.Convex]: AppConnection.Convex,
-  [SecretSync.Supabase]: AppConnection.Supabase,
-  [SecretSync.Rundeck]: AppConnection.Rundeck,
-  [SecretSync.Portainer]: AppConnection.Portainer,
-  [SecretSync.Jenkins]: AppConnection.Jenkins,
-  [SecretSync.Coolify]: AppConnection.Coolify,
-  [SecretSync.Zabbix]: AppConnection.Zabbix,
-  [SecretSync.Railway]: AppConnection.Railway,
-  [SecretSync.Checkly]: AppConnection.Checkly,
-  [SecretSync.DigitalOceanAppPlatform]: AppConnection.DigitalOcean,
-  [SecretSync.Netlify]: AppConnection.Netlify,
-  [SecretSync.Northflank]: AppConnection.Northflank,
-  [SecretSync.Bitbucket]: AppConnection.Bitbucket,
-  [SecretSync.LaravelForge]: AppConnection.LaravelForge,
-  [SecretSync.Chef]: AppConnection.Chef,
-  [SecretSync.OctopusDeploy]: AppConnection.OctopusDeploy,
-  [SecretSync.CircleCI]: AppConnection.CircleCI,
-  [SecretSync.AzureEntraIdScim]: AppConnection.AzureEntraId,
-  [SecretSync.ExternalInfisical]: AppConnection.ExternalInfisical,
-  [SecretSync.OVH]: AppConnection.OVH,
-  [SecretSync.Devin]: AppConnection.Devin,
-  [SecretSync.Ona]: AppConnection.Ona,
-  [SecretSync.TravisCI]: AppConnection.TravisCI,
-  [SecretSync.Snowflake]: AppConnection.Snowflake,
-  [SecretSync.HasuraCloud]: AppConnection.HasuraCloud,
-  [SecretSync.Qovery]: AppConnection.Qovery,
-  [SecretSync.Cloud66]: AppConnection.Cloud66,
-  [SecretSync.Spacelift]: AppConnection.Spacelift,
-  [SecretSync.Daytona]: AppConnection.Daytona,
-  [SecretSync.Keeper]: AppConnection.Keeper
+export const SECRET_SYNC_CONNECTION_MAP: Record<SecretSync, AppConnectionProvider> = {
+  [SecretSync.AWSParameterStore]: AppConnectionProvider.AWS,
+  [SecretSync.AWSSecretsManager]: AppConnectionProvider.AWS,
+  [SecretSync.GitHub]: AppConnectionProvider.GitHub,
+  [SecretSync.GCPSecretManager]: AppConnectionProvider.GCP,
+  [SecretSync.AzureKeyVault]: AppConnectionProvider.AzureKeyVault,
+  [SecretSync.AzureAppConfiguration]: AppConnectionProvider.AzureAppConfiguration,
+  [SecretSync.AzureDevOps]: AppConnectionProvider.AzureDevOps,
+  [SecretSync.Databricks]: AppConnectionProvider.Databricks,
+  [SecretSync.Humanitec]: AppConnectionProvider.Humanitec,
+  [SecretSync.TerraformCloud]: AppConnectionProvider.TerraformCloud,
+  [SecretSync.Camunda]: AppConnectionProvider.Camunda,
+  [SecretSync.Vercel]: AppConnectionProvider.Vercel,
+  [SecretSync.Windmill]: AppConnectionProvider.Windmill,
+  [SecretSync.HCVault]: AppConnectionProvider.HCVault,
+  [SecretSync.TeamCity]: AppConnectionProvider.TeamCity,
+  [SecretSync.OCIVault]: AppConnectionProvider.OCI,
+  [SecretSync.OnePass]: AppConnectionProvider.OnePass,
+  [SecretSync.Heroku]: AppConnectionProvider.Heroku,
+  [SecretSync.Render]: AppConnectionProvider.Render,
+  [SecretSync.Flyio]: AppConnectionProvider.Flyio,
+  [SecretSync.TriggerDev]: AppConnectionProvider.TriggerDev,
+  [SecretSync.GitLab]: AppConnectionProvider.GitLab,
+  [SecretSync.CloudflarePages]: AppConnectionProvider.Cloudflare,
+  [SecretSync.CloudflareWorkers]: AppConnectionProvider.Cloudflare,
+  [SecretSync.CloudflareSecretsStore]: AppConnectionProvider.Cloudflare,
+  [SecretSync.Convex]: AppConnectionProvider.Convex,
+  [SecretSync.Supabase]: AppConnectionProvider.Supabase,
+  [SecretSync.Rundeck]: AppConnectionProvider.Rundeck,
+  [SecretSync.Portainer]: AppConnectionProvider.Portainer,
+  [SecretSync.Jenkins]: AppConnectionProvider.Jenkins,
+  [SecretSync.Coolify]: AppConnectionProvider.Coolify,
+  [SecretSync.Buildkite]: AppConnectionProvider.Buildkite,
+  [SecretSync.Zabbix]: AppConnectionProvider.Zabbix,
+  [SecretSync.Railway]: AppConnectionProvider.Railway,
+  [SecretSync.Checkly]: AppConnectionProvider.Checkly,
+  [SecretSync.DigitalOceanAppPlatform]: AppConnectionProvider.DigitalOcean,
+  [SecretSync.Netlify]: AppConnectionProvider.Netlify,
+  [SecretSync.Northflank]: AppConnectionProvider.Northflank,
+  [SecretSync.Bitbucket]: AppConnectionProvider.Bitbucket,
+  [SecretSync.LaravelForge]: AppConnectionProvider.LaravelForge,
+  [SecretSync.Chef]: AppConnectionProvider.Chef,
+  [SecretSync.OctopusDeploy]: AppConnectionProvider.OctopusDeploy,
+  [SecretSync.CircleCI]: AppConnectionProvider.CircleCI,
+  [SecretSync.AzureEntraIdScim]: AppConnectionProvider.AzureEntraId,
+  [SecretSync.ExternalInfisical]: AppConnectionProvider.ExternalInfisical,
+  [SecretSync.OVH]: AppConnectionProvider.OVH,
+  [SecretSync.Devin]: AppConnectionProvider.Devin,
+  [SecretSync.Ona]: AppConnectionProvider.Ona,
+  [SecretSync.TravisCI]: AppConnectionProvider.TravisCI,
+  [SecretSync.Snowflake]: AppConnectionProvider.Snowflake,
+  [SecretSync.HasuraCloud]: AppConnectionProvider.HasuraCloud,
+  [SecretSync.Qovery]: AppConnectionProvider.Qovery,
+  [SecretSync.Cloud66]: AppConnectionProvider.Cloud66,
+  [SecretSync.Spacelift]: AppConnectionProvider.Spacelift,
+  [SecretSync.Daytona]: AppConnectionProvider.Daytona,
+  [SecretSync.Keeper]: AppConnectionProvider.Keeper
 };
 
 export const SECRET_SYNC_PLAN_MAP: Record<SecretSync, SecretSyncPlanType> = {
@@ -160,6 +165,7 @@ export const SECRET_SYNC_PLAN_MAP: Record<SecretSync, SecretSyncPlanType> = {
   [SecretSync.Portainer]: SecretSyncPlanType.Regular,
   [SecretSync.Jenkins]: SecretSyncPlanType.Regular,
   [SecretSync.Coolify]: SecretSyncPlanType.Regular,
+  [SecretSync.Buildkite]: SecretSyncPlanType.Regular,
   [SecretSync.Zabbix]: SecretSyncPlanType.Regular,
   [SecretSync.Railway]: SecretSyncPlanType.Regular,
   [SecretSync.Checkly]: SecretSyncPlanType.Regular,
@@ -229,6 +235,7 @@ export const SECRET_SYNC_SKIP_FIELDS_MAP: Record<SecretSync, string[]> = {
   [SecretSync.Portainer]: [],
   [SecretSync.Jenkins]: [],
   [SecretSync.Coolify]: ["resourceName"],
+  [SecretSync.Buildkite]: ["clusterName", "pipelines"],
   [SecretSync.Zabbix]: ["hostName", "macroType"],
   [SecretSync.Railway]: ["projectName", "environmentName", "serviceName"],
   [SecretSync.Checkly]: ["groupName", "accountName"],
@@ -261,7 +268,7 @@ const defaultDuplicateCheck: DestinationDuplicateCheckFn = async () => true;
 // different instances are not the same destination. The same address behind two
 // gateways is two instances too, while `https://host` and `https://host:443` are one.
 const getPortainerInstanceKey = (connection: TPortainerConnection) => {
-  const url = new URL(getPortainerInstanceUrl(connection));
+  const url = new URL(new PortainerClient(connection).resolveInstanceUrl());
   const route = connection.gatewayPoolId ?? connection.gatewayId ?? "direct";
 
   return `${url.origin}${url.pathname.replace(/\/+$/, "")}@${route}`;
@@ -290,7 +297,7 @@ const portainerDuplicateCheck: DestinationDuplicateCheckFn = async ({ existingSy
 // Folder names are local to a Jenkins instance, so the same scope on two instances is two destinations. The
 // same address behind two gateways is two instances too, while `https://host` and `https://host:443` are one.
 const getJenkinsInstanceKey = (connection: TJenkinsConnection) => {
-  const url = new URL(getJenkinsInstanceUrl(connection));
+  const url = new URL(new JenkinsClient(connection).resolveInstanceUrl());
   const route = connection.gatewayPoolId ?? connection.gatewayId ?? "direct";
 
   return `${url.origin}${url.pathname.replace(new RE2("/+$"), "")}@${route}`;
@@ -338,8 +345,11 @@ const awsDuplicateCheck: DestinationDuplicateCheckFn = async ({
   const newAwsConn = newConn as TAwsConnection;
 
   const [existingAccountId, newAccountId] = await Promise.all([
-    getAwsAccountId(buildAwsConnectionConfig(existingAwsConn, existingAwsConn.credentials), instanceConfigService),
-    getAwsAccountId(buildAwsConnectionConfig(newAwsConn, newAwsConn.credentials), instanceConfigService)
+    new AwsClient(
+      buildAwsConnectionConfig(existingAwsConn, existingAwsConn.credentials),
+      instanceConfigService
+    ).getAccountId(),
+    new AwsClient(buildAwsConnectionConfig(newAwsConn, newAwsConn.credentials), instanceConfigService).getAccountId()
   ]);
 
   if (!existingAccountId || !newAccountId) return false;
@@ -440,6 +450,7 @@ export const DESTINATION_DUPLICATE_CHECK_MAP: Record<SecretSync, DestinationDupl
   [SecretSync.Portainer]: portainerDuplicateCheck,
   [SecretSync.Jenkins]: jenkinsDuplicateCheck,
   [SecretSync.Coolify]: defaultDuplicateCheck,
+  [SecretSync.Buildkite]: defaultDuplicateCheck,
   [SecretSync.Zabbix]: defaultDuplicateCheck,
   [SecretSync.Railway]: defaultDuplicateCheck,
   [SecretSync.Checkly]: defaultDuplicateCheck,

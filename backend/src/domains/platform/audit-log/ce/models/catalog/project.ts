@@ -63,6 +63,7 @@ export interface AddBatchProjectMemberEvent {
       userId: string;
       email: string;
     }>;
+    roles?: string[];
   };
 }
 
@@ -276,7 +277,8 @@ export interface OrgAdminAccessProjectEvent {
     username: string;
     email: string;
     projectId: string;
-  }; // no metadata yet
+    projectName?: string;
+  };
 }
 
 export interface UpdateProjectWorkflowIntegrationConfig {
@@ -312,6 +314,7 @@ export interface GetProjectTemplateEvent {
   type: EventType.GET_PROJECT_TEMPLATE;
   metadata: {
     templateId: string;
+    templateName?: string;
   };
 }
 
@@ -449,6 +452,7 @@ export interface ProjectUpdateEvent {
     secretSharing?: boolean;
     pitVersionLimit?: number;
     auditLogsRetentionDays?: number;
+    defaultMembershipRoleSlug?: string;
   };
 }
 

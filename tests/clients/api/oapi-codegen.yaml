@@ -19,6 +19,7 @@ output-options:
   user-templates:
     client.tmpl: clients/api/templates/client.tmpl
     client-with-responses.tmpl: clients/api/templates/client-with-responses.tmpl
+    request-bodies.tmpl: clients/api/templates/request-bodies.tmpl
   # Valid() on every enum type; nothing in the suite calls it.
   skip-enum-validate: true
   # Only what the suite calls. Add an id here when a test reaches for a new endpoint.
@@ -30,9 +31,192 @@ output-options:
   # routes are hidden by default, and a route with no operationId gets a name derived
   # from its path that changes when the path does.
   include-operation-ids:
+    - addPamAccountGroupMember
+    - addPamAccountIdentityMember
+    - addPamAccountUserMember
+    - addPamFolderGroupMember
+    - addPamFolderIdentityMember
+    - addPamFolderUserMember
+    - addPamProductGroupMember
+    - addPamProductIdentityMember
+    - addPamProductUserMembers
+    - approvePamAccessApprovalRequest
+    - breakGlassPamAccessApprovalRequest
+    - cancelPamAccessApprovalRequest
+    - checkPamAccountCredentialHealth
+    - countPamAccessRequestsPendingMyApproval
+    - createPamAccessApprovalPolicy
+    - getPamAccessAutoApprovalCatalog
+    - listPamAccessAutoApprovalOptions
+    - checkPamAccessPolicyMatch
+    - createPamAccessApprovalRequest
+    - createPamAccessRequest
+    - createPamAccountTemplate
+    - createPamFolder
+    - createPostgresPamAccount
+    - createPostgresPamDiscoverySource
+    - deletePamAccessApprovalPolicy
+    - deletePamAccountTemplate
+    - deletePamFolder
+    - deletePostgresPamAccount
+    - deletePostgresPamDiscoverySource
+    - endPamSession
+    - getOrCreatePamSshCa
+    - getPamAccessApprovalGrant
+    - getPamAccessApprovalPolicy
+    - getPamAccessApprovalRequest
+    - getPamAccessCapabilities
+    - getPamAccount
+    - getPamAccountCredentialHealth
+    - getPamAccountCredentials
+    - getPamAccountPermissions
+    - getPamAccountRotation
+    - getPamAccountTemplateById
+    - getPamFolderApprovalConfiguration
+    - getPamFolderById
+    - getPamFolderPermissions
+    - getPamProject
+    - getPamSession
+    - getPamSessionCredentials
+    - getPamSshCaPublicKey
+    - getPamSshCaSetupScript
+    - getPostgresPamDiscoverySource
+    - grantPamFolderAdminAccess
+    - importPamDiscoveredAccounts
+    - listAccessiblePamAccounts
+    - listPamAccessApprovalGrants
+    - listPamAccessApprovalPolicies
+    - listPamAccessApprovalRequests
+    - listPamAccessRequests
+    - listPamAccessRequestsPendingMyApproval
+    - listPamAccountApprovers
+    - listPamAccountDependencies
+    - listPamAccountGroupMembers
+    - listPamAccountIdentityMembers
+    - listPamAccountMembers
+    - listPamAccountTemplates
+    - listPamAccountTypes
+    - listPamAccounts
+    - listPamDiscoveredAccounts
+    - listPamDiscoveryRuns
+    - listPamDiscoverySources
+    - listPamDiscoveryTypes
+    - listPamFolderGroupMembers
+    - listPamFolderIdentityMembers
+    - listPamFolderMembers
+    - listPamFolders
+    - listPamProductGroupMembers
+    - listPamProductIdentityMembers
+    - listPamProductMembers
+    - listPamResourceRoles
+    - listPamRotationAccountCandidates
+    - listPamSessions
+    - listPamStaleAccounts
+    - pamAccountAccess
+    - pamSessionChunkCiphertext
+    - pamSessionChunkPresignedPut
+    - pamSessionPlayback
+    - pamSessionRecordChunk
+    - pamSessionRecordingStorageBackends
+    - pamSessionWebAccess
+    - pamSessionWebAccessTicket
+    - rejectPamAccessApprovalRequest
+    - removePamAccountGroupMember
+    - removePamAccountIdentityMember
+    - removePamAccountUserMember
+    - removePamFolderGroupMember
+    - removePamFolderIdentityMember
+    - removePamFolderUserMember
+    - removePamProductGroupMember
+    - removePamProductIdentityMember
+    - removePamProductUserMember
+    - revokePamAccessApprovalGrant
+    - rotatePamAccountCredentials
+    - scanPostgresPamDiscoverySource
+    - setPamAccountRotationAccount
+    - terminatePamSession
+    - updatePamAccessApprovalPolicy
+    - updatePamAccountGroupMemberRole
+    - updatePamAccountIdentityMemberRole
+    - updatePamAccountTemplate
+    - updatePamAccountUserMemberRole
+    - updatePamFolder
+    - updatePamFolderApprovalConfiguration
+    - updatePamFolderGroupMemberRole
+    - updatePamFolderIdentityMemberRole
+    - updatePamFolderUserMemberRole
+    - updatePamProductGroupMemberRole
+    - updatePamProductIdentityMemberRole
+    - updatePamProductUserMemberRole
+    - updatePostgresPamAccount
+    - createClickhousePamAccount
+    - updateClickhousePamAccount
+    - deleteClickhousePamAccount
+    - createCockroachdbPamAccount
+    - updateCockroachdbPamAccount
+    - deleteCockroachdbPamAccount
+    - createMongodbPamAccount
+    - updateMongodbPamAccount
+    - deleteMongodbPamAccount
+    - createMssqlPamAccount
+    - updateMssqlPamAccount
+    - deleteMssqlPamAccount
+    - createMysqlPamAccount
+    - updateMysqlPamAccount
+    - deleteMysqlPamAccount
+    - createOracledbPamAccount
+    - updateOracledbPamAccount
+    - deleteOracledbPamAccount
+    - createRedisPamAccount
+    - updateRedisPamAccount
+    - deleteRedisPamAccount
+    - createSshPamAccount
+    - updateSshPamAccount
+    - deleteSshPamAccount
+    - createAwsIamPamAccount
+    - updateAwsIamPamAccount
+    - deleteAwsIamPamAccount
+    - createAzureCliPamAccount
+    - updateAzureCliPamAccount
+    - deleteAzureCliPamAccount
+    - createGcpServiceAccountPamAccount
+    - updateGcpServiceAccountPamAccount
+    - deleteGcpServiceAccountPamAccount
+    - createKubernetesPamAccount
+    - updateKubernetesPamAccount
+    - deleteKubernetesPamAccount
+    - createSnowflakePamAccount
+    - updateSnowflakePamAccount
+    - deleteSnowflakePamAccount
+    - createWindowsPamAccount
+    - updateWindowsPamAccount
+    - deleteWindowsPamAccount
+    - createWindowsAdPamAccount
+    - updateWindowsAdPamAccount
+    - deleteWindowsAdPamAccount
+    - updatePostgresPamDiscoverySource
+    - createActiveDirectoryPamDiscoverySource
+    - getActiveDirectoryPamDiscoverySource
+    - updateActiveDirectoryPamDiscoverySource
+    - deleteActiveDirectoryPamDiscoverySource
+    - scanActiveDirectoryPamDiscoverySource
+    - createMssqlPamDiscoverySource
+    - getMssqlPamDiscoverySource
+    - updateMssqlPamDiscoverySource
+    - deleteMssqlPamDiscoverySource
+    - scanMssqlPamDiscoverySource
+    - createUnixPamDiscoverySource
+    - getUnixPamDiscoverySource
+    - updateUnixPamDiscoverySource
+    - deleteUnixPamDiscoverySource
+    - scanUnixPamDiscoverySource
     - createInternalCertificateAuthorityV1
     - getCertificateAuthorityQuotaV1
     - importCertificate
+    - createAgentVaultProxy
+    - agentVaultProxyHeartbeat
+    - revokeAgentVaultProxyAccess
+    - rotateAgentVaultProxyToken
     - listBillableOrganizations
     - getBillingUsageBreakdown
     - getBillingOverview
@@ -72,6 +256,10 @@ output-options:
     - createProjectRole
     - createGitHubAppConnection
     - createServiceNowAppConnection
+    - createJiraAppConnection
+    - createIncidentIoAppConnection
+    - createAnthropicAppConnection
+    - updateOrganizationAiConfig
     - createGitHubSecretSync
     - getGitHubSecretSync
     - deleteGitHubSecretSync
@@ -82,6 +270,11 @@ output-options:
     - createVercelSecretSync
     - getVercelSecretSync
     - syncVercelSecretSync
+    - createBuildkiteAppConnection
+    - createBuildkiteSecretSync
+    - getBuildkiteSecretSync
+    - syncBuildkiteSecretSync
+    - removeBuildkiteSecretSyncSecrets
     - attachUniversalAuth
     - createUniversalAuthClientSecret
     - loginWithUniversalAuth
@@ -109,6 +302,7 @@ output-options:
     - createSecretApprovalPolicy
     - updateSecretApprovalPolicy
     - deleteSecretApprovalPolicy
+    - getSecretApprovalPolicy
     - getSecretApprovalPolicyBoard
     - listSecretApprovalPolicyImports
     - listSecretApprovalRequests
@@ -195,8 +389,10 @@ output-options:
     - deleteOrgMembership
     - deleteOrganizationGroupMembership
     - deleteOrganizationIdentityMembership
+    - deleteOrganizationMachineIdentity
     - deletePostgreSQLCredentialsRotation
     - deleteProject
+    - deleteProjectMachineIdentity
     - deleteProjectIdentityMembership
     - deleteProjectMembership
     - deleteProjectRole
@@ -206,9 +402,11 @@ output-options:
     - deleteSecretReminder
     - deleteSecretTag
     - deleteSharedSecret
+    - deleteTokenAuth
     - deleteTrustedIp
     - deleteUserFolderAccess
     - deleteWebhook
+    - enableEmailAuthForUser
     - enableOrgWideSecretValueTracking
     - enableProjectSecretBlindIndex
     - getAWSIAMUserSecretRotation
@@ -277,6 +475,7 @@ output-options:
     - listHoneyTokenEvents
     - listIdentityFolderAccess
     - listOrgIdentityMemberships
+    - countOrganizationAuditLogs
     - listOrganizationAuditLogs
     - listOrganizationProjects
     - listPostgreSQLCredentialsRotations
@@ -352,6 +551,7 @@ output-options:
     - updateSecretFoldersBatch
     - updateSecretImport
     - updateSecretTag
+    - updateTokenAuth
     - updateTrustedIp
     - updateUserFolderAccess
     - updateUserProjectAdditionalPrivilege
@@ -371,6 +571,56 @@ output-options:
     - patchScimUser
     - deleteScimUser
     - listScimGroups
+    - claimIacJob
+    - heartbeatIacJob
+    - getIacJobSource
+    - listIacJobVariables
+    - uploadIacJobPlan
+    - downloadIacJobPlan
+    - reportIacJobResult
+    - getIacJobState
+    - lockIacJobState
+    - unlockIacJobState
+    - appendIacJobLogs
+    - writeIacJobState
+    - receiveIacGitHubWebhook
+    - createGitHubIacAppConnection
+    - listGitHubIacRepositories
+    - listGitHubIacBranches
+    - getIacSettings
+    - updateIacSettings
+    - listIacStacks
+    - createIacStack
+    - getIacStack
+    - updateIacStack
+    - deleteIacStack
+    - lockIacState
+    - unlockIacState
+    - listIacVariables
+    - createIacVariable
+    - updateIacVariable
+    - deleteIacVariable
+    - listIacStackVariables
+    - createIacStackVariable
+    - updateIacStackVariable
+    - deleteIacStackVariable
+    - listIacRuns
+    - createIacRun
+    - getIacRun
+    - confirmIacRun
+    - discardIacRun
+    - cancelIacRun
+    - retryIacRun
+    - getIacRunLogs
+    - getIacRunPlan
+    - getIacState
+    - listIacStateVersions
+    - getIacStateVersion
+    - downloadIacStateVersion
+    - importIacState
+    - getIacVcsConnection
+    - saveIacVcsConnection
+    - deleteIacVcsConnection
     - getScimGroup
     - createScimGroup
     - replaceScimGroup
@@ -554,12 +804,37 @@ output-options:
     - createAwsExternalKms
     - getAwsExternalKms
     - updateAwsExternalKms
+    - deleteAwsExternalKms
+    - createAzureExternalKms
+    - getAzureExternalKms
+    - updateAzureExternalKms
+    - deleteAzureExternalKms
+    - getExternalKmsById
+    - getProjectKmsKey
+    - updateProjectKmsKey
     - createGithubOrgSyncConfig
     - getGithubOrgSyncConfig
     - listWorkflowIntegrations
     - getSlackInstallUrl
+    - getSlackReinstallUrl
+    - handleSlackOAuthCallback
+    - receiveSlackCommand
+    - receiveSlackInteraction
+    - listSlackIntegrations
+    - getSlackIntegration
+    - updateSlackIntegration
+    - deleteSlackIntegration
+    - listSlackIntegrationChannels
+    - getSlackIntegrationAlertCount
     - listMicrosoftTeamsIntegrations
     - getMicrosoftTeamsClientId
+    - completeMicrosoftTeamsIntegration
+    - checkMicrosoftTeamsInstallationStatus
+    - listMicrosoftTeamsIntegrationTeams
+    - getProjectWorkflowIntegrationConfig
+    - updateProjectWorkflowIntegration
+    - deleteProjectWorkflowIntegration
+    - testAlertChannel
     - createAzureKeyVaultAppConnection
     - updateAzureKeyVaultAppConnection
     - createGcpAppConnection
@@ -801,6 +1076,11 @@ output-options:
     - updateAwsPcaCertificateAuthorityV1
     - getAwsAcmPublicCaCertificateAuthorityV1
     - updateAwsAcmPublicCaCertificateAuthorityV1
+    - createGcpCasCertificateAuthorityV1
+    - listGcpCasCertificateAuthoritiesV1
+    - getGcpCasCertificateAuthorityV1
+    - updateGcpCasCertificateAuthorityV1
+    - deleteGcpCasCertificateAuthorityV1
     - getAzureAdcsTemplates
     - createCaSigningConfig
     - installCaCertificateVenafi
@@ -906,3 +1186,24 @@ output-options:
     - createAzureDnsAppConnection
     - createPowerdnsAppConnection
     - createUltradnsAppConnection
+    - submitSecretApprovalRequestAutoApproval
+    - getSecretChangeApprovalPolicyAutoApprovalCatalog
+    - createPamFolder
+    - createPamAccessApprovalPolicy
+    - createIdentityProjectAdditionalPrivilege
+    - createIdentityProjectPermanentPrivilegeV1
+    - createProjectRoleV1
+    - createUserProjectAdditionalPrivilege
+    - updateOrganizationGroupMembership
+    - updateOrganizationIdentityMembership
+    - updateProjectRoleV1
+    - deleteProjectRoleV1
+    - getIdentityProjectAdditionalPrivilege
+    - getOrganizationGroupMembership
+    - getOrganizationIdentityMembershipById
+    - listOrganizationIdentityMemberships
+    - getProjectRoleByIdV1
+    - getProjectRoleBySlugV1
+    - listAccessibleOrganizationsWithSubOrgs
+    - listIdentityProjectAdditionalPrivileges
+    - listProjectRolesV1

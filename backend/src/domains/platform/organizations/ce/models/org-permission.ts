@@ -14,6 +14,9 @@ import { delegatedOauthScopesOf, TPrincipal } from "@app/lib/auth/principal";
 import { OrgRoles } from "./org-roles";
 import {
   OrgPermissionActions,
+  OrgPermissionAppConnectionActions,
+  OrgPermissionGatewayActions,
+  OrgPermissionGatewayPoolActions,
   OrgPermissionProjectActions,
   OrgPermissionSet,
   OrgPermissionSsoActions,
@@ -21,13 +24,21 @@ import {
 } from "./permissions/org-permission-set";
 
 // A delegated OAuth token keeps the user's org rules only where a granted scope covers them.
-export const ORG_OAUTH_SCOPE_RULES: Record<OauthScope, { subject: OrgPermissionSubjects; actions: string[] }[]> = {
+const ORG_OAUTH_SCOPE_RULES: Record<OauthScope, { subject: OrgPermissionSubjects; actions: string[] }[]> = {
   [OauthScope.SecretsDescribe]: [],
   [OauthScope.SecretsRead]: [],
   // Creating a project takes either of these, depending on how the user's org role was written.
   [OauthScope.SecretsWrite]: [
     { subject: OrgPermissionSubjects.Workspace, actions: [OrgPermissionActions.Create] },
-    { subject: OrgPermissionSubjects.Project, actions: [OrgPermissionProjectActions.Create] }
+    { subject: OrgPermissionSubjects.Project, actions: [OrgPermissionProjectActions.Create] },
+    // A dynamic secret for a private database reaches it through a gateway or gateway pool, and the dynamic secret
+    // service checks these whenever one is created or updated with a gateway, even an unchanged one.
+    { subject: OrgPermissionSubjects.Gateway, actions: [OrgPermissionGatewayActions.AttachGateways] },
+    { subject: OrgPermissionSubjects.GatewayPool, actions: [OrgPermissionGatewayPoolActions.AttachGatewayPools] }
+  ],
+  [OauthScope.CertificateManagerRead]: [],
+  [OauthScope.CertificateManagerWrite]: [
+    { subject: OrgPermissionSubjects.AppConnections, actions: [OrgPermissionAppConnectionActions.Connect] }
   ]
 };
 

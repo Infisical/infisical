@@ -5,8 +5,14 @@ import { ApprovalPoliciesSchema, TableName, TApprovalPolicies } from "@app/db/sc
 import { DatabaseError } from "@app/lib/errors";
 import { canonicalizeSecretPathPattern } from "@app/lib/fn";
 import { ormify, selectAllTableCols, sqlNestRelationships } from "@app/lib/knex";
+import { certManagerProjectIdsInOrgTree } from "@app/services/cert-manager-instance/cert-manager-resource-limit-fns";
 
-import { ApprovalPolicyType, ApproverType } from "./approval-policy-enums";
+import {
+  ApprovalPolicyScope,
+  ApprovalPolicyType,
+  ApproverType,
+  PKI_APPROVAL_POLICY_TYPES
+} from "./approval-policy-enums";
 import { ApprovalPolicyStep, PolicyBypasser } from "./approval-policy-types";
 
 // Approval Policy
@@ -572,33 +578,72 @@ export const approvalPolicyDALFactory = (db: TDbClient) => {
     }
   };
 
-  const deleteUserBypassersInProjects = async (
-    args: { projectIds: string[]; userIds: string[]; scopeTypes: string[] },
+  // Selected in the query (pending deletion included): org exit can't bind a large org's project ids.
+  const orgProjectIds = (conn: Knex, orgIds: string[]) =>
+    conn(TableName.Project).whereRaw(`?? = ANY(?::uuid[])`, ["orgId", orgIds]).select("id");
+
+  const deleteUserStepApproversInOrgs = async (
+    args: { orgIds: string[]; userIds: string[]; scopeTypes: string[] },
     tx?: Knex
   ): Promise<void> => {
     try {
-      if (!args.projectIds.length || !args.userIds.length || !args.scopeTypes.length) return;
-
+      if (!args.orgIds.length || !args.userIds.length || !args.scopeTypes.length) return;
       const conn = tx || db;
+      const stepIds = conn(TableName.ApprovalPolicies)
+        .whereIn(`${TableName.ApprovalPolicies}.projectId`, orgProjectIds(conn, args.orgIds))
+        .whereIn(`${TableName.ApprovalPolicies}.scopeType`, args.scopeTypes)
+        .innerJoin(
+          TableName.ApprovalPolicySteps,
+          `${TableName.ApprovalPolicySteps}.policyId`,
+          `${TableName.ApprovalPolicies}.id`
+        )
+        .select(`${TableName.ApprovalPolicySteps}.id`);
+      await conn(TableName.ApprovalPolicyStepApprovers)
+        .whereIn("policyStepId", stepIds)
+        .whereIn("userId", args.userIds)
+        .delete();
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Delete user step approvers in orgs" });
+    }
+  };
 
+  const deleteUserBypassersInOrgs = async (
+    args: { orgIds: string[]; userIds: string[]; scopeTypes: string[] },
+    tx?: Knex
+  ): Promise<void> => {
+    try {
+      if (!args.orgIds.length || !args.userIds.length || !args.scopeTypes.length) return;
+      const conn = tx || db;
       const policyIds = conn(TableName.ApprovalPolicies)
-        .whereIn("projectId", args.projectIds)
+        .whereIn("projectId", orgProjectIds(conn, args.orgIds))
         .whereIn("scopeType", args.scopeTypes)
         .select("id");
-
       await conn(TableName.ApprovalPolicyBypassers)
         .whereIn("policyId", policyIds)
         .whereIn("userId", args.userIds)
         .delete();
     } catch (error) {
-      throw new DatabaseError({ error, name: "Delete user bypassers in projects" });
+      throw new DatabaseError({ error, name: "Delete user bypassers in orgs" });
     }
+  };
+
+  const countPkiPoliciesInOrgTree = async (orgId: string, tx?: Knex) => {
+    const conn = tx || db;
+    const [result] = (await conn(TableName.ApprovalPolicies)
+      .whereIn("type", PKI_APPROVAL_POLICY_TYPES)
+      .where((qb) => {
+        void qb.whereNull("scopeType").orWhereNot("scopeType", ApprovalPolicyScope.Signer);
+      })
+      .whereIn("projectId", certManagerProjectIdsInOrgTree(conn, orgId))
+      .count("id as count")) as unknown as [{ count: string }];
+    return Number(result.count);
   };
 
   return {
     ...orm,
     primaryNode: () => db.primaryNode(),
     findByIdForUpdate,
+    countPkiPoliciesInOrgTree,
     findByIdForShare,
     findStepsByPolicyId,
     findBypassersByPolicyId,
@@ -611,7 +656,8 @@ export const approvalPolicyDALFactory = (db: TDbClient) => {
     deleteStepApproversBySubject,
     deleteBypassersBySubject,
     deleteUserStepApproversInProjects,
-    deleteUserBypassersInProjects
+    deleteUserStepApproversInOrgs,
+    deleteUserBypassersInOrgs
   };
 };
 

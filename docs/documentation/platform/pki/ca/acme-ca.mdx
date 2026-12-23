@@ -61,7 +61,7 @@ In the following steps, we explore how to connect Infisical to an ACME-compatibl
 
                 2. Ensure your AWS connection has the following minimum permissions for Route53 DNS validation:
 
-                ```json
+                ```json inline
                 {
                   "Version": "2012-10-17",
                   "Statement": [
@@ -113,7 +113,7 @@ In the following steps, we explore how to connect Infisical to an ACME-compatibl
 
                 2. Ensure your Cloudflare token has the following minimum permissions for DNS validation:
 
-                ```
+                ```text inline
                 Account:Account Settings:Read
                 Zone:DNS:Edit
                 ```
@@ -166,7 +166,7 @@ In the following steps, we explore how to connect Infisical to an ACME-compatibl
 
                 3. Enable the Google Cloud APIs that Infisical uses on that same project:
 
-                ```bash
+                ```bash inline
                 gcloud services enable \
                     dns.googleapis.com \
                     cloudresourcemanager.googleapis.com \
@@ -283,6 +283,14 @@ In the following steps, we explore how to connect Infisical to an ACME-compatibl
     - Ensure systems stay up-to-date with certificate management practices
 
   </Accordion>
+  <Accordion title="What happens when I revoke an ACME certificate in Infisical?">
+    Infisical sends the revocation and its reason to the ACME CA. Infisical marks the certificate **Revoked** only after the ACME CA accepts the revocation or reports that the certificate is already revoked. In the following cases, Infisical doesn't mark the certificate **Revoked**:
+
+    - If the ACME CA refuses the revocation, for example because it doesn't accept the reason you chose, Infisical shows the reason the ACME CA gave
+    - If the ACME CA is rate limiting requests, doesn't answer within 30 seconds, or returns a server error, revoke the certificate again later (if the ACME CA had already revoked it, the retry records the revocation in Infisical)
+    - If you deleted the certificate, Infisical no longer has the certificate that the ACME CA needs, so revoke it directly at the ACME CA
+
+  </Accordion>
   <Accordion title="Can I use multiple ACME providers?">
     Yes. You can register multiple ACME CAs in Infisical Certificate Management.
   </Accordion>
@@ -320,7 +328,7 @@ In the following steps, we explore how to connect Infisical to an ACME-compatibl
 
 Now that your ACME-compatible CA is configured, set up the infrastructure to issue certificates:
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Certificate Profiles" icon="file-badge" href="/documentation/platform/pki/settings/profiles">
     Create a profile that references your ACME CA.
   </Card>
@@ -333,4 +341,4 @@ Now that your ACME-compatible CA is configured, set up the infrastructure to iss
   <Card title="Quick Start" icon="rocket" href="/documentation/platform/pki/quick-starts/issue-first-certificate">
     Issue your first certificate end-to-end.
   </Card>
-</CardGroup>
+</Columns>

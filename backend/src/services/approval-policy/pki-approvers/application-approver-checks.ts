@@ -3,16 +3,13 @@ import { Knex } from "knex";
 import { AccessScope, OrgMembershipStatus, ResourceType } from "@app/db/schemas";
 import { ProjectMembershipRole, RESOURCE_SCOPE, ResourceMembershipRole } from "@app/db/schemas/models";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
-import { findUsersWithOrgAccess, TOrgAccessDALs } from "@app/services/alert/alert-principal-scope-fns";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
 import { TMembershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
+import { findUsersWithOrgAccess, TOrgAccessDALs } from "@app/services/membership/org-access-fns";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 
 import { ApprovalPolicyType, ApproverType } from "../approval-policy-enums";
-
-export type TApproverEntry = { type: ApproverType; id: string };
-
-export const approverKey = (approver: TApproverEntry) => `${approver.type}:${approver.id}`;
+import { approverKey, TApproverEntry } from "../approval-policy-fns";
 
 // The users who can approve through each approver entry, keyed by approverKey.
 export type TApprovingPeople = Map<string, Set<string>>;
@@ -151,7 +148,7 @@ export const findLiveApproverEntries = async <T extends TApproverEntry>(
   tx?: Knex
 ): Promise<T[]> => (await $findLiveEntries(deps, rule, scope, approvers, tx)).live;
 
-// Signing in to a sub-org also takes an active membership in its root organization (validateTokenOrgScope), so a
+// Signing in to a sub-org also takes an active membership in its root organization (`SessionService.resolveOrgScope`), so a
 // sub-org user deactivated there can't approve, however their sub-org access looks.
 const $keepRootOrgMembers = async (
   { orgDAL }: Pick<TPkiApprovingPeopleDeps, "orgDAL">,

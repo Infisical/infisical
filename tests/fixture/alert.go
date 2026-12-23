@@ -16,11 +16,26 @@ import (
 // that warns alertBefore ahead (such as "14d") and posts to a webhook at webhookURL.
 func NewCertificateExpiryAlert(tt *testing.T, actor *harness.Principal, applicationID uuid.UUID, alertBefore, webhookURL string) uuid.UUID {
 	tt.Helper()
+	return NewCertificateExpiryAlertFor(tt, actor, alertBefore, webhookURL, applicationID)
+}
+
+// NewCertificateExpiryAlertFor is NewCertificateExpiryAlert narrowed to applicationIDs, or
+// covering the whole project when there are none.
+func NewCertificateExpiryAlertFor(tt *testing.T, actor *harness.Principal, alertBefore, webhookURL string, applicationIDs ...uuid.UUID) uuid.UUID {
+	tt.Helper()
+	condition := map[string]any{"alertBefore": alertBefore}
+	if len(applicationIDs) > 0 {
+		ids := make([]string, len(applicationIDs))
+		for i, applicationID := range applicationIDs {
+			ids[i] = applicationID.String()
+		}
+		condition["applicationIds"] = ids
+	}
 	return NewAlert(tt, actor, map[string]any{
 		"name":         "expiring-" + id.Short(),
 		"resourceType": "cert-manager",
 		"eventType":    "cert-manager.certificate.expiry",
-		"condition":    map[string]any{"alertBefore": alertBefore, "applicationIds": []string{applicationID.String()}},
+		"condition":    condition,
 		"channels":     []map[string]any{WebhookChannel(webhookURL)},
 	})
 }
@@ -40,4 +55,13 @@ func NewAlert(tt *testing.T, actor *harness.Principal, body map[string]any) uuid
 // WebhookChannel is an alert channel that posts to a webhook at url.
 func WebhookChannel(url string) map[string]any {
 	return map[string]any{"name": "hook", "channelType": "webhook", "config": map[string]any{"url": url}}
+}
+
+// ApproversEmailChannel is an alert channel that emails whoever approves the request the
+// event is about, in the project with projectID.
+func ApproversEmailChannel(projectID string) map[string]any {
+	return map[string]any{
+		"name": "Email", "channelType": "email", "config": map[string]any{},
+		"recipients": []map[string]any{{"principalType": "approvers", "principalId": projectID}},
+	}
 }

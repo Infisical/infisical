@@ -1,5 +1,0 @@
-category: known-issue
-impactLevel: low
-title: Redfish app connections created on the previous version need a manual fix
-description: "A startup migration rewrites stored HPE iLO app connections from `hpe-ilo` to `redfish`, and this version no longer reads the old value. Pods of the previous version still store new Redfish connections as `hpe-ilo`, so a Redfish connection created on one of them after the migration has run, during a rolling deploy or after a rollback, cannot be read once every pod is upgraded. Versions from before the HPE iLO to Redfish rename cannot read the migrated connections at all. Existing connections and HP iLO Local Account rotations keep working through a normal upgrade."
-action: "Do not create Redfish app connections while pods of the previous version are still running. If one was created in that window, or after you roll back and upgrade again, run `UPDATE app_connections SET app = 'redfish' WHERE app = 'hpe-ilo';` against the database. Before rolling back to a version from before the rename, run `UPDATE app_connections SET app = 'hpe-ilo' WHERE app = 'redfish';`."

@@ -154,29 +154,39 @@ const buildSignedCertRep = (
     encapContentInfo.eContent = new asn1js.OctetString({ valueHex: innerContent });
   }
 
+  const attributes = [
+    // Content type attribute (required for signed attributes)
+    new Attribute({
+      type: "1.2.840.113549.1.9.3", // contentType
+      values: [new asn1js.ObjectIdentifier({ value: "1.2.840.113549.1.7.1" })] // id-data
+    }),
+    // Message digest attribute
+    new Attribute({
+      type: "1.2.840.113549.1.9.4", // messageDigest
+      values: [
+        new asn1js.OctetString({
+          valueHex: crypto.nativeCrypto
+            .createHash("sha256")
+            .update(Buffer.from(innerContent || Buffer.alloc(0)))
+            .digest()
+        })
+      ]
+    }),
+    // SCEP response attributes
+    ...responseAttrs
+  ];
+
+  // signedAttrs is a DER SET OF, whose elements must be sorted by their encodings (X.690 11.6);
+  // strict verifiers re-encode the set sorted and reject the signature otherwise.
+  const encodedAttributes = attributes.map((attribute) => ({
+    attribute,
+    der: Buffer.from(attribute.toSchema().toBER(false))
+  }));
+  encodedAttributes.sort((a, b) => Buffer.compare(a.der, b.der));
+
   const signedAttrs = new SignedAndUnsignedAttributes({
     type: 0, // signedAttrs
-    attributes: [
-      // Content type attribute (required for signed attributes)
-      new Attribute({
-        type: "1.2.840.113549.1.9.3", // contentType
-        values: [new asn1js.ObjectIdentifier({ value: "1.2.840.113549.1.7.1" })] // id-data
-      }),
-      // Message digest attribute
-      new Attribute({
-        type: "1.2.840.113549.1.9.4", // messageDigest
-        values: [
-          new asn1js.OctetString({
-            valueHex: crypto.nativeCrypto
-              .createHash("sha256")
-              .update(Buffer.from(innerContent || Buffer.alloc(0)))
-              .digest()
-          })
-        ]
-      }),
-      // SCEP response attributes
-      ...responseAttrs
-    ]
+    attributes: encodedAttributes.map(({ attribute }) => attribute)
   });
 
   // Sign the signed attributes

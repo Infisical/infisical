@@ -128,6 +128,23 @@ func TestAwsElbPkiSync_Sync(t *testing.T) {
 		require.Equal(t, []string{arn}, s.acct.ELB.State(t).Listeners[s.listenerArn].Certificates)
 		s.acct.ELB.ExpectNoEvent[aws.ListenerCertificateAdded](t, nil, fakenet.Since(mark))
 	})
+
+	t.Run("should mark the sync and the certificate failed, with the destination's reason, when the listener refuses the certificate", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		g, cert := issued(t, tn)
+
+		// Action
+		s := newELBSync(t, tn, g, func(a *aws.ControlPlane) { a.Seed(t, aws.Deny(aws.ELB, "AddListenerCertificates")) }, cert)
+
+		// Assert
+		cloudSyncAwait(t, s.get, s.id, nil, "failed")
+		require.Equal(t, "Failed to sync certificate: Listener '"+s.listenerArn+"' refused it: User: arn:aws:iam::"+aws.AccountID(s.conn.Nonce())+":user/infisical is not authorized to perform: "+
+			"elasticloadbalancing:AddListenerCertificates because no identity-based policy allows the elasticloadbalancing:AddListenerCertificates action", failureMessage(t, tn, s.id))
+		require.Empty(t, s.acct.ELB.State(t).Listeners[s.listenerArn].Certificates)
+	})
 }
 
 func TestAwsElbPkiSync_RemoveCertificates(t *testing.T) {
@@ -164,30 +181,5 @@ func TestAwsElbPkiSync_RemoveCertificates(t *testing.T) {
 		require.Empty(t, listener.Certificates)
 		require.Equal(t, s.defaultCert, listener.DefaultCertificate)
 		require.Empty(t, s.acct.Certificates(t))
-	})
-}
-
-func TestAwsElbPkiSync_KnownIssues(t *testing.T) {
-	t.Parallel()
-	h := harness.From(t)
-
-	t.Run("should mark the sync and the certificate failed, with the destination's reason, when the listener refuses the certificate", func(t *testing.T) {
-		t.Parallel()
-		spec.Why(t, `The ELB sync records a listener failure under "<certificate name> -> <listener ARN>",
-			which matches no certificate, so the sync reports success while the listener never
-			serves the certificate.`)
-
-		// Setup
-		tn := h.NewTenant(t)
-		g, cert := issued(t, tn)
-
-		// Action
-		s := newELBSync(t, tn, g, func(a *aws.ControlPlane) { a.Seed(t, aws.Deny(aws.ELB, "AddListenerCertificates")) }, cert)
-
-		// Assert
-		cloudSyncAwait(t, s.get, s.id, nil, "failed")
-		require.Equal(t, "Failed to sync certificate: User: arn:aws:iam::"+aws.AccountID(s.conn.Nonce())+":user/infisical is not authorized to perform: "+
-			"elasticloadbalancing:AddListenerCertificates because no identity-based policy allows the elasticloadbalancing:AddListenerCertificates action", failureMessage(t, tn, s.id))
-		require.Empty(t, s.acct.ELB.State(t).Listeners[s.listenerArn].Certificates)
 	})
 }

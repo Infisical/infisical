@@ -159,16 +159,18 @@ provider that checks it.
 |---|---|---|---|
 | `oidcidp` | `idp.oidc.test/<scope>` | path | OIDC SSO; machine identity OIDC, JWT (jwks) and SPIFFE (`TrustKey` publishes a key the test signs with) |
 | `oauth` | `www.googleapis.com`, `github.com`, `gitlab.com` | authorization code, which is also the access token | Google, GitHub, GitLab login; GCP service account certificates |
-| `kubernetes` | `api.kubernetes.test` | reviewer JWT | machine identity Kubernetes auth (TokenReview) |
+| `kubernetes` | `api.kubernetes.test` | reviewer JWT, or the service account token a PAM account holds | machine identity Kubernetes auth (TokenReview); PAM Kubernetes accounts (`GET /api` answers 200 for a token minted with `kubernetes.APIToken`, 401 otherwise) |
 | `aws` | `sts.amazonaws.com`, `sts.us-east-1.amazonaws.com`, `kms.us-east-1.amazonaws.com` | access key id | AWS IAM auth (JSON when asked); AWS external KMS with assume role (`SeedRole` trust policies enforce `sts:ExternalId`) |
-| `azure` | `login.microsoftonline.com/<tenant>` | tenant id | Azure auth signing keys |
+| `azure` | `login.microsoftonline.com/<tenant>` | tenant id | Azure auth signing keys; PAM Azure CLI accounts and Azure Key Vault external KMS keys, which sign in with a client secret (a secret registered with `RegisterSecret` is checked and a wrong one gets Entra's `AADSTS7000215` body, trace lines included; an unregistered client accepts any secret; `SecretGrants` holds the scope each grant asked for) |
 | `gcp` | `sts.googleapis.com`, `iamcredentials.googleapis.com` | workload identity pool id (from the STS audience, then the federated token) | GCP App Connection workload identity federation; verifies Infisical's token against the org's real JWKS, which it fetches at exchange time through the provider's `DialOrigin` |
 | `alicloud` | `sts.aliyuncs.com` | access key id | Alibaba Cloud auth (checks the signature) |
 | `oci` | `identity.us-ashburn-1.oraclecloud.com` | signature key id | OCI auth (checks the signature) |
-| `ldap` | LDAP on port 389, any name | `dc=<scope>,dc=ldap,dc=test` | LDAP SSO and machine identity LDAP auth |
+| `ldap` | LDAP on port 389, any name | `dc=<scope>,dc=ldap,dc=test`, or `<scope>.ldap.test` for a user principal name | LDAP SSO and machine identity LDAP auth; PAM Windows AD accounts and AD discovery (UPN binds, base64-seeded binary attributes such as `objectGUID`, paged searches) |
 
 LDAP is not HTTP: fakenet serves it on its own listener and finds the directory by the
-DN of each bind or search. Seed it through the admin API like any other fake.
+DN of each bind or search, or by the domain of a `user@<scope>.ldap.test` bind, which
+authenticates against the entry whose `userPrincipalName` matches. Seed it through the
+admin API like any other fake.
 
 ## DNS records
 
@@ -234,9 +236,10 @@ it holds at most 64 at once: a connection past that is closed as soon as it is a
 | `venaficloud` | `api.venafi.cloud` | `tppl-api-key` API key | Venafi TLS Protect Cloud: an intermediate CA signed through the CA's signing configuration; applications and issuing templates (`WithApplication`), requests issued as submitted, certificate contents |
 | `aws` | `acm`, `acm-pca` and `elasticloadbalancing` in `us-east-1`; `route53.amazonaws.com` | access key id | AWS Private CA (`SeedPrivateCA`; revocation by serial; passthrough templates copy the CSR's extended key usages; `HoldPrivateCertificates` keeps issued certificates in progress until `ReleasePrivateCertificates`), ACM Public CA (renewal in place, revocation; a requested certificate reports its validation CNAME and by default is issued when requested, so the first status check already sees it `ISSUED` and ACM's 60 second retry never runs, but exports only once Route 53 serves that CNAME; `HoldACMValidation` keeps it in `PENDING_VALIDATION` until `ReleaseACMValidation` marks it issued, and Infisical's next retry picks up the issued certificate), ACM and Secrets Manager certificate syncs, ELB certificate syncs (`SeedListener`; certificates added to and removed from a listener's list, never its default), Route 53 DNS-01 and validation records (`SeedHostedZone`; TXT records served through `Emitter.SetTXT`) |
 | `azureadcs` | `certsrv.adcs.test/<scope>` | path; NTLMv2 checked against `azureadcs.Password` | Azure AD CS CAs: web enrollment through `certfnsh.asp` and `certnew.cer` (`ReqID=CACert` serves the CA), denying templates the CA does not publish, listing templates on `certrqxt.asp`, and signing intermediates under CA templates (`WithCATemplates`) |
-| `azure` | `*.vault.azure.net`, `management.azure.com` | client id the tenant's token names (`fixture.AzureClientID`) | Azure Key Vault certificate syncs: PEM imports with their key, versions, soft-deleted names. Azure DNS App Connections and DNS-01 records (`azure.OpenDNS`): zones a subscription lists, TXT record sets |
+| `azure` | `*.vault.azure.net`, `management.azure.com` | client id the tenant's token names (`fixture.AzureClientID`, or the client id a test gave an external KMS) | Azure Key Vault certificate syncs: PEM imports with their key, versions, soft-deleted names. Azure Key Vault external KMS keys: RSA keys read, wrapped and unwrapped with real RSA-OAEP-256 (`WithVaultKey`). A request that names no version uses the newest (`RotateVaultKey`) and a ciphertext opens only with the version that wrapped it; a disabled version refuses both operations with Azure's `KeyDisabled` (`DisableVaultKeyVersion`) and an expired one only the wrap, with `KeyExpired` (`ExpireVaultKeyVersion`); `DenyVaultAction` and `AllowVaultAction` take a data action (`VaultKeysUnwrap`) out of the client's role and give it back, and `CopyVaultKey` is a key restored into another vault. `VaultKeyWrapped` and `VaultKeyUnwrapped` name the version used. `keyvault_keys.go` lists what was confirmed against a real vault, what is modelled from Microsoft's documentation only (the `ForbiddenByRbac` refusal) and what is not modelled (`key_ops` narrowing, activation dates, the firewall, throttling). Azure DNS App Connections and DNS-01 records (`azure.OpenDNS`): zones a subscription lists, TXT record sets |
 | `chef` | `api.chef.io` | `X-Ops-UserId`, with the request signature checked | Chef certificate syncs: data bag items |
 | `imperva` | `my.imperva.com`, `api.imperva.com` | `x-API-Id`, with the key checked | Imperva certificate syncs: a site's custom certificate per key type |
+| `snowflake` | `<account>.snowflakecomputing.com` | the account label | PAM Snowflake accounts, dialed by the gateway: password and programmatic access token logins (`AddUser`), a statement, logout; records each statement (`Statements`) |
 | `oauth` | `www.googleapis.com` (the instance's JWT grant), `iamcredentials.googleapis.com`, `certificatemanager.googleapis.com`, `dns.googleapis.com` | impersonated service account email (`fixture.GCPServiceAccountEmail`) | GCP Certificate Manager syncs: impersonation, certificates (deletion refused while a certificate map entry points at one), certificate maps (`SeedGCPCertificateMap`) and their entries, long-running operations done once polled. Google Cloud DNS DNS-01 records: managed zones (`SeedGCPManagedZone`), record sets, and changes applied atomically (409 when an addition exists, 412 when a deletion does not match) |
 
 The GCP sync needs the instance's own service account, so the shared stack sets
@@ -246,6 +249,9 @@ needs an isolated harness with
 `harness.WithInfisicalEnv("INF_APP_CONNECTION_GCP_SERVICE_ACCOUNT_CREDENTIAL", "")`.
 
 A host registered as `*.<domain>` answers for every name under it; an exact host wins.
+
+The PAM gateway containers `fixture/pam` starts resolve through fakenet and trust its CA, so a
+service the gateway dials for an account, such as Snowflake, reaches its fake too.
 
 Appliances the customer hosts have no real hostname, so each fake answers on one fixed
 `.test` name on port 443, and the connection's username, whose password the fake derives
@@ -262,6 +268,18 @@ Appliances the customer hosts have no real hostname, so each fake answers on one
 
 Like LDAP, `linuxserver` is not HTTP: fakenet serves it on its own listener and finds the
 host by the username of each login. Seed and read it through the admin API.
+
+## Workflow integrations
+
+| Fake | Host | Scope | Used by |
+|---|---|---|---|
+| `slack` | `slack.com` | OAuth code on `oauth.v2.access`, then the bot token it is redeemed into (`xoxb-<code>`) | Slack workflow integration: `slack.NewWorkspace` mints a workspace and its code, the test hands the code to Infisical's `oauth_redirect` callback, and `Messages` holds what `chat.postMessage` accepted. `conversations.list` pages by cursor (`WithPageSize` caps a page); `chat.postMessage` answers Slack's `channel_not_found`, `is_archived` and `not_in_channel` (a private channel the bot has not joined) with HTTP 200. Seeded members (`slack.WithUsers`) answer `users.info` and `users.lookupByEmail`; `conversations.open` opens a DM (`slack.DirectMessageChannel`) that `chat.postMessage`, threaded replies and `chat.update` then work in, and `views.open` / `views.update` keep each modal's last view (`ControlPlane.View`). `slack.WithGrantedScopes` installs with fewer scopes than Infisical asks for. The app credentials are `slack.ClientID` and `slack.ClientSecret`, which the shared stack sets as `WORKFLOW_SLACK_CLIENT_ID` and `WORKFLOW_SLACK_CLIENT_SECRET`. A code works once, and a code or token no test seeded gets `invalid_code` or `invalid_auth` |
+| `azure` | `login.microsoftonline.com/<tenant>`, for Teams: the token endpoint | tenant id in the path (`botframework.com` for the bot token) | Microsoft Teams integration: Graph tokens are JWTs whose `tid` is the tenant (`WithCode` makes a code issue another tenant's token, `WithAppTenant` the application's own, `WithConsentRequired` answers `AADSTS65001`); the bot token names the app by its client id |
+| `azure` | `graph.microsoft.com` | the `tid` of the Graph token | Teams app catalog, teams, installed apps and channels (`WithApp`, `WithTeam`; `WithPageSize` serves lists through `@odata.nextLink`), opened with `azure.OpenGraph` |
+| `azure` | `smba.trafficmanager.net` | the `appid` of the bot token, which is the app's client id | Teams channel cards: every activity the app posted (`azure.OpenBot(...).ActivitiesIn(conversationID)`). Every stack boots with one Teams app (`azure.TeamsAppID`, which the bootstrap writes to the admin config), so it serves every tenant on the stack and a test tells its posts apart by the channel ids it made up |
+
+Both Teams token endpoints answer for whatever client id and secret they are given: the
+instance's Teams credentials are not known to the fake.
 
 ## Test plumbing once
 

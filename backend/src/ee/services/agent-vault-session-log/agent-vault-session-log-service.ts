@@ -1,4 +1,5 @@
 import { TAccessBundlePermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
+import { TConnectionAccessService, AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
@@ -9,26 +10,26 @@ import {
 import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
 import { BadRequestError, InternalServerError, NotFoundError, UnauthorizedError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
 import { isDefaultStorageConfigured } from "@app/services/object-storage/object-storage-default-fns";
 import { ObjectStorageError } from "@app/services/object-storage/object-storage-errors";
 import { isS3DirectoryBucket } from "@app/services/object-storage/object-storage-path-fns";
 import { TObjectStorageServiceFactory } from "@app/services/object-storage/object-storage-service";
 import { ObjectStorageType } from "@app/services/object-storage/object-storage-types";
 
+import { TAgentVaultLlmUsageDALFactory } from "../agent-vault-llm-usage/agent-vault-llm-usage-dal";
 import { TAgentVaultProxyDALFactory } from "../agent-vault-proxy/agent-vault-proxy-dal";
 import { TAgentVaultSessionDALFactory } from "../agent-vault-session/agent-vault-session-dal";
-import { isOrphanedSession, isSessionOwnedBy } from "../agent-vault-session/agent-vault-session-fns";
+import { isSessionOwnedBy } from "../agent-vault-session/agent-vault-session-fns";
 import { TAgentVaultSessionStatsDALFactory } from "../agent-vault-session/agent-vault-session-stats-dal";
+import {
+  addChunkToLiveFeed,
+  addChunkToSessionStats,
+  checkSessionAcceptsLogs
+} from "./agent-vault-session-log-chunk-fns";
 import { TAgentVaultSessionLogConfigDALFactory } from "./agent-vault-session-log-config-dal";
 import {
   AGENT_VAULT_SESSION_LOG_CHUNK_ID_TIME_TOLERANCE_MS,
   AGENT_VAULT_SESSION_LOG_CLOCK_SKEW_MS,
-  AGENT_VAULT_SESSION_LOG_FEED_MAX_ENTRIES,
-  AGENT_VAULT_SESSION_LOG_FEED_TTL_SECONDS,
-  AGENT_VAULT_SESSION_LOG_LATE_CHUNK_GRACE_MS,
   AGENT_VAULT_SESSION_LOG_MAX_CHUNK_AGE_MS,
   AGENT_VAULT_SESSION_LOG_MAX_PAGE_BYTES,
   AGENT_VAULT_SESSION_LOG_MAX_PAGE_CHUNKS,
@@ -84,11 +85,11 @@ type TAgentVaultSessionLogServiceFactoryDep = {
     TAgentVaultSessionLogConfigDALFactory,
     "findOne" | "findByProjectIdFromPrimary" | "upsert"
   >;
-  agentVaultSessionDAL: Pick<TAgentVaultSessionDALFactory, "findOne">;
-  agentVaultSessionStatsDAL: Pick<TAgentVaultSessionStatsDALFactory, "addChunkCounts">;
+  agentVaultSessionDAL: Pick<TAgentVaultSessionDALFactory, "findOne" | "findByIdOnPrimary">;
+  agentVaultSessionStatsDAL: Pick<TAgentVaultSessionStatsDALFactory, "transaction" | "claimChunk" | "addChunkCounts">;
+  agentVaultLlmUsageDAL: Pick<TAgentVaultLlmUsageDALFactory, "addChunkUsage">;
   agentVaultProxyDAL: Pick<TAgentVaultProxyDALFactory, "findByIdWithOrg">;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
-  appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "connectForProject">;
   accessBundlePermissionService: Pick<TAccessBundlePermissionService, "getAgentVaultPermission">;
   kmsDataKeyService: TKmsDataKeyService;
   licenseService: TLicenseService;
@@ -123,9 +124,9 @@ export const agentVaultSessionLogServiceFactory = ({
   agentVaultSessionLogConfigDAL,
   agentVaultSessionDAL,
   agentVaultSessionStatsDAL,
+  agentVaultLlmUsageDAL,
   agentVaultProxyDAL,
-  appConnectionDAL,
-  appConnectionService,
+  connectionAccessService,
   accessBundlePermissionService,
   kmsDataKeyService,
   licenseService,
@@ -155,7 +156,7 @@ export const agentVaultSessionLogServiceFactory = ({
     return {
       storageType: storage.type,
       appConnectionId: storage.appConnectionId,
-      appConnectionName: (await appConnectionDAL.findById(storage.appConnectionId))?.name ?? null,
+      appConnectionName: (await connectionAccessService.findById(storage.appConnectionId))?.name ?? null,
       bucket: storage.bucket,
       region: storage.region,
       keyPrefix: storage.keyPrefix
@@ -176,41 +177,30 @@ export const agentVaultSessionLogServiceFactory = ({
     const proxy = await agentVaultProxyDAL.findByIdWithOrg(proxyId);
     if (!proxy) throw sessionNotFound();
 
-    const session = await agentVaultSessionDAL.findOne({ id: sessionId, projectId: proxy.projectId });
-    if (!session) throw sessionNotFound();
-
     const now = new Date();
-    // Deleting the owner nulls it through the FK, which fires the update trigger, so updatedAt is when it happened.
-    const retirements = [
-      session.revokedAt,
-      session.expiresAt && session.expiresAt <= now ? session.expiresAt : null,
-      isOrphanedSession(session) ? session.updatedAt : null
-    ]
-      .filter((at): at is Date => Boolean(at))
-      .map((at) => at.getTime());
-    const retiredAt = retirements.length ? Math.min(...retirements) : null;
-
-    if (retiredAt !== null && now.getTime() - retiredAt > AGENT_VAULT_SESSION_LOG_LATE_CHUNK_GRACE_MS) {
-      throw new UnauthorizedError({ message: "Session ended too long ago to accept session logs" });
+    const acceptance = await checkSessionAcceptsLogs(
+      { agentVaultSessionDAL, agentVaultSessionLogConfigDAL, licenseService },
+      { proxy, sessionId, now }
+    );
+    if (!acceptance.ok) {
+      switch (acceptance.reason) {
+        case "session-ended":
+          throw new UnauthorizedError({ message: "Session ended too long ago to accept session logs" });
+        case "disabled":
+          throw new BadRequestError({
+            name: AgentVaultSessionLogErrorName.Disabled,
+            message: "Session logs are disabled"
+          });
+        case "not-on-plan":
+          throw new BadRequestError({
+            name: AgentVaultSessionLogErrorName.Disabled,
+            message: getSessionLogNotOnPlanMessage(acceptance.storageType)
+          });
+        default:
+          throw sessionNotFound();
+      }
     }
-
-    const config = await getEffectiveSessionLogConfig({ agentVaultSessionLogConfigDAL }, proxy.projectId, {
-      fromPrimary: true
-    });
-    if (!config?.enabled) {
-      throw new BadRequestError({
-        name: AgentVaultSessionLogErrorName.Disabled,
-        message: "Session logs are disabled"
-      });
-    }
-
-    const { entitlement, plan } = await getSessionLogEntitlement(licenseService, proxy.orgId, config.storage.type);
-    if (entitlement === "unlicensed") {
-      throw new BadRequestError({
-        name: AgentVaultSessionLogErrorName.Disabled,
-        message: getSessionLogNotOnPlanMessage(config.storage.type)
-      });
-    }
+    const { session, config, plan } = acceptance;
 
     const aheadMs = chunk.endedAt.getTime() - now.getTime();
     if (aheadMs > AGENT_VAULT_SESSION_LOG_CLOCK_SKEW_MS) {
@@ -259,32 +249,30 @@ export const agentVaultSessionLogServiceFactory = ({
       });
     }
 
-    // Not awaited: the Redis client queues commands while Redis is down instead of failing, and an upload must
-    // never wait on the live view. Started before returning, so the entry is sent ahead of the response.
-    void keyStore
-      .streamAdd(
-        KeyStorePrefixes.AgentVaultSessionLogFeed(session.id),
-        "*",
-        { key: upload.key, bucket, bytes: String(chunk.ciphertextBytes) },
-        AGENT_VAULT_SESSION_LOG_FEED_MAX_ENTRIES,
-        AGENT_VAULT_SESSION_LOG_FEED_TTL_SECONDS,
-        true
-      )
-      .catch((error) =>
-        logger.warn(error, `agentVaultSessionLog: could not add a chunk to the live feed [sessionId=${session.id}]`)
-      );
+    // Not awaited: an upload must never wait on the live view. Started before returning, so the entry is sent ahead of
+    // the response.
+    void addChunkToLiveFeed(keyStore, {
+      sessionId: session.id,
+      key: upload.key,
+      bucket,
+      bytes: chunk.ciphertextBytes
+    });
 
-    // The proxy's own counts, unchecked, since Infisical never opens a chunk. A retry that asks for a new link counts
-    // its chunk again; rare enough for a display number. Not awaited, for the same reason as the live feed.
-    if (chunk.recordCount !== undefined) {
-      void agentVaultSessionStatsDAL
-        .addChunkCounts(session.id, {
-          requests: chunk.recordCount,
-          brokered: getChunkDecisionProperties(chunk).brokered ?? null
-        })
-        .catch((error) =>
-          logger.warn(error, `agentVaultSessionLog: could not add a chunk's counts [sessionId=${session.id}]`)
-        );
+    // The proxy's own counts and LLM usage, unchecked, since Infisical never opens a chunk. Not awaited, for the same
+    // reason as the live feed.
+    const { recordCount, llmUsage } = chunk;
+    if (recordCount !== undefined || llmUsage) {
+      void addChunkToSessionStats(
+        { agentVaultSessionStatsDAL, agentVaultLlmUsageDAL },
+        {
+          sessionId: session.id,
+          proxyId,
+          chunkId: chunk.chunkId,
+          recordCount,
+          brokered: getChunkDecisionProperties(chunk).brokered ?? null,
+          llmUsage
+        }
+      );
     }
 
     return {
@@ -610,8 +598,8 @@ export const agentVaultSessionLogServiceFactory = ({
       // could point it at their own bucket.
       const usesConnectionAnew = isStorageChange || !current?.enabled;
       if (usesConnectionAnew) {
-        validatedConnection = await appConnectionService.validateAppConnectionUsageById(
-          AppConnection.AWS,
+        validatedConnection = await connectionAccessService.connectForProject(
+          AppConnectionProvider.AWS,
           { connectionId: nextStorage.appConnectionId, projectId },
           ctx
         );
@@ -641,7 +629,7 @@ export const agentVaultSessionLogServiceFactory = ({
     if (validatedConnection) {
       appConnectionName = validatedConnection.name;
     } else if (saved.appConnectionId) {
-      appConnectionName = (await appConnectionDAL.findById(saved.appConnectionId))?.name ?? null;
+      appConnectionName = (await connectionAccessService.findById(saved.appConnectionId))?.name ?? null;
     }
 
     return {

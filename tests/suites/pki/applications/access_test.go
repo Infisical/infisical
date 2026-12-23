@@ -55,6 +55,26 @@ func TestApplicationAccess_Operator(t *testing.T) {
 		require.NotEqual(t, cert.SerialNumber, res.JSON200.SerialNumber)
 	})
 
+	t.Run("should refuse revoking a certificate no revocation policy covers and leave it active", func(t *testing.T) {
+		t.Parallel()
+		spec.Why(t, `An operator only requests revocation: revoking directly needs the Delete action on
+			certificates, which only an Application Admin holds, so without a revocation approval
+			policy covering the certificate there is nothing for the operator to request.`)
+
+		// Setup
+		tn := h.NewTenant(t)
+		g := pki.NewGraph(t, tn)
+		name := id.Short() + ".app.test"
+		cert := g.Issue(t, pki.ServerCertificate(name))
+
+		// Action
+		res := pki.RevokeRequest(t, g.Operator, cert.ID, api.RevokeCertificateJSONBodyRevocationReasonKEYCOMPROMISE)
+
+		// Assert
+		require.Equalf(t, http.StatusForbidden, res.StatusCode(), "revoking: %s", apierr.Body(res.Body))
+		require.Equal(t, "Certificate '"+name+"' isn't covered by a revocation approval policy, so you need permission to revoke it directly. Ask an Application Admin to revoke it.", apierr.Message(res.Body))
+		require.Equal(t, "active", pki.ReadCertificate(t, tn.Admin, cert.ID).JSON200.Certificate.Status)
+	})
 }
 
 func TestApplicationAccess_Auditor(t *testing.T) {
@@ -247,29 +267,5 @@ func TestApplicationAccess_Membership(t *testing.T) {
 		require.Equal(t, http.StatusForbidden, res.StatusCode())
 		require.Equal(t, "You are not a member of this certificate-application.", apierr.Message(res.Body))
 		require.Zero(t, pki.Requests(t, g.Project, g.Profile))
-	})
-}
-
-func TestApplicationAccess_KnownIssues(t *testing.T) {
-	t.Parallel()
-	h := harness.From(t)
-
-	t.Run("should revoke a certificate of the application", func(t *testing.T) {
-		t.Parallel()
-		spec.Why(t, `The access control docs give the operator role issue, renew and revoke.
-			Revocation checks the Delete action on certificates (revokeCertificate in
-			certificate-service.ts), which buildApplicationOperatorPermissionRules does not grant.`)
-
-		// Setup
-		tn := h.NewTenant(t)
-		g := pki.NewGraph(t, tn)
-		cert := g.Issue(t, pki.ServerCertificate(id.Short()+".app.test"))
-
-		// Action
-		res := pki.RevokeRequest(t, g.Operator, cert.ID, api.RevokeCertificateJSONBodyRevocationReasonKEYCOMPROMISE)
-
-		// Assert
-		require.Equalf(t, http.StatusOK, res.StatusCode(), "revoking: %s", apierr.Body(res.Body))
-		require.Equal(t, "revoked", pki.ReadCertificate(t, tn.Admin, cert.ID).JSON200.Certificate.Status)
 	})
 }

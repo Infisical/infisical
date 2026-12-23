@@ -5,6 +5,7 @@ description: "Learn how to configure a Jira connection for Infisical."
 ---
 
 import ConnectionFormFields from "/snippets/app-connections/jira/form-fields.mdx";
+import { Tip } from "/snippets/Tip.jsx";
 
 A Jira connection authenticates Infisical to Jira Cloud with an [API token](https://support.atlassian.com/atlassian-account/docs/manage-api-tokens-for-your-atlassian-account/), or to Jira Data Center with a [personal access token](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html), so Infisical can read your Jira tickets.
 
@@ -92,4 +93,8 @@ Now that your Jira app connection is configured, you can use it to set up the fo
 
 <Card title="PAM auto-approval" icon="zap" href="/documentation/platform/pam/access-requests/auto-approval">
     Approve PAM access requests when a linked Jira ticket passes a folder's rules.
+</Card>
+
+<Card title="Change request auto-approval" icon="zap" href="/documentation/platform/secrets-mgmt/auto-approval">
+    Approve secret change requests when the requester's Jira ticket passes a change policy's rules.
 </Card>

@@ -3,16 +3,14 @@ import ReactDOM from "react-dom/client";
 import { setWasmUrl } from "@lottiefiles/dotlottie-react";
 import lottieWasmUrl from "@lottiefiles/dotlottie-web/dist/dotlottie-player.wasm?url";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { createRouter, RouterProvider } from "@tanstack/react-router";
+import { createRouter, type ParsedLocation, RouterProvider } from "@tanstack/react-router";
 import NProgress from "nprogress";
 
-import { PageTitle } from "./components/PageTitle";
-import { Loader } from "./components/v3/generic/Loader";
-import { initializeTheme } from "./components/v3/platform/ThemeProvider";
+import { registerAnalyticsRouteResolver } from "./components/analytics/posthog";
+import { initializeTheme } from "./context/ThemeContext";
+import { clearRetiredUiPreferences } from "./helpers/retiredUiPreferences";
 import { queryClient } from "./hooks/api/reactQuery";
 import { initializePlatform } from "./lib/fn/platform";
-import { ErrorPage } from "./pages/public/ErrorPage/ErrorPage";
-import { NotFoundPage } from "./pages/public/NotFoundPage/NotFoundPage";
 // Import the generated route tree
 import { routeTree } from "./routeTree.gen";
 
@@ -37,6 +35,7 @@ import "./translation";
 
 initializePlatform();
 initializeTheme();
+clearRetiredUiPreferences();
 
 // Configure Lottie player to use local WASM file
 setWasmUrl(lottieWasmUrl);
@@ -44,17 +43,15 @@ setWasmUrl(lottieWasmUrl);
 // Create a new router instance
 NProgress.configure({ showSpinner: false });
 
+// Preventing default makes the failed import resolve to undefined, so only do it when a reload replaces the page.
 window.addEventListener("vite:preloadError", async (event) => {
-  event.preventDefault();
-  // Get current count from session storage or initialize to 0
+  if (!navigator.onLine) return;
   const reloadCount = parseInt(sessionStorage.getItem("vitePreloadErrorCount") || "0", 10);
-
-  // Check if we've already tried 3 times
   if (reloadCount >= 2) {
     console.warn("Vite preload has failed multiple times. Stopping automatic reload.");
-    // Optionally show a user-facing message here
     return;
   }
+  event.preventDefault();
 
   try {
     if ("caches" in window) {
@@ -64,8 +61,6 @@ window.addEventListener("vite:preloadError", async (event) => {
   } catch (cleanupError) {
     console.error(cleanupError);
   }
-  //
-  // Increment and save the counter
   sessionStorage.setItem("vitePreloadErrorCount", (reloadCount + 1).toString());
 
   console.log(`Reloading page (attempt ${reloadCount + 1} of 2)...`);
@@ -74,19 +69,17 @@ window.addEventListener("vite:preloadError", async (event) => {
 
 const router = createRouter({
   routeTree,
-  context: { serverConfig: null, queryClient },
-  defaultPendingComponent: () => (
-    <div className="flex h-full w-full items-center justify-center bg-page [#root>&]:h-dvh">
-      <PageTitle title="Loading" />
-      <Loader variant="brand" className="h-32 w-32" label="Loading page" />
-    </div>
-  ),
-  defaultNotFoundComponent: NotFoundPage,
-  defaultErrorComponent: ErrorPage
+  context: { serverConfig: null, queryClient }
 });
+registerAnalyticsRouteResolver(
+  (pathname) => router.getMatchedRoutes({ pathname } as ParsedLocation).foundRoute?.id
+);
+
+const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 router.subscribe("onBeforeLoad", ({ pathChanged }) => {
   if (pathChanged) {
+    NProgress.configure({ trickle: !prefersReducedMotion.matches });
     NProgress.start();
     const timer = setTimeout(() => {
       clearTimeout(timer);

@@ -1,5 +1,6 @@
 import z from "zod";
 
+import { SlackDirectMessageReadiness } from "@app/domains/platform/workflow-integrations/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { PamNotificationEvent } from "@app/ee/services/pam/pam-enums";
 import { AuthMode } from "@app/lib/auth/actor-types";
@@ -10,7 +11,6 @@ import {
   AutoApprovalConfigResponseSchema,
   AutoApprovalConfigSchema
 } from "@app/services/approval-policy/auto-approval/auto-approval-schemas";
-import { SlackDirectMessageReadiness } from "@app/services/slack/slack-scopes";
 
 const ApproverSchema = z.object({
   type: z.nativeEnum(ApproverType),
@@ -18,7 +18,7 @@ const ApproverSchema = z.object({
 });
 
 const StepSchema = z.object({
-  approvers: z.array(ApproverSchema)
+  approvers: z.array(ApproverSchema).max(100)
 });
 
 const NotificationChannelSchema = z.object({
@@ -62,6 +62,7 @@ export const registerPamApprovalConfigurationRouter = async (server: FastifyZodP
     url: "/:folderId/approval-configuration",
     config: { rateLimit: readLimit },
     schema: {
+      operationId: "getPamFolderApprovalConfiguration",
       params: z.object({
         folderId: z.string().uuid()
       }),
@@ -102,6 +103,7 @@ export const registerPamApprovalConfigurationRouter = async (server: FastifyZodP
     url: "/:folderId/approval-configuration",
     config: { rateLimit: writeLimit },
     schema: {
+      operationId: "updatePamFolderApprovalConfiguration",
       params: z.object({
         folderId: z.string().uuid()
       }),

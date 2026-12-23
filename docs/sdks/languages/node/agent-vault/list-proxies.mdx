@@ -1,0 +1,83 @@
+---
+title: "List proxies"
+description: "List Agent Vault proxies with the Node.js SDK."
+---
+
+`client.agentVault().proxies.list()` lists the [proxies](/documentation/platform/agent-vault/proxies) in an Agent Vault project. If the client logs in as a member, the proxies have no `trafficPolicy`, `allowedHosts`, `pollInterval`, or `createdAt`.
+
+## Parameters
+
+<ResponseField name="options" type="object" required>
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="projectId" type="string" required>
+      The ID of the [Agent Vault project](/documentation/platform/agent-vault/projects#find-the-project-id) to list proxies from.
+    </ResponseField>
+    <ResponseField name="search" type="string">
+      Text to find in proxy names and descriptions.
+    </ResponseField>
+    <ResponseField name="orderBy" type="string">
+      What to sort the proxies by, `name` or `createdAt` (defaults to `createdAt`).
+    </ResponseField>
+    <ResponseField name="orderDirection" type="string">
+      The direction to sort in, `asc` or `desc` (defaults to `desc`).
+    </ResponseField>
+    <ResponseField name="limit" type="number">
+      The maximum number of proxies to return, from 1 to 100 (defaults to `20`).
+    </ResponseField>
+    <ResponseField name="offset" type="number">
+      The number of proxies to skip (defaults to `0`).
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Returns
+
+<ResponseField name="result" type="ListAgentVaultProxiesResponse">
+  The proxies in `proxies`, and the total number of matching proxies in `totalCount`.
+</ResponseField>
+
+<RequestExample>
+
+```typescript Basic
+const { proxies, totalCount } = await client.agentVault().proxies.list({
+  projectId: "<project-id>",
+});
+```
+
+```typescript Search and sort
+const { proxies, totalCount } = await client.agentVault().proxies.list({
+  projectId: "<project-id>",
+  search: "edge",
+  orderBy: "name",
+  orderDirection: "asc",
+  limit: 20,
+  offset: 0
+});
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "proxies": [
+    {
+      "id": "f1e2d3c4-b5a6-4978-8a6b-5c4d3e2f1a0b",
+      "name": "edge-proxy",
+      "description": "Proxy for CI runners",
+      "heartbeat": "2026-12-02T12:04:51.000Z",
+      "isHealthy": true,
+      "rootCaFingerprint": "<sha-256-fingerprint>",
+      "rootCaExpiresAt": "2036-12-01T09:00:00.000Z",
+      "trafficPolicy": "service-hosts",
+      "allowedHosts": "registry.npmjs.org,registry.yarnpkg.com",
+      "pollInterval": 60,
+      "createdAt": "2026-12-01T09:00:00.000Z"
+    }
+  ],
+  "totalCount": 1
+}
+```
+
+</ResponseExample>

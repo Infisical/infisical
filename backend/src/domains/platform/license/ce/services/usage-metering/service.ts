@@ -1,9 +1,7 @@
-import { TOrganizationsService } from "@app/domains/platform/organizations/ce/module";
 import { logger } from "@app/lib/logger";
 
 import { Meter } from "../../models/meter";
-import { TUsageBreakdown } from "../dependencies";
-import { CounterRegistry } from "../helpers/usage-counters";
+import { TLicenseOrgDirectory, TUsageBreakdown, TUsageCounterRegistry } from "../dependencies";
 import { UsageQueue } from "../helpers/usage-queue";
 import { TLicenseService } from "../license/service";
 
@@ -24,6 +22,9 @@ export type TUsageMeteringService = {
   getUsageBreakdown(meter: Meter, orgId: string | null): Promise<TUsageBreakdown | null>;
   // Never throws: the metered write already happened.
   emit(orgId: string, meter: Meter): void;
+  // Recounts every meter a module registered, for a platform write that can move counts it doesn't own (deleting an
+  // identity removes its project memberships too). Never throws.
+  emitAll(orgId: string): void;
   recordMeteringEvents(orgId: string, events: TMeteringEventInput[]): void;
   // Call after the member change commits. Logs failures instead of throwing since the change is already in.
   syncSeats(orgId: string): Promise<void>;
@@ -31,10 +32,10 @@ export type TUsageMeteringService = {
 
 export class UsageMeteringService implements TUsageMeteringService {
   constructor(
-    private readonly counterRegistry: CounterRegistry,
+    private readonly counterRegistry: TUsageCounterRegistry,
     private readonly usageQueue: UsageQueue,
     private readonly licenseService: TLicenseService,
-    private readonly organizationsService: TOrganizationsService
+    private readonly orgDirectory: TLicenseOrgDirectory
   ) {}
 
   async countUsage(orgId: string, meter: Meter): Promise<number | null> {
@@ -53,13 +54,17 @@ export class UsageMeteringService implements TUsageMeteringService {
     this.usageQueue.emit(orgId, meter);
   }
 
+  emitAll(orgId: string): void {
+    this.usageQueue.emitAll(orgId);
+  }
+
   recordMeteringEvents(orgId: string, events: TMeteringEventInput[]): void {
     this.usageQueue.recordMeteringEvents(orgId, events);
   }
 
   async syncSeats(orgId: string): Promise<void> {
     try {
-      const rootOrgId = await this.organizationsService.resolveRootOrgId(orgId);
+      const rootOrgId = await this.orgDirectory.resolveRootOrgId(orgId);
       this.usageQueue.emit(rootOrgId, Meter.UserIdentities);
       await this.licenseService.refreshPlan(rootOrgId);
     } catch (error) {

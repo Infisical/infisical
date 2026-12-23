@@ -1,3 +1,5 @@
+import type { Readable } from "node:stream";
+
 import {
   AuditLogActor,
   EventType,
@@ -34,26 +36,77 @@ import type {
 import { ActorType } from "@app/lib/auth/actor-types";
 import { TActorInput } from "@app/lib/types";
 
+import type { TAuditLogMatchCount } from "./audit-log-count-fns";
 import type { AuditLogEventClass } from "./audit-log-event-classes";
+import type { AuditLogExportFormat } from "./audit-log-export-fns";
+
+export type TAuditLogReadFilter = {
+  userAgentType?: UserAgentType;
+  eventType?: EventType[];
+  eventClass?: AuditLogEventClass[];
+  endDate: string;
+  startDate: string;
+  projectId?: string;
+  environment?: string;
+  auditLogActorId?: string;
+  actorType?: ActorType;
+  secretPath?: string;
+  secretKey?: string;
+  eventMetadata?: Record<string, string>;
+  certificate?: string;
+};
 
 export type TListProjectAuditLogDTO = {
-  filter: {
-    userAgentType?: UserAgentType;
-    eventType?: EventType[];
-    eventClass?: AuditLogEventClass[];
+  filter: TAuditLogReadFilter & {
     offset?: number;
     limit: number;
-    endDate: string;
-    startDate: string;
-    projectId?: string;
-    environment?: string;
-    auditLogActorId?: string;
-    actorType?: ActorType;
-    secretPath?: string;
-    secretKey?: string;
-    eventMetadata?: Record<string, string>;
   };
 } & TActorInput;
+
+export type TCountProjectAuditLogDTO = {
+  filter: TAuditLogReadFilter;
+} & TActorInput;
+
+export type TAuditLogRow = {
+  id: string;
+  orgId?: string | null;
+  projectId?: string | null;
+  projectName?: string | null;
+  ipAddress?: string | null;
+  userAgent?: string | null;
+  userAgentType?: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+  expiresAt?: Date | null;
+  event: {
+    type: string;
+    class: AuditLogEventClass;
+    metadata: unknown;
+  };
+  actor: {
+    type: string;
+    metadata: unknown;
+  };
+};
+
+export type TExportProjectAuditLogDTO = {
+  filter: TAuditLogReadFilter;
+  format: AuditLogExportFormat;
+  signal?: AbortSignal;
+} & TActorInput;
+
+export type TAuditLogBatchCursor = {
+  createdAt: string;
+  id: string;
+};
+
+export type TAuditLogExportResult = {
+  stream: Readable;
+  contentType: string;
+  filename: string;
+  exportedCount: number;
+  truncated: boolean;
+};
 
 export type TCreateAuditLogDTO = {
   event: Event;
@@ -119,29 +172,9 @@ export type TAuditLogServiceFactory = {
   createAuditLog: (data: TCreateAuditLogDTO) => Promise<void>;
   createCollapsedAuditLog: (data: TCreateCollapsedAuditLogDTO) => Promise<void>;
   recordPermissionDenied: (data: TRecordPermissionDeniedDTO) => Promise<void>;
-  listAuditLogs: (arg: TListProjectAuditLogDTO) => Promise<
-    {
-      event: {
-        type: string;
-        class: AuditLogEventClass;
-        metadata: unknown;
-      };
-      actor: {
-        type: string;
-        metadata: unknown;
-      };
-      id: string;
-      createdAt: Date;
-      updatedAt: Date;
-      orgId?: string | null | undefined;
-      userAgent?: string | null | undefined;
-      expiresAt?: Date | null | undefined;
-      ipAddress?: string | null | undefined;
-      userAgentType?: string | null | undefined;
-      projectId?: string | null | undefined;
-      projectName?: string | null | undefined;
-    }[]
-  >;
+  countAuditLogs: (arg: TCountProjectAuditLogDTO) => Promise<TAuditLogMatchCount>;
+  exportAuditLogs: (arg: TExportProjectAuditLogDTO) => Promise<TAuditLogExportResult>;
+  listAuditLogs: (arg: TListProjectAuditLogDTO) => Promise<TAuditLogRow[]>;
   getAuditLogPostgresStorageStatus: (arg: TActorInput) => Promise<{
     clickHouseConfigured: boolean;
     auditLogGenerationDisabled: boolean;
@@ -195,7 +228,12 @@ export const filterableSecretEvents: EventType[] = [
   EventType.UPDATE_SECRETS,
   EventType.CREATE_SECRET,
   EventType.UPDATE_SECRET,
-  EventType.DELETE_SECRET
+  EventType.DELETE_SECRET,
+  EventType.DASHBOARD_LIST_SECRETS,
+  EventType.DASHBOARD_GET_SECRET_VALUE
 ];
+
+// The longest 3 calendar months (92 days) plus a summer time hour, since clients count months in their own time zone
+export const MAX_AUDIT_LOG_RANGE_MS = 93 * 24 * 60 * 60 * 1000;
 
 export type Event = TAuditLogEvent;

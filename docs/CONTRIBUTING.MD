@@ -119,13 +119,13 @@ own the file.
 always wrong, and remember the lowercase spelling of a product name is usually its binary,
 package, or API group.
 
-**Suppressing a rule.** Vale's sentence-case check has a few known blind spots around colons
-and single-letter labels. Where it is wrong, silence it in place rather than weakening the rule:
+**Suppressing a rule.** Vale's sentence-case check has a few known blind spots, such as a product
+name that contains a word it would lowercase. Where it is wrong, silence it in place rather than weakening the rule:
 
 ```mdx
 {/* vale Infisical.SentenceCaseHeadings = NO */}
 
-## Option A: Managed PostgreSQL service
+### EU Cloud and self-hosted instances
 
 {/* vale Infisical.SentenceCaseHeadings = YES */}
 ```
@@ -134,16 +134,36 @@ and single-letter labels. Where it is wrong, silence it in place rather than wea
 
 ## Editing the CLI reference
 
-The CLI reference is written twice. `cli/reference.mdx` renders the page people see, from
-the props of each `CLICommand`. Mintlify's Markdown export (the `.md` route and
-`llms-full.txt`) drops those props, so the page's Markdown version holds only a pointer to
-`cli/reference-agents.mdx`, a page with a plain Markdown copy. It's a separate page so the
-reference page doesn't download the copy. Agents that follow `llms.txt` to a command reach the
-reference page's Markdown, and the pointer takes them to the copy. When you add or change a command, flag, or
-example, make the same change in both files.
+The CLI reference is generated. Edit the YAML in `cli/reference-source/`, one file per top-level
+command (`secrets-manager.yaml`, `agent-vault.yaml`, ...), then run `make cli-reference` from the
+repository root and commit the YAML and `cli/reference.mdx`. Never edit `cli/reference.mdx` by
+hand: the `Check CLI reference` workflow fails a pull request whose page doesn't match the YAML.
 
-On the agent page, give each command a heading whose anchor matches its `id` on the page, such as
-``## `sm secrets set` `` for `id="sm-secrets-set"`, so links to the page's anchors still work.
+The generator writes each command twice on the same page:
+
+- For people, as a `CLICommand` whose props render the command's signature, rows, and examples.
+- For agents, as plain Markdown inside `<Visibility for="agents">`. Mintlify's Markdown export
+  (the `.md` route and `llms-full.txt`) and the AI assistant drop component props, so this copy is
+  the only way they see flags and examples.
+
+Each command in the YAML takes:
+
+- `id` and `command`: the command without `infisical`, such as `secrets-manager secrets get`, and
+  the same words joined with hyphens as its anchor. The generator refuses any other `id`, because
+  the Markdown copy's anchors come from its headings.
+- `usage`: what follows the command in its signature, such as `"[name] [flags]"`.
+- `body`: the description, in MDX. Link to other commands as `/cli/reference#<id>`; the generator
+  rewrites those links to same-page anchors in the Markdown copy.
+- `args`, `flags`, `inheritedFlags`, and `env`: lists of rows with `name`, `description`, and
+  optionally `short`, `usage`, `value`, `type`, `default`, `required`, `repeatable`, and
+  `deprecated`.
+- `examples`: a list of `title` and `code`, and optionally `output`.
+
+Commands and their rows appear in the order the YAML lists them, and the files in the order
+`cli/reference-source/index.yaml` lists them. Anchors that moved go in `movedAnchors` in `index.yaml`.
+
+Vale checks the Markdown copy and skips the `CLICommand` blocks, because it misreads the quotes in
+JSX props. The copy holds all of the same prose, so every word is still checked.
 
 ## Getting familiar with Mintlify
 

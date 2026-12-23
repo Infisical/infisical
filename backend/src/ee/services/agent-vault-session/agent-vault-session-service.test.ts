@@ -8,6 +8,7 @@ import { testFeatures } from "@app/domains/platform/license/ce/testing/test-feat
 import { TProjectRule } from "@app/domains/platform/projects/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { NotFoundError } from "@app/lib/errors";
+import { initLogger } from "@app/lib/logger";
 
 import { AGENT_VAULT_HOOKS_NOT_ON_PLAN_MESSAGE } from "../agent-vault-hook/agent-vault-hook-fns";
 import { sha256Hex } from "../agent-vault-skill/agent-vault-skill-fns";
@@ -33,18 +34,24 @@ const ctx = {
 const permissionServiceFor = ({
   rules,
   reachesEveryBundle = true,
-  grantedAccessBundleIds = []
+  grantedAccessBundleIds = [],
+  grantedServiceIds = [],
+  grantedSkillIds = []
 }: {
   rules: { action: string | string[]; subject: string; inverted?: boolean }[];
   reachesEveryBundle?: boolean;
   grantedAccessBundleIds?: string[];
+  grantedServiceIds?: string[];
+  grantedSkillIds?: string[];
 }) =>
   new FakeAccessBundlePermissionService().allow({
     actorId: ctx.principal.id,
     projectId: PROJECT_ID,
     rules: rules as unknown as TProjectRule[],
     reachesEveryBundle,
-    grantedAccessBundleIds
+    grantedAccessBundleIds,
+    grantedServiceIds,
+    grantedSkillIds
   });
 
 const VARIABLE_ID = "77777777-7777-4777-8777-777777777777";
@@ -275,6 +282,7 @@ const buildMintWithServices = ({
   isAdmin,
   canSendInline = false,
   grantedBundleIds = [],
+  grantedServiceIds = [],
   catalog = [GITHUB, LINEAR],
   bundlesOf = {},
   bundles = [],
@@ -288,6 +296,7 @@ const buildMintWithServices = ({
   deletedOnPrimary?: string[];
   overrides?: { name: string }[];
   grantedBundleIds?: string[];
+  grantedServiceIds?: string[];
   catalog?: TCatalogEntry[];
   bundlesOf?: Record<string, string[]>;
   bundles?: { id: string; name: string }[];
@@ -342,7 +351,8 @@ const buildMintWithServices = ({
     accessBundlePermissionService: permissionServiceFor({
       rules,
       reachesEveryBundle: isAdmin,
-      grantedAccessBundleIds: grantedBundleIds
+      grantedAccessBundleIds: grantedBundleIds,
+      grantedServiceIds
     }),
     kmsDataKeyService: { wrapKey: vi.fn().mockResolvedValue(Buffer.from("wrapped")) }
   } as unknown as Parameters<typeof agentVaultSessionServiceFactory>[0]);
@@ -392,8 +402,21 @@ describe("mintSession, services listed by name", () => {
 
     await expect(mintWith(service, ["github"])).resolves.toBeDefined();
     await expect(mintWith(service, ["linear"])).rejects.toThrow(
-      "You can't use a service called 'linear'. Check the name, or ask an Agent Vault admin to grant you an access bundle that holds it."
+      "You can't use a service called 'linear'. Check the name, or ask an Agent Vault admin to grant you the service or an access bundle that holds it."
     );
+  });
+
+  test("a Member lists a service granted to them directly, with no access bundle at all", async () => {
+    const { service, insertListedServices } = buildMintWithServices({
+      isAdmin: false,
+      grantedServiceIds: [LINEAR.id],
+      bundlesOf: { [GITHUB.id]: ["bundle-1"], [LINEAR.id]: ["bundle-2"] }
+    });
+
+    await expect(mintWith(service, ["linear"])).resolves.toBeDefined();
+    const [listedRows] = insertListedServices.mock.calls[0] as [{ serviceId: string }[]];
+    expect(listedRows.map(({ serviceId }) => serviceId)).toEqual([LINEAR.id]);
+    await expect(mintWith(service, ["github"])).rejects.toThrow("You can't use a service called 'github'.");
   });
 
   test("an unknown name is refused like one out of reach, so it doesn't confirm what exists", async () => {
@@ -456,7 +479,7 @@ describe("mintSession, services listed by name", () => {
     const { service, insertListedServices } = buildMintWithServices({ isAdmin: true, deletedOnPrimary: [GITHUB.id] });
 
     await expect(mintWith(service, ["github"])).rejects.toThrow(
-      "You can't use a service called 'github'. Check the name, or ask an Agent Vault admin to grant you an access bundle that holds it."
+      "You can't use a service called 'github'. Check the name, or ask an Agent Vault admin to grant you the service or an access bundle that holds it."
     );
     expect(insertListedServices).not.toHaveBeenCalled();
   });
@@ -547,7 +570,8 @@ describe("updateSession", () => {
     storedMetadata = [] as { key: string; value: string }[],
     isEditable = true,
     rules = [{ action: "manage", subject: "all" }] as { action: string; subject: string; inverted?: boolean }[],
-    inlineRows = [] as Record<string, unknown>[]
+    inlineRows = [] as Record<string, unknown>[],
+    llmRows = [] as Record<string, unknown>[]
   } = {}) => {
     const tx = { marker: "tx" };
     const agentVaultSessionDAL = {
@@ -577,10 +601,47 @@ describe("updateSession", () => {
       },
       agentVaultSessionInlineSkillDAL: { findSummariesBySessionIds: vi.fn().mockResolvedValue([]) },
       agentVaultSessionSkillDAL: { findSummariesBySessionIds: vi.fn().mockResolvedValue([]) },
+      agentVaultLlmUsageDAL: { findBySessionIds: vi.fn().mockResolvedValue({ rows: llmRows, unknownRows: [] }) },
       accessBundlePermissionService: permissionServiceFor({ rules })
     } as unknown as Parameters<typeof agentVaultSessionServiceFactory>[0]);
     return { service, agentVaultSessionDAL, resourceMetadataDAL, tx, findNamesByIds };
   };
+
+  test("a session reads back its LLM usage, and null when it has none", async () => {
+    const usage = {
+      sessionId: SESSION_ID,
+      provider: "anthropic",
+      model: "claude-sonnet-5-5",
+      requests: 2,
+      inputTokens: 100,
+      outputTokens: 50,
+      cacheReadInputTokens: 0,
+      cacheWrite5mInputTokens: 0,
+      cacheWrite1hInputTokens: 0,
+      cacheWrite30mInputTokens: 0,
+      cacheWrite12hInputTokens: 0,
+      webSearchRequests: 0,
+      estimatedCostNanoUsd: 1_500_000_000,
+      unpricedRequests: 0,
+      calls: 1,
+      unpricedCalls: 0
+    };
+    const otherSession = { ...usage, sessionId: "session-2", estimatedCostNanoUsd: 9_000_000_000 };
+
+    const { session } = await buildUpdateService({ llmRows: [usage, otherSession] }).service.getSessionById({
+      projectId: PROJECT_ID,
+      ctx,
+      sessionId: SESSION_ID
+    });
+    const { session: empty } = await buildUpdateService().service.getSessionById({
+      projectId: PROJECT_ID,
+      ctx,
+      sessionId: SESSION_ID
+    });
+
+    expect(session.llmUsage).toMatchObject({ estimatedCostUsd: 1.5, requests: 2, inputTokens: 100 });
+    expect(empty.llmUsage).toBeNull();
+  });
 
   test("a session's service names its OAuth variable only to a caller who can read variables", async () => {
     const inlineRows = [
@@ -804,12 +865,14 @@ const skillFolder = (name: string, body = "Body.") => ({
 const buildSkillService = ({
   isAdmin,
   grantedBundleIds = [],
+  grantedSkillIds = [],
   catalog = [CODE_REVIEW, RELEASE_NOTES],
   bundlesOf = {},
   canSendSkills = true
 }: {
   isAdmin: boolean;
   grantedBundleIds?: string[];
+  grantedSkillIds?: string[];
   catalog?: TSkillCatalogEntry[];
   bundlesOf?: Record<string, string[]>;
   canSendSkills?: boolean;
@@ -856,7 +919,8 @@ const buildSkillService = ({
     accessBundlePermissionService: permissionServiceFor({
       rules,
       reachesEveryBundle: isAdmin,
-      grantedAccessBundleIds: grantedBundleIds
+      grantedAccessBundleIds: grantedBundleIds,
+      grantedSkillIds
     }),
     kmsDataKeyService: {
       wrapKey: vi.fn().mockResolvedValue(Buffer.from("wrapped")),
@@ -922,8 +986,21 @@ describe("mintSession, skills", () => {
 
     await expect(mintSkills(service, ["code-review"])).resolves.toBeDefined();
     await expect(mintSkills(service, ["release-notes"])).rejects.toThrow(
-      "You can't use a skill called 'release-notes'. Check the name, or ask an Agent Vault admin to grant you an access bundle that holds it."
+      "You can't use a skill called 'release-notes'. Check the name, or ask an Agent Vault admin to grant you the skill or an access bundle that holds it."
     );
+  });
+
+  test("a Member lists a skill granted to them directly, with no access bundle at all", async () => {
+    const { service, insertListedSkills } = buildSkillService({
+      isAdmin: false,
+      grantedSkillIds: [RELEASE_NOTES.id],
+      bundlesOf: { [CODE_REVIEW.id]: ["bundle-1"], [RELEASE_NOTES.id]: ["bundle-2"] }
+    });
+
+    await expect(mintSkills(service, ["release-notes"])).resolves.toBeDefined();
+    const [listedRows] = insertListedSkills.mock.calls[0] as [{ skillId: string }[]];
+    expect(listedRows.map(({ skillId }) => skillId)).toEqual([RELEASE_NOTES.id]);
+    await expect(mintSkills(service, ["code-review"])).rejects.toThrow("You can't use a skill called 'code-review'.");
   });
 
   test("an unknown name is refused like one out of reach, so it doesn't confirm what exists", async () => {
@@ -966,5 +1043,93 @@ describe("mintSession, skills", () => {
     await expect(mintSkills(service, [skillFolder("infisical-agent-vault")])).rejects.toThrow(
       "Skill 'infisical-agent-vault': 'infisical-agent-vault' is reserved for the skill Agent Vault gives every agent."
     );
+  });
+});
+
+describe("revokeSession, a session an app signed in to", () => {
+  const SESSION_ID = "session-mcp";
+  const CLAUDE = "https://claude.ai/oauth/mcp-oauth-client-metadata";
+  const listed = {
+    id: SESSION_ID,
+    userId: "user-1",
+    identityId: null,
+    onBehalfOfUserId: null,
+    onBehalfOfUserName: null,
+    source: "app",
+    oauthTokenSessionId: "ts-1",
+    oauthClientId: CLAUDE,
+    oauthClientName: "Claude",
+    label: null,
+    actor: { type: "user", id: "user-1", username: "ana", email: "ana@acme.com", firstName: null, lastName: null },
+    onBehalfOf: null,
+    expiresAt: null,
+    revokedAt: null,
+    createdAt: new Date(),
+    accessBundle: null,
+    stats: null
+  };
+
+  const build = ({ link = "ts-1" as string | null, deleteFails = false } = {}) => {
+    const calls: string[] = [];
+    const tx = { marker: "tx" };
+    const agentVaultSessionDAL = {
+      transaction: vi.fn(async (fn: (t: unknown) => Promise<unknown>) => {
+        const result = await fn(tx);
+        calls.push("commit");
+        return result;
+      }),
+      findForList: vi.fn().mockResolvedValue({ sessions: [listed], totalCount: 1 }),
+      findByIdOnPrimary: vi.fn(async () => ({ ...listed, oauthTokenSessionId: link })),
+      revokeIfActive: vi.fn(async (_id: string, revokedAt: Date) => {
+        calls.push("revokeIfActive");
+        return link ? { ...listed, revokedAt } : undefined;
+      })
+    };
+    const revokeSession = vi.fn(async () => {
+      calls.push("revokeSession");
+      if (deleteFails) throw new Error("connection terminated");
+      return true;
+    });
+    const setItemWithExpiry = vi.fn(async (key: string) => {
+      calls.push(`mark ${key}`);
+      return "OK" as const;
+    });
+    const service = agentVaultSessionServiceFactory({
+      agentVaultSessionDAL,
+      resourceMetadataDAL: { find: vi.fn().mockResolvedValue([]) },
+      agentVaultSessionInlineServiceDAL: { deleteSecretsBySessionId: vi.fn() },
+      agentVaultSessionInlineSkillDAL: { deleteFilesBySessionId: vi.fn() },
+      accessBundlePermissionService: permissionServiceFor({ rules: [{ action: "manage", subject: "all" }] }),
+      sessionService: { revokeSession },
+      keyStore: { setItemWithExpiry }
+    } as unknown as Parameters<typeof agentVaultSessionServiceFactory>[0]);
+    return { service, calls, revokeSession, setItemWithExpiry, agentVaultSessionDAL };
+  };
+
+  test("marks the session revoked first, then deletes the app's sign-in once that has committed", async () => {
+    const { service, calls, revokeSession } = build();
+    const result = await service.revokeSession({ projectId: PROJECT_ID, ctx, sessionId: SESSION_ID });
+    expect(calls).toEqual(["revokeIfActive", "commit", `mark agent-vault-mcp-revoked:${SESSION_ID}`, "revokeSession"]);
+    expect(revokeSession).toHaveBeenCalledWith({ id: "ts-1", userId: "user-1" });
+    expect(result.revokedNow).toBe(true);
+    expect(result.session.source).toBe("app");
+    expect(result.session.client).toMatchObject({ name: "Claude", host: "claude.ai", key: "claude" });
+  });
+
+  test("still reports the revoke, so it is audited, when deleting the sign-in fails", async () => {
+    initLogger();
+    const { service, revokeSession } = build({ deleteFails: true });
+    const result = await service.revokeSession({ projectId: PROJECT_ID, ctx, sessionId: SESSION_ID });
+    expect(revokeSession).toHaveBeenCalled();
+    expect(result.revokedNow).toBe(true);
+  });
+
+  test("a sign-in that already ended isn't written over, and the session reads as revoked", async () => {
+    const { service, revokeSession, setItemWithExpiry } = build({ link: null });
+    const result = await service.revokeSession({ projectId: PROJECT_ID, ctx, sessionId: SESSION_ID });
+    expect(revokeSession).not.toHaveBeenCalled();
+    expect(setItemWithExpiry).not.toHaveBeenCalled();
+    expect(result.revokedNow).toBe(false);
+    expect(result.session.status).toBe("revoked");
   });
 });

@@ -1,0 +1,9 @@
+Ask your agent to use one of the session's services. For example, ask it to list your open GitHub pull requests. The service responds, even though the agent has no credential for it.
+
+To check an HTTP API service without your agent, run `curl` through the proxy with an endpoint of the API that needs authentication:
+
+```bash inline
+infisical agent-vault run --session-token <session-token> --proxy <proxy-host>:17323 -- curl -sS <endpoint-url>
+```
+
+The API responds, and the proxy logs the request as `brokered`.

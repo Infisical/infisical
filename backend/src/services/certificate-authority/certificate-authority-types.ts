@@ -1,3 +1,5 @@
+import type { Knex } from "knex";
+
 import { TAcmeCertificateAuthority, TAcmeCertificateAuthorityInput } from "./acme/acme-certificate-authority-types";
 import { TADCSCertificateAuthority, TCreateADCSCertificateAuthorityDTO } from "./adcs/adcs-certificate-authority-types";
 import {
@@ -18,6 +20,10 @@ import {
   TDigiCertCertificateAuthority
 } from "./digicert/digicert-certificate-authority-types";
 import {
+  TCreateGcpCasCertificateAuthorityDTO,
+  TGcpCasCertificateAuthority
+} from "./gcp-cas/gcp-cas-certificate-authority-types";
+import {
   TCreateGoDaddyCertificateAuthorityDTO,
   TGoDaddyCertificateAuthority
 } from "./godaddy/godaddy-certificate-authority-types";
@@ -29,6 +35,10 @@ import {
   TCreateVenafiTppCertificateAuthorityDTO,
   TVenafiTppCertificateAuthority
 } from "./venafi-tpp/venafi-tpp-certificate-authority-types";
+import {
+  TCreateZeroSslCertificateAuthorityDTO,
+  TZeroSslCertificateAuthority
+} from "./zerossl/zerossl-certificate-authority-types";
 
 export type TCertificateAuthority =
   | TInternalCertificateAuthority
@@ -38,8 +48,10 @@ export type TCertificateAuthority =
   | TAwsPcaCertificateAuthority
   | TDigiCertCertificateAuthority
   | TGoDaddyCertificateAuthority
+  | TZeroSslCertificateAuthority
   | TAwsAcmPublicCaCertificateAuthority
-  | TVenafiTppCertificateAuthority;
+  | TVenafiTppCertificateAuthority
+  | TGcpCasCertificateAuthority;
 
 export type TCertificateAuthorityInput =
   | TInternalCertificateAuthorityInput
@@ -49,8 +61,10 @@ export type TCertificateAuthorityInput =
   | TCreateAwsPcaCertificateAuthorityDTO
   | TCreateDigiCertCertificateAuthorityDTO
   | TCreateGoDaddyCertificateAuthorityDTO
+  | TCreateZeroSslCertificateAuthorityDTO
   | TCreateAwsAcmPublicCaCertificateAuthorityDTO
-  | TCreateVenafiTppCertificateAuthorityDTO;
+  | TCreateVenafiTppCertificateAuthorityDTO
+  | TCreateGcpCasCertificateAuthorityDTO;
 
 export type TCreateCertificateAuthorityDTO = Omit<
   TCertificateAuthority,
@@ -63,6 +77,9 @@ export type TUpdateCertificateAuthorityDTO = Partial<Omit<TCreateCertificateAuth
   type: CaType;
   id: string;
 };
+
+// Runs in the transaction that saves an external CA, so the CA and its creator's Admin grant commit together.
+export type TGrantCaCreatorAccess = (caId: string, tx: Knex) => Promise<void>;
 
 export type TDeprecatedUpdateCertificateAuthorityDTO = Partial<Omit<TCreateCertificateAuthorityDTO, "projectId">> & {
   type: CaType;

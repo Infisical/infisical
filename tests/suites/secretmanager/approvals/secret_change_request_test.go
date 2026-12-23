@@ -8,7 +8,6 @@ import (
 
 	"github.com/Infisical/infisical/tests/clients/api"
 	"github.com/Infisical/infisical/tests/fakes/license"
-	"github.com/Infisical/infisical/tests/fakes/smtp"
 	"github.com/Infisical/infisical/tests/fixture"
 	"github.com/Infisical/infisical/tests/fixture/secretmanager"
 	"github.com/Infisical/infisical/tests/harness"
@@ -341,14 +340,15 @@ func TestSecretApprovalRequest_Notify(t *testing.T) {
 		reviewers := fixture.NewGroup(t, tn)
 		reviewers.AddUser(t, grouped)
 		proj.GrantGroup(t, reviewers)
-		newPolicy(t, proj, []policyMember{userMember(reviewer), groupMember(reviewers)})
+		policyID := newPolicy(t, proj, []policyMember{userMember(reviewer), groupMember(reviewers)})
+		approversAlert(t, tn, proj, policyID, changeRequestedEvent)
 
 		// Action
 		heldRequest(t, proj, createSecret(t, committer, proj, "API_KEY", "value").Body)
 
 		// Assert
-		tn.Mail(t).Expect(t, reviewer.Email, smtp.Subject("Infisical Secret Change Request"))
-		tn.Mail(t).Expect(t, grouped.Email, smtp.Subject("Infisical Secret Change Request"))
+		expectAlertEmail(t, tn, reviewer.Email, changeRequestedSubject)
+		expectAlertEmail(t, tn, grouped.Email, changeRequestedSubject)
 	})
 }
 
@@ -678,6 +678,24 @@ func TestSecretApprovalRequest_Status(t *testing.T) {
 
 		require.Equal(t, http.StatusOK, setStatus(t, p.committer, held.ID, api.UpdateSecretApprovalRequestStatusJSONBodyStatusOpen).StatusCode())
 		approve(t, p.reviewer, held.ID)
+		merge(t, p.committer, held.ID)
+		require.Equal(t, "value", secretmanager.GetSecret(t, p.proj, "dev", "API_KEY").Value)
+	})
+
+	t.Run("should keep a request's approvals when it is closed and reopened, so it merges with no new review", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		p := newProtectedProject(t)
+		held := heldRequest(t, p.proj, createSecret(t, p.committer, p.proj, "API_KEY", "value").Body)
+		approve(t, p.reviewer, held.ID)
+		require.Equal(t, http.StatusOK, setStatus(t, p.committer, held.ID, api.UpdateSecretApprovalRequestStatusJSONBodyStatusClose).StatusCode())
+
+		// Action
+		reopened := setStatus(t, p.committer, held.ID, api.UpdateSecretApprovalRequestStatusJSONBodyStatusOpen)
+
+		// Assert
+		require.Equal(t, http.StatusOK, reopened.StatusCode())
 		merge(t, p.committer, held.ID)
 		require.Equal(t, "value", secretmanager.GetSecret(t, p.proj, "dev", "API_KEY").Value)
 	})

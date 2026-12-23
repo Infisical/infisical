@@ -59,21 +59,37 @@ test-docker:
 test-suites:  PKGS = ./suites/...
 test-harness: PKGS = ./harnesstest/shared/...
 
+# go test starts packages in the order it is given them, -p at a time, so the longest
+# go first. Left to alphabetical order they start last and run on alone at the end of
+# the run. Order only: a package listed here runs only when PKGS selects it, and every
+# package PKGS selects runs once. Add a package when it becomes one of the longest.
+SLOW_SUITES = \
+	./suites/pki/syncs \
+	./suites/pki/externalca \
+	./suites/pki/scep \
+	./suites/pki/acme \
+	./suites/pki/certificates
+
 # Extra `go test` flags, such as `-run` or `-skip`.
 TEST_FLAGS ?=
 
+# The package list is built before `up`, so a SLOW_SUITES entry that no longer exists
+# fails the run before the stack boots.
 test-suites test-harness:
 	@trap '$(MAKE) --no-print-directory down' EXIT; \
-	go run ./cmd/inf up && go test $(PKGS) -count=1 $(TEST_FLAGS)
+	pkgs=$$(go list $(SLOW_SUITES) $(PKGS) | grep -xF "$$(go list $(PKGS))") && \
+	go run ./cmd/inf up && go test $$pkgs -count=1 $(TEST_FLAGS)
 
 # Packages on harness.Isolated, which each boot their own Postgres, Redis and Infisical.
 # `-p 1` runs one package at a time, and each removes its containers and volumes before
 # the next starts, so at most one isolated stack exists. No `inf up`: these packages do
 # not use the shared stack, and fakenet is started by the first package that needs it.
 # A layout test in ./harness keeps every isolated package under these two roots.
+ISOLATED_PKGS ?= ./suitesisolated/... ./harnesstest/isolated/...
+
 test-isolated:
 	@trap '$(MAKE) --no-print-directory down' EXIT; \
-	go test -p 1 ./suitesisolated/... ./harnesstest/isolated/... -count=1 $(TEST_FLAGS)
+	go test -p 1 $(ISOLATED_PKGS) -count=1 $(TEST_FLAGS)
 
 # The shared suites and harness tests, then the isolated ones. The isolated run goes
 # ahead when the shared one fails, so one red run does not hide the other.

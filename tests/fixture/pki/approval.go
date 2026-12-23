@@ -60,6 +60,21 @@ func NewOperationApprovalPolicy(tt *testing.T, app Application, profile Profile,
 // the server makes it an issuance policy.
 func createApprovalPolicy(tt *testing.T, app Application, profile Profile, operation *api.CreateCertRequestApprovalPolicyJSONBodyConstraintsOperation, steps ...ApprovalStep) uuid.UUID {
 	tt.Helper()
+	body := ApprovalPolicyBody(app, profile, steps...)
+	if operation != nil {
+		body.Constraints = &struct {
+			Operation *api.CreateCertRequestApprovalPolicyJSONBodyConstraintsOperation `json:"operation,omitempty"`
+		}{Operation: operation}
+	}
+	res, err := app.project.tn.Admin.API.CreateCertRequestApprovalPolicyWithResponse(tt.Context(), body)
+	require.NoError(tt, err)
+	require.NotNilf(tt, res.JSON200, "creating the approval policy returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
+	return res.JSON200.Policy.Id
+}
+
+// ApprovalPolicyBody is the request that creates a policy holding every request on the
+// application's profile until each step is approved in turn.
+func ApprovalPolicyBody(app Application, profile Profile, steps ...ApprovalStep) api.CreateCertRequestApprovalPolicyJSONRequestBody {
 	body := api.CreateCertRequestApprovalPolicyJSONRequestBody{
 		Name:    "policy-" + id.Short(),
 		Scope:   api.CreateCertRequestApprovalPolicyJSONBodyScopePkiApplication,
@@ -67,11 +82,6 @@ func createApprovalPolicy(tt *testing.T, app Application, profile Profile, opera
 		Conditions: []struct {
 			ProfileNames []string `json:"profileNames"`
 		}{{ProfileNames: []string{profile.Slug}}},
-	}
-	if operation != nil {
-		body.Constraints = &struct {
-			Operation *api.CreateCertRequestApprovalPolicyJSONBodyConstraintsOperation `json:"operation,omitempty"`
-		}{Operation: operation}
 	}
 	for _, step := range steps {
 		body.Steps = append(body.Steps, struct {
@@ -91,10 +101,7 @@ func createApprovalPolicy(tt *testing.T, app Application, profile Profile, opera
 			}{Id: a.ID, Type: a.Type})
 		}
 	}
-	res, err := app.project.tn.Admin.API.CreateCertRequestApprovalPolicyWithResponse(tt.Context(), body)
-	require.NoError(tt, err)
-	require.NotNilf(tt, res.JSON200, "creating the approval policy returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
-	return res.JSON200.Policy.Id
+	return body
 }
 
 // ApprovalFor is the approval request holding a certificate request made through the

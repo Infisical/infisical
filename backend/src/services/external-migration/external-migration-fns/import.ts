@@ -8,7 +8,9 @@ import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { chunkArray } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
+import { resourceLimitsForPlan } from "@app/lib/resource-limits";
 import { CommitType } from "@app/services/folder-commit/folder-commit-service";
+import { assertEnvironmentFolderCapacity } from "@app/services/secret-folder/secret-folder-limit";
 import { TSecretEventScope } from "@app/services/secret-v2-bridge/secret-events";
 import { getAllSecretReferences } from "@app/services/secret-v2-bridge/secret-reference-fns";
 import { fnSecretBulkInsert } from "@app/services/secret-v2-bridge/secret-v2-bridge-fns";
@@ -55,6 +57,8 @@ export const importDataIntoInfisicalFn = async ({
     }
   >();
   const projectsNotImported: string[] = [];
+
+  const resourceLimits = resourceLimitsForPlan(plan);
 
   await projectDAL.transaction(async (tx) => {
     for await (const project of data.projects) {
@@ -116,6 +120,7 @@ export const importDataIntoInfisicalFn = async ({
       }
     }
 
+    const countedFolders = new Map<string, number>();
     if (data.folders) {
       for await (const folder of data.folders) {
         const parentEnv = originalToNewEnvironmentId.get(folder.parentFolderId as string);
@@ -124,6 +129,14 @@ export const importDataIntoInfisicalFn = async ({
         let newFolder: TSecretFolders;
 
         if (parentEnv?.rootFolderId) {
+          await assertEnvironmentFolderCapacity({
+            resourceLimits,
+            folderDAL,
+            envId: parentEnv.envId,
+            environment: parentEnv.envSlug,
+            counted: countedFolders,
+            tx
+          });
           newFolder = await folderDAL.create(
             {
               name: folder.name,
@@ -133,6 +146,14 @@ export const importDataIntoInfisicalFn = async ({
             tx
           );
         } else if (parentFolder) {
+          await assertEnvironmentFolderCapacity({
+            resourceLimits,
+            folderDAL,
+            envId: parentFolder.envId,
+            environment: parentFolder.envSlug,
+            counted: countedFolders,
+            tx
+          });
           newFolder = await folderDAL.create(
             {
               name: folder.name,
