@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { Alert } from "@infisical/cipher/ui/alert";
 import { Button } from "@infisical/cipher/ui/button";
 import { Checkbox } from "@infisical/cipher/ui/checkbox";
@@ -268,6 +268,7 @@ function MoveSecretsDialogContent({
   const [createError, setCreateError] = useState<string>();
   const [results, setResults] = useState<MoveResult[]>();
   const [pending, setPending] = useState(false);
+  const movedIds = useRef(new Set<string>());
   const adapter = useV4Adapter("secrets");
   const moveSecretRotation = adapter.useMoveSecretRotation();
 
@@ -539,6 +540,8 @@ function MoveSecretsDialogContent({
   const moveFolderStep =
     (folder: Folder, destination: string): Step =>
     (current) => {
+      const isAlreadyMoved = !current.some(({ id }) => id === folder.id);
+      if (isAlreadyMoved) return { next: current };
       if (
         current.some(
           (resource) =>
@@ -566,7 +569,7 @@ function MoveSecretsDialogContent({
     if ("next" in outcome) working = outcome.next;
     return outcome;
   };
-  const apply = (steps: Step[], feedback: ApplyFeedback) =>
+  const apply = (steps: Step[], feedback: ApplyFeedback, failureTitle: string) =>
     onApply(
       (current) =>
         steps.reduce((state, step) => {
@@ -574,7 +577,7 @@ function MoveSecretsDialogContent({
           return "next" in outcome ? outcome.next : state;
         }, current),
       feedback,
-      { shouldOverwrite }
+      { shouldOverwrite, failureTitle }
     );
   const waitingForReview = (removed: string[]): FlowFeedback => ({
     tone: "neutral",
@@ -605,9 +608,10 @@ function MoveSecretsDialogContent({
 
   const submitSingle = async () => {
     const env = sourceEnv.value;
-    const secretsToMove = movableSecretsIn(env);
-    const rotationsToMove = inEnvironment(rotations, env);
-    const foldersToMove = inEnvironment(folders, env);
+    const isUnmoved = ({ id }: Resource) => !movedIds.current.has(id);
+    const secretsToMove = movableSecretsIn(env).filter(isUnmoved);
+    const rotationsToMove = inEnvironment(rotations, env).filter(isUnmoved);
+    const foldersToMove = inEnvironment(folders, env).filter(isUnmoved);
     if (!secretsToMove.length && !rotationsToMove.length && !foldersToMove.length) {
       onToast("neutral", { title: "Nothing selected to move in this environment" });
       return;
@@ -620,25 +624,32 @@ function MoveSecretsDialogContent({
       );
       const outcome = run(step);
       if ("error" in outcome) {
-        if (!foldersToMove.length && !rotationsToMove.length) {
-          onToast("bad", { title: outcome.error });
-          return;
-        }
-        onToast("bad", { title: `Failed to move selected secrets: ${outcome.error}` });
+        onToast("bad", {
+          title:
+            foldersToMove.length || rotationsToMove.length
+              ? `Failed to move selected secrets: ${outcome.error}`
+              : outcome.error
+        });
       } else {
-        apply([step], (held) =>
-          held(destinationEnv, selectedPath)
-            ? waitingForReview(held(env, sourcePath) ? [] : [env])
-            : { title: "Successfully moved selected secrets" }
+        const saved = await apply(
+          [step],
+          (held) =>
+            held(destinationEnv, selectedPath)
+              ? waitingForReview(held(env, sourcePath) ? [] : [env])
+              : { title: "Successfully moved selected secrets" },
+          "Couldn't move secrets"
         );
+        if (saved) secretsToMove.forEach(({ id }) => movedIds.current.add(id));
       }
     }
-    if (rotationsToMove.length) setPending(true);
     const movedRotations = await rotationsToMove.reduce<Promise<number>>(
       (chain, rotation) =>
         chain.then((count) =>
           moveRotation(rotation, destinationEnv).then(
-            () => count + 1,
+            () => {
+              movedIds.current.add(rotation.id);
+              return count + 1;
+            },
             (error: unknown) => {
               if (!wasErrorReported(error)) failed(`Couldn't move ${rotation.name}`, error);
               return count;
@@ -652,7 +663,7 @@ function MoveSecretsDialogContent({
         title: `Successfully moved ${plural(movedRotations, "secret rotation")}`
       });
     const folderSteps: Step[] = [];
-    const moved: FolderMove[] = [];
+    const moved: Folder[] = [];
     const folderFailures: { name: string; message: string }[] = [];
     foldersToMove.forEach((folder) => {
       const step = moveFolderStep(folder, destinationEnv);
@@ -662,13 +673,18 @@ function MoveSecretsDialogContent({
         return;
       }
       folderSteps.push(step);
-      moved.push(folderMove(folder, destinationEnv));
+      moved.push(folder);
     });
     if (folderSteps.length) {
-      apply(folderSteps, {
-        title: `Successfully moved ${plural(folderSteps.length, "folder")}`
-      });
-      onFoldersMoved?.(moved);
+      const saved = await apply(
+        folderSteps,
+        { title: `Successfully moved ${plural(folderSteps.length, "folder")}` },
+        "Couldn't move folders"
+      );
+      if (saved) {
+        moved.forEach(({ id }) => movedIds.current.add(id));
+        onFoldersMoved?.(moved.map((folder) => folderMove(folder, destinationEnv)));
+      }
     }
     if (folderFailures.length)
       onToast("bad", {
@@ -677,6 +693,7 @@ function MoveSecretsDialogContent({
           .join(", ")}`,
         description: folderFailures.map(({ message }) => message).join(" ")
       });
+    if ([...secretsToMove, ...rotationsToMove, ...foldersToMove].some(isUnmoved)) return;
     onClose();
     onCompleted?.();
   };
@@ -768,17 +785,21 @@ function MoveSecretsDialogContent({
       });
     });
     if (steps.length) {
-      apply(steps, (held) => {
-        const written = [...changed].filter(
-          (env) => nonSecretMoves.has(env) || !held(env, selectedPath)
-        );
-        if (!written.length)
-          return waitingForReview([...changed].filter((env) => !held(env, sourcePath)));
-        return { title: `Moved selected ${noun} in ${plural(written.length, "environment")}` };
-      });
+      const saved = await apply(
+        steps,
+        (held) => {
+          const written = [...changed].filter(
+            (env) => nonSecretMoves.has(env) || !held(env, selectedPath)
+          );
+          if (!written.length)
+            return waitingForReview([...changed].filter((env) => !held(env, sourcePath)));
+          return { title: `Moved selected ${noun} in ${plural(written.length, "environment")}` };
+        },
+        `Couldn't move ${noun}`
+      );
+      if (!saved) return;
       if (moved.length) onFoldersMoved?.(moved);
     }
-    setPending(true);
     const settled = await nextResults.reduce<Promise<MoveResult[]>>(
       (chain, entry) =>
         chain.then((done) =>
@@ -788,8 +809,17 @@ function MoveSecretsDialogContent({
         ),
       Promise.resolve([])
     );
-    setPending(false);
     setResults(settled);
+  };
+
+  const submit = async () => {
+    if (pending) return;
+    setPending(true);
+    try {
+      await (isSingleEnvMode ? submitSingle() : submitMulti());
+    } finally {
+      setPending(false);
+    }
   };
 
   const close = () => {
@@ -974,7 +1004,7 @@ function MoveSecretsDialogContent({
                     : undefined) ??
                   syncWarning.blockingReason
                 }
-                onClick={isSingleEnvMode ? submitSingle : submitMulti}
+                onClick={submit}
               >
                 {title}
               </Button>
