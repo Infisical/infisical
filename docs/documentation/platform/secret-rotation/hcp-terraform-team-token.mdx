@@ -131,6 +131,8 @@ Infisical uses the connection's token to create and revoke team tokens. That tok
         Each token expires two rotation intervals plus three days after Infisical creates it, so the token is still valid when the next rotation revokes it.
 
         A token's expiry is fixed when Infisical creates it. When you change the rotation interval, Infisical rotates right away so the new token's expiry matches the new interval, and later rotations follow the new schedule.
+
+        The previous token keeps its original expiry. If you increase the interval, that token can expire before the next scheduled rotation, so make sure your applications have picked up the new token before the previous one expires.
     </Accordion>
     <Accordion title="How many Infisical tokens does the team have?">
         At most two. Creating the rotation issues the first token. Each rotation issues a new token and revokes the one that is no longer the current or previous token, so the team token list shows at most two tokens whose descriptions Infisical generated.
