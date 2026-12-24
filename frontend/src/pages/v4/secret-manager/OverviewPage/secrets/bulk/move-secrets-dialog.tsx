@@ -19,6 +19,7 @@ import { Spinner } from "@infisical/cipher/ui/spinner";
 import { Switch } from "@infisical/cipher/ui/switch";
 import { SmallText } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
 import {
@@ -260,11 +261,13 @@ function MoveSecretsDialogContent({
   onCompleted,
   onFoldersMoved,
   submissions,
+  isCheckingSubmissions,
   onSubmissionsChange
 }: Props & {
   targets: Resource[];
   open: boolean;
   submissions: Submissions;
+  isCheckingSubmissions: boolean;
   onSubmissionsChange: (submissions: Submissions) => void;
 }) {
   const { environments, project } = scope;
@@ -1077,7 +1080,8 @@ function MoveSecretsDialogContent({
                   (destinationCheck.isDestinationBlocked
                     ? "The destination blocks this move"
                     : undefined) ??
-                  syncWarning.blockingReason
+                  syncWarning.blockingReason ??
+                  (isCheckingSubmissions ? "Checking open change requests" : undefined)
                 }
                 onClick={submit}
               >
@@ -1096,6 +1100,28 @@ export function MoveSecretsDialog(props: Props) {
   const [last, setLast] = useState(targets);
   const [session, setSession] = useState(0);
   const [submissions, setSubmissions] = useState<Submissions>({});
+  const [isCheckingSubmissions, setIsCheckingSubmissions] = useState(false);
+  const fetchApprovalRequests = useV4Adapter("secrets").useFetchApprovalRequests();
+  const projectId = props.scope.project;
+  const openRequests = useQuery({
+    queryKey: ["open-requests-for-held-moves", projectId, session],
+    queryFn: () => fetchApprovalRequests({ projectId, status: "open", limit: 100 }),
+    enabled: isCheckingSubmissions,
+    staleTime: 0,
+    gcTime: 0
+  });
+  if (isCheckingSubmissions && openRequests.isFetchedAfterMount && !openRequests.isFetching) {
+    setIsCheckingSubmissions(false);
+    const { approvals = [], totalCount = 0 } = openRequests.data ?? {};
+    if (openRequests.isSuccess && totalCount <= approvals.length) {
+      const requestedIds = new Set(
+        approvals.flatMap(({ commits }) => commits.map(({ secretId }) => secretId))
+      );
+      setSubmissions(
+        Object.fromEntries(Object.entries(submissions).filter(([id]) => requestedIds.has(id)))
+      );
+    }
+  }
   if (targets && targets !== last) {
     const held = Object.fromEntries(
       Object.entries(submissions).filter(
@@ -1106,6 +1132,7 @@ export function MoveSecretsDialog(props: Props) {
       targets.every(({ id }) => last?.some((item) => item.id === id)) &&
       targets.some(({ id }) => !held[id]);
     setSubmissions(isResuming ? held : {});
+    setIsCheckingSubmissions(isResuming && Object.keys(held).length > 0);
     setLast(targets);
     setSession(session + 1);
   }
@@ -1115,6 +1142,7 @@ export function MoveSecretsDialog(props: Props) {
       key={session}
       {...props}
       submissions={submissions}
+      isCheckingSubmissions={isCheckingSubmissions}
       onSubmissionsChange={setSubmissions}
       targets={last}
       open={open ?? Boolean(targets)}
