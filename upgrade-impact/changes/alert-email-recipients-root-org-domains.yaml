@@ -1,5 +1,0 @@
-category: breaking
-impactLevel: medium
-title: Alert email recipients use the root organization's verified domains
-description: Alerts in a sub-organization now accept email addresses on the root organization's verified domains, and no longer accept or send to addresses on a domain verified only on the sub-organization through the API.
-action: If you verified an email domain on a sub-organization through the API, delete it there and verify it on the root organization.
