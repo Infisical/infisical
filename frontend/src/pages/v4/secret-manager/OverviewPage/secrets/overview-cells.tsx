@@ -39,8 +39,8 @@ export const stopRowClick = (event: MouseEvent) => event.stopPropagation();
 export type RowActionProps = Omit<ComponentProps<typeof RowContextMenu>, "children">;
 export type EnvironmentOption = { value: string; label: string };
 export type SecretManager = Extract<Resource, { kind: "rotation" | "honey" }>;
-export const managerKey = (environment: string, secretName: string) =>
-  JSON.stringify([environment, secretName]);
+export const managerKey = (kind: SecretManager["kind"], environment: string, secretName: string) =>
+  JSON.stringify([kind, environment, secretName]);
 export type RowContext = {
   environments: EnvironmentOption[];
   columns: EnvironmentOption[];

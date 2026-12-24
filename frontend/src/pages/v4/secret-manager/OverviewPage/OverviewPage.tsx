@@ -1822,6 +1822,8 @@ const OverviewPageContent = () => {
         index < columns.length - 1 ? columnWidths.environments?.[environment.value] : undefined
       );
   const resizedEnvironmentWidths = environmentWidths.filter((width) => width !== undefined);
+  const isRevokedHoneyToken = (resource: Resource) =>
+    resource.kind === "honey" && resource.status === "revoked";
   const ctx: RowContext = {
     environments: visibleEnvironments,
     columns,
@@ -1849,19 +1851,21 @@ const OverviewPageContent = () => {
     ),
     selectionDisabled: pendingHere.length > 0,
     managers: Object.fromEntries(
-      scoped.flatMap((resource): [string, SecretManager][] => {
-        if (resource.kind === "rotation")
-          return resource.managedKeys.map((key) => [
-            managerKey(resource.environment, key),
-            resource
-          ]);
-        if (resource.kind === "honey")
-          return resource.mappedKeys.map((key) => [
-            managerKey(resource.environment, key),
-            resource
-          ]);
-        return [];
-      })
+      [...scoped]
+        .sort((a, b) => Number(isRevokedHoneyToken(b)) - Number(isRevokedHoneyToken(a)))
+        .flatMap((resource): [string, SecretManager][] => {
+          if (resource.kind === "rotation")
+            return resource.managedKeys.map((key) => [
+              managerKey(resource.kind, resource.environment, key),
+              resource
+            ]);
+          if (resource.kind === "honey")
+            return resource.mappedKeys.map((key) => [
+              managerKey(resource.kind, resource.environment, key),
+              resource
+            ]);
+          return [];
+        })
     ),
     ...rowEvents
   };

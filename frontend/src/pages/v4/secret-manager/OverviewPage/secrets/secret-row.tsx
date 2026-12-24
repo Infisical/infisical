@@ -1188,7 +1188,8 @@ function SecretActionsRow({
   let managerKind: SecretManager["kind"] | undefined;
   if (secret.managedBy) managerKind = "rotation";
   else if (secret.honeyToken) managerKind = "honey";
-  const manager = managerKind && ctx.managers?.[managerKey(secret.environment, secret.name)];
+  const manager =
+    managerKind && ctx.managers?.[managerKey(managerKind, secret.environment, secret.name)];
   const managed = manager ? managerActions(manager, ctx) : undefined;
   const managerLabel = managerKind === "rotation" ? "Secret rotation" : "Honey token";
   const managerMissing = `Its ${managerLabel.toLowerCase()} isn't in this list. Clear the search or check the other pages.`;
