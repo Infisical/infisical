@@ -1,5 +1,6 @@
 import { use, useState } from "react";
 import { Controller, type FieldValues, useFieldArray, useWatch } from "react-hook-form";
+import { useIsMobile } from "@infisical/cipher/hooks/use-mobile";
 import {
   Accordion,
   AccordionContent,
@@ -46,6 +47,7 @@ import type {
 } from "@app/hooks/api/secretSyncs/queries";
 import { GitHubSyncSecretType } from "@app/hooks/api/secretSyncs/types/github-sync";
 
+import { MobileDrawer } from "../../../../components/mobile-drawer";
 import { RegionCombobox } from "../../../../components/region-combobox";
 import { useV4Adapter } from "../../../../data/adapters";
 import {
@@ -1228,16 +1230,33 @@ const regionValue = (slug: string) => {
 };
 
 function TagsReviewValue({ tags }: { tags: { key: string; value: string }[] }) {
+  const mobile = useIsMobile();
+  const trigger = (
+    <button type="button" className={styles.tagsTrigger}>
+      <Badge tone="soft">
+        <Icon name="eye" />
+        {tags.length} tag{tags.length > 1 ? "s" : ""}
+      </Badge>
+    </button>
+  );
+  if (mobile)
+    return (
+      <MobileDrawer title="Resource Tags" trigger={trigger}>
+        <DataTable
+          label="Resource tags"
+          rows={tags}
+          columns={[
+            { id: "key", header: "Key", wrap: true, text: (tag) => tag.key },
+            { id: "value", header: "Value", wrap: true, text: (tag) => tag.value }
+          ]}
+          getRowId={(tag) => tag.key}
+          rowLabel={(tag) => tag.key}
+        />
+      </MobileDrawer>
+    );
   return (
     <HoverCard>
-      <HoverCardTrigger asChild>
-        <button type="button" className={styles.hoverTrigger}>
-          <Badge tone="soft">
-            <Icon name="eye" />
-            {tags.length} tag{tags.length > 1 ? "s" : ""}
-          </Badge>
-        </button>
-      </HoverCardTrigger>
+      <HoverCardTrigger asChild>{trigger}</HoverCardTrigger>
       <HoverCardContent side="right" className={styles.tagsCard}>
         <Table>
           <TableHeader>
