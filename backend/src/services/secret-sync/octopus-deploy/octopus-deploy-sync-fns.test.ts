@@ -146,7 +146,7 @@ describe("OctopusDeploySyncFns", () => {
     expect(storedVariables()).toEqual([`Environment:${PRODUCTION}/DB=new`, `Environment:${PRODUCTION}/STALE=old`]);
   });
 
-  test("recognizes its own scope when Octopus returns the values in another order, case or without repeats", async () => {
+  test("recognizes its own scope whatever the order, case or repeats of its values", async () => {
     seedVariable("DB", "old", { Role: ["web", "Database"], Environment: [PRODUCTION, DEVELOPMENT] });
 
     await OctopusDeploySyncFns.syncSecrets(

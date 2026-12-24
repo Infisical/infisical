@@ -23,7 +23,7 @@ const buildVariableScope = (scopeValues: TOctopusDeployScopeValues): TOctopusDep
   Channel: scopeValues?.channels
 });
 
-// Octopus holds scope values as case-insensitive sets, so order, case and repeats don't make a different scope.
+// The order, case and repeats of scope values don't change which variable Octopus uses.
 const getScopeKey = (scope?: TOctopusDeployVariable["Scope"]) =>
   JSON.stringify(
     Object.entries(scope ?? {})
