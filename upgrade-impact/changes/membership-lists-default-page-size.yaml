@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: medium
+title: Two membership lists return one page when no limit is sent
+description: Without a limit, GET /api/v1/organizations/memberships/groups now returns the first 100 groups and GET /api/v1/cert-manager/access/identities the first 20 identities. The previous version returned all of them.
+action: Before upgrading, change scripts that call either route without a limit to send limit and offset, and to read pages until they have totalCount entries.
