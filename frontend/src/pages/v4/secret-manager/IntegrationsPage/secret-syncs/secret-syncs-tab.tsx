@@ -483,10 +483,13 @@ export const SecretSyncsTab = ({
             .then(
               async (created) => {
                 await addSyncFailureAlert(created, failureAlertChannels);
-                setCreating(undefined);
                 toast({ tone: "ok", ...feedback });
+                return true;
               },
-              (createError: unknown) => failed("Couldn't create the secret sync", createError)
+              (createError: unknown) => {
+                failed("Couldn't create the secret sync", createError);
+                return false;
+              }
             )
         }
         onToast={(tone, feedback) => toast({ tone, ...feedback })}

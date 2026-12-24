@@ -27,7 +27,7 @@ import { importName } from "../../secrets-model";
 import { usePlanGates } from "../plan-gates";
 import { useCreateBlock } from "../row-actions/permissions";
 import { environmentLabel, folderExists } from "./shared";
-import type { AddFlowProps } from "./types";
+import type { AddFlowProps, FlowFeedback, NewResource } from "./types";
 
 import styles from "./flows.module.css";
 
@@ -66,6 +66,7 @@ export function CreateImportFlow({
   const [secretPath, setSecretPath] = useState("/");
   const [replicationSelected, setReplicationSelected] = useState(false);
   const [errors, setErrors] = useState<{ environment?: string; path?: string }>({});
+  const [saving, setSaving] = useState(false);
   const { plan, guard } = usePlanGates();
   const destinationPolicy = useV4Adapter("approvalPolicies").useFolderChangePolicy({
     projectId: scope.project,
@@ -101,6 +102,15 @@ export function CreateImportFlow({
     .filter((grant) => grant.environmentSlug === environment)
     .map((grant) => ({ value: grant.secretPath, label: grant.secretPath }));
 
+  const save = async (created: NewResource, feedback: FlowFeedback) => {
+    setSaving(true);
+    try {
+      if (await onCreate([created], feedback)) onOpenChange(false);
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const submitCrossProject = () => {
     const grant = projectGrants.find(
       (entry) => entry.environmentSlug === environment && entry.secretPath === secretPath
@@ -130,35 +140,33 @@ export function CreateImportFlow({
       });
       return;
     }
-    onCreate(
-      [
-        {
-          kind: "import",
-          project: scope.project,
-          environment: destination,
-          path: scope.path,
-          name: importName(
-            scope.project,
-            grant.sourceProjectId,
-            grant.environmentSlug,
-            grant.secretPath
-          ),
-          source: {
-            project: grant.sourceProjectId,
-            environment: grant.environmentSlug,
-            path: grant.secretPath
-          },
-          sourceProjectName: grant.sourceProjectName,
-          revoked: false,
-          replicated: false
-        }
-      ],
+    save(
+      {
+        kind: "import",
+        project: scope.project,
+        environment: destination,
+        path: scope.path,
+        name: importName(
+          scope.project,
+          grant.sourceProjectId,
+          grant.environmentSlug,
+          grant.secretPath
+        ),
+        source: {
+          project: grant.sourceProjectId,
+          environment: grant.environmentSlug,
+          path: grant.secretPath
+        },
+        sourceProjectName: grant.sourceProjectName,
+        revoked: false,
+        replicated: false
+      },
       { title: "Successfully linked." }
     );
-    onOpenChange(false);
   };
 
   const submit = () => {
+    if (saving) return;
     if (crossProject) {
       submitCrossProject();
       return;
@@ -210,19 +218,17 @@ export function CreateImportFlow({
       });
       return;
     }
-    onCreate(
-      [
-        {
-          kind: "import",
-          project: scope.project,
-          environment: destination,
-          path: scope.path,
-          name: `${environment}:${sourcePath}`,
-          source,
-          revoked: false,
-          replicated: replication
-        }
-      ],
+    save(
+      {
+        kind: "import",
+        project: scope.project,
+        environment: destination,
+        path: scope.path,
+        name: `${environment}:${sourcePath}`,
+        source,
+        revoked: false,
+        replicated: replication
+      },
       enforcingPolicy
         ? {
             title: "Import created",
@@ -230,7 +236,6 @@ export function CreateImportFlow({
           }
         : { title: "Successfully linked." }
     );
-    onOpenChange(false);
   };
 
   const replicationDescription = () => {
@@ -245,7 +250,7 @@ export function CreateImportFlow({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent pending={saving}>
         <DialogHeader>
           <DialogTitle>Add secret import</DialogTitle>
           <DialogDescription className={styles.destination}>
@@ -342,12 +347,18 @@ export function CreateImportFlow({
           )}
         </form>
         <DialogFooter>
-          <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
+          <Button
+            type="button"
+            variant="ghost"
+            disabledReason={saving ? "Wait for the save to finish" : undefined}
+            onClick={() => onOpenChange(false)}
+          >
             Cancel
           </Button>
           <Button
             type="submit"
             form="create-import-flow"
+            loading={saving}
             disabledReason={
               createBlock ??
               (destinationPolicy.isPending ? "Checking the folder's approval policy" : undefined)

@@ -4145,16 +4145,18 @@ const OverviewPageContent = () => {
                 .then(
                   async (created) => {
                     await addSyncFailureAlert(created, failureAlertChannels);
-                    setSyncEnvironment(undefined);
                     toast({ tone: "ok", ...feedback });
+                    return true;
                   },
-                  (error: unknown) =>
-                    !wasErrorReported(error) &&
-                    toast({
-                      tone: "bad",
-                      title: "Failed to create secret sync",
-                      description: errorText(error)
-                    })
+                  (error: unknown) => {
+                    if (!wasErrorReported(error))
+                      toast({
+                        tone: "bad",
+                        title: "Failed to create secret sync",
+                        description: errorText(error)
+                      });
+                    return false;
+                  }
                 )
             }
             onToast={(tone, feedback) => toast({ tone, ...feedback })}

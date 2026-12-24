@@ -203,7 +203,7 @@ export function DynamicSecretActions({
         entry={kind === "edit" && entry?.config ? entry : undefined}
         loadError={kind === "edit" && !entry?.config ? detailsQuery.error : undefined}
         onClose={onClose}
-        onSave={(updated, successMessage) => {
+        onSave={async (updated, successMessage) => {
           const duplicate = resources.some(
             (resource) =>
               resource.kind === "dynamic" &&
@@ -220,12 +220,11 @@ export function DynamicSecretActions({
             });
             return false;
           }
-          onApply(
+          return onApply(
             (current) =>
               current.map((resource) => (resource.id === updated.id ? updated : resource)),
             { title: successMessage }
           );
-          return true;
         }}
       />
       <AlertDialog

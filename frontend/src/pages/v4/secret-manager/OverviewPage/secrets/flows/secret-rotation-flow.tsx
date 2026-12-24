@@ -75,9 +75,9 @@ type Props = {
   environment?: string;
   secretPath: string;
   resources: Resource[];
-  onCreate?: (resource: RotationResource) => void;
+  onCreate?: (resource: RotationResource) => Promise<boolean>;
   rotation?: RotationResource;
-  onUpdate?: (rotation: RotationResource) => void;
+  onUpdate?: (rotation: RotationResource) => Promise<boolean>;
   failureAlert?: TSavedFailureAlert;
   failureAlertUnavailable?: boolean;
 };
@@ -649,7 +649,7 @@ export function SecretRotationFlow({
       },
       ROTATION_FAILURE_ALERT
     );
-  const submit = (values: FieldValues) => {
+  const submit = async (values: FieldValues) => {
     const env = values.environment as RotationEnvironment;
     const withAlert = alertManageable(values) && !failureAlertUnavailable;
     const now = new Date();
@@ -666,7 +666,7 @@ export function SecretRotationFlow({
       secretsMapping
     };
     if (rotation) {
-      onUpdate?.({
+      const updated = await onUpdate?.({
         ...rotation,
         ...configured,
         updatedAt: now.toISOString(),
@@ -678,21 +678,26 @@ export function SecretRotationFlow({
             )
           : undefined
       });
-      if (withAlert)
-        saveFailureAlert({
-          resourceId: rotation.id,
-          projectId: project,
-          saved: savedAlert,
-          enabled: Boolean(values.isFailureAlertEnabled),
-          channels: values.channels ?? [],
-          target: ROTATION_FAILURE_ALERT
-        }).catch((error: unknown) =>
-          failed(`Couldn't update the failure alert for ${values.name}`, error)
-        );
+      if (!updated) return;
+      if (withAlert) {
+        try {
+          await saveFailureAlert({
+            resourceId: rotation.id,
+            projectId: project,
+            saved: savedAlert,
+            enabled: Boolean(values.isFailureAlertEnabled),
+            channels: values.channels ?? [],
+            target: ROTATION_FAILURE_ALERT
+          });
+        } catch (error) {
+          failed(`Couldn't update the failure alert for ${values.name}`, error);
+          return;
+        }
+      }
       close();
       return;
     }
-    onCreate?.({
+    const created = await onCreate?.({
       ...configured,
       kind: "rotation",
       id: `${project}:${env.slug}:${values.secretPath}:rotation:${values.name}`,
@@ -711,7 +716,7 @@ export function SecretRotationFlow({
         ? nextRotationFrom(now, configured.rotationInterval, values.rotateAtUtc)
         : undefined
     });
-    close();
+    if (created) close();
   };
   const formEnvironment = form.watch("environment") as RotationEnvironment | undefined;
   let submitEnvironments = rotationEnvironments.map((entry) => entry.slug);
