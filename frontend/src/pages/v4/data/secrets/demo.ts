@@ -176,13 +176,15 @@ const overviewOf = (
   const rotations = allow(dto.includeSecretRotations)
     ? state.rotations.filter(
         (entry) =>
-          at(entry.projectId, entry.environment.slug, entry.folder.path) && matches(entry.name)
+          at(entry.projectId, entry.environment.slug, entry.folder.path) &&
+          [entry.name, ...Object.values(entry.secretsMapping)].some(matches)
       )
     : [];
   const honeyTokens = allow(dto.includeHoneyTokens)
     ? state.honeyTokens.filter(
         (entry) =>
-          at(entry.projectId, entry.environment.slug, entry.folder.path) && matches(entry.name)
+          at(entry.projectId, entry.environment.slug, entry.folder.path) &&
+          [entry.name, ...Object.values(entry.secretsMapping)].some(matches)
       )
     : [];
   const proxiedServices = allow(dto.includeProxiedServices)

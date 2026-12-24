@@ -80,6 +80,7 @@ import {
   ROW_ACTION_SLOTS,
   type RowActionProps,
   type RowContext,
+  type SecretManager,
   SelectCell,
   selectableKinds,
   StatusCell,
@@ -1774,6 +1775,8 @@ export function ImportRow({
 }
 
 export const kindRowKinds = Object.keys(specs) as (keyof typeof specs)[];
+export const managerActions = (manager: SecretManager, ctx: RowContext) =>
+  specs[manager.kind].actions(manager, ctx);
 
 export const KindRow = memo(KindRowView, sameRow);
 export const FolderRow = memo(FolderRowView, sameRow);

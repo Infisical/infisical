@@ -45,6 +45,7 @@ import {
   TableCell,
   TableHead,
   TableHeader,
+  type RowAction,
   RowActions,
   RowContextMenu,
   TableActionsCell,
@@ -112,10 +113,12 @@ import {
   type EnvironmentStatus,
   ExpandToggle,
   PendingMenuItems,
+  managerKey,
   ROW_ACTION_SLOTS,
   type RowActionProps,
   type RowContext,
   RowStateBadges,
+  type SecretManager,
   SelectCell,
   StateBadge,
   StatusCell,
@@ -126,6 +129,7 @@ import { usePlanGates } from "./plan-gates";
 import { useReferenceCheck } from "./reference-check";
 import { referenceSources, type ReferenceSourceOption } from "./reference-shortcut";
 import { ReferenceSourcePicker } from "./reference-source-picker";
+import { managerActions } from "./resource-rows";
 import { AccessInsightsSheet } from "./row-actions/access-insights-sheet";
 import { AddValueSheet } from "./row-actions/add-value-sheet";
 import { CommentForm, MetadataForm, ReminderSheet, TagForm } from "./row-actions/annotations";
@@ -1181,24 +1185,76 @@ function SecretActionsRow({
         : setOpen(overlay)
     );
   const saved = (title: string) => ({ title });
+  let managerKind: SecretManager["kind"] | undefined;
+  if (secret.managedBy) managerKind = "rotation";
+  else if (secret.honeyToken) managerKind = "honey";
+  const manager = managerKind && ctx.managers?.[managerKey(secret.environment, secret.name)];
+  const managed = manager ? managerActions(manager, ctx) : undefined;
+  const managerLabel = managerKind === "rotation" ? "Secret rotation" : "Honey token";
+  const managerMissing = `Its ${managerLabel.toLowerCase()} isn't in this list. Clear the search or check the other pages.`;
+  const rotateAction: RowAction = managed?.inline[0] ?? {
+    label: "Rotate secret",
+    icon: "sync",
+    disabledReason: managerMissing,
+    onSelect: () => undefined
+  };
+  const managerMenu = managerKind && (
+    <>
+      <DropdownMenuSeparator />
+      {!manager && (
+        <DropdownMenuItem disabledReason={managerMissing}>
+          <ResourceKindIcon kind={managerKind} />
+          {managerLabel}
+        </DropdownMenuItem>
+      )}
+      {managed && ctx.mobile && (
+        <>
+          <DropdownMenuLabel>{managerLabel}</DropdownMenuLabel>
+          {managed.inline.map((action) => (
+            <DropdownMenuItem
+              key={action.label}
+              disabledReason={action.disabledReason}
+              onSelect={action.onSelect}
+            >
+              <Icon
+                {...(typeof action.icon === "string"
+                  ? { name: action.icon }
+                  : { icon: action.icon })}
+              />
+              {action.label}
+            </DropdownMenuItem>
+          ))}
+          {managed.menu}
+        </>
+      )}
+      {managed && !ctx.mobile && (
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>
+            <ResourceKindIcon kind={managerKind} />
+            {managerLabel}
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent>{managed.menu}</DropdownMenuSubContent>
+        </DropdownMenuSub>
+      )}
+    </>
+  );
+  const editValueAction: RowAction = {
+    label: "Edit value",
+    icon: EditIcon,
+    disabledReason: editBlock,
+    onSelect: () =>
+      withValue(() => {
+        editSession.current ??= overviewAnalytics.open({
+          action: "update",
+          resourceType: "secret",
+          source: "row"
+        });
+        setOpen("edit");
+      })
+  };
   const rowActions: RowActionProps = {
     label: ctx.single ? secret.name : `${secret.name} in ${label}`,
-    inline: [
-      {
-        label: "Edit value",
-        icon: EditIcon,
-        disabledReason: editBlock,
-        onSelect: () =>
-          withValue(() => {
-            editSession.current ??= overviewAnalytics.open({
-              action: "update",
-              resourceType: "secret",
-              source: "row"
-            });
-            setOpen("edit");
-          })
-      }
-    ],
+    inline: [managerKind === "rotation" ? rotateAction : editValueAction],
     menu: (
       <>
         <PendingMenuItems id={secret.id} ctx={ctx} saveBlock={pendingSaveBlock} />
@@ -1341,6 +1397,7 @@ function SecretActionsRow({
           <Icon icon={CopyPlusIcon} />
           Copy to environment
         </DropdownMenuItem>
+        {managerMenu}
         <DropdownMenuSeparator />
         <DropdownMenuItem
           variant="destructive"
