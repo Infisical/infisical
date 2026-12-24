@@ -1,3 +1,5 @@
+import { AsyncResource } from "node:async_hooks";
+
 import { z } from "zod";
 
 import { AuditLogsSchema } from "@app/db/schemas";
@@ -271,12 +273,20 @@ export const registerOrgAuditLogRouter = async (
         });
       };
 
-      reply.raw.once("finish", () => recordExportAudit(true));
-      reply.raw.once("close", () => {
-        if (reply.raw.headersSent) {
-          recordExportAudit(reply.raw.writableFinished);
-        }
-      });
+      // Bound to the request's async context, which the recorder reads the caller's IP and user agent from, because
+      // a socket event can fire outside it.
+      reply.raw.once(
+        "finish",
+        AsyncResource.bind(() => recordExportAudit(true))
+      );
+      reply.raw.once(
+        "close",
+        AsyncResource.bind(() => {
+          if (reply.raw.headersSent) {
+            recordExportAudit(reply.raw.writableFinished);
+          }
+        })
+      );
 
       addNoCacheHeaders(reply);
       reply.header("Content-Type", result.contentType);

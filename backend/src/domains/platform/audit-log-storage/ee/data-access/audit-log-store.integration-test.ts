@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { TableName, type TAuditLogs } from "@app/db/schemas";
-import { singleStoreConnection } from "@app/domains/lib/data-access";
+import { singleStoreConnection, type TReadOptions } from "@app/domains/lib/data-access";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
 
 import { AuditLogFilter } from "../models/audit-log-filter";
@@ -119,7 +119,7 @@ describe("AuditLogStore.getApproximateRowCount", () => {
 describe("AuditLogStore.openBatches", () => {
   const h = setupIntegration();
 
-  test("should not skip a log in the same millisecond as the last one of a batch", async () => {
+  test("should not skip a log in the same millisecond as the last one of a batch, reading every batch from one replica", async () => {
     // Setup
     const tn = await h.newTenant();
     const ids = [randomUUID(), randomUUID(), randomUUID()].sort().reverse();
@@ -137,7 +137,9 @@ describe("AuditLogStore.openBatches", () => {
         })
       )
     );
-    const batches = new AuditLogStore(singleStoreConnection(h.db)).openBatches({
+    const connection = singleStoreConnection(h.db);
+    const reader = vi.fn((options?: TReadOptions) => connection.reader(options));
+    const batches = new AuditLogStore({ ...connection, reader }).openBatches({
       filter: AuditLogFilter.create({
         orgId: tn.org.id,
         startDate: "2026-12-01T00:00:00.000Z",
@@ -154,5 +156,6 @@ describe("AuditLogStore.openBatches", () => {
     expect(first.map((log) => log.id)).toEqual([ids[0]]);
     expect(rest.map((log) => log.id)).toEqual([ids[1], ids[2]]);
     expect(first[0]).not.toHaveProperty("cursorCreatedAt");
+    expect(reader).toHaveBeenCalledTimes(1);
   });
 });
