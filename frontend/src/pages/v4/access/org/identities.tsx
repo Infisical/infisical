@@ -57,7 +57,7 @@ import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import { orgHref } from "../../links";
 import { projectBase } from "../../shell/navigation";
-import { DisabledIdentityBadge } from "../identity-disable";
+import { DisabledIdentityBadge, SetIdentityDisabledDialog } from "../identity-disable";
 import { accessLinks } from "../links";
 import { useGo } from "../navigation";
 import { useOrgId, useOrgPermission } from "../permissions";
@@ -248,6 +248,8 @@ export const OrgIdentitiesTab = () => {
   const [sort, setSort] = useState<Sort>({ columnId: "name", direction: "asc" });
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<Row>();
+  const [settingDisabled, setSettingDisabled] = useState<Row>();
+  const setIdentityDisabled = access.useSetOrgIdentityDisabled();
   const [authForm, setAuthForm] = useState<{
     identity: AuthIdentity;
     method?: IdentityAuthMethod;
@@ -433,12 +435,21 @@ export const OrgIdentitiesTab = () => {
             {isOwned(row) ? "Edit machine identity" : "Edit membership"}
           </DropdownMenuItem>
           {isOwned(row) && (
-            <AuthMethodsSubmenu
-              identity={row.identity}
-              canEditAuth={canEditAuth}
-              onView={(method) => setAuthView({ identity: authIdentityOf(row), method })}
-              onAdd={() => setAuthForm({ identity: authIdentityOf(row) })}
-            />
+            <>
+              <AuthMethodsSubmenu
+                identity={row.identity}
+                canEditAuth={canEditAuth}
+                onView={(method) => setAuthView({ identity: authIdentityOf(row), method })}
+                onAdd={() => setAuthForm({ identity: authIdentityOf(row) })}
+              />
+              <DropdownMenuItem
+                disabledReason={canEdit ? undefined : RESTRICTED}
+                onSelect={() => setSettingDisabled(row)}
+              >
+                <Icon name={row.identity.isDisabled ? "check" : "pause"} />
+                {row.identity.isDisabled ? "Enable machine identity" : "Disable machine identity"}
+              </DropdownMenuItem>
+            </>
           )}
           <DropdownMenuSeparator />
           <DropdownMenuItem
@@ -595,6 +606,18 @@ export const OrgIdentitiesTab = () => {
           onClose={() => setRemovingAuth(undefined)}
         />
       )}
+      <SetIdentityDisabledDialog
+        identity={settingDisabled?.identity}
+        onClose={() => setSettingDisabled(undefined)}
+        onConfirm={async (isDisabled) => {
+          if (!settingDisabled) return;
+          await setIdentityDisabled.mutateAsync({
+            identityId: settingDisabled.identity.id,
+            organizationId: orgId,
+            isDisabled
+          });
+        }}
+      />
       <RemoveIdentityDialog
         identity={deleting?.identity}
         owned={Boolean(deleting && isOwned(deleting))}

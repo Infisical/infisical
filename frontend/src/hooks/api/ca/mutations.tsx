@@ -5,6 +5,8 @@ import { ApiErrorTypes } from "@app/hooks/api/types";
 
 import { alertKeys } from "../alerts/queries";
 import { certificateProfileKeys } from "../certificateProfiles/queries";
+import { pkiResourceAccessKeys } from "../pkiResourceAccess/queries";
+import { PkiResourceType } from "../pkiResourceAccess/types";
 import { projectKeys } from "../projects";
 import { CaRenewalStatus, CaType } from "./enums";
 import { caKeys } from "./queries";
@@ -84,6 +86,12 @@ export const useCreateCa = () => {
       // Both caps count every CA type, so creating or deleting either kind moves the quota.
       queryClient.invalidateQueries({
         queryKey: caKeys.getCaQuota()
+      });
+      queryClient.invalidateQueries({
+        queryKey: pkiResourceAccessKeys.myRoles(PkiResourceType.CertificateAuthority)
+      });
+      queryClient.invalidateQueries({
+        queryKey: caKeys.listCasByProjectId(true)
       });
     }
   });

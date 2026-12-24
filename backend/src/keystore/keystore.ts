@@ -67,7 +67,9 @@ export const PgSqlLock = {
   // Serializes application deletes in a project, so each one's alert reaping sees the deletes committed before it.
   DeletePkiApplication: (projectId: string) => pgAdvisoryLockHashText(`delete-pki-application:${projectId}`),
   // Serializes CA deletes in a project, for the same reason: CA alert reaping must see the deletes committed before it.
-  DeleteCertificateAuthority: (projectId: string) => pgAdvisoryLockHashText(`delete-certificate-authority:${projectId}`)
+  DeleteCertificateAuthority: (projectId: string) =>
+    pgAdvisoryLockHashText(`delete-certificate-authority:${projectId}`),
+  DeletePkiSync: (projectId: string) => pgAdvisoryLockHashText(`delete-pki-sync:${projectId}`)
 } as const;
 
 // Shared by the secret list cache keys and the pattern the admin cache wipe deletes, so they cannot drift apart.
@@ -207,6 +209,10 @@ export const KeyStorePrefixes = {
   TelemetryAuditLogsViewed: (orgId: string, distinctId: string) =>
     `telemetry-audit-logs-viewed:${orgId}:${distinctId}` as const,
   TelemetryIdentify: (distinctId: string) => `telemetry-identify:${distinctId}` as const,
+  TelemetryAgentVaultMcpSessionActive: (sessionId: string, day: string) =>
+    `telemetry-agent-vault-mcp-session-active:${sessionId}:${day}` as const,
+  TelemetryAgentVaultProxyUsageReport: (reportId: string) =>
+    `telemetry-agent-vault-proxy-usage-report:${reportId}` as const,
   TelemetryPamOrgUsageReportedOrgs: "telemetry-pam-org-usage-reported-orgs",
   TelemetryGatewayOrgUsageReportedOrgs: "telemetry-gateway-org-usage-reported-orgs",
   SecretDalVersion: (projectId: string) =>
@@ -319,7 +325,25 @@ export const KeyStorePrefixes = {
     `legacy-pki-deprecation-notice:${orgId}:${period}` as const,
 
   SamlAssertionReplay: (samlConfigId: string, assertionIdHash: string) =>
-    `saml-assertion-replay:${samlConfigId}:${assertionIdHash}` as const
+    `saml-assertion-replay:${samlConfigId}:${assertionIdHash}` as const,
+
+  // The managed MCP gateway's session log buffer. One hash tag for every key, so each buffer script is atomic on Redis
+  // Cluster too.
+  AgentVaultManagedMcpLogRows: (sessionId: string) => `agent-vault-mcp-log:v1:{av-mcp-log}:rows:${sessionId}` as const,
+  AgentVaultManagedMcpLogMeta: (sessionId: string) => `agent-vault-mcp-log:v1:{av-mcp-log}:meta:${sessionId}` as const,
+  AgentVaultManagedMcpLogSessionBytes: (sessionId: string) =>
+    `agent-vault-mcp-log:v1:{av-mcp-log}:bytes:session:${sessionId}` as const,
+  AgentVaultManagedMcpLogOrgBytes: (orgId: string) => `agent-vault-mcp-log:v1:{av-mcp-log}:bytes:org:${orgId}` as const,
+  AgentVaultManagedMcpLogGlobalBytes: "agent-vault-mcp-log:v1:{av-mcp-log}:bytes:global" as const,
+  AgentVaultManagedMcpLogIndex: "agent-vault-mcp-log:v1:{av-mcp-log}:index" as const,
+  AgentVaultManagedMcpLogStorageBackoff: (projectId: string) =>
+    `agent-vault-mcp-log:storage-backoff:${projectId}` as const,
+  AgentVaultManagedMcpLogStorageProbe: (projectId: string) => `agent-vault-mcp-log:storage-probe:${projectId}` as const,
+  // Brokered tool calls per org per minute (a minute number since the epoch), and the orgs that made one in it. The
+  // minute is the hash tag, so one script updates both.
+  AgentVaultManagedMcpUsageCount: (minute: number, orgId: string) =>
+    `agent-vault-mcp-usage:{${minute}}:org:${orgId}` as const,
+  AgentVaultManagedMcpUsageOrgs: (minute: number) => `agent-vault-mcp-usage:{${minute}}:orgs` as const
 };
 
 export const KeyStoreTtls = {
@@ -382,6 +406,10 @@ export const KeyStoreTtls = {
   StepUpMfaLockoutInSeconds: 300, // 5 minutes - temporary lockout after too many failed step-up attempts
   TelemetryGroupIdentifyInSeconds: 3600, // 1 hour
   TelemetryAuditLogsViewedInSeconds: 3600, // 1 hour
+  // Longer than the UTC day the key names, so it outlives every check that day.
+  TelemetryAgentVaultMcpSessionActiveInSeconds: 25 * 60 * 60,
+  // The window billing skips a resent usage report in: a proxy resends one within minutes.
+  TelemetryAgentVaultProxyUsageReportInSeconds: 600,
   SecretEtagInSeconds: 900, // 15 minutes
   PkiAcmeNonceInSeconds: 300, // 5 minutes
   MicrosoftAutoenrollmentReplayInSeconds: 600, // 10 minutes
@@ -492,6 +520,9 @@ export type TKeyStoreFactory = {
   // slots, then renews the member's slot or adds one while under `limit`, atomically.
   claimSortedSetSlot: (key: string, member: string, limit: number, expiryInSeconds: number) => Promise<boolean>;
   releaseSortedSetSlot: (key: string, member: string) => Promise<void>;
+  // Runs a Lua script on the primary, for a feature that keeps its own scripts beside its code rather than adding a
+  // method here for each. Every key a script touches goes in `keys` (and shares one hash tag, for Redis Cluster).
+  evalScript: (script: string, keys: string[], args: (string | number)[]) => Promise<unknown>;
   // pg
   pgIncrementBy: (key: string, dto: { incr?: number; expiry?: string; tx?: Knex }) => Promise<number>;
   pgGetIntItem: (key: string, prefix?: string) => Promise<number | undefined>;
@@ -1052,9 +1083,13 @@ export const keyStoreFactory = (
     }
   };
 
+  const evalScript = async (script: string, keys: string[], args: (string | number)[]) =>
+    primaryRedis.eval(script, keys.length, ...keys, ...args);
+
   return {
     // For a caller that builds its own key store and must release it, such as a test. The server's lives as long as
     // the process.
+    evalScript,
     async close() {
       await Promise.all([primaryRedis, ...(redisReadReplicas ?? [])].map((client) => client.quit()));
     },

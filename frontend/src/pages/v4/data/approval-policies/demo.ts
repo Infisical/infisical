@@ -388,6 +388,17 @@ export const approvalPoliciesDemo: ApprovalPoliciesAdapter = {
       }
     };
   },
+  useFetchFolderHasChangePolicy: () => {
+    const store = useStore();
+    return async ({ environment, secretPath }) =>
+      store
+        .get()
+        .change.some(
+          (policy) =>
+            policy.environments.some((entry) => entry.slug === environment) &&
+            picomatch.isMatch(secretPath, policy.secretPath || "/")
+        );
+  },
   useFetchFolderHasAutoApproval: () => {
     const store = useStore();
     return async ({ environment, secretPath }) =>

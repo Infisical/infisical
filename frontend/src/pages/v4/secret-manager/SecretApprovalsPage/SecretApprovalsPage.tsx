@@ -22,7 +22,13 @@ const ROUTE = v4Path("/organizations/$orgId/projects/secret-management/$projectI
 
 const SecretApprovalsPageContent = () => {
   const { orgId, projectId } = useParams({ from: ROUTE });
-  const { selectedTab, requestId, focus } = useSearch({ from: ROUTE });
+  const {
+    selectedTab,
+    requestId,
+    focus,
+    environment: environmentFilter,
+    search: searchFilter
+  } = useSearch({ from: ROUTE });
   const navigate = useNavigate({ from: ROUTE });
   const [openAddPolicy, setOpenAddPolicy] = useState<PolicyType | null>(null);
   const secrets = useV4Adapter("secrets");
@@ -97,6 +103,8 @@ const SecretApprovalsPageContent = () => {
         projectId={projectId}
         environmentName={environmentName}
         hrefFor={hrefFor}
+        initialEnvironment={environmentFilter}
+        initialSearch={searchFilter}
         onConfigurePolicies={() => configurePolicy(PolicyType.ChangePolicy)}
       />
     );

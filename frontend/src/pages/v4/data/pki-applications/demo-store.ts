@@ -12,6 +12,7 @@ import type {
   TPkiApplicationProfile
 } from "@app/hooks/api/pkiApplications/types";
 
+import { demoProjectIdentities } from "../access/fixtures";
 import { createFixtureStore } from "../fixture-store";
 
 export const DEMO_PROJECT_ID = "internal-pki";
@@ -298,11 +299,7 @@ export const demoMemberSeeds = {
     { id: "user-priya-raman", name: "Priya Raman", email: "priya.raman@acme.dev" },
     { id: "user-leo-martins", name: "Leo Martins", email: "leo.martins@acme.dev" }
   ],
-  identities: [
-    { id: "identity-payments-deployer", name: "payments-deployer" },
-    { id: "identity-cert-manager-agent", name: "cert-manager-agent" },
-    { id: "identity-k8s-issuer", name: "k8s-cluster-issuer" }
-  ],
+  identities: demoProjectIdentities(DEMO_PROJECT_ID),
   groups: [
     { id: "group-platform-security", name: "Platform Security" },
     { id: "group-sre-oncall", name: "SRE On-call" }

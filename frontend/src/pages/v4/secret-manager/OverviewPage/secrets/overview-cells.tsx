@@ -42,6 +42,7 @@ export type RowContext = {
   environments: EnvironmentOption[];
   columns: EnvironmentOption[];
   narrow: boolean;
+  mobile: boolean;
   single: boolean;
   path: string;
   writeBlock?: string;
@@ -55,6 +56,7 @@ export type RowContext = {
   onAction: (action: RowAction) => void;
   pending?: Record<string, PendingType>;
   inReview?: string[];
+  importRequests?: Record<string, { count: number; href: string }>;
   renamedFrom?: Record<string, string>;
   selectionDisabled?: boolean;
   onSavePending?: (id: string) => void;
@@ -220,7 +222,7 @@ const rowStateBadges: Record<RowState, { tone: BadgeTone; label: string; hint?: 
   new: { tone: "ok", label: "New" }
 };
 
-function StateBadge({ state }: { state: RowState }) {
+export function StateBadge({ state }: { state: RowState }) {
   const { tone, label, hint } = rowStateBadges[state];
   const badge = (
     <Badge size="sm" tone={tone}>
@@ -329,7 +331,7 @@ export function SelectCell({
 }) {
   const { all, some } = selectionState(keys, ctx.selected);
   return (
-    <TableCell pin="start" selection divider={false}>
+    <TableCell pin={ctx.mobile ? undefined : "start"} selection divider={false}>
       <span
         className={styles.iconSlot}
         data-selectable={selectable || undefined}
@@ -397,20 +399,18 @@ export function ExpandToggle({
   expanded,
   label,
   onToggle,
-  kind,
-  size = "icon-row"
+  kind
 }: {
   expanded: boolean;
   label: string;
   onToggle: () => void;
   kind?: ResourceKind;
-  size?: "icon-row" | "icon-xs";
 }) {
   const chevron = <Icon name={expanded ? "chev-down" : "chev-right"} />;
   return (
     <Button
       variant="ghost"
-      size={size}
+      size="icon-row"
       iconOnly
       aria-expanded={expanded}
       onClick={(event) => {

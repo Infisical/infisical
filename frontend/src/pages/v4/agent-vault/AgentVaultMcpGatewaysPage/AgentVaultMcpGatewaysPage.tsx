@@ -12,6 +12,7 @@ import {
   AlertDialogTitle,
   DiscardChangesAlertDialog
 } from "@infisical/cipher/ui/alert-dialog";
+import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { Code } from "@infisical/cipher/ui/code";
 import { CodeBlock } from "@infisical/cipher/ui/code-block";
@@ -44,7 +45,7 @@ import { Meta, Text } from "@infisical/cipher/ui/text";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useParams } from "@tanstack/react-router";
 import { isAxiosError } from "axios";
-import { BanIcon, RefreshCwIcon, UnplugIcon } from "lucide-react";
+import { BanIcon, PowerIcon, PowerOffIcon, RefreshCwIcon, UnplugIcon } from "lucide-react";
 import { z } from "zod";
 
 import { PageTitle } from "@app/components/PageTitle";
@@ -56,17 +57,27 @@ import {
 } from "@app/context/ProjectPermissionContext/types";
 import { agentVaultDescriptionSchema } from "@app/helpers/agentVaultDescription";
 import {
+  isManagedMcpGateway,
+  MANAGED_MCP_GATEWAY_DISABLE_TEXT,
+  MANAGED_MCP_GATEWAY_DISABLE_TITLE,
+  managedMcpGatewayState,
+  managedMcpGatewayUnavailableReason
+} from "@app/helpers/agentVaultMcpGateways";
+import {
   MCP_PUBLIC_URL_MAX_LENGTH,
   parseMcpPublicUrl,
   toMcpOrigin
 } from "@app/helpers/agentVaultMcpUrl";
 import type {
+  TAgentVaultManagedMcpGateway,
   TAgentVaultMcpGateway,
-  TAgentVaultMcpGatewayWithToken
+  TAgentVaultMcpGatewayWithToken,
+  TAgentVaultSelfHostedMcpGateway
 } from "@app/hooks/api/agentVault/types";
 import { useAgentVaultCreateIntent } from "@app/hooks/useAgentVaultCreateIntent";
 import { useResetPageHelper } from "@app/hooks/useResetPageHelper";
 import { slugSchema } from "@app/lib/schemas";
+import { ProjectAccessControlTabs } from "@app/types/project";
 
 import { CopyButton } from "../../access/org/detail-parts";
 import { useProjectPermission } from "../../access/permissions";
@@ -190,7 +201,7 @@ const McpGatewaySettingsDialog = ({
   onClose
 }: {
   projectId: string;
-  mcpGateway?: TAgentVaultMcpGateway;
+  mcpGateway?: TAgentVaultSelfHostedMcpGateway;
   onCreated: (token: TAgentVaultMcpGatewayWithToken) => void;
   onClose: () => void;
 }) => {
@@ -453,7 +464,28 @@ const McpGatewayTokenDialog = ({
 
 type TConfirm = {
   kind: "rotate" | "revoke" | "delete";
-  mcpGateway: TAgentVaultMcpGateway;
+  mcpGateway: TAgentVaultSelfHostedMcpGateway;
+};
+
+const ManagedMcpGatewayStatus = ({ mcpGateway }: { mcpGateway: TAgentVaultManagedMcpGateway }) => {
+  const state = managedMcpGatewayState(mcpGateway);
+  if (state === "enabled")
+    return (
+      <Badge tone="ok" dot>
+        Enabled
+      </Badge>
+    );
+  if (state === "disabled")
+    return (
+      <Badge tone="soft" dot>
+        Disabled
+      </Badge>
+    );
+  return (
+    <Badge tone="warn" dot reason={managedMcpGatewayUnavailableReason(mcpGateway) ?? undefined}>
+      Unavailable
+    </Badge>
+  );
 };
 
 const CONFIRM_COPY = {
@@ -522,7 +554,7 @@ const McpGateways = ({ projectId }: { projectId: string }) => {
   const canRevoke = canProxy(ProjectPermissionAgentVaultProxyActions.Revoke);
   const canDelete = canProxy(ProjectPermissionAgentVaultProxyActions.Delete);
   // Which apps may sign in is a project setting, so only someone who can open it gets the link.
-  const canReadConnectedApps =
+  const canReadApplications =
     permission.can(ProjectPermissionActions.Read, ProjectPermissionSub.Settings) &&
     permission.can(
       ProjectPermissionAgentVaultSessionActions.ReadAny,
@@ -536,7 +568,8 @@ const McpGateways = ({ projectId }: { projectId: string }) => {
   });
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = usePageSize(TABLE, 20);
-  const [dialog, setDialog] = useState<{ mcpGateway?: TAgentVaultMcpGateway }>();
+  const [dialog, setDialog] = useState<{ mcpGateway?: TAgentVaultSelfHostedMcpGateway }>();
+  const [disabling, setDisabling] = useState<TAgentVaultManagedMcpGateway>();
   const [confirm, setConfirm] = useState<TConfirm>();
   const [mcpGatewayToken, setMcpGatewayToken] = useState<TAgentVaultMcpGatewayWithToken>();
   useAgentVaultCreateIntent(() => setDialog({}), canCreate);
@@ -553,7 +586,18 @@ const McpGateways = ({ projectId }: { projectId: string }) => {
   const remove = resources.useDeleteMcpGateway(projectId);
   const revoke = resources.useRevokeMcpGatewayAccess(projectId);
   const rotate = resources.useRotateMcpGatewayToken(projectId);
+  const update = resources.useUpdateMcpGateway(projectId);
   const isConfirmPending = rotate.isPending || revoke.isPending || remove.isPending;
+
+  const setManagedEnabled = async (mcpGateway: TAgentVaultManagedMcpGateway, enabled: boolean) => {
+    try {
+      await update.mutateAsync({ mcpGatewayId: mcpGateway.id, enabled });
+      saved(enabled ? "Managed MCP gateway enabled" : "Managed MCP gateway disabled");
+    } catch (error) {
+      failed(`Couldn't ${enabled ? "enable" : "disable"} the managed MCP gateway`, error);
+    }
+    setDisabling(undefined);
+  };
 
   const columns: DataTableColumn<TAgentVaultMcpGateway>[] = [
     {
@@ -575,25 +619,27 @@ const McpGateways = ({ projectId }: { projectId: string }) => {
       id: "status",
       header: "Status",
       width: 136,
-      render: (mcpGateway) => <ProxyStatus proxy={mcpGateway} />
+      render: (mcpGateway) =>
+        isManagedMcpGateway(mcpGateway) ? (
+          <ManagedMcpGatewayStatus mcpGateway={mcpGateway} />
+        ) : (
+          <ProxyStatus proxy={mcpGateway} />
+        )
     },
     {
       id: "mcpUrl",
       header: "MCP URL",
       width: 320,
-      text: (mcpGateway) => mcpGateway.mcpUrl,
-      render: (mcpGateway) => (
-        <Inline gap={4} align="center" wrap={false}>
-          <Meta mono title={mcpGateway.mcpUrl} className={css.name}>
-            {mcpGateway.mcpUrl}
-          </Meta>
-          <CopyButton
-            value={mcpGateway.mcpUrl}
-            label="Copy MCP URL"
-            failure="Couldn't copy the MCP URL"
-          />
-        </Inline>
-      )
+      text: (mcpGateway) => mcpGateway.mcpUrl ?? "",
+      render: ({ mcpUrl }) =>
+        mcpUrl ? (
+          <Inline gap={4} align="center" wrap={false}>
+            <Meta mono title={mcpUrl} className={css.name}>
+              {mcpUrl}
+            </Meta>
+            <CopyButton value={mcpUrl} label="Copy MCP URL" failure="Couldn't copy the MCP URL" />
+          </Inline>
+        ) : null
     },
     ...(showsSettings
       ? [
@@ -618,20 +664,41 @@ const McpGateways = ({ projectId }: { projectId: string }) => {
                 {
                   label: "Edit settings",
                   icon: "pencil",
-                  onSelect: (mcpGateway) => setDialog({ mcpGateway })
+                  disabledReason: (mcpGateway) =>
+                    isManagedMcpGateway(mcpGateway)
+                      ? "Infisical runs this MCP gateway, so it has no settings to edit."
+                      : undefined,
+                  onSelect: (mcpGateway) => {
+                    if (!isManagedMcpGateway(mcpGateway)) setDialog({ mcpGateway });
+                  }
                 }
               ]
             : undefined,
-          renderMenu: hasMenu
-            ? (mcpGateway) => (
-                <McpGatewayMenu
-                  canIssueTokens={canIssueTokens}
-                  canRevoke={canRevoke}
-                  canDelete={canDelete}
-                  onConfirm={(kind) => setConfirm({ kind, mcpGateway })}
-                />
-              )
-            : undefined
+          renderMenu: (mcpGateway) => {
+            if (isManagedMcpGateway(mcpGateway)) {
+              if (!showsSettings) return null;
+              return mcpGateway.enabled ? (
+                <DropdownMenuItem onSelect={() => setDisabling(mcpGateway)}>
+                  <Icon icon={PowerOffIcon} />
+                  Disable
+                </DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem onSelect={() => setManagedEnabled(mcpGateway, true)}>
+                  <Icon icon={PowerIcon} />
+                  Enable
+                </DropdownMenuItem>
+              );
+            }
+            if (!hasMenu) return null;
+            return (
+              <McpGatewayMenu
+                canIssueTokens={canIssueTokens}
+                canRevoke={canRevoke}
+                canDelete={canDelete}
+                onConfirm={(kind) => setConfirm({ kind, mcpGateway })}
+              />
+            );
+          }
         }
       : undefined;
 
@@ -664,18 +731,20 @@ const McpGateways = ({ projectId }: { projectId: string }) => {
           description={
             <>
               Manage the MCP gateways that let agents access your MCP services via one URL.
-              {canReadConnectedApps && (
+              {canReadApplications && (
                 <>
                   {" "}
                   Choose which apps can connect in{" "}
                   <Link
                     link={{
-                      to: v4Path("/organizations/$orgId/projects/agent-vault/$projectId/settings"),
+                      to: v4Path(
+                        "/organizations/$orgId/projects/agent-vault/$projectId/access-management"
+                      ),
                       params: { orgId, projectId },
-                      search: { selectedTab: "tab-connected-apps" }
+                      search: { selectedTab: ProjectAccessControlTabs.Applications }
                     }}
                   >
-                    Connected apps
+                    Applications
                   </Link>
                   .
                 </>
@@ -756,6 +825,30 @@ const McpGateways = ({ projectId }: { projectId: string }) => {
         mcpGatewayToken={mcpGatewayToken}
         onOpenChange={(open) => !open && setMcpGatewayToken(undefined)}
       />
+      <AlertDialog
+        open={Boolean(disabling)}
+        onOpenChange={(open) => !open && setDisabling(undefined)}
+      >
+        <AlertDialogContent tone="neutral" icon={PowerOffIcon} pending={update.isPending}>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{MANAGED_MCP_GATEWAY_DISABLE_TITLE}</AlertDialogTitle>
+            <AlertDialogDescription>{MANAGED_MCP_GATEWAY_DISABLE_TEXT}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="primary"
+              loading={update.isPending}
+              onClick={(event) => {
+                event.preventDefault();
+                if (disabling) setManagedEnabled(disabling, false);
+              }}
+            >
+              Disable
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <AlertDialog
         open={Boolean(confirm)}
         onOpenChange={(open) => !open && !isConfirmPending && setConfirm(undefined)}

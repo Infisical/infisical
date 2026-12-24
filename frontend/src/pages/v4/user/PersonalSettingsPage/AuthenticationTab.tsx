@@ -20,6 +20,7 @@ import { toast } from "@infisical/cipher/ui/sonner";
 import { Switch } from "@infisical/cipher/ui/switch";
 import { Text } from "@infisical/cipher/ui/text";
 import { useNavigate, useRouteContext } from "@tanstack/react-router";
+import { Mail } from "lucide-react";
 import { z } from "zod";
 
 import { createPasswordSchema } from "@app/components/utilities/checks/password/passwordPolicy";
@@ -187,8 +188,8 @@ const ChangePassword = ({ user }: { user: PersonalUser }) => {
       title="Change password"
       description="Changing your password signs this session out."
       action={
-        <Button variant="outline" size="xs" loading={sending} onClick={emailSetupLink}>
-          Email setup link
+        <Button variant="outline" size="xs" icon={Mail} loading={sending} onClick={emailSetupLink}>
+          Email me setup link
         </Button>
       }
       saveLabel="Change password"

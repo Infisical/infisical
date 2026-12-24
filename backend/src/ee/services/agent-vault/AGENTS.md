@@ -14,7 +14,7 @@ never in anything the agent holds.
 | **Service**       | One host pattern set (or database or SSH server) plus its credential, defined once per project and linked to any number of bundles |
 | **Session**       | One actor, one of their bundles, services of its own, or both, and an expiry. A minted `agv_` token _is_ the session; an MCP session (`source = app`) is found by the app's sign-in instead |
 | **Proxy**         | One egress identity and its CA. Any number of processes can run it from its proxy token                                            |
-| **MCP gateway**   | A row with `type = 'mcp-gateway'`: serves MCP at a public URL that apps sign in to. No CA (see MCP gateways)                       |
+| **MCP gateway**   | A row with `type = 'mcp-gateway'`: serves MCP to apps that sign in, `self-hosted` (the CLI at a public URL) or `managed` (served by the API). No CA (see MCP gateways) |
 
 ```
 agent-vault/                 shared: enums, host grammar, conflict detection, reachability
@@ -32,11 +32,14 @@ agent-vault-session-log/     storage settings, chunk ingest, playback
 agent-vault-mcp-gateway/     MCP gateway admin: list, create, update (public URL under the org lock), rotate, revoke, delete
 agent-vault-mcp-endpoint/    MCP gateways' sign-in: public URL rules, the approval page API, the OAuth resource provider
 agent-vault-allowed-apps/    which apps members may connect to a project through its MCP gateways, and revoking the rest
+agent-vault-managed-mcp-gateway/  the managed MCP gateway: route, brokering, hooks, masking, session log buffer, usage
 agent-vault-llm-usage/       LLM token usage from chunk uploads, the list price table and the estimate
 agent-vault-project/         project resolver: projectId lookup and the temporary fallback
 ```
 
-Routes: `ee/routes/v1/agent-vault-routers/`, prefix `/api/v1/agent-vault`. CLI: `packages/cmd/agent_vault*.go`
+Routes: `ee/routes/v1/agent-vault-routers/`, prefix `/api/v1/agent-vault`, except the managed MCP gateway's two
+routers, which sit beside its service in `agent-vault-managed-mcp-gateway/` because they are their own plugin outside
+`/api/v1` (see Managed MCP gateway). CLI: `packages/cmd/agent_vault*.go`
 and `packages/agentvault/` in the CLI repo. Frontend: `frontend/src/pages/agent-vault/`,
 `frontend/src/hooks/api/agentVault/`, `frontend/src/components/agent-vault/`.
 
@@ -227,6 +230,8 @@ Read `src/domains/agent-vault/agent-vault/AGENTS.md`, which owns the free tier, 
   is enforced against the clock on every resolve; there is no expiry audit event, matching every other product.
 - **Sessions are never deleted while the project exists**, so the Sessions page is a full history and a session's
   row keeps the key its logs need. Deleting the project deletes its sessions (`ON DELETE CASCADE`).
+  The list therefore puts active sessions first, then newest first (`orderForList`), or one still in use would sink
+  under every session that ended since.
 - Anyone with a session token can read its skills and its services list with only the token, from Infisical
   (`GET /session/skills`, `GET /session/services`), or through any proxy at the same paths on the proxy's Infisical
   (see [The CLI](#the-cli)).
@@ -599,15 +604,18 @@ The proxy then runs PAM's protocol handler, which logs in as the service's accou
 
 ## MCP gateways
 
-An MCP gateway is a row in `agent_vault_proxies` with `type = 'mcp-gateway'`: it serves MCP at `publicUrl` to apps we
-don't run (Claude, ChatGPT, VS Code, Codex), which sign in through Infisical's OAuth server. Always say "MCP gateway", never
-"gateway" alone: Infisical Gateway is another product.
+An MCP gateway is a row in `agent_vault_proxies` with `type = 'mcp-gateway'`: it serves MCP to apps we don't run
+(Claude, ChatGPT, VS Code, Codex), which sign in through Infisical's OAuth server. Always say "MCP gateway", never
+"gateway" alone: Infisical Gateway is another product. `hosting` says who runs it: `self-hosted` is the CLI's
+`agent-vault mcp-gateway` at the customer's `publicUrl`; `managed` is served by the API, one per project (see Managed MCP
+gateway). Read any gateway's URL through `getMcpGatewayResource`, never `publicUrl`, which a managed row doesn't have.
 
 - **One table, a fixed `type`** (`proxy` or `mcp-gateway`, set at create and never changed), so token auth, heartbeat,
   polling, resolve, credential refresh, usage, session logs and audit stay one implementation. DB checks keep the types
-  apart: a gateway has a `publicUrl` and no CA, a proxy has a CA and no `publicUrl`; traffic policy only applies to
-  proxies. `/proxies` and `/mcp-gateways` each read and write only their own type, and the per-project cap counts per
-  type. Both share the `AgentVaultProxies` permission.
+  apart: a self-hosted gateway has a `publicUrl` and no CA, a managed one has neither, `tokenVersion` 0 and no heartbeat,
+  a proxy has a CA and no `publicUrl` and is always self-hosted, and only a managed row can be off; traffic policy only
+  applies to proxies. `/proxies` and `/mcp-gateways` each read and write only their own type, and the per-project cap
+  counts per type (self-hosted gateways only). Both share the `AgentVaultProxies` permission.
 - **The server enforces the type, not the CLI**: bootstrap returns `type` (and no CA for a gateway) so the CLI can stop
   early. Before any CA work it refuses, with the 403 `AgentVaultProxyTypeMismatch`, a body `type` (the command the CLI
   was run as) that differs from the row's, and a `servedCaCertificate` sent with a gateway's token, which a released CLI
@@ -620,7 +628,7 @@ don't run (Claude, ChatGPT, VS Code, Codex), which sign in through Infisical's O
   `oauthTokenSessionId` pointing at core's `auth_token_sessions` row (`ON DELETE SET NULL`) and `mcpGatewayId` at the
   gateway it signed in through (`ON DELETE SET NULL`). `recordSignIn`
   (`agent-vault-mcp-endpoint-service.ts`) inserts it in Agent Vault's own transaction after re-reading the gateway
-  `FOR SHARE`, and refuses if the gateway is gone or its URL changed. The OAuth Server calls it after committing the
+  `FOR SHARE`, and refuses if the gateway is gone, its URL changed, or it is a managed one turned off. The OAuth Server calls it after committing the
   sign-in's session and before issuing a code, and revokes that session if it throws, so the two never commit together:
   the OAuth Server is a domain and does not share its transaction. Do the KMS work and every read before calling
   `authorizeResourceConsent`, except the re-reads `recordSignIn` makes under its locks (the MCP gateway row and the
@@ -635,7 +643,7 @@ don't run (Claude, ChatGPT, VS Code, Codex), which sign in through Infisical's O
   services, so it never fails open.
 - **Resolve, credential-refresh and missing-scopes** take exactly one selector: `x-infisical-agent-session` or
   `x-infisical-agent-vault-access-token`. For the access token: the OAuth Server's `oauthResourceService.verifyResourceAccessToken` with the
-  calling gateway's org and `${publicUrl}/mcp`; then the session found by `oauthTokenSessionId` must be `app`, signed in
+  calling gateway's org and `getMcpGatewayResource(gateway)`; then the session found by `oauthTokenSessionId` must be `app`, signed in
   through the calling gateway (`mcpGatewayId`, so a session with none is refused), in its project and owned by the
   token's user. The gateway's own request is what passes the auth plugin, so `verifyResourceAccessToken` applies the org's sign-in
   policy to the token's user itself. Every refusal of the token is a plain 401 (`AuthenticationRefusedError`), never a 404, which the CLI reads as "service gone" on a
@@ -643,19 +651,20 @@ don't run (Claude, ChatGPT, VS Code, Codex), which sign in through Infisical's O
   after that check (the blocklist is EE, so it can't live in the OAuth Server): a blocked user or org gets the 403 `AccountBlocked` or
   `OrganizationBlocked`, which the CLI treats like the free plan limit (credentials dropped at once, the server's
   message shown, service back within seconds once the block is lifted), so a block is never mistaken for an outage. Never decode an OAuth JWT in Agent Vault.
-- **The public URL is unique per org** with no DB constraint (the table has no org column; one named `orgId` would
+- **A self-hosted gateway's public URL is unique per org** with no DB constraint (the table has no org column; one named `orgId` would
   shadow `projects.orgId` in `findByIdWithOrg`). Every write of it goes through the MCP gateway service's create and update, under
   `PgSqlLock.AgentVaultProxyPublicUrl(orgId)` with the check inside. Every lookup by URL (`findMcpGatewaysByPublicUrlInOrgs`)
   names its orgs: the approval page only the user's root orgs (a registered app only its own), refresh only the token's
   org. Never search URLs across orgs, and never name another org's gateway or project.
-- **Sign-ins are bound to the gateway they were made through**: deleting a gateway or changing its URL revokes its app
+- **Sign-ins are bound to the gateway they were made through**: deleting a self-hosted gateway or changing its URL revokes its app
   sessions (`revokeActiveByMcpGatewayId`) in the same transaction as the write, with the gateway's row locked first so
   no sign-in through it lands in between, and records the count (`disconnectedAppSessionCount`) in the audit event. Only the rows
   are revoked, never core's sign-ins one by one: resolve refuses them, and `checkRefresh` refuses the next refresh (no
   live gateway by `mcpGatewayId`, or its org, project or URL differ), which deletes the sign-in. A URL reused for
   another gateway picks nothing back up. Removing the owner from the project or deleting the project reaps nothing
   either: resolve and `checkRefresh` refuse them. Rotating the gateway's token or revoking its access keeps sessions,
-  which work again after a rotation. URL lookups skip deleted projects, which Agent Vault can't restore, so a deleted
+  which work again after a rotation. Delete, URL change, rotate and revoke are self-hosted only (`$assertSelfHosted`);
+  the managed gateway is turned off instead, which keeps its sessions. URL lookups skip deleted projects, which Agent Vault can't restore, so a deleted
   project's URL is free at once.
 - **Revoke** commits `revokeIfActive` first, so the revoke is always audited, then deletes core's sign-in
   (User Accounts' `sessionService.revokeSession`, outside the transaction, since its `SET NULL` would wait on the row lock). A failed delete is
@@ -670,7 +679,8 @@ don't run (Claude, ChatGPT, VS Code, Codex), which sign in through Infisical's O
   missing PKCE itself. A `response_type` other than `code`, a `redirect_uri` that isn't a URL, or a
   `code_challenge_method` other than S256 is refused by the route schema with a JSON error before that, as core's
   `/api/v1/oauth/authorize` does; only a broken app sends one.
-- Root orgs only, and creating a gateway needs `SITE_URL`. The approval routes (`/mcp/authorization-requests`,
+- Root orgs only, and a gateway needs `SITE_URL` on https: creating a self-hosted one is refused without it, and the
+  managed one lists as unavailable with the same message (`$cantServeReason`). The approval routes (`/mcp/authorization-requests`,
   `/mcp/authorizations`, `/mcp/authorizations/deny`) are JWT only and hidden from the API reference; the GET answers 200
   with a `refusal` once the client and redirect URI check out, so the page can always send the user back.
 - Apps are always shown as their self-reported name plus the client ID's host; `agent-vault-known-mcp-apps.ts` adds
@@ -697,6 +707,129 @@ don't run (Claude, ChatGPT, VS Code, Codex), which sign in through Infisical's O
 - A recognized key proves the app only when its redirect is https on the vendor's own domain (Claude, ChatGPT).
   Claude Code, Codex and VS Code redirect to loopback on any port (RFC 8252 section 7.3, `RedirectUri.isRegisteredIn`),
   so any local program can present their client ID. Treat those keys as the app's claim, not proof.
+
+## Managed MCP gateway
+
+The CLI's MCP gateway, served by the API process (`agent-vault-managed-mcp-gateway/`), one per Agent Vault project, at
+`POST /api/agent-vault/projects/:projectId/mcp` (`agent-vault-managed-mcp-router.ts`, its own Fastify plugin, on the
+`inject-identity.ts` skip list, `rateLimit: false`). Members must get what the CLI gives them: `texts.ts` is copied
+word for word from `packages/agentvault/` on the CLI's origin/main, so change both together. It lives in `ee/services/`
+rather than `src/domains/` because it calls the legacy `agent-vault-*` services directly; it moves with them. Protocol is
+stateless only (POST, no session id issued, SSE only as a `tools/call` reply), and upstreams get no protocol sessions:
+2026 first, then 2025 without `initialize` and without an `MCP-Protocol-Version` header (a server then assumes
+`2025-03-26`, which every SDK release accepts), remembered per service in `version-memo.ts`, keyed by service id and
+never by URL alone, so one tenant's failures can't change another's calls. The memo stores the exact version that
+worked (`{version, url}`; the fallback stores `2025-03-26`) and the era is derived from it, so a later protocol version
+changes no stored value; a value in any other shape is ignored, never guessed at.
+
+- **I1 A resource maps to exactly one gateway.** Managed URLs carry their project's id (a project has one managed
+  gateway, I3), self-hosted ones are bare origins (`parseMcpResource`), so a token minted for one can never be accepted
+  at another. The project id, not the row id, so the URL survives the row being recreated.
+- **I2 The managed URL is a pure function of `SITE_URL` and the project id** (`toManagedMcpResource`). Never store it:
+  it is the same shape on US, EU and self-hosted, and changing `SITE_URL` needs no migration.
+- **I3 At most one managed row per project, and every project has one.** A partial unique index holds the first;
+  `createProject` inserts the row through `createManagedMcpGateway` in its own transaction for the second, so every new
+  way of creating a project goes through `createProject`. A project created, or a managed row deleted, by a pod of the
+  previous version during a rolling deploy has none, and the migration's backfill never runs again, so listing the
+  project's MCP gateways and an app's sign-in both create a missing row (`ensureManagedMcpGateway`).
+- **I4 No proxy token authenticates as a managed row.** It has `tokenVersion` 0 and `getProxyForAuth` refuses it; never
+  issue it a token.
+- **I5 A session is used only through its gateway, project and owner** (`$authorizeMcpSession`, as for self-hosted).
+- **I6 Off and the env switch pause; nothing in this feature deletes sessions except an explicit disconnect.** While
+  `enabled` is false calls get a 403 with `MCP_TEXT.turnedOff` (MCP clients re-authenticate on a 401), sign-in is
+  refused with `mcp-gateway-off`, and `checkRefresh` throws `OauthResourceUnavailableError` (a 503 `server_error`, so
+  apps keep their tokens). `AGENT_VAULT_MANAGED_MCP_GATEWAY_ENABLED=false` (`isManagedMcpGatewayOnInstance`, read per
+  request) does the same and also hides the row and 404s the route and its PRM.
+- **I7 A session Agent Vault revokes stops on its next call.** Every Agent Vault path that revokes app sessions calls
+  `markManagedMcpSessionsRevoked` after commit (a 5 minute key, longer than the auth cache and any replica lag), and
+  every call reads it from the primary. A new revoke path does the same. Every other loss of access (member removed,
+  role, grant or bundle change, core sign-in ended) is refused at resolve and takes effect within the auth cache's 60
+  seconds, as the CLI's poll does; marking those would mean editing shared membership and session code.
+- **I8 No session log row ships under two chunk ids, and a chunk counts once**: `claimBatch` marks the batch with its
+  chunk id, `putCreateOnly` treats a 412 as stored, `commit` deletes only under a matching mark, and `claimChunk` counts.
+- **I9 Nothing unmasked reaches the app, and managed never masks less nor allows more than the CLI.** It may refuse more.
+- **I10 Nothing reaches Infisical's own infrastructure.** Every outbound call (MCP servers, hooks) goes through
+  `openSafeHttpsStream` (pinned DNS, private-range check, https only, no redirects, no `HTTPS_PROXY`), OAuth refresh
+  through `safeRequest`. Private addresses only under `ALLOW_INTERNAL_IP_CONNECTIONS`.
+- **I11 No state a later request needs lives only in one pod's memory.** The load balancer sends each request to any of
+  40 to 150 pods, so a per-pod cache rarely hits and per-pod state splits a session's view. The auth cache, revoked
+  markers, call slots, rate windows, masking budget, version memo, usage counters and session log buffer are in Redis;
+  only concurrency limiters, singleflight, the masking child and the 30 second reserved-IP list stay per pod.
+- **Every Redis key the feature writes has a TTL or an atomic cap**, because Redis runs `noeviction` and a key without
+  one fills it for good. When Redis refuses a write, skip the cache write, drop the log row, or answer busy; never fail
+  open. Limits are code constants in `protection/limits.ts` (`MCP_LIMITS`), not env vars.
+- **Keys that hold structured data carry a version**: `agent-vault-mcp-auth:v1:<sha256>` (the version is also in the
+  HKDF info), `agent-vault-mcp-protocol:v1:<serviceId>` and `agent-vault-mcp-log:v1:{av-mcp-log}:…`. Bump the version,
+  and the shape pin test in `auth-cache.test.ts`, whenever the cached sign-in shape (`TManagedMcpAuth`, the resolve
+  output) changes: during a rolling deploy a new pod would otherwise read an old pod's entry without the new rule
+  field for up to 60 seconds and enforce nothing for it. Counters, call slots, usage and the revoked marker stay
+  unversioned, because they hold plain values and the marker must be seen by pods of both releases.
+- **Tenant-fairness limits apply only on Infisical Cloud; safety limits apply everywhere.** Fairness is the five rate
+  windows, the org's call slots across pods, the masking CPU budget per org and the session log's per-org cap; they are
+  on only where the rate limiter is registered (`server.hasDecorator("createRateLimit")`, passed in as
+  `enforceTenantLimits`, the rule in `server/plugins/AGENTS.md`), because a self-hosted instance is one tenant and
+  would only throttle itself. `protection/` makes them no-ops when off, so callers never branch on the flag. Sizes,
+  element and depth caps, timeouts, per-pod and per-sign-in call slots, the masking time limit and match cap, the
+  session log's global and per-sign-in caps and the auth cache size limits protect the pod and stay on. Classify a new
+  limit as one or the other before adding it. Per-pod call slots also give one org at most `orgPodCallSlots` of a pod
+  where tenants share pods, and the same switch gives one org one of a pod's sign-in checks (`orgResolveConcurrency`)
+  and its call share of DNS lookups. A tool call's or listing's slots are released when its reply has left for the app
+  or the connection closed (`McpResponse.whenSent`), never when it was written: an app that stops reading would
+  otherwise start call after call while its replies pile up on the pod. Keep that when adding a reply path, and check
+  `hasRoomFor` before a tool call is sent, never after: a "busy" answer to a tool that already ran gets it run again. One sign-in's listings stop at `signInListingSlots` and share
+  `signInListingUpstreamSlots` upstream requests on a pod, on every instance. The org window is charged only after the token is accepted, so junk tokens can't spend an
+  org's requests. A token Infisical didn't sign for the URL's resource is refused in memory before the gateway row is
+  read, because the URL is public and the route skips the global limiter. Only a token that then fails the database
+  check counts against its IP (`unauthenticatedRequestsPerIpPerMinute`): apps sign in from addresses their vendor shares
+  across every customer, so a missing, malformed, expired or forged token always gets the 401 challenge.
+- **The managed gateway never names a service the member can't use to the app.** A service not yet connected (by the
+  member or an admin) or that the gateway can't serve is left out of `tools/list`, never mentioned in the server
+  instructions, and a call to it answers "Unknown tool" like a name that doesn't exist, so an app can't learn which
+  services the org has. The member sees them on the approval page and the Services page instead. The CLI keeps its
+  `<service>__connect` placeholder; don't port it.
+- **The auth cache (`auth-cache.ts`) is encrypted per token**: key `sha256(token)`, value sealed with AES-256-GCM under
+  an HKDF key derived from the token, so Redis alone reveals nothing. 60 seconds from when the rules were read
+  (`validUntilMs`, which saving the entry again after a service token refresh never moves), capped by the token's
+  expiry, nothing cached for a failed check, entries over 64 KiB skipped. The blocklist is matched again on every hit
+  (root `AGENTS.md`, Cloud Blocklist), since the cache doesn't change when the list does.
+- **Masking runs in a child process killed at a time limit** (`masking/mcp-mask-pool.ts`, `mcp-mask-child.ts`), never
+  on the API pod's event loop: native RE2 can't be interrupted, and a pattern can pass the compile cap and still take
+  seconds on one reply. One long-lived child per pod, forked lazily with an empty environment (it sees reply data and
+  admin-written regexes, so it gets none of the pod's secrets) and its own `execArgv`. Never start a process per
+  reply, because each spawn blocks the parent for about 7 ms per GB of RSS, and never run two children, because pods
+  have 2 vCPU. The child's import graph is `re2` plus relative files (`isMaskingPatternTooComplex` lives in
+  `agent-vault-masking-complexity.ts` for that reason); don't import the logger, config or anything under `@app/lib`
+  into it. A reply that hits the time limit is withheld, the child is killed and respawned, and a crash or a pool that
+  can't start withholds too: fail closed, never send the reply unmasked. A compiled rule set holds native RE2 memory
+  that `--max-old-space-size` doesn't count and that eviction doesn't free until a collection (`re2` takes `maxMem`
+  only on `RE2.Set`), so the child keeps few (`childMaxCachedMaskers`) and asks to be replaced once its RSS passes
+  `childMaxRssMb`, between replies. Don't raise the cache without measuring the child's RSS on Linux; macOS hides it. `exchange.ts` only validates rules in
+  process (`maskerFor`), and `scanJsonElements` runs before any job is sent. Four safeguards remain, because the kill
+  bounds one reply, not an org's total:
+  1. Every pattern compiles under a 512 KiB RE2 `maxMem` (`isMaskingPatternTooComplex`), checked at save and again in
+     `compileRules` for patterns saved earlier; a service's combined `RE2.Set` gets 16 MiB, and any compile failure
+     refuses the service.
+  2. Each string is masked by itself behind an `RE2.Set` prefilter (`mcp-mask-run.ts`), so only the patterns that hit
+     run. Never join strings into one text: `^`, `\A` and `\z` then mask less than the CLI, `\s` and negated classes
+     match across the join, and values holding newlines can't be split back. Every string goes through
+     `toWellFormed()` before any RE2 call, since RE2 throws on a lone surrogate.
+  3. At most 100,000 matches per reply (`MCP_MASKING_MAX_MATCHES`); over it the reply is withheld.
+  4. Masking time is charged to the root org per 60 second window (`protection/masking-budget.ts`, Cloud only), a
+     killed job at 5 times its limit; over the budget, or with the org's pool queue full (`maskPool.hasRoom`), masked
+     calls get the busy answer before the upstream call.
+  JSON is always written back re-serialized after masking, even when nothing matched, so a duplicate key can't carry an
+  unmasked value to a client that reads the other copy.
+- **Session logs are best effort.** Rows wait in a shared Redis buffer (`session-logs/`, four Lua scripts) because one
+  sign-in's calls land on every pod; a worker seals them with the session key, same format and AAD as the CLI, and
+  uploads them. Rows over a cap (64 MiB global, 8 MiB per org on Cloud, 4 MiB per sign-in, 16 KiB per row) or still
+  unshipped after an hour are dropped and counted, with no row saying so; the `admit` script trims a session's rows
+  older than an hour at every write, so the buffer stays bounded while the sweep cron is down. An app still can't hide its own calls: a session flushes
+  at once at 1,000 rows or 1 MiB, well under its 4 MiB cap, and the per-sign-in call slots and rate windows bound how
+  fast it writes. The byte counters expire an hour after creation and clamp at 0, so a counter that drifted high can't
+  stop logging for long. Never await a log write on the request path.
+- **The CLI's cases are the tests.** `masking/mcp-masker.test.ts` ports `mask_test.go` and `hooks/mcp-hook.test.ts` the
+  cases of `hook_test.go` (CLI repo, `packages/agentvault/` on origin/main). When the CLI changes either, port its new
+  cases, keeping the bar at "never masks less, never allows more".
 
 ## Host and path grammar
 
@@ -851,7 +984,11 @@ nothing is refused rather than stored. Rules live in `agent-vault-response-maski
   at all masks every pattern preset, including one added after its release. Card numbers are the exception: they need
   a Luhn checksum, so the proxy finds them itself when `cardNumbers` is set. Patterns are validated with `re2` and then
   refused if they use syntax node-re2 rewrites but Go doesn't accept (`goIncompatibleSyntax`), so a pattern that saves
-  also compiles in the proxy; one that doesn't makes the proxy refuse the service.
+  also compiles in the proxy; one that doesn't makes the proxy refuse the service. They must also compile under the
+  512 KiB RE2 cap, which the managed MCP gateway relies on (see Managed MCP gateway). The cap is checked on patterns
+  being added, never on ones a service already has: a create's schema checks every pattern (`patternError`), and an
+  update's schema skips it so `updateService` can check only the added ones (`findTooComplexAddedPattern`). The form
+  resends every stored pattern on each save, so refusing a stored one would block every edit to that service.
 - **An update replaces the whole rule set**, so `presets`, `patterns` and `jsonKeys` are each required in
   `responseMasking`: a part left out would otherwise clear what it masked.
 - The rules are not secret and the audit log records them whole.
@@ -1361,7 +1498,7 @@ Treat session logs as sensitive data when widening who can read them or adding a
 input: nothing it sends may erase or hide its own records, so the proxy logs every request it drops.
 
 - **Bytes go proxy to the bucket to the browser, and S3 is the index.** Infisical stores nothing per chunk and never
-  seals or opens one. The bucket is default storage (the instance's, `OBJECT_STORAGE_S3_*`) or external storage (the
+  opens one, and seals only the managed MCP gateway's chunks (see Managed MCP gateway). The bucket is default storage (the instance's, `OBJECT_STORAGE_S3_*`) or external storage (the
   customer's, through an AWS connection); both go through the shared layer in `services/object-storage/`, which builds
   `{prefix}/orgs/{orgId}/agent-vault/sessions/{sessionId}/logs/{rev}_{chunkId}.{proxyId}.json.enc` holding
   `IV ‖ ciphertext ‖ tag`. `rev` counts the chunk id's time down, because S3 lists names ascending only.
@@ -1377,8 +1514,9 @@ input: nothing it sends may erase or hide its own records, so the proxy logs eve
   `unwrapSessionLogKey` (`agent-vault-session-log-secrets.ts`), so a key copied onto another row is refused. A key
   that won't open turns logs off for that session on resolve: session logs must never break brokering.
 - **The AAD is `sha256("{sessionId}|{chunkId}|v1")`**, pinned by one vector in the CLI's
-  `session_log_crypto_test.go` and `sessionLogDecrypt.test.ts`. Chunk ids are lowercase UUIDv7s because the
-  browser rebuilds the AAD from the id in the object name. A change here is a change in all three places.
+  `session_log_crypto_test.go` and `sessionLogDecrypt.test.ts`, and built for the managed MCP gateway in
+  `mcp-session-log-chunk-fns.ts`. Chunk ids are lowercase UUIDv7s because the
+  browser rebuilds the AAD from the id in the object name. A change here is a change in all four places.
 - **Infisical builds the name and signs it into a create-only PUT** (`If-None-Match: *`, the proxy reads 412 as
   uploaded) with the length and `x-amz-checksum-sha256` signed, so S3 refuses any other body. The `proxyId` in the
   name comes from the proxy's login, and the browser checks every record's `proxyId` against it.
@@ -1425,6 +1563,13 @@ input: nothing it sends may erase or hide its own records, so the proxy logs eve
   `getChunkDecisionProperties`), and
   the layer counts links on `infisical.object_storage.upload.*` for operators. The cap counter floors at 16 KiB, mixes
   storage types and stops at the cap, so it isn't a usage number.
+- **MCP gateway and proxy usage reach PostHog from the backend, never from the CLI**, whose events only mark a command
+  starting and name whoever ran it (`agent-vault-mcp-usage-telemetry.ts`). The managed gateway sends `Agent Vault MCP
+  Tool Called` for each call billing counts (`countsAsBrokered`), for the member; a self-hosted gateway's or proxy's
+  `/proxy/usage` report becomes `Agent Vault MCP Tool Called` or `Agent Vault Proxy Requests Brokered`, for the
+  reporter; and an app's session resolved by either gateway sends `Agent Vault MCP Session Active`, once per session per
+  UTC day through `dedup`. A new way to call a tool sends the same event. Only `hosting`, `clientKey` (via
+  `mcpClientKey`, never the client ID) and counts go out: no tool or service name, URL or anything a call carried.
 - **Per-session request counts live in `agent_vault_session_stats`, never on the session row**: every chunk's upload
   link adds the proxy's own unchecked `recordCount` (and `brokered` when its split adds up) through `addChunkCounts`,
   and a write to `agent_vault_sessions` would move the `updatedAt` that retires an orphaned session. `brokered` goes

@@ -386,6 +386,7 @@ export type TTelemetryInstanceStatsEvent = {
     activeAgentVaultProxies: number;
     agentVaultMcpGateways: number;
     activeAgentVaultMcpGateways: number;
+    enabledManagedAgentVaultMcpGateways: number;
     agentVaultAccessBundles: number;
     agentVaultServices: number;
     integrationBreakdown: Record<string, number>;
@@ -969,6 +970,7 @@ export type TPamAccessRequestCreatedEvent = {
   properties: {
     accountType: string;
     orgId: string;
+    source?: "slack";
   };
 };
 
@@ -2354,6 +2356,8 @@ export type TAgentVaultSessionCreatedEvent = {
     source: string;
     // For an "app" session, the recognised app ("claude", "chatgpt", ...) or "other". Null when minted.
     clientKey: string | null;
+    // For an "app" session, how its MCP gateway is hosted: "managed" or "self-hosted".
+    hosting?: string;
   };
 };
 
@@ -2411,7 +2415,7 @@ export type TAgentVaultMcpGatewayCreatedEvent = {
 
 export type TAgentVaultMcpGatewayUpdatedEvent = {
   event: PostHogEventTypes.AgentVaultMcpGatewayUpdated;
-  properties: TAgentVaultEventBase & { mcpGatewayId: string; publicUrlChanged: boolean };
+  properties: TAgentVaultEventBase & { mcpGatewayId: string; publicUrlChanged: boolean; enabled?: boolean };
 };
 
 export type TAgentVaultMcpGatewayDeletedEvent = {
@@ -2444,6 +2448,29 @@ export type TAgentVaultSessionLogChunkAcceptedEvent = {
     blocked?: number;
     error?: number;
   };
+};
+
+// How an MCP gateway is hosted, and the app a session came from: a key Infisical recognises, "other", or "unknown"
+// where the gateway reports a total for every app. Fixed values only: never a tool or service name, URL or content.
+type TAgentVaultMcpUsageProperties = {
+  orgId: string;
+  hosting: "managed" | "self-hosted";
+  clientKey: string;
+};
+
+export type TAgentVaultMcpToolCalledEvent = {
+  event: PostHogEventTypes.AgentVaultMcpToolCalled;
+  properties: TAgentVaultMcpUsageProperties & { calls: number };
+};
+
+export type TAgentVaultProxyRequestsBrokeredEvent = {
+  event: PostHogEventTypes.AgentVaultProxyRequestsBrokered;
+  properties: { orgId: string; requests: number };
+};
+
+export type TAgentVaultMcpSessionActiveEvent = {
+  event: PostHogEventTypes.AgentVaultMcpSessionActive;
+  properties: TAgentVaultMcpUsageProperties;
 };
 
 type TAgentVaultFreeUsageThresholdProperties = {
@@ -2532,6 +2559,9 @@ export type TAgentVaultPostHogEvent =
   | TAgentVaultMcpGatewayAccessRevokedEvent
   | TAgentVaultMcpGatewayTokenRotatedEvent
   | TAgentVaultSessionLogChunkAcceptedEvent
+  | TAgentVaultMcpToolCalledEvent
+  | TAgentVaultProxyRequestsBrokeredEvent
+  | TAgentVaultMcpSessionActiveEvent
   | TAgentVaultProductMemberAddedEvent
   | TAgentVaultProductMemberUpdatedEvent
   | TAgentVaultProductMemberRemovedEvent
@@ -2542,7 +2572,11 @@ export type TAgentVaultPostHogEvent =
 
 export type TAgentVaultActorPostHogEvent = Exclude<
   TAgentVaultPostHogEvent,
-  TAgentVaultSessionLogChunkAcceptedEvent | TAgentVaultSkillsDeliveredEvent
+  | TAgentVaultSessionLogChunkAcceptedEvent
+  | TAgentVaultSkillsDeliveredEvent
+  | TAgentVaultMcpToolCalledEvent
+  | TAgentVaultProxyRequestsBrokeredEvent
+  | TAgentVaultMcpSessionActiveEvent
 >;
 
 // A trial is burned per PRODUCT, not per (product, plan): the trial-history gate discards plan_key

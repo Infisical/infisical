@@ -97,6 +97,7 @@ export const useResourceApply = ({
       shouldOverwrite = false,
       quiet = false,
       onSecretApplied,
+      onFolderUpdated,
       knownTags: known
     }: ResourceApplyOptions = {}
   ): Promise<ApplyResult> => {
@@ -277,7 +278,7 @@ export const useResourceApply = ({
                       description: to.description,
                       path: to.path
                     })
-                  )
+                  ).then(() => onFolderUpdated?.(to))
                 : undefined
             ),
         Promise.resolve<unknown>(undefined)

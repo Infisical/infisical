@@ -4,15 +4,7 @@ import {
   useHasProjectCertificateSyncs
 } from "../cert-manager/components/certificate";
 
-export const adminOnlyPkiPages = [
-  "authorities",
-  "policies",
-  "profiles",
-  "approval-policies",
-  "access",
-  "audit",
-  "settings"
-];
+export const adminOnlyPkiPages = ["approval-policies", "access", "audit", "settings"];
 
 export const usePkiNav = (orgId: string, enabled: boolean) => {
   const hasCertificateSyncs = useHasProjectCertificateSyncs(orgId, enabled);

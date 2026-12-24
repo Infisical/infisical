@@ -618,6 +618,16 @@ export class AppConnectionsService implements TAppConnectionsService {
         }
       }
 
+      if (provider === AppConnectionProvider.OpenAI) {
+        // Only the count: the tokens can sit in projects and folders the caller can't read.
+        const honeyTokenCount = await stores.connectionUsageStore.countUnrevokedHoneyTokens(connection.id);
+        if (honeyTokenCount) {
+          throw new RuleViolationError({
+            message: `Cannot delete this App Connection because ${honeyTokenCount} honey token${honeyTokenCount === 1 ? " still uses" : "s still use"} it. Infisical needs it to check and revoke them, so revoke them first.`
+          });
+        }
+      }
+
       // Use the stored ID, not the request's spelling: these match it as text inside JSON.
       if (await stores.connectionUsageStore.hasExternalCaValidatingThrough(connection.id)) {
         throw new RuleViolationError({

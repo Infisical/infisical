@@ -5,6 +5,7 @@ import { OauthGrantType } from "@app/lib/auth/oauth";
 
 import { OauthGrantRefusalCode, OauthGrantRefusedError } from "../models/oauth-grant-refused-error";
 import { OauthIssuanceFailedError } from "../models/oauth-issuance-failed-error";
+import { OauthResourceUnavailableError } from "../models/oauth-resource-unavailable-error";
 
 // The token endpoint answers in the shape RFC 6749 section 5.2 defines, extended by `invalid_target` from RFC 8693
 // section 2.2.2. Generic OAuth client libraries branch on the `error` code, so the house envelope
@@ -56,11 +57,21 @@ export class OauthTokenError extends Error {
 
   error: unknown;
 
-  constructor({ code, message, error }: { code: OauthTokenErrorCode; message: string; error?: unknown }) {
+  constructor({
+    code,
+    message,
+    error,
+    statusCode
+  }: {
+    code: OauthTokenErrorCode;
+    message: string;
+    error?: unknown;
+    statusCode?: number;
+  }) {
     super(message);
     this.name = "OauthTokenError";
     this.oauthErrorCode = code;
-    this.statusCode = STATUS_CODE_BY_ERROR_CODE[code];
+    this.statusCode = statusCode ?? STATUS_CODE_BY_ERROR_CODE[code];
     this.error = error;
   }
 }
@@ -107,6 +118,15 @@ export const toOauthTokenError = (error: unknown, grantType?: OauthGrantType): O
 
   if (error instanceof RuleViolationError) {
     return new OauthTokenError({ code: OauthTokenErrorCode.InvalidRequest, message: error.message, error });
+  }
+
+  if (error instanceof OauthResourceUnavailableError) {
+    return new OauthTokenError({
+      code: OauthTokenErrorCode.ServerError,
+      message: error.message,
+      error,
+      statusCode: 503
+    });
   }
 
   if (error instanceof OauthIssuanceFailedError) {

@@ -21,6 +21,7 @@ import type {
   TAgentVaultActorIdsDTO,
   TAgentVaultDecryptedSessionLogPage,
   TAgentVaultDelegationDetail,
+  TAgentVaultManagedMcpGateway,
   TAgentVaultMcpAuthorizationRequest,
   TAgentVaultMcpAuthorizationService,
   TAgentVaultSessionLogHistoryPage,
@@ -48,6 +49,7 @@ import { DEMO_SELF_USER_ID } from "../access/fixtures";
 import {
   agentVaultDemoStore,
   demoBundleListItem,
+  demoManagedMcpGatewayOf,
   demoProject,
   isDemoAppAllowed,
   seedDemoProject,
@@ -896,8 +898,8 @@ const displayName = (actor: TAgentVaultSessionActor) =>
     ? [actor.firstName, actor.lastName].filter(Boolean).join(" ")
     : actor.name;
 
-const isMine = (session: TAgentVaultSession) =>
-  session.actor.id === sarah.id || session.onBehalfOf?.id === sarah.id;
+// A session on a user's behalf is the machine identity's, as on the server.
+const isMine = (session: TAgentVaultSession) => session.actor.id === sarah.id;
 
 type DemoMember = TAgentVaultProductMember & { projectId: string };
 type DemoUserMember = Extract<TAgentVaultProductMember, { type: AgentVaultMemberType.User }>;
@@ -1067,15 +1069,19 @@ const DEMO_MCP_REFUSALS: Record<AgentVaultMcpAuthorizationRefusal, string> = {
   [AgentVaultMcpAuthorizationRefusal.AppNotAllowed]: demoAppNotAllowed({
     ...DEMO_UNRECOGNIZED_APP,
     key: null
-  })
+  }),
+  [AgentVaultMcpAuthorizationRefusal.McpGatewayOff]:
+    "The MCP gateway for this project is turned off. Ask a project admin to turn it on, then connect again."
 };
 
 // The client ID picks the scenario: "claude" is an app Infisical recognizes, "demo-<refusal>" is refused with that
-// code, and anything else names itself. An app turned off in Connected apps is refused too.
+// code, and anything else names itself. An app turned off in Allowed apps is refused too, and so is every app while
+// the managed MCP gateway is turned off.
 const demoMcpAuthorizationRequest = (
   { clientId, orgId }: TGetAgentVaultMcpAuthorizationRequestDTO,
   services: TAgentVaultMcpAuthorizationService[],
-  allowedApps: TDemoAllowedApps | null
+  allowedApps: TDemoAllowedApps | null,
+  mcpGateway: TAgentVaultManagedMcpGateway
 ): TAgentVaultMcpAuthorizationRequest => {
   const app =
     clientId === "claude"
@@ -1097,6 +1103,15 @@ const demoMcpAuthorizationRequest = (
       organization: code === AgentVaultMcpAuthorizationRefusal.NotInOrg ? null : DEMO_MCP_ORG,
       refusal: { code, message: DEMO_MCP_REFUSALS[code] }
     };
+  if (!mcpGateway.enabled)
+    return {
+      app,
+      organization: DEMO_MCP_ORG,
+      refusal: {
+        code: AgentVaultMcpAuthorizationRefusal.McpGatewayOff,
+        message: DEMO_MCP_REFUSALS[AgentVaultMcpAuthorizationRefusal.McpGatewayOff]
+      }
+    };
   if (!isDemoAppAllowed(allowedApps, app.key))
     return {
       app,
@@ -1111,7 +1126,11 @@ const demoMcpAuthorizationRequest = (
     organization: DEMO_MCP_ORG,
     refusal: null,
     project: DEMO_MCP_PROJECT,
-    mcpGateway: { name: "prod-us-east", publicUrl: "https://mcp.acme.com" },
+    mcpGateway: {
+      name: mcpGateway.name,
+      publicUrl: null,
+      mcpUrl: mcpGateway.mcpUrl ?? ""
+    },
     services
   };
 };
@@ -1122,6 +1141,7 @@ const slice = <T>(rows: T[], limit = 20, offset = 0) => ({
 });
 
 export const agentVaultDemo: AgentVaultAdapter = {
+  useRefreshSessions: () => async () => undefined,
   useSessions: (
     _,
     projectId,
@@ -1149,9 +1169,16 @@ export const agentVaultDemo: AgentVaultAdapter = {
               session.accessBundle?.name,
               session.client?.name
             ].some((value) => value?.toLowerCase().includes(term)))
+      )
+      // Active sessions first, as the server lists them.
+      .sort(
+        (a, b) =>
+          Number(b.status === AgentVaultSessionStatus.Active) -
+          Number(a.status === AgentVaultSessionStatus.Active)
       );
     return {
       data: { sessions: matched.slice(offset, offset + limit), totalCount: matched.length },
+      isFetchedAfterMount: true,
       isPending: false,
       error: null
     };
@@ -1678,7 +1705,12 @@ export const agentVaultDemo: AgentVaultAdapter = {
   useMcpAuthorizationRequest: (_, params) => {
     const requestOf = (project: TDemoProject) =>
       params
-        ? demoMcpAuthorizationRequest(params, demoMcpServices(project), project.allowedApps)
+        ? demoMcpAuthorizationRequest(
+            params,
+            demoMcpServices(project),
+            project.allowedApps,
+            demoManagedMcpGatewayOf(project, DEMO_MCP_PROJECT.id)
+          )
         : undefined;
     return {
       data: requestOf(demoProject(agentVaultDemoStore.use(), DEMO_MCP_PROJECT.id)),

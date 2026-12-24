@@ -34,6 +34,7 @@ export type TInstanceConfigPatch = {
   slackClientId?: string;
   slackClientSecret?: string;
   slackSigningSecret?: string;
+  slackCommandsEnabled?: boolean;
   microsoftTeamsAppId?: string;
   microsoftTeamsClientSecret?: string;
   microsoftTeamsBotId?: string;
@@ -155,6 +156,14 @@ export class InstanceConfigService implements TInstanceConfigService {
           "No recognized instance configuration fields were provided. Settings that have been removed are no longer accepted."
       });
     }
+    if (patch.slackCommandsEnabled) {
+      const signingSecret = patch.slackSigningSecret ?? (await this.getSlackCredentials()).signingSecret;
+      if (!signingSecret) {
+        throw new RuleViolationError({
+          message: "Add the Slack app's signing secret before turning on the /infisical slash command."
+        });
+      }
+    }
     const overrides = patch.envOverrides !== undefined ? EnvOverrides.create(patch.envOverrides) : undefined;
     const encrypt = this.kmsRootKeyService.encryptWithRootKey();
 
@@ -179,6 +188,7 @@ export class InstanceConfigService implements TInstanceConfigService {
         },
         encrypt
       );
+      if (patch.slackCommandsEnabled !== undefined) config.changeSlackCommandsEnabled(patch.slackCommandsEnabled);
       config.changeMicrosoftTeamsCredentials(
         {
           appId: patch.microsoftTeamsAppId,

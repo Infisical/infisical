@@ -45,14 +45,13 @@
     "src/pages/v4/secret-manager/OverviewPage/secrets/commits/diff-view.module.css": 1,
     "src/pages/v4/secret-manager/OverviewPage/secrets/flows/flows.module.css": 5,
     "src/pages/v4/secret-manager/OverviewPage/secrets/flows/password-generator.module.css": 1,
-    "src/pages/v4/secret-manager/OverviewPage/secrets/import-secrets/import-secrets.module.css": 4,
+    "src/pages/v4/secret-manager/OverviewPage/secrets/import-secrets/import-secrets.module.css": 2,
     "src/pages/v4/secret-manager/OverviewPage/secrets/overview.module.css": 1,
     "src/pages/v4/secret-manager/OverviewPage/secrets/row-actions/rotation-actions.module.css": 1,
-    "src/pages/v4/secret-manager/OverviewPage/secrets/row-actions/row-actions.module.css": 8,
+    "src/pages/v4/secret-manager/OverviewPage/secrets/row-actions/row-actions.module.css": 6,
     "src/pages/v4/secret-manager/OverviewPage/secrets/secret-sync/secret-sync.module.css": 1,
     "src/pages/v4/secret-manager/SettingsPage/tags.module.css": 1,
     "src/pages/v4/secret-sharing/public/public.module.css": 1,
-    "src/pages/v4/secret-sharing/secret-sharing.module.css": 2,
     "src/pages/v4/secret-sharing/settings.module.css": 2,
     "src/pages/v4/shell/corner.module.css": 2
   }

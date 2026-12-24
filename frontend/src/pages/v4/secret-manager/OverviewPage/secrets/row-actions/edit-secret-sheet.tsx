@@ -26,10 +26,10 @@ import type { SecretPatch } from "./types";
 
 import flowStyles from "../flows/flows.module.css";
 
-const toEntry = (secret: Secret): Entry => ({
+export const toEntry = (secret: Secret, loadedValue?: string): Entry => ({
   id: secret.id,
   key: secret.name,
-  value: readableValue(secret) ?? "",
+  value: readableValue(secret) ?? loadedValue ?? "",
   comment: secret.comment,
   skipMultilineEncoding: Boolean(secret.skipMultilineEncoding),
   tags: secret.tags,
@@ -39,6 +39,21 @@ const toEntry = (secret: Secret): Entry => ({
     value: item.value,
     isEncrypted: item.encrypted
   }))
+});
+
+const metadataOf = (list: Entry["metadata"]) =>
+  list.map(({ key, value, isEncrypted }) => ({ key, value, encrypted: isEncrypted }));
+
+export const entryPatch = (entry: Entry, initial: Entry, secret: Secret): SecretPatch => ({
+  ...(entry.value !== initial.value ? { value: entry.value } : {}),
+  ...(entry.comment !== initial.comment ? { comment: entry.comment } : {}),
+  ...(JSON.stringify(entry.tags) !== JSON.stringify(initial.tags) ? { tags: entry.tags } : {}),
+  ...(JSON.stringify(metadataOf(entry.metadata)) !== JSON.stringify(secret.metadata)
+    ? { metadata: metadataOf(entry.metadata) }
+    : {}),
+  ...(entry.skipMultilineEncoding !== initial.skipMultilineEncoding
+    ? { skipMultilineEncoding: entry.skipMultilineEncoding }
+    : {})
 });
 
 export function EditSecretSheet({
@@ -68,19 +83,7 @@ export function EditSecretSheet({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [confirm, setConfirm] = useState<SecretPatch>();
   const [saving, setSaving] = useState(false);
-  const metadata = (list: Entry["metadata"]) =>
-    list.map(({ key, value, isEncrypted }) => ({ key, value, encrypted: isEncrypted }));
-  const patch: SecretPatch = {
-    ...(entry.value !== initial.value ? { value: entry.value } : {}),
-    ...(entry.comment !== initial.comment ? { comment: entry.comment } : {}),
-    ...(JSON.stringify(entry.tags) !== JSON.stringify(initial.tags) ? { tags: entry.tags } : {}),
-    ...(JSON.stringify(metadata(entry.metadata)) !== JSON.stringify(secret.metadata)
-      ? { metadata: metadata(entry.metadata) }
-      : {}),
-    ...(entry.skipMultilineEncoding !== initial.skipMultilineEncoding
-      ? { skipMultilineEncoding: entry.skipMultilineEncoding }
-      : {})
-  };
+  const patch = entryPatch(entry, initial, secret);
   const dirty = Object.keys(patch).length > 0;
   const checking = patch.value !== undefined && dependentsPending;
   const options = [...new Set([...tagOptions, ...createdTags, ...entry.tags])]

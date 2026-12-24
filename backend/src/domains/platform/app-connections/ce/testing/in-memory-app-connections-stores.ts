@@ -252,6 +252,8 @@ export class InMemoryConnectionUsageStore implements TConnectionUsageStore {
 
   readonly certificateRequests: { id: string; status: string; dcvConnectionId: string }[] = [];
 
+  readonly honeyTokens: { status: string; connectionId: string }[] = [];
+
   constructor(private readonly state: InMemoryAppConnectionsState) {}
 
   async findDevicePostureTemplateNames(connectionId: string) {
@@ -270,6 +272,10 @@ export class InMemoryConnectionUsageStore implements TConnectionUsageStore {
       .filter((request) => request.status === "pending_validation" && request.dcvConnectionId === connectionId)
       .slice(0, limit)
       .map((request) => request.id);
+  }
+
+  async countUnrevokedHoneyTokens(connectionId: string) {
+    return this.honeyTokens.filter((token) => token.connectionId === connectionId && token.status !== "revoked").length;
   }
 }
 

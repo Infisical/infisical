@@ -11,6 +11,7 @@ import { OauthGrantType } from "@app/lib/auth/oauth";
 
 import { OauthGrantRefusalCode, OauthGrantRefusedError } from "../models/oauth-grant-refused-error";
 import { OauthIssuanceFailedError } from "../models/oauth-issuance-failed-error";
+import { OauthResourceUnavailableError } from "../models/oauth-resource-unavailable-error";
 import { OauthTokenError, OauthTokenErrorCode, toErrorDescription, toOauthTokenError } from "./oauth-token-error";
 
 describe("OauthTokenError", () => {
@@ -133,6 +134,19 @@ describe("toOauthTokenError", () => {
   });
 
   // Its message was written for the caller, unlike that of any other fault.
+  test("answers a paused resource with a 503 server_error, which a client retries without dropping its tokens", () => {
+    const paused = new OauthResourceUnavailableError({ message: "The MCP gateway for this project is turned off." });
+
+    [OauthGrantType.RefreshToken, OauthGrantType.TokenExchange, undefined].forEach((grantType) => {
+      const mapped = toOauthTokenError(paused, grantType);
+
+      expect(mapped.oauthErrorCode).toBe(OauthTokenErrorCode.ServerError);
+      expect(mapped.statusCode).toBe(503);
+      expect(mapped.message).toBe("The MCP gateway for this project is turned off.");
+      expect(mapped.error).toBe(paused);
+    });
+  });
+
   test("maps an issuance failure to server_error, keeping its message", () => {
     const original = new OauthIssuanceFailedError({
       message: "The organization's OIDC provider could not be reached to verify the subject token."

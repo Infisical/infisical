@@ -205,12 +205,15 @@ export const ServiceSheet = ({
   accessBundleId,
   service,
   request,
+  initialTemplate,
   onOpenChange
 }: {
   projectId: string;
   accessBundleId?: string;
   service?: TAgentVaultService;
   request?: { host: string; path?: string };
+  /** Opens past the template step with this one picked. The step stays, so going back can pick another. */
+  initialTemplate?: AgentVaultTemplate;
   onOpenChange: (open: boolean) => void;
 }) => {
   const resources = useV4Adapter("agentVaultResources");
@@ -259,12 +262,19 @@ export const ServiceSheet = ({
     if (service) return formFromService(service);
     return prefilled ? prefilled.form : blankFormOf(AgentVaultServiceType.Http);
   }, [service, prefilled]);
-  const [form, setForm] = useState<TServiceForm>(initial);
+  const [startingForm] = useState(() =>
+    isCreate && initialTemplate
+      ? formFromTemplate(initialTemplate, initialTemplate.serviceType)
+      : null
+  );
+  const [form, setForm] = useState<TServiceForm>(startingForm ?? initial);
   const [errors, setErrors] = useState<TServiceErrors>({});
-  const [step, setStep] = useState(0);
-  const [template, setTemplate] = useState<AgentVaultTemplate | null>(prefilled?.template ?? null);
-  const [picked, setPicked] = useState(!isCreate || Boolean(prefilled));
-  const [pickedForm, setPickedForm] = useState<TServiceForm | null>(null);
+  const [step, setStep] = useState(startingForm ? 1 : 0);
+  const [template, setTemplate] = useState<AgentVaultTemplate | null>(
+    prefilled?.template ?? initialTemplate ?? null
+  );
+  const [picked, setPicked] = useState(!isCreate || Boolean(prefilled) || Boolean(startingForm));
+  const [pickedForm, setPickedForm] = useState<TServiceForm | null>(startingForm);
   const [leavingTemplate, setLeavingTemplate] = useState(false);
   const [switchingTo, setSwitchingTo] = useState<AgentVaultServiceType | null>(null);
   const hasTemplateStep = isCreate && !prefilled;

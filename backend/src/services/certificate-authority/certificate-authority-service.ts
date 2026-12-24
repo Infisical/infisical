@@ -1,4 +1,8 @@
-import { TableName, ProjectType } from "@app/db/schemas";
+import { TableName, ProjectType, ResourceType } from "@app/db/schemas";
+import {
+  PkiResourcePermissionActions,
+  TPkiResourcePermissionService
+} from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import type { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
 import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
@@ -33,6 +37,8 @@ import { isInstanceWidePkiQuota } from "@app/services/certificate-common/certifi
 import { assertPkiResourceInActorOrg } from "@app/services/certificate-common/pki-org-scope-fns";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 import { TPkiApplicationDALFactory } from "@app/services/pki-application/pki-application-dal";
+import { assertPkiResourceAccess } from "@app/services/pki-resource-access/assert-pki-resource-access";
+import type { TPkiResourceAccessService } from "@app/services/pki-resource-access/pki-resource-access-service";
 
 import { TCertificateProfileDALFactory } from "../certificate-profile/certificate-profile-dal";
 import { TCertificateRequestDALFactory } from "../certificate-request/certificate-request-dal";
@@ -119,6 +125,7 @@ import {
   TCertificateAuthority,
   TCreateCertificateAuthorityDTO,
   TDeprecatedUpdateCertificateAuthorityDTO,
+  TGrantCaCreatorAccess,
   TUpdateCertificateAuthorityDTO
 } from "./certificate-authority-types";
 import { DigiCertProcessorOutcome } from "./digicert/digicert-certificate-authority-enums";
@@ -208,6 +215,8 @@ type TCertificateAuthorityServiceFactoryDep = {
   projectDAL: Pick<TProjectDALFactory, "findById">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
   projectPermissionService: TProjectPermissionService;
+  pkiResourcePermissionService: TPkiResourcePermissionService;
+  pkiResourceAccessService: Pick<TPkiResourceAccessService, "grantCreatorFullAccess" | "deleteAllResourceGrants">;
   certificateDAL: Pick<
     TCertificateDALFactory,
     | "create"
@@ -275,6 +284,8 @@ export const certificateAuthorityServiceFactory = ({
   projectDAL,
   telemetryService,
   projectPermissionService,
+  pkiResourcePermissionService,
+  pkiResourceAccessService,
   internalCertificateAuthorityService,
   connectionAccessService,
   externalCertificateAuthorityDAL,
@@ -458,6 +469,25 @@ export const certificateAuthorityServiceFactory = ({
     certificateProfileDAL
   });
 
+  const $assertCaAccess = ({
+    actor,
+    ca,
+    action
+  }: {
+    actor: TActorContext;
+    ca: { id: string; projectId: string; name: string };
+    action: PkiResourcePermissionActions;
+  }) =>
+    assertPkiResourceAccess({
+      pkiResourcePermissionService,
+      actor,
+      projectId: ca.projectId,
+      resourceType: ResourceType.CertificateAuthority,
+      resourceId: ca.id,
+      resourceName: ca.name,
+      action
+    });
+
   const createCertificateAuthority = async (
     { type, projectId, name, configuration, status, hasDeleteProtection }: TCreateCertificateAuthorityDTO,
     actor: TActorContext
@@ -513,6 +543,7 @@ export const certificateAuthorityServiceFactory = ({
       const ca = await internalCertificateAuthorityService.createCa({
         ...internalConfig,
         isInternal: true,
+        creatorActor: actor,
         projectId,
         name,
         hasDeleteProtection
@@ -543,113 +574,68 @@ export const certificateAuthorityServiceFactory = ({
       } as TCertificateAuthority;
     }
 
+    const grantCreatorAccess: TGrantCaCreatorAccess = (caId, tx) =>
+      pkiResourceAccessService.grantCreatorFullAccess(
+        { orgId: actor.org.id, projectId, resourceType: ResourceType.CertificateAuthority, resourceId: caId, actor },
+        tx
+      );
+    const externalInput = { name, projectId, status, hasDeleteProtection, actor, grantCreatorAccess };
+    let created: TCertificateAuthority;
     if (type === CaType.ACME) {
-      return acmeFns.createCertificateAuthority({
-        name,
-        projectId,
-        configuration: configuration as TCreateAcmeCertificateAuthorityDTO["configuration"],
-        status,
-        hasDeleteProtection,
-        actor
+      created = await acmeFns.createCertificateAuthority({
+        ...externalInput,
+        configuration: configuration as TCreateAcmeCertificateAuthorityDTO["configuration"]
       });
+    } else if (type === CaType.AZURE_AD_CS) {
+      created = await azureAdCsFns.createCertificateAuthority({
+        ...externalInput,
+        configuration: configuration as TCreateAzureAdCsCertificateAuthorityDTO["configuration"]
+      });
+    } else if (type === CaType.ADCS) {
+      created = await adcsFns.createCertificateAuthority({
+        ...externalInput,
+        configuration: configuration as TCreateADCSCertificateAuthorityDTO["configuration"]
+      });
+    } else if (type === CaType.AWS_PCA) {
+      created = await awsPcaFns.createCertificateAuthority({
+        ...externalInput,
+        configuration: configuration as TCreateAwsPcaCertificateAuthorityDTO["configuration"]
+      });
+    } else if (type === CaType.GCP_CAS) {
+      created = await gcpCasFns.createCertificateAuthority({
+        ...externalInput,
+        configuration: configuration as TCreateGcpCasCertificateAuthorityDTO["configuration"]
+      });
+    } else if (type === CaType.DIGICERT) {
+      created = await digicertFns.createCertificateAuthority({
+        ...externalInput,
+        configuration: configuration as TCreateDigiCertCertificateAuthorityDTO["configuration"]
+      });
+    } else if (type === CaType.GODADDY) {
+      created = await godaddyFns.createCertificateAuthority({
+        ...externalInput,
+        configuration: configuration as TCreateGoDaddyCertificateAuthorityDTO["configuration"]
+      });
+    } else if (type === CaType.ZEROSSL) {
+      created = await zerosslFns.createCertificateAuthority({
+        ...externalInput,
+        configuration: configuration as TCreateZeroSslCertificateAuthorityDTO["configuration"]
+      });
+    } else if (type === CaType.AWS_ACM_PUBLIC_CA) {
+      created = await awsAcmPublicCaFns.createCertificateAuthority({
+        ...externalInput,
+        configuration: configuration as TCreateAwsAcmPublicCaCertificateAuthorityDTO["configuration"]
+      });
+    } else if (type === CaType.VENAFI_TPP) {
+      created = await venafiTppFns.createCertificateAuthority({
+        ...externalInput,
+        configuration: configuration as TCreateVenafiTppCertificateAuthorityDTO["configuration"]
+      });
+    } else {
+      throw unsupportedCaTypeError(type);
     }
 
-    if (type === CaType.AZURE_AD_CS) {
-      return azureAdCsFns.createCertificateAuthority({
-        name,
-        projectId,
-        configuration: configuration as TCreateAzureAdCsCertificateAuthorityDTO["configuration"],
-        status,
-        hasDeleteProtection,
-        actor
-      });
-    }
-
-    if (type === CaType.ADCS) {
-      return adcsFns.createCertificateAuthority({
-        name,
-        projectId,
-        configuration: configuration as TCreateADCSCertificateAuthorityDTO["configuration"],
-        status,
-        hasDeleteProtection,
-        actor
-      });
-    }
-
-    if (type === CaType.AWS_PCA) {
-      return awsPcaFns.createCertificateAuthority({
-        name,
-        projectId,
-        configuration: configuration as TCreateAwsPcaCertificateAuthorityDTO["configuration"],
-        status,
-        hasDeleteProtection,
-        actor
-      });
-    }
-
-    if (type === CaType.GCP_CAS) {
-      return gcpCasFns.createCertificateAuthority({
-        name,
-        projectId,
-        configuration: configuration as TCreateGcpCasCertificateAuthorityDTO["configuration"],
-        status,
-        hasDeleteProtection,
-        actor
-      });
-    }
-
-    if (type === CaType.DIGICERT) {
-      return digicertFns.createCertificateAuthority({
-        name,
-        projectId,
-        configuration: configuration as TCreateDigiCertCertificateAuthorityDTO["configuration"],
-        status,
-        hasDeleteProtection,
-        actor
-      });
-    }
-    if (type === CaType.GODADDY) {
-      return godaddyFns.createCertificateAuthority({
-        name,
-        projectId,
-        configuration: configuration as TCreateGoDaddyCertificateAuthorityDTO["configuration"],
-        status,
-        hasDeleteProtection,
-        actor
-      });
-    }
-    if (type === CaType.ZEROSSL) {
-      return zerosslFns.createCertificateAuthority({
-        name,
-        projectId,
-        configuration: configuration as TCreateZeroSslCertificateAuthorityDTO["configuration"],
-        status,
-        hasDeleteProtection,
-        actor
-      });
-    }
-    if (type === CaType.AWS_ACM_PUBLIC_CA) {
-      return awsAcmPublicCaFns.createCertificateAuthority({
-        name,
-        projectId,
-        configuration: configuration as TCreateAwsAcmPublicCaCertificateAuthorityDTO["configuration"],
-        status,
-        hasDeleteProtection,
-        actor
-      });
-    }
-    if (type === CaType.VENAFI_TPP) {
-      return venafiTppFns.createCertificateAuthority({
-        name,
-        projectId,
-        configuration: configuration as TCreateVenafiTppCertificateAuthorityDTO["configuration"],
-        status,
-        hasDeleteProtection,
-        actor
-      });
-    }
-
-    throw unsupportedCaTypeError(type);
+    return created;
   };
 
   const findCertificateAuthorityById = async ({ id, type }: { id: string; type: CaType }, actor: TActorContext) => {
@@ -988,10 +974,20 @@ export const certificateAuthorityServiceFactory = ({
   };
 
   const updateCertificateAuthority = async (
-    { id, type, configuration, status, name, hasDeleteProtection }: TUpdateCertificateAuthorityDTO,
+    {
+      id,
+      type,
+      configuration,
+      status,
+      name,
+      hasDeleteProtection: requestedDeleteProtection
+    }: TUpdateCertificateAuthorityDTO,
     actor: TActorContext
   ) => {
-    const certificateAuthority = await certificateAuthorityDAL.findByIdWithAssociatedCa(id);
+    const certificateAuthority = await certificateAuthorityDAL.findByIdWithAssociatedCa(
+      id,
+      certificateAuthorityDAL.primaryNode()
+    );
     await assertPkiResourceInActorOrg({
       projectDAL,
       projectId: certificateAuthority.projectId,
@@ -999,17 +995,25 @@ export const certificateAuthorityServiceFactory = ({
       notFoundError: () => caNotFoundError(id)
     });
 
-    const permission = await projectPermissionService.getProjectPermission({
+    await $assertCaAccess({
       actor,
-      projectId: certificateAuthority.projectId,
-      type: ProjectType.CertificateManager
+      ca: certificateAuthority,
+      action: PkiResourcePermissionActions.Edit
     });
-
-    permission.assert({
-      action: ProjectPermissionCertificateAuthorityActions.Edit,
-      subject: ProjectPermissionSub.CertificateAuthorities,
-      fields: { name: certificateAuthority.name }
-    });
+    // An unchanged value is never written: the write is by id, so writing it could undo an Admin's change made after
+    // this read by a caller who never passed ManageDeleteProtection.
+    let hasDeleteProtection: boolean | undefined;
+    if (
+      typeof requestedDeleteProtection === "boolean" &&
+      requestedDeleteProtection !== certificateAuthority.hasDeleteProtection
+    ) {
+      await $assertCaAccess({
+        actor,
+        ca: certificateAuthority,
+        action: PkiResourcePermissionActions.ManageDeleteProtection
+      });
+      hasDeleteProtection = requestedDeleteProtection;
+    }
 
     if (type === CaType.INTERNAL) {
       if (!certificateAuthority.internalCa?.id) {
@@ -1192,16 +1196,10 @@ export const certificateAuthorityServiceFactory = ({
       notFoundError: () => caNotFoundError(id)
     });
 
-    const permission = await projectPermissionService.getProjectPermission({
+    await $assertCaAccess({
       actor,
-      projectId: certificateAuthority.projectId,
-      type: ProjectType.CertificateManager
-    });
-
-    permission.assert({
-      action: ProjectPermissionCertificateAuthorityActions.Delete,
-      subject: ProjectPermissionSub.CertificateAuthorities,
-      fields: { name: certificateAuthority.name }
+      ca: certificateAuthority,
+      action: PkiResourcePermissionActions.Delete
     });
 
     if (!certificateAuthority.internalCa?.id && type === CaType.INTERNAL) {
@@ -1223,10 +1221,12 @@ export const certificateAuthorityServiceFactory = ({
       caId: certificateAuthority.id,
       caName: certificateAuthority.name,
       projectId: certificateAuthority.projectId,
+      orgId: actor.org.id,
       certificateAuthorityDAL,
       certificateAuthoritySecretDAL,
       caKeySourceService,
-      alertLifecycleService
+      alertLifecycleService,
+      pkiResourceAccessService
     });
 
     if (type === CaType.INTERNAL) {
@@ -1300,16 +1300,10 @@ export const certificateAuthorityServiceFactory = ({
         message: `Could not find certificate authority with name "${caName}" in project "${projectId}"`
       });
 
-    const permission = await projectPermissionService.getProjectPermission({
+    await $assertCaAccess({
       actor,
-      projectId: certificateAuthority.projectId,
-      type: ProjectType.CertificateManager
-    });
-
-    permission.assert({
-      action: ProjectPermissionCertificateAuthorityActions.Edit,
-      subject: ProjectPermissionSub.CertificateAuthorities,
-      fields: { name: certificateAuthority.name }
+      ca: certificateAuthority,
+      action: PkiResourcePermissionActions.Edit
     });
 
     if (type === CaType.INTERNAL) {
@@ -1466,16 +1460,10 @@ export const certificateAuthorityServiceFactory = ({
         message: `Could not find certificate authority with name "${caName}" in project "${projectId}"`
       });
 
-    const permission = await projectPermissionService.getProjectPermission({
+    await $assertCaAccess({
       actor,
-      projectId: certificateAuthority.projectId,
-      type: ProjectType.CertificateManager
-    });
-
-    permission.assert({
-      action: ProjectPermissionCertificateAuthorityActions.Delete,
-      subject: ProjectPermissionSub.CertificateAuthorities,
-      fields: { name: certificateAuthority.name }
+      ca: certificateAuthority,
+      action: PkiResourcePermissionActions.Delete
     });
 
     if (!certificateAuthority.internalCa?.id && type === CaType.INTERNAL) {
@@ -1497,10 +1485,12 @@ export const certificateAuthorityServiceFactory = ({
       caId: certificateAuthority.id,
       caName: certificateAuthority.name,
       projectId: certificateAuthority.projectId,
+      orgId: actor.org.id,
       certificateAuthorityDAL,
       certificateAuthoritySecretDAL,
       caKeySourceService,
-      alertLifecycleService
+      alertLifecycleService,
+      pkiResourceAccessService
     });
 
     if (type === CaType.INTERNAL) {

@@ -33,6 +33,17 @@ const getReservedIps = async () => {
   return exclusiveIps;
 };
 
+let cachedReservedIps: { ips: string[]; expiresAt: number } | null = null;
+
+// Infisical's own hosts are configuration, not request state, so a caller on a hot path may reuse a recent lookup
+// rather than resolve every one on the thread pool again.
+const getReservedIpsCached = async (maxAgeMs: number) => {
+  if (cachedReservedIps && cachedReservedIps.expiresAt > Date.now()) return cachedReservedIps.ips;
+  const ips = await getReservedIps();
+  cachedReservedIps = { ips, expiresAt: Date.now() + maxAgeMs };
+  return ips;
+};
+
 // Unlike verifyHostInputValidity, allows private hosts: a gateway's listen address is private by design.
 // A direct gateway lives on a private network, so private and unique-local space stays allowed.
 // Everything else here would point the platform at itself or at its own link-local neighbours,
@@ -83,12 +94,15 @@ export const verifyHostInputValidity = async ({
   host,
   isDynamicSecret,
   isGateway,
-  preResolvedIps
+  preResolvedIps,
+  reservedIpsMaxAgeMs
 }: {
   host: string;
   isDynamicSecret: boolean;
   isGateway?: boolean;
   preResolvedIps?: string[];
+  // Opt-in reuse of a recent lookup of Infisical's own hosts.
+  reservedIpsMaxAgeMs?: number;
 }) => {
   const appCfg = getConfig();
 
@@ -96,7 +110,7 @@ export const verifyHostInputValidity = async ({
 
   if (isGateway) return [host];
 
-  const exclusiveIps = await getReservedIps();
+  const exclusiveIps = reservedIpsMaxAgeMs ? await getReservedIpsCached(reservedIpsMaxAgeMs) : await getReservedIps();
 
   const normalizedHost = host.split(":")[0].toLowerCase();
   let inputHostIps: string[];

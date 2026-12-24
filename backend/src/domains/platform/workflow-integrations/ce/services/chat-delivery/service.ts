@@ -83,6 +83,22 @@ export type TSlackActionResult =
   | { integrationMissing: true }
   | { integrationMissing: false; refusal: TChatPostRefusal | null };
 
+export type TSlackModalResult =
+  | { integrationMissing: true }
+  | { integrationMissing: false; refusal: TChatPostRefusal | null; viewId: string | null };
+
+export type TSlackUserEmailResult =
+  | { status: "integration-missing" }
+  | { status: "found"; email: string }
+  | { status: "not-found" }
+  | { status: "refused"; refusal: TChatPostRefusal };
+
+export type TSlackUserDirectMessageResult =
+  | { status: "integration-missing" }
+  | { status: "needs-reconnect" }
+  | { status: "refused"; refusal: TChatPostRefusal }
+  | { status: "sent"; message: { channelId: string; messageId: string } };
+
 // Slack calls made while a person waits (a click, a settings check) stop early rather than wait out a rate limit.
 const SLACK_INTERACTIVE_LIMITS: TChatPostLimits = { timeoutMs: 7 * 1000, retries: 2 };
 
@@ -131,7 +147,27 @@ export type TChatDeliveryService = {
     integrationId: string;
     triggerId: string;
     view: Record<string, unknown>;
+  }): Promise<TSlackModalResult>;
+  updateSlackModal(input: {
+    orgId: string;
+    integrationId: string;
+    viewId: string;
+    view: Record<string, unknown>;
   }): Promise<TSlackActionResult>;
+  // Guests and unconfirmed emails are not-found: they don't prove who owns the address.
+  findSlackUserEmail(input: {
+    orgId: string;
+    integrationId: string;
+    slackUserId: string;
+  }): Promise<TSlackUserEmailResult>;
+  // Never throws for a refusal.
+  sendSlackDirectMessageToUser(input: {
+    orgId: string;
+    integrationId: string;
+    slackUserId: string;
+    message: ChatMessage;
+    threadMessageId?: string;
+  }): Promise<TSlackUserDirectMessageResult>;
 };
 
 export class ChatDeliveryService implements TChatDeliveryService {
@@ -308,16 +344,86 @@ export class ChatDeliveryService implements TChatDeliveryService {
     integrationId: string;
     triggerId: string;
     view: Record<string, unknown>;
-  }): Promise<TSlackActionResult> {
+  }): Promise<TSlackModalResult> {
     const integration = await this.findSlack(input.orgId, input.integrationId);
     if (!integration) return { integrationMissing: true };
-    const refusal = await this.slackClient.openModal({
+    const opened = await this.slackClient.openModal({
       botToken: await this.slackBotToken(integration),
       triggerId: input.triggerId,
       view: input.view,
       limits: SLACK_INTERACTIVE_LIMITS
     });
+    return "refused" in opened
+      ? { integrationMissing: false, refusal: opened.refused, viewId: null }
+      : { integrationMissing: false, refusal: null, viewId: opened.viewId };
+  }
+
+  async updateSlackModal(input: {
+    orgId: string;
+    integrationId: string;
+    viewId: string;
+    view: Record<string, unknown>;
+  }): Promise<TSlackActionResult> {
+    const integration = await this.findSlack(input.orgId, input.integrationId);
+    if (!integration) return { integrationMissing: true };
+    const refusal = await this.slackClient.updateModal({
+      botToken: await this.slackBotToken(integration),
+      viewId: input.viewId,
+      view: input.view,
+      limits: SLACK_INTERACTIVE_LIMITS
+    });
     return { integrationMissing: false, refusal };
+  }
+
+  async findSlackUserEmail(input: {
+    orgId: string;
+    integrationId: string;
+    slackUserId: string;
+  }): Promise<TSlackUserEmailResult> {
+    const integration = await this.findSlack(input.orgId, input.integrationId);
+    if (!integration) return { status: "integration-missing" };
+    const found = await this.slackClient.findUserEmail({
+      botToken: await this.slackBotToken(integration),
+      slackUserId: input.slackUserId,
+      limits: SLACK_INTERACTIVE_LIMITS
+    });
+    if ("refused" in found) return { status: "refused", refusal: found.refused };
+    return found.email ? { status: "found", email: found.email } : { status: "not-found" };
+  }
+
+  async sendSlackDirectMessageToUser(input: {
+    orgId: string;
+    integrationId: string;
+    slackUserId: string;
+    message: ChatMessage;
+    threadMessageId?: string;
+  }): Promise<TSlackUserDirectMessageResult> {
+    const record = input.message.toJSON();
+    if (record.provider !== WorkflowIntegrationProvider.Slack) {
+      throw new RuleViolationError({ message: "Only a Slack message can be sent as a Slack direct message" });
+    }
+    const integration = await this.findSlack(input.orgId, input.integrationId);
+    if (!integration) return { status: "integration-missing" };
+    if (!integration.slackInstallation().canSendDirectMessages()) return { status: "needs-reconnect" };
+
+    const botToken = await this.slackBotToken(integration);
+    const opened = await this.slackClient.openDirectMessage({
+      botToken,
+      slackUserId: input.slackUserId,
+      limits: SLACK_INTERACTIVE_LIMITS
+    });
+    if ("refused" in opened) return { status: "refused", refusal: opened.refused };
+
+    const result = await this.slackClient.postMessage({
+      botToken,
+      channelId: opened.channelId,
+      message: record.slack,
+      threadId: input.threadMessageId,
+      limits: SLACK_INTERACTIVE_LIMITS
+    });
+    if ("refused" in result) return { status: "refused", refusal: result.refused };
+    if (!result.posted.messageId) return { status: "refused", refusal: { failure: ChatPostFailure.Other } };
+    return { status: "sent", message: { channelId: result.posted.channelId, messageId: result.posted.messageId } };
   }
 
   private async findSlack(orgId: string, integrationId: string): Promise<WorkflowIntegration | null> {

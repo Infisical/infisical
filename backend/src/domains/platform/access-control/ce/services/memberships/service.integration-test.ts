@@ -137,6 +137,62 @@ describe("MembershipService on Postgres", () => {
     expect(left).toHaveLength(1);
   });
 
+  test.each(["remove", "demote"] as const)(
+    "should refuse to %s an admin promoted after the owner judged the holders when it is now the only one",
+    async (change) => {
+      // Setup
+      const { membershipService } = accessControlServices(h.db);
+      const org = await h.factories.organization();
+      const { project } = await h.factories.project({ orgId: org.id, environments: [] });
+      const [userA, userB] = await Promise.all([h.factories.user(), h.factories.user()]);
+      const a = await h.factories.projectMembership({ orgId: org.id, projectId: project.id, userId: userA.id });
+      const b = await h.factories.projectMembership({
+        orgId: org.id,
+        projectId: project.id,
+        userId: userB.id,
+        role: ProjectMembershipRole.Member
+      });
+      const projectScope = { scope: AccessScope.Project as const, orgId: org.id, projectId: project.id };
+      const judgedBeforeTheWrite = {
+        role: ProjectMembershipRole.Admin,
+        scope: { scope: "project" as const, projectId: project.id },
+        holders: { usersOnly: false, countsUnexpiredTemporary: false },
+        judgedHolders: { canAct: [a.id], cannotAct: [] },
+        enforced: "when-losing-a-holder" as const,
+        refusal: "At least one Admin must remain."
+      };
+      await membershipService.changeMembership({
+        membershipId: b.id,
+        roles: [{ role: ProjectMembershipRole.Admin, isTemporary: false }],
+        builtInRoles: PROJECT_ROLES,
+        plan: { customRoles: false, temporaryAccess: false }
+      });
+      await membershipService.removeMembers({ scope: projectScope, membershipIds: [a.id] });
+
+      // Action
+      const result =
+        change === "remove"
+          ? membershipService.removeMembers({
+              scope: projectScope,
+              membershipIds: [b.id],
+              mustRetainRole: judgedBeforeTheWrite
+            })
+          : membershipService.changeMembership({
+              membershipId: b.id,
+              roles: [{ role: ProjectMembershipRole.Member, isTemporary: false }],
+              builtInRoles: PROJECT_ROLES,
+              plan: { customRoles: false, temporaryAccess: false },
+              mustRetainRole: judgedBeforeTheWrite
+            });
+
+      // Assert
+      await expect(result).rejects.toThrow("At least one Admin must remain.");
+      expect(await h.db(TableName.MembershipRole).where({ membershipId: b.id }).pluck("role")).toEqual([
+        ProjectMembershipRole.Admin
+      ]);
+    }
+  );
+
   test("should return the membership as saved, with the updatedAt the write set", async () => {
     // Setup
     const { membershipService } = accessControlServices(h.db);
