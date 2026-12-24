@@ -15,6 +15,7 @@ import {
   TDeletedPrivileges,
   TOrgActors,
   TPrivilegeApprovalStatus,
+  TPrivilegeHolderFilter,
   TPrivilegeStore
 } from "../services/dependencies";
 import { GROUP_MEMBER_TABLES, MEMBERSHIP_ACTOR_COLUMNS, PRIVILEGE_ACTOR_COLUMNS } from "./actor-columns";
@@ -33,6 +34,12 @@ const ofActor = (knex: Knex, scope: TActorPrivilegeScope, includeFolderGrants = 
     .where(`${TableName.AdditionalPrivilege}.projectId`, scope.projectId)
     .where(`${TableName.AdditionalPrivilege}.${actorColumn(scope)}`, scope.actor.id);
   return includeFolderGrants ? query : query.whereNull(`${TableName.AdditionalPrivilege}.folderId`);
+};
+
+const hasExpired = (qb: Knex.QueryBuilder) => {
+  void qb
+    .where(`${TableName.AdditionalPrivilege}.isTemporary`, true)
+    .where(`${TableName.AdditionalPrivilege}.temporaryAccessEndTime`, "<=", new Date());
 };
 
 // Declared exception: the approval listing and status lookups read approval tables. The grant hot path uses
@@ -100,15 +107,30 @@ export class PrivilegeStore implements TPrivilegeStore {
     }
   }
 
+  async findUserIdsWithActivePrivilege(
+    { projectId, userIds }: TPrivilegeHolderFilter,
+    options?: TReadOptions
+  ): Promise<Set<string>> {
+    if (!userIds.length) return new Set();
+    try {
+      const knex = this.connection.reader(options);
+      const rows = await knex<TAdditionalPrivileges>(TableName.AdditionalPrivilege)
+        .where({ projectId })
+        .where(inList(knex, "actorUserId", userIds, "uuid"))
+        .whereNull("folderId")
+        .whereNot(hasExpired)
+        .distinct("actorUserId");
+      return new Set(rows.flatMap(({ actorUserId }) => (actorUserId ? [actorUserId] : [])));
+    } catch (error) {
+      throw new DatabaseError({ error, name: "FindUserIdsWithActivePrivilege" });
+    }
+  }
+
   async countForActor(scope: TActorPrivilegeScope, options?: TReadOptions): Promise<number> {
     try {
       // Nothing reaps expired temporary privileges (approved access requests leave one each), so skip them here.
       const result = await ofActor(this.connection.reader(options), scope)
-        .whereNot((qb) => {
-          void qb
-            .where(`${TableName.AdditionalPrivilege}.isTemporary`, true)
-            .where(`${TableName.AdditionalPrivilege}.temporaryAccessEndTime`, "<=", new Date());
-        })
+        .whereNot(hasExpired)
         .count({ count: "*" })
         .first();
       return toCount((result as { count?: string | number } | undefined)?.count);

@@ -370,6 +370,8 @@ export type TReachableProjectsPage = {
 // default.
 export type TActorPrivilegeScope = { projectId: string; actor: Actor<TPrivilegeHolderKind> };
 
+export type TPrivilegeHolderFilter = { projectId: string; userIds: string[] };
+
 export type TPrivilegeApprovalStatus = {
   isLinkedToAccessApproval: boolean;
   accessApprovalRequestId: string | null;
@@ -393,6 +395,8 @@ export type TPrivilegeStore = {
   listForActor(input: TActorPrivilegeScope, options?: TReadOptions): Promise<Privilege[]>;
   // Skips folder grants, same as listForActor.
   countForActor(input: TActorPrivilegeScope, options?: TReadOptions): Promise<number>;
+  // Skips folder grants, same as listForActor.
+  findUserIdsWithActivePrivilege(input: TPrivilegeHolderFilter, options?: TReadOptions): Promise<Set<string>>;
   // Declared exception: reads the approval request and policy approvers behind each privilege from approval tables.
   listForActorWithApprovalStatus(
     input: TActorPrivilegeScope,

@@ -18,6 +18,8 @@ export type TApproverAccessRule = {
   ignoresExpiredRoles?: boolean;
   // Lets a named group's members decide without the group holding a membership of its own.
   groupsNeedNoMembership?: boolean;
+  // Members whose roles can't approve but who can all the same. Only asked about those.
+  findOtherApprovingUserIds?: (userIds: string[], tx: TActiveApproversArgs["tx"]) => Promise<Set<string>>;
 };
 
 // For a request without the scope a rule needs: leave it to the approvers it saved, or to nobody.
@@ -67,15 +69,17 @@ export const approverAccessFilterFactory = (
     const rule = ruleOf(target);
     if (approvers.length === 0 || rule === ApproverAccessFallback.SavedApprovers) return approvers;
     if (rule === ApproverAccessFallback.Nobody) return [];
-    const { scope, isApprovingRole, ignoresExpiredRoles, groupsNeedNoMembership } = rule;
+    const { scope, isApprovingRole, ignoresExpiredRoles, groupsNeedNoMembership, findOtherApprovingUserIds } = rule;
     const { findMembers, findGroupIdsByUser } = readsFor(tx);
 
+    const activeMemberIds = new Set<string>();
     const findApprovingIds = async (actors: Actor[]) => {
       const memberships = actors.length ? await findMembers(scope, actors) : [];
       return new Set(
         memberships
           .filter((membership) => {
             if (!membership.isActive) return false;
+            activeMemberIds.add(membership.actor.id);
             const roles = ignoresExpiredRoles ? membership.activeRoles() : membership.roles;
             if (ignoresExpiredRoles && roles.length === 0) return false;
             return !isApprovingRole || roles.some(({ role }) => isApprovingRole(role));
@@ -98,10 +102,23 @@ export const approverAccessFilterFactory = (
       [...new Set([...groupIdsByUserId.values()].flat())].map((id) => Actor.group(id))
     );
 
+    const approvesThroughGroup = (userId: string) =>
+      groupIdsByUserId.get(userId)?.some((groupId) => approvingGroupIds.has(groupId)) ?? false;
+    const isActiveMember = (userId: string) =>
+      [userId, ...(groupIdsByUserId.get(userId) ?? [])].some((id) => activeMemberIds.has(id));
+
+    const refusedMemberIds = findOtherApprovingUserIds
+      ? userIds.filter((userId) => !approvesThroughGroup(userId) && isActiveMember(userId))
+      : [];
+    const otherApprovingIds =
+      findOtherApprovingUserIds && refusedMemberIds.length
+        ? await findOtherApprovingUserIds(refusedMemberIds, tx)
+        : new Set<string>();
+
     return approvers.filter(({ type, id }) =>
       type === ApproverType.Group
         ? groupsNeedNoMembership || approvingIds.has(id)
-        : approvingIds.has(id) || groupIdsByUserId.get(id)?.some((groupId) => approvingGroupIds.has(groupId))
+        : approvingIds.has(id) || approvesThroughGroup(id) || otherApprovingIds.has(id)
     );
   };
 };

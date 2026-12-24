@@ -9,6 +9,7 @@ import {
   TDeletedPrivileges,
   TOrgActors,
   TPrivilegeApprovalStatus,
+  TPrivilegeHolderFilter,
   TPrivilegeStore
 } from "../services/dependencies";
 import { InMemoryGrantStore } from "./in-memory-grant-store";
@@ -68,6 +69,16 @@ export class InMemoryPrivilegeStore implements TPrivilegeStore {
       (privilege) =>
         !(privilege.isTemporary && privilege.temporaryAccessEndTime && privilege.temporaryAccessEndTime <= now)
     ).length;
+  }
+
+  async findUserIdsWithActivePrivilege({ projectId, userIds }: TPrivilegeHolderFilter) {
+    const holders = await Promise.all(
+      userIds.map(async (userId) => {
+        const count = await this.countForActor({ projectId, actor: Actor.user(userId) });
+        return count > 0 ? [userId] : [];
+      })
+    );
+    return new Set(holders.flat());
   }
 
   async listForActorWithApprovalStatus(scope: TActorPrivilegeScope) {

@@ -93,6 +93,44 @@ export const privilegeStoreContract = (name: string, makeFixture: () => Promise<
       expect((await store.findById(folderGrantId))?.folderId).not.toBeNull();
     });
 
+    test("should find which of the named users hold an active privilege of their own in the project", async () => {
+      // Setup
+      const { store, newProject, newUser, addFolderGrant } = await makeFixture();
+      const { projectId, userId: permanent } = await newProject();
+      const other = await newProject();
+      const [running, expired, folderOnly, elsewhere, unasked] = await Promise.all(
+        Array.from({ length: 5 }, () => newUser())
+      );
+      const insert = (userId: string, inProject: string, startsAt?: Date) =>
+        store.insert(
+          Privilege.create({
+            projectId: inProject,
+            actor: Actor.user(userId),
+            name: `p-${userId}`,
+            rules: readSecrets,
+            ...(startsAt
+              ? { isTemporary: true, temporaryRange: "1h", temporaryAccessStartTime: startsAt }
+              : { isTemporary: false })
+          })
+        );
+      await insert(permanent, projectId);
+      await insert(running, projectId, new Date());
+      await insert(expired, projectId, new Date("2020-01-01T00:00:00.000Z"));
+      await addFolderGrant({ projectId, actor: Actor.user(folderOnly), name: "folder" });
+      await insert(elsewhere, other.projectId);
+      await insert(unasked, projectId);
+
+      // Action
+      const holders = await store.findUserIdsWithActivePrivilege({
+        projectId,
+        userIds: [permanent, running, expired, folderOnly, elsewhere]
+      });
+
+      // Assert
+      expect(holders).toEqual(new Set([permanent, running]));
+      expect(await store.findUserIdsWithActivePrivilege({ projectId, userIds: [] })).toEqual(new Set());
+    });
+
     test("should find a privilege by name in the project whoever holds it", async () => {
       // Setup
       const { store, newProject } = await makeFixture();

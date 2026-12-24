@@ -1,14 +1,21 @@
-import { ReadFrom } from "@app/domains/lib/data-access";
+import { ReadFrom, TReadOptions } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 
 import { Privilege, TNewGrantPrivilege, TNewPrivilege, TPrivilegeChanges } from "../../models/privilege";
-import { TAccessControlStores, TActorPrivilegeScope, TPrivilegeApprovalStatus, TPrivilegeStore } from "../dependencies";
+import {
+  TAccessControlStores,
+  TActorPrivilegeScope,
+  TPrivilegeApprovalStatus,
+  TPrivilegeHolderFilter,
+  TPrivilegeStore
+} from "../dependencies";
 import { DeletedPrivilegeGrants } from "../helpers/deleted-privilege-grants";
 
 export type TPrivilegesTransaction = {
   // Call membershipService.within(tx).lockUserProjectMemberships first so a concurrent removal can't miss the new row.
   createGrantPrivilege(input: TNewGrantPrivilege): Promise<Privilege>;
+  findUserIdsWithActivePrivilege(input: TPrivilegeHolderFilter): Promise<Set<string>>;
 };
 
 // Folder grants don't count toward it.
@@ -32,6 +39,8 @@ export type TPrivilegeService = {
   findPrivilegeById(privilegeId: string): Promise<Privilege | null>;
   findPrivilegeByNameInProject(input: { projectId: string; name: string }): Promise<Privilege | null>;
   isLinkedToAccessApproval(privilegeId: string): Promise<boolean>;
+  // Folder grants don't count.
+  findUserIdsWithActivePrivilege(input: TPrivilegeHolderFilter, options?: TReadOptions): Promise<Set<string>>;
   within(tx: TTransaction): TPrivilegesTransaction;
 };
 
@@ -133,11 +142,17 @@ export class PrivilegeService implements TPrivilegeService {
     return this.privilegeStore.isLinkedToAccessApproval(privilegeId);
   }
 
+  findUserIdsWithActivePrivilege(input: TPrivilegeHolderFilter, options?: TReadOptions): Promise<Set<string>> {
+    return this.privilegeStore.findUserIdsWithActivePrivilege(input, options);
+  }
+
   within(tx: TTransaction): TPrivilegesTransaction {
     const runner = this.transactionRunner.within(tx);
     return {
       createGrantPrivilege: (input) =>
-        runner.run(({ stores }) => stores.privilegeStore.insert(Privilege.issueForGrant(input)))
+        runner.run(({ stores }) => stores.privilegeStore.insert(Privilege.issueForGrant(input))),
+      findUserIdsWithActivePrivilege: (input) =>
+        runner.run(({ stores }) => stores.privilegeStore.findUserIdsWithActivePrivilege(input))
     };
   }
 }

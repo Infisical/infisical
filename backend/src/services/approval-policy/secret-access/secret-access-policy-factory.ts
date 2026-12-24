@@ -1,4 +1,5 @@
 import { AccessScope, ProjectMembershipRole } from "@app/db/schemas";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import type {
   TGroupService,
   TMembershipService,
@@ -58,7 +59,7 @@ const requireRequesterId = ({ requesterId }: TApprovalRequestView) => {
 type TSecretAccessApprovalGlobalResourceDep = {
   membershipService: Pick<TMembershipService, "getMembersByActors" | "within">;
   groupService: Pick<TGroupService, "findGroupIdsByUserInOrg">;
-  privilegeService: Pick<TPrivilegeService, "within">;
+  privilegeService: Pick<TPrivilegeService, "findUserIdsWithActivePrivilege" | "within">;
 };
 
 export type TSecretAccessApprovalGlobalResource = ReturnType<typeof secretAccessApprovalGlobalResourceFactory>;
@@ -103,7 +104,11 @@ export const secretAccessApprovalGlobalResourceFactory = ({
         ({ orgId, projectId }) => ({
           scope: { scope: AccessScope.Project, orgId, projectId },
           isApprovingRole: (role) => role !== ProjectMembershipRole.NoAccess,
-          groupsNeedNoMembership: true
+          groupsNeedNoMembership: true,
+          findOtherApprovingUserIds: (userIds, tx) =>
+            tx
+              ? privilegeService.within(tx).findUserIdsWithActivePrivilege({ projectId, userIds })
+              : privilegeService.findUserIdsWithActivePrivilege({ projectId, userIds }, { readFrom: ReadFrom.Primary })
         })
       ),
       refusals: { noAccess: "You can't review this request because you no longer have access to its project." },

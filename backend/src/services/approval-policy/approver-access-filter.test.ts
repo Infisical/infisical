@@ -48,8 +48,8 @@ type TMember = { userId: string } | { groupId: string };
 const setup = async (policyType: keyof typeof TYPES) => {
   const { factory, scopeType, resourceType } = TYPES[policyType];
   const membershipService = new FakeMembershipService();
-  const { seed, transactionRunner, groupService } = membershipService.access;
-  const type = factory({ membershipService, groupService } as never) as TApprovalType;
+  const { seed, transactionRunner, groupService, privilegeService } = membershipService.access;
+  const type = factory({ membershipService, groupService, privilegeService } as never) as TApprovalType;
   const [orgId, projectId, resourceId, userId] = Array.from({ length: 4 }, () => randomUUID());
   const { id: groupId } = await seed.group({ orgId });
   await seed.membership({ scope: AccessScope.Organization, orgId, actor: { groupId } });
@@ -72,6 +72,18 @@ const setup = async (policyType: keyof typeof TYPES) => {
   const joinProject = (actor: TMember, role = "member") =>
     seed.membership({ scope: AccessScope.Project, orgId, projectId, actor, roles: [{ role }] });
 
+  const grantPrivilege = ({ endsAt }: { endsAt?: Date } = {}) =>
+    transactionRunner.run(({ tx }) =>
+      privilegeService.within(tx).createGrantPrivilege({
+        projectId,
+        userId,
+        grantId: randomUUID(),
+        name: "extra",
+        packedRules: [],
+        window: endsAt ? { range: "1h", startsAt: new Date(endsAt.getTime() - 3_600_000), endsAt } : null
+      })
+    );
+
   // The check runs before the lock and under it, and both must agree.
   const canDecide = async (named: { type: ApproverType; id: string }, { scoped = true } = {}) => {
     const args = {
@@ -92,6 +104,8 @@ const setup = async (policyType: keyof typeof TYPES) => {
     groupId,
     joinResource,
     joinProject,
+    grantPrivilege,
+    privilegeService,
     canDecide,
     byUser: { type: ApproverType.User, id: userId },
     byGroup: { type: ApproverType.Group, id: groupId }
@@ -200,6 +214,48 @@ describe("Approvers judged by their project membership", () => {
       expect(await canDecide(byGroup, { scoped: false })).toBe(true);
     }
   );
+});
+
+describe("Secret access reviewers holding an additional privilege", () => {
+  test.each(["directly", "through a group"])("should count one holding no-access %s", async (via) => {
+    const { userId, groupId, joinProject, grantPrivilege, canDecide, byUser } = await setup(SecretAccess);
+    await joinProject(via === "directly" ? { userId } : { groupId }, "no-access");
+    await grantPrivilege();
+
+    expect(await canDecide(byUser, { scoped: false })).toBe(true);
+  });
+
+  test("should not count an expired privilege", async () => {
+    const { userId, joinProject, grantPrivilege, canDecide, byUser } = await setup(SecretAccess);
+    await joinProject({ userId }, "no-access");
+    await grantPrivilege({ endsAt: new Date(Date.now() - 60_000) });
+
+    expect(await canDecide(byUser, { scoped: false })).toBe(false);
+  });
+
+  test("should not count someone who is no longer a member", async () => {
+    const { grantPrivilege, canDecide, byUser } = await setup(SecretAccess);
+    await grantPrivilege();
+
+    expect(await canDecide(byUser, { scoped: false })).toBe(false);
+  });
+
+  test("should not look privileges up for a reviewer whose role already approves", async () => {
+    const { userId, joinProject, privilegeService, canDecide, byUser } = await setup(SecretAccess);
+    const lookUp = vi.spyOn(privilegeService, "findUserIdsWithActivePrivilege");
+    await joinProject({ userId });
+
+    expect(await canDecide(byUser, { scoped: false })).toBe(true);
+    expect(lookUp).not.toHaveBeenCalled();
+  });
+
+  test("should not count for issuance, which goes by role alone", async () => {
+    const { userId, joinProject, grantPrivilege, canDecide, byUser } = await setup(CertRequest);
+    await joinProject({ userId }, "no-access");
+    await grantPrivilege();
+
+    expect(await canDecide(byUser, { scoped: false })).toBe(false);
+  });
 });
 
 describe("Requests without the scope their type judges approvers by", () => {
