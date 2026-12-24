@@ -47,7 +47,6 @@ import type {
 } from "@app/hooks/api/secretSyncs/queries";
 import { GitHubSyncSecretType } from "@app/hooks/api/secretSyncs/types/github-sync";
 
-import { MobileDrawer } from "../../../../components/mobile-drawer";
 import { RegionCombobox } from "../../../../components/region-combobox";
 import { useV4Adapter } from "../../../../data/adapters";
 import {
@@ -1231,49 +1230,46 @@ const regionValue = (slug: string) => {
 
 function TagsReviewValue({ tags }: { tags: { key: string; value: string }[] }) {
   const mobile = useIsMobile();
-  const trigger = (
-    <button type="button" className={styles.tagsTrigger}>
-      <Badge tone="soft">
-        <Icon name="eye" />
-        {tags.length} tag{tags.length > 1 ? "s" : ""}
-      </Badge>
-    </button>
-  );
-  if (mobile)
-    return (
-      <MobileDrawer title="Resource Tags" trigger={trigger}>
-        <DataTable
-          label="Resource tags"
-          rows={tags}
-          columns={[
-            { id: "key", header: "Key", wrap: true, text: (tag) => tag.key },
-            { id: "value", header: "Value", wrap: true, text: (tag) => tag.value }
-          ]}
-          getRowId={(tag) => tag.key}
-          rowLabel={(tag) => tag.key}
-        />
-      </MobileDrawer>
-    );
   return (
-    <HoverCard>
-      <HoverCardTrigger asChild>{trigger}</HoverCardTrigger>
+    <HoverCard mobile="drawer" mobileTitle="Resource Tags">
+      <HoverCardTrigger asChild>
+        <button type="button" className={styles.tagsTrigger}>
+          <Badge tone="soft">
+            <Icon name="eye" />
+            {tags.length} tag{tags.length > 1 ? "s" : ""}
+          </Badge>
+        </button>
+      </HoverCardTrigger>
       <HoverCardContent side="right" className={styles.tagsCard}>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Key</TableHead>
-              <TableHead>Value</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {tags.map((tag) => (
-              <TableRow key={tag.key}>
-                <TableCell>{tag.key}</TableCell>
-                <TableCell>{tag.value}</TableCell>
+        {mobile ? (
+          <DataTable
+            label="Resource tags"
+            rows={tags}
+            columns={[
+              { id: "key", header: "Key", wrap: true, text: (tag) => tag.key },
+              { id: "value", header: "Value", wrap: true, text: (tag) => tag.value }
+            ]}
+            getRowId={(tag) => tag.key}
+            rowLabel={(tag) => tag.key}
+          />
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Key</TableHead>
+                <TableHead>Value</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {tags.map((tag) => (
+                <TableRow key={tag.key}>
+                  <TableCell>{tag.key}</TableCell>
+                  <TableCell>{tag.value}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
       </HoverCardContent>
     </HoverCard>
   );
