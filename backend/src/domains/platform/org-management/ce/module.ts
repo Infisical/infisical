@@ -39,7 +39,7 @@ import {
   TIdentityOrgMembershipService
 } from "./services/identity-org-memberships/service";
 import { IncidentContactsService, TIncidentContactsService } from "./services/incident-contacts/service";
-import { InvitationMailService } from "./services/invitation-mail/service";
+import { InvitationMailService, TInvitationMailService } from "./services/invitation-mail/service";
 import { InvitationReminderService, TInvitationReminderService } from "./services/invitation-reminders/service";
 import { InvitationResendService, TInvitationResendService } from "./services/invitation-resends/service";
 import {
@@ -121,6 +121,8 @@ export class OrgManagementModule {
 
   readonly invitationService: TInvitationService;
 
+  readonly invitationMailService: TInvitationMailService;
+
   readonly invitationResendService: TInvitationResendService;
 
   readonly invitationVerificationService: TInvitationVerificationService;
@@ -170,7 +172,7 @@ export class OrgManagementModule {
       roleService,
       externalGroupRoleMappings
     );
-    const invitationMailService = new InvitationMailService(mailer, orgSsoMethods, {
+    this.invitationMailService = new InvitationMailService(mailer, orgSsoMethods, {
       siteUrl: invitations.siteUrl,
       isSmtpConfigured: invitations.isSmtpConfigured
     });
@@ -190,7 +192,7 @@ export class OrgManagementModule {
       emailDomainOwnership,
       oidcEmailPolicy,
       inviteQuotaService,
-      invitationMailService
+      this.invitationMailService
     );
     this.invitationResendService = new InvitationResendService(
       orgPermissionService,
@@ -201,7 +203,7 @@ export class OrgManagementModule {
       instanceConfigService,
       oneTimeTokenService,
       inviteQuotaService,
-      invitationMailService
+      this.invitationMailService
     );
     this.invitationVerificationService = new InvitationVerificationService(
       userService,
@@ -217,7 +219,7 @@ export class OrgManagementModule {
       organizationsService,
       orgSsoSettings,
       oneTimeTokenService,
-      invitationMailService
+      this.invitationMailService
     );
     const identityListing = new OrgIdentityListing({ identityService, membershipService, projectsService });
     this.identityOrgMembershipService = new IdentityOrgMembershipService(

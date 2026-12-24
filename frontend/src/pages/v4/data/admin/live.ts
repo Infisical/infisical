@@ -23,6 +23,7 @@ import {
 import {
   useAdminGetEmailDomains,
   useAdminGetIdentities,
+  useAdminGetOrganizationMembers,
   useAdminGetOrganizations,
   useAdminGetUsers,
   useGetAdminIntegrationsConfig,
@@ -46,6 +47,7 @@ export const adminLive: AdminAdapter = {
   useUserOrganizations: useGetOrganizations,
   useGenerateUsageReport,
   useOrganizations: useAdminGetOrganizations,
+  useOrganizationMembers: useAdminGetOrganizationMembers,
   useCreateOrganization: useServerAdminCreateOrganization,
   useDeleteOrganization: useAdminDeleteOrganization,
   useDeleteOrganizationMembership: useAdminDeleteOrganizationMembership,

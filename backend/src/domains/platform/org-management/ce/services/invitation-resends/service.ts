@@ -31,7 +31,8 @@ export type TInvitationResendService = {
   resendInvitationAsServerAdmin(input: {
     orgId: string;
     membershipId: string;
-    adminUserId: string;
+    // Unset for a machine identity: the mail then names no inviter.
+    adminUserId?: string;
   }): Promise<TResentMembership>;
 };
 
@@ -159,7 +160,7 @@ export class InvitationResendService implements TInvitationResendService {
   }: {
     orgId: string;
     membershipId: string;
-    adminUserId: string;
+    adminUserId?: string;
   }): Promise<TResentMembership> {
     const membership = await this.membershipService.getMemberById(membershipId);
     if (!membership?.isInScope({ scope: AccessScope.Organization, orgId })) {
@@ -177,7 +178,7 @@ export class InvitationResendService implements TInvitationResendService {
     }
 
     const org = await this.organizationsService.findAnyOrganization(orgId);
-    const serverAdmin = await this.userService.findUser(adminUserId);
+    const serverAdmin = adminUserId ? await this.userService.findUser(adminUserId) : null;
     const token = await this.oneTimeTokenService.issue({
       type: TokenType.TOKEN_EMAIL_ORG_INVITATION,
       userId: membership.actor.id,

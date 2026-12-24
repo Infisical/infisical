@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { AccessScope, OrgMembershipStatus, TableName } from "@app/db/schemas";
 import { StateConflictError } from "@app/domains/lib/errors";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { EventType } from "@app/domains/platform/audit-log/ce/module";
 import { crypto } from "@app/lib/crypto/cryptography";
 
@@ -44,6 +45,28 @@ describe("FederatedAccountService on Postgres", () => {
   const outcomesOf = (settled: PromiseSettledResult<unknown>[]) => ({
     fulfilled: settled.filter((outcome) => outcome.status === "fulfilled"),
     rejected: settled.flatMap((outcome) => (outcome.status === "rejected" ? [outcome.reason as unknown] : []))
+  });
+
+  test("should unlink org members in the caller's transaction, so a rollback keeps their aliases", async () => {
+    // Setup
+    const { federatedAccountService } = buildUserAccountsModule(h.db);
+    const org = await h.factories.organization();
+    const user = await h.factories.user();
+    await federatedAccountService.resolveExternalAccount(firstSignIn(org.id, user.username));
+    const aliases = () => h.db(TableName.UserAliases).where({ userId: user.id });
+    const unlink = { userIds: [user.id], orgId: org.id };
+
+    // Action
+    const rolledBack = h.db.transaction(async (trx) => {
+      await federatedAccountService.within(sealKnexTransaction(trx)).unlinkFromOrg(unlink);
+      throw new Error("the removal failed");
+    });
+
+    // Assert
+    await expect(rolledBack).rejects.toThrow("the removal failed");
+    expect(await aliases()).toHaveLength(1);
+    await h.db.transaction((trx) => federatedAccountService.within(sealKnexTransaction(trx)).unlinkFromOrg(unlink));
+    expect(await aliases()).toHaveLength(0);
   });
 
   test("should create one alias for concurrent first sign-ins to an existing account, refusing the rest", async () => {

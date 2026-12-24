@@ -30,8 +30,8 @@ const (
 //   - The USER is the only one that can create an organization, because
 //     POST /api/v2/organizations checks req.auth.actor !== ActorType.USER. The
 //     harness keeps its password privately to mint tenants and never exposes it.
-//   - The IDENTITY passes verifySuperAdmin, because isSuperAdmin accepts
-//     ActorType.IDENTITY when auth.isInstanceAdmin, which bootstrapInstance arranges.
+//   - The IDENTITY passes verifyInstanceAdmin, because InstanceAdminAccess accepts
+//     an identity the instance config lists as an admin, which bootstrap arranges.
 //     It carries no user-level state a test could corrupt, so it is what instance
 //     level suites get.
 //   - The organization it creates is incidental. Tenants make their own.

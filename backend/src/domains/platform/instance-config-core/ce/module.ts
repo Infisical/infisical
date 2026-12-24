@@ -18,6 +18,7 @@ import { InstanceConfigService, TInstanceConfigService } from "./services/instan
 export { ReadFrom } from "@app/domains/lib/data-access";
 export type { TOverridableEnvConfig } from "./models/env-overrides";
 export type { TInstanceConfigSettings } from "./models/instance-config";
+export { InstanceAdminAccess } from "./models/instance-admin-access";
 export { LoginMethod, LoginPolicy } from "./models/login-policy";
 export { SignUpPolicy, SignUpRefusal } from "./models/sign-up-policy";
 export type { TInstanceConfigPatch, TInstanceConfigService } from "./services/instance-config/service";

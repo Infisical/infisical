@@ -148,7 +148,7 @@ export type { TServerAdminService } from "./services/server-admins/service";
 export type { TSignupService } from "./services/signup/service";
 export type { TSessionService, TVerifiedRefreshToken } from "./services/sessions/service";
 export type { TSignInAudit } from "./services/helpers/sign-in-audit";
-export type { TProviderSession, TSessionIssuanceService } from "./services/session-issuance/service";
+export type { TProviderSession, TSessionIssuanceService, TUserTokens } from "./services/session-issuance/service";
 export type { TPasswordSignInService } from "./services/password-sign-in/service";
 export type { TOrgSelectionService } from "./services/org-selection/service";
 export type { TSignInMfaService } from "./services/sign-in-mfa/service";
@@ -509,7 +509,14 @@ export class UserAccountsModule {
       mailer,
       signup
     );
-    this.serverAdminService = new ServerAdminService(userStore, licenseService);
+    this.serverAdminService = new ServerAdminService(
+      userStore,
+      new TransactionRunner<TUserStores>(db, (trx, locks) => ({
+        userStore: new UserStore(singleStoreConnection(trx)),
+        locks
+      })),
+      licenseService
+    );
   }
 
   // User Federation is built after this module, so createDomains hands over what is read from it here, once.

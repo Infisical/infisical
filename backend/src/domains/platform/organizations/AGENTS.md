@@ -93,8 +93,8 @@ built after this domain; something another domain needs stays here.
   response schemas stay here in `router/organization-schemas.ts` (`sanitizedOrganizationSchema`,
   `OrgWithSubOrgsSchema`), because legacy routers return orgs in the same shape. The legacy unlink of an org group (DELETE)
   runs legacy cleanup in its transaction (approver checks, resource rows, folder grants, alert recipients, PAM
-  sessions) and removes the group's org and project rows through `orgGroupMembershipService.within(tx).unlinkGroup`. Legacy writers that add an org member in their own transaction (the
-  super-admin bootstrap, org create and join, the ghost user) use `orgUserMembershipService.within(tx).addMember`, which
+  sessions) and removes the group's org and project rows through `orgGroupMembershipService.within(tx).unlinkGroup`. Writers that add an org member in their own transaction (instance setup,
+  the admin console's org create, the ghost user) use `orgUserMembershipService.within(tx).addMember`, which
   takes an invite status and address. Audit logs go through the Audit Log domain's
   `auditLogRecorderService`, called directly in each route on `req.actor` with the catalog's `EventType`.
 - **EE half (`ee/module.ts`, `OrganizationsEeModule`):**
@@ -103,9 +103,10 @@ built after this domain; something another domain needs stays here.
     org verified), and `isDomainSsoEnforced` (User Accounts' `TSsoEnforcedDomains`: email signup refuses addresses on
     a domain an SSO-enforcing org verified). Claims and verifications take the
     frozen `PgSqlLock.EmailDomainCreationLock` key (`data-access/email-domain-locks.ts`), which pods of the previous
-    release still take. The admin console (`superAdminService`) assigns and deletes through
+    release still take. The admin console (Instance Management's `router/email-domain-router.ts`) assigns and deletes through
     `assignEmailDomainAsInstanceAdmin` and `deleteEmailDomainAsInstanceAdmin`, which check no org permission or org
-    plan: its route checks the instance admin, and it checks the instance's plan itself. `EmailDomainVerificationError` names are matched by clients; never rename them. Only legacy
+    plan: the route checks the instance admin, and the assign itself refuses a sub-org and, on a self-hosted instance,
+    an instance plan without an SSO method. `EmailDomainVerificationError` names are matched by clients; never rename them. Only legacy
     SCIM user changes (`scim-user-change-service.ts`) still read `email_domains` through `email-domain-fns`. User
     Federation's sign-in reads verified domains through this service, and `isEmailDomainOwnedBy`, which User Accounts' federated account port calls (as `TEmailDomainOwnership`) to decide
     whether the IdP profile sync may move an address. `listVerifiedDomains` (lowercased, no permission check) is for

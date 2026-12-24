@@ -1,5 +1,5 @@
 import { EmailDomain, EmailDomainStatus, TEmailDomainRecord } from "../models/email-domain";
-import { TEmailDomainStore } from "../services/dependencies";
+import { TEmailDomainPageQuery, TEmailDomainStore } from "../services/dependencies";
 
 export class InMemoryEmailDomainStore implements TEmailDomainStore {
   readonly rows = new Map<string, TEmailDomainRecord>();
@@ -29,6 +29,23 @@ export class InMemoryEmailDomainStore implements TEmailDomainStore {
 
   async listByDomain(domain: string) {
     return this.all().filter((row) => row.domain === domain);
+  }
+
+  // Org names for `pageWithOrgNames`, set by the test.
+  readonly orgNames = new Map<string, string>();
+
+  async pageWithOrgNames({ offset, limit, searchTerm }: TEmailDomainPageQuery) {
+    const term = searchTerm?.toLowerCase();
+    const matches = this.all()
+      .map((emailDomain) => ({ emailDomain, orgName: this.orgNames.get(emailDomain.orgId) ?? null }))
+      .filter(
+        ({ emailDomain, orgName }) =>
+          !term || emailDomain.domain.toLowerCase().includes(term) || orgName?.toLowerCase().includes(term)
+      )
+      .sort((a, b) =>
+        a.emailDomain.domain < b.emailDomain.domain ? -1 : Number(a.emailDomain.domain > b.emailDomain.domain)
+      );
+    return { emailDomains: matches.slice(offset, offset + limit), total: matches.length };
   }
 
   async countVerifiedInOrg(orgId: string) {

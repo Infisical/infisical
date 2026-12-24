@@ -29,10 +29,6 @@ vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() }
 }));
 
-const notUsed = async (): Promise<never> => {
-  throw new Error("not used by these tests");
-};
-
 // Gateway writes Resource Auth rows through within(tx) inside its own transactions. The domain tests use a Resource
 // Auth fake that ignores the transaction, so only this composition shows the two share one connection on Postgres.
 describe("Gateway with Resource Auth on Postgres", () => {
@@ -84,12 +80,7 @@ describe("Gateway with Resource Auth on Postgres", () => {
       licenseService,
       eventEmitterService: events.eventEmitterService,
       inAppNotificationService: new FakeInAppNotificationService(),
-      serverAdminService: {
-        listServerAdminEmails: async () => [],
-        listUsers: notUsed,
-        grantServerAdmin: notUsed,
-        revokeServerAdmin: notUsed
-      },
+      serverAdminService: { listServerAdminEmails: async () => [] },
       membershipService: { listUserRoleAssignmentsInOrgs: async () => [] },
       userService: { listUsersByIds: async () => [] },
       resourceAuthMethodService: resourceAuth.resourceAuthMethodService,

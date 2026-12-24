@@ -6,7 +6,7 @@ import { TAlertRecipientService } from "@app/domains/platform/alerting/ce/module
 import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { TOrgUserMembershipService } from "@app/domains/platform/organizations/ce/module";
-import { UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
+import { TFederatedAccountService, UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 import { TSsoMethodDirectory } from "@app/domains/platform/user-federation/ce/module";
 import {
   clearPersonalValuesInProjects,
@@ -70,7 +70,8 @@ const verifyEmailDomainOwnership = async (args: {
 
 type TScimUserChangeServiceFactoryDep = {
   userDAL: Pick<TUserDALFactory, "findById" | "findOne" | "transaction" | "updateById">;
-  userAliasDAL: Pick<TUserAliasDALFactory, "delete" | "find" | "updateById">;
+  userAliasDAL: Pick<TUserAliasDALFactory, "find" | "updateById">;
+  federatedAccountService: Pick<TFederatedAccountService, "within">;
   orgDAL: Pick<TOrgDALFactory, "find" | "findById" | "findMembership" | "findOrgById" | "transaction">;
   membershipUserDAL: TMembershipUserDALFactory;
   groupDAL: Pick<TGroupDALFactory, "delete" | "findGroupActorsAndOrgs" | "findOne" | "transaction">;
@@ -101,6 +102,7 @@ export const scimUserChangeServiceFactory = ({
   usageMeteringService,
   userDAL,
   userAliasDAL,
+  federatedAccountService,
   orgDAL,
   groupDAL,
   userGroupMembershipDAL,
@@ -580,7 +582,7 @@ export const scimUserChangeServiceFactory = ({
       orgId: membership.scopeOrgId,
       orgDAL,
       orgUserMembershipService,
-      userAliasDAL,
+      federatedAccountService,
       usageMeteringService,
       projectAccessRevokeService,
       auditLogService

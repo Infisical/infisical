@@ -1,13 +1,7 @@
 import { Knex } from "knex";
 
 import { TDbClient } from "@app/db";
-import {
-  TableName,
-  TUserEncryptionKeys,
-  TUserEncryptionKeysInsert,
-  TUserEncryptionKeysUpdate,
-  TUsers
-} from "@app/db/schemas";
+import { TableName, TUserEncryptionKeys, TUserEncryptionKeysUpdate, TUsers } from "@app/db/schemas";
 import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn";
 import { ormify, selectAllTableCols } from "@app/lib/knex";
@@ -106,15 +100,6 @@ export const userDALFactory = (db: TDbClient) => {
     }
   };
 
-  const createUserEncryption = async (data: TUserEncryptionKeysInsert, tx?: Knex) => {
-    try {
-      const [userEnc] = await (tx || db)(TableName.UserEncryptionKey).insert(data).returning("*");
-      return userEnc;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Create user encryption" });
-    }
-  };
-
   const upsertUserEncryptionKey = async (
     userId: string,
     data: Omit<TUserEncryptionKeysUpdate, "userId">,
@@ -138,7 +123,6 @@ export const userDALFactory = (db: TDbClient) => {
     findUserEncKeyByUserIdsBatch,
     findUserEncKeyByUserId,
     upsertUserEncryptionKey,
-    createUserEncryption,
     getUsersByFilter
   };
 };

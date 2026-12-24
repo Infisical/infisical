@@ -3,7 +3,6 @@ import { Knex } from "knex";
 import { TDbClient } from "@app/db";
 import {
   AccessScope,
-  OrganizationsSchema,
   OrgMembershipRole,
   OrgMembershipStatus,
   ProjectType,
@@ -18,7 +17,6 @@ import {
 import { PgSqlLock } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseError } from "@app/lib/errors";
-import { sanitizeSqlLikeString } from "@app/lib/fn";
 import {
   buildFindFilter,
   ormify,
@@ -50,128 +48,6 @@ export const ORG_ACCESS_LOCK_ESCALATION_THRESHOLD = 500;
 
 export const orgDALFactory = (db: TDbClient) => {
   const orgOrm = ormify(db, TableName.Organization);
-
-  const findOrganizationsByFilter = async ({
-    limit,
-    offset,
-    searchTerm,
-    sortBy
-  }: {
-    limit: number;
-    offset: number;
-    searchTerm: string;
-    sortBy?: keyof TOrganizations;
-  }) => {
-    try {
-      // Build the subquery for limited organization IDs
-      const orgSubquery = db.replicaNode().select("id").from(TableName.Organization);
-
-      if (searchTerm) {
-        void orgSubquery.where((qb) => {
-          void qb.whereILike(`${TableName.Organization}.name`, `%${sanitizeSqlLikeString(searchTerm)}%`);
-        });
-      }
-
-      const countQuery = orgSubquery.clone();
-
-      if (sortBy) {
-        void orgSubquery.orderBy(sortBy);
-      }
-      void orgSubquery.limit(limit).offset(offset);
-
-      const buildBaseQuery = (orgIdSubquery: Knex.QueryBuilder) => {
-        return db
-          .replicaNode()(TableName.Organization)
-          .whereNull(`${TableName.Organization}.rootOrgId`)
-          .whereIn(`${TableName.Organization}.id`, orgIdSubquery)
-          .leftJoin(TableName.Project, `${TableName.Organization}.id`, `${TableName.Project}.orgId`)
-          .leftJoin(TableName.Membership, `${TableName.Organization}.id`, `${TableName.Membership}.scopeOrgId`)
-          .where(`${TableName.Membership}.scope`, AccessScope.Organization)
-          .whereNotNull(`${TableName.Membership}.actorUserId`)
-          .leftJoin(TableName.Users, `${TableName.Membership}.actorUserId`, `${TableName.Users}.id`)
-          .leftJoin(TableName.MembershipRole, `${TableName.Membership}.id`, `${TableName.MembershipRole}.membershipId`)
-          .leftJoin(TableName.Role, `${TableName.MembershipRole}.customRoleId`, `${TableName.Role}.id`)
-          .where((qb) => {
-            void qb.where(`${TableName.Users}.isGhost`, false).orWhereNull(`${TableName.Users}.id`);
-          });
-      };
-
-      const [docs, totalResult] = await Promise.all([
-        buildBaseQuery(orgSubquery)
-          .select(selectAllTableCols(TableName.Organization))
-          .select(db.ref("name").withSchema(TableName.Project).as("projectName"))
-          .select(db.ref("id").withSchema(TableName.Project).as("projectId"))
-          .select(db.ref("slug").withSchema(TableName.Project).as("projectSlug"))
-          .select(db.ref("createdAt").withSchema(TableName.Project).as("projectCreatedAt"))
-          .select(db.ref("email").withSchema(TableName.Users).as("userEmail"))
-          .select(db.ref("username").withSchema(TableName.Users).as("username"))
-          .select(db.ref("firstName").withSchema(TableName.Users).as("firstName"))
-          .select(db.ref("lastName").withSchema(TableName.Users).as("lastName"))
-          .select(db.ref("id").withSchema(TableName.Users).as("userId"))
-          .select(db.ref("id").withSchema(TableName.Membership).as("orgMembershipId"))
-          .select(db.ref("status").withSchema(TableName.Membership).as("orgMembershipStatus"))
-          .select(db.ref("role").withSchema(TableName.MembershipRole).as("orgMembershipRole"))
-          .select(db.ref("customRoleId").withSchema(TableName.MembershipRole).as("orgMembershipRoleId"))
-          .select(db.ref("name").withSchema(TableName.Role).as("orgMembershipRoleName")),
-        buildBaseQuery(countQuery).countDistinct(`${TableName.Organization}.id`, { as: "count" }).first()
-      ]);
-
-      const formattedDocs = sqlNestRelationships({
-        data: docs,
-        key: "id",
-        parentMapper: (data) => OrganizationsSchema.parse(data),
-        childrenMapper: [
-          {
-            key: "projectId",
-            label: "projects" as const,
-            mapper: ({ projectId, projectName, projectSlug, projectCreatedAt }) => ({
-              id: projectId,
-              name: projectName,
-              slug: projectSlug,
-              createdAt: projectCreatedAt
-            })
-          },
-          {
-            key: "userId",
-            label: "members" as const,
-            mapper: ({
-              userId,
-              userEmail,
-              username,
-              firstName,
-              lastName,
-              orgMembershipId,
-              orgMembershipRole,
-              orgMembershipRoleName,
-              orgMembershipRoleId,
-              orgMembershipStatus
-            }) => ({
-              user: {
-                id: userId,
-                email: userEmail,
-                username,
-                firstName,
-                lastName
-              },
-              status: orgMembershipStatus,
-              membershipId: orgMembershipId,
-              role: orgMembershipRoleName || orgMembershipRole, // custom role name or pre-defined role name
-              roleId: orgMembershipRoleId
-            })
-          }
-        ]
-      });
-
-      const total = Number(totalResult?.count || 0);
-
-      return {
-        organizations: formattedDocs,
-        total
-      };
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Find organizations by filter" });
-    }
-  };
 
   const findOrgById = async (orgId: string) => {
     try {
@@ -935,7 +811,6 @@ export const orgDALFactory = (db: TDbClient) => {
     findOrgById,
     findOrgsWhereUserIsLastMember,
     lockOrgTreeAccessForDeletion,
-    findOrganizationsByFilter,
     findOrgMembersByUsername,
     findOrgMembersByRole,
     updateById,

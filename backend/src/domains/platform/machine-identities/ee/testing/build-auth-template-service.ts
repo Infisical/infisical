@@ -44,11 +44,9 @@ export const buildAuthTemplateService = ({
   const instanceConfigService = new FakeInstanceConfigService({ settings: { adminIdentityIds: [] } });
   // Server admin identities are named once linked, since an identity's id is only known then.
   const makeServerAdmins = (identityIds: string[]) => {
-    const getSettings = instanceConfigService.getSettings.bind(instanceConfigService);
-    vi.spyOn(instanceConfigService, "getSettings").mockImplementation(async () => ({
-      ...(await getSettings()),
-      adminIdentityIds: identityIds
-    }));
+    vi.spyOn(instanceConfigService, "findInstanceAdminIdentityIds").mockImplementation(async (ids) =>
+      ids.filter((id) => identityIds.includes(id))
+    );
   };
   const permissionOf = (rules: TRules, actor: TActorContext) =>
     ActorPermission.of({ rules: rules as never, usesNewPrivilegeSystem: actor.org.shouldUseNewPrivilegeSystem });

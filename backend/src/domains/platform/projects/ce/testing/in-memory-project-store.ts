@@ -7,6 +7,7 @@ import { RuleViolationError } from "@app/domains/lib/errors";
 import { Project, TProjectRecord } from "../models/project";
 import {
   TDeletedProjectView,
+  TOrgProjectCount,
   TOrgProjectPage,
   TProjectName,
   TProjectSearch,
@@ -79,6 +80,14 @@ export class InMemoryProjectStore implements TProjectStore {
   restoreSnapshot(snapshot: unknown) {
     this.projects.clear();
     (snapshot as Map<string, TStoredProject>).forEach((row, id) => this.projects.set(id, row));
+  }
+
+  async countOrgProjects(orgIds: string[]): Promise<TOrgProjectCount[]> {
+    const counts = new Map<string, number>();
+    [...this.projects.values()]
+      .filter((project) => orgIds.includes(project.orgId) && !project.deleteAfter)
+      .forEach((project) => counts.set(project.orgId, (counts.get(project.orgId) ?? 0) + 1));
+    return [...counts].map(([orgId, count]) => ({ orgId, count }));
   }
 
   async countWorkspaces(orgId: string): Promise<number> {

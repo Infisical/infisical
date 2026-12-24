@@ -8,7 +8,6 @@ import { logger } from "@app/lib/logger";
 import { writeLimit } from "@app/server/config/rateLimiter";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { isSuperAdmin } from "@app/services/super-admin/super-admin-fns";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 // The rest of /api/v1/identities is served by the Machine Identities domain (registerIdentityRouter there).
@@ -42,8 +41,7 @@ export const registerIdentityRouter = async (server: FastifyZodProvider) => {
     handler: async (req) => {
       const identity = await server.services.membershipIdentity.deleteIdentity({
         actor: req.actor,
-        id: req.params.identityId,
-        isActorSuperAdmin: isSuperAdmin(req.auth)
+        id: req.params.identityId
       });
 
       await server.services.auditLog.createAuditLog({

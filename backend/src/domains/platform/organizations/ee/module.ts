@@ -3,7 +3,7 @@ import { poolStoreConnection, singleStoreConnection } from "@app/domains/lib/dat
 import { TransactionRunner } from "@app/domains/lib/transactions";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
-import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
+import { TOrganizationsService, TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 
 import { DnsClient } from "./clients/dns/client";
 import { PostgresEmailDomainLocks } from "./data-access/email-domain-locks";
@@ -18,14 +18,23 @@ export { registerEmailDomainRouter } from "./router/email-domain-router";
 export type TOrganizationsEeDeps = {
   db: TDbClient;
   orgPermissionService: TOrgPermissionService;
+  organizationsService: TOrganizationsService;
   licenseService: TLicenseService;
   membershipService: TMembershipService;
+  config: { isCloud: boolean };
 };
 
 export class OrganizationsEeModule {
   readonly emailDomainService: TEmailDomainService;
 
-  constructor({ db, orgPermissionService, licenseService, membershipService }: TOrganizationsEeDeps) {
+  constructor({
+    db,
+    orgPermissionService,
+    organizationsService,
+    licenseService,
+    membershipService,
+    config
+  }: TOrganizationsEeDeps) {
     this.emailDomainService = new EmailDomainService(
       orgPermissionService,
       licenseService,
@@ -36,7 +45,9 @@ export class OrganizationsEeModule {
         locks
       })),
       new DnsClient(),
-      membershipService
+      membershipService,
+      organizationsService,
+      config.isCloud
     );
   }
 }

@@ -10,7 +10,6 @@ import { TEventInput } from "@app/domains/platform/events/ce/module";
 import { FakeEventEmitterService } from "@app/domains/platform/events/ce/testing/fake-event-emitter-service";
 import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { FakeInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/testing/fake-in-app-notification-service";
-import { TServerAdminService } from "@app/domains/platform/user-accounts/ce/module";
 import { InMemoryUserStore } from "@app/domains/platform/user-accounts/ce/testing/in-memory-user-store";
 import { SmtpTemplates } from "@app/services/smtp/smtp-templates";
 
@@ -37,10 +36,6 @@ vi.mock("@app/lib/logger", () => ({
 }));
 
 const HOUR_MS = 60 * 60 * 1000;
-
-const notUsed = async (): Promise<never> => {
-  throw new Error("not used by GatewayHealthService");
-};
 
 const setup = () => {
   const gatewayStore = new InMemoryGatewayStore();
@@ -90,12 +85,7 @@ const setup = () => {
   };
   const inAppNotificationService = new FakeInAppNotificationService();
   const serverAdminEmails: string[] = [];
-  const serverAdminService: TServerAdminService = {
-    listServerAdminEmails: async () => [...serverAdminEmails],
-    listUsers: notUsed,
-    grantServerAdmin: notUsed,
-    revokeServerAdmin: notUsed
-  };
+  const serverAdminService = { listServerAdminEmails: async () => [...serverAdminEmails] };
   const mailer = new FakeMailer();
 
   const service = new GatewayHealthService(

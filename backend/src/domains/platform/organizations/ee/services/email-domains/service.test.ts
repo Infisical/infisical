@@ -10,6 +10,7 @@ import {
 import { InMemoryTransactionRunner } from "@app/domains/lib/transactions/testing/in-memory-transaction-runner";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
+import { testFeatures } from "@app/domains/platform/license/ce/testing/test-features";
 import {
   actorContext,
   actorOrg,
@@ -31,10 +32,20 @@ class FakeDnsClient implements TDnsClient {
   }
 }
 
-const arrange = async ({ role = OrgMembershipRole.Admin, sso = true }: { role?: string; sso?: boolean } = {}) => {
+// sso is the org's plan. instanceSso is the instance's, only read when an instance admin assigns a domain.
+const arrange = async ({
+  role = OrgMembershipRole.Admin,
+  sso = true,
+  instanceSso = true,
+  isCloud = false
+}: { role?: string; sso?: boolean; instanceSso?: boolean; isCloud?: boolean } = {}) => {
   const accessControl = buildAccessControl();
   const licenseService = new FakeLicenseService();
-  const { organizationStore, orgPermissionService } = buildOrganizations({ ...accessControl, licenseService });
+  licenseService.instance.features = { ...testFeatures(), ldap: instanceSso };
+  const { organizationStore, orgPermissionService, organizationsService } = buildOrganizations({
+    ...accessControl,
+    licenseService
+  });
   const org = actorOrg();
   organizationStore.add(org);
   licenseService.setPlan(org.id, { samlSSO: sso });
@@ -63,7 +74,9 @@ const arrange = async ({ role = OrgMembershipRole.Admin, sso = true }: { role?: 
     store,
     runner,
     dnsClient,
-    accessControl.membershipService
+    accessControl.membershipService,
+    organizationsService!,
+    isCloud
   );
   const actor = () => actorContext({ principal: userPrincipal({ id: userId }), org });
   // A domain another org holds, in the given state.
@@ -72,7 +85,7 @@ const arrange = async ({ role = OrgMembershipRole.Admin, sso = true }: { role?: 
     store.rows.set(record.id, record);
     return record;
   };
-  return { service, store, dnsClient, licenseService, accessControl, org, actor, otherOrgDomain };
+  return { service, store, dnsClient, licenseService, accessControl, organizationStore, org, actor, otherOrgDomain };
 };
 
 describe("EmailDomainService.createEmailDomain", () => {
@@ -414,8 +427,32 @@ describe("EmailDomainService.deleteEmailDomain", () => {
   });
 });
 
+describe("EmailDomainService.listEmailDomainsAsInstanceAdmin", () => {
+  test("should page every org's domains by name, matched on the domain or the org's name", async () => {
+    // Setup
+    const { service, store, org, otherOrgDomain } = await arrange();
+    const other = otherOrgDomain("zeta.com", EmailDomainStatus.Verified);
+    await service.assignEmailDomainAsInstanceAdmin({ orgId: org.id, domain: "alpha.com" });
+    store.orgNames.set(org.id, "Acme").set(other.orgId, "Globex");
+
+    // Action
+    const all = await service.listEmailDomainsAsInstanceAdmin({ offset: 0, limit: 10 });
+    const secondPage = await service.listEmailDomainsAsInstanceAdmin({ offset: 1, limit: 10 });
+    const byOrgName = await service.listEmailDomainsAsInstanceAdmin({ offset: 0, limit: 10, searchTerm: "globe" });
+
+    // Assert
+    expect(all.emailDomains.map(({ domain, orgName }) => [domain, orgName])).toEqual([
+      ["alpha.com", "Acme"],
+      ["zeta.com", "Globex"]
+    ]);
+    expect(all.total).toBe(2);
+    expect(secondPage).toMatchObject({ emailDomains: [{ domain: "zeta.com" }], total: 2 });
+    expect(byOrgName).toMatchObject({ emailDomains: [{ domain: "zeta.com" }], total: 1 });
+  });
+});
+
 describe("EmailDomainService.assignEmailDomainAsInstanceAdmin", () => {
-  test("should store the domain verified at once, with no permission or plan behind it", async () => {
+  test("should store the domain verified at once, with no org permission or org plan behind it", async () => {
     // Setup
     const { service, store, org } = await arrange({ role: OrgMembershipRole.NoAccess, sso: false });
 
@@ -447,6 +484,61 @@ describe("EmailDomainService.assignEmailDomainAsInstanceAdmin", () => {
       new RuleViolationError({ message: "This domain is already verified by an organization." })
     );
     expect(store.rows.size).toBe(1);
+  });
+
+  test("should refuse on a self-hosted instance whose plan has no SSO method and store nothing", async () => {
+    // Setup
+    const { service, store, org } = await arrange({ instanceSso: false });
+
+    // Action
+    const result = service.assignEmailDomainAsInstanceAdmin({ orgId: org.id, domain: "example.com" });
+
+    // Assert
+    await expect(result).rejects.toThrow(
+      new RuleViolationError({
+        message: "Failed to add email domain due to plan restriction. Upgrade plan to use email domain verification."
+      })
+    );
+    expect(store.rows.size).toBe(0);
+  });
+
+  test("should not check the instance's plan on Infisical Cloud", async () => {
+    // Setup
+    const { service, org } = await arrange({ isCloud: true, instanceSso: false });
+
+    // Action
+    const assigned = await service.assignEmailDomainAsInstanceAdmin({ orgId: org.id, domain: "example.com" });
+
+    // Assert
+    expect(assigned.status).toBe(EmailDomainStatus.Verified);
+  });
+
+  test("should refuse an org that does not exist", async () => {
+    // Setup
+    const { service, store } = await arrange();
+    const orgId = randomUUID();
+
+    // Action
+    const result = service.assignEmailDomainAsInstanceAdmin({ orgId, domain: "example.com" });
+
+    // Assert
+    await expect(result).rejects.toThrow(
+      new EntityNotFoundError({ message: `Organization with ID '${orgId}' not found` })
+    );
+    expect(store.rows.size).toBe(0);
+  });
+
+  test("should refuse a sub-org", async () => {
+    // Setup
+    const { service, organizationStore, org } = await arrange();
+    const subOrg = actorOrg({ rootOrgId: org.id, parentOrgId: org.id });
+    organizationStore.add(subOrg);
+
+    // Action
+    const result = service.assignEmailDomainAsInstanceAdmin({ orgId: subOrg.id, domain: "example.com" });
+
+    // Assert
+    await expect(result).rejects.toBeInstanceOf(EntityNotFoundError);
   });
 
   test("should assign a domain the org itself still has pending", async () => {

@@ -1,7 +1,8 @@
 import { findOnReplicaThenPrimary, ReadFrom, TReadOptions } from "@app/domains/lib/data-access";
-import { RuleViolationError } from "@app/domains/lib/errors";
+import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import type { TKmsRootKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TPrincipal } from "@app/lib/auth/principal";
 import { logger } from "@app/lib/logger";
 
 import {
@@ -12,6 +13,7 @@ import {
   TProcessEnv
 } from "../../models/env-overrides";
 import { GitHubAppCredentials } from "../../models/github-app-credentials";
+import { InstanceAdminAccess } from "../../models/instance-admin-access";
 import { InstanceConfig, TInstanceConfigSettings } from "../../models/instance-config";
 import { LoginMethod, LoginPolicy } from "../../models/login-policy";
 import { MicrosoftTeamsAppCredentials } from "../../models/microsoft-teams-app-credentials";
@@ -68,6 +70,9 @@ export type TInstanceConfigService = {
   getLoginPolicy(): Promise<LoginPolicy>;
   getSignUpPolicy(): Promise<SignUpPolicy>;
   isInstanceAdminIdentity(identityId: string): Promise<boolean>;
+  findInstanceAdminIdentityIds(identityIds: string[]): Promise<string[]>;
+  // Only an instance admin can touch an instance admin identity, its auth methods or credentials.
+  assertMayModifyIdentity(principal: TPrincipal, identityId: string): Promise<void>;
   getSlackCredentials(): Promise<SlackAppCredentials>;
   // Pass { readFrom: ReadFrom.Primary } to read the committed row instead of the shared copy, as after your own update.
   getMicrosoftTeamsCredentials(options?: TReadOptions): Promise<TMicrosoftTeamsCredentials>;
@@ -115,6 +120,21 @@ export class InstanceConfigService implements TInstanceConfigService {
   async isInstanceAdminIdentity(identityId: string): Promise<boolean> {
     const config = await this.readConfig();
     return config.isAdminIdentity(identityId);
+  }
+
+  async findInstanceAdminIdentityIds(identityIds: string[]): Promise<string[]> {
+    const config = await this.readConfig();
+    return identityIds.filter((identityId) => config.isAdminIdentity(identityId));
+  }
+
+  async assertMayModifyIdentity(principal: TPrincipal, identityId: string): Promise<void> {
+    if (InstanceAdminAccess.of(principal).isHeld) return;
+    if (await this.isInstanceAdminIdentity(identityId)) {
+      throw new PermissionDeniedError({
+        message:
+          "You are attempting to modify an instance admin identity. This requires elevated instance admin privileges"
+      });
+    }
   }
 
   async getSlackCredentials(): Promise<SlackAppCredentials> {

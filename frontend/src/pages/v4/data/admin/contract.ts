@@ -5,7 +5,8 @@ import type {
   AdminGetOrganizationsFilters,
   AdminGetUsersFilters,
   AdminIntegrationsConfig,
-  OrganizationWithProjects,
+  AdminOrganization,
+  AdminOrganizationMember,
   RootKeyEncryptionStrategy,
   TAdminCreateEmailDomainDTO,
   TCreatedEncryptionKeyRotation,
@@ -45,7 +46,8 @@ export type AdminAdapter = {
 
   useOrganizations: (
     filters: AdminGetOrganizationsFilters
-  ) => V4QueryResult<V4AdminPage<"organizations", OrganizationWithProjects>>;
+  ) => V4QueryResult<V4AdminPage<"organizations", AdminOrganization>>;
+  useOrganizationMembers: (organizationId?: string) => V4QueryResult<AdminOrganizationMember[]>;
   useCreateOrganization: V4Mutation<TCreateOrganizationDTO, { organization: Organization }>;
   useDeleteOrganization: V4Mutation<string, unknown>;
   useDeleteOrganizationMembership: V4Mutation<

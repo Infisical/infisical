@@ -47,6 +47,16 @@ export class LoginPolicy {
     return !this.enabledLoginMethods || this.enabledLoginMethods.includes(method);
   }
 
+  // Stops an admin who signs in with `held` from locking themselves out.
+  assertKeepsAccess(held: readonly LoginMethod[]): void {
+    if (!held.some((method) => this.allows(method))) {
+      throw new RuleViolationError({
+        name: "SUPER_ADMIN_AUTH_METHOD_LOCKOUT",
+        message: "You must configure at least one auth method to prevent account lockout"
+      });
+    }
+  }
+
   // Whether an LDAP login skips email verification because the instance admin trusts the directory's emails.
   trustsLdapEmails(): boolean {
     return Boolean(this.trustLdapEmails);

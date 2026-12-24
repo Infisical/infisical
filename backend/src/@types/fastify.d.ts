@@ -133,6 +133,9 @@ import { TFolderCommitServiceFactory } from "@app/services/folder-commit/folder-
 import { TFolderPermissionServiceFactory } from "@app/services/folder-permission/folder-permission-service";
 import { TGroupProjectServiceFactory } from "@app/services/group-project/group-project-service";
 import { THsmConnectorServiceFactory } from "@app/services/hsm-connector/hsm-connector-service";
+import { TInstanceOrganizationServiceFactory } from "@app/services/instance-management/instance-organization-service";
+import { TInstanceSetupServiceFactory } from "@app/services/instance-management/instance-setup-service";
+import { TInstanceUserServiceFactory } from "@app/services/instance-management/instance-user-service";
 import { TIntegrationAuthServiceFactory } from "@app/services/integration-auth/integration-auth-service";
 import { TIntegrationServiceFactory } from "@app/services/integration/integration-service";
 import { TMemberPermissionAuditServiceFactory } from "@app/services/member-permission-audit/member-permission-audit-service";
@@ -175,9 +178,7 @@ import { TServiceTokenServiceFactory } from "@app/services/service-token/service
 import { TSignerMembershipServiceFactory } from "@app/services/signer-membership";
 import { TSignerPolicyServiceFactory } from "@app/services/signer/signer-policy-service";
 import { TSignerServiceFactory } from "@app/services/signer/signer-service";
-import { TSuperAdminServiceFactory } from "@app/services/super-admin/super-admin-service";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
-import { TUpdateCheckServiceFactory } from "@app/services/update-check/update-check-queue";
 import { TUserDeletionServiceFactory } from "@app/services/user/user-deletion-service";
 import { TWebhookServiceFactory } from "@app/services/webhook/webhook-service";
 
@@ -308,7 +309,9 @@ declare module "fastify" {
     oidcIssuer: TOidcIssuerServiceFactory;
     org: TOrgServiceFactory;
     orgDeletion: TOrgDeletionServiceFactory;
-    superAdmin: TSuperAdminServiceFactory;
+    instanceSetup: TInstanceSetupServiceFactory;
+    instanceOrganization: TInstanceOrganizationServiceFactory;
+    instanceUser: TInstanceUserServiceFactory;
     cronJob: TCronJobFactory;
     userDeletion: TUserDeletionServiceFactory;
     group: TGroupServiceFactory;
@@ -410,7 +413,6 @@ declare module "fastify" {
     memberPermissionAudit: TMemberPermissionAuditServiceFactory;
     trustedIp: TTrustedIpServiceFactory;
     telemetry: TTelemetryServiceFactory;
-    updateCheck: TUpdateCheckServiceFactory;
     dynamicSecret: TDynamicSecretServiceFactory;
     dynamicSecretLease: TDynamicSecretLeaseServiceFactory;
     secretSharing: TSecretSharingServiceFactory;

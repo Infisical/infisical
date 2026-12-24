@@ -318,7 +318,11 @@ export const buildUserAccounts = ({
       () => googleSsoLogins
     ),
     signupService,
-    serverAdminService: new ServerAdminService(userStore, licenseService),
+    serverAdminService: new ServerAdminService(
+      userStore,
+      new InMemoryTransactionRunner<TUserStores>(userStore, (locks) => ({ userStore, locks })),
+      licenseService
+    ),
     ssoEnforcedDomains,
     onboardingResponseStore,
     federatedAccountService,

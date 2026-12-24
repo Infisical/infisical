@@ -76,15 +76,6 @@ export class InstanceEncryptionKey {
     }
   }
 
-  static assertConfiguredForSwitch(env: TInstanceEncryptionKeyEnv): void {
-    if (!env.ROOT_ENCRYPTION_KEY && !env.ENCRYPTION_KEY) {
-      throw new RuleViolationError({
-        message:
-          "Root KMS encryption strategy is set to software. Please set the ENCRYPTION_KEY environment variable and restart your deployment before trying to update the encryption strategy to software mode."
-      });
-    }
-  }
-
   // Only for matching a restored dump to an archived key, never a lookup key. Truncated SHA-256 of a 128+ bit key
   // isn't reversible, so it's safe to log and expose.
   get label(): string {

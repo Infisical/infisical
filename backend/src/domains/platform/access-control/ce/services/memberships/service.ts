@@ -21,6 +21,7 @@ import {
   TMembershipStore,
   TReachableProjectsPage,
   TOrgRoleAssignee,
+  TOrgUserMemberCount,
   TPrincipalReach,
   TPrincipalScope,
   TReachingOrgMembership,
@@ -128,6 +129,8 @@ export type TMembershipService = {
     input: { orgId: string; userIds: string[] },
     options?: TReadOptions
   ): Promise<Set<string>>;
+  // Any status, ghosts included. Orgs with nobody get no entry.
+  countUserMembersInOrgs(orgIds: string[]): Promise<TOrgUserMemberCount[]>;
   // Users whose own org row in the org is accepted and active.
   countAcceptedUserMembers(orgId: string): Promise<number>;
   pageAcceptedUserMemberIds(input: TUserIdPage & { orgId: string }): Promise<string[]>;
@@ -266,6 +269,10 @@ export class MembershipService implements TMembershipService {
     options?: TReadOptions
   ): Promise<Set<string>> {
     return this.membershipStore.findUsersWithActiveOrgMembership(input, options);
+  }
+
+  countUserMembersInOrgs(orgIds: string[]): Promise<TOrgUserMemberCount[]> {
+    return this.membershipStore.countUserMembersInOrgs(orgIds);
   }
 
   countAcceptedUserMembers(orgId: string): Promise<number> {

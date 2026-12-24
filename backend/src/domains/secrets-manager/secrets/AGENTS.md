@@ -22,6 +22,9 @@ settings for now; it grows as Secret Manager moves into domains.
   environment must call `secretsPermissionService.within(tx).invalidateFolderGrants({ projectIds })` in its
   transaction (legacy code passes `sealKnexTransaction(trx)`), or `invalidateFolderGrants` when it has none, or
   readers keep the old paths for up to ten minutes.
+- **The secret read cache** (`secret-manager:*` keys) is still written by the legacy secrets DAL, but this domain
+  owns clearing it: `secretsCacheService.clearAll`, which the admin console calls. Never delete those keys by pattern
+  from outside this domain.
 - **A cache of answers built on the permission** (the secret list ETag) keys on
   `secretsPermissionService.getPermissionCacheFingerprint`, which reads the grant and folder grant caches' markers,
   never on `getPermissionFingerprint`, or a newer fingerprint gets paired with an answer built from older cached grants.

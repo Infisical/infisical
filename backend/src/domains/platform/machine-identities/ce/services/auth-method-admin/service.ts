@@ -26,13 +26,12 @@ import {
 import { buildIdentityAuthMethodChangedEvent } from "../helpers/identity-auth-method-event";
 import { assertIdentityAuthAccessAllowed, TIdentityAuthPermissionDeps } from "../helpers/identity-auth-permission";
 import { IdentityDirectory } from "../helpers/identity-directory";
-import { assertMayModifyInstanceAdminIdentity } from "../helpers/instance-admin-guard";
 
 export type TAuthMethodAdminServiceDeps = Omit<TIdentityAuthPermissionDeps, "projectPermissionService"> & {
   transactionRunner: TTransactionRunner<TMachineIdentitiesStores>;
   identityDirectory: Pick<IdentityDirectory, "findOrgMemberIdentity">;
   projectPermissionService: Pick<TProjectPermissionService, "getGrantPermissions" | "getProjectPermission">;
-  instanceConfigService: Pick<TInstanceConfigService, "isInstanceAdminIdentity">;
+  instanceConfigService: Pick<TInstanceConfigService, "assertMayModifyIdentity">;
   licenseService: Pick<TLicenseService, "getPlan">;
   eventEmitterService: Pick<TEventEmitterService, "within">;
   accessTokenService: Pick<TAccessTokenService, "within" | "bumpRevocationVersion" | "invalidateTrustedIps">;
@@ -93,8 +92,7 @@ export class AuthMethodAdminService implements TAuthMethodAdminService {
       baseMessage,
       actor
     });
-    if (guardInstanceAdmin)
-      await assertMayModifyInstanceAdminIdentity(this.deps.instanceConfigService, actor, identityId);
+    if (guardInstanceAdmin) await this.deps.instanceConfigService.assertMayModifyIdentity(actor.principal, identityId);
     return managed;
   }
 
@@ -122,8 +120,7 @@ export class AuthMethodAdminService implements TAuthMethodAdminService {
       const permission = await this.deps.orgPermissionService.getOrgPermission({ actor, orgId: managed.orgId });
       permission.assert({ action, subject: OrgPermissionSubjects.Identity });
     }
-    if (guardInstanceAdmin)
-      await assertMayModifyInstanceAdminIdentity(this.deps.instanceConfigService, actor, identityId);
+    if (guardInstanceAdmin) await this.deps.instanceConfigService.assertMayModifyIdentity(actor.principal, identityId);
     return managed;
   }
 

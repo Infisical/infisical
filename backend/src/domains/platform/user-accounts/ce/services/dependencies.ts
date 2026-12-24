@@ -96,6 +96,7 @@ export type TUserStore = {
   saveEmail(user: User): Promise<User>;
   // Ghost users are left out.
   listByIds(userIds: string[], options?: TReadOptions): Promise<User[]>;
+  findGhostIds(userIds: string[], options?: TReadOptions): Promise<string[]>;
   // Exact (case-sensitive) usernames, ghosts included.
   listByUsernames(usernames: string[], options?: TReadOptions): Promise<User[]>;
   // The name, the password hash and isAccepted, written when an email signup completes.
@@ -152,6 +153,7 @@ export type TUserStore = {
 export type TUserAliasStore = {
   // An alias ties the user to an identity provider's address, which stops being theirs when the email changes.
   deleteByUserId(userId: string): Promise<void>;
+  deleteInOrg(input: { userIds: string[]; orgId: string }): Promise<void>;
   // Without orgId, an alias of any org or none matches, as social sign-in has always looked it up.
   findByExternalId(
     input: { externalId: string; aliasType: string; orgId?: string },
@@ -166,6 +168,8 @@ export type TUserAliasStore = {
     input: { externalIds: string[]; orgIds: string[] },
     options?: TReadOptions
   ): Promise<UserAlias[]>;
+  // Any org, verified or not.
+  listTypesByUserId(userId: string, options?: TReadOptions): Promise<string[]>;
   // The verified aliases of this type the users hold, of any org or none.
   listVerifiedByUserIds(input: { userIds: string[]; aliasType: string }, options?: TReadOptions): Promise<UserAlias[]>;
   // A social alias another sign-in inserted first is a StateConflictError (the unique index on social aliases).

@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-key-store";
 import { FakeKmsCore } from "@app/domains/platform/kms-core/ce/testing/fake-kms-core";
+import { TPrincipal } from "@app/lib/auth/principal";
 
 import { InstanceConfigCache } from "../data-access/instance-config-cache";
 import { ResolvedEnvCache } from "../data-access/resolved-env-cache";
@@ -71,6 +72,11 @@ export class FakeInstanceConfigService implements TInstanceConfigService {
   getSignUpPolicy = () => this.service.getSignUpPolicy();
 
   isInstanceAdminIdentity = (identityId: string) => this.service.isInstanceAdminIdentity(identityId);
+
+  findInstanceAdminIdentityIds = (identityIds: string[]) => this.service.findInstanceAdminIdentityIds(identityIds);
+
+  assertMayModifyIdentity = (principal: TPrincipal, identityId: string) =>
+    this.service.assertMayModifyIdentity(principal, identityId);
 
   getSlackCredentials = () => this.service.getSlackCredentials();
 

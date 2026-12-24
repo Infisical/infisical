@@ -54,9 +54,3 @@ export const createBreachedPasswordError = () =>
     name: BREACHED_PASSWORD_ERROR_NAME,
     message: BREACHED_PASSWORD_MESSAGE
   });
-
-export const assertPasswordNotBreached = async (password: string) => {
-  if (await isPasswordBreached(password)) {
-    throw createBreachedPasswordError();
-  }
-};

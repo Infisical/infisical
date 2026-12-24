@@ -9,9 +9,10 @@ Federation's (`SamlSignInService`, `OidcSignInService`, `LdapSignInService`, `So
 
 - **Owned tables:** `users`, `user_encryption_keys`, `user_actions`, `user_secret_activation`, `auth_token_sessions`,
   `auth_tokens`, `totp_configs`, `webauthn_credentials`, `user_mfa_recovery_codes`, `signup_onboarding_responses`
-  (`OnboardingResponseStore`), and `user_aliases` (`UserAlias` model, `UserAliasStore`). SCIM user update, replace
-  and delete (`scim-user-change-service.ts`) and `org-fns.ts` still write aliases through `userAliasDAL`; every
-  sign-in and the SCIM user create write them through the port. `UserStore` writes only the columns a change touches (`saveName`, `saveAuthMethods`, `savePassword`,
+  (`OnboardingResponseStore`), and `user_aliases` (`UserAlias` model, `UserAliasStore`). SCIM user update and
+  replace (`scim-user-change-service.ts`) still write aliases through `userAliasDAL`; every sign-in and the SCIM user
+  create write them through the port, and removing org members (`deleteOrgMembershipsFn`) deletes them with
+  `federatedAccountService.within(tx).unlinkFromOrg`. `UserStore` writes only the columns a change touches (`saveName`, `saveAuthMethods`, `savePassword`,
   `savePasswordSetup`, `saveEmail`, `saveSignupCompletion`, `saveProviderVerification`, `saveServerAdmin`): legacy code still writes the rest of the row,
   so never add a whole-row save. Each save has a contract case that proves the other columns are left alone.
 - **`userService`** holds the account's own reads and changes: the profile (`getProfile`, the row with the user's key
@@ -25,7 +26,7 @@ Federation's (`SamlSignInService`, `OidcSignInService`, `LdapSignInService`, `So
   `membershipService.getProjectFavorites` / `setProjectFavorites` directly; don't read `memberships` here.
 - **Account deletion:** `accountDeletionService` decides who may delete an account and deletes the rows; the legacy orchestrator
   (`services/user/user-deletion-service.ts`: `DELETE /api/v2/users/me` and `POST /api/v1/user/remove-duplicate-accounts`)
-  and super-admin `deleteUser(s)` own the transaction. Call `getEligibility`, `authorizeSelfDeletion` (returns the
+  and the admin console's `services/instance-management/instance-user-service.ts` own the transaction. Call `getEligibility`, `authorizeSelfDeletion` (returns the
   last-member orgs to delete; refuses the only server admin, the only admin of an org that keeps other members, an
   unconfirmed or changed org list, and an org the current login can't open) or `authorizeAdminDeletion` (keeps one
   server admin) before the transaction, and `accountDeletionService.within(sealKnexTransaction(tx)).deleteUsers` (through
@@ -172,7 +173,7 @@ Federation's (`SamlSignInService`, `OidcSignInService`, `LdapSignInService`, `So
 - **`inviteeAccountService`** gives Org Management's invitations their accounts and checks nothing:
   `provisionInvitees` finds or creates an invited placeholder (with its key row) per new address, in one transaction;
   Org Management then adds the memberships through Org Core in its own. A failed add leaves the accounts, and a retry
-  reuses them. Super-admin org create calls `inviteeAccountService.within(sealKnexTransaction(tx)).findOrCreateInvitees`
+  reuses them. The admin console's org create calls `inviteeAccountService.within(sealKnexTransaction(tx)).findOrCreateInvitees`
   in its transaction.
 - **`serverAdminService`** is the server admin's user list and the server admin flag (`router/server-admin-router.ts`,
   the `/user-management/users` routes under `/api/v1/admin`). Granting needs the instance user management
@@ -208,8 +209,7 @@ Federation's (`SamlSignInService`, `OidcSignInService`, `LdapSignInService`, `So
   `project-identity-store`, Project Management EE's `project-template-store` and `project-privilege-lookup-store`,
   Organizations' `billable-actor-store`, the OAuth Server's `oauth-authorization-store` and User Federation's
   `scim-directory-store`.
-- **Deferred legacy writers:** `db/seeds/1-user.ts` inserts the seeded user's session directly. Of `users`: `user-dal.ts` callers in SCIM user changes, `org-service` and super-admin (`adminSignUp`
-  and `bootstrapInstance` create the first admin inside a transaction shared with the org they create), and
+- **Deferred legacy writers:** `db/seeds/1-user.ts` inserts the seeded user's session directly. Of `users`: `user-dal.ts` callers in SCIM user changes, `org-service`, and
   `announcement-service` (`lastSeenAnnouncementId`). `auth-signup-service.completeAccount` writes `users` and `user_aliases` through
   `signupService.within`, but still accepts the invited membership with `orgDAL.updateMembership` and creates the org
   through `orgService.createOrganization` in the same transaction. Each `user-dal.ts` method goes with its last

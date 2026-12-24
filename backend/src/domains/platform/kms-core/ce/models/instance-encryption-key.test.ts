@@ -129,19 +129,6 @@ describe("InstanceEncryptionKey.assertConfigured", () => {
   });
 });
 
-describe("InstanceEncryptionKey.assertConfiguredForSwitch", () => {
-  test("should refuse a switch to software when no key is configured", () => {
-    // Setup
-    const env = {};
-
-    // Action
-    const result = () => InstanceEncryptionKey.assertConfiguredForSwitch(env);
-
-    // Assert
-    expect(result).toThrow("before trying to update the encryption strategy to software mode");
-  });
-});
-
 describe("InstanceEncryptionKey.wrapRootKey and unwrapRootKey", () => {
   test("should unwrap to the root key that was wrapped", () => {
     // Setup

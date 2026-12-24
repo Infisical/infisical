@@ -291,7 +291,7 @@ func packageNameFor(mainFile string) string {
 	return infra.Sanitize(strings.TrimPrefix(dir, root))
 }
 
-// InstanceAdmin returns a principal that passes verifySuperAdmin.
+// InstanceAdmin returns a principal that passes verifyInstanceAdmin.
 //
 // Only under Isolated. Instance configuration is global: a Shared-profile test that
 // disabled signup or changed the encryption strategy would break every other package
@@ -302,7 +302,7 @@ func packageNameFor(mainFile string) string {
 // Prefers the bootstrap identity, which carries no user-level state a test could
 // corrupt. An adopted instance cannot produce one -- the client secret is shown once,
 // by the process that bootstrapped -- so there it falls back to the root user, who is
-// a super admin in their own right (super-admin-fns.ts accepts either).
+// a super admin in their own right (InstanceAdminAccess accepts either).
 func (s *Stack) InstanceAdmin(t *testing.T) *Principal {
 	t.Helper()
 	if s.profile != Isolated {

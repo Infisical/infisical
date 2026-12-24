@@ -22,6 +22,15 @@ export class UserAliasStore implements TUserAliasStore {
     }
   }
 
+  async deleteInOrg({ userIds, orgId }: { userIds: string[]; orgId: string }): Promise<void> {
+    if (!userIds.length) return;
+    try {
+      await this.connection.writer()(TableName.UserAliases).where({ orgId }).whereIn("userId", userIds).delete();
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Delete user aliases in org" });
+    }
+  }
+
   async findByExternalId(
     { externalId, aliasType, orgId }: { externalId: string; aliasType: string; orgId?: string },
     options?: TReadOptions
@@ -73,6 +82,18 @@ export class UserAliasStore implements TUserAliasStore {
       return rows.map((row) => UserAlias.restore(row));
     } catch (error) {
       throw new DatabaseError({ error, name: "Find user aliases by SSO external ids" });
+    }
+  }
+
+  async listTypesByUserId(userId: string, options?: TReadOptions): Promise<string[]> {
+    try {
+      const rows = (await this.connection
+        .reader(options)(TableName.UserAliases)
+        .where({ userId })
+        .distinct("aliasType")) as Pick<TUserAliases, "aliasType">[];
+      return rows.map((row) => row.aliasType);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "List user alias types" });
     }
   }
 

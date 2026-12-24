@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
 
 import { ReadFrom, TReadOptions } from "@app/domains/lib/data-access";
+import { PermissionDeniedError } from "@app/domains/lib/errors";
+import { ActorType } from "@app/lib/auth/actor-types";
+import { TPrincipal } from "@app/lib/auth/principal";
 
 import { InstanceConfigCache } from "../../data-access/instance-config-cache";
 import { ResolvedEnvCache } from "../../data-access/resolved-env-cache";
@@ -35,7 +38,7 @@ class LaggingReplicaStore implements TInstanceConfigStore {
   save = (config: InstanceConfig) => this.primary.save(config);
 }
 
-// Setup as the super admin service runs it: inside a transaction, then the shared copy refreshed after the commit.
+// Setup as Instance Management runs it: inside a transaction, then the shared copy refreshed after the commit.
 const setUpInstance = async (
   { module, memory }: Awaited<ReturnType<typeof buildInstanceConfigCore>>,
   input: { closeSignUp: boolean; adminIdentityId?: string }
@@ -457,6 +460,57 @@ describe("InstanceConfigService.isInstanceAdminIdentity", () => {
 
     // Assert
     expect(results).toEqual([true, false]);
+  });
+});
+
+describe("InstanceConfigService.findInstanceAdminIdentityIds", () => {
+  test("should return only the granted identities, whatever the case of the id", async () => {
+    // Setup
+    const core = await buildInstanceConfigCore();
+    await setUpInstance(core, { closeSignUp: false, adminIdentityId: "identity-1" });
+
+    // Action
+    const found = await core.module.instanceConfigService.findInstanceAdminIdentityIds(["IDENTITY-1", "other"]);
+
+    // Assert
+    expect(found).toEqual(["IDENTITY-1"]);
+  });
+});
+
+describe("InstanceConfigService.assertMayModifyIdentity", () => {
+  const identity = (isInstanceAdmin: boolean): TPrincipal => ({
+    type: ActorType.IDENTITY,
+    id: "caller",
+    name: "ci",
+    isInstanceAdmin
+  });
+
+  test("should refuse a caller who is not an instance admin changing an instance admin identity", async () => {
+    // Setup
+    const core = await buildInstanceConfigCore();
+    await setUpInstance(core, { closeSignUp: false, adminIdentityId: "identity-1" });
+
+    // Action
+    const result = core.module.instanceConfigService.assertMayModifyIdentity(identity(false), "identity-1");
+
+    // Assert
+    await expect(result).rejects.toThrow(PermissionDeniedError);
+    await expect(result).rejects.toThrow("You are attempting to modify an instance admin identity");
+  });
+
+  test.each([
+    ["a caller who is not an instance admin changing an ordinary identity", identity(false), "other"],
+    ["an instance admin changing an instance admin identity", identity(true), "identity-1"]
+  ])("should allow %s", async (_name, principal, identityId) => {
+    // Setup
+    const core = await buildInstanceConfigCore();
+    await setUpInstance(core, { closeSignUp: false, adminIdentityId: "identity-1" });
+
+    // Action
+    const result = core.module.instanceConfigService.assertMayModifyIdentity(principal, identityId);
+
+    // Assert
+    await expect(result).resolves.toBeUndefined();
   });
 });
 

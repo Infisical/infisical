@@ -37,7 +37,8 @@ to Org Core.
   `resendInvitationAsServerAdmin` with no permission check, quota or reminder stamp), `invitationVerificationService`
   (`verifyInvitation`) and `invitationReminderService` (the daily `notifyInvitedUsers`, legacy
   `resource-cleanup-queue`). They share `InvitationMailService`, which builds every invitation link (signup, SSO login,
-  sub-org) and sends the mail, and `InviteQuotaService`, the free-plan daily quota; neither is exposed by the module.
+  sub-org) and sends the mail, and `InviteQuotaService`, the free-plan daily quota. The module exposes only the mail
+  service, for the admin console's org create (Instance Management's `TOrganizationMails` port).
   - Order: Org Core's `authorizeUserAdd` (with the SSO-enforced domain and `TOidcEmailPolicy` checks and the invite
     size), then User Accounts' `inviteeAccountService.provisionInvitees` in its transaction, then Org Core's
     `addUserMember` in its own, then mail. A failed add leaves the accounts: a retry reuses them, and User Accounts'

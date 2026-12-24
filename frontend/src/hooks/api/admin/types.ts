@@ -1,7 +1,7 @@
 import { Identity } from "@app/hooks/api/identities/types";
 import { OrgMembershipStatus } from "@app/hooks/api/organization/types";
 
-import { Organization, User } from "../types";
+import { User } from "../types";
 
 export enum LoginMethod {
   EMAIL = "email",
@@ -33,30 +33,32 @@ export type TPasswordPolicy = {
   requirements: TPasswordPolicyRequirement[];
 };
 
-export type OrganizationWithProjects = Organization & {
-  members: {
-    user: {
-      id: string;
-      email: string | null;
-      username: string;
-      firstName: string | null;
-      lastName: string | null;
-    };
-    membershipId: string;
-    status: OrgMembershipStatus;
-    role: string;
-    roleId: string | null;
-  }[];
-  projects: {
-    name: string;
+export type AdminOrganization = {
+  id: string;
+  name: string;
+  slug: string;
+  memberCount: number;
+  projectCount: number;
+  hasAcceptedAdmin: boolean;
+  isMember: boolean;
+};
+
+export type AdminOrganizationMember = {
+  user: {
     id: string;
-    slug: string;
-    createdAt: string;
-  }[];
+    email: string | null;
+    username: string;
+    firstName: string | null;
+    lastName: string | null;
+  };
+  membershipId: string;
+  status: OrgMembershipStatus | null;
+  role: string;
+  roleId: string | null;
 };
 
 export type TGetOrganizationsResponse = {
-  organizations: OrganizationWithProjects[];
+  organizations: AdminOrganization[];
   total: number;
 };
 

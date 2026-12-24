@@ -7,6 +7,7 @@ import { TIdentityOwnership } from "@app/domains/platform/organizations/ce/modul
 import { Project } from "../../models/project";
 import {
   TDeletedProjectView,
+  TOrgProjectCount,
   TOrgProjectPage,
   TProjectIdentityStore,
   TProjectName,
@@ -40,6 +41,8 @@ export type TProjectsService = {
   getProjectIdentityBreakdown(projectType: ProjectType, orgId?: string): Promise<TIdentityOwnership[]>;
   // Live projects of the org by name, any type, member or not.
   listOrgProjects(orgId: string, page: { search?: string; limit?: number; offset?: number }): Promise<TOrgProjectPage>;
+  // Live projects of any type, sub-orgs left out. Orgs with none get no entry.
+  countOrgProjects(orgIds: string[]): Promise<TOrgProjectCount[]>;
   // No access check: the caller picks the ids the actor may see.
   listProjectsByIds(input: { projectIds: string[]; orgIds: string[] }, options?: TReadOptions): Promise<Project[]>;
   searchProjects(input: TProjectSearch): Promise<{ projects: TProjectSearchHit[]; totalCount: number }>;
@@ -104,6 +107,10 @@ export class ProjectsService implements TProjectsService {
 
   listOrgProjects(orgId: string, page: { search?: string; limit?: number; offset?: number }) {
     return this.projectStore.listOrgProjects(orgId, page);
+  }
+
+  countOrgProjects(orgIds: string[]) {
+    return this.projectStore.countOrgProjects(orgIds);
   }
 
   listProjectsByIds(input: { projectIds: string[]; orgIds: string[] }, options?: TReadOptions): Promise<Project[]> {

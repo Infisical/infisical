@@ -120,7 +120,7 @@ permission from what Access Control returns.
   exists so a scope owner can write a membership atomically with its own write (an org and its creator's admin
   membership, a machine identity and its memberships in Machine Identities' `IdentityLifecycle`) and so legacy orchestrators that keep their transaction (`deleteOrgMembershipsFn`,
   `removeIdentityFromOrg`, the org-access reconcile, `projectAccessRevokeService.revokeActorsInOrgs`,
-  `applicationMembershipCleanupService`, `detachGroupFromOrg`, the super-admin bootstrap, org create and join, and the
+  `applicationMembershipCleanupService`, `detachGroupFromOrg`, instance setup, the admin console's org create, and the
   ghost user's org and project admin rows) stay atomic with the legacy deletes they make beside it. Resolve
   custom roles with `resolveRoles` before the transaction; nothing in it calls the network or a cache.
   `changeMembership` locks the row (after the last-admin lock when a role must stay held) and returns what it read
@@ -147,7 +147,8 @@ permission from what Access Control returns.
 - **Membership reads other domains compose with** instead of joining `memberships`: `listOrgMembershipsReaching`
   (every org row an actor holds, directly or through a group; Organizations' org lists, MFA orgs and sub-org
   `accessibleTo`), `pageSignInUserIds` and `listOrgsWhereUserIsLastRoleHolder` (User Accounts' deletion rules),
-  `countAcceptedUserMembers` and `pageAcceptedUserMemberIds` (the activation banner),
+  `countAcceptedUserMembers` and `pageAcceptedUserMemberIds` (the activation banner), `countUserMembersInOrgs` (every
+  user row per org for a page of orgs; the admin console's org list),
   `listUserRoleAssignmentsInOrgs` (the users holding a role on their own org row; Federation's SCIM token expiry
   notices and Gateway's offline gateway and relay alerts), `findUsersWithActiveOrgMembership` (`findOrgsWithActiveMembership`'s rule for one org and a page of users;
   the OAuth Server's MCP connections), and in a caller's transaction

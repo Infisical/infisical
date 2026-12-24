@@ -26,6 +26,7 @@ import {
   TProjectResourceActors,
   TReachableProjectsPage,
   TOrgRoleAssignee,
+  TOrgUserMemberCount,
   TReachingOrgMembership,
   TRoleHolderRule,
   TUserOrgMembership
@@ -582,6 +583,14 @@ export class InMemoryMembershipStore implements TMembershipStore {
         const row = rows.get(assignment.membershipId) as TMemberships;
         return { orgId: row.scopeOrgId, userId: row.actorUserId as string };
       });
+  }
+
+  async countUserMembersInOrgs(orgIds: string[]): Promise<TOrgUserMemberCount[]> {
+    const counts = new Map<string, number>();
+    this.rows()
+      .filter((row) => row.scope === AccessScope.Organization && orgIds.includes(row.scopeOrgId) && row.actorUserId)
+      .forEach((row) => counts.set(row.scopeOrgId, (counts.get(row.scopeOrgId) ?? 0) + 1));
+    return [...counts].map(([orgId, count]) => ({ orgId, count }));
   }
 
   async countAcceptedUserMembers(orgId: string): Promise<number> {

@@ -1,18 +1,15 @@
 import { FastifyReply, FastifyRequest, HookHandlerDoneFunction } from "fastify";
 
-import { ForbiddenRequestError } from "@app/lib/errors";
-import { isSuperAdmin } from "@app/services/super-admin/super-admin-fns";
+import { InstanceAdminAccess } from "@app/domains/platform/instance-config-core/ce/module";
+import { AuthMode } from "@app/lib/auth/actor-types";
 
-export const verifySuperAdmin = <TReq extends FastifyRequest, TRes extends FastifyReply>(
-  req: TReq,
-  _res: TRes,
-  done: HookHandlerDoneFunction
-) => {
-  if (isSuperAdmin(req.auth)) {
-    return done();
-  }
+import { verifyAuth } from "./verify-auth";
 
-  throw new ForbiddenRequestError({
-    message: "Requires elevated super admin privileges"
-  });
-};
+export const verifyInstanceAdmin =
+  (authModes: AuthMode[]) =>
+  <TReq extends FastifyRequest, TRes extends FastifyReply>(req: TReq, res: TRes, done: HookHandlerDoneFunction) => {
+    verifyAuth(authModes)(req, res, () => {
+      InstanceAdminAccess.of(req.actor?.principal).assertHeld();
+      done();
+    });
+  };

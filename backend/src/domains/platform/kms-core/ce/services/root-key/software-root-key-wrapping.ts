@@ -27,7 +27,7 @@ export class SoftwareRootKeyWrapping implements TRootKeyWrapping {
     InstanceEncryptionKey.assertConfigured(this.env, this.isFipsEnabled());
   }
 
-  assertSwitchTarget(): void {
-    InstanceEncryptionKey.assertConfiguredForSwitch(this.env);
-  }
+  // Nothing to check: it's only offered when an encryption key is set.
+  // eslint-disable-next-line class-methods-use-this
+  assertSwitchTarget(): void {}
 }

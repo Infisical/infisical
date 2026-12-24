@@ -33,7 +33,6 @@ import { auditRevokedProjectAccess } from "../org/org-access-fns";
 import { TOrgDALFactory } from "../org/org-dal";
 import { OrgAccessRemovalCause } from "../org/org-membership-events";
 import { ApplicationMemberKind } from "../pki-application/pki-application-types";
-import { validateIdentityUpdateForSuperAdminPrivileges } from "../super-admin/super-admin-fns";
 
 export type TDeleteMembershipIdentityDTO = {
   actor: TActorContext;
@@ -45,7 +44,6 @@ export type TDeleteMembershipIdentityDTO = {
 
 export type TDeleteIdentityDTO = {
   id: string;
-  isActorSuperAdmin?: boolean;
 } & TActorInput;
 
 type TMembershipIdentityServiceFactoryDep = {
@@ -149,7 +147,7 @@ export const membershipIdentityServiceFactory = ({
 
   // DELETE /api/v1/identities/:id. An identity the actor's org owns is deleted; one inherited from a parent org is only
   // removed from this org.
-  const deleteIdentity = async ({ actor, id, isActorSuperAdmin }: TDeleteIdentityDTO) => {
+  const deleteIdentity = async ({ actor, id }: TDeleteIdentityDTO) => {
     const identity = await requestMemoize(requestMemoKeys.identityFindById(id), async () =>
       (await machineIdentityService.findById(id))?.toJSON()
     );
@@ -180,7 +178,7 @@ export const membershipIdentityServiceFactory = ({
       message: "Failed to remove a more privileged identity from the organization"
     });
 
-    await validateIdentityUpdateForSuperAdminPrivileges(instanceConfigService, id, isActorSuperAdmin);
+    await instanceConfigService.assertMayModifyIdentity(actor.principal, id);
 
     if (identityOrgMembership.identity.projectId) {
       throw new BadRequestError({ message: `Identity is managed by project` });

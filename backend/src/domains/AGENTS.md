@@ -35,7 +35,8 @@ src/domains/
 │   ├── alerting/               # alerts on other products' resources: channels, recipients, dispatch, history
 │   ├── machine-identities/     # machine identities, their 13 auth methods and identity access tokens
 │   ├── project-management/     # admin plane above products; no domain imports it
-│   └── org-management/         # org admin plane above User Accounts and Federation; no domain imports it
+│   ├── org-management/         # org admin plane above User Accounts and Federation; no domain imports it
+│   └── instance-management/    # instance admin plane (the admin console), built last; no domain imports it
 ├── secrets-manager/secrets/    # <product-area>/<domain>
 ├── pam/pam/
 ├── agent-vault/agent-vault/
@@ -45,7 +46,7 @@ src/domains/
 ```
 
 Read a domain's `AGENTS.md` before changing it: [license](platform/license/AGENTS.md), [billing](platform/billing/AGENTS.md),
-[access-control](platform/access-control/AGENTS.md), [organizations](platform/organizations/AGENTS.md), [org-management](platform/org-management/AGENTS.md), [user-accounts](platform/user-accounts/AGENTS.md), [user-federation](platform/user-federation/AGENTS.md), [oauth-server](platform/oauth-server/AGENTS.md), [projects](platform/projects/AGENTS.md), [project-management](platform/project-management/AGENTS.md), [secrets](secrets-manager/secrets/AGENTS.md),
+[access-control](platform/access-control/AGENTS.md), [organizations](platform/organizations/AGENTS.md), [org-management](platform/org-management/AGENTS.md), [instance-management](platform/instance-management/AGENTS.md), [user-accounts](platform/user-accounts/AGENTS.md), [user-federation](platform/user-federation/AGENTS.md), [oauth-server](platform/oauth-server/AGENTS.md), [projects](platform/projects/AGENTS.md), [project-management](platform/project-management/AGENTS.md), [secrets](secrets-manager/secrets/AGENTS.md),
 [pam](pam/pam/AGENTS.md), [agent-vault](agent-vault/agent-vault/AGENTS.md),
 [cert-manager](certificates/cert-manager/AGENTS.md), [kms-core](platform/kms-core/AGENTS.md),
 [events](platform/events/AGENTS.md), [audit-log](platform/audit-log/AGENTS.md), [instance-config-core](platform/instance-config-core/AGENTS.md), [code-signing](certificates/code-signing/AGENTS.md),
@@ -331,8 +332,9 @@ the event has to commit or roll back with the write it describes. Emitting after
 whenever the pod dies in between.
 
 - `eventEmitterService.within(tx)` returns `TEventEmitterTransaction`, which can only `emit`. Call it inside your `run` with
-  the `tx` you were handed. This, Resource Auth's and Machine Identities' `within(tx)` and the identity writes' joins
-  (below) are the only cases where `tx` goes to another domain and a method of another domain runs inside `run`.
+  the `tx` you were handed. This, Resource Auth's and Machine Identities' `within(tx)`, the identity writes' joins and
+  instance setup (below) are the only cases where `tx` goes to another domain and a method of another domain runs
+  inside `run`.
 - It costs one insert on your connection: no lock, no read, no network call, and nothing waits on another
   domain's rows. Validation runs in memory before it.
 - A malformed event throws and fails your transaction, on purpose. So does a failed insert: don't catch either,
@@ -358,7 +360,7 @@ log in, and a token consumed without the owner's `tokenVersion` bump could be re
 ### Machine Identities joins legacy transactions
 
 Revoking an identity's tokens has to commit with the membership or identity write that causes it, or a removed
-identity's token keeps working after the commit. Legacy callers (membership, group and super-admin services, the
+identity's token keeps working after the commit. Legacy callers (membership and group services, the
 project service) join through `sealKnexTransaction`.
 
 - `accessTokenService.within(tx)` returns `TAccessTokenTransaction`: the identity-wide, org-membership and auth-method
@@ -375,6 +377,21 @@ identity's alerts (`alertLifecycleService.within(tx).deleteAlertsForDeletedResou
 no foreign key and a rolled-back delete must keep them. The v1 create also counts the seat limit under
 `organizationsService.within(tx).lockAndCountBillableOrgActors`. These run in `IdentityLifecycle`
 (`ce/services/helpers/identity-lifecycle.ts`); no other Machine Identities code hands its `tx` to another domain.
+
+### Instance setup shares one transaction
+
+Instance setup and the admin console's org create are the two flows where Instance Management hands one `tx` to
+several domains. A half-finished setup leaves an instance nobody can sign in to or set up again, so it's all or
+nothing.
+
+- `instanceSetupService.within(tx)` passes the `tx` to Instance Config Core (`claimSetup`, `completeSetup`), User
+  Accounts (`createFirstAdmin`), Machine Identities (`createIdentity`, `attachTokenAuth`) and Organizations
+  (`addMember`). `instanceOrganizationService.within(tx).inviteAdmins` passes it to User Accounts
+  (`findOrCreateInvitees`) and Organizations.
+- The legacy orchestrators in `src/services/instance-management/` own the transaction, because org create is still
+  legacy code. Hash the password and read the plan before it. Sync seats, mail and sign in after the commit.
+- Don't copy this. Setup runs once per instance and org create is an instance admin action, so neither competes for
+  the pool. A flow users run takes the "Across domains" route.
 
 ### Actors
 
@@ -484,7 +501,8 @@ in-memory stores and lets EE plug in without `ce/` importing it.
   Foundations are built first, at the top of `createDomains`.
 - A use case no product calls (an admin route, a worker) that needs products goes in a domain built after them rather
   than through a register call: Project Management (`platform/project-management`) is that layer for projects, and
-  Org Management (`platform/org-management`) for orgs. No domain imports either, and lint enforces that.
+  Org Management (`platform/org-management`) for orgs, and Instance Management (`platform/instance-management`) for
+  the admin console. No domain imports any of them, and lint enforces that.
 - User Federation (`platform/user-federation`) and OAuth Server (`platform/oauth-server`) sit above User Accounts the
   same way, and lint bans importing them from any domain. A domain that needs something from either declares it as a
   type and takes it through a register call or from `domains.ts`, never an import.
@@ -498,7 +516,9 @@ in-memory stores and lets EE plug in without `ce/` importing it.
   type next) goes through `sendMailOrThrow`, so a failed send is an `ExternalSystemError` instead of a silent success.
 - No HTTP error classes from `@app/lib/errors` in a domain; see Errors.
 - A domain never takes a legacy service or DAL (`src/services/**`, `src/ee/services/**`), and legacy code never
-  feeds one in. If a module needs one, migrate that dependency first. That includes authorization: a module checks permissions through
+  feeds one in. The one exception is a router port filled at mount for a flow that has no owner yet (Instance
+  Management's `router/types.ts`): only the router calls it, never a service. If a module needs one, migrate that
+  dependency first. That includes authorization: a module checks permissions through
   the permission service of the scope it acts in (`orgPermissionService`, `projectPermissionService`, or its
   product's), taking `actor: TActorContext`. Pure helpers from `@app/lib` (`@app/lib/ip`, the crypto primitives) are fine;
   `@app/lib/request-context` is not, since domains also run from queues and crons.

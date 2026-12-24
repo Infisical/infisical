@@ -93,6 +93,7 @@ describe("KmsRootKeyService.updateEncryptionStrategy", () => {
     // Setup
     const configured = { value: false };
     const { service, memory } = await bootRootKeyService({
+      env: { isHsmConfigured: true },
       rootKeyWrapper: fakeHsm({ entitled: true, configured })
     });
     configured.value = true;
@@ -111,6 +112,7 @@ describe("KmsRootKeyService.updateEncryptionStrategy", () => {
     // Setup
     const configured = { value: false };
     const { service, memory } = await bootRootKeyService({
+      env: { isHsmConfigured: true },
       rootKeyWrapper: fakeHsm({ entitled: false, configured })
     });
     configured.value = true;
@@ -128,6 +130,7 @@ describe("KmsRootKeyService.updateEncryptionStrategy", () => {
     // Setup
     const configured = { value: false };
     const { service, memory } = await bootRootKeyService({
+      env: { isHsmConfigured: true },
       rootKeyWrapper: fakeHsm({ entitled: true, configured })
     });
     configured.value = true;
@@ -173,6 +176,7 @@ describe("KmsRootKeyService.updateEncryptionStrategy", () => {
     // Setup
     const configured = { value: false };
     const { service } = await bootRootKeyService({
+      env: { isHsmConfigured: true },
       rootKeyWrapper: fakeHsm({ entitled: true, configured })
     });
     configured.value = true;
@@ -191,16 +195,30 @@ describe("KmsRootKeyService.updateEncryptionStrategy", () => {
     expect(softwareStatus.active.name).toBe("Primary Key");
   });
 
-  test("should do nothing when the strategy is already the requested one", async () => {
+  test("should refuse the strategy already in use, and change nothing", async () => {
     // Setup
     const { service, memory } = await bootRootKeyService();
     const before = await memory.rootKeyConfigStore.findById(KMS_ROOT_CONFIG_UUID);
 
     // Action
-    await service.updateEncryptionStrategy(RootKeyEncryptionStrategy.Software);
+    const result = service.updateEncryptionStrategy(RootKeyEncryptionStrategy.Software);
 
     // Assert
+    await expect(result).rejects.toThrow(
+      new RuleViolationError({ message: "The selected encryption strategy is already enabled" })
+    );
     expect((await memory.rootKeyConfigStore.findById(KMS_ROOT_CONFIG_UUID))?.toJSON()).toEqual(before?.toJSON());
+  });
+
+  test("should refuse a switch to HSM when the environment configures none", async () => {
+    // Setup
+    const { service } = await bootRootKeyService();
+
+    // Action
+    const result = service.updateEncryptionStrategy(RootKeyEncryptionStrategy.HSM);
+
+    // Assert
+    await expect(result).rejects.toThrow(new RuleViolationError({ message: "Invalid encryption strategy" }));
   });
 
   test("should refuse a switch to software when no encryption key is configured", async () => {
@@ -214,13 +232,14 @@ describe("KmsRootKeyService.updateEncryptionStrategy", () => {
     const result = service.updateEncryptionStrategy(RootKeyEncryptionStrategy.Software);
 
     // Assert
-    await expect(result).rejects.toThrow("before trying to update the encryption strategy to software mode");
+    await expect(result).rejects.toThrow("Invalid encryption strategy");
   });
 
   test("should refuse a change when the active root key was written with another encryption key label", async () => {
     // Setup
     const configured = { value: false };
     const { service, memory } = await bootRootKeyService({
+      env: { isHsmConfigured: true },
       rootKeyWrapper: fakeHsm({ entitled: true, configured })
     });
     configured.value = true;

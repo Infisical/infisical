@@ -240,6 +240,12 @@ export class RootKeyConfig {
     }
   }
 
+  assertNotUsing(strategy: RootKeyEncryptionStrategy): void {
+    if (this.strategy === strategy) {
+      throw new RuleViolationError({ message: "The selected encryption strategy is already enabled" });
+    }
+  }
+
   // A strategy change wraps its key before the transaction, so the row must still be the one it read.
   assertWrappedAs(encryptedRootKey: Buffer): void {
     if (!this.wrappedRootKey.equals(encryptedRootKey)) {

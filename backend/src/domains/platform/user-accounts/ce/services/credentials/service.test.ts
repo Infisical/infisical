@@ -396,3 +396,30 @@ describe("CredentialService account recovery", () => {
     expect(userStore.row(user.id)?.authMethods).toEqual([AuthMethod.GOOGLE, AuthMethod.EMAIL]);
   });
 });
+
+describe("CredentialService.hashNewPassword", () => {
+  test("should return a hash the password verifies against", async () => {
+    // Setup
+    const { credentialService } = await arrange();
+
+    // Action
+    const hashed = await credentialService.hashNewPassword("Correct-Horse-7!", { checkBreach: true });
+
+    // Assert
+    expect(await crypto.hashing().compareHash("Correct-Horse-7!", hashed)).toBe(true);
+  });
+
+  test("should refuse a breached password only when asked to check", async () => {
+    // Setup
+    const { credentialService, breachedPasswordClient } = await arrange();
+    breachedPasswordClient.breached.add("Breached-Password-7!");
+
+    // Action
+    const unchecked = await credentialService.hashNewPassword("Breached-Password-7!", { checkBreach: false });
+    const checked = credentialService.hashNewPassword("Breached-Password-7!", { checkBreach: true });
+
+    // Assert
+    await expect(checked).rejects.toThrow("known data breach");
+    expect(typeof unchecked).toBe("string");
+  });
+});

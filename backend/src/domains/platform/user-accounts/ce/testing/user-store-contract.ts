@@ -381,6 +381,31 @@ export const describeUserAccountsStoreContract = (name: string, setup: () => Pro
       expect(users.map((user) => user.id)).toEqual([real]);
     });
 
+    test("should find which users are ghosts", async () => {
+      // Setup
+      const { userStore, newUser } = await setup();
+      const [real, ghost] = [await newUser(), await newUser({ isGhost: true })];
+
+      // Action
+      const ghostIds = await userStore.findGhostIds([real, ghost, randomUUID()]);
+
+      // Assert
+      expect(ghostIds).toEqual([ghost]);
+      expect(await userStore.findGhostIds([])).toEqual([]);
+    });
+
+    test("should list users by more ids than Postgres takes as separate parameters", async () => {
+      // Setup
+      const { userStore, newUser } = await setup();
+      const wanted = await newUser();
+
+      // Action
+      const users = await userStore.listByIds([wanted, ...Array.from({ length: 65_536 }, () => randomUUID())]);
+
+      // Assert
+      expect(users.map((user) => user.id)).toEqual([wanted]);
+    });
+
     test("should list users by their exact usernames, ghosts included", async () => {
       // Setup
       const { userStore, newUser } = await setup();
@@ -643,6 +668,61 @@ export const describeUserAccountsStoreContract = (name: string, setup: () => Pro
       // Assert
       expect(await aliasCount(userId)).toBe(0);
       expect(await aliasCount(otherUserId)).toBe(1);
+    });
+    test("should delete only the given users' aliases in the given org", async () => {
+      // Setup
+      const { userAliasStore, newUser, newOrg } = await setup();
+      const [leaverId, otherLeaverId, stayingId] = [await newUser(), await newUser(), await newUser()];
+      const [orgId, otherOrgId] = [await newOrg(), await newOrg()];
+      const alias = async (userId: string, aliasOrgId: string | null) =>
+        userAliasStore.insert(
+          UserAlias.create({
+            userId,
+            aliasType: UserAliasType.SAML,
+            externalId: `subject-${randomUUID()}`,
+            emails: [],
+            orgId: aliasOrgId,
+            isEmailVerified: false
+          })
+        );
+      const removed = [await alias(leaverId, orgId), await alias(otherLeaverId, orgId)];
+      const kept = [await alias(leaverId, otherOrgId), await alias(leaverId, null), await alias(stayingId, orgId)];
+
+      // Action
+      await userAliasStore.deleteInOrg({ userIds: [leaverId, otherLeaverId], orgId });
+      await userAliasStore.deleteInOrg({ userIds: [], orgId });
+
+      // Assert
+      const find = ({ id, userId }: UserAlias) => userAliasStore.findOfUser({ id, userId });
+      expect(await Promise.all(removed.map(find))).toEqual([null, null]);
+      expect((await Promise.all(kept.map(find))).map((found) => found?.id)).toEqual(kept.map(({ id }) => id));
+    });
+    test("should list each alias type a user holds once, and none for another user", async () => {
+      // Setup
+      const { userAliasStore, newUser, newOrg } = await setup();
+      const [userId, otherUserId] = [await newUser(), await newUser()];
+      const alias = async (aliasType: UserAliasType, orgId: string) =>
+        userAliasStore.insert(
+          UserAlias.create({
+            userId,
+            aliasType,
+            externalId: `subject-${randomUUID()}`,
+            emails: [],
+            orgId,
+            isEmailVerified: false
+          })
+        );
+      await alias(UserAliasType.SAML, await newOrg());
+      await alias(UserAliasType.SAML, await newOrg());
+      await alias(UserAliasType.OIDC, await newOrg());
+
+      // Action
+      const types = await userAliasStore.listTypesByUserId(userId);
+      const none = await userAliasStore.listTypesByUserId(otherUserId);
+
+      // Assert
+      expect([...types].sort()).toEqual([UserAliasType.OIDC, UserAliasType.SAML].sort());
+      expect(none).toEqual([]);
     });
     test("should find an alias by its external id, in one org or any, by its user, and by id for its user", async () => {
       // Setup

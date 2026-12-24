@@ -120,7 +120,7 @@ func TestAdminUsers_Delete(t *testing.T) {
 		require.Equal(t, root, serverAdminUserIDs(t, admin.API))
 	})
 
-	t.Run("should delete a user and cut off their sessions", func(t *testing.T) {
+	t.Run("should delete a user, cut off their sessions and not find them again", func(t *testing.T) {
 		// Setup
 		admin := h.InstanceAdmin(t)
 		tn := h.NewTenant(t)
@@ -139,6 +139,10 @@ func TestAdminUsers_Delete(t *testing.T) {
 		require.NoError(t, err)
 		requireStatus(t, http.StatusUnauthorized, after.StatusCode(), after.Body)
 		require.Nil(t, fixture.MembershipOf(t, tn, user.Email))
+
+		again, err := admin.API.DeleteAdminUserWithResponse(t.Context(), user.ID.String())
+		require.NoError(t, err)
+		requireStatus(t, http.StatusNotFound, again.StatusCode(), again.Body)
 	})
 }
 

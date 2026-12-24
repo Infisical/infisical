@@ -425,7 +425,7 @@ Three things are first-party outright, because they sit outside an org and the n
 reach them:
 
 - account self-management (user, password, MFA, sessions, login, signup, notifications, announcements)
-- super-admin routes (`v1/admin-router.ts`), where `verifySuperAdmin` reads
+- instance admin routes (`/api/v1/admin/*`), where `verifyInstanceAdmin` reads
   `user.superAdmin` rather than an ability
 - `POST /v2/organizations`, and the org reads that return more than the token's org: `GET /v1/organization`,
   `GET /v1/organization/accessible-with-sub-orgs`, `GET /v1/organization/:organizationId`. All pass
@@ -515,6 +515,9 @@ builds its own permission; read `src/domains/platform/access-control/AGENTS.md` 
   `domains/platform/organizations/ce/models/permissions/org-permission-set.ts`.
 - Org Management (`domains/platform/org-management`): org roles, incident contacts, groups and sub-orgs, the admin
   plane above Organizations. Read `src/domains/platform/org-management/AGENTS.md` before changing any of them.
+- Instance Management (`domains/platform/instance-management`): the admin console (`/api/v1/admin/*`). Every route
+  starts with `verifyInstanceAdmin`. Read `src/domains/platform/instance-management/AGENTS.md` before changing one,
+  or the legacy orchestrators in `src/services/instance-management/`.
 - Projects: `projectPermissionService.getProjectPermission({ actor, projectId, type? })` and
   `projectResourcePermissionService`; project actions and subjects in
   `domains/platform/projects/ce/models/permissions/project-permission-set.ts`. Read
@@ -634,7 +637,7 @@ Recurring work runs through the cron manager in `src/lib/cron/cron-job.ts` (`cro
 
 **Per-process refreshes use `startLocalRefresh` (`src/lib/cron/local-refresh.ts`), never the cron manager and never a raw `new CronJob`.** The cron manager runs a job once per fleet, which would leave every other pod's in-memory state stale; a wall-clock cron pattern makes every pod fire in the same second. The helper starts each process at a random offset within one interval (random per process on purpose, unlike the manager's deterministic hash), skips a tick while the previous run is in flight, logs and swallows errors, and unrefs its timers. Its `stop()` handle is what goes in `cronJobs`. It records `infisical.local_refresh.*` on the `InfisicalCore` meter, labelled by `name` as `job.name`, so a new refresh needs no metric code; keep `name` a fixed string. A failing refresh keeps retrying on every tick rather than giving up after N failures, because stopping would freeze the pod's state at whatever it last loaded. The `consecutive_failures` gauge (reset on success) is the alerting signal.
 
-**`runNow(name)` runs a registered handler once, immediately, for tests.** It skips the schedule, slots, leases and run-hash dedupe, so it can run beside a scheduled fire of the same job or another `runNow`. It answers a handler timeout with `GatewayTimeoutError` (the handler may still be running) and an unknown name with `NotFoundError`; only pods that schedule work (`general-workers`) hold registered jobs. Its only caller is `POST /api/v1/admin/cron-jobs/:jobName/trigger` (`admin-router.ts`), which is instance-admin only, hidden from the public docs, and refused unless `ALLOW_CRON_JOB_TRIGGER=true`; only the isolated blackbox suite `tests/suitesisolated/pki/scheduled/` sets it. Do not call `runNow` from product code.
+**`runNow(name)` runs a registered handler once, immediately, for tests.** It skips the schedule, slots, leases and run-hash dedupe, so it can run beside a scheduled fire of the same job or another `runNow`. It answers a handler timeout with `GatewayTimeoutError` (the handler may still be running) and an unknown name with `NotFoundError`; only pods that schedule work (`general-workers`) hold registered jobs. Its only caller is `POST /api/v1/admin/cron-jobs/:jobName/trigger` (Instance Management's `router/operations-router.ts`), which is instance-admin only, hidden from the public docs, and refused unless `ALLOW_CRON_JOB_TRIGGER=true`; only the isolated blackbox suite `tests/suitesisolated/pki/scheduled/` sets it. Do not call `runNow` from product code.
 
 **Why this exists instead of BullMQ repeatables**: cron runs are coordinated across pods via a slot-election scheme (5 participant slots backed by Redis SET NX/PX) plus per-run redlocks, so each fire executes exactly once across the fleet without the orphaned-scheduler / duplicate-execution failure modes the BullMQ `JobScheduler` had. The manager also handles crash recovery via lease TTLs, hang recovery via per-handler timeouts, and bounded exponential backoff that won't overlap with the next scheduled fire.
 

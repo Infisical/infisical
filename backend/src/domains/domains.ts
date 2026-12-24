@@ -13,7 +13,7 @@ import { CertManagerModule } from "./certificates/cert-manager/ce/module";
 import { CodeSigningModule } from "./certificates/code-signing/ce/module";
 import { iacBuiltInRoles, IacManagementEeModule, iacProjectRoles } from "./iac/iac-management/ee/module";
 import { KmsModule, kmsProjectRoles } from "./kms/kms/ce/module";
-import { TDomainCron, TDomainQueue } from "./lib/jobs";
+import { TDomainCron, TDomainCronTrigger, TDomainQueue } from "./lib/jobs";
 import { TDomainKeyStore } from "./lib/key-store";
 import { TDomainMailer } from "./lib/mail";
 import { PamModule, PamProjectRoles } from "./pam/pam/ce/module";
@@ -30,6 +30,7 @@ import { EventsModule } from "./platform/events/ce/module";
 import { GatewayEeModule } from "./platform/gateway/ee/module";
 import { InAppNotificationsModule } from "./platform/in-app-notifications/ce/module";
 import { InstanceConfigCoreModule } from "./platform/instance-config-core/ce/module";
+import { InstanceManagementModule } from "./platform/instance-management/ce/module";
 import { KmsCoreModule } from "./platform/kms-core/ce/module";
 import { ExternalKmsEeModule } from "./platform/kms-core/ee/external-kms-module";
 import {
@@ -82,7 +83,7 @@ export type TDomainDeps = {
   keyStore: TDomainKeyStore;
   mailer: TDomainMailer;
   queueService: TDomainQueue;
-  cronJob: TDomainCron;
+  cronJob: TDomainCron & TDomainCronTrigger;
   envConfig: Pick<
     TEnvConfig,
     | "LICENSE_KEY"
@@ -114,6 +115,18 @@ export type TDomainDeps = {
     | "JWT_MFA_LIFETIME"
     | "AUTH_SECRET"
     | "SALT_ROUNDS"
+    | "INSTANCE_SETUP_TOKEN"
+    | "ALLOW_CRON_JOB_TRIGGER"
+    | "DISABLE_UPDATE_CHECK"
+    | "INFISICAL_CLOUD"
+    | "INFISICAL_PLATFORM_VERSION"
+    | "MAINTENANCE_MODE"
+    | "DISABLE_SECRET_SCANNING"
+    | "KUBERNETES_AUTO_FETCH_SERVICE_ACCOUNT_TOKEN"
+    | "PARAMS_FOLDER_SECRET_DETECTION_ENABLED"
+    | "isClickHouseConfigured"
+    | "INTERNAL_INFRA_MANAGEMENT_ENABLED"
+    | "MAX_SECRETS_PER_BATCH_REQUEST"
     | "JWT_SIGNUP_LIFETIME"
     | "CAPTCHA_SECRET"
     | "CAPTCHA_SITE_KEY"
@@ -283,7 +296,7 @@ export {
   registerRelayV1Router,
   registerRelayV2Router
 } from "./platform/gateway/ee/module";
-export type { TCliReleaseReader, TResourceLoginTelemetry } from "./platform/gateway/ee/module";
+export type { TResourceLoginTelemetry } from "./platform/gateway/ee/module";
 // Machine Identities' EE router, for the same reason as Organizations'.
 export { registerIdentityTemplateRouter } from "./platform/machine-identities/ee/module";
 
@@ -391,8 +404,10 @@ export const createDomains = async (deps: TDomainDeps) => {
   const organizationsEe = new OrganizationsEeModule({
     db: deps.db,
     orgPermissionService: organizations.orgPermissionService,
+    organizationsService,
     licenseService: license.licenseService,
-    membershipService: accessControl.membershipService
+    membershipService: accessControl.membershipService,
+    config: { isCloud: deps.envConfig.isCloud }
   });
   const userAccounts = new UserAccountsModule({
     db: deps.db,
@@ -806,6 +821,54 @@ export const createDomains = async (deps: TDomainDeps) => {
     config: { isCloud: deps.envConfig.isCloud, siteUrl: deps.envConfig.SITE_URL }
   });
 
+  // Built last: the admin console sits on top of every other domain.
+  const instanceManagement = new InstanceManagementModule({
+    organizationMails: orgManagement.invitationMailService,
+    kmsRootKeyService: kmsCore.kmsRootKeyService,
+    membershipService: accessControl.membershipService,
+    userService: userAccounts.userService,
+    inviteeAccountService: userAccounts.inviteeAccountService,
+    oneTimeTokenService: userAccounts.oneTimeTokenService,
+    keyStore: deps.keyStore,
+    queueService: deps.queueService,
+    cronJob: deps.cronJob,
+    instanceConfigService: instanceConfigCore.instanceConfigService,
+    federatedAccountService: userAccounts.federatedAccountService,
+    microsoftTeamsIntegrationService: workflowIntegrations.microsoftTeamsIntegrationService,
+    identityService: machineIdentities.identityService,
+    organizationsService,
+    projectsService,
+    licenseService: license.licenseService,
+    serverAdminService: userAccounts.serverAdminService,
+    credentialService: userAccounts.credentialService,
+    sessionIssuanceService: userAccounts.sessionIssuanceService,
+    orgUserMembershipService: organizations.orgUserMembershipService,
+    usageMeteringService: license.usageMeteringService,
+    secretsCacheService: secrets.secretsCacheService,
+    config: {
+      isCloud: deps.envConfig.isCloud,
+      isDevelopmentMode: deps.envConfig.isDevelopmentMode,
+      setupToken: deps.envConfig.INSTANCE_SETUP_TOKEN,
+      allowCronJobTrigger: deps.envConfig.ALLOW_CRON_JOB_TRIGGER,
+      updateCheck: {
+        isInfisicalCloud: deps.envConfig.INFISICAL_CLOUD,
+        isDisabled: deps.envConfig.DISABLE_UPDATE_CHECK,
+        platformVersion: deps.envConfig.INFISICAL_PLATFORM_VERSION
+      },
+      runtime: {
+        isMigrationModeOn: deps.envConfig.MAINTENANCE_MODE,
+        isSecretScanningDisabled: deps.envConfig.DISABLE_SECRET_SCANNING,
+        kubernetesAutoFetchServiceAccountToken: deps.envConfig.KUBERNETES_AUTO_FETCH_SERVICE_ACCOUNT_TOKEN,
+        paramsFolderSecretDetectionEnabled: deps.envConfig.PARAMS_FOLDER_SECRET_DETECTION_ENABLED,
+        isClickhouseAuditLogEnabled: Boolean(
+          deps.envConfig.isClickHouseConfigured && deps.envConfig.CLICKHOUSE_AUDIT_LOG_ENABLED
+        ),
+        isInfraManagementEnabled: deps.envConfig.INTERNAL_INFRA_MANAGEMENT_ENABLED,
+        maxSecretsPerBatchRequest: deps.envConfig.MAX_SECRETS_PER_BATCH_REQUEST ?? null
+      }
+    }
+  });
+
   // Infisical as an OAuth provider. Nothing depends on it.
   const oauthServer = new OauthServerModule({
     db: deps.db,
@@ -881,6 +944,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     organizationsEe,
     orgManagement,
     orgManagementEe,
+    instanceManagement,
     userAccounts,
     userAccountsEe,
     userFederation,

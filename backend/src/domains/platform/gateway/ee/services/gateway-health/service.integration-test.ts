@@ -32,10 +32,6 @@ vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() }
 }));
 
-const notUsed = async (): Promise<never> => {
-  throw new Error("not used by GatewayHealthService");
-};
-
 describe("GatewayHealthService on Postgres", () => {
   const h = setupIntegration();
 
@@ -99,12 +95,7 @@ describe("GatewayHealthService on Postgres", () => {
       membershipService,
       userService,
       inAppNotificationService,
-      {
-        listServerAdminEmails: async () => serverAdminEmails,
-        listUsers: notUsed,
-        grantServerAdmin: notUsed,
-        revokeServerAdmin: notUsed
-      },
+      { listServerAdminEmails: async () => serverAdminEmails },
       mailer
     );
 

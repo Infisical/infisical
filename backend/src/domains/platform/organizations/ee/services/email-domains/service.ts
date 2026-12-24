@@ -3,21 +3,27 @@ import { ReadFrom, TReadOptions } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
-import { PlanFeature, ResourceLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
+import { Plan, ResourceLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermissionEmailDomainActions,
   OrgPermissionSubjects,
+  TOrganizationsService,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 
 import { EmailDomain, EmailDomainVerificationError, TEmailDomainRecord } from "../../models/email-domain";
-import { TDnsClient, TEmailDomainStore, TEmailDomainStores } from "../dependencies";
+import { TDnsClient, TEmailDomainPageQuery, TEmailDomainStore, TEmailDomainStores } from "../dependencies";
 
 // Shows the DNS record to publish instead of the stored verification fields.
 export type TEmailDomainView = Omit<
   TEmailDomainRecord,
   "verificationMethod" | "verificationCode" | "verificationRecordName"
 > & { verificationRecord: { type: "TXT"; name: string; value: string } };
+
+export type TAdminEmailDomainPage = {
+  emailDomains: (TEmailDomainRecord & { orgName: string | null })[];
+  total: number;
+};
 
 export type TEmailDomainInput = { actor: TActorContext; emailDomainId: string };
 
@@ -27,8 +33,9 @@ export type TEmailDomainService = {
   listEmailDomains(input: { actor: TActorContext }): Promise<TEmailDomainView[]>;
   // Returns the domain as it was.
   deleteEmailDomain(input: TEmailDomainInput): Promise<TEmailDomainView>;
-  // For the instance admin console, whose route checks the caller: no org permission or org plan applies, and the
-  // domain is verified without DNS. Returns the stored record.
+  // The AsInstanceAdmin methods skip org permissions and plan, so the admin route checks the caller.
+  listEmailDomainsAsInstanceAdmin(query: TEmailDomainPageQuery): Promise<TAdminEmailDomainPage>;
+  // Root orgs only, verified without DNS. Self-hosted needs an SSO method on the instance's plan.
   assignEmailDomainAsInstanceAdmin(input: { orgId: string; domain: string }): Promise<TEmailDomainRecord>;
   // Deletes any org's domain, enforced SSO or not. Returns the record as it was.
   deleteEmailDomainAsInstanceAdmin(emailDomainId: string): Promise<TEmailDomainRecord>;
@@ -61,11 +68,15 @@ const SCIM_MANAGED_REASON = "Email changes are disabled because SCIM is enabled 
 const SSO_MANAGED_REASON =
   "Email changes are disabled because your address is on a domain belonging to an organization that enforces SSO. Your email address is managed by your identity provider.";
 
-const notFound = () => new EntityNotFoundError({ message: "Email domain not found." });
+const assertCanAddDomain = (plan: Plan) => {
+  if (!plan.hasSso()) {
+    throw new RuleViolationError({
+      message: "Failed to add email domain due to plan restriction. Upgrade plan to use email domain verification."
+    });
+  }
+};
 
-// Needs a plan with an SSO method: SSO is all a verified domain is for.
-const hasSso = (plan: Awaited<ReturnType<TLicenseService["getPlan"]>>) =>
-  plan.has(PlanFeature.SamlSso) || plan.has(PlanFeature.Ldap) || plan.has(PlanFeature.OidcSso);
+const notFound = () => new EntityNotFoundError({ message: "Email domain not found." });
 
 export class EmailDomainService implements TEmailDomainService {
   constructor(
@@ -74,7 +85,9 @@ export class EmailDomainService implements TEmailDomainService {
     private readonly emailDomainStore: TEmailDomainStore,
     private readonly transactionRunner: TTransactionRunner<TEmailDomainStores>,
     private readonly dnsClient: TDnsClient,
-    private readonly membershipService: TMembershipService
+    private readonly membershipService: TMembershipService,
+    private readonly organizationsService: Pick<TOrganizationsService, "findRootOrganization">,
+    private readonly isCloud: boolean
   ) {}
 
   // From the primary: an admin adds an SSO config right after verifying the domain.
@@ -128,11 +141,7 @@ export class EmailDomainService implements TEmailDomainService {
     const permission = await this.orgPermissionService.getOrgPermission({ actor });
     permission.assert({ action: OrgPermissionEmailDomainActions.Create, subject: OrgPermissionSubjects.EmailDomains });
 
-    if (!hasSso(await this.licenseService.getPlan(actor.org.id))) {
-      throw new RuleViolationError({
-        message: "Failed to add email domain due to plan restriction. Upgrade plan to use email domain verification."
-      });
-    }
+    assertCanAddDomain(await this.licenseService.getPlan(actor.org.id));
 
     const limits = await this.licenseService.getResourceLimits(actor.org.id);
     const emailDomain = EmailDomain.create({ orgId: actor.org.id, domain });
@@ -159,7 +168,7 @@ export class EmailDomainService implements TEmailDomainService {
       subject: OrgPermissionSubjects.EmailDomains
     });
 
-    if (!hasSso(await this.licenseService.getPlan(actor.org.id))) {
+    if (!(await this.licenseService.getPlan(actor.org.id)).hasSso()) {
       throw new RuleViolationError({
         name: EmailDomainVerificationError.PlanRestricted,
         message: "Failed to verify email domain due to plan restriction. Upgrade plan to use email domain verification."
@@ -232,6 +241,14 @@ export class EmailDomainService implements TEmailDomainService {
     return toEmailDomainView(emailDomain);
   }
 
+  async listEmailDomainsAsInstanceAdmin(query: TEmailDomainPageQuery): Promise<TAdminEmailDomainPage> {
+    const { emailDomains, total } = await this.emailDomainStore.pageWithOrgNames(query);
+    return {
+      emailDomains: emailDomains.map(({ emailDomain, orgName }) => ({ ...emailDomain.toJSON(), orgName })),
+      total
+    };
+  }
+
   async assignEmailDomainAsInstanceAdmin({
     orgId,
     domain
@@ -239,6 +256,11 @@ export class EmailDomainService implements TEmailDomainService {
     orgId: string;
     domain: string;
   }): Promise<TEmailDomainRecord> {
+    const org = await this.organizationsService.findRootOrganization(orgId);
+    if (!org) throw new EntityNotFoundError({ message: `Organization with ID '${orgId}' not found` });
+
+    if (!this.isCloud) assertCanAddDomain(this.licenseService.getInstanceEntitlements().plan());
+
     const emailDomain = EmailDomain.createVerifiedByAdmin({ orgId, domain });
     const created = await this.transactionRunner.run(async ({ stores }) => {
       await stores.emailDomainLocks.domainClaim();

@@ -49,6 +49,30 @@ describe("EmailDomainStore on Postgres", () => {
     expect((await store.listByOrg(org.id)).map((d) => d.id)).toEqual([domain.id]);
   });
 
+  test("should page every org's domains by name with the org's name, matched on either", async () => {
+    // Setup
+    const store = new EmailDomainStore(poolStoreConnection(h.db, () => h.db));
+    const org = await h.factories.organization();
+    const other = await h.factories.organization();
+    const tag = randomUUID();
+    await h
+      .db(TableName.Organization)
+      .where({ id: other.id })
+      .update({ name: `named-${tag}` });
+    await store.insert(EmailDomain.create({ orgId: org.id, domain: `b-${tag}.example.com` }));
+    await store.insert(EmailDomain.create({ orgId: org.id, domain: `a-${tag}.example.com` }));
+    await store.insert(EmailDomain.create({ orgId: other.id, domain: `${randomUUID()}.example.net` }));
+
+    // Action
+    const byDomain = await store.pageWithOrgNames({ offset: 0, limit: 1, searchTerm: `${tag}.EXAMPLE` });
+    const byOrgName = await store.pageWithOrgNames({ offset: 0, limit: 10, searchTerm: `named-${tag}` });
+
+    // Assert
+    expect(byDomain.total).toBe(2);
+    expect(byDomain.emailDomains.map((d) => d.emailDomain.domain)).toEqual([`a-${tag}.example.com`]);
+    expect(byOrgName.emailDomains.map((d) => [d.emailDomain.orgId, d.orgName])).toEqual([[other.id, `named-${tag}`]]);
+  });
+
   test("should save a verification and count it, and read whether the org enforces SSO", async () => {
     // Setup
     const store = new EmailDomainStore(poolStoreConnection(h.db, () => h.db));

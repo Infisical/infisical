@@ -16,12 +16,14 @@ import { FolderGrantCache } from "./data-access/folder-grant-cache";
 import { FolderLocationStore } from "./data-access/folder-location-store";
 import { MemberNameStore } from "./data-access/member-name-store";
 import { MicrosoftTeamsProjectChatConfigStore } from "./data-access/microsoft-teams-project-chat-config-store";
+import { SecretsReadCache } from "./data-access/secrets-read-cache";
 import { ServiceTokenStore } from "./data-access/service-token-store";
 import { SlackProjectChatConfigStore } from "./data-access/slack-project-chat-config-store";
 import { SecretsChatNotificationService, TSecretsChatNotificationService } from "./services/chat-notification/service";
 import { TSecretsStores } from "./services/dependencies";
 import { SecretsEnvironmentService, TSecretsEnvironmentService } from "./services/environments/service";
 import { ProjectChatConfigService, TProjectChatConfigService } from "./services/project-chat-config/service";
+import { SecretsCacheService, TSecretsCacheService } from "./services/secrets-cache/service";
 import { SecretsPermissionService, TSecretsPermissionService } from "./services/secrets-permission/service";
 
 export * from "./models/folder-grant";
@@ -55,6 +57,7 @@ export {
   microsoftTeamsChannelsSchema,
   slackChannelsSchema
 } from "./services/project-chat-config/channel-schemas";
+export type { TSecretsCacheService } from "./services/secrets-cache/service";
 export type {
   TFolderGrantTargetInput,
   TSecretsPermission,
@@ -88,6 +91,8 @@ export class SecretsModule {
 
   readonly secretsChatNotificationService: TSecretsChatNotificationService;
 
+  readonly secretsCacheService: TSecretsCacheService;
+
   constructor({
     db,
     keyStore,
@@ -112,6 +117,7 @@ export class SecretsModule {
       new FolderGrantCache(keyStore, cacheMarkerTtlSeconds)
     );
     this.secretsEnvironmentService = new SecretsEnvironmentService(new EnvironmentStore(connection));
+    this.secretsCacheService = new SecretsCacheService(new SecretsReadCache(keyStore));
     this.usageCounters = {
       secret_identities: {
         meter: Meter.SecretIdentities,

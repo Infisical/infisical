@@ -378,6 +378,9 @@ import { groupProjectDALFactory } from "@app/services/group-project/group-projec
 import { groupProjectServiceFactory } from "@app/services/group-project/group-project-service";
 import { hsmConnectorDALFactory } from "@app/services/hsm-connector/hsm-connector-dal";
 import { hsmConnectorServiceFactory } from "@app/services/hsm-connector/hsm-connector-service";
+import { instanceOrganizationServiceFactory } from "@app/services/instance-management/instance-organization-service";
+import { instanceSetupServiceFactory } from "@app/services/instance-management/instance-setup-service";
+import { instanceUserServiceFactory } from "@app/services/instance-management/instance-user-service";
 import { integrationAuthDALFactory } from "@app/services/integration-auth/integration-auth-dal";
 import { integrationAuthServiceFactory } from "@app/services/integration-auth/integration-auth-service";
 import { integrationDALFactory } from "@app/services/integration/integration-dal";
@@ -514,12 +517,9 @@ import { createSmtpOAuthProvisionCallback } from "@app/services/smtp/smtp-oauth"
 import { smtpOAuthRefreshTokenDALFactory } from "@app/services/smtp/smtp-oauth-refresh-token-dal";
 import { smtpOAuthRefreshTokenStoreFactory } from "@app/services/smtp/smtp-oauth-refresh-token-store";
 import { TSmtpService } from "@app/services/smtp/smtp-service";
-import { invalidateCacheQueueFactory } from "@app/services/super-admin/invalidate-cache-queue";
-import { superAdminServiceFactory } from "@app/services/super-admin/super-admin-service";
 import { telemetryDALFactory } from "@app/services/telemetry/telemetry-dal";
 import { telemetryQueueServiceFactory } from "@app/services/telemetry/telemetry-queue";
 import { telemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
-import { updateCheckServiceFactory } from "@app/services/update-check/update-check-queue";
 import { userAliasDALFactory } from "@app/services/user-alias/user-alias-dal";
 import { userDALFactory } from "@app/services/user/user-dal";
 import { userDeletionServiceFactory } from "@app/services/user/user-deletion-service";
@@ -1183,11 +1183,6 @@ export const registerRoutes = async (
     cronJob,
     telemetryService
   });
-  const updateCheckService = updateCheckServiceFactory({
-    cronJob,
-    keyStore,
-    licenseService
-  });
 
   const scimUserChangeService = scimUserChangeServiceFactory({
     scimService: domains.userFederationEe.scimService,
@@ -1197,6 +1192,7 @@ export const registerRoutes = async (
     usageMeteringService,
     userDAL,
     userAliasDAL,
+    federatedAccountService: domains.userAccounts.federatedAccountService,
     orgDAL,
     userGroupMembershipDAL,
     identityGroupMembershipDAL,
@@ -1214,11 +1210,6 @@ export const registerRoutes = async (
     pamAccountDAL,
     agentVaultPersonalValueDAL,
     gatewayConnectionService
-  });
-
-  const invalidateCacheQueue = invalidateCacheQueueFactory({
-    keyStore,
-    queueService
   });
 
   const projectBotService = projectBotServiceFactory({ projectPermissionService, projectBotDAL, projectDAL });
@@ -1264,7 +1255,7 @@ export const registerRoutes = async (
     organizationsService,
     orgUserMembershipService: domains.organizations.orgUserMembershipService,
     orgPermissionService,
-    userAliasDAL,
+    federatedAccountService: domains.userAccounts.federatedAccountService,
     secretV2BridgeDAL,
     licenseService,
     usageMeteringService,
@@ -1310,35 +1301,32 @@ export const registerRoutes = async (
     usageMeteringService
   });
 
-  const superAdminService = superAdminServiceFactory({
-    orgUserMembershipService: domains.organizations.orgUserMembershipService,
-    eventBusService,
-    userDAL,
-    userAliasDAL,
-    emailDomainDAL,
-    emailDomainService: domains.organizationsEe.emailDomainService,
-    identityService: domains.machineIdentities.identityService,
-    sessionIssuanceService,
-    instanceConfigService,
+  const instanceOrganizationService = instanceOrganizationServiceFactory({
+    instanceOrganizationService: domains.instanceManagement.instanceOrganizationService,
     orgService,
-    keyStore,
     orgDAL,
-    licenseService,
+    federatedAccountService: domains.userAccounts.federatedAccountService,
+    orgUserMembershipService: domains.organizations.orgUserMembershipService,
+    projectAccessRevokeService,
     usageMeteringService,
-    kmsRootKeyService,
-    microsoftTeamsIntegrationService: domains.workflowIntegrations.microsoftTeamsIntegrationService,
-    invalidateCacheQueue,
-    smtpService,
-    oneTimeTokenService,
-    membershipRoleDAL,
+    auditLogService
+  });
+
+  const instanceUserService = instanceUserServiceFactory({
+    accountDeletionService: domains.userAccounts.accountDeletionService,
+    userDAL,
     membershipUserDAL,
     alertRecipientService,
     pamSessionDAL,
-    projectAccessRevokeService,
-    auditLogService,
-    inviteeAccountService: domains.userAccounts.inviteeAccountService,
-    accountDeletionService: domains.userAccounts.accountDeletionService,
-    gatewayConnectionService
+    gatewayConnectionService,
+    eventBusService,
+    usageMeteringService
+  });
+
+  const instanceSetupService = instanceSetupServiceFactory({
+    instanceSetupService: domains.instanceManagement.instanceSetupService,
+    orgService,
+    orgDAL
   });
 
   const offlineUsageReportService = offlineUsageReportServiceFactory({
@@ -4541,7 +4529,6 @@ export const registerRoutes = async (
   telemetryQueue.startPkiOrgUsageJob();
   telemetryQueue.startPamOrgUsageJob();
   telemetryQueue.startGatewayOrgUsageJob();
-  updateCheckService.init();
   dailyResourceCleanUp.init();
   projectEnvQueue.init();
   projectCleanupQueue.init();
@@ -4552,6 +4539,7 @@ export const registerRoutes = async (
   certificateRequestPartitionQueue.init();
   alerting.start();
   domains.machineIdentities.start();
+  domains.instanceManagement.start();
   domains.events.start();
   orgAccessSweepQueue.init();
   groupExitSweepQueue.init();
@@ -4598,7 +4586,9 @@ export const registerRoutes = async (
     orgDeletion: orgDeletionService,
     subOrganization: subOrgService,
     oidcIssuer: oidcIssuerService,
-    superAdmin: superAdminService,
+    instanceSetup: instanceSetupService,
+    instanceOrganization: instanceOrganizationService,
+    instanceUser: instanceUserService,
     cronJob,
     kmsDataKeyService,
     kmsRootKeyService,
@@ -4716,7 +4706,6 @@ export const registerRoutes = async (
     trustedIp: trustedIpService,
     scimUserChange: scimUserChangeService,
     telemetry: telemetryService,
-    updateCheck: updateCheckService,
     secretSharing: secretSharingService,
     externalKms: externalKmsService,
     cmek: cmekService,

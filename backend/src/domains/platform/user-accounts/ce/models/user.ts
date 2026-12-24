@@ -3,11 +3,22 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
 import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
+import { LoginMethod } from "@app/domains/platform/instance-config-core/ce/module";
 import { AuthMethod, MfaMethod } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { asDate } from "@app/lib/fn/dates";
 
 import { EmailAddress } from "./email-address";
+import { UserAliasType } from "./user-alias";
+
+// No SAML or OIDC: those only exist as aliases.
+const LOGIN_METHOD_BY_AUTH_METHOD: Partial<Record<string, LoginMethod>> = {
+  [AuthMethod.EMAIL]: LoginMethod.EMAIL,
+  [AuthMethod.GOOGLE]: LoginMethod.GOOGLE,
+  [AuthMethod.GITLAB]: LoginMethod.GITLAB,
+  [AuthMethod.GITHUB]: LoginMethod.GITHUB,
+  [AuthMethod.LDAP]: LoginMethod.LDAP
+};
 
 export type TUserRecord = {
   id: string;
@@ -170,6 +181,36 @@ export class User {
     });
   }
 
+  // The account that sets up the instance.
+  static firstAdmin({
+    email,
+    firstName,
+    lastName,
+    hashedPassword
+  }: {
+    email: string;
+    firstName: string;
+    lastName?: string | null;
+    hashedPassword: string;
+  }): User {
+    const now = new Date();
+    return User.restore({
+      id: randomUUID(),
+      username: email,
+      email,
+      firstName,
+      lastName: lastName ?? null,
+      superAdmin: true,
+      isEmailVerified: true,
+      isAccepted: true,
+      authMethods: [AuthMethod.EMAIL],
+      isGhost: false,
+      hashedPassword,
+      createdAt: now,
+      updatedAt: now
+    });
+  }
+
   // An email signup whose code was confirmed: verified, accepted only once the account is completed.
   static signedUp(email: string): User {
     const now = new Date();
@@ -204,6 +245,14 @@ export class User {
 
   get authMethods(): string[] {
     return this.methods ?? [];
+  }
+
+  // SAML and OIDC come from the alias types.
+  signInMethods(aliasTypes: readonly string[]): LoginMethod[] {
+    const methods = this.authMethods.flatMap((authMethod) => LOGIN_METHOD_BY_AUTH_METHOD[authMethod] ?? []);
+    if (aliasTypes.includes(UserAliasType.SAML)) methods.push(LoginMethod.SAML);
+    if (aliasTypes.includes(UserAliasType.OIDC)) methods.push(LoginMethod.OIDC);
+    return methods;
   }
 
   get hasPassword(): boolean {

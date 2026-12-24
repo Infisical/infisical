@@ -16,6 +16,7 @@ import {
   TAppConnectionCredentialRotationSendNotificationJobPayload
 } from "@app/domains/platform/app-connections/ce/module";
 import type { TCreateUserNotificationInput } from "@app/domains/platform/in-app-notifications/ce/module";
+import type { CacheType } from "@app/domains/platform/instance-management/ce/module";
 import { TAuditLogStreamFlushJobData } from "@app/ee/services/audit-log-stream-outbox/audit-log-stream-outbox-types";
 import { TAuditLogCollapsedFlushJobData } from "@app/ee/services/audit-log/audit-log-types";
 import {
@@ -73,7 +74,6 @@ import {
   TIntegrationSyncPayload,
   TSyncSecretsDTO
 } from "@app/services/secret/secret-types";
-import { CacheType } from "@app/services/super-admin/super-admin-types";
 import { TWebhookPayloads } from "@app/services/webhook/webhook-types";
 
 // Scheduler IDs are prefixed so they never collide with legacy repeatable-job

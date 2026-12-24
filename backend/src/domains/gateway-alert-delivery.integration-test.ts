@@ -26,10 +26,6 @@ vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() }
 }));
 
-const notUsed = async (): Promise<never> => {
-  throw new Error("not used by the offline alert path");
-};
-
 // From the gateway health check to the email an org-wide gateway alert sends: the Gateway domain's claim and event,
 // the outbox, and the Alerting domain's consumer, dispatch, recipient resolution and email channel. Only mail is captured.
 describe("Gateway offline alert delivery on Postgres", () => {
@@ -71,12 +67,7 @@ describe("Gateway offline alert delivery on Postgres", () => {
       licenseService: new FakeLicenseService(),
       eventEmitterService: events.eventEmitterService,
       inAppNotificationService: new FakeInAppNotificationService(),
-      serverAdminService: {
-        listServerAdminEmails: async () => [],
-        listUsers: notUsed,
-        grantServerAdmin: notUsed,
-        revokeServerAdmin: notUsed
-      },
+      serverAdminService: { listServerAdminEmails: async () => [] },
       membershipService: { listUserRoleAssignmentsInOrgs: async () => [] },
       userService: { listUsersByIds: async () => [] },
       resourceAuthMethodService: resourceAuth.resourceAuthMethodService,

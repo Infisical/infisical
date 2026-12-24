@@ -23,11 +23,6 @@ export const offlineUsageReportServiceFactory = ({
     return hmac.digest("hex");
   };
 
-  const verifyReportContent = (content: string, signature: string, licenseId: string): boolean => {
-    const expectedSignature = signReportContent(content, licenseId);
-    return signature === expectedSignature;
-  };
-
   const generateUsageReportCSV = async () => {
     const hasOfflineLicense = licenseService.hasOfflineLicenseKey();
 
@@ -125,9 +120,5 @@ export const offlineUsageReportServiceFactory = ({
     };
   };
 
-  return {
-    generateUsageReportCSV,
-    verifyReportSignature: (csvContent: string, signature: string, licenseId: string) =>
-      verifyReportContent(csvContent, signature, licenseId)
-  };
+  return { generateUsageReportCSV };
 };

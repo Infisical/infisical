@@ -62,6 +62,7 @@ export type TKmsRootKeyService = {
   decryptWithRootKey(): (cipherText: Buffer) => Buffer<ArrayBuffer>;
   getCookieSigningKey(): string;
   listEncryptionStrategies(): Promise<{ strategies: TEncryptionStrategyOption[] }>;
+  // Refuses a strategy that isn't offered or is already in use.
   updateEncryptionStrategy(strategy: RootKeyEncryptionStrategy): Promise<void>;
   getRootKey(): Promise<TRootKeyStatus>;
   listRotations(page: { offset: number; limit: number }): Promise<{
@@ -109,10 +110,10 @@ export class KmsRootKeyService implements TKmsRootKeyService {
 
   async updateEncryptionStrategy(strategy: RootKeyEncryptionStrategy) {
     const ring = await this.readRing();
-    ring.assertNoRotationInProgress();
-
     const active = ring.requireActive();
-    if (active.strategy === strategy) return;
+    this.rootKeyWrappings.assertOffered(strategy);
+    active.assertNotUsing(strategy);
+    ring.assertNoRotationInProgress();
 
     const target = this.rootKeyWrappings.for(strategy);
     target.assertSwitchTarget();

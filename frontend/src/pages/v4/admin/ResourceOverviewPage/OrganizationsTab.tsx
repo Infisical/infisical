@@ -15,29 +15,19 @@ import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { RowButton } from "@infisical/cipher/ui/row-link";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 
-import { OrgMembershipRole } from "@app/helpers/roles";
-import type { OrganizationWithProjects } from "@app/hooks/api/admin/types";
-import { OrgMembershipStatus } from "@app/hooks/api/organization/types";
+import type { AdminOrganization } from "@app/hooks/api/admin/types";
 import { useDebounce } from "@app/hooks/useDebounce";
 
 import { saved } from "../../access/toast";
 import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter, useV4Mode } from "../../data/adapters";
-import { useV4Session } from "../../data/session/contract";
 import { useGo, v4Path } from "../../links";
 import { AddOrganizationDialog } from "./AddOrganizationDialog";
 import { OrganizationMembersSheet } from "./OrganizationMembersSheet";
 import { ConfirmDialog, Muted, pagination, plural, usePageReset, usePaging } from "./shared";
 
-const hasAcceptedAdmin = (organization: OrganizationWithProjects) =>
-  organization.members.some(
-    (member) =>
-      member.role === OrgMembershipRole.Admin && member.status === OrgMembershipStatus.Accepted
-  );
-
 export const OrganizationsTab = () => {
   const admin = useV4Adapter("admin");
-  const session = useV4Session();
   const live = useV4Mode() === "live";
   const go = useGo();
   const [search, setSearch] = useState("");
@@ -56,14 +46,11 @@ export const OrganizationsTab = () => {
   const deleteOrganization = admin.useDeleteOrganization();
   const [creating, setCreating] = useState(false);
   const [viewingId, setViewingId] = useState<string>();
-  const [deleting, setDeleting] = useState<OrganizationWithProjects>();
+  const [deleting, setDeleting] = useState<AdminOrganization>();
 
   if (error) throw error;
 
-  const isMember = (organization: OrganizationWithProjects) =>
-    organization.members.some((member) => member.user.id === session.user.id);
-
-  const join = async (organization: OrganizationWithProjects) => {
+  const join = async (organization: AdminOrganization) => {
     try {
       await accessOrganization.mutateAsync(organization.id);
     } catch {
@@ -73,7 +60,7 @@ export const OrganizationsTab = () => {
     saved("Successfully joined organization");
   };
 
-  const columns: DataTableColumn<OrganizationWithProjects>[] = [
+  const columns: DataTableColumn<AdminOrganization>[] = [
     {
       id: "name",
       header: "Name",
@@ -95,8 +82,8 @@ export const OrganizationsTab = () => {
       width: 200,
       render: (organization) => (
         <Inline gap={8} align="center" wrap={false}>
-          <span>{plural(organization.members.length, "member")}</span>
-          {!hasAcceptedAdmin(organization) && (
+          <span>{plural(organization.memberCount, "member")}</span>
+          {!organization.hasAcceptedAdmin && (
             <Tooltip content="No admins have accepted their invitations.">
               <span role="img" aria-label="No admins have accepted their invitations">
                 <Icon name="alert" size="var(--cipher-size-icon-small)" />
@@ -110,18 +97,18 @@ export const OrganizationsTab = () => {
       id: "projects",
       header: "Projects",
       width: 200,
-      render: (organization) => plural(organization.projects.length, "project")
+      render: (organization) => plural(organization.projectCount, "project")
     }
   ];
 
-  const rowActions: DataTableRowActions<OrganizationWithProjects> = {
+  const rowActions: DataTableRowActions<AdminOrganization> = {
     menuLabel: "Organization options",
     inline: [
       {
         label: "Join organization",
         icon: "user-plus",
         disabledReason: (organization) =>
-          isMember(organization) ? "You are a member of this organization" : undefined,
+          organization.isMember ? "You are a member of this organization" : undefined,
         onSelect: join
       }
     ],

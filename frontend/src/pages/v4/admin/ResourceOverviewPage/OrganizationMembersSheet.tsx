@@ -22,16 +22,18 @@ import {
 import { MailIcon, UserMinusIcon } from "lucide-react";
 
 import { OrgMembershipRole } from "@app/helpers/roles";
-import type { OrganizationWithProjects } from "@app/hooks/api/admin/types";
+import type { AdminOrganization, AdminOrganizationMember } from "@app/hooks/api/admin/types";
 import { OrgMembershipStatus } from "@app/hooks/api/organization/types";
 
 import { saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import { ConfirmDialog, fullName, Muted } from "./shared";
 
-type Member = OrganizationWithProjects["members"][number];
+type Member = AdminOrganizationMember;
 
 const PAGE_SIZE = 15;
+
+const NO_MEMBERS: Member[] = [];
 
 const roleLabel = (role: string) =>
   role.replace("-", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
@@ -45,7 +47,7 @@ export const OrganizationMembersSheet = ({
   organization,
   onOpenChange
 }: {
-  organization?: OrganizationWithProjects;
+  organization?: AdminOrganization;
   onOpenChange: (open: boolean) => void;
 }) => {
   const admin = useV4Adapter("admin");
@@ -60,7 +62,13 @@ export const OrganizationMembersSheet = ({
   });
   const [removing, setRemoving] = useState<Member>();
   const [deleting, setDeleting] = useState<Member>();
-  const members = organization?.members ?? [];
+  const {
+    data: members = NO_MEMBERS,
+    isPending,
+    error
+  } = admin.useOrganizationMembers(organization?.id);
+
+  if (error) throw error;
 
   const filtered = useMemo(() => {
     const needle = search.toLowerCase();
@@ -196,6 +204,8 @@ export const OrganizationMembersSheet = ({
               label={`Members of ${organization?.name ?? "organization"}`}
               rows={filtered.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE)}
               columns={columns}
+              loading={Boolean(organization) && isPending}
+              loadingRows={5}
               getRowId={(member) => member.membershipId}
               rowLabel={emailOf}
               rowActions={rowActions}

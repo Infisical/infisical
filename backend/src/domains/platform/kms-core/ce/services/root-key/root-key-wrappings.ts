@@ -15,7 +15,7 @@ export type TRootKeyWrapping = {
   unwrap(encryptedRootKey: Buffer): Promise<RootKey>;
   // What a boot on this strategy needs before it reads anything.
   assertCanBoot(): void;
-  // Refuses a switch to this strategy that this instance cannot serve.
+  // Throws if this instance can't serve the strategy, even though it's offered.
   assertSwitchTarget(): void;
 };
 
@@ -66,5 +66,11 @@ export class RootKeyWrappings {
     if (this.env.ROOT_ENCRYPTION_KEY || this.env.ENCRYPTION_KEY) offered.push(RootKeyEncryptionStrategy.Software);
     if (this.env.isHsmConfigured) offered.push(RootKeyEncryptionStrategy.HSM);
     return offered;
+  }
+
+  assertOffered(strategy: RootKeyEncryptionStrategy): void {
+    if (!this.offered().includes(strategy)) {
+      throw new RuleViolationError({ message: "Invalid encryption strategy" });
+    }
   }
 }

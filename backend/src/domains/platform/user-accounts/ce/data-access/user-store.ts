@@ -1,5 +1,5 @@
 import { TableName, TUsers } from "@app/db/schemas";
-import { toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { inList, toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { StateConflictError } from "@app/domains/lib/errors";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
@@ -135,13 +135,27 @@ export class UserStore implements TUserStore {
   async listByIds(userIds: string[], options?: TReadOptions): Promise<User[]> {
     if (!userIds.length) return [];
     try {
-      const rows = (await this.connection
-        .reader(options)(TableName.Users)
-        .whereIn("id", userIds)
+      const knex = this.connection.reader(options);
+      const rows = (await knex(TableName.Users)
+        .where(inList(knex, "id", userIds, "uuid"))
         .where({ isGhost: false })) as TUsers[];
       return rows.map((row) => User.restore(row));
     } catch (error) {
       throw new DatabaseError({ error, name: "List users by ids" });
+    }
+  }
+
+  async findGhostIds(userIds: string[], options?: TReadOptions): Promise<string[]> {
+    if (!userIds.length) return [];
+    try {
+      const knex = this.connection.reader(options);
+      const rows = (await knex(TableName.Users)
+        .where(inList(knex, "id", userIds, "uuid"))
+        .where({ isGhost: true })
+        .select("id")) as { id: string }[];
+      return rows.map((row) => row.id);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find ghost user ids" });
     }
   }
 
