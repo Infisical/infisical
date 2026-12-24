@@ -9,7 +9,7 @@ import { Tip } from "/snippets/Tip.jsx";
 This guide walks you through fetching secrets from Infisical inside a GitHub Actions workflow. The [Infisical Secrets Action](https://github.com/Infisical/secrets-action) authenticates as a [machine identity](/documentation/platform/identities/machine-identities), fetches the secrets that identity is allowed to read, and injects them into your job as environment variables. The values exist only for the lifetime of the job, so you don't have to copy secrets into GitHub Secrets or keep them in sync there.
 
 <Note>
-  To push secrets from Infisical into GitHub Secrets instead, use [GitHub Secret Syncs](/integrations/secret-syncs/github). Secret Syncs write secrets *to* GitHub, while this guide fetches them *from* Infisical at runtime.
+  To store secrets in GitHub, [create a GitHub sync](/integrations/secret-syncs/github). If you've already synced your secrets, [use them in a GitHub Actions workflow](/integrations/secret-syncs/github#use-a-synced-secret-in-github-actions).
 </Note>
 
 <Tip>
