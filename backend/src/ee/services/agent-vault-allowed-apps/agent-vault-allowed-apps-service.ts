@@ -5,9 +5,10 @@ import {
   ProjectPermissionAgentVaultSessionActions,
   ProjectPermissionSub
 } from "@app/domains/platform/projects/ce/module";
-import { PgSqlLock } from "@app/keystore/keystore";
+import { PgSqlLock, TKeyStoreFactory } from "@app/keystore/keystore";
 import { BadRequestError } from "@app/lib/errors";
 
+import { markManagedMcpSessionsRevoked } from "../agent-vault-managed-mcp-gateway/agent-vault-managed-mcp-revocation";
 import { TAgentVaultProxyDALFactory } from "../agent-vault-proxy/agent-vault-proxy-dal";
 import { TAgentVaultSessionDALFactory } from "../agent-vault-session/agent-vault-session-dal";
 import { TAgentVaultAllowedAppConfigDALFactory } from "./agent-vault-allowed-app-config-dal";
@@ -29,6 +30,7 @@ type TAgentVaultAllowedAppsServiceFactoryDep = {
   agentVaultProxyDAL: Pick<TAgentVaultProxyDALFactory, "lockMcpGatewaysInProjectForShare">;
   agentVaultSessionDAL: Pick<TAgentVaultSessionDALFactory, "findActiveAppClientIds" | "revokeActiveByOauthClientIds">;
   accessBundlePermissionService: Pick<TAccessBundlePermissionService, "getAgentVaultPermission">;
+  keyStore: Pick<TKeyStoreFactory, "setItemWithExpiry">;
 };
 
 type TAllowedAppsScoped = { projectId: string; ctx: TActorContext };
@@ -39,7 +41,8 @@ export const agentVaultAllowedAppsServiceFactory = ({
   agentVaultAllowedAppConfigDAL,
   agentVaultProxyDAL,
   agentVaultSessionDAL,
-  accessBundlePermissionService
+  accessBundlePermissionService,
+  keyStore
 }: TAgentVaultAllowedAppsServiceFactoryDep) => {
   const getAllowedApps = async ({ projectId, ctx }: TAllowedAppsScoped) => {
     const { permission } = await accessBundlePermissionService.getAgentVaultPermission({ actor: ctx, projectId });
@@ -84,18 +87,19 @@ export const agentVaultAllowedAppsServiceFactory = ({
       const blocked = (await agentVaultSessionDAL.findActiveAppClientIds(projectId, tx)).filter(
         (clientId) => !isAppAllowed(next, clientId)
       );
-      const disconnectedAppSessionCount = await agentVaultSessionDAL.revokeActiveByOauthClientIds(
+      const revokedSessionIds = await agentVaultSessionDAL.revokeActiveByOauthClientIds(
         { projectId, oauthClientIds: blocked },
         new Date(),
         tx
       );
-      return { next, changes: changedSwitches(current, patch), disconnectedAppSessionCount };
+      return { next, changes: changedSwitches(current, patch), revokedSessionIds };
     });
+    await markManagedMcpSessionsRevoked(keyStore, saved.revokedSessionIds);
 
     return {
       allowedApps: resolveAllowedApps(saved.next),
       changes: saved.changes,
-      disconnectedAppSessionCount: saved.disconnectedAppSessionCount
+      disconnectedAppSessionCount: saved.revokedSessionIds.length
     };
   };
 

@@ -47,6 +47,7 @@ import {
 } from "@app/hooks/api/identityAuthTemplates/types";
 
 import { usePageSize } from "../../components/use-page-size";
+import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
 import { useBillingSubscription } from "../../license/product-icon";
 import { GatewayPicker } from "../../networking/gateway-picker";
@@ -600,13 +601,14 @@ export const AuthTemplatesSection = () => {
   const [perPage, setPerPage] = usePageSize("templatesTable", 20);
   const [sort, setSort] = useState<Sort>({ columnId: "name", direction: "asc" });
   const debouncedSearch = useDebounced(search.trim());
-  const { data, isPending } = access.useIdentityAuthTemplates({
+  const { data, isPending, isPlaceholderData } = access.useIdentityAuthTemplates({
     organizationId: orgId,
     limit: perPage,
     offset: (page - 1) * perPage,
     search: debouncedSearch,
     isDisabled: !canList || !licensed
   });
+  const searchPending = useSearchPending(debouncedSearch, isPlaceholderData);
   const remove = access.useDeleteIdentityAuthTemplate();
   const [editing, setEditing] = useState<{ template?: IdentityAuthTemplate }>();
   const [usages, setUsages] = useState<IdentityAuthTemplate>();
@@ -720,6 +722,12 @@ export const AuthTemplatesSection = () => {
             placeholder="Search templates by name..."
             aria-label="Search templates by name"
             value={search}
+            pending={searchPending.search}
+            onClear={() => {
+              setSearch("");
+              setPage(1);
+            }}
+            clearLabel="Clear search"
             onChange={(event) => {
               setSearch(event.target.value);
               setPage(1);
@@ -733,6 +741,7 @@ export const AuthTemplatesSection = () => {
             getRowId={(template) => template.id}
             rowLabel={(template) => template.name}
             loading={loading}
+            refreshing={searchPending.results}
             loadingRows={3}
             sort={sort}
             onSortChange={setSort}

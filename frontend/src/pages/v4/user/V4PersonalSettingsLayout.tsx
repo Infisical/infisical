@@ -3,6 +3,7 @@ import { Outlet, useRouteContext } from "@tanstack/react-router";
 
 import { analytics } from "@app/lib/analytics";
 
+import { V4AppearanceUser } from "../data/session/appearance-user";
 import { V4SessionContext } from "../data/session/contract";
 import { demoSession } from "../data/session/demo";
 import { LiveSessionProvider } from "../data/session/live";
@@ -25,6 +26,7 @@ export const V4PersonalSettingsLayout = () => {
   }, [v4Mode]);
   return (
     <SessionProvider>
+      <V4AppearanceUser />
       <V4Shell banners="personal" nav={{ crumbs: [{ label: "Personal settings" }] }}>
         <Outlet />
       </V4Shell>

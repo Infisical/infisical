@@ -290,12 +290,11 @@ const McpAuthorize = () => {
       });
       returnTo(callbackUrl, "allow");
     } catch (error) {
-      // An admin may have turned the app off since the page loaded: the reloaded request shows why, and trying again
-      // can't help. Any other refusal keeps the toast, since the reload can show a different reason than the server's.
+      // Something may have changed since the page loaded, such as an admin turning the app or the MCP gateway off: the
+      // reloaded request shows the refusal on the page, and trying again can't help, so it gets no toast as well.
       if (isAxiosError(error) && [400, 403].includes(error.response?.status ?? 0)) {
         const reloaded = await request.refetch().catch(() => null);
-        if (reloaded?.data?.refusal?.code === AgentVaultMcpAuthorizationRefusal.AppNotAllowed)
-          return;
+        if (reloaded?.data?.refusal) return;
       }
       failed(`Couldn't connect ${appName}. Try again.`, error);
     }
@@ -415,11 +414,8 @@ const McpAuthorize = () => {
               ? [
                   [
                     "MCP URL",
-                    <Meta
-                      key="url"
-                      title={`${data.mcpGateway.name}: ${data.mcpGateway.publicUrl}/mcp`}
-                    >
-                      {data.mcpGateway.publicUrl}/mcp
+                    <Meta key="url" title={`${data.mcpGateway.name}: ${data.mcpGateway.mcpUrl}`}>
+                      {data.mcpGateway.mcpUrl}
                     </Meta>
                   ] as const
                 ]

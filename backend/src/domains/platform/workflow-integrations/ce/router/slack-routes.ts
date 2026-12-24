@@ -7,6 +7,7 @@ import { readLimit, slackInteractionLimit, writeLimit } from "@app/server/config
 import { slugSchema } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
+import { SlackSlashCommandReadiness } from "../models/enums";
 import { toSlackIntegrationResponse } from "./responses";
 import { TWorkflowIntegrationsRouterDeps } from "./types";
 
@@ -15,11 +16,29 @@ const sanitizedSlackIntegrationSchema = WorkflowIntegrationsSchema.pick({
   description: true,
   slug: true,
   integration: true
-}).merge(
-  SlackIntegrationsSchema.pick({
-    teamName: true
-  })
-);
+})
+  .merge(
+    SlackIntegrationsSchema.pick({
+      teamName: true
+    })
+  )
+  .extend({
+    slashCommandsEnabled: z.boolean().describe("Whether this integration answers the /infisical slash command"),
+    slashCommandsReadiness: z
+      .nativeEnum(SlackSlashCommandReadiness)
+      .describe(
+        "Whether this integration can answer /infisical: ready, needs-reconnect (installed before Infisical asked for the commands permission) or instance-not-configured (the instance's Slack app has no /infisical command yet)"
+      )
+  });
+
+const slackInteractionResponseSchema = z.union([
+  z.string(),
+  z.object({ response_action: z.literal("errors"), errors: z.record(z.string(), z.string()) }),
+  z.object({ response_action: z.literal("update"), view: z.record(z.string(), z.unknown()) }),
+  z.object({ response_action: z.literal("clear") }),
+  z.object({ options: z.array(z.record(z.string(), z.unknown())) }),
+  z.object({ option_groups: z.array(z.record(z.string(), z.unknown())) })
+]);
 
 export const registerSlackRoutes = async (
   server: FastifyZodProvider,
@@ -143,8 +162,9 @@ export const registerSlackRoutes = async (
       const slackIntegrations = await slackIntegrationService.list({
         actor: req.actor
       });
+      const readiness = await slackIntegrationService.slashCommandsReadiness(slackIntegrations);
 
-      return slackIntegrations.map(toSlackIntegrationResponse);
+      return slackIntegrations.map((integration) => toSlackIntegrationResponse(integration, readiness));
     }
   });
 
@@ -185,7 +205,10 @@ export const registerSlackRoutes = async (
         }
       });
 
-      return toSlackIntegrationResponse(deletedSlackIntegration);
+      return toSlackIntegrationResponse(
+        deletedSlackIntegration,
+        await slackIntegrationService.slashCommandsReadiness([deletedSlackIntegration])
+      );
     }
   });
 
@@ -226,7 +249,10 @@ export const registerSlackRoutes = async (
         }
       });
 
-      return toSlackIntegrationResponse(slackIntegration);
+      return toSlackIntegrationResponse(
+        slackIntegration,
+        await slackIntegrationService.slashCommandsReadiness([slackIntegration])
+      );
     }
   });
 
@@ -285,7 +311,11 @@ export const registerSlackRoutes = async (
       }),
       body: z.object({
         slug: slugSchema({ max: 64 }).optional(),
-        description: z.string().max(255).optional()
+        description: z.string().max(255).optional(),
+        slashCommandsEnabled: z
+          .boolean()
+          .optional()
+          .describe("Answer the /infisical slash command in this Slack workspace.")
       }),
       response: {
         200: sanitizedSlackIntegrationSchema
@@ -305,12 +335,16 @@ export const registerSlackRoutes = async (
           metadata: {
             id: slackIntegration.id,
             slug: slackIntegration.slug,
-            description: slackIntegration.description as string
+            description: slackIntegration.description as string,
+            slashCommandsEnabled: req.body.slashCommandsEnabled
           }
         }
       });
 
-      return toSlackIntegrationResponse(slackIntegration);
+      return toSlackIntegrationResponse(
+        slackIntegration,
+        await slackIntegrationService.slashCommandsReadiness([slackIntegration])
+      );
     }
   });
 
@@ -356,6 +390,7 @@ export const registerSlackRoutes = async (
         rateLimit: slackInteractionLimit
       },
       schema: {
+        operationId: "receiveSlackInteraction",
         hide: true,
         body: z.string().max(64 * 1024),
         headers: z.object({
@@ -363,10 +398,7 @@ export const registerSlackRoutes = async (
           "x-slack-signature": z.string().max(128).optional()
         }),
         response: {
-          200: z.union([
-            z.string(),
-            z.object({ response_action: z.literal("errors"), errors: z.record(z.string(), z.string()) })
-          ]),
+          200: slackInteractionResponseSchema,
           401: z.string()
         }
       },
@@ -380,6 +412,39 @@ export const registerSlackRoutes = async (
           return res.status(401).send("");
         }
         return slackInteractionService.acknowledge(req.body);
+      }
+    });
+
+    // Operators' Slack apps point the /infisical command's Request URL here, so the path must not change.
+    scope.route({
+      method: "POST",
+      url: "/commands",
+      config: {
+        rateLimit: slackInteractionLimit
+      },
+      schema: {
+        operationId: "receiveSlackCommand",
+        hide: true,
+        body: z.string().max(16 * 1024),
+        headers: z.object({
+          "x-slack-request-timestamp": z.string().max(32).optional(),
+          "x-slack-signature": z.string().max(128).optional()
+        }),
+        response: {
+          200: z.union([z.string(), z.object({ response_type: z.literal("ephemeral"), text: z.string() })]),
+          401: z.string()
+        }
+      },
+      handler: async (req, res) => {
+        const isValid = await slackInteractionService.isSignatureValid({
+          rawBody: req.body,
+          timestamp: req.headers["x-slack-request-timestamp"],
+          signature: req.headers["x-slack-signature"]
+        });
+        if (!isValid) {
+          return res.status(401).send("");
+        }
+        return slackInteractionService.acknowledgeCommand(req.body);
       }
     });
   });

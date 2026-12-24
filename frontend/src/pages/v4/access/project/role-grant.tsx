@@ -2,7 +2,7 @@ import { useId, useState } from "react";
 import { Button } from "@infisical/cipher/ui/button";
 import { Combobox } from "@infisical/cipher/ui/combobox";
 import { Field } from "@infisical/cipher/ui/field";
-import { Inline } from "@infisical/cipher/ui/layout";
+import { Inline, InlineGrow } from "@infisical/cipher/ui/layout";
 import {
   Sheet,
   SheetBody,
@@ -29,8 +29,8 @@ export const RoleGrantRow = ({
   disabledReason?: string;
   onChange: (next: GrantDraft) => void;
 }) => (
-  <div className={styles.grantRow}>
-    <div className={styles.grow}>
+  <Inline gap={8} align="end" wrap={false}>
+    <InlineGrow>
       <Field label="Role">
         <Combobox
           label="Role"
@@ -40,7 +40,7 @@ export const RoleGrantRow = ({
           onChange={(role) => onChange({ ...grant, role })}
         />
       </Field>
-    </div>
+    </InlineGrow>
     <div className={styles.durationCell}>
       <Field label="Duration">
         <DurationPicker
@@ -51,7 +51,7 @@ export const RoleGrantRow = ({
         />
       </Field>
     </div>
-  </div>
+  </Inline>
 );
 
 export const AddRoleSheet = ({

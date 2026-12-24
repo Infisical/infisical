@@ -26,18 +26,25 @@ export function EditFolderDialog({
   description: string;
   showDescriptionOverwriteWarning: boolean;
   onClose: () => void;
-  onSave: (name: string, description: string) => void;
+  onSave: (name: string, description: string) => Promise<void>;
 }) {
   const [name, setName] = useState(defaultName);
   const [description, setDescription] = useState(defaultDescription);
   const [error, setError] = useState<string>();
-  const submit = () => {
+  const [saving, setSaving] = useState(false);
+  const submit = async () => {
+    if (saving) return;
     const parsed = nameSchema.safeParse(name);
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message);
       return;
     }
-    onSave(parsed.data, description.trim() ? description : "");
+    setSaving(true);
+    try {
+      await onSave(parsed.data, description.trim() ? description : "");
+    } finally {
+      setSaving(false);
+    }
   };
   return (
     <Dialog
@@ -46,7 +53,7 @@ export function EditFolderDialog({
         if (!open) onClose();
       }}
     >
-      <DialogContent>
+      <DialogContent pending={saving}>
         <DialogHeader>
           <DialogTitle>Edit folder</DialogTitle>
         </DialogHeader>
@@ -98,7 +105,7 @@ export function EditFolderDialog({
           <Button type="button" variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" form="edit-folder-dialog">
+          <Button type="submit" form="edit-folder-dialog" loading={saving}>
             Update folder
           </Button>
         </DialogFooter>

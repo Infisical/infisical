@@ -26,6 +26,7 @@ import { TAgentVaultDelegationServiceFactory } from "@app/ee/services/agent-vaul
 import { TAgentVaultFreeUsageNoticeServiceFactory } from "@app/ee/services/agent-vault-free-usage-notice/agent-vault-free-usage-notice-service";
 import { TAgentVaultGrantServiceFactory } from "@app/ee/services/agent-vault-grant/agent-vault-grant-service";
 import { TAgentVaultHookServiceFactory } from "@app/ee/services/agent-vault-hook/agent-vault-hook-service";
+import { TAgentVaultManagedMcpGatewayServiceFactory } from "@app/ee/services/agent-vault-managed-mcp-gateway/agent-vault-managed-mcp-gateway-service";
 import { TAgentVaultMcpEndpointServiceFactory } from "@app/ee/services/agent-vault-mcp-endpoint/agent-vault-mcp-endpoint-service";
 import { TAgentVaultMcpGatewayServiceFactory } from "@app/ee/services/agent-vault-mcp-gateway/agent-vault-mcp-gateway-service";
 import { TAgentVaultMembershipServiceFactory } from "@app/ee/services/agent-vault-member/agent-vault-membership-service";
@@ -127,7 +128,6 @@ import { TDelegatedApprovalServiceFactory } from "@app/services/delegated-approv
 import { TExternalMigrationServiceFactory } from "@app/services/external-migration/external-migration-service";
 import { TFolderCommitServiceFactory } from "@app/services/folder-commit/folder-commit-service";
 import { TFolderPermissionServiceFactory } from "@app/services/folder-permission/folder-permission-service";
-import { TGitHubAppServiceFactory } from "@app/services/github-app/github-app-service";
 import { TGroupProjectServiceFactory } from "@app/services/group-project/group-project-service";
 import { THsmConnectorServiceFactory } from "@app/services/hsm-connector/hsm-connector-service";
 import { TIntegrationAuthServiceFactory } from "@app/services/integration-auth/integration-auth-service";
@@ -147,6 +147,7 @@ import { TPkiApplicationEnrollmentServiceFactory } from "@app/services/pki-appli
 import { TPkiApplicationMembershipServiceFactory } from "@app/services/pki-application/pki-application-membership-service";
 import { TPkiApplicationServiceFactory } from "@app/services/pki-application/pki-application-service";
 import { TPkiCollectionServiceFactory } from "@app/services/pki-collection/pki-collection-service";
+import { TPkiResourceAccessService } from "@app/services/pki-resource-access/pki-resource-access-service";
 import { TPkiSubscriberServiceFactory } from "@app/services/pki-subscriber/pki-subscriber-service";
 import { TPkiSyncServiceFactory } from "@app/services/pki-sync/pki-sync-service";
 import { TPkiTemplatesServiceFactory } from "@app/services/pki-templates/pki-templates-service";
@@ -348,6 +349,7 @@ declare module "fastify" {
     certificateProfile: TCertificateProfileServiceFactory;
     pkiApplication: TPkiApplicationServiceFactory;
     pkiApplicationMembership: TPkiApplicationMembershipServiceFactory;
+    pkiResourceAccess: TPkiResourceAccessService;
     signerMembership: TSignerMembershipServiceFactory;
     signerPolicy: TSignerPolicyServiceFactory;
     pkiApplicationEnrollment: TPkiApplicationEnrollmentServiceFactory;
@@ -364,6 +366,7 @@ declare module "fastify" {
     agentVaultProxy: TAgentVaultProxyServiceFactory;
     agentVaultMcpEndpoint: TAgentVaultMcpEndpointServiceFactory;
     agentVaultMcpGateway: TAgentVaultMcpGatewayServiceFactory;
+    agentVaultManagedMcpGateway: TAgentVaultManagedMcpGatewayServiceFactory;
     agentVaultAllowedApps: TAgentVaultAllowedAppsServiceFactory;
     agentVaultAccessService: TAgentVaultAccessService;
     projectManagement: TProjectManagementService;
@@ -423,7 +426,6 @@ declare module "fastify" {
     secretReadActivity: TSecretReadActivityServiceFactory;
     auditReport: TAuditReportServiceFactory;
     gatewayRead: Pick<TGatewayReadService, "findGatewayForToken" | "findRelayForToken">;
-    gitHubApp: TGitHubAppServiceFactory;
     honeyTokenConfig: THoneyTokenConfigServiceFactory;
     honeyToken: THoneyTokenServiceFactory;
     proxiedService: TProxiedServiceServiceFactory;

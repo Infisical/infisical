@@ -81,7 +81,9 @@ Federation's (`SamlSignInService`, `OidcSignInService`, `LdapSignInService`, `So
   `MfaPolicy.methodPriority`), enable and disable with a fresh recovery code set (`activateMfa`, `deactivateMfa`),
   the selected method, the authenticator app (`registerTotp`, `verifyTotpConfig`, `verifyTotp`, each code good once
   through `MfaChallengeCache.claimTotpCode`; `verifyTotpConfig` deliberately doesn't claim, because sign-in enrollment
-  answers the org challenge with the same code) and recovery codes (`consumeRecoveryCode` under a row lock). Removing a
+  answers the org challenge with the same code) and recovery codes (`consumeRecoveryCode` under a row lock). Ask
+  `hasRecoveryCodes` whether an account can use a recovery code, never `isMfaEnabled`: an account that set up an
+  authenticator app for an org that requires MFA can hold codes with its own MFA setting off. Removing a
   factor goes through `removeFactor` (the authenticator app and passkeys both), which runs `resolveMethodAfterRemoval`
   (refusing when MFA is on and nothing else is usable), then deletes the factor and selects the replacement in one
   transaction. The enforcing-org read is Organizations' `findRootMfaSettings` and `listMfaEnforcingOrgs`; don't

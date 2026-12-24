@@ -31,7 +31,7 @@ The key's algorithm, such as HMAC-SHA-256, decides the MAC algorithm, so you don
   <Tab title="API">
     Base64 encode your data, then call [the generate MAC endpoint](/api-reference/endpoints/kms/mac/generate-mac) with the key's ID:
 
-    ```bash
+    ```bash inline
     curl --request POST \
       --url https://app.infisical.com/api/v1/kms/keys/<key-id>/generate-mac \
       --header 'Authorization: Bearer <access-token>' \
@@ -47,7 +47,7 @@ The key's algorithm, such as HMAC-SHA-256, decides the MAC algorithm, so you don
 
     The response contains the Base64-encoded MAC:
 
-    ```json
+    ```json inline
     {
       "mac": "<base64-encoded-mac>",
       "keyId": "<key-id>",
@@ -76,7 +76,7 @@ The key's algorithm, such as HMAC-SHA-256, decides the MAC algorithm, so you don
   <Tab title="API">
     Call [the verify MAC endpoint](/api-reference/endpoints/kms/mac/verify-mac) with the ID of the key that generated the MAC:
 
-    ```bash
+    ```bash inline
     curl --request POST \
       --url https://app.infisical.com/api/v1/kms/keys/<key-id>/verify-mac \
       --header 'Authorization: Bearer <access-token>' \
@@ -93,7 +93,7 @@ The key's algorithm, such as HMAC-SHA-256, decides the MAC algorithm, so you don
 
     In the response, `macValid` is `true` if the MAC matches the data:
 
-    ```json
+    ```json inline
     {
       "macValid": true,
       "keyId": "<key-id>",

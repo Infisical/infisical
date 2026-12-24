@@ -4,6 +4,8 @@ sidebarTitle: "AWS Lambda"
 description: "How to use Infisical secrets in AWS Lambda"
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 Learn how to sync Infisical secrets to AWS Lambda regardless of how you deploy your function. This guide covers the following strategies:
 
 - Infisical SDKs
@@ -38,7 +40,7 @@ For straightforward workflows or quick rotations, you can push Infisical secrets
 
 Attach a policy like the one below to the IAM user or role responsible for updating Lambda configuration:
 
-```json
+```json inline
 {
   "Version": "2012-10-17",
   "Statement": [
@@ -65,7 +67,7 @@ Use the Infisical CLI to export secrets as JSON and pass them to the AWS CLI.
 The example below targets a project by ID, but you can also use the `--project` and `--env` flags.
 Learn more about `infisical secrets-manager secrets export` [here](/cli/reference#secrets-manager-secrets-export).
 
-```bash
+```bash inline
 FUNCTION_NAME=infisical-env-test
 REGION=us-east-1
 PROJECT_ID=1234567890

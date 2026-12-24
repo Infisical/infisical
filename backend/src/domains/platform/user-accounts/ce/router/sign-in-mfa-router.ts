@@ -2,6 +2,7 @@ import { FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 
 import { AuthenticationRefusedError, EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
+import { USERS } from "@app/lib/api-docs";
 import { MfaMethod } from "@app/lib/auth/actor-types";
 import { mfaRateLimit } from "@app/server/config/rateLimiter";
 import { addAuthOriginDomainCookie, setRefreshTokenCookie } from "@app/server/lib/cookie";
@@ -199,7 +200,8 @@ export const registerSignInMfaRouter = async (
   });
 
   // What the sign-in MFA step offers: the method to show first, the other set-up methods the org allows ("More
-  // options"), and, when nothing usable is set up, the allowed methods the user can enroll.
+  // options"), when nothing usable is set up, the allowed methods the user can enroll, and whether a recovery code
+  // can stand in for them.
   server.route({
     method: "GET",
     url: "/mfa/methods",
@@ -212,12 +214,16 @@ export const registerSignInMfaRouter = async (
         200: z.object({
           challengeMethod: z.nativeEnum(MfaMethod),
           usableMethods: z.nativeEnum(MfaMethod).array(),
-          enrollableMethods: z.nativeEnum(MfaMethod).array()
+          enrollableMethods: z.nativeEnum(MfaMethod).array(),
+          hasRecoveryCodes: z.boolean().describe(USERS.GET_MFA_METHODS.hasRecoveryCodes)
         })
       }
     },
     handler: async (req) => {
-      const enrolledMethods = await mfaFactorService.getEnrolledMethods(req.mfa.user);
+      const [enrolledMethods, hasRecoveryCodes] = await Promise.all([
+        mfaFactorService.getEnrolledMethods(req.mfa.user),
+        mfaFactorService.hasRecoveryCodes(req.mfa.userId)
+      ]);
       const { usableMethods, challengeMethod } = MfaPolicy.resolveChallenge({
         allowedMethods: req.mfa.allowedMfaMethods,
         enrolledMethods,
@@ -230,7 +236,8 @@ export const registerSignInMfaRouter = async (
       return {
         challengeMethod: challengeMethod ?? enrollableMethods[0] ?? MfaMethod.EMAIL,
         usableMethods,
-        enrollableMethods
+        enrollableMethods,
+        hasRecoveryCodes
       };
     }
   });

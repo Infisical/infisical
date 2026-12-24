@@ -18,6 +18,8 @@ import {
 import {
   agentVaultGrantMembersPath,
   agentVaultKeys,
+  fetchAllAgentVaultServices,
+  type TListAllAgentVaultServicesDTO,
   isTerminalOauthAuthorizationError,
   fetchAgentVaultOauthAuthorization,
   fetchAgentVaultProxyCa,
@@ -481,40 +483,25 @@ const useGetAgentVaultService = (projectId: string, serviceId: string) => {
   });
 };
 
-const SERVICES_REQUIRING_SETUP_PAGE_SIZE = 100;
-
-const useListAllAgentVaultServicesRequiringSetup = (
+const useListAllAgentVaultServices = (
   projectId: string,
+  params: TListAllAgentVaultServicesDTO = {},
   { enabled = true }: { enabled?: boolean } = {}
 ) => {
   const orgId = useOrgId();
 
   return useQuery({
-    queryKey: agentVaultKeys.allServicesRequiringSetup(orgId, projectId),
-    queryFn: async () => {
-      const collect = async (
-        services: TAgentVaultProjectService[]
-      ): Promise<TAgentVaultProjectService[]> => {
-        const { data } = await apiRequest.get<{
-          services: TAgentVaultProjectService[];
-          totalCount: number;
-        }>("/api/v1/agent-vault/services", {
-          params: {
-            projectId,
-            requiresSetup: true,
-            limit: SERVICES_REQUIRING_SETUP_PAGE_SIZE,
-            offset: services.length
-          }
-        });
-        const next = [...services, ...data.services];
-        return data.services.length && next.length < data.totalCount ? collect(next) : next;
-      };
-      return collect([]);
-    },
+    queryKey: agentVaultKeys.allServices(orgId, projectId, params),
+    queryFn: () => fetchAllAgentVaultServices(projectId, params),
     placeholderData: keepPreviousInProject(projectId),
     enabled
   });
 };
+
+const useListAllAgentVaultServicesRequiringSetup = (
+  projectId: string,
+  options?: { enabled?: boolean }
+) => useListAllAgentVaultServices(projectId, { requiresSetup: true }, options);
 
 const useListAgentVaultSkills = (
   projectId: string,
@@ -1393,6 +1380,7 @@ export const agentVaultResourcesLive: AgentVaultResourcesAdapter = {
 
   useServices: useListAgentVaultServices,
   useService: useGetAgentVaultService,
+  useAllServices: useListAllAgentVaultServices,
   useAllServicesRequiringSetup: useListAllAgentVaultServicesRequiringSetup,
   useCreateService: useCreateAgentVaultService,
   useUpdateService: useUpdateAgentVaultService,

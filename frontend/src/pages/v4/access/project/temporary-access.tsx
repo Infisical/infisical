@@ -4,8 +4,14 @@ import { Button } from "@infisical/cipher/ui/button";
 import { Field } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
-import { Stack } from "@infisical/cipher/ui/layout";
-import { Popover, PopoverContent, PopoverTrigger } from "@infisical/cipher/ui/popover";
+import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import {
+  Popover,
+  PopoverContent,
+  PopoverHeader,
+  PopoverTitle,
+  PopoverTrigger
+} from "@infisical/cipher/ui/popover";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import { format, formatDistance } from "date-fns";
 import { ClockAlertIcon } from "lucide-react";
@@ -112,7 +118,9 @@ export const TimedAccessPanel = ({
   const valid = isValidRange(draft);
   return (
     <Stack gap={12}>
-      <div className={styles.panelTitle}>{title}</div>
+      <PopoverHeader>
+        <PopoverTitle>{title}</PopoverTitle>
+      </PopoverHeader>
       {isGrantExpired(grant) && (
         <span>
           <Badge tone="bad">Expired</Badge>
@@ -130,7 +138,7 @@ export const TimedAccessPanel = ({
           onChange={(event) => setDraft(event.target.value)}
         />
       </Field>
-      <div className={styles.inline}>
+      <Inline gap={8}>
         <Button
           size="xs"
           variant="outline"
@@ -146,7 +154,7 @@ export const TimedAccessPanel = ({
             {removeLabel}
           </Button>
         )}
-      </div>
+      </Inline>
     </Stack>
   );
 };

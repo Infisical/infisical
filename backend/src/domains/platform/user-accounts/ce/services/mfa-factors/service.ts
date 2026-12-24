@@ -65,6 +65,9 @@ export type TMfaFactorService = {
   verifyTotp(input: { userId: string; totp: string }): Promise<void>;
   deleteTotp(userId: string): Promise<void>;
   getRecoveryCodes(userId: string): Promise<string[]>;
+  // Whether an unspent code is left. Read the set, never isMfaEnabled: an account that set up an authenticator
+  // app for an org that requires MFA can hold codes with its own MFA setting off.
+  hasRecoveryCodes(userId: string): Promise<boolean>;
   // Spends the code; concurrent attempts with the same code take turns.
   consumeRecoveryCode(input: { userId: string; recoveryCode: string }): Promise<void>;
   // A completely new set, invalidating the old one, returned once.
@@ -308,6 +311,11 @@ export class MfaFactorService implements TMfaFactorService {
     const set = await this.recoveryCodeStore.findByUser(userId);
     if (!set) throw new EntityNotFoundError({ message: "Recovery codes not found" });
     return set.codes(this.cipher());
+  }
+
+  async hasRecoveryCodes(userId: string): Promise<boolean> {
+    const set = await this.recoveryCodeStore.findByUser(userId);
+    return Boolean(set && set.codes(this.cipher()).length > 0);
   }
 
   async consumeRecoveryCode({ userId, recoveryCode }: { userId: string; recoveryCode: string }): Promise<void> {

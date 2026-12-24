@@ -69,6 +69,17 @@ describeConnectionUsageStoreContract("ConnectionUsageStore", async () => ({
         })
         .returning("*");
       return row.id as string;
+    },
+    honeyToken: async (project, status, connectionId) => {
+      await h.db(TableName.HoneyToken).insert({
+        name: `honey-token-${randomUUID()}`,
+        type: "openai",
+        status,
+        projectId: project.id,
+        encryptedCredentials: Buffer.from("{}"),
+        secretsMapping: JSON.stringify({}),
+        config: JSON.stringify({ managedBy: "organization", connectionId, openaiProjectId: "proj_decoys" })
+      });
     }
   }
 }));

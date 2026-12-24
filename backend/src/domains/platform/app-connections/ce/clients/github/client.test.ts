@@ -1,31 +1,40 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-argument */
 import { generateKeyPairSync } from "node:crypto";
 
+import { AxiosError } from "axios";
 import jwt from "jsonwebtoken";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // `vi.mock` factories are hoisted above imports, so the spies they reference must come from `vi.hoisted`.
-const { blockMock, requestMock, safeRequestMock } = vi.hoisted(() => ({
-  blockMock: vi.fn(),
-  requestMock: vi.fn(),
-  safeRequestMock: vi.fn()
-}));
+const { blockMock, requestMock, safeRequestMock, safeGetMock, safeDeleteMock, configMock, loggerMock } = vi.hoisted(
+  () => ({
+    blockMock: vi.fn(),
+    requestMock: vi.fn(),
+    safeRequestMock: vi.fn(),
+    safeGetMock: vi.fn(),
+    safeDeleteMock: vi.fn(),
+    configMock: { isCloud: false },
+    loggerMock: { error: vi.fn(), info: vi.fn(), warn: vi.fn(), debug: vi.fn() }
+  })
+);
 
 // safeRequest validates the host, pins the connection to the validated IPs, and disables redirects;
 // its behaviour is covered by safe-request.test.ts. Here we only assert that the non-gateway path
 // delegates to it (rather than issuing a raw, un-pinned request).
 vi.mock("@app/lib/validator", () => ({
   blockLocalAndPrivateIpAddresses: (...args: unknown[]) => (blockMock as any)(...args),
-  safeRequest: { request: (...args: unknown[]) => (safeRequestMock as any)(...args) }
+  safeRequest: {
+    request: (...args: unknown[]) => (safeRequestMock as any)(...args),
+    get: (...args: unknown[]) => (safeGetMock as any)(...args),
+    delete: (...args: unknown[]) => (safeDeleteMock as any)(...args)
+  }
 }));
 vi.mock("@app/lib/config/request", () => ({
   request: { request: (...args: unknown[]) => (requestMock as any)(...args) }
 }));
 // Stub out the heavier transitive imports so the module loads in isolation.
-vi.mock("@app/lib/config/env", () => ({ getConfig: () => ({}) }));
-vi.mock("@app/lib/logger", () => ({
-  logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn(), debug: vi.fn() }
-}));
+vi.mock("@app/lib/config/env", () => ({ getConfig: () => configMock }));
+vi.mock("@app/lib/logger", () => ({ logger: loggerMock }));
 vi.mock("@app/lib/crypto", async () => {
   const { default: jsonwebtoken } = await import("jsonwebtoken");
   return { crypto: { jwt: () => jsonwebtoken } };
@@ -36,16 +45,24 @@ vi.mock("@app/lib/validator/validate-host", () => ({
 vi.mock("../../models/app-connection-method-names", () => ({ getAppConnectionMethodName: vi.fn() }));
 
 // eslint-disable-next-line import/first
+import { RuleViolationError } from "@app/domains/lib/errors";
+// eslint-disable-next-line import/first
 import { FakeGatewayConnectionService } from "@app/domains/platform/gateway/ce/testing/fake-gateway-connection-service";
 // eslint-disable-next-line import/first
 import { FakeGatewayRoutingService } from "@app/domains/platform/gateway/ce/testing/fake-gateway-routing-service";
 
 // eslint-disable-next-line import/first
+import { GitHubApp, TGitHubAppRecord } from "../../models/github-app";
+// eslint-disable-next-line import/first
 import { GitHubConnectionMethod } from "../../models/providers/github/github-connection-enums";
 // eslint-disable-next-line import/first
 import { TGitHubConnection } from "../../models/providers/github/github-connection-types";
 // eslint-disable-next-line import/first
+import { GitHubAppCredentialsService } from "../../services/github-app-credentials/service";
+// eslint-disable-next-line import/first
 import { GitHubClient, requestWithGitHubGateway, signGitHubAppJwt, TGitHubClientDeps } from "./client";
+// eslint-disable-next-line import/first
+import { sanitizeGitHubAxiosError } from "./errors";
 
 describe("requestWithGitHubGateway: non-gateway request handling", () => {
   beforeEach(() => {
@@ -146,19 +163,36 @@ describe("GitHubClient.getAppAuthToken", () => {
   const buildDeps = ({
     env = sharedAppEnv,
     orgApp
-  }: { env?: typeof sharedAppEnv; orgApp?: Record<string, unknown> } = {}) => {
+  }: { env?: typeof sharedAppEnv; orgApp?: Partial<TGitHubAppRecord> } = {}) => {
     const gatewayConnectionService = new FakeGatewayConnectionService();
     const gatewayRoutingService = new FakeGatewayRoutingService().setPool("pool-1", [{ id: "gw-pool" }]);
-    const deps = {
-      gatewayConnectionService,
-      gatewayRoutingService,
-      instanceConfigService: { getOverridableEnv: vi.fn(async () => env) },
-      gitHubAppDAL: { findOne: vi.fn(async () => orgApp) },
-      kmsDataKeyService: {
+    const instanceConfigService = { getOverridableEnv: vi.fn(async () => env) };
+    const gitHubAppCredentials = new GitHubAppCredentialsService(
+      {
+        findById: async (id, orgId) =>
+          orgApp
+            ? GitHubApp.restore({
+                id,
+                orgId,
+                name: "app",
+                createdAt: new Date(),
+                updatedAt: new Date(),
+                ...orgApp
+              } as TGitHubAppRecord)
+            : null
+      },
+      {
         createCipherPairWithDataKey: vi.fn(async () => ({
           decryptor: ({ cipherTextBlob }: { cipherTextBlob: Buffer }) => cipherTextBlob
         }))
-      }
+      } as never,
+      instanceConfigService as never
+    );
+    const deps = {
+      gatewayConnectionService,
+      gatewayRoutingService,
+      instanceConfigService,
+      gitHubAppCredentials
     } as unknown as TGitHubClientDeps;
     return { deps, gatewayConnectionService };
   };
@@ -245,5 +279,226 @@ describe("GitHubClient.getAppAuthToken", () => {
       }
     });
     expect(requestConfig.headers.Authorization).toMatch(/^Bearer /);
+  });
+});
+
+describe("GitHubClient.convertGitHubAppManifest", () => {
+  const githubResponse = {
+    id: 4242,
+    slug: "infisical-sync",
+    client_id: "Iv1.abc",
+    client_secret: "client-secret",
+    pem: "pem-key",
+    html_url: "https://github.com/apps/infisical-sync",
+    owner: { login: "acme" }
+  };
+  const input = {
+    code: "a/b c",
+    host: null as string | null,
+    instanceType: "cloud" as const,
+    gatewayId: null as string | null,
+    gatewayPoolId: null as string | null,
+    orgId: "org-1",
+    projectId: null as string | null
+  };
+  const legacyMessage =
+    "Failed to exchange GitHub App manifest code. The code may be expired or invalid. Please try registering the GitHub App again.";
+
+  const buildDeps = () => ({
+    gatewayConnectionService: new FakeGatewayConnectionService(),
+    gatewayRoutingService: new FakeGatewayRoutingService().setPool("pool-1", [{ id: "gw-pool" }])
+  });
+
+  beforeEach(() => {
+    blockMock.mockReset();
+    requestMock.mockReset();
+    safeRequestMock.mockReset();
+    loggerMock.error.mockReset();
+    safeRequestMock.mockResolvedValue({ data: githubResponse, status: 201, headers: {} });
+    requestMock.mockResolvedValue({ data: githubResponse, status: 201, headers: {} });
+  });
+
+  it("posts the encoded code to the API and maps the response", async () => {
+    await expect(GitHubClient.convertGitHubAppManifest(input, buildDeps())).resolves.toEqual({
+      id: 4242,
+      slug: "infisical-sync",
+      clientId: "Iv1.abc",
+      clientSecret: "client-secret",
+      privateKey: "pem-key",
+      htmlUrl: "https://github.com/apps/infisical-sync",
+      ownerLogin: "acme"
+    });
+
+    expect(requestMock).not.toHaveBeenCalled();
+    expect(safeRequestMock).toHaveBeenCalledWith({
+      url: "https://api.github.com/app-manifests/a%2Fb%20c/conversions",
+      method: "POST",
+      data: {},
+      headers: { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" }
+    });
+  });
+
+  it("maps a missing owner to a null ownerLogin and uses the server API path for a server instance", async () => {
+    safeRequestMock.mockResolvedValue({ data: { ...githubResponse, owner: null }, status: 201, headers: {} });
+
+    const result = await GitHubClient.convertGitHubAppManifest(
+      { ...input, host: "ghe.corp.example.com", instanceType: "server" as never },
+      buildDeps()
+    );
+
+    expect(result.ownerLogin).toBeNull();
+    expect(safeRequestMock.mock.calls[0][0].url).toBe(
+      "https://ghe.corp.example.com/api/v3/app-manifests/a%2Fb%20c/conversions"
+    );
+  });
+
+  it("tunnels through the gateway the pool resolves to", async () => {
+    const deps = buildDeps();
+
+    await GitHubClient.convertGitHubAppManifest({ ...input, gatewayPoolId: "pool-1" }, deps);
+
+    expect(safeRequestMock).not.toHaveBeenCalled();
+    expect(deps.gatewayConnectionService.platformRequests).toEqual([
+      { gatewayId: "gw-pool", targetHost: "api.github.com", targetPort: 443 }
+    ]);
+    expect(requestMock.mock.calls[0][0]).toMatchObject({
+      url: `https://localhost:${FakeGatewayConnectionService.proxyPort}/app-manifests/a%2Fb%20c/conversions`,
+      method: "POST",
+      headers: { Host: "api.github.com" }
+    });
+  });
+
+  it("logs the failure and throws the legacy 400 without leaking GitHub's error", async () => {
+    safeRequestMock.mockRejectedValue(new AxiosError("Request failed with status code 404"));
+
+    const error = await GitHubClient.convertGitHubAppManifest(input, buildDeps()).catch((err: unknown) => err);
+
+    expect(error).toBeInstanceOf(RuleViolationError);
+    expect((error as Error).message).toBe(legacyMessage);
+    expect(loggerMock.error).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: "Request failed with status code 404",
+        instanceType: "cloud",
+        host: "github.com",
+        gatewayId: null,
+        gatewayPoolId: null,
+        orgId: "org-1",
+        projectId: null
+      }),
+      "Failed to exchange GitHub App manifest code [orgId=org-1] [projectId=null] [instanceType=cloud] [host=github.com] [gatewayId=null] [gatewayPoolId=null]"
+    );
+  });
+});
+
+describe("GitHubClient.uninstallGitHubAppInstallations", () => {
+  const credentials = (overrides: Record<string, unknown> = {}) => ({
+    appId: "777",
+    slug: "app",
+    clientId: "client",
+    clientSecret: "secret",
+    privateKey: APP_PRIVATE_KEY,
+    host: null as string | null,
+    instanceType: null as "cloud" | "server" | null,
+    ...overrides
+  });
+  const page = (from: number, count: number) => ({
+    data: Array.from({ length: count }, (_, index) => ({ id: from + index })),
+    status: 200,
+    headers: {}
+  });
+  const notFound = () => Object.assign(new AxiosError("gone"), { response: { status: 404 } });
+
+  beforeEach(() => {
+    blockMock.mockReset();
+    safeGetMock.mockReset();
+    safeDeleteMock.mockReset();
+    loggerMock.warn.mockReset();
+    configMock.isCloud = false;
+    safeDeleteMock.mockResolvedValue({ status: 204 });
+  });
+
+  it("pages 100 at a time until a short page, then deletes every installation", async () => {
+    safeGetMock
+      .mockResolvedValueOnce(page(1, 100))
+      .mockResolvedValueOnce(page(101, 100))
+      .mockResolvedValueOnce(page(201, 3));
+
+    await GitHubClient.uninstallGitHubAppInstallations(credentials(), "app-1");
+
+    expect(safeGetMock).toHaveBeenCalledTimes(3);
+    expect(safeGetMock.mock.calls.map(([url, config]) => [url, config.params])).toEqual([
+      ["https://api.github.com/app/installations", { per_page: 100, page: 1 }],
+      ["https://api.github.com/app/installations", { per_page: 100, page: 2 }],
+      ["https://api.github.com/app/installations", { per_page: 100, page: 3 }]
+    ]);
+    expect(safeDeleteMock).toHaveBeenCalledTimes(203);
+    expect(safeDeleteMock.mock.calls[0][0]).toBe("https://api.github.com/app/installations/1");
+    expect(safeGetMock.mock.calls[0][1].headers.Authorization).toMatch(/^Bearer /);
+    expect(loggerMock.warn).not.toHaveBeenCalled();
+  });
+
+  it("stops after one page of fewer than 100 and uses the server API path for a server app", async () => {
+    safeGetMock.mockResolvedValueOnce(page(1, 99));
+
+    await GitHubClient.uninstallGitHubAppInstallations(
+      credentials({ host: "ghe.corp.example.com", instanceType: "server" }),
+      "app-1"
+    );
+
+    expect(safeGetMock).toHaveBeenCalledTimes(1);
+    expect(safeGetMock.mock.calls[0][0]).toBe("https://ghe.corp.example.com/api/v3/app/installations");
+  });
+
+  it("ignores a 404 delete and logs every other failure", async () => {
+    safeGetMock.mockResolvedValueOnce(page(1, 3));
+    const boom = new AxiosError("boom");
+    safeDeleteMock.mockRejectedValueOnce(notFound()).mockRejectedValueOnce(boom).mockResolvedValueOnce({ status: 204 });
+
+    await GitHubClient.uninstallGitHubAppInstallations(credentials(), "app-1");
+
+    expect(loggerMock.warn).toHaveBeenCalledTimes(1);
+    expect(loggerMock.warn).toHaveBeenCalledWith(
+      { ...sanitizeGitHubAxiosError(boom), installationId: 2, gitHubAppId: "app-1" },
+      "Failed to uninstall GitHub App installation [installationId=2] [gitHubAppId=app-1]"
+    );
+  });
+
+  it("never throws when a later page fails, and does not delete anything", async () => {
+    const failure = new Error("page 2 failed");
+    safeGetMock.mockResolvedValueOnce(page(1, 100)).mockRejectedValueOnce(failure);
+
+    await expect(GitHubClient.uninstallGitHubAppInstallations(credentials(), "app-1")).resolves.toBeUndefined();
+
+    expect(safeDeleteMock).not.toHaveBeenCalled();
+    expect(loggerMock.warn).toHaveBeenCalledWith(
+      { message: "page 2 failed", gitHubAppId: "app-1" },
+      "Failed to uninstall GitHub App installations [gitHubAppId=app-1]"
+    );
+  });
+
+  it("never throws when signing fails", async () => {
+    await expect(
+      GitHubClient.uninstallGitHubAppInstallations(credentials({ privateKey: "not a key" }), "app-1")
+    ).resolves.toBeUndefined();
+
+    expect(safeGetMock).not.toHaveBeenCalled();
+    expect(loggerMock.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ gitHubAppId: "app-1" }),
+      "Failed to uninstall GitHub App installations [gitHubAppId=app-1]"
+    );
+  });
+
+  it("never throws when the host is refused, and makes no request", async () => {
+    configMock.isCloud = true;
+
+    await expect(
+      GitHubClient.uninstallGitHubAppInstallations(credentials({ host: "ghe.corp.example.com" }), "app-1")
+    ).resolves.toBeUndefined();
+
+    expect(safeGetMock).not.toHaveBeenCalled();
+    expect(loggerMock.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ message: expect.stringContaining("custom host"), gitHubAppId: "app-1" }),
+      "Failed to uninstall GitHub App installations [gitHubAppId=app-1]"
+    );
   });
 });

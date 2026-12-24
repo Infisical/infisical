@@ -63,9 +63,9 @@ import { useProjectPermission } from "../../access/permissions";
 import { AccessRestricted } from "../../access/ui";
 import { NoExpiry } from "../../components/no-expiry";
 import { usePageSize } from "../../components/use-page-size";
+import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
-import { v4Path } from "../../links";
-import { AgentVaultIntro } from "../intro";
+import { orgHref, useGo, v4Path } from "../../links";
 import { McpAppMedia, SelfReportedBadge } from "../resources/mcp-app";
 import { ServiceIcon } from "../resources/shared";
 import { AppSessionAccess, AppSessionExpiry } from "./app-session";
@@ -465,6 +465,7 @@ const SessionsEmpty = ({
   canStartSession: boolean;
   onClearFilters: () => void;
 }) => {
+  const go = useGo();
   if (isFiltered) return <NoResultsState filters={hasFilters} onClear={onClearFilters} />;
   if (canStartSession)
     return (
@@ -473,14 +474,11 @@ const SessionsEmpty = ({
         media="bare"
         icon="id-card"
         title="No sessions yet"
-        description="Create one from My Services to get a token an agent can run with."
+        description="Connect an agent from Home and its session shows up here."
         actions={
           <Button variant="outline" asChild>
-            <Link
-              to={v4Path("/organizations/$orgId/projects/agent-vault/$projectId/services")}
-              params={{ orgId, projectId }}
-            >
-              Go to My Services
+            <Link {...go.link(orgHref(orgId, `/projects/agent-vault/${projectId}/home`))}>
+              Go to Home
             </Link>
           </Button>
         }
@@ -646,7 +644,7 @@ const Sessions = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
     []) as AgentVaultSessionStatus[];
   const { metadataFilter, metadataFilterError } = useAppliedMetadataFilter(filters);
 
-  const { data, isPending } = agentVault.useSessions(orgId, projectId, {
+  const { data, isPending, isPlaceholderData } = agentVault.useSessions(orgId, projectId, {
     scope: canReadAnySession ? scope : AgentVaultSessionScope.Mine,
     statuses,
     search: debouncedSearch.trim() || undefined,
@@ -654,6 +652,7 @@ const Sessions = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
     limit: perPage,
     offset: (page - 1) * perPage
   });
+  const searchPending = useSearchPending(debouncedSearch, isPlaceholderData);
   const canStartSession = useCanStartSession(orgId, projectId);
 
   const sessions = data?.sessions ?? [];
@@ -691,7 +690,6 @@ const Sessions = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
           description="See the sessions your agents run with, and revoke the ones they no longer need."
           badges={<DocumentationLink href={AGENT_VAULT_DOCS.sessions} subject="sessions" />}
         />
-        <AgentVaultIntro />
         {canReadSessionLogSettings && <SessionLogAlerts orgId={orgId} projectId={projectId} />}
         <FilterBar
           label="Session filters"
@@ -710,6 +708,12 @@ const Sessions = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
               slashShortcut
               maxLength={255}
               value={search}
+              pending={searchPending.search}
+              onClear={() => {
+                setSearch("");
+                setPage(1);
+              }}
+              clearLabel="Clear search"
               onChange={(event) => {
                 setSearch(event.target.value);
                 setPage(1);
@@ -735,6 +739,7 @@ const Sessions = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
           rows={sessions}
           columns={columns}
           loading={isPending}
+          refreshing={searchPending.results}
           getRowId={(row) => row.id}
           rowLabel={(row) => {
             const app = appOf(row);

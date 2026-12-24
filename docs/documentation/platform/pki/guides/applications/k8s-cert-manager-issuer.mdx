@@ -48,7 +48,7 @@ Throughout this guide, replace `<namespace>` with the namespace where your workl
   <Step title="Install cert-manager">
     Install cert-manager by following the official guide [here](https://cert-manager.io/docs/installation/) or by applying the manifest directly:
 
-    ```bash
+    ```bash inline
     kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.19.1/cert-manager.yaml
     ```
   </Step>
@@ -56,7 +56,7 @@ Throughout this guide, replace `<namespace>` with the namespace where your workl
   <Step title="Install the Infisical Issuer">
     Install the Infisical Issuer controller with Helm:
 
-    ```bash
+    ```bash inline
     helm repo add infisical-helm-charts 'https://dl.cloudsmith.io/public/infisical/helm-charts/helm/charts/'
     helm repo update
     helm install infisical-pki-issuer infisical-helm-charts/infisical-pki-issuer \
@@ -65,7 +65,7 @@ Throughout this guide, replace `<namespace>` with the namespace where your workl
 
     This installs the controller and registers the `Issuer` and `ClusterIssuer` custom resources in the `infisical-issuer.infisical.com` API group. Confirm the controller is running:
 
-    ```bash
+    ```bash inline
     kubectl get pods -n infisical-pki-issuer
     ```
   </Step>
@@ -100,7 +100,7 @@ Throughout this guide, replace `<namespace>` with the namespace where your workl
         namespace: cert-manager
     ```
 
-    ```bash
+    ```bash inline
     kubectl apply -f infisical-issuer-approver.yaml
     ```
 
@@ -114,7 +114,7 @@ Throughout this guide, replace `<namespace>` with the namespace where your workl
 
     <Tabs>
       <Tab title="Universal Auth">
-        ```bash
+        ```bash inline
         kubectl create secret generic infisical-credentials \
           --namespace <namespace> \
           --from-literal=clientId=<machine_identity_client_id> \
@@ -124,7 +124,7 @@ Throughout this guide, replace `<namespace>` with the namespace where your workl
       <Tab title="Kubernetes Auth">
         Store the machine identity's **Identity ID** (Kubernetes Auth does not use a client secret):
 
-        ```bash
+        ```bash inline
         kubectl create secret generic infisical-identity \
           --namespace <namespace> \
           --from-literal=identityId=<machine_identity_id>
@@ -132,7 +132,7 @@ Throughout this guide, replace `<namespace>` with the namespace where your workl
 
         The controller mints a short-lived token (via the Kubernetes `TokenRequest` API) for a service account you reference in the next step, then presents it to Infisical. Create that service account if it does not exist:
 
-        ```bash
+        ```bash inline
         kubectl create serviceaccount infisical-issuer-auth --namespace <namespace>
         ```
 
@@ -141,7 +141,7 @@ Throughout this guide, replace `<namespace>` with the namespace where your workl
       <Tab title="TLS Certificate Auth">
         Store the machine identity's **Identity ID** in a generic Secret, and the client certificate and private key in a `kubernetes.io/tls` Secret:
 
-        ```bash
+        ```bash inline
         kubectl create secret generic infisical-identity \
           --namespace <namespace> \
           --from-literal=identityId=<machine_identity_id>
@@ -247,23 +247,23 @@ Throughout this guide, replace `<namespace>` with the namespace where your workl
                 key: tls.key
         ```
 
-        `url` must use `https://`, since the client certificate is presented over TLS. On Infisical Cloud, set `url` to port `8443`, for example `https://app.infisical.com:8443`. On a self-hosted instance, the proxy in front of Infisical must forward the client certificate on every API request. See [Security requirements for self-hosted deployments](/documentation/platform/identities/tls-cert-auth#security-requirements-for-self-hosted-deployments).
+        `url` must use `https://`, since the client certificate is presented over TLS. If you use Infisical Cloud, set `url` to `https://mtls-us.infisical.com` for US Cloud or `https://mtls-eu.infisical.com` for EU Cloud. On a self-hosted instance, the proxy in front of Infisical must forward the client certificate on every API request. See [Security requirements for self-hosted deployments](/documentation/platform/identities/tls-cert-auth#security-requirements-for-self-hosted-deployments).
       </Tab>
     </Tabs>
 
-    ```bash
+    ```bash inline
     kubectl apply -f issuer-infisical.yaml
     ```
 
     Confirm the issuer is ready. The controller authenticates with Infisical and checks that the Application and Profile exist, then records the result on the issuer's `Ready` condition:
 
-    ```bash
+    ```bash inline
     kubectl get issuers.infisical-issuer.infisical.com infisical-issuer \
       -n <namespace> \
       -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}{"\n"}'
     ```
 
-    ```bash
+    ```bash inline
     True
     ```
 
@@ -273,7 +273,7 @@ Throughout this guide, replace `<namespace>` with the namespace where your workl
       - An `Issuer` is namespace-scoped: certificates can only be issued from an `Issuer` in the same namespace as the `Certificate`. Its referenced Secrets (and service account) must live in that same namespace; cross-namespace references are rejected.
       - To issue across namespaces with one resource, create a `ClusterIssuer` instead. The spec is identical except `kind: ClusterIssuer` and no `metadata.namespace`. Because a `ClusterIssuer` has no namespace of its own, its referenced Secrets and service account must live in the controller's namespace (the one the issuer is installed into, configurable with the controller's `--cluster-resource-namespace` flag), and each reference's `namespace` must match it.
       - For a self-hosted Infisical that uses a private CA, add a `tls` block so the controller trusts it:
-        ```yaml
+        ```yaml inline
         spec:
           tls:
             caCertificate:
@@ -311,24 +311,24 @@ Throughout this guide, replace `<namespace>` with the namespace where your workl
         group: infisical-issuer.infisical.com
     ```
 
-    ```bash
+    ```bash inline
     kubectl apply -f certificate.yaml
     ```
 
     Check that it was issued:
 
-    ```bash
+    ```bash inline
     kubectl get certificate -n <namespace>
     ```
 
-    ```bash
+    ```bash inline
     NAME          READY   SECRET            AGE
     example-com   True    example-com-tls   15s
     ```
 
     <Note>
       Workload identity certificates work too. For a SPIFFE identity (for example with istio-csr), set a `uris` SAN and make sure the Certificate Profile policy allows URI SANs:
-      ```yaml
+      ```yaml inline
       spec:
         uris:
           - spiffe://cluster.local/ns/default/sa/my-workload
@@ -339,18 +339,18 @@ Throughout this guide, replace `<namespace>` with the namespace where your workl
   <Step title="Use the certificate">
     The certificate and key are stored in the Secret named by `secretName`:
 
-    ```bash
+    ```bash inline
     kubectl get secret example-com-tls -n <namespace>
     ```
 
-    ```bash
+    ```bash inline
     NAME              TYPE                DATA   AGE
     example-com-tls   kubernetes.io/tls   3      1m
     ```
 
     The Secret contains three keys: `tls.crt` (the issued certificate plus any intermediates), `tls.key` (the private key), and `ca.crt` (the root CA). You can decode the certificate with `openssl`:
 
-    ```bash
+    ```bash inline
     kubectl get secret example-com-tls -n <namespace> \
       -o jsonpath='{.data.tls\.crt}' | base64 --decode | openssl x509 -text -noout
     ```
@@ -385,7 +385,7 @@ Throughout this guide, replace `<namespace>` with the namespace where your workl
 
 ## What's next?
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="cert-manager (ACME)" icon="lock" href="/documentation/platform/pki/guides/applications/k8s-cert-manager-acme">
     Use the standard cert-manager ACME issuer with EAB instead.
   </Card>
@@ -398,4 +398,4 @@ Throughout this guide, replace `<namespace>` with the namespace where your workl
   <Card title="Alerting" icon="bell" href="/documentation/platform/pki/applications/alerting/overview">
     Get notified when certificates are about to expire.
   </Card>
-</CardGroup>
+</Columns>

@@ -84,7 +84,8 @@ export type TOauthResourceRefreshCheck = { refused: false } | { refused: true; r
 // A product that serves its own resource (RFC 8707) through this authorization server. This domain never knows what the
 // resource is: the product runs its own authorize and consent, and is asked before each refresh.
 export type TOauthResourceProvider = {
-  // A refusal ends the sign-in; a thrown error fails only this refresh, so a database blip never signs anyone out.
+  // A refusal ends the sign-in; a thrown error fails only this refresh, so a database blip never signs anyone out. Throw
+  // OauthResourceUnavailableError when the resource is paused: the client gets a 503 and keeps its tokens.
   checkRefresh(input: {
     resourceUrl: string;
     orgId: string;

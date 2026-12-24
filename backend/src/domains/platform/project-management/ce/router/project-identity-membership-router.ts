@@ -243,7 +243,8 @@ export const registerProjectIdentityMembershipRouter = async (
                 name: true,
                 id: true,
                 orgId: true,
-                projectId: true
+                projectId: true,
+                isDisabled: true
               }).extend({
                 authMethods: z.array(z.string()),
                 activeLockoutAuthMethods: z.array(z.string())
@@ -303,7 +304,8 @@ export const registerProjectIdentityMembershipRouter = async (
               id: true,
               orgId: true,
               projectId: true,
-              hasDeleteProtection: true
+              hasDeleteProtection: true,
+              isDisabled: true
             }).extend({
               hasDeleteProtection: z
                 .boolean()

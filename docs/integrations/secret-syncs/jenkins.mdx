@@ -5,6 +5,7 @@ description: "Learn how to configure a Jenkins sync for Infisical."
 
 import ConnectionFormFields from "/snippets/app-connections/jenkins/form-fields.mdx";
 import SyncDeletionAgentNote from "/snippets/integrations/secret-syncs/deletion-agent-note.mdx";
+import { Tip } from "/snippets/Tip.jsx";
 
 <SyncDeletionAgentNote />
 
@@ -129,7 +130,7 @@ If you'd rather have pipelines fetch secrets from Infisical when they run, witho
 
 Each synced secret appears in Jenkins as a Secret text credential with the description `Managed by Infisical`. To read one in a pipeline, bind it to an environment variable with the `withCredentials` step:
 
-```groovy
+```groovy inline
 pipeline {
     agent any
     stages {
@@ -156,11 +157,11 @@ Replace `DB_PASSWORD` in `credentialsId` with the credential's ID. Inside the bl
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
     <Card title="Jenkins" icon="plug" href="/integrations/app-connections/jenkins">
         Create an organization-level Jenkins connection to share across projects.
     </Card>
     <Card title="Secret syncs" icon="refresh-cw" href="/integrations/secret-syncs/overview">
         Learn how secret syncs work and how to manage them.
     </Card>
-</CardGroup>
+</Columns>

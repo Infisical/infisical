@@ -3,12 +3,24 @@ import { webcrypto } from "node:crypto";
 import * as x509 from "@peculiar/x509";
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
+import { ResourceType } from "@app/db/schemas";
+import {
+  applicationOperatorPermissions,
+  PkiResourcePermissionActions,
+  PkiResourcePermissionSub,
+  PkiResourceRoles
+} from "@app/domains/certificates/cert-manager/ce/module";
+import type { TActorContext } from "@app/domains/lib/actor-context";
+import { PermissionDeniedError } from "@app/domains/lib/errors";
+import { Permission } from "@app/domains/platform/access-control/ce/module";
+import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { getPqcCrypto, initializePqcSupport } from "@app/lib/crypto/pqc";
 import { verifyPqcOpenSSLAvailability } from "@app/lib/crypto/pqc/pqc-openssl";
 import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";
 import { EnrollmentType } from "@app/services/certificate-profile/certificate-profile-types";
 import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
 
+import { ScepChallengeType } from "./challenge";
 import { parseScepMessage } from "./pki-scep-message-parser";
 import { pkiScepServiceFactory } from "./pki-scep-service";
 import { ScepMessageType } from "./pki-scep-types";
@@ -35,6 +47,101 @@ const buildCsrDer = async (keys: CryptoKeyPair, signingAlgorithm: Algorithm) =>
   Buffer.from(
     (await x509.Pkcs10CertificateRequestGenerator.create({ name: "CN=device-1", keys, signingAlgorithm })).rawData
   );
+
+describe("generateDynamicChallenge permission", () => {
+  const actor = {
+    principal: { type: ActorType.USER, id: "user-1", authMethod: AuthMethod.EMAIL },
+    org: { id: "org-id" }
+  } as unknown as TActorContext;
+
+  const profileEditRules = [
+    {
+      action: [PkiResourcePermissionActions.Read, PkiResourcePermissionActions.Edit],
+      subject: PkiResourcePermissionSub.CertificateProfile
+    }
+  ];
+
+  const buildService = ({ profileRules = profileEditRules as unknown[] } = {}) => {
+    const createChallenge = vi.fn();
+    const getResourcePermission = vi.fn(async () => Permission.fromRules({ rules: profileRules as never }));
+    const getApplicationPermission = vi.fn(async () =>
+      Permission.fromRules({ rules: applicationOperatorPermissions as never })
+    );
+    const service = pkiScepServiceFactory({
+      certificateProfileDAL: {
+        findByIdWithConfigs: vi.fn().mockResolvedValue({
+          id: "profile-id",
+          slug: "devices",
+          projectId: "project-id",
+          enrollmentType: EnrollmentType.SCEP,
+          scepConfigId: "scep-config-id"
+        })
+      },
+      pkiApplicationProfileDAL: {
+        findOneByApplicationAndProfile: vi.fn().mockResolvedValue({ scepConfigId: "app-scep-config-id" })
+      },
+      pkiApplicationDAL: { findById: vi.fn().mockResolvedValue({ id: "app-id", name: "laptops" }) },
+      scepEnrollmentConfigDAL: {
+        findById: vi.fn(async (id: string) => ({ id, challengeType: ScepChallengeType.DYNAMIC }))
+      },
+      projectDAL: { findOne: vi.fn().mockResolvedValue({ id: "project-id", orgId: "org-id" }) },
+      licenseService: { getPlan: vi.fn().mockResolvedValue({ has: () => true }) },
+      scepDynamicChallengeDAL: {
+        transaction: vi.fn(async (cb: (tx: unknown) => unknown) => cb({})),
+        countPending: vi.fn().mockResolvedValue(0),
+        create: createChallenge,
+        pruneExpired: vi.fn().mockResolvedValue(undefined)
+      },
+      pkiResourcePermissionService: { getResourcePermission },
+      applicationPermissionService: { getApplicationPermission }
+    } as unknown as Parameters<typeof pkiScepServiceFactory>[0]);
+    return { service, createChallenge, getResourcePermission, getApplicationPermission };
+  };
+
+  test("refuses a legacy profile challenge from an actor without Edit on the profile", async () => {
+    const { service, createChallenge } = buildService({
+      profileRules: new PkiResourceRoles(ResourceType.CertificateProfile).projectAdminRules()
+    });
+
+    await expect(service.generateDynamicChallenge({ profileId: "profile-id", actor })).rejects.toBeInstanceOf(
+      PermissionDeniedError
+    );
+    expect(createChallenge).not.toHaveBeenCalled();
+  });
+
+  test("issues a legacy profile challenge to an actor with Edit on the profile", async () => {
+    const { service, createChallenge, getResourcePermission } = buildService();
+
+    const result = await service.generateDynamicChallenge({ profileId: "profile-id", actor });
+
+    expect(result.challenge).toMatch(/^[0-9a-f]{64}$/);
+    expect(result.applicationName).toBeNull();
+    expect(getResourcePermission).toHaveBeenCalledWith(
+      expect.objectContaining({
+        projectId: "project-id",
+        resourceType: ResourceType.CertificateProfile,
+        resourceId: "profile-id"
+      }),
+      expect.anything()
+    );
+    expect(createChallenge).toHaveBeenCalledWith(expect.objectContaining({ scepConfigId: "scep-config-id" }), {});
+  });
+
+  test("checks an Application challenge against the Application and never the profile", async () => {
+    const { service, createChallenge, getResourcePermission, getApplicationPermission } = buildService({
+      profileRules: []
+    });
+
+    const result = await service.generateDynamicChallenge({ profileId: "profile-id", applicationId: "app-id", actor });
+
+    expect(result.applicationName).toBe("laptops");
+    expect(getApplicationPermission).toHaveBeenCalledWith(
+      expect.objectContaining({ projectId: "project-id", applicationId: "app-id" })
+    );
+    expect(getResourcePermission).not.toHaveBeenCalled();
+    expect(createChallenge).toHaveBeenCalledWith(expect.objectContaining({ scepConfigId: "app-scep-config-id" }), {});
+  });
+});
 
 describe("SCEP enrollment on an external CA", () => {
   const certificateRequestService = { createCertificateRequest: vi.fn() };

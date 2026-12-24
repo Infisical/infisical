@@ -52,10 +52,12 @@ import { ProjectAccessControlTabs } from "@app/types/project";
 
 import { ProviderLabel } from "../../components/provider-label";
 import { usePageSize } from "../../components/use-page-size";
+import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import { orgHref } from "../../links";
 import { projectBase } from "../../shell/navigation";
+import { DisabledIdentityBadge, SetIdentityDisabledDialog } from "../identity-disable";
 import { accessLinks } from "../links";
 import { useGo } from "../navigation";
 import { useOrgId, useOrgPermission } from "../permissions";
@@ -246,6 +248,8 @@ export const OrgIdentitiesTab = () => {
   const [sort, setSort] = useState<Sort>({ columnId: "name", direction: "asc" });
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<Row>();
+  const [settingDisabled, setSettingDisabled] = useState<Row>();
+  const setIdentityDisabled = access.useSetOrgIdentityDisabled();
   const [authForm, setAuthForm] = useState<{
     identity: AuthIdentity;
     method?: IdentityAuthMethod;
@@ -262,7 +266,7 @@ export const OrgIdentitiesTab = () => {
   const searchPayload = debouncedSearch
     ? { $or: [{ name: { $contains: debouncedSearch } }, { role: { $contains: debouncedSearch } }] }
     : {};
-  const { data, isPending } = access.useSearchOrgIdentities({
+  const { data, isPending, isPlaceholderData } = access.useSearchOrgIdentities({
     orgId,
     offset: (page - 1) * perPage,
     limit: perPage,
@@ -271,6 +275,7 @@ export const OrgIdentitiesTab = () => {
     scope: TAB_TO_SCOPE[scope],
     search: searchPayload
   });
+  const searchPending = useSearchPending(debouncedSearch, isPlaceholderData);
   const { data: counts } = access.useCountOrgIdentities({
     orgId,
     scope: TAB_TO_SCOPE.all,
@@ -321,9 +326,12 @@ export const OrgIdentitiesTab = () => {
             )}
           >
             {row.identity.name}
-            {locked.length > 0 && (
+            {(row.identity.isDisabled || locked.length > 0) && (
               <span className={styles.linkBadges}>
-                <LockBadge label={`Locked out: ${locked.map(authMethodName).join(", ")}`} />
+                {row.identity.isDisabled && <DisabledIdentityBadge />}
+                {locked.length > 0 && (
+                  <LockBadge label={`Locked out: ${locked.map(authMethodName).join(", ")}`} />
+                )}
               </span>
             )}
           </RowLink>
@@ -427,12 +435,21 @@ export const OrgIdentitiesTab = () => {
             {isOwned(row) ? "Edit machine identity" : "Edit membership"}
           </DropdownMenuItem>
           {isOwned(row) && (
-            <AuthMethodsSubmenu
-              identity={row.identity}
-              canEditAuth={canEditAuth}
-              onView={(method) => setAuthView({ identity: authIdentityOf(row), method })}
-              onAdd={() => setAuthForm({ identity: authIdentityOf(row) })}
-            />
+            <>
+              <AuthMethodsSubmenu
+                identity={row.identity}
+                canEditAuth={canEditAuth}
+                onView={(method) => setAuthView({ identity: authIdentityOf(row), method })}
+                onAdd={() => setAuthForm({ identity: authIdentityOf(row) })}
+              />
+              <DropdownMenuItem
+                disabledReason={canEdit ? undefined : RESTRICTED}
+                onSelect={() => setSettingDisabled(row)}
+              >
+                <Icon name={row.identity.isDisabled ? "check" : "pause"} />
+                {row.identity.isDisabled ? "Enable machine identity" : "Disable machine identity"}
+              </DropdownMenuItem>
+            </>
           )}
           <DropdownMenuSeparator />
           <DropdownMenuItem
@@ -470,6 +487,12 @@ export const OrgIdentitiesTab = () => {
               aria-label="Search machine identities by name or role"
               slashShortcut
               value={search}
+              pending={searchPending.search}
+              onClear={() => {
+                setSearch("");
+                setPage(1);
+              }}
+              clearLabel="Clear search"
               onChange={(event) => {
                 setSearch(event.target.value);
                 setPage(1);
@@ -511,6 +534,7 @@ export const OrgIdentitiesTab = () => {
           getRowId={(row) => row.id}
           rowLabel={(row) => row.identity.name}
           loading={isPending}
+          refreshing={searchPending.results}
           loadingRows={perPage}
           sort={sort}
           onSortChange={(next) => {
@@ -582,6 +606,18 @@ export const OrgIdentitiesTab = () => {
           onClose={() => setRemovingAuth(undefined)}
         />
       )}
+      <SetIdentityDisabledDialog
+        identity={settingDisabled?.identity}
+        onClose={() => setSettingDisabled(undefined)}
+        onConfirm={async (isDisabled) => {
+          if (!settingDisabled) return;
+          await setIdentityDisabled.mutateAsync({
+            identityId: settingDisabled.identity.id,
+            organizationId: orgId,
+            isDisabled
+          });
+        }}
+      />
       <RemoveIdentityDialog
         identity={deleting?.identity}
         owned={Boolean(deleting && isOwned(deleting))}

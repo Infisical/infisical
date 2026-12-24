@@ -101,7 +101,13 @@ const identityMembershipResponseSchema = z.object({
   lastLoginAuthMethod: z.string().nullable().optional(),
   lastLoginTime: z.date().nullable().optional(),
   roles: z.array(roleSchema),
-  identity: IdentitiesSchema.pick({ name: true, id: true, hasDeleteProtection: true, orgId: true }).extend({
+  identity: IdentitiesSchema.pick({
+    name: true,
+    id: true,
+    hasDeleteProtection: true,
+    isDisabled: true,
+    orgId: true
+  }).extend({
     authMethods: z.array(z.string()),
     activeLockoutAuthMethods: z.array(z.string())
   })
@@ -140,7 +146,13 @@ export const registerIdentityListingRouter = async (
               .array()
               .optional(),
             customRole: customRoleSchema.optional(),
-            identity: IdentitiesSchema.pick({ name: true, id: true, hasDeleteProtection: true, orgId: true }).extend({
+            identity: IdentitiesSchema.pick({
+              name: true,
+              id: true,
+              hasDeleteProtection: true,
+              isDisabled: true,
+              orgId: true
+            }).extend({
               authMethods: z.array(z.string()),
               activeLockoutAuthMethods: z.array(z.string())
             })
@@ -177,7 +189,12 @@ export const registerIdentityListingRouter = async (
         200: z.object({
           identities: IdentityOrgMembershipsSchema.extend({
             customRole: customRoleSchema.optional(),
-            identity: IdentitiesSchema.pick({ name: true, id: true, hasDeleteProtection: true }).extend({
+            identity: IdentitiesSchema.pick({
+              name: true,
+              id: true,
+              hasDeleteProtection: true,
+              isDisabled: true
+            }).extend({
               authMethods: z.array(z.string())
             })
           }).array(),
@@ -234,7 +251,13 @@ export const registerIdentityListingRouter = async (
         200: z.object({
           identities: IdentityOrgMembershipsSchema.extend({
             customRole: customRoleSchema.optional(),
-            identity: IdentitiesSchema.pick({ name: true, id: true, hasDeleteProtection: true, orgId: true }).extend({
+            identity: IdentitiesSchema.pick({
+              name: true,
+              id: true,
+              hasDeleteProtection: true,
+              isDisabled: true,
+              orgId: true
+            }).extend({
               authMethods: z.array(z.string()),
               activeLockoutAuthMethods: z.array(z.string())
             })
@@ -306,7 +329,12 @@ export const registerIdentityListingRouter = async (
                   temporaryAccessEndTime: z.date().nullable().optional()
                 })
               ),
-              identity: IdentitiesSchema.pick({ name: true, id: true, hasDeleteProtection: true }).extend({
+              identity: IdentitiesSchema.pick({
+                name: true,
+                id: true,
+                hasDeleteProtection: true,
+                isDisabled: true
+              }).extend({
                 authMethods: z.array(z.string())
               }),
               project: SanitizedProjectSchema.pick({ name: true, id: true, type: true })

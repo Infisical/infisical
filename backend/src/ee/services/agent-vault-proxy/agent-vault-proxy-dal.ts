@@ -1,12 +1,12 @@
 import { Knex } from "knex";
 
 import { TDbClient } from "@app/db";
-import { AccessScope, OrgMembershipStatus, TableName, TAgentVaultProxies } from "@app/db/schemas";
+import { AccessScope, OrgMembershipStatus, ProjectType, TableName, TAgentVaultProxies } from "@app/db/schemas";
 import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn/string";
 import { ormify } from "@app/lib/knex";
 
-import { AgentVaultProxyType } from "../agent-vault/agent-vault-enums";
+import { AgentVaultProxyHosting, AgentVaultProxyType } from "../agent-vault/agent-vault-enums";
 
 export type TAgentVaultProxyDALFactory = ReturnType<typeof agentVaultProxyDALFactory>;
 
@@ -18,8 +18,15 @@ export type TAgentVaultMcpGatewayMatch = {
   projectId: string;
   projectName: string;
   orgId: string;
-  publicUrl: string;
+  // The org's root, the same id for a root org. The managed MCP gateway serves root-org projects only.
+  rootOrgId: string;
+  // Null for the managed MCP gateway, whose URL is derived from SITE_URL.
+  publicUrl: string | null;
+  hosting: string;
+  enabled: boolean;
 };
+
+export type TAgentVaultLiveMcpGateway = TAgentVaultMcpGatewayMatch & { pollInterval: number };
 
 export const agentVaultProxyDALFactory = (db: TDbClient) => {
   const orm = ormify(db, TableName.AgentVaultProxy);
@@ -79,6 +86,7 @@ export const agentVaultProxyDALFactory = (db: TDbClient) => {
     try {
       const query = (tx || (onPrimary ? db : db.replicaNode()))(TableName.AgentVaultProxy)
         .join(TableName.Project, `${TableName.AgentVaultProxy}.projectId`, `${TableName.Project}.id`)
+        .join(TableName.Organization, `${TableName.Project}.orgId`, `${TableName.Organization}.id`)
         .where(`${TableName.AgentVaultProxy}.type`, AgentVaultProxyType.McpGateway)
         .where(`${TableName.AgentVaultProxy}.publicUrl`, publicUrl)
         .whereIn(`${TableName.Project}.orgId`, orgIds)
@@ -89,8 +97,14 @@ export const agentVaultProxyDALFactory = (db: TDbClient) => {
           db.ref("name").withSchema(TableName.AgentVaultProxy),
           db.ref("projectId").withSchema(TableName.AgentVaultProxy),
           db.ref("publicUrl").withSchema(TableName.AgentVaultProxy),
+          db.ref("hosting").withSchema(TableName.AgentVaultProxy),
+          db.ref("enabled").withSchema(TableName.AgentVaultProxy),
           db.ref("name").withSchema(TableName.Project).as("projectName"),
-          db.ref("orgId").withSchema(TableName.Project)
+          db.ref("orgId").withSchema(TableName.Project),
+          db.raw(`COALESCE(??, ??) AS "rootOrgId"`, [
+            `${TableName.Organization}.rootOrgId`,
+            `${TableName.Organization}.id`
+          ])
         )
         .orderBy(`${TableName.AgentVaultProxy}.id`, "asc")
         // A URL is unique per org, so this only bounds a table the service's lock failed to keep unique.
@@ -102,28 +116,94 @@ export const agentVaultProxyDALFactory = (db: TDbClient) => {
     }
   };
 
-  // The MCP gateway an app session was signed in through, in a live project only, like the URL lookup above.
+  // An MCP gateway in a live project only, like the URL lookup above.
+  const findLiveMcpGateway = async (
+    where: { id: string } | { managedInProjectId: string },
+    { onPrimary = false }: { onPrimary?: boolean },
+    tx?: Knex
+  ): Promise<TAgentVaultLiveMcpGateway | undefined> => {
+    const query = (tx || (onPrimary ? db : db.replicaNode()))(TableName.AgentVaultProxy)
+      .join(TableName.Project, `${TableName.AgentVaultProxy}.projectId`, `${TableName.Project}.id`)
+      .join(TableName.Organization, `${TableName.Project}.orgId`, `${TableName.Organization}.id`)
+      .where(`${TableName.AgentVaultProxy}.type`, AgentVaultProxyType.McpGateway)
+      .whereNull(`${TableName.Project}.softDeletedAt`)
+      .whereNull(`${TableName.Project}.deleteAfter`);
+    if ("id" in where) void query.where(`${TableName.AgentVaultProxy}.id`, where.id);
+    else {
+      // The literal hosting value lets Postgres use the one-managed-row-per-project partial index.
+      void query
+        .where(`${TableName.AgentVaultProxy}.projectId`, where.managedInProjectId)
+        .where(`${TableName.AgentVaultProxy}.hosting`, AgentVaultProxyHosting.Managed);
+    }
+    return (await query.first(
+      db.ref("id").withSchema(TableName.AgentVaultProxy),
+      db.ref("name").withSchema(TableName.AgentVaultProxy),
+      db.ref("projectId").withSchema(TableName.AgentVaultProxy),
+      db.ref("publicUrl").withSchema(TableName.AgentVaultProxy),
+      db.ref("hosting").withSchema(TableName.AgentVaultProxy),
+      db.ref("enabled").withSchema(TableName.AgentVaultProxy),
+      db.ref("pollInterval").withSchema(TableName.AgentVaultProxy),
+      db.ref("name").withSchema(TableName.Project).as("projectName"),
+      db.ref("orgId").withSchema(TableName.Project),
+      db.raw(`COALESCE(??, ??) AS "rootOrgId"`, [`${TableName.Organization}.rootOrgId`, `${TableName.Organization}.id`])
+    )) as TAgentVaultLiveMcpGateway | undefined;
+  };
+
+  // The MCP gateway an app session was signed in through.
   const findLiveMcpGatewayById = async (
     { id, onPrimary = false }: { id: string; onPrimary?: boolean },
     tx?: Knex
-  ): Promise<TAgentVaultMcpGatewayMatch | undefined> => {
+  ): Promise<TAgentVaultLiveMcpGateway | undefined> => {
     try {
-      return (await (tx || (onPrimary ? db : db.replicaNode()))(TableName.AgentVaultProxy)
-        .join(TableName.Project, `${TableName.AgentVaultProxy}.projectId`, `${TableName.Project}.id`)
-        .where(`${TableName.AgentVaultProxy}.id`, id)
-        .where(`${TableName.AgentVaultProxy}.type`, AgentVaultProxyType.McpGateway)
-        .whereNull(`${TableName.Project}.softDeletedAt`)
-        .whereNull(`${TableName.Project}.deleteAfter`)
-        .first(
-          db.ref("id").withSchema(TableName.AgentVaultProxy),
-          db.ref("name").withSchema(TableName.AgentVaultProxy),
-          db.ref("projectId").withSchema(TableName.AgentVaultProxy),
-          db.ref("publicUrl").withSchema(TableName.AgentVaultProxy),
-          db.ref("name").withSchema(TableName.Project).as("projectName"),
-          db.ref("orgId").withSchema(TableName.Project)
-        )) as TAgentVaultMcpGatewayMatch | undefined;
+      return await findLiveMcpGateway({ id }, { onPrimary }, tx);
     } catch (error) {
       throw new DatabaseError({ error, name: "Find agent vault MCP gateway by id" });
+    }
+  };
+
+  // A project's managed MCP gateway, which its URL names by the project. Every call to it reads this row, so turning it
+  // off applies on the next call.
+  const findLiveManagedMcpGatewayByProjectId = async (
+    { projectId, onPrimary = false }: { projectId: string; onPrimary?: boolean },
+    tx?: Knex
+  ): Promise<TAgentVaultLiveMcpGateway | undefined> => {
+    try {
+      return await findLiveMcpGateway({ managedInProjectId: projectId }, { onPrimary }, tx);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find agent vault managed MCP gateway by project" });
+    }
+  };
+
+  // Creates an Agent Vault project's managed MCP gateway when it has none, and says whether it did. A project created,
+  // or a managed row deleted, by a pod of the previous version during a rolling deploy has none, and the migration's
+  // backfill never runs again. The common case is one replica read; the insert is the backfill's, for one project. Any
+  // conflict is a request at the same moment creating it first (the managed index or the name's can be hit first).
+  const ensureManagedMcpGateway = async ({ projectId, name }: { projectId: string; name: string }) => {
+    try {
+      const existing = await db
+        .replicaNode()(TableName.AgentVaultProxy)
+        .where({ projectId, hosting: AgentVaultProxyHosting.Managed })
+        .first("id");
+      if (existing) return false;
+      const inserted = await db.raw<{ rows: { id: string }[] }>(
+        `INSERT INTO ?? ("projectId", "name", "type", "hosting", "enabled", "tokenVersion", "pollInterval")
+         SELECT "id", ?, ?, ?, true, 0, 60 FROM ??
+         WHERE "id" = ? AND "type" = ? AND "softDeletedAt" IS NULL AND "deleteAfter" IS NULL
+         ON CONFLICT DO NOTHING
+         RETURNING "id"`,
+        [
+          TableName.AgentVaultProxy,
+          name,
+          AgentVaultProxyType.McpGateway,
+          AgentVaultProxyHosting.Managed,
+          TableName.Project,
+          projectId,
+          ProjectType.AgentVault
+        ]
+      );
+      return inserted.rows.length > 0;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Ensure agent vault managed MCP gateway" });
     }
   };
 
@@ -133,8 +213,8 @@ export const agentVaultProxyDALFactory = (db: TDbClient) => {
       return (await tx(TableName.AgentVaultProxy)
         .where({ id, type: AgentVaultProxyType.McpGateway })
         .forShare()
-        .first("id", "projectId", "publicUrl")) as
-        | Pick<TAgentVaultProxies, "id" | "projectId" | "publicUrl">
+        .first("id", "projectId", "publicUrl", "hosting", "enabled")) as
+        | Pick<TAgentVaultProxies, "id" | "projectId" | "publicUrl" | "hosting" | "enabled">
         | undefined;
     } catch (error) {
       throw new DatabaseError({ error, name: "Lock agent vault MCP gateway" });
@@ -190,7 +270,8 @@ export const agentVaultProxyDALFactory = (db: TDbClient) => {
       orderBy,
       orderDirection,
       limit,
-      offset
+      offset,
+      excludeManaged = false
     }: {
       projectId: string;
       type: AgentVaultProxyType;
@@ -199,6 +280,7 @@ export const agentVaultProxyDALFactory = (db: TDbClient) => {
       orderDirection: "asc" | "desc";
       limit: number;
       offset: number;
+      excludeManaged?: boolean;
     },
     tx?: Knex
   ): Promise<{ proxies: TAgentVaultProxies[]; totalCount: number }> => {
@@ -207,6 +289,7 @@ export const agentVaultProxyDALFactory = (db: TDbClient) => {
 
       const applyFilters = (query: Knex.QueryBuilder) => {
         void query.where({ projectId, type });
+        if (excludeManaged) void query.where("hosting", AgentVaultProxyHosting.SelfHosted);
         if (search) {
           const term = `%${sanitizeSqlLikeString(search)}%`;
           void query.where((qb) => {
@@ -220,7 +303,9 @@ export const agentVaultProxyDALFactory = (db: TDbClient) => {
         | { count: string }
         | undefined;
 
+      // The managed MCP gateway always comes first, so it is the one Connect an App picks by default.
       const proxies = (await applyFilters(conn(TableName.AgentVaultProxy))
+        .orderByRaw(`("hosting" = ?) DESC`, [AgentVaultProxyHosting.Managed])
         .orderBy(orderBy, orderDirection)
         .orderBy("name", "asc")
         .limit(limit)
@@ -277,10 +362,11 @@ export const agentVaultProxyDALFactory = (db: TDbClient) => {
     }
   };
 
+  // The managed MCP gateway isn't counted against the per-project cap.
   const countByProjectId = async (projectId: string, type: AgentVaultProxyType, tx?: Knex) => {
     try {
       const result = await (tx || db.replicaNode())(TableName.AgentVaultProxy)
-        .where({ projectId, type })
+        .where({ projectId, type, hosting: AgentVaultProxyHosting.SelfHosted })
         .count("id")
         .first();
       return parseInt(String(result?.count || "0"), 10);
@@ -312,6 +398,8 @@ export const agentVaultProxyDALFactory = (db: TDbClient) => {
     findByIdInProject,
     findMcpGatewaysByPublicUrlInOrgs,
     findLiveMcpGatewayById,
+    findLiveManagedMcpGatewayByProjectId,
+    ensureManagedMcpGateway,
     findMcpGatewayForShare,
     lockMcpGatewaysInProjectForShare,
     findMcpGatewayForUpdate,

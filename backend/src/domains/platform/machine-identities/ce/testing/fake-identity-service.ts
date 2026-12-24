@@ -18,6 +18,8 @@ export class FakeIdentityService implements TIdentityService {
 
   readonly updateOrgIdentityMembership = notFaked("updateOrgIdentityMembership");
 
+  readonly setOrgIdentityDisabled = notFaked("setOrgIdentityDisabled");
+
   readonly deleteOwnedOrgIdentity = notFaked("deleteOwnedOrgIdentity");
 
   readonly getIdentityRootOrg = notFaked("getIdentityRootOrg");

@@ -5,7 +5,12 @@ export const KMS_PROVIDERS: Record<
   { title: string; label: string; icon: string }
 > = {
   [ExternalKmsProvider.Aws]: { title: "AWS KMS", label: "AWS", icon: "Amazon Web Services.png" },
-  [ExternalKmsProvider.Gcp]: { title: "GCP KMS", label: "GCP", icon: "Google Cloud Platform.png" }
+  [ExternalKmsProvider.Gcp]: { title: "GCP KMS", label: "GCP", icon: "Google Cloud Platform.png" },
+  [ExternalKmsProvider.Azure]: {
+    title: "Azure Key Vault",
+    label: "Azure",
+    icon: "Microsoft Azure.png"
+  }
 };
 
 export const AWS_REGIONS = [

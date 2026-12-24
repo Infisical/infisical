@@ -29,6 +29,7 @@ import {
   AgentVaultCredentialType,
   AgentVaultMcpTransport,
   AgentVaultMemberType,
+  AgentVaultProxyHosting,
   AgentVaultServiceType,
   AgentVaultSessionServiceScope,
   AgentVaultSessionSource
@@ -36,7 +37,13 @@ import {
 import { toMcpAppView } from "../agent-vault/agent-vault-known-mcp-apps";
 import type { TAgentVaultServiceReach } from "../agent-vault/agent-vault-permission";
 import { getServiceServerUrl, getServiceTransport } from "../agent-vault/agent-vault-service-type-fns";
-import { fromMcpResource, toMcpResource } from "./agent-vault-mcp-endpoint-fns";
+import {
+  AGENT_VAULT_MANAGED_MCP_GATEWAY_NAME,
+  getMcpGatewayResource,
+  isManagedMcpGatewayOnInstance,
+  MANAGED_MCP_GATEWAY_OFF_TEXT,
+  parseMcpResource
+} from "./agent-vault-mcp-endpoint-fns";
 
 export enum AgentVaultMcpAuthorizationRefusal {
   // An unknown URL, one in an org the user isn't in, and one in another org all read the same, naming nothing.
@@ -45,7 +52,8 @@ export enum AgentVaultMcpAuthorizationRefusal {
   SwitchOrg = "switch-org",
   NotAMember = "not-a-member",
   SubOrg = "sub-org",
-  AppNotAllowed = "app-not-allowed"
+  AppNotAllowed = "app-not-allowed",
+  McpGatewayOff = "mcp-gateway-off"
 }
 
 export enum AgentVaultMcpAvailability {
@@ -71,7 +79,8 @@ const REFUSAL_MESSAGES: Record<AgentVaultMcpAuthorizationRefusal, string> = {
     "Apps connect in the parent organization, not a sub-organization. Switch to the parent organization to continue.",
   // The refusal names the project and the app instead; this is what a caller that doesn't get that sees.
   [AgentVaultMcpAuthorizationRefusal.AppNotAllowed]:
-    "This project doesn't allow this app. Ask a project admin if you need it."
+    "This project doesn't allow this app. Ask a project admin if you need it.",
+  [AgentVaultMcpAuthorizationRefusal.McpGatewayOff]: `${MANAGED_MCP_GATEWAY_OFF_TEXT} Ask a project admin to turn it on, then connect again.`
 };
 
 type TOrgRef = { id: string; name: string };
@@ -83,7 +92,11 @@ type TAgentVaultMcpEndpointServiceFactoryDep = {
   >;
   agentVaultProxyDAL: Pick<
     TAgentVaultProxyDALFactory,
-    "findMcpGatewaysByPublicUrlInOrgs" | "findMcpGatewayForShare" | "findMemberRootOrgs"
+    | "findMcpGatewaysByPublicUrlInOrgs"
+    | "findLiveManagedMcpGatewayByProjectId"
+    | "ensureManagedMcpGateway"
+    | "findMcpGatewayForShare"
+    | "findMemberRootOrgs"
   >;
   agentVaultSessionDAL: Pick<TAgentVaultSessionDALFactory, "createWithId" | "transaction">;
   agentVaultResolveDAL: Pick<TAgentVaultResolveDALFactory, "findOwnerMcpServices">;
@@ -193,6 +206,15 @@ export const agentVaultMcpEndpointServiceFactory = ({
 
   // Finds the MCP gateway a URL names. A registered application belongs to one org and is looked up only there, the same pin
   // core applies at consent; anything else is looked up in every root org the user belongs to, never beyond.
+  // A project whose managed row is missing (see ensureManagedMcpGateway) gets it here, so signing an app in repairs it.
+  const $findManagedMcpGateway = async (projectId: string) => {
+    const found = await agentVaultProxyDAL.findLiveManagedMcpGatewayByProjectId({ projectId });
+    if (found) return found;
+    await agentVaultProxyDAL.ensureManagedMcpGateway({ projectId, name: AGENT_VAULT_MANAGED_MCP_GATEWAY_NAME });
+    // From the primary whoever created it, since another request at the same moment may have, and no replica has it yet.
+    return agentVaultProxyDAL.findLiveManagedMcpGatewayByProjectId({ projectId, onPrimary: true });
+  };
+
   const $findMcpGateway = async ({
     userId,
     clientOrgId,
@@ -208,16 +230,28 @@ export const agentVaultMcpEndpointServiceFactory = ({
     | { refusal: AgentVaultMcpAuthorizationRefusal.ChooseOrg; organizations: TOrgRef[] }
     | { refusal: null; organization: TOrgRef; mcpGateway: TAgentVaultMcpGatewayMatch }
   > => {
-    const publicUrl = fromMcpResource(resource);
-    if (!publicUrl) return { refusal: AgentVaultMcpAuthorizationRefusal.NotInOrg };
+    const target = parseMcpResource(resource);
+    if (!target) return { refusal: AgentVaultMcpAuthorizationRefusal.NotInOrg };
 
     const userOrgs = await agentVaultProxyDAL.findMemberRootOrgs(userId);
     const candidates = userOrgs.filter(
       (org) => (!clientOrgId || org.id === clientOrgId) && (!orgId || org.id === orgId)
     );
+
+    // A managed MCP gateway's URL names its project, which has one, accepted only in an org the user may connect in;
+    // anything else reads like an unknown URL.
+    if (target.hosting === AgentVaultProxyHosting.Managed) {
+      const gateway = isManagedMcpGatewayOnInstance() ? await $findManagedMcpGateway(target.projectId) : undefined;
+      const organization = gateway && candidates.find((org) => org.id === gateway.orgId);
+      if (!gateway || gateway.hosting !== AgentVaultProxyHosting.Managed || !organization) {
+        return { refusal: AgentVaultMcpAuthorizationRefusal.NotInOrg };
+      }
+      return { refusal: null, organization, mcpGateway: gateway };
+    }
+
     const matches = await agentVaultProxyDAL.findMcpGatewaysByPublicUrlInOrgs({
       orgIds: candidates.map((org) => org.id),
-      publicUrl
+      publicUrl: target.publicUrl
     });
 
     const byOrg = new Map<string, TAgentVaultMcpGatewayMatch[]>();
@@ -279,6 +313,7 @@ export const agentVaultMcpEndpointServiceFactory = ({
 
     const access = await $getSessionPermission(ctx, mcpGateway.projectId);
     if (!access) return refuse(AgentVaultMcpAuthorizationRefusal.NotAMember, { organization });
+    if (!mcpGateway.enabled) return refuse(AgentVaultMcpAuthorizationRefusal.McpGatewayOff, { organization });
 
     const allowedApps = toAllowedAppsConfig(await agentVaultAllowedAppConfigDAL.findByProjectId(mcpGateway.projectId));
     if (!isAppAllowed(allowedApps, client.clientId)) {
@@ -297,7 +332,7 @@ export const agentVaultMcpEndpointServiceFactory = ({
       ...base,
       organization,
       project: { id: mcpGateway.projectId, name: mcpGateway.projectName },
-      mcpGateway: { name: mcpGateway.name, publicUrl: mcpGateway.publicUrl },
+      mcpGateway: { name: mcpGateway.name, publicUrl: mcpGateway.publicUrl, mcpUrl: getMcpGatewayResource(mcpGateway) },
       refusal: null,
       services: await $listServices(userId, mcpGateway.projectId, access.reach)
     };
@@ -335,13 +370,16 @@ export const agentVaultMcpEndpointServiceFactory = ({
       resource: dto.resource,
       orgId: dto.orgId
     });
-    if (found.refusal !== null) throw new NotFoundError({ message: NOT_IN_ORG_MESSAGE });
+    if (found.refusal !== null) throw new NotFoundError({ message: REFUSAL_MESSAGES[found.refusal] });
     const { mcpGateway } = found;
     if (mcpGateway.projectId !== dto.projectId) throw new BadRequestError({ message: URL_CHANGED_MESSAGE });
 
     const access = await $getSessionPermission(ctx, mcpGateway.projectId);
     if (!access) {
       throw new NotFoundError({ message: REFUSAL_MESSAGES[AgentVaultMcpAuthorizationRefusal.NotAMember] });
+    }
+    if (!mcpGateway.enabled) {
+      throw new ForbiddenRequestError({ message: REFUSAL_MESSAGES[AgentVaultMcpAuthorizationRefusal.McpGatewayOff] });
     }
     // Checked again under the lock in recordSignIn; this only spares a blocked app the KMS work and the sign-in.
     if (
@@ -367,6 +405,7 @@ export const agentVaultMcpEndpointServiceFactory = ({
       kmsDataKeyService
     );
     const { publicUrl } = mcpGateway;
+    const resourceUrl = getMcpGatewayResource(mcpGateway);
 
     // Runs once the OAuth Server has committed the sign-in's session and before it issues a code; a throw here ends that
     // session. The gateway's row is read FOR SHARE so it can't be moved to another URL or deleted between the checks
@@ -388,6 +427,11 @@ export const agentVaultMcpEndpointServiceFactory = ({
         const locked = await agentVaultProxyDAL.findMcpGatewayForShare(mcpGateway.id, tx);
         if (!locked || locked.projectId !== mcpGateway.projectId || locked.publicUrl !== publicUrl) {
           throw new BadRequestError({ message: URL_CHANGED_MESSAGE });
+        }
+        if (!locked.enabled) {
+          throw new ForbiddenRequestError({
+            message: REFUSAL_MESSAGES[AgentVaultMcpAuthorizationRefusal.McpGatewayOff]
+          });
         }
         const allowedApps = toAllowedAppsConfig(
           await agentVaultAllowedAppConfigDAL.findByProjectId(mcpGateway.projectId, { tx })
@@ -440,7 +484,7 @@ export const agentVaultMcpEndpointServiceFactory = ({
       idpMfaOrgId: dto.idpMfaOrgId,
       ip: dto.ip,
       kind: OauthProductResource.AgentVaultMcp,
-      resourceUrl: toMcpResource(publicUrl),
+      resourceUrl,
       recordSignIn
     });
 
@@ -448,8 +492,13 @@ export const agentVaultMcpEndpointServiceFactory = ({
       callbackUrl: consent.callbackUrl,
       sessionId,
       projectId: mcpGateway.projectId,
-      mcpGateway: { id: mcpGateway.id, name: mcpGateway.name, publicUrl },
-      resourceUrl: toMcpResource(publicUrl),
+      mcpGateway: {
+        id: mcpGateway.id,
+        name: mcpGateway.name,
+        publicUrl,
+        hosting: mcpGateway.hosting as AgentVaultProxyHosting
+      },
+      resourceUrl,
       client: { ...toMcpAppView({ clientId: consent.clientId, clientName: consent.clientName }), host: client.host }
     };
   };

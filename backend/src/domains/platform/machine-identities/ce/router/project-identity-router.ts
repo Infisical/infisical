@@ -19,7 +19,8 @@ const sanitizedIdentitySchema = IdentitiesSchema.pick({
   projectId: true,
   createdAt: true,
   updatedAt: true,
-  hasDeleteProtection: true
+  hasDeleteProtection: true,
+  isDisabled: true
 }).extend({
   activeLockoutAuthMethods: z.string().array().optional(),
   authMethods: z.string().array().optional(),
@@ -57,6 +58,7 @@ export const registerProjectIdentityRouter = async (
       body: z.object({
         name: auditSafeText(z.string().trim().min(1).max(255)).describe(IDENTITIES.CREATE.name),
         hasDeleteProtection: z.boolean().default(false).describe(IDENTITIES.CREATE.hasDeleteProtection),
+        isDisabled: z.boolean().optional().describe(IDENTITIES.CREATE.isDisabled),
         metadata: identityMetadataListInputSchema.optional().describe(IDENTITIES.CREATE.metadata),
         roles: z
           .array(
@@ -92,6 +94,7 @@ export const registerProjectIdentityRouter = async (
         projectId: req.params.projectId,
         name: req.body.name,
         hasDeleteProtection: req.body.hasDeleteProtection,
+        isDisabled: req.body.isDisabled,
         metadata: req.body.metadata,
         roles: req.body.roles
       });
@@ -104,6 +107,7 @@ export const registerProjectIdentityRouter = async (
             identityId: identity.id,
             name: req.body.name,
             hasDeleteProtection: req.body.hasDeleteProtection,
+            isDisabled: req.body.isDisabled,
             metadata: req.body.metadata,
             roles: req.body.roles?.map((role) =>
               role.isTemporary
@@ -171,6 +175,56 @@ export const registerProjectIdentityRouter = async (
             name: req.body.name,
             hasDeleteProtection: req.body.hasDeleteProtection,
             metadata: req.body.metadata
+          }
+        }
+      });
+
+      return { identity };
+    }
+  });
+
+  server.route({
+    method: "PATCH",
+    url: "/:projectId/identities/:identityId/status",
+    config: {
+      rateLimit: writeLimit
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
+    schema: {
+      hide: false,
+      operationId: "updateProjectMachineIdentityStatus",
+      tags: [ApiDocsTags.Identities],
+      description: "Disable or enable a machine identity in a project",
+      security: [{ bearerAuth: [] }],
+      params: z.object({
+        projectId: z.string().trim().min(1).max(36).describe(IDENTITIES.UPDATE_STATUS.projectId),
+        identityId: z.string().trim().uuid().toLowerCase().describe(IDENTITIES.UPDATE_STATUS.identityId)
+      }),
+      body: z.object({
+        isDisabled: z.boolean().describe(IDENTITIES.UPDATE_STATUS.isDisabled)
+      }),
+      response: {
+        200: z.object({
+          identity: sanitizedIdentitySchema
+        })
+      }
+    },
+    handler: async (req) => {
+      const identity = await projectIdentityService.setProjectIdentityDisabled({
+        actor: req.actor,
+        projectId: req.params.projectId,
+        identityId: req.params.identityId,
+        isDisabled: req.body.isDisabled
+      });
+
+      await auditLogRecorderService.record(req.actor, {
+        projectId: req.params.projectId,
+        event: {
+          type: EventType.UPDATE_IDENTITY,
+          metadata: {
+            identityId: identity.id,
+            name: identity.name,
+            isDisabled: identity.isDisabled
           }
         }
       });

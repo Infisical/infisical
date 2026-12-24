@@ -34,6 +34,7 @@ const emptied = (fixtures: SecretsFixtures): SecretsFixtures => ({
   rotations: [],
   honeyTokens: [],
   honeyTokenEvents: {},
+  openaiHoneyTokenProjects: [],
   proxiedServices: [],
   secretSyncs: [],
   commits: [],

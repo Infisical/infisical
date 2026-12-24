@@ -177,6 +177,7 @@ export * from "./org-relay-config";
 export * from "./org-roles";
 export * from "./organization-assets";
 export * from "./organizations";
+export * from "./pam-access-request-slack-messages";
 export * from "./pam-account-dependencies";
 export * from "./pam-account-policies";
 export * from "./pam-account-templates";

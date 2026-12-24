@@ -34,7 +34,12 @@ import { InAppNotificationsModule } from "./platform/in-app-notifications/ce/mod
 import { InstanceConfigCoreModule } from "./platform/instance-config-core/ce/module";
 import { KmsCoreModule } from "./platform/kms-core/ce/module";
 import { ExternalKmsEeModule } from "./platform/kms-core/ee/external-kms-module";
-import { KmsCoreEeModule } from "./platform/kms-core/ee/module";
+import {
+  defaultExternalKmsProviders,
+  KmsCoreEeModule,
+  standaloneExternalKmsProviders,
+  TExternalKmsProviders
+} from "./platform/kms-core/ee/module";
 import { InstanceFeature, LicenseModule, PlanFeature } from "./platform/license/ce/module";
 import { LicenseEeModule } from "./platform/license/ee/module";
 import { MachineIdentitiesModule } from "./platform/machine-identities/ce/module";
@@ -99,6 +104,7 @@ export type TDomainDeps = {
     | "isSecondaryInstance"
     | "ALERT_WEBHOOK_ALLOW_HTTP"
     | "ALERT_WEBHOOK_ALLOW_INTERNAL_IP"
+    | "EXTERNAL_KMS_ALLOW_INTERNAL_IP"
     | "isGeneralWorkerRunModeEnabled"
     | "OTEL_TELEMETRY_COLLECTION_ENABLED"
     | "CLICKHOUSE_AUDIT_LOG_ENABLED"
@@ -143,6 +149,7 @@ const buildKmsCore = async ({
   readKnex,
   envConfig,
   isHsmEntitled,
+  externalKmsProviders,
   keyStore,
   skipRotationState
 }: {
@@ -150,10 +157,15 @@ const buildKmsCore = async ({
   readKnex: () => Knex;
   envConfig: TKmsCoreEnvConfig;
   isHsmEntitled: () => boolean;
+  externalKmsProviders: TExternalKmsProviders;
   keyStore?: TDomainKeyStore;
   skipRotationState?: boolean;
 }) => {
-  const kmsCoreEe = await KmsCoreEeModule.create({ hsmConfig: envConfig, isHsmEntitled });
+  const kmsCoreEe = await KmsCoreEeModule.create({
+    hsmConfig: envConfig,
+    isHsmEntitled,
+    providers: externalKmsProviders
+  });
   const kmsCore = await KmsCoreModule.create({
     db,
     readKnex,
@@ -181,6 +193,7 @@ export const startStandaloneKmsCore = async ({
     readKnex: () => db,
     envConfig,
     isHsmEntitled: () => true,
+    externalKmsProviders: standaloneExternalKmsProviders(),
     skipRotationState: true
   });
   return kmsCore;
@@ -358,17 +371,23 @@ export const createDomains = async (deps: TDomainDeps) => {
   crypto.verifyFipsLicense(license.licenseService.getInstanceEntitlements().has(InstanceFeature.Fips));
 
   // After License: the EE edition reads the HSM entitlement from it.
+  // One set for both: using an external key and managing it share the Azure token cache inside.
+  const externalKmsProviders = defaultExternalKmsProviders({
+    allowPrivateVaultAddresses: deps.envConfig.EXTERNAL_KMS_ALLOW_INTERNAL_IP
+  });
   const { kmsCoreEe, kmsCore } = await buildKmsCore({
     db: deps.db,
     readKnex: () => deps.db.replicaNode(),
     envConfig: deps.envConfig,
     isHsmEntitled: () => license.licenseService.getInstanceEntitlements().plan().has(PlanFeature.Hsm),
+    externalKmsProviders,
     keyStore: deps.keyStore
   });
   const externalKms = new ExternalKmsEeModule({
     db: deps.db,
     readKnex: () => deps.db.replicaNode(),
-    kmsDataKeyService: kmsCore.kmsDataKeyService
+    kmsDataKeyService: kmsCore.kmsDataKeyService,
+    providers: externalKmsProviders
   });
 
   const resourceAuthEe = new ResourceAuthEeModule({
@@ -687,7 +706,12 @@ export const createDomains = async (deps: TDomainDeps) => {
     projectPermissionService,
     pamPermissionService: pam.pamPermissionService
   });
-  const certManager = new CertManagerModule({ db: deps.db, organizationsService, projectResourcePermissionService });
+  const certManager = new CertManagerModule({
+    db: deps.db,
+    organizationsService,
+    projectResourcePermissionService,
+    actorGrantsService: accessControl.actorGrantsService
+  });
   const certManagerEe = new CertManagerEeModule({ db: deps.db });
   const codeSigning = new CodeSigningModule({ projectResourcePermissionService });
   const kms = new KmsModule({ projectPermissionService });
@@ -721,6 +745,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     licenseService: license.licenseService,
     universalAuthService: machineIdentities.universalAuthService,
     inAppNotificationService: inAppNotifications.inAppNotificationService,
+    userService: userAccounts.userService,
     gateway: {
       gatewayConnectionService: gatewayEe.gatewayConnectionService,
       gatewayReadService: gatewayEe.gatewayReadService,
@@ -730,7 +755,8 @@ export const createDomains = async (deps: TDomainDeps) => {
     config: {
       isRotationDevelopmentMode: Boolean(deps.envConfig.isRotationDevelopmentMode),
       isTestMode: deps.envConfig.isTestMode,
-      siteUrl: deps.envConfig.SITE_URL
+      siteUrl: deps.envConfig.SITE_URL,
+      authSecret: deps.envConfig.AUTH_SECRET
     }
   });
 

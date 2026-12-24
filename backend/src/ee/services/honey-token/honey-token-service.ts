@@ -3,7 +3,8 @@ import { THoneyTokens } from "@app/db/schemas/honey-tokens";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
-import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
+import { getOpenAIErrorMessage, TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
+import type { TAuditLogEvent } from "@app/domains/platform/audit-log-core/ce/module";
 import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -17,6 +18,7 @@ import { prefixWithSlash, removeTrailingSlash } from "@app/lib/fn";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
 import { OrderByDirection } from "@app/lib/types";
+import { TQueueServiceFactory } from "@app/queue";
 import { TFolderCommitServiceFactory } from "@app/services/folder-commit/folder-commit-service";
 import { findProjectAdminUserIds } from "@app/services/membership/org-access-fns";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
@@ -34,7 +36,7 @@ import { TSecretVersionV2TagDALFactory } from "@app/services/secret-v2-bridge/se
 import { prepareSecretWriteCiphers } from "@app/services/secret-v2-bridge/secret-write-cipher-fns";
 import { TSecretQueueFactory } from "@app/services/secret/secret-queue";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
+import { PostHogEventTypes, THoneyTokenTriggeredEvent } from "@app/services/telemetry/telemetry-types";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 import { TWebhookDALFactory } from "@app/services/webhook/webhook-dal";
 import { fnTriggerWebhook } from "@app/services/webhook/webhook-fns";
@@ -43,7 +45,7 @@ import { WebhookEvents } from "@app/services/webhook/webhook-types";
 import { EventType, TAuditLogServiceFactory } from "../audit-log/audit-log-types";
 import { THoneyTokenConfigDALFactory } from "../honey-token-config/honey-token-config-dal";
 import { THoneyTokenDALFactory } from "./honey-token-dal";
-import { HoneyTokenEventType, HoneyTokenStatus, HoneyTokenType } from "./honey-token-enums";
+import { HoneyTokenManagedBy, HoneyTokenStatus, HoneyTokenType } from "./honey-token-enums";
 import { THoneyTokenEventDALFactory } from "./honey-token-event-dal";
 import { emitHoneyTokenTriggered, HONEY_TOKEN_RESOURCE_TYPE } from "./honey-token-events";
 import {
@@ -57,8 +59,13 @@ import {
   THoneyTokenListInput,
   THoneyTokenUpdateInput
 } from "./honey-token-provider-types";
-import { THoneyTokenDeploymentStatus } from "./honey-token-service-types";
+import {
+  THoneyTokenDeploymentStatus,
+  THoneyTokenTriggerDescription,
+  THoneyTokenTriggerSignal
+} from "./honey-token-service-types";
 import { getHoneyTokenConfig, THoneyTokenEventsInput, THoneyTokenWebhookPayload } from "./honey-token-types";
+import { getOpenAIHoneyTokenClient } from "./openai/honey-token-openai-shared-fns";
 
 const TRIGGER_NOTIFICATION_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 
@@ -83,19 +90,28 @@ const assertHoneyTokenConnectionType = (type: HoneyTokenType, app: string) => {
   }
 };
 
+const assertMappableCredentialFields = (type: HoneyTokenType, secretsMapping: Record<string, string>) => {
+  const { mappableCredentialFields, name } = getHoneyTokenProviderDefinition(type);
+  if (!mappableCredentialFields) return;
+
+  const unknownFields = Object.keys(secretsMapping).filter((field) => !mappableCredentialFields.includes(field));
+  if (unknownFields.length) {
+    throw new BadRequestError({
+      message: `${name} honey tokens can only map ${mappableCredentialFields.map((field) => `"${field}"`).join(", ")} to secrets, not ${unknownFields.map((field) => `"${field}"`).join(", ")}.`
+    });
+  }
+};
+
 export type THoneyTokenServiceFactory = ReturnType<typeof honeyTokenServiceFactory>;
 export type THoneyTokenServiceFactoryDep = {
   honeyTokenDAL: THoneyTokenDALFactory;
   honeyTokenConfigDAL: THoneyTokenConfigDALFactory;
-  honeyTokenEventDAL: Pick<
-    THoneyTokenEventDALFactory,
-    "create" | "find" | "countByHoneyTokenId" | "findByHoneyTokenId"
-  >;
+  honeyTokenEventDAL: Pick<THoneyTokenEventDALFactory, "create" | "countByHoneyTokenId" | "findByHoneyTokenId">;
   secretsPermissionService: TSecretsPermissionService;
   licenseService: TLicenseService;
   kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
-  connectionAccessService: Pick<TConnectionAccessService, "connectForProject" | "reveal">;
+  connectionAccessService: Pick<TConnectionAccessService, "connectForProject" | "reveal" | "within">;
   projectDAL: Pick<TProjectDALFactory, "findById">;
   folderDAL: Pick<
     TSecretFolderDALFactory,
@@ -118,6 +134,7 @@ export type THoneyTokenServiceFactoryDep = {
   eventEmitter: TEventEmitter;
   resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "insertMany">;
   secretQueueService: Pick<TSecretQueueFactory, "syncSecrets" | "removeSecretReminder">;
+  queueService: Pick<TQueueServiceFactory, "queue">;
   webhookDAL: Pick<TWebhookDALFactory, "findAllWebhooks" | "transaction" | "update" | "bulkUpdate">;
   projectEnvDAL: Pick<TProjectEnvDALFactory, "findOne">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
@@ -130,15 +147,13 @@ export type THoneyTokenServiceFactoryDep = {
   userDAL: Pick<TUserDALFactory, "find">;
 };
 
+type TTriggeredHoneyToken = Omit<THoneyTokens, "encryptedCredentials"> & { orgId: string; folderId: string };
+
 type TSendTriggerNotificationInput = {
   orgId: string;
-  honeyToken: THoneyTokens & { folderId: string };
-  eventMetadata: {
-    eventName: string;
-    eventTime: string;
-    sourceIp?: string | null;
-    awsRegion: string;
-  };
+  honeyToken: TTriggeredHoneyToken;
+  signal: THoneyTokenTriggerSignal;
+  description: THoneyTokenTriggerDescription;
 };
 
 type THandleTriggerInput = {
@@ -168,6 +183,7 @@ export const honeyTokenServiceFactory = ({
   eventEmitter,
   resourceMetadataDAL,
   secretQueueService,
+  queueService,
   webhookDAL,
   projectEnvDAL,
   telemetryService,
@@ -180,6 +196,7 @@ export const honeyTokenServiceFactory = ({
   userDAL
 }: THoneyTokenServiceFactoryDep) => {
   const honeyTokenProviderHooksByType = getHoneyTokenServiceHooksByType({
+    queueService,
     kmsDataKeyService,
     instanceConfigService,
     connectionAccessService,
@@ -208,7 +225,16 @@ export const honeyTokenServiceFactory = ({
     };
 
   const $create = async (
-    { projectId, type, config, name, description, secretsMapping, environment, secretPath }: THoneyTokenCreateInput,
+    {
+      projectId,
+      type,
+      config: requestConfig,
+      name,
+      description,
+      secretsMapping,
+      environment,
+      secretPath
+    }: THoneyTokenCreateInput,
     actor: TActorContext
   ) => {
     const canonicalPath = prefixWithSlash(removeTrailingSlash(secretPath));
@@ -259,8 +285,10 @@ export const honeyTokenServiceFactory = ({
       });
     }
 
-    const { target, orgConnection } = await providerHooks.prepareCreate({
-      config,
+    assertMappableCredentialFields(providerType, secretsMapping);
+
+    const { target, orgConnection, pendingConfig } = await providerHooks.prepareCreate({
+      config: requestConfig,
       orgId: actor.org.id,
       getAppConnection: $getOrgAppConnection({ type: providerType, projectId, actor })
     });
@@ -314,12 +342,18 @@ export const honeyTokenServiceFactory = ({
       }
     }
 
-    const { credentials: honeyTokenCredentials, tokenIdentifier } = await providerHooks.createCredentials(target);
+    const {
+      credentials: honeyTokenCredentials,
+      tokenIdentifier,
+      providerConfig
+    } = await providerHooks.createCredentials(target, pendingConfig);
+    const unvalidatedConfig = { managedBy: target.managedBy, ...providerConfig };
 
     // From here on the provider credentials exist, so any failure, including invalid input caught below, has
     // to revoke them or they are left behind with no row to find them by.
     let honeyToken: THoneyTokens;
     try {
+      const config = getHoneyTokenProviderDefinition(providerType).rowConfigSchema.parse(unvalidatedConfig);
       const { secretManager: projectCipher, blindIndexer } = await prepareSecretWriteCiphers({
         kmsDataKeyService,
         projectId,
@@ -344,6 +378,19 @@ export const honeyTokenServiceFactory = ({
       });
 
       honeyToken = await honeyTokenDAL.transaction(async (tx) => {
+        // The connection is the only way to check and revoke the token, and deleting it only refuses while a token
+        // row uses it. Holding it until this row commits keeps a delete from slipping in between.
+        if (target.managedBy === HoneyTokenManagedBy.Organization) {
+          const existingConnectionIds = await connectionAccessService
+            .within(sealKnexTransaction(tx))
+            .lockExistingForKeyShare([target.appConnection.id]);
+          if (!existingConnectionIds.length) {
+            throw new BadRequestError({
+              message: `Failed to create the honey token because the app connection '${target.appConnection.name}' was deleted while it was being created. Choose another connection and try again.`
+            });
+          }
+        }
+
         const createdHoneyToken = await honeyTokenDAL.create(
           {
             name,
@@ -402,7 +449,7 @@ export const honeyTokenServiceFactory = ({
       });
     } catch (err) {
       await providerHooks
-        .revokeCredentials({ target, credentials: honeyTokenCredentials })
+        .revokeCredentials({ target, credentials: honeyTokenCredentials, config: unvalidatedConfig })
         .catch((revokeErr: unknown) => {
           logger.error(
             { err: revokeErr, tokenIdentifier },
@@ -524,6 +571,7 @@ export const honeyTokenServiceFactory = ({
     };
 
     const $updateHoneyTokenWithSecretsMappingChanges = async (nextSecretsMapping: Record<string, string>) => {
+      assertMappableCredentialFields(assertSupportedHoneyTokenType(honeyToken.type), nextSecretsMapping);
       const newSecretKeys = Object.values(nextSecretsMapping);
 
       if (new Set(newSecretKeys).size !== newSecretKeys.length) {
@@ -709,7 +757,8 @@ export const honeyTokenServiceFactory = ({
 
     await providerHooks.revokeCredentials({
       target,
-      credentials: decryptedCredentials
+      credentials: decryptedCredentials,
+      config: getHoneyTokenConfig(honeyToken)
     });
 
     const secretKeys = Object.values(honeyToken.secretsMapping as Record<string, string>);
@@ -829,7 +878,12 @@ export const honeyTokenServiceFactory = ({
       }
     });
 
-    assertSupportedHoneyTokenType(honeyToken.type);
+    const resetProvider = getHoneyTokenProviderDefinition(assertSupportedHoneyTokenType(honeyToken.type));
+    if (!resetProvider.supportsReset) {
+      throw new BadRequestError({
+        message: `${resetProvider.name} honey tokens report only their first use, so a reset one could never trigger again. Revoke this honey token and create a new one instead.`
+      });
+    }
 
     if (honeyToken.status !== HoneyTokenStatus.Triggered) {
       throw new BadRequestError({ message: "Only triggered honey tokens can be reset" });
@@ -982,7 +1036,12 @@ export const honeyTokenServiceFactory = ({
     };
   };
 
-  const $triggerWebhookNotification = async ({ orgId, honeyToken, eventMetadata }: TSendTriggerNotificationInput) => {
+  const $triggerWebhookNotification = async ({
+    orgId,
+    honeyToken,
+    signal,
+    description
+  }: TSendTriggerNotificationInput) => {
     try {
       const [project, folderInfo] = await Promise.all([
         projectDAL.findById(honeyToken.projectId),
@@ -1009,14 +1068,16 @@ export const honeyTokenServiceFactory = ({
           type: WebhookEvents.HoneyTokenTriggered,
           payload: {
             honeyTokenName: honeyToken.name,
+            honeyTokenType: honeyToken.type,
             projectId: honeyToken.projectId,
             projectName: project.name,
             environment: folderInfo.environmentSlug,
             environmentName: folderInfo.environmentName,
             secretPath: folderInfo.path || "/",
-            eventName: eventMetadata.eventName,
-            sourceIp: eventMetadata.sourceIp ?? "Unknown",
-            awsRegion: eventMetadata.awsRegion
+            eventName: signal.eventName,
+            sourceIp: signal.sourceIp ?? "Unknown",
+            awsRegion: signal.region ?? "",
+            details: description.details
           }
         }
       });
@@ -1028,7 +1089,7 @@ export const honeyTokenServiceFactory = ({
     }
   };
 
-  const $sendInAppTriggerNotification = async ({ orgId, honeyToken, eventMetadata }: TSendTriggerNotificationInput) => {
+  const $sendInAppTriggerNotification = async ({ orgId, honeyToken, description }: TSendTriggerNotificationInput) => {
     try {
       const [adminUserIds, [folderInfo]] = await Promise.all([
         findProjectAdminUserIds({ projectMembershipDAL, orgDAL, userDAL }, { orgId, projectId: honeyToken.projectId }),
@@ -1040,15 +1101,13 @@ export const honeyTokenServiceFactory = ({
 
       const query = new URLSearchParams({ honeyTokenId: honeyToken.id, secretPath: folderInfo?.path || "/" });
       const link = `/organizations/${orgId}/projects/secret-management/${honeyToken.projectId}/overview?${query.toString()}`;
-      const sourceIp = eventMetadata.sourceIp ?? "an unknown IP address";
-
       await inAppNotificationService.createUserNotifications(
         [...adminUserIds].map((userId) => ({
           userId,
           orgId,
           type: NotificationType.HONEY_TOKEN_TRIGGERED,
           title: "Honey Token Triggered",
-          body: `Honey token **${honeyToken.name}** was used to call \`${eventMetadata.eventName}\` from ${sourceIp}.`,
+          body: description.message,
           link
         }))
       );
@@ -1060,11 +1119,104 @@ export const honeyTokenServiceFactory = ({
     }
   };
 
+  // Every trigger, pushed or polled, goes through here, so the event row, the cooldown mark and the alert event
+  // commit together.
+  const recordTrigger = async ({
+    honeyToken,
+    signal,
+    telemetryProperties
+  }: {
+    honeyToken: TTriggeredHoneyToken;
+    signal: THoneyTokenTriggerSignal;
+    telemetryProperties: Omit<THoneyTokenTriggeredEvent["properties"], "type">;
+  }) => {
+    // The cooldown is what keeps a burst of calls with the decoy key from flooding every channel, since
+    // event-triggered alerts are never deduplicated.
+    const updatedToken = await honeyTokenDAL.transaction(async (tx) => {
+      await honeyTokenEventDAL.create(
+        { honeyTokenId: honeyToken.id, eventType: honeyToken.type, metadata: signal.metadata },
+        tx
+      );
+
+      const markedToken = await honeyTokenDAL.tryMarkTriggered(honeyToken.id, TRIGGER_NOTIFICATION_COOLDOWN_MS, tx);
+      if (markedToken) {
+        await emitHoneyTokenTriggered(
+          eventEmitter,
+          {
+            orgId: honeyToken.orgId,
+            projectId: honeyToken.projectId,
+            honeyTokenId: honeyToken.id,
+            triggeredAt: markedToken.lastTriggeredAt ?? new Date(),
+            eventName: signal.eventName,
+            eventTime: signal.eventTime,
+            sourceIp: signal.sourceIp,
+            awsRegion: signal.region
+          },
+          tx
+        );
+      }
+      return markedToken;
+    });
+
+    void telemetryService
+      .sendPostHogEvents({
+        event: PostHogEventTypes.HoneyTokenTriggered,
+        distinctId: "anonymous-honey-token-trigger",
+        anonymous: true,
+        properties: {
+          type: honeyToken.type,
+          ...telemetryProperties
+        }
+      })
+      .catch(() => {});
+    if (!updatedToken) return { triggered: false };
+
+    const description = getHoneyTokenProviderDefinition(honeyToken.type).describeTrigger({
+      honeyTokenName: honeyToken.name,
+      eventName: signal.eventName,
+      sourceIp: signal.sourceIp,
+      region: signal.region
+    });
+    void $triggerWebhookNotification({ orgId: honeyToken.orgId, honeyToken, signal, description });
+    void $sendInAppTriggerNotification({ orgId: honeyToken.orgId, honeyToken, signal, description });
+
+    const project = await projectDAL.findById(honeyToken.projectId);
+    const auditMetadata = {
+      honeyTokenId: honeyToken.id,
+      name: honeyToken.name,
+      projectId: honeyToken.projectId,
+      projectName: project?.name ?? honeyToken.projectId,
+      eventName: signal.eventName,
+      eventTime: signal.eventTime
+    };
+    await auditLogService.createAuditLog({
+      actor: {
+        type: ActorType.UNKNOWN_USER,
+        metadata: {}
+      },
+      orgId: honeyToken.orgId,
+      projectId: honeyToken.projectId,
+      event: {
+        type: EventType.TRIGGER_HONEY_TOKEN,
+        // The provider's fields match its own variant of the event, which TypeScript can't relate to the token's
+        // type at runtime.
+        metadata: {
+          ...auditMetadata,
+          type: honeyToken.type,
+          ...description.auditFields
+        } as Extract<TAuditLogEvent, { type: EventType.TRIGGER_HONEY_TOKEN }>["metadata"]
+      }
+    });
+
+    return { triggered: true };
+  };
+
   const handleTrigger = async ({ type, signature, rawBody, payload }: THandleTriggerInput) => {
     logger.info({ signature, type }, `Honey token trigger received [type=${type}]`);
 
     const providerType = assertSupportedHoneyTokenType(type);
-    if (providerType !== HoneyTokenType.AWS) {
+    const { authenticateTrigger } = honeyTokenProviderHooksByType[providerType];
+    if (!authenticateTrigger || providerType !== payload.type) {
       throw new BadRequestError({ message: "Unsupported honey token type" });
     }
 
@@ -1105,7 +1257,7 @@ export const honeyTokenServiceFactory = ({
       return rejectWithNormalizedTiming();
     }
 
-    const trigger = await honeyTokenProviderHooksByType[providerType].authenticateTrigger({
+    const trigger = await authenticateTrigger({
       tokenIdentifier: eventMetadata.accessKeyId,
       timestamp,
       signatureHash,
@@ -1118,84 +1270,18 @@ export const honeyTokenServiceFactory = ({
     if (!honeyToken.folderId || honeyToken.status === HoneyTokenStatus.Revoked) {
       return { acknowledged: true };
     }
-    const honeyTokenWithFolder = { ...honeyToken, folderId: honeyToken.folderId };
 
-    await honeyTokenEventDAL.create({
-      honeyTokenId: honeyToken.id,
-      eventType: HoneyTokenEventType.AWS,
-      metadata: eventMetadata
+    await recordTrigger({
+      honeyToken: { ...honeyToken, folderId: honeyToken.folderId },
+      signal: {
+        eventName: eventMetadata.eventName,
+        eventTime: eventMetadata.eventTime,
+        sourceIp: eventMetadata.sourceIp ?? null,
+        region: eventMetadata.awsRegion,
+        metadata: eventMetadata
+      },
+      telemetryProperties: trigger.telemetryProperties
     });
-    // The cooldown is what keeps a burst of calls with the decoy key from flooding every channel, since
-    // event-triggered alerts are never deduplicated.
-    const updatedToken = await honeyTokenDAL.transaction(async (tx) => {
-      const markedToken = await honeyTokenDAL.tryMarkTriggered(
-        eventMetadata.accessKeyId,
-        TRIGGER_NOTIFICATION_COOLDOWN_MS,
-        tx
-      );
-      if (markedToken) {
-        await emitHoneyTokenTriggered(
-          eventEmitter,
-          {
-            orgId: honeyToken.orgId,
-            projectId: honeyToken.projectId,
-            honeyTokenId: honeyToken.id,
-            triggeredAt: markedToken.lastTriggeredAt ?? new Date(),
-            eventName: eventMetadata.eventName,
-            eventTime: eventMetadata.eventTime,
-            sourceIp: eventMetadata.sourceIp,
-            awsRegion: eventMetadata.awsRegion
-          },
-          tx
-        );
-      }
-      return markedToken;
-    });
-    void telemetryService
-      .sendPostHogEvents({
-        event: PostHogEventTypes.HoneyTokenTriggered,
-        distinctId: "anonymous-honey-token-trigger",
-        anonymous: true,
-        properties: {
-          type: honeyToken.type,
-          ...trigger.telemetryProperties
-        }
-      })
-      .catch(() => {});
-    if (updatedToken) {
-      void $triggerWebhookNotification({
-        orgId: honeyToken.orgId,
-        honeyToken: honeyTokenWithFolder,
-        eventMetadata
-      });
-      void $sendInAppTriggerNotification({
-        orgId: honeyToken.orgId,
-        honeyToken: honeyTokenWithFolder,
-        eventMetadata
-      });
-
-      await auditLogService.createAuditLog({
-        actor: {
-          type: ActorType.UNKNOWN_USER,
-          metadata: {}
-        },
-        orgId: honeyToken.orgId,
-        projectId: honeyToken.projectId,
-        event: {
-          type: EventType.TRIGGER_HONEY_TOKEN,
-          metadata: {
-            honeyTokenId: honeyToken.id,
-            name: honeyToken.name,
-            type: honeyToken.type as HoneyTokenType,
-            projectId: honeyToken.projectId,
-            eventName: eventMetadata.eventName,
-            eventTime: eventMetadata.eventTime,
-            sourceIp: eventMetadata.sourceIp ?? "Unknown",
-            awsRegion: eventMetadata.awsRegion
-          }
-        }
-      });
-    }
 
     return { acknowledged: true };
   };
@@ -1266,8 +1352,44 @@ export const honeyTokenServiceFactory = ({
     return { events, totalCount };
   };
 
+  const listOpenAIProjects = async (
+    { projectId, connectionId }: { projectId: string; connectionId: string },
+    actor: TActorContext
+  ) => {
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
+    permission.assert({
+      action: ProjectPermissionHoneyTokenActions.Create,
+      subject: ProjectPermissionSub.HoneyTokens
+    });
+
+    const appConnection = await $getOrgAppConnection({ type: HoneyTokenType.OpenAI, projectId, actor })(connectionId);
+    const inUse = new Set(
+      await honeyTokenDAL.findOpenAIProjectIdsInUse({ orgId: actor.org.id, connectionId: appConnection.id })
+    );
+    if (!inUse.size) return { projects: [] };
+
+    try {
+      const openAIProjects = new Map(
+        (await getOpenAIHoneyTokenClient(appConnection).listOrganizationProjects({ includeArchived: true })).map(
+          (project) => [project.id, project]
+        )
+      );
+      // OpenAI's list takes a few seconds to include a new project, so one it doesn't return yet is kept under its ID.
+      const projects = [...inUse]
+        .map((id) => ({ id, project: openAIProjects.get(id) }))
+        .filter(({ project }) => !project || (project.status !== "archived" && !project.archived_at))
+        .map(({ id, project }) => ({ id, name: project?.name || id }));
+      return { projects };
+    } catch (error) {
+      throw new BadRequestError({
+        message: `Failed to list the OpenAI projects with the selected connection: ${getOpenAIErrorMessage(error)}`
+      });
+    }
+  };
+
   return {
     create,
+    listOpenAIProjects,
     updateHoneyToken,
     revokeHoneyToken,
     deleteHoneyToken,
@@ -1278,6 +1400,7 @@ export const honeyTokenServiceFactory = ({
     getDashboardHoneyTokenCount,
     getOrgHoneyTokenLimit,
     getDashboardHoneyTokens,
-    handleTrigger
+    handleTrigger,
+    recordTrigger
   };
 };

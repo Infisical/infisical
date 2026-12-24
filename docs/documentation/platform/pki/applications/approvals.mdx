@@ -8,7 +8,7 @@ Approval workflows add a human review step before certificates are issued, revok
 
 ## When to use approvals
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Separation of duties" icon="users">
     Different people must request and approve certificate issuance, revocation, or deletion.
   </Card>
@@ -21,7 +21,7 @@ Approval workflows add a human review step before certificates are issued, revok
   <Card title="Prevent unauthorized issuance" icon="lock">
     Ensure certificates are only issued after proper validation.
   </Card>
-</CardGroup>
+</Columns>
 
 <Note>
   For fully automated workloads (e.g., using [Infisical Agent](/documentation/platform/pki/reference/infisical-agent)), enable the **machine identity bypass** option so automated systems can issue certificates without waiting for approval.

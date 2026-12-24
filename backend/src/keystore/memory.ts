@@ -265,6 +265,9 @@ export const inMemoryKeyStore = (): TKeyStoreFactory => {
     streamLength: async () => 0,
     streamRange: async () => [],
     streamTrim: async () => 0,
-    streamCollect: async () => ({ entries: [], lastId: null })
+    streamCollect: async () => ({ entries: [], lastId: null }),
+    evalScript: async () => {
+      throw new Error("evalScript is not supported by the in-memory key store");
+    }
   };
 };

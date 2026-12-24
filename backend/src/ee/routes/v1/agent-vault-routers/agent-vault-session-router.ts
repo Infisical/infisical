@@ -203,7 +203,7 @@ export const registerAgentVaultSessionRouter = async (server: FastifyZodProvider
     schema: {
       hide: false,
       operationId: "listAgentVaultSessions",
-      description: "List Agent Vault sessions",
+      description: "List Agent Vault sessions, with active sessions first and the newest first within each group",
       tags: [ApiDocsTags.AgentVaultSessions],
       querystring: z.object({
         projectId: AgentVaultProjectIdSchema,

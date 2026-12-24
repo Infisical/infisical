@@ -10,7 +10,7 @@ Apply the [recommendations for all deployments](/self-hosting/guides/production-
 
 Apply the restricted Pod Security Standard to the namespace:
 
-```yaml
+```yaml inline
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -127,7 +127,7 @@ Restrict traffic at the infrastructure level too:
 
 Run Infisical under a dedicated service account that doesn't mount its token:
 
-```yaml
+```yaml inline
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -181,7 +181,7 @@ spec:
 
 Store the sensitive configuration in a Kubernetes secret:
 
-```yaml
+```yaml inline
 apiVersion: v1
 kind: Secret
 metadata:
@@ -205,7 +205,7 @@ Kubernetes only base64-encodes secrets, and doesn't encrypt them at rest unless 
 
 Add readiness and liveness probes:
 
-```yaml
+```yaml inline
 containers:
   - name: infisical
     readinessProbe:

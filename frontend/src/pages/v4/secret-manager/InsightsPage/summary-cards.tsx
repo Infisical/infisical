@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useIsMobile } from "@infisical/cipher/hooks/use-mobile";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
@@ -10,6 +11,7 @@ import { RowLink } from "@infisical/cipher/ui/row-link";
 import { StatCard } from "@infisical/cipher/ui/stat-card";
 import { StatusText } from "@infisical/cipher/ui/text";
 
+import { MobileDrawer } from "../../components/mobile-drawer";
 import { useV4Adapter } from "../../data/adapters";
 import { fromNow, overviewLink } from "./insights.utils";
 
@@ -41,10 +43,13 @@ const ViewTable = ({
   emptyTitle: string;
   pagination?: React.ReactNode;
 }) => {
+  const mobile = useIsMobile();
   const columns: DataTableColumn<Row>[] = [
     {
       id: "name",
       header: "Name",
+      primary: mobile,
+      wrap: mobile,
       grow: true,
       mono: rows[0]?.filterBy === "secret",
       text: (row) => row.name,
@@ -71,6 +76,7 @@ const ViewTable = ({
       id: "path",
       header: "Path",
       width: 128,
+      wrap: mobile,
       mono: true,
       text: (row) => row.secretPath,
       render: (row) => row.secretPath
@@ -93,7 +99,9 @@ const ViewTable = ({
       label={label}
       rows={rows}
       columns={columns}
-      height={320}
+      height={mobile ? undefined : 320}
+      stackBelow={mobile ? 768 : undefined}
+      ghost={mobile ? false : undefined}
       getRowId={(row) => row.id}
       rowLabel={(row) => row.name}
       empty={<EmptyState size="sm" icon="check-c" title={emptyTitle} />}
@@ -120,6 +128,12 @@ const SummaryCard = ({
   children: React.ReactNode;
 }) => {
   const [open, setOpen] = useState(false);
+  const mobile = useIsMobile();
+  const trigger = (
+    <Button variant="outline" size="sm">
+      View
+    </Button>
+  );
   return (
     <StatCard
       label={label}
@@ -132,16 +146,18 @@ const SummaryCard = ({
             <span>{note}</span>
             {alert && <StatusText tone="bad">{alert}</StatusText>}
           </Inline>
-          <Popover open={open} onOpenChange={setOpen}>
-            <PopoverTrigger asChild>
-              <Button variant="outline" size="sm">
-                View
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent align="end" style={{ width: "min(720px, calc(100vw - 32px))" }}>
+          {mobile ? (
+            <MobileDrawer title={label} trigger={trigger} open={open} onOpenChange={setOpen}>
               {children}
-            </PopoverContent>
-          </Popover>
+            </MobileDrawer>
+          ) : (
+            <Popover open={open} onOpenChange={setOpen}>
+              <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+              <PopoverContent align="end" style={{ width: "min(720px, calc(100vw - 32px))" }}>
+                {children}
+              </PopoverContent>
+            </Popover>
+          )}
         </Stack>
       }
     />

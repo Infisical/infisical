@@ -44,4 +44,6 @@ export class FakeSlackIntegrationService implements TSlackIntegrationService {
   update = domainRoute("update");
 
   delete = domainRoute("delete");
+
+  slashCommandsReadiness = domainRoute("slashCommandsReadiness");
 }

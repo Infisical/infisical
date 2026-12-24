@@ -340,7 +340,7 @@ cannot see a project the transaction has just created.
   decrypt, `getKmsById`). Root key, rotation and external KMS management never join.
 - First use creates the org or project key under KMS Core's frozen advisory locks, held until the caller commits.
   Keep the transaction short and take locks in KMS Core's order (root key, org, project).
-- For a project whose key is in an external KMS (AWS, GCP), the provider call runs inside the caller's transaction,
+- For a project whose key is in an external KMS (AWS, GCP, Azure), the provider call runs inside the caller's transaction,
   as it did before KMS Core was a domain. This is not a precedent for other network calls inside a transaction.
 - A joined call never reads or writes KMS Core's Redis cache, so a rollback cannot leave a cache entry naming a key
   that does not exist.

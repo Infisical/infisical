@@ -18,7 +18,8 @@ const sanitizedIdentitySchema = IdentitiesSchema.pick({
   projectId: true,
   createdAt: true,
   updatedAt: true,
-  hasDeleteProtection: true
+  hasDeleteProtection: true,
+  isDisabled: true
 }).extend({
   authMethods: z.array(z.string()).optional(),
   metadata: z.array(identityMetadataResponseSchema).optional()
@@ -44,6 +45,7 @@ export const registerOrgIdentityRouter = async (
       body: z.object({
         name: auditSafeText(z.string().trim().min(1).max(255)).describe(IDENTITIES.CREATE.name),
         hasDeleteProtection: z.boolean().default(false).describe(IDENTITIES.CREATE.hasDeleteProtection),
+        isDisabled: z.boolean().optional().describe(IDENTITIES.CREATE.isDisabled),
         metadata: identityMetadataListInputSchema.optional().describe(IDENTITIES.CREATE.metadata)
       }),
       response: {
@@ -57,6 +59,7 @@ export const registerOrgIdentityRouter = async (
         actor: req.actor,
         name: req.body.name,
         hasDeleteProtection: req.body.hasDeleteProtection,
+        isDisabled: req.body.isDisabled,
         metadata: req.body.metadata
       });
 
@@ -67,6 +70,7 @@ export const registerOrgIdentityRouter = async (
             identityId: identity.id,
             name: req.body.name,
             hasDeleteProtection: req.body.hasDeleteProtection,
+            isDisabled: req.body.isDisabled,
             metadata: req.body.metadata
           }
         }
@@ -119,6 +123,52 @@ export const registerOrgIdentityRouter = async (
             name: req.body.name,
             hasDeleteProtection: req.body.hasDeleteProtection,
             metadata: req.body.metadata
+          }
+        }
+      });
+
+      return { identity };
+    }
+  });
+
+  server.route({
+    method: "PATCH",
+    url: "/identities/:identityId/status",
+    config: {
+      rateLimit: writeLimit
+    },
+    onRequest: verifyAuth([AuthMode.JWT]),
+    schema: {
+      operationId: "updateOrganizationMachineIdentityStatus",
+      tags: [ApiDocsTags.Identities],
+      description: "Disable or enable an identity",
+      security: [{ bearerAuth: [] }],
+      params: z.object({
+        identityId: z.string().trim().uuid().describe(IDENTITIES.UPDATE_STATUS.identityId)
+      }),
+      body: z.object({
+        isDisabled: z.boolean().describe(IDENTITIES.UPDATE_STATUS.isDisabled)
+      }),
+      response: {
+        200: z.object({
+          identity: sanitizedIdentitySchema
+        })
+      }
+    },
+    handler: async (req) => {
+      const identity = await identityService.setOrgIdentityDisabled({
+        actor: req.actor,
+        identityId: req.params.identityId,
+        isDisabled: req.body.isDisabled
+      });
+
+      await auditLogRecorderService.record(req.actor, {
+        event: {
+          type: EventType.UPDATE_IDENTITY,
+          metadata: {
+            identityId: identity.id,
+            name: identity.name,
+            isDisabled: identity.isDisabled
           }
         }
       });

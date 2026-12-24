@@ -48,7 +48,7 @@ You create the proxy in Infisical once. Every sandbox starts its own copy of the
 ## Prerequisites
 
 - The **Admin** role in an [Agent Vault project](/documentation/platform/agent-vault/access-control#product-membership)
-- An [access bundle](/documentation/platform/agent-vault/access-bundles) with a service for each key the agent uses, including the agent's model provider, such as **Anthropic** for Claude Code (see the [quickstart](/documentation/platform/agent-vault/quickstart))
+- A [service](/documentation/platform/agent-vault/services#add-a-service) for each key the agent uses, including the agent's model provider, such as **Anthropic** for Claude Code
 - A [Vercel](https://vercel.com) project, with the folder of your code linked to the project by `vercel link`
 - A [Vercel OIDC token](https://vercel.com/docs/sandbox/concepts/authentication#vercel-oidc-token-recommended) in `.env.local`, which `vercel env pull` writes
 - The Vercel Sandbox SDK for your language: the [`vercel-sandbox`](https://vercel.com/docs/sandbox/sdk/python) package for Python, or the [`@vercel/sandbox`](https://www.npmjs.com/package/@vercel/sandbox) package for TypeScript
@@ -64,7 +64,7 @@ In the sandbox, the agent runs as a Linux user that can only connect to the prox
 
 Under the proxy's default [traffic policy](/documentation/platform/agent-vault/proxies#traffic-policy), **Any host**, it forwards the agent's requests to any host, including services that listen only on the sandbox's own `127.0.0.1`. The firewall rule blocks the agent from directly accessing those services, but it can still reach them through the proxy. This means if you run other services in the sandbox, such as a database, the agent can read and change their data.
 
-To allow only the hosts that services in the access bundle cover, select **Edit Settings** on the proxy's menu and set **Traffic Policy** to **Service hosts only**. Add any other hosts the agent needs, such as `registry.npmjs.org`, to the proxy's [exceptions](/documentation/platform/agent-vault/proxies#exceptions).
+To allow only the hosts that the session's services cover, select **Edit Settings** on the proxy's menu and set **Traffic Policy** to **Service hosts only**. Add any other hosts the agent needs, such as `registry.npmjs.org`, to the proxy's [exceptions](/documentation/platform/agent-vault/proxies#exceptions).
 
 ## Step 2: Give your code the credentials
 
@@ -151,7 +151,7 @@ node --env-file=.env.local buildSnapshot.ts
 This function runs one prompt in a new sandbox. At the top, replace the following values:
 
 - `<project-id>`: the ID of your Agent Vault project ([find the project ID](/documentation/platform/agent-vault/projects#find-the-project-id))
-- `<access-bundle-name>`: your access bundle's name
+- `<service-name>`: the name of a service the agent uses (add an entry to the list for each service, such as `["anthropic", "github"]`)
 - `<snapshot-id>`: the ID that the script in [step 3](#step-3-build-a-snapshot) printed
 - `https://app.infisical.com`: if you use EU Cloud, `https://eu.infisical.com`, or if you self-host Infisical, the URL of your instance
 
@@ -168,7 +168,7 @@ from vercel.sandbox import sync as sandbox
 
 INFISICAL_URL = "https://app.infisical.com"
 PROJECT_ID = "<project-id>"
-ACCESS_BUNDLE = "<access-bundle-name>"
+SERVICES = ["<service-name>"]
 SNAPSHOT_ID = "<snapshot-id>"
 
 # Lets the agent user connect only to the proxy's port on the sandbox itself.
@@ -225,7 +225,7 @@ def run_agent(prompt: str) -> str:
 
     # One session per run, with a ttl longer than the sandbox's 15-minute limit.
     session = infisical.agent_vault.sessions.create(
-        project_id=PROJECT_ID, access_bundle=ACCESS_BUNDLE, ttl="20m"
+        project_id=PROJECT_ID, services=SERVICES, ttl="20m"
     )
 
     try:
@@ -278,7 +278,7 @@ import { Sandbox } from "@vercel/sandbox";
 
 const INFISICAL_URL = "https://app.infisical.com";
 const PROJECT_ID = "<project-id>";
-const ACCESS_BUNDLE = "<access-bundle-name>";
+const SERVICES = ["<service-name>"];
 const SNAPSHOT_ID = "<snapshot-id>";
 
 // Lets the agent user connect only to the proxy's port on the sandbox itself.
@@ -333,7 +333,7 @@ export async function runAgent(prompt: string): Promise<string> {
   // One session per run, with a ttl longer than the sandbox's 15-minute timeout.
   const session = await infisical.agentVault().sessions.create({
     projectId: PROJECT_ID,
-    accessBundle: ACCESS_BUNDLE,
+    services: SERVICES,
     ttl: "20m",
   });
 
@@ -397,6 +397,8 @@ export async function runAgent(prompt: string): Promise<string> {
 
 </CodeGroup>
 
+To let an admin change the agent's services without editing your code, create the session with the name of an [access bundle](/documentation/platform/agent-vault/access-bundles) instead of a list of services.
+
 To run a different agent:
 
 1. Install the agent in [the snapshot](#step-3-build-a-snapshot)
@@ -405,7 +407,7 @@ To run a different agent:
 
 ## Step 5: Verify it works
 
-Call the function with a prompt that needs an API in the access bundle:
+Call the function with a prompt that needs one of the session's services:
 
 <CodeGroup>
 
@@ -451,15 +453,15 @@ To check which requests the agent made, [set up session logs](/documentation/pla
 
 If the agent becomes root, such as through a flaw in the Linux kernel or in Vercel's sandbox, the agent can read the following:
 
-- The real credentials that the proxy fetched for the run's session, which are limited to the services in the session's access bundle
+- The real credentials that the proxy fetched for the run's session, which are limited to the session's services
 - The proxy token, which can't fetch credentials without a valid session token from the same Agent Vault project
 - The private key of the proxy's certificate authority
 
-To limit the credentials that a root agent can read, give each access bundle only the services that its agent needs. If you think an agent became root in a sandbox, [rotate the proxy's token](/documentation/platform/agent-vault/proxies#rotate-a-proxy’s-token), then update `INFISICAL_AGENT_VAULT_PROXY_TOKEN` in the environment of your code.
+To limit the credentials that a root agent can read, give each session only the services that its agent needs. If you think an agent became root in a sandbox, [rotate the proxy's token](/documentation/platform/agent-vault/proxies#rotate-a-proxy’s-token), then update `INFISICAL_AGENT_VAULT_PROXY_TOKEN` in the environment of your code.
 
 ### Hosts the sandbox can reach
 
-The firewall rule doesn't apply to root, so if the agent becomes root, it can connect to any host. To limit the hosts that the whole sandbox can reach, add a [network policy](https://vercel.com/docs/sandbox/concepts/firewall) where the code in [step 4](#step-4-run-an-agent-in-a-sandbox) creates the sandbox. List your Infisical instance and the hosts of the services in your access bundles:
+The firewall rule doesn't apply to root, so if the agent becomes root, it can connect to any host. To limit the hosts that the whole sandbox can reach, add a [network policy](https://vercel.com/docs/sandbox/concepts/firewall) where the code in [step 4](#step-4-run-an-agent-in-a-sandbox) creates the sandbox. List your Infisical instance and the hosts of the services your agents use:
 
 <CodeGroup>
 
@@ -487,14 +489,15 @@ networkPolicy: { allow: ["app.infisical.com", "api.anthropic.com"] },
   <Accordion title="Creating the session fails">
     Check the following:
 
-    - `PROJECT_ID` in your code is the ID of the Agent Vault project that holds the access bundle
-    - The machine identity is a member of that project and has a grant on the access bundle
+    - `PROJECT_ID` in your code is the ID of the Agent Vault project that holds the services
+    - The machine identity is a member of that project and is granted each service that your code lists, directly or through an access bundle
+    - Each service name in your code matches a service's name on the project's **Services** page
   </Accordion>
   <Accordion title="Requests fail with a 403 partway through a run">
     The session expired or was revoked. Set the session's `ttl` a few minutes longer than the sandbox's time limit (`execution_time_limit` in Python, `timeout` in TypeScript), so the session lasts as long as the sandbox can run.
   </Accordion>
   <Accordion title="Requests to a host fail with a 403 from the start">
-    If the proxy's traffic policy is **Service hosts only**, the proxy blocks hosts that no service in the access bundle covers. Add a service for the host, or add the host to the proxy's [exceptions](/documentation/platform/agent-vault/proxies#exceptions).
+    If the proxy's traffic policy is **Service hosts only**, the proxy blocks hosts that no service in the session covers. Add a service for the host, or add the host to the proxy's [exceptions](/documentation/platform/agent-vault/proxies#exceptions).
   </Accordion>
   <Accordion title="A command in the sandbox fails with a connection error">
     If a tool ignores the `HTTPS_PROXY` environment variable, it can't connect, because the firewall rule lets the agent's user connect only to the proxy. Set the tool's own proxy setting to `http://x-agent-vault:<session-token>@127.0.0.1:17323`.
@@ -503,11 +506,11 @@ networkPolicy: { allow: ["app.infisical.com", "api.anthropic.com"] },
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Create a session" icon="plus" href="/documentation/platform/agent-vault/create-a-session">
     Create a session for each agent run from your own code.
   </Card>
   <Card title="Session logs" icon="list" href="/documentation/platform/agent-vault/session-logs">
     Record every request an agent makes during a session.
   </Card>
-</CardGroup>
+</Columns>

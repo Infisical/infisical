@@ -4,6 +4,8 @@ sidebarTitle: "GitHub Actions"
 description: "Fetch secrets from Infisical at runtime in a GitHub Actions workflow with the Infisical Secrets Action."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 This guide walks you through fetching secrets from Infisical inside a GitHub Actions workflow. The [Infisical Secrets Action](https://github.com/Infisical/secrets-action) authenticates as a [machine identity](/documentation/platform/identities/machine-identities), fetches the secrets that identity is allowed to read, and injects them into your job as environment variables. The values exist only for the lifetime of the job, so you don't have to copy secrets into GitHub Secrets or keep them in sync there.
 
 <Note>
@@ -288,7 +290,7 @@ Choose how your workflow should authenticate with Infisical. Use OIDC unless you
 
     ### Step 5: Add the action to your workflow
 
-    ```yaml
+    ```yaml inline
     name: Build and push image
 
     on:
@@ -335,7 +337,7 @@ Choose how your workflow should authenticate with Infisical. Use OIDC unless you
 
 Fetched secrets are available as environment variables to every later step in the same job. Reference them with standard environment variable syntax:
 
-```yaml
+```yaml inline
 - name: Run tests
   run: npm run test -- --database-url="$DATABASE_URL"
 ```
@@ -348,7 +350,7 @@ Fetched secrets are available as environment variables to every later step in th
 
 By default the action fetches secrets from the root of the environment. Set `secret-path` to read from a folder, and `recursive` to include its subfolders:
 
-```yaml
+```yaml inline
 - name: Fetch secrets from Infisical
   uses: Infisical/secrets-action@v1.0.16
   with:
@@ -364,7 +366,7 @@ By default the action fetches secrets from the root of the environment. Set `sec
 
 If your application reads a `.env` file instead of environment variables, set `export-type` to `file`. The path is relative to the workspace, so check out the repository first:
 
-```yaml
+```yaml inline
 - name: Checkout code
   uses: actions/checkout@v4
 
@@ -391,7 +393,7 @@ If your application reads a `.env` file instead of environment variables, set `e
 
 The action targets Infisical Cloud US by default. Set `domain` to point it elsewhere:
 
-```yaml
+```yaml inline
 - name: Fetch secrets from Infisical
   uses: Infisical/secrets-action@v1.0.16
   with:
@@ -404,7 +406,7 @@ The action targets Infisical Cloud US by default. Set `domain` to point it elsew
 
 If your instance uses a certificate from an internal certificate authority, commit the CA certificate to your repository and point the job at it:
 
-```yaml
+```yaml inline
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -456,13 +458,13 @@ jobs:
 
     For example, the subject changed from:
 
-    ```text
+    ```text inline
     repo:octocat/orders-service:ref:refs/heads/main
     ```
 
     To:
 
-    ```text
+    ```text inline
     repo:octocat@583231/orders-service@1296269:ref:refs/heads/main
     ```
 
@@ -488,7 +490,7 @@ jobs:
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="OIDC Auth" icon="key" href="/documentation/platform/identities/oidc-auth/github">
     Review the full set of OIDC configuration options for GitHub.
   </Card>
@@ -501,4 +503,4 @@ jobs:
   <Card title="Secrets Delivery" icon="truck" href="/documentation/platform/secrets-mgmt/concepts/secrets-delivery">
     Compare delivery methods across CI/CD, Kubernetes, and applications.
   </Card>
-</CardGroup>
+</Columns>

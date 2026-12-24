@@ -7,6 +7,7 @@ export type ResourceApplyOptions = {
   quiet?: boolean;
   failureTitle?: string;
   onSecretApplied?: (secret: Secret) => void;
+  onFolderUpdated?: (folder: Extract<Resource, { kind: "folder" }>) => void;
   knownTags?: readonly WsTag[];
   onApplied?: (outcome: { approvalOnly: boolean }) => void;
 };
@@ -117,7 +118,11 @@ export type Resource =
       provider: string;
       type?: HoneyTokenType;
       managedBy?: HoneyTokenManagedBy;
-      status: "active" | "triggered" | "revoked";
+      connectionId?: string;
+      openaiProjectId?: string;
+      newOpenAIProjectName?: string;
+      status: "active" | "triggered" | "revoked" | "unavailable";
+      lastCheckError?: string;
       description: string;
       mappedKeys: string[];
       triggerAlertChannels?: TChannelForm[];
