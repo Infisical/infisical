@@ -63,6 +63,19 @@ export const AppConnections = {
       name: "The name of the Keeper shared folder. Falls back to the UID when the folder has no name."
     }
   },
+  TERRAFORM_CLOUD: {
+    LIST_ORGANIZATION_NAMES: {
+      connectionId: "The ID of the HCP Terraform Connection to list organizations from.",
+      id: "The ID of the HCP Terraform organization.",
+      name: "The name of the HCP Terraform organization."
+    },
+    LIST_TEAMS: {
+      connectionId: "The ID of the HCP Terraform Connection to list teams from.",
+      organizationName: "The name of the HCP Terraform organization whose teams to list.",
+      id: "The ID of the HCP Terraform team.",
+      name: "The name of the HCP Terraform team."
+    }
+  },
   CREDENTIALS: {
     IMPERVA: {
       apiId: "The API ID of an Imperva API key, shown beside the key in the Cloud Security Console.",
