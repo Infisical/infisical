@@ -165,12 +165,13 @@ export function SecretSyncStatusBadge({
           getRowId={(sync) => sync.id}
           rowLabel={(sync) => sync.name}
           containerClassName={styles.statusScroll}
-          stackBelow={440}
           columns={[
             {
               id: "name",
               header: "Name",
               primary: true,
+              grow: true,
+              minWidth: 160,
               text: (sync) => sync.name,
               media: syncLogo,
               render: (sync) => (
@@ -191,7 +192,7 @@ export function SecretSyncStatusBadge({
             {
               id: "status",
               header: "Status",
-              stack: "meta",
+              width: 144,
               render: (sync) => <SecretSyncRowStatusBadge sync={sync} />
             }
           ]}
