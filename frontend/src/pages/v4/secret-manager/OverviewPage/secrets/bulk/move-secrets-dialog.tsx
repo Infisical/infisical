@@ -1,4 +1,4 @@
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Alert } from "@infisical/cipher/ui/alert";
 import { Button } from "@infisical/cipher/ui/button";
 import { Checkbox } from "@infisical/cipher/ui/checkbox";
@@ -268,7 +268,8 @@ function MoveSecretsDialogContent({
   const [createError, setCreateError] = useState<string>();
   const [results, setResults] = useState<MoveResult[]>();
   const [pending, setPending] = useState(false);
-  const movedIds = useRef(new Set<string>());
+  const [movedIds, setMovedIds] = useState<ReadonlySet<string>>(new Set());
+  const [hasFailed, setHasFailed] = useState(false);
   const adapter = useV4Adapter("secrets");
   const moveSecretRotation = adapter.useMoveSecretRotation();
 
@@ -343,12 +344,17 @@ function MoveSecretsDialogContent({
     noun = "items";
   }
 
-  const folderIds = [...folders.values()].flatMap((perEnv) =>
-    [...perEnv.values()].map((folder) => folder.id)
-  );
+  // A moved folder is recreated under a new id, so a retry can't check the old one.
+  const isFolderAtSource = ({ id }: { id: string }) =>
+    !movedIds.has(id) && (!hasFailed || resources.some((resource) => resource.id === id));
+  const folderIds = [...folders.values()]
+    .flatMap((perEnv) => [...perEnv.values()])
+    .filter(isFolderAtSource)
+    .map((folder) => folder.id);
   const eligibility = adapter.useFoldersMoveEligibility(folderIds, open);
-  const isCheckingFolders = hasFolders && eligibility.isChecking;
-  const isFolderMoveBlocked = hasFolders && !eligibility.isChecking && !eligibility.canMove;
+  const isCheckingFolders = folderIds.length > 0 && eligibility.isChecking;
+  const isFolderMoveBlocked =
+    folderIds.length > 0 && !eligibility.isChecking && !eligibility.canMove;
   const { foldersWithRbacPolicies } = eligibility;
 
   const inEnvironment = <R extends Resource>(perName: Map<string, Map<string, R>>, env: string) =>
@@ -359,21 +365,23 @@ function MoveSecretsDialogContent({
   const movableSecretsIn = (env: string) =>
     inEnvironment(secrets, env).filter((secret) => !secret.managedBy && !secret.honeyToken);
 
-  const movedFolders: MovedFolder[] = isSingleEnvMode
-    ? inEnvironment(folders, sourceEnv.value).map(({ id, name }) => ({
-        id,
-        name,
-        sourceEnv: sourceEnv.value,
-        destinationEnvironment: destinationEnv
-      }))
-    : [...folders.entries()].flatMap(([name, perEnv]) =>
-        [...perEnv.entries()].map(([env, { id }]) => ({
+  const movedFolders: MovedFolder[] = (
+    isSingleEnvMode
+      ? inEnvironment(folders, sourceEnv.value).map(({ id, name }) => ({
           id,
           name,
-          sourceEnv: env,
-          destinationEnvironment: env
+          sourceEnv: sourceEnv.value,
+          destinationEnvironment: destinationEnv
         }))
-      );
+      : [...folders.entries()].flatMap(([name, perEnv]) =>
+          [...perEnv.entries()].map(([env, { id }]) => ({
+            id,
+            name,
+            sourceEnv: env,
+            destinationEnvironment: env
+          }))
+        )
+  ).filter(isFolderAtSource);
   const isCandidateBlocked = (candidate: string) =>
     movedFolders.some(
       ({ name, sourceEnv: env, destinationEnvironment }) =>
@@ -608,7 +616,8 @@ function MoveSecretsDialogContent({
 
   const submitSingle = async () => {
     const env = sourceEnv.value;
-    const isUnmoved = ({ id }: Resource) => !movedIds.current.has(id);
+    const moved = new Set(movedIds);
+    const isUnmoved = ({ id }: Resource) => !moved.has(id);
     const secretsToMove = movableSecretsIn(env).filter(isUnmoved);
     const rotationsToMove = inEnvironment(rotations, env).filter(isUnmoved);
     const foldersToMove = inEnvironment(folders, env).filter(isUnmoved);
@@ -639,7 +648,7 @@ function MoveSecretsDialogContent({
               : { title: "Successfully moved selected secrets" },
           "Couldn't move secrets"
         );
-        if (saved) secretsToMove.forEach(({ id }) => movedIds.current.add(id));
+        if (saved) secretsToMove.forEach(({ id }) => moved.add(id));
       }
     }
     const movedRotations = await rotationsToMove.reduce<Promise<number>>(
@@ -647,7 +656,7 @@ function MoveSecretsDialogContent({
         chain.then((count) =>
           moveRotation(rotation, destinationEnv).then(
             () => {
-              movedIds.current.add(rotation.id);
+              moved.add(rotation.id);
               return count + 1;
             },
             (error: unknown) => {
@@ -663,7 +672,7 @@ function MoveSecretsDialogContent({
         title: `Successfully moved ${plural(movedRotations, "secret rotation")}`
       });
     const folderSteps: Step[] = [];
-    const moved: Folder[] = [];
+    const submittedFolders: Folder[] = [];
     const folderFailures: { name: string; message: string }[] = [];
     foldersToMove.forEach((folder) => {
       const step = moveFolderStep(folder, destinationEnv);
@@ -673,7 +682,7 @@ function MoveSecretsDialogContent({
         return;
       }
       folderSteps.push(step);
-      moved.push(folder);
+      submittedFolders.push(folder);
     });
     if (folderSteps.length) {
       const saved = await apply(
@@ -682,8 +691,8 @@ function MoveSecretsDialogContent({
         "Couldn't move folders"
       );
       if (saved) {
-        moved.forEach(({ id }) => movedIds.current.add(id));
-        onFoldersMoved?.(moved.map((folder) => folderMove(folder, destinationEnv)));
+        submittedFolders.forEach(({ id }) => moved.add(id));
+        onFoldersMoved?.(submittedFolders.map((folder) => folderMove(folder, destinationEnv)));
       }
     }
     if (folderFailures.length)
@@ -693,7 +702,11 @@ function MoveSecretsDialogContent({
           .join(", ")}`,
         description: folderFailures.map(({ message }) => message).join(" ")
       });
-    if ([...secretsToMove, ...rotationsToMove, ...foldersToMove].some(isUnmoved)) return;
+    if ([...secretsToMove, ...rotationsToMove, ...foldersToMove].some(isUnmoved)) {
+      setMovedIds(moved);
+      setHasFailed(true);
+      return;
+    }
     onClose();
     onCompleted?.();
   };
@@ -797,7 +810,10 @@ function MoveSecretsDialogContent({
         },
         `Couldn't move ${noun}`
       );
-      if (!saved) return;
+      if (!saved) {
+        setHasFailed(true);
+        return;
+      }
       if (moved.length) onFoldersMoved?.(moved);
     }
     const settled = await nextResults.reduce<Promise<MoveResult[]>>(
