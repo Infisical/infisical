@@ -8,11 +8,13 @@ import { parseDurationMs } from "@app/helpers/datetime";
 import { CaStatus, CaType } from "@app/hooks/api/ca/enums";
 import { CertStatus } from "@app/hooks/api/certificates/enums";
 import { SigningAlgorithm } from "@app/hooks/api/cmeks";
+import { OrderByDirection } from "@app/hooks/api/generic/types";
 import {
   CertKeySource,
   SignerCertificateRequestStatus,
   SignerKeyAlgorithm,
   SignerMemberRole,
+  SignerOrderBy,
   SignerRequestStatus,
   SignerRevocationStatus,
   SignerStatus,
@@ -538,10 +540,25 @@ const DEMO_CERTIFICATE = [
 
 export const codeSigningDemo: CodeSigningAdapter = {
   useSubscription: () => ok({ pkiCodeSigning: true, hsm: true } as SubscriptionPlan),
-  useSigners: ({ offset, limit, search }) => {
+  useSigners: ({
+    offset,
+    limit,
+    search,
+    orderBy = SignerOrderBy.CreatedAt,
+    orderDirection = OrderByDirection.DESC
+  }) => {
+    const direction = orderDirection === OrderByDirection.ASC ? 1 : -1;
     const rows = signers
       .use()
-      .filter((entry) => !search || entry.name.toLowerCase().includes(search.trim().toLowerCase()));
+      .filter((entry) => !search || entry.name.toLowerCase().includes(search.trim().toLowerCase()))
+      .sort((a, b) => {
+        const left = a[orderBy];
+        const right = b[orderBy];
+        if (left === right) return 0;
+        if (left == null) return 1;
+        if (right == null) return -1;
+        return left.localeCompare(right) * direction;
+      });
     return ok({ signers: page(rows, offset, limit), totalCount: rows.length });
   },
   useSigner: (signerId) => {
