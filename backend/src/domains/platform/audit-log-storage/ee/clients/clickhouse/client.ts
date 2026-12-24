@@ -7,8 +7,11 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 
+import { AuditLogExport } from "../../models/audit-log-export";
+import { AuditLogFilter } from "../../models/audit-log-filter";
 import type {
   TAuditLogActorCount,
+  TAuditLogBatches,
   TAuditLogDateActorCount,
   TAuditLogEventCountQuery,
   TAuditLogPage,
@@ -51,14 +54,34 @@ type TProjectActorCountRow = TCountRow & {
   name: string;
 };
 
-const SAFE_KEY_RE = new RE2(/^[a-zA-Z0-9_]+$/);
-
 const AGGREGATE_SETTINGS = { max_execution_time: 10 };
+
+const TIMEZONE_SUFFIX_RE = new RE2("(?:Z|[+-]\\d{2}:?\\d{2})$");
 
 const isTimeout = (error: unknown) => error instanceof Error && /timeout/i.test(error.message);
 
 // ClickHouse's DateTime64 parser rejects the trailing 'Z'.
 const toDateTime64 = (date: string) => date.replace("Z", "");
+
+// A batch read pins the session to UTC, so a timestamp without a zone is UTC rather than the process's local time.
+const parseUtcTimestamp = (value: string) =>
+  new Date(TIMEZONE_SUFFIX_RE.test(value) ? value : `${value.replace(" ", "T")}Z`);
+
+const toView = (row: TAuditLogRow, parseTimestamp: (value: string) => Date): TAuditLogView => ({
+  id: row.id,
+  actor: row.actor,
+  actorMetadata: (row.actorMetadata ? JSON.parse(row.actorMetadata) : {}) as TAuditLogs["actorMetadata"],
+  ipAddress: row.ipAddress || null,
+  eventType: row.eventType,
+  eventMetadata: (row.eventMetadata ? JSON.parse(row.eventMetadata) : null) as TAuditLogs["eventMetadata"],
+  userAgent: row.userAgent || null,
+  userAgentType: row.userAgentType || null,
+  createdAt: parseTimestamp(row.createdAt),
+  orgId: row.orgId || null,
+  projectId: row.projectId || null,
+  projectName: null,
+  expiresAt: row.expiresAt ? parseTimestamp(row.expiresAt) : null
+});
 
 // JSONExtractString returns "" for a missing key. Dropping those gives callers the shape a Postgres actorMetadata has,
 // so their `||` fallbacks behave the same for both stores.
@@ -102,21 +125,7 @@ export class ClickHouseClient implements TAuditLogWriter, TClickHouseAuditLogRea
         format: "JSONEachRow"
       });
       const rows = await result.json<TAuditLogRow>();
-      return rows.map((row) => ({
-        id: row.id,
-        actor: row.actor,
-        actorMetadata: (row.actorMetadata ? JSON.parse(row.actorMetadata) : {}) as TAuditLogs["actorMetadata"],
-        ipAddress: row.ipAddress || null,
-        eventType: row.eventType,
-        eventMetadata: (row.eventMetadata ? JSON.parse(row.eventMetadata) : null) as TAuditLogs["eventMetadata"],
-        userAgent: row.userAgent || null,
-        userAgentType: row.userAgentType || null,
-        createdAt: new Date(row.createdAt),
-        orgId: row.orgId || null,
-        projectId: row.projectId || null,
-        projectName: null,
-        expiresAt: row.expiresAt ? new Date(row.expiresAt) : null
-      }));
+      return rows.map((row) => toView(row, (value) => new Date(value)));
     } catch (error) {
       logger.error(error, "Failed to query audit logs from ClickHouse");
       throw new DatabaseError({ error });
@@ -155,6 +164,52 @@ export class ClickHouseClient implements TAuditLogWriter, TClickHouseAuditLogRea
       logger.error(error, "Failed to count audit logs from ClickHouse");
       throw new DatabaseError({ error });
     }
+  }
+
+  // FINAL drops rows a retried batch repeated that the table has not merged yet, so the file holds each log once. The
+  // cursor is createdAt as ClickHouse returned it, with its microseconds.
+  openBatches(read: TAuditLogRead): TAuditLogBatches {
+    let cursor: { createdAt: string; id: string } | null = null;
+    return {
+      next: async (limit, timeoutMs) => {
+        const { whereClause, params } = ClickHouseClient.whereOf(read, "DateTime64(6, 'UTC')");
+        let fullWhere = whereClause;
+        if (cursor) {
+          fullWhere = `${whereClause} AND createdAt <= {cursorCreatedAt:DateTime64(6, 'UTC')} AND (createdAt < {cursorCreatedAt:DateTime64(6, 'UTC')} OR id < {cursorId:UUID})`;
+          params.cursorCreatedAt = toDateTime64(cursor.createdAt);
+          params.cursorId = cursor.id;
+        }
+        try {
+          const result = await this.driver.query({
+            query: `
+      SELECT
+        id, actor, actorMetadata, ipAddress, eventType, eventMetadata,
+        userAgent, userAgentType, orgId, projectId, expiresAt, createdAt
+      FROM ${this.tableName} FINAL
+      WHERE ${fullWhere}
+      ORDER BY createdAt DESC, id DESC
+      LIMIT {limit:UInt32}
+    `,
+            query_params: { ...params, limit },
+            clickhouse_settings: {
+              max_execution_time: Math.max(1, Math.ceil(timeoutMs / 1000)),
+              session_timezone: "UTC"
+            },
+            format: "JSONEachRow"
+          });
+          const rows = await result.json<TAuditLogRow>();
+          const last = rows.at(-1);
+          if (last) cursor = { createdAt: last.createdAt, id: last.id };
+          return rows.map((row) => toView(row, parseUtcTimestamp));
+        } catch (error) {
+          if (isTimeout(error)) {
+            throw new DependencyTimeoutError({ message: AuditLogExport.TIMEOUT_MESSAGE, cause: error });
+          }
+          logger.error(error, `Failed to export audit logs from ClickHouse [orgId=${read.filter.orgId}]`);
+          throw new DatabaseError({ error });
+        }
+      }
+    };
   }
 
   // createdAt is stored without a timezone, so the bounds and toDate() are pinned to UTC. Otherwise they follow the
@@ -311,7 +366,7 @@ export class ClickHouseClient implements TAuditLogWriter, TClickHouseAuditLogRea
     }
   }
 
-  private static whereOf({ filter, scopes }: TAuditLogRead) {
+  private static whereOf({ filter, scopes }: TAuditLogRead, dateType = "DateTime64(6)") {
     const conditions: string[] = [];
     const params: Record<string, unknown> = {};
 
@@ -319,9 +374,9 @@ export class ClickHouseClient implements TAuditLogWriter, TClickHouseAuditLogRea
     // without a string conversion.
     conditions.push("orgId = {orgId:UUID}");
     params.orgId = filter.orgId;
-    conditions.push("createdAt >= {startDate:DateTime64(6)}");
+    conditions.push(`createdAt >= {startDate:${dateType}}`);
     params.startDate = toDateTime64(filter.startDate);
-    conditions.push("createdAt < {endDate:DateTime64(6)}");
+    conditions.push(`createdAt < {endDate:${dateType}}`);
     params.endDate = toDateTime64(filter.endDate);
 
     if (filter.projectId) {
@@ -360,7 +415,7 @@ export class ClickHouseClient implements TAuditLogWriter, TClickHouseAuditLogRea
     // any metadata key.
     let metaIdx = 0;
     Object.entries(filter.eventMetadata ?? {}).forEach(([key, value]) => {
-      if (!SAFE_KEY_RE.test(key)) {
+      if (!AuditLogFilter.isSafeMetadataKey(key)) {
         logger.warn({ key }, "Skipping unsafe eventMetadata filter key in ClickHouse query");
         return;
       }

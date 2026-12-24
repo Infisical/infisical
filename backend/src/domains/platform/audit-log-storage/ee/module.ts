@@ -29,6 +29,7 @@ import type {
 import { ClickHouseClient } from "./clients/clickhouse/client";
 import { createLogStreamProviderClients } from "./clients/log-stream-provider-clients";
 import { OtelMetricsClient } from "./clients/otel-metrics/client";
+import { TempFilesClient } from "./clients/temp-files/client";
 import { AuditLogSettingsCache } from "./data-access/audit-log-settings-cache";
 import { PostgresAuditLogSettingsLocks } from "./data-access/audit-log-settings-locks";
 import { AuditLogSettingsStore } from "./data-access/audit-log-settings-store";
@@ -95,6 +96,7 @@ export type {
 export type { TStreamFlushJob } from "./services/dependencies";
 export type { TStreamActivityTarget, TStreamEventService } from "./services/stream-events/service";
 
+export { AuditLogExport, AuditLogExportFormat } from "./models/audit-log-export";
 export { AuditLogFilter } from "./models/audit-log-filter";
 
 // Frozen: old pods share the queue and its scheduler during a rolling deploy. The scheduler keeps its historical
@@ -237,7 +239,8 @@ export class AuditLogStorageEeModule {
       deps.licenseService,
       projectScopes,
       standardProjectAuditLogScopeService,
-      deps.certificateFilterResolver
+      deps.certificateFilterResolver,
+      new TempFilesClient("audit-log-export")
     );
     this.auditLogAnalyticsService = new AuditLogAnalyticsService(reader, clickHouseClient, deps.projectsService);
     const auditLogSettingsCache = new AuditLogSettingsCache(deps.keyStore);

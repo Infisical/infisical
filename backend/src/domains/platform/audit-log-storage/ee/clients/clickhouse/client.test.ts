@@ -215,6 +215,74 @@ describe("ClickHouseClient.countMatches", () => {
   });
 });
 
+describe("ClickHouseClient.openBatches", () => {
+  const chRow = (id: string) => ({
+    id,
+    actor: ActorType.USER,
+    actorMetadata: JSON.stringify({ userId: "u-1" }),
+    ipAddress: "198.51.100.1",
+    eventType: EventType.CREATE_SECRET,
+    eventMetadata: JSON.stringify({ secretKey: "K1" }),
+    userAgent: "cli",
+    userAgentType: "cli",
+    createdAt: "2026-12-01 12:00:00.123456",
+    orgId: "org-1",
+    projectId: "p1",
+    expiresAt: ""
+  });
+
+  test("should read deduplicated batches in UTC, each after the last row's microsecond time and id", async () => {
+    // Setup
+    const previousTimezone = process.env.TZ;
+    process.env.TZ = "America/Argentina/Cordoba";
+    const { client, query } = createHarness();
+    query
+      .mockResolvedValueOnce({ json: async () => [chRow("00000000-0000-4000-8000-000000000002")] })
+      .mockResolvedValueOnce({ json: async () => [chRow("00000000-0000-4000-8000-000000000001")] });
+    const batches = client.openBatches({ filter: AuditLogFilter.create({ orgId: "org-1", ...range }), scopes: [] });
+
+    try {
+      // Action
+      const first = await batches.next(1, 10_000);
+      const second = await batches.next(1, 2_500);
+
+      // Assert
+      expect(first[0].createdAt.toISOString()).toBe("2026-12-01T12:00:00.123Z");
+      expect(first[0].projectName).toBeNull();
+      expect(second[0].id).toBe("00000000-0000-4000-8000-000000000001");
+      const secondCall = query.mock.calls[1][0];
+      expect(squash(secondCall.query)).toContain(
+        "FROM audit_logs FINAL WHERE orgId = {orgId:UUID} AND createdAt >= {startDate:DateTime64(6, 'UTC')} AND createdAt < {endDate:DateTime64(6, 'UTC')} AND createdAt <= {cursorCreatedAt:DateTime64(6, 'UTC')} AND (createdAt < {cursorCreatedAt:DateTime64(6, 'UTC')} OR id < {cursorId:UUID}) ORDER BY createdAt DESC, id DESC LIMIT {limit:UInt32}"
+      );
+      expect(secondCall.query_params).toMatchObject({
+        cursorCreatedAt: "2026-12-01 12:00:00.123456",
+        cursorId: "00000000-0000-4000-8000-000000000002",
+        limit: 1
+      });
+      expect(secondCall.clickhouse_settings).toEqual({ max_execution_time: 3, session_timezone: "UTC" });
+    } finally {
+      if (previousTimezone === undefined) delete process.env.TZ;
+      else process.env.TZ = previousTimezone;
+    }
+  });
+
+  test("should answer a timeout with the export's refusal", async () => {
+    // Setup
+    const { client, query } = createHarness();
+    query.mockRejectedValueOnce(new Error("Timeout error."));
+
+    // Action
+    const result = client
+      .openBatches({ filter: AuditLogFilter.create({ orgId: "org-1", ...range }), scopes: [] })
+      .next(1, 1_000);
+
+    // Assert
+    await expect(result).rejects.toThrow(
+      new DependencyTimeoutError({ message: "Failed to export audit logs due to timeout. Add more search filters." })
+    );
+  });
+});
+
 describe("ClickHouseClient project counts", () => {
   test("should group by the actor's extracted keys and drop the empty ones", async () => {
     // Setup

@@ -1,11 +1,18 @@
 import RE2 from "re2";
 import { z } from "zod";
 
-import { AuditLogEventClass, EventType, UserAgentType } from "@app/domains/platform/audit-log-core/ce/module";
+import {
+  AuditLogEventClass,
+  EventType,
+  type TAuditLogEvent,
+  UserAgentType
+} from "@app/domains/platform/audit-log-core/ce/module";
 import { AUDIT_LOG_SETTINGS, AUDIT_LOGS } from "@app/lib/api-docs";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { getLastMidnightDateISO, removeTrailingSlash } from "@app/lib/fn";
+import { auditSafeText, SECRET_NAME_MAX_LENGTH } from "@app/server/lib/schemas";
 
+import { AuditLogExportFormat } from "../models/audit-log-export";
 import { AuditLogFilter } from "../models/audit-log-filter";
 
 const MAX_AUDIT_LOG_RANGE_MS = AuditLogFilter.MAX_RANGE_DAYS * 24 * 60 * 60 * 1000;
@@ -18,6 +25,25 @@ const commaSeparatedEnumList = <T extends z.EnumLike>(enumObj: T) => {
     .optional()
     .transform((val) => (val ? [...new Set(val.split(","))] : undefined))
     .pipe(z.nativeEnum(enumObj).array().max(values.length).optional());
+};
+
+const parseEventMetadataFilter = (val: string | undefined) => {
+  if (!val) {
+    return undefined;
+  }
+
+  return val.split(",").reduce(
+    (acc, pair) => {
+      const eqIdx = pair.indexOf("=");
+      if (eqIdx > 0) {
+        const key = pair.slice(0, eqIdx);
+        const value = pair.slice(eqIdx + 1);
+        if (value) acc[key] = value;
+      }
+      return acc;
+    },
+    {} as Record<string, string>
+  );
 };
 
 const auditLogFilterFields = {
@@ -33,28 +59,7 @@ const auditLogFilterFields = {
   eventType: commaSeparatedEnumList(EventType),
   eventClass: commaSeparatedEnumList(AuditLogEventClass).describe(AUDIT_LOGS.EXPORT.eventClass),
   userAgentType: z.nativeEnum(UserAgentType).optional().describe(AUDIT_LOGS.EXPORT.userAgentType),
-  eventMetadata: z
-    .string()
-    .optional()
-    .transform((val) => {
-      if (!val) {
-        return undefined;
-      }
-
-      return val.split(",").reduce(
-        (acc, pair) => {
-          const eqIdx = pair.indexOf("=");
-          if (eqIdx > 0) {
-            const key = pair.slice(0, eqIdx);
-            const value = pair.slice(eqIdx + 1);
-            if (value) acc[key] = value;
-          }
-          return acc;
-        },
-        {} as Record<string, string>
-      );
-    })
-    .describe(AUDIT_LOGS.EXPORT.eventMetadata),
+  eventMetadata: z.string().optional().transform(parseEventMetadataFilter).describe(AUDIT_LOGS.EXPORT.eventMetadata),
   startDate: z.string().datetime().optional().describe(AUDIT_LOGS.EXPORT.startDate),
   endDate: z.string().datetime().optional().describe(AUDIT_LOGS.EXPORT.endDate),
   actor: z.string().optional().describe(AUDIT_LOGS.EXPORT.actor),
@@ -104,6 +109,82 @@ export const auditLogDateRange = ({ startDate, endDate }: { startDate?: string; 
   startDate: startDate || getLastMidnightDateISO(),
   endDate: endDate || new Date().toISOString()
 });
+
+// Stricter than the list's filters, because every value is copied into the export's own audit log.
+export const auditLogExportQuerySchema = z
+  .object({
+    ...auditLogFilterFields,
+    projectId: z.string().trim().min(1).max(36).optional().describe(AUDIT_LOGS.EXPORT.projectId),
+    environment: auditSafeText(z.string().trim().min(1).max(255)).optional().describe(AUDIT_LOGS.EXPORT.environment),
+    secretPath: auditSafeText(z.string().min(1).max(5200))
+      .optional()
+      .transform((val) => (!val ? val : removeTrailingSlash(val)))
+      .describe(AUDIT_LOGS.EXPORT.secretPath),
+    secretKey: auditSafeText(z.string().min(1))
+      .refine(
+        (val) => [...val].length <= SECRET_NAME_MAX_LENGTH,
+        `Secret key must be ${SECRET_NAME_MAX_LENGTH} or fewer characters`
+      )
+      .optional()
+      .describe(AUDIT_LOGS.EXPORT.secretKey),
+    actor: auditSafeText(z.string().trim().min(1).max(255)).optional().describe(AUDIT_LOGS.EXPORT.actor),
+    certificate: auditSafeText(z.string().trim().min(1).max(255)).optional().describe(AUDIT_LOGS.EXPORT.certificate),
+    eventMetadata: auditSafeText(z.string().max(2048))
+      .optional()
+      .transform(parseEventMetadataFilter)
+      .describe(AUDIT_LOGS.FILE_EXPORT.eventMetadata),
+    format: z
+      .nativeEnum(AuditLogExportFormat)
+      .default(AuditLogExportFormat.Json)
+      .describe(AUDIT_LOGS.FILE_EXPORT.format)
+  })
+  .superRefine((el, ctx) => {
+    withinAuditLogDateRange(auditLogDateRange(el), ctx);
+
+    if (!el.projectId) {
+      (["environment", "secretPath", "secretKey"] as const).forEach((field) => {
+        if (el[field]) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [field],
+            message: `projectId is required when filtering by ${field}`
+          });
+        }
+      });
+    }
+
+    if (el.eventMetadata && Object.keys(el.eventMetadata).some((key) => !AuditLogFilter.isSafeMetadataKey(key))) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["eventMetadata"],
+        message: "Event metadata keys may only contain letters, numbers, and underscores"
+      });
+    }
+  });
+
+type TExportAuditFilters = NonNullable<
+  Extract<TAuditLogEvent, { type: EventType.EXPORT_AUDIT_LOGS }>["metadata"]["filters"]
+>;
+
+// The project and dates are recorded on the log itself, so they are left out of the filters.
+const FIELDS_NOT_IN_EXPORT_AUDIT_FILTERS = new Set(["projectId", "format", "startDate", "endDate"]);
+
+// The filters an export was asked for, for its audit log. Empty values are left out, and `actor` is recorded as
+// `actorId`.
+export const exportAuditFiltersOf = (query: z.infer<typeof auditLogExportQuerySchema>): TExportAuditFilters => {
+  const filters: TExportAuditFilters = {};
+  for (const [field, val] of Object.entries(query)) {
+    if (
+      !FIELDS_NOT_IN_EXPORT_AUDIT_FILTERS.has(field) &&
+      val !== undefined &&
+      (!Array.isArray(val) || val.length > 0) &&
+      (typeof val !== "object" || Array.isArray(val) || Object.keys(val).length > 0)
+    ) {
+      Object.assign(filters, { [field === "actor" ? "actorId" : field]: val });
+    }
+  }
+  return filters;
+};
 
 export const AuditLogSettingsResponseSchema = z.object({
   auditLogSettings: z.object({

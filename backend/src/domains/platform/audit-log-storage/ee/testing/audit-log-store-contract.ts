@@ -356,6 +356,29 @@ export const describeAuditLogStoreContract = (name: string, setup: TAuditLogStor
       expect(exact).toBe(3);
     });
 
+    test("should read every match in batches newest first, breaking equal times by id", async () => {
+      // Setup
+      const { store, orgId } = await setup();
+      const sharedTime = hoursAgo(2);
+      const newest = auditLogRow(orgId, { createdAt: hoursAgo(1) });
+      const tied = [auditLogRow(orgId, { createdAt: sharedTime }), auditLogRow(orgId, { createdAt: sharedTime })].sort(
+        (a, b) => (a.id < b.id ? 1 : -1)
+      );
+      const oldest = auditLogRow(orgId, { createdAt: hoursAgo(3) });
+      await store.insertBatch([oldest, ...tied, newest, auditLogRow(randomUUID())]);
+      const batches = store.openBatches(readOf({ orgId }));
+
+      // Action
+      const first = await batches.next(2, 10_000);
+      const second = await batches.next(2, 10_000);
+      const third = await batches.next(2, 10_000);
+
+      // Assert
+      expect(first.map((log) => log.id)).toEqual([newest.id, tied[0].id]);
+      expect(second.map((log) => log.id)).toEqual([tied[1].id, oldest.id]);
+      expect(third).toEqual([]);
+    });
+
     test("should count a project's events per actor", async () => {
       // Setup
       const { store, orgId, projectId } = await setup();

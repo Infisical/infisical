@@ -86,3 +86,20 @@ export const spyOnAuditLogs = () => {
     restore: () => spy.mockRestore()
   };
 };
+
+type TRecordedAuditLog = { projectId?: string; event: { type: EventType; metadata: Record<string, unknown> } };
+
+// Records events written through Audit Log Core's recorder, which domain routes use in place of createAuditLog.
+export const spyOnRecordedAuditLogs = () => {
+  const { auditLogRecorderService } = (
+    globalThis as unknown as {
+      testDomains: { auditLogCore: { auditLogRecorderService: { record: (...args: unknown[]) => Promise<void> } } };
+    }
+  ).testDomains.auditLogCore;
+  const spy = vi.spyOn(auditLogRecorderService, "record");
+  return {
+    events: (type: EventType) =>
+      spy.mock.calls.map(([, input]) => input as TRecordedAuditLog).filter(({ event }) => event.type === type),
+    restore: () => spy.mockRestore()
+  };
+};

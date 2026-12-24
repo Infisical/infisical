@@ -1,3 +1,5 @@
+import type { Readable } from "node:stream";
+
 import type { IdentityAuthMethod, TAuditLogs } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import type { TReadOptions } from "@app/domains/lib/data-access";
@@ -170,6 +172,8 @@ export type TAuditLogReader = {
   find(read: TAuditLogRead, page: TAuditLogPage, options?: TReadOptions): Promise<TAuditLogView[]>;
   // How many logs match, counting at most `limit`.
   countMatches(read: TAuditLogRead, limit: number, options?: TReadOptions): Promise<number>;
+  // Reads the matching logs in batches, newest first, each batch after the last log of the one before.
+  openBatches(read: TAuditLogRead): TAuditLogBatches;
   countProjectEventsByDateAndActor(
     query: TProjectAuditLogEventCountQuery,
     options?: TReadOptions
@@ -178,6 +182,23 @@ export type TAuditLogReader = {
     query: TProjectAuditLogEventCountQuery,
     options?: TReadOptions
   ): Promise<TAuditLogActorCount[]>;
+};
+
+export type TAuditLogBatches = {
+  // At most `limit` logs; none once every match was read. Throws DependencyTimeoutError past timeoutMs.
+  next(limit: number, timeoutMs: number): Promise<TAuditLogView[]>;
+};
+
+// A local file an export is written to before it is sent, so the database reads finish before a slow download starts.
+export type TAuditLogExportFile = {
+  write(text: string): Promise<void>;
+  // Closes the file for writing. The stream deletes the file once it closes.
+  openForReading(): Promise<Readable>;
+  discard(): Promise<void>;
+};
+
+export type TAuditLogExportFiles = {
+  create(fileExtension: string): Promise<TAuditLogExportFile>;
 };
 
 // Only ClickHouse can count across an org's logs.

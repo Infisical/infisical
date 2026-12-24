@@ -4,6 +4,7 @@ import { InMemoryTransactionRunner } from "@app/domains/lib/transactions/testing
 import type { TMetadataMatcher } from "../../ce/services/dependencies";
 import type {
   TAuditLogActorCount,
+  TAuditLogBatches,
   TAuditLogDateActorCount,
   TAuditLogPage,
   TAuditLogRead,
@@ -83,6 +84,26 @@ export class InMemoryAuditLogStore implements TAuditLogStore, TAuditLogReader {
 
   async countMatches(read: TAuditLogRead, limit: number): Promise<number> {
     return Math.min(this.matching(read).length, limit);
+  }
+
+  openBatches(read: TAuditLogRead): TAuditLogBatches {
+    let cursor: TAuditLogs | null = null;
+    return {
+      next: async (limit) => {
+        const after = cursor;
+        const batch = this.matching(read)
+          .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : -1))
+          .filter(
+            (row) =>
+              !after ||
+              row.createdAt < after.createdAt ||
+              (row.createdAt.getTime() === after.createdAt.getTime() && row.id < after.id)
+          )
+          .slice(0, limit);
+        cursor = batch.at(-1) ?? cursor;
+        return batch.map(toView);
+      }
+    };
   }
 
   async countProjectEventsByDateAndActor(query: TProjectAuditLogEventCountQuery): Promise<TAuditLogDateActorCount[]> {

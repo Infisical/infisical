@@ -4,15 +4,20 @@ import { AuditLogsSchema } from "@app/db/schemas";
 import { AuditLogEventClass, EventType } from "@app/domains/platform/audit-log-core/ce/module";
 import { ApiDocsTags, AUDIT_LOG_SETTINGS, AUDIT_LOGS } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
-import { auditLogCountLimit, readLimit, writeLimit } from "@app/server/config/rateLimiter";
+import { auditLogCountLimit, auditLogExportLimit, readLimit, writeLimit } from "@app/server/config/rateLimiter";
+import { addNoCacheHeaders } from "@app/server/lib/caching";
+import { getClientDisconnectSignal } from "@app/server/lib/client-disconnect";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
+import { AuditLogExport } from "../models/audit-log-export";
 import { AuditLogMatchCount } from "../models/audit-log-match-count";
 import {
   auditLogDateRange,
+  auditLogExportQuerySchema,
   auditLogFilterQuerySchema,
   auditLogListQuerySchema,
   AuditLogSettingsResponseSchema,
+  exportAuditFiltersOf,
   updateAuditLogSettingsBodySchema
 } from "./audit-log-schemas";
 import { recordAuditLogsViewed } from "./audit-logs-viewed";
@@ -186,6 +191,106 @@ export const registerOrgAuditLogRouter = async (
         },
         actor: req.actor
       })
+  });
+
+  server.route({
+    method: "GET",
+    url: "/audit-logs/export",
+    exposeHeadRoute: false,
+    config: {
+      rateLimit: auditLogExportLimit
+    },
+    schema: {
+      hide: false,
+      operationId: "exportOrganizationAuditLogs",
+      tags: [ApiDocsTags.AuditLogs],
+      description: `Download audit logs for an organization that match the applied filters as a JSON or CSV file, up to ${AuditLogExport.MAX_ROWS.toLocaleString("en-US")} newest events. Limited to 5 requests per minute per IP on Infisical Cloud.`,
+      querystring: auditLogExportQuerySchema,
+      response: {
+        200: z.any().describe(
+          JSON.stringify({
+            headers: {
+              [AuditLogExport.COUNT_HEADER]: {
+                description: AUDIT_LOGS.FILE_EXPORT.countHeader,
+                type: "integer"
+              },
+              [AuditLogExport.TRUNCATED_HEADER]: {
+                description: AUDIT_LOGS.FILE_EXPORT.truncatedHeader,
+                type: "boolean"
+              }
+            },
+            content: {
+              "application/json": {
+                schema: { type: "string", format: "binary", description: AUDIT_LOGS.FILE_EXPORT.jsonFile }
+              },
+              "text/csv": {
+                schema: { type: "string", format: "binary", description: AUDIT_LOGS.FILE_EXPORT.csvFile }
+              }
+            }
+          })
+        )
+      }
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
+    handler: async (req, reply) => {
+      const { format, ...query } = req.query;
+      const dateRange = auditLogDateRange(query);
+      const signal = getClientDisconnectSignal(reply);
+
+      const result = await auditLogQueryService.exportAuditLogs({
+        filter: { ...query, ...dateRange, auditLogActorId: query.actor },
+        format,
+        actor: req.actor,
+        signal
+      });
+
+      if (signal.aborted) {
+        result.stream.destroy();
+        return reply;
+      }
+
+      // Recorded once the file is sent or the download stops, so `completed` says whether the caller got all of it.
+      let isAuditRecorded = false;
+      const recordExportAudit = (completed: boolean) => {
+        if (isAuditRecorded || reply.raw.statusCode >= 400) return;
+        isAuditRecorded = true;
+        const filters = exportAuditFiltersOf(req.query);
+        void auditLogRecorderService.record(req.actor, {
+          projectId: query.projectId,
+          event: {
+            type: EventType.EXPORT_AUDIT_LOGS,
+            metadata: {
+              format,
+              exportedCount: result.exportedCount,
+              truncated: result.truncated,
+              completed,
+              ...dateRange,
+              ...(Object.keys(filters).length > 0 ? { filters } : {})
+            }
+          }
+        });
+      };
+
+      reply.raw.once("finish", () => recordExportAudit(true));
+      reply.raw.once("close", () => {
+        if (reply.raw.headersSent) {
+          recordExportAudit(reply.raw.writableFinished);
+        }
+      });
+
+      addNoCacheHeaders(reply);
+      reply.header("Content-Type", result.contentType);
+      reply.header("Content-Disposition", `attachment; filename="${result.filename}"`);
+      reply.header("X-Content-Type-Options", "nosniff");
+      reply.header(AuditLogExport.COUNT_HEADER, String(result.exportedCount));
+      reply.header(AuditLogExport.TRUNCATED_HEADER, String(result.truncated));
+      reply.header(
+        "Access-Control-Expose-Headers",
+        `Content-Disposition, ${AuditLogExport.COUNT_HEADER}, ${AuditLogExport.TRUNCATED_HEADER}`
+      );
+
+      return reply.send(result.stream);
+    }
   });
 
   server.route({

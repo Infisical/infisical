@@ -4,6 +4,7 @@ import { TableName, type TAuditLogs } from "@app/db/schemas";
 import { singleStoreConnection } from "@app/domains/lib/data-access";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
 
+import { AuditLogFilter } from "../models/audit-log-filter";
 import { describeAuditLogStoreContract } from "../testing/audit-log-store-contract";
 import { AuditLogStore } from "./audit-log-store";
 
@@ -112,5 +113,46 @@ describe("AuditLogStore.getApproximateRowCount", () => {
     // Assert
     expect(Number.isInteger(count)).toBe(true);
     expect(count).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe("AuditLogStore.openBatches", () => {
+  const h = setupIntegration();
+
+  test("should not skip a log in the same millisecond as the last one of a batch", async () => {
+    // Setup
+    const tn = await h.newTenant();
+    const ids = [randomUUID(), randomUUID(), randomUUID()].sort().reverse();
+    await h.db(TableName.AuditLog).insert(
+      ["2026-12-01T12:00:00.123456Z", "2026-12-01T12:00:00.123400Z", "2026-12-01T12:00:00.123400Z"].map(
+        (createdAt, index) => ({
+          id: ids[index],
+          actor: "user",
+          actorMetadata: {},
+          eventType: "create-secret",
+          eventMetadata: {},
+          orgId: tn.org.id,
+          createdAt,
+          updatedAt: createdAt
+        })
+      )
+    );
+    const batches = new AuditLogStore(singleStoreConnection(h.db)).openBatches({
+      filter: AuditLogFilter.create({
+        orgId: tn.org.id,
+        startDate: "2026-12-01T00:00:00.000Z",
+        endDate: "2026-12-02T00:00:00.000Z"
+      }),
+      scopes: []
+    });
+
+    // Action
+    const first = await batches.next(1, 10_000);
+    const rest = await batches.next(10, 10_000);
+
+    // Assert
+    expect(first.map((log) => log.id)).toEqual([ids[0]]);
+    expect(rest.map((log) => log.id)).toEqual([ids[1], ids[2]]);
+    expect(first[0]).not.toHaveProperty("cursorCreatedAt");
   });
 });

@@ -21,6 +21,7 @@ const clickHouseReader = () => {
     backend: "clickhouse",
     find: async () => [],
     countMatches: async () => 0,
+    openBatches: () => ({ next: async () => [] }),
     countProjectEventsByDateAndActor,
     countProjectEventsByAuthMethod: async () => [],
     countOrgEventsByDate: async () => [{ date: "2026-12-01", count: 3 }],

@@ -7,8 +7,10 @@ import { DatabaseError } from "@app/lib/errors";
 import { chunkArray } from "@app/lib/fn";
 import { selectAllTableCols } from "@app/lib/knex";
 
+import { AuditLogExport } from "../models/audit-log-export";
 import type {
   TAuditLogActorCount,
+  TAuditLogBatches,
   TAuditLogDateActorCount,
   TAuditLogPage,
   TAuditLogRead,
@@ -30,9 +32,13 @@ const COLUMN = {
   createdAt: `"${TableName.AuditLog}"."createdAt"`
 };
 
-const readOrTimeout = async <T>(query: Knex.QueryBuilder, timeoutMessage: string): Promise<T> => {
+const readOrTimeout = async <T>(
+  query: Knex.QueryBuilder,
+  timeoutMessage: string,
+  timeoutMs = READ_TIMEOUT_MS
+): Promise<T> => {
   try {
-    return (await query.timeout(READ_TIMEOUT_MS)) as T;
+    return (await query.timeout(timeoutMs)) as T;
   } catch (error) {
     if (error instanceof knex.KnexTimeoutError) {
       throw new DependencyTimeoutError({ message: timeoutMessage, cause: error });
@@ -78,6 +84,42 @@ export class AuditLogStore implements TAuditLogStore, TAuditLogReader {
       "Failed to count audit logs due to timeout. Add more search filters."
     );
     return rows.length;
+  }
+
+  // Every batch reads from one replica, so a replica that lags another can't skip or repeat logs between batches.
+  openBatches(read: TAuditLogRead): TAuditLogBatches {
+    const reader = this.connection.reader();
+    let cursor: { createdAt: string; id: string } | null = null;
+    return {
+      next: async (limit, timeoutMs) => {
+        const query = AuditLogStore.matchingOn(reader, read);
+        if (cursor) {
+          void query.whereRaw(
+            `${COLUMN.createdAt} <= ?::timestamptz AND (${COLUMN.createdAt} < ?::timestamptz OR "${TableName.AuditLog}"."id" < ?::uuid)`,
+            [cursor.createdAt, cursor.createdAt, cursor.id]
+          );
+        }
+        // The cursor keeps createdAt's microseconds, which a JS Date drops, so logs in the same millisecond aren't
+        // skipped.
+        const rows = await readOrTimeout<Array<TAuditLogView & { cursorCreatedAt: string }>>(
+          query
+            .select(selectAllTableCols(TableName.AuditLog))
+            .select(
+              reader.raw(
+                `to_char(${COLUMN.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "cursorCreatedAt"`
+              )
+            )
+            .orderBy(`${TableName.AuditLog}.createdAt`, "desc")
+            .orderBy(`${TableName.AuditLog}.id`, "desc")
+            .limit(limit),
+          AuditLogExport.TIMEOUT_MESSAGE,
+          timeoutMs
+        );
+        const last = rows.at(-1);
+        if (last) cursor = { createdAt: last.cursorCreatedAt, id: last.id };
+        return rows.map(({ cursorCreatedAt: _cursorCreatedAt, ...log }) => log);
+      }
+    };
   }
 
   async countProjectEventsByDateAndActor(
@@ -175,9 +217,12 @@ export class AuditLogStore implements TAuditLogStore, TAuditLogReader {
       .whereRaw(`${COLUMN.createdAt} < ?::timestamptz`, [query.endDate]);
   }
 
-  private matching({ filter, scopes }: TAuditLogRead, options?: TReadOptions) {
-    const query = this.connection
-      .reader(options)(TableName.AuditLog)
+  private matching(read: TAuditLogRead, options?: TReadOptions) {
+    return AuditLogStore.matchingOn(this.connection.reader(options), read);
+  }
+
+  private static matchingOn(reader: Knex, { filter, scopes }: TAuditLogRead) {
+    const query = reader(TableName.AuditLog)
       .where(COLUMN.orgId, filter.orgId)
       .whereRaw(`${COLUMN.createdAt} >= ?::timestamptz`, [filter.startDate])
       .andWhereRaw(`${COLUMN.createdAt} < ?::timestamptz`, [filter.endDate]);

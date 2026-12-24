@@ -1,3 +1,5 @@
+import RE2 from "re2";
+
 import { RuleViolationError } from "@app/domains/lib/errors";
 import {
   AuditLogActor,
@@ -6,6 +8,8 @@ import {
   resolveEventClassFilter
 } from "@app/domains/platform/audit-log-core/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
+
+const SAFE_METADATA_KEY_RE = new RE2("^[a-zA-Z0-9_]+$");
 
 export type TAuditLogFilterRecord = {
   orgId: string;
@@ -47,6 +51,11 @@ export class AuditLogFilter {
   static readonly MAX_RANGE_DAYS = 93;
 
   static readonly MAX_RANGE_MONTHS = 3;
+
+  // ClickHouse puts a metadata key into the query as a JSON path, so only these keys are safe there.
+  static isSafeMetadataKey(key: string): boolean {
+    return SAFE_METADATA_KEY_RE.test(key);
+  }
 
   static includesSecretEvent(eventTypes: readonly EventType[]): boolean {
     return eventTypes.some((type) => AuditLogFilter.SECRET_EVENT_TYPES.includes(type));

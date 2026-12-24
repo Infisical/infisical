@@ -1,15 +1,11 @@
 import { Knex } from "knex";
 
 import { OrgMembershipRole, ProjectMembershipRole, TableName } from "@app/db/schemas";
-import {
-  AUDIT_LOG_EXPORT_COUNT_HEADER,
-  AUDIT_LOG_EXPORT_TRUNCATED_HEADER,
-  AuditLogExportFormat
-} from "@app/ee/services/audit-log/audit-log-export-fns";
+import { AuditLogExport, AuditLogExportFormat } from "@app/domains/platform/audit-log-storage/ee/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ActorType } from "@app/lib/auth/actor-types";
 
-import { spyOnAuditLogs, waitForAuditLog } from "e2e-test/testUtils/audit-logs";
+import { spyOnRecordedAuditLogs, waitForAuditLog } from "e2e-test/testUtils/audit-logs";
 import { createIsolatedOrgAndProject, createProject } from "e2e-test/testUtils/fixtures";
 import { createIdentityActor } from "e2e-test/testUtils/identities";
 import { overrideLicenseFeatures } from "e2e-test/testUtils/license";
@@ -74,7 +70,7 @@ describe("GET /api/v1/organization/audit-logs/export", () => {
       match: (log) => log.event.metadata.secretKey === "OTHER_EXCLUDED_KEY"
     });
 
-    const spy = spyOnAuditLogs();
+    const spy = spyOnRecordedAuditLogs();
     try {
       const endDate = new Date(Date.now() + 5_000);
       const query = {
@@ -94,14 +90,18 @@ describe("GET /api/v1/organization/audit-logs/export", () => {
       });
       expect(jsonRes.statusCode, jsonRes.payload).toBe(200);
       expect(jsonRes.headers["content-type"]).toContain("application/json");
-      expect(jsonRes.headers["content-disposition"]).toMatch(/^attachment; filename="audit-logs-\d{4}-\d{2}-\d{2}\.json"$/);
+      expect(jsonRes.headers["content-disposition"]).toMatch(
+        /^attachment; filename="audit-logs-\d{4}-\d{2}-\d{2}\.json"$/
+      );
       expect(jsonRes.headers["x-content-type-options"]).toBe("nosniff");
       expect(jsonRes.headers["cache-control"]).toContain("no-store");
-      expect(jsonRes.headers[AUDIT_LOG_EXPORT_COUNT_HEADER.toLowerCase()]).toBe("1");
-      expect(jsonRes.headers[AUDIT_LOG_EXPORT_TRUNCATED_HEADER.toLowerCase()]).toBe("false");
-      expect(String(jsonRes.headers["access-control-expose-headers"])).toContain(AUDIT_LOG_EXPORT_TRUNCATED_HEADER);
+      expect(jsonRes.headers[AuditLogExport.COUNT_HEADER.toLowerCase()]).toBe("1");
+      expect(jsonRes.headers[AuditLogExport.TRUNCATED_HEADER.toLowerCase()]).toBe("false");
+      expect(String(jsonRes.headers["access-control-expose-headers"])).toContain(AuditLogExport.TRUNCATED_HEADER);
 
-      const jsonBody = JSON.parse(jsonRes.payload) as Array<{ event: { type: string; metadata: { secretKey: string } } }>;
+      const jsonBody = JSON.parse(jsonRes.payload) as Array<{
+        event: { type: string; metadata: { secretKey: string } };
+      }>;
       expect(jsonBody).toHaveLength(1);
       expect(jsonBody[0].event.type).toBe(EventType.CREATE_SECRET);
       expect(jsonBody[0].event.metadata.secretKey).toBe("EXPORT_TEST_KEY");
@@ -275,7 +275,7 @@ describe("GET /api/v1/organization/audit-logs/export", () => {
     });
 
     await db.batchInsert(TableName.AuditLog, rows, 250);
-    const spy = spyOnAuditLogs();
+    const spy = spyOnRecordedAuditLogs();
     try {
       const res = await testServer.inject({
         method: "GET",
@@ -290,15 +290,13 @@ describe("GET /api/v1/organization/audit-logs/export", () => {
         }
       });
       expect(res.statusCode, res.payload).toBe(200);
-      expect(res.headers[AUDIT_LOG_EXPORT_COUNT_HEADER.toLowerCase()]).toBe("1005");
-      expect(res.headers[AUDIT_LOG_EXPORT_TRUNCATED_HEADER.toLowerCase()]).toBe("false");
+      expect(res.headers[AuditLogExport.COUNT_HEADER.toLowerCase()]).toBe("1005");
+      expect(res.headers[AuditLogExport.TRUNCATED_HEADER.toLowerCase()]).toBe("false");
 
       const exported = JSON.parse(res.payload) as Array<{ id: string }>;
       expect(exported).toHaveLength(1005);
       expect(new Set(exported.map((r) => r.id)).size).toBe(1005);
-      const tiedIds = exported
-        .map((r) => r.id)
-        .filter((id) => rows.slice(998, 1003).some((row) => row.id === id));
+      const tiedIds = exported.map((r) => r.id).filter((id) => rows.slice(998, 1003).some((row) => row.id === id));
       expect(tiedIds).toEqual(rows.slice(998, 1003).map((r) => r.id));
 
       const exportEvents = spy.events(EventType.EXPORT_AUDIT_LOGS);
@@ -426,11 +424,11 @@ describe("GET /api/v1/organization/audit-logs/export", () => {
       };
       const exportHeaders = spec.paths?.["/api/v1/organization/audit-logs/export"]?.get?.responses?.["200"]?.headers;
       expect(exportHeaders).toMatchObject({
-        [AUDIT_LOG_EXPORT_COUNT_HEADER]: {
+        [AuditLogExport.COUNT_HEADER]: {
           description: expect.any(String),
           schema: { type: "integer" }
         },
-        [AUDIT_LOG_EXPORT_TRUNCATED_HEADER]: {
+        [AuditLogExport.TRUNCATED_HEADER]: {
           description: expect.any(String),
           schema: { type: "boolean" }
         }
