@@ -18,11 +18,15 @@ import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 
 import { PageTitle } from "@app/components/PageTitle";
-import type { TPkiApplicationListItem } from "@app/hooks/api/pkiApplications/types";
+import { OrderByDirection } from "@app/hooks/api/generic/types";
+import {
+  PkiApplicationOrderBy,
+  type TPkiApplicationListItem
+} from "@app/hooks/api/pkiApplications/types";
 
 import { formatDate } from "../../access/roles";
 import { failed, saved } from "../../access/toast";
-import { RESTRICTED } from "../../access/ui";
+import { RESTRICTED, type Sort } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
@@ -55,6 +59,7 @@ const Page = () => {
   const [joining, setJoining] = useState<string>();
   const joinApplication = useV4Adapter("pkiApplications").useJoinApplication();
   const [page, setPage] = useState(1);
+  const [sort, setSort] = useState<Sort>();
   const [pageSize, setPageSize, showPagination] = usePageSize("pkiApplicationsTable", 20);
   const [creating, setCreating] = useState(false);
   const [configuring, setConfiguring] = useState<TPkiApplicationListItem>();
@@ -62,7 +67,10 @@ const Page = () => {
     search: search.trim() || undefined,
     limit: pageSize,
     offset: (page - 1) * pageSize,
-    isMember: listView === ApplicationListView.MyApplications || undefined
+    isMember: listView === ApplicationListView.MyApplications || undefined,
+    orderBy:
+      (sort?.columnId as PkiApplicationOrderBy | undefined) ?? PkiApplicationOrderBy.CreatedAt,
+    orderDirection: sort?.direction === "asc" ? OrderByDirection.ASC : OrderByDirection.DESC
   });
 
   if (isResolving) return <Loader size="page" label="Loading applications" />;
@@ -92,8 +100,9 @@ const Page = () => {
 
   const columns: DataTableColumn<TPkiApplicationListItem>[] = [
     {
-      id: "name",
+      id: PkiApplicationOrderBy.Name,
       header: "Name",
+      sortable: true,
       primary: true,
       grow: true,
       text: (application) => application.name,
@@ -111,29 +120,33 @@ const Page = () => {
       )
     },
     {
-      id: "profiles",
+      id: PkiApplicationOrderBy.ProfileCount,
       header: "Profiles",
+      sortable: true,
       width: 112,
       align: "end",
       render: (application) => application.profileCount
     },
     {
-      id: "members",
+      id: PkiApplicationOrderBy.MemberCount,
       header: "Members",
+      sortable: true,
       width: 112,
       align: "end",
       render: (application) => application.memberCount
     },
     {
-      id: "certificates",
+      id: PkiApplicationOrderBy.CertificateCount,
       header: "Certificates",
+      sortable: true,
       width: 128,
       align: "end",
       render: (application) => application.certificateCount
     },
     {
-      id: "created",
+      id: PkiApplicationOrderBy.CreatedAt,
       header: "Created",
+      sortable: true,
       width: 140,
       render: (application) => formatDate(application.createdAt)
     },
@@ -264,6 +277,11 @@ const Page = () => {
           rows={rows}
           columns={columns}
           loading={isPending && !error}
+          sort={sort}
+          onSortChange={(next) => {
+            setSort(next);
+            setPage(1);
+          }}
           getRowId={(application) => application.id}
           rowLabel={(application) => application.name}
           empty={empty}
