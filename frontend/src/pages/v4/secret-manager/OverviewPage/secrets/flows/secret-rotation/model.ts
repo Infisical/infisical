@@ -233,6 +233,7 @@ export const ROTATION_TEMPLATES: Record<SecretRotation, RotationTemplate> = {
       token: "GITLAB_SERVICE_ACCOUNT_TOKEN"
     }
   },
+  [SecretRotation.HcpTerraformTeamToken]: { parameters: { organizationName: "", teamId: "" }, secretsMapping: { token: "HCP_TERRAFORM_TEAM_TOKEN", tokenId: "HCP_TERRAFORM_TEAM_TOKEN_ID" } },
   [SecretRotation.GitLabGroupAccessToken]: {
     parameters: { name: "", scopes: [], accessLevel: GitLabTokenAccessLevel.Maintainer },
     secretsMapping: {

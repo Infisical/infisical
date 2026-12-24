@@ -23,4 +23,22 @@ export class TerraformCloudLookups {
       return [];
     }
   }
+
+  async listOrganizationNames(connectionId: string, actor: TActorContext) {
+    const appConnection = await this.getAppConnection<TTerraformCloudConnection>(
+      AppConnectionProvider.TerraformCloud,
+      connectionId,
+      actor
+    );
+    return new TerraformCloudClient(appConnection).listOrganizationNames();
+  }
+
+  async listTeams(connectionId: string, organizationName: string, actor: TActorContext) {
+    const appConnection = await this.getAppConnection<TTerraformCloudConnection>(
+      AppConnectionProvider.TerraformCloud,
+      connectionId,
+      actor
+    );
+    return new TerraformCloudClient(appConnection).listTeams(organizationName);
+  }
 }

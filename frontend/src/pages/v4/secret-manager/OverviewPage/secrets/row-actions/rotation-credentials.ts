@@ -82,6 +82,7 @@ export const CREDENTIAL_FIELDS: Record<SecretRotation, CredentialField[]> = {
     { field: "privateKey", label: "Private Key", sensitive: true }
   ],
   [SecretRotation.GitLabServiceAccountToken]: GITLAB_TOKEN,
+  [SecretRotation.HcpTerraformTeamToken]: GITLAB_TOKEN,
   [SecretRotation.GitLabGroupAccessToken]: GITLAB_TOKEN,
   [SecretRotation.StripeApiKey]: [
     { field: "keyId", label: "Key ID" },

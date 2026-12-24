@@ -1,7 +1,13 @@
 import type { TOctopusDeployScopeValues } from "@app/hooks/api/appConnections/octopus-deploy/types";
+import type { TTerraformCloudTeam } from "@app/hooks/api/appConnections/terraform-cloud/types";
 
 import type { SyncDeployLookups } from "./contract-sync-deploy";
 import { listOf, ready } from "./demo-options";
+
+const DEMO_TERRAFORM_TEAMS: Record<string, TTerraformCloudTeam[]> = {
+  "acme-demo": [{ id: "team-demoAAAA0001", name: "Platform" }],
+  "acme-labs-demo": [{ id: "team-demoBBBB0001", name: "Labs" }]
+};
 
 const DEMO_OCTOPUS_PROJECTS: Record<string, { id: string; name: string; slug: string }[]> = {
   "Spaces-101": [
@@ -71,6 +77,11 @@ const DEMO_QOVERY_ENVIRONMENTS: Record<string, { id: string; name: string }[]> =
 };
 
 export const syncDeployDemo: SyncDeployLookups = {
+  useTerraformCloudOrganizationNames: listOf(
+    Object.keys(DEMO_TERRAFORM_TEAMS).map((name) => ({ id: name, name }))
+  ),
+  useTerraformCloudTeams: ({ organizationName }, options) =>
+    ready(DEMO_TERRAFORM_TEAMS[organizationName] ?? [], options?.enabled ?? true),
   useTerraformCloudOrganizations: listOf([
     {
       id: "acme-demo",

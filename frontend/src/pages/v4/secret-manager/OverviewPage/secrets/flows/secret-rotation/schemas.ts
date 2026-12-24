@@ -80,6 +80,7 @@ export enum SecretRotation {
   GcpServiceAccountKey = "gcp-service-account-key",
   ClickHouseCredentials = "clickhouse-credentials",
   GitLabServiceAccountToken = "gitlab-service-account-token",
+  HcpTerraformTeamToken = "hcp-terraform-team-token",
   GitLabGroupAccessToken = "gitlab-group-access-token"
 }
 export enum AppConnection {
@@ -772,6 +773,30 @@ export const GitLabServiceAccountTokenRotationSchema = z
   })
   .merge(BaseSecretRotationSchema)
   .extend({ rotationInterval: GitLabTokenRotationIntervalSchema });
+export const HCP_TERRAFORM_TEAM_TOKEN_DESCRIPTION_PREFIX_MAX_LENGTH = 200;
+
+export const HcpTerraformTeamTokenRotationSchema = z
+  .object({
+    type: z.literal(SecretRotation.HcpTerraformTeamToken),
+    parameters: z.object({
+      organizationName: z.string().trim().min(1, "Organization name required"),
+      teamId: z.string().trim().min(1, "Team required"),
+      description: z
+        .string()
+        .trim()
+        .max(
+          HCP_TERRAFORM_TEAM_TOKEN_DESCRIPTION_PREFIX_MAX_LENGTH,
+          `Description prefix cannot exceed ${HCP_TERRAFORM_TEAM_TOKEN_DESCRIPTION_PREFIX_MAX_LENGTH} characters`
+        )
+        .optional()
+    }),
+    secretsMapping: z.object({
+      tokenId: z.string().trim().min(1, "Token ID secret name required"),
+      token: z.string().trim().min(1, "Token secret name required")
+    })
+  })
+  .merge(BaseSecretRotationSchema);
+
 export const GitLabGroupAccessTokenRotationSchema = z
   .object({
     type: z.literal(SecretRotation.GitLabGroupAccessToken),
@@ -1126,6 +1151,7 @@ export const SecretRotationV2FormSchema = (isUpdate: boolean) =>
         GcpServiceAccountKeyRotationSchema,
         ClickHouseCredentialsRotationSchema,
         GitLabServiceAccountTokenRotationSchema,
+        HcpTerraformTeamTokenRotationSchema,
         GitLabGroupAccessTokenRotationSchema
       ]),
       z.object({ id: z.string().optional() })
@@ -1350,6 +1376,7 @@ export const SECRET_ROTATION_MAP: Record<
     image: "GitLab.png",
     size: 50
   },
+  [SecretRotation.HcpTerraformTeamToken]: { name: "HCP Terraform Team Token", image: "Terraform Cloud.png", size: 50 },
   [SecretRotation.GitLabGroupAccessToken]: {
     name: "GitLab Group Access Token",
     image: "GitLab.png",
@@ -1389,6 +1416,7 @@ export const SECRET_ROTATION_CONNECTION_MAP: Record<SecretRotation, AppConnectio
   [SecretRotation.GcpServiceAccountKey]: AppConnection.GCP,
   [SecretRotation.ClickHouseCredentials]: AppConnection.ClickHouse,
   [SecretRotation.GitLabServiceAccountToken]: AppConnection.GitLab,
+  [SecretRotation.HcpTerraformTeamToken]: AppConnection.TerraformCloud,
   [SecretRotation.GitLabGroupAccessToken]: AppConnection.GitLab
 };
 const SECRET_ROTATION_ADDITIONAL_CONNECTION_MAP: Partial<Record<SecretRotation, AppConnection[]>> =
@@ -1432,5 +1460,6 @@ export const IS_ROTATION_DUAL_CREDENTIALS: Record<SecretRotation, boolean> = {
   [SecretRotation.GcpServiceAccountKey]: true,
   [SecretRotation.ClickHouseCredentials]: true,
   [SecretRotation.GitLabServiceAccountToken]: true,
+  [SecretRotation.HcpTerraformTeamToken]: true,
   [SecretRotation.GitLabGroupAccessToken]: true
 };
