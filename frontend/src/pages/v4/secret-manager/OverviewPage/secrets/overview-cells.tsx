@@ -242,8 +242,7 @@ export function RowStateBadges({
   ctx: RowContext;
 }) {
   const pending = resource && ctx.pending?.[resource.id];
-  const inReview =
-    resource?.kind === "secret" && ctx.single && Boolean(ctx.inReview?.includes(resource.name));
+  const inReview = resource?.kind === "secret" && Boolean(ctx.inReview?.includes(resource.name));
   const isNew = !pending && ctx.recent.includes(rowKey);
   if (!pending && !inReview && !isNew) return null;
   return (

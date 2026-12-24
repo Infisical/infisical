@@ -2768,7 +2768,7 @@ function SecretRowView({
                 </Tooltip>
               )}
               {hasDraft && <StateBadge state="update" />}
-              <RowStateBadges rowKey={rowKey} ctx={ctx} />
+              <RowStateBadges rowKey={rowKey} resource={entries[0]} ctx={ctx} />
             </>
           }
           onOpen={() => setDrawerOpen(true)}
@@ -2869,7 +2869,7 @@ function SecretRowView({
               <span className={styles.name} title={name}>
                 {name}
               </span>
-              <RowStateBadges rowKey={rowKey} ctx={ctx} />
+              <RowStateBadges rowKey={rowKey} resource={entries[0]} ctx={ctx} />
               <CopyCellButton
                 label={`Copy the name ${name}`}
                 tooltip="Copy name"

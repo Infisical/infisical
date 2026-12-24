@@ -1155,14 +1155,13 @@ const OverviewPageContent = () => {
     ...new Set(
       adapter
         .useApprovalRequestDetailsList(
-          single
-            ? openRequests
-                .filter(
-                  (request) =>
-                    request.environment === activeEnvironment && request.secretPath === path
-                )
-                .map((request) => request.id)
-            : []
+          openRequests
+            .filter(
+              (request) =>
+                request.secretPath === path &&
+                visibleEnvironments.some((environment) => environment.value === request.environment)
+            )
+            .map((request) => request.id)
         )
         .flatMap(({ data }) =>
           (data?.commits ?? []).flatMap((commit) => [
@@ -3345,38 +3344,38 @@ const OverviewPageContent = () => {
                                 </Button>
                               </ButtonGroup>
                             )}
-                            {single && (
-                              <>
-                                <SecretSyncStatusBadge
-                                  syncs={syncs}
-                                  project={project}
-                                  environments={visibleEnvironments.map(
-                                    (environment) => environment.value
-                                  )}
-                                  path={path}
-                                />
-                                {!mobile &&
-                                  windowRows.some(([, entries]) =>
-                                    ["secret", "import"].includes(entries[0].kind)
-                                  ) && (
-                                    <Button
-                                      variant="ghost"
-                                      size="xs"
-                                      icon="eye"
-                                      onClick={() => {
-                                        overviewAnalytics.interaction({
-                                          action: revealAll ? "hide" : "reveal",
-                                          source: "header",
-                                          resourceType: "secret"
-                                        });
-                                        setRevealAll(!revealAll);
-                                      }}
-                                    >
-                                      {revealAll ? "Hide values" : "Reveal all"}
-                                    </Button>
-                                  )}
-                              </>
-                            )}
+                            <SecretSyncStatusBadge
+                              syncs={syncs}
+                              project={project}
+                              environments={visibleEnvironments.map(
+                                (environment) => environment.value
+                              )}
+                              path={path}
+                            />
+                            {single &&
+                              !mobile &&
+                              windowRows.some(([, entries]) =>
+                                ["secret", "import"].includes(entries[0].kind)
+                              ) && (
+                                <Button
+                                  variant="ghost"
+                                  size="xs"
+                                  aria-pressed={revealAll}
+                                  onClick={() => {
+                                    overviewAnalytics.interaction({
+                                      action: revealAll ? "hide" : "reveal",
+                                      source: "header",
+                                      resourceType: "secret"
+                                    });
+                                    setRevealAll(!revealAll);
+                                  }}
+                                >
+                                  <Icon icon={revealAll ? EyeOffIcon : EyeIcon} />
+                                  <span className={styles.bandLabel}>
+                                    {revealAll ? "Hide values" : "Show values"}
+                                  </span>
+                                </Button>
+                              )}
                             {!single && !mobile && (
                               <>
                                 <EnvironmentPager tableRef={tableRef} count={columns.length} />
