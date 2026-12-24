@@ -96,7 +96,6 @@ export type {
 export type { TStreamFlushJob } from "./services/dependencies";
 export type { TStreamActivityTarget, TStreamEventService } from "./services/stream-events/service";
 
-export { AuditLogExport, AuditLogExportFormat } from "./models/audit-log-export";
 export { AuditLogFilter } from "./models/audit-log-filter";
 
 // Frozen: old pods share the queue and its scheduler during a rolling deploy. The scheduler keeps its historical
