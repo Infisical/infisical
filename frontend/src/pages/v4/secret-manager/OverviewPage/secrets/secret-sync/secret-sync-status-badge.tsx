@@ -152,13 +152,13 @@ export function SecretSyncStatusBadge({
       </PopoverTrigger>
       <PopoverContent
         align="end"
+        aria-label="Secret syncs"
         className={styles.statusPopover}
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           (event.currentTarget as HTMLElement).focus();
         }}
       >
-        <p className={styles.popoverTitle}>Secret syncs</p>
         <DataTable
           label="Secret syncs"
           rows={filtered}
