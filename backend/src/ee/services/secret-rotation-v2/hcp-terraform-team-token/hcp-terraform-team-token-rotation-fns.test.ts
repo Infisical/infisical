@@ -7,8 +7,8 @@ const { postMock, deleteMock } = vi.hoisted(() => ({
   deleteMock: vi.fn()
 }));
 
-vi.mock(import("@app/lib/config/request"), async (importOriginal) => ({
-  ...(await importOriginal()),
+vi.mock("@app/lib/config/request", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/lib/config/request")>()),
   request: {
     post: (...args: unknown[]) => (postMock as any)(...args),
     delete: (...args: unknown[]) => (deleteMock as any)(...args)
