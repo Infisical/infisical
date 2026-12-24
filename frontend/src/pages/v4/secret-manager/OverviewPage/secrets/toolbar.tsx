@@ -33,6 +33,7 @@ import { ResourceKindIcon } from "../../resource-kind-icon";
 import { withoutDefaults } from "../../search-defaults";
 import { useRequestBreadth } from "../bridge/scopes";
 import type { ResourceKind, Scope, Secret } from "../secrets-model";
+import { useOpenEdit } from "./batch/open-edits";
 import { changeKey, type UnsavedChange, useHeldDraft, useUnsavedEdit } from "./batch/unsaved-edits";
 import {
   type ExternalImportSource,
@@ -765,6 +766,7 @@ export function QuickAddRow({
     setErrors({});
     setAnnotations(noAnnotations);
   };
+  useOpenEdit(dirty && !saving, { discard: reset });
   const [draftPath, setDraftPath] = useState(scope.path);
   if (draftPath !== scope.path) {
     setDraftPath(scope.path);

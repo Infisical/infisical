@@ -17,7 +17,8 @@ import {
   AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
-  AlertDialogTitle
+  AlertDialogTitle,
+  DiscardChangesAlertDialog
 } from "@infisical/cipher/ui/alert-dialog";
 import { Button } from "@infisical/cipher/ui/button";
 import { ButtonGroup, ButtonGroupText } from "@infisical/cipher/ui/button-group";
@@ -55,7 +56,14 @@ import {
 import { Heading } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import { replaceEqualDeep } from "@tanstack/react-query";
-import { Link, useNavigate, useParams, useRouter, useSearch } from "@tanstack/react-router";
+import {
+  Link,
+  useBlocker,
+  useNavigate,
+  useParams,
+  useRouter,
+  useSearch
+} from "@tanstack/react-router";
 import { isAxiosError } from "axios";
 import {
   ChevronsDownUpIcon,
@@ -137,6 +145,8 @@ import {
 import { SecretsActivationNudge, useSecretsActivationNudge } from "./secrets/activation-nudge";
 import { AgentProxyMovedDialog } from "./secrets/agent-proxy-moved-dialog";
 import { DependentsLookup } from "./secrets/batch/dependents-lookup";
+import { DraftsElsewhereLine } from "./secrets/batch/drafts-elsewhere";
+import { hasUnsettledEdit, OpenEditsContext, useOpenEdits } from "./secrets/batch/open-edits";
 import {
   movePending,
   type PendingChange,
@@ -1439,6 +1449,42 @@ const OverviewPageContent = () => {
     secretPath: path
   });
   const unsavedCount = single ? 0 : unsavedEdits.count;
+  const shownDrafts = new Set(pendingHere);
+  const draftsElsewhere = pending.filter(
+    (change) => pendingTarget(change).project === project && !shownDrafts.has(change)
+  );
+  const openEdits = useOpenEdits();
+  const hasUnsavedWork = () =>
+    pending.length > 0 || unsavedEdits.changes().length > 0 || openEdits.size > 0;
+  const leaveBlocker = useBlocker({
+    shouldBlockFn: ({ current, next, action }) => {
+      if (current.pathname !== next.pathname) return hasUnsavedWork();
+      const viewOf = ({ search: view }: typeof current) => ({
+        folder: "secretPath" in view ? view.secretPath : "/",
+        environments: "environments" in view ? view.environments.toString() : ""
+      });
+      const from = viewOf(current);
+      const to = viewOf(next);
+      if (from.folder === to.folder) {
+        const switchingEnvironment = from.environments !== to.environments;
+        const traversingHistory = action !== "PUSH" && action !== "REPLACE";
+        return (
+          (switchingEnvironment || traversingHistory) &&
+          hasUnsettledEdit(openEdits, { switchingEnvironment })
+        );
+      }
+      return unsavedEdits.changes().length > 0 || hasUnsettledEdit(openEdits);
+    },
+    enableBeforeUnload: hasUnsavedWork,
+    withResolver: true
+  });
+  const staysOnPage =
+    leaveBlocker.status === "blocked" &&
+    leaveBlocker.current.pathname === leaveBlocker.next.pathname;
+  const openDrafts = (environment: string, nextPath: string) => {
+    setStoredEnvironmentIds([environment]);
+    updateSearch({ secretPath: nextPath, search: "", environments: [environment] });
+  };
   useEffect(() => {
     unsavedEdits.registry.dropHeldDrafts();
     setSaveStage(undefined);
@@ -2588,7 +2634,7 @@ const OverviewPageContent = () => {
   );
   const handlers: SecretRowHandlers = {
     ...secretEvents,
-    copySecretBlock: pendingHere.length ? "Discard pending changes first" : undefined,
+    copySecretBlock: pendingHere.length ? "Save or discard pending changes first" : undefined,
     tagOptions,
     tagFiltered: tags.length > 0,
     autoCapitalize: Boolean(projectQuery.data?.autoCapitalization),
@@ -2738,7 +2784,7 @@ const OverviewPageContent = () => {
           "create secrets here"
         );
       }}
-      copyBlock={pendingHere.length ? "Commit or discard pending changes first" : undefined}
+      copyBlock={pendingHere.length ? "Save or discard pending changes first" : undefined}
       onAdd={(kind, environment) =>
         kind === "dynamic" || kind === "rotation" || kind === "honey"
           ? planGates.guard(kind, () => openFlow(kind))
@@ -3083,9 +3129,11 @@ const OverviewPageContent = () => {
     valueStore.provider(
       planGates.provider(
         <UnsavedEditsContext value={single ? undefined : unsavedEdits.context}>
-          <OverviewAnalyticsProvider value={overviewAnalytics}>
-            {children}
-          </OverviewAnalyticsProvider>
+          <OpenEditsContext value={openEdits}>
+            <OverviewAnalyticsProvider value={overviewAnalytics}>
+              {children}
+            </OverviewAnalyticsProvider>
+          </OpenEditsContext>
         </UnsavedEditsContext>
       )
     );
@@ -3245,18 +3293,22 @@ const OverviewPageContent = () => {
                   </div>
                 </div>
                 <div className={styles.tableBlock}>
-                  {!unavailableState && (
-                    <div className={styles.notices}>
-                      {single && (
-                        <RequestAccessLine
-                          orgId={orgId}
-                          projectId={projectId}
-                          environment={activeEnvironment}
-                          secretPath={path}
-                        />
-                      )}
-                    </div>
-                  )}
+                  <div className={styles.notices}>
+                    <DraftsElsewhereLine
+                      pending={draftsElsewhere}
+                      multipleCount={single ? unsavedEdits.count : 0}
+                      onOpen={openDrafts}
+                      onOpenMultiple={() => setEnvironmentIds(ALL_ENVIRONMENTS)}
+                    />
+                    {!unavailableState && single && (
+                      <RequestAccessLine
+                        orgId={orgId}
+                        projectId={projectId}
+                        environment={activeEnvironment}
+                        secretPath={path}
+                      />
+                    )}
+                  </div>
                   <div className={styles.tableFrame}>
                     <FolderBreadcrumbBar
                       path={path}
@@ -4297,6 +4349,19 @@ const OverviewPageContent = () => {
             }}
           />
           {breadth.fetchers}
+          <DiscardChangesAlertDialog
+            open={leaveBlocker.status === "blocked"}
+            onOpenChange={(next) => {
+              if (next) return;
+              setStoredEnvironmentIds(environmentIds);
+              leaveBlocker.reset?.();
+            }}
+            onDiscard={() => {
+              openEdits.forEach((edit) => edit.discard?.());
+              leaveBlocker.proceed?.();
+            }}
+            description={`You have changes that aren't saved yet. Leaving this ${staysOnPage ? "view" : "page"} will discard them.`}
+          />
           <SecretsActivationNudge
             projectId={projectId}
             open={activationNudge.open}

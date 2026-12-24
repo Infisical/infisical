@@ -4,6 +4,7 @@ import {
   memo,
   type ReactNode,
   type Ref,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -83,6 +84,7 @@ import { useRequestBreadth } from "../bridge/scopes";
 import { useValueLoader } from "../bridge/values";
 import { valueKey } from "../bridge/view-model";
 import { readableValue, type Scope, type Secret, selectionKey } from "../secrets-model";
+import { useOpenEdit } from "./batch/open-edits";
 import type { PendingType } from "./batch/pending";
 import {
   draftKey,
@@ -387,6 +389,7 @@ function InlineEditor({
     if (focusRequest) field.current?.focus();
   }, [focusRequest]);
   const dirty = dirtyFromStart || draft !== initial;
+  useOpenEdit(dirty && !saving, { survivesEnvironmentSwitch: Boolean(registry && unsaved) });
   const { committing, release } = useUnsavedEdit(unsaved?.key, dirty && !saving, {
     getChanges: () => (unsaved ? [unsaved.change(draft)] : []),
     settle: ([committed]) => {
@@ -719,15 +722,13 @@ function CellEditor({
   const field = useFocusAtEnd();
   const attempt = useRef(0);
   const settled = useRef<Promise<boolean> | boolean>(true);
-  useEffect(
-    () =>
-      onEdit?.(async () => {
-        const latest = settled.current;
-        const accepted = await latest;
-        return latest === settled.current ? accepted : settled.current;
-      }),
-    [onEdit]
-  );
+  const whenSettled = useCallback(async () => {
+    const latest = settled.current;
+    const accepted = await latest;
+    return latest === settled.current ? accepted : settled.current;
+  }, []);
+  useEffect(() => onEdit?.(whenSettled), [onEdit, whenSettled]);
+  useOpenEdit((multiline ? draft : draft.trim()) !== initial, { settle: whenSettled });
   const settle = async () => {
     const next = multiline ? draft : draft.trim();
     if (next === initial) {
@@ -742,7 +743,7 @@ function CellEditor({
       setError(problem);
       return false;
     }
-    if (holdCommit?.(next)) return true;
+    if (holdCommit?.(next)) return false;
     onCommit(next);
     onDone();
     return true;
