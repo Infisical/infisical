@@ -1,5 +1,5 @@
 /* eslint-disable class-methods-use-this */
-import { TAuditLogEvent } from "@app/domains/platform/audit-log/ce/module";
+import { TAuditLogEvent } from "@app/domains/platform/audit-log-core/ce/module";
 
 import { DelegatedApprovalDecision } from "../models/delegated-enums";
 import { ApprovalPolicyType } from "../models/enums";

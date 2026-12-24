@@ -1,12 +1,10 @@
-import type { TScimService } from "@app/domains/domains";
+import type { TAuditLogStorageService, TScimService } from "@app/domains/domains";
 import type { TApprovalLifecycleService } from "@app/domains/platform/approvals/ce/module";
 import { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TAccessTokenService, TUniversalAuthService } from "@app/domains/platform/machine-identities/ce/module";
 import { TInvitationReminderService } from "@app/domains/platform/org-management/ce/module";
 import { TAgentVaultSessionInlineServiceDALFactory } from "@app/ee/services/agent-vault-session/agent-vault-session-inline-service-dal";
 import { TAgentVaultSessionInlineSkillDALFactory } from "@app/ee/services/agent-vault-session/agent-vault-session-inline-skill-dal";
-import { TAuditLogDALFactory } from "@app/ee/services/audit-log/audit-log-dal";
-import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { THoneyTokenCleanupQueueFactory } from "@app/ee/services/honey-token/honey-token-cleanup-queue";
 import { TPamDeviceVerificationDALFactory } from "@app/ee/services/pam-device-posture/pam-device-verification-dal";
 import { TScepTransactionDALFactory } from "@app/ee/services/pki-scep/pki-scep-transaction-dal";
@@ -23,8 +21,7 @@ import { TSecretVersionDALFactory } from "../secret/secret-version-dal";
 import { TServiceTokenServiceFactory } from "../service-token/service-token-service";
 
 type TDailyResourceCleanUpQueueServiceFactoryDep = {
-  auditLogDAL: Pick<TAuditLogDALFactory, "pruneAuditLog">;
-  auditLogService: Pick<TAuditLogServiceFactory, "checkPostgresAuditLogVolumeMigrationAlert">;
+  auditLogStorageService: Pick<TAuditLogStorageService, "checkVolumeMigrationAlert">;
   accessTokenService: Pick<TAccessTokenService, "pruneExpiredTokens" | "pruneExpiredRevocations">;
   universalAuthService: Pick<TUniversalAuthService, "pruneExpiredClientSecrets">;
   secretVersionDAL: Pick<TSecretVersionDALFactory, "pruneExcessVersions">;
@@ -49,8 +46,7 @@ type TDailyResourceCleanUpQueueServiceFactoryDep = {
 export type TDailyResourceCleanUpQueueServiceFactory = ReturnType<typeof dailyResourceCleanUpQueueServiceFactory>;
 
 export const dailyResourceCleanUpQueueServiceFactory = ({
-  auditLogDAL,
-  auditLogService,
+  auditLogStorageService,
   cronJob,
   secretVersionDAL,
   secretFolderVersionDAL,
@@ -84,7 +80,6 @@ export const dailyResourceCleanUpQueueServiceFactory = ({
     const lightCleanupTimeoutMs = devMode ? 5 * 60_000 : 15 * 60_000;
     const dailyNotificationTimeoutMs = devMode ? 5 * 60_000 : 15 * 60_000;
     const frequentCleanupTimeoutMs = devMode ? 5 * 60_000 : 10 * 60_000;
-    const isClickHouseAuditLogEnabled = appCfg.isClickHouseConfigured && appCfg.CLICKHOUSE_AUDIT_LOG_ENABLED;
 
     cronJob.register({
       name: CronJobName.DailyResourceCleanup,
@@ -123,19 +118,6 @@ export const dailyResourceCleanUpQueueServiceFactory = ({
     });
 
     cronJob.register({
-      name: CronJobName.DailyAuditLogCleanup,
-      pattern: devMode ? "*/5 * * * *" : "30 3 * * *",
-      runHashTtlS: 3 * 24 * 60 * 60,
-      handlerTimeoutMs: heavyCleanupTimeoutMs,
-      leaseDurationMs: heavyCleanupTimeoutMs,
-      enabled: !appCfg.isSecondaryInstance && !isClickHouseAuditLogEnabled,
-      handler: async () => {
-        logger.info(`cron[${CronJobName.DailyAuditLogCleanup}]: task started`);
-        await auditLogDAL.pruneAuditLog();
-      }
-    });
-
-    cronJob.register({
       name: CronJobName.DailyResourceNotification,
       pattern: devMode ? "*/5 * * * *" : "0 0 * * *",
       runHashTtlS: 3 * 24 * 60 * 60,
@@ -147,7 +129,7 @@ export const dailyResourceCleanUpQueueServiceFactory = ({
         await serviceTokenService.notifyExpiringTokens();
         await scimService.notifyExpiringTokens();
         await invitationReminderService.notifyInvitedUsers();
-        await auditLogService.checkPostgresAuditLogVolumeMigrationAlert();
+        await auditLogStorageService.checkVolumeMigrationAlert();
       }
     });
 

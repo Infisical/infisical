@@ -1,4 +1,4 @@
-import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
+import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log-core/ce/module";
 import type { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import type { TOrganizationsService } from "@app/domains/platform/organizations/ce/module";
 import type { TSignInAuditDeps } from "@app/domains/platform/user-accounts/ce/module";

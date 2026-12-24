@@ -14,7 +14,8 @@ src/domains/
 ├── lib/                        # shared building blocks, no business logic
 ├── platform/                   # domains other products depend on
 │   ├── events/
-│   ├── audit-log/
+│   ├── audit-log-core/
+│   ├── audit-log-storage/      # ee/ only, contracts in ce/
 │   ├── license/
 │   ├── billing/                # ee/ only
 │   ├── blocklist/              # ee/ only
@@ -49,7 +50,7 @@ Read a domain's `AGENTS.md` before changing it: [license](platform/license/AGENT
 [access-control](platform/access-control/AGENTS.md), [organizations](platform/organizations/AGENTS.md), [org-management](platform/org-management/AGENTS.md), [user-accounts](platform/user-accounts/AGENTS.md), [user-federation](platform/user-federation/AGENTS.md), [oauth-server](platform/oauth-server/AGENTS.md), [projects](platform/projects/AGENTS.md), [project-management](platform/project-management/AGENTS.md), [secrets](secrets-manager/secrets/AGENTS.md),
 [pam](pam/pam/AGENTS.md), [agent-vault](agent-vault/agent-vault/AGENTS.md),
 [cert-manager](certificates/cert-manager/AGENTS.md), [kms-core](platform/kms-core/AGENTS.md),
-[events](platform/events/AGENTS.md), [audit-log](platform/audit-log/AGENTS.md), [instance-config-core](platform/instance-config-core/AGENTS.md), [code-signing](certificates/code-signing/AGENTS.md),
+[events](platform/events/AGENTS.md), [audit-log-core](platform/audit-log-core/AGENTS.md), [audit-log-storage](platform/audit-log-storage/AGENTS.md), [instance-config-core](platform/instance-config-core/AGENTS.md), [code-signing](certificates/code-signing/AGENTS.md),
 [kms](kms/kms/AGENTS.md), [in-app-notifications](platform/in-app-notifications/AGENTS.md), [resource-auth](platform/resource-auth/AGENTS.md), [gateway](platform/gateway/AGENTS.md),
 [app-connections](platform/app-connections/AGENTS.md), [ai](platform/ai/AGENTS.md), [workflow-integrations](platform/workflow-integrations/AGENTS.md), [alerting](platform/alerting/AGENTS.md), [approvals](platform/approvals/AGENTS.md),
 [machine-identities](platform/machine-identities/AGENTS.md).
@@ -100,7 +101,7 @@ EE-licensed, so moving it into `ce/` relicenses it as MIT. That is a maintainer'
 | Stores bundle | A domain's stores plus `locks`, bound to one transaction: what `run` hands a service as `stores`. Built inline in `module.ts` and passed to `TransactionRunner`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | Service       | Start with one per entity; split when use cases need different deps or callers use one group without the other (`LicenseService` vs `UsageMeteringService`). `class X implements TX`, `TX` is a `type` using method syntax, not arrow props                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | Module        | Only `new` calls. Builds everything once and exposes services as-is (typed by their service type) as `readonly <name>Service` fields, named like the service, even when the module has only one (`OrganizationsModule.organizationsService`, `LicenseModule.licenseService`). Never wraps a service method                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| Router        | `register<Name>Router(server, services)` in `router/`: a plain async function taking the server and an object of the services it calls, typed beside it as `T<Name>RouterServices`. `server/routes/api-routes.ts` (or the `routes/v<N>/index.ts` it calls) registers it inside the matching `/api/v<N>` block under the legacy prefix and passes the module (`registerOrgPlanRouter(orgServer, billing)`), or an object it builds when the router needs services from more than one module (a CE and an EE one). A domain router never reads its own services from `server.services`, so they need no `server.services` entry or `@types/fastify.d.ts` type. Code outside the domains may import only a `ce/module` or `domains.ts`, so an `ee/`-only domain's routers are re-exported from `domains.ts`. A router that audits takes `auditLogRecorderService` and records on `req.actor` with the Audit Log domain's `EventType` after the service call returns (see "Recording audit logs"); call the recorder directly, with no per-domain wrapper. A router that sends product analytics takes a `TTelemetryRecorder` and imports it and `PostHogEventTypes` from `@app/domains/lib/telemetry` (which re-exports `src/lib/telemetry/posthog-event-types.ts`); the mount site builds it with `domainTelemetryRecorder` (`server/lib/telemetry.ts`) until telemetry migrates |
+| Router        | `register<Name>Router(server, services)` in `router/`: a plain async function taking the server and an object of the services it calls, typed beside it as `T<Name>RouterServices`. `server/routes/api-routes.ts` (or the `routes/v<N>/index.ts` it calls) registers it inside the matching `/api/v<N>` block under the legacy prefix and passes the module (`registerOrgPlanRouter(orgServer, billing)`), or an object it builds when the router needs services from more than one module (a CE and an EE one). A domain router never reads its own services from `server.services`, so they need no `server.services` entry or `@types/fastify.d.ts` type. Code outside the domains may import only a `ce/module` or `domains.ts`, so an `ee/`-only domain's routers are re-exported from `domains.ts`. A router that audits takes `auditLogRecorderService` and records on `req.actor` with Audit Log Core's `EventType` after the service call returns (see "Recording audit logs"); call the recorder directly, with no per-domain wrapper. A router that sends product analytics takes a `TTelemetryRecorder` and imports it and `PostHogEventTypes` from `@app/domains/lib/telemetry` (which re-exports `src/lib/telemetry/posthog-event-types.ts`); the mount site builds it with `domainTelemetryRecorder` (`server/lib/telemetry.ts`) until telemetry migrates |
 | Helpers       | Plain functions                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 
 Children: if there are a few and they're always read with the parent, the parent holds them (`Secret` holds
@@ -135,6 +136,30 @@ Where a rule goes:
 Not everything is a model. A read-only shape with no rules (a count, a breakdown row, `TOrganization` in
 `organizations`) stays a plain type in `services/dependencies.ts`. Make it a model the first time a
 rule about it shows up.
+
+### One owner for every rule and fact
+
+- **Give each caller one service per job.** A permission-checked use case (takes `actor`, sits behind a router) and an
+  unchecked lookup other code runs for its own work go on different services. A caller that needs two services from
+  one domain to do one thing means the split is wrong. A comment telling callers not to expose a method from a route
+  means it is on the wrong service.
+- **A type, constant or limit has one owner.** Import it from there: another domain's `ce/module.ts`, or the one file
+  in your domain that defines it. Never restate the same shape or number elsewhere, even a small one: the copy
+  compiles today and drifts later. Shapes that share fields extend one named type.
+- **A rule lives in one place.** When two services or a router make the same decision, it becomes one model method (or
+  static), and every caller asks it.
+- **Checks that always run together are one model method,** named for the question it answers, so no caller has to
+  remember the pairing or the order.
+- **Whatever takes a schema or contract validates against it.** Callers pass the schema, not a value they already
+  validated or converted. When you move a check to its owner, make every existing copy call the owner; never leave the
+  old helper with its own copy.
+- **Code that serves one consumer lives with that consumer:** wording for one caller (an error phrased for a model, a
+  prompt sentence), a helper one service uses, a constant one router checks. A module exports only what another domain
+  uses.
+- **Test doubles carry only what tests read.** When you remove the last reader of a fake's field or option, remove the
+  field.
+- **After a rename, nothing keeps the old name** (types, builders, test files, error messages), except frozen runtime
+  strings the domain's `AGENTS.md` lists.
 
 ### State and lifecycle
 
@@ -435,7 +460,7 @@ calls. Import `Actor` and its types from `@app/domains/lib/actor-context`.
 
 ### Recording audit logs
 
-Record through `auditLogRecorderService.record(actor, { event, projectId? })` (see `platform/audit-log/AGENTS.md`)
+Record through `auditLogRecorderService.record(actor, { event, projectId? })` (see `platform/audit-log-core/AGENTS.md`)
 after your transaction commits, never inside `run`. Don't read the plan, the project's retention or the audit
 settings to do it: `actor.audit` (`TActorAuditConfig`) carries them, filled in at the top level. Organizations'
 `actorContextService` builds only `TActorContextBase` (principal and org); `server/lib/actor-context-builder.ts`

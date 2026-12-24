@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
-import type { TAuditLogEvent } from "@app/domains/platform/audit-log/ce/module";
+import type { TAuditLogEvent } from "@app/domains/platform/audit-log-core/ce/module";
 import { ChatPostFailure } from "@app/domains/platform/workflow-integrations/ce/module";
 import {
   slackInstallation,

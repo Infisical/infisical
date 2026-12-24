@@ -2,7 +2,7 @@ import Fastify, { FastifyInstance } from "fastify";
 import { vi } from "vitest";
 
 import { PermissionDeniedError } from "@app/domains/lib/errors";
-import { EventType } from "@app/domains/platform/audit-log/ce/module";
+import { EventType } from "@app/domains/platform/audit-log-core/ce/module";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { serializerCompiler, validatorCompiler, ZodTypeProvider } from "@app/server/plugins/fastify-zod";
 

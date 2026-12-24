@@ -95,7 +95,7 @@ built after this domain; something another domain needs stays here.
   runs legacy cleanup in its transaction (approver checks, resource rows, folder grants, alert recipients, PAM
   sessions) and removes the group's org and project rows through `orgGroupMembershipService.within(tx).unlinkGroup`. Legacy writers that add an org member in their own transaction (the
   super-admin bootstrap, org create and join, the ghost user) use `orgUserMembershipService.within(tx).addMember`, which
-  takes an invite status and address. Audit logs go through the Audit Log domain's
+  takes an invite status and address. Audit logs go through Audit Log Core's
   `auditLogRecorderService`, called directly in each route on `req.actor` with the catalog's `EventType`.
 - **EE half (`ee/module.ts`, `OrganizationsEeModule`):**
   - `emailDomainService`: claim, verify over DNS (`clients/dns/`), list, delete, and `findManagedEmailReason` (User

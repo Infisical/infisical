@@ -150,6 +150,7 @@ permission from what Access Control returns.
   (every org row an actor holds, directly or through a group; Organizations' org lists, MFA orgs and sub-org
   `accessibleTo`), `pageSignInUserIds` and `listOrgsWhereUserIsLastRoleHolder` (User Accounts' deletion rules),
   `countAcceptedUserMembers` and `pageAcceptedUserMemberIds` (the activation banner),
+  `listUserMemberIdsHoldingRole` (users whose own org row holds a role, any status; User Accounts' member search),
   `listUserRoleAssignmentsInOrgs` (the users holding a role on their own org row; Federation's SCIM token expiry
   notices and Gateway's offline gateway and relay alerts), `findUsersWithActiveOrgMembership` (`findOrgsWithActiveMembership`'s rule for one org and a page of users;
   the OAuth Server's MCP connections), and in a caller's transaction

@@ -4,7 +4,7 @@ import { OrgMembershipStatus } from "@app/db/schemas";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { Group } from "@app/domains/platform/access-control/ce/module";
-import { EventType } from "@app/domains/platform/audit-log/ce/module";
+import { EventType } from "@app/domains/platform/audit-log-core/ce/module";
 import { LoginMethod } from "@app/domains/platform/instance-config-core/ce/module";
 import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
 import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";

@@ -7,7 +7,7 @@ import {
   EventType,
   type TAuditLogApprovalRequestSubject,
   type TAuditLogRecorderService
-} from "@app/domains/platform/audit-log/ce/module";
+} from "@app/domains/platform/audit-log-core/ce/module";
 import { APPROVAL_POLICY_AUTO_APPROVAL } from "@app/lib/api-docs";
 import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";

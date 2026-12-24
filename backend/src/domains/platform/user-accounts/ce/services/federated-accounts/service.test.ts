@@ -7,7 +7,7 @@ import {
 } from "@app/domains/lib/errors";
 import { SmtpTemplates } from "@app/domains/lib/mail";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
-import { EventType } from "@app/domains/platform/audit-log/ce/module";
+import { EventType } from "@app/domains/platform/audit-log-core/ce/module";
 import { actorOrg } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
 import { buildOrganizations } from "@app/domains/platform/organizations/ce/testing/build-organizations";
 import { AuthMethod } from "@app/lib/auth/actor-types";

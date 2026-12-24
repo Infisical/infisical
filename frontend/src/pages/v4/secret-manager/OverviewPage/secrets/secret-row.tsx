@@ -4,6 +4,7 @@ import {
   memo,
   type ReactNode,
   type Ref,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -34,8 +35,10 @@ import {
   DropdownMenuTrigger
 } from "@infisical/cipher/ui/dropdown-menu";
 import { Icon } from "@infisical/cipher/ui/icon";
-import { Input } from "@infisical/cipher/ui/input";
+import { Tile } from "@infisical/cipher/ui/item";
+import { Stack } from "@infisical/cipher/ui/layout";
 import { Popover, PopoverAnchor, PopoverContent } from "@infisical/cipher/ui/popover";
+import { RowButton } from "@infisical/cipher/ui/row-link";
 import {
   Table,
   TableBody,
@@ -81,6 +84,7 @@ import { useRequestBreadth } from "../bridge/scopes";
 import { useValueLoader } from "../bridge/values";
 import { valueKey } from "../bridge/view-model";
 import { readableValue, type Scope, type Secret, selectionKey } from "../secrets-model";
+import { useOpenEdit } from "./batch/open-edits";
 import type { PendingType } from "./batch/pending";
 import {
   draftKey,
@@ -89,10 +93,13 @@ import {
   useUnsavedEdit,
   useUnsavedEditsState
 } from "./batch/unsaved-edits";
+import { DrawerMenu, RowDrawer } from "./drawer/row-drawer";
+import { type LeaveDrawer, SecretDrawer } from "./drawer/secret-drawer";
 import { environmentLabel } from "./flows/shared";
 import { KeyAnnotateDialog, type KeyAnnotation } from "./key-scope/key-annotate-dialog";
 import { eligibleTargets, keyTargets } from "./key-scope/targets";
 import { useKeyEntries } from "./key-scope/use-key-entries";
+import { NameField } from "./name-field";
 import {
   annotationChange,
   type FlowFinish,
@@ -110,6 +117,7 @@ import {
   type RowContext,
   RowStateBadges,
   SelectCell,
+  StateBadge,
   StatusCell,
   stopRowClick,
   sameRow
@@ -159,6 +167,7 @@ export type SecretRowHandlers = {
   autoCapitalize: boolean;
   secretNames: string[];
   secretNameTaken: (name: string) => Promise<boolean>;
+  onNameEdit: (secret: Secret, settle: () => Promise<boolean>) => () => void;
   onRename: (
     secrets: Secret[],
     name: string,
@@ -288,12 +297,15 @@ export function SecretValue({ secret, visible }: { secret?: Secret; visible: boo
             <Icon icon={EyeOffIcon} label="Value hidden" />
           </span>
         </Tooltip>
-        <code className={styles.value}>{mask}</code>
+        <code className={styles.value} data-masked>
+          {mask}
+        </code>
       </span>
     );
   return (
     <span
       className={styles.value}
+      data-masked={(value !== "" && (!shown || loading)) || undefined}
       role="textbox"
       aria-readonly
       tabIndex={0}
@@ -328,7 +340,6 @@ function InlineEditor({
   saveLabel,
   undoLabel,
   dirtyFromStart,
-  multiline,
   draft: restored,
   unsaved,
   onSave,
@@ -346,7 +357,6 @@ function InlineEditor({
   saveLabel: string;
   undoLabel: string;
   dirtyFromStart?: boolean;
-  multiline?: boolean;
   draft?: string;
   unsaved?: {
     key: string;
@@ -361,7 +371,7 @@ function InlineEditor({
   focusRequest?: number;
   ignoreCleanEnter?: boolean;
 }) {
-  useRequestBreadth(Boolean(multiline));
+  useRequestBreadth(true);
   const [draft, setDraft] = useState(restored ?? initial);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -379,6 +389,7 @@ function InlineEditor({
     if (focusRequest) field.current?.focus();
   }, [focusRequest]);
   const dirty = dirtyFromStart || draft !== initial;
+  useOpenEdit(dirty && !saving, { survivesEnvironmentSwitch: Boolean(registry && unsaved) });
   const { committing, release } = useUnsavedEdit(unsaved?.key, dirty && !saving, {
     getChanges: () => (unsaved ? [unsaved.change(draft)] : []),
     settle: ([committed]) => {
@@ -426,12 +437,13 @@ function InlineEditor({
       className={styles.inlineEdit}
       data-invalid={error ? "" : undefined}
       data-stacked={compact || undefined}
+      data-dirty={dirty || undefined}
     >
       <ReferenceEditor
         ref={field}
         value={draft}
         scope={scope}
-        multiline={multiline}
+        multiline
         onValueChange={(next) => {
           setDraft(next);
           setError("");
@@ -453,13 +465,7 @@ function InlineEditor({
           onCancel();
         }}
       >
-        {(editor) =>
-          multiline ? (
-            <Textarea {...editor} {...control} rows={1} />
-          ) : (
-            <Input {...editor} {...control} />
-          )
-        }
+        {(editor) => <Textarea {...editor} {...control} rows={1} />}
       </ReferenceEditor>
       {dirty ? (
         <span className={styles.quickActions}>
@@ -692,8 +698,8 @@ function CellEditor({
   transform,
   validate,
   onCommit,
-  onInvalidBlur,
   onDone,
+  onEdit,
   holdCommit,
   onDraftChange
 }: {
@@ -705,8 +711,8 @@ function CellEditor({
   transform?: (value: string) => string;
   validate?: (value: string) => string | undefined | Promise<string | undefined>;
   onCommit: (value: string) => void;
-  onInvalidBlur: (message: string) => void;
   onDone: () => void;
+  onEdit?: (settle: () => Promise<boolean>) => () => void;
   holdCommit?: (value: string) => boolean;
   onDraftChange?: () => void;
 }) {
@@ -715,40 +721,53 @@ function CellEditor({
   const [error, setError] = useState("");
   const field = useFocusAtEnd();
   const attempt = useRef(0);
-  const finish = async (blurred: boolean) => {
+  const settled = useRef<Promise<boolean> | boolean>(true);
+  const whenSettled = useCallback(async () => {
+    const latest = settled.current;
+    const accepted = await latest;
+    return latest === settled.current ? accepted : settled.current;
+  }, []);
+  useEffect(() => onEdit?.(whenSettled), [onEdit, whenSettled]);
+  useOpenEdit((multiline ? draft : draft.trim()) !== initial, { settle: whenSettled });
+  const settle = async () => {
     const next = multiline ? draft : draft.trim();
     if (next === initial) {
       onDone();
-      return;
+      return true;
     }
     attempt.current += 1;
     const { current: started } = attempt;
     const problem = await validate?.(next);
-    if (started !== attempt.current) return;
-    if (problem && !blurred) {
+    if (started !== attempt.current) return false;
+    if (problem) {
       setError(problem);
-      return;
+      return false;
     }
-    if (problem) onInvalidBlur(problem);
-    else if (holdCommit?.(next)) return;
-    else onCommit(next);
+    if (holdCommit?.(next)) return false;
+    onCommit(next);
     onDone();
+    return true;
+  };
+  const finish = () => {
+    settled.current = settle();
   };
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     if (event.nativeEvent.isComposing) return;
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
-      finish(false);
+      finish();
     }
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
       attempt.current += 1;
+      settled.current = true;
       onDone();
     }
   };
   const change = (value: string) => {
     attempt.current += 1;
+    settled.current = false;
     setDraft(transform ? transform(value) : value);
     setError("");
     onDraftChange?.();
@@ -763,7 +782,7 @@ function CellEditor({
           multiline
           onValueChange={change}
           onKeyDown={onKeyDown}
-          onBlur={() => finish(true)}
+          onBlur={finish}
         >
           {(control) => (
             <Textarea
@@ -779,18 +798,15 @@ function CellEditor({
           )}
         </ReferenceEditor>
       ) : (
-        <Input
+        <NameField
           ref={field}
           value={draft}
-          className={styles.inlineInput}
           aria-invalid={Boolean(error) || undefined}
           aria-label={label}
           placeholder={placeholder}
-          autoComplete="off"
-          spellCheck={false}
-          onChange={(event) => change(event.target.value)}
+          onValueChange={change}
           onKeyDown={onKeyDown}
-          onBlur={() => finish(true)}
+          onBlur={finish}
         />
       )}
       {error && (
@@ -919,6 +935,15 @@ const canEditInline = (secret: Secret, ctx: RowContext) => {
   );
 };
 
+const EDIT_DENIED = "You don't have permission to edit this secret.";
+
+type DrawerTools = {
+  actions: ReactNode;
+  readOnlyReason?: string;
+  tagsBlock?: string;
+  canCreateTags: boolean;
+};
+
 function SecretActionsRow({
   secret,
   ctx,
@@ -928,6 +953,7 @@ function SecretActionsRow({
   origin,
   setOpen,
   row,
+  renderDrawer,
   children
 }: {
   secret: Secret;
@@ -937,12 +963,14 @@ function SecretActionsRow({
   open: Overlay | undefined;
   origin?: HTMLElement;
   setOpen: (overlay: Overlay | undefined, origin?: HTMLElement) => void;
-  row: ComponentProps<typeof TableRow> & { [key: `data-${string}`]: unknown };
-  children: ReactNode;
+  row?: ComponentProps<typeof TableRow> & { [key: `data-${string}`]: unknown };
+  renderDrawer?: (tools: DrawerTools) => ReactNode;
+  children?: ReactNode;
 }) {
   const pending = useRef<() => void>(undefined);
   const rowRef = useRef<HTMLTableRowElement>(null);
   const actions = useRef<HTMLDivElement>(null);
+  const drawerMenu = useRef<HTMLButtonElement>(null);
   const [seen, setSeen] = useState<Overlay[]>([]);
   if (open && !seen.includes(open)) setSeen([...seen, open]);
   const overviewAnalytics = useOverviewAnalytics();
@@ -968,24 +996,29 @@ function SecretActionsRow({
     if (type === "reminder") return !from.reminder;
     return !from[type]?.length;
   };
-  const closeAnnotation = (saved?: Partial<Pick<Secret, AnnotationKind>>) => {
-    const session = annotationSession.current;
-    if (!session) return;
-    annotationSession.current = undefined;
+  const reportAnnotation = (
+    session: NonNullable<typeof annotationSession.current>,
+    saved?: Partial<Pick<Secret, AnnotationKind>>,
+    savedPhase: "submitted" | "staged" = "submitted"
+  ) => {
     const change =
       saved &&
       session.type in saved &&
       annotationValue(session.type, saved) !== annotationValue(session.type)
         ? annotationChange(isEmptyAnnotation(session.type), isEmptyAnnotation(session.type, saved))
         : undefined;
-    let phase: "submitted" | "staged" | "canceled" = "canceled";
-    if (change) phase = ctx.single && session.type !== "reminder" ? "staged" : "submitted";
     overviewAnalytics.annotation({
       annotationType: session.type,
       entryPoint: session.entryPoint,
-      phase,
+      phase: change ? savedPhase : "canceled",
       change
     });
+  };
+  const closeAnnotation = (saved?: Partial<Pick<Secret, AnnotationKind>>) => {
+    const session = annotationSession.current;
+    if (!session) return;
+    annotationSession.current = undefined;
+    reportAnnotation(session, saved);
   };
   const annotationOpen =
     open === "comment" || open === "tags" || open === "metadata" || open === "reminder"
@@ -1069,19 +1102,44 @@ function SecretActionsRow({
   const pendingType = ctx.pending?.[secret.id];
   const pendingSaveBlock =
     pendingType && denied(ProjectPermissionSub.Secrets, pendingSecretActions[pendingType]);
-  const overrideBlock =
+  let overrideBlock =
     secret.override !== undefined ? "Override already exists" : describeDenied(["*"]);
+  if (ctx.mobile && pendingType === "create")
+    overrideBlock = "Commit the secret to add an override";
+  const openRef = useRef(open);
+  useEffect(() => {
+    openRef.current = open;
+  }, [open]);
   const update: SecretUpdate = (target, patch, feedback) => {
-    closeAnnotation(patch);
-    const saved = handlers.onUpdate(target, patch, feedback);
-    setOpen(undefined);
-    return saved;
+    const session = annotationSession.current;
+    annotationSession.current = undefined;
+    let phase: "submitted" | "staged" = "submitted";
+    return handlers
+      .onUpdate(target, patch, feedback, undefined, {
+        immediate: true,
+        keepDraft: true,
+        onStaged: () => {
+          phase = "staged";
+        }
+      })
+      .then((ok) => {
+        if (session) reportAnnotation(session, patch, phase);
+        if (openRef.current !== open) return ok;
+        if (ok) setOpen(undefined);
+        else annotationSession.current = session;
+        return ok;
+      });
   };
   let editBlock = ctx.writeBlock ?? editDenied;
   if (secret.honeyToken)
     editBlock = "Honey token secrets are managed by Infisical and can't be edited";
   if (secret.managedBy)
     editBlock = "Rotated secrets are managed by their secret rotation and can't be edited";
+  let readOnlyReason = editBlock && !ctx.writeBlock && editDenied ? EDIT_DENIED : editBlock;
+  if (pendingType === "create")
+    readOnlyReason = ctx.writeBlock ?? (pendingSaveBlock && EDIT_DENIED);
+  if (pendingType === "delete")
+    readOnlyReason = "Marked for deletion. Discard the pending change to edit this secret.";
   let deleteBlock =
     ctx.writeBlock ?? denied(ProjectPermissionSub.Secrets, ProjectPermissionSecretActions.Delete);
   if (secret.honeyToken) deleteBlock = "Cannot delete honey token secret";
@@ -1144,49 +1202,62 @@ function SecretActionsRow({
     menu: (
       <>
         <PendingMenuItems id={secret.id} ctx={ctx} saveBlock={pendingSaveBlock} />
-        <DropdownMenuItem
-          disabledReason={copyBlock}
-
-          onSelect={() => withValue((loaded) => trackedCopy(secret, "value", "row-menu", loaded))}
-        >
-          <Icon name="copy" />
-          Copy value
-        </DropdownMenuItem>
+        {!ctx.mobile && (
+          <DropdownMenuItem
+            disabledReason={copyBlock}
+            onSelect={() => withValue((loaded) => trackedCopy(secret, "value", "row-menu", loaded))}
+          >
+            <Icon name="copy" />
+            Copy value
+          </DropdownMenuItem>
+        )}
         {ctx.single && (
           <DropdownMenuItem onSelect={() => trackedCopy(secret, "name", "row-menu", secret.name)}>
             <Icon name="copy" />
             Copy secret name
           </DropdownMenuItem>
         )}
-        <DropdownMenuSeparator />
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger>
-            <Icon icon={PencilLineIcon} />
-            Annotate
-          </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent>
-            <DropdownMenuItem onSelect={select("comment")}>
-              <Icon icon={MessageSquareIcon} />
-              {secret.comment ? "View comment" : "Add comment"}
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              disabledReason={tagsDenied}
+        {(ctx.single || !ctx.mobile || pendingType) && <DropdownMenuSeparator />}
+        {ctx.mobile ? (
+          <DropdownMenuItem
+            disabledReason={
+              pendingType === "create" ? "Commit the secret to add a reminder" : undefined
+            }
+            onSelect={select("reminder")}
+          >
+            <Icon icon={BellIcon} />
+            {secret.reminder ? "View reminder" : "Add reminder"}
+          </DropdownMenuItem>
+        ) : (
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>
+              <Icon icon={PencilLineIcon} />
+              Annotate
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent>
+              <DropdownMenuItem onSelect={select("comment")}>
+                <Icon icon={MessageSquareIcon} />
+                {secret.comment ? "View comment" : "Add comment"}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                disabledReason={tagsDenied}
 
-              onSelect={select("tags")}
-            >
-              <Icon name="tag" />
-              {secret.tags.length ? "View tags" : "Add tags"}
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={select("reminder")}>
-              <Icon icon={BellIcon} />
-              {secret.reminder ? "View reminder" : "Add reminder"}
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={select("metadata")}>
-              <Icon icon={CodeXmlIcon} />
-              {secret.metadata.length ? "View metadata" : "Add metadata"}
-            </DropdownMenuItem>
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
+                onSelect={select("tags")}
+              >
+                <Icon name="tag" />
+                {secret.tags.length ? "View tags" : "Add tags"}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={select("reminder")}>
+                <Icon icon={BellIcon} />
+                {secret.reminder ? "View reminder" : "Add reminder"}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={select("metadata")}>
+                <Icon icon={CodeXmlIcon} />
+                {secret.metadata.length ? "View metadata" : "Add metadata"}
+              </DropdownMenuItem>
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuLabel>Insights</DropdownMenuLabel>
         <DropdownMenuItem
@@ -1225,21 +1296,27 @@ function SecretActionsRow({
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuLabel>Manage</DropdownMenuLabel>
-        <DropdownMenuCheckboxItem
-          checked={Boolean(secret.skipMultilineEncoding)}
-          disabled={!canEdit}
-          description={ctx.writeBlock ?? editDenied}
-          onCheckedChange={() =>
-            handlers.onUpdate(
-              secret,
-              { skipMultilineEncoding: !secret.skipMultilineEncoding },
-              saved(`Multi-line encoding ${secret.skipMultilineEncoding ? "disabled" : "enabled"}`)
-            )
-          }
-        >
-          <Icon icon={WrapTextIcon} />
-          Multi-line encoding
-        </DropdownMenuCheckboxItem>
+        {!ctx.mobile && (
+          <DropdownMenuCheckboxItem
+            checked={Boolean(secret.skipMultilineEncoding)}
+            disabled={!canEdit}
+            description={ctx.writeBlock ?? editDenied}
+            onCheckedChange={() =>
+              handlers.onUpdate(
+                secret,
+                { skipMultilineEncoding: !secret.skipMultilineEncoding },
+                saved(
+                  `Multi-line encoding ${secret.skipMultilineEncoding ? "disabled" : "enabled"}`
+                ),
+                undefined,
+                { immediate: true, keepDraft: true }
+              )
+            }
+          >
+            <Icon icon={WrapTextIcon} />
+            Multi-line encoding
+          </DropdownMenuCheckboxItem>
+        )}
         <DropdownMenuItem
           disabledReason={overrideBlock}
 
@@ -1277,6 +1354,180 @@ function SecretActionsRow({
       </>
     )
   };
+  const overlays = (
+    <>
+      {open === "edit" && (
+        <EditSecretSheet
+          secret={secret}
+          environmentLabel={label}
+          tagOptions={handlers.tagOptions}
+          title={ctx.single ? undefined : "Edit value"}
+          saveLabel={ctx.single ? undefined : "Save"}
+          onClose={() => {
+            editSession.current?.cancel();
+            editSession.current = undefined;
+            setOpen(undefined);
+          }}
+          canCreateTags={canCreateTags}
+          onSave={(patch) => {
+            editSession.current = undefined;
+            return handlers
+              .onUpdate(
+                secret,
+                patch,
+                saved(ctx.single ? `Updated ${secret.name}` : `Updated ${secret.name} in ${label}`),
+                undefined,
+                { immediate: true }
+              )
+              .then((ok) => {
+                if (ok) setOpen(undefined);
+                return ok;
+              });
+          }}
+        />
+      )}
+      {open === "reminder" && (
+        <ReminderSheet
+          open
+          secretId={secret.id}
+          projectId={secret.project}
+          secretName={secret.name}
+          environmentLabel={label}
+          reminder={secret.reminder}
+          canEdit={canEdit}
+          onOpenChange={(next) => {
+            if (!next) setOpen(undefined);
+          }}
+          onSave={(reminder, channels) => {
+            closeAnnotation({ reminder });
+            const request = reminder
+              ? createReminder.mutateAsync({
+                  secretId: secret.id,
+                  message: reminder.message,
+                  repeatDays: reminder.repeatDays ?? null,
+                  fromDate: reminder.fromDate ? new Date(reminder.fromDate) : null,
+                  nextReminderDate: reminder.nextReminderDate
+                    ? new Date(reminder.nextReminderDate)
+                    : null,
+                  channels
+                })
+              : deleteReminder.mutateAsync({
+                  secretId: secret.id,
+                  reminderId: secret.reminder?.id ?? ""
+                });
+            return request.then(
+              () => {
+                setOpen(undefined);
+                handlers.onRefresh();
+                ctx.report(
+                  reminder
+                    ? `${secret.reminder ? "Updated" : "Created"} the reminder on ${secret.name}.`
+                    : `Deleted the reminder on ${secret.name}.`,
+                  "ok"
+                );
+              },
+              (error) => {
+                failed(
+                  reminder ? "Failed to save the reminder" : "Failed to delete the reminder",
+                  error
+                );
+              }
+            );
+          }}
+        />
+      )}
+      {seen.includes("history") && (
+        <VersionHistorySheet
+          open={open === "history"}
+          secret={secret}
+          environmentLabel={label}
+          canRead={!unreadable}
+          editBlock={editBlock}
+          onOpenChange={(next) => setOpen(next ? "history" : undefined)}
+          onCopy={(version) =>
+            copy(
+              version,
+              "Version value copied to clipboard",
+              "Could not copy the value. Check clipboard permissions.",
+              ctx.report
+            )
+          }
+          onRestore={(version, restored) =>
+            handlers.onUpdate(
+              secret,
+              { value: version.redacted ? "" : restored },
+              saved(`Restored ${secret.name} to version ${version.version}`),
+              undefined,
+              { immediate: true }
+            )
+          }
+          onRedact={(version) =>
+            redactVersion.mutateAsync({ versionId: version.id ?? "", secretId: secret.id }).then(
+              () => ctx.report(`Redacted version ${version.version} of ${secret.name}.`, "ok"),
+              (error) => failed("Failed to redact the version", error)
+            )
+          }
+        />
+      )}
+      {open === "references" && (
+        <ReferencesDialog
+          open
+          secret={secret}
+          onOpenChange={(next) => setOpen(next ? "references" : undefined)}
+          onNavigate={handlers.onNavigate}
+        />
+      )}
+      {seen.includes("access") && (
+        <AccessInsightsSheet
+          open={open === "access"}
+          secret={secret}
+          environmentLabel={label}
+          onOpenChange={(next) => setOpen(next ? "access" : undefined)}
+        />
+      )}
+      {seen.includes("share") && (
+        <ShareSecretSheet
+          open={open === "share"}
+          value={value ?? ""}
+          onOpenChange={(next) => setOpen(next ? "share" : undefined)}
+        />
+      )}
+    </>
+  );
+  const runLater = (event: Event) => {
+    const run = pending.current;
+    pending.current = undefined;
+    if (!run) return;
+    event.preventDefault();
+    run();
+  };
+  if (renderDrawer)
+    return (
+      <>
+        {renderDrawer({
+          readOnlyReason,
+          tagsBlock: tagsDenied,
+          canCreateTags,
+          actions: (
+            <Popover
+              open={popover === "resolved"}
+              onOpenChange={(next) => {
+                if (!next) setOpen(undefined);
+              }}
+            >
+              <DrawerMenu ref={drawerMenu} label={rowActions.label} onCloseAutoFocus={runLater}>
+                {rowActions.menu}
+              </DrawerMenu>
+              <PopoverAnchor virtualRef={drawerMenu} />
+              <PopoverContent align="end" className={popoverClass.resolved}>
+                <ResolvedValue secret={secret} />
+              </PopoverContent>
+            </Popover>
+          )
+        })}
+        {overlays}
+      </>
+    );
   return (
     <RowContextMenu {...rowActions}>
       <TableRow
@@ -1306,13 +1557,7 @@ function SecretActionsRow({
               onOpenChange={(next) => {
                 if (next) pending.current = undefined;
               }}
-              onMenuCloseAutoFocus={(event) => {
-                const run = pending.current;
-                pending.current = undefined;
-                if (!run) return;
-                event.preventDefault();
-                run();
-              }}
+              onMenuCloseAutoFocus={runLater}
             />
             <PopoverAnchor virtualRef={anchor} />
             <PopoverContent
@@ -1356,143 +1601,7 @@ function SecretActionsRow({
               )}
             </PopoverContent>
           </Popover>
-          {open === "edit" && (
-            <EditSecretSheet
-              secret={secret}
-              environmentLabel={label}
-              tagOptions={handlers.tagOptions}
-              title={ctx.single ? undefined : "Edit value"}
-              saveLabel={ctx.single ? undefined : "Save"}
-              onClose={() => {
-                editSession.current?.cancel();
-                editSession.current = undefined;
-                setOpen(undefined);
-              }}
-              canCreateTags={canCreateTags}
-              onSave={(patch) => {
-                editSession.current = undefined;
-                return handlers
-                  .onUpdate(
-                    secret,
-                    patch,
-                    saved(
-                      ctx.single ? `Updated ${secret.name}` : `Updated ${secret.name} in ${label}`
-                    )
-                  )
-                  .then((ok) => {
-                    if (ok) setOpen(undefined);
-                    return ok;
-                  });
-              }}
-            />
-          )}
-          {open === "reminder" && (
-            <ReminderSheet
-              open
-              secretId={secret.id}
-              projectId={secret.project}
-              secretName={secret.name}
-              environmentLabel={label}
-              reminder={secret.reminder}
-              canEdit={canEdit}
-              onOpenChange={(next) => {
-                if (!next) setOpen(undefined);
-              }}
-              onSave={(reminder, channels) => {
-                closeAnnotation({ reminder });
-                const request = reminder
-                  ? createReminder.mutateAsync({
-                      secretId: secret.id,
-                      message: reminder.message,
-                      repeatDays: reminder.repeatDays ?? null,
-                      fromDate: reminder.fromDate ? new Date(reminder.fromDate) : null,
-                      nextReminderDate: reminder.nextReminderDate
-                        ? new Date(reminder.nextReminderDate)
-                        : null,
-                      channels
-                    })
-                  : deleteReminder.mutateAsync({
-                      secretId: secret.id,
-                      reminderId: secret.reminder?.id ?? ""
-                    });
-                return request.then(
-                  () => {
-                    setOpen(undefined);
-                    handlers.onRefresh();
-                    ctx.report(
-                      reminder
-                        ? `${secret.reminder ? "Updated" : "Created"} the reminder on ${secret.name}.`
-                        : `Deleted the reminder on ${secret.name}.`,
-                      "ok"
-                    );
-                  },
-                  (error) => {
-                    failed(
-                      reminder ? "Failed to save the reminder" : "Failed to delete the reminder",
-                      error
-                    );
-                  }
-                );
-              }}
-            />
-          )}
-          {seen.includes("history") && (
-            <VersionHistorySheet
-              open={open === "history"}
-              secret={secret}
-              environmentLabel={label}
-              canRead={!unreadable}
-              editBlock={editBlock}
-              onOpenChange={(next) => setOpen(next ? "history" : undefined)}
-              onCopy={(version) =>
-                copy(
-                  version,
-                  "Version value copied to clipboard",
-                  "Could not copy the value. Check clipboard permissions.",
-                  ctx.report
-                )
-              }
-              onRestore={(version, restored) =>
-                handlers.onUpdate(
-                  secret,
-                  { value: version.redacted ? "" : restored },
-                  saved(`Restored ${secret.name} to version ${version.version}`)
-                )
-              }
-              onRedact={(version) =>
-                redactVersion
-                  .mutateAsync({ versionId: version.id ?? "", secretId: secret.id })
-                  .then(
-                    () =>
-                      ctx.report(`Redacted version ${version.version} of ${secret.name}.`, "ok"),
-                    (error) => failed("Failed to redact the version", error)
-                  )
-              }
-            />
-          )}
-          {open === "references" && (
-            <ReferencesDialog
-              open
-              secret={secret}
-              onOpenChange={(next) => setOpen(next ? "references" : undefined)}
-              onNavigate={handlers.onNavigate}
-            />
-          )}
-          {seen.includes("access") && (
-            <AccessInsightsSheet
-              open={open === "access"}
-              secret={secret}
-              environmentLabel={label}
-              onOpenChange={(next) => setOpen(next ? "access" : undefined)}
-            />
-          )}
-          {seen.includes("share") && (
-            <ShareSecretSheet
-              open={open === "share"}
-              value={value ?? ""}
-              onOpenChange={(next) => setOpen(next ? "share" : undefined)}
-            />
-          )}
+          {overlays}
         </TableActionsCell>
       </TableRow>
     </RowContextMenu>
@@ -1540,7 +1649,6 @@ function EnvironmentValueEditor({
   return (
     <>
       <InlineEditor
-        multiline
         label={`Value of ${secret.name} in ${label}`}
         scope={secret}
         initial={initial}
@@ -1747,7 +1855,6 @@ function MissingValueCell({
         {editing ? (
           <InlineEditor
             key={seed?.nonce}
-            multiline
             focusRequest={focus}
             label={`Value of ${name} in ${environment.label}`}
             scope={{ ...scope, environment: environment.value }}
@@ -1826,8 +1933,9 @@ function OverrideValue({
         initial={creating ? "" : value}
         placeholder="Enter personal override..."
         dirtyFromStart={creating}
-        saveLabel={creating ? "Create override" : "Save override"}
-        undoLabel={creating ? "Cancel override" : "Undo changes"}
+        ignoreCleanEnter
+        saveLabel={creating ? "Create" : "Save"}
+        undoLabel={creating ? "Cancel" : "Undo"}
         onCancel={() => {
           setEditing(false);
           onStopCreating();
@@ -1851,6 +1959,7 @@ function OverrideValue({
     <div className={`${styles.nameLine} ${styles.overrideValue}`}>
       <span
         className={styles.value}
+        data-masked={!visible || undefined}
         role="textbox"
         tabIndex={0}
         aria-label={`Personal override for ${secret.name}, focus to edit`}
@@ -1861,6 +1970,44 @@ function OverrideValue({
         {visible ? <ReferenceText value={value || " "} scope={secret} /> : mask}
       </span>
     </div>
+  );
+}
+
+function RemoveOverrideDialog({
+  secret,
+  open,
+  onOpenChange,
+  onUpdate
+}: {
+  secret: Secret;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onUpdate: SecretUpdate;
+}) {
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent tone="danger">
+        <AlertDialogHeader>
+          <AlertDialogTitle>Remove override</AlertDialogTitle>
+          <AlertDialogDescription>The shared secret value is used instead.</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction
+            variant="destructive"
+            onClick={() =>
+              onUpdate(
+                secret,
+                { override: undefined },
+                { title: `Removed your personal override for ${secret.name}` }
+              )
+            }
+          >
+            Remove
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 
@@ -1881,7 +2028,6 @@ function OverrideRow({
 }) {
   const [removing, setRemoving] = useState(false);
   const loader = useValueLoader();
-  const saved = (title: string) => ({ title });
   const block = creating ? "Create the override first" : undefined;
   const rowActions: RowActionProps = {
     label,
@@ -1919,45 +2065,145 @@ function OverrideRow({
   };
   return (
     <RowContextMenu {...rowActions}>
-      <TableRow className={`${styles.row} ${styles.overrideRow}`}>
+      <TableRow className={`${styles.row} ${styles.topAligned} ${styles.overrideRow}`}>
         {children}
         <TableActionsCell slots={ROW_ACTION_SLOTS}>
           <RowActions lazy {...rowActions} />
-          <AlertDialog open={removing} onOpenChange={setRemoving}>
-            <AlertDialogContent tone="danger">
-              <AlertDialogHeader>
-                <AlertDialogTitle>Remove override</AlertDialogTitle>
-                <AlertDialogDescription>
-                  The shared secret value is used instead.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <AlertDialogAction
-                  variant="destructive"
-                  onClick={() =>
-                    onUpdate(
-                      secret,
-                      { override: undefined },
-                      saved(`Removed your personal override for ${secret.name}`)
-                    )
-                  }
-                >
-                  Remove
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
+          <RemoveOverrideDialog
+            secret={secret}
+            open={removing}
+            onOpenChange={setRemoving}
+            onUpdate={onUpdate}
+          />
         </TableActionsCell>
       </TableRow>
     </RowContextMenu>
   );
 }
 
+function OverrideMark() {
+  return (
+    <Tooltip content="Has personal override">
+      <span className={styles.hint}>
+        <Icon icon={GitBranchIcon} label="Has personal override" />
+      </span>
+    </Tooltip>
+  );
+}
+
+function MobileSecretRow({
+  rowKey,
+  name,
+  ctx,
+  keys,
+  overlay,
+  pendingType,
+  marks,
+  onOpen
+}: {
+  rowKey: string;
+  name: string;
+  ctx: RowContext;
+  keys: string[];
+  overlay?: KindOverlay;
+  pendingType?: PendingType;
+  marks: ReactNode;
+  onOpen: () => void;
+}) {
+  return (
+    <TableRow
+      data-recent={ctx.recent.includes(rowKey) || undefined}
+      data-pending={pendingType}
+      className={styles.row}
+    >
+      <SelectCell kind="secret" keys={keys} label={name} ctx={ctx} selectable overlay={overlay} />
+      <TableCell className={styles.nameCell}>
+        <div className={styles.nameLine}>
+          <RowButton glyph={false} onClick={onOpen}>
+            <span className={styles.truncate}>{name}</span>
+          </RowButton>
+          <span className={styles.mobileMarks}>{marks}</span>
+        </div>
+      </TableCell>
+    </TableRow>
+  );
+}
+
+function SecretDrawerHost({
+  secret,
+  label,
+  ctx,
+  handlers,
+  badges,
+  name,
+  open,
+  setOpen,
+  load,
+  onClose
+}: Pick<ComponentProps<typeof SecretDrawer>, "secret" | "badges" | "name" | "load" | "onClose"> & {
+  label: string;
+  ctx: RowContext;
+  handlers: SecretRowHandlers;
+  open: Overlay | undefined;
+  setOpen: (overlay: Overlay | undefined) => void;
+}) {
+  const [creatingOverride, setCreatingOverride] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const trackedCopy = useTrackedCopy(ctx);
+  const leaveRef = useRef<LeaveDrawer>(null);
+  return (
+    <>
+      <SecretActionsRow
+        secret={secret}
+        ctx={ctx}
+        handlers={{
+          ...handlers,
+          onNavigate: (...target) => leaveRef.current?.(() => handlers.onNavigate(...target))
+        }}
+        onAddOverride={() => setCreatingOverride(true)}
+        open={open}
+        setOpen={setOpen}
+        renderDrawer={(tools) => (
+          <SecretDrawer
+            {...tools}
+            leaveRef={leaveRef}
+            secret={secret}
+            environmentLabel={label}
+            badges={badges}
+            name={name}
+            pendingType={ctx.pending?.[secret.id]}
+            tagOptions={handlers.tagOptions}
+            creatingOverride={creatingOverride}
+            load={load}
+            onCopy={(value) => trackedCopy(secret, "value", "cell-icon", value)}
+            onCopyOverride={(value) =>
+              copy(
+                value,
+                "Personal override copied to clipboard",
+                "Could not copy the override. Check clipboard permissions.",
+                ctx.report
+              )
+            }
+            onRemoveOverride={() => setRemoving(true)}
+            onUpdate={handlers.onUpdate}
+            onClose={onClose}
+          />
+        )}
+      />
+      <RemoveOverrideDialog
+        secret={secret}
+        open={removing}
+        onOpenChange={setRemoving}
+        onUpdate={handlers.onUpdate}
+      />
+    </>
+  );
+}
+
 function SingleSecretRowView({
   rowKey,
   entries,
-  ctx,
+  ctx: rowContext,
   revealAll,
   handlers
 }: {
@@ -1967,6 +2213,8 @@ function SingleSecretRowView({
   revealAll: boolean;
   handlers: SecretRowHandlers;
 }) {
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const ctx = drawerOpen ? { ...rowContext, mobile: true } : rowContext;
   const [opened, setOpened] = useState<{ overlay: Overlay; origin?: HTMLElement }>();
   const setOverlay = (overlay: Overlay | undefined, origin?: HTMLElement) =>
     setOpened(overlay && { overlay, origin });
@@ -1998,6 +2246,59 @@ function SingleSecretRowView({
     if (typeof loaded !== "string") ctx.report(`Could not read ${first.name}.`, "bad");
     return typeof loaded === "string" ? loaded : undefined;
   };
+  const transformName = handlers.autoCapitalize
+    ? (value: string) => value.toUpperCase()
+    : undefined;
+  const validateName = async (next: string) => {
+    if (!next) return "Secret name is required";
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(next))
+      return "Use letters, numbers and underscores, starting with a letter or underscore";
+    if (handlers.secretNames.includes(next)) return "A secret with this name already exists";
+    if (next === ctx.renamedFrom?.[first.id]) return undefined;
+    if (await handlers.secretNameTaken(next)) return "A secret with this name already exists";
+    return undefined;
+  };
+  if (ctx.mobile)
+    return (
+      <>
+        <MobileSecretRow
+          rowKey={rowKey}
+          name={name}
+          ctx={ctx}
+          keys={[selectionKey(first)]}
+          overlay={overlayOf(first)}
+          pendingType={pendingType}
+          marks={
+            <>
+              {first.override !== undefined && <OverrideMark />}
+              <RowStateBadges rowKey={rowKey} resource={first} ctx={ctx} />
+            </>
+          }
+          onOpen={() => setDrawerOpen(true)}
+        />
+        {drawerOpen && (
+          <SecretDrawerHost
+            secret={first}
+            label={environmentLabel(first.environment)}
+            ctx={ctx}
+            handlers={handlers}
+            badges={<RowStateBadges rowKey={rowKey} resource={first} ctx={ctx} />}
+            name={{
+              lock:
+                first.override !== undefined
+                  ? "Remove the personal override to rename this secret."
+                  : undefined,
+              transform: transformName,
+              validate: validateName
+            }}
+            open={opened?.overlay}
+            setOpen={setOverlay}
+            load={loadValue}
+            onClose={() => setDrawerOpen(false)}
+          />
+        )}
+      </>
+    );
   return (
     <>
       <SecretActionsRow
@@ -2033,21 +2334,11 @@ function SingleSecretRowView({
             label: `Name of ${name}`,
             scope: first,
             placeholder: "Secret name",
-            transform: handlers.autoCapitalize ? (value) => value.toUpperCase() : undefined,
-            validate: async (next) => {
-              if (!next) return "Secret name is required";
-              if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(next))
-                return "Use letters, numbers and underscores, starting with a letter or underscore";
-              if (handlers.secretNames.includes(next))
-                return "A secret with this name already exists";
-              if (next === ctx.renamedFrom?.[first.id]) return undefined;
-              if (await handlers.secretNameTaken(next))
-                return "A secret with this name already exists";
-              return undefined;
-            },
+            transform: transformName,
+            validate: validateName,
             onCommit: (next) =>
               handlers.onUpdate(first, { name: next }, { title: `Renamed ${name}` }),
-            onInvalidBlur: (message) => ctx.report(message, "bad")
+            onEdit: (settle) => handlers.onNameEdit(first, settle)
           }}
           trailing={
             pendingType !== "delete" && (
@@ -2071,11 +2362,13 @@ function SingleSecretRowView({
           </span>
           <Annotations secret={first} onOpen={setOverlay} />
           <RowStateBadges rowKey={rowKey} resource={first} ctx={ctx} />
-          <CopyCellButton
-            label={`Copy the name ${name}`}
-            tooltip="Copy name"
-            onCopy={() => trackedCopy(first, "name", "cell-icon", name)}
-          />
+          {pendingType !== "create" && (
+            <CopyCellButton
+              label={`Copy the name ${name}`}
+              tooltip="Copy name"
+              onCopy={() => trackedCopy(first, "name", "cell-icon", name)}
+            />
+          )}
         </EditableCell>
         <EditableCell
           className={styles.valueCell}
@@ -2087,12 +2380,11 @@ function SingleSecretRowView({
             label: `Value of ${name}`,
             scope: first,
             placeholder: first.value.status === "unreadable" ? "Enter a new value" : "Secret value",
-            onCommit: (value) => handlers.onUpdate(first, { value }, { title: `Updated ${name}` }),
-            onInvalidBlur: (message) => ctx.report(message, "bad")
+            onCommit: (value) => handlers.onUpdate(first, { value }, { title: `Updated ${name}` })
           }}
         >
           <SecretValue secret={first} visible={revealAll} />
-          {copyableValue(first) && (
+          {pendingType !== "create" && copyableValue(first) && (
             <CopyCellButton
               label={`Copy the value of ${name}`}
               tooltip="Copy value"
@@ -2125,7 +2417,9 @@ function SingleSecretRowView({
             className={styles.nameCell}
             data-override-rule
           >
-            <span className={styles.truncate}>{name}</span>
+            <div className={styles.nameLine}>
+              <span className={styles.truncate}>{name}</span>
+            </div>
           </TableCell>
           <TableCell className={styles.valueCell}>
             <OverrideValue
@@ -2196,10 +2490,57 @@ function KeyAnnotate({
   );
 }
 
+function EnvironmentTile({
+  label,
+  secret,
+  imported,
+  visible,
+  pending,
+  addBlock,
+  onOpen
+}: {
+  label: string;
+  secret?: Secret;
+  imported?: string;
+  visible: boolean;
+  pending?: "create" | "update";
+  addBlock?: string;
+  onOpen: () => void;
+}) {
+  const loader = useValueLoader();
+  const loading = secret?.value.status === "loading";
+  useEffect(() => {
+    if (secret && visible && loading) loader.request([secret]);
+  }, [visible, loading, secret?.id, secret?.version]);
+  const value = secret && readableValue(secret);
+  let description: ReactNode = imported ?? "Not set";
+  if (secret?.value.status === "unreadable") description = "No access to the value";
+  else if (secret?.value.status === "failed") description = secret.value.message;
+  else if (value === "") description = "Empty";
+  else if (secret)
+    description = <code className={styles.tileValue}>{visible && !loading ? value : mask}</code>;
+  return (
+    <Tile
+      title={label}
+      badge={
+        <>
+          {secret?.override !== undefined && <OverrideMark />}
+          {secret?.managedBy && <ResourceKindIcon kind="rotation" label="Rotated secret" />}
+          {secret?.honeyToken && <ResourceKindIcon kind="honey" label="Honey token secret" />}
+          {pending && <StateBadge state={pending} />}
+        </>
+      }
+      description={!secret && addBlock ? `${imported ?? "Not set"}. ${addBlock}` : description}
+      disabled={!secret && Boolean(addBlock)}
+      onClick={onOpen}
+    />
+  );
+}
+
 function SecretRowView({
   rowKey,
   entries,
-  ctx,
+  ctx: rowContext,
   revealAll,
   handlers,
   importedIn
@@ -2211,6 +2552,8 @@ function SecretRowView({
   handlers: SecretRowHandlers;
   importedIn: Record<string, string>;
 }) {
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const ctx = drawerOpen ? { ...rowContext, mobile: true } : rowContext;
   const expanded = ctx.expanded.includes(rowKey);
   const setExpanded = (open: boolean) => ctx.onExpand(rowKey, open);
   const [visibleOverride, setVisibleOverride] = useState<{ base: boolean; value: boolean }>();
@@ -2229,6 +2572,7 @@ function SecretRowView({
   const [focus, setFocus] = useState<Record<string, number>>({});
   const [seeds, setSeeds] = useState<Record<string, { reference?: string; nonce: number }>>({});
   const [addSheet, setAddSheet] = useState<{ environment: string; reference?: string }>();
+  const [detail, setDetail] = useState<string>();
   const loader = useValueLoader();
   const setSeed = (environment: string, reference: string | undefined) =>
     setSeeds((current) => ({
@@ -2293,6 +2637,16 @@ function SecretRowView({
       ? ctx.writeBlock
       : (visibleDeleteTargets.find((target) => target.secret)?.block ??
         "No environment can delete this secret");
+  const addBlockIn = (environment: string) =>
+    ctx.writeBlock ??
+    (ctx.blockFor?.(
+      ProjectPermissionSub.Secrets,
+      ProjectPermissionSecretActions.Create,
+      { environment, secretPath: ctx.path, secretName: name, secretTags: ["*"] },
+      "add a value"
+    )
+      ? "Access denied"
+      : undefined);
   const groupActions: RowActionProps = {
     label: name,
     menu: (
@@ -2342,6 +2696,155 @@ function SecretRowView({
       </>
     )
   };
+  const dialogs = (
+    <>
+      {addSheet && (
+        <AddValueSheet
+          key={`${addSheet.environment}:${addSheet.reference ?? ""}`}
+          scope={first}
+          name={name}
+          environment={
+            ctx.environments.find((option) => option.value === addSheet.environment) ?? {
+              value: addSheet.environment,
+              label: addSheet.environment
+            }
+          }
+          sources={referenceSources({
+            target: { ...first, environment: addSheet.environment, key: name },
+            entries,
+            environments: ctx.environments
+          })}
+          reference={addSheet.reference}
+          onAdd={(value, onFieldError) =>
+            handlers.onAddValue(addSheet.environment, name, value, onFieldError)
+          }
+          onClose={() => setAddSheet(undefined)}
+        />
+      )}
+      {renaming && (
+        <RenameSecretDialog
+          name={name}
+          environmentCount={entries.length}
+          autoCapitalize={handlers.autoCapitalize}
+          onRename={(next, onFieldError) => handlers.onRename(entries, next, onFieldError)}
+          onClose={() => setRenaming(false)}
+        />
+      )}
+      {annotating && (
+        <KeyAnnotate
+          kind={annotating}
+          entries={entries}
+          ctx={ctx}
+          handlers={handlers}
+          importedIn={importedIn}
+          onClose={() => setAnnotating(undefined)}
+        />
+      )}
+    </>
+  );
+  if (ctx.mobile) {
+    const detailSecret = entries.find((entry) => entry.environment === detail);
+    const present = ctx.environments.filter(
+      (environment) => status(environment.value) !== "missing"
+    ).length;
+    const total = ctx.environments.length;
+    const hasDraft = ctx.environments.some((environment) => pendingIn(environment.value, true));
+    return (
+      <>
+        <MobileSecretRow
+          rowKey={rowKey}
+          name={name}
+          ctx={ctx}
+          keys={entries.map(selectionKey)}
+          marks={
+            <>
+              {entries.some((entry) => entry.override !== undefined) && <OverrideMark />}
+              {present < total && (
+                <Tooltip content={`Set in ${present} of ${total} environments`}>
+                  <span className={styles.presence}>
+                    <span aria-hidden>{`${present}/${total}`}</span>
+                    <span className="sr-only">{`Set in ${present} of ${total} environments`}</span>
+                  </span>
+                </Tooltip>
+              )}
+              {hasDraft && <StateBadge state="update" />}
+              <RowStateBadges rowKey={rowKey} resource={entries[0]} ctx={ctx} />
+            </>
+          }
+          onOpen={() => setDrawerOpen(true)}
+        />
+        {drawerOpen && (
+          <RowDrawer
+            title={name}
+            actions={
+              <>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon={rowVisible ? "eye-off" : "eye"}
+                  onClick={() => setRowVisible(!rowVisible)}
+                >
+                  {rowVisible ? "Hide values" : "Reveal values"}
+                </Button>
+                <DrawerMenu label={name}>{groupActions.menu}</DrawerMenu>
+              </>
+            }
+            onClose={() => setDrawerOpen(false)}
+          >
+            <Stack gap={8}>
+              {ctx.environments.map((environment) => {
+                const secret = entries.find((entry) => entry.environment === environment.value);
+                return (
+                  <EnvironmentTile
+                    key={environment.value}
+                    label={environment.label}
+                    secret={secret}
+                    imported={importedIn[environment.value]}
+                    visible={rowVisible}
+                    pending={pendingIn(environment.value, Boolean(secret))}
+                    addBlock={addBlockIn(environment.value)}
+                    onOpen={() =>
+                      secret
+                        ? setDetail(environment.value)
+                        : setAddSheet({ environment: environment.value })
+                    }
+                  />
+                );
+              })}
+            </Stack>
+          </RowDrawer>
+        )}
+        {detailSecret && (
+          <SecretDrawerHost
+            key={detailSecret.id}
+            secret={detailSecret}
+            label={environmentLabel(detailSecret.environment)}
+            ctx={ctx}
+            handlers={handlers}
+            open={overlays[detailSecret.environment]?.overlay}
+            setOpen={overlayFor(detailSecret.environment)}
+            load={async () => {
+              const values = await loader.ensure([detailSecret]);
+              const loaded =
+                values[
+                  valueKey(
+                    detailSecret.environment,
+                    detailSecret.path,
+                    detailSecret.name,
+                    false,
+                    detailSecret.version,
+                    detailSecret.id
+                  )
+                ];
+              return typeof loaded === "string" ? loaded : undefined;
+            }}
+            onClose={() => setDetail(undefined)}
+          />
+        )}
+        {dialogs}
+      </>
+    );
+  }
   return (
     <>
       <RowContextMenu {...groupActions}>
@@ -2366,7 +2869,7 @@ function SecretRowView({
               <span className={styles.name} title={name}>
                 {name}
               </span>
-              <RowStateBadges rowKey={rowKey} ctx={ctx} />
+              <RowStateBadges rowKey={rowKey} resource={entries[0]} ctx={ctx} />
               <CopyCellButton
                 label={`Copy the name ${name}`}
                 tooltip="Copy name"
@@ -2451,21 +2954,7 @@ function SecretRowView({
                         entries,
                         environments: ctx.environments
                       });
-                  const addBlock =
-                    ctx.writeBlock ??
-                    (ctx.blockFor?.(
-                      ProjectPermissionSub.Secrets,
-                      ProjectPermissionSecretActions.Create,
-                      {
-                        environment: environment.value,
-                        secretPath: ctx.path,
-                        secretName: name,
-                        secretTags: ["*"]
-                      },
-                      "add a value"
-                    )
-                      ? "Access denied"
-                      : undefined);
+                  const addBlock = addBlockIn(environment.value);
                   const cells = (
                     <>
                       <ChildSelectCell
@@ -2641,13 +3130,13 @@ function SecretRowView({
                         open={overlays[environment.value]?.overlay}
                         origin={overlays[environment.value]?.origin}
                         setOpen={overlayFor(environment.value)}
-                        row={{ className: styles.row }}
+                        row={{ className: `${styles.row} ${styles.topAligned}` }}
                       >
                         {cells}
                       </SecretActionsRow>
                     ) : (
                       <RowContextMenu key={environment.value} {...addValue}>
-                        <TableRow className={styles.row}>
+                        <TableRow className={`${styles.row} ${styles.topAligned}`}>
                           {cells}
                           <TableActionsCell slots={ROW_ACTION_SLOTS}>
                             <RowActions
@@ -2699,48 +3188,7 @@ function SecretRowView({
           </TableCell>
         </TableRow>
       )}
-      {addSheet && (
-        <AddValueSheet
-          key={`${addSheet.environment}:${addSheet.reference ?? ""}`}
-          scope={first}
-          name={name}
-          environment={
-            ctx.environments.find((option) => option.value === addSheet.environment) ?? {
-              value: addSheet.environment,
-              label: addSheet.environment
-            }
-          }
-          sources={referenceSources({
-            target: { ...first, environment: addSheet.environment, key: name },
-            entries,
-            environments: ctx.environments
-          })}
-          reference={addSheet.reference}
-          onAdd={(value, onFieldError) =>
-            handlers.onAddValue(addSheet.environment, name, value, onFieldError)
-          }
-          onClose={() => setAddSheet(undefined)}
-        />
-      )}
-      {renaming && (
-        <RenameSecretDialog
-          name={name}
-          environmentCount={entries.length}
-          autoCapitalize={handlers.autoCapitalize}
-          onRename={(next, onFieldError) => handlers.onRename(entries, next, onFieldError)}
-          onClose={() => setRenaming(false)}
-        />
-      )}
-      {annotating && (
-        <KeyAnnotate
-          kind={annotating}
-          entries={entries}
-          ctx={ctx}
-          handlers={handlers}
-          importedIn={importedIn}
-          onClose={() => setAnnotating(undefined)}
-        />
-      )}
+      {dialogs}
     </>
   );
 }

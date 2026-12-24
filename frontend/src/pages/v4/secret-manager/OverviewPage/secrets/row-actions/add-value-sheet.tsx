@@ -17,6 +17,7 @@ import {
 import { Textarea } from "@infisical/cipher/ui/textarea";
 
 import type { Scope } from "../../secrets-model";
+import { draftKey, useHeldDraft, useUnsavedEdit } from "../batch/unsaved-edits";
 import { useReferenceCheck } from "../reference-check";
 import type { ReferenceSourceOption } from "../reference-shortcut";
 import { ReferenceSourcePicker } from "../reference-source-picker";
@@ -47,9 +48,37 @@ export function AddValueSheet({
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const dirty = value !== "";
+  const key = draftKey(scope.project, environment.value, scope.path, name);
+  useHeldDraft(key, ([held]) => {
+    if (held && !reference) setValue(held.secretValue);
+  });
+  const { release } = useUnsavedEdit(key, dirty && !saving, {
+    getChanges: () => [
+      {
+        projectId: scope.project,
+        environment: environment.value,
+        secretPath: scope.path,
+        secretKey: name,
+        secretValue: value,
+        originalValue: "",
+        isCreate: true
+      }
+    ],
+    settle: () => {
+      release();
+      onClose();
+    },
+    discard: () => {
+      release();
+      onClose();
+    }
+  });
   const { requestDiscard, discardDialogProps } = useDiscardChangesGuard({
     isDirty: dirty,
-    onDiscard: onClose
+    onDiscard: () => {
+      release();
+      onClose();
+    }
   });
   const submit = async () => {
     if (!dirty || saving) return;

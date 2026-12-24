@@ -101,11 +101,23 @@ That list describes what the guide currently covers; it is **not** a test for wh
 
 ### Code Comments
 
-**Default to no comments.** One earns its place only by explaining *why*: a non-obvious constraint, a workaround, an ordering dependency, or logic that looks wrong until you know the reason.
+**Default to no comments; let names carry the meaning.** If a comment explains what a variable, condition or function
+is or does, rename it, or pull the condition into a named constant or method, and drop the comment. A comment earns its
+place only with context the code can't give: a constraint from outside the code (another system's quirk, a contract
+with pods of the previous release, an order a race requires), why the obvious alternative is wrong, or a deliberate
+exception. Keep it to the one or two lines that reason needs.
 
-Never write: narration restating the next line; section headers inside a function (`// --- validation ---`); change history (`// Added retry logic`, `// NEW`); references to plans, tickets, PRs, or reviewers; docstrings restating the signature; commented-out code.
+**Editing code is not a reason to comment it.**
+- Don't add a comment to a line because you changed it, moved it, or added a check to it.
+- When your change makes an existing comment wrong, rewrite it to describe the code as it now stands, or delete it if
+  the reason is gone. Never append to it, and never describe the old behavior ("now", "no longer", "instead of",
+  "updated to", "previously").
+- Leave correct comments on code you didn't change alone.
 
-Before finishing, delete any comment you added that only says what the code says.
+Never write: narration restating the next line; section headers inside a function (`// --- validation ---`); change history (`// Added retry logic`, `// NEW`); references to plans, tickets, PRs, or reviewers; docstrings restating the signature; a comment that restates what the method's name and body already say; a comment naming who calls the code today ("for Billing"), which goes stale when a second caller appears; commented-out code.
+
+Before finishing, read every comment line your diff adds or changes, and delete each one that a better name could
+replace or that wouldn't help someone who knows nothing about your change.
 
 ### Product Analytics
 
@@ -234,7 +246,8 @@ connection feed the judge, add read-only tools to `APP_CONNECTION_AI_TOOLS` in
 builds tools from connections it already authorized and passes them to `aiService.runJudge`. Requester text and tool
 results are untrusted: they go through `UntrustedData`, never the system prompt. The judge answers through
 `submit_decision` (`tool_choice` stays `auto`, since thinking models reject a forced tool), and no call means no
-approval. For one structured answer (like the audit log search in `audit-log-ai-filter-service.ts`), call
+approval. For one structured answer (like the audit log search in
+`domains/platform/audit-log-storage/ee/services/audit-log-ai-filter/service.ts`), call
 `aiService.generateStructuredOutput` with a zod schema instead of hitting Anthropic yourself, and keep its system
 prompt static, since it's cached.
 
@@ -278,6 +291,8 @@ Nested files are not loaded automatically; an agent reaches them only through th
 - Line numbers, file counts, or "currently N of X"; they go stale silently.
 - Change history or incident narration ("this used to...", "after the outage...").
 - What the code already says, or a walkthrough of a module's internals in a package file.
+- Inventories the code already answers: lists of tests, files, ports, wiring or method behavior. Say the rule the
+  code can't show, and let the reader find the rest.
 - A second copy of a rule; link the existing one.
 - Generic advice that holds for any codebase.
 

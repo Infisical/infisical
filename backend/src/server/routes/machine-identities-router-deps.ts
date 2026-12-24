@@ -49,7 +49,7 @@ export const buildMachineIdentitiesRouterDeps = (
     tlsCertAuthService: domains.machineIdentities.tlsCertAuthService,
     clientCertificateHeaderKeys: domains.machineIdentities.clientCertificateHeaderKeys,
     ldapAuthService: domains.machineIdentities.ldapAuthService,
-    auditLogRecorderService: domains.auditLog.auditLogRecorderService,
+    auditLogRecorderService: domains.auditLogCore.auditLogRecorderService,
     actorContextService,
     telemetry: domainTelemetryRecorder(() => server.services.telemetry),
     loginTelemetry

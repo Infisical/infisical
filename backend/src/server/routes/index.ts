@@ -1,4 +1,3 @@
-import type { ClickHouseClient } from "@clickhouse/client";
 import type { FastifyCookieOptions } from "@fastify/cookie";
 import cookie from "@fastify/cookie";
 import { Knex } from "knex";
@@ -75,20 +74,8 @@ import { agentVaultSkillVersionDALFactory } from "@app/ee/services/agent-vault-s
 import { agentVaultVariableDALFactory } from "@app/ee/services/agent-vault-variable/agent-vault-variable-dal";
 import { agentVaultVariableServiceFactory } from "@app/ee/services/agent-vault-variable/agent-vault-variable-service";
 import { assumePrivilegeServiceFactory } from "@app/ee/services/assume-privilege/assume-privilege-service";
-import { auditLogStreamOutboxDALFactory } from "@app/ee/services/audit-log-stream-outbox/audit-log-stream-outbox-dal";
-import { auditLogStreamOutboxQueueFactory } from "@app/ee/services/audit-log-stream-outbox/audit-log-stream-outbox-queue";
-import { auditLogStreamOutboxServiceFactory } from "@app/ee/services/audit-log-stream-outbox/audit-log-stream-outbox-service";
-import { auditLogStreamAlertDALFactory } from "@app/ee/services/audit-log-stream/audit-log-stream-alert-dal";
-import { auditLogStreamAlertProviderFactory } from "@app/ee/services/audit-log-stream/audit-log-stream-alert-provider";
-import { auditLogStreamDALFactory } from "@app/ee/services/audit-log-stream/audit-log-stream-dal";
-import { auditLogStreamServiceFactory } from "@app/ee/services/audit-log-stream/audit-log-stream-service";
-import { auditLogAiFilterServiceFactory } from "@app/ee/services/audit-log/audit-log-ai-filter-service";
-import { clickhouseAuditLogDALFactory } from "@app/ee/services/audit-log/audit-log-clickhouse-dal";
-import { auditLogDALFactory } from "@app/ee/services/audit-log/audit-log-dal";
 import { auditLogQueueServiceFactory } from "@app/ee/services/audit-log/audit-log-queue";
 import { auditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-service";
-import { auditLogSettingsDALFactory } from "@app/ee/services/audit-log/audit-log-settings-dal";
-import { auditLogSettingsServiceFactory } from "@app/ee/services/audit-log/audit-log-settings-service";
 import { auditReportDALFactory } from "@app/ee/services/audit-report/audit-report-dal";
 import { auditReportQueueServiceFactory } from "@app/ee/services/audit-report/audit-report-queue";
 import { auditReportServiceFactory } from "@app/ee/services/audit-report/audit-report-service";
@@ -181,7 +168,6 @@ import { pamAccessRequestSlackMessageDALFactory } from "@app/ee/services/pam-sla
 import { pamSlackRequestCardConsumerFactory } from "@app/ee/services/pam-slack-request/pam-slack-request-card-consumer";
 import { pamSlackRequestServiceFactory } from "@app/ee/services/pam-slack-request/pam-slack-request-service";
 import { pamWebAccessServiceFactory } from "@app/ee/services/pam-web-access/pam-web-access-service";
-import { pamAuditLogScopeResolverFactory } from "@app/ee/services/pam/pam-audit-log-fns";
 import { pitServiceFactory } from "@app/ee/services/pit/pit-service";
 import { pkiAcmeAccountDALFactory } from "@app/ee/services/pki-acme/pki-acme-account-dal";
 import { pkiAcmeAuthDALFactory } from "@app/ee/services/pki-acme/pki-acme-auth-dal";
@@ -520,22 +506,18 @@ import { buildGatewayUsageProviders } from "./gateway-usage-providers";
 export const registerRoutes = async (
   server: FastifyZodProvider,
   {
-    auditLogDb,
     db,
     smtp: smtpService,
     queue: queueService,
     keyStore,
-    clickhouse,
     envConfig,
     domains,
     cronJob
   }: {
-    auditLogDb?: Knex;
     db: Knex;
     smtp: TSmtpService;
     queue: TQueueServiceFactory;
     keyStore: TKeyStoreFactory;
-    clickhouse: ClickHouseClient | null;
     envConfig: TEnvConfig;
     // Built in main(), before this plugin, so plugins registered beside it can use them too.
     domains: TDomains;
@@ -638,10 +620,6 @@ export const registerRoutes = async (
 
   const identityGroupMembershipDAL = identityGroupMembershipDALFactory(db);
 
-  const auditLogDAL = auditLogDALFactory(auditLogDb ?? db);
-  const auditLogStreamDAL = auditLogStreamDALFactory(db);
-  const auditLogSettingsDAL = auditLogSettingsDALFactory(db);
-  const auditLogStreamOutboxDAL = auditLogStreamOutboxDALFactory(db);
   const trustedIpDAL = trustedIpDALFactory(db);
   const telemetryDAL = telemetryDALFactory(db);
   const { connectionAccessService } = domains.appConnections;
@@ -650,21 +628,13 @@ export const registerRoutes = async (
   const pamSessionDAL = pamSessionDALFactory(db);
   const pamAccountDAL = pamAccountDALFactory(db);
 
-  const auditLogSettingsService = auditLogSettingsServiceFactory({
-    orgPermissionService,
-    projectPermissionService,
-    auditLogSettingsDAL,
-    orgDAL,
-    projectDAL,
-    licenseService,
-    keyStore
-  });
+  const { auditRecordingSettingsService } = domains.auditLogStorageEe;
 
   // Every actor context carries its org's audit configuration; see server/lib/actor-context-builder.ts.
   const auditConfigSource = new AuditConfigSource(
     licenseService,
     projectDAL,
-    auditLogSettingsService,
+    auditRecordingSettingsService,
     findAccessedProjectAuditConfig
   );
   const actorContextService = new ActorContextBuilder(domains.organizations.actorContextService, auditConfigSource);
@@ -832,15 +802,9 @@ export const registerRoutes = async (
   });
   const { alerting } = domains;
   const recordAlertDeliveryFailure = recordDeliveryFailureAuditLog({
-    auditLogRecorderService: domains.auditLog.auditLogRecorderService,
+    auditLogRecorderService: domains.auditLogCore.auditLogRecorderService,
     actorContextService
   });
-  alerting.registerProvider(
-    auditLogStreamAlertProviderFactory({
-      orgPermissionService,
-      auditLogStreamAlertDAL: auditLogStreamAlertDALFactory(db)
-    })
-  );
   alerting.registerProvider(
     secretReminderAlertProviderFactory({
       secretsPermissionService,
@@ -962,65 +926,21 @@ export const registerRoutes = async (
     queueService
   });
 
-  const auditLogStreamOutboxService = auditLogStreamOutboxServiceFactory({
-    auditLogStreamOutboxDAL,
-    auditLogStreamDAL,
-    projectDAL,
-    kmsDataKeyService,
-    keyStore,
-    queueService,
-    eventEmitter
-  });
-
-  const auditLogStreamOutboxQueue = auditLogStreamOutboxQueueFactory({
-    queueService,
-    cronJob,
-    auditLogStreamOutboxService
-  });
-
   const auditLogQueue = auditLogQueueServiceFactory({
-    auditLogRecorderService: domains.auditLog.auditLogRecorderService,
+    auditLogRecorderService: domains.auditLogCore.auditLogRecorderService,
     auditConfigSource
   });
-  // Until log streams are a domain, ingestion hands each stored batch to the legacy outbox.
-  if (appCfg.AUDIT_LOG_STREAMS_ENABLED) {
-    domains.auditLogEe.registerConsumer({
-      name: "audit-log-stream-outbox",
-      deliver: (rows) => auditLogStreamOutboxService.enqueueForLogs(rows)
-    });
-  }
-  await domains.auditLogEe.start();
 
   const announcementService = announcementServiceFactory({ userDAL, keyStore });
-
-  const clickhouseAuditLogDAL = clickhouse
-    ? clickhouseAuditLogDALFactory(clickhouse, db, envConfig.CLICKHOUSE_AUDIT_LOG_TABLE_NAME)
-    : undefined;
 
   const certificateDAL = certificateDALFactory(db);
   const certificateRequestDAL = certificateRequestDALFactory(db);
   const auditLogService = auditLogServiceFactory({
-    orgPermissionService,
-    projectPermissionService,
-    auditLogDAL,
-    instanceConfigService,
-    clickhouseAuditLogDAL,
     auditLogQueue,
-    auditLogSettingsService,
+    auditRecordingSettingsService,
     licenseService,
     queueService,
-    keyStore,
-    smtpService,
-    userDAL,
-    inAppNotificationService,
-    certificateDAL,
-    certificateRequestDAL,
-    resolvePamAuditScope: pamAuditLogScopeResolverFactory({
-      projectPermissionService,
-      projectDAL,
-      pamPermissionService,
-      pamAccountDAL
-    })
+    keyStore
   });
 
   const membershipIdentityService = membershipIdentityServiceFactory({
@@ -1702,15 +1622,6 @@ export const registerRoutes = async (
     membershipRoleDAL,
     keyStore,
     usageMeteringService
-  });
-
-  const auditLogStreamService = auditLogStreamServiceFactory({
-    orgPermissionService,
-    projectPermissionService,
-    licenseService,
-    auditLogStreamDAL,
-    kmsDataKeyService,
-    pamProjectResolver
   });
 
   const pamAccountTemplateDAL = pamAccountTemplateDALFactory(db);
@@ -2724,6 +2635,7 @@ export const registerRoutes = async (
     blocklistService: domains.blocklist.blocklistService,
     managedMcpSessionLogBuffer,
     managedMcpUsage,
+    telemetryService,
     enforceTenantLimits: enforceManagedMcpTenantLimits
   });
 
@@ -2970,8 +2882,7 @@ export const registerRoutes = async (
     orgPermissionService,
     secretsPermissionService,
     licenseService,
-    auditLogDAL,
-    clickhouseAuditLogDAL,
+    auditLogAnalyticsService: domains.auditLogStorageEe.auditLogAnalyticsService,
     secretRotationV2DAL,
     reminderDAL,
     folderDAL,
@@ -3013,8 +2924,7 @@ export const registerRoutes = async (
     folderDAL,
     secretRotationV2DAL,
     reminderDAL,
-    auditLogDAL,
-    clickhouseAuditLogDAL,
+    auditLogAnalyticsService: domains.auditLogStorageEe.auditLogAnalyticsService,
     secretValidationRuleDAL,
     kmsDataKeyService,
     insightsDAL,
@@ -3261,16 +3171,6 @@ export const registerRoutes = async (
     })
   );
 
-  const auditLogAiFilterService = auditLogAiFilterServiceFactory({
-    aiService: domains.ai.aiService,
-    orgPermissionService,
-    projectPermissionService,
-    projectEnvDAL,
-    membershipUserDAL,
-    identityOrgMembershipService: domains.orgManagement.identityOrgMembershipService,
-    identityProjectMembershipService: domains.projectManagement.identityProjectMembershipService
-  });
-
   domains.approvals.registerLegacyPorts(
     buildApprovalsLegacyPorts({
       delegatedApproval: buildDelegatedApprovalLegacyPorts({
@@ -3389,8 +3289,7 @@ export const registerRoutes = async (
   // DAILY
   const dailyResourceCleanUp = dailyResourceCleanUpQueueServiceFactory({
     scimService: domains.userFederationEe.scimService,
-    auditLogDAL,
-    auditLogService,
+    auditLogStorageService: domains.auditLogStorageEe.auditLogStorageService,
     cronJob,
     secretVersionDAL,
     secretFolderVersionDAL: folderVersionDAL,
@@ -3810,8 +3709,7 @@ export const registerRoutes = async (
 
   const pamSessionActivityService = pamSessionActivityServiceFactory({
     queueService,
-    auditLogStreamDAL,
-    auditLogStreamOutboxService,
+    streamEventService: domains.auditLogStorageEe.streamEventService,
     pamSessionDAL,
     pamSessionChunkService
   });
@@ -4429,7 +4327,6 @@ export const registerRoutes = async (
   domains.events.start();
   orgAccessSweepQueue.init();
   groupExitSweepQueue.init();
-  auditLogStreamOutboxQueue.init();
   pkiSyncCleanup.init();
   pkiSyncHealthCheckQueue.init();
   pamDiscoveryService.init();
@@ -4504,10 +4401,8 @@ export const registerRoutes = async (
     dynamicSecretLease: dynamicSecretLeaseService,
     auditLog: auditLogService,
     appConnectionProviders: domains.appConnections.providerLookups,
-    auditLogAiFilter: auditLogAiFilterService,
-    auditLogRecorderService: domains.auditLog.auditLogRecorderService,
-    auditLogStream: auditLogStreamService,
-    auditLogSettings: auditLogSettingsService,
+    auditLogRecorderService: domains.auditLogCore.auditLogRecorderService,
+    auditLogQuery: domains.auditLogStorageEe.auditLogQueryService,
     certificate: certificateService,
     certificateCleanup: certificateCleanupService,
     certificateInventoryView: certificateInventoryViewService,

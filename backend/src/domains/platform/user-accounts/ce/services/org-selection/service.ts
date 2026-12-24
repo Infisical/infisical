@@ -7,7 +7,7 @@ import {
   RuleViolationError
 } from "@app/domains/lib/errors";
 import { OrgMembershipState, TMembershipService } from "@app/domains/platform/access-control/ce/module";
-import { EventType } from "@app/domains/platform/audit-log/ce/module";
+import { EventType } from "@app/domains/platform/audit-log-core/ce/module";
 import {
   FOREIGN_SSO_SESSION_ERROR_NAME,
   TActorContextService,

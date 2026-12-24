@@ -5,7 +5,7 @@ import type { SmtpTemplates } from "@app/domains/lib/mail";
 import { TTelemetryEntry } from "@app/domains/lib/telemetry";
 import { TStoreLocks, TTransaction } from "@app/domains/lib/transactions";
 import type { TAppConnection } from "@app/domains/platform/app-connections/ce/module";
-import type { TAuditLogEvent } from "@app/domains/platform/audit-log/ce/module";
+import type { TAuditLogEvent } from "@app/domains/platform/audit-log-core/ce/module";
 import type { TEventInput } from "@app/domains/platform/events/ce/module";
 import type { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import type { TActorContextService } from "@app/domains/platform/organizations/ce/module";

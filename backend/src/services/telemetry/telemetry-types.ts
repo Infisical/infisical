@@ -2451,6 +2451,29 @@ export type TAgentVaultSessionLogChunkAcceptedEvent = {
   };
 };
 
+// How an MCP gateway is hosted, and the app a session came from: a key Infisical recognises, "other", or "unknown"
+// where the gateway reports a total for every app. Fixed values only: never a tool or service name, URL or content.
+type TAgentVaultMcpUsageProperties = {
+  orgId: string;
+  hosting: "managed" | "self-hosted";
+  clientKey: string;
+};
+
+export type TAgentVaultMcpToolCalledEvent = {
+  event: PostHogEventTypes.AgentVaultMcpToolCalled;
+  properties: TAgentVaultMcpUsageProperties & { calls: number };
+};
+
+export type TAgentVaultProxyRequestsBrokeredEvent = {
+  event: PostHogEventTypes.AgentVaultProxyRequestsBrokered;
+  properties: { orgId: string; requests: number };
+};
+
+export type TAgentVaultMcpSessionActiveEvent = {
+  event: PostHogEventTypes.AgentVaultMcpSessionActive;
+  properties: TAgentVaultMcpUsageProperties;
+};
+
 type TAgentVaultFreeUsageThresholdProperties = {
   // The root org, whose count sub-orgs share.
   orgId: string;
@@ -2537,6 +2560,9 @@ export type TAgentVaultPostHogEvent =
   | TAgentVaultMcpGatewayAccessRevokedEvent
   | TAgentVaultMcpGatewayTokenRotatedEvent
   | TAgentVaultSessionLogChunkAcceptedEvent
+  | TAgentVaultMcpToolCalledEvent
+  | TAgentVaultProxyRequestsBrokeredEvent
+  | TAgentVaultMcpSessionActiveEvent
   | TAgentVaultProductMemberAddedEvent
   | TAgentVaultProductMemberUpdatedEvent
   | TAgentVaultProductMemberRemovedEvent
@@ -2547,7 +2573,11 @@ export type TAgentVaultPostHogEvent =
 
 export type TAgentVaultActorPostHogEvent = Exclude<
   TAgentVaultPostHogEvent,
-  TAgentVaultSessionLogChunkAcceptedEvent | TAgentVaultSkillsDeliveredEvent
+  | TAgentVaultSessionLogChunkAcceptedEvent
+  | TAgentVaultSkillsDeliveredEvent
+  | TAgentVaultMcpToolCalledEvent
+  | TAgentVaultProxyRequestsBrokeredEvent
+  | TAgentVaultMcpSessionActiveEvent
 >;
 
 // A trial is burned per PRODUCT, not per (product, plan): the trial-history gate discards plan_key

@@ -1,6 +1,6 @@
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { TTelemetryEntry } from "@app/domains/lib/telemetry";
-import type { TAuditLogEvent } from "@app/domains/platform/audit-log/ce/module";
+import type { TAuditLogEvent } from "@app/domains/platform/audit-log-core/ce/module";
 import type { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 

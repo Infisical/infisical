@@ -68,7 +68,7 @@ Gotchas:
   `getProjectPermissionByRoles` resolves the project type too, so the privilege-boundary comparison
   measures a product admin against the PAM rule sets and not the generic ones.
 - **Audit logs** are served through the shared org audit-log endpoint but scoped by the PAM model
-  (`pam/pam-audit-log-fns.ts`), not the generic project `AuditLogs` permission. Any new account- or
+  (`PamAuditLogScopeService` in `domains/pam/pam/ee/`), not the generic project `AuditLogs` permission. Any new account- or
   folder-scoped event **must** put `accountId`/`folderId` in its `eventMetadata`, or it lands in the
   product-level bucket and is hidden from resource viewers.
 - Gated accounts (`requiresApproval`) require `LaunchSessions` **and** a valid approval grant, enforced in
@@ -299,10 +299,10 @@ playback), as it does for scope-less audit-log rows. `getSessionCredentials` sti
 means no credentials to mint.
 
 **Recordings are also read server-side.** `pam-session-activity/` decrypts each newly stored chunk and
-maps its events in `buildPamSessionActivityEvents` for log streams with `filters.pamSessionActivity`, so
+maps its events with `PamSessionActivityEvent.fromRecording` (`domains/pam/pam/ee/models/`) for log streams with `filters.pamSessionActivity`, so
 a change to the recording event format (database entries, terminal events, HTTP events) needs the
 same change there as in the session viewer. Only a PAM product admin can create or change a stream
-that receives session activity (`assertCanStreamPamSessionActivity`), since org-level stream access
+that receives session activity (`PamStreamActivityPolicyService.assertCanConfigure` in `domains/pam/pam/ee/services/`), since org-level stream access
 would otherwise hand session content to people PAM never let view it.
 
 **Never cut a recording short.** Recordings stored in Postgres count against the org's

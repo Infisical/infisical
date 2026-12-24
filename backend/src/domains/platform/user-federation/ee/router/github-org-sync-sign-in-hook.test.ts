@@ -1,6 +1,6 @@
 import { FastifyRequest } from "fastify";
 
-import { EventType, UserAgentType } from "@app/domains/platform/audit-log/ce/module";
+import { EventType, UserAgentType } from "@app/domains/platform/audit-log-core/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 
 import { TGithubOrgSyncReport } from "../services/github-org-sync/service";

@@ -1,5 +1,5 @@
 import { TTelemetryRecorder } from "@app/domains/lib/telemetry";
-import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
+import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log-core/ce/module";
 import type { TSignInAuditDeps } from "@app/domains/platform/user-accounts/ce/module";
 
 import { TGithubOrgSyncService } from "../services/github-org-sync/service";

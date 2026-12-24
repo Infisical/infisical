@@ -4,7 +4,7 @@ import { ReadFrom } from "@app/domains/lib/data-access";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
-import { EventType } from "@app/domains/platform/audit-log/ce/module";
+import { EventType } from "@app/domains/platform/audit-log-core/ce/module";
 import { EventResultStatus } from "@app/domains/platform/events/ce/module";
 import { logger } from "@app/lib/logger";
 

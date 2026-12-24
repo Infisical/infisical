@@ -8,6 +8,7 @@ import { Project, TProjectRecord } from "../models/project";
 import {
   TDeletedProjectView,
   TOrgProjectPage,
+  TProjectLabel,
   TProjectName,
   TProjectSearch,
   TProjectSearchHit,
@@ -149,6 +150,23 @@ export class InMemoryProjectStore implements TProjectStore {
         null
       );
     return newest?.id ?? null;
+  }
+
+  async findNewestLiveIdOfType({ orgId, type }: { orgId: string; type: ProjectType }): Promise<string | null> {
+    const newest = [...this.projects.values()]
+      .filter((project) => project.orgId === orgId && project.type === type && !project.deleteAfter)
+      .reduce<TStoredProject | null>(
+        (latest, project) => (!latest || project.createdAt >= latest.createdAt ? project : latest),
+        null
+      );
+    return newest?.id ?? null;
+  }
+
+  async findLabelsIncludingDeleted(projectIds: string[]): Promise<TProjectLabel[]> {
+    return projectIds
+      .map((id) => this.projects.get(id))
+      .filter((project): project is TStoredProject => Boolean(project))
+      .map(({ id, name, type, orgId }) => ({ id, name, type, orgId }));
   }
 
   async insert(project: Project): Promise<Project> {

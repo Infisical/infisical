@@ -7,7 +7,7 @@ The org's AI model and every call AI features make to it. Owns the org AI config
 **The AI columns on `organizations` only go through `organizationsService.findAiSettings` / `updateAiSettings`.** This
 domain has no table and never queries `organizations` itself.
 
-Depends on Organizations, App Connections (`connectionAccessService`) and, for its router, Audit Log, so none of those
+Depends on Organizations, App Connections (`connectionAccessService`) and, for its router, Audit Log Core, so none of those
 can import it. Callers (audit log search, auto-approval) use `aiService`; `orgAiConfigService` is just the
 permission-checked admin side behind the router.
 

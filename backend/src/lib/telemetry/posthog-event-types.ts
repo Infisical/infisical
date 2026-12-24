@@ -319,6 +319,12 @@ export enum PostHogEventTypes {
   AgentVaultMcpGatewayAccessRevoked = "Agent Vault MCP Gateway Access Revoked",
   AgentVaultMcpGatewayTokenRotated = "Agent Vault MCP Gateway Token Rotated",
   AgentVaultSessionLogChunkAccepted = "Agent Vault Session Log Chunk Accepted",
+  // Tool calls an MCP gateway brokered (managed: per call; self-hosted: per usage report), and HTTP requests a proxy
+  // brokered. Aggregated, so the counts sum.
+  AgentVaultMcpToolCalled = "Agent Vault MCP Tool Called",
+  AgentVaultProxyRequestsBrokered = "Agent Vault Proxy Requests Brokered",
+  // An app's session in use through an MCP gateway. Once per session per UTC day.
+  AgentVaultMcpSessionActive = "Agent Vault MCP Session Active",
   AgentVaultProductMemberAdded = "Agent Vault Product Member Added",
   AgentVaultProductMemberUpdated = "Agent Vault Product Member Updated",
   AgentVaultProductMemberRemoved = "Agent Vault Product Member Removed",

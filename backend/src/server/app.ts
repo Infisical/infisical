@@ -207,13 +207,14 @@ export const main = async ({ db, auditLogDb, smtp, logger, queue, keyStore, redi
       smtp,
       queue,
       db,
-      auditLogDb,
       keyStore,
-      clickhouse,
       envConfig,
       domains,
       cronJob
     });
+    // After the routes: they register Alerting's consumer with Events, and an event emitted before its consumer is
+    // registered writes no outbox row, so a stream failing during boot would never alert.
+    await domains.auditLogStorageEe.start();
 
     if (appCfg.isApiRunModeEnabled) {
       await server.register(registerServeUI, {

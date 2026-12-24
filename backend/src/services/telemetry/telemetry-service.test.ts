@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
+import { proxyUsageEvent } from "@app/ee/services/agent-vault-proxy/agent-vault-mcp-usage-telemetry";
+import { AgentVaultProxyType } from "@app/ee/services/agent-vault/agent-vault-enums";
 import { UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
 
 import { PostHogEventTypes } from "./telemetry-types";
@@ -231,6 +233,28 @@ describe("telemetry aggregated event storage", () => {
     });
     // The event must not be captured directly — it is aggregated by the cron.
     expect(postHogClient.capture).not.toHaveBeenCalled();
+  });
+
+  test("adds a proxy's resent usage report to the stream once", async () => {
+    const { keyStore, telemetryService } = createHarness();
+    const claimed = new Set<string>();
+    keyStore.setItemWithExpiryNX.mockImplementation((async (key: string) => {
+      if (claimed.has(key)) return null;
+      claimed.add(key);
+      return "OK";
+    }) as never);
+    const report = proxyUsageEvent({
+      proxyId: "gw-1",
+      proxyType: AgentVaultProxyType.McpGateway,
+      orgId: "org-1",
+      reportId: "44444444-4444-4444-8444-444444444444",
+      brokered: 12
+    })!;
+
+    await telemetryService.sendPostHogEvents(report);
+    await telemetryService.sendPostHogEvents(report);
+
+    expect(keyStore.streamAdd).toHaveBeenCalledTimes(1);
   });
 
   test("all events for one distinctId land on the same shard", async () => {
@@ -609,6 +633,44 @@ describe("telemetry aggregated event storage", () => {
       {
         distinctId: "user-1org-1",
         properties: { count: 1, projectId: "p1", enrollmentType: "api", operation: "issue" }
+      }
+    ]);
+  });
+
+  test("sums MCP tool calls per member, org, gateway hosting and app", async () => {
+    const { telemetryService, seed } = createHarness();
+    const called = (overrides: Record<string, unknown>) => ({
+      distinctId: "ana@acme.com",
+      event: PostHogEventTypes.AgentVaultMcpToolCalled,
+      properties: { orgId: "org-1", hosting: "managed", clientKey: "claude", calls: 1 },
+      organizationId: "org-1",
+      ...overrides
+    });
+
+    seed(`telemetry-agg-stream:${PostHogEventTypes.AgentVaultMcpToolCalled}:bucket-00`, [
+      called({}),
+      called({}),
+      called({ properties: { orgId: "org-1", hosting: "managed", clientKey: "codex", calls: 1 } }),
+      called({
+        distinctId: "agent-vault-proxy-gw-1",
+        properties: { orgId: "org-1", hosting: "self-hosted", clientKey: "unknown", calls: 40 }
+      })
+    ]);
+
+    await telemetryService.processAggregatedEvents();
+
+    expect(captured().map(({ distinctId, properties }) => ({ distinctId, properties }))).toEqual([
+      {
+        distinctId: "ana@acme.com",
+        properties: { count: 2, orgId: "org-1", hosting: "managed", clientKey: "claude", calls: 2 }
+      },
+      {
+        distinctId: "ana@acme.com",
+        properties: { count: 1, orgId: "org-1", hosting: "managed", clientKey: "codex", calls: 1 }
+      },
+      {
+        distinctId: "agent-vault-proxy-gw-1",
+        properties: { count: 1, orgId: "org-1", hosting: "self-hosted", clientKey: "unknown", calls: 40 }
       }
     ]);
   });
