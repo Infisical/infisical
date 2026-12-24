@@ -1214,26 +1214,37 @@ export const secretV2BridgeServiceFactory = ({
 
     const isTimestampSort =
       params.orderBy === SecretSortField.CreatedAt || params.orderBy === SecretSortField.UpdatedAt;
-    const sortEnvironment = params.sortEnvironment ?? (environments.length === 1 ? environments[0] : undefined);
-    // The order of the keys must not reveal dates from an environment the caller can't read.
-    const sortFolderIds = isTimestampSort
-      ? folders
-          .filter(({ environment }) =>
-            sortEnvironment
-              ? environment.slug === sortEnvironment
-              : SecretReadAccess.can(permission, ProjectPermissionSecretActions.DescribeSecret, {
-                  environment: environment.slug,
-                  secretPath: path
-                })
-          )
-          .map((folder) => folder.id)
-      : undefined;
+    const sortFolders = folders.filter(
+      ({ environment }) => !params.sortEnvironment || environment.slug === params.sortEnvironment
+    );
+
+    // A key stays listed when any of its environments is readable, so a date the caller can't read must not place it.
+    let sortExcludedSecretIds: string[] | undefined;
+    if (isTimestampSort && environments.length > 1) {
+      const sortEnvironments = new Map(sortFolders.map((folder) => [folder.id, folder.environment.slug]));
+      const sortSecrets = await secretDAL.findSharedKeysWithTags([...sortEnvironments.keys()]);
+      sortExcludedSecretIds = sortSecrets
+        .filter(
+          (secret) =>
+            !SecretReadAccess.can(permission, ProjectPermissionSecretActions.DescribeSecret, {
+              environment: sortEnvironments.get(secret.folderId) as string,
+              secretPath: path,
+              secretName: secret.key,
+              secretTags: secret.tagSlugs
+            })
+        )
+        .map((secret) => secret.id);
+    }
 
     const { secrets } = await getSecretsByFolderMappings(
       {
         projectId,
         folderMappings,
-        filters: { ...params, sortFolderIds },
+        filters: {
+          ...params,
+          sortFolderIds: isTimestampSort ? sortFolders.map((folder) => folder.id) : undefined,
+          sortExcludedSecretIds
+        },
         userId: actor.principal.id,
         filterByAction: ProjectPermissionSecretActions.DescribeSecret
       },
