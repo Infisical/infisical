@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useRef } from "react";
 
 type OpenEdit = {
   settle?: () => Promise<boolean>;
+  discard?: () => void;
   survivesEnvironmentSwitch?: boolean;
 };
 
@@ -24,17 +25,18 @@ export const hasUnsettledEdit = async (
 
 export const useOpenEdit = (
   dirty: boolean,
-  { settle, survivesEnvironmentSwitch }: OpenEdit = {}
+  { settle, discard, survivesEnvironmentSwitch }: OpenEdit = {}
 ) => {
   const edits = useContext(OpenEditsContext);
-  const latest = useRef(settle);
+  const latest = useRef({ settle, discard });
   useEffect(() => {
-    latest.current = settle;
+    latest.current = { settle, discard };
   });
   useEffect(() => {
     if (!edits || !dirty) return undefined;
     const edit: OpenEdit = {
-      settle: async () => (await latest.current?.()) ?? false,
+      settle: async () => (await latest.current.settle?.()) ?? false,
+      discard: () => latest.current.discard?.(),
       survivesEnvironmentSwitch
     };
     edits.add(edit);

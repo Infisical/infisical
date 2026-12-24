@@ -760,13 +760,13 @@ export function QuickAddRow({
     annotations.comment || annotations.tags.length || annotations.metadata.length
   );
   const dirty = Boolean(key || value || annotated);
-  useOpenEdit(dirty && !saving, { survivesEnvironmentSwitch: true });
   const reset = () => {
     setKey("");
     setValue("");
     setErrors({});
     setAnnotations(noAnnotations);
   };
+  useOpenEdit(dirty && !saving, { discard: reset });
   const [draftPath, setDraftPath] = useState(scope.path);
   if (draftPath !== scope.path) {
     setDraftPath(scope.path);

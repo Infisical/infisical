@@ -1462,7 +1462,7 @@ const OverviewPageContent = () => {
   const hasUnsavedWork = () =>
     pending.length > 0 || unsavedEdits.changes().length > 0 || openEdits.size > 0;
   const leaveBlocker = useBlocker({
-    shouldBlockFn: ({ current, next }) => {
+    shouldBlockFn: ({ current, next, action }) => {
       if (current.pathname !== next.pathname) return hasUnsavedWork();
       const viewOf = ({ search: view }: typeof current) => ({
         folder: "secretPath" in view ? view.secretPath : "/",
@@ -1470,11 +1470,14 @@ const OverviewPageContent = () => {
       });
       const from = viewOf(current);
       const to = viewOf(next);
-      if (from.folder === to.folder)
+      if (from.folder === to.folder) {
+        const switchingEnvironment = from.environments !== to.environments;
+        const traversingHistory = action !== "PUSH" && action !== "REPLACE";
         return (
-          from.environments !== to.environments &&
-          hasUnsettledEdit(openEdits, { switchingEnvironment: true })
+          (switchingEnvironment || traversingHistory) &&
+          hasUnsettledEdit(openEdits, { switchingEnvironment })
         );
+      }
       return unsavedEdits.changes().length > 0 || hasUnsettledEdit(openEdits);
     },
     enableBeforeUnload: hasUnsavedWork,
@@ -4358,7 +4361,10 @@ const OverviewPageContent = () => {
               setStoredEnvironmentIds(environmentIds);
               leaveBlocker.reset?.();
             }}
-            onDiscard={() => leaveBlocker.proceed?.()}
+            onDiscard={() => {
+              openEdits.forEach((edit) => edit.discard?.());
+              leaveBlocker.proceed?.();
+            }}
             description={`You have changes that aren't saved yet. Leaving this ${staysOnPage ? "view" : "page"} will discard them.`}
           />
           <SecretsActivationNudge
