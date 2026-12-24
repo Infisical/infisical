@@ -1,7 +1,7 @@
+import type { TAuditRecordingSettingsService } from "@app/domains/domains";
 import type { TAuditEventClassSwitches, TOrgAuditConfig, TProjectAuditConfig } from "@app/domains/lib/actor-context";
-import { AUDIT_LOG_EVENT_CLASS_DEFAULTS, AuditLogEventClass } from "@app/domains/platform/audit-log/ce/module";
+import { AuditLogEventClass } from "@app/domains/platform/audit-log-core/ce/module";
 import type { TLicenseService } from "@app/domains/platform/license/ce/module";
-import type { TAuditLogSettingsServiceFactory } from "@app/ee/services/audit-log/audit-log-settings-service";
 import type { TProjectDALFactory } from "@app/services/project/project-dal";
 
 export type TProjectAuditConfigWithOrg = TProjectAuditConfig & { orgId: string };
@@ -20,7 +20,7 @@ export class AuditConfigSource implements TAuditConfigSource {
   constructor(
     private readonly licenseService: Pick<TLicenseService, "getPlan">,
     private readonly projectDAL: Pick<TProjectDALFactory, "findByIdIncludingExpired">,
-    private readonly auditLogSettingsService: Pick<TAuditLogSettingsServiceFactory, "getEffectiveSettings">,
+    private readonly auditRecordingSettingsService: TAuditRecordingSettingsService,
     private readonly findAccessedProject: (projectId: string) => TProjectAuditConfigWithOrg | undefined = () =>
       undefined
   ) {}
@@ -39,13 +39,11 @@ export class AuditConfigSource implements TAuditConfigSource {
   // A project's own settings replace the org's for its events, falling back to the defaults. Settings that can't be
   // read record every class: losing an audit log is worse than recording one an admin switched off.
   async eventClasses(orgId: string, projectId?: string): Promise<TAuditEventClassSwitches> {
-    const settings = await this.auditLogSettingsService.getEffectiveSettings(orgId, projectId);
+    const settings = await this.auditRecordingSettingsService.getEffectiveSettings(orgId, projectId);
     if (!settings) return { authentication: true, authorization: true };
-    const scope = projectId ? settings.project : settings.org;
-    const isOn = (eventClass: AuditLogEventClass) => scope?.[eventClass] ?? AUDIT_LOG_EVENT_CLASS_DEFAULTS[eventClass];
     return {
-      authentication: isOn(AuditLogEventClass.Authentication),
-      authorization: isOn(AuditLogEventClass.Authorization)
+      authentication: settings.isEventClassEnabled(AuditLogEventClass.Authentication),
+      authorization: settings.isEventClassEnabled(AuditLogEventClass.Authorization)
     };
   }
 

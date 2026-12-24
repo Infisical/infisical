@@ -87,7 +87,7 @@ export const registerV3Routes = async (server: FastifyZodProvider, { domains }: 
     prefix: "/auth",
     passwordSignInService: domains.userAccounts.passwordSignInService,
     orgSelectionService: domains.userAccounts.orgSelectionService,
-    auditLogRecorderService: domains.auditLog.auditLogRecorderService,
+    auditLogRecorderService: domains.auditLogCore.auditLogRecorderService,
     // Read per call: routes register before the services exist when the OpenAPI spec is generated.
     actorContextService: {
       forPrincipal: (input) => server.services.actorContextService.forPrincipal(input),
@@ -115,7 +115,7 @@ export const registerV3Routes = async (server: FastifyZodProvider, { domains }: 
     },
     githubOrgSync: githubOrgSyncSignInHook({
       githubOrgSyncService: domains.userFederationEe.githubOrgSyncService,
-      auditLogRecorderService: domains.auditLog.auditLogRecorderService,
+      auditLogRecorderService: domains.auditLogCore.auditLogRecorderService,
       actorContextService: {
         forPrincipal: (input) => server.services.actorContextService.forPrincipal(input)
       }

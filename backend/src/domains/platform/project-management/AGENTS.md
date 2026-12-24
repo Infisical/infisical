@@ -73,7 +73,7 @@ project's own KMS key. It sits above the products in `createDomains`, so it may 
   `secrets-management.list-projects` tool reach it through `server.services.projectManagement`.
 - **Routers:** `ce/router/project-router.ts` serves the project reads and `GET /api/v1/projects/deleted`;
   `org-admin-project-router.ts` serves `/api/v1/organization-admin/projects*`. Deps are typed beside them; audit logs go
-  through the Audit Log domain's `auditLogRecorderService`, called directly in each route on `req.actor`.
+  through Audit Log Core's `auditLogRecorderService`, called directly in each route on `req.actor`.
 - **EE (`ee/module.ts`, `ProjectManagementEeModule`):** project templates (`projectTemplateService`) and the project's
   own encryption key (`projectEncryptionService`). Template rules live on the `ProjectTemplate` model; a template and
   its members are written in one domain transaction. Project create applies a template through

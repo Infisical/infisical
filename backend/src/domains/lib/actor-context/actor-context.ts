@@ -44,7 +44,7 @@ export type TAuditOrigin = {
 };
 
 // Everything the audit log needs to know about the org, its projects and the request. The top level fills it in
-// (server/lib/actor-context-builder.ts) so the audit log domain never reads the plan, projects or settings itself.
+// (server/lib/actor-context-builder.ts) so Audit Log Core never reads the plan, projects or settings itself.
 // Loads on first use and remembers the answer for the life of the context.
 export type TActorAuditConfig = {
   org(): Promise<TOrgAuditConfig>;

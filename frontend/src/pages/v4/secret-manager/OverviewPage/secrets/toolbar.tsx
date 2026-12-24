@@ -16,6 +16,7 @@ import {
 } from "@infisical/cipher/ui/dropdown-menu";
 import { Icon, type IconSource } from "@infisical/cipher/ui/icon";
 import { Popover, PopoverAnchor, PopoverContent } from "@infisical/cipher/ui/popover";
+import { RowButton } from "@infisical/cipher/ui/row-link";
 import { TableCell, TableRow } from "@infisical/cipher/ui/table";
 import { Textarea } from "@infisical/cipher/ui/textarea";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
@@ -32,6 +33,7 @@ import { ResourceKindIcon } from "../../resource-kind-icon";
 import { withoutDefaults } from "../../search-defaults";
 import { useRequestBreadth } from "../bridge/scopes";
 import type { ResourceKind, Scope, Secret } from "../secrets-model";
+import { useOpenEdit } from "./batch/open-edits";
 import { changeKey, type UnsavedChange, useHeldDraft, useUnsavedEdit } from "./batch/unsaved-edits";
 import {
   type ExternalImportSource,
@@ -764,6 +766,7 @@ export function QuickAddRow({
     setErrors({});
     setAnnotations(noAnnotations);
   };
+  useOpenEdit(dirty && !saving, { discard: reset });
   const [draftPath, setDraftPath] = useState(scope.path);
   if (draftPath !== scope.path) {
     setDraftPath(scope.path);
@@ -1092,6 +1095,23 @@ export function QuickAddRow({
             {errors.value}
           </span>
         )}
+      </TableCell>
+    </TableRow>
+  );
+}
+
+export function MobileAddRow({ typeMenu, onAdd }: { typeMenu: ReactNode; onAdd: () => void }) {
+  return (
+    <TableRow className={styles.row}>
+      <TableCell selection divider={false}>
+        <span className={styles.iconSlot}>{typeMenu}</span>
+      </TableCell>
+      <TableCell className={styles.nameCell}>
+        <div className={`${styles.nameLine} ${styles.subtle}`}>
+          <RowButton glyph={false} onClick={onAdd}>
+            Add a secret
+          </RowButton>
+        </div>
       </TableCell>
     </TableRow>
   );

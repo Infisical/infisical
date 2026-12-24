@@ -1,4 +1,4 @@
-import { type ClipboardEvent, useMemo, useRef, useState } from "react";
+import { type ClipboardEvent, type ReactNode, useMemo, useRef, useState } from "react";
 import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-changes-guard";
 import {
   Accordion,
@@ -59,6 +59,19 @@ const blankEntry = (key = ""): Entry => ({
   metadata: []
 });
 
+export type EntryDetail = {
+  name: ReactNode;
+  readOnly: boolean;
+  readOnlyReason?: string;
+  revealed: boolean;
+  valueLocked: boolean;
+  valueActions: ReactNode;
+  valueNote?: string;
+  valuePlaceholder?: string;
+  afterValue?: ReactNode;
+  tagsBlock?: string;
+};
+
 export function SecretEntryFields({
   entry,
   index,
@@ -68,6 +81,7 @@ export function SecretEntryFields({
   keyRef,
   editing,
   nameLocked,
+  detail,
   scope,
   onPatch,
   onClearError,
@@ -83,6 +97,7 @@ export function SecretEntryFields({
   keyRef?: (element: HTMLInputElement | null) => void;
   editing?: { valueCleared: boolean };
   nameLocked?: boolean;
+  detail?: EntryDetail;
   scope?: Scope;
   onPatch: (value: Partial<Entry>) => void;
   onClearError: (key: string) => void;
@@ -93,57 +108,66 @@ export function SecretEntryFields({
   const keyError = errors[`${entry.id}.key`];
   const spaced = entry.key.trim().includes(" ");
   const locked = nameLocked || Boolean(editing);
+  const readOnly = Boolean(detail?.readOnly);
+  const valueReadOnly = readOnly || Boolean(detail?.valueLocked);
+  const valueError = errors[`${entry.id}.value`];
+  const hasAdvanced =
+    !readOnly || entry.tags.length > 0 || entry.metadata.length > 0 || entry.skipMultilineEncoding;
   return (
     <div className={styles.entry} data-framed={framed || undefined}>
-      <div className={styles.entryHead}>
-        <Field label="Key" error={keyError} wide className={styles.grow}>
-          <Input
-            ref={keyRef}
-            value={entry.key}
-            disabledReason={
-              locked
-                ? "The name is shared across environments. Rename it from the secret's row."
-                : undefined
-            }
-            placeholder="Type a secret name or paste a .env"
-            autoComplete="off"
-            spellCheck={false}
-            invalid={Boolean(keyError)}
-            onPaste={onPaste}
-            onChange={(event) => {
-              onPatch({ key: event.target.value });
-              onClearError(`${entry.id}.key`);
-            }}
-            trailing={
-              <span className={styles.warnSlot}>
-                {spaced && (
-                  <Tooltip
-                    content={`Secret key contains whitespaces. If this is the desired format, you need to provide it as ${encodeURIComponent(entry.key.trim())} when making API requests.`}
-                  >
-                    <span className={styles.warnMark}>
-                      <Icon name="alert" label="Secret key contains whitespaces" />
-                    </span>
-                  </Tooltip>
-                )}
-              </span>
-            }
-          />
-        </Field>
-        {onRemove && (
-          <span className={styles.entryRemove}>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              icon="trash"
-              iconOnly
-              onClick={onRemove}
-            >
-              {`Remove secret ${index + 1}`}
-            </Button>
-          </span>
-        )}
-      </div>
+      {detail ? (
+        detail.name
+      ) : (
+        <div className={styles.entryHead}>
+          <Field label="Key" error={keyError} wide className={styles.grow}>
+            <Input
+              ref={keyRef}
+              value={entry.key}
+              disabledReason={
+                locked
+                  ? "The name is shared across environments. Rename it from the secret's row."
+                  : undefined
+              }
+              placeholder="Type a secret name or paste a .env"
+              autoComplete="off"
+              spellCheck={false}
+              invalid={Boolean(keyError)}
+              onPaste={onPaste}
+              onChange={(event) => {
+                onPatch({ key: event.target.value });
+                onClearError(`${entry.id}.key`);
+              }}
+              trailing={
+                <span className={styles.warnSlot}>
+                  {spaced && (
+                    <Tooltip
+                      content={`Secret key contains whitespaces. If this is the desired format, you need to provide it as ${encodeURIComponent(entry.key.trim())} when making API requests.`}
+                    >
+                      <span className={styles.warnMark}>
+                        <Icon name="alert" label="Secret key contains whitespaces" />
+                      </span>
+                    </Tooltip>
+                  )}
+                </span>
+              }
+            />
+          </Field>
+          {onRemove && (
+            <span className={styles.entryRemove}>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                icon="trash"
+                iconOnly
+                onClick={onRemove}
+              >
+                {`Remove secret ${index + 1}`}
+              </Button>
+            </span>
+          )}
+        </div>
+      )}
       <div className={styles.valueField}>
         <div className={styles.labelRow}>
           <FieldLabel htmlFor={`${entry.id}-value`}>Value</FieldLabel>
@@ -163,183 +187,214 @@ export function SecretEntryFields({
               />
             </span>
           </Tooltip>
-          <span className={styles.push}>
-            <PasswordGenerator
-              trigger={
-                <Button type="button" variant="ghost" size="xs">
-                  Generate
-                </Button>
-              }
-              onUsePassword={(value) => onPatch({ value })}
-            />
+          <span className={styles.fieldActions}>
+            {!valueReadOnly && (
+              <PasswordGenerator
+                trigger={
+                  <Button type="button" variant="ghost" size="xs">
+                    Generate
+                  </Button>
+                }
+                onUsePassword={(value) => {
+                  onPatch({ value });
+                  onClearError(`${entry.id}.value`);
+                }}
+              />
+            )}
+            {detail?.valueActions}
           </span>
         </div>
         <ReferenceEditor
           multiline
-          masked
+          masked={!detail?.revealed}
           value={entry.value}
           scope={scope}
-          onValueChange={(value) => onPatch({ value })}
+          readOnly={valueReadOnly}
+          onValueChange={(value) => {
+            onPatch({ value });
+            onClearError(`${entry.id}.value`);
+          }}
         >
           {(control) => (
             <Textarea
               {...control}
               id={`${entry.id}-value`}
-              placeholder="Enter secret value..."
+              placeholder={detail?.valuePlaceholder ?? "Enter secret value..."}
               autoComplete="off"
               spellCheck={false}
-              autoFocus={locked}
+              autoFocus={locked && !detail}
+              readOnly={valueReadOnly}
+              aria-invalid={Boolean(valueError) || undefined}
             />
           )}
         </ReferenceEditor>
+        {valueError && <FieldError>{valueError}</FieldError>}
+        {detail?.valueNote && <SmallText muted>{detail.valueNote}</SmallText>}
         {editing?.valueCleared && (
           <SmallText muted>Saving removes the value, not the secret.</SmallText>
         )}
       </div>
-      <Field label="Comment" wide>
-        <Textarea
-          value={entry.comment}
-          placeholder="Add a comment for this secret..."
-          onChange={(event) => onPatch({ comment: event.target.value })}
-        />
-      </Field>
-      <Accordion type="single" collapsible>
-        <AccordionItem value="advanced">
-          <AccordionTrigger>Advanced options</AccordionTrigger>
-          <AccordionContent>
-            <Stack gap={16}>
-              <Field label="Tags" wide>
-                <MultiSelect
-                  label="Tags"
-                  options={tagOptions}
-                  value={entry.tags}
-                  placeholder="Select tags to assign to secret..."
-                  searchable
-                  onChange={(value) => onPatch({ tags: value })}
-                  onCreate={onCreateTag}
-                />
-              </Field>
-              <div className={styles.switchRow}>
-                <span className={styles.labelRow}>
-                  <FieldLabel htmlFor={`${entry.id}-multiline`}>
-                    Enable multiline encoding
-                  </FieldLabel>
-                  <Tooltip content="When enabled, newlines in secret values are escaped as \n for environment variable output.">
-                    <span className={styles.hint}>
-                      <Icon
-                        name="info"
-                        size="var(--cipher-size-icon-small)"
-                        label="About multiline encoding"
-                      />
-                    </span>
-                  </Tooltip>
-                </span>
-                <Switch
-                  id={`${entry.id}-multiline`}
-                  checked={entry.skipMultilineEncoding}
-                  onCheckedChange={(checked) => onPatch({ skipMultilineEncoding: checked })}
-                />
-              </div>
-              <Field
-                label="Metadata"
-                description="Encrypted metadata isn't searchable in the UI or API."
-                group
-                wide
-              >
-                <div className={styles.metadata}>
-                  {entry.metadata.length === 0 && (
-                    <SmallText muted className={styles.emptyNote}>
-                      No metadata entries.
-                    </SmallText>
-                  )}
-                  {entry.metadata.map((item, itemIndex) => {
-                    const itemError = errors[`${entry.id}.metadata.${item.id}`];
-                    const update = (value: Partial<Metadata>) =>
-                      onPatch({
-                        metadata: entry.metadata.map((current) =>
-                          current.id === item.id ? { ...current, ...value } : current
-                        )
-                      });
-                    return (
-                      <div key={item.id} className={styles.metadataRow}>
-                        <div className={styles.grow}>
-                          <Input
-                            aria-label={`Metadata key ${itemIndex + 1}`}
-                            value={item.key}
-                            placeholder="Enter key"
-                            invalid={Boolean(itemError)}
-                            onChange={(event) => {
-                              update({ key: event.target.value });
-                              onClearError(`${entry.id}.metadata.${item.id}`);
-                            }}
-                          />
-                          {itemError && <FieldError>{itemError}</FieldError>}
-                        </div>
-                        <Input
-                          aria-label={`Metadata value ${itemIndex + 1}`}
-                          className={styles.grow}
-                          value={item.value}
-                          placeholder="Enter value"
-                          onChange={(event) => update({ value: event.target.value })}
+      {detail?.afterValue}
+      {(!readOnly || entry.comment) && (
+        <Field label="Comment" wide>
+          <Textarea
+            value={entry.comment}
+            readOnly={readOnly}
+            placeholder="Add a comment for this secret..."
+            onChange={(event) => onPatch({ comment: event.target.value })}
+          />
+        </Field>
+      )}
+      {hasAdvanced && (
+        <Accordion type="single" collapsible>
+          <AccordionItem value="advanced">
+            <AccordionTrigger>Advanced options</AccordionTrigger>
+            <AccordionContent>
+              <Stack gap={16}>
+                <Field label="Tags" description={detail?.tagsBlock} wide>
+                  <MultiSelect
+                    label="Tags"
+                    disabled={readOnly || Boolean(detail?.tagsBlock)}
+                    options={tagOptions}
+                    value={entry.tags}
+                    placeholder="Select tags to assign to secret..."
+                    searchable
+                    onChange={(value) => onPatch({ tags: value })}
+                    onCreate={onCreateTag}
+                  />
+                </Field>
+                <div className={styles.switchRow}>
+                  <span className={styles.labelRow}>
+                    <FieldLabel htmlFor={`${entry.id}-multiline`}>
+                      Enable multiline encoding
+                    </FieldLabel>
+                    <Tooltip content="When enabled, newlines in secret values are escaped as \n for environment variable output.">
+                      <span className={styles.hint}>
+                        <Icon
+                          name="info"
+                          size="var(--cipher-size-icon-small)"
+                          label="About multiline encoding"
                         />
-                        <Tooltip content="Encrypt">
-                          <span className={styles.metadataSwitch}>
-                            <Switch
-                              aria-label={`Encrypt metadata entry ${itemIndex + 1}`}
-                              checked={item.isEncrypted}
-                              onCheckedChange={(checked) => update({ isEncrypted: checked })}
+                      </span>
+                    </Tooltip>
+                  </span>
+                  <Switch
+                    id={`${entry.id}-multiline`}
+                    checked={entry.skipMultilineEncoding}
+                    disabled={readOnly}
+                    onCheckedChange={(checked) => onPatch({ skipMultilineEncoding: checked })}
+                  />
+                </div>
+                <Field
+                  label="Metadata"
+                  description="Encrypted metadata isn't searchable in the UI or API."
+                  group
+                  wide
+                >
+                  <div className={styles.metadata}>
+                    {entry.metadata.length === 0 && (
+                      <SmallText muted className={styles.emptyNote}>
+                        No metadata entries.
+                      </SmallText>
+                    )}
+                    {entry.metadata.map((item, itemIndex) => {
+                      const itemError = errors[`${entry.id}.metadata.${item.id}`];
+                      const update = (value: Partial<Metadata>) =>
+                        onPatch({
+                          metadata: entry.metadata.map((current) =>
+                            current.id === item.id ? { ...current, ...value } : current
+                          )
+                        });
+                      return (
+                        <div key={item.id} className={styles.metadataRow}>
+                          <div className={styles.grow}>
+                            <Input
+                              aria-label={`Metadata key ${itemIndex + 1}`}
+                              value={item.key}
+                              disabledReason={detail?.readOnlyReason}
+                              placeholder="Enter key"
+                              invalid={Boolean(itemError)}
+                              onChange={(event) => {
+                                update({ key: event.target.value });
+                                onClearError(`${entry.id}.metadata.${item.id}`);
+                              }}
                             />
-                          </span>
-                        </Tooltip>
+                            {itemError && <FieldError>{itemError}</FieldError>}
+                          </div>
+                          <Input
+                            aria-label={`Metadata value ${itemIndex + 1}`}
+                            className={styles.grow}
+                            value={item.value}
+                            disabledReason={detail?.readOnlyReason}
+                            placeholder="Enter value"
+                            onChange={(event) => update({ value: event.target.value })}
+                          />
+                          <Tooltip content="Encrypt">
+                            <span className={styles.metadataSwitch}>
+                              <Switch
+                                aria-label={`Encrypt metadata entry ${itemIndex + 1}`}
+                                checked={item.isEncrypted}
+                                disabled={readOnly}
+                                onCheckedChange={(checked) => update({ isEncrypted: checked })}
+                              />
+                            </span>
+                          </Tooltip>
+                          {!readOnly && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              icon="trash"
+                              iconOnly
+                              onClick={() =>
+                                onPatch({
+                                  metadata: entry.metadata.filter(
+                                    (current) => current.id !== item.id
+                                  )
+                                })
+                              }
+                            >
+                              {`Remove metadata entry ${itemIndex + 1}`}
+                            </Button>
+                          )}
+                        </div>
+                      );
+                    })}
+                    {!readOnly && (
+                      <span
+                        className={styles.metadataAdd}
+                        data-empty={!entry.metadata.length || undefined}
+                      >
                         <Button
                           type="button"
                           variant="ghost"
-                          size="icon-sm"
-                          icon="trash"
-                          iconOnly
+                          size="xs"
+                          icon="plus"
                           onClick={() =>
                             onPatch({
-                              metadata: entry.metadata.filter((current) => current.id !== item.id)
+                              metadata: [
+                                ...entry.metadata,
+                                {
+                                  id: crypto.randomUUID(),
+                                  key: "",
+                                  value: "",
+                                  isEncrypted: false
+                                }
+                              ]
                             })
                           }
                         >
-                          {`Remove metadata entry ${itemIndex + 1}`}
+                          Add entry
                         </Button>
-                      </div>
-                    );
-                  })}
-                  <span
-                    className={styles.metadataAdd}
-                    data-empty={!entry.metadata.length || undefined}
-                  >
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="xs"
-                      icon="plus"
-                      onClick={() =>
-                        onPatch({
-                          metadata: [
-                            ...entry.metadata,
-                            {
-                              id: crypto.randomUUID(),
-                              key: "",
-                              value: "",
-                              isEncrypted: false
-                            }
-                          ]
-                        })
-                      }
-                    >
-                      Add entry
-                    </Button>
-                  </span>
-                </div>
-              </Field>
-            </Stack>
-          </AccordionContent>
-        </AccordionItem>
-      </Accordion>
+                      </span>
+                    )}
+                  </div>
+                </Field>
+              </Stack>
+            </AccordionContent>
+          </AccordionItem>
+        </Accordion>
+      )}
     </div>
   );
 }

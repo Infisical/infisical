@@ -2,7 +2,7 @@ import Fastify, { FastifyInstance } from "fastify";
 
 import { IdentityAuthMethod } from "@app/db/schemas";
 import { AuthenticationRefusedError } from "@app/domains/lib/errors";
-import { EventType } from "@app/domains/platform/audit-log/ce/module";
+import { EventType } from "@app/domains/platform/audit-log-core/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { fastifyErrHandler } from "@app/server/plugins/error-handler";
 import { serializerCompiler, validatorCompiler, ZodTypeProvider } from "@app/server/plugins/fastify-zod";

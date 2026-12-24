@@ -1,6 +1,5 @@
 import { APP_CONNECTION_NAME_MAP } from "@app/domains/platform/app-connections/ce/module";
 import { AGENT_VAULT_MAX_REFERENCES_PER_FIELD } from "@app/ee/services/agent-vault/agent-vault-variable-fns";
-import { AUDIT_LOG_MATCH_COUNT_CAP } from "@app/ee/services/audit-log/audit-log-count-fns";
 import { SecretRotation } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-enums";
 import {
   getSecretRotationConnectionApps,
@@ -1779,7 +1778,9 @@ export const DASHBOARD = {
   }
 } as const;
 
-const AUDIT_LOG_MATCH_COUNT_CAP_LABEL = AUDIT_LOG_MATCH_COUNT_CAP.toLocaleString("en-US");
+// AuditLogMatchCount.CAP in Audit Log Storage, whose test holds the two equal. A copy, because the domain's routers
+// import these docs.
+const AUDIT_LOG_MATCH_COUNT_CAP_LABEL = (10_000).toLocaleString("en-US");
 
 export const AUDIT_LOGS = {
   EXPORT: {

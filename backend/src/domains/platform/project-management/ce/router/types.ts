@@ -1,4 +1,4 @@
-import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
+import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log-core/ce/module";
 
 import { TProjectAccessNotifier } from "../services/dependencies";
 import { TIdentityProjectMembershipService } from "../services/identity-project-memberships/service";

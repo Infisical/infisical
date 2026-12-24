@@ -1,18 +1,11 @@
 import { useState } from "react";
 import { Badge } from "@infisical/cipher/ui/badge";
+import { DataTable } from "@infisical/cipher/ui/data-table";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@infisical/cipher/ui/hover-card";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@infisical/cipher/ui/popover";
 import { RowLink } from "@infisical/cipher/ui/row-link";
 import { Spinner } from "@infisical/cipher/ui/spinner";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow
-} from "@infisical/cipher/ui/table";
 import { format } from "date-fns";
 import { HourglassIcon } from "lucide-react";
 
@@ -23,6 +16,7 @@ import { useV4Session } from "../../../../data/session/contract";
 import { useGo } from "../../../../links";
 import { syncHref } from "../../../IntegrationsPage/secret-syncs/model";
 import { ProviderLogo } from "../flows/provider-logo";
+import { environmentLabel } from "../flows/shared";
 import type { LocalSecretSync } from "./sync-model";
 
 import styles from "./secret-sync.module.css";
@@ -105,6 +99,10 @@ export function SecretSyncRowStatusBadge({ sync }: { sync: LocalSecretSync }) {
   );
 }
 
+const syncLogo = (sync: LocalSecretSync) => (
+  <ProviderLogo image={SECRET_SYNC_MAP[sync.destination as SecretSync]?.image} size={20} />
+);
+
 export function SecretSyncStatusBadge({
   syncs,
   project,
@@ -126,25 +124,20 @@ export function SecretSyncStatusBadge({
   const failed = filtered.filter((sync) => sync.status === "failed");
   const succeeded = filtered.filter((sync) => sync.status === "succeeded");
 
-  let state:
-    | { tone: "info" | "bad" | "ok"; label: string; mark: SyncStatus; title: string }
-    | undefined;
-  if (running.length)
-    state = {
-      tone: "info",
-      label: running.length === 1 ? "Syncing" : `Syncing (${running.length})`,
-      mark: "running",
-      title: "Currently syncing"
-    };
-  else if (failed.length)
+  let state: { tone: "info" | "bad" | "ok"; label: string; mark: SyncStatus } | undefined;
+  if (failed.length)
     state = {
       tone: "bad",
       label: failed.length === 1 ? "Sync failed" : `Sync failed (${failed.length})`,
-      mark: "failed",
-      title: "Failed syncs"
+      mark: "failed"
     };
-  else if (succeeded.length)
-    state = { tone: "ok", label: "Synced", mark: "succeeded", title: "All syncs succeeded" };
+  else if (running.length)
+    state = {
+      tone: "info",
+      label: running.length === 1 ? "Syncing" : `Syncing (${running.length})`,
+      mark: "running"
+    };
+  else if (succeeded.length) state = { tone: "ok", label: "Synced", mark: "succeeded" };
   if (!state) return null;
 
   return (
@@ -157,47 +150,53 @@ export function SecretSyncStatusBadge({
           </button>
         </Badge>
       </PopoverTrigger>
-      <PopoverContent align="end" className={styles.statusPopover}>
-        <p className={styles.popoverTitle}>{state.title}</p>
-        <div className={styles.statusScroll} data-scroll-fade="y">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className={styles.logoCell} />
-                <TableHead>Name</TableHead>
-                <TableHead>Status</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {filtered.map((sync) => {
-                const meta = SECRET_SYNC_MAP[sync.destination as SecretSync];
-                return (
-                  <TableRow key={sync.id}>
-                    <TableCell className={styles.logoCell}>
-                      <ProviderLogo image={meta?.image} size={20} />
-                    </TableCell>
-                    <TableCell className={styles.nameCell}>
-                      <RowLink
-                        link={go.link(
-                          syncHref(organization.id, sync.project, {
-                            destination: sync.destination as SecretSync,
-                            id: sync.id
-                          })
-                        )}
-                        title={sync.name}
-                      >
-                        <span className={styles.truncate}>{sync.name}</span>
-                      </RowLink>
-                    </TableCell>
-                    <TableCell>
-                      <SecretSyncRowStatusBadge sync={sync} />
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </div>
+      <PopoverContent
+        align="end"
+        aria-label="Secret syncs"
+        className={styles.statusPopover}
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          (event.currentTarget as HTMLElement).focus();
+        }}
+      >
+        <DataTable
+          label="Secret syncs"
+          rows={filtered}
+          getRowId={(sync) => sync.id}
+          rowLabel={(sync) => sync.name}
+          containerClassName={styles.statusScroll}
+          columns={[
+            {
+              id: "name",
+              header: "Name",
+              primary: true,
+              grow: true,
+              minWidth: 160,
+              text: (sync) => sync.name,
+              media: syncLogo,
+              render: (sync) => (
+                <RowLink
+                  link={go.link(
+                    syncHref(organization.id, sync.project, {
+                      destination: sync.destination as SecretSync,
+                      id: sync.id
+                    })
+                  )}
+                >
+                  {sync.name}
+                </RowLink>
+              ),
+              secondary:
+                environments.length > 1 ? (sync) => environmentLabel(sync.environment) : undefined
+            },
+            {
+              id: "status",
+              header: "Status",
+              width: 144,
+              render: (sync) => <SecretSyncRowStatusBadge sync={sync} />
+            }
+          ]}
+        />
       </PopoverContent>
     </Popover>
   );

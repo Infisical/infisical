@@ -5,6 +5,8 @@ import { EmailDomain } from "../models/email-domain";
 
 export type TEmailDomainStore = {
   listByOrg(orgId: string, options?: TReadOptions): Promise<EmailDomain[]>;
+  // The domains of the org's root, or its own when it is the root.
+  listByRootOrgOf(orgId: string, options?: TReadOptions): Promise<EmailDomain[]>;
   findInOrg(input: { id: string; orgId: string }, options?: TReadOptions): Promise<EmailDomain | null>;
   // In any org: only for a caller who acts on the whole instance.
   findById(id: string, options?: TReadOptions): Promise<EmailDomain | null>;

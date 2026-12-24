@@ -15953,6 +15953,45 @@ const (
 	CountOrganizationAuditLogsParamsUserAgentTypeWeb                CountOrganizationAuditLogsParamsUserAgentType = "web"
 )
 
+// Defines values for ExportOrganizationAuditLogsParamsActorType.
+const (
+	ExportOrganizationAuditLogsParamsActorTypeAcmeAccount                    ExportOrganizationAuditLogsParamsActorType = "acmeAccount"
+	ExportOrganizationAuditLogsParamsActorTypeAcmeProfile                    ExportOrganizationAuditLogsParamsActorType = "acmeProfile"
+	ExportOrganizationAuditLogsParamsActorTypeAgentVaultProxy                ExportOrganizationAuditLogsParamsActorType = "agentVaultProxy"
+	ExportOrganizationAuditLogsParamsActorTypeEstAccount                     ExportOrganizationAuditLogsParamsActorType = "estAccount"
+	ExportOrganizationAuditLogsParamsActorTypeGateway                        ExportOrganizationAuditLogsParamsActorType = "gateway"
+	ExportOrganizationAuditLogsParamsActorTypeIdentity                       ExportOrganizationAuditLogsParamsActorType = "identity"
+	ExportOrganizationAuditLogsParamsActorTypeKmipClient                     ExportOrganizationAuditLogsParamsActorType = "kmipClient"
+	ExportOrganizationAuditLogsParamsActorTypeKmipServer                     ExportOrganizationAuditLogsParamsActorType = "kmipServer"
+	ExportOrganizationAuditLogsParamsActorTypeMicrosoftAutoenrollmentAccount ExportOrganizationAuditLogsParamsActorType = "microsoftAutoenrollmentAccount"
+	ExportOrganizationAuditLogsParamsActorTypePlatform                       ExportOrganizationAuditLogsParamsActorType = "platform"
+	ExportOrganizationAuditLogsParamsActorTypeRelay                          ExportOrganizationAuditLogsParamsActorType = "relay"
+	ExportOrganizationAuditLogsParamsActorTypeScepAccount                    ExportOrganizationAuditLogsParamsActorType = "scepAccount"
+	ExportOrganizationAuditLogsParamsActorTypeScimClient                     ExportOrganizationAuditLogsParamsActorType = "scimClient"
+	ExportOrganizationAuditLogsParamsActorTypeService                        ExportOrganizationAuditLogsParamsActorType = "service"
+	ExportOrganizationAuditLogsParamsActorTypeUnknownUser                    ExportOrganizationAuditLogsParamsActorType = "unknownUser"
+	ExportOrganizationAuditLogsParamsActorTypeUser                           ExportOrganizationAuditLogsParamsActorType = "user"
+)
+
+// Defines values for ExportOrganizationAuditLogsParamsUserAgentType.
+const (
+	ExportOrganizationAuditLogsParamsUserAgentTypeCli                ExportOrganizationAuditLogsParamsUserAgentType = "cli"
+	ExportOrganizationAuditLogsParamsUserAgentTypeInfisicalNodeSDK   ExportOrganizationAuditLogsParamsUserAgentType = "InfisicalNodeSDK"
+	ExportOrganizationAuditLogsParamsUserAgentTypeInfisicalPythonSDK ExportOrganizationAuditLogsParamsUserAgentType = "InfisicalPythonSDK"
+	ExportOrganizationAuditLogsParamsUserAgentTypeK8Operator         ExportOrganizationAuditLogsParamsUserAgentType = "k8-operator"
+	ExportOrganizationAuditLogsParamsUserAgentTypeOther              ExportOrganizationAuditLogsParamsUserAgentType = "other"
+	ExportOrganizationAuditLogsParamsUserAgentTypeRemoteMcp          ExportOrganizationAuditLogsParamsUserAgentType = "remote-mcp"
+	ExportOrganizationAuditLogsParamsUserAgentTypeSlack              ExportOrganizationAuditLogsParamsUserAgentType = "slack"
+	ExportOrganizationAuditLogsParamsUserAgentTypeTerraform          ExportOrganizationAuditLogsParamsUserAgentType = "terraform"
+	ExportOrganizationAuditLogsParamsUserAgentTypeWeb                ExportOrganizationAuditLogsParamsUserAgentType = "web"
+)
+
+// Defines values for ExportOrganizationAuditLogsParamsFormat.
+const (
+	ExportOrganizationAuditLogsParamsFormatCsv  ExportOrganizationAuditLogsParamsFormat = "csv"
+	ExportOrganizationAuditLogsParamsFormatJson ExportOrganizationAuditLogsParamsFormat = "json"
+)
+
 // Defines values for UpdateOrganizationIdentityMembershipJSONBodyRoles0IsTemporary.
 const (
 	UpdateOrganizationIdentityMembershipJSONBodyRoles0IsTemporaryFalse UpdateOrganizationIdentityMembershipJSONBodyRoles0IsTemporary = false
@@ -55207,6 +55246,58 @@ type CountOrganizationAuditLogsParamsActorType string
 
 // CountOrganizationAuditLogsParamsUserAgentType defines parameters for CountOrganizationAuditLogs.
 type CountOrganizationAuditLogsParamsUserAgentType string
+
+// ExportOrganizationAuditLogsParams defines parameters for ExportOrganizationAuditLogs.
+type ExportOrganizationAuditLogsParams struct {
+	// ProjectId Optionally filter logs by project ID. If not provided, logs from the entire organization will be returned.
+	ProjectId *string `form:"projectId,omitempty" json:"projectId,omitempty"`
+
+	// Environment The environment to filter logs by. If not provided, logs from all environments will be returned. Note that the projectId parameter must also be provided.
+	Environment *string `form:"environment,omitempty" json:"environment,omitempty"`
+
+	// ActorType The type of actor to filter audit logs by. Must be provided when the actor parameter targets a non-user actor type (e.g. identity, kmipClient).
+	ActorType *ExportOrganizationAuditLogsParamsActorType `form:"actorType,omitempty" json:"actorType,omitempty"`
+
+	// SecretPath The path of the secret to query audit logs for. Note that the projectId parameter must also be provided.
+	SecretPath *string `form:"secretPath,omitempty" json:"secretPath,omitempty"`
+
+	// SecretKey The key of the secret to query audit logs for. Note that the projectId parameter must also be provided.
+	SecretKey *string `form:"secretKey,omitempty" json:"secretKey,omitempty"`
+	EventType *string `form:"eventType,omitempty" json:"eventType,omitempty"`
+
+	// EventClass Filter by event class, comma-separated for multiple values (management, authentication, authorization, data-access). Combined with eventType, only event types in both are returned. If the selected classes include secret events, the environment, secretPath, and secretKey filters drop every event whose metadata doesn't match, including events that aren't about secrets. If they don't, those filters are ignored.
+	EventClass *string `form:"eventClass,omitempty" json:"eventClass,omitempty"`
+
+	// UserAgentType Choose which consuming application to export audit logs for.
+	UserAgentType *ExportOrganizationAuditLogsParamsUserAgentType `form:"userAgentType,omitempty" json:"userAgentType,omitempty"`
+
+	// EventMetadata Filter by event metadata key=value pairs (comma-separated). Keys may only contain letters, numbers, and underscores.
+	EventMetadata *string `form:"eventMetadata,omitempty" json:"eventMetadata,omitempty"`
+
+	// StartDate The date to start the export from.
+	StartDate *time.Time `form:"startDate,omitempty" json:"startDate,omitempty"`
+
+	// EndDate The date to end the export at.
+	EndDate *time.Time `form:"endDate,omitempty" json:"endDate,omitempty"`
+
+	// Actor The ID of a specific actor to filter audit logs by. For user actors this is the userId; for identity actors this is the identityId. When filtering non-user actor types, the actorType parameter must also be provided.
+	Actor *string `form:"actor,omitempty" json:"actor,omitempty"`
+
+	// Certificate Return only events about a certificate. Accepts the certificate's ID, serial number, or SHA-1 or SHA-256 thumbprint (in any case, with or without colons), or a common name, which covers every certificate that uses it. Matches every event that records the certificate's ID, serial number, common name, or certificate request, including renewals, revocations, and approvals.
+	Certificate *string `form:"certificate,omitempty" json:"certificate,omitempty"`
+
+	// Format The file format for downloaded audit logs.
+	Format *ExportOrganizationAuditLogsParamsFormat `form:"format,omitempty" json:"format,omitempty"`
+}
+
+// ExportOrganizationAuditLogsParamsActorType defines parameters for ExportOrganizationAuditLogs.
+type ExportOrganizationAuditLogsParamsActorType string
+
+// ExportOrganizationAuditLogsParamsUserAgentType defines parameters for ExportOrganizationAuditLogs.
+type ExportOrganizationAuditLogsParamsUserAgentType string
+
+// ExportOrganizationAuditLogsParamsFormat defines parameters for ExportOrganizationAuditLogs.
+type ExportOrganizationAuditLogsParamsFormat string
 
 // ListOrganizationIdentityMembershipsParams defines parameters for ListOrganizationIdentityMemberships.
 type ListOrganizationIdentityMembershipsParams struct {
@@ -136955,6 +137046,35 @@ func (c *ClientWithResponses) CountOrganizationAuditLogsWithResponse(ctx context
 		req.queryParam("certificate", params.Certificate)
 	}
 	res := new(CountOrganizationAuditLogsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ExportOrganizationAuditLogsResponse is the answer to ExportOrganizationAuditLogs.
+type ExportOrganizationAuditLogsResponse struct {
+	Response
+	JSON200 *[]map[string]interface{}
+}
+
+// ExportOrganizationAuditLogsWithResponse calls GET /api/v1/organization/audit-logs/export.
+func (c *ClientWithResponses) ExportOrganizationAuditLogsWithResponse(ctx context.Context, params *ExportOrganizationAuditLogsParams, reqEditors ...RequestEditorFn) (*ExportOrganizationAuditLogsResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/organization/audit-logs/export")
+	if params != nil {
+		req.queryParam("projectId", params.ProjectId)
+		req.queryParam("environment", params.Environment)
+		req.queryParam("actorType", params.ActorType)
+		req.queryParam("secretPath", params.SecretPath)
+		req.queryParam("secretKey", params.SecretKey)
+		req.queryParam("eventType", params.EventType)
+		req.queryParam("eventClass", params.EventClass)
+		req.queryParam("userAgentType", params.UserAgentType)
+		req.queryParam("eventMetadata", params.EventMetadata)
+		req.queryParam("startDate", params.StartDate)
+		req.queryParam("endDate", params.EndDate)
+		req.queryParam("actor", params.Actor)
+		req.queryParam("certificate", params.Certificate)
+		req.queryParam("format", params.Format)
+	}
+	res := new(ExportOrganizationAuditLogsResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 

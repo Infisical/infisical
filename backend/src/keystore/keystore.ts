@@ -63,7 +63,6 @@ export const PgSqlLock = {
   OrgAgentProxyConfigInit: (orgId: string) => pgAdvisoryLockHashText(`org-agent-proxy-config-init:${orgId}`),
   ExternalGroupOrgRoleMappingUpdate: (orgId: string) =>
     pgAdvisoryLockHashText(`external-group-org-role-mapping-update:${orgId}`),
-  AuditLogSettingsUpdate: (scopeId: string) => pgAdvisoryLockHashText(`audit-log-settings-update:${scopeId}`),
   // Serializes application deletes in a project, so each one's alert reaping sees the deletes committed before it.
   DeletePkiApplication: (projectId: string) => pgAdvisoryLockHashText(`delete-pki-application:${projectId}`),
   // Serializes CA deletes in a project, for the same reason: CA alert reaping must see the deletes committed before it.
@@ -286,10 +285,6 @@ export const KeyStorePrefixes = {
   UpdateCheckCliReleases: "update-check-cli-releases",
   InvalidatingCache: "invalidating-cache",
   SecretManagerCachePattern: `${SECRET_MANAGER_CACHE_PREFIX}:*` as const,
-  AuditLogMigrationAlert: "audit-log-migration-alert-last-row-count",
-  AuditLogOrgSettings: (orgId: string) => `audit-log-settings-org-${orgId}` as const,
-  AuditLogProjectSettings: (orgId: string, projectId: string) =>
-    `audit-log-settings-project-${orgId}-${projectId}` as const,
   AuditLogCollapseWindow: (key: string) => `audit-log-collapse-window-${key}` as const,
   AuditLogCollapseCount: (key: string, windowStart: string) =>
     `audit-log-collapse-count-${key}-${windowStart}` as const,
@@ -308,14 +303,12 @@ export const KeyStorePrefixes = {
   TelemetryAggregatedEventStreamPublishAttempts: (event: string, bucketId: string) =>
     `telemetry-agg-publish-attempts:${event}:${bucketId}` as const,
 
-  AuditLogStreamFlushDebounce: (streamId: string) => `audit-log-stream:${streamId}:flush-debounce` as const,
   SecretReadActivityGate: (day: string, actorId: string, scope: string) =>
     `secret-read-activity:${day}:${actorId}:${scope}` as const,
   SecretReadActivityStream: "secret-read-activity-stream" as const,
   SecretReadActivityConsumerLock: "secret-read-activity:consumer-lock" as const,
   SecretReadActivityUnusedAccessLock: (projectId: string) =>
     `secret-read-activity:unused-access-lock:${projectId}` as const,
-  AuditLogIngestConsumerLock: "audit-log-ingest:consumer-lock" as const,
 
   // period is a YYYY-MM stamp so the monthly notice can only go out once per org per month
   NativeIntegrationDeprecationNotice: (orgId: string, period: string) =>
@@ -390,8 +383,6 @@ export const KeyStoreTtls = {
   UpdateCheckLatestVersionInSeconds: 1209600, // 14 days (survives missed daily checks)
   UpdateCheckCliReleasesInSeconds: 604800, // 7 days (survives several missed daily checks)
   InvalidatingCacheInSeconds: 1800, // 30 minutes max lock for cache invalidation job
-  AuditLogMigrationAlertInSeconds: 604800, // 7 days
-  AuditLogSettingsInSeconds: 600, // 10 minutes
   PamDefaultProjectInSeconds: 300, // 5 minutes
   OrgSecretScanningFindingsCountInSeconds: 300, // 5 minutes
   // Short: the count drifts high as certificates expire and low when an ungated path such as a

@@ -2,8 +2,8 @@ import { describe, expect, test, vi } from "vitest";
 
 import type { TAuditEventClassSwitches, TOrgAuditConfig } from "@app/domains/lib/actor-context";
 import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-key-store";
-import { AuditLogPolicy } from "@app/domains/platform/audit-log/ce/module";
-import { buildAuditLog } from "@app/domains/platform/audit-log/ce/testing/build-audit-log";
+import { AuditLogPolicy } from "@app/domains/platform/audit-log-core/ce/module";
+import { buildAuditLogCore } from "@app/domains/platform/audit-log-core/ce/testing/build-audit-log-core";
 import type { TAuditConfigSource, TProjectAuditConfigWithOrg } from "@app/server/lib/audit-config-source";
 
 import { auditLogQueueServiceFactory } from "./audit-log-queue";
@@ -50,7 +50,7 @@ const dto = (overrides: Record<string, unknown> = {}) =>
   }) as never;
 
 const setup = ({ keyStore = new InMemoryKeyStore() }: { keyStore?: InMemoryKeyStore } = {}) => {
-  const harness = buildAuditLog({ keyStore });
+  const harness = buildAuditLogCore({ keyStore });
   const auditConfigSource = new FakeAuditConfigSource();
   const service = auditLogQueueServiceFactory({
     auditLogRecorderService: harness.auditLogRecorderService,

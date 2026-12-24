@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { IdentityAuthTemplatesSchema } from "@app/db/schemas/identity-auth-templates";
 import { TActorContext } from "@app/domains/lib/actor-context";
-import { EventType, TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
+import { EventType, TAuditLogRecorderService } from "@app/domains/platform/audit-log-core/ce/module";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { chunkArray } from "@app/lib/fn";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";

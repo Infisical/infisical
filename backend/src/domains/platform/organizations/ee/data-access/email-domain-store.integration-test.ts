@@ -49,6 +49,28 @@ describe("EmailDomainStore on Postgres", () => {
     expect((await store.listByOrg(org.id)).map((d) => d.id)).toEqual([domain.id]);
   });
 
+  test("should list the root org's domains for the root and its sub-org, and never another org's", async () => {
+    // Setup
+    const store = new EmailDomainStore(poolStoreConnection(h.db, () => h.db));
+    const [root, subOrg, other] = await Promise.all([
+      h.factories.organization(),
+      h.factories.organization(),
+      h.factories.organization()
+    ]);
+    await h.db(TableName.Organization).where({ id: subOrg.id }).update({ rootOrgId: root.id, parentOrgId: root.id });
+    const rootDomain = await store.insert(EmailDomain.create({ orgId: root.id, domain: `${root.id}.example.com` }));
+    await store.insert(EmailDomain.create({ orgId: subOrg.id, domain: `${subOrg.id}.example.com` }));
+    await store.insert(EmailDomain.create({ orgId: other.id, domain: `${other.id}.example.com` }));
+
+    // Action
+    const forSubOrg = await store.listByRootOrgOf(subOrg.id);
+    const forRoot = await store.listByRootOrgOf(root.id);
+
+    // Assert
+    expect(forSubOrg.map((d) => d.id)).toEqual([rootDomain.id]);
+    expect(forRoot.map((d) => d.id)).toEqual([rootDomain.id]);
+  });
+
   test("should save a verification and count it, and read whether the org enforces SSO", async () => {
     // Setup
     const store = new EmailDomainStore(poolStoreConnection(h.db, () => h.db));
