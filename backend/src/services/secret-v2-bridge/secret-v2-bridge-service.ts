@@ -1215,14 +1215,18 @@ export const secretV2BridgeServiceFactory = ({
     const isTimestampSort =
       params.orderBy === SecretSortField.CreatedAt || params.orderBy === SecretSortField.UpdatedAt;
     const sortEnvironment = params.sortEnvironment ?? (environments.length === 1 ? environments[0] : undefined);
-    if (isTimestampSort && !sortEnvironment) {
-      throw new BadRequestError({
-        message: "A sort environment is required for timestamp sorting when multiple environments are requested"
-      });
-    }
-
+    // The order of the keys must not reveal dates from an environment the caller can't read.
     const sortFolderIds = isTimestampSort
-      ? folders.filter((folder) => folder.environment.slug === sortEnvironment).map((folder) => folder.id)
+      ? folders
+          .filter(({ environment }) =>
+            sortEnvironment
+              ? environment.slug === sortEnvironment
+              : SecretReadAccess.can(permission, ProjectPermissionSecretActions.DescribeSecret, {
+                  environment: environment.slug,
+                  secretPath: path
+                })
+          )
+          .map((folder) => folder.id)
       : undefined;
 
     const { secrets } = await getSecretsByFolderMappings(
