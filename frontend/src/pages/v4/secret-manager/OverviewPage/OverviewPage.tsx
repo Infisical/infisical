@@ -493,21 +493,16 @@ const OverviewPageContent = () => {
     if (linkedEnvironments) setStoredEnvironmentIds(linkedEnvironments.split(","));
   }, [linkedEnvironments, setStoredEnvironmentIds]);
   const savedEnvironments = storedEnvironmentIds.filter(isProjectEnvironment).join(",");
-  const restoredEnvironmentsFor = useRef<string | undefined>(undefined);
-  const restoringEnvironments = restoredEnvironmentsFor.current !== projectId;
   useEffect(() => {
-    if (!projectQuery.data || restoredEnvironmentsFor.current === projectId) return;
-    restoredEnvironmentsFor.current = projectId;
-    if (linkedEnvironments || !savedEnvironments) return;
+    if (!projectQuery.data || linkedEnvironments || !savedEnvironments) return;
     routerNavigate({
       replace: true,
       search: (previous) => ({ ...previous, environments: savedEnvironments.split(",") })
     });
-  }, [linkedEnvironments, projectId, projectQuery.data, routerNavigate, savedEnvironments]);
-  const environmentIds =
-    linkedEnvironmentIds.length || !restoringEnvironments
-      ? linkedEnvironmentIds
-      : parseList(savedEnvironments);
+  }, [linkedEnvironments, projectQuery.data, routerNavigate, savedEnvironments]);
+  const environmentIds = linkedEnvironmentIds.length
+    ? linkedEnvironmentIds
+    : parseList(savedEnvironments);
   const visibleEnvironments = projectEnvironments.filter(
     (environment) => !environmentIds.length || environmentIds.includes(environment.value)
   );
