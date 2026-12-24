@@ -1462,12 +1462,19 @@ const OverviewPageContent = () => {
   const hasUnsavedWork = () =>
     pending.length > 0 || unsavedEdits.changes().length > 0 || openEdits.size > 0;
   const leaveBlocker = useBlocker({
-    shouldBlockFn: ({ current, next, action }) => {
+    shouldBlockFn: ({ current, next }) => {
       if (current.pathname !== next.pathname) return hasUnsavedWork();
-      const folderOf = (location: typeof current) =>
-        "secretPath" in location.search ? location.search.secretPath : "/";
-      if (folderOf(current) === folderOf(next))
-        return action !== "PUSH" && action !== "REPLACE" && hasUnsettledEdit(openEdits);
+      const viewOf = ({ search: view }: typeof current) => ({
+        folder: "secretPath" in view ? view.secretPath : "/",
+        environments: "environments" in view ? view.environments.toString() : ""
+      });
+      const from = viewOf(current);
+      const to = viewOf(next);
+      if (from.folder === to.folder)
+        return (
+          from.environments !== to.environments &&
+          hasUnsettledEdit(openEdits, { switchingEnvironment: true })
+        );
       return unsavedEdits.changes().length > 0 || hasUnsettledEdit(openEdits);
     },
     enableBeforeUnload: hasUnsavedWork,
@@ -4347,7 +4354,9 @@ const OverviewPageContent = () => {
           <DiscardChangesAlertDialog
             open={leaveBlocker.status === "blocked"}
             onOpenChange={(next) => {
-              if (!next) leaveBlocker.reset?.();
+              if (next) return;
+              setStoredEnvironmentIds(environmentIds);
+              leaveBlocker.reset?.();
             }}
             onDiscard={() => leaveBlocker.proceed?.()}
             description={`You have changes that aren't saved yet. Leaving this ${staysOnPage ? "view" : "page"} will discard them.`}

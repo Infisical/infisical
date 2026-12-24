@@ -760,7 +760,7 @@ export function QuickAddRow({
     annotations.comment || annotations.tags.length || annotations.metadata.length
   );
   const dirty = Boolean(key || value || annotated);
-  useOpenEdit(dirty && !saving);
+  useOpenEdit(dirty && !saving, { survivesEnvironmentSwitch: true });
   const reset = () => {
     setKey("");
     setValue("");

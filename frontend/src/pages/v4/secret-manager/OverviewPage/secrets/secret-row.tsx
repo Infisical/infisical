@@ -389,7 +389,7 @@ function InlineEditor({
     if (focusRequest) field.current?.focus();
   }, [focusRequest]);
   const dirty = dirtyFromStart || draft !== initial;
-  useOpenEdit(dirty && !saving);
+  useOpenEdit(dirty && !saving, { survivesEnvironmentSwitch: Boolean(registry && unsaved) });
   const { committing, release } = useUnsavedEdit(unsaved?.key, dirty && !saving, {
     getChanges: () => (unsaved ? [unsaved.change(draft)] : []),
     settle: ([committed]) => {
@@ -728,7 +728,7 @@ function CellEditor({
     return latest === settled.current ? accepted : settled.current;
   }, []);
   useEffect(() => onEdit?.(whenSettled), [onEdit, whenSettled]);
-  useOpenEdit((multiline ? draft : draft.trim()) !== initial, whenSettled);
+  useOpenEdit((multiline ? draft : draft.trim()) !== initial, { settle: whenSettled });
   const settle = async () => {
     const next = multiline ? draft : draft.trim();
     if (next === initial) {
