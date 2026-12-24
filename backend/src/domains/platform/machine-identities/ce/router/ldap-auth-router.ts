@@ -13,7 +13,7 @@ import { IdentityAuthMethod } from "@app/db/schemas";
 import { IdentityLdapAuthsSchema } from "@app/db/schemas/identity-ldap-auths";
 import { AuthenticationRefusedError } from "@app/domains/lib/errors";
 import { PostHogEventTypes } from "@app/domains/lib/telemetry";
-import { EventType, TAuditLogTrustedIp } from "@app/domains/platform/audit-log/ce/module";
+import { EventType, TAuditLogTrustedIp } from "@app/domains/platform/audit-log-core/ce/module";
 import { ApiDocsTags, LDAP_AUTH } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { logger } from "@app/lib/logger";

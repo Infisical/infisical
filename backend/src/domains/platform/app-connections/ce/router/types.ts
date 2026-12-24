@@ -1,5 +1,5 @@
 import type { TTelemetryRecorder } from "@app/domains/lib/telemetry";
-import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
+import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log-core/ce/module";
 
 import type { ConnectionProviderRegistry } from "../clients/connection-provider-registry";
 import type { TProviderLookups } from "../clients/provider-lookups";

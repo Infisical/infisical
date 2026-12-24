@@ -6,13 +6,12 @@ import type {
   TCreateAppConnectionDTO,
   TUpdateAppConnectionDTO
 } from "@app/domains/platform/app-connections/ce/module";
-import type * as Catalog from "@app/domains/platform/audit-log/ce/module";
+import type * as Catalog from "@app/domains/platform/audit-log-core/ce/module";
 import type { GatewayTransport } from "@app/domains/platform/gateway/ce/module";
 import type { TLdapAllowedField } from "@app/domains/platform/machine-identities/ce/module";
 import type { ResourceAuthMethodType, TSettableAuthMethod } from "@app/domains/platform/resource-auth/ce/module";
 import type { TIdpMfaSignal } from "@app/domains/platform/user-accounts/ce/module";
 import type { WorkflowIntegrationProvider } from "@app/domains/platform/workflow-integrations/ce/module";
-import type { AuditLogExportFormat } from "@app/ee/services/audit-log/audit-log-export-fns";
 import type { HoneyTokenManagedBy, HoneyTokenType } from "@app/ee/services/honey-token/honey-token-enums";
 import type { KmipPermission } from "@app/ee/services/kmip/kmip-enum";
 import type {
@@ -140,7 +139,6 @@ describe("audit log catalog", () => {
     expectTypeOf<`${MicrosoftAutoenrollmentIssuanceResult}`>().toEqualTypeOf<Catalog.TAuditLogMicrosoftAutoenrollmentIssuanceResult>();
     expectTypeOf<`${MicrosoftAutoenrollmentKeytabSource}`>().toEqualTypeOf<Catalog.TAuditLogMicrosoftAutoenrollmentKeytabSource>();
     expectTypeOf<`${SamlProviders}`>().toEqualTypeOf<Catalog.TAuditLogSamlProvider>();
-    expectTypeOf<`${AuditLogExportFormat}`>().toEqualTypeOf<Catalog.TAuditLogExportFormat>();
   });
 
   test("should accept what each producer type it replaced carries", () => {

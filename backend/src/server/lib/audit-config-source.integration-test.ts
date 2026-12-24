@@ -10,7 +10,8 @@ describe("AuditConfigSource.forProject on Postgres", () => {
 
   const build = () =>
     new AuditConfigSource(new FakeLicenseService(), projectDALFactory(h.db), {
-      getEffectiveSettings: async () => null
+      getEffectiveSettings: async () => null,
+      invalidateOrgSettings: async () => {}
     });
 
   test("should read the project's name and audit log retention", async () => {

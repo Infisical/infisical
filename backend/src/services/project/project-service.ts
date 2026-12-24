@@ -21,6 +21,7 @@ import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { Actor, TActorGrantsService, TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import type { TAppConnectionsService } from "@app/domains/platform/app-connections/ce/module";
+import { AuditLogPolicy } from "@app/domains/platform/audit-log-core/ce/module";
 import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import {
@@ -65,7 +66,6 @@ import {
   TSecretsPermissionService
 } from "@app/domains/secrets-manager/secrets/ce/module";
 import { TAgentVaultMcpGatewayServiceFactory } from "@app/ee/services/agent-vault-mcp-gateway/agent-vault-mcp-gateway-service";
-import { isWithinPlanAuditLogRetention } from "@app/ee/services/audit-log/audit-log-retention-fns";
 import { TDynamicSecretLeaseDALFactory } from "@app/ee/services/dynamic-secret-lease/dynamic-secret-lease-dal";
 import {
   getRestoredLeaseRevocationJobId,
@@ -883,7 +883,7 @@ export const projectServiceFactory = ({
         });
       }
 
-      if (!isWithinPlanAuditLogRetention(update.auditLogsRetentionDays, plan)) {
+      if (!AuditLogPolicy.isWithinPlan(update.auditLogsRetentionDays, plan.auditLogsRetentionDays)) {
         throw new BadRequestError({
           message: `Failed to update the audit logs retention period because your current plan allows a maximum of ${plan.auditLogsRetentionDays} days. Upgrade your plan to increase this limit.`
         });
@@ -953,7 +953,10 @@ export const projectServiceFactory = ({
     permission.assert({ action: ProjectPermissionAuditLogsActions.Edit, subject: ProjectPermissionSub.AuditLogs });
 
     const plan = await licenseService.getPlan(project.orgId);
-    if (!plan.has(PlanFeature.AuditLogs) || !isWithinPlanAuditLogRetention(auditLogsRetentionDays, plan)) {
+    if (
+      !plan.has(PlanFeature.AuditLogs) ||
+      !AuditLogPolicy.isWithinPlan(auditLogsRetentionDays, plan.auditLogsRetentionDays)
+    ) {
       throw new BadRequestError({
         message: "Failed to update audit logs retention due to plan limit reached. Upgrade plan to increase."
       });

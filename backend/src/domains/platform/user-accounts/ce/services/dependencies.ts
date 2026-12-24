@@ -59,6 +59,15 @@ export type TUserProfile = Omit<TUserAccountFields, "hashedPassword"> & {
 // One account sharing an email, with the root and sub-orgs it is a member of.
 export type TUserAccount = TUserAccountFields & { organizations: { name: string; slug: string }[] };
 
+// The profile columns a member search answers.
+export type TUserNameMatch = {
+  id: string;
+  email: string | null;
+  username: string;
+  firstName: string | null;
+  lastName: string | null;
+};
+
 // What the legacy SRP handshake reads from `user_encryption_keys`.
 export type TPasswordHandshakeKeys = {
   userId: string;
@@ -96,6 +105,13 @@ export type TUserStore = {
   saveEmail(user: User): Promise<User>;
   // Ghost users are left out.
   listByIds(userIds: string[], options?: TReadOptions): Promise<User[]>;
+  // Of these users, those whose first name, last name, username and email, joined by spaces with unset parts skipped,
+  // contain the search as plain text, ignoring case; all of them without a search. Ghosts are left out. Up to limit,
+  // in no set order.
+  searchByIds(
+    input: { userIds: string[]; search?: string; limit: number },
+    options?: TReadOptions
+  ): Promise<TUserNameMatch[]>;
   // Exact (case-sensitive) usernames, ghosts included.
   listByUsernames(usernames: string[], options?: TReadOptions): Promise<User[]>;
   // The name, the password hash and isAccepted, written when an email signup completes.

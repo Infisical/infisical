@@ -23,6 +23,22 @@ actions:
   - target: $.paths['/api/v1/organization/audit-logs/count'].get.parameters[?(@.name == 'eventType' || @.name == 'eventClass')].schema
     update:
       type: string
+  - target: $.paths['/api/v1/organization/audit-logs/export'].get.parameters[?(@.name == 'eventType' || @.name == 'eventClass')].schema.allOf
+    remove: true
+  - target: $.paths['/api/v1/organization/audit-logs/export'].get.parameters[?(@.name == 'eventType' || @.name == 'eventClass')].schema
+    update:
+      type: string
+  # The export is a file, described as binary, so a JSON export would be decoded as base64. It is a JSON array of the
+  # same entries the list returns.
+  - target: $.paths['/api/v1/organization/audit-logs/export'].get.responses['200'].content['application/json'].schema
+    remove: true
+  - target: $.paths['/api/v1/organization/audit-logs/export'].get.responses['200'].content['application/json']
+    update:
+      schema:
+        type: array
+        items:
+          type: object
+          additionalProperties: true
   - target: $.paths['/api/v2/users/me'].delete.parameters[?(@.name == 'lastMemberOrganizationIds')].schema.allOf
     remove: true
   - target: $.paths['/api/v2/users/me'].delete.parameters[?(@.name == 'lastMemberOrganizationIds')].schema

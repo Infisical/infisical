@@ -1,7 +1,7 @@
 import type { FastifyRequest } from "fastify";
 
 import { AuthenticationRefusedError } from "@app/domains/lib/errors";
-import { TAuditLogEvent } from "@app/domains/platform/audit-log/ce/module";
+import { TAuditLogEvent } from "@app/domains/platform/audit-log-core/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { logger } from "@app/lib/logger";
 import { getUserAgentType } from "@app/server/plugins/audit-log";

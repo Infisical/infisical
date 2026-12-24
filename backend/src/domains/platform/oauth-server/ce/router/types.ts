@@ -1,5 +1,5 @@
 import type { TActorContext } from "@app/domains/lib/actor-context";
-import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
+import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log-core/ce/module";
 import type { TActorContextService } from "@app/domains/platform/organizations/ce/module";
 
 import type { TMcpAccessService } from "../services/mcp-access/service";

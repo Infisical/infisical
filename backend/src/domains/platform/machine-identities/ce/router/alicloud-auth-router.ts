@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { IdentityAlicloudAuthsSchema, IdentityAuthMethod } from "@app/db/schemas";
 import { PostHogEventTypes } from "@app/domains/lib/telemetry";
-import { EventType, TAuditLogTrustedIp } from "@app/domains/platform/audit-log/ce/module";
+import { EventType, TAuditLogTrustedIp } from "@app/domains/platform/audit-log-core/ce/module";
 import { ALICLOUD_AUTH, ApiDocsTags } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { identityLoginLimit, readLimit, writeLimit } from "@app/server/config/rateLimiter";
