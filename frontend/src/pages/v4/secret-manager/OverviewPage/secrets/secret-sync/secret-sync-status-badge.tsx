@@ -23,6 +23,7 @@ import { useV4Session } from "../../../../data/session/contract";
 import { useGo } from "../../../../links";
 import { syncHref } from "../../../IntegrationsPage/secret-syncs/model";
 import { ProviderLogo } from "../flows/provider-logo";
+import { environmentLabel } from "../flows/shared";
 import type { LocalSecretSync } from "./sync-model";
 
 import styles from "./secret-sync.module.css";
@@ -126,25 +127,20 @@ export function SecretSyncStatusBadge({
   const failed = filtered.filter((sync) => sync.status === "failed");
   const succeeded = filtered.filter((sync) => sync.status === "succeeded");
 
-  let state:
-    | { tone: "info" | "bad" | "ok"; label: string; mark: SyncStatus; title: string }
-    | undefined;
-  if (running.length)
-    state = {
-      tone: "info",
-      label: running.length === 1 ? "Syncing" : `Syncing (${running.length})`,
-      mark: "running",
-      title: "Currently syncing"
-    };
-  else if (failed.length)
+  let state: { tone: "info" | "bad" | "ok"; label: string; mark: SyncStatus } | undefined;
+  if (failed.length)
     state = {
       tone: "bad",
       label: failed.length === 1 ? "Sync failed" : `Sync failed (${failed.length})`,
-      mark: "failed",
-      title: "Failed syncs"
+      mark: "failed"
     };
-  else if (succeeded.length)
-    state = { tone: "ok", label: "Synced", mark: "succeeded", title: "All syncs succeeded" };
+  else if (running.length)
+    state = {
+      tone: "info",
+      label: running.length === 1 ? "Syncing" : `Syncing (${running.length})`,
+      mark: "running"
+    };
+  else if (succeeded.length) state = { tone: "ok", label: "Synced", mark: "succeeded" };
   if (!state) return null;
 
   return (
@@ -157,8 +153,15 @@ export function SecretSyncStatusBadge({
           </button>
         </Badge>
       </PopoverTrigger>
-      <PopoverContent align="end" className={styles.statusPopover}>
-        <p className={styles.popoverTitle}>{state.title}</p>
+      <PopoverContent
+        align="end"
+        className={styles.statusPopover}
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          (event.currentTarget as HTMLElement).focus();
+        }}
+      >
+        <p className={styles.popoverTitle}>Secret syncs</p>
         <div className={styles.statusScroll} data-scroll-fade="y">
           <Table>
             <TableHeader>
@@ -176,7 +179,10 @@ export function SecretSyncStatusBadge({
                     <TableCell className={styles.logoCell}>
                       <ProviderLogo image={meta?.image} size={20} />
                     </TableCell>
-                    <TableCell className={styles.nameCell}>
+                    <TableCell
+                      className={styles.nameCell}
+                      data-two-line={environments.length > 1 || undefined}
+                    >
                       <RowLink
                         link={go.link(
                           syncHref(organization.id, sync.project, {
@@ -188,6 +194,11 @@ export function SecretSyncStatusBadge({
                       >
                         <span className={styles.truncate}>{sync.name}</span>
                       </RowLink>
+                      {environments.length > 1 && (
+                        <span className={styles.syncEnvironment}>
+                          {environmentLabel(sync.environment)}
+                        </span>
+                      )}
                     </TableCell>
                     <TableCell>
                       <SecretSyncRowStatusBadge sync={sync} />
