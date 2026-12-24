@@ -97,6 +97,7 @@ export const useResourceApply = ({
       shouldOverwrite = false,
       quiet = false,
       onSecretApplied,
+      onMoved,
       onFolderUpdated,
       knownTags: known
     }: ResourceApplyOptions = {}
@@ -262,7 +263,7 @@ export const useResourceApply = ({
                       destinationEnvironment: to.environment,
                       destinationPath: to.path
                     })
-                  )
+                  ).then(() => onMoved?.([from], false))
                 : undefined
             )
             .then(() =>
@@ -337,6 +338,10 @@ export const useResourceApply = ({
           environment: from.environment,
           path: from.path
         });
+        onMoved?.(
+          group.map(([secret]) => secret),
+          response?.isDestinationUpdated === false || response?.isSourceUpdated === false
+        );
       })
     );
 
