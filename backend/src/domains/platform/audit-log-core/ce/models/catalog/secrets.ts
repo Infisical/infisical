@@ -97,6 +97,17 @@ export interface MoveSecretsEvent {
   };
 }
 
+export interface ListSecretVersionsEvent {
+  type: EventType.LIST_SECRET_VERSIONS;
+  metadata: {
+    environment: string;
+    secretPath: string;
+    secretId: string;
+    secretKey: string;
+    secretVersions: number[];
+  };
+}
+
 // The searched value is never recorded, only how many places it was found in. An audit log is read by
 // more people than the search itself is run by, so logging the value would widen who learns it.
 export interface SearchSecretsByValueEvent {
@@ -819,6 +830,7 @@ export type TSecretsAuditLogEvent =
   | CreateSecretBatchEvent
   | UpdateSecretEvent
   | UpdateSecretBatchEvent
+  | ListSecretVersionsEvent
   | MoveSecretsEvent
   | SearchSecretsByValueEvent
   | EnableOrgWideSecretValueTrackingEvent
