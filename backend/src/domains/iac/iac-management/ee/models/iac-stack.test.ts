@@ -118,4 +118,38 @@ describe("IacStack watched paths", () => {
     expect(() => configured.configure({ workingDirectory: "envs/prod" })).toThrow("At most 50 trigger paths");
     expect(configured.executionSettings.workingDirectory).toBe("");
   });
+
+  test("should take watched paths saved with a new working directory in place of the ones it had", () => {
+    const configured = stack();
+    configured.setSource({ triggerPaths: Array.from({ length: 50 }, (_, index) => `modules/${index}`) });
+
+    configured.configure({ workingDirectory: "envs/prod" }, { triggerPaths: ["modules"] });
+
+    expect(watched(configured)).toEqual(["envs/prod", "modules"]);
+  });
+
+  test("should run on any change when that is saved with its first working directory", () => {
+    const configured = stack();
+
+    configured.configure({ workingDirectory: "envs/prod" }, { triggerPaths: [] });
+
+    expect(configured.watchesEverything).toBe(true);
+  });
+
+  test("should watch a working directory written from the current directory by its path from the root", () => {
+    const configured = stack();
+
+    configured.configure({ workingDirectory: "./envs/prod" });
+
+    expect(configured.watches(["envs/prod/main.tf"])).toBe(true);
+    expect(configured.watches(["envs/staging/main.tf"])).toBe(false);
+  });
+
+  test("should keep running on any change when its working directory is the root written as a dot", () => {
+    const configured = stack();
+
+    configured.configure({ workingDirectory: "." });
+
+    expect(configured.watchesEverything).toBe(true);
+  });
 });
