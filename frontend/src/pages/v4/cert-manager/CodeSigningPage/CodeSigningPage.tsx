@@ -19,11 +19,12 @@ import {
   ProjectPermissionCodeSigningActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
-import type { TSigner } from "@app/hooks/api/signers/types";
+import { OrderByDirection } from "@app/hooks/api/generic/types";
+import { SignerOrderBy, type TSigner } from "@app/hooks/api/signers/types";
 import { useDebounce } from "@app/hooks/useDebounce";
 
 import { useProjectPermission } from "../../access/permissions";
-import { RESTRICTED } from "../../access/ui";
+import { RESTRICTED, type Sort } from "../../access/ui";
 import { usePageSize } from "../../components/use-page-size";
 import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
@@ -54,12 +55,15 @@ const SignersList = ({ orgId, projectId }: { orgId: string; projectId: string })
     "pkiCodeSigningSignersTable",
     SIGNERS_PAGE_SIZE
   );
+  const [sort, setSort] = useState<Sort>();
   const [creating, setCreating] = useState(false);
   const { data, isPending, error, isPlaceholderData } = adapter.useSigners({
     projectId,
     offset: (page - 1) * pageSize,
     limit: pageSize,
-    search: debouncedSearch || undefined
+    search: debouncedSearch || undefined,
+    orderBy: (sort?.columnId as SignerOrderBy | undefined) ?? SignerOrderBy.CreatedAt,
+    orderDirection: sort?.direction === "asc" ? OrderByDirection.ASC : OrderByDirection.DESC
   });
   const searchPending = useSearchPending(debouncedSearch, isPlaceholderData);
   const rows = data?.signers ?? [];
@@ -83,8 +87,9 @@ const SignersList = ({ orgId, projectId }: { orgId: string; projectId: string })
 
   const columns: DataTableColumn<TSigner>[] = [
     {
-      id: "name",
+      id: SignerOrderBy.Name,
       header: "Name",
+      sortable: true,
       primary: true,
       grow: true,
       minWidth: 200,
@@ -106,16 +111,18 @@ const SignersList = ({ orgId, projectId }: { orgId: string; projectId: string })
       text: (signer) => signer.certificateCommonName ?? "None"
     },
     {
-      id: "expiry",
+      id: SignerOrderBy.CertificateNotAfter,
       header: "Certificate expiry",
+      sortable: true,
       width: 160,
       render: (signer) =>
         signer.certificateNotAfter ? dateOnly(signer.certificateNotAfter) : "None",
       text: (signer) => (signer.certificateNotAfter ? dateOnly(signer.certificateNotAfter) : "None")
     },
     {
-      id: "lastSigned",
+      id: SignerOrderBy.LastSignedAt,
       header: "Last signed",
+      sortable: true,
       width: 170,
       render: (signer) => (signer.lastSignedAt ? dateTime(signer.lastSignedAt) : "Never"),
       text: (signer) => (signer.lastSignedAt ? dateTime(signer.lastSignedAt) : "Never")
@@ -176,6 +183,11 @@ const SignersList = ({ orgId, projectId }: { orgId: string; projectId: string })
         columns={columns}
         loading={isPending && !error}
         refreshing={searchPending.results}
+        sort={sort}
+        onSortChange={(next) => {
+          setSort(next);
+          setPage(1);
+        }}
         getRowId={(signer) => signer.id}
         rowLabel={(signer) => signer.name}
         empty={empty}

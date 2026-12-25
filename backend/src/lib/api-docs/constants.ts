@@ -6464,6 +6464,8 @@ export const IAC_MANAGEMENT = {
     workingDirectory: "The directory, relative to the repository root, to run in.",
     leaseSeconds: "How long the job's lease lasts. A heartbeat or log upload renews it.",
     maxDurationSeconds: "How long the job may run, counted from when the gateway claimed it.",
+    supportsColoredLogs:
+      "Whether the uploaded logs may keep the engine's terminal colors. A gateway strips them when this is absent.",
     cancelRequested: "Whether the job was asked to stop. The gateway stops the run when this is true.",
     sourceUrl: "A URL to download an archive of the run's commit.",
     variables: "The project's variables, with their values, for the job to use.",

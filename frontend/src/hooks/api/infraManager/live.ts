@@ -142,6 +142,8 @@ type TPlanJson = {
     values_omitted?: boolean;
     type: string;
     provider_name?: string;
+    action_reason?: string;
+    replace_paths?: (string | number)[][];
     change: {
       actions: string[];
       before: Record<string, unknown> | null;
@@ -253,6 +255,29 @@ const PLAN_ACTIONS: Record<string, InfraChangeAction> = {
   "create,delete": InfraChangeAction.Replace
 };
 
+const PLAN_ACTION_REASONS: Record<string, string> = {
+  replace_because_tainted: "Marked as tainted, so it is destroyed and created again",
+  replace_because_cannot_update: "Cannot be updated in place",
+  replace_by_request: "Replacement was requested for this run",
+  replace_by_triggers: "A resource in its replace_triggered_by changed",
+  delete_because_no_resource_config: "Removed from the configuration",
+  delete_because_no_module: "Its module was removed from the configuration",
+  delete_because_wrong_repetition:
+    "The resource no longer uses count or for_each the way this instance needs",
+  delete_because_count_index: "Its index is outside the resource's count",
+  delete_because_each_key: "Its key is no longer in the resource's for_each",
+  delete_because_no_move_target: "Moved to an address that is not in the configuration"
+};
+
+const pathLabel = (path: (string | number)[]) =>
+  path.map((step, index) => (index === 0 ? step : `[${JSON.stringify(step)}]`)).join("");
+
+const toInfraChangeReason = (reason: string | undefined, paths: (string | number)[][]) => {
+  if (reason === "replace_because_cannot_update" && paths.length)
+    return `${paths.map(pathLabel).join(", ")} cannot be updated in place`;
+  return reason ? PLAN_ACTION_REASONS[reason] : undefined;
+};
+
 // An output that changes is listed beside the resources, addressed as `output.<name>`.
 const toInfraOutputChanges = (plan: TPlanJson | null): TInfraResourceChange[] =>
   (plan?.output_changes ?? []).flatMap((output) => {
@@ -311,6 +336,8 @@ const toInfraPlannedResources = (plan: TPlanJson | null): TInfraResourceChange[]
       (stateOnly.length ? InfraChangeAction.Update : undefined);
     if (!action) return [];
     const { before, after, after_unknown: unknown } = resource.change;
+    const replacePaths = resource.replace_paths ?? [];
+    const replacedBy = new Set(replacePaths.map((path) => String(path[0])));
     const keys = [
       ...new Set([
         ...Object.keys(before ?? {}),
@@ -326,7 +353,15 @@ const toInfraPlannedResources = (plan: TPlanJson | null): TInfraResourceChange[]
       const afterValue = unknown?.[key] ? "(known after apply)" : display(after?.[key]);
       if (beforeValue === afterValue && !sensitive) return [];
       if (beforeValue === null && afterValue === null) return [];
-      return [{ key, before: beforeValue, after: afterValue, sensitive }];
+      return [
+        {
+          key,
+          before: beforeValue,
+          after: afterValue,
+          sensitive,
+          ...(replacedBy.has(key) ? { forcesReplacement: true } : {})
+        }
+      ];
     });
     return [
       {
@@ -334,6 +369,7 @@ const toInfraPlannedResources = (plan: TPlanJson | null): TInfraResourceChange[]
         type: resource.type,
         provider: (resource.provider_name ?? "").split("/").slice(-2).join("/"),
         action,
+        reason: toInfraChangeReason(resource.action_reason, replacePaths),
         attributes: [...moved, ...attributes]
       }
     ];
@@ -697,6 +733,7 @@ export const useInfraProject = (
     if (apiStack?.lock?.kind === "run") {
       lock = {
         heldBy: "run",
+        runId: apiStack.lock.runId,
         lockedBy: `Run ${apiStack.lock.runId.slice(0, 8)}`,
         lockedAt: apiStack.lock.lockedAt,
         reason: "Held while the run is in progress"
@@ -754,7 +791,8 @@ export const useInfraProject = (
         planOmissions: detail.omissions,
         planPending: false,
         planLog,
-        applyLog: applyLog === undefined ? undefined : APPLY_LOG_MARKER + applyLog
+        applyLog: applyLog === undefined ? undefined : APPLY_LOG_MARKER + applyLog,
+        isLogComplete: detail.isLogComplete
       };
       runs = runs.some((run) => run.id === detailed.id)
         ? runs.map((run) => (run.id === detailed.id ? detailed : run))
