@@ -297,7 +297,8 @@ export class IacStack {
     const previous = watchedDirectory(this.record.workingDirectory);
     if (workingDirectory === previous) return triggerPaths;
     if (triggerPaths.length === 0) return previous ? [] : [workingDirectory];
-    const others = triggerPaths.filter((path) => path !== previous);
+    // Paths saved before trailing slashes were dropped can still carry one.
+    const others = triggerPaths.filter((path) => path.replace(/\/+$/, "") !== previous);
     // With nothing else watched, an empty list would mean "any change", so the new directory is the list.
     return normalizeTriggerPaths(others.length ? others : [workingDirectory], workingDirectory);
   }

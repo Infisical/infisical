@@ -84,6 +84,18 @@ describe("IacStack watched paths", () => {
     }
   );
 
+  test("should stop watching the old working directory when it was stored with a trailing slash", () => {
+    const configured = IacStack.restore({
+      ...stack().toJSON(),
+      workingDirectory: "envs/prod",
+      triggerPaths: ["envs/prod/", "modules"]
+    });
+
+    configured.configure({ workingDirectory: "envs/production" });
+
+    expect(watched(configured)).toEqual(["envs/production", "modules"]);
+  });
+
   test("should watch the new working directory instead of the old one when it moves", () => {
     const configured = stack();
     configured.configure({ workingDirectory: "envs/prod" });
