@@ -173,10 +173,9 @@ export const orgDALFactory = (db: TDbClient) => {
     }
   };
 
-  const findOrgById = async (orgId: string) => {
+  const findOrgById = async (orgId: string, tx?: Knex) => {
     try {
-      const org = (await db
-        .replicaNode()(TableName.Organization)
+      const org = (await (tx || db.replicaNode())(TableName.Organization)
         .where({ [`${TableName.Organization}.id` as "id"]: orgId })
         .whereNull(`${TableName.Organization}.rootOrgId`)
         .select(selectAllTableCols(TableName.Organization))
