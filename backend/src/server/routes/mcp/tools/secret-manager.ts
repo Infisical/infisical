@@ -838,20 +838,31 @@ export const registerSecretManagerTools = ({
       annotations: { readOnlyHint: true }
     },
     async ({ secretId, offset, limit }) => {
+      // A version keeps the name it was written with, so the audit log takes the current one from the secret itself.
+      const secret = await server.services.secret.getSecretByIdRaw({ ...actor, secretId, viewSecretValue: false });
       const secretVersions = await server.services.secret.getSecretVersions({ ...actor, secretId, offset, limit });
       if (!secretVersions.length) return [];
 
-      const [latest] = secretVersions;
+      if (canReadSecretValues && secretVersions.some((version) => !version.secretValueHidden && !version.isRedacted)) {
+        void server.services.secretReadActivity.recordRead({
+          actor: req.actor.type,
+          actorId: req.actor.id,
+          projectId: secret.projectId,
+          secretIds: [secretId],
+          referencesExpanded: false
+        });
+      }
+
       await server.services.auditLog.createAuditLog({
         ...auditLogInfo,
-        projectId: latest.projectId,
+        projectId: secret.projectId,
         event: {
           type: EventType.LIST_SECRET_VERSIONS,
           metadata: {
-            environment: latest.environment,
-            secretPath: latest.secretPath,
+            environment: secret.environment,
+            secretPath: secret.secretPath,
             secretId,
-            secretKey: latest.secretKey,
+            secretKey: secret.secretKey,
             secretVersions: secretVersions.map(({ version }) => version)
           }
         }

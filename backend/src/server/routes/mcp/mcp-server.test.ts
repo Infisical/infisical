@@ -448,7 +448,7 @@ describe("secrets-management.list-secret-versions", () => {
     projectId: "project-id",
     environment: "prod",
     secretPath: "/app",
-    secretKey: "DB_PASSWORD",
+    secretKey: "OLD_DB_PASSWORD",
     type: "shared",
     secretValue: `value-${version}`,
     secretValueHidden: false,
@@ -460,19 +460,24 @@ describe("secrets-management.list-secret-versions", () => {
 
   const listVersions = async (scopes: OauthScope[], versions = [buildVersion(2), buildVersion(1)]) => {
     const createAuditLog = vi.fn().mockResolvedValue(undefined);
+    const recordRead = vi.fn().mockResolvedValue(undefined);
     const result = await callMcp<TToolResult>(
       scopes,
       "tools/call",
       { name: "secrets-management.list-secret-versions", arguments: { secretId } },
       {
-        secret: { getSecretVersions: vi.fn().mockResolvedValue(versions) },
+        secret: {
+          getSecretByIdRaw: vi.fn().mockResolvedValue({ ...buildVersion(2), secretKey: "DB_PASSWORD" }),
+          getSecretVersions: vi.fn().mockResolvedValue(versions)
+        },
+        secretReadActivity: { recordRead },
         auditLog: { createAuditLog, recordPermissionDenied: vi.fn().mockResolvedValue(undefined) }
       }
     );
-    return { result, createAuditLog };
+    return { result, createAuditLog, recordRead };
   };
 
-  test("records where the secret is and which versions were returned", async () => {
+  test("records the secret under its current name and which versions were returned", async () => {
     const { result, createAuditLog } = await listVersions([OauthScope.SecretsRead]);
 
     expect(result.isError).toBeUndefined();
@@ -497,8 +502,30 @@ describe("secrets-management.list-secret-versions", () => {
     );
   });
 
+  test("counts as a read of the secret when a value was returned", async () => {
+    const { recordRead } = await listVersions([OauthScope.SecretsRead]);
+
+    expect(recordRead).toHaveBeenCalledWith({
+      actor: "user",
+      actorId: "user-id",
+      projectId: "project-id",
+      secretIds: [secretId],
+      referencesExpanded: false
+    });
+  });
+
+  test.each([
+    ["hidden", { secretValueHidden: true }],
+    ["redacted", { isRedacted: true }]
+  ])("doesn't count as a read when every value is %s", async (_, override) => {
+    const { result, recordRead } = await listVersions([OauthScope.SecretsRead], [{ ...buildVersion(1), ...override }]);
+
+    expect(result.isError).toBeUndefined();
+    expect(recordRead).not.toHaveBeenCalled();
+  });
+
   test("shows no values on a secrets:describe connection", async () => {
-    const { result } = await listVersions([OauthScope.SecretsDescribe]);
+    const { result, recordRead } = await listVersions([OauthScope.SecretsDescribe]);
 
     expect(result.isError).toBeUndefined();
     expect(result.content[0].text).not.toContain("value-2");
@@ -506,6 +533,7 @@ describe("secrets-management.list-secret-versions", () => {
       { secretValueHidden: true },
       { secretValueHidden: true }
     ]);
+    expect(recordRead).not.toHaveBeenCalled();
   });
 
   test("returns an empty list past the last version", async () => {
