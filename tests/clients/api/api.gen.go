@@ -132628,6 +132628,9 @@ type ClaimIacJobResponse struct {
 				// StackId The ID of the stack the job belongs to.
 				StackId string `json:"stackId"`
 
+				// SupportsColoredLogs Whether the uploaded logs may keep the engine's terminal colors. A gateway strips them when this is absent.
+				SupportsColoredLogs bool `json:"supportsColoredLogs"`
+
 				// Type Whether the job plans or applies.
 				Type ClaimIacJob200JSONResponseBodyJobSpecType `json:"type"`
 

@@ -106,6 +106,32 @@ export const InfraOverviewPage = () => {
           </Card>
         )}
         {!isUnused && (
+          <Card
+            title="Recent runs"
+            flush
+            action={
+              <Button variant="outline" size="sm" asChild>
+                <Link {...go.link(stackHref(orgId, projectId, stackId, "/runs"))}>View all</Link>
+              </Button>
+            }
+          >
+            <RunsTable
+              orgId={orgId}
+              projectId={projectId}
+              stackId={stackId}
+              runs={runs.slice(0, 5)}
+              empty={
+                <EmptyState
+                  size="sm"
+                  icon="list-checks"
+                  title="No runs yet"
+                  description="Start a run to plan this stack's infrastructure."
+                />
+              }
+            />
+          </Card>
+        )}
+        {!isUnused && (
           <StatGroup>
             <StatCard
               label="Resources"
@@ -212,32 +238,6 @@ export const InfraOverviewPage = () => {
             />
           </Card>
         </Grid>
-        {!isUnused && (
-          <Card
-            title="Recent runs"
-            flush
-            action={
-              <Button variant="outline" size="sm" asChild>
-                <Link {...go.link(stackHref(orgId, projectId, stackId, "/runs"))}>View all</Link>
-              </Button>
-            }
-          >
-            <RunsTable
-              orgId={orgId}
-              projectId={projectId}
-              stackId={stackId}
-              runs={runs.slice(0, 5)}
-              empty={
-                <EmptyState
-                  size="sm"
-                  icon="list-checks"
-                  title="No runs yet"
-                  description="Start a run to plan this stack's infrastructure."
-                />
-              }
-            />
-          </Card>
-        )}
       </Stack>
       {starting && (
         <StartRunDialog

@@ -56,7 +56,8 @@ const JobSpecSchema = z.object({
   customCommand: z.string().nullable().describe(IAC_MANAGEMENT.EXECUTOR.customCommand),
   workingDirectory: z.string().describe(IAC_MANAGEMENT.EXECUTOR.workingDirectory),
   leaseSeconds: z.number().describe(IAC_MANAGEMENT.EXECUTOR.leaseSeconds),
-  maxDurationSeconds: z.number().describe(IAC_MANAGEMENT.EXECUTOR.maxDurationSeconds)
+  maxDurationSeconds: z.number().describe(IAC_MANAGEMENT.EXECUTOR.maxDurationSeconds),
+  supportsColoredLogs: z.boolean().describe(IAC_MANAGEMENT.EXECUTOR.supportsColoredLogs)
 });
 
 const Base64 = z

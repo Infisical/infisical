@@ -87,6 +87,24 @@ func TestIacExecutor_JobToken(t *testing.T) {
 		require.Equal(t, "errored", proj.runStatus(t, runID))
 	})
 
+	t.Run("should tell the gateway that claims a job it may keep the engine's colors in the logs", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := newIacProject(t, tn)
+		proj.mustStartRun(t, tn.Admin, "plan-and-apply")
+
+		// Action
+		res, err := proj.gateway.ClaimIacJobWithResponse(t.Context())
+
+		// Assert
+		require.NoError(t, err)
+		require.NotNilf(t, res.JSON200, "claiming a job returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
+		require.NotNil(t, res.JSON200.Job, "no job was waiting for this gateway")
+		require.True(t, res.JSON200.Job.Spec.SupportsColoredLogs)
+	})
+
 	t.Run("should refuse the job routes without a job token", func(t *testing.T) {
 		t.Parallel()
 
