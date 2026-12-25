@@ -244,7 +244,7 @@ export const StackSourceSettingsForm = () => {
   const [submitted, setSubmitted] = useState(false);
   // A stack given its first working directory watches it, unless the trigger was chosen by hand.
   const followsDirectoryAtFirst =
-    !settings.workingDirectory && settings.triggerMode === InfraTriggerMode.Always;
+    !toDirectory(settings.workingDirectory) && settings.triggerMode === InfraTriggerMode.Always;
   const followsDirectory = useRef(followsDirectoryAtFirst);
   const set = (patch: Partial<typeof draft>) => setDraft((current) => ({ ...current, ...patch }));
   const directory = toDirectory(draft.workingDirectory);
@@ -293,7 +293,9 @@ export const StackSourceSettingsForm = () => {
           }
         );
         followsDirectory.current =
-          !toDirectory(draft.workingDirectory) && draft.triggerMode === InfraTriggerMode.Always;
+          followsDirectory.current &&
+          !toDirectory(draft.workingDirectory) &&
+          draft.triggerMode === InfraTriggerMode.Always;
         setSubmitted(false);
       }}
     >
@@ -363,7 +365,7 @@ export const StackSourceSettingsForm = () => {
           >
             {directory && (
               <div className="mb-2 flex items-center justify-between gap-3">
-                <Code className="truncate">{directory}</Code>
+                <Code>{directory}</Code>
                 <Badge tone="outline">Working directory</Badge>
               </div>
             )}
