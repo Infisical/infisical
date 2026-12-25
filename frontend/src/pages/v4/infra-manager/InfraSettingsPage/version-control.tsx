@@ -44,7 +44,13 @@ const withSaved = (names: string[] | undefined, saved: string) =>
     label: name
   }));
 
-const toDirectory = (value: string) => value.trim().replace(/^\/+|\/+$/g, "");
+// Watched paths are read from the repository root, so `./envs/prod` is watched as `envs/prod`.
+const toDirectory = (value: string) =>
+  value
+    .trim()
+    .split("/")
+    .filter((segment) => segment && segment !== ".")
+    .join("/");
 
 const loadErrorText = (error: unknown) =>
   error
@@ -230,7 +236,9 @@ export const StackSourceSettingsForm = () => {
     workingDirectory: settings.workingDirectory,
     branch: settings.branch,
     triggerMode: settings.triggerMode,
-    triggerPaths: settings.triggerPaths.filter((path) => path !== settings.workingDirectory)
+    triggerPaths: settings.triggerPaths.filter(
+      (path) => path !== toDirectory(settings.workingDirectory)
+    )
   };
   const [draft, setDraft] = useState(initial);
   const [submitted, setSubmitted] = useState(false);
@@ -284,7 +292,8 @@ export const StackSourceSettingsForm = () => {
             triggerPaths: watchedPaths(draft)
           }
         );
-        followsDirectory.current = false;
+        followsDirectory.current =
+          !toDirectory(draft.workingDirectory) && draft.triggerMode === InfraTriggerMode.Always;
         setSubmitted(false);
       }}
     >
