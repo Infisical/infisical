@@ -39,3 +39,83 @@ describe("IacStack.configure", () => {
     expect(() => stack().configure({ workingDirectory: "envs/../../etc" })).toThrow("cannot contain '..'");
   });
 });
+
+describe("IacStack watched paths", () => {
+  const watched = (configured: IacStack) => configured.toJSON().triggerPaths;
+
+  test("should watch its working directory once it is given one", () => {
+    const configured = stack();
+
+    configured.configure({ workingDirectory: "envs/prod" });
+
+    expect(watched(configured)).toEqual(["envs/prod"]);
+    expect(configured.watches(["envs/prod/main.tf"])).toBe(true);
+    expect(configured.watches(["envs/staging/main.tf"])).toBe(false);
+  });
+
+  test("should keep running on any change when that is asked for with a working directory", () => {
+    const configured = stack();
+
+    configured.configure({ workingDirectory: "envs/prod" });
+    configured.setSource({ triggerPaths: [] });
+
+    expect(configured.watchesEverything).toBe(true);
+  });
+
+  test("should leave a stack that runs on any change that way when its working directory moves", () => {
+    const configured = stack();
+    configured.configure({ workingDirectory: "envs/prod" });
+    configured.setSource({ triggerPaths: [] });
+
+    configured.configure({ workingDirectory: "envs/production" });
+
+    expect(configured.watchesEverything).toBe(true);
+  });
+
+  test.each([["modules"], ["modules/"], ["/modules/**"], ["envs/prod/", "modules"]])(
+    "should add the working directory to the watched paths %j",
+    (...triggerPaths) => {
+      const configured = stack();
+      configured.configure({ workingDirectory: "envs/prod" });
+
+      configured.setSource({ triggerPaths });
+
+      expect(watched(configured)).toEqual(["envs/prod", "modules"]);
+    }
+  );
+
+  test("should watch the new working directory instead of the old one when it moves", () => {
+    const configured = stack();
+    configured.configure({ workingDirectory: "envs/prod" });
+    configured.setSource({ triggerPaths: ["modules"] });
+
+    configured.configure({ workingDirectory: "envs/production" });
+
+    expect(watched(configured)).toEqual(["envs/production", "modules"]);
+  });
+
+  test("should run on any change when the working directory was all it watched and moves to the root", () => {
+    const configured = stack();
+    configured.configure({ workingDirectory: "envs/prod" });
+
+    configured.configure({ workingDirectory: "" });
+
+    expect(configured.watchesEverything).toBe(true);
+  });
+
+  test("should watch only the given paths at the repository root", () => {
+    const configured = stack();
+
+    configured.setSource({ triggerPaths: ["modules"] });
+
+    expect(watched(configured)).toEqual(["modules"]);
+  });
+
+  test("should keep its settings when the working directory does not fit beside the watched paths", () => {
+    const configured = stack();
+    configured.setSource({ triggerPaths: Array.from({ length: 50 }, (_, index) => `modules/${index}`) });
+
+    expect(() => configured.configure({ workingDirectory: "envs/prod" })).toThrow("At most 50 trigger paths");
+    expect(configured.executionSettings.workingDirectory).toBe("");
+  });
+});

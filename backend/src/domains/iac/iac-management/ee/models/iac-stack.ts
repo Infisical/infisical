@@ -111,20 +111,20 @@ const normalizeBranch = (value: string | null) => {
   return branch || null;
 };
 
-const normalizeTriggerPaths = (paths: string[]) => {
-  const triggerPaths = [
-    ...new Set(
-      paths
-        .map((path) =>
-          path
-            .trim()
-            .replace(/^\/+/, "")
-            // `modules/**` is how other tools spell "everything under modules", so it is read as that prefix.
-            .replace(/\/\*{1,2}$/, "")
-        )
-        .filter(Boolean)
+// A stack that watches paths always watches its own working directory: a change to its configuration that starts no
+// run is the one mistake a watched path must not allow. A stack at the repository root has no directory to add.
+const normalizeTriggerPaths = (paths: string[], workingDirectory: string) => {
+  const given = paths
+    .map((path) =>
+      path
+        .trim()
+        .replace(/^\/+/, "")
+        // `modules/**` is how other tools spell "everything under modules", so it is read as that prefix.
+        .replace(/\/\*{1,2}$/, "")
+        .replace(/\/+$/, "")
     )
-  ];
+    .filter(Boolean);
+  const triggerPaths = [...new Set(given.length && workingDirectory ? [workingDirectory, ...given] : given)];
   const pattern = triggerPaths.find((path) => /[*?]/.test(path));
   if (pattern) {
     throw new RuleViolationError({
@@ -272,7 +272,23 @@ export class IacStack {
     }
 
     next.workingDirectory = normalizeWorkingDirectory(next.workingDirectory);
-    this.record = { ...this.record, ...next };
+    this.record = {
+      ...this.record,
+      ...next,
+      triggerPaths: this.triggerPathsFollowing(next.workingDirectory)
+    };
+  }
+
+  // The watched paths follow the working directory. A stack given its first one starts watching it instead of every
+  // change: in a repository that holds many stacks, a run for each of them on every push is never what was meant.
+  // A stack that already had a directory and runs on any change was left that way on purpose, so it stays.
+  private triggerPathsFollowing(workingDirectory: string): string[] {
+    const { workingDirectory: previous, triggerPaths } = this.record;
+    if (workingDirectory === previous) return triggerPaths;
+    if (triggerPaths.length === 0) return previous ? [] : [workingDirectory];
+    const others = triggerPaths.filter((path) => path !== previous);
+    // With nothing else watched, an empty list would mean "any change", so the new directory is the list.
+    return normalizeTriggerPaths(others.length ? others : [workingDirectory], workingDirectory);
   }
 
   describe(input: { name?: string; description?: string }): void {
@@ -282,7 +298,9 @@ export class IacStack {
 
   setSource(input: Partial<TIacStackSource>): void {
     if (input.branch !== undefined) this.record.branch = normalizeBranch(input.branch);
-    if (input.triggerPaths !== undefined) this.record.triggerPaths = normalizeTriggerPaths(input.triggerPaths);
+    if (input.triggerPaths !== undefined) {
+      this.record.triggerPaths = normalizeTriggerPaths(input.triggerPaths, this.record.workingDirectory);
+    }
   }
 
   // The branch whose pushes apply to this stack and whose pull requests it plans.
