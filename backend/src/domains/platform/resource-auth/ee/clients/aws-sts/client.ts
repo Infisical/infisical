@@ -1,4 +1,5 @@
 import { AuthenticationRefusedError } from "@app/domains/lib/errors";
+import { withStsEndpointOverride } from "@app/lib/aws/endpoint";
 import { request } from "@app/lib/config/request";
 import { parseSignedGetCallerIdentityRequest } from "@app/lib/credential-checks/aws";
 import { logger } from "@app/lib/logger";
@@ -39,7 +40,9 @@ export class AwsStsClient implements TAwsStsClient {
         details: { reasonCode: LoginFailureReason.AwsMalformedRequest, ...errorContext }
       });
     }
-    const { url, headers, body } = signedRequest;
+    // An operator-set endpoint (AWS_ENDPOINT_URL_STS / AWS_ENDPOINT_URL) replaces the AWS one; the caller's input
+    // never selects it
+    const { url, headers, body } = withStsEndpointOverride(signedRequest);
 
     let stsResponse: { data: TGetCallerIdentityResponse };
     try {
