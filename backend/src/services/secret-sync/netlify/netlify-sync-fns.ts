@@ -1,7 +1,11 @@
 /* eslint-disable no-continue */
 import { HttpStatusCode, isAxiosError } from "axios";
 
-import { NetlifyClient, TNetlifyConnectionConfig } from "@app/domains/platform/app-connections/ce/module";
+import {
+  NetlifyClient,
+  TNetlifyConnectionConfig,
+  TNetlifyVariableValue
+} from "@app/domains/platform/app-connections/ce/module";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
 import { TSecretSyncPayload } from "@app/services/secret-sync/secret-sync-payload";
 import { TSecretMap } from "@app/services/secret-sync/secret-sync-types";
@@ -29,6 +33,15 @@ const getNetlifyVariables = async (
   }
 };
 
+const pickValueForContext = (
+  values: TNetlifyVariableValue[],
+  context: string | undefined
+): TNetlifyVariableValue | undefined => {
+  const contextValue = context ? values.find((value) => value.context === context) : undefined;
+
+  return contextValue ?? values.find((value) => value.context === "all");
+};
+
 export const NetlifySyncFns = {
   async getSecrets(secretSync: TNetlifySyncWithCredentials): Promise<TSecretMap> {
     const config = secretSync.destinationConfig;
@@ -46,10 +59,11 @@ export const NetlifySyncFns = {
     for (const variable of variables ?? []) {
       if (variable.is_secret) continue;
 
-      const latest = variable.values.sort((a, b) => Number(b.created_at) - Number(a.created_at))[0];
+      const value = pickValueForContext(variable.values, config.context);
+      if (!value) continue;
 
       map[variable.key] = {
-        value: latest?.value ?? ""
+        value: value.value ?? ""
       };
     }
 
