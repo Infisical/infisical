@@ -33,7 +33,7 @@ const scopeOf = (resource: Resource) => `${resource.environment}\u0000${resource
 const valueOf = (secret: Secret) =>
   secret.value.status === "present" ? secret.value.value : undefined;
 
-const waitForSecretWrites = async (writes: Promise<void>[]) => {
+const waitForWrites = async (writes: (Promise<void> | undefined)[]) => {
   const results = await Promise.allSettled(writes);
   const failure = results.find((result) => result.status === "rejected");
   if (failure) throw failure.reason;
@@ -97,6 +97,7 @@ export const useResourceApply = ({
       shouldOverwrite = false,
       quiet = false,
       onSecretApplied,
+      onMoved,
       onFolderUpdated,
       knownTags: known
     }: ResourceApplyOptions = {}
@@ -262,7 +263,7 @@ export const useResourceApply = ({
                       destinationEnvironment: to.environment,
                       destinationPath: to.path
                     })
-                  )
+                  ).then(() => onMoved?.([from], false))
                 : undefined
             )
             .then(() =>
@@ -314,7 +315,7 @@ export const useResourceApply = ({
         (pair[0].path !== pair[1].path || pair[0].environment !== pair[1].environment) &&
         !implied(pair[0], pair[1])
     );
-    await Promise.all(
+    await waitForWrites(
       Object.values(
         groupBy(movedSecrets, ([from, to]) => `${scopeOf(from)}\u0000${scopeOf(to)}`)
       ).map(async (group) => {
@@ -337,10 +338,14 @@ export const useResourceApply = ({
           environment: from.environment,
           path: from.path
         });
+        onMoved?.(
+          group.map(([secret]) => secret),
+          response?.isDestinationUpdated === false || response?.isSourceUpdated === false
+        );
       })
     );
 
-    await waitForSecretWrites(
+    await waitForWrites(
       Object.values(groupBy(createdSecrets, scopeOf)).map(async (group) => {
         await record(
           group[0].environment,
@@ -368,7 +373,7 @@ export const useResourceApply = ({
       })
     );
 
-    await waitForSecretWrites(
+    await waitForWrites(
       secretChanges.map(async ([from, to]) => {
         const scope = {
           projectId,
@@ -436,7 +441,7 @@ export const useResourceApply = ({
       })
     );
 
-    await Promise.all(
+    await waitForWrites(
       created.map((resource) => {
         if (resource.kind === "import")
           return record(

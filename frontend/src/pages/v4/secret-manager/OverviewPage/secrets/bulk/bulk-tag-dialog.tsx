@@ -3,6 +3,7 @@ import { Button } from "@infisical/cipher/ui/button";
 import { Combobox } from "@infisical/cipher/ui/combobox";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -44,6 +45,7 @@ function BulkTagDialogContent({
   const [createdTags, setCreatedTags] = useState<string[]>([]);
   const [isReplaceMode, setIsReplaceMode] = useState(false);
   const [createError, setCreateError] = useState<string>();
+  const [saving, setSaving] = useState(false);
 
   const projectTags = [
     ...new Set(
@@ -77,10 +79,11 @@ function BulkTagDialogContent({
     setTags((current) => [...new Set([...current, parsedSlug.data])]);
   };
 
-  const onSubmit = () => {
-    if (!tags.length) return;
+  const onSubmit = async () => {
+    if (!tags.length || saving) return;
     const ids = new Set(targets.map(({ id }) => id));
-    onApply(
+    setSaving(true);
+    const saved = await onApply(
       (current) =>
         current.map((resource) => {
           if (resource.kind !== "secret" || !ids.has(resource.id)) return resource;
@@ -90,8 +93,10 @@ function BulkTagDialogContent({
             updatedAt: new Date().toISOString()
           };
         }),
-      { title: "Successfully updated tags on selected secrets" }
-    );
+      { title: "Successfully updated tags on selected secrets" },
+      { failureTitle: "Couldn't update tags" }
+    ).finally(() => setSaving(false));
+    if (!saved) return;
     onClose();
     onCompleted?.();
   };
@@ -103,7 +108,7 @@ function BulkTagDialogContent({
         if (!next) onClose();
       }}
     >
-      <DialogContent className={styles.tagDialog}>
+      <DialogContent className={styles.tagDialog} pending={saving}>
         <DialogHeader>
           <DialogTitle>Bulk tag secrets</DialogTitle>
           <DialogDescription>
@@ -187,12 +192,13 @@ function BulkTagDialogContent({
           />
         </form>
         <DialogFooter>
-          <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
+          <DialogClose asChild>
+            <Button variant="ghost">Cancel</Button>
+          </DialogClose>
           <Button
             type="submit"
             form="bulk-tag-dialog"
+            loading={saving}
             disabledReason={tags.length ? undefined : "Select at least one tag first"}
           >
             Apply tags
