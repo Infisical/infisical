@@ -48,7 +48,8 @@ export const domainComponentSchema = z
 
 export const MAX_DOMAIN_COMPONENTS = 50;
 
-export const MAX_IMPORT_PEM_LENGTH = 64 * 1024;
+/** A certificate signed with SLH-DSA-256f is over 64 KB as PEM. */
+export const MAX_IMPORT_PEM_LENGTH = 128 * 1024;
 
 /**
  * Domain components are persisted comma-joined into a single `varchar(255)` column
