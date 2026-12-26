@@ -1741,7 +1741,7 @@ export const DASHBOARD = {
     orderBy: "The column to order secrets/folders by.",
     orderDirection: "The direction to order secrets/folders in.",
     sortEnvironment:
-      "The environment slug whose secret timestamps determine recency ordering. Required for multi-environment recency sorting.",
+      "The environment slug whose secret timestamps determine recency ordering. When omitted, each secret is ordered by its latest timestamp across the requested environments. Dates of secrets the caller can't read are ignored.",
     search: "The text string to filter secret keys and folder names by.",
     tags: "The slugs of the tags to filter secrets by.",
     includeSecrets: "Whether to include project secrets in the response.",

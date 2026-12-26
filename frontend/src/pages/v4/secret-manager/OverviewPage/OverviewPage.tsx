@@ -1201,21 +1201,18 @@ const OverviewPageContent = () => {
               entry.kind === "secret" && settledFilters.tags.some((tag) => entry.tags.includes(tag))
           )))
   );
-  const sortValue = (entries: Resource[]) => {
-    if (sort.field === "name") return entries[0].name;
-    const environment = sort.environment ?? activeEnvironment;
-    return entries.find((entry) => entry.environment === environment)?.[sort.field] ?? "";
-  };
   const importPosition = (entries: Resource[]) =>
     entries[0].kind === "import" ? (entries[0].position ?? Infinity) : 0;
+  const compareRows = (a: Resource[], b: Resource[]) => {
+    if (a[0].kind === "import" && single) return importPosition(a) - importPosition(b);
+    // Across environments only the server knows which dates count, so its order stands.
+    if (!single && sort.field !== "name") return 0;
+    return a[0][sort.field].localeCompare(b[0][sort.field]) * (sort.direction === "desc" ? -1 : 1);
+  };
   const sorted = overviewOrder.flatMap((kind) =>
     matches
       .filter(([, entries]) => entries[0].kind === kind)
-      .sort(([, a], [, b]) =>
-        kind === "import" && single
-          ? importPosition(a) - importPosition(b)
-          : sortValue(a).localeCompare(sortValue(b)) * (sort.direction === "desc" ? -1 : 1)
-      )
+      .sort(([, a], [, b]) => compareRows(a, b))
   );
   const quickAddScope = single ? JSON.stringify([path, activeEnvironment]) : "";
   const quickAdded = quickAddedState.scope === quickAddScope ? quickAddedState.keys : [];
@@ -3011,13 +3008,11 @@ const OverviewPageContent = () => {
             setPage(1);
           }}
         >
-          {sortOptions
-            .filter((option) => single || option.field === "name")
-            .map((option) => (
-              <DropdownMenuRadioItem key={option.value} value={option.value}>
-                {option.label}
-              </DropdownMenuRadioItem>
-            ))}
+          {sortOptions.map((option) => (
+            <DropdownMenuRadioItem key={option.value} value={option.value}>
+              {option.label}
+            </DropdownMenuRadioItem>
+          ))}
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>

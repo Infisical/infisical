@@ -380,15 +380,6 @@ export const registerDashboardRouter = async (server: FastifyZodProvider) => {
         });
       }
 
-      const isTimestampSort = orderBy === SecretSortField.CreatedAt || orderBy === SecretSortField.UpdatedAt;
-
-      if (isTimestampSort && environments.length > 1 && !sortEnvironment) {
-        throw new BadRequestError({
-          message:
-            "The 'sortEnvironment' field is required for recency sorting when multiple environments are requested"
-        });
-      }
-
       const resourceOrderDirection = orderBy === SecretSortField.Name ? orderDirection : OrderByDirection.ASC;
 
       const { shouldUseSecretV2Bridge } = await server.services.projectBot.getBotKey(projectId);
