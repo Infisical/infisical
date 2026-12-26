@@ -1,0 +1,42 @@
+{
+  "name": "infisical",
+  "version": "1.0.0",
+  "description": "Skills for Infisical secret management: CLI, SDKs, self-hosting, and the official MCP server.",
+  "author": {
+    "name": "Infisical",
+    "email": "support@infisical.com",
+    "url": "https://infisical.com"
+  },
+  "homepage": "https://infisical.com",
+  "repository": "https://github.com/Infisical/infisical",
+  "license": "MIT",
+  "keywords": [
+    "infisical",
+    "secrets",
+    "secret-management",
+    "cli",
+    "sdk",
+    "mcp",
+    "self-hosting",
+    "docker",
+    "helm"
+  ],
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "Infisical",
+    "shortDescription": "Secrets management skills for Infisical",
+    "longDescription": "Agent skills for Infisical, the open-source security infrastructure platform. Covers the Infisical CLI (login, init, secrets-manager run/export/secrets), client SDKs for injecting secrets into applications, self-hosting with Docker Compose and Helm, and configuring the official @infisical/mcp server.",
+    "developerName": "Infisical",
+    "category": "Developer Tools",
+    "capabilities": ["Read", "Write"],
+    "websiteURL": "https://infisical.com",
+    "logo": "./assets/logo.png",
+    "defaultPrompt": [
+      "Help me inject Infisical secrets into my app with the CLI",
+      "Show how to fetch secrets with the Infisical Node.js SDK",
+      "Walk me through self-hosting Infisical with Docker Compose",
+      "Configure the Infisical MCP server for this agent"
+    ]
+  }
+}
