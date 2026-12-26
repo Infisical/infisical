@@ -608,7 +608,7 @@ export function DynamicSecretEditSheet({
   entry?: DynamicSecretResource;
   loadError?: unknown;
   onClose: () => void;
-  onSave: (entry: DynamicSecretResource, successMessage: string) => boolean;
+  onSave: (entry: DynamicSecretResource, successMessage: string) => Promise<boolean>;
 }) {
   const lastEntry = useLastDefined(openEntry);
   const entry = open ? openEntry : lastEntry;
@@ -654,11 +654,11 @@ export function DynamicSecretEditSheet({
   else if (!isReady) unavailable = "Wait for the dynamic secret to load";
 
   const requestClose = () => (form.formState.isDirty ? setDiscardOpen(true) : onClose());
-  const submit = form.handleSubmit((values) => {
+  const submit = form.handleSubmit(async (values) => {
     if (!entry || !definition || !editContext || !isReady) return;
     const { data } = definition.edit.toPayload(values, editContext);
     const current = editContext.dynamicSecret.inputs;
-    const saved = onSave(
+    const saved = await onSave(
       {
         ...entry,
         name: data.newName ?? entry.name,
@@ -726,7 +726,7 @@ export function DynamicSecretEditSheet({
   return (
     <>
       <Sheet open={open} onOpenChange={(next) => !next && requestClose()}>
-        <SheetContent className="w-full data-[side=right]:sm:max-w-3xl">
+        <SheetContent className="w-full data-[side=right]:sm:max-w-3xl" pending={isPending}>
           <SheetHeader>
             <SheetTitle>Edit dynamic secret</SheetTitle>
           </SheetHeader>

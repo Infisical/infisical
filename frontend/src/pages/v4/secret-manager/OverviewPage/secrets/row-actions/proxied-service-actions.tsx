@@ -81,7 +81,7 @@ function EditProxiedServiceSheet({
   resources: readonly Resource[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onSave: (form: TProxiedServiceForm) => void;
+  onSave: (form: TProxiedServiceForm) => Promise<boolean>;
   onCreateSecret: (key: string, value: string) => void;
   block?: string;
 }) {
@@ -90,6 +90,7 @@ function EditProxiedServiceSheet({
   const [stepIndex, setStepIndex] = useState(0);
   const [errors, setErrors] = useState<ProxyErrors>({});
   const [credentialError, setCredentialError] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [secretDraft, setSecretDraft] = useState<{
     key: string;
     apply: (secretKey: string) => void;
@@ -103,7 +104,8 @@ function EditProxiedServiceSheet({
   };
   const createSecret = (query: string, apply: (secretKey: string) => void) =>
     setSecretDraft({ key: query.trim(), apply });
-  const update = () => {
+  const update = async () => {
+    if (saving) return;
     if (isDuplicateName) {
       setStepIndex(0);
       return;
@@ -123,7 +125,12 @@ function EditProxiedServiceSheet({
       setStepIndex(SUBSTITUTION);
       return;
     }
-    onSave(parsed.data);
+    setSaving(true);
+    try {
+      if (await onSave(parsed.data)) onOpenChange(false);
+    } finally {
+      setSaving(false);
+    }
   };
   const current = PROXIED_SERVICE_STEPS[stepIndex];
   const stepFields =
@@ -137,7 +144,7 @@ function EditProxiedServiceSheet({
   return (
     <>
       <Sheet open={open} onOpenChange={onOpenChange}>
-        <SheetContent className={flowStyles.wizardSheet} data-wide="">
+        <SheetContent className={flowStyles.wizardSheet} data-wide="" pending={saving}>
           <SheetHeader>
             <div className={flowStyles.titleText}>
               <SheetTitle
@@ -238,7 +245,7 @@ function EditProxiedServiceSheet({
                     Next
                   </Button>
                 )}
-                <Button type="button" disabledReason={block} onClick={update}>
+                <Button type="button" loading={saving} disabledReason={block} onClick={update}>
                   Update
                 </Button>
               </Inline>
@@ -397,7 +404,7 @@ export function ProxiedServiceActions({
           { title: "Successfully created secret" }
         )
       }
-      onSave={(form) => {
+      onSave={(form) =>
         onApply(
           (current) =>
             current.map((resource) =>
@@ -415,9 +422,8 @@ export function ProxiedServiceActions({
           {
             title: "Successfully updated proxied service"
           }
-        );
-        onClose();
-      }}
+        )
+      }
     />
   );
 }
