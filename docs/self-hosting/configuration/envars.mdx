@@ -955,6 +955,28 @@ After you set the SMTP variables for your provider, restart Infisical.
       </Step>
     </Steps>
   </Accordion>
+  <Accordion title="Mailtrap">
+    <Steps>
+      <Step>
+        Create an account on [Mailtrap](https://mailtrap.io), then add and verify your sending domain.
+      </Step>
+      <Step>
+        Go to **Sending Setup**, select your domain, choose **Transactional Stream**, and switch to **SMTP** to see your credentials. The password is an API token, which you can also create under **Settings** > **API Tokens**.
+      </Step>
+      <Step>
+        Set the SMTP variables. `SMTP_FROM_ADDRESS` has to be an address on your verified domain. If your Mailtrap account is in the EU region, use `live.smtp.eu.mailtrap.io` as `SMTP_HOST`.
+
+        ```bash
+        SMTP_HOST=live.smtp.mailtrap.io
+        SMTP_USERNAME=api
+        SMTP_PASSWORD=YOUR_API_TOKEN # your Mailtrap API token
+        SMTP_PORT=587
+        SMTP_FROM_ADDRESS=hey@example.com # an address on your verified domain
+        SMTP_FROM_NAME=Infisical
+        ```
+      </Step>
+    </Steps>
+  </Accordion>
 </AccordionGroup>
 
 ## Authentication
