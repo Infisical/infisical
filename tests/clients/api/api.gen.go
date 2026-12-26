@@ -21575,6 +21575,47 @@ const (
 	CreateOciVaultSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehaviorOverwriteDestination        CreateOciVaultSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior = "overwrite-destination"
 )
 
+// Defines values for ListVercelSecretSyncs200JSONResponseBodySecretSyncsConnectionApp.
+const (
+	ListVercelSecretSyncs200JSONResponseBodySecretSyncsConnectionAppVercel ListVercelSecretSyncs200JSONResponseBodySecretSyncsConnectionApp = "vercel"
+)
+
+// Defines values for ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestination.
+const (
+	ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationVercel ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestination = "vercel"
+)
+
+// Defines values for ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0Env0.
+const (
+	ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0Env0Development ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0Env0 = "development"
+	ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0Env0Preview     ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0Env0 = "preview"
+	ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0Env0Production  ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0Env0 = "production"
+)
+
+// Defines values for ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0Scope.
+const (
+	ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0ScopeProject ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0Scope = "project"
+)
+
+// Defines values for ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig1Scope.
+const (
+	ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig1ScopeTeam ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig1Scope = "team"
+)
+
+// Defines values for ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig1TargetEnvironments.
+const (
+	ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig1TargetEnvironmentsDevelopment ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig1TargetEnvironments = "development"
+	ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig1TargetEnvironmentsPreview     ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig1TargetEnvironments = "preview"
+	ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig1TargetEnvironmentsProduction  ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig1TargetEnvironments = "production"
+)
+
+// Defines values for ListVercelSecretSyncs200JSONResponseBodySecretSyncsSyncOptionsInitialSyncBehavior.
+const (
+	ListVercelSecretSyncs200JSONResponseBodySecretSyncsSyncOptionsInitialSyncBehaviorImportPrioritizeDestination ListVercelSecretSyncs200JSONResponseBodySecretSyncsSyncOptionsInitialSyncBehavior = "import-prioritize-destination"
+	ListVercelSecretSyncs200JSONResponseBodySecretSyncsSyncOptionsInitialSyncBehaviorImportPrioritizeSource      ListVercelSecretSyncs200JSONResponseBodySecretSyncsSyncOptionsInitialSyncBehavior = "import-prioritize-source"
+	ListVercelSecretSyncs200JSONResponseBodySecretSyncsSyncOptionsInitialSyncBehaviorOverwriteDestination        ListVercelSecretSyncs200JSONResponseBodySecretSyncsSyncOptionsInitialSyncBehavior = "overwrite-destination"
+)
+
 // Defines values for CreateVercelSecretSyncJSONBodyDestinationConfig0Env0.
 const (
 	CreateVercelSecretSyncJSONBodyDestinationConfig0Env0Development CreateVercelSecretSyncJSONBodyDestinationConfig0Env0 = "development"
@@ -21647,6 +21688,53 @@ const (
 	CreateVercelSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehaviorOverwriteDestination        CreateVercelSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior = "overwrite-destination"
 )
 
+// Defines values for DeleteVercelSecretSyncParamsRemoveSecrets.
+const (
+	DeleteVercelSecretSyncParamsRemoveSecretsFalse DeleteVercelSecretSyncParamsRemoveSecrets = "false"
+	DeleteVercelSecretSyncParamsRemoveSecretsTrue  DeleteVercelSecretSyncParamsRemoveSecrets = "true"
+)
+
+// Defines values for DeleteVercelSecretSync200JSONResponseBodySecretSyncConnectionApp.
+const (
+	DeleteVercelSecretSync200JSONResponseBodySecretSyncConnectionAppVercel DeleteVercelSecretSync200JSONResponseBodySecretSyncConnectionApp = "vercel"
+)
+
+// Defines values for DeleteVercelSecretSync200JSONResponseBodySecretSyncDestination.
+const (
+	DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationVercel DeleteVercelSecretSync200JSONResponseBodySecretSyncDestination = "vercel"
+)
+
+// Defines values for DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env0.
+const (
+	DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env0Development DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env0 = "development"
+	DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env0Preview     DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env0 = "preview"
+	DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env0Production  DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env0 = "production"
+)
+
+// Defines values for DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Scope.
+const (
+	DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0ScopeProject DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Scope = "project"
+)
+
+// Defines values for DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1Scope.
+const (
+	DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1ScopeTeam DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1Scope = "team"
+)
+
+// Defines values for DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1TargetEnvironments.
+const (
+	DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1TargetEnvironmentsDevelopment DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1TargetEnvironments = "development"
+	DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1TargetEnvironmentsPreview     DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1TargetEnvironments = "preview"
+	DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1TargetEnvironmentsProduction  DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1TargetEnvironments = "production"
+)
+
+// Defines values for DeleteVercelSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior.
+const (
+	DeleteVercelSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehaviorImportPrioritizeDestination DeleteVercelSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior = "import-prioritize-destination"
+	DeleteVercelSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehaviorImportPrioritizeSource      DeleteVercelSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior = "import-prioritize-source"
+	DeleteVercelSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehaviorOverwriteDestination        DeleteVercelSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior = "overwrite-destination"
+)
+
 // Defines values for GetVercelSecretSync200JSONResponseBodySecretSyncConnectionApp.
 const (
 	GetVercelSecretSync200JSONResponseBodySecretSyncConnectionAppVercel GetVercelSecretSync200JSONResponseBodySecretSyncConnectionApp = "vercel"
@@ -21686,6 +21774,166 @@ const (
 	GetVercelSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehaviorImportPrioritizeDestination GetVercelSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior = "import-prioritize-destination"
 	GetVercelSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehaviorImportPrioritizeSource      GetVercelSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior = "import-prioritize-source"
 	GetVercelSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehaviorOverwriteDestination        GetVercelSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior = "overwrite-destination"
+)
+
+// Defines values for UpdateVercelSecretSyncJSONBodyDestinationConfig0Env0.
+const (
+	UpdateVercelSecretSyncJSONBodyDestinationConfig0Env0Development UpdateVercelSecretSyncJSONBodyDestinationConfig0Env0 = "development"
+	UpdateVercelSecretSyncJSONBodyDestinationConfig0Env0Preview     UpdateVercelSecretSyncJSONBodyDestinationConfig0Env0 = "preview"
+	UpdateVercelSecretSyncJSONBodyDestinationConfig0Env0Production  UpdateVercelSecretSyncJSONBodyDestinationConfig0Env0 = "production"
+)
+
+// Defines values for UpdateVercelSecretSyncJSONBodyDestinationConfig0Scope.
+const (
+	UpdateVercelSecretSyncJSONBodyDestinationConfig0ScopeProject UpdateVercelSecretSyncJSONBodyDestinationConfig0Scope = "project"
+)
+
+// Defines values for UpdateVercelSecretSyncJSONBodyDestinationConfig1Scope.
+const (
+	UpdateVercelSecretSyncJSONBodyDestinationConfig1ScopeTeam UpdateVercelSecretSyncJSONBodyDestinationConfig1Scope = "team"
+)
+
+// Defines values for UpdateVercelSecretSyncJSONBodyDestinationConfig1TargetEnvironments.
+const (
+	UpdateVercelSecretSyncJSONBodyDestinationConfig1TargetEnvironmentsDevelopment UpdateVercelSecretSyncJSONBodyDestinationConfig1TargetEnvironments = "development"
+	UpdateVercelSecretSyncJSONBodyDestinationConfig1TargetEnvironmentsPreview     UpdateVercelSecretSyncJSONBodyDestinationConfig1TargetEnvironments = "preview"
+	UpdateVercelSecretSyncJSONBodyDestinationConfig1TargetEnvironmentsProduction  UpdateVercelSecretSyncJSONBodyDestinationConfig1TargetEnvironments = "production"
+)
+
+// Defines values for UpdateVercelSecretSyncJSONBodySyncOptionsInitialSyncBehavior.
+const (
+	UpdateVercelSecretSyncJSONBodySyncOptionsInitialSyncBehaviorImportPrioritizeDestination UpdateVercelSecretSyncJSONBodySyncOptionsInitialSyncBehavior = "import-prioritize-destination"
+	UpdateVercelSecretSyncJSONBodySyncOptionsInitialSyncBehaviorImportPrioritizeSource      UpdateVercelSecretSyncJSONBodySyncOptionsInitialSyncBehavior = "import-prioritize-source"
+	UpdateVercelSecretSyncJSONBodySyncOptionsInitialSyncBehaviorOverwriteDestination        UpdateVercelSecretSyncJSONBodySyncOptionsInitialSyncBehavior = "overwrite-destination"
+)
+
+// Defines values for UpdateVercelSecretSync200JSONResponseBodySecretSyncConnectionApp.
+const (
+	UpdateVercelSecretSync200JSONResponseBodySecretSyncConnectionAppVercel UpdateVercelSecretSync200JSONResponseBodySecretSyncConnectionApp = "vercel"
+)
+
+// Defines values for UpdateVercelSecretSync200JSONResponseBodySecretSyncDestination.
+const (
+	UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationVercel UpdateVercelSecretSync200JSONResponseBodySecretSyncDestination = "vercel"
+)
+
+// Defines values for UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env0.
+const (
+	UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env0Development UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env0 = "development"
+	UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env0Preview     UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env0 = "preview"
+	UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env0Production  UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env0 = "production"
+)
+
+// Defines values for UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Scope.
+const (
+	UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0ScopeProject UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Scope = "project"
+)
+
+// Defines values for UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1Scope.
+const (
+	UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1ScopeTeam UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1Scope = "team"
+)
+
+// Defines values for UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1TargetEnvironments.
+const (
+	UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1TargetEnvironmentsDevelopment UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1TargetEnvironments = "development"
+	UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1TargetEnvironmentsPreview     UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1TargetEnvironments = "preview"
+	UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1TargetEnvironmentsProduction  UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1TargetEnvironments = "production"
+)
+
+// Defines values for UpdateVercelSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior.
+const (
+	UpdateVercelSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehaviorImportPrioritizeDestination UpdateVercelSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior = "import-prioritize-destination"
+	UpdateVercelSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehaviorImportPrioritizeSource      UpdateVercelSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior = "import-prioritize-source"
+	UpdateVercelSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehaviorOverwriteDestination        UpdateVercelSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior = "overwrite-destination"
+)
+
+// Defines values for ImportVercelSecretSyncSecretsParamsImportBehavior.
+const (
+	ImportVercelSecretSyncSecretsParamsImportBehaviorPrioritizeDestination ImportVercelSecretSyncSecretsParamsImportBehavior = "prioritize-destination"
+	ImportVercelSecretSyncSecretsParamsImportBehaviorPrioritizeSource      ImportVercelSecretSyncSecretsParamsImportBehavior = "prioritize-source"
+)
+
+// Defines values for ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncConnectionApp.
+const (
+	ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncConnectionAppVercel ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncConnectionApp = "vercel"
+)
+
+// Defines values for ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestination.
+const (
+	ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationVercel ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestination = "vercel"
+)
+
+// Defines values for ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env0.
+const (
+	ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env0Development ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env0 = "development"
+	ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env0Preview     ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env0 = "preview"
+	ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env0Production  ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env0 = "production"
+)
+
+// Defines values for ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Scope.
+const (
+	ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0ScopeProject ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Scope = "project"
+)
+
+// Defines values for ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1Scope.
+const (
+	ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1ScopeTeam ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1Scope = "team"
+)
+
+// Defines values for ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1TargetEnvironments.
+const (
+	ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1TargetEnvironmentsDevelopment ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1TargetEnvironments = "development"
+	ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1TargetEnvironmentsPreview     ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1TargetEnvironments = "preview"
+	ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1TargetEnvironmentsProduction  ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1TargetEnvironments = "production"
+)
+
+// Defines values for ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior.
+const (
+	ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehaviorImportPrioritizeDestination ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior = "import-prioritize-destination"
+	ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehaviorImportPrioritizeSource      ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior = "import-prioritize-source"
+	ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehaviorOverwriteDestination        ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior = "overwrite-destination"
+)
+
+// Defines values for RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncConnectionApp.
+const (
+	RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncConnectionAppVercel RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncConnectionApp = "vercel"
+)
+
+// Defines values for RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestination.
+const (
+	RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationVercel RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestination = "vercel"
+)
+
+// Defines values for RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env0.
+const (
+	RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env0Development RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env0 = "development"
+	RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env0Preview     RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env0 = "preview"
+	RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env0Production  RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env0 = "production"
+)
+
+// Defines values for RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Scope.
+const (
+	RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0ScopeProject RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Scope = "project"
+)
+
+// Defines values for RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1Scope.
+const (
+	RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1ScopeTeam RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1Scope = "team"
+)
+
+// Defines values for RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1TargetEnvironments.
+const (
+	RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1TargetEnvironmentsDevelopment RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1TargetEnvironments = "development"
+	RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1TargetEnvironmentsPreview     RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1TargetEnvironments = "preview"
+	RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1TargetEnvironmentsProduction  RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1TargetEnvironments = "production"
+)
+
+// Defines values for RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior.
+const (
+	RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehaviorImportPrioritizeDestination RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior = "import-prioritize-destination"
+	RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehaviorImportPrioritizeSource      RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior = "import-prioritize-source"
+	RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehaviorOverwriteDestination        RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior = "overwrite-destination"
 )
 
 // Defines values for SyncVercelSecretSync200JSONResponseBodySecretSyncConnectionApp.
@@ -39890,6 +40138,11 @@ type CreateVercelAppConnection200JSONResponseBodyAppConnection0RotationRotationS
 // CreateVercelAppConnection200JSONResponseBody_AppConnection defines parameters for CreateVercelAppConnection.
 type CreateVercelAppConnection200JSONResponseBody_AppConnection struct {
 	union json.RawMessage
+}
+
+// ListVercelProjectsParams defines parameters for ListVercelProjects.
+type ListVercelProjectsParams struct {
+	ProjectSearch *string `form:"projectSearch,omitempty" json:"projectSearch,omitempty"`
 }
 
 // ApproveCertCodeSigningApprovalRequestJSONBody defines parameters for ApproveCertCodeSigningApprovalRequest.
@@ -65110,6 +65363,90 @@ type CreateOciVaultSecretSync200JSONResponseBodySecretSyncDestination string
 // CreateOciVaultSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior defines parameters for CreateOciVaultSecretSync.
 type CreateOciVaultSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior string
 
+// ListVercelSecretSyncsParams defines parameters for ListVercelSecretSyncs.
+type ListVercelSecretSyncsParams struct {
+	// ProjectId The ID of the project to list Vercel Syncs from.
+	ProjectId string `form:"projectId" json:"projectId"`
+}
+
+// ListVercelSecretSyncs200JSONResponseBodySecretSyncsConnectionApp defines parameters for ListVercelSecretSyncs.
+type ListVercelSecretSyncs200JSONResponseBodySecretSyncsConnectionApp string
+
+// ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestination defines parameters for ListVercelSecretSyncs.
+type ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestination string
+
+// ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0 defines parameters for ListVercelSecretSyncs.
+type ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0 struct {
+	// App The ID of the Vercel app to sync secrets to.
+	App string `json:"app"`
+
+	// AppName The name of the Vercel app to sync secrets to.
+	AppName string `json:"appName"`
+
+	// Branch The branch to sync preview secrets to.
+	Branch *string `json:"branch,omitempty"`
+
+	// Env The ID of the Vercel environment to sync secrets to.
+	Env   ListVercelSecretSyncs200JSONResponseBody_SecretSyncs_DestinationConfig_0_Env `json:"env"`
+	Scope ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0Scope   `json:"scope"`
+
+	// Sensitive Whether to create Vercel environment variables as Sensitive (cannot be read back). Not allowed when targeting the Development environment.
+	Sensitive *bool `json:"sensitive,omitempty"`
+
+	// TeamId The ID of the Vercel team to sync secrets to.
+	TeamId string `json:"teamId"`
+}
+
+// ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0Env0 defines parameters for ListVercelSecretSyncs.
+type ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0Env0 string
+
+// ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0Env1 defines parameters for ListVercelSecretSyncs.
+type ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0Env1 = string
+
+// ListVercelSecretSyncs200JSONResponseBody_SecretSyncs_DestinationConfig_0_Env defines parameters for ListVercelSecretSyncs.
+type ListVercelSecretSyncs200JSONResponseBody_SecretSyncs_DestinationConfig_0_Env struct {
+	union json.RawMessage
+}
+
+// ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0Scope defines parameters for ListVercelSecretSyncs.
+type ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0Scope string
+
+// ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig1 defines parameters for ListVercelSecretSyncs.
+type ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig1 struct {
+	// ApplyToAllCustomEnvironments Whether to apply shared environment variables to all custom environments in the team.
+	ApplyToAllCustomEnvironments *bool                                                                      `json:"applyToAllCustomEnvironments,omitempty"`
+	Scope                        ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig1Scope `json:"scope"`
+
+	// Sensitive Whether to create Vercel environment variables as Sensitive (cannot be read back). Not allowed when targeting the Development environment.
+	Sensitive *bool `json:"sensitive,omitempty"`
+
+	// TargetEnvironments An optional array of Vercel default environments (development, preview, production) to add shared environment variables to.
+	TargetEnvironments *[]ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig1TargetEnvironments `json:"targetEnvironments,omitempty"`
+
+	// TargetProjects An optional array of Vercel projects to add shared environment variables to.
+	TargetProjects *[]string `json:"targetProjects,omitempty"`
+
+	// TeamId The ID of the Vercel team to sync secrets to.
+	TeamId string `json:"teamId"`
+
+	// TeamName The name of the team to sync the secrets to. This is an optional field only intended for display purposes.
+	TeamName *string `json:"teamName,omitempty"`
+}
+
+// ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig1Scope defines parameters for ListVercelSecretSyncs.
+type ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig1Scope string
+
+// ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig1TargetEnvironments defines parameters for ListVercelSecretSyncs.
+type ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig1TargetEnvironments string
+
+// ListVercelSecretSyncs200JSONResponseBody_SecretSyncs_DestinationConfig defines parameters for ListVercelSecretSyncs.
+type ListVercelSecretSyncs200JSONResponseBody_SecretSyncs_DestinationConfig struct {
+	union json.RawMessage
+}
+
+// ListVercelSecretSyncs200JSONResponseBodySecretSyncsSyncOptionsInitialSyncBehavior defines parameters for ListVercelSecretSyncs.
+type ListVercelSecretSyncs200JSONResponseBodySecretSyncsSyncOptionsInitialSyncBehavior string
+
 // CreateVercelSecretSyncJSONBody defines parameters for CreateVercelSecretSync.
 type CreateVercelSecretSyncJSONBody struct {
 	// ConnectionId The ID of the Vercel Connection to use for syncing.
@@ -65301,6 +65638,93 @@ type CreateVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig stru
 // CreateVercelSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior defines parameters for CreateVercelSecretSync.
 type CreateVercelSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior string
 
+// DeleteVercelSecretSyncParams defines parameters for DeleteVercelSecretSync.
+type DeleteVercelSecretSyncParams struct {
+	// RemoveSecrets Whether previously synced secrets should be removed prior to deletion.
+	RemoveSecrets *DeleteVercelSecretSyncParamsRemoveSecrets `form:"removeSecrets,omitempty" json:"removeSecrets,omitempty"`
+}
+
+// DeleteVercelSecretSyncParamsRemoveSecrets defines parameters for DeleteVercelSecretSync.
+type DeleteVercelSecretSyncParamsRemoveSecrets string
+
+// DeleteVercelSecretSync200JSONResponseBodySecretSyncConnectionApp defines parameters for DeleteVercelSecretSync.
+type DeleteVercelSecretSync200JSONResponseBodySecretSyncConnectionApp string
+
+// DeleteVercelSecretSync200JSONResponseBodySecretSyncDestination defines parameters for DeleteVercelSecretSync.
+type DeleteVercelSecretSync200JSONResponseBodySecretSyncDestination string
+
+// DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0 defines parameters for DeleteVercelSecretSync.
+type DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0 struct {
+	// App The ID of the Vercel app to sync secrets to.
+	App string `json:"app"`
+
+	// AppName The name of the Vercel app to sync secrets to.
+	AppName string `json:"appName"`
+
+	// Branch The branch to sync preview secrets to.
+	Branch *string `json:"branch,omitempty"`
+
+	// Env The ID of the Vercel environment to sync secrets to.
+	Env   DeleteVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig_0_Env `json:"env"`
+	Scope DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Scope   `json:"scope"`
+
+	// Sensitive Whether to create Vercel environment variables as Sensitive (cannot be read back). Not allowed when targeting the Development environment.
+	Sensitive *bool `json:"sensitive,omitempty"`
+
+	// TeamId The ID of the Vercel team to sync secrets to.
+	TeamId string `json:"teamId"`
+}
+
+// DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env0 defines parameters for DeleteVercelSecretSync.
+type DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env0 string
+
+// DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env1 defines parameters for DeleteVercelSecretSync.
+type DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env1 = string
+
+// DeleteVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig_0_Env defines parameters for DeleteVercelSecretSync.
+type DeleteVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig_0_Env struct {
+	union json.RawMessage
+}
+
+// DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Scope defines parameters for DeleteVercelSecretSync.
+type DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Scope string
+
+// DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1 defines parameters for DeleteVercelSecretSync.
+type DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1 struct {
+	// ApplyToAllCustomEnvironments Whether to apply shared environment variables to all custom environments in the team.
+	ApplyToAllCustomEnvironments *bool                                                                      `json:"applyToAllCustomEnvironments,omitempty"`
+	Scope                        DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1Scope `json:"scope"`
+
+	// Sensitive Whether to create Vercel environment variables as Sensitive (cannot be read back). Not allowed when targeting the Development environment.
+	Sensitive *bool `json:"sensitive,omitempty"`
+
+	// TargetEnvironments An optional array of Vercel default environments (development, preview, production) to add shared environment variables to.
+	TargetEnvironments *[]DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1TargetEnvironments `json:"targetEnvironments,omitempty"`
+
+	// TargetProjects An optional array of Vercel projects to add shared environment variables to.
+	TargetProjects *[]string `json:"targetProjects,omitempty"`
+
+	// TeamId The ID of the Vercel team to sync secrets to.
+	TeamId string `json:"teamId"`
+
+	// TeamName The name of the team to sync the secrets to. This is an optional field only intended for display purposes.
+	TeamName *string `json:"teamName,omitempty"`
+}
+
+// DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1Scope defines parameters for DeleteVercelSecretSync.
+type DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1Scope string
+
+// DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1TargetEnvironments defines parameters for DeleteVercelSecretSync.
+type DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1TargetEnvironments string
+
+// DeleteVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig defines parameters for DeleteVercelSecretSync.
+type DeleteVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig struct {
+	union json.RawMessage
+}
+
+// DeleteVercelSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior defines parameters for DeleteVercelSecretSync.
+type DeleteVercelSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior string
+
 // GetVercelSecretSync200JSONResponseBodySecretSyncConnectionApp defines parameters for GetVercelSecretSync.
 type GetVercelSecretSync200JSONResponseBodySecretSyncConnectionApp string
 
@@ -65378,6 +65802,359 @@ type GetVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig struct 
 
 // GetVercelSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior defines parameters for GetVercelSecretSync.
 type GetVercelSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior string
+
+// UpdateVercelSecretSyncJSONBody defines parameters for UpdateVercelSecretSync.
+type UpdateVercelSecretSyncJSONBody struct {
+	// ConnectionId The updated ID of the Vercel Connection to use for syncing.
+	ConnectionId *openapi_types.UUID `json:"connectionId,omitempty"`
+
+	// Description The updated description of the Vercel Sync.
+	Description       *string                                           `json:"description,omitempty"`
+	DestinationConfig *UpdateVercelSecretSyncJSONBody_DestinationConfig `json:"destinationConfig,omitempty"`
+
+	// Environment The updated slug of the project environment to sync secrets from.
+	Environment *string `json:"environment,omitempty"`
+
+	// IncludeAllSubFolders Whether to sync secrets from folders beneath the source path as well. Leave it out to keep the current setting.
+	IncludeAllSubFolders *bool `json:"includeAllSubFolders,omitempty"`
+
+	// IsAutoSyncEnabled Whether secrets should be automatically synced when changes occur at the source location or not.
+	IsAutoSyncEnabled *bool `json:"isAutoSyncEnabled,omitempty"`
+
+	// Name The updated name of the Vercel Sync. Must be slug-friendly.
+	Name *string `json:"name,omitempty"`
+
+	// SecretPath The updated folder path to sync secrets from.
+	SecretPath *string `json:"secretPath,omitempty"`
+
+	// SyncOptions Optional parameters to modify how secrets are synced.
+	SyncOptions *struct {
+		// DisableSecretDeletion Enable this flag to prevent removal of secrets from the Vercel destination when syncing.
+		DisableSecretDeletion *bool `json:"disableSecretDeletion,omitempty"`
+		IncludeAllSubFolders  *bool `json:"includeAllSubFolders,omitempty"`
+
+		// InitialSyncBehavior Specify how Infisical should resolve the initial sync to the Vercel destination.
+		InitialSyncBehavior UpdateVercelSecretSyncJSONBodySyncOptionsInitialSyncBehavior `json:"initialSyncBehavior"`
+
+		// KeySchema Specify the format to use for structuring secret keys in the Vercel destination.
+		KeySchema *string `json:"keySchema,omitempty"`
+	} `json:"syncOptions,omitempty"`
+}
+
+// UpdateVercelSecretSyncJSONBodyDestinationConfig0 defines parameters for UpdateVercelSecretSync.
+type UpdateVercelSecretSyncJSONBodyDestinationConfig0 struct {
+	// App The ID of the Vercel app to sync secrets to.
+	App string `json:"app"`
+
+	// AppName The name of the Vercel app to sync secrets to.
+	AppName string `json:"appName"`
+
+	// Branch The branch to sync preview secrets to.
+	Branch *string `json:"branch,omitempty"`
+
+	// Env The ID of the Vercel environment to sync secrets to.
+	Env   UpdateVercelSecretSyncJSONBody_DestinationConfig_0_Env `json:"env"`
+	Scope UpdateVercelSecretSyncJSONBodyDestinationConfig0Scope  `json:"scope"`
+
+	// Sensitive Whether to create Vercel environment variables as Sensitive (cannot be read back). Not allowed when targeting the Development environment.
+	Sensitive *bool `json:"sensitive,omitempty"`
+
+	// TeamId The ID of the Vercel team to sync secrets to.
+	TeamId string `json:"teamId"`
+}
+
+// UpdateVercelSecretSyncJSONBodyDestinationConfig0Env0 defines parameters for UpdateVercelSecretSync.
+type UpdateVercelSecretSyncJSONBodyDestinationConfig0Env0 string
+
+// UpdateVercelSecretSyncJSONBodyDestinationConfig0Env1 defines parameters for UpdateVercelSecretSync.
+type UpdateVercelSecretSyncJSONBodyDestinationConfig0Env1 = string
+
+// UpdateVercelSecretSyncJSONBody_DestinationConfig_0_Env defines parameters for UpdateVercelSecretSync.
+type UpdateVercelSecretSyncJSONBody_DestinationConfig_0_Env struct {
+	union json.RawMessage
+}
+
+// UpdateVercelSecretSyncJSONBodyDestinationConfig0Scope defines parameters for UpdateVercelSecretSync.
+type UpdateVercelSecretSyncJSONBodyDestinationConfig0Scope string
+
+// UpdateVercelSecretSyncJSONBodyDestinationConfig1 defines parameters for UpdateVercelSecretSync.
+type UpdateVercelSecretSyncJSONBodyDestinationConfig1 struct {
+	// ApplyToAllCustomEnvironments Whether to apply shared environment variables to all custom environments in the team.
+	ApplyToAllCustomEnvironments *bool                                                 `json:"applyToAllCustomEnvironments,omitempty"`
+	Scope                        UpdateVercelSecretSyncJSONBodyDestinationConfig1Scope `json:"scope"`
+
+	// Sensitive Whether to create Vercel environment variables as Sensitive (cannot be read back). Not allowed when targeting the Development environment.
+	Sensitive *bool `json:"sensitive,omitempty"`
+
+	// TargetEnvironments An optional array of Vercel default environments (development, preview, production) to add shared environment variables to.
+	TargetEnvironments *[]UpdateVercelSecretSyncJSONBodyDestinationConfig1TargetEnvironments `json:"targetEnvironments,omitempty"`
+
+	// TargetProjects An optional array of Vercel projects to add shared environment variables to.
+	TargetProjects *[]string `json:"targetProjects,omitempty"`
+
+	// TeamId The ID of the Vercel team to sync secrets to.
+	TeamId string `json:"teamId"`
+
+	// TeamName The name of the team to sync the secrets to. This is an optional field only intended for display purposes.
+	TeamName *string `json:"teamName,omitempty"`
+}
+
+// UpdateVercelSecretSyncJSONBodyDestinationConfig1Scope defines parameters for UpdateVercelSecretSync.
+type UpdateVercelSecretSyncJSONBodyDestinationConfig1Scope string
+
+// UpdateVercelSecretSyncJSONBodyDestinationConfig1TargetEnvironments defines parameters for UpdateVercelSecretSync.
+type UpdateVercelSecretSyncJSONBodyDestinationConfig1TargetEnvironments string
+
+// UpdateVercelSecretSyncJSONBody_DestinationConfig defines parameters for UpdateVercelSecretSync.
+type UpdateVercelSecretSyncJSONBody_DestinationConfig struct {
+	union json.RawMessage
+}
+
+// UpdateVercelSecretSyncJSONBodySyncOptionsInitialSyncBehavior defines parameters for UpdateVercelSecretSync.
+type UpdateVercelSecretSyncJSONBodySyncOptionsInitialSyncBehavior string
+
+// UpdateVercelSecretSync200JSONResponseBodySecretSyncConnectionApp defines parameters for UpdateVercelSecretSync.
+type UpdateVercelSecretSync200JSONResponseBodySecretSyncConnectionApp string
+
+// UpdateVercelSecretSync200JSONResponseBodySecretSyncDestination defines parameters for UpdateVercelSecretSync.
+type UpdateVercelSecretSync200JSONResponseBodySecretSyncDestination string
+
+// UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0 defines parameters for UpdateVercelSecretSync.
+type UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0 struct {
+	// App The ID of the Vercel app to sync secrets to.
+	App string `json:"app"`
+
+	// AppName The name of the Vercel app to sync secrets to.
+	AppName string `json:"appName"`
+
+	// Branch The branch to sync preview secrets to.
+	Branch *string `json:"branch,omitempty"`
+
+	// Env The ID of the Vercel environment to sync secrets to.
+	Env   UpdateVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig_0_Env `json:"env"`
+	Scope UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Scope   `json:"scope"`
+
+	// Sensitive Whether to create Vercel environment variables as Sensitive (cannot be read back). Not allowed when targeting the Development environment.
+	Sensitive *bool `json:"sensitive,omitempty"`
+
+	// TeamId The ID of the Vercel team to sync secrets to.
+	TeamId string `json:"teamId"`
+}
+
+// UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env0 defines parameters for UpdateVercelSecretSync.
+type UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env0 string
+
+// UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env1 defines parameters for UpdateVercelSecretSync.
+type UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env1 = string
+
+// UpdateVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig_0_Env defines parameters for UpdateVercelSecretSync.
+type UpdateVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig_0_Env struct {
+	union json.RawMessage
+}
+
+// UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Scope defines parameters for UpdateVercelSecretSync.
+type UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Scope string
+
+// UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1 defines parameters for UpdateVercelSecretSync.
+type UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1 struct {
+	// ApplyToAllCustomEnvironments Whether to apply shared environment variables to all custom environments in the team.
+	ApplyToAllCustomEnvironments *bool                                                                      `json:"applyToAllCustomEnvironments,omitempty"`
+	Scope                        UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1Scope `json:"scope"`
+
+	// Sensitive Whether to create Vercel environment variables as Sensitive (cannot be read back). Not allowed when targeting the Development environment.
+	Sensitive *bool `json:"sensitive,omitempty"`
+
+	// TargetEnvironments An optional array of Vercel default environments (development, preview, production) to add shared environment variables to.
+	TargetEnvironments *[]UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1TargetEnvironments `json:"targetEnvironments,omitempty"`
+
+	// TargetProjects An optional array of Vercel projects to add shared environment variables to.
+	TargetProjects *[]string `json:"targetProjects,omitempty"`
+
+	// TeamId The ID of the Vercel team to sync secrets to.
+	TeamId string `json:"teamId"`
+
+	// TeamName The name of the team to sync the secrets to. This is an optional field only intended for display purposes.
+	TeamName *string `json:"teamName,omitempty"`
+}
+
+// UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1Scope defines parameters for UpdateVercelSecretSync.
+type UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1Scope string
+
+// UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1TargetEnvironments defines parameters for UpdateVercelSecretSync.
+type UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1TargetEnvironments string
+
+// UpdateVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig defines parameters for UpdateVercelSecretSync.
+type UpdateVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig struct {
+	union json.RawMessage
+}
+
+// UpdateVercelSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior defines parameters for UpdateVercelSecretSync.
+type UpdateVercelSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior string
+
+// ImportVercelSecretSyncSecretsParams defines parameters for ImportVercelSecretSyncSecrets.
+type ImportVercelSecretSyncSecretsParams struct {
+	// ImportBehavior Specify whether Infisical should prioritize secret values from Infisical or Vercel.
+	ImportBehavior ImportVercelSecretSyncSecretsParamsImportBehavior `form:"importBehavior" json:"importBehavior"`
+}
+
+// ImportVercelSecretSyncSecretsParamsImportBehavior defines parameters for ImportVercelSecretSyncSecrets.
+type ImportVercelSecretSyncSecretsParamsImportBehavior string
+
+// ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncConnectionApp defines parameters for ImportVercelSecretSyncSecrets.
+type ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncConnectionApp string
+
+// ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestination defines parameters for ImportVercelSecretSyncSecrets.
+type ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestination string
+
+// ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0 defines parameters for ImportVercelSecretSyncSecrets.
+type ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0 struct {
+	// App The ID of the Vercel app to sync secrets to.
+	App string `json:"app"`
+
+	// AppName The name of the Vercel app to sync secrets to.
+	AppName string `json:"appName"`
+
+	// Branch The branch to sync preview secrets to.
+	Branch *string `json:"branch,omitempty"`
+
+	// Env The ID of the Vercel environment to sync secrets to.
+	Env   ImportVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig_0_Env `json:"env"`
+	Scope ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Scope   `json:"scope"`
+
+	// Sensitive Whether to create Vercel environment variables as Sensitive (cannot be read back). Not allowed when targeting the Development environment.
+	Sensitive *bool `json:"sensitive,omitempty"`
+
+	// TeamId The ID of the Vercel team to sync secrets to.
+	TeamId string `json:"teamId"`
+}
+
+// ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env0 defines parameters for ImportVercelSecretSyncSecrets.
+type ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env0 string
+
+// ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env1 defines parameters for ImportVercelSecretSyncSecrets.
+type ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env1 = string
+
+// ImportVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig_0_Env defines parameters for ImportVercelSecretSyncSecrets.
+type ImportVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig_0_Env struct {
+	union json.RawMessage
+}
+
+// ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Scope defines parameters for ImportVercelSecretSyncSecrets.
+type ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Scope string
+
+// ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1 defines parameters for ImportVercelSecretSyncSecrets.
+type ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1 struct {
+	// ApplyToAllCustomEnvironments Whether to apply shared environment variables to all custom environments in the team.
+	ApplyToAllCustomEnvironments *bool                                                                             `json:"applyToAllCustomEnvironments,omitempty"`
+	Scope                        ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1Scope `json:"scope"`
+
+	// Sensitive Whether to create Vercel environment variables as Sensitive (cannot be read back). Not allowed when targeting the Development environment.
+	Sensitive *bool `json:"sensitive,omitempty"`
+
+	// TargetEnvironments An optional array of Vercel default environments (development, preview, production) to add shared environment variables to.
+	TargetEnvironments *[]ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1TargetEnvironments `json:"targetEnvironments,omitempty"`
+
+	// TargetProjects An optional array of Vercel projects to add shared environment variables to.
+	TargetProjects *[]string `json:"targetProjects,omitempty"`
+
+	// TeamId The ID of the Vercel team to sync secrets to.
+	TeamId string `json:"teamId"`
+
+	// TeamName The name of the team to sync the secrets to. This is an optional field only intended for display purposes.
+	TeamName *string `json:"teamName,omitempty"`
+}
+
+// ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1Scope defines parameters for ImportVercelSecretSyncSecrets.
+type ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1Scope string
+
+// ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1TargetEnvironments defines parameters for ImportVercelSecretSyncSecrets.
+type ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1TargetEnvironments string
+
+// ImportVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig defines parameters for ImportVercelSecretSyncSecrets.
+type ImportVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig struct {
+	union json.RawMessage
+}
+
+// ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior defines parameters for ImportVercelSecretSyncSecrets.
+type ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior string
+
+// RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncConnectionApp defines parameters for RemoveVercelSecretSyncSecrets.
+type RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncConnectionApp string
+
+// RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestination defines parameters for RemoveVercelSecretSyncSecrets.
+type RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestination string
+
+// RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0 defines parameters for RemoveVercelSecretSyncSecrets.
+type RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0 struct {
+	// App The ID of the Vercel app to sync secrets to.
+	App string `json:"app"`
+
+	// AppName The name of the Vercel app to sync secrets to.
+	AppName string `json:"appName"`
+
+	// Branch The branch to sync preview secrets to.
+	Branch *string `json:"branch,omitempty"`
+
+	// Env The ID of the Vercel environment to sync secrets to.
+	Env   RemoveVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig_0_Env `json:"env"`
+	Scope RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Scope   `json:"scope"`
+
+	// Sensitive Whether to create Vercel environment variables as Sensitive (cannot be read back). Not allowed when targeting the Development environment.
+	Sensitive *bool `json:"sensitive,omitempty"`
+
+	// TeamId The ID of the Vercel team to sync secrets to.
+	TeamId string `json:"teamId"`
+}
+
+// RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env0 defines parameters for RemoveVercelSecretSyncSecrets.
+type RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env0 string
+
+// RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env1 defines parameters for RemoveVercelSecretSyncSecrets.
+type RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env1 = string
+
+// RemoveVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig_0_Env defines parameters for RemoveVercelSecretSyncSecrets.
+type RemoveVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig_0_Env struct {
+	union json.RawMessage
+}
+
+// RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Scope defines parameters for RemoveVercelSecretSyncSecrets.
+type RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Scope string
+
+// RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1 defines parameters for RemoveVercelSecretSyncSecrets.
+type RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1 struct {
+	// ApplyToAllCustomEnvironments Whether to apply shared environment variables to all custom environments in the team.
+	ApplyToAllCustomEnvironments *bool                                                                             `json:"applyToAllCustomEnvironments,omitempty"`
+	Scope                        RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1Scope `json:"scope"`
+
+	// Sensitive Whether to create Vercel environment variables as Sensitive (cannot be read back). Not allowed when targeting the Development environment.
+	Sensitive *bool `json:"sensitive,omitempty"`
+
+	// TargetEnvironments An optional array of Vercel default environments (development, preview, production) to add shared environment variables to.
+	TargetEnvironments *[]RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1TargetEnvironments `json:"targetEnvironments,omitempty"`
+
+	// TargetProjects An optional array of Vercel projects to add shared environment variables to.
+	TargetProjects *[]string `json:"targetProjects,omitempty"`
+
+	// TeamId The ID of the Vercel team to sync secrets to.
+	TeamId string `json:"teamId"`
+
+	// TeamName The name of the team to sync the secrets to. This is an optional field only intended for display purposes.
+	TeamName *string `json:"teamName,omitempty"`
+}
+
+// RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1Scope defines parameters for RemoveVercelSecretSyncSecrets.
+type RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1Scope string
+
+// RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1TargetEnvironments defines parameters for RemoveVercelSecretSyncSecrets.
+type RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1TargetEnvironments string
+
+// RemoveVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig defines parameters for RemoveVercelSecretSyncSecrets.
+type RemoveVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig struct {
+	union json.RawMessage
+}
+
+// RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior defines parameters for RemoveVercelSecretSyncSecrets.
+type RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior string
 
 // SyncVercelSecretSync200JSONResponseBodySecretSyncConnectionApp defines parameters for SyncVercelSecretSync.
 type SyncVercelSecretSync200JSONResponseBodySecretSyncConnectionApp string
@@ -70429,6 +71206,9 @@ type CreateOciVaultSecretSyncJSONRequestBody = CreateOciVaultSecretSyncJSONBody
 
 // CreateVercelSecretSyncJSONRequestBody defines body for CreateVercelSecretSync for application/json ContentType.
 type CreateVercelSecretSyncJSONRequestBody = CreateVercelSecretSyncJSONBody
+
+// UpdateVercelSecretSyncJSONRequestBody defines body for UpdateVercelSecretSync for application/json ContentType.
+type UpdateVercelSecretSyncJSONRequestBody UpdateVercelSecretSyncJSONBody
 
 // CreateStaticSecretsValidationRuleJSONRequestBody defines body for CreateStaticSecretsValidationRule for application/json ContentType.
 type CreateStaticSecretsValidationRuleJSONRequestBody = CreateStaticSecretsValidationRuleJSONBody
@@ -108871,6 +109651,130 @@ func (t *SyncGitHubSecretSync200JSONResponseBody_SecretSync_DestinationConfig) U
 	return err
 }
 
+// AsListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0Env0 returns the union data inside the ListVercelSecretSyncs200JSONResponseBody_SecretSyncs_DestinationConfig_0_Env as a ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0Env0
+func (t ListVercelSecretSyncs200JSONResponseBody_SecretSyncs_DestinationConfig_0_Env) AsListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0Env0() (ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0Env0, error) {
+	var body ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0Env0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0Env0 overwrites any union data inside the ListVercelSecretSyncs200JSONResponseBody_SecretSyncs_DestinationConfig_0_Env as the provided ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0Env0
+func (t *ListVercelSecretSyncs200JSONResponseBody_SecretSyncs_DestinationConfig_0_Env) FromListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0Env0(v ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0Env0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0Env0 performs a merge with any union data inside the ListVercelSecretSyncs200JSONResponseBody_SecretSyncs_DestinationConfig_0_Env, using the provided ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0Env0
+func (t *ListVercelSecretSyncs200JSONResponseBody_SecretSyncs_DestinationConfig_0_Env) MergeListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0Env0(v ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0Env0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0Env1 returns the union data inside the ListVercelSecretSyncs200JSONResponseBody_SecretSyncs_DestinationConfig_0_Env as a ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0Env1
+func (t ListVercelSecretSyncs200JSONResponseBody_SecretSyncs_DestinationConfig_0_Env) AsListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0Env1() (ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0Env1, error) {
+	var body ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0Env1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0Env1 overwrites any union data inside the ListVercelSecretSyncs200JSONResponseBody_SecretSyncs_DestinationConfig_0_Env as the provided ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0Env1
+func (t *ListVercelSecretSyncs200JSONResponseBody_SecretSyncs_DestinationConfig_0_Env) FromListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0Env1(v ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0Env1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0Env1 performs a merge with any union data inside the ListVercelSecretSyncs200JSONResponseBody_SecretSyncs_DestinationConfig_0_Env, using the provided ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0Env1
+func (t *ListVercelSecretSyncs200JSONResponseBody_SecretSyncs_DestinationConfig_0_Env) MergeListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0Env1(v ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0Env1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t ListVercelSecretSyncs200JSONResponseBody_SecretSyncs_DestinationConfig_0_Env) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *ListVercelSecretSyncs200JSONResponseBody_SecretSyncs_DestinationConfig_0_Env) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0 returns the union data inside the ListVercelSecretSyncs200JSONResponseBody_SecretSyncs_DestinationConfig as a ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0
+func (t ListVercelSecretSyncs200JSONResponseBody_SecretSyncs_DestinationConfig) AsListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0() (ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0, error) {
+	var body ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0 overwrites any union data inside the ListVercelSecretSyncs200JSONResponseBody_SecretSyncs_DestinationConfig as the provided ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0
+func (t *ListVercelSecretSyncs200JSONResponseBody_SecretSyncs_DestinationConfig) FromListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0(v ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0 performs a merge with any union data inside the ListVercelSecretSyncs200JSONResponseBody_SecretSyncs_DestinationConfig, using the provided ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0
+func (t *ListVercelSecretSyncs200JSONResponseBody_SecretSyncs_DestinationConfig) MergeListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0(v ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig1 returns the union data inside the ListVercelSecretSyncs200JSONResponseBody_SecretSyncs_DestinationConfig as a ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig1
+func (t ListVercelSecretSyncs200JSONResponseBody_SecretSyncs_DestinationConfig) AsListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig1() (ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig1, error) {
+	var body ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig1 overwrites any union data inside the ListVercelSecretSyncs200JSONResponseBody_SecretSyncs_DestinationConfig as the provided ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig1
+func (t *ListVercelSecretSyncs200JSONResponseBody_SecretSyncs_DestinationConfig) FromListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig1(v ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig1 performs a merge with any union data inside the ListVercelSecretSyncs200JSONResponseBody_SecretSyncs_DestinationConfig, using the provided ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig1
+func (t *ListVercelSecretSyncs200JSONResponseBody_SecretSyncs_DestinationConfig) MergeListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig1(v ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestinationConfig1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t ListVercelSecretSyncs200JSONResponseBody_SecretSyncs_DestinationConfig) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *ListVercelSecretSyncs200JSONResponseBody_SecretSyncs_DestinationConfig) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
 // AsCreateVercelSecretSyncJSONBodyDestinationConfig0Env0 returns the union data inside the CreateVercelSecretSyncJSONBody_DestinationConfig_0_Env as a CreateVercelSecretSyncJSONBodyDestinationConfig0Env0
 func (t CreateVercelSecretSyncJSONBody_DestinationConfig_0_Env) AsCreateVercelSecretSyncJSONBodyDestinationConfig0Env0() (CreateVercelSecretSyncJSONBodyDestinationConfig0Env0, error) {
 	var body CreateVercelSecretSyncJSONBodyDestinationConfig0Env0
@@ -109119,6 +110023,130 @@ func (t *CreateVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig)
 	return err
 }
 
+// AsDeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env0 returns the union data inside the DeleteVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig_0_Env as a DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env0
+func (t DeleteVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig_0_Env) AsDeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env0() (DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env0, error) {
+	var body DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env0 overwrites any union data inside the DeleteVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig_0_Env as the provided DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env0
+func (t *DeleteVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig_0_Env) FromDeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env0(v DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env0 performs a merge with any union data inside the DeleteVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig_0_Env, using the provided DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env0
+func (t *DeleteVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig_0_Env) MergeDeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env0(v DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsDeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env1 returns the union data inside the DeleteVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig_0_Env as a DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env1
+func (t DeleteVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig_0_Env) AsDeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env1() (DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env1, error) {
+	var body DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env1 overwrites any union data inside the DeleteVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig_0_Env as the provided DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env1
+func (t *DeleteVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig_0_Env) FromDeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env1(v DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env1 performs a merge with any union data inside the DeleteVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig_0_Env, using the provided DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env1
+func (t *DeleteVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig_0_Env) MergeDeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env1(v DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t DeleteVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig_0_Env) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *DeleteVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig_0_Env) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsDeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0 returns the union data inside the DeleteVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig as a DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0
+func (t DeleteVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig) AsDeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0() (DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0, error) {
+	var body DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0 overwrites any union data inside the DeleteVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig as the provided DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0
+func (t *DeleteVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig) FromDeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0(v DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0 performs a merge with any union data inside the DeleteVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig, using the provided DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0
+func (t *DeleteVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig) MergeDeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0(v DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsDeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1 returns the union data inside the DeleteVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig as a DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1
+func (t DeleteVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig) AsDeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1() (DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1, error) {
+	var body DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1 overwrites any union data inside the DeleteVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig as the provided DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1
+func (t *DeleteVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig) FromDeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1(v DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1 performs a merge with any union data inside the DeleteVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig, using the provided DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1
+func (t *DeleteVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig) MergeDeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1(v DeleteVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t DeleteVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *DeleteVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
 // AsGetVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env0 returns the union data inside the GetVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig_0_Env as a GetVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env0
 func (t GetVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig_0_Env) AsGetVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env0() (GetVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env0, error) {
 	var body GetVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env0
@@ -109239,6 +110267,502 @@ func (t GetVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig) Mar
 }
 
 func (t *GetVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsUpdateVercelSecretSyncJSONBodyDestinationConfig0Env0 returns the union data inside the UpdateVercelSecretSyncJSONBody_DestinationConfig_0_Env as a UpdateVercelSecretSyncJSONBodyDestinationConfig0Env0
+func (t UpdateVercelSecretSyncJSONBody_DestinationConfig_0_Env) AsUpdateVercelSecretSyncJSONBodyDestinationConfig0Env0() (UpdateVercelSecretSyncJSONBodyDestinationConfig0Env0, error) {
+	var body UpdateVercelSecretSyncJSONBodyDestinationConfig0Env0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateVercelSecretSyncJSONBodyDestinationConfig0Env0 overwrites any union data inside the UpdateVercelSecretSyncJSONBody_DestinationConfig_0_Env as the provided UpdateVercelSecretSyncJSONBodyDestinationConfig0Env0
+func (t *UpdateVercelSecretSyncJSONBody_DestinationConfig_0_Env) FromUpdateVercelSecretSyncJSONBodyDestinationConfig0Env0(v UpdateVercelSecretSyncJSONBodyDestinationConfig0Env0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateVercelSecretSyncJSONBodyDestinationConfig0Env0 performs a merge with any union data inside the UpdateVercelSecretSyncJSONBody_DestinationConfig_0_Env, using the provided UpdateVercelSecretSyncJSONBodyDestinationConfig0Env0
+func (t *UpdateVercelSecretSyncJSONBody_DestinationConfig_0_Env) MergeUpdateVercelSecretSyncJSONBodyDestinationConfig0Env0(v UpdateVercelSecretSyncJSONBodyDestinationConfig0Env0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsUpdateVercelSecretSyncJSONBodyDestinationConfig0Env1 returns the union data inside the UpdateVercelSecretSyncJSONBody_DestinationConfig_0_Env as a UpdateVercelSecretSyncJSONBodyDestinationConfig0Env1
+func (t UpdateVercelSecretSyncJSONBody_DestinationConfig_0_Env) AsUpdateVercelSecretSyncJSONBodyDestinationConfig0Env1() (UpdateVercelSecretSyncJSONBodyDestinationConfig0Env1, error) {
+	var body UpdateVercelSecretSyncJSONBodyDestinationConfig0Env1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateVercelSecretSyncJSONBodyDestinationConfig0Env1 overwrites any union data inside the UpdateVercelSecretSyncJSONBody_DestinationConfig_0_Env as the provided UpdateVercelSecretSyncJSONBodyDestinationConfig0Env1
+func (t *UpdateVercelSecretSyncJSONBody_DestinationConfig_0_Env) FromUpdateVercelSecretSyncJSONBodyDestinationConfig0Env1(v UpdateVercelSecretSyncJSONBodyDestinationConfig0Env1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateVercelSecretSyncJSONBodyDestinationConfig0Env1 performs a merge with any union data inside the UpdateVercelSecretSyncJSONBody_DestinationConfig_0_Env, using the provided UpdateVercelSecretSyncJSONBodyDestinationConfig0Env1
+func (t *UpdateVercelSecretSyncJSONBody_DestinationConfig_0_Env) MergeUpdateVercelSecretSyncJSONBodyDestinationConfig0Env1(v UpdateVercelSecretSyncJSONBodyDestinationConfig0Env1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t UpdateVercelSecretSyncJSONBody_DestinationConfig_0_Env) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *UpdateVercelSecretSyncJSONBody_DestinationConfig_0_Env) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsUpdateVercelSecretSyncJSONBodyDestinationConfig0 returns the union data inside the UpdateVercelSecretSyncJSONBody_DestinationConfig as a UpdateVercelSecretSyncJSONBodyDestinationConfig0
+func (t UpdateVercelSecretSyncJSONBody_DestinationConfig) AsUpdateVercelSecretSyncJSONBodyDestinationConfig0() (UpdateVercelSecretSyncJSONBodyDestinationConfig0, error) {
+	var body UpdateVercelSecretSyncJSONBodyDestinationConfig0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateVercelSecretSyncJSONBodyDestinationConfig0 overwrites any union data inside the UpdateVercelSecretSyncJSONBody_DestinationConfig as the provided UpdateVercelSecretSyncJSONBodyDestinationConfig0
+func (t *UpdateVercelSecretSyncJSONBody_DestinationConfig) FromUpdateVercelSecretSyncJSONBodyDestinationConfig0(v UpdateVercelSecretSyncJSONBodyDestinationConfig0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateVercelSecretSyncJSONBodyDestinationConfig0 performs a merge with any union data inside the UpdateVercelSecretSyncJSONBody_DestinationConfig, using the provided UpdateVercelSecretSyncJSONBodyDestinationConfig0
+func (t *UpdateVercelSecretSyncJSONBody_DestinationConfig) MergeUpdateVercelSecretSyncJSONBodyDestinationConfig0(v UpdateVercelSecretSyncJSONBodyDestinationConfig0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsUpdateVercelSecretSyncJSONBodyDestinationConfig1 returns the union data inside the UpdateVercelSecretSyncJSONBody_DestinationConfig as a UpdateVercelSecretSyncJSONBodyDestinationConfig1
+func (t UpdateVercelSecretSyncJSONBody_DestinationConfig) AsUpdateVercelSecretSyncJSONBodyDestinationConfig1() (UpdateVercelSecretSyncJSONBodyDestinationConfig1, error) {
+	var body UpdateVercelSecretSyncJSONBodyDestinationConfig1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateVercelSecretSyncJSONBodyDestinationConfig1 overwrites any union data inside the UpdateVercelSecretSyncJSONBody_DestinationConfig as the provided UpdateVercelSecretSyncJSONBodyDestinationConfig1
+func (t *UpdateVercelSecretSyncJSONBody_DestinationConfig) FromUpdateVercelSecretSyncJSONBodyDestinationConfig1(v UpdateVercelSecretSyncJSONBodyDestinationConfig1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateVercelSecretSyncJSONBodyDestinationConfig1 performs a merge with any union data inside the UpdateVercelSecretSyncJSONBody_DestinationConfig, using the provided UpdateVercelSecretSyncJSONBodyDestinationConfig1
+func (t *UpdateVercelSecretSyncJSONBody_DestinationConfig) MergeUpdateVercelSecretSyncJSONBodyDestinationConfig1(v UpdateVercelSecretSyncJSONBodyDestinationConfig1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t UpdateVercelSecretSyncJSONBody_DestinationConfig) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *UpdateVercelSecretSyncJSONBody_DestinationConfig) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsUpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env0 returns the union data inside the UpdateVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig_0_Env as a UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env0
+func (t UpdateVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig_0_Env) AsUpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env0() (UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env0, error) {
+	var body UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env0 overwrites any union data inside the UpdateVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig_0_Env as the provided UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env0
+func (t *UpdateVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig_0_Env) FromUpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env0(v UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env0 performs a merge with any union data inside the UpdateVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig_0_Env, using the provided UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env0
+func (t *UpdateVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig_0_Env) MergeUpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env0(v UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsUpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env1 returns the union data inside the UpdateVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig_0_Env as a UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env1
+func (t UpdateVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig_0_Env) AsUpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env1() (UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env1, error) {
+	var body UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env1 overwrites any union data inside the UpdateVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig_0_Env as the provided UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env1
+func (t *UpdateVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig_0_Env) FromUpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env1(v UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env1 performs a merge with any union data inside the UpdateVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig_0_Env, using the provided UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env1
+func (t *UpdateVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig_0_Env) MergeUpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env1(v UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0Env1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t UpdateVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig_0_Env) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *UpdateVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig_0_Env) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsUpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0 returns the union data inside the UpdateVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig as a UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0
+func (t UpdateVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig) AsUpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0() (UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0, error) {
+	var body UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0 overwrites any union data inside the UpdateVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig as the provided UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0
+func (t *UpdateVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig) FromUpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0(v UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0 performs a merge with any union data inside the UpdateVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig, using the provided UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0
+func (t *UpdateVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig) MergeUpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0(v UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsUpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1 returns the union data inside the UpdateVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig as a UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1
+func (t UpdateVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig) AsUpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1() (UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1, error) {
+	var body UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1 overwrites any union data inside the UpdateVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig as the provided UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1
+func (t *UpdateVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig) FromUpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1(v UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1 performs a merge with any union data inside the UpdateVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig, using the provided UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1
+func (t *UpdateVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig) MergeUpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1(v UpdateVercelSecretSync200JSONResponseBodySecretSyncDestinationConfig1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t UpdateVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *UpdateVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env0 returns the union data inside the ImportVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig_0_Env as a ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env0
+func (t ImportVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig_0_Env) AsImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env0() (ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env0, error) {
+	var body ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env0 overwrites any union data inside the ImportVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig_0_Env as the provided ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env0
+func (t *ImportVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig_0_Env) FromImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env0(v ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env0 performs a merge with any union data inside the ImportVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig_0_Env, using the provided ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env0
+func (t *ImportVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig_0_Env) MergeImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env0(v ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env1 returns the union data inside the ImportVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig_0_Env as a ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env1
+func (t ImportVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig_0_Env) AsImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env1() (ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env1, error) {
+	var body ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env1 overwrites any union data inside the ImportVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig_0_Env as the provided ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env1
+func (t *ImportVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig_0_Env) FromImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env1(v ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env1 performs a merge with any union data inside the ImportVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig_0_Env, using the provided ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env1
+func (t *ImportVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig_0_Env) MergeImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env1(v ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t ImportVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig_0_Env) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *ImportVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig_0_Env) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0 returns the union data inside the ImportVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig as a ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0
+func (t ImportVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig) AsImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0() (ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0, error) {
+	var body ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0 overwrites any union data inside the ImportVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig as the provided ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0
+func (t *ImportVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig) FromImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0(v ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0 performs a merge with any union data inside the ImportVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig, using the provided ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0
+func (t *ImportVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig) MergeImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0(v ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1 returns the union data inside the ImportVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig as a ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1
+func (t ImportVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig) AsImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1() (ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1, error) {
+	var body ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1 overwrites any union data inside the ImportVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig as the provided ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1
+func (t *ImportVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig) FromImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1(v ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1 performs a merge with any union data inside the ImportVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig, using the provided ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1
+func (t *ImportVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig) MergeImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1(v ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t ImportVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *ImportVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsRemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env0 returns the union data inside the RemoveVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig_0_Env as a RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env0
+func (t RemoveVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig_0_Env) AsRemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env0() (RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env0, error) {
+	var body RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromRemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env0 overwrites any union data inside the RemoveVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig_0_Env as the provided RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env0
+func (t *RemoveVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig_0_Env) FromRemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env0(v RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeRemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env0 performs a merge with any union data inside the RemoveVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig_0_Env, using the provided RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env0
+func (t *RemoveVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig_0_Env) MergeRemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env0(v RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsRemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env1 returns the union data inside the RemoveVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig_0_Env as a RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env1
+func (t RemoveVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig_0_Env) AsRemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env1() (RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env1, error) {
+	var body RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromRemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env1 overwrites any union data inside the RemoveVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig_0_Env as the provided RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env1
+func (t *RemoveVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig_0_Env) FromRemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env1(v RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeRemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env1 performs a merge with any union data inside the RemoveVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig_0_Env, using the provided RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env1
+func (t *RemoveVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig_0_Env) MergeRemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env1(v RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0Env1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t RemoveVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig_0_Env) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *RemoveVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig_0_Env) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsRemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0 returns the union data inside the RemoveVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig as a RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0
+func (t RemoveVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig) AsRemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0() (RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0, error) {
+	var body RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromRemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0 overwrites any union data inside the RemoveVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig as the provided RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0
+func (t *RemoveVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig) FromRemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0(v RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeRemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0 performs a merge with any union data inside the RemoveVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig, using the provided RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0
+func (t *RemoveVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig) MergeRemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0(v RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsRemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1 returns the union data inside the RemoveVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig as a RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1
+func (t RemoveVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig) AsRemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1() (RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1, error) {
+	var body RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromRemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1 overwrites any union data inside the RemoveVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig as the provided RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1
+func (t *RemoveVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig) FromRemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1(v RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeRemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1 performs a merge with any union data inside the RemoveVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig, using the provided RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1
+func (t *RemoveVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig) MergeRemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1(v RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestinationConfig1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t RemoveVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *RemoveVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
@@ -115477,6 +117001,41 @@ func (c *ClientWithResponses) CreateVercelAppConnectionWithBodyWithResponse(ctx 
 	req := c.newRequest(http.MethodPost, "/api/v1/app-connections/vercel")
 	req.setBody(contentType, body)
 	res := new(CreateVercelAppConnectionResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListVercelProjectsResponse is the answer to ListVercelProjects.
+type ListVercelProjectsResponse struct {
+	Response
+	JSON200 *[]struct {
+		Apps []struct {
+			Envs *[]struct {
+				CreatedAt   *float32  `json:"createdAt,omitempty"`
+				Description *string   `json:"description,omitempty"`
+				Id          string    `json:"id"`
+				Slug        string    `json:"slug"`
+				Target      *[]string `json:"target,omitempty"`
+				Type        string    `json:"type"`
+				UpdatedAt   *float32  `json:"updatedAt,omitempty"`
+			} `json:"envs,omitempty"`
+			Id              string    `json:"id"`
+			Name            string    `json:"name"`
+			PreviewBranches *[]string `json:"previewBranches,omitempty"`
+		} `json:"apps"`
+		Id   string `json:"id"`
+		Name string `json:"name"`
+		Slug string `json:"slug"`
+	}
+}
+
+// ListVercelProjectsWithResponse calls GET /api/v1/app-connections/vercel/{connectionId}/projects.
+func (c *ClientWithResponses) ListVercelProjectsWithResponse(ctx context.Context, connectionId openapi_types.UUID, params *ListVercelProjectsParams, reqEditors ...RequestEditorFn) (*ListVercelProjectsResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/app-connections/vercel/{connectionId}/projects")
+	req.pathParam("connectionId", connectionId)
+	if params != nil {
+		req.queryParam("projectSearch", params.ProjectSearch)
+	}
+	res := new(ListVercelProjectsResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
@@ -150770,6 +152329,78 @@ func (c *ClientWithResponses) CreateOciVaultSecretSyncWithBodyWithResponse(ctx c
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
+// ListVercelSecretSyncsResponse is the answer to ListVercelSecretSyncs.
+type ListVercelSecretSyncsResponse struct {
+	Response
+	JSON200 *struct {
+		SecretSyncs []struct {
+			Connection struct {
+				App  ListVercelSecretSyncs200JSONResponseBodySecretSyncsConnectionApp `json:"app"`
+				Id   openapi_types.UUID                                               `json:"id"`
+				Name string                                                           `json:"name"`
+			} `json:"connection"`
+			ConnectionId      openapi_types.UUID                                                     `json:"connectionId"`
+			CreatedAt         time.Time                                                              `json:"createdAt"`
+			Description       *string                                                                `json:"description,omitempty"`
+			Destination       ListVercelSecretSyncs200JSONResponseBodySecretSyncsDestination         `json:"destination"`
+			DestinationConfig ListVercelSecretSyncs200JSONResponseBody_SecretSyncs_DestinationConfig `json:"destinationConfig"`
+			Environment       *struct {
+				Id   openapi_types.UUID `json:"id"`
+				Name string             `json:"name"`
+				Slug string             `json:"slug"`
+			} `json:"environment"`
+			Folder *struct {
+				Id   string `json:"id"`
+				Path string `json:"path"`
+			} `json:"folder"`
+			FolderId             *openapi_types.UUID `json:"folderId,omitempty"`
+			Id                   openapi_types.UUID  `json:"id"`
+			ImportStatus         *string             `json:"importStatus,omitempty"`
+			IncludeAllSubFolders *bool               `json:"includeAllSubFolders,omitempty"`
+			IsAutoSyncEnabled    *bool               `json:"isAutoSyncEnabled,omitempty"`
+			LastImportJobId      *string             `json:"lastImportJobId,omitempty"`
+			LastImportMessage    *string             `json:"lastImportMessage,omitempty"`
+			LastImportedAt       *time.Time          `json:"lastImportedAt,omitempty"`
+			LastRemoveJobId      *string             `json:"lastRemoveJobId,omitempty"`
+			LastRemoveMessage    *string             `json:"lastRemoveMessage,omitempty"`
+			LastRemovedAt        *time.Time          `json:"lastRemovedAt,omitempty"`
+			LastSyncJobId        *string             `json:"lastSyncJobId,omitempty"`
+			LastSyncMessage      *string             `json:"lastSyncMessage,omitempty"`
+			LastSyncResult       *string             `json:"lastSyncResult,omitempty"`
+			LastSyncedAt         *time.Time          `json:"lastSyncedAt,omitempty"`
+			Name                 string              `json:"name"`
+			ProjectId            string              `json:"projectId"`
+			RemoveStatus         *string             `json:"removeStatus,omitempty"`
+
+			// SyncOptions Optional parameters to modify how secrets are synced.
+			SyncOptions struct {
+				// DisableSecretDeletion Enable this flag to prevent removal of secrets from the Vercel destination when syncing.
+				DisableSecretDeletion *bool `json:"disableSecretDeletion,omitempty"`
+				IncludeAllSubFolders  *bool `json:"includeAllSubFolders,omitempty"`
+
+				// InitialSyncBehavior Specify how Infisical should resolve the initial sync to the Vercel destination.
+				InitialSyncBehavior ListVercelSecretSyncs200JSONResponseBodySecretSyncsSyncOptionsInitialSyncBehavior `json:"initialSyncBehavior"`
+
+				// KeySchema Specify the format to use for structuring secret keys in the Vercel destination.
+				KeySchema *string `json:"keySchema,omitempty"`
+			} `json:"syncOptions"`
+			SyncStatus *string   `json:"syncStatus,omitempty"`
+			UpdatedAt  time.Time `json:"updatedAt"`
+			Version    *float32  `json:"version,omitempty"`
+		} `json:"secretSyncs"`
+	}
+}
+
+// ListVercelSecretSyncsWithResponse calls GET /api/v1/secret-syncs/vercel.
+func (c *ClientWithResponses) ListVercelSecretSyncsWithResponse(ctx context.Context, params *ListVercelSecretSyncsParams, reqEditors ...RequestEditorFn) (*ListVercelSecretSyncsResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/secret-syncs/vercel")
+	if params != nil {
+		req.queryParam("projectId", params.ProjectId)
+	}
+	res := new(ListVercelSecretSyncsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
 // CreateVercelSecretSyncResponse is the answer to CreateVercelSecretSync.
 type CreateVercelSecretSyncResponse struct {
 	Response
@@ -150845,6 +152476,79 @@ func (c *ClientWithResponses) CreateVercelSecretSyncWithBodyWithResponse(ctx con
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
+// DeleteVercelSecretSyncResponse is the answer to DeleteVercelSecretSync.
+type DeleteVercelSecretSyncResponse struct {
+	Response
+	JSON200 *struct {
+		SecretSync struct {
+			Connection struct {
+				App  DeleteVercelSecretSync200JSONResponseBodySecretSyncConnectionApp `json:"app"`
+				Id   openapi_types.UUID                                               `json:"id"`
+				Name string                                                           `json:"name"`
+			} `json:"connection"`
+			ConnectionId      openapi_types.UUID                                                     `json:"connectionId"`
+			CreatedAt         time.Time                                                              `json:"createdAt"`
+			Description       *string                                                                `json:"description,omitempty"`
+			Destination       DeleteVercelSecretSync200JSONResponseBodySecretSyncDestination         `json:"destination"`
+			DestinationConfig DeleteVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig `json:"destinationConfig"`
+			Environment       *struct {
+				Id   openapi_types.UUID `json:"id"`
+				Name string             `json:"name"`
+				Slug string             `json:"slug"`
+			} `json:"environment"`
+			Folder *struct {
+				Id   string `json:"id"`
+				Path string `json:"path"`
+			} `json:"folder"`
+			FolderId             *openapi_types.UUID `json:"folderId,omitempty"`
+			Id                   openapi_types.UUID  `json:"id"`
+			ImportStatus         *string             `json:"importStatus,omitempty"`
+			IncludeAllSubFolders *bool               `json:"includeAllSubFolders,omitempty"`
+			IsAutoSyncEnabled    *bool               `json:"isAutoSyncEnabled,omitempty"`
+			LastImportJobId      *string             `json:"lastImportJobId,omitempty"`
+			LastImportMessage    *string             `json:"lastImportMessage,omitempty"`
+			LastImportedAt       *time.Time          `json:"lastImportedAt,omitempty"`
+			LastRemoveJobId      *string             `json:"lastRemoveJobId,omitempty"`
+			LastRemoveMessage    *string             `json:"lastRemoveMessage,omitempty"`
+			LastRemovedAt        *time.Time          `json:"lastRemovedAt,omitempty"`
+			LastSyncJobId        *string             `json:"lastSyncJobId,omitempty"`
+			LastSyncMessage      *string             `json:"lastSyncMessage,omitempty"`
+			LastSyncResult       *string             `json:"lastSyncResult,omitempty"`
+			LastSyncedAt         *time.Time          `json:"lastSyncedAt,omitempty"`
+			Name                 string              `json:"name"`
+			ProjectId            string              `json:"projectId"`
+			RemoveStatus         *string             `json:"removeStatus,omitempty"`
+
+			// SyncOptions Optional parameters to modify how secrets are synced.
+			SyncOptions struct {
+				// DisableSecretDeletion Enable this flag to prevent removal of secrets from the Vercel destination when syncing.
+				DisableSecretDeletion *bool `json:"disableSecretDeletion,omitempty"`
+				IncludeAllSubFolders  *bool `json:"includeAllSubFolders,omitempty"`
+
+				// InitialSyncBehavior Specify how Infisical should resolve the initial sync to the Vercel destination.
+				InitialSyncBehavior DeleteVercelSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior `json:"initialSyncBehavior"`
+
+				// KeySchema Specify the format to use for structuring secret keys in the Vercel destination.
+				KeySchema *string `json:"keySchema,omitempty"`
+			} `json:"syncOptions"`
+			SyncStatus *string   `json:"syncStatus,omitempty"`
+			UpdatedAt  time.Time `json:"updatedAt"`
+			Version    *float32  `json:"version,omitempty"`
+		} `json:"secretSync"`
+	}
+}
+
+// DeleteVercelSecretSyncWithResponse calls DELETE /api/v1/secret-syncs/vercel/{syncId}.
+func (c *ClientWithResponses) DeleteVercelSecretSyncWithResponse(ctx context.Context, syncId openapi_types.UUID, params *DeleteVercelSecretSyncParams, reqEditors ...RequestEditorFn) (*DeleteVercelSecretSyncResponse, error) {
+	req := c.newRequest(http.MethodDelete, "/api/v1/secret-syncs/vercel/{syncId}")
+	req.pathParam("syncId", syncId)
+	if params != nil {
+		req.queryParam("removeSecrets", params.RemoveSecrets)
+	}
+	res := new(DeleteVercelSecretSyncResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
 // GetVercelSecretSyncResponse is the answer to GetVercelSecretSync.
 type GetVercelSecretSyncResponse struct {
 	Response
@@ -150912,6 +152616,225 @@ func (c *ClientWithResponses) GetVercelSecretSyncWithResponse(ctx context.Contex
 	req := c.newRequest(http.MethodGet, "/api/v1/secret-syncs/vercel/{syncId}")
 	req.pathParam("syncId", syncId)
 	res := new(GetVercelSecretSyncResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// UpdateVercelSecretSyncResponse is the answer to UpdateVercelSecretSync.
+type UpdateVercelSecretSyncResponse struct {
+	Response
+	JSON200 *struct {
+		SecretSync struct {
+			Connection struct {
+				App  UpdateVercelSecretSync200JSONResponseBodySecretSyncConnectionApp `json:"app"`
+				Id   openapi_types.UUID                                               `json:"id"`
+				Name string                                                           `json:"name"`
+			} `json:"connection"`
+			ConnectionId      openapi_types.UUID                                                     `json:"connectionId"`
+			CreatedAt         time.Time                                                              `json:"createdAt"`
+			Description       *string                                                                `json:"description,omitempty"`
+			Destination       UpdateVercelSecretSync200JSONResponseBodySecretSyncDestination         `json:"destination"`
+			DestinationConfig UpdateVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig `json:"destinationConfig"`
+			Environment       *struct {
+				Id   openapi_types.UUID `json:"id"`
+				Name string             `json:"name"`
+				Slug string             `json:"slug"`
+			} `json:"environment"`
+			Folder *struct {
+				Id   string `json:"id"`
+				Path string `json:"path"`
+			} `json:"folder"`
+			FolderId             *openapi_types.UUID `json:"folderId,omitempty"`
+			Id                   openapi_types.UUID  `json:"id"`
+			ImportStatus         *string             `json:"importStatus,omitempty"`
+			IncludeAllSubFolders *bool               `json:"includeAllSubFolders,omitempty"`
+			IsAutoSyncEnabled    *bool               `json:"isAutoSyncEnabled,omitempty"`
+			LastImportJobId      *string             `json:"lastImportJobId,omitempty"`
+			LastImportMessage    *string             `json:"lastImportMessage,omitempty"`
+			LastImportedAt       *time.Time          `json:"lastImportedAt,omitempty"`
+			LastRemoveJobId      *string             `json:"lastRemoveJobId,omitempty"`
+			LastRemoveMessage    *string             `json:"lastRemoveMessage,omitempty"`
+			LastRemovedAt        *time.Time          `json:"lastRemovedAt,omitempty"`
+			LastSyncJobId        *string             `json:"lastSyncJobId,omitempty"`
+			LastSyncMessage      *string             `json:"lastSyncMessage,omitempty"`
+			LastSyncResult       *string             `json:"lastSyncResult,omitempty"`
+			LastSyncedAt         *time.Time          `json:"lastSyncedAt,omitempty"`
+			Name                 string              `json:"name"`
+			ProjectId            string              `json:"projectId"`
+			RemoveStatus         *string             `json:"removeStatus,omitempty"`
+
+			// SyncOptions Optional parameters to modify how secrets are synced.
+			SyncOptions struct {
+				// DisableSecretDeletion Enable this flag to prevent removal of secrets from the Vercel destination when syncing.
+				DisableSecretDeletion *bool `json:"disableSecretDeletion,omitempty"`
+				IncludeAllSubFolders  *bool `json:"includeAllSubFolders,omitempty"`
+
+				// InitialSyncBehavior Specify how Infisical should resolve the initial sync to the Vercel destination.
+				InitialSyncBehavior UpdateVercelSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior `json:"initialSyncBehavior"`
+
+				// KeySchema Specify the format to use for structuring secret keys in the Vercel destination.
+				KeySchema *string `json:"keySchema,omitempty"`
+			} `json:"syncOptions"`
+			SyncStatus *string   `json:"syncStatus,omitempty"`
+			UpdatedAt  time.Time `json:"updatedAt"`
+			Version    *float32  `json:"version,omitempty"`
+		} `json:"secretSync"`
+	}
+}
+
+// UpdateVercelSecretSyncWithResponse calls PATCH /api/v1/secret-syncs/vercel/{syncId} with a typed body.
+func (c *ClientWithResponses) UpdateVercelSecretSyncWithResponse(ctx context.Context, syncId openapi_types.UUID, body UpdateVercelSecretSyncJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateVercelSecretSyncResponse, error) {
+	return c.UpdateVercelSecretSyncWithBodyWithResponse(ctx, syncId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UpdateVercelSecretSyncWithBodyWithResponse calls PATCH /api/v1/secret-syncs/vercel/{syncId}.
+func (c *ClientWithResponses) UpdateVercelSecretSyncWithBodyWithResponse(ctx context.Context, syncId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateVercelSecretSyncResponse, error) {
+	req := c.newRequest(http.MethodPatch, "/api/v1/secret-syncs/vercel/{syncId}")
+	req.pathParam("syncId", syncId)
+	req.setBody(contentType, body)
+	res := new(UpdateVercelSecretSyncResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ImportVercelSecretSyncSecretsResponse is the answer to ImportVercelSecretSyncSecrets.
+type ImportVercelSecretSyncSecretsResponse struct {
+	Response
+	JSON200 *struct {
+		SecretSync struct {
+			Connection struct {
+				App  ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncConnectionApp `json:"app"`
+				Id   openapi_types.UUID                                                      `json:"id"`
+				Name string                                                                  `json:"name"`
+			} `json:"connection"`
+			ConnectionId      openapi_types.UUID                                                            `json:"connectionId"`
+			CreatedAt         time.Time                                                                     `json:"createdAt"`
+			Description       *string                                                                       `json:"description,omitempty"`
+			Destination       ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestination         `json:"destination"`
+			DestinationConfig ImportVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig `json:"destinationConfig"`
+			Environment       *struct {
+				Id   openapi_types.UUID `json:"id"`
+				Name string             `json:"name"`
+				Slug string             `json:"slug"`
+			} `json:"environment"`
+			Folder *struct {
+				Id   string `json:"id"`
+				Path string `json:"path"`
+			} `json:"folder"`
+			FolderId             *openapi_types.UUID `json:"folderId,omitempty"`
+			Id                   openapi_types.UUID  `json:"id"`
+			ImportStatus         *string             `json:"importStatus,omitempty"`
+			IncludeAllSubFolders *bool               `json:"includeAllSubFolders,omitempty"`
+			IsAutoSyncEnabled    *bool               `json:"isAutoSyncEnabled,omitempty"`
+			LastImportJobId      *string             `json:"lastImportJobId,omitempty"`
+			LastImportMessage    *string             `json:"lastImportMessage,omitempty"`
+			LastImportedAt       *time.Time          `json:"lastImportedAt,omitempty"`
+			LastRemoveJobId      *string             `json:"lastRemoveJobId,omitempty"`
+			LastRemoveMessage    *string             `json:"lastRemoveMessage,omitempty"`
+			LastRemovedAt        *time.Time          `json:"lastRemovedAt,omitempty"`
+			LastSyncJobId        *string             `json:"lastSyncJobId,omitempty"`
+			LastSyncMessage      *string             `json:"lastSyncMessage,omitempty"`
+			LastSyncResult       *string             `json:"lastSyncResult,omitempty"`
+			LastSyncedAt         *time.Time          `json:"lastSyncedAt,omitempty"`
+			Name                 string              `json:"name"`
+			ProjectId            string              `json:"projectId"`
+			RemoveStatus         *string             `json:"removeStatus,omitempty"`
+
+			// SyncOptions Optional parameters to modify how secrets are synced.
+			SyncOptions struct {
+				// DisableSecretDeletion Enable this flag to prevent removal of secrets from the Vercel destination when syncing.
+				DisableSecretDeletion *bool `json:"disableSecretDeletion,omitempty"`
+				IncludeAllSubFolders  *bool `json:"includeAllSubFolders,omitempty"`
+
+				// InitialSyncBehavior Specify how Infisical should resolve the initial sync to the Vercel destination.
+				InitialSyncBehavior ImportVercelSecretSyncSecrets200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior `json:"initialSyncBehavior"`
+
+				// KeySchema Specify the format to use for structuring secret keys in the Vercel destination.
+				KeySchema *string `json:"keySchema,omitempty"`
+			} `json:"syncOptions"`
+			SyncStatus *string   `json:"syncStatus,omitempty"`
+			UpdatedAt  time.Time `json:"updatedAt"`
+			Version    *float32  `json:"version,omitempty"`
+		} `json:"secretSync"`
+	}
+}
+
+// ImportVercelSecretSyncSecretsWithResponse calls POST /api/v1/secret-syncs/vercel/{syncId}/import-secrets.
+func (c *ClientWithResponses) ImportVercelSecretSyncSecretsWithResponse(ctx context.Context, syncId openapi_types.UUID, params *ImportVercelSecretSyncSecretsParams, reqEditors ...RequestEditorFn) (*ImportVercelSecretSyncSecretsResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/secret-syncs/vercel/{syncId}/import-secrets")
+	req.pathParam("syncId", syncId)
+	if params != nil {
+		req.queryParam("importBehavior", params.ImportBehavior)
+	}
+	res := new(ImportVercelSecretSyncSecretsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// RemoveVercelSecretSyncSecretsResponse is the answer to RemoveVercelSecretSyncSecrets.
+type RemoveVercelSecretSyncSecretsResponse struct {
+	Response
+	JSON200 *struct {
+		SecretSync struct {
+			Connection struct {
+				App  RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncConnectionApp `json:"app"`
+				Id   openapi_types.UUID                                                      `json:"id"`
+				Name string                                                                  `json:"name"`
+			} `json:"connection"`
+			ConnectionId      openapi_types.UUID                                                            `json:"connectionId"`
+			CreatedAt         time.Time                                                                     `json:"createdAt"`
+			Description       *string                                                                       `json:"description,omitempty"`
+			Destination       RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncDestination         `json:"destination"`
+			DestinationConfig RemoveVercelSecretSyncSecrets200JSONResponseBody_SecretSync_DestinationConfig `json:"destinationConfig"`
+			Environment       *struct {
+				Id   openapi_types.UUID `json:"id"`
+				Name string             `json:"name"`
+				Slug string             `json:"slug"`
+			} `json:"environment"`
+			Folder *struct {
+				Id   string `json:"id"`
+				Path string `json:"path"`
+			} `json:"folder"`
+			FolderId             *openapi_types.UUID `json:"folderId,omitempty"`
+			Id                   openapi_types.UUID  `json:"id"`
+			ImportStatus         *string             `json:"importStatus,omitempty"`
+			IncludeAllSubFolders *bool               `json:"includeAllSubFolders,omitempty"`
+			IsAutoSyncEnabled    *bool               `json:"isAutoSyncEnabled,omitempty"`
+			LastImportJobId      *string             `json:"lastImportJobId,omitempty"`
+			LastImportMessage    *string             `json:"lastImportMessage,omitempty"`
+			LastImportedAt       *time.Time          `json:"lastImportedAt,omitempty"`
+			LastRemoveJobId      *string             `json:"lastRemoveJobId,omitempty"`
+			LastRemoveMessage    *string             `json:"lastRemoveMessage,omitempty"`
+			LastRemovedAt        *time.Time          `json:"lastRemovedAt,omitempty"`
+			LastSyncJobId        *string             `json:"lastSyncJobId,omitempty"`
+			LastSyncMessage      *string             `json:"lastSyncMessage,omitempty"`
+			LastSyncResult       *string             `json:"lastSyncResult,omitempty"`
+			LastSyncedAt         *time.Time          `json:"lastSyncedAt,omitempty"`
+			Name                 string              `json:"name"`
+			ProjectId            string              `json:"projectId"`
+			RemoveStatus         *string             `json:"removeStatus,omitempty"`
+
+			// SyncOptions Optional parameters to modify how secrets are synced.
+			SyncOptions struct {
+				// DisableSecretDeletion Enable this flag to prevent removal of secrets from the Vercel destination when syncing.
+				DisableSecretDeletion *bool `json:"disableSecretDeletion,omitempty"`
+				IncludeAllSubFolders  *bool `json:"includeAllSubFolders,omitempty"`
+
+				// InitialSyncBehavior Specify how Infisical should resolve the initial sync to the Vercel destination.
+				InitialSyncBehavior RemoveVercelSecretSyncSecrets200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior `json:"initialSyncBehavior"`
+
+				// KeySchema Specify the format to use for structuring secret keys in the Vercel destination.
+				KeySchema *string `json:"keySchema,omitempty"`
+			} `json:"syncOptions"`
+			SyncStatus *string   `json:"syncStatus,omitempty"`
+			UpdatedAt  time.Time `json:"updatedAt"`
+			Version    *float32  `json:"version,omitempty"`
+		} `json:"secretSync"`
+	}
+}
+
+// RemoveVercelSecretSyncSecretsWithResponse calls POST /api/v1/secret-syncs/vercel/{syncId}/remove-secrets.
+func (c *ClientWithResponses) RemoveVercelSecretSyncSecretsWithResponse(ctx context.Context, syncId openapi_types.UUID, reqEditors ...RequestEditorFn) (*RemoveVercelSecretSyncSecretsResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/secret-syncs/vercel/{syncId}/remove-secrets")
+	req.pathParam("syncId", syncId)
+	res := new(RemoveVercelSecretSyncSecretsResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 

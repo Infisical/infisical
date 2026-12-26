@@ -21,11 +21,7 @@ var VercelAPITokenAppConnection = AppConnectionKind{
 }
 
 func createVercelAPITokenAppConnection(ctx context.Context, c *api.ClientWithResponses, name, credential string) (uuid.UUID, error) {
-	raw, err := json.Marshal(map[string]any{
-		"name":        name,
-		"method":      "api-token",
-		"credentials": map[string]any{"apiToken": credential},
-	})
+	raw, err := VercelAPITokenAppConnectionBody(name, credential)
 	if err != nil {
 		return uuid.Nil, err
 	}
@@ -36,20 +32,16 @@ func createVercelAPITokenAppConnection(ctx context.Context, c *api.ClientWithRes
 	if res.JSON200 == nil {
 		return uuid.Nil, fmt.Errorf("creating the connection returned %d: %s", res.StatusCode(), res.Body)
 	}
+	return appConnectionID(res.Body, "vercel")
+}
 
-	// Read the id from the body: the generated response is a union whose As… methods
-	// accept any branch, so a wrong one would hand back a zero id instead of an error.
-	var out struct {
-		AppConnection struct {
-			ID  uuid.UUID `json:"id"`
-			App string    `json:"app"`
-		} `json:"appConnection"`
-	}
-	if err := json.Unmarshal(res.Body, &out); err != nil {
-		return uuid.Nil, err
-	}
-	if out.AppConnection.App != "vercel" || out.AppConnection.ID == uuid.Nil {
-		return uuid.Nil, fmt.Errorf("creating the connection returned an unexpected body: %s", res.Body)
-	}
-	return out.AppConnection.ID, nil
+// VercelAPITokenAppConnectionBody is the create request, for a test that calls the route
+// itself. Vercel connections have no host setting, so the client always calls
+// api.vercel.com.
+func VercelAPITokenAppConnectionBody(name, token string) ([]byte, error) {
+	return json.Marshal(map[string]any{
+		"name":        name,
+		"method":      "api-token",
+		"credentials": map[string]any{"apiToken": token},
+	})
 }
